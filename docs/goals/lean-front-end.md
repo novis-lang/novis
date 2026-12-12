@@ -1006,6 +1006,11 @@ builds, and the session builds once they all end.
                 bound 69.4; 1.13 to 1.25 times one worker.
             - [ ] The workers test holds with room: it measured 1.25 in one of five runs
               (### Next).
+              - [x] A part frees each file's stub output before it builds that file's record
+                (`2202df5ff1`): one worker 61.44, bound 67.6; every core 74.55 to 75.78;
+                1.12 to 1.24 times one worker.
+              - [ ] The per-part fixed tables, built once in the plan (### Next).
+              - [ ] An empty `ExprTypeTable` keeps its rare maps behind one box (### Next).
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -1030,41 +1035,60 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first three items are done. On `large_program` the check
-is at 61.10 bytes per source byte (bound 66.9) and 7.72 allocations per token, 309,051
-(bound 8.5). A cold `code refs` at one worker is at 63.07 (bound 69.4) and 8.03, 321,551
-(bound 8.9). At every core, beside the file's other cases, it measured 74.02 to 75.56
-(bound 83.1) and 9.34 allocations per token, 373,918 (bound 10.3).
+is at 61.10 bytes per source byte (bound 66.9) and 7.72 allocations per token, 309,102
+(bound 8.5). A cold `code refs` at one worker is at 61.44 (bound 67.6) and 8.03, 321,551
+(bound 8.9). At every core, beside the file's other cases, it measured 74.55 to 75.78
+(bound 83.1) and 9.34 allocations per token, 373,919 (bound 10.3).
 
-This session: `34ae12387e` (`start-cost --profile <command> --large`), `45220de45e`
-(shared ancestor names, exact read lists, fewer names in the declaration tables) and
-`afb86ad90f` (`Pins::ids` and `Graph::part_keys` copied on write).
+This session: `2202df5ff1` (a part frees each file's stub output before it builds that
+file's record). The workers test measured 1.28, 1.22 and 1.09 alone on the build before it,
+so `main` failed about one run in three. After it: 1.22, 1.24 and 1.24 alone, and 1.12 and
+1.20 in two runs of the whole file. The bound is 1.25, so the test passes but has little
+room. Clippy and rustfmt are clean.
 
-**`main` was red before this session:** `a_cold_index_peak_does_not_grow_with_its_workers`
-measured 1.35 to 1.37 times on `e6dfb36798`, three runs (the last handoff's "1.14 to 1.17"
-did not match its own figures). It now measures 1.13 to 1.24 alone, three runs, and 1.19
-and 1.25 in two runs of the whole file. The bound is 1.25, so one run in five fails.
-Clippy and rustfmt are clean.
-
-`origin/main` is still `e3a5a4e8ea` (checked with `git fetch` and `gh run view`: nightly
-48852666865 ran on it), so its seven failed jobs (the acceptance sweep's list) still ran on
-that tree. Local `main` has a fix for each
-(`fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95`, `e990155cb3` and after). Only a
-push and the next nightly confirm them; a session does not push.
+`origin/main` is still `e3a5a4e8ea` (checked with `git fetch`), and nightly 48852666865
+ran on it, so its seven failed jobs (the acceptance sweep's list) ran on that tree. Local
+`main` has a fix for each (`fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95`,
+`e990155cb3` and after). Only a push and the next nightly confirm them, and a session does
+not push.
 
 ### Next
 
 **The final bounds** (`crates/nvs-cli/tests/start_cost.rs`, `CODE_ONE_WORKER`,
 `CODE_EVERY_CORE`, `CHECK`): 24 bytes per source byte for `code refs` at one worker and at
-every core, 14 for the check, and 4 allocations per token for both. The figures are 63.07,
-74.02 to 75.56, 61.10, 8.03 and 7.72, so each needs structural work.
+every core, 14 for the check, and 4 allocations per token for both. The figures are 61.44,
+74.55 to 75.78, 61.10, 8.03 and 7.72, so each needs structural work.
 
-**First: room under the workers test's 1.25.** What each extra worker still holds, from a
-DHAT run at `NOVIS_INDEX_WORKERS=15` (by hand in WSL on the `--large` tree, before
-`afb86ad90f`): `build_analysis`'s `skipped_rows` (`index.rs:4052`, a program-sized
-`Vec<Option<Digest>>` per part, 33 bytes per loaded file), and the per-part copies the pins
-and digests were. Rank a new run's sites by bytes at the peak with a script over
-`rankDhat` (`tools/nv/cmd/start-cost.ts`). A `--workers` flag for `--profile --large` would
-make that run a command.
+**First: more room under the workers test's 1.25.** What this session's probes found
+(`.agent-tmp/probes2.patch`: a timeline of the process's live heap at each worker job's
+start and end, each job's own thread peak, and the phase probes of `probes.patch`. It was
+taken before `2202df5ff1`, so apply it with `git apply --3way --exclude` of `graph.rs` and
+`index.rs`, then add the `index.rs` probes by hand).
+
+- At one worker a cold `code refs` runs 4 parts (128, 128, 128 and 37 files). At every core
+  it runs 15 parts of 29 files, all at once (`index.rs:2299`: the files are split by the
+  pool's size). The plan peaks at 8.75 MB first, and both runs start their parts from about
+  9.0 MB.
+- A part of 29 files peaks at about 0.42 MB on its thread, at the walk's end. About 0.13 MB
+  of that is fixed whatever the part's size, before the walk starts: each is a
+  program-sized table or list built again per part. In order: the attribute table 0.03
+  (`check.rs`, `build_attribute_table`), `ExprTypeTable::new` and its provenance 0.02
+  (`document.rs`, `check_resolved`), the enum table 0.02, `seed` to the check's closure
+  0.02, then 0.01 each for the `files` list, `left_out` and `owned`, the adopted
+  signatures and `defaults`. 14 extra parts times 0.13 is about 1.8 MB of the excess.
+  Building the enum and attribute tables once in the plan and sharing them through
+  `Resolution`, as the signatures are, is the candidate.
+- The walk adds about 8 KB per file: the program table's facts and one stub output per
+  file. A stub is a boxed `FileOutput`, 2.8 KB inline, of which 2.3 KB is an empty
+  `ExprTypeTable` (71 fields, most of them rare maps). Moving the rare maps behind one
+  lazily made box (`Option<Box<Rare>>` with a `Deref` to a static empty `Rare`) makes an
+  empty table about 260 bytes. That saves about 0.85 MB at every core and 0.26 MB at one
+  worker, and shrinks every output the editor keeps. The cost is eight exhaustive
+  destructurings (`put_rows`, `put_facts`, `take_rows`, `take_facts`, `absorb_rows`,
+  `absorb_facts`, `take_facts_out` and one more), each split into its inline and its rare
+  half. A merge or `take_facts_out` must test for the box before it moves a rare field,
+  because a `DerefMut` makes the box. A decoded table makes the box whenever it decodes a
+  rare field.
 
 **Then the `large_program` profile's sites** (`.agent-tmp/profile-large-code.txt`, before
 `45220de45e`), by blocks: `walk::Node`'s exact lists 4.6% (`walk::close`), the `ignore`

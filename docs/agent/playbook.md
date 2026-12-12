@@ -53,6 +53,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
   a_cold_index_peak_does_not_grow_with_its_workers -- --ignored --nocapture` with
   `git stash` for the build before. See `crates/nvs-cli/tests/start_cost.rs`,
   `CODE_EVERY_CORE`.
+- **Count a part's fixed cost once per worker, because the index splits a graph by the pool's
+  size.** In `lean-front-end`'s stage 9, a cold `code refs` on `large_program` ran 4 parts at
+  one worker and 15 parts of 29 files at every core. Each part rebuilt about 0.13 MB of
+  program-sized tables, so 14 extra copies were most of the every-core excess. A timeline of
+  the process's live heap at each job's start and end showed it in one run. See
+  `crates/nvs-lsp/src/index.rs`, `PART_FILES`.
 - **Run the workers test before a slice that changes the index, and trust its printed ratio,
   not one a handoff gives.** In `lean-front-end`'s stage 9, a handoff said 1.14 to 1.17
   times, its own figures gave 1.33, and the test failed at 1.35 on the build the session
