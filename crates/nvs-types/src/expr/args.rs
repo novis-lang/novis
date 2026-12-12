@@ -1440,10 +1440,17 @@ fn check_shape_field(
 /// `Core\Ldap\Dn`, which `of` and `child` build. Naming them cannot push the
 /// wrong fix.
 fn carrier_help(expected: TypeId, env: &mut Env<'_>) -> Option<Carrier> {
+    // The two names are built once per process, and each check clones them.
+    static NAMES: std::sync::LazyLock<[QName; 2]> = std::sync::LazyLock::new(|| {
+        [
+            QName::parse(r"Core\Http\Target"),
+            QName::parse(r"Core\Ldap\Dn"),
+        ]
+    });
     let [target, dn] = *env.carriers.get_or_insert_with(|| {
         [
-            env.interner.class(QName::parse(r"Core\Http\Target")),
-            env.interner.class(QName::parse(r"Core\Ldap\Dn")),
+            env.interner.class(NAMES[0].clone()),
+            env.interner.class(NAMES[1].clone()),
         ]
     });
     let mut admits =

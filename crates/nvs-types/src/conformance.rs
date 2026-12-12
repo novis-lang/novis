@@ -1462,24 +1462,20 @@ fn topmost_declarations(
     seen: &mut FxHashSet<QName>,
     out: &mut Vec<(QName, crate::signatures::MethodSig)>,
 ) {
-    let comparable = QName::parse(nvs_hir::interfaces::COMPARABLE);
-    let ancestors: Vec<QName> = env.graph.get(owner).map_or_else(Vec::new, |links| {
-        links
-            .extends
-            .iter()
-            .chain(links.implements.iter())
-            .cloned()
-            .collect()
-    });
+    let ancestors = env
+        .graph
+        .get(owner)
+        .into_iter()
+        .flat_map(|links| links.extends.iter().chain(links.implements.iter()));
     let mut found = false;
-    for ancestor in &ancestors {
+    for ancestor in ancestors {
         let Some((next, parent)) = resolve_method(ancestor, name, env.signatures, env.graph) else {
             continue;
         };
         if parent.interface_private || next == *owner {
             continue;
         }
-        if name == "compareTo" && next == comparable {
+        if name == "compareTo" && next.as_str() == nvs_hir::interfaces::COMPARABLE {
             continue;
         }
         found = true;
