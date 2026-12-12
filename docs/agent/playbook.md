@@ -27,6 +27,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **Read a profile run's own warnings before you trust its ranking, because a data folder it
+  cannot use changes the path the run takes.** In `lean-front-end`'s stage 9, every
+  `start-cost --profile` ran `nvs` with its data folder under `/mnt`, which it refuses, so the
+  check kept and cloned each output, which the tests never do. The new profile ranked the
+  record writes the old ones never showed. See `.agent-tmp/start-cost/large-profile/valgrind.log`
+  and `tools/nv/cmd/start-cost.ts`, `PROFILE_DATA_DIR`.
 - **Judge a change of under 200 allocations to the large check by three runs of each build,
   because the count moves between runs.** In `lean-front-end`'s stage 9, one build of the
   check counted 320,470 to 320,640 allocations on `large_program`, so a first run looked

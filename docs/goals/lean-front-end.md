@@ -1076,6 +1076,15 @@ builds, and the session builds once they all end.
                   - [x] A class with no nested enum, alias or attribute builds no owner name
                     (`cc407bdd77`): the check 277,810, 6.94; `code refs` 252,207, 6.30.
                   - [ ] The sites left (### Next).
+                    - [x] A class's own method map takes its room once (`e936ca2e99`):
+                      `code refs` 252,107.
+                    - [x] `start-cost --profile` runs `nvs` with a store, as the tests do
+                      (`e21ab1b97c`), and a profile of `check` taken with it.
+                    - [x] A record's path in the store and its payload are each one
+                      allocation (`3e6dfdb9f7`, `aab5681e1b`): the check 265,877, 6.64,
+                      bound 7.4.
+                    - [x] A one-shot check with no store keeps no copy of a walked output
+                      (`20f061e20c`).
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -1100,40 +1109,40 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first three items are done. On `large_program` the check
-is at 60.24 bytes per source byte (bound 66.9) and 6.94 allocations per token, 277,810
-(bound 8.0). A cold `code refs` at one worker is at 60.19 (bound 67.3) and 6.30, 252,207
-(bound 7.3). At every core it measured 63.49 to 73.41 beside the check (bound 79.3) and
-7.12, 285,166 (bound 9.2). No bound moved: each figure plus 10% is within 0.3 of its bound.
-The workers test last measured 1.16 to 1.18 (bound 1.25), two sessions ago.
+is at 60.24 bytes per source byte (bound 66.9) and 6.64 allocations per token, 265,877
+(bound 7.4, lowered this session). A cold `code refs` at one worker is at 60.19 (bound
+67.3) and 6.30, 252,107 (bound 7.3). At every core it measured 64.89 to 72.80 (bound 79.3)
+and 7.11, 284,656 to 285,066 (bound 9.2). The workers test last measured 1.16 to 1.18
+(bound 1.25), three sessions ago.
 
-This session took six sites of the `check` profile (`.agent-tmp/profile-large-check.txt`,
-read with `bun nv start-cost --callers <site>`, which reads `.agent-tmp/start-cost/dhat.json`,
-that same profile): `Touches::join` (`42d9fc6880`), the conformance checks' copy of a
-class's method map (`eccfb16161`), `member_reads`' room (`a35a46de40`), the layout map's
-room (`39f8c74531`), `Lowering::new`'s two copies of one label (`c3a42def29`), and the
-owner name `declare_owned_enums` and `record_members` built for every class (`cc407bdd77`).
+Every `--profile` before `e21ab1b97c` ran with no store, so its check cloned each output.
+The first profile with a store is `.agent-tmp/profile-large-check3.txt` (`dhat.json`).
 Clippy over every target is clean.
 
-The acceptance sweep's seven nightly failures: `origin/main` is still `e3a5a4e8ea` (checked
-with `git fetch` this session), and nightly 48852666865 ran on it (`gh run view`: head
-`e3a5a4e8ea`). Its logs name the yanked `owned_ttf_parser` (fixed by `fefd14707b`),
-`nvs_host::counts` in a release build (`ea5665beec`), the parked-gate test (`7ff4351194`)
-and `lsp_zero_growth`'s `a_disk_change_grows_nothing` (`e990155cb3`, `08b317b2c7`). Local
-`main` has each fix. Only a push and the next nightly confirm them, and a session does not
-push.
+The nightly failures: `origin/main` is still `e3a5a4e8ea` and nightly 48852666865 ran on
+it. Local `main` fixes each (`fefd14707b`, `ea5665beec`, `7ff4351194`, `e990155cb3`,
+`08b317b2c7`). Only a push and the next nightly confirm them; a session does not push.
 
 ### Next
 
 **The final bounds** (`crates/nvs-cli/tests/start_cost.rs`, `CODE_ONE_WORKER`,
 `CODE_EVERY_CORE`, `CHECK`): 24 bytes per source byte for `code refs` at one worker and at
-every core, 14 for the check, and 4 allocations per token for both. The figures are 60.15,
-71.83, 60.22, 6.35 and 7.04, so each needs structural work: no site left in either profile
+every core, 14 for the check, and 4 allocations per token for both. The figures are 60.19,
+72.80, 60.24, 6.30 and 6.64, so each needs structural work: no site left in either profile
 is over 2% of blocks.
 
-**First, in order:** 0. A new `large_program` profile of `check`
-(`bun nv start-cost --profile check --large`, in the background), since this session and
-the last took ten of the old one's sites. 1. What the old `check` profile ranks and is left
-(`.agent-tmp/profile-large-check.txt`). By bytes live at the peak, which is in the
+**First, in order:** 0. A new `large_program` profile of `code refs`
+(`bun nv start-cost --profile code --large`, in the background), now with a store. 1. What
+the new `check` profile ranks (`.agent-tmp/profile-large-check3.txt`). By blocks:
+`insert_member` 1.9% (weighed), `graph.rs:754`'s record closure 1.7% and `Cache::load` 1.1%
+(each mostly the path, now one allocation), `split_segments` 1.4%, `member_text` 1.1%,
+`write_piece` 1.0%. By bytes live at the peak: the `Stmt` and `ClassMember` lists 5.1% and
+4.9% (exact), the `MethodSig` map 3.8% and the `(Box<str>, Uses)` map 3.7% (each the map's
+one allocation, not a regrowth), the effect summaries' map 2.9%, the layout map 2.7%, the
+program's `ExprInfo` list 2.6%, `ClassMembers` 2.5%, surface `Row`s 2.3%, `ClassSignature`
+2.3%, the `OwnedSlot` sets' `clone_from` 2.2% and rehash 1.6%, `Box<ResolvedCall>` 2.2%.
+The old profile's notes below still name where each site sits. 2. The old `check` profile's list
+(`.agent-tmp/profile-large-check.txt`, taken with no store). By bytes live at the peak, which is in the
 lowering: the `Stmt` and `ClassMember` lists 4.2% and 4.0% (exact), the `MethodSig` map's
 rehash 3.1% (`collect_member`, `signatures.rs:2235`, 82%: a class's methods inserted one at
 a time through `table.entry`; never reserve through `entry`, which unshares a folded
@@ -1146,7 +1155,7 @@ signature, so a reservation must sit where the part's own fresh entry is made), 
 lists 0.9% each. `Lowering::new`'s label is now one `Arc<str>`, but its caller still builds
 the label as a `String` per method per lowering (`lower/mod.rs:1617`, `label`), and the
 IR's `Function::name` keeps one more. The lowering's per-function lists are the lever the
-bound of 4 needs: each file is lowered two or three times. 2. The `code refs` profile's sites left
+bound of 4 needs: each file is lowered two or three times. 3. The old `code refs` profile's sites left
 (`.agent-tmp/profile-large-code3.txt`). By bytes live at the peak: the postings map's
 rehash 5.6% (`HashMap<Arc<str>, Posted>`), the `Stmt`, `ClassMember`, surface `Row` and
 syntax index `Entry` lists 4.3 to 5.0% (exact), `add_keyed` 4.3%, `Declaration`'s growth
@@ -1161,14 +1170,19 @@ closure 2.3% (now mostly taken: `by_supertype`, `by_unfollowed`, `by_written`,
 `ext_lib::enum_name` (`ext_lib.rs:156`, a `String` and a name per lookup),
 `core_lib::base`'s and `core_lib::lower`'s (once per process), and
 `nvs_hir::members::resolve_class_name` (`members.rs:2647`), which has no `Core` table in
-reach. 3. The earlier notes: `Resolver::declare`'s join
+reach. 4. The earlier notes: `Resolver::declare`'s join
 (`resolve.rs:256`) is the declared name itself, one per class. It could take the name the
 `require` walk already built (`Harvest::built`, `requires.rs`), if that set moved into the
 `Resolver`: about one allocation per autoloaded class. `qname_segments`' callers
 (`resolve.rs:157`, `members.rs:592`, `link_targets.rs:231`) split one `namespace` line each,
 with no `use` maps in reach.
 
-Tests that may go red at the full gate, from this session: an `nvs-hir` alias test of a
+Tests that may go red at the full gate, from this session: an `nvs-cli` test that runs a
+one-shot check with no store and then reads the session's kept outputs (they are stubs now,
+as with a store, so a later check walks the file again), and an `nvs-types` signature test
+that pins a class map's capacity (none is expected).
+
+Tests that may go red at the full gate, from the session before: an `nvs-hir` alias test of a
 class body with only constants or cases that collide (the pass now returns before its
 collision check; that check reports only an alias or an enum, so none is expected), and an
 `nvs-ir` mutation test that reads an armed site's label as the frame label's `String` (it is
