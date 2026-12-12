@@ -329,7 +329,7 @@ echo $before ? \"y\" : \"n\", $after ? \"y\" : \"n\";
     let calls: Vec<_> = insts
         .iter()
         .filter_map(|kind| match kind {
-            InstKind::Call { target, .. } => Some(target.as_str()),
+            InstKind::Call { target, .. } => Some(&**target),
             _ => None,
         })
         .collect();

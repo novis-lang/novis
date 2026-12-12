@@ -2168,6 +2168,7 @@ pub(crate) fn resolved_call(
         // Boxed by the first fact a call arm writes, for a member on one of
         // the registry's written-type rosters — see the field's own doc comment.
         written_args: None,
+        label: crate::expr_table::CallLabel::default(),
     };
     call.note_written(added_to, |rare| &mut rare.added_to);
     call.note_written(route_slots, |rare| &mut rare.route_slots);

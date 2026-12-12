@@ -425,7 +425,7 @@ impl<'a> Lowering<'a> {
                         *cur,
                         Ty::Tagged,
                         InstKind::Call {
-                            target: crate::lower::file_script_label(target),
+                            target: crate::lower::file_script_label(target).into(),
                             receiver: None,
                             args: crate::ir::Args::new(),
                         },
@@ -1838,7 +1838,7 @@ impl<'a> Lowering<'a> {
                         class,
                         name,
                         *ty,
-                        set.clone(),
+                        set.as_deref().map(std::sync::Arc::from),
                         observer.clone(),
                         guard.clone(),
                     ),
@@ -1920,7 +1920,7 @@ impl<'a> Lowering<'a> {
                             &observed_name,
                             Some((v, field_ty, !aliasing)),
                             None,
-                            calls.set,
+                            calls.set.as_deref(),
                             env,
                         );
                     }
@@ -1970,7 +1970,7 @@ impl<'a> Lowering<'a> {
                             committed,
                             field_ty,
                             "onPropertySet",
-                            calls.set,
+                            calls.set.as_deref(),
                             env,
                         );
                     }
@@ -2060,7 +2060,7 @@ impl<'a> Lowering<'a> {
                             &observed_name,
                             Some((v, field_ty, !aliasing)),
                             None,
-                            calls.set,
+                            calls.set.as_deref(),
                             env,
                         );
                         if let Some(open) = unless_plain {
@@ -2104,7 +2104,7 @@ impl<'a> Lowering<'a> {
                             v,
                             field_ty,
                             "onPropertySet",
-                            calls.set,
+                            calls.set.as_deref(),
                             env,
                         );
                         if let Some(open) = unless_plain {
@@ -2575,7 +2575,7 @@ impl<'a> Lowering<'a> {
             &name,
             value,
             Some(path),
-            fallback,
+            fallback.as_deref(),
             env,
         );
     }

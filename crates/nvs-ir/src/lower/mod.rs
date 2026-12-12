@@ -2749,7 +2749,7 @@ fn promoted_stores(
                 &field,
                 Some((v, ty, false)),
                 None,
-                calls.set.clone(),
+                calls.set.as_deref(),
                 env,
             );
         }
@@ -2773,7 +2773,7 @@ fn promoted_stores(
                 v,
                 ty,
                 "onPropertySet",
-                calls.set.clone(),
+                calls.set.as_deref(),
                 env,
             );
         }
@@ -2866,7 +2866,7 @@ pub fn lower_property_hook(
     let entry_set = is_set
         .then(|| exprs.added_stored(p.name))
         .flatten()
-        .map(|stored| stored.set.clone());
+        .map(|stored| std::sync::Arc::<str>::from(stored.set.as_str()));
     match &hook.body {
         Some(PropertyHookBody::Block(block)) => low.lower_stmts(&block.stmts, &mut cur, &mut env),
         // A stored property an `extend` block adds keeps its value in the
@@ -5393,7 +5393,7 @@ impl<'a> Lowering<'a> {
                         written,
                         Ty::Array,
                         "onPropertySet",
-                        calls.set,
+                        calls.set.as_deref(),
                         env,
                     );
                 }

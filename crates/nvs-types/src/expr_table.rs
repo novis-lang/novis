@@ -292,6 +292,7 @@ crate::record::codec_struct!(ResolvedCall {
     reads_property,
     arg_slots,
     param_text,
+    label,
 });
 crate::record::codec_struct!(WrittenTypeArg {
     added_to,
@@ -545,6 +546,26 @@ pub struct ResolvedCall {
     /// empty list does not allocate, so a call to an unmarked method costs
     /// nothing.
     pub param_text: Arc<[nvs_stdlib::registry::ParamText]>,
+    /// The callee's label, read through [`Self::label`]. Its first reader
+    /// builds it, and every later reader shares it. A record does not keep it.
+    pub label: CallLabel,
+}
+
+/// [`ResolvedCall::label`]'s text, built once, on its first read. Each file is
+/// lowered two or three times, and every lowering and every IR call
+/// instruction share the one string. A check that lowers nothing, such as an
+/// editor's index, builds none.
+///
+/// **Cost:** 24 bytes per resolved call, and the label's text from its first
+/// read until the table is freed.
+#[derive(Clone, Debug, Default)]
+pub struct CallLabel(std::sync::OnceLock<Arc<str>>);
+
+impl crate::record::Codec for CallLabel {
+    fn put(&self, _: &mut crate::record::Writer<'_>) {}
+    fn take(_: &mut crate::record::Reader<'_>) -> Option<Self> {
+        Some(Self::default())
+    }
 }
 
 /// The facts of [`ResolvedCall::written_args`]: what a call site's first
@@ -667,10 +688,13 @@ static NO_WRITTEN_TYPE_ARG: WrittenTypeArg = WrittenTypeArg {
 };
 
 impl ResolvedCall {
-    /// The callee's label, `Shop\Cart::total`, in one allocation.
+    /// The callee's label, `Shop\Cart::total`. The first call builds it in one
+    /// allocation, and every later call shares that string.
     #[must_use]
-    pub fn label(&self) -> String {
-        self.class.member_text(&self.method)
+    pub fn label(&self) -> &Arc<str> {
+        self.label
+            .0
+            .get_or_init(|| self.class.member_shared(&self.method))
     }
 
     /// What the call site's type argument names, for a member on a
@@ -4898,14 +4922,15 @@ mod tests {
     /// 112 bytes, down from 448. A hooked property is now the widest variant.
     /// A call's resolution keeps its rare facts in a box of their own: its type-argument
     /// facts, the type an `extend` block adds a method to and a route's slots. Its argument
-    /// slots are a shared list. It is 208 bytes, down from about 380.
+    /// slots are a shared list. Its label is built once and shared by every lowering. It is
+    /// 232 bytes, down from about 380.
     /// A class's method map keeps a `MethodSig` in every bucket, empty or full, so its rare
     /// facts are boxed the same way (`RareSig`): 152 bytes, down from 248.
     #[test]
     #[cfg(target_pointer_width = "64")]
     fn an_entry_costs_a_bounded_number_of_bytes() {
         assert_eq!(std::mem::size_of::<ExprInfo>(), 112);
-        assert_eq!(std::mem::size_of::<ResolvedCall>(), 208);
+        assert_eq!(std::mem::size_of::<ResolvedCall>(), 232);
         assert_eq!(std::mem::size_of::<crate::signatures::MethodSig>(), 152);
     }
 

@@ -1688,8 +1688,9 @@ pub enum InstKind {
         /// The resolved target, rendered `"Class::method"` — a label for
         /// `crate::print`/a future codegen symbol table, not itself
         /// resolvable back to a `QName` (this crate never depends on
-        /// `nvs-hir`; see `crate::lower`'s module docs).
-        target: String,
+        /// `nvs-hir`; see `crate::lower`'s module docs). It is the resolved
+        /// call's own shared label, so the instruction copies no text.
+        target: std::sync::Arc<str>,
         /// The receiver value, for an instance method call (`Some`) — `None`
         /// for a static call or `new`'s constructor invocation, neither of
         /// which has a receiver at all.
@@ -1716,7 +1717,7 @@ pub enum InstKind {
         /// and calls `Animal::constructor`. Only `nvs_types` knows which
         /// class actually declares it, so recovering it downstream would mean
         /// re-walking a hierarchy this crate cannot see.
-        ctor: Option<String>,
+        ctor: Option<std::sync::Arc<str>>,
         /// Each constructor argument, already lowered — empty when `ctor` is
         /// `None`.
         args: Args,
@@ -1858,15 +1859,16 @@ pub enum InstKind {
         /// The late-static-binding class to dispatch on — a
         /// [`Ty::ClassDesc`].
         lsb: ValueId,
-        /// The method's own name, the key into the runtime method table.
-        method: String,
+        /// The method's own name, the key into the runtime method table. It is
+        /// the signature's own shared name.
+        method: std::sync::Arc<str>,
         /// The statically resolved `"Class::method"` label, used when `lsb`
         /// answers nothing for `method` — `None` when the resolved
         /// declaration has no body at all (an `abstract` method, or a
         /// bodiless interface one), which names no compiled function to fall
         /// back to. Codegen substitutes `nvs_runtime::nvs_abstract_method`,
         /// so a miss is a reported `FATAL` rather than a jump through null.
-        fallback: Option<String>,
+        fallback: Option<std::sync::Arc<str>>,
         /// The receiver value for an instance target (`Some`) — `None` for a
         /// `static` one, whose slot 0 carries `lsb` instead, exactly the way
         /// [`InstKind::Call`]'s does.
@@ -1888,7 +1890,7 @@ pub enum InstKind {
         /// statically known class, or `None` if nothing in that chain declares
         /// one. Used as the lookup's fallback; the lookup itself always asks
         /// the allocated class first, so a subclass's own constructor wins.
-        ctor: Option<String>,
+        ctor: Option<std::sync::Arc<str>>,
         /// Each constructor argument, already lowered — empty when `ctor` is
         /// `None`.
         args: Args,

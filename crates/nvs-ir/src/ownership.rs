@@ -478,7 +478,7 @@ fn lend_to_callees(
             .or_default()
             .extend(site.lent.chain.first().cloned());
     }
-    let mut bodies: FxHashMap<(usize, usize), Option<String>> = FxHashMap::default();
+    let mut bodies: FxHashMap<(usize, usize), Option<std::sync::Arc<str>>> = FxHashMap::default();
     let mut built = Vec::new();
     let mut copies = Vec::new();
     let mut callees = Vec::new();
@@ -486,7 +486,7 @@ fn lend_to_callees(
     keys.sort_unstable();
     for key in keys {
         let body = lent::body(&functions[key.0], key.1, &slots[&key], summaries);
-        bodies.insert(key, body.as_ref().map(|(f, _)| f.name.to_string()));
+        bodies.insert(key, body.as_ref().map(|(f, _)| f.name.clone()));
         if let Some((body, kept)) = body {
             // Its index once `functions.extend(built)` below has run.
             let at = functions.len() + built.len();
@@ -496,7 +496,8 @@ fn lend_to_callees(
         }
     }
     let mut lent_values = FxHashSet::default();
-    let mut per_caller: FxHashMap<usize, Vec<(At, Lent, String)>> = FxHashMap::default();
+    let mut per_caller: FxHashMap<usize, Vec<(At, Lent, std::sync::Arc<str>)>> =
+        FxHashMap::default();
     for site in sites {
         if let Some(Some(name)) = bodies.get(&(site.callee, site.param)) {
             lent_values.insert((site.caller, site.value));
@@ -571,7 +572,7 @@ pub(crate) fn sites_of(
                 continue;
             };
             let (Some((callee, params)), Some(summary)) =
-                (callee_of(target.as_str()), summaries.get(target))
+                (callee_of(target), summaries.get(target))
             else {
                 continue;
             };

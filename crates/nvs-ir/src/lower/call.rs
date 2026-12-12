@@ -1840,7 +1840,7 @@ pub(crate) fn delegation_forward(
         ty: answer.map(|_| ret),
         kind: InstKind::CallVirtual {
             lsb: desc,
-            method: delegation.method.clone(),
+            method: delegation.method.as_str().into(),
             fallback: None,
             receiver: Some(inner),
             args,

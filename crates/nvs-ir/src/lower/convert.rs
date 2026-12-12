@@ -1167,7 +1167,7 @@ impl<'a> Lowering<'a> {
             Ty::Object,
             InstKind::New {
                 class: "RuntimeError".into(),
-                ctor: Some(THROWABLE_CTOR.to_owned()),
+                ctor: Some(THROWABLE_CTOR.into()),
                 args: crate::ir::Args::from([message, absent]),
             },
             env,
@@ -1568,7 +1568,7 @@ impl<'a> Lowering<'a> {
             Ty::Object,
             InstKind::New {
                 class: "RuntimeError".into(),
-                ctor: Some(THROWABLE_CTOR.to_owned()),
+                ctor: Some(THROWABLE_CTOR.into()),
                 args: crate::ir::Args::from([message, absent]),
             },
             env,

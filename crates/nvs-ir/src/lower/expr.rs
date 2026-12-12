@@ -21,7 +21,7 @@ struct ClassPropertyRead {
     name: String,
     ty: nvs_types::TypeId,
     /// A `get` hook's label, where the property has one.
-    get: Option<String>,
+    get: Option<std::sync::Arc<str>>,
     observer: Option<Box<nvs_types::expr_table::ObserverCalls>>,
     narrowed: Option<nvs_types::TypeId>,
 }
@@ -779,7 +779,7 @@ impl<'a> Lowering<'a> {
                         *cur,
                         Ty::Tagged,
                         InstKind::Call {
-                            target: crate::lower::file_script_label(target),
+                            target: crate::lower::file_script_label(target).into(),
                             receiver: None,
                             args: crate::ir::Args::new(),
                         },
@@ -1319,7 +1319,7 @@ impl<'a> Lowering<'a> {
             self.release_temporaries_since(mark, cur);
             return Some(s);
         }
-        let fallback = call.has_body.then(|| call.label());
+        let fallback = call.has_body.then(|| call.label().clone());
         let method = call.method.clone();
         // `rule:classes/revocable-objects`: a conversion of a revoked object
         // throws before `toString()` runs. A fresh receiver is this frame's
@@ -1344,7 +1344,7 @@ impl<'a> Lowering<'a> {
             Ty::Str,
             InstKind::CallVirtual {
                 lsb: desc,
-                method: method.to_string(),
+                method: method.clone(),
                 fallback,
                 receiver: Some(receiver),
                 args: crate::ir::Args::from([]),
@@ -2318,7 +2318,7 @@ impl<'a> Lowering<'a> {
                     Ty::Object,
                     InstKind::New {
                         class: "LogicError".into(),
-                        ctor: Some(THROWABLE_CTOR.to_owned()),
+                        ctor: Some(THROWABLE_CTOR.into()),
                         args: crate::ir::Args::from([message, absent]),
                     },
                     env,
@@ -3927,7 +3927,7 @@ impl<'a> Lowering<'a> {
         // on a `Dog` with no `constructor` of its own invokes
         // `Animal::constructor`. Only `nvs_types` resolved that, so
         // the label is carried rather than re-derived downstream.
-        let ctor_label = ctor.as_ref().map(|call| call.label());
+        let ctor_label = ctor.as_ref().map(|call| call.label().clone());
         // A `Core`-owned class is built by a native helper rather than by an
         // `InstKind::New`: nothing below this crate holds a descriptor for
         // one, because a `Core` class is in no program's class list.
@@ -4073,7 +4073,7 @@ impl<'a> Lowering<'a> {
             );
         };
         let (desc, _) = self.lower_expr(operand, Some(Ty::ClassDesc), env, cur);
-        let ctor_label = ctor.map(|call| call.label());
+        let ctor_label = ctor.map(|call| call.label().clone());
         // [`Self::lower_new`]'s bracket, for its reason: the callee owns every
         // transferred argument only from the instruction onward, and until then
         // an argument that throws is what abandons them.
@@ -4195,7 +4195,7 @@ impl<'a> Lowering<'a> {
             }
             None => crate::ir::Args::new(),
         };
-        let ctor = ctor.map(|call| call.label());
+        let ctor = ctor.map(|call| call.label().clone());
         self.forget_transferred_since(mark);
         let (built, _) = self.emit_fallible(
             *cur,
@@ -4695,7 +4695,7 @@ impl<'a> Lowering<'a> {
                 path.span
             );
         };
-        Some((call.label(), call.param_names.to_vec()))
+        Some((call.label().to_string(), call.param_names.to_vec()))
     }
 
     /// `await <handle>` — the other half, as the second of the two symbols.
@@ -5208,7 +5208,7 @@ impl<'a> Lowering<'a> {
         let target_label = direct
             .as_ref()
             .unwrap_or(&call.class)
-            .member_text(&call.method);
+            .member_shared(&call.method);
         let sig = ArgSig::of(call);
         let return_ty = erase_checked_ty(call.return_ty, self.checked_types);
         let checked_types = self.checked_types;
@@ -5355,7 +5355,7 @@ impl<'a> Lowering<'a> {
             };
             InstKind::CallVirtual {
                 lsb,
-                method: call.method.to_string(),
+                method: call.method.clone(),
                 fallback: call.has_body.then_some(target_label),
                 receiver: if is_static { None } else { Some(receiver_v) },
                 args: arg_values,
@@ -5642,7 +5642,7 @@ impl<'a> Lowering<'a> {
             self.release_temporaries_since(mark, *cur);
             return result;
         }
-        let target_label = call.label();
+        let target_label = call.label().clone();
         let method = call.method.clone();
         let sig = ArgSig::of(call);
         let is_static = call.is_static;
@@ -5730,7 +5730,7 @@ impl<'a> Lowering<'a> {
             };
             InstKind::CallVirtual {
                 lsb,
-                method: method.to_string(),
+                method: method.clone(),
                 fallback: has_body.then_some(target_label),
                 // A static target's slot 0 already holds `lsb`, so the
                 // dispatch value and the receiver are the same value;
@@ -6200,7 +6200,7 @@ impl<'a> Lowering<'a> {
         env: &mut Env,
         cur: &mut BlockId,
     ) -> (ValueId, Ty) {
-        let target_label = call.label();
+        let target_label = call.label().clone();
         let method = call.method.clone();
         let sig = ArgSig::of(call);
         let has_body = call.has_body;
@@ -6228,7 +6228,7 @@ impl<'a> Lowering<'a> {
             return_ty,
             InstKind::CallVirtual {
                 lsb: desc,
-                method: method.to_string(),
+                method: method.clone(),
                 fallback: has_body.then_some(target_label),
                 receiver: None,
                 args: arg_values,
@@ -6343,7 +6343,7 @@ impl<'a> Lowering<'a> {
         value: ValueId,
         value_ty: Ty,
         method: &str,
-        fallback: Option<String>,
+        fallback: Option<&str>,
         env: &mut Env,
     ) {
         if receiver_ty.is_refcounted() {
@@ -6364,8 +6364,8 @@ impl<'a> Lowering<'a> {
             Ty::Void,
             InstKind::CallVirtual {
                 lsb: desc,
-                method: method.to_owned(),
-                fallback,
+                method: method.into(),
+                fallback: fallback.map(std::sync::Arc::from),
                 receiver: Some(object_v),
                 args: crate::ir::Args::from([name_v, tagged]),
             },
@@ -6401,7 +6401,7 @@ impl<'a> Lowering<'a> {
         name: &str,
         value: Option<(ValueId, Ty, bool)>,
         keys: Option<ValueId>,
-        fallback: Option<String>,
+        fallback: Option<&str>,
         env: &mut Env,
     ) {
         let mark = self.temporaries_mark();
@@ -6444,8 +6444,8 @@ impl<'a> Lowering<'a> {
             Ty::Void,
             InstKind::CallVirtual {
                 lsb: desc,
-                method: method.to_owned(),
-                fallback,
+                method: method.into(),
+                fallback: fallback.map(std::sync::Arc::from),
                 receiver: Some(object_v),
                 args,
             },
@@ -6809,7 +6809,14 @@ impl<'a> Lowering<'a> {
                 get,
                 observer,
                 ..
-            }) => (class, name, *ty, get.clone(), observer.clone(), None),
+            }) => (
+                class,
+                name,
+                *ty,
+                get.as_deref().map(std::sync::Arc::from),
+                observer.clone(),
+                None,
+            ),
             // Every shape a `PropertyAccess` takes is handled above,
             // `rule:types/property-key-access`'s keyed one included, so this arm is the
             // consistency claim it reads as and not a lowering still owed.
@@ -6958,7 +6965,7 @@ impl<'a> Lowering<'a> {
                 v,
                 ty,
                 "onPropertyGet",
-                calls.get,
+                calls.get.as_deref(),
                 env,
             );
         }
@@ -7211,7 +7218,7 @@ impl<'a> Lowering<'a> {
             Ty::Object,
             InstKind::New {
                 class: "LogicError".into(),
-                ctor: Some(THROWABLE_CTOR.to_owned()),
+                ctor: Some(THROWABLE_CTOR.into()),
                 args: crate::ir::Args::from([message, absent]),
             },
             env,

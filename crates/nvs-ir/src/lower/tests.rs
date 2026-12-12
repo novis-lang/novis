@@ -7816,8 +7816,7 @@ fn a_static_call_nothing_overrides_is_direct() {
                public static function names(): string { return static::KEPT . static::SWAPPED; }\n}\n\
                class Child extends Base {\n  public const string SWAPPED = \"c\";\n  \
                public static function swapped(): string { return \"c\"; }\n}\n";
-    let direct =
-        |kind: &InstKind| matches!(kind, InstKind::Call { target, .. } if target == "Base::kept");
+    let direct = |kind: &InstKind| matches!(kind, InstKind::Call { target, .. } if &**target == "Base::kept");
     let late = |kind: &InstKind| matches!(kind, InstKind::CallVirtual { .. });
     let inlined = |kind: &InstKind| matches!(kind, InstKind::ConstStr(s) if s == "kept-value");
     let table_read = |kind: &InstKind| {
@@ -7854,10 +7853,8 @@ fn a_method_nothing_below_the_receiver_overrides_is_direct() {
                final class Run {\n  \
                public static function quiet(Quiet $q): string { return $q->speak(1); }\n  \
                public static function named(Named $n): string { return $n->label(2); }\n}\n";
-    let speak =
-        |kind: &InstKind| matches!(kind, InstKind::Call { target, .. } if target == "Base::speak");
-    let label =
-        |kind: &InstKind| matches!(kind, InstKind::Call { target, .. } if target == "Only::label");
+    let speak = |kind: &InstKind| matches!(kind, InstKind::Call { target, .. } if &**target == "Base::speak");
+    let label = |kind: &InstKind| matches!(kind, InstKind::Call { target, .. } if &**target == "Only::label");
     let late = |kind: &InstKind| matches!(kind, InstKind::CallVirtual { .. });
     let on = lower_whole_file_with_src(src).0;
     let off = crate::lower::without_cheaper_forms(|| lower_whole_file_with_src(src).0);
@@ -7884,7 +7881,7 @@ fn a_method_a_class_below_the_receiver_overrides_stays_virtual() {
                public static function named(Named $n): string { return $n->label(2); }\n}\n";
     let direct = |kind: &InstKind| {
         matches!(kind, InstKind::Call { target, .. }
-            if target == "Base::speak" || target.ends_with("::label"))
+            if &**target == "Base::speak" || target.ends_with("::label"))
     };
     let late = |kind: &InstKind| matches!(kind, InstKind::CallVirtual { .. });
     let on = lower_whole_file_with_src(src).0;
@@ -7905,8 +7902,8 @@ fn a_method_that_returns_one_property_is_the_property_read() {
                final class Run {\n  \
                public static function name(User $u): string { return $u->getName(); }\n  \
                public static function shown(User $u): string { return $u->getShown(); }\n}\n";
-    let getter_call = |kind: &InstKind| matches!(kind, InstKind::Call { target, .. } if target == "User::getName");
-    let hooked_call = |kind: &InstKind| matches!(kind, InstKind::Call { target, .. } if target == "User::getShown");
+    let getter_call = |kind: &InstKind| matches!(kind, InstKind::Call { target, .. } if &**target == "User::getName");
+    let hooked_call = |kind: &InstKind| matches!(kind, InstKind::Call { target, .. } if &**target == "User::getShown");
     let name_read = |kind: &InstKind| matches!(kind, InstKind::FieldGet { class, field, .. } if &**class == "User" && field == "name");
     let on = lower_whole_file_with_src(src).0;
     let off = crate::lower::without_cheaper_forms(|| lower_whole_file_with_src(src).0);
@@ -7977,8 +7974,8 @@ fn added_method_lowers_to_a_direct_call() {
             "no function `{label}`"
         );
     }
-    let is_first = |kind: &InstKind| matches!(kind, InstKind::Call { target, .. } if target == "Shop\\Tools::isFirst");
-    let make = |kind: &InstKind| matches!(kind, InstKind::Call { target, .. } if target == "Shop\\Tools::make");
+    let is_first = |kind: &InstKind| matches!(kind, InstKind::Call { target, .. } if &**target == "Shop\\Tools::isFirst");
+    let make = |kind: &InstKind| matches!(kind, InstKind::Call { target, .. } if &**target == "Shop\\Tools::make");
     let late = |kind: &InstKind| matches!(kind, InstKind::CallVirtual { .. });
     let descriptor = |kind: &InstKind| {
         matches!(

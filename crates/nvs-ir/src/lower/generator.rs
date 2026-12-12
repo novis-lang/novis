@@ -1111,7 +1111,7 @@ pub(crate) fn lower_generator_current(
         Ty::Object,
         InstKind::New {
             class: LOGIC_ERROR.into(),
-            ctor: Some(THROWABLE_CTOR.to_owned()),
+            ctor: Some(THROWABLE_CTOR.into()),
             args: crate::ir::Args::from([message, previous]),
         },
         &Env::default(),
@@ -1275,7 +1275,7 @@ pub(crate) fn lower_generator_unwind(
         resume,
         Ty::Bool,
         InstKind::Call {
-            target: format!("{class}::{GEN_ADVANCE}"),
+            target: format!("{class}::{GEN_ADVANCE}").into(),
             receiver: Some(gen_v),
             args: crate::ir::Args::new(),
         },

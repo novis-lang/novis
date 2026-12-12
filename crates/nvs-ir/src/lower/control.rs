@@ -1836,7 +1836,7 @@ impl<'a> Lowering<'a> {
             ret,
             InstKind::CallVirtual {
                 lsb,
-                method: method.to_owned(),
+                method: method.into(),
                 fallback: None,
                 receiver: Some(receiver),
                 args: crate::ir::Args::new(),

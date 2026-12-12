@@ -708,7 +708,7 @@ mod tests {
         assert_eq!(names, ["Alpha", "Zulu"]);
         let labels: Vec<Option<String>> = ctors
             .iter()
-            .map(|ctor| ctor.as_ref().map(|call| call.label()))
+            .map(|ctor| ctor.as_ref().map(|call| call.label().to_string()))
             .collect();
         assert_eq!(labels, [Some("Alpha::constructor".to_owned()), None]);
     }

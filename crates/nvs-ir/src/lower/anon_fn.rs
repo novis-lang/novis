@@ -533,7 +533,7 @@ fn check_param_class(
         Ty::Object,
         InstKind::New {
             class: "LogicError".into(),
-            ctor: Some(THROWABLE_CTOR.to_owned()),
+            ctor: Some(THROWABLE_CTOR.into()),
             args: crate::ir::Args::from([message, absent]),
         },
         env,
@@ -1008,7 +1008,7 @@ pub(crate) fn lower_callable(
         low.release_temporaries_since(mark, cur);
         v
     } else {
-        let target = call.label();
+        let target = call.label().clone();
         let kind = match receiver {
             // An instance target dispatches on the receiver's own class
             // wherever the label would name the wrong function — the rule
@@ -1021,7 +1021,7 @@ pub(crate) fn lower_callable(
                 );
                 InstKind::CallVirtual {
                     lsb,
-                    method: call.method.to_string(),
+                    method: call.method.clone(),
                     fallback: call.has_body.then_some(target),
                     receiver: Some(receiver),
                     args,
@@ -1051,7 +1051,7 @@ pub(crate) fn lower_callable(
                 );
                 InstKind::CallVirtual {
                     lsb: desc,
-                    method: call.method.to_string(),
+                    method: call.method.clone(),
                     fallback: call.has_body.then_some(target),
                     receiver: None,
                     args,
@@ -1086,7 +1086,7 @@ pub(crate) fn lower_callable(
                 } else {
                     InstKind::CallVirtual {
                         lsb: desc,
-                        method: call.method.to_string(),
+                        method: call.method.clone(),
                         fallback: None,
                         receiver: None,
                         args,
@@ -1116,7 +1116,7 @@ pub(crate) fn lower_callable(
         class,
         takes_receiver,
         through_class_reference,
-        Some(call.label()),
+        Some(call.label().to_string()),
         *span,
         exprs,
     )];
@@ -1236,7 +1236,7 @@ fn build_thunk_body(
         Ty::Object,
         InstKind::New {
             class: built.into(),
-            ctor: ctor.map(|call| call.label()),
+            ctor: ctor.map(|call| call.label().clone()),
             args: values,
         },
         env,
