@@ -3242,15 +3242,16 @@ fn chain_field_order<'d, 'e: 'd>(
     };
     let ancestors = crate::test_inherit::ancestors(class, env.graph);
     for parent in ancestors.iter().rev() {
-        let Some((parent_decl, src, ctx)) = table.class_decl(parent) else {
+        let Some((parent_decl, src, scope)) = table.class_decl(parent) else {
             continue;
         };
+        let scope = std::sync::Arc::new(scope);
         for field in field_order(&parent_decl.members, src) {
             let name = strip_sigil(span_text(src, field.name)).to_owned();
             let owner = Owner {
                 class: parent.clone(),
                 src,
-                ctx: ctx.clone(),
+                scope: std::sync::Arc::clone(&scope),
             };
             place(
                 name,
@@ -3286,7 +3287,8 @@ struct ChainField<'d, 'e> {
 struct Owner<'e> {
     class: QName,
     src: &'e SourceFile,
-    ctx: Ctx<'e>,
+    /// The parent's scope, shared by each field it declares.
+    scope: std::sync::Arc<crate::retrieval::Scope>,
 }
 
 /// One declaration, as `rule:core-classes/derive-property-list`'s field list reads it.
@@ -3370,10 +3372,12 @@ fn codec_field<'e>(
 ) -> FieldOutcome {
     let p = &field.decl;
     let own_src = env.src;
+    let owner_ctx;
     let decl_ctx: &Ctx<'_> = match &field.owner {
         Some(owner) => {
             env.src = owner.src;
-            &owner.ctx
+            owner_ctx = crate::retrieval::site_ctx(&owner.scope);
+            &owner_ctx
         }
         None => ctx,
     };

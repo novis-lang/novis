@@ -117,7 +117,7 @@ pub(crate) struct Site<'a> {
 /// asking for it may be in another file, in another namespace, importing
 /// another `Mode`. Kept per class declaration rather than per site, since every
 /// attribute on a class and on its members shares one.
-struct Scope {
+pub(crate) struct Scope {
     /// The namespace, shared with the scope before it when the two are the same.
     namespace: std::sync::Arc<[String]>,
     /// The file's own map at the declaration, shared, so a scope copies no import.
@@ -131,7 +131,7 @@ struct Scope {
 /// payload may write `self::MAX`; the three body-only fields are what a
 /// payload has no notion of — an attribute is not inside a hook, a constructor
 /// or a generator.
-fn site_ctx(scope: &Scope) -> Ctx<'_> {
+pub(crate) fn site_ctx(scope: &Scope) -> Ctx<'_> {
     Ctx {
         namespace: &scope.namespace,
         imports: &scope.imports,
@@ -152,27 +152,57 @@ fn site_ctx(scope: &Scope) -> Ctx<'_> {
 /// the declaration it asks about, in the same file or in another one, so a
 /// table filled as the walk descends would answer differently depending on
 /// source order.
+///
+/// Only a class that carries an attribute, on itself or on a member, takes a
+/// row. [`Self::class_decl`] finds any other class's declaration through the
+/// module's symbols when it is called. The language server builds this table
+/// once per index part, so a row per class of the program was a copy per part.
 #[derive(Default)]
 pub(crate) struct AttributeTable<'a> {
     classes: FxHashMap<QName, ClassAttrs<'a>>,
-    /// Every class declaration's own [`Scope`], indexed by [`Site::scope`].
+    /// The [`Scope`] of each class in [`Self::classes`], indexed by [`Site::scope`].
     scopes: Vec<Scope>,
-    /// Every class declaration, with its file and the index of its [`Scope`].
-    /// `crate::derive` reads a parent's properties through it, and the parent
-    /// may be declared in another file.
-    decls: FxHashMap<QName, (&'a ClassDecl, &'a SourceFile, usize)>,
+    /// The files the table was built from, which [`Self::class_decl`] searches.
+    files: &'a [crate::ProgramFile<'a>],
+    /// The module those files resolved into. `None` for an empty table.
+    module: Option<&'a nvs_hir::Module>,
 }
 
 impl<'a> AttributeTable<'a> {
     /// `class`'s declaration, the file it is written in, and the scope its
     /// names resolve through. `None` for a class with no source, such as a
     /// `Core` class.
+    ///
+    /// The symbol table names the file and the span of the declared name, and
+    /// that one file is walked to find the declaration. Only `crate::derive`
+    /// calls this, for each parent of a class that derives a codec.
     pub(crate) fn class_decl(
         &self,
         class: &QName,
-    ) -> Option<(&'a ClassDecl, &'a SourceFile, Ctx<'_>)> {
-        let (decl, src, scope) = self.decls.get(class)?;
-        Some((*decl, *src, site_ctx(&self.scopes[*scope])))
+    ) -> Option<(&'a ClassDecl, &'a SourceFile, Scope)> {
+        let module = self.module?;
+        let symbol = module.symbols.get(class)?;
+        let at = symbol.decl_span;
+        let file = self.files.iter().find(|file| file.src.id() == at.file)?;
+        let mut found = None;
+        crate::deprecated::each_declaration(
+            std::slice::from_ref(file),
+            module,
+            |stmt, src, ns, imports| {
+                if let StmtKind::ClassDecl(decl) = &stmt.kind
+                    && found.is_none()
+                    && decl.name.span == at
+                {
+                    let scope = Scope {
+                        namespace: std::sync::Arc::from(ns),
+                        imports: std::sync::Arc::clone(imports),
+                        class: class.clone(),
+                    };
+                    found = Some((&**decl, src, scope));
+                }
+            },
+        );
+        found
     }
 
     /// Whether `class`'s own method `method` carries the compiler-recognized
@@ -215,40 +245,58 @@ struct ClassAttrs<'a> {
 /// Collects every attach site in the program, through
 /// [`crate::deprecated::each_declaration`]. See [`AttributeTable`].
 pub(crate) fn build_attribute_table<'a>(
-    files: &[crate::ProgramFile<'a>],
-    module: &nvs_hir::Module,
+    files: &'a [crate::ProgramFile<'a>],
+    module: &'a nvs_hir::Module,
 ) -> AttributeTable<'a> {
-    let mut table = AttributeTable::default();
+    let mut table = AttributeTable {
+        files,
+        module: Some(module),
+        ..AttributeTable::default()
+    };
     crate::deprecated::each_declaration(files, module, |stmt, src, current_ns, current_imports| {
-        let (name, attributes, members, class) = match &stmt.kind {
-            StmtKind::ClassDecl(decl) => (&decl.name, &decl.attributes, &decl.members, Some(decl)),
-            StmtKind::InterfaceDecl(decl) => (&decl.name, &decl.attributes, &decl.members, None),
+        let (name, attributes, members) = match &stmt.kind {
+            StmtKind::ClassDecl(decl) => (&decl.name, &decl.attributes, &decl.members),
+            StmtKind::InterfaceDecl(decl) => (&decl.name, &decl.attributes, &decl.members),
             _ => return,
         };
-        let qname = QName::join(current_ns, span_text(src, name.span));
-        let scope = table.scopes.len();
-        let namespace = match table.scopes.last() {
-            Some(last) if *last.namespace == *current_ns => std::sync::Arc::clone(&last.namespace),
-            _ => std::sync::Arc::from(current_ns),
-        };
-        table.scopes.push(Scope {
-            namespace,
-            imports: std::sync::Arc::clone(current_imports),
-            class: qname.clone(),
-        });
-        if let Some(decl) = class {
-            table.decls.insert(qname.clone(), (decl, src, scope));
-        }
         // A class with no attribute on it or on any member takes no entry, since a missing
         // entry and an empty one give every reader the same answer.
         if !carried(attributes) && !members_carry(members) {
             return;
         }
+        let qname = QName::join(current_ns, span_text(src, name.span));
+        let scope = push_scope(
+            &mut table.scopes,
+            current_ns,
+            current_imports,
+            qname.clone(),
+        );
         let entry = table.classes.entry(qname).or_default();
         push(&mut entry.own, attributes, src, scope);
         collect_members(entry, members, src, scope);
     });
     table
+}
+
+/// Adds the scope of `class`, declared in `current_ns` under `current_imports`,
+/// and returns its index. The namespace is shared with the scope before it
+/// when the two are the same.
+fn push_scope(
+    scopes: &mut Vec<Scope>,
+    current_ns: &[String],
+    current_imports: &std::sync::Arc<nvs_hir::UseMap>,
+    class: QName,
+) -> usize {
+    let namespace = match scopes.last() {
+        Some(last) if *last.namespace == *current_ns => std::sync::Arc::clone(&last.namespace),
+        _ => std::sync::Arc::from(current_ns),
+    };
+    scopes.push(Scope {
+        namespace,
+        imports: std::sync::Arc::clone(current_imports),
+        class,
+    });
+    scopes.len() - 1
 }
 
 /// Whether `groups` holds at least one attribute.
