@@ -940,6 +940,16 @@ builds, and the session builds once they all end.
             none for a repeat, so nothing is left to take.
           - [x] The workers' peak measured: each extra worker adds about one part's facts
             (### Next).
+        - [ ] The values kept inline in a map or a list, and the profile after `ce747192cf`.
+          - [x] `size_of` of each value the check keeps per file or class: `MethodSig` 248,
+            `ClassSignature` 592 (in an `Arc`), `ResolvedCall` 248, `ExprTypeTable` 2,312
+            (once per output, boxed), `AddedStored` 112, `UnresolvedCall` 96.
+          - [x] A parse's syntax index rows are 40 bytes and take exactly their room, and
+            `parse` keeps its trivia at its length (`f7bfe068c5`): `code refs` 72.83 at one
+            worker, bound 80.2, and 87.76 at every core, bound 96.6.
+          - [x] A resolved call keeps its `extend` target and route slots in its box of rare
+            facts: 208 bytes (`fc24921ca1`): the check 62.98, bound 69.3.
+          - [ ] `MethodSig`'s rare fields behind one box (### Next).
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -963,41 +973,48 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9's first three items are done: the workers test passes and
-runs again. On `large_program` the check is at 63.23 bytes per source byte (bound 69.6) and
-8.04 allocations per token (bound 8.9). A cold `code refs` at one worker is at 76.41 (bound
-84.1) and 11.20 (bound 12.4). At every core it is 81.82 bytes per source byte alone and
-91.43 to 93.35 beside the file's other cases (bound 102.7), and 17.30 allocations per token
-(bound 19.1). The workers test measured 1.23, 1.24 and 1.22 times alone, and 1.15 to 1.18
-beside the other cases, against 1.25.
+Stages 1 to 8 are done. Stage 9's first three items are done. On `large_program` the check
+is at 62.98 bytes per source byte (bound 69.3) and 8.05 allocations per token (bound 8.9).
+A cold `code refs` at one worker is at 72.83 (bound 80.2) and 11.18 (bound 12.3). At every
+core it is 87.51 to 87.76 beside the file's other cases (bound 96.6), and 17.33 allocations
+per token (bound 19.1). The workers test measured 1.05 to 1.10 times, against 1.25.
 
-This session: `b78fd8425b` boxes each `FileOutput` (2,784 bytes inline) in the check
-cache's map, which kept 0.71 MB per worker, and a worker forgets a part's stub outputs
-(`Graph::forget_walked_stubs`). `ce747192cf`: a stub keeps its file's errors, so a cold
-index flags a file whose body erred again (`flagged::*` in `nvs-lsp`'s `tests/index.rs`
-had been red since `61bf4cead0`).
+This session: `f7bfe068c5`: a syntax index row is 40 bytes (`u32` ids) and the rows are
+reserved exactly from the walk's tree, and `parse` trims its trivia. `parse_with_trivia`
+does not: the check's peak is in its lowering, so its copy bought nothing there.
+`fc24921ca1`: `ResolvedCall::added_to` and `route_slots` live in its `WrittenTypeArg` box,
+read through `added_to()` and `route_slots()`; the record format is 12.
 
-Nightly 48852666865 ran on `origin/main`, `e3a5a4e8ea`, still unchanged. Local `main` has
-a fix for each of its seven failed jobs (`fefd14707b`, `ea5665beec`, `7ff4351194`,
-`e459bcad95`, `e990155cb3` and after). Only a push and the next nightly confirm them, so
-the next session checks `git rev-parse origin/main` first.
+`origin/main` is still `e3a5a4e8ea`, so nightly 48852666865's seven failed jobs still ran
+on that tree. Local `main` has a fix for each (`fefd14707b`, `ea5665beec`, `7ff4351194`,
+`e459bcad95`, `e990155cb3` and after). Only a push and the next nightly confirm them.
 
 ### Next
 
 **The final bounds** (`crates/nvs-cli/tests/start_cost.rs`, `CODE_ONE_WORKER`,
 `CODE_EVERY_CORE`, `CHECK`): 24 bytes per source byte for `code refs` at one worker and at
-every core, 14 for the check, and 4 allocations per token for both. The figures are 76.41,
-81.82, 63.23, 11.20 and 8.04, so each needs structural work.
+every core, 14 for the check, and 4 allocations per token for both. The figures are 72.83,
+87.76, 62.98, 11.18 and 8.05, so each needs structural work.
 
-In order: 1. **Large values kept inline in a map or a list.** This session's slice found a
-2.8 KB value in every bucket of a map, empty or full. Look for more: a `size_of` of each
-value type in an `FxHashMap` or `Vec` the check keeps per file or per class
-(`ExprTypeTable`'s maps, `SignatureTable`'s `MethodSig` map, `FileOutput`'s own fields,
-`ClassSignature`). An `Explore` agent can list the maps and their value types, and a
-temporary `size_of` print gives the bytes. Box a large rare value, as `ExprInfo` did.
-2. **A new profile** (`bun nv start-cost --profile check` and `--profile code`, in the
-background), since the peak's makeup moved by 7 bytes per source byte. Fix the largest site
-by bytes live at the peak. 3. The items of the older lists below.
+**The profile of `check` after `ce747192cf`** (the registry tree, `.agent-tmp/start-cost/dhat.json`),
+by bytes live at the peak: `Box<ResolvedCall>` 10.7% (now 16% smaller), the `ExprInfo` table
+8.8%, the `Stmt` lists 8.2%, the `Arg` lists 8.0%, `SourceMap::read` 4.5%, the IR's `Inst`
+lists 4.5%, the `MethodSig` map's rehash 3.4% (and its `new_uninitialized`), `Operands`
+3.2%, the `ClassMember` lists 2.3%, the span-to-`ExprId` map 2.1%. By blocks:
+`Box<ResolvedCall>` 2.4%, the `Arg` lists 2.0%, `cook_single_quoted` 1.9%,
+`uses::insert_member` 1.7%, `QName::member_text` 1.5%, `QName::parse` 1.4%.
+
+In order: 1. **`MethodSig`'s rare fields behind one `Option<Box<_>>`**, as `ResolvedCall`'s
+are. Its map keeps a 248-byte value in every bucket, empty or full. `route_slots` (32
+bytes), `type_params` and `type_bounds` (24 each, empty for every user method),
+`core_class` and `contagious_return` are rare. Builders: `core_lib.rs:656`,
+`error_lib.rs:380`, `ext_lib.rs:358`, `iter_lib.rs:387`, `signatures.rs:2180`; readers of
+`type_params` are about 60 lines. 2. A `--profile code` run, which this session did not
+take: the index's makeup moved. 3. The items of the older lists below.
+
+Tests that may go red at the full gate, from this session: a test that pins a stored record's
+bytes or the format number 11, and an `nvs-syntax` test that reads an index row's `parent`
+as an `Option<usize>` (every test target builds, so none is expected).
 
 What the probes showed after `10b60b914d`, per part at 4 workers on the 100-copy tree: a
 part's own peak has two humps of about the same height. The first is the walk's end, about
@@ -1010,7 +1027,7 @@ touches before a commit) still work.
 
 Smaller parts stay declined, and so does a cap on the workers.
 
-Tests that may go red at the full gate, from this session: an `nvs-types` `partial` test
+Tests that may go red at the full gate, from the session before: an `nvs-types` `partial` test
 that counts the allocations of a check that keeps outputs (one box per kept output), and an
 `nvs-lsp` test that counts a worker's kept outputs or checks after a part (a worker forgets
 a part's outputs, and a later check of the file walks it again, as it did before).
