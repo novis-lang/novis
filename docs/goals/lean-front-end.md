@@ -697,6 +697,8 @@ builds, and the session builds once they all end.
     - [x] `build_analysis`'s program-sized lists per part: the parts of a plan share one
       list of its reads, and send no `skipped` list (`195da211f4`): every core 102.37,
       1.24 to 1.26 times one worker.
+    - [x] Every use a record lists shares the file's path and its method's name
+      (`10b60b914d`): every core 99.24, one worker 79.75; 1.26 to 1.28 times.
     - [ ] The walk's facts and `after_walk` per part (### Next).
   - [ ] The test passes, its `ignore` is removed, and `CODE_EVERY_CORE` is lowered.
 - [ ] Run `bun nv start-cost --profile check` and `--profile code` (`code refs`) again, and fix the
@@ -958,18 +960,17 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first two items are done. On `large_program` the check is
-at 8.04 allocations per token (bound 8.9) and 70.20 bytes per source byte (bound 77.2). A
-cold `code refs` at one worker is at 82.87 bytes per source byte (bound 91.4) and 11.38
-allocations per token (bound 12.9), and at every core at 102.37 and 17.53, so
-`CODE_EVERY_CORE` is now 112.7 and 19.3. The workers test, still `#[ignore]`d, measures the
-every-core peak at 1.24 to 1.26 times the one-worker peak (19.6 to 20.0 MB against
-15.86 MB), against 1.25. It passed three runs and failed two of the next three. It now
-prints its ratio.
+at 8.03 allocations per token (bound 8.9) and 70.20 bytes per source byte (bound 77.2). A
+cold `code refs` at one worker is at 79.75 bytes per source byte (bound 87.8) and 11.19
+allocations per token (bound 12.4), and at every core at 99.24 and 17.34 (bounds 109.2
+and 19.1). The workers test, still `#[ignore]`d, measured 1.26, 1.28 and 1.27 times in
+three runs (19.17 to 19.42 MB against 15.23 MB at one worker), against 1.25.
 
-This session took one slice (`195da211f4`): the parts of a plan share one list of the
-files the plan read (`index::SharedReads`, kept on the plan's `Resolution`). A part sends
-no `skipped` list, and its left-out rows are a digest per loaded file with no path. The
-every-core peak fell from 21.8 to 22.0 MB to 19.6 to 20.0 MB, 1.37 to about 1.25 times.
+This session took one slice (`10b60b914d`): every use a file's record lists shares the
+file's path (`Site::path`, an `Arc<Path>`) and its method's name (`Occurrence::caller`).
+A part's records were 450 KB, 280 KB of it occurrences. Both peaks fell by about the same
+bytes, so the ratio did not. On the 100-copy tree (`sh .agent-tmp/peak.sh 1 4 all`): 64.3
+MB at 1 worker, 68.5 at 4, 84.2 at every core, down from 66.5, 70.7 and 87.5.
 
 Nightly 48852666865 ran on `origin/main`, `e3a5a4e8ea`, which is still unchanged, and the
 acceptance sweep names its seven failed jobs again. Local `main` has a fix for each:
@@ -981,10 +982,12 @@ sweep keeps naming this run, and the next session checks `git rev-parse origin/m
 
 ### Next
 
-**The workers' peak: the last 0.3 MB.** `sh .agent-tmp/peak.sh 1 4 all` prints the peak and
-allocations of a cold `code refs` on the 100-copy tree per worker count (after this
-session: 66.5 MB at 1 worker, 70.7 at 4, 87.5 at every core). `.agent-tmp/probes.patch`
-puts the probes back: it no longer applies plainly, so use `git apply --3way`, and before a
+**The workers' peak: about 0.2 to 0.4 MB at every core.** The bound needs the every-core
+peak at or under 19.04 MB while one worker stays at 15.23. A cut that lowers both alike
+does not move the ratio: the lever is what a part holds that one worker's run does not
+hold at its own peak. `sh .agent-tmp/peak.sh 1 4 all` prints the peak and allocations of
+a cold `code refs` on the 100-copy tree per worker count. `.agent-tmp/probes.patch` puts
+the probes back: it no longer applies plainly, so use `git apply --3way`, and before a
 commit `git restore --staged --worktree` the five files it touches (`document.rs`,
 `index.rs`, `budget.rs`, `nvs-types`' `check.rs` and `lib.rs`). Run it with `PROBE=4000`
 and read one thread's lines (`grep "ThreadId(3)"`).
@@ -992,9 +995,9 @@ and read one thread's lines (`grep "ThreadId(3)"`).
 What the probes showed after `195da211f4`, per part at 4 workers, from a part's start at
 0.29 MB: `adopt` +0.22, `exprs` +0.11, the check's setup to `defaults` +0.47 (the closure
 0.19, the attribute table 0.12), the walk +1.38, `after_walk` +0.23, `trim` -0.07, the end
-of `check_resolved` -0.41, then the records +0.75 in `build_analysis`, the part's highest
-point (about 2.7 MB above its start). A thread's live bytes count what it allocated and
-another thread freed, so the records it sends to the server stay in its figure.
+of `check_resolved` -0.41, then the records +0.75 in `build_analysis` (now about 0.1 MB
+less), the part's highest point. A thread's live bytes count what it allocated and another
+thread freed, so the records it sends to the server stay in its figure.
 
 Measured and not the lever: `Resolution::for_part`'s clones are small (no lent file, 100
 autoload sites, 1620 trivia entries, no diagnostic). Clearing the worker's `CheckCache`
@@ -1006,15 +1009,22 @@ session's state (41 MB of live bytes on the 100-copy tree, much of it parses the
 shares) while the other workers run the parts.
 
 In order: 1. The walk's facts: a part builds each file's `Indexed` record as that file's
-walk ends and frees its facts (`occurrences` and `FileScope::of` read `Analysed`'s
-program-wide `exprs`, so check what they read beyond one file first). The records then
-need not sit beside every file's facts. 2. `check_resolved`'s per-part lists over the
-program's files (`files`, `left_out`, `sources`, `owned`): under 0.1 MB, so only after 1.
-3. A smaller `index::record`. 4. Remove the `ignore` on
+walk ends and frees its facts. The records need `Analysed` (`record`, `index.rs`), which
+exists only after `check_resolved` returns, and read the program's `diags` and `erring`,
+so a record built during the walk needs those split per file first. `occurrences` and
+`FileScope::of` read `Analysed`'s program-wide `exprs`. 2. The rest of a record: the
+occurrence list keeps a third of its room spare (about 43 KB a part), and each `symbol`
+is a `String` per use (21 KB). `Indexed::shrink_to_fit` runs only at the long idle
+(`SymbolIndex::compact`). 3. `check_resolved`'s per-part lists over the program's files
+(`files`, `left_out`, `sources`, `owned`): under 0.1 MB. 4. Remove the `ignore` on
 `a_cold_index_peak_does_not_grow_with_its_workers` once three runs pass, and lower
 `CODE_EVERY_CORE`. Smaller parts stay declined, and so does a cap on the workers.
 
-Tests that may go red at the full gate, from this session: an `nvs-lsp` test that builds an
+Tests that may go red at the full gate, from this session: an `nvs-lsp` or `nvs-cli` test
+that compares a `Site`'s path with a `PathBuf` or an occurrence's caller with a `String`
+(every test target builds, so none is expected).
+
+From the session before: an `nvs-lsp` test that builds an
 `Analysis` or reads its `skipped` list, or pins `keep_green`'s verdict for a part whose
 reads were another part's (every test target builds, so none is expected).
 
