@@ -174,6 +174,8 @@ export function parse(args: string[]): Args | string {
 
 /** Where `--code` and `--profile` write the registry copy in the distro. */
 const REGISTRY_DIR = "/var/tmp/nvs-start-cost/registry";
+/** The data folder a `--profile` run gives `nvs`, on the Linux side so its store opens. */
+const PROFILE_DATA_DIR = "/var/tmp/nvs-start-cost/profile-data";
 /** The copies `--code` times and `--profile` profiles. */
 export const CODE_COPIES = 18;
 export const PROFILE_COPIES = 2;
@@ -442,10 +444,14 @@ async function profileRun(command: string, copies: number, large: boolean, calle
     : [command, CODE_COMMANDS.find(([name]) => name === command)![1], ""];
   const local = join(WORK, "dhat.json");
   rmSync(local, { force: true });
+  // The data folder sits on the Linux side. Under `/mnt` its private folder cannot be made,
+  // so `nvs` runs with no store, and a check then keeps each walked output whole, as the
+  // start-cost tests' runs never do.
+  const data = PROFILE_DATA_DIR;
   const line =
-    `cd ${q(large ? wslPath(largeDir) : REGISTRY_DIR)} && rm -rf profile-data && ` +
-    `${env}valgrind --tool=dhat --num-callers=60 --dhat-out-file=${q(wslPath(local))} ${q(built.exe)} --data profile-data ${argv.map(q).join(" ")} ` +
-    `>/dev/null 2>valgrind.log; echo "exit $?"; rm -rf profile-data; tail -n 4 valgrind.log`;
+    `cd ${q(large ? wslPath(largeDir) : REGISTRY_DIR)} && rm -rf ${q(data)} && ` +
+    `${env}valgrind --tool=dhat --num-callers=60 --dhat-out-file=${q(wslPath(local))} ${q(built.exe)} --data ${q(data)} ${argv.map(q).join(" ")} ` +
+    `>/dev/null 2>valgrind.log; echo "exit $?"; rm -rf ${q(data)}; tail -n 4 valgrind.log`;
   // valgrind runs the debug build some fifty times slower and prints nothing while it does.
   const result = await runProc(wslArgv(line), { timeoutMs: 2 * 60 * 60 * 1000, hang: false });
   console.log(result.stdout.trimEnd());
