@@ -67328,8 +67328,8 @@ When one run finds both, the status is `2`.
 
 Prints information about the code of the project you are in. It uses the same index as the editor.
 An index is a list of every name in the project and every place it is used. The project is the folder of the nearest `nvs.toml` at or above the working directory, or the working directory
-when there is none. Every `.nvs` file in it is read. Only `rename`, `move` and `order` change
-files.
+when there is none. Every `.nvs` file in it is read. Only `rename`, `move`, `delete`, `extract`,
+`implement`, `inline`, `signature` and `order` change files.
 
 #### The index file
 
@@ -67341,8 +67341,15 @@ full analysis gives. A new file is analysed, and a deleted file leaves
 the index. When a settings file or an extension changed, the whole project is analysed again.
 
 After it analysed anything, the call saves the index file again, and the editor's next start uses
-it. Without a data folder, the call analyses the whole project and saves nothing. The other
-commands, such as `nvs check` and `nvs run`, never read this file.
+it. The other commands, such as `nvs check` and `nvs run`, never read this file.
+
+When the data folder cannot be written, or there is no data folder, the index file is saved in your
+cache folder instead. That is `%LOCALAPPDATA%\nvs` on Windows, `~/Library/Caches/nvs` on macOS, and
+`$XDG_CACHE_HOME/nvs` or `~/.cache/nvs` on Linux. The call then prints one line on standard error.
+The line names the folder it could not write and the folder it used. When no folder can be written,
+the call analyses the whole project and saves nothing, and the line says so.
+
+`outline` does not use the index. It reads and parses only the file you name.
 
 #### The verbs
 

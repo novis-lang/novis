@@ -1347,13 +1347,13 @@
   },
   "/reference/cli/nvs-code/": {
     "feature": "tools:cli/nvs-code",
-    "hash": "4dad570977487c94",
+    "hash": "366634856211b0d9",
     "questions": [
       "Find every place a method is used in my project",
       "Move a class to another namespace and update every use line",
       "Find the methods and classes nothing uses, and delete them safely",
       "Add a parameter to a method and write a value at every call",
-      "Extract an interface from a class from the terminal",
+      "Where is the nvs code index saved when the data folder is read-only?",
       "Which routes and tests reach a method, or several methods at once?"
     ]
   },
@@ -1542,7 +1542,7 @@
   },
   "/reference/cli/nvs-serve/": {
     "feature": "tools:server/nvs-serve",
-    "hash": "431dc8388cddc4c1",
+    "hash": "9a2a226863a08632",
     "questions": [
       "Start a local web server for my program",
       "What happens when one of my apps does not compile at start?",
@@ -14408,13 +14408,14 @@
   },
   "/reference/core/request/querystring/": {
     "feature": "Core\\Request::queryString",
-    "hash": "d89b7e4dd386ef7b",
+    "hash": "c0a3f221e2eeb920",
     "questions": [
       "How do I get the whole query string of a request?",
       "Read the raw text after the question mark in the URL",
       "Get every value of a URL parameter that is sent twice",
       "Why is a plus sign not turned into a space?",
-      "What do I get when the URL has no question mark?"
+      "What do I get when the URL has no question mark?",
+      "Is the form body of a POST request part of the query string?"
     ]
   },
   "/reference/core/request/route/": {
@@ -14495,13 +14496,14 @@
   },
   "/reference/core/request-mount/name/": {
     "feature": "Core\\Request\\Mount::name",
-    "hash": "90cf75dc221963ae",
+    "hash": "5abacccf5fd124dd",
     "questions": [
       "How do I give a server mount a name?",
       "Act differently when one program is served at two addresses",
       "Tell the admin address apart from the public one in my code",
       "Put the customer from a mount pattern into the mount name",
-      "Is the mount name safe to use without checking it?"
+      "Is the mount name safe to use without checking it?",
+      "Are upper and lower case different in a mount name?"
     ]
   },
   "/reference/core/request-mount/prefix/": {
@@ -21334,7 +21336,7 @@
   },
   "/tools/cli/": {
     "feature": "tools/cli/index.mdx",
-    "hash": "af662b9ae6b272ca",
+    "hash": "57b5568f692bf17b",
     "questions": [
       "How do I check my code for errors from the command line?",
       "Get compiler errors as JSON for a script or CI",

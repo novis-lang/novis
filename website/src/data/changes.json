@@ -25,6 +25,16 @@
       "text": "`nvs check` now uses less memory on a large program. It reads each file one time, and it looks for warnings in one file at a time."
     },
     {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "Core\\Program::implementing",
+        "Core\\Program::implementingWith",
+        "Core\\Program::constructors"
+      ],
+      "text": "`Core\\Program::implementing`, `implementingWith` and `constructors` find every class that implements an interface or extends a class. When the number of these classes doubles, their work now doubles too. Before, it grew four times."
+    },
+    {
       "kind": "new",
       "breaking": false,
       "features": [
@@ -677,10 +687,6 @@
     "Core\\Db\\Connection::execute": {
       "hash": "5b140d5e4d8b7ebb",
       "why": "Only the tests changed. They now read the tree as it is, and no behaviour moved."
-    },
-    "Core\\Program::implementing": {
-      "hash": "5c3147414f06fd4b",
-      "why": "lean-front-end moved these tests while it cut the check's allocations; what a program sees did not change"
     },
     "Core\\Queue\\AttemptError::errorClass": {
       "hash": "f28ec6050341b4a8",

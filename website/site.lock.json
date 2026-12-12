@@ -2361,16 +2361,16 @@
     "Core\\Process\\Result::stdout": "61951031b63855c5"
   },
   "docs/examples/core/Program/constructors/about.md": {
-    "Core\\Program::constructors": "b65d8051eb118f72"
+    "Core\\Program::constructors": "dd6b8e8033522a05"
   },
   "docs/examples/core/Program/id/about.md": {
     "Core\\Program::id": "1968df2b1f5082bc"
   },
   "docs/examples/core/Program/implementing/about.md": {
-    "Core\\Program::implementing": "324cc7d32043fc18"
+    "Core\\Program::implementing": "29cadbcb08149697"
   },
   "docs/examples/core/Program/implementingWith/about.md": {
-    "Core\\Program::implementingWith": "4a93db638b621f5d"
+    "Core\\Program::implementingWith": "5ca2df5b152b7b68"
   },
   "docs/examples/core/Queue/cancel/about.md": {
     "Core\\Queue::cancel": "1e04cf7979a06822"
@@ -7802,16 +7802,16 @@
     "Core\\Process\\Result::stdout": "79fa3fb3ee5f0ce0"
   },
   "help:Core\\Program::constructors": {
-    "Core\\Program::constructors": "dd5b6a4b85fff089"
+    "Core\\Program::constructors": "ffd9fa811380e6e8"
   },
   "help:Core\\Program::id": {
     "Core\\Program::id": "894ae9e6618b1ae6"
   },
   "help:Core\\Program::implementing": {
-    "Core\\Program::implementing": "437acc7dbfb535d8"
+    "Core\\Program::implementing": "02601f2eabb4c462"
   },
   "help:Core\\Program::implementingWith": {
-    "Core\\Program::implementingWith": "e18398cf84029588"
+    "Core\\Program::implementingWith": "a683e3728ed2e00d"
   },
   "help:Core\\Queue::cancel": {
     "Core\\Queue::cancel": "0a2ab68512cf058f"

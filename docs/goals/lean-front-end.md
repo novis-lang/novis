@@ -45,7 +45,7 @@ stages:
     status: done
   - id: 11
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: counted-baseline
@@ -1245,12 +1245,19 @@ builds, and the session builds once they all end.
 
 ### 11. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
+
+Stage 11 is done. The build, `cargo clippy --all-targets -- -D warnings` and
+`an_enumeration_of_the_programs_classes_releases_in_proportion_to_its_classes` are green, and
+`bun nv close --goal lean-front-end` is green. Its first run named three reds, all fixed in one
+pass: a broken rustdoc link in `crates/nvs-hir/src/lenders.rs`, the stale stamps and missing
+`changes.json` entry of the three `Core\Program` enumerations, and five stale question entries
+and `llms-full.txt`. The goal is closed without the full gate, which runs at a later goal.
 
 Stages 1 to 9 are done, and the final bounds hold (`e6845c00d2`: the check at 3.82 allocations
 per token and 56.47 peak bytes per source byte, `code refs` at 3.96 and 54.53 with one worker
@@ -1269,8 +1276,8 @@ from 4 to 64 classes. `an_enumeration_of_the_programs_classes_releases_in_propor
 
 ### Next
 
-1. Stage 11: the goal's close, `bun nv close --goal lean-front-end`, with a build and this
-   goal's tests by name. The full gate runs at a later goal of the chain.
+1. Nothing in this goal. The full gate of a later goal runs `looper verify` over its work, and
+   the tests named below are the ones that may go red there.
 2. The nightly 48852666865 (at `e3a5a4e8ea`) was read: each of its seven red jobs was fixed by a
    later commit. The yanked `owned_ttf_parser` by `fefd14707b`, the cost guards' release compile
    error by `ea5665beec`, the request-gate test by `7ff4351194`, macOS `zero_growth` by
