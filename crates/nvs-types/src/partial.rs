@@ -381,6 +381,18 @@ impl CheckCache {
         ids
     }
 
+    /// Makes room for one kept output per file of a program of `files` files, before the walk
+    /// keeps the first, so the maps never rehash while the walk fills them. A file kept from an
+    /// earlier run already has its entry, so the room is at most `files` entries.
+    pub(crate) fn reserve_walk(&mut self, files: usize) {
+        self.outputs
+            .reserve(files.saturating_sub(self.outputs.len()));
+        if self.keep_records {
+            self.records
+                .reserve(files.saturating_sub(self.records.len()));
+        }
+    }
+
     /// Keeps the walked `output` of the file `id`, which `ids` names with every other file of
     /// the program. With [`set_keep_records`](Self::set_keep_records) on, the output is encoded
     /// into its record first, and its expression facts are returned for the program's table

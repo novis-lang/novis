@@ -174,7 +174,8 @@ impl Summaries {
     /// [`Self::of`] from each function's name and parts alone, in program order, so it solves
     /// with no function's instructions held.
     pub(crate) fn of_named(bodies: &[(&str, &Own)]) -> Self {
-        let mut by_name: FxHashMap<String, Summary> = FxHashMap::default();
+        let mut by_name: FxHashMap<String, Summary> =
+            FxHashMap::with_capacity_and_hasher(bodies.len(), Default::default());
         for (name, _) in bodies {
             by_name.insert((*name).to_owned(), Summary::default());
         }
