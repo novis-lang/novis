@@ -6,7 +6,7 @@ context: [crates/nvs-db/src/sql.rs, docs/rules/core-classes/db-column-types.md, 
 stages:
   - id: 1
     title: "a Core\\Time\\Instant binds as UTC with microseconds on every driver, and a connection that is not UTC throws naming its block"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/db/bind.rs, crates/nvs-db/src/pg.rs, crates/nvs-db/src/mysql.rs, crates/nvs-db/src/sqlite.rs, crates/nvs-db/src/tds/rpc.rs, docs/rules/core-classes/db-parameters.md]
   - id: 2
     title: "Row::instant and a derived Instant property read a zone-less column through the declared zone"
@@ -132,19 +132,21 @@ has nothing to read. The trace and the debug viewer show every statement
 recognizes a `Core\Time\Instant` and gives `nvs-db` one driver-neutral parameter for it: microseconds
 since the Unix epoch, in UTC. `nvs-db` cannot see `Core` classes (`rule:core-classes/db-crate-boundary`),
 so the conversion is in `nvs-stdlib`. Nanoseconds below a microsecond are dropped (the floor), and the
-reference card says so. Each driver sends it in its native form:
+reference card says so. **Each driver sends text, not a binary form** (built, decided in stage 1):
+every wire driver sends every parameter as text with no type, so a binary timestamp would need a
+per-marker type the protocols do not carry today. `nvs_db::sql::instant_text` builds the UTC civil
+time with six fraction digits, and each driver's `encode_instant` adds its suffix:
 
-- **PostgreSQL** (`crates/nvs-db/src/pg.rs:2083`): a binary `timestamptz`.
-- **MySQL and MariaDB** (`crates/nvs-db/src/mysql.rs:3968`): a binary `DATETIME` with microseconds,
-  holding the UTC civil time.
-- **SQL Server** (`crates/nvs-db/src/tds/rpc.rs:594`): a `datetimeoffset` with scale 6 and offset 0.
-- **SQLite** (`crates/nvs-db/src/sqlite.rs:384`): the text `YYYY-MM-DD HH:MM:SS.ffffff+00:00`.
-  SQLite's reader (`sqlite_column_value`, `crates/nvs-stdlib/src/db/execute.rs:1450`) reads that
-  text for a `TIMESTAMPTZ`, `DATETIME` and `TIMESTAMP` declared column. A zone-less column's text
-  that carries an offset reads by its offset.
+- **PostgreSQL**: `+00`, read as `timestamptz`.
+- **MySQL and MariaDB**: no suffix, the UTC civil time a `DATETIME(6)` stores.
+- **SQL Server**: ` +00:00`, cast from `nvarchar` to `datetimeoffset`.
+- **SQLite**: `+00:00`, stored as text. A column declared `TIMESTAMPTZ` or `... WITH TIME ZONE` is
+  now `ColumnType::Instant` (`SqliteColumn::column_type`) and reads that text as an `Instant`. A
+  `DATETIME`/`TIMESTAMP` cell whose text carries an offset reads by its offset
+  (`crate::time::datetime_of_text`).
 
-If one session cannot thread the new parameter through all four encoders, the stage splits:
-PostgreSQL and SQLite first, MySQL and SQL Server second.
+`Encoder`'s two variants (`crates/nvs-stdlib/src/db/pool.rs`) carry the instant encoder beside the
+value encoder, and `rendering_of` returns the connection's zone (`nvs_db::Connection::time_zone`).
 
 **A bind on a connection that is not UTC throws.** When `[db.<name>] time_zone` (`time_zone_for`,
 `sql.rs:1160`) gives an offset other than zero, binding an `Instant` throws the error class
@@ -253,22 +255,22 @@ goal runs after `derive-gaps`.
 
 ### 1. a Core\Time\Instant binds as UTC with microseconds on every driver, and a connection that is not UTC throws naming its block
 
-- [ ] `tests/conformance/core/db-an-instant-binds-as-utc-and-reads-back.nvst:1`: an `Instant` with
+- [x] `tests/conformance/core/db-an-instant-binds-as-utc-and-reads-back.nvst:1`: an `Instant` with
   nanoseconds bound to SQLite and read back with `Row::instant`, equal to the microsecond floor.
   Written first. `rule:core-classes/db-parameters`.
-- [ ] `crates/nvs-stdlib/src/db/bind.rs:116`: recognize the `Instant`, check the connection's zone,
+- [x] `crates/nvs-stdlib/src/db/bind.rs:116`: recognize the `Instant`, check the connection's zone,
   build the parameter. `an_instant_bind_on_a_connection_that_is_not_utc_names_the_block` in its test
   block.
-- [ ] `crates/nvs-db/src/pg.rs:2083` and `crates/nvs-db/src/sqlite.rs:384`: encode it, with
+- [x] `crates/nvs-db/src/pg.rs:2083` and `crates/nvs-db/src/sqlite.rs:384`: encode it, with
   `pg_binds_an_instant_as_timestamptz_microseconds` and `sqlite_binds_an_instant_as_utc_text`.
   `crates/nvs-stdlib/src/db/execute.rs:1450`: SQLite reads the text with an offset.
-- [ ] `crates/nvs-db/src/mysql.rs:3968` and `crates/nvs-db/src/tds/rpc.rs:594`: encode it, with
+- [x] `crates/nvs-db/src/mysql.rs:3968` and `crates/nvs-db/src/tds/rpc.rs:594`: encode it, with
   `mysql_binds_an_instant_as_a_utc_datetime` and `tds_binds_an_instant_as_a_utc_datetimeoffset`.
-- [ ] `crates/nvs-db/src/sql.rs:946`: the message lists `Core\Time\Instant`.
-- [ ] `crates/nvs-stdlib/tests/db_stream.rs:82`: `an_instant_binds_and_reads_back_on_this_server`,
+- [x] `crates/nvs-db/src/sql.rs:946`: the message lists `Core\Time\Instant`.
+- [x] `crates/nvs-stdlib/tests/db_stream.rs:82`: `an_instant_binds_and_reads_back_on_this_server`,
   which returns without asserting when no matrix leg is set, as the file's other cases do. Run the
   stage's Rust tests once by name.
-- [ ] `docs/rules/core-classes/db-parameters.md:1` and `docs/rules/core-classes/db-column-types.md:19`:
+- [x] `docs/rules/core-classes/db-parameters.md:1` and `docs/rules/core-classes/db-column-types.md:19`:
   the text of § *The rules*.
 
 ### 2. Row::instant and a derived Instant property read a zone-less column through the declared zone
@@ -351,15 +353,32 @@ are disjoint. None of them builds, and the session builds once they all end.
 
 ### State
 
-Written by an interactive session on 2026-12-09. Nothing of this goal is built. Every anchor was read
-on that day. `time_zone` is already read per block (`crates/nvs-db/src/sql.rs:1160`), and the default
-is UTC.
+Stage 1 is done (`7c69d87e73`). An `Instant` binds on all five drivers through each driver's
+`encode_instant`, and a non-UTC connection throws `LogicError` naming its block. The stage's five
+lib tests, `db-an-instant-binds-as-utc-and-reads-back.nvst` and
+`an_instant_binds_and_reads_back_on_this_server` ran green once. The last ran with no leg and on a
+local SQLite leg only: Docker is not running on this machine, so the PostgreSQL, MySQL, MariaDB and
+SQL Server legs first run in CI's matrix. If one of them is red, the likely cause is the server's
+cast of the bound text in `instant_read_back` (`crates/nvs-stdlib/tests/db_stream.rs`), not the
+encoder.
+
+Two existing cases changed with the behaviour: the bindable-types message in
+`tests/conformance/class/a-class-value-inside-a-stored-object-is-an-error-at-any-depth.nvst`, and
+`db-row-instant-refuses-every-column-that-carries-no-zone.nvst`, whose SQLite `timestamptz` column
+now reads as an `Instant`. No test is expected to go red.
+
+The nightly failures the sweep listed (run 48852666865, sha `e3a5a4e8ea`) were all fixed by later
+commits before this session: the yanked crate by `fefd14707b`, the cost guards' release build by
+`ea5665beec`, the request-gate test by `7ff4351194`, and the two zero-growth tests by `e459bcad95`
+and `6db3e2779e`.
 
 ### Next
 
-Stage 1 from its first item, in `crates/nvs-stdlib/src/db/bind.rs:116` and the four encoders
-(`crates/nvs-db/src/pg.rs:2083`, `crates/nvs-db/src/mysql.rs:3968`, `crates/nvs-db/src/sqlite.rs:384`,
-`crates/nvs-db/src/tds/rpc.rs:594`). It starts once `derive-gaps` is reached, which
-`docs/goals/derive-gaps.md` being deleted shows. Stages 3 and 5 may start beside it as side goals.
+Stage 2: `Row::instant` (`crates/nvs-stdlib/src/db/row.rs:1179`, `nvs_core_db_row_instant`) accepts
+the `Core\Time\DateTime` a zone-less column gives and returns its moment, and a derived `Instant`
+property does the same (`crates/nvs-stdlib/src/db/row.rs:501`). One conversion function serves
+both. After it, `db-row-instant-refuses-every-column-that-carries-no-zone.nvst` expects `seen`
+(a `datetime` column) to answer, and the case is renamed or rewritten to match. Stages 3 and 5 may
+still run beside it as side goals.
 
 ### Backlog
