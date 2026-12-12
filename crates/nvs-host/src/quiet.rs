@@ -238,6 +238,12 @@ pub const SHORT_IDLE: Duration = Duration::from_secs(30);
 /// not wait on it; the compile check of `nvs serve` does.
 pub const LONG_IDLE: Duration = Duration::from_secs(600);
 
+/// Taken for its whole run by a test of this crate that moves the process's idle clock, and by
+/// one that counts what a waiting core does. A core that waits reads the clock, so a move made
+/// by another test can make it rest in the middle of a count.
+#[cfg(test)]
+pub(crate) static IDLE_CLOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// One scheduler's quiet clock: the turns of work it ran, and since when it ran none.
 #[derive(Debug, Default)]
 pub(crate) struct Quiet {
@@ -330,12 +336,9 @@ impl Quiet {
 mod tests {
     use super::*;
 
-    /// A test that moves the process's idle clock takes this for its whole run.
-    static CLOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
     #[test]
     fn a_core_rests_once_after_the_short_idle_and_again_only_after_work() {
-        let _clock = CLOCK
+        let _clock = IDLE_CLOCK
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut quiet = Quiet::default();
@@ -367,7 +370,7 @@ mod tests {
         use nvs_runtime::ConstantArrays;
         use nvs_runtime::object::FieldDefault;
 
-        let _clock = CLOCK
+        let _clock = IDLE_CLOCK
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let recipe = || FieldDefault::Array(vec![("0".to_owned(), FieldDefault::Int(1))]);

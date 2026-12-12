@@ -1513,10 +1513,15 @@ mod tests {
     /// first lock, so [`run`] takes that lock on the core before it submits.
     /// The warm-up parks the task once on a wake it sent itself, because the
     /// warm-up call may return before it parks, and the scheduler's parked set
-    /// allocates on its first park (one allocation, seen under TSAN).
+    /// allocates on its first park (one allocation, seen under TSAN). The test
+    /// holds the idle clock: a skip made by another test of this binary made
+    /// the parked core rest inside one batch, which allocated 13 times more.
     #[test]
     fn calls_one_after_another_use_one_thread_and_allocate_the_same() {
         const BATCH: usize = 500;
+        let _clock = crate::quiet::IDLE_CLOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut sched = Scheduler::new();
         let _installed = install(Reactor::new().expect("the OS refused a poll"));
 
