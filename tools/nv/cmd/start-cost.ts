@@ -63,6 +63,10 @@
 // `nvs_runtime::budget` that every allocation passes through. DHAT's file is kept at
 // `.agent-tmp/start-cost/dhat.json` for a closer look.
 //
+// `--profile <command> --large` profiles the large program the start-cost tests bound in place of the
+// registry: 20 copies written under `.agent-tmp/start-cost/large-profile/`, and the tests' own
+// `code refs Shop3\Book` at one index worker or `check app.nvs`. `--copies N` changes the 20.
+//
 // `--callers <frame>` ranks the callers of every frame whose name has `<frame>`, at any depth of a
 // stack: each stack is counted under the next `nvs_` frame below the match, so a name such as
 // `Summary as core::clone::Clone` or `to_string` says who clones or prints. With `--profile` it ranks the new profile; alone it
@@ -82,7 +86,7 @@ import { releaseCli } from "../lib/relink.ts";
 import { wslArgv } from "../lib/wsl.ts";
 
 export const summary =
-  "time one start of nvs per command and count its work per start phase: nv start-cost [--runs N] [--floor | --large | --code [--copies N] | --profile <check|code> [--callers <site>] | --callers <site>]";
+  "time one start of nvs per command and count its work per start phase: nv start-cost [--runs N] [--floor | --large | --code [--copies N] | --profile <check|code> [--large] [--callers <site>] | --callers <site>]";
 
 /** `linux-test`'s target directory in the distro, so `--floor` reuses what its builds compiled. */
 const WSL_TARGET = "/var/tmp/nvs-target-wsl";
@@ -153,7 +157,8 @@ export function parse(args: string[]): Args | string {
       if (callers === undefined || callers === "") return "--callers needs the text of a site's name";
     } else return `unknown argument ${arg}`;
   }
-  if ([floor, large, code, profile !== undefined].filter(Boolean).length > 1) {
+  // `--profile` beside `--large` profiles the large program in place of the registry.
+  if ([floor, large && profile === undefined, code, profile !== undefined].filter(Boolean).length > 1) {
     return "--floor, --large, --code and --profile are separate measurements; name one";
   }
   if (callers !== undefined && (floor || large || code)) return "--callers goes alone or with --profile";
@@ -172,6 +177,16 @@ const REGISTRY_DIR = "/var/tmp/nvs-start-cost/registry";
 /** The copies `--code` times and `--profile` profiles. */
 export const CODE_COPIES = 18;
 export const PROFILE_COPIES = 2;
+/** The copies `--profile --large` takes: the tests' 20, so its peak is the one they bound. */
+export const PROFILE_LARGE_COPIES = 20;
+/**
+ * The commands `--profile --large` takes, as `tests/start_cost.rs` runs them on the large program,
+ * with the worker count its one-worker case sets.
+ */
+export const LARGE_PROFILE_COMMANDS: [string, string[], string][] = [
+  ["code refs", ["code", "refs", "Shop3\\Book"], "NOVIS_INDEX_WORKERS=1 "],
+  ["check", ["check", "app.nvs"], ""],
+];
 /**
  * The two commands `--code` times and `--profile` takes, as they run in the registry copy. `code
  * refs` builds the whole index, and `code outline` reads one parse of one file, so `refs` is the
@@ -214,7 +229,7 @@ async function syncedMirror(): Promise<{ mirror: string } | { error: string }> {
 }
 
 /** Syncs the WSL copy, builds its `nvs` in `profile`, and writes the registry copy of `copies` copies. */
-async function wslRegistry(profile: "release" | "debug", copies: number): Promise<{ exe: string } | number> {
+async function wslRegistry(profile: "release" | "debug", copies: number, registry = true): Promise<{ exe: string } | number> {
   const synced = await syncedMirror();
   if ("error" in synced) {
     console.error(`nv start-cost: ${synced.error}`);
@@ -225,6 +240,7 @@ async function wslRegistry(profile: "release" | "debug", copies: number): Promis
   // cargo prints nothing while thin LTO links one unit, so the watch is off and the timeout bounds it.
   const built = await passthrough(wslArgv(build), { timeoutMs: 2 * 60 * 60 * 1000, hang: false });
   if (built !== 0) return built;
+  if (!registry) return { exe: `${WSL_TARGET}/${profile}/nvs` };
   const written = await runProc(wslArgv(registryLine(synced.mirror, REGISTRY_DIR, copies)), { timeoutMs: 10 * 60 * 1000 });
   if (written.code !== 0) {
     console.error(`nv start-cost: the registry copy could not be written: ${written.stderr.trimEnd()}`);
@@ -414,16 +430,21 @@ function printCallers(dhat: Dhat, site: string): number {
 }
 
 /** `--profile`: run a debug `command` cold under DHAT in WSL and print its three tables. */
-async function profileRun(command: string, copies: number, callers?: string): Promise<number> {
-  const built = await wslRegistry("debug", copies);
+async function profileRun(command: string, copies: number, large: boolean, callers?: string): Promise<number> {
+  const built = await wslRegistry("debug", copies, !large);
   if (typeof built === "number") return built;
-  const argv = CODE_COMMANDS.find(([name]) => name === command)![1];
   mkdirSync(WORK, { recursive: true });
+  // The large program is written on this side, where `writeLarge` writes, and read through `/mnt`.
+  const largeDir = join(WORK, "large-profile");
+  if (large) writeLarge(largeDir, copies);
+  const [, argv, env] = large
+    ? LARGE_PROFILE_COMMANDS.find(([name]) => name === command)!
+    : [command, CODE_COMMANDS.find(([name]) => name === command)![1], ""];
   const local = join(WORK, "dhat.json");
   rmSync(local, { force: true });
   const line =
-    `cd ${q(REGISTRY_DIR)} && rm -rf profile-data && ` +
-    `valgrind --tool=dhat --num-callers=60 --dhat-out-file=${q(wslPath(local))} ${q(built.exe)} --data profile-data ${argv.map(q).join(" ")} ` +
+    `cd ${q(large ? wslPath(largeDir) : REGISTRY_DIR)} && rm -rf profile-data && ` +
+    `${env}valgrind --tool=dhat --num-callers=60 --dhat-out-file=${q(wslPath(local))} ${q(built.exe)} --data profile-data ${argv.map(q).join(" ")} ` +
     `>/dev/null 2>valgrind.log; echo "exit $?"; rm -rf profile-data; tail -n 4 valgrind.log`;
   // valgrind runs the debug build some fifty times slower and prints nothing while it does.
   const result = await runProc(wslArgv(line), { timeoutMs: 2 * 60 * 60 * 1000, hang: false });
@@ -733,7 +754,11 @@ export async function run(args: string[]): Promise<number> {
   }
   if (parsed.floor) return floor(parsed.runs);
   if (parsed.code) return code(parsed.runs, parsed.copies ?? CODE_COPIES);
-  if (parsed.profile !== undefined) return profileRun(parsed.profile, parsed.copies ?? PROFILE_COPIES, parsed.callers);
+  if (parsed.profile !== undefined) {
+    const large = parsed.large === true;
+    const copies = parsed.copies ?? (large ? PROFILE_LARGE_COPIES : PROFILE_COPIES);
+    return profileRun(parsed.profile, copies, large, parsed.callers);
+  }
   if (parsed.callers !== undefined) return callersRun(parsed.callers);
   const release = releaseCli();
   if (!existsSync(release)) {

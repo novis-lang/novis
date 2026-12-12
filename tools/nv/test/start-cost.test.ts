@@ -45,6 +45,7 @@ test("--code takes 3 runs by default and --copies, and --profile takes check or 
   expect(parse(["--code", "--copies", "4", "--runs", "2"])).toEqual({ runs: 2, floor: false, code: true, copies: 4 });
   expect(parse(["--profile", "check"])).toEqual({ runs: 25, floor: false, profile: "check" });
   expect(parse(["--profile", "code"])).toEqual({ runs: 25, floor: false, profile: "code refs" });
+  expect(parse(["--profile", "code", "--large"])).toEqual({ runs: 25, floor: false, large: true, profile: "code refs" });
   expect(parse(["--profile", "run"])).toBe("--profile needs a command: code or check");
   expect(parse(["--copies", "2"])).toBe("--copies goes with --code or --profile");
   expect(parse(["--code", "--profile", "check"])).toBe(
