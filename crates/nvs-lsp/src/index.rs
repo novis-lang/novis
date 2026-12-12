@@ -941,8 +941,16 @@ pub struct SymbolIndex {
 /// file and then source order every answer here is given in.
 type At = (Arc<Path>, usize);
 
-/// The entries of one kind, by name.
-type Postings = FxHashMap<String, BTreeSet<At>>;
+/// The entries of one kind, by name. Each name's entries are a list sorted by
+/// path and then position, each once, so it iterates as a set of them would.
+///
+/// A list and not a `BTreeSet`: most names have one or two entries, and a
+/// B-tree's first node has room for eleven, about 290 bytes. A name's first
+/// entry takes exactly its 24 bytes, and a later one is found by a binary
+/// search. **Cost:** an insert or a remove in the middle of a long list moves
+/// the entries after it. A cold index posts each file's entries after the
+/// files before it, so most inserts append.
+type Postings = FxHashMap<String, Vec<At>>;
 
 impl SymbolIndex {
     /// The index over the tree `scope` selects, `root` being the workspace
@@ -1336,7 +1344,7 @@ impl SymbolIndex {
     pub fn compact(&mut self) {
         let mut shared: BTreeSet<Arc<Path>> = BTreeSet::new();
         for postings in self.postings_mut() {
-            let entries: Vec<(String, BTreeSet<At>)> = std::mem::take(postings)
+            let entries: Vec<(String, Vec<At>)> = std::mem::take(postings)
                 .into_iter()
                 .map(|(name, at)| {
                     let at = at
@@ -4385,19 +4393,30 @@ fn shrink_paths(paths: &mut Vec<PathBuf>) {
     }
 }
 
-/// Files `posting` under `symbol`.
+/// Files `posting` under `symbol`, once, in its sorted place. A name already
+/// posted copies no key.
 fn add(postings: &mut Postings, symbol: &str, posting: At) {
-    postings
-        .entry(symbol.to_owned())
-        .or_default()
-        .insert(posting);
+    let Some(entries) = postings.get_mut(symbol) else {
+        let mut entries = Vec::new();
+        entries.reserve_exact(1);
+        entries.push(posting);
+        postings.insert(symbol.to_owned(), entries);
+        return;
+    };
+    if entries.last().is_none_or(|last| *last < posting) {
+        entries.push(posting);
+    } else if let Err(at) = entries.binary_search(&posting) {
+        entries.insert(at, posting);
+    }
 }
 
 /// Removes `posting` from under `symbol`, and the name with it once nothing is
 /// left under it, so the map's size follows what is indexed.
 fn remove(postings: &mut Postings, symbol: &str, posting: &At) {
     if let Some(entries) = postings.get_mut(symbol) {
-        entries.remove(posting);
+        if let Ok(at) = entries.binary_search(posting) {
+            entries.remove(at);
+        }
         if entries.is_empty() {
             postings.remove(symbol);
         }
@@ -6095,5 +6114,45 @@ fn site(path: &Arc<Path>, span: Span) -> Site {
         path: Arc::clone(path),
         start: span.start,
         end: span.end,
+    }
+}
+
+#[cfg(test)]
+mod postings_tests {
+    use std::path::Path;
+    use std::sync::Arc;
+
+    use super::{At, Postings, add, remove};
+
+    /// A name's postings are sorted by path and then position, each once, and
+    /// a name's first posting takes exactly its room.
+    #[test]
+    fn a_names_postings_are_one_sorted_list() {
+        let a: Arc<Path> = Arc::from(Path::new("a.nvs"));
+        let b: Arc<Path> = Arc::from(Path::new("b.nvs"));
+        let mut postings = Postings::default();
+        add(&mut postings, "X", (Arc::clone(&b), 2));
+        assert_eq!(postings["X"].capacity(), 1);
+        add(&mut postings, "X", (Arc::clone(&a), 7));
+        add(&mut postings, "X", (Arc::clone(&b), 1));
+        add(&mut postings, "X", (Arc::clone(&b), 2));
+        add(&mut postings, "X", (Arc::clone(&b), 9));
+        let listed: Vec<At> = postings["X"].clone();
+        assert_eq!(
+            listed,
+            [
+                (Arc::clone(&a), 7),
+                (Arc::clone(&b), 1),
+                (Arc::clone(&b), 2),
+                (Arc::clone(&b), 9),
+            ]
+        );
+        remove(&mut postings, "X", &(Arc::clone(&b), 2));
+        remove(&mut postings, "X", &(Arc::clone(&b), 3));
+        assert_eq!(postings["X"].len(), 3);
+        for at in listed {
+            remove(&mut postings, "X", &at);
+        }
+        assert!(postings.is_empty());
     }
 }
