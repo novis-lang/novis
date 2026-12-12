@@ -26,6 +26,15 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **Reproduce a red that only load shows with six copies of its test binary at once.** In
+  `db-time-and-schema`'s stage 7, `a_disk_change_grows_nothing` was green 14 times beside other
+  `cargo test` runs. Six copies at once turned it red about once in nine, and the block dumps of
+  every copy showed the step in green runs too. See `crates/nvs-lsp/tests/lsp_zero_growth.rs`,
+  `dump_blocks`.
+- **Read a live-heap reading only between two passes of a background thread.** In
+  `db-time-and-schema`'s stage 7, `nvs test --watch` read its heap while the revalidate thread
+  hashed the watched files, and the watched-run test read -176 under load. See
+  `crates/nvs-cli/src/script.rs`, `Watch::between_passes`.
 - **When a test is red under verify and green in a shell, rerun it with `NVS_FOOTPRINT_LOG` set
   before you blame load.** In `db-time-and-schema`'s stage 7, `start_cost` was red at two gates and
   green four times in a shell, under load too. Verify's recorder sets the footprint log for every

@@ -388,44 +388,37 @@ are disjoint. None of them builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 6 are done; their server legs first run in CI. Stage 7 ran `looper verify` twice, and
-three causes are fixed: 8ff63080bd (a `queryEach` walk counted a statement per row, in
-`db/stream.rs` `stream_step`; `statementCount`'s capability row and third case; `executeMany`'s
-own card in the delegation test, `OWN_CARD`), 5cec70c5dc (`Uses::settle`'s spare tables freed at
-the long idle, bisected to 12af9e88f4), and ee18227114 (a footprint log's writes move none of
-`process_heap`'s debug counts, so `start_cost` holds its bounds under verify's
-`NVS_FOOTPRINT_LOG`; about 700 allocations still escape the bracket).
+Stages 1 to 6 are done. Stage 7 fixed six causes in four verifies: 8ff63080bd, 5cec70c5dc,
+ee18227114, e84dec0967, e186d680c8, and a243114dff (`nvs test --watch` reads its heap between two
+passes of the change check, `Watch::between_passes` in `crates/nvs-cli/src/script.rs`).
 
-The third session fixed two more causes. e84dec0967: the in-process language server never
-installed the footprint bracket, so `cold_memory:730` read 68 bytes over its baseline under the log.
-`serve_generation` (`crates/nvs-lsp/src/server.rs`) installs it now, and `process_live_bytes`
-(`budget/registry.rs`, `KEPT_OUT`) leaves out the bytes the log keeps. All 18 `cold_memory` tests and
-all 4 `lsp_zero_growth` tests pass with the log set. e186d680c8: an `nvs-host` lib test,
-`calls_one_after_another_use_one_thread_and_allocate_the_same`, counted 1013 for 1000 under the full
-Linux lib run, because a quiet test moved the idle clock. Both now hold `quiet::IDLE_CLOCK`.
+The fourth `looper verify` (at a243114dff) named one red: `a_disk_change_grows_nothing`, 64
+bytes. It reproduces on Windows only with six copies of the test binary at once, about one run in
+nine. Block dumps (`--features nvs-lsp/blocks`, `NVS_BLOCKS_DIR`) of 18 copies show the step.
+Thread 3, the first thread made after the server starts, rebuilds about 60 of its 32-byte blocks
+on each run. At a rest it holds 113, and in about one rest in fifteen it holds 111, in green runs
+too. A Windows trace's frames all read `<unknown>`.
 
-Nightly 49004866603 ran at a786f45b5d, 65 commits back. At HEAD: `bun nv rules --check` and
-rustfmt are green, every lib test passes on Linux (`bun nv linux-test --lib`), and `bun nv deep
---only asan` is green. The ASAN and conformance 2/2 logs stopped at different tests in
-nvs-runtime's lib with no failure line, and neither reproduces. The rest of that nightly's reds have
-later commits on their files, and verify at 5cec70c5dc did not name them.
+Nightly 49004866603 ran at a786f45b5d, 65 commits back. Its reds have later fixes on their files
+or did not reproduce at HEAD (rules, rustfmt, Linux lib tests and ASAN were green).
 
 ### Next
 
-Stage 7, at a full gate. The third `looper verify` (at e186d680c8) named two reds, both red beside
-other binaries only and green alone. `cold_memory` is all green.
-- `lsp_zero_growth`, `a_disk_change_grows_nothing` (`crates/nvs-lsp/tests/lsp_zero_growth.rs:388`):
-  32 bytes, down from 256. All 4 tests pass alone with `NVS_FOOTPRINT_LOG` set.
-- `zero_growth`, `a_watched_test_run_grows_nothing` (`crates/nvs-cli/tests/zero_growth.rs:409`,
-  `growth`): -176 bytes. The heap is *below* the second run's, so something the second run held
-  was freed late. Look for a free that only load delays, such as a pool or a cache trimmed on a
-  timer.
-
-For each one, take block dumps at each rest under WSL (`dump_blocks`, `NVS_BLOCKS_DIR`, the
-`blocks` feature, `bun nv linux-test`). Run it beside a load, such as a second `cargo test` of
-another crate. Diff the dumps' size counts, as the playbook says. Then run `looper verify` once
-more, then `bun nv verify --doc` and `bun nv ci --check`, then `bun nv close --goal
-db-time-and-schema`.
+Stage 7, at a full gate. One red is left: `lsp_zero_growth`, `a_disk_change_grows_nothing`
+(`crates/nvs-lsp/tests/lsp_zero_growth.rs:570`). The server's analysis thread finishes a disk
+change holding two 32-byte blocks more or fewer, depending on timing. That is the shape of the
+playbook's stale-index trap (`parse_cache.rs`, `entry`): a turn that reads one text and files
+another's rows. Windows can report a write as a truncate and a write, so one turn may read the
+empty file or the renamed text.
+- Name the two blocks. Build the test with `--features nvs-lsp/blocks` in the WSL copy, and run
+  six copies at once with `NVS_BLOCKS_DIR` and `NVS_BLOCKS_TRACE=32`, each in its own folder.
+  Run it in the WSL copy directly, because `bun nv linux-test` passes no environment. Take a run
+  whose count of 32-byte blocks on thread 3 moves between two rests. Group its traced blocks by
+  stack.
+- If inotify never splits the write, first print the digest of what each turn files in
+  `SymbolIndex::merge`, on Windows, as the playbook's ninth-retry bullet did.
+- Fix the cause. Then run `looper verify` once more, then `bun nv verify --doc` and `bun nv ci
+  --check`, then `bun nv close --goal db-time-and-schema`.
 
 - Any edit to `crates/nvs-stdlib/src/db/registry.rs` makes every `Core\Db` figure stale again. Then
   rerun `bun nv proofs --record-perf --group <class>` for each class `--owed` names, on an idle
