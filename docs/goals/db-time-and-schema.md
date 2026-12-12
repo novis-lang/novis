@@ -26,7 +26,7 @@ stages:
     context: [crates/nvs-stdlib/src/db/span.rs, crates/nvs-stdlib/src/db/registry.rs, crates/nvs-runtime/src/ctx/mod.rs, docs/rules/observability/a-query-is-a-trace-event.md]
   - id: 6
     title: "every changed and new member has its feature proofs, and the website says what changed"
-    status: open
+    status: done
   - id: 7
     title: "the goal is verified once, and every failure is fixed"
     status: open
@@ -366,18 +366,18 @@ are disjoint. None of them builds, and the session builds once they all end.
   - [x] Row::instant: skip file deleted, bench and attack on SQLite, example 02 reads a zone-less column
   - [x] query and queryAs: about.md and example 03 each
   - [x] fromArray (`datetime(3)`, unknown key) and planAgainst about.md; the cards of query and fromArray
-- [ ] Each page `bun nv site --check stale` names after the change, reread and stamped with
+- [x] Each page `bun nv site --check stale` names after the change, reread and stamped with
   `bun nv site --stamp`.
   - [x] the newcomer review of 26 texts, every finding fixed, stamped
   - [x] 15 stale keys reread and stamped
-  - [ ] the five pages and five cards left, and `changes.json` (see ## Handoff)
+  - [x] the five pages and five cards left, and `changes.json`
 - [x] `website/src/data/changes.json:1`: the entries of § *Website*.
   `rule:testing/every-change-reaches-the-website`.
-- [ ] `bun nv proofs --owed --goal db-time-and-schema`, and every proof it names is written.
+- [x] `bun nv proofs --owed --goal db-time-and-schema`, and every proof it names is written.
   - [x] every about, example, bench, attack and case written
   - [x] the stale perf figures of every `Core\Db`, `Core\Time` and `Core\Queue` class recorded
   - [x] `statementCount`'s Rust test with its `covers:` marker
-  - [ ] the seven `reviewed` proofs `--owed` still lists, under the item above
+  - [x] the seven `reviewed` proofs `--owed` still lists, under the item above
 
 ### 7. the goal is verified once, and every failure is fixed
 
@@ -388,46 +388,39 @@ are disjoint. None of them builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 5 are done. Their server legs first run in CI (no Docker here). A red one: look first
-at `instant_read_back` (`crates/nvs-stdlib/tests/db_stream.rs`) and at how the server prints
-`CURRENT_TIMESTAMP(n)` and `datetime2(n)`.
+Stages 1 to 6 are done. Their server legs first run in CI (no Docker here). `bun nv proofs --gate --goal db-time-and-schema` owes nothing, and `bun nv site
+--check stale review changes` is green. `Transaction::executeMany` has its own card,
+`TX_EXECUTE_MANY_DOC` in `crates/nvs-stdlib/src/db/registry.rs`. Every `Core\Db` perf figure was
+recorded after the last registry edit. The `Row::instant` examples need PostgreSQL, so example 02's
+`.out` was written from the code and not by a run.
 
-Stage 6 is almost done. Every proof is written, the cards of `query` and `fromArray` say what
-changed, and `changes.json` has the seven entries. Every review finding in a text this goal wrote is
-fixed and stamped. The `Row::instant` examples need PostgreSQL, so example 02's `.out` was written
-from the code and not by a run.
+The nightly 49004866603 ran at a786f45b5d, 58 commits before this handoff. At HEAD, `cargo fmt
+--check`, `bun nv rules --check` and `bun nv site --check changes roadmap` are green. The Windows
+`whole_hit` and `test_watch` files pass by name. The `walk.rs:1758` table, the cold-memory drift and
+the site stale keys it named were touched by later commits and are not rerun yet.
 
 Tests that may go red at stage 7's full gate:
 - `task-after-response-deadline-of-zero-or-less-is-already-over.nvst`: red once under load, green
   alone.
 - The open causes of push run 48973092234: the `cold_memory.rs:730` and `zero_growth.rs:409` byte
   drift, and nvs-lsp `walk.rs:736` and `:791`.
-- ASAN and linux conformance 2/2. Their logs stop in nvs-runtime's lib tests with no error line.
-The nightly 48852666865 is fixed by commits after its sha.
+- ASAN and linux conformance 2/2 (also red in nightly 49004866603). Their logs stop in nvs-runtime's
+  lib tests, at 696 tests, with no error line. A crash or a hang that prints nothing: run
+  nvs-runtime's lib tests with `bun nv linux-test` and read any `HANG:` report.
+- `miri (syntax)`: `walk::tests::every_kind_the_walk_answers_with_is_in_the_table`
+  (`crates/nvs-syntax/src/walk.rs:1758`), possibly fixed by e702ede9ac.
 
 ### Next
 
-Stage 6's last two checkpoints, then stage 7.
+Stage 7, the gate stage. Run the check the pack names. At a full gate that is `looper verify` in the
+background, then `bun nv verify --doc` and `bun nv ci --check`. Otherwise a build, clippy, this
+goal's tests by name and `bun nv close --goal db-time-and-schema`.
 
-- **Perf is recorded.** Any further edit to `crates/nvs-stdlib/src/db/registry.rs` makes every
-  `Core\Db` figure stale again. Then rerun `bun nv proofs --record-perf --group <class>` for each
-  class `--owed` names. A group is one exact class name, not a prefix. Run it when nothing else is
-  building, or the calibration measures nothing.
-- **`benches/members/core/Db-Row/instant.nvs`** changed after its review, to read one zone-less
-  column. It owes a new review and its stamp.
-- **Stale pages.** `bun nv site --check stale` still names the about.md of
-  `Connection::execute`, `Connection::executeMany`, `Transaction::queryAs`, `Transaction::execute`
-  and `Transaction::executeMany`. They moved through the shared timeout entry and the `Instant` bind.
-  Add one sentence each that an `Instant` binds as UTC, where the page talks about values, then reread
-  and `bun nv site --stamp`.
-- **Review left.** `bun nv site --review` still lists five cards: `help:` of those five members, plus
-  `Connection::queryAs`, and `changes.json`. The reader's findings are in older text:
-  - The `Transaction::executeMany` card says "Each run is its own transaction" and "use
-    `runTransaction`". On a transaction that is wrong, so it needs a card of its own.
-  - `queryAs`: "Both errors come from the call itself, but they are found when the program runs."
-  - `changes.json`: older entries that read densely.
-  Fix each, review again, and stamp.
-- The `execute` card does not say an `Instant` binds. Add it with the same sentence as `query`'s.
+- Any edit to `crates/nvs-stdlib/src/db/registry.rs` makes every `Core\Db` figure stale again. Then
+  rerun `bun nv proofs --record-perf --group <class>` for each class `--owed` names, on an idle
+  machine. The ten groups took about an hour.
+- A red server leg in CI: look first at `instant_read_back` (`crates/nvs-stdlib/tests/db_stream.rs`)
+  and at how the server prints `CURRENT_TIMESTAMP(n)` and `datetime2(n)`.
 
 ### Backlog
 
