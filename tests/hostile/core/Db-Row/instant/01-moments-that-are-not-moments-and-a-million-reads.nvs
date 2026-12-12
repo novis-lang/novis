@@ -1,0 +1,103 @@
+<?nvs
+// Attack: columns of moments that contain text which is no moment, such as an
+// offset of 25 hours or the year 10000. Every read should return a moment, return
+// `null` or throw an error, and the program should run to its last line.
+// hostile: timeout-ms 60000
+
+var $db = Core\Db::connect('notes');
+$db->execute('create table orders (id integer primary key, paid timestamptz, seen datetime, born date not null, name text not null)', []);
+$db->execute('insert into orders (paid, seen, born, name) values (?, ?, ?, ?)', ['2026-03-01 15:00:00+01:00', '2026-03-01 14:00:00', '2026-02-01', 'the tea shop']);
+
+array<Core\Db\Row> $one = $db->query('select paid, seen, born, name from orders', [])->all();
+var $row = $one[0];
+
+// 1. Columns of another type. A day and a text are not moments, so both reads
+// throw an error.
+uint $refused = 0;
+array<string> $others = ['born', 'name'];
+foreach ($others as string $column) {
+    try {
+        $row->instant($column);
+    } catch (Throwable $error) {
+        $refused = $refused + 1;
+    }
+}
+echo '1 refused: ', $refused, "\n";
+
+// 2. Ten thousand reads of a name that belongs to no column. Every one throws
+// an error. Ten thousand errors should not use more and more memory.
+$refused = 0;
+uint $i = 0;
+while ($i < 10000) {
+    try {
+        $row->instant('missing');
+    } catch (Throwable $error) {
+        $refused = $refused + 1;
+    }
+    $i = $i + 1;
+}
+echo '2 refused: ', $refused, "\n";
+
+// 3. A million reads of the same two moments. Memory should not grow.
+uint $read = 0;
+array<string> $both = ['paid', 'seen'];
+$i = 0;
+while ($i < 1000000) {
+    if ($row->instant($both[($i % 2) as int]) != null) {
+        $read = $read + 1;
+    }
+    $i = $i + 1;
+}
+echo '3 read: ', $read, "\n";
+
+// 4. Text that is no moment, put in both columns. Each row is read on its own.
+// A read that throws is caught, so the next text is still tried.
+array<string> $broken = [
+    '2026-03-01 15:00:00+25:00',
+    '2026-03-01 15:00:00-99:99',
+    '10000-01-01 00:00:00+00:00',
+    '2026-03-01',
+    '2026-02-30 12:00:00+00:00',
+    '2026-03-01 24:61:61+00:00',
+    'yesterday at noon',
+    '',
+    Core\Str::repeat('9', 100000),
+];
+foreach ($broken as string $text) {
+    $db->execute('insert into orders (paid, seen, born, name) values (?, ?, ?, ?)', [$text, $text, '2026-02-01', 'broken']);
+}
+uint $answered = 0;
+$refused = 0;
+uint $id = 2;
+while ($id <= 10) {
+    foreach ($both as string $column) {
+        try {
+            array<Core\Db\Row> $rows = $db->query('select paid, seen from orders where id = ?', [$id])->all();
+            $rows[0]->instant($column);
+            $answered = $answered + 1;
+        } catch (Throwable $error) {
+            $refused = $refused + 1;
+        }
+    }
+    $id = $id + 1;
+}
+echo '4 answered: ', $answered, ', refused: ', $refused, "\n";
+
+// 5. Fifty thousand rows kept at once, and the moment in every one of them
+// read. A row the program still uses should not be freed.
+array<array<Core\Db\Row>> $kept = [];
+$i = 0;
+while ($i < 50000) {
+    $kept[] = $db->query('select paid from orders where id = ?', [1])->all();
+    $i = $i + 1;
+}
+$read = 0;
+foreach ($kept as array<Core\Db\Row> $rows) {
+    foreach ($rows as Core\Db\Row $held) {
+        if ($held->instant('paid') != null) {
+            $read = $read + 1;
+        }
+    }
+}
+echo '5 read: ', $read, "\n";
+echo '6 still there: ', $db->query('select paid from orders where id = ?', [1])->count(), "\n";

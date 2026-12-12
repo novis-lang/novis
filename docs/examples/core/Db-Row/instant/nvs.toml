@@ -8,6 +8,8 @@ user = "novis"
 password = "Novis-Test-Pw1"
 database = "novis_test"
 tls_ca_file = "../../../../../tests/db/ca.crt"
+# A column with no time zone is read as a time one hour ahead of UTC.
+time_zone = "+01:00"
 
 # The program may open the `shop` database.
 [capabilities.db]

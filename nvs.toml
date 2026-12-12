@@ -1003,6 +1003,18 @@ entry = "benches/members/core/Db-Row/time.nvs"
 connect = ["notes"]
 
 [[app]]
+entry = "tests/hostile/core/Db-Row/instant/01-moments-that-are-not-moments-and-a-million-reads.nvs"
+
+[app.capabilities.db]
+connect = ["notes"]
+
+[[app]]
+entry = "benches/members/core/Db-Row/instant.nvs"
+
+[app.capabilities.db]
+connect = ["notes"]
+
+[[app]]
 entry = "tests/hostile/core/Db-Row/uuid/01-text-that-is-no-id-and-a-million-reads.nvs"
 
 [app.capabilities.db]

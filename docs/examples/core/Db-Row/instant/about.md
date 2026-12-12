@@ -1,7 +1,7 @@
 Reads one column of a row as a moment in time.
 
 `Core\Db\Row::instant` takes the name of a column and returns a `Core\Time\Instant`. That is one
-moment on the world clock, such as the second an order was paid. It reads every timestamp column.
+point in time, the same everywhere on Earth, such as the second an order was paid. It reads every timestamp column.
 
 - `TIMESTAMPTZ` in PostgreSQL and `datetimeoffset` in SQL Server store their own time zone. The
   method uses that time zone.
@@ -9,7 +9,7 @@ moment on the world clock, such as the second an order was paid. It reads every 
   `time_zone` that the connection's `[db.<name>]` block sets. Without that setting, the time zone
   is UTC.
 
-In SQLite, a column declared `TIMESTAMPTZ` reads by the offset in its text. A column declared
+In SQLite, a column declared `TIMESTAMPTZ` uses the offset written in the text, such as `+01:00`. A column declared
 `DATETIME` reads in the connection's `time_zone`, like the other databases.
 
 The result is `null` when the column has no value in this row, so the type you get back is

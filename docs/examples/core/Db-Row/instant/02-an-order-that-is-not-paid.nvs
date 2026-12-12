@@ -1,16 +1,18 @@
 <?nvs
-// Shows what `instant` returns for a column with no value.
+// Shows how `instant` reads a column with no time zone, and a column with no value.
 // requires: postgres
 
 var $db = Core\Db::connect('shop');
-$db->execute('create temporary table orders (id integer not null, paid_at timestamptz)', []);
-$db->execute('insert into orders (id, paid_at) values (?, ?), (?, ?)', [1, '2026-03-01 14:00:00+00', 2, null]);
 
-// Order 2 has no value in `paid_at`, so `instant` returns `null` for it.
-// This prints `order 1: paid` and `order 2: not paid yet`.
+// A `timestamp` column stores no time zone.
+$db->execute('create temporary table orders (id integer not null, paid_at timestamp)', []);
+$db->execute('insert into orders (id, paid_at) values (?, ?), (?, ?)', [1, '2026-03-01 15:00:00', 2, null]);
+
+// `nvs.toml` sets `time_zone` to `+01:00`, one hour ahead of UTC. So 15:00 in
+// `paid_at` is 14:00 UTC, and order 1 prints `2026-03-01T14:00:00Z`. Order 2 has no value, so the result is `null`.
 foreach ($db->query('select id, paid_at from orders order by id', []) as Core\Db\Row $row) {
     ?Core\Time\Instant $paid = $row->instant('paid_at');
-    echo 'order ', $row->int('id') ?? 0, ': ', $paid == null ? 'not paid yet' : 'paid', "\n";
+    echo 'order ', $row->int('id') ?? 0, ': ', $paid == null ? 'not paid yet' : $paid->toIso(), "\n";
 }
 
 $db->close();
