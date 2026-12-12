@@ -112,9 +112,13 @@ pub struct EnumInfo {
 /// `Core` enum, read from [`core_enums`].
 #[derive(Debug, Default)]
 pub struct EnumTable {
-    /// The program's and the extensions' enums. An entry here hides a `Core`
-    /// entry of the same name.
+    /// The program's and the third-party extensions' enums. An entry here
+    /// hides a built-in or a `Core` entry of the same name.
     by_name: FxHashMap<QName, EnumInfo>,
+    /// The built-in components' enums, built once per process
+    /// (`crate::ext_lib::seed_enums`). An entry here hides a `Core` entry of
+    /// the same name.
+    built_in: Option<&'static FxHashMap<QName, EnumInfo>>,
 }
 
 impl EnumTable {
@@ -130,7 +134,10 @@ impl EnumTable {
         if nvs_footprint::enabled() && qname.is_core() {
             nvs_footprint::class(qname.as_str());
         }
-        self.by_name.get(qname).or_else(|| core_enums().get(qname))
+        self.by_name
+            .get(qname)
+            .or_else(|| self.built_in.and_then(|built_in| built_in.get(qname)))
+            .or_else(|| core_enums().get(qname))
     }
 
     /// `qname`'s backing type, defaulting to [`EnumBacking::Int`] for a name
@@ -159,15 +166,29 @@ impl EnumTable {
     /// below the parser, so the order a reader sees is settled once, by
     /// `nvs_runtime::ClassTable::define_enum`, rather than half here.
     pub fn iter(&self) -> impl Iterator<Item = (&QName, &EnumInfo)> {
-        let core = core_enums()
-            .iter()
+        let built_in = self.built_in.into_iter().flatten();
+        let shared = built_in
+            .chain(
+                core_enums()
+                    .iter()
+                    .filter(|(name, _)| self.built_in.is_none_or(|map| !map.contains_key(*name))),
+            )
             .filter(|(name, _)| !self.by_name.contains_key(*name));
-        self.by_name.iter().chain(core)
+        self.by_name.iter().chain(shared)
     }
 
     /// Adds `info` under `qname`, replacing an entry of the same name.
     pub(crate) fn insert(&mut self, qname: QName, info: EnumInfo) {
         self.by_name.insert(qname, info);
+    }
+
+    /// Reads the built-in components' enums from `built_in`, which every table
+    /// of the process shares, under the entries this table adds.
+    pub(crate) const fn share_built_ins(
+        &mut self,
+        built_in: &'static FxHashMap<QName, EnumInfo>,
+    ) {
+        self.built_in = Some(built_in);
     }
 }
 

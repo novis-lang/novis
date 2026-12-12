@@ -156,24 +156,69 @@ pub fn hir_classes(manifests: &[Arc<Manifest>]) -> Vec<ExtensionClass> {
 }
 
 /// Adds every enum `manifests` declare to `table`, each case numbered by its position.
+///
+/// The built-in manifests a set starts with are the binary's, so their enums are built once per
+/// process ([`BuiltInEnums`]) and the table reads them in place. The rest are built here, for
+/// this table.
 pub(crate) fn seed_enums(table: &mut EnumTable, manifests: &[Arc<Manifest>]) {
-    for manifest in manifests {
-        for declared in &manifest.enums {
-            let cases = declared
-                .cases
-                .iter()
-                .zip(0_i64..)
-                .map(|(case, value)| (case.clone(), EnumValue::Int(value)))
-                .collect();
-            table.insert(
-                enum_name(manifest, declared),
-                EnumInfo {
-                    backing: EnumBacking::Int,
-                    cases,
-                    written: FxHashSet::default(),
-                },
-            );
+    let shared = BuiltInEnums::of(manifests).map_or(0, |kept| {
+        table.share_built_ins(&kept.by_name);
+        kept.manifests.len()
+    });
+    for manifest in &manifests[shared..] {
+        for (qname, info) in enums_of(manifest) {
+            table.insert(qname, info);
         }
+    }
+}
+
+/// Every enum `manifest` declares, by its full name, each case numbered by its position.
+fn enums_of(manifest: &Manifest) -> impl Iterator<Item = (QName, EnumInfo)> {
+    manifest.enums.iter().map(|declared| {
+        let cases = declared
+            .cases
+            .iter()
+            .zip(0_i64..)
+            .map(|(case, value)| (case.clone(), EnumValue::Int(value)))
+            .collect();
+        let info = EnumInfo {
+            backing: EnumBacking::Int,
+            cases,
+            written: FxHashSet::default(),
+        };
+        (enum_name(manifest, declared), info)
+    })
+}
+
+/// The built-in components' enums, built once per process.
+///
+/// Every check built them again, and in the language server every index part did. The first set
+/// that starts with built-in manifests builds them here, and every enum table of a set that
+/// starts with the same manifests reads them in place.
+///
+/// **What it spends:** one copy of the built-in enums for the life of the process. Only the
+/// first set is kept.
+struct BuiltInEnums {
+    /// The manifests the enums were built from, in the set's order.
+    manifests: Vec<Arc<Manifest>>,
+    /// Their enums, by full name. A later manifest's enum replaces an earlier one's.
+    by_name: FxHashMap<QName, EnumInfo>,
+}
+
+impl BuiltInEnums {
+    /// The process's built-in enums, when `extensions` starts with the manifests they were built
+    /// from.
+    fn of(extensions: &[Arc<Manifest>]) -> Option<&'static Self> {
+        static ENUMS: std::sync::OnceLock<BuiltInEnums> = std::sync::OnceLock::new();
+        let set = built_in_prefix(extensions)?;
+        let kept = ENUMS.get_or_init(|| {
+            let _quiet = nvs_footprint::Quiet::new();
+            Self {
+                manifests: set.to_vec(),
+                by_name: set.iter().flat_map(|manifest| enums_of(manifest)).collect(),
+            }
+        });
+        same_set(&kept.manifests, set).then_some(kept)
     }
 }
 
