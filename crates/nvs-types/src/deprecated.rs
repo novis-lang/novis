@@ -617,8 +617,9 @@ fn collect(
         }
         _ => return,
     };
-    let owner = QName::join(current_ns, span_text(src, name.span));
-    let enum_owner = target.as_ref().unwrap_or(&owner);
+    // The owner's name is built only for a type that declares a deprecation
+    // or an enum of its own, so a type with neither builds no name.
+    let owner = || QName::join(current_ns, span_text(src, name.span));
     let params = |params: &[Param]| params.iter().map(|p| fix::Param::of(p, src)).collect();
     let mut found = Vec::new();
     if let Some(mut d) = deprecated(attributes) {
@@ -645,22 +646,23 @@ fn collect(
                 }
             }
             ClassMemberKind::Method(m) => {
-                let method = span_text(src, m.name).to_owned();
+                let method = span_text(src, m.name);
                 for param in &m.params {
                     if let Some(d) = deprecated(&param.attributes) {
                         let name = strip_sigil(span_text(src, param.name)).to_owned();
-                        found.push((Member::Param(method.clone(), name), d));
+                        found.push((Member::Param(method.to_owned(), name), d));
                     }
                 }
                 if let Some(mut d) = deprecated(&m.attributes) {
                     d.params = params(&m.params);
-                    found.push((Member::Method(method), d));
+                    found.push((Member::Method(method.to_owned()), d));
                 }
             }
             // An enum in a class body is a type of its own, under its
             // own key (`rule:enums/class-scoped-enum`).
             ClassMemberKind::Enum(decl) => {
-                collect_owned_enum(enum_owner, decl, src, &deprecated, table);
+                let enum_owner = target.clone().unwrap_or_else(owner);
+                collect_owned_enum(&enum_owner, decl, src, &deprecated, table);
             }
             _ => {}
         }
@@ -670,6 +672,10 @@ fn collect(
             found.push((Member::Case(span_text(src, case.name.span).to_owned()), d));
         }
     }
+    if found.is_empty() {
+        return;
+    }
+    let owner = owner();
     for (member, d) in found {
         table.insert(&owner, member, d);
     }

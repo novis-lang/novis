@@ -428,7 +428,7 @@ struct Ratios {
     loads_per_file: f64,
 }
 
-/// A cold `nvs code refs` at one worker measured 71.03 bytes per source byte, 10.74
+/// A cold `nvs code refs` at one worker measured 71.03 bytes per source byte, 10.34
 /// allocations per token, 1 parse and 1 load per file. A parse's syntax index and trivia take
 /// exactly their room, and an index row is 40 bytes. Every use a file's record lists shares
 /// the file's path and its method's name. The check cache keeps each file's output in a box of
@@ -444,9 +444,10 @@ struct Ratios {
 /// file, so these cases drive `refs`. A typed expression's entry boxes a route link's facts, and
 /// the index file's save writes its body as it was built, with no copy after the header. A
 /// syntax walk's node keeps its scalars in itself, and a file's uses are found in one walk of it.
+/// The deprecation table builds a name only for a deprecation it finds.
 const CODE_ONE_WORKER: Ratios = Ratios {
     peak_per_byte: 78.2,
-    allocations_per_token: 11.9,
+    allocations_per_token: 11.4,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
@@ -467,7 +468,7 @@ const CODE_EVERY_CORE: Ratios = Ratios {
     loads_per_file: 1.1,
 };
 
-/// A cold whole-program `nvs check` measured 62.98 bytes per source byte, 8.05 allocations per
+/// A cold whole-program `nvs check` measured 60.82 bytes per source byte, 8.00 allocations per
 /// token, 1 parse and 1 load per file, in a run without `--count`. Its warnings lower one file
 /// at a time, which costs one more lowering of most files and holds no more than one file's IR.
 /// Each walked file's expression facts are live once: the session writes the file's record to
@@ -511,10 +512,11 @@ const CODE_EVERY_CORE: Ratios = Ratios {
 /// of its own, so its map holds no 2.8 KB per bucket. A resolved call keeps the type an `extend`
 /// block adds its method to and its route slots in its box of rare facts. A method's signature
 /// keeps its rare facts in a box too, so a class's method map holds 152 bytes per bucket. A
-/// typed expression's entry boxes a route link's facts, so each entry is 112 bytes.
+/// typed expression's entry boxes a route link's facts, so each entry is 112 bytes. The
+/// deprecation table builds a name only for a deprecation it finds.
 const CHECK: Ratios = Ratios {
     peak_per_byte: 66.9,
-    allocations_per_token: 8.9,
+    allocations_per_token: 8.8,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
