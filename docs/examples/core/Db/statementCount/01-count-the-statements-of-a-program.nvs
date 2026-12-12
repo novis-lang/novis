@@ -1,0 +1,19 @@
+<?nvs
+// Shows how to count the database statements a program has run so far.
+
+var $db = Core\Db::open({ driver: Core\Db\Driver::Sqlite, path: ':memory:' });
+
+// Nothing has run yet. This prints `0`.
+echo Core\Db::statementCount(), "\n";
+
+$db->execute('create table note (id integer primary key, body text not null)', []);
+$db->execute('insert into note (body) values (?)', ['buy milk']);
+
+// `executeMany` runs one statement for each row of values. It counts as one.
+$db->executeMany('insert into note (body) values (?)', [['call Ada'], ['pay rent']]);
+
+// The `query` call is one more statement. This prints `3 notes`, then `4`.
+echo $db->query('select id from note', [])->count(), " notes\n";
+echo Core\Db::statementCount(), "\n";
+
+$db->close();

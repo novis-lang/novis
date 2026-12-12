@@ -1,0 +1,28 @@
+<?nvs
+// Measures reading the number of statements a request ran, as a test does
+// before and after it loads a page.
+// bench: iterations 2048
+// bench: calls 1
+// bench: allocations 0
+// bench: complexity constant
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        var $db = Core\Db::open({ driver: Core\Db\Driver::Sqlite, path: ':memory:' });
+        $db->execute('create table note (id integer primary key)', []);
+
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            // The loop uses each result, so the compiler cannot remove the reads.
+            $total = $total + (Core\Db::statementCount() as uint) + ($total % 2);
+            $i = $i + 1;
+        }
+        $db->close();
+        return $total;
+    }
+}
+
+echo Bench::run(2048), "\n";

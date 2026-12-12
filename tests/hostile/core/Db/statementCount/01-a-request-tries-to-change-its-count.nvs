@@ -1,0 +1,92 @@
+<?nvs
+// Attack: code tries to hide statements from the count or add them to another
+// request. Every step prints the count, and each one should stay the true number.
+// hostile: timeout-ms 60000
+
+class Report {
+    #[Core\Route(path: "/report", method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function show(): string { return "shown"; }
+}
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    // This part runs inside the request that step 5 sends. It runs a thousand
+    // statements.
+    var $requestDb = Core\Db::open({ driver: Core\Db\Driver::Sqlite, path: ':memory:' });
+    uint $sent = 0;
+    while ($sent < 1000) {
+        $requestDb->query('select 1', []);
+        $sent = $sent + 1;
+    }
+} else {
+    var $db = Core\Db::open({ driver: Core\Db\Driver::Sqlite, path: ':memory:' });
+    $db->execute('create table item (id integer primary key)', []);
+
+    // 1. Ten thousand statements the database cannot run. Each one throws and
+    // is caught, and none of them is counted.
+    uint $failed = 0;
+    uint $i = 0;
+    while ($i < 10000) {
+        try {
+            $db->query('select id from no_such_table', []);
+        } catch (Throwable $error) {
+            $failed = $failed + 1;
+        }
+        $i = $i + 1;
+    }
+    echo '1 failed ', $failed, ', count ', Core\Db::statementCount(), "\n";
+
+    // 2. The count is read a hundred thousand times. Reading it runs nothing.
+    $i = 0;
+    while ($i < 100000) {
+        Core\Db::statementCount();
+        $i = $i + 1;
+    }
+    echo '2 count ', Core\Db::statementCount(), "\n";
+
+    // 3. A hundred tasks each run ten statements. Their statements are added
+    // when they end, so the count grows by a thousand.
+    int $before = Core\Db::statementCount();
+    array<int> $jobs = [];
+    $i = 0;
+    while ($i < 100) {
+        $jobs[] = $i as int;
+        $i = $i + 1;
+    }
+    Core\Task::map($jobs, fn(int $job): int => {
+        var $own = Core\Db::open({ driver: Core\Db\Driver::Sqlite, path: ':memory:' });
+        uint $n = 0;
+        while ($n < 10) {
+            $own->query('select 1', []);
+            $n = $n + 1;
+        }
+        return Core\Db::statementCount();
+    });
+    echo '3 the tasks added ', Core\Db::statementCount() - $before, "\n";
+
+    // 4. A task runs five statements and then throws. The error is caught, and
+    // the statements it ran before the error still count.
+    $before = Core\Db::statementCount();
+    try {
+        Core\Task::all({
+            bad: fn (): int => {
+                var $own = Core\Db::open({ driver: Core\Db\Driver::Sqlite, path: ':memory:' });
+                uint $n = 0;
+                while ($n < 5) {
+                    $own->query('select 1', []);
+                    $n = $n + 1;
+                }
+                throw new LogicError('the task stops here');
+            },
+        });
+    } catch (Throwable $error) {
+        echo '4 the failed task added ', Core\Db::statementCount() - $before, "\n";
+    }
+
+    // 5. `Core\Test::request` sends a request, and the request runs its own
+    // statements. The count of this program should not change.
+    $before = Core\Db::statementCount();
+    Core\Test::request(Core\Http\Method::Get, '/report');
+    echo '5 the program count changed by ', Core\Db::statementCount() - $before, "\n";
+    $db->close();
+}

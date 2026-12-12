@@ -1,0 +1,29 @@
+<?nvs
+// Shows how to find a page that runs one query for each row it shows.
+
+var $db = Core\Db::open({ driver: Core\Db\Driver::Sqlite, path: ':memory:' });
+$db->execute('create table customer (id integer primary key, name text not null)', []);
+$db->execute('create table orders (id integer primary key, customer_id integer not null)', []);
+$db->executeMany('insert into customer (id, name) values (?, ?)', [[1, 'Ada'], [2, 'Grace'], [3, 'Alan']]);
+$db->executeMany('insert into orders (id, customer_id) values (?, ?)', [[10, 1], [11, 2], [12, 3]]);
+
+// The slow way reads the orders, then each customer on its own.
+int $start = Core\Db::statementCount();
+foreach ($db->query('select customer_id from orders order by id', []) as Core\Db\Row $order) {
+    $db->query('select name from customer where id = ?', [$order->int('customer_id') ?? 0]);
+}
+// The program ran one query for the orders and one for each of the 3 rows.
+// This prints `slow: 4`.
+echo 'slow: ', Core\Db::statementCount() - $start, "\n";
+
+// The fast way reads all the names with a join. This prints `fast: 1`.
+$start = Core\Db::statementCount();
+$db->query('select c.name from orders o join customer c on c.id = o.customer_id order by o.id', []);
+echo 'fast: ', Core\Db::statementCount() - $start, "\n";
+
+// A test can check this number, so the slow way does not come back later.
+if (Core\Db::statementCount() - $start > 1) {
+    echo "too many queries\n";
+}
+
+$db->close();

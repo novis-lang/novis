@@ -1,0 +1,61 @@
+--TEST--
+`Core\Db::statementCount` counts a transaction's `BEGIN`, its statements and its `COMMIT` or `ROLLBACK`, and does not count a statement the database rejects — `rule:observability/a-request-counts-its-statements`
+--FILE--
+<?nvs
+// covers: Core\Db::statementCount
+// This program counts the statements of a committed transaction, a rolled back one, and a failed query.
+var $db = Core\Db::connect("main");
+$db->execute("create table notes (id integer primary key, body text)", []);
+echo "start ", Core\Db::statementCount(), "\n";
+
+// BEGIN, two inserts and COMMIT count four.
+$db->runTransaction(fn (Core\Db\Transaction $tx): void => {
+    $tx->execute("insert into notes (body) values (?)", ["a"]);
+    $tx->execute("insert into notes (body) values (?)", ["b"]);
+});
+echo "after commit ", Core\Db::statementCount(), "\n";
+
+// BEGIN, one insert and ROLLBACK count three.
+try {
+    $db->runTransaction(fn (Core\Db\Transaction $tx): void => {
+        $tx->execute("insert into notes (body) values (?)", ["c"]);
+        $tx->rollBack("given up");
+    });
+} catch (Core\Db\RolledBack $gaveUp) {
+    echo "rolled back: ", $gaveUp->reason, "\n";
+}
+echo "after rollback ", Core\Db::statementCount(), "\n";
+
+// The database rejects these, so neither counts.
+try {
+    $db->query("select id from no_such_table", []);
+} catch (Throwable $error) {
+    echo "query failed\n";
+}
+try {
+    $db->execute("this is not sql", []);
+} catch (Throwable $error) {
+    echo "execute failed\n";
+}
+echo "after failures ", Core\Db::statementCount(), "\n";
+
+// The rolled back insert left no row, and this query counts one.
+echo $db->query("select id from notes", [])->count(), " rows\n";
+echo "end ", Core\Db::statementCount(), "\n";
+--FILE nvs.toml--
+[capabilities.db]
+connect = ["main"]
+
+[db.main]
+driver = "sqlite"
+path = ":memory:"
+--EXPECT--
+start 1
+after commit 5
+rolled back: given up
+after rollback 8
+query failed
+execute failed
+after failures 8
+2 rows
+end 9

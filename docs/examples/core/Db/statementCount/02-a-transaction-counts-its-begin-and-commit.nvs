@@ -1,0 +1,27 @@
+<?nvs
+// Shows what a transaction adds to the count of statements.
+
+var $db = Core\Db::open({ driver: Core\Db\Driver::Sqlite, path: ':memory:' });
+$db->execute('create table account (id integer primary key, balance integer not null)', []);
+$db->execute('insert into account (id, balance) values (?, ?), (?, ?)', [1, 100, 2, 20]);
+int $before = Core\Db::statementCount();
+
+// The transaction runs two updates. It also sends `BEGIN` before them and
+// `COMMIT` after them, so it adds 4 to the count.
+$db->runTransaction(fn(Core\Db\Transaction $tx): void => {
+    $tx->execute('update account set balance = balance - ? where id = ?', [30, 1]);
+    $tx->execute('update account set balance = balance + ? where id = ?', [30, 2]);
+});
+
+// This prints `the transfer ran 4 statements`.
+echo 'the transfer ran ', Core\Db::statementCount() - $before, " statements\n";
+
+// A statement that throws an error is not counted. The table does not exist,
+// so the count stays the same. This prints `still 4`.
+try {
+    $db->query('select id from missing_table', []);
+} catch (Throwable $error) {
+    echo 'still ', Core\Db::statementCount() - $before, "\n";
+}
+
+$db->close();
