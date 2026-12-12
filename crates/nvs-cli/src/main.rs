@@ -1979,15 +1979,32 @@ fn front_key(
     scan: bool,
     directory: Option<&std::path::Path>,
 ) -> blake3::Hash {
-    let mut hasher = blake3::Hasher::new();
-    hasher.update(format!("{extensions:?}").as_bytes());
-    hasher.update(&namespace_grants.digest());
-    hasher.update(format!("{grants:?}|{backtracking:?}|{scan}").as_bytes());
+    // The debug texts are written straight into the hasher, so none is built. The
+    // manifests' text is several hundred kilobytes, and the hashed bytes are the same.
+    let mut hasher = HashWriter(blake3::Hasher::new());
+    // Writing into a hasher cannot fail.
+    let _ = std::fmt::Write::write_fmt(&mut hasher, format_args!("{extensions:?}"));
+    hasher.0.update(&namespace_grants.digest());
+    let _ = std::fmt::Write::write_fmt(
+        &mut hasher,
+        format_args!("{grants:?}|{backtracking:?}|{scan}"),
+    );
+    let mut hasher = hasher.0;
     if let Some(directory) = directory {
         hasher.update(b"\0directory\0");
         hasher.update(directory.as_os_str().as_encoded_bytes());
     }
     hasher.finalize()
+}
+
+/// A hasher that formatted text is written into ([`front_key`]).
+struct HashWriter(blake3::Hasher);
+
+impl std::fmt::Write for HashWriter {
+    fn write_str(&mut self, s: &str) -> std::fmt::Result {
+        self.0.update(s.as_bytes());
+        Ok(())
+    }
 }
 
 /// The note on the first unresolved name when the search for a program that
