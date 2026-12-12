@@ -480,29 +480,61 @@ impl NamePlace {
     }
 }
 
-/// One row of a file's name table: a declaration's own name ([`own_name`]),
-/// folded to lower case once, and the declaration's row in `decls`.
-#[derive(Debug)]
-pub(crate) struct Named {
-    pub(crate) folded: Box<str>,
-    pub(crate) at: u32,
+/// A file's name table: each declaration's own name ([`own_name`]), folded to
+/// lower case once, with the declaration's row in `decls`, sorted by folded
+/// name and then by row.
+///
+/// Every folded name sits in one string, and each row names its range, so a
+/// file's table is two allocations, not one per declaration. **What it
+/// spends:** the folded names' bytes and 12 bytes a row, for as long as the
+/// file is indexed.
+#[derive(Debug, Default)]
+pub(crate) struct Names {
+    text: Box<str>,
+    /// Each row: the folded name's start and end in `text`, and its row in `decls`.
+    rows: Box<[(u32, u32, u32)]>,
 }
 
-/// The name table of `decls`, sorted by folded name and then by row. One
-/// string per declaration, for as long as the file is indexed.
-pub(crate) fn names_of(decls: &[Declaration]) -> Vec<Named> {
-    let mut names: Vec<Named> = decls
-        .iter()
-        .enumerate()
-        .filter_map(|(at, declared)| {
-            Some(Named {
-                folded: own_name(&declared.symbol).to_lowercase().into_boxed_str(),
-                at: u32::try_from(at).ok()?,
-            })
-        })
-        .collect();
-    names.sort_by(|left, right| (&left.folded, left.at).cmp(&(&right.folded, right.at)));
-    names
+impl Names {
+    /// Each folded name with its row in `decls`, in the table's order.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&str, u32)> {
+        self.rows
+            .iter()
+            .map(|&(start, end, at)| (&self.text[start as usize..end as usize], at))
+    }
+}
+
+/// The name table of `decls` ([`Names`]).
+pub(crate) fn names_of(decls: &[Declaration]) -> Names {
+    let room = decls.iter().map(|declared| own_name(&declared.symbol).len()).sum();
+    let mut text = String::with_capacity(room);
+    let mut rows: Vec<(u32, u32, u32)> = Vec::with_capacity(decls.len());
+    for (at, declared) in decls.iter().enumerate() {
+        let start = text.len();
+        let name = own_name(&declared.symbol);
+        // A name outside ASCII folds as the query does, through `to_lowercase`,
+        // which treats a final sigma as a whole word's.
+        if name.is_ascii() {
+            text.extend(name.chars().map(|c| c.to_ascii_lowercase()));
+        } else {
+            text.push_str(&name.to_lowercase());
+        }
+        let (Ok(start), Ok(end), Ok(at)) = (
+            u32::try_from(start),
+            u32::try_from(text.len()),
+            u32::try_from(at),
+        ) else {
+            text.truncate(start);
+            continue;
+        };
+        rows.push((start, end, at));
+    }
+    let slice = |&(start, end, _): &(u32, u32, u32)| &text[start as usize..end as usize];
+    rows.sort_by(|left, right| (slice(left), left.2).cmp(&(slice(right), right.2)));
+    Names {
+        text: text.into_boxed_str(),
+        rows: rows.into_boxed_slice(),
+    }
 }
 
 /// How well `folded` matches `query`, best first: the same name, a name that
@@ -552,7 +584,7 @@ pub(crate) struct Indexed {
     /// a range without loading the file. 32 bytes per declaration.
     pub(crate) places: Vec<[NamePlace; 2]>,
     /// The file's name table ([`names_of`]): one row per declaration, sorted.
-    pub(crate) names: Vec<Named>,
+    pub(crate) names: Names,
     /// Every resolved use written here, in source order.
     pub(crate) occurrences: Vec<Occurrence>,
     /// Every `use` import written here, in source order.
@@ -667,7 +699,6 @@ impl Indexed {
         }
         self.decls.shrink_to_fit();
         self.places.shrink_to_fit();
-        self.names.shrink_to_fit();
         shrink_occurrences(&mut self.occurrences);
         for import in &mut self.imports {
             import.symbol.shrink_to_fit();
@@ -3351,11 +3382,11 @@ impl SymbolIndex {
         let query = query.to_lowercase();
         let mut found: Vec<(u8, Matched<'_>)> = Vec::new();
         for (_, indexed) in self.entries() {
-            for named in &indexed.names {
-                let Some(rank) = rank(&named.folded, &query) else {
+            for (folded, at) in indexed.names.iter() {
+                let Some(rank) = rank(folded, &query) else {
                     continue;
                 };
-                let at = named.at as usize;
+                let at = at as usize;
                 if let (Some(declared), Some(place)) =
                     (indexed.decls.get(at), indexed.places.get(at))
                 {
