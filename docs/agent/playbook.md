@@ -26,6 +26,16 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **Check a CI run's commit against HEAD before you fix a red item it names, because a later
+  commit may have fixed it.** In `lean-front-end`'s stage 9, the handoff listed the yanked
+  crate and the request-gate test as red. `git log <run's sha>..HEAD -- <file>` showed both
+  fixed after the nightly's commit. `gh run view <id> --json headSha` gives the sha. See
+  `docs/goals/lean-front-end.md`, `## Handoff`.
+- **Find a resting heap's step by diffing two block dumps' size counts, not their
+  addresses.** In `lean-front-end`'s stage 9, an address diff of two rests listed hundreds of
+  blocks that only moved. Counting blocks per size in each dump named the four new ones in
+  one command, and tracing those sizes named their owner. See
+  `crates/nvs-lsp/tests/lsp_zero_growth.rs`, `dump_blocks`.
 - **Bisect a red count test with `git bisect run` limited to the crates it reads, before
   you guess at a cause.** In `lean-front-end`'s stage 9, four `nvs-lsp` `incremental`
   failures had three suspects in the handoff. `git bisect start HEAD <last green> --

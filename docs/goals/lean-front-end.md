@@ -1249,40 +1249,41 @@ bounds stay at their measured figures. Last large run, at `e2a261c625`: the chec
 allocations, 3.86 per token, peak 56.11; `code refs` at one worker 160,412, 4.01, peak
 54.18; at every core 181,763, 4.54, peak 61.12.
 
-This session fixed CI's red items, each run by name and green. `4ae61b79d7`: an edited
-lent file's turn files its records under its lender (`SymbolIndex::unlent`, `merge_lent`),
-so the index no longer depends on edit history: `incremental` 43/43, `walk` 13/13, `index`
-25/25, `start_cost::an_edit_to_a_large_program_stays_within_its_counted_work`; its standing
-decision is rewritten. `9d20a59bd6`: `compact` keeps one index-owned copy of each name
-(`SharedNames`), and the never-stale bytes test drops the documents before it measures.
-`cold_memory` then passed three runs in a row (18/18); its 32-byte swing was most likely a
-shared short name. Nightly 48852666865 ran on `e3a5a4e8ea`, before this: `supply chain` is
-cargo-deny's yanked `owned_ttf_parser`, the cost guards' release build failed on
-`nvs_host::counts` (the tree gates it now, `script.rs:6003`), and three tests failed once.
+This session took the red items of nightly 48852666865 (on `e3a5a4e8ea`) and push run
+48973092234 (on `a786f45b5d`). Most were already fixed on disk after those runs:
+`supply chain` by `fefd14707b` (`owned_ttf_parser` 0.25.3; `cargo deny check advisories`
+is ok), and the request-gate test by `7ff4351194`. Each item below was run by name at HEAD
+and is green. Under WSL: `a_caller_waiting_for_the_request_gate_parks_without_its_core`,
+all 8 `zero_growth` cases, and `incremental::changes_during_a_run_check_no_more_than_the_same_changes_settled_one_by_one`.
+Natively: `whole_hit` 6/6, `cargo fmt --all --check` and `bun nv rules --check`.
+
+`6db3e2779e` fixed `lsp_zero_growth::a_disk_change_grows_nothing`, which failed 3 of 3 under
+WSL at HEAD (455 to 487 bytes). Block dumps at each rest showed one step at run three, then
+a flat heap: one second copy of one file's surface rows. A worker's plan and the server's
+thread each parsed the same text, the cache kept the server's parse, and the record kept
+the worker's rows. `SymbolIndex::share_cached_rows` now points each record at the cache's
+rows where they are equal, each time the server goes quiet (`server.rs`, `Rest::Busy`).
+Then it passed twice under WSL, and the whole file 4/4 natively.
 
 ### Next
 
-**First, the red items left, in order**, each run by name once fixed:
-1. **`supply chain`**: `cargo update -p owned_ttf_parser` to a version that is not yanked,
-   then `cargo deny check advisories`. Commit `Cargo.lock` alone.
-2. `script::tests::a_caller_waiting_for_the_request_gate_parks_without_its_core`
-   (`crates/nvs-cli/src/script.rs:6254`, linux-x86_64 only: "the request waiting for a
-   place held a thread of the core's pool"). Read whether it waits on an event or on time
-   (`docs/agent/testing.md` § *A test holds on every CI runner*).
-3. `zero_growth::a_cores_first_request_grows_nothing` (macOS, 256 bytes) and
-   `lsp_zero_growth::a_disk_change_grows_nothing` (linux-aarch64, 155 bytes; 96 in the push
-   run). Run both by name after `9d20a59bd6`, under WSL with `bun nv linux-test`: the
-   compact's name copies may have fixed the second.
-4. From the push run 48973092234, not run here:
-   `whole_hit::an_unchanged_test_build_and_server_start_parse_no_file`
-   (`crates/nvs-cli/tests/whole_hit.rs:105`: E0303 `Shop2\Book` is not declared, at
-   `Shop1/Book.nvs:11:36`, on every runner); `zero_growth`'s
-   `a_cancelled_or_limited_request_grows_nothing` and `a_scheduled_job_grows_nothing`;
-   `incremental::changes_during_a_run_check_no_more_than_the_same_changes_settled_one_by_one`
-   (Linux only, burst parsed 9 against 6; rerun it under WSL); `release_soak` on Windows (1
-   of 76,080 responses differ); and an nvs-runtime unit-test binary that died with no
-   message in the asan job and in Linux conformance 2/2 (after about 696 tests; it needs
-   `bun nv linux-test`).
+**First, the red items left:**
+1. `release_soak::the_release_allocator_serves_the_corpus_while_cores_rest`, Windows cost
+   guard of push run 48973092234 (`crates/nvs-cli/tests/release_soak.rs:852`): 1 of 76,080
+   responses differ, on `tests/conformance/core/an-event-streams-current-handle-is-the-one-the-stream-opened.nvst`.
+   Both answers are `cut`: the server ends that stream's connection early in every round.
+   The first answer ends at `data: halfway`, and round 20's has `data: done` too. So
+   the tail of a cut stream depends on timing. Find why the case is cut when served, then
+   whether the server can close with a write still pending, or close with a reset that
+   drops bytes on Windows. The fix makes every byte written before the cut arrive, or
+   makes the case end its stream whole. One run takes about 5 minutes
+   (`cargo test --release -p nvs-abi-probe -p nvs-cli --test release_soak -- --ignored`),
+   and the mismatch is one in 76,080, so the proof is reading the close path, not a run.
+2. The nvs-runtime unit-test binary that the last handoff said died with no message in
+   asan and Linux conformance 2/2. The push run's asan job failed only on the two
+   `conformance_coverage` tests and conformance 2/2 only on the walk table test, both
+   fixed by `e702ede9ac`. So read the next nightly before working on it.
+3. The next nightly or push run settles the rest: push it once the full gate's goal comes.
 
 **How far the final bounds are.** 160,116 allocations is 4 per token. The check is about
 5,400 under. `code refs` at one worker needs about 300 fewer, and about 1,000 for room,
@@ -1317,30 +1318,35 @@ background. Rank callers with `bun .agent-tmp/callers.ts <dhat> "<frame>" ""`.
    (`index::Spelled::of`, `index::joined::<3>`, the two `member_symbol`s), `QName::parse`,
    and `Touches::join`'s `clone_from` (1,614 in the check).
 
-Tests that may go red at the full gate, from this session: an `nvs-lsp` test that expects
+Tests that may go red at the full gate, from this session: an `nvs-lsp` test that counts
+a resting heap's blocks or compares a record's rows by pointer with the parse its own
+analysis made (a record now shares the cache's equal rows once the server goes quiet;
+none is expected).
+
+Tests that may go red at the full gate, from the session before: an `nvs-lsp` test that expects
 an edited lent file to become its own entry, or to list itself among a file's readers (it
 stays its lender's), and an `nvs-lsp` test that compares a compacted record's name with a
 check's `Arc<str>` by pointer (the compact copies each name once).
 
-Tests that may go red at the full gate, from the session before: an `nvs-ir` or `nvs-codegen`
+Tests that may go red at the full gate, from two sessions before: an `nvs-ir` or `nvs-codegen`
 test that compares a field or static-property instruction's `field` or `name` with a
 `String` (every test target builds, so none is expected), and an `nvs-types` test that
 compares a `Core` secret-return row with `(String, Vec<String>)` (the one found was
 changed).
 
-Tests that may go red at the full gate, from the session before: an `nvs-types` test that pins
+Tests that may go red at the full gate, from two sessions before: an `nvs-types` test that pins
 a stored record's bytes (the entries and spans are written as the two lists they were,
 so none is expected), an `nvs-types` test that reads a part table's capacity or checks
 two parts on one thread and compares their maps' iteration order (a part now starts from
 the last absorbed part's emptied maps), and an `nvs-hir` `lenders` test that pins the
 order `sources` returns (the walk keeps `read_dir`'s order, depth first).
 
-Tests that may go red at the full gate, from two sessions before: an `nvs-syntax` test that
+Tests that may go red at the full gate, from three sessions before: an `nvs-syntax` test that
 drives a `Parser` after `parse_all` returned and reads its lookahead's room (it is given
 back at the end, and a later peek reads the lexer's end again; none is expected), and an
 `nvs-lsp` index test that relied on `short_names`' list (the posting order is the same).
 
-Tests that may go red at the full gate, from three sessions before: an `nvs-types` extension test
+Tests that may go red at the full gate, from four sessions before: an `nvs-types` extension test
 that loads two different built-in sets in one process and reads the second's enums or
 member names (only the first set is shared, as with `BuiltIns`; any other set is read
 as before), an `nvs-types` enum test that counts `EnumTable::iter`'s entries for a set
@@ -1349,7 +1355,7 @@ before), and an `nvs-types` interner test that reads a union through the general
 (unions are kept in their own map; `find` and `intern` read it, and every test target
 builds).
 
-Tests that may go red at the full gate, from four sessions before: an `nvs-syntax` index test
+Tests that may go red at the full gate, from five sessions before: an `nvs-syntax` index test
 whose parent or end ids depended on the tree walk (the flat walk gives the same pre-order,
 so none is expected), an `nvs-hir` `lenders` test of a symbolic link or an unreadable
 folder (each is skipped as before), a `lenders` or `nvs-cli` test that pins the order
@@ -1357,7 +1363,7 @@ folder (each is skipped as before), a `lenders` or `nvs-cli` test that pins the 
 `nvs-types` or `nvs-ir` test that compares a `property_types` entry or a
 `ClassSignature::properties` key with a `String` (every test target builds).
 
-Tests that may go red at the full gate, from five sessions before: an `nvs-fmt` or `nvs-syntax`
+Tests that may go red at the full gate, from six sessions before: an `nvs-fmt` or `nvs-syntax`
 test that reads `Parsed::modifiers` as a `Vec<Vec<WrittenModifier>>` (every test target
 builds, so none is expected), an `nvs-syntax` lexer test that relied on popping the outer
 mode (it is never popped now; the old stack panicked there), and an `nvs-types` test of a
