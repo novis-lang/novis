@@ -2479,7 +2479,7 @@ pub(crate) fn check_property_member(
         }
         _ => return env.interner.mixed(),
     };
-    let name = span_text(env.src, *name_span).to_owned();
+    let name = span_text(env.src, *name_span);
 
     // `rule:types/erased-member-access`, extending `rule:classes/no-dynamic-properties`'s "a dynamically computed property
     // name is a checked runtime throw, never a fallback" rule to a second
@@ -2554,7 +2554,7 @@ pub(crate) fn check_property_member(
             env.exprs.record(
                 object.span.to(*name_span),
                 ExprInfo::ShapeProperty {
-                    name: name.clone(),
+                    name: name.to_owned(),
                     slot,
                     ty,
                     guarded,
@@ -2587,7 +2587,7 @@ pub(crate) fn check_property_member(
             env.exprs.record(
                 object.span.to(*name_span),
                 ExprInfo::ShapeProperty {
-                    name: name.clone(),
+                    name: name.to_owned(),
                     slot: 0,
                     ty,
                     guarded,
@@ -2601,115 +2601,118 @@ pub(crate) fn check_property_member(
 
     if let Some(classes) = union_classes(object_ty, env) {
         let span = object.span.to(*name_span);
-        return check_union_property(span, object_ty, &name, &classes, is_unset, ctx, env);
+        return check_union_property(span, object_ty, name, &classes, is_unset, ctx, env);
     }
 
     match class_qname_of(object_ty, env.interner) {
-        Some(qname) => match crate::signatures::resolve_property_owned(
-            &qname,
-            &name,
-            env.signatures,
-            env.graph,
-        ) {
-            Some((owner, ty)) => {
-                if is_unset {
-                    report_unset_on_property(object.span.to(*name_span), &qname, &name, env);
-                }
-                check_member_visibility(
-                    object.span.to(*name_span),
-                    &owner,
-                    format_args!("${name}"),
-                    crate::signatures::property_visibility(&owner, &name, env.signatures),
-                    ctx,
-                    env,
-                );
-                // `rule:statements/static-is-a-member-modifier`: a static
-                // property has no slot in an instance, so `->` and `?->` do
-                // not reach it. `$this->x` is left to `nvs_hir::members`, which
-                // already reports it as a property the class does not have.
-                if !is_this_receiver(object, env.src)
-                    && env
-                        .signatures
-                        .get(&owner)
-                        .is_some_and(|sig| sig.static_properties.iter().any(|(n, _)| *n == name))
-                {
-                    let class = owner.to_string();
-                    env.diags.report(
-                        Diagnostic::error(
-                            code::E_STATIC_PROPERTY_THROUGH_INSTANCE,
-                            format!("`{class}::${name}` is static, so an object does not have it"),
-                        )
-                        .with_primary(object.span.to(*name_span), "read through an object here")
-                        .with_help(format!("write `{class}::${name}`")),
+        Some(qname) => {
+            match crate::signatures::resolve_property_owned(&qname, name, env.signatures, env.graph)
+            {
+                Some((owner, ty)) => {
+                    if is_unset {
+                        report_unset_on_property(object.span.to(*name_span), &qname, name, env);
+                    }
+                    check_member_visibility(
+                        object.span.to(*name_span),
+                        &owner,
+                        format_args!("${name}"),
+                        crate::signatures::property_visibility(&owner, name, env.signatures),
+                        ctx,
+                        env,
                     );
-                    return ty;
+                    // `rule:statements/static-is-a-member-modifier`: a static
+                    // property has no slot in an instance, so `->` and `?->` do
+                    // not reach it. `$this->x` is left to `nvs_hir::members`, which
+                    // already reports it as a property the class does not have.
+                    if !is_this_receiver(object, env.src)
+                        && env.signatures.get(&owner).is_some_and(|sig| {
+                            sig.static_properties.iter().any(|(n, _)| *n == name)
+                        })
+                    {
+                        let class = owner.to_string();
+                        env.diags.report(
+                            Diagnostic::error(
+                                code::E_STATIC_PROPERTY_THROUGH_INSTANCE,
+                                format!(
+                                    "`{class}::${name}` is static, so an object does not have it"
+                                ),
+                            )
+                            .with_primary(object.span.to(*name_span), "read through an object here")
+                            .with_help(format!("write `{class}::${name}`")),
+                        );
+                        return ty;
+                    }
+                    let inside_own_hook =
+                        ctx.current_hook == Some(name) && is_this_receiver(object, env.src);
+                    let mut record =
+                        property_record(&qname, &owner, name, ty, inside_own_hook, env);
+                    if matches!(record, ExprInfo::HookedProperty { .. }) {
+                        env.exprs.record(object.span.to(*name_span), record);
+                        return ty;
+                    }
+                    // `nvs-ir` needs this access's resolved declaring class to
+                    // lower an eventual field-read instruction — see
+                    // `crate::expr_table`'s own module docs. The key must match
+                    // `nvs-ir`'s lookup exactly: `object.span.to(*name_span)` is
+                    // precisely how the parser built the enclosing
+                    // `PropertyAccess` expression's own span (see
+                    // `Parser::parse_new_target_expr`'s `?->`/`->` arm), so
+                    // there's no need to thread that span through as a separate
+                    // parameter.
+                    //
+                    // A read of a `readonly` path a dominating test narrowed
+                    // answers the narrowed type, and records it for `nvs-ir`'s
+                    // checked read — `crate::locals`' narrowing section.
+                    let narrowed =
+                        crate::locals::narrowed_property(object, &owner, name, scope, env);
+                    if let ExprInfo::Property { narrowed: slot, .. } = &mut record {
+                        *slot = narrowed;
+                    }
+                    let span = object.span.to(*name_span);
+                    if crate::locals::property_carries_called_class(
+                        object, &owner, name, scope, env,
+                    ) {
+                        scope.note_called_class_read(span);
+                    }
+                    env.exprs.record(span, record);
+                    narrowed.unwrap_or(ty)
                 }
-                let inside_own_hook =
-                    ctx.current_hook == Some(name.as_str()) && is_this_receiver(object, env.src);
-                let mut record = property_record(&qname, &owner, &name, ty, inside_own_hook, env);
-                if matches!(record, ExprInfo::HookedProperty { .. }) {
-                    env.exprs.record(object.span.to(*name_span), record);
-                    return ty;
+                None => {
+                    // `$this->missing` is already `E_UNDEFINED_PROPERTY`
+                    // from `nvs_hir::members` — every other receiver
+                    // shape has never been checked before this.
+                    //
+                    // A `Core` class and the reserved exception tree used to be
+                    // excused here alongside it, and that was the one shape a
+                    // property write had no refusal in front of: nothing was
+                    // diagnosed and nothing was recorded, so `nvs_ir::lower`
+                    // reached a `PropertyAccess` with no table entry and panicked.
+                    // Neither excuse survives inspection — the exception tree's
+                    // own properties *are* in `env.signatures` (`$e->message`
+                    // resolves through this same call), and no `Core` class
+                    // declares an instance property at all
+                    // (`nvs_stdlib::registry` is the whole surface, and it is
+                    // members-only), so `None` on either means exactly what it
+                    // means on a user class: the name is not declared.
+                    let inside_own_hook =
+                        ctx.current_hook == Some(name) && is_this_receiver(object, env.src);
+                    if let Some(ty) = added_property_access(
+                        object.span.to(*name_span),
+                        &qname,
+                        name,
+                        inside_own_hook,
+                        ctx,
+                        env,
+                    ) {
+                        return ty;
+                    }
+                    if !is_this_receiver(object, env.src) {
+                        report_unknown_member(object.span, &qname, name, "property", env);
+                    }
+                    env.interner.mixed()
                 }
-                // `nvs-ir` needs this access's resolved declaring class to
-                // lower an eventual field-read instruction — see
-                // `crate::expr_table`'s own module docs. The key must match
-                // `nvs-ir`'s lookup exactly: `object.span.to(*name_span)` is
-                // precisely how the parser built the enclosing
-                // `PropertyAccess` expression's own span (see
-                // `Parser::parse_new_target_expr`'s `?->`/`->` arm), so
-                // there's no need to thread that span through as a separate
-                // parameter.
-                //
-                // A read of a `readonly` path a dominating test narrowed
-                // answers the narrowed type, and records it for `nvs-ir`'s
-                // checked read — `crate::locals`' narrowing section.
-                let narrowed = crate::locals::narrowed_property(object, &owner, &name, scope, env);
-                if let ExprInfo::Property { narrowed: slot, .. } = &mut record {
-                    *slot = narrowed;
-                }
-                let span = object.span.to(*name_span);
-                if crate::locals::property_carries_called_class(object, &owner, &name, scope, env) {
-                    scope.note_called_class_read(span);
-                }
-                env.exprs.record(span, record);
-                narrowed.unwrap_or(ty)
             }
-            None => {
-                // `$this->missing` is already `E_UNDEFINED_PROPERTY`
-                // from `nvs_hir::members` — every other receiver
-                // shape has never been checked before this.
-                //
-                // A `Core` class and the reserved exception tree used to be
-                // excused here alongside it, and that was the one shape a
-                // property write had no refusal in front of: nothing was
-                // diagnosed and nothing was recorded, so `nvs_ir::lower`
-                // reached a `PropertyAccess` with no table entry and panicked.
-                // Neither excuse survives inspection — the exception tree's
-                // own properties *are* in `env.signatures` (`$e->message`
-                // resolves through this same call), and no `Core` class
-                // declares an instance property at all
-                // (`nvs_stdlib::registry` is the whole surface, and it is
-                // members-only), so `None` on either means exactly what it
-                // means on a user class: the name is not declared.
-                let inside_own_hook =
-                    ctx.current_hook == Some(name.as_str()) && is_this_receiver(object, env.src);
-                if let Some(ty) = added_property_access(
-                    object.span.to(*name_span),
-                    &qname,
-                    &name,
-                    inside_own_hook,
-                    ctx,
-                    env,
-                ) {
-                    return ty;
-                }
-                if !is_this_receiver(object, env.src) {
-                    report_unknown_member(object.span, &qname, &name, "property", env);
-                }
-                env.interner.mixed()
-            }
-        },
+        }
         // Every receiver that neither names a class nor erases to one of the
         // three shapes above: a scalar, an `array<T>`, an enum, a `callable`,
         // or a union naming no single class. PHP warns and yields `null` for

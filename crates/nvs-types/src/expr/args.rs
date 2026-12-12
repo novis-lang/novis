@@ -156,10 +156,24 @@ impl Drop for ArgTypes {
     }
 }
 
+/// How many lengths of all-positional slot lists the process shares.
+const SHARED_SLOT_LENGTHS: usize = 16;
+
 /// The slots `Param(0)` to `Param(len - 1)` of an all-positional list of
-/// `len` arguments, shared with every list of that length the file writes
-/// ([`Env::positional_slots`]).
+/// `len` arguments. A list shorter than [`SHARED_SLOT_LENGTHS`] is one the
+/// whole process shares, built once. A longer one is shared with every list of
+/// that length the file writes ([`Env::positional_slots`]). **What it spends:**
+/// sixteen short lists for the life of the process.
 fn positional_slots(len: usize, env: &mut Env<'_>) -> Arc<[ArgSlot]> {
+    static SHARED: std::sync::OnceLock<Vec<Arc<[ArgSlot]>>> = std::sync::OnceLock::new();
+    if len < SHARED_SLOT_LENGTHS {
+        let shared = SHARED.get_or_init(|| {
+            (0..SHARED_SLOT_LENGTHS)
+                .map(|n| (0..n).map(ArgSlot::Param).collect())
+                .collect()
+        });
+        return Arc::clone(&shared[len]);
+    }
     let known = &mut env.positional_slots;
     while known.len() <= len {
         let n = known.len();
