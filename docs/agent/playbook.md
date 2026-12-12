@@ -27,6 +27,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **Run `cargo build` before counting with `target/debug/nvs`, because `cargo clippy` checks
+  the tree and leaves the binary as it was.** In `lean-front-end`'s stage 9, a count taken
+  after clippy alone came from an older binary, and a commit message carried its figure. For a
+  site `large_program` does not reach, count a cold debug `check public/index.nvs` in
+  `apps/registry` with a fresh `--data` folder: that count is exact from run to run. See
+  `tools/nv/cmd/start-cost.ts`, `CODE_COMMANDS`.
 - **A profile site named `Box<…>` or `…::to_vec` is often a derived `Clone`, so walk
   `start-cost --callers` up until the first frame outside the cloned type.** In
   `lean-front-end`'s stage 9, `Box<Expr>` (3.7% of blocks) looked like the parser's boxes. Five
