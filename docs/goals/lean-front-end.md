@@ -791,7 +791,11 @@ builds, and the session builds once they all end.
         - [x] `MethodCall`'s receiver kept with no box when it is a variable (`ast::Receiver`):
           331,895 to 330,952.
         - [x] `PropertyAccess`'s receiver the same way: 330,354.
-        - [ ] `Assign`'s target and value in one box, and `Ternary`'s three.
+        - [x] `Assign`'s target and value in one box, and `Ternary`'s three
+          (`ast::AssignSides`, `ast::TernaryParts`): 329,909; peak 71.40, bound 78.6;
+          `code refs` 83.93 and 13.85, bounds 92.4 and 15.3.
+        - [x] A new profile after `d55c12c7b3`: `Box<Expr>` 0.7% of blocks.
+        - [ ] The maps that rehash while the check fills them (### Next).
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -816,63 +820,57 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first two items are done. The profile item stays open
-until the final bounds hold. The check is at 399,400 allocations over 40,029 tokens (9.98
-per token, bound 11.0) and 72.03 bytes per source byte (bound 79.3). A cold `code refs` at
-one worker is at 84.56 bytes per source byte (bound 93.1) and 13.91 allocations per token
-(bound 15.4). At every core it measured 176.97 and 23.85; its bounds stay at 228 and 30
+until the final bounds hold. The check is at 397,046 allocations over 40,029 tokens (9.92
+per token, bound 11.0) and 71.40 bytes per source byte (bound 78.6). A cold `code refs` at
+one worker is at 83.93 bytes per source byte (bound 92.4) and 13.85 allocations per token
+(bound 15.3). At every core it measured 171.96 and 23.79; its bounds stay at 228 and 30
 until the workers item, because that figure moves with timing.
 
-`MethodCall`'s and `PropertyAccess`'s `object` is an `ast::Receiver` (`265aeb5296`,
-`4d440c7f2a`): a variable kept as its span, else a box. `Receiver::expr()` gives a `Cow`.
-`visit::each_child_expr` yields a variable receiver built on the stack, and
-`each_stored_child_expr` only stored nodes, for a caller that keeps a reference. A cold debug
-check of `apps/registry` (`NOVIS_COUNT_WORK=1 target/debug/nvs --data <fresh dir> check
-public/index.nvs`, run there) went from 331,895 to 330,354 allocations. `large_program` was
-not measured again, so no bound moved.
+`Assign`'s target and value are one `Box<ast::AssignSides>`, and `Ternary` is one
+`Box<ast::TernaryParts>` (`d55c12c7b3`); `ExprKind::assign` and `ExprKind::ternary` build
+them. A cold debug check of `apps/registry` (`NOVIS_COUNT_WORK=1 target/debug/nvs --data
+<fresh dir> check public/index.nvs`, run there) went from 330,354 to 329,909 allocations.
+`c9af48b227` lowered the bounds above.
 
-Nightly 48852666865 ran on `e3a5a4e8ea`, 199 commits behind `main`, and every failure it names
-is fixed there (`fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95`, `08b317b2c7`).
+Nightly 48852666865 ran on `e3a5a4e8ea`, about 200 commits behind `main`, and every failure it
+names is fixed there (`fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95`, `08b317b2c7`).
 `gh run view` gave that head again this session. The next nightly after a push confirms it.
 
 ### Next
 
-**The profile after `4a8be6c035`** (`.agent-tmp/start-cost/dhat.json`), by blocks:
-`Vec<Inst>` 5.6% (`exact_list`), the `ValueId` lists 2.9%, `Box<Expr>` 2.8%,
-`Box<ResolvedCall>` 1.8%, the `Arg` lists 1.5%, `cook_single_quoted` 1.4%,
-`uses::insert_member` 1.3%, `QName::parse` 1.2%, `QName::member_text` 1.1%, `Live::insert`,
-`record::Writer::raw` and `Surface::write_piece` 1.0% each. By bytes live at the peak:
-`Box<ResolvedCall>` 10.4%, the `ExprInfo` table 8.5%, the `Stmt` lists 8.0%, the `Arg` lists
-7.8%, `Box<Expr>` 6.3%, `SourceMap::read` 4.4%.
+**The profile after `d55c12c7b3`** (`.agent-tmp/start-cost/dhat.json`), by blocks:
+`Vec<Inst>` 5.7% (`exact_list`), the `ValueId` lists 3.0%, `Box<ResolvedCall>` 1.8%, the
+`Arg` lists 1.5%, `cook_single_quoted` 1.4%, `uses::insert_member` 1.3%, `QName::parse`
+1.2%, `QName::member_text` 1.1%, `Live::insert`, `record::Writer::raw` and
+`Surface::write_piece` 1.0% each, `Surface::members`, the `Span` lists and the lowering's
+`Rc<str>` binding table 0.9% each, `QName::split_segments`, `ownership::releases_after` and
+`QName`'s `Display` 0.8% each. `Box<Expr>` fell from 2.8% to 0.7%, and `Operands` is 0.7%.
+By bytes live at the peak: `Box<ResolvedCall>` 10.5%, the `ExprInfo` table 8.6%, the `Stmt`
+lists 8.1%, the `Arg` lists 7.9%, `SourceMap::read` 4.5%, the `MethodSig` map's rehash
+3.3%, `Operands` 3.1%, `FileOutput`'s map rehash 2.7%, the span-to-`ExprId` map's rehash
+2.1%, `Uses`' map rehash 1.6%, `effects::Summary`'s map rehash 1.4%.
 
-The `Box<Expr>` callers in that profile (`start-cost --callers
-"new<nvs_syntax::ast::Expr>"`), by blocks, with the `Operands` slice taking one of the first
-two: `parse_left_assoc`'s operands 22.2% each, `MethodCall`'s `object` 18.5%,
-`PropertyAccess`'s `object` 7.2%, `Call`'s `callee` 4.8%, `Index`'s `base` 4.1%,
-`Conversion` 3.1%, `Assign`'s target and value 2.8% each, `??` 2.0% each (now one box),
-`!` 1.9%, `Ternary`'s three boxes 0.9% each.
-
-**Next, in order.** 1. `Assign`'s target and value in one box (48 `ExprKind::Assign` sites)
-and `Ternary`'s three (26 sites), the `Operands` pattern (`ast::Operands`,
-`ExprKind::binary`, `crates/nvs-syntax/src/ast.rs`). The two receiver slices saved 943 and
-598 allocations, about what the share of variable receivers predicted, so expect a few
-hundred each. 2. A new profile (`bun nv start-cost --profile check`, in the background),
-then measure `large_program` (`cargo test --test start_cost` by name) and lower the bounds.
-3. The larger levers below: a per-file node arena, and the lowering's second pass over most
-files. Both rewrite every reader of `Expr`, so weigh them against the bound of 4 per token
-first: the check is near 10.
+**Next, in order.** 1. The maps that rehash while the check fills them and stay live at the
+peak: `FileOutput`'s (`SourceId` keyed, 2.7%), the span-to-`ExprId` map (2.1%), `Uses`'
+(1.6%) and the effect summaries' (`String` keyed, 1.4%). Each could reserve from a count it
+knows (the program's file count, the walk's expression count, the function count), which is
+less work and less room. 2. `QName::split_segments` and `QName`'s `Display` callers
+(`start-cost --callers`), each a name built to be thrown away. 3. The larger levers below: a
+per-file node arena, and the lowering's second pass over most files. Both rewrite every
+reader of `Expr`, so weigh them against the bound of 4 per token first: the check is near 10.
 
 How to fix the callers of a changed `ExprKind` field fast: `cargo build --message-format
-short` into `.agent-tmp/`, then a script that rewrites each `expected &Expr, found
-&Receiver` site at its line and column (this session's `.agent-tmp/recv_fix.py`, deleted at
-the end, did it for about 40 sites; a site edit through the shell is refused, so the script
-lives under `.agent-tmp/`). A site that keeps the reference past the statement
-takes a `Cow` or matches `Receiver::Expr` instead.
+short` into `.agent-tmp/`, then a script under `.agent-tmp/` that rewrites the match arms.
+This session's `sides_fix.py` rewrote a `{ target, value }` pattern to `{ sides }` with a
+`let` at the head of the arm's block; it put that `let` into the `else` block of a
+`let ... else`, so check those by hand. A site edit through the shell is refused, so the
+script lives under `.agent-tmp/`.
 
-Tests that may go red at the full gate, from this session: a test outside `nvs-syntax` that
-matches a `MethodCall` or `PropertyAccess` receiver's `kind` (none was found by clippy), and
-an `nvs-lsp` test of `each_child_expr`'s order (a variable receiver is still yielded first).
-From the session before: a parser test that builds a `Binary` by hand would need
-`ExprKind::binary`.
+Tests that may go red at the full gate, from this session: none expected; clippy compiled
+every test, and the parser tests that match `Assign` and `Ternary` were adapted. From the
+sessions before: a test outside `nvs-syntax` that matches a `MethodCall` or
+`PropertyAccess` receiver's `kind`, an `nvs-lsp` test of `each_child_expr`'s order (a
+variable receiver is still yielded first), and a parser test that builds a `Binary` by hand.
 
 **The profile after `2f223b7568`**, by blocks: `Vec<Inst>` 5.5% (`exact_list`, one per block),
 `Box<Expr>` 4.1%, the `ValueId` lists 2.8%, `Box<ResolvedCall>` 1.7%, `QName::parse` 1.5%,
