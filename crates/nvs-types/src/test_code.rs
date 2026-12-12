@@ -104,8 +104,7 @@ impl TestCode {
         let Some(owner) = owner else {
             return false;
         };
-        self.is_test_only_type(owner)
-            || method.is_some_and(|name| self.contains(owner, name))
+        self.is_test_only_type(owner) || method.is_some_and(|name| self.contains(owner, name))
     }
 
     /// Whether the program has no test code at all, so no use can be refused.
