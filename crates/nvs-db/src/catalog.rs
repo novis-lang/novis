@@ -468,6 +468,19 @@ ORDER BY 1, 2, 4"#;
 /// - **MySQL's `CHAR(36)` is [`ScalarType::Uuid`]**, which is safe rather than
 ///   lucky: the emitter writes `CHAR(36)` for nothing else and text is always
 ///   a `VARCHAR`, so no vocabulary type is being taken away from.
+/// - **MySQL's `DATETIME(n)` is [`ScalarType::DateTime`]**, never an
+///   [`ScalarType::Instant`], though the emitter writes it for both. An
+///   instant there is a `DATETIME` that holds UTC, which is what an `Instant`
+///   binds as, and a bare one holds microseconds. A hand-made `TIMESTAMP`
+///   reads as an instant, and folds to the same `DATETIME(6)`.
+/// - **MySQL's `TEXT` family is [`ScalarType::Text`] with the characters each
+///   always stores in `utf8mb4`**: 63 for `TINYTEXT`, 16,383 for `TEXT` and
+///   4,194,303 for `MEDIUMTEXT`. `LONGTEXT` is unbounded. The emitter writes a
+///   `VARCHAR` up to 16,383 and the first of the family that holds the length
+///   above it, so a `text(20000)` reads back as the `MEDIUMTEXT`'s length.
+/// - **A time type's default precision is the bare type**: 6 on PostgreSQL, 0
+///   on MySQL and 7 on SQL Server. A `datetime(6)` on PostgreSQL reads back as
+///   a `datetime`, and SQLite has no default, so it keeps every precision.
 /// - **PostgreSQL's unbounded `character varying` is `TEXT`**, and its `JSON`
 ///   is `JSONB`. Neither is a spelling the emitter writes; both are what that
 ///   server means, and refusing them would make a hand-made column unreadable
@@ -519,6 +532,21 @@ fn one_arg(args: Option<&str>) -> Option<u32> {
     args?.parse().ok()
 }
 
+/// A time type's stated fraction digits, as the vocabulary holds them: `None`
+/// where the server states none or states its own default, so a bare type
+/// reads back bare. The outer `None` is a parameter that is not a number.
+///
+/// A number above [`crate::schema::MAX_TIME_PRECISION`] other than the
+/// default comes back as it is, and [`ScalarType`]'s check refuses it.
+#[allow(clippy::option_option)]
+fn fraction(args: Option<&str>, default: Option<u8>) -> Option<Option<u8>> {
+    let Some(text) = args else {
+        return Some(None);
+    };
+    let digits: u8 = text.parse().ok()?;
+    Some((Some(digits) != default).then_some(digits))
+}
+
 /// `p, s`, with a missing scale reading as zero, as a catalog printing only a
 /// precision means. A precision no vocabulary decimal could carry does not
 /// parse as a `u8` and so refuses here rather than in
@@ -553,8 +581,12 @@ fn postgres_scalar(head: &str, args: Option<&str>) -> Option<ScalarType> {
         ("boolean" | "bool", None) => ScalarType::Bool,
         ("date", None) => ScalarType::Date,
         ("time" | "time without time zone", _) => ScalarType::Time,
-        ("timestamp" | "timestamp without time zone", _) => ScalarType::DateTime,
-        ("timestamptz" | "timestamp with time zone", _) => ScalarType::Instant,
+        ("timestamp" | "timestamp without time zone", _) => ScalarType::DateTime {
+            precision: fraction(args, Some(crate::ddl::POSTGRES_FRACTION))?,
+        },
+        ("timestamptz" | "timestamp with time zone", _) => ScalarType::Instant {
+            precision: fraction(args, Some(crate::ddl::POSTGRES_FRACTION))?,
+        },
         ("uuid", None) => ScalarType::Uuid,
         ("json" | "jsonb", None) => ScalarType::Json,
         _ => return None,
@@ -578,6 +610,13 @@ fn mysql_scalar(head: &str, args: Option<&str>) -> Option<ScalarType> {
         ("varchar", Some(_)) => ScalarType::Text {
             max: Some(one_arg(args)?),
         },
+        ("tinytext", None) => ScalarType::Text { max: Some(63) },
+        ("text", None) => ScalarType::Text {
+            max: Some(crate::ddl::MYSQL_VARCHAR_CHARS),
+        },
+        ("mediumtext", None) => ScalarType::Text {
+            max: Some(crate::ddl::MYSQL_MEDIUMTEXT_CHARS),
+        },
         ("longtext", None) => ScalarType::Text { max: None },
         ("varbinary", Some(_)) => ScalarType::Bytes {
             max: Some(one_arg(args)?),
@@ -586,8 +625,13 @@ fn mysql_scalar(head: &str, args: Option<&str>) -> Option<ScalarType> {
         ("bit", Some("1")) => ScalarType::Bool,
         ("date", None) => ScalarType::Date,
         ("time", _) => ScalarType::Time,
-        ("datetime", _) => ScalarType::DateTime,
-        ("timestamp", _) => ScalarType::Instant,
+        ("datetime", _) => ScalarType::DateTime {
+            precision: fraction(args, Some(crate::ddl::MYSQL_FRACTION))?,
+        },
+        // A hand-made `TIMESTAMP`. The emitter writes `DATETIME` for an instant.
+        ("timestamp", _) => ScalarType::Instant {
+            precision: fraction(args, Some(crate::ddl::MYSQL_FRACTION))?,
+        },
         ("char", Some("36")) => ScalarType::Uuid,
         ("json", None) => ScalarType::Json,
         _ => return None,
@@ -626,8 +670,12 @@ fn sqlite_scalar(head: &str, args: Option<&str>) -> Option<ScalarType> {
         ("boolean", None) => ScalarType::Bool,
         ("date", None) => ScalarType::Date,
         ("time", None) => ScalarType::Time,
-        ("datetime", None) => ScalarType::DateTime,
-        ("timestamptz", None) => ScalarType::Instant,
+        ("datetime", _) => ScalarType::DateTime {
+            precision: fraction(args, None)?,
+        },
+        ("timestamptz", _) => ScalarType::Instant {
+            precision: fraction(args, None)?,
+        },
         ("uuid", None) => ScalarType::Uuid,
         ("json", None) => ScalarType::Json,
         _ => return None,
@@ -662,8 +710,12 @@ fn sqlserver_scalar(head: &str, args: Option<&str>) -> Option<ScalarType> {
         ("bit", None) => ScalarType::Bool,
         ("date", None) => ScalarType::Date,
         ("time", _) => ScalarType::Time,
-        ("datetime2", _) => ScalarType::DateTime,
-        ("datetimeoffset", _) => ScalarType::Instant,
+        ("datetime2", _) => ScalarType::DateTime {
+            precision: fraction(args, Some(crate::ddl::SQLSERVER_FRACTION))?,
+        },
+        ("datetimeoffset", _) => ScalarType::Instant {
+            precision: fraction(args, Some(crate::ddl::SQLSERVER_FRACTION))?,
+        },
         ("uniqueidentifier", None) => ScalarType::Uuid,
         _ => return None,
     })
@@ -730,7 +782,7 @@ pub fn column_default(spelling: &str, ty: &ScalarType, dialect: Dialect) -> Opti
     if bare.eq_ignore_ascii_case("null") {
         return None;
     }
-    if matches!(ty, ScalarType::DateTime | ScalarType::Instant) && is_now(bare) {
+    if matches!(ty, ScalarType::DateTime { .. } | ScalarType::Instant { .. }) && is_now(bare) {
         return Some(ColumnDefault::Now);
     }
     let (value, quoted) = unquote(bare, dialect)?;
@@ -1426,8 +1478,8 @@ mod tests {
         );
         for (ty, declared) in [
             (ScalarType::Time, "time"),
-            (ScalarType::DateTime, "datetime2"),
-            (ScalarType::Instant, "datetimeoffset"),
+            (ScalarType::DATETIME, "datetime2"),
+            (ScalarType::INSTANT, "datetimeoffset"),
         ] {
             assert_eq!(
                 ddl::column_type(&ty, Dialect::SqlServer).to_ascii_lowercase(),
@@ -1438,12 +1490,18 @@ mod tests {
                 sql.contains(&format!("'{declared}'")),
                 "the time branch does not name `{declared}`"
             );
-            // Every precision the server will report for a column it was given
-            // that bare spelling, including the default it substitutes.
-            for precision in 0..=7 {
+            // Every precision the server will report, and its default of 7
+            // reads as the bare type.
+            for precision in 0..=7u8 {
+                let stated = (precision < 7).then_some(precision);
+                let expected = match ty {
+                    ScalarType::DateTime { .. } => ScalarType::DateTime { precision: stated },
+                    ScalarType::Instant { .. } => ScalarType::Instant { precision: stated },
+                    _ => ty.clone(),
+                };
                 assert_eq!(
                     scalar_type(&format!("{declared}({precision})"), Dialect::SqlServer),
-                    Some(ty.clone()),
+                    Some(expected),
                     "`{declared}({precision})` is a spelling that catalog now answers"
                 );
             }
@@ -1470,8 +1528,8 @@ mod tests {
             ScalarType::Bool => "bool",
             ScalarType::Date => "date",
             ScalarType::Time => "time",
-            ScalarType::DateTime => "datetime",
-            ScalarType::Instant => "instant",
+            ScalarType::DateTime { .. } => "datetime",
+            ScalarType::Instant { .. } => "instant",
             ScalarType::Uuid => "uuid",
             ScalarType::Json => "json",
         }
@@ -1504,8 +1562,17 @@ mod tests {
             ScalarType::Bool,
             ScalarType::Date,
             ScalarType::Time,
-            ScalarType::DateTime,
-            ScalarType::Instant,
+            ScalarType::DATETIME,
+            ScalarType::INSTANT,
+            ScalarType::DateTime { precision: Some(0) },
+            ScalarType::DateTime { precision: Some(3) },
+            ScalarType::Instant { precision: Some(0) },
+            ScalarType::Instant { precision: Some(6) },
+            // MySQL's `MEDIUMTEXT` and `LONGTEXT`.
+            ScalarType::Text { max: Some(20_000) },
+            ScalarType::Text {
+                max: Some(5_000_000),
+            },
             ScalarType::Uuid,
             ScalarType::Json,
         ]
@@ -1609,18 +1676,21 @@ mod tests {
         );
         assert_eq!(
             scalar_type("timestamp with time zone", Dialect::PostgreSql),
-            Some(ScalarType::Instant)
+            Some(ScalarType::INSTANT)
         );
-        // A parameter in the middle of the name, and one the vocabulary has no
-        // room for: the read drops the fractional-second precision, so both
-        // come back as a plain `DateTime`.
+        // A parameter in the middle of the name, and the server's default
+        // precision, which reads as the bare type.
         assert_eq!(
             scalar_type("timestamp(3) without time zone", Dialect::PostgreSql),
-            Some(ScalarType::DateTime)
+            Some(ScalarType::DateTime { precision: Some(3) })
+        );
+        assert_eq!(
+            scalar_type("timestamp(6) with time zone", Dialect::PostgreSql),
+            Some(ScalarType::INSTANT)
         );
         assert_eq!(
             scalar_type("DATETIME2(7)", Dialect::SqlServer),
-            Some(ScalarType::DateTime)
+            Some(ScalarType::DATETIME)
         );
         // Case and whitespace are the server's business, not the map's, and an
         // older MySQL still prints the display width it no longer needs.
@@ -1702,8 +1772,8 @@ mod tests {
             ),
             (ColumnDefault::Bool(true), ScalarType::Bool),
             (ColumnDefault::Bool(false), ScalarType::Bool),
-            (ColumnDefault::Now, ScalarType::DateTime),
-            (ColumnDefault::Now, ScalarType::Instant),
+            (ColumnDefault::Now, ScalarType::DATETIME),
+            (ColumnDefault::Now, ScalarType::INSTANT),
         ]
     }
 
@@ -1886,7 +1956,7 @@ mod tests {
         );
         // `CURRENT_TIMESTAMP` is stored as `now()` and printed as one.
         assert_eq!(
-            column_default("now()", &ScalarType::DateTime, Dialect::PostgreSql),
+            column_default("now()", &ScalarType::DATETIME, Dialect::PostgreSql),
             Some(ColumnDefault::Now)
         );
         assert_eq!(
@@ -1900,7 +1970,7 @@ mod tests {
             Some(ColumnDefault::Text("hi".to_owned()))
         );
         assert_eq!(
-            column_default("current_timestamp()", &ScalarType::DateTime, Dialect::MySql),
+            column_default("current_timestamp()", &ScalarType::DATETIME, Dialect::MySql),
             Some(ColumnDefault::Now)
         );
         // SQL Server parenthesises, sometimes twice, and has two clocks.
@@ -1918,7 +1988,7 @@ mod tests {
         );
         for clock in ["(getdate())", "(sysdatetimeoffset())"] {
             assert_eq!(
-                column_default(clock, &ScalarType::Instant, Dialect::SqlServer),
+                column_default(clock, &ScalarType::INSTANT, Dialect::SqlServer),
                 Some(ColumnDefault::Now),
                 "{clock} is not this server's clock"
             );
@@ -2144,6 +2214,11 @@ mod tests {
     /// `label` beside it is unique and `not null`, so a reader that answered
     /// the same way for both would fail here.
     fn assembled_fixture() -> Schema {
+        fixture_with(ScalarType::INSTANT)
+    }
+
+    /// [`assembled_fixture`] with `seen_at` of the type `seen_at` gives.
+    fn fixture_with(seen_at: ScalarType) -> Schema {
         let wide = Table::new(
             "wide",
             vec![
@@ -2162,7 +2237,7 @@ mod tests {
                     .unwrap()
                     .default(ColumnDefault::Int(7))
                     .unwrap(),
-                Column::new("seen_at", ScalarType::Instant)
+                Column::new("seen_at", seen_at)
                     .unwrap()
                     .default(ColumnDefault::Now)
                     .unwrap(),
@@ -2356,7 +2431,13 @@ mod tests {
             let (columns, indexes) = rows_of(&fixture, dialect);
             let read = assemble(&columns, &indexes, dialect)
                 .unwrap_or_else(|why| panic!("{driver:?} did not assemble its own rows: {why}"));
-            assert_eq!(read, fixture, "{driver:?} read back a different schema");
+            // MySQL stores an instant as a `DATETIME(6)`, and reads it so.
+            let expected = if dialect == Dialect::MySql {
+                fixture_with(ScalarType::DateTime { precision: Some(6) })
+            } else {
+                fixture.clone()
+            };
+            assert_eq!(read, expected, "{driver:?} read back a different schema");
         }
 
         // The refusal and the drop are opposite directions on purpose, and
@@ -2681,14 +2762,13 @@ mod tests {
     /// emitter writes no such guard ([`ddl::create_table`]), and a run against
     /// a table an *earlier* fixture created would otherwise assert about that
     /// one.
-    fn introspects_back_to_an_empty_plan(conn: &mut Connection) {
+    fn introspects_back_to_an_empty_plan(conn: &mut Connection, applied: &Schema) {
         let dialect = Dialect::of(conn.driver());
-        let applied = assembled_fixture();
         for table in applied.tables() {
             let drop = format!("DROP TABLE IF EXISTS {}", table.name());
             crate::direct::run(conn, &drop).expect("the server ran the drop");
         }
-        for statement in ddl::create_schema(&applied, dialect) {
+        for statement in ddl::create_schema(applied, dialect) {
             crate::direct::run(conn, &statement)
                 .unwrap_or_else(|err| panic!("the server refused `{statement}`: {err}"));
         }
@@ -2700,7 +2780,7 @@ mod tests {
             .filter(|table| applied.table(table.name()).is_some())
             .cloned()
             .collect();
-        let plan = crate::plan::diff(&applied, &Schema::new(mine).unwrap(), dialect);
+        let plan = crate::plan::diff(applied, &Schema::new(mine).unwrap(), dialect);
         assert!(
             plan.is_empty(),
             "the schema this server was given is not the schema it answers:\n{plan}"
@@ -2737,100 +2817,216 @@ mod tests {
         }
     }
 
+    /// The connection the matrix opened to `driver`'s server, or `None` when
+    /// this process runs another leg.
+    fn matrix_connection(driver: Driver) -> Option<Connection> {
+        let server = matrix_server(driver)?;
+        let address = matrix_address(&server);
+        let deadline = Some(Instant::now() + MATRIX_DEADLINE);
+        let tls = || nvs_host::tls::CallPolicy::bundled(Some(server.ca.as_path()));
+        let opened = "the matrix server accepts a handshake verified against its own anchor";
+        Some(match driver {
+            Driver::Postgres => {
+                let target = PgTarget {
+                    host: &server.host,
+                    user: &server.user,
+                    password: &server.password,
+                    database: &server.database,
+                    tls: tls(),
+                    time_zone: 0,
+                    statement_cache: 8,
+                };
+                Connection::Postgres(PgConn::connect(address, &target, deadline).expect(opened))
+            }
+            Driver::MySql => {
+                let target = MySqlTarget {
+                    host: &server.host,
+                    user: &server.user,
+                    password: &server.password,
+                    database: &server.database,
+                    tls: tls(),
+                    time_zone: 0,
+                    statement_cache: 8,
+                };
+                Connection::MySql(MySqlConn::connect(address, &target, deadline).expect(opened))
+            }
+            Driver::MariaDb => {
+                let target = MariaTarget {
+                    host: &server.host,
+                    user: &server.user,
+                    password: &server.password,
+                    database: &server.database,
+                    tls: tls(),
+                    time_zone: 0,
+                    statement_cache: 8,
+                };
+                Connection::MariaDb(MariaConn::connect(address, &target, deadline).expect(opened))
+            }
+            Driver::SqlServer => {
+                let target = TdsTarget {
+                    host: &server.host,
+                    user: &server.user,
+                    password: &server.password,
+                    database: &server.database,
+                    tls: tls(),
+                    time_zone: 0,
+                    statement_cache: 8,
+                };
+                Connection::SqlServer(TdsConn::connect(address, &target, deadline).expect(opened))
+            }
+            Driver::Sqlite => return None,
+        })
+    }
+
     /// [`introspects_back_to_an_empty_plan`] on PostgreSQL.
     #[test]
     fn an_applied_schema_introspects_back_to_an_empty_plan_on_postgres() {
-        let Some(server) = matrix_server(Driver::Postgres) else {
-            return;
-        };
-        let target = PgTarget {
-            host: &server.host,
-            user: &server.user,
-            password: &server.password,
-            database: &server.database,
-            tls: nvs_host::tls::CallPolicy::bundled(Some(server.ca.as_path())),
-            time_zone: 0,
-            statement_cache: 8,
-        };
-        let conn = PgConn::connect(
-            matrix_address(&server),
-            &target,
-            Some(Instant::now() + MATRIX_DEADLINE),
-        )
-        .expect("the matrix server accepts a handshake verified against its own anchor");
-        introspects_back_to_an_empty_plan(&mut Connection::Postgres(conn));
+        if let Some(mut conn) = matrix_connection(Driver::Postgres) {
+            introspects_back_to_an_empty_plan(&mut conn, &assembled_fixture());
+        }
     }
 
     /// [`introspects_back_to_an_empty_plan`] on MySQL.
     #[test]
     fn an_applied_schema_introspects_back_to_an_empty_plan_on_mysql() {
-        let Some(server) = matrix_server(Driver::MySql) else {
-            return;
-        };
-        let target = MySqlTarget {
-            host: &server.host,
-            user: &server.user,
-            password: &server.password,
-            database: &server.database,
-            tls: nvs_host::tls::CallPolicy::bundled(Some(server.ca.as_path())),
-            time_zone: 0,
-            statement_cache: 8,
-        };
-        let conn = MySqlConn::connect(
-            matrix_address(&server),
-            &target,
-            Some(Instant::now() + MATRIX_DEADLINE),
-        )
-        .expect("the matrix server accepts a handshake verified against its own anchor");
-        introspects_back_to_an_empty_plan(&mut Connection::MySql(conn));
+        if let Some(mut conn) = matrix_connection(Driver::MySql) {
+            introspects_back_to_an_empty_plan(&mut conn, &assembled_fixture());
+        }
     }
 
     /// [`introspects_back_to_an_empty_plan`] on MariaDB, which shares MySQL's
     /// dialect and answers its own catalog.
     #[test]
     fn an_applied_schema_introspects_back_to_an_empty_plan_on_mariadb() {
-        let Some(server) = matrix_server(Driver::MariaDb) else {
-            return;
-        };
-        let target = MariaTarget {
-            host: &server.host,
-            user: &server.user,
-            password: &server.password,
-            database: &server.database,
-            tls: nvs_host::tls::CallPolicy::bundled(Some(server.ca.as_path())),
-            time_zone: 0,
-            statement_cache: 8,
-        };
-        let conn = MariaConn::connect(
-            matrix_address(&server),
-            &target,
-            Some(Instant::now() + MATRIX_DEADLINE),
-        )
-        .expect("the matrix server accepts a handshake verified against its own anchor");
-        introspects_back_to_an_empty_plan(&mut Connection::MariaDb(conn));
+        if let Some(mut conn) = matrix_connection(Driver::MariaDb) {
+            introspects_back_to_an_empty_plan(&mut conn, &assembled_fixture());
+        }
     }
 
     /// [`introspects_back_to_an_empty_plan`] on SQL Server.
     #[test]
     fn an_applied_schema_introspects_back_to_an_empty_plan_on_sqlserver() {
-        let Some(server) = matrix_server(Driver::SqlServer) else {
-            return;
-        };
-        let target = TdsTarget {
-            host: &server.host,
-            user: &server.user,
-            password: &server.password,
-            database: &server.database,
-            tls: nvs_host::tls::CallPolicy::bundled(Some(server.ca.as_path())),
-            time_zone: 0,
-            statement_cache: 8,
-        };
-        let conn = TdsConn::connect(
-            matrix_address(&server),
-            &target,
-            Some(Instant::now() + MATRIX_DEADLINE),
-        )
-        .expect("the matrix server accepts a handshake verified against its own anchor");
-        introspects_back_to_an_empty_plan(&mut Connection::SqlServer(conn));
+        if let Some(mut conn) = matrix_connection(Driver::SqlServer) {
+            introspects_back_to_an_empty_plan(&mut conn, &assembled_fixture());
+        }
+    }
+
+    /// A table of every time precision the vocabulary states, with the clock
+    /// default where MySQL needs the two to agree. On MySQL's dialect it also
+    /// has the bounded text the `TEXT` family stores.
+    fn precision_fixture(dialect: Dialect) -> Schema {
+        let mut columns = vec![
+            Column::new("id", ScalarType::Int(IntWidth::Big))
+                .unwrap()
+                .identity()
+                .unwrap(),
+            Column::new("plain_at", ScalarType::DATETIME).unwrap(),
+            Column::new("whole_at", ScalarType::DateTime { precision: Some(0) }).unwrap(),
+            Column::new("milli_at", ScalarType::DateTime { precision: Some(3) })
+                .unwrap()
+                .default(ColumnDefault::Now)
+                .unwrap(),
+            Column::new("seen_at", ScalarType::INSTANT)
+                .unwrap()
+                .default(ColumnDefault::Now)
+                .unwrap(),
+            Column::new("seen_milli", ScalarType::Instant { precision: Some(3) })
+                .unwrap()
+                .default(ColumnDefault::Now)
+                .unwrap(),
+            Column::new("seen_micro", ScalarType::Instant { precision: Some(6) }).unwrap(),
+        ];
+        // The other servers bound their own text lower than this, so the wide
+        // columns are MySQL's alone.
+        if dialect == Dialect::MySql {
+            columns.push(
+                Column::new("body", ScalarType::Text { max: Some(20_000) })
+                    .unwrap()
+                    .null(),
+            );
+            columns.push(
+                Column::new(
+                    "tome",
+                    ScalarType::Text {
+                        max: Some(5_000_000),
+                    },
+                )
+                .unwrap()
+                .null(),
+            );
+        }
+        Schema::new(vec![
+            Table::new("timed", columns)
+                .unwrap()
+                .primary_key(&["id"])
+                .unwrap(),
+        ])
+        .unwrap()
+    }
+
+    /// `rule:core-classes/schema-vocabulary-is-closed`: a time precision and
+    /// MySQL's `TEXT` family, applied to a server and read back, are an
+    /// **empty plan**. SQLite runs on every leg, and the server on the leg
+    /// that has one.
+    #[test]
+    fn a_time_precision_and_the_text_family_introspect_back_to_an_empty_plan() {
+        let applied = precision_fixture(Dialect::Sqlite);
+        let read = applied_and_read(&applied);
+        let plan = crate::plan::diff(&applied, &read, Dialect::Sqlite);
+        assert!(
+            plan.is_empty(),
+            "SQLite does not answer what it was given:\n{plan}"
+        );
+        let timed = read.table(&Ident::new("timed").unwrap()).unwrap();
+        assert_eq!(
+            timed.column(&Ident::new("milli_at").unwrap()).unwrap().ty(),
+            &ScalarType::DateTime { precision: Some(3) },
+            "SQLite lost the precision, so this proves nothing"
+        );
+
+        for driver in [
+            Driver::Postgres,
+            Driver::MySql,
+            Driver::MariaDb,
+            Driver::SqlServer,
+        ] {
+            if let Some(mut conn) = matrix_connection(driver) {
+                introspects_back_to_an_empty_plan(
+                    &mut conn,
+                    &precision_fixture(Dialect::of(driver)),
+                );
+            }
+        }
+    }
+
+    /// MySQL's `TEXT` family reads as bounded text, at the characters each
+    /// always stores in `utf8mb4`, and `LONGTEXT` as unbounded text. Each
+    /// bound the emitter writes as one of them reads back as the same words.
+    #[test]
+    fn mysql_text_family_reads_back_with_its_length() {
+        for (spelling, max) in [
+            ("tinytext", Some(63)),
+            ("text", Some(16_383)),
+            ("mediumtext", Some(4_194_303)),
+            ("longtext", None),
+        ] {
+            assert_eq!(
+                scalar_type(spelling, Dialect::MySql),
+                Some(ScalarType::Text { max }),
+                "`{spelling}`"
+            );
+        }
+        for (max, written) in [
+            (16_383, "VARCHAR(16383)"),
+            (16_384, "MEDIUMTEXT"),
+            (4_194_303, "MEDIUMTEXT"),
+            (4_194_304, "LONGTEXT"),
+        ] {
+            let ty = ScalarType::Text { max: Some(max) };
+            let sql = ddl::column_type(&ty, Dialect::MySql);
+            assert_eq!(sql, written, "text({max})");
+            let read = scalar_type(&sql, Dialect::MySql).unwrap();
+            assert_eq!(ddl::column_type(&read, Dialect::MySql), sql);
+        }
     }
 }

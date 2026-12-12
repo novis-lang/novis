@@ -279,10 +279,18 @@ pub enum ScalarType {
     /// A time of day.
     Time,
     /// A zone-less date and time, read in the zone the connection declares.
-    DateTime,
+    DateTime {
+        /// The digits of a second's fraction, 0 to
+        /// [`MAX_TIME_PRECISION`], or `None` for the backend's default.
+        precision: Option<u8>,
+    },
     /// A date and time carrying its own offset — `TIMESTAMPTZ`,
-    /// `datetimeoffset`.
-    Instant,
+    /// `datetimeoffset`. On MySQL and MariaDB it is a `DATETIME` that holds
+    /// UTC, because an `Instant` binds as UTC there.
+    Instant {
+        /// The digits of a second's fraction, as [`ScalarType::DateTime`]'s.
+        precision: Option<u8>,
+    },
     /// A UUID, where the backend has a type for one.
     Uuid,
     /// A JSON document, where the backend has a type for one. The value still
@@ -311,12 +319,18 @@ impl ScalarType {
             ScalarType::Bool => ColumnType::Bool,
             ScalarType::Date => ColumnType::Date,
             ScalarType::Time => ColumnType::Time,
-            ScalarType::DateTime => ColumnType::DateTime,
-            ScalarType::Instant => ColumnType::Instant,
+            ScalarType::DateTime { .. } => ColumnType::DateTime,
+            ScalarType::Instant { .. } => ColumnType::Instant,
             ScalarType::Uuid => ColumnType::Uuid,
             ScalarType::Json => ColumnType::Json,
         }
     }
+
+    /// A zone-less date and time at the backend's default precision.
+    pub const DATETIME: ScalarType = ScalarType::DateTime { precision: None };
+
+    /// A date and time with its offset at the backend's default precision.
+    pub const INSTANT: ScalarType = ScalarType::Instant { precision: None };
 
     /// Whether this is an integer type, which is what an identity column may
     /// be.
@@ -347,6 +361,14 @@ impl ScalarType {
             }
             ScalarType::Text { max: Some(0) } | ScalarType::Bytes { max: Some(0) } => {
                 return Err(SchemaError::ZeroWidth);
+            }
+            ScalarType::DateTime {
+                precision: Some(precision),
+            }
+            | ScalarType::Instant {
+                precision: Some(precision),
+            } if precision > MAX_TIME_PRECISION => {
+                return Err(SchemaError::BadTimePrecision(u32::from(precision)));
             }
             _ => {}
         }
@@ -467,7 +489,7 @@ impl ColumnDefault {
                 | (ColumnDefault::Text(_), ScalarType::Text { max: Some(_) })
                 | (
                     ColumnDefault::Now,
-                    ScalarType::DateTime | ScalarType::Instant
+                    ScalarType::DateTime { .. } | ScalarType::Instant { .. }
                 )
                 | (ColumnDefault::Opaque(_), _)
         )
@@ -1033,8 +1055,14 @@ impl fmt::Display for ScalarType {
             ScalarType::Bool => f.write_str("bool"),
             ScalarType::Date => f.write_str("date"),
             ScalarType::Time => f.write_str("time"),
-            ScalarType::DateTime => f.write_str("datetime"),
-            ScalarType::Instant => f.write_str("instant"),
+            ScalarType::DateTime { precision: None } => f.write_str("datetime"),
+            ScalarType::DateTime {
+                precision: Some(precision),
+            } => write!(f, "datetime({precision})"),
+            ScalarType::Instant { precision: None } => f.write_str("instant"),
+            ScalarType::Instant {
+                precision: Some(precision),
+            } => write!(f, "instant({precision})"),
             ScalarType::Uuid => f.write_str("uuid"),
             ScalarType::Json => f.write_str("json"),
         }
@@ -1054,8 +1082,8 @@ impl ScalarType {
     ///
     /// [`SchemaError::UnknownType`] for a name the vocabulary has not got or a
     /// parameter that is not a number, and the parameter refusals
-    /// [`SchemaError::BadPrecision`] and [`SchemaError::ZeroWidth`] for one
-    /// that is a number no backend accepts.
+    /// [`SchemaError::BadPrecision`], [`SchemaError::BadTimePrecision`] and
+    /// [`SchemaError::ZeroWidth`] for one that is a number no backend accepts.
     pub fn from_spelling(text: &str) -> Result<ScalarType, SchemaError> {
         fn unknown(text: &str) -> SchemaError {
             SchemaError::UnknownType {
@@ -1097,8 +1125,14 @@ impl ScalarType {
             ("bool", None) => ScalarType::Bool,
             ("date", None) => ScalarType::Date,
             ("time", None) => ScalarType::Time,
-            ("datetime", None) => ScalarType::DateTime,
-            ("instant", None) => ScalarType::Instant,
+            ("datetime", None) => ScalarType::DATETIME,
+            ("datetime", Some(body)) => ScalarType::DateTime {
+                precision: Some(time_precision(number(body)?)?),
+            },
+            ("instant", None) => ScalarType::INSTANT,
+            ("instant", Some(body)) => ScalarType::Instant {
+                precision: Some(time_precision(number(body)?)?),
+            },
             ("uuid", None) => ScalarType::Uuid,
             ("json", None) => ScalarType::Json,
             _ => return Err(unknown(text)),
@@ -1106,6 +1140,19 @@ impl ScalarType {
         ty.check()?;
         Ok(ty)
     }
+}
+
+/// The most digits of a second's fraction a `datetime(n)` or `instant(n)` may
+/// state: the microsecond, which all five backends hold.
+pub const MAX_TIME_PRECISION: u8 = 6;
+
+/// A fraction's digit count as the vocabulary holds it, or the refusal that
+/// names it.
+fn time_precision(digits: u32) -> Result<u8, SchemaError> {
+    u8::try_from(digits)
+        .ok()
+        .filter(|digits| *digits <= MAX_TIME_PRECISION)
+        .ok_or(SchemaError::BadTimePrecision(digits))
 }
 
 impl ColumnDefault {
@@ -1362,6 +1409,9 @@ pub enum SchemaError {
         /// The scale asked for.
         scale: u8,
     },
+    /// A `datetime(n)` or `instant(n)` with `n` above
+    /// [`MAX_TIME_PRECISION`].
+    BadTimePrecision(u32),
     /// A `VARCHAR(0)` or `VARBINARY(0)`.
     ZeroWidth,
     /// An identity column that is not an integer.
@@ -1453,6 +1503,11 @@ impl fmt::Display for SchemaError {
                 f,
                 "`decimal({precision}, {scale})` is outside the portable range: 1 to 38 digits, \
                  with a scale no greater than the precision"
+            ),
+            SchemaError::BadTimePrecision(digits) => write!(
+                f,
+                "a time precision of {digits} digits is outside the portable range: 0 to \
+                 {MAX_TIME_PRECISION}, the microsecond"
             ),
             SchemaError::ZeroWidth => f.write_str("a declared length of zero is not a column"),
             SchemaError::IdentityNotInteger(column) => {
@@ -1576,8 +1631,8 @@ mod tests {
             ScalarType::Bool,
             ScalarType::Date,
             ScalarType::Time,
-            ScalarType::DateTime,
-            ScalarType::Instant,
+            ScalarType::DATETIME,
+            ScalarType::INSTANT,
             ScalarType::Uuid,
             ScalarType::Json,
         ];
@@ -1766,7 +1821,7 @@ mod tests {
         // `CURRENT_TIMESTAMP` is a default on the two temporal types that carry
         // one everywhere, and on nothing else.
         assert!(
-            Column::new("at", ScalarType::Instant)
+            Column::new("at", ScalarType::INSTANT)
                 .unwrap()
                 .default(ColumnDefault::Now)
                 .is_ok()
@@ -2181,7 +2236,7 @@ mod tests {
                 )
                 .unwrap()
                 .null(),
-                Column::new("created_at", ScalarType::Instant)
+                Column::new("created_at", ScalarType::INSTANT)
                     .unwrap()
                     .default(ColumnDefault::Now)
                     .unwrap(),
@@ -2291,8 +2346,10 @@ mod tests {
             ScalarType::Bool,
             ScalarType::Date,
             ScalarType::Time,
-            ScalarType::DateTime,
-            ScalarType::Instant,
+            ScalarType::DATETIME,
+            ScalarType::INSTANT,
+            ScalarType::DateTime { precision: Some(0) },
+            ScalarType::Instant { precision: Some(6) },
             ScalarType::Uuid,
             ScalarType::Json,
         ];
@@ -2311,10 +2368,11 @@ mod tests {
             );
             spellings.push(spelling);
         }
-        // Thirteen read cases, twenty write cases: the seven extra are the
-        // widths and the two lengths, which is exactly what the write direction
-        // keeps and the read direction does not.
-        assert_eq!(spellings.len(), 20);
+        // Thirteen read cases, twenty-two write cases: the nine extra are the
+        // widths, the two lengths and the two time precisions, which is
+        // exactly what the write direction keeps and the read direction does
+        // not.
+        assert_eq!(spellings.len(), 22);
         let mut read_cases: Vec<ColumnType> = Vec::new();
         for case in every.iter().map(ScalarType::describes) {
             if !read_cases.contains(&case) {
@@ -2337,7 +2395,14 @@ mod tests {
         // A spelling outside the closed set is refused, and so is one inside it
         // carrying a parameter no backend accepts. There is no fallback and no
         // pass-through: that is what makes the vocabulary closed.
-        for outside in ["smallint", "int24", "varchar(20)", "text(", "decimal(10)"] {
+        for outside in [
+            "smallint",
+            "int24",
+            "varchar(20)",
+            "text(",
+            "decimal(10)",
+            "datetime(x)",
+        ] {
             assert!(
                 matches!(
                     ScalarType::from_spelling(outside),

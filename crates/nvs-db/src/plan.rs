@@ -843,7 +843,7 @@ mod tests {
                 ScalarType::Text { max: Some(200) },
                 ScalarType::Text { max: Some(40) },
             ),
-            (Dialect::SqlServer, ScalarType::Date, ScalarType::DateTime),
+            (Dialect::SqlServer, ScalarType::Date, ScalarType::DATETIME),
         ] {
             let plan = diff(
                 &one_column(declared.clone()),

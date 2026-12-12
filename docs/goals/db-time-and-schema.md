@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-db/src/schema.rs, crates/nvs-db/src/catalog.rs]
   - id: 4
     title: "datetime(n) and instant(n) round-trip on all five backends, an instant is a UTC DATETIME on MySQL, and MySQL's TEXT family reads back with its length"
-    status: open
+    status: done
     context: [crates/nvs-db/src/schema.rs, crates/nvs-db/src/ddl.rs, crates/nvs-db/src/catalog.rs, crates/nvs-db/src/plan.rs, docs/rules/core-classes/schema-is-a-value.md]
   - id: 5
     title: "Core\\Db::statementCount returns the statements the request ran"
@@ -190,15 +190,26 @@ all five backends hold. `ScalarType::DateTime` and `ScalarType::Instant` gain `p
 UTC-connection rule above. The catalog reads it back as `datetime(n)`, and `stored_as` folds the
 declared `instant(n)` to the same thing. The catalog doc's list *The map is not injective*
 (`catalog.rs:443` to `:478`) gains this line. A hand-made `TIMESTAMP` column still reads as
-`instant`, so a database made with the old spelling gets a plan step that changes it to `DATETIME(6)`,
-graded as any type change is (`rule:core-classes/schema-plan`).
+`instant`. `same_column` (`plan.rs:582`) folds *both* sides through `stored_as`, so that column folds
+to the same `DATETIME(6)` and the plan is empty (built, decided in stage 4). An existing `TIMESTAMP`
+is not migrated: with the UTC connection it stores the same moments, and a forced type change on
+every existing MySQL database costs more than the 2038 limit it removes. Only a new column changes.
 
-**MySQL's `TEXT` family reads with its length.** `tinytext`, `text` and `mediumtext` read as `Text`
-with the length the server states: 255, 65,535 and 16,777,215. `longtext` stays unbounded `Text`.
-The MySQL emitter (`ddl.rs:340`) writes `VARCHAR(n)` up to 16,383, the most characters a `utf8mb4`
-`VARCHAR` holds, `TEXT` up to 65,535, `MEDIUMTEXT` up to 16,777,215 and `LONGTEXT` above that. A
-larger `VARCHAR` fails on the server today, so this also fixes the emitter. `stored_as` makes every
-round trip an empty plan. The *not injective* list gains this line too. **Cost:** none at run time.
+**MySQL's `TEXT` family reads with the characters it always holds** (built, decided in stage 4,
+replacing byte lengths). The family's limits are bytes and a `utf8mb4` character is up to four, so
+`TEXT` read as 65,535 would claim a column that rejects 65,535 four-byte characters. `tinytext`,
+`text` and `mediumtext` read as `Text` of 63, 16,383 and 4,194,303 characters, and `longtext` stays
+unbounded. The emitter (`mysql_text`, `ddl.rs`) writes `VARCHAR(n)` up to 16,383, `MEDIUMTEXT` up to
+4,194,303 and `LONGTEXT` above; `TEXT` is never written, since it holds no more than the largest
+`VARCHAR`. A larger `VARCHAR` failed on the server before, so this also fixes the emitter. The rule's
+Declined list says why the byte length is not the read length. **Cost:** none at run time.
+
+**A precision equal to the backend's default is written and read bare** (built, decided in stage 4).
+`with_precision` (`ddl.rs`) writes `TIMESTAMP` for `datetime(6)` on PostgreSQL, `DATETIME` for
+`datetime(0)` on MySQL, and SQL Server's default of 7 is never stated. The defaults
+(`POSTGRES_FRACTION`, `MYSQL_FRACTION`, `SQLSERVER_FRACTION`) live in `ddl.rs`, and `catalog.rs`'s
+`fraction` reads through them, so a type reads back as the words it was written as. `ScalarType::DATETIME`
+and `ScalarType::INSTANT` are the bare types.
 
 **Foreign keys, collations and index kinds are not in this goal.** Foreign keys come in as a goal of
 their own once the empty-plan property holds on all five backends without them, as
@@ -303,17 +314,17 @@ goal runs after `derive-gaps`.
 
 ### 4. datetime(n) and instant(n) round-trip on all five backends, an instant is a UTC DATETIME on MySQL, and MySQL's TEXT family reads back with its length
 
-- [ ] `crates/nvs-db/src/schema.rs:969` and `:992`: the precision on both types, its spelling and its
+- [x] `crates/nvs-db/src/schema.rs:969` and `:992`: the precision on both types, its spelling and its
   parse, refusing `n` above 6.
-- [ ] `crates/nvs-db/src/ddl.rs:283` to `:410` and `:618`: emit the precision per dialect, MySQL's
+- [x] `crates/nvs-db/src/ddl.rs:283` to `:410` and `:618`: emit the precision per dialect, MySQL's
   `instant` as `DATETIME(n)`, the `TEXT` family thresholds, and `CURRENT_TIMESTAMP(n)` on MySQL.
-- [ ] `crates/nvs-db/src/catalog.rs:556`, `:578` to `:590`, `:629` and `:665`: read the precision and
+- [x] `crates/nvs-db/src/catalog.rs:556`, `:578` to `:590`, `:629` and `:665`: read the precision and
   the `TEXT` family. `catalog.rs:443`: the two lines in *The map is not injective*.
-- [ ] `crates/nvs-db/src/catalog.rs:2551`: `a_time_precision_and_the_text_family_introspect_back_to_an_empty_plan`
+- [x] `crates/nvs-db/src/catalog.rs:2551`: `a_time_precision_and_the_text_family_introspect_back_to_an_empty_plan`
   beside the existing empty-plan cases, asserting on whichever matrix leg runs it. The other tests of
   the `time-precision` check in the `ddl.rs` and `catalog.rs` test blocks. Run them once by name, then
   `bun nv db-matrix --all` once, and every leg is `ok`.
-- [ ] `docs/rules/core-classes/schema-vocabulary-is-closed.md:12` and `:50`: precision, the unknown
+- [x] `docs/rules/core-classes/schema-vocabulary-is-closed.md:12` and `:50`: precision, the unknown
   key, MySQL's `instant` and `TEXT` family, and the Declined bullet for collations and index kinds.
   Then `bun nv rules --render`.
 
@@ -358,18 +369,22 @@ are disjoint. None of them builds, and the session builds once they all end.
 
 ### State
 
-Stages 1, 2 and 3 are done. Stage 1's server legs other than SQLite first run in CI's matrix,
-because Docker is not running here. If one is red, look first at the server's cast of the bound text
+Stages 1 to 4 are done. Stage 1's and stage 4's server legs other than SQLite first run in CI's
+matrix, because Docker is not running here, so `bun nv db-matrix --all` did not run. If one is red, look first at the server's cast of the bound text
 in `instant_read_back` (`crates/nvs-stdlib/tests/db_stream.rs`). Stage 2 converts a scalar `Instant`
 property only: a list element (`array<Instant>` over a PostgreSQL `timestamp[]`) is not converted.
 
-Stage 3: `Node::only_keys` (`crates/nvs-db/src/schema.rs`) refuses the first key a node does not
-read, against `SCHEMA_KEYS`, `TABLE_KEYS`, `COLUMN_KEYS`, `KEY_KEYS` and `DEFAULT_KEYS`. A default's
-unknown key, `opaque` among them, is now `UnknownKey`. `UnknownType` carries `spelling`, `table` and
-`column`, and `SchemaError::in_table` and `in_column` fill them on the way up. `column_of`
-(`catalog.rs`) fills both from the row. The card `SCHEMA_FROM_ARRAY_DOC` (`db/registry.rs`) and the
-rule `schema-vocabulary-is-closed` name the refusal. The three named tests and the two conformance
-cases that pin the messages ran green.
+Stage 3's refusals are `Node::only_keys` and `SchemaError::in_table`/`in_column` (`schema.rs`).
+
+Stage 4: `ScalarType::DateTime` and `Instant` are struct variants with `precision: Option<u8>`, and
+`SchemaError::BadTimePrecision` refuses `n` above `MAX_TIME_PRECISION` (6). The three new standing
+decisions above record what changed from the plan: a hand-made MySQL `TIMESTAMP` plans no change,
+the `TEXT` family reads in characters, and a default precision is written bare. The matrix cases in
+`catalog.rs` now share `matrix_connection`, and `introspects_back_to_an_empty_plan` takes the schema.
+The five `time-precision` tests and every `nvs-db` `schema`, `ddl`, `catalog` and `plan` unit test
+ran green. If a server leg of `a_time_precision_and_the_text_family_introspect_back_to_an_empty_plan`
+is red in CI, look first at how that server prints a default of `CURRENT_TIMESTAMP(n)` and a
+`datetime2(n)`.
 
 The nightly run the sweep listed (48852666865, sha `e3a5a4e8ea`) was fixed by later commits before
 stage 1: `fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95` and `6db3e2779e`. No test is
@@ -377,15 +392,22 @@ expected to go red.
 
 ### Next
 
-Stage 4: stage 3 moved `schema.rs`'s lines. The spelling is now at
-`crates/nvs-db/src/schema.rs:1036` (`Display for ScalarType`) and the parse at `:1059`
-(`from_spelling`). `catalog.rs:443` (*The map is not injective*) and `column_of` (`:1137`) did not
-move. The rule's unknown-key paragraph is written, so stage 4's rule item owes only precision,
-MySQL's `instant` and `TEXT` family, and the Declined bullet. Stage 5 (`span.rs`, `ctx/`) is
-disjoint and may run beside it.
+Stage 5: `Core\Db::statementCount`. Start with the conformance case
+`tests/conformance/core/db-statement-count-counts-each-statement-of-the-request.nvst`, then
+`crates/nvs-runtime/src/ctx/mod.rs:338`, `ctx/isolate.rs:471` (`Ctx::child`),
+`crates/nvs-stdlib/src/db/span.rs:63` (`QueryWatch`) and `db/registry.rs:300` (beside
+`quoteIdentifier`). The rule pair goes after `observability/a-query-is-a-trace-event`.
+
+Stage 6 also owes, for `Core\Db\Schema::fromArray`, an example of `datetime(3)` and the
+`SchemaError::BadTimePrecision` message in its card, and for `Core\Db\Schema::planAgainst` the MySQL
+`instant` and `TEXT` family in its `about.md` (`breaking: true` in `changes.json`).
 
 Stage 6 owes, for `Core\Db\Row::instant`: `data/proofs/skip/core/Db-Row/instant.json` says SQLite
 has no column the member reads. That is no longer true, so the skip file is deleted and the member
 gets its example, bench and attack on SQLite.
 
 ### Backlog
+
+- SQL Server's `NVARCHAR(n)` takes `n` up to 4,000, and the emitter writes `NVARCHAR(n)` for any
+  `text(n)`, so a `text(5000)` fails on that server. It is outside this goal; the fix is
+  `NVARCHAR(MAX)` above 4,000, as `mysql_text` does for MySQL, read back with the length folded.

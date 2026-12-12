@@ -115,7 +115,8 @@
 use crate::conn::{Connection, Driver};
 use crate::plan::{Change, Grade, KeyKind, Step};
 use crate::schema::{
-    Column, ColumnDefault, FloatWidth, Ident, IntWidth, Key, ScalarType, Schema, Table,
+    Column, ColumnDefault, FloatWidth, Ident, IntWidth, Key, MAX_TIME_PRECISION, ScalarType,
+    Schema, Table,
 };
 use crate::sql::Dialect;
 
@@ -309,8 +310,12 @@ fn postgres_type(ty: &ScalarType) -> String {
         ScalarType::Bool => "BOOLEAN".to_owned(),
         ScalarType::Date => "DATE".to_owned(),
         ScalarType::Time => "TIME".to_owned(),
-        ScalarType::DateTime => "TIMESTAMP".to_owned(),
-        ScalarType::Instant => "TIMESTAMPTZ".to_owned(),
+        ScalarType::DateTime { precision } => {
+            with_precision("TIMESTAMP", *precision, Some(POSTGRES_FRACTION))
+        }
+        ScalarType::Instant { precision } => {
+            with_precision("TIMESTAMPTZ", *precision, Some(POSTGRES_FRACTION))
+        }
         ScalarType::Uuid => "UUID".to_owned(),
         ScalarType::Json => "JSONB".to_owned(),
     }
@@ -337,15 +342,23 @@ fn mysql_type(ty: &ScalarType) -> String {
         ScalarType::Float(FloatWidth::Single) => "FLOAT".to_owned(),
         ScalarType::Float(FloatWidth::Double) => "DOUBLE".to_owned(),
         ScalarType::Decimal { precision, scale } => format!("DECIMAL({precision}, {scale})"),
-        ScalarType::Text { max: Some(max) } => format!("VARCHAR({max})"),
+        ScalarType::Text { max: Some(max) } => mysql_text(*max),
         ScalarType::Text { max: None } => "LONGTEXT".to_owned(),
         ScalarType::Bytes { max: Some(max) } => format!("VARBINARY({max})"),
         ScalarType::Bytes { max: None } => "LONGBLOB".to_owned(),
         ScalarType::Bool => "BIT(1)".to_owned(),
         ScalarType::Date => "DATE".to_owned(),
         ScalarType::Time => "TIME".to_owned(),
-        ScalarType::DateTime => "DATETIME".to_owned(),
-        ScalarType::Instant => "TIMESTAMP".to_owned(),
+        ScalarType::DateTime { precision } => {
+            with_precision("DATETIME", *precision, Some(MYSQL_FRACTION))
+        }
+        // UTC, because an `Instant` binds as UTC here: `TIMESTAMP` would convert
+        // through the session zone and stop at 2038.
+        ScalarType::Instant { precision } => with_precision(
+            "DATETIME",
+            Some(precision.unwrap_or(MAX_TIME_PRECISION)),
+            Some(MYSQL_FRACTION),
+        ),
         ScalarType::Uuid => "CHAR(36)".to_owned(),
         ScalarType::Json => "JSON".to_owned(),
     }
@@ -377,8 +390,8 @@ fn sqlite_type(ty: &ScalarType) -> String {
         ScalarType::Bool => "BOOLEAN".to_owned(),
         ScalarType::Date => "DATE".to_owned(),
         ScalarType::Time => "TIME".to_owned(),
-        ScalarType::DateTime => "DATETIME".to_owned(),
-        ScalarType::Instant => "TIMESTAMPTZ".to_owned(),
+        ScalarType::DateTime { precision } => with_precision("DATETIME", *precision, None),
+        ScalarType::Instant { precision } => with_precision("TIMESTAMPTZ", *precision, None),
         ScalarType::Uuid => "UUID".to_owned(),
         ScalarType::Json => "JSON".to_owned(),
     }
@@ -403,10 +416,71 @@ fn sqlserver_type(ty: &ScalarType) -> String {
         ScalarType::Bool => "BIT".to_owned(),
         ScalarType::Date => "DATE".to_owned(),
         ScalarType::Time => "TIME".to_owned(),
-        ScalarType::DateTime => "DATETIME2".to_owned(),
-        ScalarType::Instant => "DATETIMEOFFSET".to_owned(),
+        ScalarType::DateTime { precision } => {
+            with_precision("DATETIME2", *precision, Some(SQLSERVER_FRACTION))
+        }
+        ScalarType::Instant { precision } => {
+            with_precision("DATETIMEOFFSET", *precision, Some(SQLSERVER_FRACTION))
+        }
         ScalarType::Uuid => "UNIQUEIDENTIFIER".to_owned(),
         ScalarType::Json => "NVARCHAR(MAX)".to_owned(),
+    }
+}
+
+/// The fraction digits PostgreSQL's `timestamp` holds when it states none.
+pub(crate) const POSTGRES_FRACTION: u8 = 6;
+
+/// The fraction digits MySQL's `DATETIME` holds when it states none.
+pub(crate) const MYSQL_FRACTION: u8 = 0;
+
+/// The fraction digits SQL Server's `datetime2` and `datetimeoffset` hold when
+/// they state none. It is above the vocabulary's six, so only the bare
+/// spelling writes it.
+pub(crate) const SQLSERVER_FRACTION: u8 = 7;
+
+/// A time type's name with the digits of a second's fraction it states.
+///
+/// The bare name is written for no precision and for the backend's own
+/// default, `default`, because that is how the catalog states it. So a type
+/// reads back as the same words it was written as.
+fn with_precision(name: &str, precision: Option<u8>, default: Option<u8>) -> String {
+    match precision {
+        Some(digits) if Some(digits) != default => format!("{name}({digits})"),
+        _ => name.to_owned(),
+    }
+}
+
+/// The most characters a MySQL `utf8mb4` `VARCHAR` holds: 65,535 bytes at four
+/// bytes a character.
+pub(crate) const MYSQL_VARCHAR_CHARS: u32 = 16_383;
+
+/// The characters a `MEDIUMTEXT` always holds: 16,777,215 bytes at four bytes
+/// a character.
+pub(crate) const MYSQL_MEDIUMTEXT_CHARS: u32 = 4_194_303;
+
+/// MySQL's bounded text: a `VARCHAR` while one holds it, and then the first of
+/// the `TEXT` family that always holds `max` characters.
+///
+/// The family's limits are in bytes, so each is read at four bytes a
+/// character. `TEXT` is never written, because it holds no more characters
+/// than the largest `VARCHAR`. A larger `VARCHAR` fails on the server.
+fn mysql_text(max: u32) -> String {
+    if max <= MYSQL_VARCHAR_CHARS {
+        format!("VARCHAR({max})")
+    } else if max <= MYSQL_MEDIUMTEXT_CHARS {
+        "MEDIUMTEXT".to_owned()
+    } else {
+        "LONGTEXT".to_owned()
+    }
+}
+
+/// The digits of a second's fraction a MySQL time column holds, which its
+/// `CURRENT_TIMESTAMP` default has to state too. Zero for a type with none.
+fn mysql_fraction(ty: &ScalarType) -> u8 {
+    match ty {
+        ScalarType::DateTime { precision } => precision.unwrap_or(0),
+        ScalarType::Instant { precision } => precision.unwrap_or(MAX_TIME_PRECISION),
+        _ => 0,
     }
 }
 
@@ -616,7 +690,12 @@ pub(crate) fn literal(default: &ColumnDefault, ty: &ScalarType, dialect: Dialect
         // case for it rather than an expression — with the one exception this
         // function's doc argues.
         ColumnDefault::Now => match (dialect, ty) {
-            (Dialect::SqlServer, ScalarType::Instant) => "SYSDATETIMEOFFSET()".to_owned(),
+            (Dialect::SqlServer, ScalarType::Instant { .. }) => "SYSDATETIMEOFFSET()".to_owned(),
+            // MySQL refuses a clock with fewer fraction digits than its column.
+            (Dialect::MySql, _) => match mysql_fraction(ty) {
+                0 => "CURRENT_TIMESTAMP".to_owned(),
+                digits => format!("CURRENT_TIMESTAMP({digits})"),
+            },
             _ => "CURRENT_TIMESTAMP".to_owned(),
         },
         // The arm exists to be unreachable rather than to spell anything. Every
@@ -1233,7 +1312,7 @@ mod tests {
     use super::*;
     use crate::conn::Driver;
     use crate::plan::Plan;
-    use crate::schema::DecimalLiteral;
+    use crate::schema::{DecimalLiteral, SchemaError};
 
     /// The four dialects, in the order [`Dialect`] declares them.
     const DIALECTS: [Dialect; 4] = [
@@ -1387,11 +1466,11 @@ mod tests {
                     .unwrap(),
                 Column::new("day", ScalarType::Date).unwrap(),
                 Column::new("clock", ScalarType::Time).unwrap(),
-                Column::new("seen_at", ScalarType::DateTime)
+                Column::new("seen_at", ScalarType::DATETIME)
                     .unwrap()
                     .default(ColumnDefault::Now)
                     .unwrap(),
-                Column::new("happened_at", ScalarType::Instant)
+                Column::new("happened_at", ScalarType::INSTANT)
                     .unwrap()
                     .default(ColumnDefault::Now)
                     .unwrap(),
@@ -1569,7 +1648,7 @@ mod tests {
                 create.contains(&format!(
                     "{} {} NOT NULL DEFAULT {now}",
                     as_written("happened_at", dialect),
-                    column_type(&ScalarType::Instant, dialect)
+                    column_type(&ScalarType::INSTANT, dialect)
                 )),
                 "{dialect:?} defaults an instant to the wrong clock"
             );
@@ -1647,6 +1726,110 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    /// `rule:core-classes/schema-vocabulary-is-closed`: every time precision
+    /// the vocabulary states is written as the dialect's own type with that
+    /// precision, reads back as the same words, and diffs against itself to
+    /// an empty plan.
+    #[test]
+    fn a_time_precision_round_trips_on_every_dialect() {
+        let one_column = |ty: &ScalarType| {
+            Schema::new(vec![
+                Table::new("t", vec![Column::new("at", ty.clone()).unwrap()]).unwrap(),
+            ])
+            .unwrap()
+        };
+        for dialect in DIALECTS {
+            for digits in 0..=MAX_TIME_PRECISION {
+                for ty in [
+                    ScalarType::DateTime {
+                        precision: Some(digits),
+                    },
+                    ScalarType::Instant {
+                        precision: Some(digits),
+                    },
+                ] {
+                    let sql = column_type(&ty, dialect);
+                    let read = crate::catalog::scalar_type(&sql, dialect)
+                        .unwrap_or_else(|| panic!("{dialect:?} cannot read `{sql}` back"));
+                    assert_eq!(column_type(&read, dialect), sql, "{dialect:?} {ty}");
+                    let plan = crate::plan::diff(&one_column(&ty), &one_column(&read), dialect);
+                    assert!(plan.is_empty(), "{dialect:?} {ty} plans:\n{plan}");
+                    // The canonical spelling reads back as the same type.
+                    assert_eq!(ScalarType::from_spelling(&ty.to_string()), Ok(ty.clone()));
+                }
+            }
+            // A precision the server holds is in the words it was written as.
+            assert!(
+                column_type(&ScalarType::DateTime { precision: Some(3) }, dialect).ends_with("(3)"),
+                "{dialect:?}"
+            );
+        }
+        assert_eq!(
+            ScalarType::from_spelling("datetime(7)"),
+            Err(SchemaError::BadTimePrecision(7))
+        );
+        assert_eq!(
+            ScalarType::from_spelling("instant(300)"),
+            Err(SchemaError::BadTimePrecision(300))
+        );
+        assert_eq!(
+            literal(
+                &ColumnDefault::Now,
+                &ScalarType::DateTime { precision: Some(3) },
+                Dialect::MySql
+            ),
+            "CURRENT_TIMESTAMP(3)"
+        );
+    }
+
+    /// `rule:core-classes/schema-vocabulary-is-closed`: on MySQL and MariaDB
+    /// an instant is a `DATETIME`, because an `Instant` binds there as UTC.
+    /// A bare one holds microseconds, and its clock default states them too.
+    /// It reads back as a `datetime`, and the plan against it is empty.
+    #[test]
+    fn an_instant_on_mysql_is_a_utc_datetime() {
+        assert_eq!(
+            column_type(&ScalarType::INSTANT, Dialect::MySql),
+            "DATETIME(6)"
+        );
+        assert_eq!(
+            column_type(&ScalarType::Instant { precision: Some(3) }, Dialect::MySql),
+            "DATETIME(3)"
+        );
+        assert_eq!(
+            column_type(&ScalarType::Instant { precision: Some(0) }, Dialect::MySql),
+            "DATETIME"
+        );
+        assert_eq!(
+            literal(&ColumnDefault::Now, &ScalarType::INSTANT, Dialect::MySql),
+            "CURRENT_TIMESTAMP(6)"
+        );
+        assert_eq!(
+            crate::catalog::scalar_type("datetime(6)", Dialect::MySql),
+            Some(ScalarType::DateTime { precision: Some(6) })
+        );
+        // A hand-made `TIMESTAMP` still reads as an instant. Both sides of a
+        // diff fold through the emitter, so the plan leaves it as it is.
+        assert_eq!(
+            crate::catalog::scalar_type("timestamp", Dialect::MySql),
+            Some(ScalarType::INSTANT)
+        );
+        let one_column = |ty: ScalarType| {
+            Schema::new(vec![
+                Table::new("t", vec![Column::new("at", ty).unwrap()]).unwrap(),
+            ])
+            .unwrap()
+        };
+        let declared = one_column(ScalarType::INSTANT);
+        for have in [
+            ScalarType::DateTime { precision: Some(6) },
+            ScalarType::INSTANT,
+        ] {
+            let plan = crate::plan::diff(&declared, &one_column(have), Dialect::MySql);
+            assert!(plan.is_empty(), "{plan}");
         }
     }
 
@@ -2017,7 +2200,7 @@ mod tests {
             .unwrap()
             .null();
         let owner = Column::new("owner", ScalarType::Int(IntWidth::Big)).unwrap();
-        let touched = Column::new("touched_at", ScalarType::DateTime)
+        let touched = Column::new("touched_at", ScalarType::DATETIME)
             .unwrap()
             .default(ColumnDefault::Now)
             .unwrap();
@@ -2545,7 +2728,7 @@ mod tests {
             .null()
             .default(ColumnDefault::Int(0))
             .unwrap();
-        let stamped = Column::new("seen", ScalarType::DateTime)
+        let stamped = Column::new("seen", ScalarType::DATETIME)
             .unwrap()
             .null()
             .default(ColumnDefault::Now)

@@ -3448,6 +3448,24 @@ The column type enum is [`core-classes/db-column-types`](core-classes.md#core-cl
 one canonical SQL type per Novis type per dialect, chosen so that introspecting the result maps back
 to the type that was written. One table used twice, rather than a second table to keep in step.
 
+**A time type states its precision, from 0 to 6 digits of a second.** `datetime(n)` and `instant(n)`
+are written as each dialect's own type with that precision, and the microsecond is the most all five
+hold, so a larger `n` is a `LogicError`. A bare `datetime` or `instant` is the backend's default
+precision, and a precision equal to that default reads back bare. The plan folds both sides through
+the emitter and the reader, so a round trip is an empty plan.
+
+**On MySQL and MariaDB an `instant` is a `DATETIME` that holds UTC**, because an `Instant` binds there
+as UTC ([`core-classes/db-parameters`](core-classes.md#core-classes-db-parameters)). A bare one is `DATETIME(6)`, and its current-time default
+states the same precision, as MySQL requires. A `TIMESTAMP` converts through the session's zone and
+ends in 2038, so it is not written. It reads back as a `datetime`, and a hand-made `TIMESTAMP` still
+reads as an `instant` and folds to the same column, so neither plans a change.
+
+**MySQL's bounded text is a `VARCHAR` up to 16,383 characters**, the most a `utf8mb4` `VARCHAR` holds,
+then `MEDIUMTEXT` up to 4,194,303 and `LONGTEXT` above. The `TEXT` family's limits are bytes, so each
+reads back as the characters it always holds at four bytes each: 63, 16,383 and 4,194,303, and
+`LONGTEXT` as unbounded. `TEXT` is never written, because it holds no more than the largest
+`VARCHAR`. What all three spend is nothing on the request path.
+
 Defaults are a closed set: a literal of a vocabulary scalar, or the current timestamp. An expression
 default would be both an unbindable string reaching a DDL sink and the value a server is most likely
 to spell back differently.
@@ -3498,6 +3516,13 @@ never escaped into safety by a second answer.
   and `mixed` carries no qualifier, so the refusal would catch a typed string only while most schema
   data arrives as `mixed`. The shape checks above are the guard: a name passes the identifier check, a
   type its spelling, a decimal its digits, and text is quoted.
+- **Collations and index kinds.** Both would let a schema say what its servers already do, and neither
+  has a spelling all five backends share: a collation's name is the server's own, and a hash, GIN or
+  full-text index exists on some backends only. `Schema::fromArray` throws on both keys, so a schema
+  that asks for one fails where it is read and is never applied without it.
+- **The `TEXT` family's byte limits as the read length.** `TEXT` would read as 65,535, and a column
+  declared that long would not hold 65,535 characters of four bytes each. The read states what the
+  column always holds instead.
 
 <sub>See also [`core-classes/schema-is-a-value`](core-classes.md#core-classes-schema-is-a-value), [`core-classes/db-column-types`](core-classes.md#core-classes-db-column-types), [`core-classes/schema-plan`](core-classes.md#core-classes-schema-plan), [`core-classes/a-unique-key-reads-nulls-as-distinct`](core-classes.md#core-classes-a-unique-key-reads-nulls-as-distinct).</sub>
 
