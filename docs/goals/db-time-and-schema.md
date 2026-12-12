@@ -393,11 +393,21 @@ ee18227114, e84dec0967, e186d680c8, and a243114dff (`nvs test --watch` reads its
 passes of the change check, `Watch::between_passes` in `crates/nvs-cli/src/script.rs`).
 
 The fourth `looper verify` (at a243114dff) named one red: `a_disk_change_grows_nothing`, 64
-bytes. It reproduces on Windows only with six copies of the test binary at once, about one run in
-nine. Block dumps (`--features nvs-lsp/blocks`, `NVS_BLOCKS_DIR`) of 18 copies show the step.
-Thread 3, the first thread made after the server starts, rebuilds about 60 of its 32-byte blocks
-on each run. At a rest it holds 113, and in about one rest in fifteen it holds 111, in green runs
-too. A Windows trace's frames all read `<unknown>`.
+bytes. It reproduces on Windows with six copies of the test binary at once, and needs no WSL.
+
+The two blocks are named. Each is a `QName::join` name of up to 16 bytes, such as
+`Framework\Helper`, made by `Resolver::declare` under `resolve_lent` when `SymbolIndex::absorb`
+re-analyses the open `Part1.nvs` on the server's thread. At a normal rest that stack has 8 live
+blocks, and at a flipped rest 6. Every other moved 32-byte block has a twin that moved the other
+way (a `CheckCache` clone, a `Lender` clone, a `Parameter` vector).
+
+Prints of each turn (`resolve_lent`'s `Helper.nvs` length, `reanalyse`'s change, `merge`'s owner)
+tied the flip to the watcher's events. When Windows reports the write back as two events, `Part1`
+is resolved twice at the final text (119 bytes), and the rest holds 113 blocks. When it reports
+one event, `Part1` is resolved once, and the rest holds 111. Every turn read the final text, so
+no stale text is filed. Each `merge` files only `Part1.nvs` under `Part1`, so record ownership
+does not move either. Something on the server's thread keeps a resolution from one `Part1` turn
+before the last one.
 
 Nightly 49004866603 ran at a786f45b5d, 65 commits back. Its reds have later fixes on their files
 or did not reproduce at HEAD (rules, rustfmt, Linux lib tests and ASAN were green).
@@ -405,20 +415,23 @@ or did not reproduce at HEAD (rules, rustfmt, Linux lib tests and ASAN were gree
 ### Next
 
 Stage 7, at a full gate. One red is left: `lsp_zero_growth`, `a_disk_change_grows_nothing`
-(`crates/nvs-lsp/tests/lsp_zero_growth.rs:570`). The server's analysis thread finishes a disk
-change holding two 32-byte blocks more or fewer, depending on timing. That is the shape of the
-playbook's stale-index trap (`parse_cache.rs`, `entry`): a turn that reads one text and files
-another's rows. Windows can report a write as a truncate and a write, so one turn may read the
-empty file or the renamed text.
-- Name the two blocks. Build the test with `--features nvs-lsp/blocks` in the WSL copy, and run
-  six copies at once with `NVS_BLOCKS_DIR` and `NVS_BLOCKS_TRACE=32`, each in its own folder.
-  Run it in the WSL copy directly, because `bun nv linux-test` passes no environment. Take a run
-  whose count of 32-byte blocks on thread 3 moves between two rests. Group its traced blocks by
-  stack.
-- If inotify never splits the write, first print the digest of what each turn files in
-  `SymbolIndex::merge`, on Windows, as the playbook's ninth-retry bullet did.
-- Fix the cause. Then run `looper verify` once more, then `bun nv verify --doc` and `bun nv ci
-  --check`, then `bun nv close --goal db-time-and-schema`.
+(`crates/nvs-lsp/tests/lsp_zero_growth.rs:570`).
+- Name what keeps an older `Part1` resolution. Its candidates hold an `Analysed` or a `Resolution`
+  across turns: `Documents`' kept analyses, the `siblings` table (`analyse_through_kept`,
+  `crates/nvs-lsp/src/document.rs:1749`), and `publish`'s use of `refresh`'s `analysed`
+  (`crates/nvs-lsp/src/server.rs:1688`). Print, at each rest, how many of those live on the server's
+  thread, with the text length each was resolved at.
+- Reproduce on Windows: `NVS_TEST_PDB=1 cargo test --features nvs-lsp/blocks --test
+  lsp_zero_growth --no-run`. Then run `.agent-tmp/six.sh <exe> <rounds>`, which starts six copies
+  per round with `NVS_BLOCKS_DIR`, `NVS_BLOCKS_TRACE=32` and `NVS_TURN_TRACE=1`. The prints that read
+  `NVS_TURN_TRACE` were scratch and are gone, so add the ones you need behind it again. Run
+  `.agent-tmp/t32.py <folders>` to see thread 3's count at each rest. Run `.agent-tmp/b32.py <a>
+  <b>` to group two dumps' 32-byte blocks by stack. Delete the three scripts once the fix lands.
+  A traced copy that fails sometimes never exits, and `timeout` does not end it on Windows. Stop
+  it with `taskkill //F //IM <exe>`.
+- Fix the cause, so one event or two leave the same state at rest. Then run `looper verify` once
+  more, then `bun nv verify --doc` and `bun nv ci --check`, then `bun nv close --goal
+  db-time-and-schema`.
 
 - Any edit to `crates/nvs-stdlib/src/db/registry.rs` makes every `Core\Db` figure stale again. Then
   rerun `bun nv proofs --record-perf --group <class>` for each class `--owed` names, on an idle
