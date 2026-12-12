@@ -461,6 +461,21 @@ name replacing the earlier one. The resolver's own walk keeps its first-wins map
 duplicate-import error. **Cost:** one map per run of `use` lines per file, as long as the
 `Module` lives: about the size of the file's `Import` entries again.
 
+**A function's blocks share one list of its instructions.** `BasicBlock::insts` is an
+`ir::InstList`: the range `start..end` of an `Arc<Vec<Inst>>` every block of the function
+holds. It reads as a `[Inst]`, so none of the 225 reading sites changed. `Lowering::finish`
+moves each block's pooled list into one list of exactly their number. A pass that changes
+instructions goes through `Function`: `edit_insts` and `edit_inst` edit in place and allocate
+nothing, and `rewrite_insts` and `retain_insts` build the function's list again with one
+allocation. A clone of a function shares the list, and its first edit copies it once
+(`Arc::make_mut`). The other two designs rewrote every reader: a `Range<u32>` the readers
+index the function's list with, and a `Function::insts(block)` accessor. Simplicity of the
+implementation favoured the shared list. **Cost:** an `Arc` header per function, and
+`edit_inst` takes one refcount step per block of the function. A function whose blocks were
+built one list each, such as a synthesized forward, is copied into one list at its first
+edit. Measured on `large_program`: 383,121 to 377,739 allocations, about 1.4%. The estimate
+of 5% counted every block, and a block whose pooled list was already exact made none before.
+
 **Each fallible site keeps its own landing block.** Sharing one between two sites was weighed
 and declined. A landing block's raise site and its `Propagate` frame carry the statement's line
 (`Lowering::source`, `frame_label`), so only two sites on one line with equal temporaries,
@@ -830,7 +845,11 @@ builds, and the session builds once they all end.
           (`Walk::reached_avoiding_call`, `d34856a0f1`): 383,274.
         - [x] Every call's argument list is built as an `Args`, none converted from a `Vec`
           (`79466c5217`): 383,121, 9.57.
-        - [ ] A function's instructions in one list (### Next).
+        - [x] A function's instructions in one list: a block's `insts` is a range of one
+          shared list (`ir::InstList`), and a pass edits through `Function::edit_insts`,
+          `edit_inst`, `rewrite_insts` or `retain_insts` (`2083056544`): 377,739, 9.44,
+          bound 10.4.
+        - [ ] The rest of the ownership pass's lists, then `cook_str_literal` (### Next).
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -855,17 +874,17 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first two items are done. The profile item stays open
-until the final bounds hold. The check is at 383,121 allocations over 40,029 tokens (9.57
-per token, bound 10.7) and 71.74 bytes per source byte (bound 78.6). A cold `code refs` at
-one worker is at 83.93 bytes per source byte (bound 92.4) and 13.38 allocations per token
-(bound 14.8). At every core it measured 168 to 170 and 22.63; its bounds stay at 228 and 30
-until the workers item, because that figure moves with timing. No bound moved this session:
-each new figure plus 10% rounds up to the bound it has.
+until the final bounds hold. The check is at 377,739 allocations over 40,029 tokens (9.44
+per token, bound 10.4) and 71.62 bytes per source byte (bound 78.6). A cold `code refs` at
+one worker is at 83.87 bytes per source byte (bound 92.4) and 13.38 allocations per token
+(bound 14.8). At every core it measured 183.78 and 22.63; its bounds stay at 228 and 30
+until the workers item, because that figure moves with timing.
 
-The last slices: the ownership pass's reach walk reuses its function's scratch lists, and a
-release found first and later is read off the sorted list with no set (`d34856a0f1`,
-383,274); every call's argument list is built as an `Args` (`79466c5217`, 383,121); and
-rustfmt over six files earlier slices left unformatted (`1cbb786eab`).
+The last slice: a lowered function's blocks share one list of its instructions
+(`2083056544`, § *Standing decisions*, *A function's blocks share one list of its
+instructions*). It saved 5,382 allocations on the check, not the 5% estimated. A new test,
+`crates/nvs-ir/tests/inst_list.rs`, pins a rewrite's ranges and a clone's independence. The
+warnings comparison and both large-program count cases passed after it.
 
 Nightly 48852666865 ran on `origin/main`, `e3a5a4e8ea`; `main` is unpushed and fixes each
 failure it names (`fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95`). The next nightly
@@ -874,21 +893,21 @@ the run.
 
 ### Next
 
-**A function's instructions in one list, the next slice and the whole of it.** `Vec<Inst>`
-is the largest site by blocks: 35,319 allocations on the registry profile (5.8%), at an
-average of 1,009 bytes, about 7 instructions a block, about 16 blocks a function. One list
-per function, each block a range of it, saves about 33k there, and on `large_program` about
-5% of the check's allocations. Its reach: `BasicBlock::insts` is read at 225 sites in 39
-files. The lowering builds blocks in `lower::Building`, which stays as it is; only
-`Lowering::finish` (`crates/nvs-ir/src/lower/mod.rs`, `exact_list` at `:298`) would write the
-one list. After lowering, only `forms.rs` (1 site) and `ownership.rs` with `ownership/lent.rs`
-(19 sites) change a block's list in place, and `ownership::rebuild` already rebuilds a whole
-block, so each could rebuild the function's list. Weigh first whether readers take a
-`Function::insts(block) -> &[Inst]` accessor (a mechanical rewrite of the 225 sites, by a
-script that reads the build's errors, as the `Args` slice did) or whether `BasicBlock` keeps
-a `Range<u32>` and the readers index the function's list. Codegen (`nvs-codegen`) reads the
-same field, so the slice covers it too. If the rewrite does not fit one session, record it
-as declined under § *Standing decisions* with its count, and take the items below.
+**Take a new profile first** (`bun nv start-cost --profile check`, in the background): the
+`Vec<Inst>` site that led the last one is gone, and the ranking below it predates that.
+Then, in order: 1. The rest of the ownership pass's lists: `releases_after`'s result and
+`excess_releases`' copy of it (`crates/nvs-ir/src/ownership.rs`, `fn releases_after`), the
+fresh `Scratch` per call (`grep -n "Scratch::default\|Scratch {" ownership.rs`), and
+`effects::Touches::join`. 2. `cook_str_literal` (`lower/mod.rs`, 1.3% of blocks, an IR
+`ConstStr` owns it). 3. The items of the older lists below.
+
+`Function::edit_inst` costs one refcount step per block. A pass that edits many single
+instructions of a large function, such as `make_sole` at every element lend, could batch them
+into one `edit_insts`, if a profile ranks `unshare_insts` or `reshare_insts`.
+
+Tests that may go red at the full gate, from this session: an `nvs-ir` lower or ownership
+test whose verdict read a block's instructions after an edit by position in a rebuilt block
+(each pass's rewrite keeps the old order, so none is expected). Every test target builds.
 
 **What the `QName` slices left** (`e3da6c410a`, `89ce1ed0e1`). What
 those two rankings still name keeps the string it builds: an IR label (`caught_class_label`,
