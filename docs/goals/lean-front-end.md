@@ -785,6 +785,12 @@ builds, and the session builds once they all end.
         arguments are a boxed slice, so an `Expr` stays at 96 bytes: the registry check
         338,631 to 334,080; peak 72.03, bound 79.3; `code refs` 84.56, bound 93.1.
       - [ ] The structural levers (### Next).
+        - [x] A new profile after `4a8be6c035`: `Box<Expr>` 2.8% of blocks.
+        - [x] A binary expression boxes its two operands once (`ast::Operands`): the
+          registry check 334,194 to 331,895.
+        - [ ] `MethodCall`'s receiver kept with no box when it is a variable (`ast::Receiver`).
+        - [ ] `PropertyAccess`'s receiver the same way, then `Assign` and `Ternary`'s
+          operands in one box each.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -815,22 +821,51 @@ one worker is at 84.56 bytes per source byte (bound 93.1) and 13.91 allocations 
 (bound 15.4). At every core it measured 176.97 and 23.85; its bounds stay at 228 and 30
 until the workers item, because that figure moves with timing.
 
-This session landed the `ClassTarget` slice (`4a8be6c035`). The class on the left of `::`
-is `nvs_syntax::ast::ClassTarget`: a `Name`, `SelfTy`, `StaticTy` or `ParentTy` kept in the
-node, or a boxed `Expr`. A reader that wants an `Expr` calls `ClassTarget::expr()`, a `Cow`
-built on the stack with no allocation, and `nvs_types::expr::resolve_class` resolves a
-target. `nvs_syntax::visit::each_child_expr` yields only a boxed class, as it already did for
-a `new` target, and the rereads scan does the same. `StaticCall`'s `type_args` became a
-`Box<[Type]>`, because the 16-byte target alone grew an `Expr` to 104 bytes. A cold debug
-check of `apps/registry` (`NOVIS_COUNT_WORK=1 target/debug/nvs --data <fresh dir> check
-public/index.nvs`, run in `apps/registry`) went from 338,631 to 334,080 allocations.
+This session took a new profile and landed the `Operands` slice (`861cb1b5d7`).
+`ExprKind::Binary` is `{ op, operands: Box<Operands> }`, with `Operands { lhs, rhs }` both
+inline, so a binary expression is one allocation, not two. `ExprKind::binary(op, lhs, rhs)`
+builds one, and a reader takes `&operands.lhs` and `&operands.rhs`. An `Expr` stays at 96
+bytes. A cold debug check of `apps/registry` (`NOVIS_COUNT_WORK=1 target/debug/nvs --data
+<fresh dir> check public/index.nvs`, run in `apps/registry`) went from 334,194 to 331,895
+allocations. The count before was 334,194 on the tree after `0ab5f70e3c`. The
+`large_program` figures above were not measured again, so no bound moved.
 
-Nightly 48852666865 ran on `e3a5a4e8ea`, 199 commits behind `main`, and every failure it names
-is fixed on `main` (`fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95`, `08b317b2c7`). The
-sweep named it again this session, with no change needed; the next nightly after a push
-confirms it.
+Nightly 48852666865 ran on `e3a5a4e8ea` (a schedule run of 2026-12-11), 199 commits behind
+`main`. Every failure it names is fixed on `main` (`fefd14707b`, `ea5665beec`, `7ff4351194`,
+`e459bcad95`, `08b317b2c7`). The sweep named it again this session, and `gh run view`
+confirmed the old head, so nothing changed. The next nightly after a push confirms it.
 
 ### Next
+
+**The profile after `4a8be6c035`** (`.agent-tmp/start-cost/dhat.json`), by blocks:
+`Vec<Inst>` 5.6% (`exact_list`), the `ValueId` lists 2.9%, `Box<Expr>` 2.8%,
+`Box<ResolvedCall>` 1.8%, the `Arg` lists 1.5%, `cook_single_quoted` 1.4%,
+`uses::insert_member` 1.3%, `QName::parse` 1.2%, `QName::member_text` 1.1%, `Live::insert`,
+`record::Writer::raw` and `Surface::write_piece` 1.0% each. By bytes live at the peak:
+`Box<ResolvedCall>` 10.4%, the `ExprInfo` table 8.5%, the `Stmt` lists 8.0%, the `Arg` lists
+7.8%, `Box<Expr>` 6.3%, `SourceMap::read` 4.4%.
+
+The `Box<Expr>` callers in that profile (`start-cost --callers
+"new<nvs_syntax::ast::Expr>"`), by blocks, with the `Operands` slice taking one of the first
+two: `parse_left_assoc`'s operands 22.2% each, `MethodCall`'s `object` 18.5%,
+`PropertyAccess`'s `object` 7.2%, `Call`'s `callee` 4.8%, `Index`'s `base` 4.1%,
+`Conversion` 3.1%, `Assign`'s target and value 2.8% each, `??` 2.0% each (now one box),
+`!` 1.9%, `Ternary`'s three boxes 0.9% each.
+
+**Next, in order.** 1. `MethodCall`'s receiver, 53 `ExprKind::MethodCall` sites. The design:
+`ast::Receiver`, an enum of `Variable(Span)` (a `$name` or `$this` kept in the node) or
+`Expr(Box<Expr>)`, with `Receiver::of(expr)`, `span()` and `expr()` giving a stack `Cow`, as
+`ClassTarget` does (`crates/nvs-syntax/src/ast.rs`, beside `ClassTarget`). A `Span` is 12
+bytes, so a `Receiver` is 16. If that widens an `Expr` past 96 bytes, `MethodCall`'s
+`type_args` becomes a `Box<[Type]>`, as `StaticCall`'s did. Run the AST size test before
+counting (playbook). `nvs_syntax::visit::each_child_expr` keeps yielding the receiver as a
+child, because a variable read is a child every walk counts, unlike a written class name.
+2. `PropertyAccess`'s receiver with the same type (83 sites). 3. `Assign`'s target and value
+in one box (48 sites) and `Ternary`'s three (26 sites), the `Operands` pattern. Then the
+larger levers below: a per-file node arena, and the lowering's second pass over most files.
+
+Tests that may go red at the full gate, from this session: none the build found. A parser
+test that builds a `Binary` by hand would need `ExprKind::binary`.
 
 **The profile after `2f223b7568`**, by blocks: `Vec<Inst>` 5.5% (`exact_list`, one per block),
 `Box<Expr>` 4.1%, the `ValueId` lists 2.8%, `Box<ResolvedCall>` 1.7%, `QName::parse` 1.5%,
@@ -840,18 +875,6 @@ the `Arg` lists 1.4%, `QName::member_text` 1.4%, `cook_single_quoted` 1.4%,
 live at the peak: `Box<ResolvedCall>` 10.0%, `Box<Expr>` 9.0%, the `ExprInfo` table 8.2%, the
 `Stmt` lists 7.7%, the `Arg` lists 7.5%, `SourceMap::read` 4.2%, the `MethodSig` map 3.1%.
 
-**Next, in order.** The structural levers, weighed first, because each site the profile
-ranks is under 1.5% of blocks and the gap is 9.98 allocations per token against 4: a
-per-file node arena in the parser, and the lowering's second pass over most files (the older
-notes below). Take a new profile first (`bun nv start-cost --profile check`), since the
-`ClassTarget` slice moved `Box<Expr>`. The parser's `Box<Expr>` left, by the last count
-(`start-cost --callers "new<nvs_syntax::ast::Expr>"`): `parse_left_assoc`'s two operands
-(`crates/nvs-syntax/src/parser/expr.rs:107`, `:108`) 15% each before this slice, about 22%
-each now; one box per `Binary` pair touches 131 match sites. `MethodCall`'s `object`
-(`:998`) and `PropertyAccess`'s `object` (`:1010`) are mostly a `$variable` or `$this`, so
-a target enum like `ClassTarget` would take them too, at the cost of the same kind of
-sweep. Readers there take `&Expr`, so `ClassTarget::expr()`'s stack `Cow` is the pattern.
-
 What is left of the earlier list: `QName::parse` from `resolve_ref_in`'s fallback in
 `nvs-types` (`expr/members.rs:1761`, a name nothing declares, kept in the result, so it
 stays) and `hir::members::resolve_class_name` (`members.rs:2655`). `member_text`'s callers
@@ -859,7 +882,7 @@ left are the IR's call targets (`lower_static_call`, `lower_new`, `lower_method_
 an `InstKind` `String` the IR keeps, and `check_method`'s label (`check.rs:1655`), which
 `record_method` and `own_inline_snapshots` both keep. Then the workers' peak.
 
-Tests that may go red at the full gate, from this session: an `nvs-syntax` `visit` test that
+Tests that may go red at the full gate, from the `ClassTarget` slice: an `nvs-syntax` `visit` test that
 counts a static call's or a class constant's children (a written class is no child now), an
 `nvs-syntax` parser test that compares a hand-built `StaticCall` with `class: Box::new(..)`
 (none was found by the build), and an `nvs-ir` rereads or hand-cut test whose verdict read a
