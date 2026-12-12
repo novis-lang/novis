@@ -3307,8 +3307,9 @@ pub(crate) struct Lowering<'a> {
     entry: Option<BlockId>,
     /// This function's own `Class::method` label, for the backtrace frame
     /// [`Terminator::Propagate`] carries. The caller of [`lower_method`]/
-    /// [`lower_script`] picks the spelling; this is the same string.
-    fn_label: String,
+    /// [`lower_script`] picks the spelling; this is the same string, shared
+    /// with [`Self::member`] when the two are equal.
+    fn_label: std::sync::Arc<str>,
     /// The frame's part of every label [`Self::frame_label`] gives,
     /// `Class::method() at <file>`, built at the first one.
     frame_part: Option<std::sync::Arc<str>>,
@@ -3318,7 +3319,7 @@ pub(crate) struct Lowering<'a> {
     /// The `Class::member` enclosing every statement this frame lowers, or
     /// `None` for a script frame, whose [`Self::fn_label`] names a frame
     /// rather than a member. [`Self::source`] is what reads it.
-    member: Option<String>,
+    member: Option<std::sync::Arc<str>>,
     /// The span of the statement currently being lowered — the position half
     /// of that same backtrace frame.
     ///
@@ -3683,6 +3684,15 @@ impl<'a> Lowering<'a> {
         checked_types: &'a TypeInterner,
         enums: &'a EnumTable,
     ) -> Self {
+        // A method's label and member are one string, so it is copied once.
+        let fn_label: std::sync::Arc<str> = std::sync::Arc::from(name);
+        let member = member.map(|member| {
+            if member == name {
+                std::sync::Arc::clone(&fn_label)
+            } else {
+                std::sync::Arc::from(member)
+            }
+        });
         Self {
             ids: IdGen::new(),
             exprs,
@@ -3703,10 +3713,10 @@ impl<'a> Lowering<'a> {
             lsb: None,
             this: None,
             entry: None,
-            fn_label: name.to_owned(),
+            fn_label,
             frame_part: None,
             site_part: std::cell::OnceCell::new(),
-            member: member.map(str::to_owned),
+            member,
             cur_stmt_span: Span::at(src.id(), 0),
             foreach_seq: 0,
             own_entry_loops: Vec::new(),
@@ -4752,7 +4762,7 @@ impl<'a> Lowering<'a> {
         let part = self.site_part.get_or_init(|| {
             std::sync::Arc::new(crate::ir::SitePart {
                 file: self.src.name().to_owned(),
-                member: self.member.clone(),
+                member: self.member.as_deref().map(str::to_owned),
             })
         });
         crate::ir::Site {

@@ -610,7 +610,7 @@ impl Lowering<'_> {
                     let Some(&at) = sites.get(&(span, operator)) else {
                         return Site::Keep;
                     };
-                    applied[at] = Some(self.fn_label.clone());
+                    applied[at] = Some(self.fn_label.to_string());
                     if *switched {
                         Site::When(
                             u32::try_from(at + 1).expect("a run arms fewer than 2^32 mutants"),
