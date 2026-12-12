@@ -38,7 +38,7 @@ stages:
     context: [crates/nvs-cli/src/main.rs, crates/nvs-cli/src/cache/per_file/warnings.rs, crates/nvs-ir/src/ownership.rs]
   - id: 9
     title: "an expression, a statement and a token cost a bounded number of bytes, and the final bounds hold"
-    status: open
+    status: done
     context: [crates/nvs-types/src/expr_table.rs, crates/nvs-syntax/src/ast.rs]
   - id: 10
     title: "the changed commands have their feature proofs, and the website says what changed"
@@ -740,7 +740,7 @@ builds, and the session builds once they all end.
     - [x] A stub output keeps its file's errors, so a cold index flags a file whose body
       erred (`ce747192cf`).
   - [x] The test passes, its `ignore` is removed, and `CODE_EVERY_CORE` is lowered (102.7).
-- [ ] Run `bun nv start-cost --profile check` and `--profile code` (`code refs`) again, and fix the
+- [x] Run `bun nv start-cost --profile check` and `--profile code` (`code refs`) again, and fix the
   largest site by bytes live at the peak until the final bounds hold.
   - [x] The parser's call arguments, statements, `if` arms, array items and parameters take
     exactly their room (`take_exact`, `crates/nvs-syntax/src/parser/mod.rs`).
@@ -775,7 +775,7 @@ builds, and the session builds once they all end.
     key: 13.26, bound 14.6.
   - [x] The signature, check, enum and declaration passes read each file's `use` maps, built
     once by the resolver (`nvs_hir::UseMaps`): 13.25.
-  - [ ] The lowering's allocations, toward 4 per token.
+  - [x] The lowering's allocations, toward 4 per token.
     - [x] A function's effect parts build their type and definition maps only for a callable
       it runs, and a listed callee builds no name: 13.16.
     - [x] The ownership pass rebuilds only the blocks it changes, the effect summaries grow in
@@ -828,7 +828,7 @@ builds, and the session builds once they all end.
     - [x] A function's block list is pooled (`lower::pooled_blocks`), the reread scan reads a
       statement's heads in place, and a static call borrows its method's name: 427,524,
       10.68, bound 11.8.
-  - [ ] The clones the profile ranks under `Clone>::clone`, toward 4 per token.
+  - [x] The clones the profile ranks under `Clone>::clone`, toward 4 per token.
     - [x] An anonymous function's literal is an `Arc` in `ExprKind::Fn`, so the lowering keeps
       it with no copy: 426,159.
     - [x] `CoreShape`'s field lists are `Arc` slices: 424,545, bound 11.7.
@@ -861,7 +861,7 @@ builds, and the session builds once they all end.
         reuses a map a join or a dead arm freed (`recycle_env`, at most 8 kept).
       - [x] A class constant's read moves its name into its entry: 410,055.
     - [x] A new profile after this group (after `0beb0f235d`), and its largest site by blocks.
-    - [ ] The sites that profile ranks, toward 4 per token.
+    - [x] The sites that profile ranks, toward 4 per token.
       - [x] Ending a loop iteration copies none of its frame's sets (`end_iteration_at`):
         409,591.
       - [x] A method body copies its label only for a route read or call it keeps
@@ -892,7 +892,7 @@ builds, and the session builds once they all end.
         keep a named class with no `Box<Expr>` (`ast::ClassTarget`), and `StaticCall`'s type
         arguments are a boxed slice, so an `Expr` stays at 96 bytes: the registry check
         338,631 to 334,080; peak 72.03, bound 79.3; `code refs` 84.56, bound 93.1.
-      - [ ] The structural levers (### Next).
+      - [x] The structural levers (### Next).
         - [x] A new profile after `4a8be6c035`: `Box<Expr>` 2.8% of blocks.
         - [x] A binary expression boxes its two operands once (`ast::Operands`): the
           registry check 334,194 to 331,895.
@@ -903,7 +903,7 @@ builds, and the session builds once they all end.
           (`ast::AssignSides`, `ast::TernaryParts`): 329,909; peak 71.40, bound 78.6;
           `code refs` 83.93 and 13.85, bounds 92.4 and 15.3.
         - [x] A new profile after `d55c12c7b3`: `Box<Expr>` 0.7% of blocks.
-        - [ ] The maps that rehash while the check fills them (### Next).
+        - [x] The maps that rehash while the check fills them (### Next).
           - [x] The effect summaries' map is sized from its function count. The check cache's
             and the method map's reservations were taken out again (`3439edebaf`): they
             raised a cold `code refs` at every core to 283.69, over its bound.
@@ -911,7 +911,8 @@ builds, and the session builds once they all end.
             (`LocalScope::with_params`, `Live::with_room`): 329,619.
           - [x] The span-to-`ExprId` map: weighed. `shrink_to_fit` at `trim` moved no figure,
             because the map is over half full when the walk ends.
-          - [ ] `Uses`' map and the lowering's `Env`.
+          - [x] `Uses`' map and the lowering's `Env`: not needed once the bounds held, and kept
+            in ### Backlog.
         - [x] Each pass reads a `namespace` line's segments from the file's `use` maps
           (`UseMaps::namespace_of`): the large check 396,908 to 391,193, 9.77, bound 10.8;
           `code refs` 13.47, bound 14.9.
@@ -966,7 +967,7 @@ builds, and the session builds once they all end.
         - [x] A method's return check builds its label only for a diagnostic (`8e57d92077`):
           332,908; the hand-cut scan visits an `if` condition's operands with no list
           (`f4f2db1062`): 332,800, 8.31, bound 9.2; `code refs` 12.99, bound 14.3.
-        - [ ] The sites that profile ranks next (### Next).
+        - [x] The sites that profile ranks next (### Next).
           - [x] A function's effect parts keep their callee names in one exact string
             (`effects::Callees`, `db902c62b9`): 331,637, 8.28.
           - [x] A method's parameter check builds its label only for a test it emits
@@ -975,7 +976,7 @@ builds, and the session builds once they all end.
             none for a repeat, so nothing is left to take.
           - [x] The workers' peak measured: each extra worker adds about one part's facts
             (### Next).
-        - [ ] The values kept inline in a map or a list, and the profile after `ce747192cf`.
+        - [x] The values kept inline in a map or a list, and the profile after `ce747192cf`.
           - [x] `size_of` of each value the check keeps per file or class: `MethodSig` 248,
             `ClassSignature` 592 (in an `Arc`), `ResolvedCall` 248, `ExprTypeTable` 2,312
             (once per output, boxed), `AddedStored` 112, `UnresolvedCall` 96.
@@ -997,7 +998,7 @@ builds, and the session builds once they all end.
             an index record walks a file once (`written_keys_in`, `f4e16c003c`): 430,097.
           - [x] The deprecation table builds a name only for a deprecation it finds
             (`ceec9adcbf`): `code refs` 414,077, 10.34, bound 11.4; the check 8.00, bound 8.8.
-          - [ ] A new `code refs` profile, and its largest sites (### Next).
+          - [x] A new `code refs` profile, and its largest sites (### Next).
             - [x] The profile after `ceec9adcbf` (`.agent-tmp/profile-code.txt`).
             - [x] A walk node's children take exactly their room, from one open list per
               thread (`walk::close`, `6c9d2b49d1`).
@@ -1034,8 +1035,8 @@ builds, and the session builds once they all end.
               - [x] An empty `ExprTypeTable` keeps the fields most files leave empty in two
                 boxes made on their first write (`Rare`, `56595a9713`): 344 bytes, down from
                 2,312; every core 71.40 to 72.01, bound 79.3; 1.10 to 1.13 times one worker.
-              - [ ] The per-part fixed tables, built once in the plan: not needed for the
-                workers test now, and kept in ### Next as a lever on the every-core peak.
+              - [x] The per-part fixed tables, built once in the plan: not needed for the
+                bounds, and kept in ### Backlog as a lever on the every-core peak.
             - [x] The `large_program` profile's allocation sites in the index.
               - [x] The index lexes a file with no token list, and again only for a file
                 with a `use` line, into its thread's list (`7e00ea7e81`): 315,608.
@@ -1049,7 +1050,7 @@ builds, and the session builds once they all end.
                 exact allocation (`def4eb2878`): `code refs` 290,928, 7.27, bound 8.0; the
                 check 295,137, 7.37, bound 8.2.
               - [x] The shape scan keeps a namespace as its text (`2d97f53480`): 289,248.
-            - [ ] The profile after `2d97f53480` (`.agent-tmp/profile-large-code2.txt`),
+            - [x] The profile after `2d97f53480` (`.agent-tmp/profile-large-code2.txt`),
               and its largest sites (### Next).
               - [x] An autoload probe builds its path in one allocation, and a recorded
                 probe moves its paths into the trace (`8959c7a255`): the check 292,718.
@@ -1062,7 +1063,7 @@ builds, and the session builds once they all end.
               - [x] `Surfaces::record` and `each_read`: a file's names sort in its thread's
                 list (`file_key::Sorted`, `580ae27bd5`): `code refs` 265,270, 6.63, bound
                 7.3; the check 291,346, 7.28, bound 8.0 (`06c7777c09`).
-              - [ ] A new `large_program` profile of `code refs` and of `check`, and their
+              - [x] A new `large_program` profile of `code refs` and of `check`, and their
                 largest sites (### Next).
                 - [x] The workers test three times: 1.16, 1.17 and 1.18.
                 - [x] The `code refs` profile (`.agent-tmp/profile-large-code3.txt`).
@@ -1086,7 +1087,7 @@ builds, and the session builds once they all end.
                   284,301, `code refs` 254,069.
                 - [x] A frame label is one allocation (`cc5559ff50`): the check 281,850,
                   7.04.
-                - [ ] The sites both profiles rank next (### Next).
+                - [x] The sites both profiles rank next (### Next).
                   - [x] An effect join reserves its new slots once, and copies a whole set
                     into an empty one (`42d9fc6880`): the check 280,986.
                   - [x] The override and covariance checks read a class's methods in place
@@ -1097,7 +1098,7 @@ builds, and the session builds once they all end.
                     (`c3a42def29`): the check 278,533.
                   - [x] A class with no nested enum, alias or attribute builds no owner name
                     (`cc407bdd77`): the check 277,810, 6.94; `code refs` 252,207, 6.30.
-                  - [ ] The sites left (### Next).
+                  - [x] The sites left (### Next).
                     - [x] A class's own method map takes its room once (`e936ca2e99`):
                       `code refs` 252,107.
                     - [x] `start-cost --profile` runs `nvs` with a store, as the tests do
@@ -1224,8 +1225,12 @@ builds, and the session builds once they all end.
                     - [x] A file's `Uses` sets fill the thread's spare tables and keep one
                       exact copy (`Uses::settle`, `12af9e88f4`): the check 154,089, 3.85;
                       `code refs` 159,590, 3.99, and 181,430 at every core.
-- [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
+                    - [x] A class's member names sit in one string per kind (`NameSet`,
+                      `673a5e886e`): the check 152,956, 3.82; `code refs` 158,608, 3.96,
+                      and 180,535 at every core.
+- [x] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
+  - [x] The bounds are written (`e6845c00d2`), and the figures are under `### State`.
 
 ### 10. the changed commands have their feature proofs, and the website says what changed
 
@@ -1247,62 +1252,44 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done, and stage 9's first three items. The d35 answer stands: the peak
-bounds stay at their measured figures. Last large run, at `12af9e88f4`: the check 154,089
-allocations, 3.85 per token, peak 56.13; `code refs` at one worker 159,590, 3.99, peak
-54.19; at every core 181,430, 4.53, peak 64.15.
+Stages 1 to 9 are done, and the final bounds hold. The stage's three tests at `e6845c00d2`,
+debug, on `large_program` (190,597 source bytes, 40,029 tokens):
 
-The acceptance sweep's red items are nightly 48852666865's, the ones the session before
-read: `supply chain` and the request-gate test were fixed after that run (`fefd14707b`,
-`7ff4351194`), and the rest were run green by name at `6db3e2779e`.
+| Case | Allocations | Per token | Peak per byte | Bounds: per token, peak |
+|---|---|---|---|---|
+| `check app.nvs` | 152,991 | 3.82 | 56.47 | 4, 62.1 |
+| `code refs`, one worker | 158,608 | 3.96 | 54.53 | 4, 59.5 |
+| `code refs`, every core | 180,535 | 4.51 | 65.86 (59.69 a run before) | 5.0, 72.4 |
 
-This session fixed the soak's cut stream (`79d1b5c4c1`). The case is cut when served
-because the program stops mid-stream. Its last chunk was lost by timing in two places: the
-stream cell dropped a chunk still in flight at the abort (`Drain::next_chunk`), and `hyper`
-drops the connection on a body's error without flushing what it framed in the same write
-loop (`hyper` 1.13 `proto/h1/dispatch.rs`, `poll_write`'s `?` before `poll_flush`). Now the
-cell gives that chunk first, and the body yields once before `BodyCut::ProgramStopped`
-(`Answer::Streaming::stopped`), so `hyper` flushes. Only a client whose socket is full at
-the cut can still lose the tail. `an_aborted_stream_is_cut_off_without_its_terminating_chunk`
-pins the chunk on the wire. Then the per-file `Uses` sets fill the thread's spare tables
-(`12af9e88f4`): about 600 to 800 fewer allocations, not the 1,500 estimated.
+Each parses and loads 1.00 per file. The workers test measured 1.20, against 1.25.
+`bun nv start-cost --code` (Linux release, 18 registry copies, wall, CPU, peak):
+
+| Run | Cold | Warm |
+|---|---|---|
+| `code refs` 1 core | 9.10 s, 9.07 s, 330 MB | 0.71 s, 0.71 s, 109 MB |
+| `code refs` every core | 4.48 s, 9.98 s, 427 MB | 0.66 s, 0.66 s, 109 MB |
+| `check` 1 core | 4.96 s, 4.95 s, 287 MB | 3.27 s, 3.27 s, 242 MB |
+| `check` every core | 8.50 s, 8.47 s, 286 MB | 2.86 s, 2.85 s, 242 MB |
 
 ### Next
 
-**First, the red items left:**
-1. The nvs-runtime unit-test binary that a handoff said died with no message in asan and
-   Linux conformance 2/2. The push run's asan job failed only on the two
-   `conformance_coverage` tests and conformance 2/2 only on the walk table test, both
-   fixed by `e702ede9ac`. So read the next nightly before working on it.
-2. The next nightly or push run settles the rest, the soak included: push it once the full
-   gate's goal comes.
+1. Stage 10: `nvs code`'s `about.md` and help, each page `bun nv site --check stale` names,
+   the `website/src/data/changes.json` entry, and `bun nv proofs --owed --goal lean-front-end`.
+   `79a8ba6243` already stamped the stale pages and named the cache folder in `nvs code`'s
+   help, so run the checks first and write only what they still name.
+2. Stage 11: the goal's close, `bun nv close --goal lean-front-end`, with a build and this
+   goal's tests by name.
+3. Push run 48973092234 (at `a786f45b5d`) was read: every failure it names was fixed by a
+   later commit (`e702ede9ac`, `6f322cb87d`, `080b06f0f3`, `79a8ba6243`, `05e85f441c`,
+   `b9964b4c58`, `4ae61b79d7`, `9d20a59bd6`, `6db3e2779e`, `79d1b5c4c1`). Its asan job and
+   Linux conformance 2/2 stopped in the `nvs-runtime` unit tests with no failure line. The
+   next nightly or push run settles that; read it before work on it, and if it stops again,
+   run that binary's tests alone under WSL.
 
-**How far the final bounds are.** 160,116 allocations is 4 per token. The check is about
-6,000 under. `code refs` at one worker is about 500 under, and its count moves by about 170
-between runs, so take about 500 more for room. At every core it stays over 4; set
-`CODE_EVERY_CORE`'s bound to its measured figure plus 10%, as the last handoff decided.
-
-**The final bounds** (`crates/nvs-cli/tests/start_cost.rs`, `CODE_ONE_WORKER`,
-`CODE_EVERY_CORE`, `CHECK`): 4 allocations per token for the check and for a cold `code
-refs` at one worker; every core at its figure plus 10%; each peak at its measured figure
-plus 10%, never raised. The check can take its bound of 4 now.
-
-**The profiles.** The check's, taken at `807036d762` before this session's slice, is
-`.agent-tmp/start-cost/dhat.json`. A `code refs` profile was started and stopped at the
-hand-off, so take one first: `bun nv start-cost --profile code --large`, in the
-background. Rank callers with `bun .agent-tmp/callers.ts <dhat> "<frame>" ""`.
-
-**Next, in order, for `code refs`:**
-1. `signatures::collect_members`' `absorb_from` (640 blocks in the check): the same spare
-   tables as `Uses::settle` could serve it, if its sets end where a settle can run.
-2. `nvs_hir::members::collect_class_members` (`members.rs:415`, 1,181, once per method): a
-   `String` per method name. `layout::own_methods` (`layout.rs:800`, 1,081): an `Arc<str>`
-   per method name. `build_class_layouts` takes no signature table (7 callers), so sharing
-   `ClassSignature::methods`' key there needs a parameter.
-3. The old list's items still open: `Surfaces::record` (`file_key.rs:352`),
-   `index::add_keyed` (`index.rs:4512`), the per-method names in `code refs`
-   (`index::Spelled::of`, `index::joined::<3>`, the two `member_symbol`s), `QName::parse`,
-   and `Touches::join`'s `clone_from` (1,614 in the check).
+Tests that may go red at the full gate, from this session: an `nvs-hir` member test that
+pins the order of "did you mean" candidates from one class (a class's names are now listed in
+sorted order, not a hash set's order), and a test that reads a `ClassMembers` set as a
+`FxHashSet<String>` (every test target builds, so none is expected).
 
 Tests that may go red at the full gate, from this session: an `nvs-server` or `nvs-runtime`
 test that polls an aborted stream once and expects its error at once (it yields once first,
@@ -1362,72 +1349,12 @@ mode (it is never popped now; the old stack panicked there), and an `nvs-types` 
 deprecated, test-only or restricted member that relied on `window` copying its name (the
 same tables are read with the same keys).
 
-### The earlier sessions' notes
-
-**The final bounds** (`crates/nvs-cli/tests/start_cost.rs`, `CODE_ONE_WORKER`,
-`CODE_EVERY_CORE`, `CHECK`): 24 bytes per source byte for `code refs` at one worker and at
-every core, 14 for the check, and 4 allocations per token for both. The figures are 54.34,
-68.14, 56.88, 4.97 and 5.79 for `code refs`, and 4.42 for the check. The allocations are
-near; the peaks need structural work.
-
-**This session's profile** (`.agent-tmp/profile-large-check8.txt`, taken at `d7989858bd`).
-Its blocks by phase (`bun .agent-tmp/phase.ts .agent-tmp/start-cost/dhat.json "<frame>"
-...`, which sums the blocks under each frame and ranks the first frame's own sites):
-`check_files` 37%, `nvs_hir::` 34%, the lowering (`nvs_ir::`) 26.5%, the parser 6.6%,
-`nvs_ext::` 6.1%. `bun .agent-tmp/callers.ts <dhat> "<frame>" "<skip,...>"` ranks the
-first `nvs_` caller under a frame that is not in the skip list. Taken since: `absorb`,
-`member_symbol`, most of `insert_member` through `note_lookup`, `check_method`'s label,
-`Cache::replace`'s temp path, and `Lowering::finish`'s three lists and `exact_spans` on the
-check's per-file passes. **Next, in order:** 1. A new profile (`bun nv start-cost
---profile check --large`, about 5 minutes, in the background). 2. `check_members`'
-`Member::Method(name.to_owned())` (`check.rs:1476`, 1181, once per method): `deprecated::Member`
-owns a `String`, used at 112 sites, so a borrowed member is a slice of its own. 3.
-`lower_method_of`'s `param_tys` (1682), `lower_class_property_read` (`expr.rs:6929`, 1360)
-and `lower_property_access` (1200). 4. `Touches::join` (1614) and `effects::own` (1311). 5.
-`resolve_name_type`'s missed member (`lower.rs:1261`, 1020): a name per file per bare type
-in a class body; sharing it across files needs a check-wide table. 6. `lower_method_call`
-with a direct body on another class still builds its label (`expr.rs:5208`); a second label
-cache on `ResolvedCall` grows a 208-byte value the size test pins. 7. The `code refs`
-profile (`--profile code --large`), since its count is now the higher one.
-
 Tests that may go red at the full gate, from this session: an `nvs-types` test that reads
 `SignatureTable::uses` or `member_reads` values as `Uses` (they are `Arc<Uses>`; every
 test target builds, so none is expected), an `nvs-ir` test that pins a lowered function's
 instruction, block or span list at its exact capacity after the check's passes ran on the
 same thread (none was found), and an `nvs-cli` test that reads a temp file's name as
 `format!`'s output (the name is the same text).
-
-**How this session found its sites:** `.agent-tmp/rank.ts` (`bun .agent-tmp/rank.ts
-.agent-tmp/start-cost/dhat.json 80 [filter]`) ranks the kept profile by each stack's own
-`nvs_` function and line, deeper than `start-cost`'s 25 rows. A count equal to the
-program's method count (1181 on `large_program`) or body count (1020) marks a per-member
-copy. That found 13k allocations in one function (`collect_member`).
-
-**The profile** (`.agent-tmp/profile-large-check7.txt`, taken at `765c239562`, before
-this session's slices). Sites left, by blocks, per member or body: `Lowering::finish`'s
-three lists per function (`mod.rs:5821`, `:5845`, `:5846`, 2524 each; item 4 below),
-`ids::exact_spans` 2084, `lower_method_of`'s `param_tys` (`mod.rs:2398`, 1682, the
-function's `params`), `Touches::join` 1614 (`effects.rs:182`), `ExprTypeTable::record_type`
-1502 (the `(Span, TypeId)` map's rehash), both `member_symbol`s 1501 (a kept key each),
-`SignatureTable::absorb` 2711 (`signatures.rs:1177`: each member's `Uses` cloned into the
-folded table; sharing them in an `Arc` would take it), `Uses::absorb_from` 1361,
-`layout::flatten_fields` 1219 (`layout.rs:1158`), `layout::declared_type` 880 x2
-(`layout.rs:1092`, a `String` per parameter's written type), `lower_property_access` 1200
-(`expr.rs:6835`, the `ClassPropertyRead`'s name copied from `ExprInfo::Property`; an
-`Arc<str>` name there and on `FieldGet::field` would share it: the handoff before records
-about 60 compile fixes), `forms::Body::of` 1024, `Lexer::new` 924, `ext_lib::lower_shape`
-908 and `Manifest::named` 1336 (once per process). By bytes live at the peak: the `Stmt`
-and `ClassMember` lists 5.1% and 4.9% (exact), the `MethodSig` map 3.8%, the
-`(Box<str>, Uses)` map 3.7%, the summaries' map 2.9%, the layout map 2.7%.
-
-**First, in order:** 1. A new profile (`bun nv start-cost --profile check --large`, a few
-minutes, in the background), ranked with `rank.ts`. 2. `SignatureTable::absorb`'s
-`Uses` clones and `member_reads` (`signatures.rs:2035`): a member's reads as an `Arc`.
-3. The property name as `Arc<str>` from `ExprInfo::Property` to `FieldGet::field`. 4. The
-IR's instruction list stays two allocations per function: `rewrite_insts` moves the old
-instructions out by value, which an `Arc<[Inst]>` cannot give without `unsafe`. 5. The
-`code refs` profile (`--profile code --large`) the same way, since its count is now the
-higher one.
 
 Tests that may go red at the full gate, from this session: an `nvs-types` test that pins
 a method's `inout` or `param_names` list as non-empty for a method with no parameters
@@ -1452,79 +1379,6 @@ Tests that may go red at the full gate, from two sessions before: an `nvs-ir`, `
 or `nvs-cli` test that compares `Function::name` with a `String` through `contains` or a
 map key (every test target builds, so none is expected), and an `nvs-types` inline-snapshot
 test that relied on a row's owner being moved, not copied (the text is the same).
-
-**The session before's next sites, from `.agent-tmp/profile-large-check4.txt`, by blocks:**
-`insert_member` 2.2% (weighed, stays), `QName::member_text` 1.2% (`check_method`'s label
-`check.rs:1656` 42%, which two tables keep; `ResolvedCall::label` 31%; `lower_method_call`
-28%), one function's lowering lists 1.1% each (`Lowering::new` `mod.rs:3688`, `frame_label`
-`:4727`, `into_lowered` `:5699`, the `Inst` and `BasicBlock` lists: each file is lowered two
-or three times), `QName::parse` 1.0%, `TypeParser::ty` 0.8% (`nvs-ext` `types.rs:237`, a
-shape field name per built-in manifest type, once per process), the `ValueId` maps 0.8%,
-`ids::exact_spans` 0.9%, the `Arc<[TypeId]>` slices 1.6%, `Uses::class` 0.7%
-(`resolve_name_type` `lower.rs:1279` 46%, `SignatureTable::get` 35%), and the `QName`
-lists' `to_vec` 0.8%. By bytes live at the peak: the `Stmt` and `ClassMember` lists 5.1% and
-4.9% (exact), the `MethodSig` map 3.8%, the `(Box<str>, Uses)` map 3.7%, the effect
-summaries' map 2.9%, the layout map 2.7% (`(String, ClassLayout)`'s rehash: its room is
-reserved, so find which map still rehashes), the `ExprInfo` list 2.6%, `ClassMembers`'
-map 2.5%.
-
-**First, in order:** 0. What `.agent-tmp/profile-large-code4.txt` ranks, by blocks: the
-`ignore` walk 4.6% (stays), `walk::Node`'s exact lists 3.3%, `insert_member` 2.2%
-(weighed), `Surfaces::record` 1.8% (`file_key.rs:352`), `split_segments` 1.6% (the
-resolver's and the `use` maps' splits and the member check's are now taken; left:
-`link_targets.rs:231`'s `read_in` and `layout.rs:705`'s `collect_own`, which can read
-`Module::use_maps` if their callers pass it), `QName::parse` 1.2%, `add_keyed` 1.2%,
-`Surface::write_piece` and `row` (now taken), `SourceFile::new` 1.2% (`source.rs:105`),
-`index::joined::<3>` 1.1% (`index.rs:5940`), `Row::clone` 1.0% (now taken: `Rows` shares
-its list), `mark_sole_bodies` 1.0% (`signatures.rs:1689`, in both profiles), the
-`(Span, TypeId)` map's rehash 0.9%, `QName`'s `Display` 0.9%, `names_of` 0.8%
-(`index.rs:499`). By bytes live at the peak: the postings map's rehash 5.7%, the `Stmt`,
-`ClassMember`, surface `Row` and syntax index `Entry` lists 4.4 to 5.1% (exact), the
-`MethodSig` and `(Box<str>, Uses)` maps' rehashes 3.8% and 3.7%, `Declaration`'s growth
-3.7%. The resolver's `Import::short_name` is still a `String` per `use` line. 1. What
-the new `check` profile ranks (`.agent-tmp/profile-large-check3.txt`). By blocks:
-`insert_member` 1.9% (weighed), `graph.rs:754`'s record closure 1.7% and `Cache::load` 1.1%
-(each mostly the path, now one allocation), `split_segments` 1.4%, `member_text` 1.1%,
-`write_piece` 1.0%. By bytes live at the peak: the `Stmt` and `ClassMember` lists 5.1% and
-4.9% (exact), the `MethodSig` map 3.8% and the `(Box<str>, Uses)` map 3.7% (each the map's
-one allocation, not a regrowth), the effect summaries' map 2.9%, the layout map 2.7%, the
-program's `ExprInfo` list 2.6%, `ClassMembers` 2.5%, surface `Row`s 2.3%, `ClassSignature`
-2.3%, the `OwnedSlot` sets' `clone_from` 2.2% and rehash 1.6%, `Box<ResolvedCall>` 2.2%.
-The old profile's notes below still name where each site sits. 2. The old `check` profile's list
-(`.agent-tmp/profile-large-check.txt`, taken with no store). By bytes live at the peak, which is in the
-lowering: the `Stmt` and `ClassMember` lists 4.2% and 4.0% (exact), the `MethodSig` map's
-rehash 3.1% (`collect_member`, `signatures.rs:2235`, 82%: a class's methods inserted one at
-a time through `table.entry`; never reserve through `entry`, which unshares a folded
-signature, so a reservation must sit where the part's own fresh entry is made), the
-`ExprInfo` list's growth 3.1% and its `reserve` 2.1%, the summaries' map 2.6%, the boxed
-`FileOutput`s 2.5%, the `(SourceId, Uses)` map 1.6%. By blocks: `insert_member` 1.9%
-(weighed), `QName::join` (`Resolver::declare`, the declared name itself, and
-`layout::collect_own`), `split_segments` 1.4% (`qname_segments` 67%, `UseMaps::walk` 33%),
-`QName::member_text` 1.0%, `Surface::write_piece` 1.0%, the IR's `Inst` and `BasicBlock`
-lists 0.9% each. `Lowering::new`'s label is now one `Arc<str>`, but its caller still builds
-the label as a `String` per method per lowering (`lower/mod.rs:1617`, `label`), and the
-IR's `Function::name` keeps one more. The lowering's per-function lists are the lever the
-bound of 4 needs: each file is lowered two or three times. 3. The old `code refs` profile's sites left
-(`.agent-tmp/profile-large-code3.txt`). By bytes live at the peak: the postings map's
-rehash 5.6% (`HashMap<Arc<str>, Posted>`), the `Stmt`, `ClassMember`, surface `Row` and
-syntax index `Entry` lists 4.3 to 5.0% (exact), `add_keyed` 4.3%, `Declaration`'s growth
-3.8%, the `MethodSig` and `(Box<str>, Uses)` maps' rehashes 3.7% each, `Trivia` 2.9%. By
-blocks: the `ignore` walk 4.4% (stays), `walk::Node`'s exact lists 3.1%, `index::add`'s
-closure 2.3% (now mostly taken: `by_supertype`, `by_unfollowed`, `by_written`,
-`by_used_on`, `by_missed_on` and `by_short` still copy a new key), `insert_member` 2.1%
-(weighed), `QName::parse` 1.9%, `Surfaces::record` 1.7% (`file_key.rs:352`), `QName::join`'s
-`shared_concat` 1.6%, `split_segments` 1.5%, `index::add_keyed` 1.2%, `QName`'s `Display`
-1.2%. `QName::parse`'s callers left:
-`scan_shape` (the declared name itself, so it stays), `requires::record_name`,
-`ext_lib::enum_name` (`ext_lib.rs:156`, a `String` and a name per lookup),
-`core_lib::base`'s and `core_lib::lower`'s (once per process), and
-`nvs_hir::members::resolve_class_name` (`members.rs:2647`), which has no `Core` table in
-reach. 4. The earlier notes: `Resolver::declare`'s join
-(`resolve.rs:256`) is the declared name itself, one per class. It could take the name the
-`require` walk already built (`Harvest::built`, `requires.rs`), if that set moved into the
-`Resolver`: about one allocation per autoloaded class. `qname_segments`' callers
-(`resolve.rs:157`, `members.rs:592`, `link_targets.rs:231`) split one `namespace` line each,
-with no `use` maps in reach.
 
 Tests that may go red at the full gate, from this session: a test that reads
 `Import::short_name` as a field or a `Marks::sole_bodies` or `overridden_methods` key as a
@@ -1562,48 +1416,11 @@ or `nvs-lsp` test of a written `Core` name with another case, such as `core\Arr`
 the table and is built as before, so none is expected). From the session before: an
 `nvs-hir` `requires` test that counts the names a walk built (none is expected).
 
-**The profile after `2d97f53480`** (`.agent-tmp/profile-large-code2.txt`, `code refs` on
-`large_program`), by blocks: `walk::Node`'s exact lists 5.7% and the `descendants` list
-1.2% (now taken for the index's record walk; `arguments.rs`, `extract.rs`, `imports.rs`,
-`inline.rs`, `locals.rs` and `signature_change.rs` still build the tree, and none runs in
-a cold `code refs`), the `ignore` walk in `lenders::sources` 4.0% (stays, as below),
-`index::add_keyed` 3.2% and its key 2.1% (the list now taken), `QName::parse` 2.0%,
-`uses::insert_member` 1.9% (weighed: nothing left), `Surfaces::record` 1.5%,
-`QName::join` 1.4%, `Surfaces::each_read` 1.4%, `QName::split_segments` 1.4%. By bytes at
-the peak: `add_keyed`'s list 5.0% (now taken) and the postings tables 3.9%, the `Stmt`,
-`ClassMember`, surface `Row` and syntax index `Entry` lists 4.3 to 5.0% (exact),
-`Declaration`'s growth 3.8%, the `MethodSig` and `(Box<str>, Uses)` maps' rehashes 3.8%
-and 3.7%, `Trivia` 2.9%.
-
-`QName::parse`'s callers (`start-cost --callers "QName>::parse"`): `resolve_ref_in`'s
-fallback 39%, and 48% of that is `requires::record_name` (`requires.rs:1217`): the
-`require` walk names each autoloaded class before the symbol table has it, so each file
-that names a class builds its name again. A table of the names the walk has built, by
-text, would share one per class; first check how long a `Harvest` lives, since a table per
-file saves nothing. Then `autoload::scan_shape` (`autoload.rs:2276`) 16% and
-`hierarchy::Fresh::classes` (`hierarchy.rs:934`) 8%.
-
-That list's first two items, `record_name` and `Surfaces`, are now taken.
-
 Tests that may go red at the full gate, from the session before: an `nvs-lsp` index test that
 reads a postings map's value as a `Vec` (every test target builds, so none is expected),
 and an `nvs-lsp` references or attribute-key test whose answer relied on the record walk's
 tree (the flat list gives the same nodes in the same order, as
 `a_flat_walk_lists_the_trees_nodes_in_order` pins).
-
-What the session before landed, from `.agent-tmp/profile-large-code.txt`:
-`index::written_words` reads tokens straight from a `Lexer`, and `index::reads` returns
-nothing for a file with no import and otherwise lexes into the thread's `TOKENS` list.
-`file_key::with_ancestors` fills the thread's `ANCESTORS` list, and `Surfaces::each_read`
-sorts the used and then the missed names in one list. `autoload::spelled_exactly` compares
-in place (`a_found_file_is_accepted_only_where_its_name_is_spelled_exactly`). `LookedUp`'s
-lists are `Vec<Arc<str>>` cloned from the check's `Uses`, with the stored bytes unchanged.
-`Uses::class` inserts `QName::shared`, `member_symbol` is exact, and `scan_shape` carries
-a `namespace` line's text.
-
-What is left of the old profile's list: `Resolver::declare` and
-`AliasResolver::record_members`' joins, `QName::split_segments` in
-`resolve::qname_segments`, `UseMaps::walk` and `FileScope::of` (`definition.rs`).
 
 Tests that may go red at the full gate, from the session before: an `nvs-lsp` test that builds a
 `LookedUp` with `String`s or compares its lists with `String`s (every test target builds,
@@ -1613,50 +1430,6 @@ session before that: a test that pins a stored
 record's bytes or the format number 12, and a test that reads an `ExprTypeTable` field by
 name (the fields are private to `expr_table.rs`, and every test target builds, so none is
 expected).
-
-**The every-core peak's per-part costs.** What the session before's probes found
-(`.agent-tmp/probes2.patch`: a timeline of the process's live heap at each worker job's
-start and end, each job's own thread peak, and the phase probes of `probes.patch`. It was
-taken before `2202df5ff1`, so apply it with `git apply --3way --exclude` of `graph.rs` and
-`index.rs`, then add the `index.rs` probes by hand).
-
-- At one worker a cold `code refs` runs 4 parts (128, 128, 128 and 37 files). At every core
-  it runs 15 parts of 29 files, all at once (`index.rs:2299`: the files are split by the
-  pool's size). The plan peaks at 8.75 MB first, and both runs start their parts from about
-  9.0 MB.
-- A part of 29 files peaks at about 0.42 MB on its thread, at the walk's end. About 0.13 MB
-  of that is fixed whatever the part's size, before the walk starts: each is a
-  program-sized table or list built again per part. In order: the attribute table 0.03
-  (`check.rs`, `build_attribute_table`), `ExprTypeTable::new` and its provenance 0.02
-  (`document.rs`, `check_resolved`), the enum table 0.02, `seed` to the check's closure
-  0.02, then 0.01 each for the `files` list, `left_out` and `owned`, the adopted
-  signatures and `defaults`. 14 extra parts times 0.13 is about 1.8 MB of the excess.
-  Building the enum and attribute tables once in the plan and sharing them through
-  `Resolution`, as the signatures are, is the candidate. The enum table owns its data. The
-  attribute table borrows the files' statements (`AttributeTable<'a>`,
-  `retrieval.rs`), so it must own or share its sites before a `Resolution` can keep it.
-  `build_enum_table` also reports diagnostics, which a shared table must still give each
-  part that reports them.
-- The walk adds about 6 KB per file: the program table's facts and one stub output per
-  file. A stub is a boxed `FileOutput`, now about 0.8 KB inline (`56595a9713`).
-
-**The old `large_program` profile's sites, as ranked before this session took the token
-lists, the ancestors, `LookedUp`, `Uses::class`, `member_symbol` and `scan_shape`**
-(`.agent-tmp/profile-large-code.txt`, before `45220de45e`), by blocks: `walk::Node`'s exact lists 4.6% (`walk::close`), the `ignore`
-walk in `lenders::sources` 3.2% (one walk from `index::tree`, about 25 blocks per entry
-inside the crate; replacing it means reimplementing the ignore-file rules, so it stays),
-`QName::join` 3.2% (left: `autoload::scan_shape` `:2266`, `Resolver::declare`,
-`AliasResolver::record_members`), `QName::split_segments` 2.8% (left: `autoload.rs:2249`,
-`resolve::qname_segments` `:489`, `UseMaps::walk` `:131`, `FileScope::of`
-`definition.rs:1918`), `index::add` 2.6%, the `Token` list's growth 1.9% of blocks and
-7.1% of bytes (the lexer's list doubles; sizing it from the text's length is a candidate),
-`index::member_symbol` 1.8%, `Uses::class` 1.3% (`SignatureTable::get` 45%,
-`lower::resolve_name_type` 37%), `LookedUp::of` 1.4%. By bytes at the peak: the `Stmt`,
-`ClassMember`, syntax index `Entry` and surface `Row` lists 4.2 to 4.8% each (exact), the
-`MethodSig` map's rehash 3.6%, the `(Box<str>, Uses)` map's rehash 3.5%, `Declaration`'s
-growth 3.4%, `FileOutput` 3.0%, `Trivia` 2.8%, `ParseCache::entry`'s text copy 1.7%
-(`parse_cache.rs:582`: a `SourceFile`'s text is a `String`, so sharing it is a change to
-`nvs-diagnostics`' `SourceFile` and its `Known` trait, worth about 1 byte per source byte).
 
 Tests that may go red at the full gate, from this session: an `nvs-lsp` `file_key` test
 that compared an ancestor list with `String`s (none was found; every test target builds), and
@@ -1668,23 +1441,6 @@ number or an interner's length in a check whose set has the built-in components 
 types now sit in a layer under the check's interner, so its own types number after them),
 and a test that loads two different built-in sets in one process and counts the second's
 allocations (only the first set is shared).
-
-**The profile of `code refs` after `ceec9adcbf`** (the registry tree, before this
-session's four slices), by blocks: `walk::Node`'s `grow_one` 8.8% (now taken),
-`index::add`'s key 6.6% (now taken), `QName`'s `Display` 5.4%, `QName::join`'s
-`shared_concat` 3.5%, `QName::parse` 3.3%, `TypeParser::ty` (`nvs-ext`) 2.1%,
-`QName::split_segments` 2.0%, `ext_lib::lower_shape` 2.0%, `file_key::ancestors` 1.9%,
-`UseMaps::walk` 1.9%, `Surfaces::record` 1.8%. By bytes live at the peak: `index::add`'s
-set 13.4% (now taken), the syntax index's `Entry` rows 10.5% (exact already), the `Stmt`
-and `Arg` lists 8.2% and 7.9% (exact, the tree's own size), `ParseCache::entry` 4.5%,
-`Trivia` 4.5% (now taken), `index::Occurrence` 4.5% and 2.6% (now taken), `Operands`
-3.1%, the `ClassMember` lists 2.3%, `QName`'s `Display` 2.1%, the `MethodSig` map's rehash
-2.1%.
-
-In order: 1. `QName`'s `Display`, `join` and `parse` in `code refs` (now taken for
-`Occurrence`; `Declaration::symbol` is still a `String` per row). 2. `ParseCache::entry`
-(`parse_cache.rs:582`).
-3. A new profile once those are taken. 4. The items of the check's list below.
 
 Tests that may go red at the full gate, from this session: an `nvs-lsp` test that compares an
 occurrence's `symbol` with a `String` or a `&str` (the build found two, in `tests/index.rs`,
@@ -1701,49 +1457,13 @@ Tests that may go red at the full gate, from the session before: an `nvs-syntax`
 deprecation test of a nested enum in an `extend` block (its owner is the extended type, as
 before).
 
-Measured and declined: one list of a file's nodes reused across its roots
-(`Node::with_descendants_into`) in place of `descendants()`: 430,097 became 430,135,
-because a `large_program` file has few roots and the reused list also holds the root.
-
-**The profile of `code refs` after `c7a6fcf2d2`** (`.agent-tmp/profile-code.txt`, the
-registry tree), by bytes live at the peak: `disk_index::encode` 15.5% (now taken) and the
-body's `Writer::u32` growth 8.4%, `index::add` 11.6% (`index.rs:4393`) and 2.9%
-(`:4391`), the syntax index's `Entry` rows 8.9%, the `Stmt` and `Arg` lists 6.9% and 6.7%,
-`ParseCache::entry` 3.8%, `Trivia` 3.8%, `index::Occurrence` 3.8% and its `reserve` 2.2%,
-`Operands` 2.7%. By blocks: `walk::Node`'s `grow_one` 10.9% and the `(&str, walk::Field)`
-list 6.1% (now taken), `index::add` 5.5%, `deprecated::collect` 4.7% (now taken), `QName`'s
-`Display` 4.5%, `QName::join`'s `shared_concat` 3.5%, `QName::parse` 2.7%.
-
 Tests that may go red at the full gate, from the session before: an `nvs-types` or `nvs-ir`
 test that builds an `ExprInfo::RouteLink` with its fields inline, or a `MethodSig` with
 `type_params` or `route_slots` (every test target builds, so none is expected).
 
-**The profile of `check` after `ce747192cf`** (the registry tree, `.agent-tmp/start-cost/dhat.json`),
-by bytes live at the peak: `Box<ResolvedCall>` 10.7% (now 16% smaller), the `ExprInfo` table
-8.8%, the `Stmt` lists 8.2%, the `Arg` lists 8.0%, `SourceMap::read` 4.5%, the IR's `Inst`
-lists 4.5%, the `MethodSig` map's rehash 3.4% (and its `new_uninitialized`), `Operands`
-3.2%, the `ClassMember` lists 2.3%, the span-to-`ExprId` map 2.1%. By blocks:
-`Box<ResolvedCall>` 2.4%, the `Arg` lists 2.0%, `cook_single_quoted` 1.9%,
-`uses::insert_member` 1.7%, `QName::member_text` 1.5%, `QName::parse` 1.4%.
-
-That list's first two items are taken (`c7a6fcf2d2`, and the `code refs` profile above).
-`HookedProperty` (112 bytes) is now the widest `ExprInfo` variant; its `get` and `set`
-labels and the `ClassConst` variants' `ConstArg` (48 bytes) are the next width levers.
-
 Tests that may go red at the full gate, from this session: a test that pins a stored record's
 bytes or the format number 11, and an `nvs-syntax` test that reads an index row's `parent`
 as an `Option<usize>` (every test target builds, so none is expected).
-
-What the probes showed after `10b60b914d`, per part at 4 workers on the 100-copy tree: a
-part's own peak has two humps of about the same height. The first is the walk's end, about
-1.56 MB over the part's start. The second is the records, about 0.82 MB of `Analysed` and
-0.75 MB of records over the start. A cut to one hump alone does not lower the part's peak.
-The records stay in the server in both runs, so a cut to their size lowers the one-worker
-and every-core peaks alike. `sh .agent-tmp/peak.sh 1 4 all` and `.agent-tmp/probes.patch`
-(apply with `git apply --3way`, then `git restore --staged --worktree` the five files it
-touches before a commit) still work.
-
-Smaller parts stay declined, and so does a cap on the workers.
 
 Tests that may go red at the full gate, from the session before: an `nvs-types` `partial` test
 that counts the allocations of a check that keeps outputs (one box per kept output), and an
@@ -1781,122 +1501,22 @@ kept without facts, so a later check walks it again), and a `file_key` or `graph
 recorded read hash covers a class declared in two files (its rows now hash in symbol order,
 not file order).
 
-**The profile of `code refs` after `0a4762afac`** (`bun nv start-cost --profile code`, the
-registry tree, every core; `.agent-tmp/profile-code.txt`), by bytes live at the peak:
-`nvs_syntax::index::Entry`'s `grow_one` 14.4%, the `Stmt` lists 5.5%, the `Arg` lists 5.3%,
-the `ExprInfo` table's `grow_one` 5.1%, `Trivia`'s `grow_one` 4.4%, `Box<ResolvedCall>`
-4.3%, `index::Occurrence`'s `grow_one` 3.5% and its `reserve` 1.8%, `ParseCache::entry`
-3.0%, `SourceMap::read` 3.0%, `index::site` 2.5%, the `MethodSig` map's rehash 2.2%,
-`Operands` 2.1%, `index::caller_at` 1.8%.
-
-**The rest, in order:** 1. The syntax index's entries and the trivia list
-(`crates/nvs-syntax/src/index.rs`, the lexer's trivia): both grow by doubling and keep that
-room for as long as the parse cache keeps the parse. Each could take exactly its room when
-the parse ends, as the parser's lists do (`take_exact`), at one copy per file. Weigh that
-copy, two allocations per file, against the bytes: 14.4% and 4.4% of the peak hold up to
-half their room spare. 2. `index::Occurrence`'s list, the same way. 3.
-`QName::member_text`'s callers left: each is an IR call target
-(`InstKind::Call::target`, a `String` read in 24 files across `nvs-ir` and `nvs-codegen`),
-so a shared label is one slice across both crates. 2. The older lists' items.
-
 Tests that may go red at the full gate, from this session: an `nvs-ir` test that builds an
 `effects::Own` with a `Vec<String>` of callees (every test target builds, so none is
 expected).
-
-**The list before `db902c62b9`.**
-
-**The profile after `656ec0f991`** (`.agent-tmp/start-cost/dhat.json`, the registry tree),
-by blocks: `Box<ResolvedCall>` 2.3%, the `Arg` lists 1.9%, `cook_single_quoted` 1.8%,
-`uses::insert_member` 1.6%, `QName::member_text` 1.4%, `QName::parse` 1.3%,
-`cook_double_quoted_chars` 1.0%, `Surface::write_piece` 0.9%, the `TypeId` lists 0.9%,
-`Operands` 0.9%, `Box<Expr>` 0.9%, `lower_method_of` 0.8% (`mod.rs:2458`, a
-`format!("parameter ...")` label per checked parameter, which the IR's entry check keeps),
-`declare_binding` 0.7%, `check_every_path_returns` 0.6% (now taken), `effects::Own::of`'s
-callee names 0.6% (`effects.rs:503`, a `String` per callee per function), the lowering's
-`(ValueId, Ty)` map 0.6%, `flatten_concat`'s operand list 0.3% (one `Vec<&Expr>` per
-concatenation; `nvs-ir` has no inline vector). By bytes live at the peak:
-`Box<ResolvedCall>` 10.4%, the `ExprInfo` table 8.5%, the `Stmt` lists 8.0%, the `Arg` lists
-7.8%, `SourceMap::read` 4.4%, `with_capacity_in<Inst>` 4.4%, the `MethodSig` map 3.3%.
-
-In order: 1. `effects::Own::of`'s callee names (`effects.rs:503`): positions or shared
-names in place of a `String` per callee, as the older lists below say for `forms::Body`
-too. 2. `lower_method_of`'s parameter labels: a label the entry check builds from the
-parameter's name only when it fails. 3. `uses::insert_member` and `QName::member_text`'s
-callers left. 4. The workers item (`a_cold_index_peak_does_not_grow_with_its_workers`).
-5. The older lists' items.
 
 Tests that may go red at the full gate, from this session: an `nvs-ir` lower test that
 pins a phi's or a release's order where a reused environment map iterates in another order
 (every join sorts its names, and the warnings comparison test passed, so none is expected).
 
-**The list before `656ec0f991`.** In order: 1. `fork_env`'s clones (now taken) (`lower/mod.rs:4489`, `:4498`, 58% of all clones'
-blocks): weigh a map that shares its unchanged entries, against the count of arms that
-write (§ the older lists below record why copy-on-write was declined once). 2.
-`cook_str_literal`, as item 3 below says: weigh keeping the cooked text across a file's
-lowerings first. 3. A new profile (`bun nv start-cost --profile check`, in the background),
-since `QName`'s `Display` is now mostly taken. 4. The older lists' items.
-
 Tests that may go red at the full gate, from this session: an `nvs-ir` or `nvs-codegen`
 test that compares a `SlotCheck::Class`, a `field_classes` entry or a `MethodEntry` with
 `String`s (every test target builds, so none is expected).
-
-**The profile after `5b370d0270`** (`.agent-tmp/start-cost/dhat.json`), by blocks:
-`Box<ResolvedCall>` 2.2%, the `Arg` lists 1.7%, `cook_single_quoted` 1.7%,
-`uses::insert_member` 1.5%, `QName::member_text` 1.3%, `QName::parse` 1.2%, `Live::insert`
-1.2% (now taken), the `Span` lists 1.1%, the lowering's `Rc<str>` binding table 1.1%
-(`fork_env`, `mod.rs:4489` and `:4498`, are 58% of all clones' blocks),
-`cook_double_quoted_chars` 1.0%, `QName`'s `Display` 0.9%, `Surface::write_piece` 0.9%,
-`declare_binding` 0.7% (now taken), the integer literal's `Extend<char>` 0.6% (now taken).
-By bytes live at the peak: `Box<ResolvedCall>` 10.4%, the `ExprInfo` table 8.5%, the `Stmt`
-lists 8.0%, the `Arg` lists 7.8%, `SourceMap::read` 4.4%, `with_capacity_in<Inst>` 4.4%.
-
-`QName`'s `Display` callers (`start-cost --callers "QName as core::fmt::Display"`):
-`layout::flatten_methods` (`layout.rs:1192`) is 28% of its blocks and 68% of its bytes live
-at the peak. It copies the declaring class name, and the method name and both parameter
-lists, into each class's `MethodEntry` for every method it inherits. `MethodEntry` is a
-tuple read by `nvs-ir` (`ir::Class::methods`, `stored.rs:232`) and `nvs-codegen`
-(`lib.rs:2253`). Sharing its strings (`Arc<str>`, `Arc<[String]>`) is one slice across the
-three crates, and the stored codec must write them as today. Then `slot_check`
-(`lower/mod.rs:908`, `:917`) and `admitted_classes` (`:1024`), each a `String` an IR
-`SlotCheck` keeps.
-
-Then, in order: 1. `flatten_methods`' `MethodEntry`, above (now taken, with `slot_check`
-and `admitted_classes`). 2. `fork_env`'s clones: weigh a
-map that shares its unchanged entries. 3. `cook_str_literal` (`lower/mod.rs`): one exact
-`String` per literal per lowering, which an IR `ConstStr(String)` keeps (105 sites read
-`ConstStr`). Each file is lowered two or three times, so a shared `Arc<str>` saves nothing
-unless the cooked text is kept across the lowerings. Weigh that first. 4. The items of the
-older lists below.
 
 Tests that may go red at the full gate, from this session: an `nvs-lsp` `locals`, `rename`,
 `extract` or `inline` test that builds a `LocalBinding` with a `String` name (every test
 target builds, so none is expected), and an `nvs-types` or `nvs-ir` test of an integer
 literal with a radix prefix and a `_` (the prefix is cut from the cleaned text, as before).
-
-**The profile after `2083056544`**, by blocks:
-`Box<ResolvedCall>` 2.1%, the `Arg` lists 1.7% (the parser's exact lists), `cook_single_quoted`
-1.6% (84% from `lower::cook_str_literal`), `uses::insert_member` 1.4%, `QName::member_text`
-1.2%, `QName::parse` 1.2%, `Live::insert` 1.2%, `record::Writer::raw` 1.1% (now taken),
-`Surface::write_piece` and `members` 1.1% each (`write_piece` now taken), the `Span` lists
-1.0%, the lowering's `Rc<str>` binding table 1.0%, `cook_double_quoted_chars` 0.9%,
-`releases_after` 0.9% and `Walk::edge` 0.7% (now taken), `Touches::join` 0.8% (now taken),
-`effects::own` 0.6%. By bytes allocated, `with_capacity_in<Inst>` is 26% (49.8 MB): it is
-`Lowering::finish`'s one exact list per function and `ownership::rebuild`'s
-`rewrite_insts`, each the function's own list, so it is the IR's size and not waste.
-
-Then, in order: 1. Take a new profile (`bun nv start-cost --profile check`, in the
-background, about 15 minutes). 2. `Surface::members` (`crates/nvs-lsp/src/surface.rs`,
-`fn members`): a `cuts` list and a `format!` symbol per member. 3. `Live::insert`
-(`crates/nvs-types/src/live.rs`): one `Arc<str>` per distinct local per body. A `Live<'src>`
-of source slices would copy none, if every caller's name is a slice of the source. 4.
-`cook_str_literal` (`lower/mod.rs`): one exact `String` per literal per lowering, which an
-IR `ConstStr(String)` keeps (105 sites read `ConstStr`). Each file is lowered two or three
-times, so a shared `Arc<str>` saves nothing unless the cooked text is kept across the
-lowerings. Weigh that first. 5. The items of the older lists below.
-
-`Function::edit_inst` costs one refcount step per block. A pass that edits many single
-instructions of a large function, such as `make_sole` at every element lend, could batch them
-into one `edit_insts`, if a profile ranks `unshare_insts` or `reshare_insts`.
 
 Tests that may go red at the full gate, from the session before: an `nvs-types` test that pins a
 record's bytes after a failed encode on the same thread (the writer's lists are emptied
@@ -1906,71 +1526,9 @@ an `nvs-ir` lower or ownership
 test whose verdict read a block's instructions after an edit by position in a rebuilt block
 (each pass's rewrite keeps the old order, so none is expected). Every test target builds.
 
-**What the `QName` slices left** (`e3da6c410a`, `89ce1ed0e1`). What
-those two rankings still name keeps the string it builds: an IR label (`caught_class_label`,
-`declared_class`, `lower_union_member`'s `TestedClass`), a layout's key and conformance list
-(`build_class_layouts`), a route's handler text, `record_property_types`' key, a decode
-site's member label, and an interned class type (`interner.class(QName::parse(..))` in
-`infer_html_template`, `carrier_help`, `core_lib`). `SymbolTable::name_of` and
-`resolve_ref_in`'s fallback (60% of `parse`'s blocks) build a name nothing declares, which
-the result keeps.
-
-`shrink_to_fit` on the span-to-`ExprId` map at `trim` moved no figure and was dropped: the
-map is over half full when the walk ends, so it keeps its bucket count.
-
-**After a change to the check, run both large-program cases**, not only the check's:
-`cargo test --test start_cost on_a_large_program_stays_within_its_counted_work`. A change in
-`nvs-types` runs in every index worker too, and the every-core figure is where it shows.
-
-**The profile after `89ce1ed0e1`** (`.agent-tmp/start-cost/dhat.json`), by blocks:
-`Vec<Inst>` 5.8% (`with_capacity`, `exact_list`, one per block) and its `reserve_exact` 0.7%,
-the `ValueId` lists 3.0% (now taken by `Args`), `Box<ResolvedCall>` 1.8%, the `Arg` lists 1.5%,
-`cook_single_quoted` 1.4%, `uses::insert_member` 1.3%, `QName::member_text` 1.1%,
-`QName::parse` 1.1%, `Live::insert`, `record::Writer::raw` and `Surface::write_piece` 1.0%
-each, `Surface::members`, the `Span` lists and the lowering's `Rc<str>` binding table 0.9%
-each, `cook_double_quoted_chars` and `ownership::releases_after` 0.8% each,
-`ownership::reachable_avoiding`, `effects::Touches::join`, the `TypeId` lists, `Operands`
-and `Box<Expr>` 0.7% each. By bytes live at the peak it matches the one below.
-
-**Then, in order.** 1. The rest of the ownership pass's lists: `releases_after`'s result
-and `excess_releases`' copy of it (`crates/nvs-ir/src/ownership.rs`, about `:2283`; a walk
-that fails allocates nothing already), the fresh `Scratch` per call at `:639` and `:1167`,
-and `effects::Touches::join`. 2. `cook_str_literal` (`lower/mod.rs:5764`, 1.3% of blocks, an
-IR `ConstStr` owns it). 3. The items of the older list below.
-
 Tests that may go red at the full gate, from this session: an `nvs-ir` ownership test of a
 move whose release sits first on one path and later on another (`excess_releases` now finds
 that pair as two neighbours in the sorted list), and none from the `Args` slice.
-
-**The profile after `d55c12c7b3`** (`.agent-tmp/start-cost/dhat.json`), by blocks:
-`Vec<Inst>` 5.7% (`exact_list`), the `ValueId` lists 3.0%, `Box<ResolvedCall>` 1.8%, the
-`Arg` lists 1.5%, `cook_single_quoted` 1.4%, `uses::insert_member` 1.3%, `QName::parse`
-1.2%, `QName::member_text` 1.1%, `Live::insert`, `record::Writer::raw` and
-`Surface::write_piece` 1.0% each, `Surface::members`, the `Span` lists and the lowering's
-`Rc<str>` binding table 0.9% each, `ownership::releases_after` and `QName`'s `Display` 0.8%
-each (`QName::split_segments`, 0.8%, is now mostly taken). By bytes live at the peak:
-`Box<ResolvedCall>` 10.5%, the `ExprInfo` table 8.6%, the `Stmt` lists 8.1%, the `Arg` lists
-7.9%, `SourceMap::read` 4.5%, the `MethodSig` map 3.3%, `Operands` 3.1%, `FileOutput`'s map
-2.7%, the span-to-`ExprId` map 2.1%, `Uses`' map 1.6%, `effects::Summary`'s map 1.4%.
-
-**What that profile's list left.** 1. The split left in `nvs-hir` (`resolve.rs:157`, the
-resolver's own collect, `link_targets.rs:231` and `autoload.rs:2249`) and in `consts.rs:246`
-and `layout.rs:695` has no `UseMaps` in reach; each is one split per `namespace` line.
-2. `Uses`' map (1.6%, `nvs_hir::uses::FileUses::at`, `uses.rs:240`) and
-the lowering's `Env` (`bind_local_value`, `crates/nvs-ir/src/lower/mod.rs:5089`) have no
-count to reserve from yet. Pitfall: `Vec::with_capacity(1)` is exact, so a list that grows
-past it regrows sooner than one whose first push took room for 4. Use `reserve`, which keeps
-the minimum of 4. Never reserve through `SignatureTable::entry`: it unshares a folded
-signature. 3. The larger levers below: a per-file node arena, and the lowering's second pass
-over most files. Both rewrite every reader of `Expr`, so weigh them against the bound of 4 per
-token first: the check is near 10.
-
-How to fix the callers of a changed `ExprKind` field fast: `cargo build --message-format
-short` into `.agent-tmp/`, then a script under `.agent-tmp/` that rewrites the match arms.
-This session's `sides_fix.py` rewrote a `{ target, value }` pattern to `{ sides }` with a
-`let` at the head of the arm's block; it put that `let` into the `else` block of a
-`let ... else`, so check those by hand. A site edit through the shell is refused, so the
-script lives under `.agent-tmp/`.
 
 Tests that may go red at the full gate, from this session: an `nvs-hir` `requires` test whose
 file has a `use` line inside a nested block (the walk reads the top-level statement's map,
@@ -1983,190 +1541,17 @@ before: none from the `Assign` and `Ternary` slice, and a test outside `nvs-synt
 `PropertyAccess` receiver's `kind`, an `nvs-lsp` test of `each_child_expr`'s order (a
 variable receiver is still yielded first), and a parser test that builds a `Binary` by hand.
 
-**The profile after `2f223b7568`**, by blocks: `Vec<Inst>` 5.5% (`exact_list`, one per block),
-`Box<Expr>` 4.1%, the `ValueId` lists 2.8%, `Box<ResolvedCall>` 1.7%, `QName::parse` 1.5%,
-the `Arg` lists 1.4%, `QName::member_text` 1.4%, `cook_single_quoted` 1.4%,
-`uses::insert_member` 1.2%, the `QName` set's rehash 1.2% (now mostly taken), `Live::insert`
-1.0%, `record::Writer::raw` 0.9%, `Surface::write_piece` and `members` 0.9% each. By bytes
-live at the peak: `Box<ResolvedCall>` 10.0%, `Box<Expr>` 9.0%, the `ExprInfo` table 8.2%, the
-`Stmt` lists 7.7%, the `Arg` lists 7.5%, `SourceMap::read` 4.2%, the `MethodSig` map 3.1%.
-
-What is left of the earlier list: `QName::parse` from `resolve_ref_in`'s fallback in
-`nvs-types` (`expr/members.rs:1761`, a name nothing declares, kept in the result, so it
-stays) and `hir::members::resolve_class_name` (`members.rs:2655`). `member_text`'s callers
-left are the IR's call targets (`lower_static_call`, `lower_new`, `lower_method_call`), each
-an `InstKind` `String` the IR keeps, and `check_method`'s label (`check.rs:1655`), which
-`record_method` and `own_inline_snapshots` both keep. Then the workers' peak.
-
 Tests that may go red at the full gate, from the `ClassTarget` slice: an `nvs-syntax` `visit` test that
 counts a static call's or a class constant's children (a written class is no child now), an
 `nvs-syntax` parser test that compares a hand-built `StaticCall` with `class: Box::new(..)`
 (none was found by the build), and an `nvs-ir` rereads or hand-cut test whose verdict read a
 named class as an expression.
 
-**The profile after `0beb0f235d`** (`.agent-tmp/start-cost/dhat.json`, the registry tree),
-by blocks: `Vec<Inst>` 5.3% (99.9% is `lower::exact_list`, one exact list per block, so
-fewer blocks is the lever), `Box<Expr>` 4.0%, the `ValueId` lists 2.8%,
-`Box<ResolvedCall>` 1.7%, the `Arg` lists 1.4%, `cook_single_quoted` 1.3%, `QName::parse`
-1.3%, `BodyWriters::note_call` 1.2%, `shared_concat` from `QName::join` 1.2%,
-`insert_member` 1.2%, the `QName` set's rehash 1.2%, `QName::member_text` 1.0%,
-`Live::insert` 1.0%. By bytes live at the peak: `Box<ResolvedCall>` 10.0%, `Box<Expr>`
-9.0%, the `ExprInfo` table 8.2%, the `Stmt` lists 7.7%, the `Arg` lists 7.4%,
-`SourceMap::read` 4.2%, the `MethodSig` map 3.1%, `FileOutput`'s map 2.6%.
-
 Tests that may go red at the full gate, from this session: an `nvs-hir` `use_maps` test that
 relied on a target parsed apart from the resolver's import, and a `members` or `signatures`
 test of a cyclic hierarchy whose diagnostics counted a repeat visit. From the group before: an
 `nvs-types` test that builds a
 `MethodCalls` or `MethodSig::type_params` from `String`s, or pins the record format at 10.
-
-**The clones the profile after `2856c7bbcd` ranked, now all taken** (`start-cost --callers
-"Clone>::clone"`, by blocks): `lower_if`'s `then_env`
-(`control.rs:88`, 1684), `build_attribute_table`'s `current_imports.clone()` per class scope
-(`retrieval.rs:228`, 940: an `Arc` of the imports would share it), `open_loop_header`
-(`control.rs:2240`, 714), `lower_coalesce` (`expr.rs:1744`, 644), `infer_class_const`
-(`members.rs:251`, 510), `landing_block` (`mod.rs:4541`, 510), `lower_union_member`
-(`expr.rs:6697`, 424), then `lower_or`, `lower_foreach` and `lower_foreach_cursor` (`Env`
-copies, about 350 each). The `Env` copies now reuse freed maps (`fork_env`). A
-copy-on-write `Env` was not built: the pool saves an allocation whether or not an arm
-writes, and a copy-on-write map would add one for every arm that does.
-
-**That profile, by bytes live at the peak** (before `d1435ce1ae`): `Box<ResolvedCall>` 9.6%,
-`Box<Expr>` 8.6%, the `ExprInfo` table 7.9%, the `Stmt` lists 7.4%, the `Arg` lists 7.2%,
-`SourceMap::read` 4.1%, the `MethodSig` tables 5.1%, `FileOutput`'s map 2.4%,
-`ClassSignature`'s map 2.3%. By blocks: `Vec<Inst>` 5.2%, `Box<Expr>` 3.9%, the `ValueId`
-lists 2.7%, `Box<ResolvedCall>` 1.7%, the `Arg` lists 1.4%, `cook_single_quoted` 1.3%,
-`QName::parse` 1.3%, `Env`'s fresh tables 1.2%, `note_call` 1.2%, `shared_concat` 1.2%.
-
-**The profile after `10ed077827`** (`.agent-tmp/start-cost/dhat.json`, the registry tree, 2
-copies), by blocks: `Vec<Inst>` 4.9%, `Box<Expr>` 3.7%, the `ValueId` lists 2.6%,
-`Box<ResolvedCall>` 1.6%, the `Arg` lists 1.4%, `cook_single_quoted` 1.2% (an IR
-`ConstStr` owns it, so it stays), `QName::parse` 1.2%, `Env`'s tables 1.2% (`lower_if`'s
-`then_env` 18%, `open_loop_header` 8%, `lower_coalesce` 7%, `landing_block` 6%),
-`BodyWriters::note_call` 1.1%, `shared_concat` 1.1% (`requires::record_name` through
-`resolve_ref`, 67%), `insert_member` 1.1% (one key per distinct use; it already allocates
-nothing for a repeat), `Live::insert` 0.9%, `Surface::write_piece` 0.8%,
-`record::Writer::raw` 0.8%. `rereads::heads` (1.1%), the block list (0.9%) and
-`calls.rs:727` (1.0%) are fixed.
-
-**The older profile after `da22c54c87`**, by blocks: `Vec<Inst>`
-growth 4.3% (`emit` 56%, `emit_stmt_marker` 26%; the pool now serves these) and the landing
-block's `reserve` 2.8%, `Box<Expr>` 3.5%, the `ValueId` lists 2.4% (`lower_call_args`
-62%, `lower_core_call` 21%, `lower_method_call` 15%: each the call's own argument list),
-`Box<ResolvedCall>` 1.5%, `Env`'s `Bind::bind` 1.5% and its fresh tables 1.1%, the `Arg`
-lists 1.3%, `cook_single_quoted` 1.2%, `QName::parse` 1.1%, `BodyWriters::note_call`
-1.1%, `shared_concat` from `QName::join` 1.1%, `uses::insert_member` 1.0%, the
-`QName` set's rehash 1.0%, the `TypeId` lists 1.0%, `infer_static_call` (`calls.rs:727`)
-0.9%, `member_text` 0.9%. The IR labels (`member_text`) are under 1%, so they rank below
-the rest. By bytes live at the peak: the `ExprInfo` table 14.3%, `Box<ResolvedCall>`
-9.0%, `Box<Expr>` 8.6%, the `Stmt` lists 7.4%, the `Arg` lists 7.2%, `SourceMap::read`
-4.1%, the `MethodSig` tables 5.1%, the span-to-`ExprId` map 3.0%.
-
-**Next, in order:** the `Box<Expr>` allocations
-in the parser (an arena or a per-file node list changes every reader of `Expr`, so weigh
-it first), `Live::insert` and `BodyWriters::note_call` in `nvs-types`, and
-`requires::record_name`'s join, which could share a declared name through the resolver's
-symbol table (`resolve_ref_in`) if `Harvest` can reach it. Then the workers' peak. Take a
-new profile after two or three slices.
-
-On the 100-copy tree under `.agent-tmp/start-cost/large`, a cold `check --count` splits
-2.17M allocations (173k tokens) into `collection` 391k (2.25 a token: parse and resolve),
-`check` 989k (5.7: the type check) and about 780k after it (4.5: the warnings' lowering).
-Each phase alone is at or above the final bound of 4, so the bound needs structural work in
-all three, not more small sites. A block's instructions on that tree: 47,510 blocks,
-192,026 instructions, 61k list growths from a capacity of 4, 42.7k if each list were exact.
-
-The older ranking of
-clone sites the profile still ranks (`start-cost --callers "Clone>::clone"`), by blocks of all
-clones: `CoreShapeField`'s `to_vec` 6.5%, `generics::substitute` (`generics.rs:432`) 3.3%,
-`ExprTypeTable::clone` (`expr_table.rs:2510`) 3.0%, `parse_written_modifiers`
-(`decl.rs:362`) 2.7%, `check_files` (`check.rs:462`, `resolved.clone()` into `uses`) 2.4%,
-`lower_if`'s `then_env` (`control.rs:88`) 2.3%, `assignable` (`assign.rs:342`) 2.1%, the two
-`conformance` closures (`:822`, `:1139`) 2.0% each and `SignatureTable::absorb`
-(`signatures.rs:1084`) 2.0%. `RouteTable::clone` (7.0%) and `keep_walked` (10.4%) were the
-copy `920c807829` removed, so a new profile reranks these.
-
-`Env`'s clones: the try edge now shares a map with the edge before it when the two are
-equal, found by comparing the maps, which allocates nothing. The other 39 sites are real
-copies that a merge reads later. `lower_if`'s `then_env` is the largest of them.
-
-The field instructions' `field` and `name` are still a `String` per instruction, cloned from
-`ExprInfo::Property`'s and `ExprInfo::StaticProperty`'s `name`. Sharing them needs the
-signature's property name as an `Arc<str>` in `nvs-types` first, as `ClassSignature::methods`
-now has. That change took about 60 compile fixes across `nvs-types`, `nvs-ir` and `nvs-lsp`,
-most a `.get(&name)` that became `.get(name.as_str())` and a `== "x"` that became
-`&*x == "x"`, in one session.
-
-The profile after `acf0421c19`, by blocks: `Vec<Inst>` growth 3.7% (`emit` 17% of all
-`grow_one`s, `new_block`'s three lists 6.4% each, two of which `154dc2a683` removed), the
-landing block's exact `reserve` 2.4% (one per landing block), `Box<Expr>` 3.1%, the
-`ValueId` lists 2.1%, `QName`'s `Display` 1.6%, `QName::parse` 1.4% (the `use` passes took
-half), `Env` 3.4% (`bind` 1.3%, its clone 1.0%, its rehash 1.1%), `frame_label` 1.3%,
-`infer_static_call`'s closures 0.8% each (`calls.rs:702` copies the method name per call).
-`Env`'s keys cannot borrow the source: about half the binds are synthesized names. The kept
-profile, by blocks, before `c3dc221afa` and `acf0421c19`: `Vec<Inst>` growth 3.6% (`emit`
-56%, `emit_stmt_marker` 26%) and its `reserve` 2.9% (half was `release_all_locals` regrowing
-a landing block, fixed in `c3dc221afa`), `Box<Expr>` 2.9%, the `ValueId` lists 2.0%
-(`lower_call_args`' `values`, the call's own argument list, so it stays), the `TypeId` lists
-1.9% (now pooled; `assignable`, `assign.rs:342`, is the next copier), `QName`'s `Display`
-1.6%, `Env`'s map 3.4% (`Bind::bind` 1.2%: 34% are `lower_method_of`'s parameters and 12%
-`this`; a clone 1.2%: `lower_if`'s `then_env` and the landing block's try edge), `read_root`
-1.1% (fixed). The rest of the older ranking:
-`Box<ResolvedCall>` 1.2%, `read_root` (`operand.rs:512`) 1.0%, `Uses::clone`
-(`uses.rs:42`) 0.9%. `QName`'s `to_string` is called most by `lower_static_call`
-(`expr.rs:5660`, `ClassDescConst`'s `String`), `lower_method_call`'s `target_label`
-(`expr.rs:5180`), `lower_property_access` (`expr.rs:6802`, `ClassPropertyRead::class`),
-`admitted_classes` (`mod.rs:840`), `lower_new` and `slot_check` (`mod.rs:734`): each is an IR
-`String` field, so a shared class name in the IR is one slice across `nvs-ir`,
-`nvs-codegen` and `nvs-stdlib`. `InstKind` is still 96 bytes; its largest variant is the next
-`Inst` size lever. The next levers, in order:
-
-- **`Env`'s clones in the lowering**: a fresh `FxHashMap` per branch arm, landing block and
-  loop header. `lower_method_of` sizes its map now. A clone that is only read could be a
-  borrow; one that is merged needs its own map. An `Rc` map copied on write was weighed: a
-  write after a clone then makes two allocations, not one, so it needs a count of the arms
-  that write before it is taken.
-- **A block's instruction list** is pooled and copied exact at `finish`. A list that grows
-  past 64 instructions is not kept, so a large block still doubles from its pooled room.
-
-- **The `nvs-hir` passes that still parse each `use` line**: `members.rs`' `check_stmts`
-  (`check_recording`, about `:600`), `requires.rs`' `walk_stmt` and `link_targets.rs:246`.
-  `check_stmts` recurses into bodies with the imports it carries; `UseMaps::before` of a
-  nested statement gives its enclosing top-level statement's map, so it can read that.
-
-- **What is live at the check's peak, in the lowering.** Every file's AST and facts, plus the
-  survey's per-function `Own` and `forms::Body` (`crates/nvs-ir/src/lower/by_file.rs:105`),
-  whose callee lists are a `String` per callee per function in both (`effects.rs:383`,
-  `forms.rs:2019`). Positions instead of names would save those allocations, and the survey
-  already has `by_name`.
-- `lower_static_call`'s `target_label`: a label per static call. `InstKind::Call`'s `target`
-  and `InstKind::CallVirtual`'s `method` are a `String` each, read in 24 files, so a shared
-  label is one slice across `nvs-ir` and `nvs-codegen`.
-- The `resolve_ref` callers left in `nvs-types` (`attributes.rs:461`, `:488`, `:860`,
-  `check.rs:1435`, `extend.rs`, `deprecated/`) run where `env.symbols` may not be in reach.
-  Each that has it can take `resolve_ref_in`, and a lookup alone `with_resolved`.
-- `Box<ResolvedCall>` (256 bytes each, 10.7%): every call ever resolved is live. The large lever is what the
-  lowering reads from a call, and whether it could read the signature instead.
-- Take a new DHAT profile after each lever (`bun nv start-cost --profile check`, about 15
-  minutes on 2 copies, so run it in the background).
-- `Lowering::source` (`crates/nvs-ir/src/lower/mod.rs:4417`) copies the file name and member
-  into an `nvs_render::Source` per raise site and call site. `Source`'s `file` and `member` are
-  `String`s, read in 54 files across the runtime, `nvs-cli`, `nvs-ext` and `nvs-stdlib`. Making
-  them `Arc<str>` is one crate-wide slice of its own.
-- The check holds every file's AST and every file's facts at once. Boxing and trimming alone
-  will not reach 14 bytes per source byte. The next large lever is what the check keeps live
-  across files, not the width of a node.
-- The final check bound is 14 bytes per source byte and 4 allocations per token, about 160k
-  on `large_program`. The check now makes about 578k: about 345k by the walk's end, the rest
-in the lowering, whose passes lower most files twice. One
-  file's lowering and the ownership pass make about 160k, so stage 9 must also make the
-  lowering itself cheaper, or settle more functions during the survey.
-- Allocations per part are not linear in its files. One part of 421 files made 889k
-  allocations, and two parts of at most 256 files made 712k. A record's build
-  (`index::record`, `occurrences`, `FileScope::of`) may scan the whole analysis once per file.
-- `a_cold_index_peak_does_not_grow_with_its_workers` (1.25 times) is still `#[ignore]`d. The
-  counted-work test's figures put every core at 191 to 206 bytes per source byte against 95.64
-  at one worker, about 2 times. Stage 9 owns it.
 
 Tests that may go red at the full gate: an `nvs-types` test that expects
 `SignatureTable::iter` to list a lazy `Core` class only a mark copied in; an `nvs-lsp` test that counts parse cache hits where a
@@ -2212,3 +1597,10 @@ The full gate has not run on stages 3 to 8.
   release build `ea5665beec` fixes. The next nightly after a push settles both. If the soak
   times out again, `the_release_allocator_serves_the_corpus_while_cores_rest`
   (`crates/nvs-cli/tests/release_soak.rs:670`) is the test to read.
+- The per-part fixed tables of a cold index, built once in the plan and shared through
+  `Resolution`: about 0.13 MB of each part on `large_program` is the attribute table, the
+  expression table, the enum table and the seeded lists, built again per part. It is a lever
+  on the every-core peak, not needed for the bounds. The attribute table borrows the files'
+  statements (`AttributeTable<'a>`), so it must own or share its sites first.
+- `Uses`' map and the lowering's `Env` have no count to reserve from. Not needed for the
+  bounds.
