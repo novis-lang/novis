@@ -1015,17 +1015,24 @@ impl SignatureTable {
             let bare = member.trim_start_matches('$');
             nvs_hir::qname::with_joined([sigil, bare].into_iter(), |member| match owner {
                 Some(owner) => {
-                    uses.member_through(receiver, owner, member);
-                    if self.member_reads.is_empty() {
-                        return;
-                    }
                     let key = [owner.as_str(), "::", member];
-                    let reads = nvs_hir::qname::with_joined(key.into_iter(), |key| {
-                        self.member_reads.get(key)
-                    });
-                    if let Some(reads) = reads {
-                        uses.absorb_from(reads);
+                    let found = (!self.member_reads.is_empty())
+                        .then(|| {
+                            nvs_hir::qname::with_joined(key.into_iter(), |key| {
+                                self.member_reads.get_key_value(key)
+                            })
+                        })
+                        .flatten();
+                    let Some((symbol, reads)) = found else {
+                        uses.member_through(receiver, owner, member);
+                        return;
+                    };
+                    // The declared member's own symbol, shared.
+                    uses.member_symbol(symbol);
+                    if receiver != owner {
+                        uses.missed_member(Some(receiver), member);
                     }
+                    uses.absorb_from(reads);
                 }
                 None => uses.missed_member(Some(receiver), member),
             });

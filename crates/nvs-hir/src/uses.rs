@@ -104,6 +104,14 @@ impl Uses {
         }
     }
 
+    /// Records a use of the member `symbol`, already written as `Owner::name`.
+    /// The set shares the symbol, so a use copies nothing.
+    pub fn member_symbol(&mut self, symbol: &Arc<str>) {
+        if self.on && !self.used.contains(symbol) {
+            self.used.insert(Arc::clone(symbol));
+        }
+    }
+
     /// Records a use of `owner`'s list of properties, in order, as a derived
     /// codec reads it. Its name is `Owner::$`, which no property has.
     pub fn properties(&mut self, owner: &QName) {
