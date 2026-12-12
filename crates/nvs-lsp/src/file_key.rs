@@ -573,6 +573,12 @@ thread_local! {
     static SORTED: std::cell::Cell<Vec<&'static str>> = const { std::cell::Cell::new(Vec::new()) };
 }
 
+/// Frees the thread's ancestor and sorted name lists.
+pub(crate) fn free_spares() {
+    ANCESTORS.take();
+    SORTED.take();
+}
+
 /// A file's used or missed names in sorted order, in the thread's own list.
 /// The list is given back emptied when this is dropped, on every way out of
 /// a read, so a later file's reads reuse its room.

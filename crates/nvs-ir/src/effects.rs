@@ -513,6 +513,11 @@ thread_local! {
         const { std::cell::RefCell::new(String::new()) };
 }
 
+/// Frees the thread's callee buffer.
+pub(crate) fn free_spares() {
+    CALLEE_SCRATCH.take();
+}
+
 impl Callees {
     /// Each name, in first-use order.
     pub(crate) fn iter(&self) -> impl Iterator<Item = &str> {

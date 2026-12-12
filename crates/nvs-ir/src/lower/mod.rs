@@ -533,6 +533,25 @@ thread_local! {
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
+thread_local! {
+    /// The file name [`shared_file_name`] shared last.
+    static LAST_FILE_NAME: std::cell::RefCell<Option<std::sync::Arc<str>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Frees every list, map and name this thread's lowerings keep.
+pub(crate) fn free_spares() {
+    RELEASE_ORDER.take();
+    ENV_MAPS.take();
+    LOCAL_NAMES.take();
+    INST_LISTS.take();
+    BLOCK_LISTS.take();
+    FUNCTION_LISTS.take();
+    PART_LISTS.take();
+    PARAM_LISTS.take();
+    LAST_FILE_NAME.take();
+}
+
 /// The most lists [`PARAM_LISTS`] keeps.
 const POOL_PARAMS: usize = 16;
 /// The most room a list [`PARAM_LISTS`] keeps may have, in types.
@@ -2527,11 +2546,7 @@ pub fn lower_method(
 /// is the same, so a file's lowering makes one copy however many functions it
 /// has. **Cost:** per lowering thread, one file name, for its life.
 fn shared_file_name(src: &SourceFile) -> std::sync::Arc<str> {
-    thread_local! {
-        static LAST: std::cell::RefCell<Option<std::sync::Arc<str>>> =
-            const { std::cell::RefCell::new(None) };
-    }
-    LAST.with_borrow_mut(|last| match last {
+    LAST_FILE_NAME.with_borrow_mut(|last| match last {
         Some(name) if **name == *src.name() => std::sync::Arc::clone(name),
         _ => std::sync::Arc::clone(last.insert(std::sync::Arc::from(src.name()))),
     })

@@ -126,3 +126,12 @@ pub use parser::{
 };
 pub use todo::{Todo, todos, todos_in};
 pub use token::{Keyword, Token, TokenKind, Trivia, TriviaKind};
+
+/// Frees the lists this thread's lexers, parsers and walks keep between files.
+/// A language server calls it at its long idle, so its live heap at rest does
+/// not depend on which files it parsed last. The next parse grows them again.
+pub fn free_thread_spares() {
+    lexer::free_spare();
+    parser::free_spares();
+    walk::free_spares();
+}

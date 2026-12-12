@@ -1342,6 +1342,12 @@ thread_local! {
     static OPEN_TRIVIA: std::cell::Cell<Vec<Trivia>> = const { std::cell::Cell::new(Vec::new()) };
 }
 
+/// Frees the thread's spare lookahead and trivia lists.
+pub(crate) fn free_spares() {
+    SPARE_LOOKAHEAD.take();
+    OPEN_TRIVIA.take();
+}
+
 /// [`parse`] with no syntax index and no modifier positions: the statements and
 /// the trivia, for a caller that reads a file's comments and never a cursor's
 /// node or a modifier's place, such as a lean parse cache. It walks the tree

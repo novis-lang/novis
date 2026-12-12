@@ -322,6 +322,18 @@ pub use nvs_config::grants::Grants;
 /// `[regex] backtracking`, which [`check::check_program_loaded`] takes.
 pub use nvs_config::regex::Backtracking;
 
+/// Frees the lists and maps this thread's checks keep between files and
+/// bodies. A language server calls it at its long idle, so its live heap at
+/// rest does not depend on which files it checked last. The next check grows
+/// them again.
+pub fn free_thread_spares() {
+    expr::args::free_spares();
+    live::free_spares();
+    locals::free_spares();
+    record::free_spares();
+    expr_table::free_spares();
+}
+
 use nvs_diagnostics::{SourceFile, Span};
 use nvs_hir::{AliasTable, ClassGraph, QName, SymbolTable};
 use rustc_hash::{FxHashMap, FxHashSet};

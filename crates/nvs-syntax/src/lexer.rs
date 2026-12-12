@@ -256,6 +256,11 @@ thread_local! {
     static SPARE_PENDING: std::cell::Cell<VecDeque<Token>> = const { std::cell::Cell::new(VecDeque::new()) };
 }
 
+/// Frees the thread's spare token queue.
+pub(crate) fn free_spare() {
+    SPARE_PENDING.take();
+}
+
 /// The lexer's mode stack: `modes[0]`, kept inline, and the nested modes above it. A lexer
 /// whose text opens no string, heredoc or template allocates nothing for it.
 #[derive(Debug)]

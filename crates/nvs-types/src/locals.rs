@@ -189,6 +189,11 @@ thread_local! {
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
+/// Frees the thread's spare name maps.
+pub(crate) fn free_spares() {
+    SPARE_NAMES.take();
+}
+
 /// Gives a body's emptied name map to its thread, so the next body's
 /// [`LocalScope::with_params`] allocates none. **What it spends:** per thread that
 /// checks bodies, at most [`SPARE_MAPS`] empty maps of at most [`SPARE_ROOM`]

@@ -68,12 +68,23 @@ fn tree(case: &str) -> PathBuf {
         &format!("{entry}echo Shop1\\Probe::value(), \"\\n\";\n"),
     );
     write(&dir, "Shop1/Probe.nvs", &probe("41", ""));
+    // Every copy, because each copy's classes name the next copy's. Only `Shop1` has tests.
+    let autoloads: String = (1..=large::COPIES)
+        .map(|k| {
+            let tests = if k == 1 { ", tests: true" } else { "" };
+            format!(
+                "autoload('./Shop{k}', {{ prefix: 'Shop{k}', code: true, routes: true, commands: true{tests} }});\n"
+            )
+        })
+        .collect();
     write(
         &dir,
         "app_test.nvs",
-        "<?nvs\nautoload('./Shop1', { prefix: 'Shop1', code: true, routes: true, commands: true, tests: true });\n\n\
-         use Core\\Test;\n\nfinal class ProbeTest\n{\n    #[Test]\n    public function seesTheProbe(): void\n    {\n        \
-         Test::assertSame(Shop1\\Probe::value(), 41);\n    }\n}\n",
+        &format!(
+            "<?nvs\n{autoloads}\n\
+             use Core\\Test;\n\nfinal class ProbeTest\n{{\n    #[Test]\n    public function seesTheProbe(): void\n    {{\n        \
+             Test::assertSame(Shop1\\Probe::value(), 41);\n    }}\n}}\n"
+        ),
     );
     write(&dir, "nvs.toml", CONFIG);
     dir

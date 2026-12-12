@@ -661,5 +661,16 @@ pub use nvs_types::derive::shape_class_label;
 pub use nvs_types::layout::MethodEntry;
 pub use ty::Ty;
 
+/// Frees the lists and maps this thread's lowerings keep between functions and
+/// files. A language server calls it at its long idle, so its live heap at rest
+/// does not depend on which files it lowered last. The next lowering grows them
+/// again.
+pub fn free_thread_spares() {
+    effects::free_spares();
+    ids::free_spares();
+    lower::free_spares();
+    pool::free_spares();
+}
+
 pub(crate) use nvs_diagnostics::span_text;
 pub(crate) use nvs_syntax::strip_sigil;

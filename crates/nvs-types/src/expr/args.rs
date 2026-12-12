@@ -104,6 +104,11 @@ thread_local! {
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
+/// Frees the thread's spare argument type lists.
+pub(crate) fn free_spares() {
+    ARG_TYPE_LISTS.take();
+}
+
 impl ArgTypes {
     /// How many free lists a thread keeps.
     const POOLED: usize = 16;

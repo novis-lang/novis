@@ -418,6 +418,11 @@ thread_local! {
     static SPARE: RefCell<Spare> = RefCell::new(Spare::default());
 }
 
+/// Frees the thread's surface buffers.
+pub(crate) fn free_spares() {
+    SPARE.take();
+}
+
 /// One row as the walk files it: its text and attributes are runs of
 /// [`Spare::kept`].
 struct Filed {

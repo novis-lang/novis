@@ -731,6 +731,12 @@ thread_local! {
     static FLAT: std::cell::Cell<Vec<FlatNode>> = const { std::cell::Cell::new(Vec::new()) };
 }
 
+/// Frees the thread's open and flat lists.
+pub(crate) fn free_spares() {
+    OPEN.take();
+    FLAT.take();
+}
+
 /// Runs `walk` with this thread's open list, and keeps the list for the next
 /// walk when its room is at most [`OPEN_KEPT`] nodes. A walk inside `walk`
 /// finds no list kept and starts its own.

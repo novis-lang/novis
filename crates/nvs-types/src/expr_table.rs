@@ -2219,6 +2219,11 @@ thread_local! {
         const { std::cell::Cell::new(None) };
 }
 
+/// Frees the thread's spare table lists and maps.
+pub(crate) fn free_spares() {
+    PART_SPARE.take();
+}
+
 /// Every [`ExprInfo`] [`crate::check::check_program`] recorded this run,
 /// looked up by the source span of the expression it describes. See the
 /// module docs for the full design and why a span is the lookup key.

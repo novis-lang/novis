@@ -68,6 +68,13 @@ thread_local! {
         RefCell::new(FxHashMap::default());
 }
 
+/// Frees the thread's pooled maps.
+pub(crate) fn free_spares() {
+    TYPES.take();
+    BLOCK_INDEX.take();
+    DEFINITIONS.take();
+}
+
 /// Every value's type in `f`, in the thread's spare map.
 pub(crate) fn types(f: &Function) -> PooledMap<ValueId, Ty> {
     let typed = || {

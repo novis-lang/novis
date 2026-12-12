@@ -205,6 +205,12 @@ thread_local! {
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
+/// Frees the thread's spare span lists.
+pub(crate) fn free_spares() {
+    SPAN_LISTS.take();
+    FREED_SPANS.take();
+}
+
 /// Gives a freed function's span table back to `FREED_SPANS`, if it has room and is not too
 /// large to keep.
 pub(crate) fn give_back_spans(mut list: Vec<Span>) {

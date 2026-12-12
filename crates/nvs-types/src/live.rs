@@ -61,6 +61,11 @@ thread_local! {
     static SPARE: RefCell<Vec<Spare>> = const { RefCell::new(Vec::new()) };
 }
 
+/// Frees the thread's spare live sets.
+pub(crate) fn free_spares() {
+    SPARE.take();
+}
+
 impl Drop for Live {
     fn drop(&mut self) {
         if self.set.capacity() == 0

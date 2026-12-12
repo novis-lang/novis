@@ -304,6 +304,11 @@ thread_local! {
     static SPARE: std::cell::RefCell<Spare> = std::cell::RefCell::default();
 }
 
+/// Frees the thread's spare record lists and maps.
+pub(crate) fn free_spares() {
+    SPARE.take();
+}
+
 /// The value `take` reads from a record [`encode_with`] wrote, with its types
 /// interned into `interner` and its files given the ids in `files`, in the
 /// order the record was written with. `None` where the record does not decode

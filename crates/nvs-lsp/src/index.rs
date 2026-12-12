@@ -6346,6 +6346,15 @@ thread_local! {
     static TOKENS: std::cell::Cell<Vec<Token>> = const { std::cell::Cell::new(Vec::new()) };
 }
 
+/// Frees the lists this thread's index records keep between files.
+pub(crate) fn free_spares() {
+    FOUND.take();
+    NODES.take();
+    TYPE_NAMES.take();
+    SPELLED.take();
+    TOKENS.take();
+}
+
 /// [`reads`] over `tokens`, the whole token list of `file`.
 fn reads_in<'a>(
     file: &SourceFile,
