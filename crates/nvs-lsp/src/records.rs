@@ -108,7 +108,23 @@ pub fn encode(
         out.extend_from_slice(&u32::try_from(value).ok()?.to_le_bytes());
         Some(())
     }
-    let mut out = MAGIC.to_vec();
+    // The payload's exact size, so it is built in one allocation: the magic, each count and
+    // length, and the bytes each one counts.
+    const WORD: usize = 4;
+    let size = MAGIC.len()
+        + WORD
+        + reads.len() * 32
+        + WORD
+        + paths
+            .iter()
+            .map(|path| WORD + path.as_os_str().len())
+            .sum::<usize>()
+        + 3 * WORD
+        + uses.len()
+        + output.len()
+        + facts.len();
+    let mut out = Vec::with_capacity(size);
+    out.extend_from_slice(&MAGIC);
     len(&mut out, reads.len())?;
     for read in reads {
         out.extend_from_slice(read);
