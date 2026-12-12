@@ -5000,7 +5000,7 @@ mod tests {
 
     #[test]
     fn an_empty_table_keeps_its_rare_fields_in_no_box() {
-        assert_eq!(std::mem::size_of::<ExprTypeTable>(), 344);
+        assert_eq!(std::mem::size_of::<ExprTypeTable>(), 320);
         let mut table = ExprTypeTable::new();
         let ty = crate::ty::TypeInterner::new().int();
         let new = |ty| ExprInfo::New {
