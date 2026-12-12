@@ -43,7 +43,9 @@ use nvs_types::expr_table::ExprTypeTable;
 use nvs_types::layout::ClassLayoutTable;
 use nvs_types::ty::TypeInterner;
 
-use super::{FilePart, Tests, cheaper_forms_on, forward_of, in_place_on, lower_part};
+use super::{
+    FilePart, Tests, cheaper_forms_on, forward_of, give_back_part, in_place_on, lower_part,
+};
 use crate::copies::KeptCopy;
 use crate::effects::{Own, OwnedSlot, Summaries};
 use crate::forms::{Body, Decided, Outcome, Recorded};
@@ -220,6 +222,7 @@ pub fn warnings_by_file(
             .chain(&scripts[before.1..])
             .any(|one| one.settled.is_none());
         counts.push((part.methods.len(), part.script.len(), candidates, open));
+        give_back_part(part);
     }
     let mut places = Vec::with_capacity(files.len());
     let (mut method_at, mut script_at) = (0, methods.len());
@@ -301,6 +304,7 @@ pub fn warnings_by_file(
                 decide(f);
                 parts[pos] = Own::of(f);
             });
+            give_back_part(part);
         }
     }
 
@@ -343,6 +347,7 @@ pub fn warnings_by_file(
         }
         let mut part = lower(at);
         place.each(&mut part, &mut own_decisions);
+        give_back_part(part);
     }
     for (k, f) in tail.iter_mut().enumerate() {
         own_decisions(tail_from + k, f);
@@ -392,6 +397,7 @@ pub fn warnings_by_file(
                 );
             }
         });
+        give_back_part(part);
     }
 
     // 6. The rows in the whole-program lowering's order.

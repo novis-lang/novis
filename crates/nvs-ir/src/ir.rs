@@ -1171,6 +1171,12 @@ impl InstList {
         self.all = Some(std::sync::Arc::clone(all));
     }
 
+    /// The list every block of the function shares, or `None` for a block
+    /// with no instructions that has none to share.
+    pub(crate) const fn shared(&self) -> Option<&std::sync::Arc<Vec<Inst>>> {
+        self.all.as_ref()
+    }
+
     fn range(&self) -> std::ops::Range<usize> {
         self.start as usize..self.end as usize
     }

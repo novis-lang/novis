@@ -387,6 +387,102 @@ fn give_back_blocks(list: Vec<Building>) {
     });
 }
 
+/// A function's emptied instruction list, in its `Arc`, and its emptied block list.
+type FunctionLists = (Vec<std::sync::Arc<Vec<Inst>>>, Vec<Vec<BasicBlock>>);
+
+thread_local! {
+    /// The emptied lists of functions a pass of the check lowered and freed
+    /// ([`give_back_part`]), each with its room kept. [`Lowering::finish`] fills the smallest
+    /// one that fits, so a function's instructions, its `Arc` and its blocks make no new
+    /// allocation. A function finished from one keeps that room until it is freed.
+    ///
+    /// **What it spends:** at most [`POOL_FUNCTIONS`] instruction lists of at most
+    /// [`POOL_FUNCTION_ROOM`] instructions of 144 bytes, and as many block lists of at most
+    /// [`POOL_BLOCK_ROOM`] blocks, per thread that lowers: about 1.5 MB at most. Only the
+    /// check's per-file passes give lists back, so a thread that never checks keeps none.
+    static FUNCTION_LISTS: std::cell::RefCell<FunctionLists> =
+        const { std::cell::RefCell::new((Vec::new(), Vec::new())) };
+}
+
+/// The most lists of each kind [`FUNCTION_LISTS`] keeps.
+const POOL_FUNCTIONS: usize = 16;
+/// The most room an instruction list [`FUNCTION_LISTS`] keeps may have, in instructions.
+const POOL_FUNCTION_ROOM: usize = 512;
+
+/// The position in `rooms` of the least room of at least `needed`, else of the most room.
+fn best_fit(rooms: impl Iterator<Item = usize>, needed: usize) -> Option<usize> {
+    let mut best: Option<(usize, usize)> = None;
+    for (at, room) in rooms.enumerate() {
+        let better = match best {
+            None => true,
+            Some((_, kept)) if kept >= needed => room >= needed && room < kept,
+            Some((_, kept)) => room > kept,
+        };
+        if better {
+            best = Some((at, room));
+        }
+    }
+    best.map(|(at, _)| at)
+}
+
+/// An empty instruction list in its own `Arc`, with room for `insts`, and an empty block list
+/// with room for `blocks`: pooled ones where [`FUNCTION_LISTS`] has them.
+fn pooled_function_lists(
+    insts: usize,
+    blocks: usize,
+) -> (std::sync::Arc<Vec<Inst>>, Vec<BasicBlock>) {
+    let (all, list) = FUNCTION_LISTS.with(|pool| {
+        let mut pool = pool.borrow_mut();
+        let all = best_fit(pool.0.iter().map(|all| all.capacity()), insts)
+            .map(|at| pool.0.swap_remove(at));
+        let list = best_fit(pool.1.iter().map(Vec::capacity), blocks)
+            .map(|at| pool.1.swap_remove(at));
+        (all, list)
+    });
+    let mut all = all.unwrap_or_else(|| std::sync::Arc::new(Vec::with_capacity(insts)));
+    std::sync::Arc::get_mut(&mut all)
+        .expect("a pooled list is shared with nothing")
+        .reserve_exact(insts);
+    let mut list = list.unwrap_or_default();
+    list.reserve_exact(blocks);
+    (all, list)
+}
+
+/// Gives the lists of every function of `part` back to [`FUNCTION_LISTS`], for a pass that is
+/// done with the file's IR.
+fn give_back_part(part: FilePart) {
+    for function in part.methods.into_iter().chain(part.script) {
+        give_back_function(function);
+    }
+}
+
+/// Gives `function`'s emptied instruction and block lists back to [`FUNCTION_LISTS`], unless
+/// another holder still shares its instructions or a list is too large to keep.
+fn give_back_function(mut function: Function) {
+    let mut blocks = std::mem::take(&mut function.blocks);
+    let shared = blocks
+        .iter()
+        .find_map(|block| block.insts.shared().cloned());
+    blocks.clear();
+    crate::ids::give_back_spans(std::mem::take(&mut function.stmt_spans));
+    crate::ids::give_back_spans(std::mem::take(&mut function.edge_spans));
+    drop(function);
+    FUNCTION_LISTS.with(|pool| {
+        let mut pool = pool.borrow_mut();
+        if let Some(mut all) = shared
+            && pool.0.len() < POOL_FUNCTIONS
+            && let Some(list) = std::sync::Arc::get_mut(&mut all)
+            && (1..=POOL_FUNCTION_ROOM).contains(&list.capacity())
+        {
+            list.clear();
+            pool.0.push(all);
+        }
+        if pool.1.len() < POOL_FUNCTIONS && (1..=POOL_BLOCK_ROOM).contains(&blocks.capacity()) {
+            pool.1.push(blocks);
+        }
+    });
+}
+
 /// One loop's exit points, gathered while its body is lowered.
 /// [`Lowering::lower_while`]/[`Lowering::lower_foreach`] push one of these
 /// onto [`Lowering::loop_stack`] before lowering the body and pop it back off
@@ -5817,34 +5913,33 @@ impl<'a> Lowering<'a> {
             None => (None, Vec::new()),
         };
         let mut building = self.blocks;
-        // Every block's instructions go into one list of exactly their number,
-        // and each block keeps its range of it.
-        let mut all = Vec::with_capacity(building.iter().map(|b| b.insts.len()).sum());
-        let mut blocks: Vec<BasicBlock> = building
-            .drain(..)
-            .map(
-                |Building {
-                     id,
-                     mut insts,
-                     term,
-                 }| {
-                    let start = all.len();
-                    all.append(&mut insts);
-                    give_back_list(insts);
-                    BasicBlock {
-                        id,
-                        insts: crate::ir::InstList::pending(start, all.len()),
-                        term: term.unwrap_or_else(|| {
-                            panic!(
-                                "nvs-ir: bb{} was never sealed with a terminator",
-                                id.index()
-                            )
-                        }),
-                    }
-                },
-            )
-            .collect();
-        let all = std::sync::Arc::new(all);
+        // Every block's instructions go into one list, and each block keeps its
+        // range of it. The lists are a freed function's where the pool has one.
+        let (mut all, mut blocks) = pooled_function_lists(
+            building.iter().map(|b| b.insts.len()).sum(),
+            building.len(),
+        );
+        let list = std::sync::Arc::get_mut(&mut all).expect("a new list is shared with nothing");
+        for Building {
+            id,
+            mut insts,
+            term,
+        } in building.drain(..)
+        {
+            let start = list.len();
+            list.append(&mut insts);
+            give_back_list(insts);
+            blocks.push(BasicBlock {
+                id,
+                insts: crate::ir::InstList::pending(start, list.len()),
+                term: term.unwrap_or_else(|| {
+                    panic!(
+                        "nvs-ir: bb{} was never sealed with a terminator",
+                        id.index()
+                    )
+                }),
+            });
+        }
         for block in &mut blocks {
             block.insts.share(&all);
         }

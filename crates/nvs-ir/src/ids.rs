@@ -164,8 +164,8 @@ impl IdGen {
     /// every recorded edge span, indexed by the id's own
     /// [`StmtId::index`]/[`EdgeId::index`] — the tables [`crate::ir::Function`]
     /// keeps as `stmt_spans`/`edge_spans`.
-    /// Each table is a list of exactly its length. A list [`Self::new`] took from the pool
-    /// goes back to it.
+    /// Each table is a list of exactly its length, or a table a freed function gave back with
+    /// the least room that fits. A list [`Self::new`] took from the pool goes back to it.
     #[must_use]
     pub fn into_spans(self) -> (Vec<Span>, Vec<Span>) {
         (exact_spans(self.stmt_spans), exact_spans(self.edge_spans))
@@ -194,13 +194,50 @@ fn pooled_spans() -> Vec<Span> {
         .unwrap_or_default()
 }
 
-/// `building`'s spans in a list of exactly their number. `building` goes back to
-/// [`SPAN_LISTS`], unless it is already exact.
+thread_local! {
+    /// The span tables of functions a pass of the check freed (`give_back_spans`), emptied
+    /// with their room kept. A finished function's table takes the one with the least room
+    /// that fits, in place of a new list.
+    ///
+    /// **What it spends:** at most [`POOL_LISTS`] lists of at most [`POOL_LIST_ROOM`] spans
+    /// each, per thread that lowers: about 25 KB at most.
+    static FREED_SPANS: std::cell::RefCell<Vec<Vec<Span>>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Gives a freed function's span table back to `FREED_SPANS`, if it has room and is not too
+/// large to keep.
+pub(crate) fn give_back_spans(mut list: Vec<Span>) {
+    if !(1..=POOL_LIST_ROOM).contains(&list.capacity()) {
+        return;
+    }
+    list.clear();
+    FREED_SPANS.with(|lists| {
+        let mut lists = lists.borrow_mut();
+        if lists.len() < POOL_LISTS {
+            lists.push(list);
+        }
+    });
+}
+
+/// `building`'s spans in a list of exactly their number, or in the freed table with the least
+/// room that fits them. `building` goes back to [`SPAN_LISTS`], unless it is already exact.
 fn exact_spans(mut building: Vec<Span>) -> Vec<Span> {
     if building.len() == building.capacity() {
         return building;
     }
-    let mut exact = Vec::with_capacity(building.len());
+    let needed = building.len();
+    let freed = FREED_SPANS.with(|lists| {
+        let mut lists = lists.borrow_mut();
+        let at = lists
+            .iter()
+            .enumerate()
+            .filter(|(_, list)| list.capacity() >= needed)
+            .min_by_key(|(_, list)| list.capacity())
+            .map(|(at, _)| at)?;
+        Some(lists.swap_remove(at))
+    });
+    let mut exact = freed.unwrap_or_else(|| Vec::with_capacity(needed));
     exact.append(&mut building);
     if building.capacity() <= POOL_LIST_ROOM {
         SPAN_LISTS.with(|lists| {
