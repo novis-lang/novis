@@ -462,17 +462,18 @@ struct Ratios {
 /// name's text, and a member's symbol is built at its exact length. A name posted once keeps
 /// its posting in the map's slot, and a record walks a file into one flat list of its nodes.
 /// The `require` walk builds an undeclared class's name once, and a file's read hashes sort
-/// its names in its thread's list. These cases measured 61.22 bytes per source byte and 6.63
-/// allocations per token, 265,270.
+/// its names in its thread's list. A file's declaration surface is written in its thread's
+/// buffers, and a copy of its rows shares them. These cases measured 58.75 bytes per source
+/// byte and 6.02 allocations per token, 240,992.
 const CODE_ONE_WORKER: Ratios = Ratios {
-    peak_per_byte: 67.3,
-    allocations_per_token: 7.3,
+    peak_per_byte: 64.7,
+    allocations_per_token: 6.7,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
 
 /// The same call at every core measured, at 15 workers, 71.40 to 72.01 bytes per source byte
-/// beside the file's other cases, 8.30 allocations per token, 1 parse and 1
+/// beside the file's other cases, 6.84 allocations per token, 273,952, 1 parse and 1
 /// load per file. The bound is the higher figure's. A part checks
 /// against its plan's resolution and starts from its plan's signatures, and interns its own
 /// types over its plan's interner, so neither the loads, the signatures nor the interner grow
@@ -485,13 +486,13 @@ const CODE_ONE_WORKER: Ratios = Ratios {
 /// the peak at one worker, which [`a_cold_index_peak_does_not_grow_with_its_workers`] bounds.
 const CODE_EVERY_CORE: Ratios = Ratios {
     peak_per_byte: 79.3,
-    allocations_per_token: 9.2,
+    allocations_per_token: 7.6,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
 
-/// A cold whole-program `nvs check` measured 60.24 bytes per source byte, 6.64 allocations per
-/// token, 265,877, 1 parse and 1 load per file, in a run without `--count`. Its warnings lower one file
+/// A cold whole-program `nvs check` measured 60.29 bytes per source byte, 6.44 allocations per
+/// token, 257,628, 1 parse and 1 load per file, in a run without `--count`. Its warnings lower one file
 /// at a time, which costs one more lowering of most files and holds no more than one file's IR.
 /// Each walked file's expression facts are live once: the session writes the file's record to
 /// the store as its walk ends, so one record is live at a time, and keeps only the output's
@@ -541,10 +542,10 @@ const CODE_EVERY_CORE: Ratios = Ratios {
 /// class shares its name's text. An autoload probe builds its path in one allocation, and the
 /// `require` walk builds an undeclared class's name once and shares it. A class's own method
 /// map takes its room once, and a record's path in the store and its payload are each built in
-/// one allocation.
+/// one allocation. A file's declaration surface is written in its thread's buffers.
 const CHECK: Ratios = Ratios {
     peak_per_byte: 66.9,
-    allocations_per_token: 7.4,
+    allocations_per_token: 7.1,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };

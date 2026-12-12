@@ -91,11 +91,17 @@
 //! one BLAKE3 hash per row and one of all rows, per parse of a file. The parse
 //! cache keeps the rows beside the parse, and the index reads the hash of all
 //! rows from there. Per declaration: its symbol and two 32-byte hashes.
+//!
+//! **Allocations per file:** a symbol per row and the one shared list of the
+//! rows. The walk writes every row's text into its thread's buffers ([`Spare`]),
+//! and a clone of [`Rows`] shares the list. **Memory:** per thread that writes
+//! rows, the largest file's buffers, at most [`SPARE_BYTES`] each, for as long
+//! as the thread lives. That is bounded by the worker count, never by traffic.
 
+use std::cell::RefCell;
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
-use std::collections::btree_map::Entry;
 use std::mem;
+use std::sync::Arc;
 
 use nvs_config::cache::{Digest, content_hash};
 use nvs_diagnostics::{Diagnostics, SourceMap, Span};
@@ -160,9 +166,10 @@ impl Row {
 }
 
 /// Every row of one parse, sorted by symbol and kind, and the hash of them all.
+/// A clone shares the rows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rows {
-    rows: Vec<Row>,
+    rows: Arc<[Row]>,
     all: Digest,
 }
 
@@ -183,13 +190,15 @@ impl Rows {
         &self.rows
     }
 
-    /// Frees the room the rows and their symbols have beyond their length,
-    /// so their bytes depend on what they hold alone, as rows the index file
-    /// read back do. `crate::index::SymbolIndex::compact` calls it.
+    /// Frees the room the symbols have beyond their length, so their bytes
+    /// depend on what they hold alone, as rows the index file read back do.
+    /// The list itself has exactly its rows. Rows another holder shares are
+    /// left as they are. `crate::index::SymbolIndex::compact` calls it.
     pub(crate) fn shrink_to_fit(&mut self) {
-        self.rows.shrink_to_fit();
-        for row in &mut self.rows {
-            row.symbol.shrink_to_fit();
+        if let Some(rows) = Arc::get_mut(&mut self.rows) {
+            for row in rows {
+                row.symbol.shrink_to_fit();
+            }
         }
     }
 
@@ -200,21 +209,22 @@ impl Rows {
     pub fn from_rows(rows: Vec<Row>) -> Option<Self> {
         let sorted = rows.windows(2).all(|pair| pair[0].key() < pair[1].key());
         let kinds = rows.iter().all(|row| row.kind != Kind::Attributes);
-        (sorted && kinds).then(|| Self::hashed(rows))
+        (sorted && kinds).then(|| Self::hashed(Arc::from(rows)))
     }
 
-    /// `rows`, which are sorted, and the hash of them all.
-    fn hashed(rows: Vec<Row>) -> Self {
-        let mut all = Vec::with_capacity(rows.len() * 80);
-        for row in &rows {
-            all.extend_from_slice(row.symbol.as_bytes());
-            all.extend([0, row.kind as u8, rank(row.visibility)]);
-            all.extend_from_slice(row.text.as_bytes());
-            all.extend_from_slice(row.attributes.as_bytes());
+    /// `rows`, which are sorted, and the hash of them all. The hash reads the
+    /// rows in one stream, so it builds no copy of them.
+    fn hashed(rows: Arc<[Row]>) -> Self {
+        let mut all = blake3::Hasher::new();
+        for row in &*rows {
+            all.update(row.symbol.as_bytes());
+            all.update(&[0, row.kind as u8, rank(row.visibility)]);
+            all.update(row.text.as_bytes());
+            all.update(row.attributes.as_bytes());
         }
         Self {
             rows,
-            all: content_hash(&all),
+            all: Digest::from_bytes(*all.finalize().as_bytes()),
         }
     }
 }
@@ -247,29 +257,20 @@ pub struct Change {
 /// and comments of that parse in source order.
 #[must_use]
 pub fn rows(stmts: &[Stmt], trivia: &[Trivia], text: &str) -> Rows {
+    let spare = SPARE.with(|spare| spare.take());
     let mut surface = Surface {
         text,
         trivia,
-        out: Vec::new(),
-        rows: BTreeMap::new(),
-        graph: Vec::new(),
-        cuts: Vec::new(),
-        inside: Vec::new(),
+        spare,
     };
     surface.file_scope(stmts, &mut String::new());
-    surface.out = mem::take(&mut surface.graph);
-    surface.row(String::new(), Kind::Graph, Visibility::Public, Vec::new());
-    let rows: Vec<Row> = surface
-        .rows
-        .into_iter()
-        .map(|((symbol, kind), buf)| Row {
-            symbol,
-            kind,
-            visibility: buf.visibility,
-            text: content_hash(&buf.text),
-            attributes: content_hash(&buf.attributes),
-        })
-        .collect();
+    let spare = &mut surface.spare;
+    mem::swap(&mut spare.out, &mut spare.graph);
+    surface.row(String::new(), Kind::Graph, Visibility::Public, NO_TEXT);
+    let mut spare = surface.spare;
+    let rows = spare.rows();
+    spare.trim();
+    SPARE.with(|cell| *cell.borrow_mut() = spare);
     Rows::hashed(rows)
 }
 
@@ -395,11 +396,156 @@ const fn has_row(kind: &ClassMemberKind) -> bool {
     )
 }
 
-/// One row's text while the walk writes it.
-struct Buf {
+/// A run of [`Spare::kept`], from its first byte to the one after its last.
+type Piece = (u32, u32);
+
+/// The empty run.
+const NO_TEXT: Piece = (0, 0);
+
+/// `len` as an offset into a file's buffers, which a span's `u32` bounds.
+fn offset(len: usize) -> u32 {
+    u32::try_from(len).expect("a file's surface fits a u32 offset")
+}
+
+/// The most a thread keeps of one of [`Spare`]'s byte buffers for its next file.
+const SPARE_BYTES: usize = 1 << 20;
+
+/// The most rows a thread keeps room for, in [`Spare::filed`] and [`Spare::done`].
+const SPARE_ROWS: usize = 1 << 14;
+
+thread_local! {
+    /// The buffers the last file's surface was written in, emptied.
+    static SPARE: RefCell<Spare> = RefCell::new(Spare::default());
+}
+
+/// One row as the walk files it: its text and attributes are runs of
+/// [`Spare::kept`].
+struct Filed {
+    symbol: String,
+    kind: Kind,
     visibility: Visibility,
-    text: Vec<u8>,
-    attributes: Vec<u8>,
+    /// The order it was filed in, so two rows of one symbol and kind join in
+    /// the order they were written.
+    order: u32,
+    text: Piece,
+    attributes: Piece,
+}
+
+/// The buffers one file's surface is written in. A thread keeps them,
+/// emptied, for its next file.
+#[derive(Default)]
+struct Spare {
+    /// The text of the row being written. Empty between two rows.
+    out: Vec<u8>,
+    /// The text and attributes of every row filed so far.
+    kept: Vec<u8>,
+    /// The graph row's text.
+    graph: Vec<u8>,
+    /// The names of a class's properties, for its properties row.
+    properties: Vec<u8>,
+    /// Two or more filed rows of one symbol and kind, joined to be hashed.
+    joined: Vec<u8>,
+    /// The spans a member's row leaves out, reused from one member to the next.
+    cuts: Vec<Span>,
+    /// The cuts inside one span, sorted, reused by every [`Surface::write_without`].
+    inside: Vec<Span>,
+    /// Every row filed so far, in the order it was filed.
+    filed: Vec<Filed>,
+    /// The finished rows, moved into the shared list once all are hashed.
+    done: Vec<Row>,
+}
+
+impl Spare {
+    /// The text of `piece`.
+    fn piece(&self, (start, end): Piece) -> &[u8] {
+        &self.kept[start as usize..end as usize]
+    }
+
+    /// Every row filed, sorted by symbol and kind and hashed, in one list.
+    /// Rows of one symbol and kind join into one row, in the order they were
+    /// written, with the wider visibility.
+    fn rows(&mut self) -> Arc<[Row]> {
+        let mut filed = mem::take(&mut self.filed);
+        filed.sort_unstable_by(|a, b| {
+            (a.symbol.as_str(), a.kind, a.order).cmp(&(b.symbol.as_str(), b.kind, b.order))
+        });
+        let mut done = mem::take(&mut self.done);
+        let mut at = 0;
+        while at < filed.len() {
+            let first = &filed[at];
+            let end = at
+                + filed[at..]
+                    .iter()
+                    .take_while(|row| row.symbol == first.symbol && row.kind == first.kind)
+                    .count();
+            let group = &filed[at..end];
+            let visibility = group
+                .iter()
+                .fold(first.visibility, |wide, row| wider(wide, row.visibility));
+            let (text, attributes) = if let [only] = group {
+                (
+                    content_hash(self.piece(only.text)),
+                    content_hash(self.piece(only.attributes)),
+                )
+            } else {
+                let mut joined = mem::take(&mut self.joined);
+                joined.clear();
+                for row in group {
+                    joined.extend_from_slice(self.piece(row.text));
+                }
+                let text = content_hash(&joined);
+                joined.clear();
+                for row in group {
+                    joined.extend_from_slice(self.piece(row.attributes));
+                }
+                let attributes = content_hash(&joined);
+                self.joined = joined;
+                (text, attributes)
+            };
+            let kind = first.kind;
+            done.push(Row {
+                symbol: mem::take(&mut filed[at].symbol),
+                kind,
+                visibility,
+                text,
+                attributes,
+            });
+            at = end;
+        }
+        filed.clear();
+        self.filed = filed;
+        let rows: Arc<[Row]> = done.drain(..).collect();
+        self.done = done;
+        rows
+    }
+
+    /// Empties every buffer, and frees one that grew past its bound.
+    fn trim(&mut self) {
+        for bytes in [
+            &mut self.out,
+            &mut self.kept,
+            &mut self.graph,
+            &mut self.properties,
+            &mut self.joined,
+        ] {
+            bytes.clear();
+            if bytes.capacity() > SPARE_BYTES {
+                *bytes = Vec::new();
+            }
+        }
+        for spans in [&mut self.cuts, &mut self.inside] {
+            spans.clear();
+            if spans.capacity() > SPARE_ROWS {
+                *spans = Vec::new();
+            }
+        }
+        if self.filed.capacity() > SPARE_ROWS {
+            self.filed = Vec::new();
+        }
+        if self.done.capacity() > SPARE_ROWS {
+            self.done = Vec::new();
+        }
+    }
 }
 
 /// The rows written so far, and the source they are cut from.
@@ -407,15 +553,8 @@ struct Surface<'a> {
     text: &'a str,
     /// Every whitespace run and comment of the parse, in source order.
     trivia: &'a [Trivia],
-    /// The text of the row being written. Empty between two rows.
-    out: Vec<u8>,
-    rows: BTreeMap<(String, Kind), Buf>,
-    /// The graph row's text.
-    graph: Vec<u8>,
-    /// The spans a member's row leaves out, reused from one member to the next.
-    cuts: Vec<Span>,
-    /// The cuts inside one span, sorted, reused by every [`Self::write_without`].
-    inside: Vec<Span>,
+    /// The buffers the rows are written in.
+    spare: Spare,
 }
 
 /// `owner::name`, in one allocation of exactly its length.
@@ -451,44 +590,49 @@ impl<'a> Surface<'a> {
 
     /// Files the text written since the last row as the row of `symbol` and
     /// `kind`, with `attributes` as its attribute text. A second declaration
-    /// of one symbol adds to its row.
+    /// of one symbol adds to its row when the rows are hashed.
     ///
-    /// The row keeps an exact copy of the text, and [`Self::out`] keeps its room for the next
-    /// row, so a row's text grows in one buffer the whole file shares.
-    fn row(&mut self, symbol: String, kind: Kind, visibility: Visibility, attributes: Vec<u8>) {
-        match self.rows.entry((symbol, kind)) {
-            Entry::Vacant(vacant) => {
-                vacant.insert(Buf {
-                    visibility,
-                    text: self.out.as_slice().to_vec(),
-                    attributes,
-                });
-            }
-            Entry::Occupied(occupied) => {
-                let buf = occupied.into_mut();
-                buf.visibility = wider(buf.visibility, visibility);
-                buf.text.extend_from_slice(&self.out);
-                buf.attributes.extend(attributes);
-            }
-        }
-        self.out.clear();
+    /// The row's text is copied to the end of [`Spare::kept`], and
+    /// [`Spare::out`] keeps its room for the next row.
+    fn row(&mut self, symbol: String, kind: Kind, visibility: Visibility, attributes: Piece) {
+        let spare = &mut self.spare;
+        let start = offset(spare.kept.len());
+        spare.kept.extend_from_slice(&spare.out);
+        let text = (start, offset(spare.kept.len()));
+        spare.out.clear();
+        let order = offset(spare.filed.len());
+        spare.filed.push(Filed {
+            symbol,
+            kind,
+            visibility,
+            order,
+            text,
+            attributes,
+        });
     }
 
-    /// The text of `groups`, for a row's attribute hash.
-    fn groups<'g>(&mut self, groups: impl IntoIterator<Item = &'g AttributeGroup>) -> Vec<u8> {
-        let row = mem::take(&mut self.out);
+    /// Writes the text of `groups` into [`Spare::kept`], for a row's attribute
+    /// hash, and gives its run.
+    fn groups<'g>(&mut self, groups: impl IntoIterator<Item = &'g AttributeGroup>) -> Piece {
+        let spare = &mut self.spare;
+        mem::swap(&mut spare.out, &mut spare.kept);
+        let start = offset(self.spare.out.len());
         for group in groups {
             self.write_cut(group.span, &[]);
         }
-        mem::replace(&mut self.out, row)
+        let spare = &mut self.spare;
+        let piece = (start, offset(spare.out.len()));
+        mem::swap(&mut spare.out, &mut spare.kept);
+        piece
     }
 
     /// Writes `span` with `cuts` cut out into the graph row.
     fn graph(&mut self, span: Span, cuts: &[Span]) {
-        let row = mem::take(&mut self.out);
+        let spare = &mut self.spare;
+        mem::swap(&mut spare.out, &mut spare.graph);
         self.write_cut(span, cuts);
-        let text = mem::replace(&mut self.out, row);
-        self.graph.extend(text);
+        let spare = &mut self.spare;
+        mem::swap(&mut spare.out, &mut spare.graph);
     }
 
     /// Writes the text from `start` to `end` without the whitespace and the
@@ -526,13 +670,13 @@ impl<'a> Surface<'a> {
     /// Writes the text from `start` to `end`, after a [`GAP`] when `gap`.
     fn write_piece(&mut self, start: u32, end: u32, gap: bool) {
         if gap {
-            self.out.push(GAP);
+            self.spare.out.push(GAP);
         }
         let text = self
             .text
             .get(start as usize..end as usize)
             .unwrap_or_default();
-        self.out.extend_from_slice(text.as_bytes());
+        self.spare.out.extend_from_slice(text.as_bytes());
     }
 
     /// Writes the text of `span` with each of `cuts` cut out, and an end
@@ -548,15 +692,15 @@ impl<'a> Surface<'a> {
     /// piece between two cuts that is only `;` and `,` is left out too: it is
     /// the end of a member or a case that was cut.
     fn write_without(&mut self, span: Span, cuts: &[Span], separators: bool) {
-        let mut inside = mem::take(&mut self.inside);
+        let mut inside = mem::take(&mut self.spare.inside);
         inside.clear();
         inside.extend(
             cuts.iter()
                 .filter(|cut| cut.start >= span.start && cut.end <= span.end && cut.start < cut.end)
                 .copied(),
         );
-        inside.sort_by_key(|cut| (cut.start, cut.end));
-        let base = self.out.len();
+        inside.sort_unstable_by_key(|cut| (cut.start, cut.end));
+        let base = self.spare.out.len();
         let mut at = span.start;
         for &cut in &inside {
             if cut.end <= at {
@@ -566,8 +710,8 @@ impl<'a> Surface<'a> {
             at = cut.end;
         }
         self.write_piece_after_cut(at, span.end, base, !separators);
-        self.out.push(0);
-        self.inside = inside;
+        self.spare.out.push(0);
+        self.spare.inside = inside;
     }
 
     /// Writes the text from `start` to `end`, after a [`GAP`] when text was
@@ -577,13 +721,14 @@ impl<'a> Surface<'a> {
         if end <= start {
             return;
         }
-        let len = self.out.len();
+        let len = self.spare.out.len();
         self.write_text(start, end);
-        let piece = &self.out[len..];
+        let out = &mut self.spare.out;
+        let piece = &out[len..];
         if drop_separators && piece.iter().all(|&byte| matches!(byte, b';' | b',' | GAP)) {
-            self.out.truncate(len);
-        } else if len > base && self.out.len() > len {
-            self.out.insert(len, GAP);
+            out.truncate(len);
+        } else if len > base && out.len() > len {
+            out.insert(len, GAP);
         }
     }
 
@@ -635,7 +780,7 @@ impl<'a> Surface<'a> {
                     let name = self.qualify(namespace, alias.name.span);
                     self.doc(alias.doc.as_ref());
                     self.write_cut(alias.span, &[]);
-                    self.row(name, Kind::Header, Visibility::Public, Vec::new());
+                    self.row(name, Kind::Header, Visibility::Public, NO_TEXT);
                 }
                 // An attribute declaration is written whole: its sites and its
                 // fields, with each field's doc comment, are what a use checks.
@@ -643,7 +788,7 @@ impl<'a> Surface<'a> {
                     let name = self.qualify(namespace, decl.name.span);
                     self.doc(decl.doc.as_ref());
                     self.write_cut(decl.span, &[]);
-                    self.row(name, Kind::Header, Visibility::Public, Vec::new());
+                    self.row(name, Kind::Header, Visibility::Public, NO_TEXT);
                 }
                 StmtKind::NamespaceDecl(decl) => {
                     let name = decl
@@ -695,16 +840,18 @@ impl<'a> Surface<'a> {
         );
         self.doc(doc);
         self.write_without(span, &cuts, false);
-        self.cuts = cuts;
+        self.spare.cuts = cuts;
         self.row(name.to_owned(), Kind::Header, Visibility::Public, attrs);
-        let mut properties = Vec::new();
+        let mut properties = mem::take(&mut self.spare.properties);
+        properties.clear();
         self.members(name, members, &mut properties);
-        self.out.extend_from_slice(&properties);
+        self.spare.out.extend_from_slice(&properties);
+        self.spare.properties = properties;
         self.row(
             name.to_owned(),
             Kind::Properties,
             Visibility::Private,
-            Vec::new(),
+            NO_TEXT,
         );
     }
 
@@ -726,15 +873,15 @@ impl<'a> Surface<'a> {
         );
         self.doc(doc);
         self.write_without(decl.span, &cuts, false);
-        self.cuts = cuts;
+        self.spare.cuts = cuts;
         self.row(name.to_owned(), Kind::Header, Visibility::Public, attrs);
 
         for case in &decl.cases {
-            self.out
-                .extend_from_slice(self.slice(case.name.span).as_bytes());
-            self.out.push(0);
+            let case_name = self.slice(case.name.span);
+            self.spare.out.extend_from_slice(case_name.as_bytes());
+            self.spare.out.push(0);
         }
-        self.row(name.to_owned(), Kind::Cases, Visibility::Public, Vec::new());
+        self.row(name.to_owned(), Kind::Cases, Visibility::Public, NO_TEXT);
 
         // The last value written, and how many cases after it this one is.
         let mut written: Option<Span> = None;
@@ -745,13 +892,13 @@ impl<'a> Surface<'a> {
             let cuts = self.take_cuts(&case.attributes);
             self.doc(case.doc.as_ref());
             self.write_cut(case.span, &cuts);
-            self.cuts = cuts;
+            self.spare.cuts = cuts;
             if let Some(value) = &case.value {
                 written = Some(value.span);
                 distance = 0;
             } else {
                 distance += 1;
-                self.out.extend(distance.to_le_bytes());
+                self.spare.out.extend(distance.to_le_bytes());
                 if let Some(value) = written {
                     self.write_cut(value, &[]);
                 }
@@ -779,7 +926,8 @@ impl<'a> Surface<'a> {
                     let attrs = self.groups(groups);
                     self.doc(doc);
                     if let Some(body) = &method.body {
-                        self.out
+                        self.spare
+                            .out
                             .push(if is_generator_body(body) { b'g' } else { b'f' });
                         self.cut_body(body.span, &mut cuts);
                     }
@@ -789,7 +937,7 @@ impl<'a> Surface<'a> {
                         Kind::AbstractMethod
                     };
                     self.write_cut(member.span, &cuts);
-                    self.cuts = cuts;
+                    self.spare.cuts = cuts;
                     let symbol = member_symbol(owner, self.slice(method.name));
                     self.row(symbol, kind, visibility(&method.modifiers), attrs);
                 }
@@ -821,7 +969,7 @@ impl<'a> Surface<'a> {
                     }
                     self.doc(doc);
                     self.write_cut(member.span, &cuts);
-                    self.cuts = cuts;
+                    self.spare.cuts = cuts;
                     self.row(
                         member_symbol(owner, name),
                         Kind::Property,
@@ -834,7 +982,7 @@ impl<'a> Surface<'a> {
                     let attrs = self.groups(&constant.attributes);
                     self.doc(doc);
                     self.write_cut(member.span, &cuts);
-                    self.cuts = cuts;
+                    self.spare.cuts = cuts;
                     let symbol = member_symbol(owner, self.slice(constant.name));
                     self.row(
                         symbol,
@@ -847,13 +995,13 @@ impl<'a> Surface<'a> {
                     self.doc(doc);
                     self.write_cut(member.span, &[]);
                     let symbol = member_symbol(owner, self.slice(alias.name.span));
-                    self.row(symbol, Kind::Header, Visibility::Public, Vec::new());
+                    self.row(symbol, Kind::Header, Visibility::Public, NO_TEXT);
                 }
                 ClassMemberKind::Attribute(decl) => {
                     self.doc(doc);
                     self.write_cut(member.span, &[]);
                     let symbol = member_symbol(owner, self.slice(decl.name.span));
-                    self.row(symbol, Kind::Header, Visibility::Public, Vec::new());
+                    self.row(symbol, Kind::Header, Visibility::Public, NO_TEXT);
                 }
                 ClassMemberKind::Enum(decl) => {
                     let symbol = member_symbol(owner, self.slice(decl.name.span));
@@ -874,7 +1022,7 @@ impl<'a> Surface<'a> {
         let cuts = self.take_cuts(&param.attributes);
         let attrs = self.groups(&param.attributes);
         self.write_cut(param.span, &cuts);
-        self.cuts = cuts;
+        self.spare.cuts = cuts;
         self.row(
             member_symbol(owner, name),
             Kind::Property,
@@ -888,7 +1036,7 @@ impl<'a> Surface<'a> {
     /// The reused cut list, emptied, with the span of each of `groups` in it. The caller gives
     /// it back to [`Self::cuts`] once its row is written.
     fn take_cuts<'g>(&mut self, groups: impl IntoIterator<Item = &'g AttributeGroup>) -> Vec<Span> {
-        let mut cuts = mem::take(&mut self.cuts);
+        let mut cuts = mem::take(&mut self.spare.cuts);
         cuts.clear();
         cuts.extend(groups.into_iter().map(|group| group.span));
         cuts
@@ -1220,6 +1368,22 @@ enum Status: int
                 How::Changed
             )
         );
+    }
+
+    #[test]
+    fn a_symbol_declared_twice_joins_one_row_and_a_second_walk_gives_the_same_rows() {
+        let twice = "<?nvs\nnamespace App;\n#[Core\\Deprecated]\nclass A { public int $x = 0; }\n\
+                     class A { private int $y = 1; }\n";
+        let first = rows_of_source(twice);
+        let headers = first
+            .iter()
+            .filter(|row| row.symbol == "App\\A" && row.kind == Kind::Header)
+            .count();
+        assert_eq!(headers, 1);
+        assert_eq!(rows_of_source(twice), first);
+        let once = "<?nvs\nnamespace App;\nclass A { public int $x = 0; }\n";
+        assert_ne!(rows_of_source(once).digest(), first.digest());
+        assert_eq!(rows_of_source(twice), first);
     }
 
     #[test]
