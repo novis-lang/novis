@@ -1129,10 +1129,12 @@ impl AutoloadMap {
     /// [`Self::resolve_link`], keeping what it probed in this map's
     /// [`ProbeTrace`] for [`Self::resolve_recording`]'s reason: a file added
     /// under a links root can change which file a link reads.
-    pub fn resolve_link_recording(&mut self, name: &QName) -> Probe {
+    ///
+    /// The probed paths move into the trace, so only the file found is returned.
+    pub fn resolve_link_recording(&mut self, name: &QName) -> Option<PathBuf> {
         let probe = self.resolve_link(name);
-        self.trace.probed.extend(probe.tried.iter().cloned());
-        probe
+        self.trace.probed.extend(probe.tried);
+        probe.hit
     }
 
     /// Adds to each `E0303` for a name this map could have loaded a note naming
@@ -1195,10 +1197,12 @@ impl AutoloadMap {
     /// the cursor — must not be able to lengthen a trace a cache key is
     /// computed from. Splitting the two is what makes that structural rather
     /// than a note telling each caller to be careful.
-    pub fn resolve_recording(&mut self, name: &QName) -> Probe {
+    ///
+    /// The probed paths move into the trace, so only the file found is returned.
+    pub fn resolve_recording(&mut self, name: &QName) -> Option<PathBuf> {
         let probe = self.resolve(name);
-        self.trace.probed.extend(probe.tried.iter().cloned());
-        probe
+        self.trace.probed.extend(probe.tried);
+        probe.hit
     }
 
     /// What this program's resolution probed, handed back with the map rather
@@ -2051,16 +2055,21 @@ fn longest_entry<'a>(entries: &'a [Entry], name: &QName, feature: Feature) -> Op
 /// The file `suffix` names under `root`: each segment but the last as a
 /// directory, and the last plus `.nvs`. `suffix` is never empty, because
 /// [`longest_entry`] only answers with a prefix shorter than the name.
-fn candidate_at<'a>(root: &Path, suffix: impl Iterator<Item = &'a str>) -> PathBuf {
-    let mut candidate = root.to_path_buf();
-    let mut suffix = suffix.peekable();
-    while let Some(segment) = suffix.next() {
-        if suffix.peek().is_some() {
-            candidate.push(segment);
-        } else {
-            candidate.push(format!("{segment}.{SOURCE_EXTENSION}"));
-        }
+///
+/// The path is built in one allocation of its exact length.
+fn candidate_at<'a>(root: &Path, suffix: impl Iterator<Item = &'a str> + Clone) -> PathBuf {
+    let room = root.as_os_str().len()
+        + suffix.clone().map(|segment| segment.len() + 1).sum::<usize>()
+        + 1
+        + SOURCE_EXTENSION.len();
+    let mut candidate = PathBuf::with_capacity(room);
+    candidate.push(root);
+    for segment in suffix {
+        candidate.push(segment);
     }
+    let name = candidate.as_mut_os_string();
+    name.push(".");
+    name.push(SOURCE_EXTENSION);
     candidate
 }
 
@@ -2075,10 +2084,10 @@ fn probe_entries(entries: &[Entry], name: &QName, feature: Feature) -> Probe {
 
     let suffix = name.segments().skip(entry.segments.len());
     for root in entry.roots_with(feature) {
-        let candidate = candidate_at(root, suffix.clone());
-        probe.tried.push(candidate.clone());
+        probe.tried.push(candidate_at(root, suffix.clone()));
+        let candidate = probe.tried.last().expect("the candidate was just pushed");
 
-        let Some(canonical) = crate::requires::canonicalize(&candidate) else {
+        let Some(canonical) = crate::requires::canonicalize(candidate) else {
             continue;
         };
         if !spelled_exactly(&canonical, root, suffix.clone()) {

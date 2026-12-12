@@ -749,7 +749,7 @@ fn walk(
                 work.push((new_id, new_stmts, 0, None));
                 continue 'walk;
             }
-            if let Some(path) = built.resolve_recording(&name).hit {
+            if let Some(path) = built.resolve_recording(&name) {
                 next = Some((name, span, path));
                 break;
             }
@@ -771,7 +771,7 @@ fn walk(
             // Its file is loaded into the map, so its text joins the unit's
             // revalidation set, and read for its routes. It never joins
             // `work`, so nothing in it is collected or compiled.
-            if let Some(path) = built.resolve_link_recording(&name).hit {
+            if let Some(path) = built.resolve_link_recording(&name) {
                 let new_id = match by_path.get(&path) {
                     Some(&id) => Some(id),
                     None => map.load_keyed(&path).ok(),
