@@ -119,7 +119,7 @@ fn lateinit_in_reach(qname: &QName, env: &Env<'_>) -> FxHashSet<String> {
                     tracked.insert(name.clone());
                 }
             }
-            declared.extend(sig.properties.keys().map(String::as_str));
+            declared.extend(sig.properties.keys().map(|name| &**name));
         }
         current = env
             .graph

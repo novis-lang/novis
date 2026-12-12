@@ -1542,12 +1542,15 @@ fn collect_public_properties(
         for name in sig.properties.keys() {
             // A `static` property is the class's and never an object's, so
             // `$object->$key` has nothing to read for it.
-            let is_static = sig.static_properties.iter().any(|(s, _)| s == name);
+            let is_static = sig
+                .static_properties
+                .iter()
+                .any(|(s, _)| s.as_str() == &**name);
             if !is_static
                 && crate::signatures::property_visibility(qname, name, env.signatures)
                     == nvs_syntax::ast::Visibility::Public
             {
-                names.push(name.clone());
+                names.push(name.to_string());
             }
         }
     }

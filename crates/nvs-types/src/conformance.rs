@@ -206,7 +206,7 @@ pub(crate) fn check_property_redeclarations(decl: &ClassDecl, qname: &QName, env
         let Some(own) = env
             .signatures
             .get(qname)
-            .and_then(|sig| sig.properties.get(&name))
+            .and_then(|sig| sig.properties.get(name.as_str()))
             .copied()
         else {
             continue;

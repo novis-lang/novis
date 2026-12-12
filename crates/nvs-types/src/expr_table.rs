@@ -2239,7 +2239,7 @@ struct RareRows {
     test_lineages: Vec<(String, Vec<String>)>,
     inline_snapshots: Vec<crate::testing::InlineSnapshot>,
     property_defaults: FxHashMap<String, Vec<(String, crate::defaults::ConstArg)>>,
-    property_types: FxHashMap<String, Vec<(String, TypeId)>>,
+    property_types: FxHashMap<Arc<str>, Vec<(Arc<str>, TypeId)>>,
     secret_returns: FxHashMap<String, Vec<String>>,
     property_keys: FxHashMap<String, Vec<(String, TypeId)>>,
     lateinit_properties: FxHashMap<String, Vec<String>>,
@@ -4538,7 +4538,11 @@ impl ExprTypeTable {
     /// copied across at check time for [`Self::record_property_defaults`]'s
     /// reason, and sorted because the signature's own map has no order a
     /// build can reproduce.
-    pub(crate) fn record_property_types(&mut self, label: String, types: Vec<(String, TypeId)>) {
+    pub(crate) fn record_property_types(
+        &mut self,
+        label: Arc<str>,
+        types: Vec<(Arc<str>, TypeId)>,
+    ) {
         self.rare_rows.property_types.insert(label, types);
     }
 
@@ -4550,7 +4554,7 @@ impl ExprTypeTable {
     /// name this list does not carry leaves that slot unchecked rather than
     /// mistyped.
     #[must_use]
-    pub fn property_types(&self, label: &str) -> &[(String, TypeId)] {
+    pub fn property_types(&self, label: &str) -> &[(Arc<str>, TypeId)] {
         self.rare_rows
             .property_types
             .get(label)

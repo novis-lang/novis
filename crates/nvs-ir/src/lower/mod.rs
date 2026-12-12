@@ -908,7 +908,7 @@ fn static_props(
                     repr: exprs
                         .property_types(label)
                         .iter()
-                        .find(|(property, _)| property == name)
+                        .find(|(property, _)| **property == **name)
                         .map_or(Ty::Tagged, |(_, ty)| erase_checked_ty(*ty, checked_types)),
                     default_value: default.as_ref().and_then(field_default),
                 })

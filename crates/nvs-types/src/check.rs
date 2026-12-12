@@ -946,18 +946,21 @@ pub(crate) fn record_locals(body: Span, scope: &mut LocalScope, env: &mut Env<'_
 /// `nvs_hir::errors`' exception tree, and every installed `Core` class — hold
 /// state an erased write can reach just as well as a user class's, and their
 /// declarations are only ever in here.
+///
+/// Each class's label and each property's name are the signature's own shared
+/// strings, so a class costs one list and no name.
 fn record_property_types(signatures: &crate::SignatureTable, exprs: &mut ExprTypeTable) {
     for (qname, sig) in signatures.iter() {
         if sig.properties.is_empty() {
             continue;
         }
-        let mut types: Vec<(String, crate::ty::TypeId)> = sig
+        let mut types: Vec<(std::sync::Arc<str>, crate::ty::TypeId)> = sig
             .properties
             .iter()
             .map(|(name, ty)| (name.clone(), *ty))
             .collect();
         types.sort_by(|a, b| a.0.cmp(&b.0));
-        exprs.record_property_types(qname.to_string(), types);
+        exprs.record_property_types(qname.shared(), types);
     }
 }
 
@@ -1296,10 +1299,13 @@ pub(crate) fn starts_unset(
         .iter()
         .filter(|(name, ty)| {
             !interner.is_nullable(**ty)
-                && !sig.lateinit_properties.contains(*name)
-                && !sig.property_defaults.iter().any(|(d, _)| d == *name)
+                && !sig.lateinit_properties.contains(&***name)
+                && !sig
+                    .property_defaults
+                    .iter()
+                    .any(|(d, _)| d.as_str() == &***name)
         })
-        .map(|(name, _)| name.clone())
+        .map(|(name, _)| name.to_string())
         .collect()
 }
 

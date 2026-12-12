@@ -3409,7 +3409,7 @@ fn codec_field<'e>(
     // and its diagnostics were reported there.
     let signed = field.owner.as_ref().and_then(|owner| {
         let signatures = env.signatures.get(&owner.class)?;
-        signatures.properties.get(&name).copied()
+        signatures.properties.get(name.as_str()).copied()
     });
     let declared = match signed {
         Some(ty) => ty,

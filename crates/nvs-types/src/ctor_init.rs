@@ -727,10 +727,13 @@ fn ancestors_assigned(qname: &QName, env: &Env<'_>) -> Vec<String> {
                 sig.properties
                     .keys()
                     .filter(|name| {
-                        !sig.lateinit_properties.contains(*name)
-                            && !sig.property_defaults.iter().any(|(n, _)| n == *name)
+                        !sig.lateinit_properties.contains(&***name)
+                            && !sig
+                                .property_defaults
+                                .iter()
+                                .any(|(n, _)| n.as_str() == &***name)
                     })
-                    .cloned(),
+                    .map(|name| name.to_string()),
             );
         }
         next = env

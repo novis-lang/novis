@@ -69,6 +69,8 @@
 //! `nvs_ir::Ty::Tagged` costs this nothing, since an erased receiver lowers
 //! like any other.
 
+use std::sync::Arc;
+
 use nvs_hir::QName;
 use nvs_hir::errors::{PROPERTIES, ROOT, TREE};
 use rustc_hash::FxHashMap;
@@ -109,7 +111,7 @@ pub(crate) fn seed(table: &mut SignatureTable, interner: &mut TypeInterner) {
 
 /// `name`'s own properties beyond the root's, typed —
 /// [`nvs_hir::errors::OWN_PROPERTIES`]'s non-root rows.
-fn own_properties(name: &str, interner: &mut TypeInterner) -> FxHashMap<String, TypeId> {
+fn own_properties(name: &str, interner: &mut TypeInterner) -> FxHashMap<Arc<str>, TypeId> {
     nvs_hir::errors::own_properties(name)
         .iter()
         .map(|property| {
@@ -212,7 +214,7 @@ fn own_properties(name: &str, interner: &mut TypeInterner) -> FxHashMap<String, 
                 }
                 other => panic!("no type seeded for `{name}::{other}`"),
             };
-            ((*property).to_owned(), ty)
+            (Arc::from(*property), ty)
         })
         .collect()
 }
@@ -266,7 +268,7 @@ fn issue_shape(interner: &mut TypeInterner) -> TypeId {
 /// runtime writes input text into some messages, such as the repeated key
 /// that `Core\Json::decode` names. `location` and `backtrace` name places in
 /// the program, so they are plain.
-fn root_properties(interner: &mut TypeInterner) -> FxHashMap<String, TypeId> {
+fn root_properties(interner: &mut TypeInterner) -> FxHashMap<Arc<str>, TypeId> {
     let string = interner.string();
     let message = interner.tainted_string();
     let throwable = interner.class(QName::parse(ROOT));
@@ -291,7 +293,7 @@ fn root_properties(interner: &mut TypeInterner) -> FxHashMap<String, TypeId> {
                 .get(name)
                 .copied()
                 .unwrap_or_else(|| panic!("no type seeded for `Throwable::{name}`"));
-            ((*name).to_owned(), ty)
+            (Arc::from(*name), ty)
         })
         .collect()
 }

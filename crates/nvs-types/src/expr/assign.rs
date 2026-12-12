@@ -1665,7 +1665,7 @@ pub(crate) fn record_promoted_covariant_writes(
         let Some(ty) = env
             .signatures
             .get(class)
-            .and_then(|sig| sig.properties.get(&name))
+            .and_then(|sig| sig.properties.get(name.as_str()))
             .copied()
         else {
             continue;

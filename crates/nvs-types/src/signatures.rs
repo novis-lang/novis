@@ -648,7 +648,7 @@ pub fn hook_label_class(label: &str) -> Option<&str> {
 #[derive(Clone, Debug, Default)]
 pub struct ClassSignature {
     /// Instance property types, keyed by name with the `$` sigil stripped.
-    pub properties: FxHashMap<String, TypeId>,
+    pub properties: FxHashMap<Arc<str>, TypeId>,
     /// This declaration's own properties' **read** visibility (`rule:core-api/asymmetric-visibility-is-a-pair`:
     /// the plain keyword of an asymmetric pair is the read half, and
     /// `private(set)`'s write half is a separate rule this map does not
@@ -1368,7 +1368,7 @@ impl SignatureTable {
     pub(crate) fn seed_class(
         &mut self,
         qname: QName,
-        properties: FxHashMap<String, TypeId>,
+        properties: FxHashMap<Arc<str>, TypeId>,
         methods: FxHashMap<String, MethodSig>,
     ) {
         let entry = self.entry(qname);
@@ -1384,7 +1384,11 @@ impl SignatureTable {
     /// constructor and by nothing after it (`rule:classes/readonly-is-written-once`).
     pub(crate) fn seed_readonly(&mut self, qname: QName) {
         let entry = self.entry(qname);
-        entry.readonly_properties = entry.properties.keys().cloned().collect();
+        entry.readonly_properties = entry
+            .properties
+            .keys()
+            .map(|name| name.to_string())
+            .collect();
     }
 
     /// Records that a seeded class implements `interface` at `args` — the
@@ -2177,7 +2181,7 @@ fn collect_member(
                 table.property_default_types.push((default.span, ty));
             }
             let sig = table.entry(qname.clone());
-            sig.properties.insert(name.clone(), ty);
+            sig.properties.insert(Arc::from(name.as_str()), ty);
             if let Some(level) = visibility {
                 sig.property_visibility.insert(name.clone(), level);
             }
@@ -2441,7 +2445,7 @@ fn record_promoted_properties(
         }
         let name = strip_sigil(span_text(env.src, p.name)).to_owned();
         let sig = table.entry(qname.clone());
-        sig.properties.insert(name.clone(), ty);
+        sig.properties.insert(Arc::from(name.as_str()), ty);
         if p.modifiers.contains(&Modifier::Readonly) {
             sig.readonly_properties.insert(name.clone());
         }

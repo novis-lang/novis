@@ -591,6 +591,7 @@ impl Restricted<'_> {
                 }
             }
             for name in properties {
+                let name = name.to_string();
                 let owner = resolve_property_owned(class, &name, env.signatures, env.graph)
                     .map_or_else(|| class.clone(), |(owner, _)| owner);
                 let entries = self.holding(&owner, &Member::Property(name.clone()), env);

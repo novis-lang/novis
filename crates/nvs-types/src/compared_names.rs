@@ -60,7 +60,7 @@ fn properties_of_lineage(qname: &QName, env: &Env<'_>) -> FxHashSet<String> {
     let mut names = FxHashSet::default();
     let mut add = |class: &QName| {
         if let Some(signature) = env.signatures.get(class) {
-            names.extend(signature.properties.keys().cloned());
+            names.extend(signature.properties.keys().map(|name| name.to_string()));
         }
     };
     find_in_ancestors(qname, env.graph, |class| {
