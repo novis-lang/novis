@@ -44,19 +44,16 @@
 //! # What it spends
 //!
 //! One entry per statement, expression and member — a kind, a 12-byte span, a
-//! parent id and the id where its subtree ends — plus the
-//! [`crate::walk::Node`] tree it is flattened from,
-//! which is built and dropped inside [`SyntaxIndex::of_stmts`]. Both are
-//! O(nodes in the file) and neither is cached: the index is rebuilt per
-//! analysis, as its rule requires. If
-//! `rule:ide/a-full-reanalysis-stays-under-a-bound` ever fails on that
-//! intermediate tree, the move is to make the walk emit its nodes to a sink
-//! both consumers share — not to write a second traversal here.
+//! parent id and the id where its subtree ends. [`SyntaxIndex::of_stmts`]
+//! reads them from [`crate::walk`]'s flat list of the file's nodes, which is the
+//! thread's own list and is kept for the next file. The entries are O(nodes in
+//! the file) and are not cached: the index is rebuilt per analysis, as its rule
+//! requires.
 
 use nvs_diagnostics::{BytePos, Span};
 
 use crate::ast::Stmt;
-use crate::walk::{self, Node};
+use crate::walk;
 
 /// One node, as the index holds it: which production it is, and where.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -135,11 +132,6 @@ impl Entry {
     }
 }
 
-/// How many nodes `nodes` and their subtrees have: one row each.
-fn count(nodes: &[Node]) -> usize {
-    nodes.iter().map(|node| 1 + count(&node.children)).sum()
-}
-
 /// A row id as the index keeps it.
 fn id_of(id: usize) -> u32 {
     u32::try_from(id).expect("a file has fewer nodes than bytes, and a span's offsets are u32")
@@ -148,22 +140,34 @@ fn id_of(id: usize) -> u32 {
 impl SyntaxIndex {
     /// Builds the index by one walk over the statements of a parsed file.
     ///
-    /// The rows take exactly their room, counted from the walk's tree, because
-    /// the index lives as long as the parse does and doubling room would be kept
-    /// with it.
+    /// The walk's flat list is already in the rows' order, so each row copies
+    /// its node and each node names its direct children as their parent. The
+    /// rows take exactly their room, because the index lives as long as the
+    /// parse does and doubling room would be kept with it.
     #[must_use]
     pub fn of_stmts(stmts: &[Stmt]) -> Self {
-        let nodes = walk::of_stmts(stmts);
-        let mut index = Self {
-            entries: Vec::with_capacity(count(&nodes)),
-            ordered: true,
-        };
-        index.push_all(&nodes, NO_PARENT);
-        index.ordered = index
-            .entries
-            .windows(2)
-            .all(|pair| pair[0].span.start <= pair[1].span.start);
-        index
+        walk::with_flat_of_stmts(stmts, |nodes| {
+            let mut entries: Vec<Entry> = nodes
+                .iter()
+                .map(|node| Entry {
+                    kind: node.kind,
+                    span: node.span,
+                    parent: NO_PARENT,
+                    end: id_of(node.end()),
+                })
+                .collect();
+            for (id, node) in nodes.iter().enumerate() {
+                let mut child = id + 1;
+                while child < node.end() {
+                    entries[child].parent = id_of(id);
+                    child = nodes[child].end();
+                }
+            }
+            let ordered = entries
+                .windows(2)
+                .all(|pair| pair[0].span.start <= pair[1].span.start);
+            Self { entries, ordered }
+        })
     }
 
     /// The innermost node containing `offset`, and its ancestors outward.
@@ -280,21 +284,6 @@ impl SyntaxIndex {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
-    }
-
-    /// Appends `nodes` and their subtrees, in source order, under `parent`.
-    fn push_all(&mut self, nodes: &[Node], parent: u32) {
-        for node in nodes {
-            let id = self.entries.len();
-            self.entries.push(Entry {
-                kind: node.kind,
-                span: node.span,
-                parent,
-                end: id_of(id + 1),
-            });
-            self.push_all(&node.children, id_of(id));
-            self.entries[id].end = id_of(self.entries.len());
-        }
     }
 }
 

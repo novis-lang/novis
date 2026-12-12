@@ -651,6 +651,33 @@ pub fn flat_of_stmts(stmts: &[Stmt], out: &mut Vec<FlatNode>) {
     }
 }
 
+/// Runs `read` over [`flat_of_stmts`]'s list of `stmts`, built in this
+/// thread's flat list. The list is kept for the next call when its room is at
+/// most [`OPEN_KEPT`] nodes, so a walk of a file makes no allocation once the
+/// thread has walked a file as large.
+///
+/// **What it spends:** per thread that calls it, up to [`OPEN_KEPT`] flat
+/// nodes of room, for as long as the thread lives.
+pub fn with_flat_of_stmts<R>(stmts: &[Stmt], read: impl FnOnce(&[FlatNode]) -> R) -> R {
+    let mut flat = FLAT.take();
+    flat_of_stmts(stmts, &mut flat);
+    let result = read(&flat);
+    flat.clear();
+    if flat.capacity() <= OPEN_KEPT {
+        FLAT.set(flat);
+    }
+    result
+}
+
+impl FlatNode {
+    /// One past the last node this one contains, so the index of its next
+    /// sibling in the list.
+    #[must_use]
+    pub fn end(&self) -> usize {
+        self.end
+    }
+}
+
 /// One node of a flat list, with the nodes it contains in reach.
 #[derive(Clone, Copy, Debug)]
 pub struct Flat<'a> {
@@ -700,6 +727,8 @@ const OPEN_KEPT: usize = 4096;
 thread_local! {
     /// The open list of [`Node::children`], kept emptied between walks.
     static OPEN: std::cell::Cell<Vec<Node>> = const { std::cell::Cell::new(Vec::new()) };
+    /// The flat list [`with_flat_of_stmts`] fills, kept emptied between walks.
+    static FLAT: std::cell::Cell<Vec<FlatNode>> = const { std::cell::Cell::new(Vec::new()) };
 }
 
 /// Runs `walk` with this thread's open list, and keeps the list for the next
