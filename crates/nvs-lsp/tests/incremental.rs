@@ -2257,20 +2257,21 @@ fn a_cold_index_of_many_programs_plans_on_every_worker() {
 /// checks no body, and only the first part of an entry checks the extension's
 /// class.
 ///
-/// The class has no path, so each program's map gives it the next free id.
-/// Its key has the id, so on this thread every program checks it again. A
-/// worker's session takes the output another program stored under the same
-/// id and text, so how many times the workers check it depends on which
-/// worker takes which program.
+/// The class has no path. Every program's map starts from the pins of the
+/// session's parse cache, so on this thread each gives the class the same id,
+/// and the first program's output of it serves the rest. A worker's session
+/// takes the output another program stored under the same id and text, so
+/// how many times the workers check it depends on which worker takes which
+/// program.
 #[test]
 fn a_cold_index_checks_each_body_once() {
     let work = singles_work(0);
     assert_eq!(
         work.checked,
-        2 * SINGLES,
+        SINGLES + 1,
         "a cold index on this thread checked {} bodies, not {}",
         work.checked,
-        2 * SINGLES
+        SINGLES + 1
     );
     let work = singles_work(4);
     assert!(
