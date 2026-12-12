@@ -271,12 +271,7 @@ fn graft_assignment(target: Expr, op: AssignOp, value: Expr, by_ref: bool) -> Ex
             };
             Expr {
                 span: operand.span.to(value.span),
-                kind: ExprKind::Assign {
-                    op,
-                    target: Box::new(operand),
-                    value: Box::new(value),
-                    by_ref,
-                },
+                kind: ExprKind::assign(op, operand, value, by_ref),
             }
         }
     }

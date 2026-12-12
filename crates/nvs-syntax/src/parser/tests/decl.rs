@@ -764,9 +764,10 @@ fn anonymous_class_as_new_target_is_e0244() {
     let StmtKind::Expr(e) = s.kind else {
         panic!("expected an expression statement: {s:?}");
     };
-    let ExprKind::Assign { value, .. } = e.kind else {
+    let ExprKind::Assign { sides, .. } = e.kind else {
         panic!("expected an assignment: {e:?}");
     };
+    let value = sides.value;
     let ExprKind::New { target, args, .. } = value.kind else {
         panic!("expected a `new`: {value:?}");
     };

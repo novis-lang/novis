@@ -505,7 +505,7 @@ fn a_parenthesized_expression_statement_is_not_confused_with_a_type() {
     let StmtKind::Expr(e) = s.kind else {
         panic!("expected an expression statement: {s:?}");
     };
-    assert!(matches!(e.kind, ExprKind::Ternary { .. }));
+    assert!(matches!(e.kind, ExprKind::Ternary(_)));
 }
 
 #[test]
@@ -564,9 +564,10 @@ fn a_comparison_chain_is_not_a_type_argument_list() {
         let StmtKind::Expr(e) = s.kind else {
             panic!("expected an expression statement for {src:?}: {s:?}");
         };
-        let ExprKind::Assign { value, .. } = e.kind else {
+        let ExprKind::Assign { sides, .. } = e.kind else {
             panic!("expected an assignment for {src:?}: {e:?}");
         };
+        let value = sides.value;
         assert!(
             matches!(value.kind, ExprKind::Binary { .. }),
             "expected a comparison for {src:?}: {value:?}"
@@ -809,9 +810,10 @@ fn require_is_an_expression() {
     let StmtKind::Expr(e) = s.kind else {
         panic!("expected an expression statement: {s:?}");
     };
-    let ExprKind::Assign { value, .. } = e.kind else {
+    let ExprKind::Assign { sides, .. } = e.kind else {
         panic!("expected an assignment: {e:?}");
     };
+    let value = sides.value;
     assert!(matches!(value.kind, ExprKind::Require { .. }));
 
     parse_stmt_ok("require 'd.nvs';");

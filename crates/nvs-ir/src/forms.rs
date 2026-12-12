@@ -860,14 +860,13 @@ fn assigned(stmt: &Stmt) -> Option<(&Expr, &Expr)> {
     };
     let ExprKind::Assign {
         op: AssignOp::Assign,
-        target,
-        value,
+        sides,
         by_ref: false,
     } = &expr.kind
     else {
         return None;
     };
-    matches!(target.kind, ExprKind::Variable(_)).then_some((&**target, &**value))
+    matches!(sides.target.kind, ExprKind::Variable(_)).then_some((&sides.target, &sides.value))
 }
 
 /// See [`CaughtNull`]. `src` is the file the spans index.

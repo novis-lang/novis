@@ -1213,8 +1213,10 @@ fn scan_writes(part: StmtChild<'_>, env: &Env<'_>, out: &mut FxHashSet<String>) 
         }
         StmtChild::Expr(expr) => {
             match &expr.kind {
-                ExprKind::Assign { target, .. }
-                | ExprKind::PreIncDec { expr: target, .. }
+                ExprKind::Assign { sides, .. } => {
+                    out.extend(write_key(&sides.target, env));
+                }
+                ExprKind::PreIncDec { expr: target, .. }
                 | ExprKind::PostIncDec { expr: target, .. } => {
                     out.extend(write_key(target, env));
                 }

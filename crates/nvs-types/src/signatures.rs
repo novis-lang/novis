@@ -2613,13 +2613,12 @@ fn hooks_read_own_slot(p: &PropertyMember, name: &str, src: &SourceFile) -> bool
         }
         if let ExprKind::Assign {
             op: AssignOp::Assign,
-            target,
-            value,
+            sides,
             ..
         } = &e.kind
-            && is_slot(target, name, src)
+            && is_slot(&sides.target, name, src)
         {
-            return in_expr(value, name, src);
+            return in_expr(&sides.value, name, src);
         }
         let mut found = false;
         each_child_expr(e, &mut |child| found = found || in_expr(child, name, src));

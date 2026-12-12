@@ -1129,10 +1129,9 @@ pub(crate) fn scan_expr(e: &Expr, state: &mut InitState, env: &Env<'_>) {
     match &e.kind {
         ExprKind::Assign {
             op: AssignOp::Assign,
-            target,
-            value,
+            sides,
             ..
-        } if this_property(target, env).is_some() => scan_expr(value, state, env),
+        } if this_property(&sides.target, env).is_some() => scan_expr(&sides.value, state, env),
         // `$this->prop` reads one property, and `$this` goes nowhere.
         _ if this_property(e, env).is_some() => {}
         ExprKind::Variable(_) if is_this_receiver(e, env.src) => state.escape(e.span, false),
@@ -1143,7 +1142,8 @@ pub(crate) fn scan_expr(e: &Expr, state: &mut InitState, env: &Env<'_>) {
         state.read(name, e.span);
     }
     match &e.kind {
-        ExprKind::Assign { op, target, .. } => {
+        ExprKind::Assign { op, sides, .. } => {
+            let target = &sides.target;
             if let Some((name, span)) = this_property_written(target, env) {
                 state.write(name, span);
             }
@@ -1229,7 +1229,9 @@ fn this_property<'s>(target: &Expr, env: &Env<'s>) -> Option<&'s str> {
             object,
             property: MemberName::Ident(name_span),
             ..
-        } if is_this_receiver(&object.expr(), env.src) => Some(strip_sigil(span_text(env.src, *name_span))),
+        } if is_this_receiver(&object.expr(), env.src) => {
+            Some(strip_sigil(span_text(env.src, *name_span)))
+        }
         _ => None,
     }
 }
@@ -1269,7 +1271,8 @@ fn scan_branches(e: &Expr, state: &mut InitState, env: &Env<'_>) -> bool {
             let added = state.rewind(mark);
             state.note_written(&added.written);
         }
-        ExprKind::Ternary { cond, then, else_ } => {
+        ExprKind::Ternary(parts) => {
+            let (cond, then, else_) = (&parts.cond, &parts.then, &parts.else_);
             scan_expr(cond, state, env);
             let mark = state.mark();
             // The Elvis form `cond ?: else_` writes no `then` branch of its

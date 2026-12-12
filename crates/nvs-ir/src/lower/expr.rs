@@ -197,8 +197,9 @@ impl<'a> Lowering<'a> {
                 op: BinaryOp::Coalesce,
                 operands,
             } => self.lower_coalesce(expr, &operands.lhs, &operands.rhs, env, cur),
-            ExprKind::Ternary { cond, then, else_ } => {
-                self.lower_ternary(cond, then.as_deref(), else_, expected, env, cur)
+            ExprKind::Ternary(parts) => {
+                let (cond, then, else_) = (&parts.cond, &parts.then, &parts.else_);
+                self.lower_ternary(cond, then.as_ref(), else_, expected, env, cur)
             }
             ExprKind::Match { subject, arms } => {
                 // `rule:expressions/a-match-over-an-enum-covers-every-case`: the
@@ -708,10 +709,9 @@ impl<'a> Lowering<'a> {
             // in any position and falls through to the panic below.
             ExprKind::Assign {
                 op,
-                target,
-                value,
+                sides,
                 by_ref: false,
-            } => self.lower_assign_expr(expr, *op, target, value, env, cur),
+            } => self.lower_assign_expr(expr, *op, &sides.target, &sides.value, env, cur),
             // PHP's one expression-valued output construct — see
             // `Self::lower_print` for why its answer is always `1`.
             ExprKind::Print(operand) => self.lower_print(operand, env, cur),

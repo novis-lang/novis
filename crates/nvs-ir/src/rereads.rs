@@ -335,12 +335,11 @@ impl<'a> Cx<'a> {
                 op: BinaryOp::And | BinaryOp::Or | BinaryOp::Coalesce,
                 operands,
             } => walk(&operands.lhs),
-            ExprKind::Ternary { cond, .. } => walk(cond),
+            ExprKind::Ternary(parts) => walk(&parts.cond),
             ExprKind::Match { subject, .. } => walk(subject),
             ExprKind::Catch { guarded, .. } => walk(guarded),
-            ExprKind::Assign {
-                op, target, value, ..
-            } => {
+            ExprKind::Assign { op, sides, .. } => {
+                let (target, value) = (&sides.target, &sides.value);
                 walk(target);
                 if always_assigns(*op) {
                     walk(value);
@@ -513,7 +512,9 @@ impl Guard<'_, '_> {
                             Some(ExprInfo::New { class, .. }) if in_core(class.as_str())
                         )
                 }
-                ExprKind::Assign { target, by_ref, .. } => !by_ref && !self.writes_through(target),
+                ExprKind::Assign { sides, by_ref, .. } => {
+                    !by_ref && !self.writes_through(&sides.target)
+                }
                 ExprKind::PreIncDec { expr, .. } | ExprKind::PostIncDec { expr, .. } => {
                     !self.writes_through(expr)
                 }
@@ -856,13 +857,15 @@ pub(crate) fn children<'a>(e: &'a Expr, out: &mut impl Kids<'a>) -> bool {
             out.push(&operands.lhs);
             out.push(&operands.rhs);
         }
-        ExprKind::Assign { target, value, .. } => {
+        ExprKind::Assign { sides, .. } => {
+            let (target, value) = (&sides.target, &sides.value);
             out.push(target);
             out.push(value);
         }
-        ExprKind::Ternary { cond, then, else_ } => {
+        ExprKind::Ternary(parts) => {
+            let (cond, then, else_) = (&parts.cond, &parts.then, &parts.else_);
             out.push(cond);
-            out.extend(then.iter().map(|then| &**then));
+            out.extend(then.iter());
             out.push(else_);
         }
         ExprKind::TypeTest { expr, against } => {

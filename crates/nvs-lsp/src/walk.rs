@@ -249,17 +249,15 @@ pub(crate) fn expr_children<W: Walk + ?Sized>(walk: &mut W, expr: &Expr) {
             walk.expr(&operands.lhs);
             walk.expr(&operands.rhs);
         }
-        ExprKind::Assign {
-            target: lhs,
-            value: rhs,
-            ..
-        } => {
+        ExprKind::Assign { sides, .. } => {
+            let (lhs, rhs) = (&sides.target, &sides.value);
             walk.expr(lhs);
             walk.expr(rhs);
         }
-        ExprKind::Ternary { cond, then, else_ } => {
+        ExprKind::Ternary(parts) => {
+            let (cond, then, else_) = (&parts.cond, &parts.then, &parts.else_);
             walk.expr(cond);
-            walk.opt_expr(then.as_deref());
+            walk.opt_expr(then.as_ref());
             walk.expr(else_);
         }
         ExprKind::Call { callee, args } => {

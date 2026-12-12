@@ -279,8 +279,12 @@ impl Scan<'_> {
                     }
                 }
             }
-            ExprKind::Assign { target, .. }
-            | ExprKind::PreIncDec { expr: target, .. }
+            ExprKind::Assign { sides, .. } => {
+                if self.writes_name(&sides.target) {
+                    self.assigned_at(sides.target.span);
+                }
+            }
+            ExprKind::PreIncDec { expr: target, .. }
             | ExprKind::PostIncDec { expr: target, .. } => {
                 if self.writes_name(target) {
                     self.assigned_at(target.span);

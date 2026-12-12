@@ -832,6 +832,48 @@ impl ExprKind {
     }
 }
 
+/// The two sides of an [`ExprKind::Assign`], boxed together.
+///
+/// A parse makes one allocation per assignment for them, where a box per side made two.
+/// **Cost:** none; the two sides take the same bytes in one block.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AssignSides {
+    /// The assignment target.
+    pub target: Expr,
+    /// The value assigned.
+    pub value: Expr,
+}
+
+/// The three parts of an [`ExprKind::Ternary`], boxed together.
+///
+/// A parse makes one allocation per ternary, where a box per part made three, or two for
+/// `?:`. **Cost:** an Elvis form `cond ?: else` keeps room for an absent `then`, 96 bytes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TernaryParts {
+    /// The condition.
+    pub cond: Expr,
+    /// The `then` branch, or `None` for `?:`.
+    pub then: Option<Expr>,
+    /// The `else` branch.
+    pub else_: Expr,
+}
+
+impl ExprKind {
+    /// An assignment of `value` to `target` with `op`; `by_ref` for `target = &value`.
+    pub fn assign(op: AssignOp, target: Expr, value: Expr, by_ref: bool) -> Self {
+        Self::Assign {
+            op,
+            sides: Box::new(AssignSides { target, value }),
+            by_ref,
+        }
+    }
+
+    /// `cond ? then : else_`, or `cond ?: else_` when `then` is `None`.
+    pub fn ternary(cond: Expr, then: Option<Expr>, else_: Expr) -> Self {
+        Self::Ternary(Box::new(TernaryParts { cond, then, else_ }))
+    }
+}
+
 /// The receiver on the left of `->` or `?->`: the `$order` in `$order->total()` and
 /// `$order->id`.
 ///
@@ -1141,10 +1183,8 @@ pub enum ExprKind {
     Assign {
         /// Which operator.
         op: AssignOp,
-        /// The assignment target.
-        target: Box<Expr>,
-        /// The value assigned.
-        value: Box<Expr>,
+        /// The assignment target and the value assigned, in one box.
+        sides: Box<AssignSides>,
         /// Whether this is `target = &value` — binds `target` as a reference
         /// to `value` rather than copying it. Only ever set alongside
         /// `AssignOp::Assign`; PHP has no reference form of a compound
@@ -1153,14 +1193,7 @@ pub enum ExprKind {
     },
     /// `cond ? then : else`, or the Elvis form `cond ?: else` when `then` is
     /// `None`.
-    Ternary {
-        /// The condition.
-        cond: Box<Expr>,
-        /// The `then` branch, or `None` for `?:`.
-        then: Option<Box<Expr>>,
-        /// The `else` branch.
-        else_: Box<Expr>,
-    },
+    Ternary(Box<TernaryParts>),
     /// `expr as Type` — the checked conversion operator
     /// ([`docs/reference/lang/20-types.md`](/docs/reference/lang/20-types.md)).
     Conversion {

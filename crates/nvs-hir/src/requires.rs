@@ -1988,11 +1988,13 @@ fn walk_expr(expr: &Expr, src: &SourceFile, out: &mut Harvest<'_>) {
             e!(&operands.lhs);
             e!(&operands.rhs);
         }
-        ExprKind::Assign { target, value, .. } => {
+        ExprKind::Assign { sides, .. } => {
+            let (target, value) = (&sides.target, &sides.value);
             e!(target);
             e!(value);
         }
-        ExprKind::Ternary { cond, then, else_ } => {
+        ExprKind::Ternary(parts) => {
+            let (cond, then, else_) = (&parts.cond, &parts.then, &parts.else_);
             e!(cond);
             if let Some(then) = then {
                 e!(then);
@@ -2354,7 +2356,12 @@ fn require_path_segments(
             operands,
         } => {
             let mut folded = require_path_segments(&operands.lhs, src, namespace, imports)?;
-            folded.extend(require_path_segments(&operands.rhs, src, namespace, imports)?);
+            folded.extend(require_path_segments(
+                &operands.rhs,
+                src,
+                namespace,
+                imports,
+            )?);
             Some(folded)
         }
         _ => None,

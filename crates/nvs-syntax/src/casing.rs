@@ -739,11 +739,13 @@ fn check_expr(expr: &Expr, src: &SourceFile, diags: &mut Diagnostics) {
             check_expr(&operands.lhs, src, diags);
             check_expr(&operands.rhs, src, diags);
         }
-        ExprKind::Assign { target, value, .. } => {
+        ExprKind::Assign { sides, .. } => {
+            let (target, value) = (&sides.target, &sides.value);
             check_expr(target, src, diags);
             check_expr(value, src, diags);
         }
-        ExprKind::Ternary { cond, then, else_ } => {
+        ExprKind::Ternary(parts) => {
+            let (cond, then, else_) = (&parts.cond, &parts.then, &parts.else_);
             check_expr(cond, src, diags);
             if let Some(then) = then {
                 check_expr(then, src, diags);

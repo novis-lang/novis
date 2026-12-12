@@ -718,19 +718,16 @@ fn expr(e: &Expr) -> Node {
             kids.push(expr(&operands.rhs));
             "Binary"
         }
-        ExprKind::Assign {
-            op,
-            target,
-            value,
-            by_ref,
-        } => {
+        ExprKind::Assign { op, by_ref, sides } => {
+            let (target, value) = (&sides.target, &sides.value);
             fields.push(("op", Field::Word(assign_op(*op))));
             fields.push(("byRef", Field::Flag(*by_ref)));
             kids.push(expr(target));
             kids.push(expr(value));
             "Assign"
         }
-        ExprKind::Ternary { cond, then, else_ } => {
+        ExprKind::Ternary(parts) => {
+            let (cond, then, else_) = (&parts.cond, &parts.then, &parts.else_);
             kids.push(expr(cond));
             if let Some(then) = then {
                 kids.push(expr(then));

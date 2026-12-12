@@ -2143,11 +2143,13 @@ fn walk_expr(expr: &Expr, src: &SourceFile, ctx: &Ctx<'_>, env: &mut Env<'_>) {
             e!(&operands.lhs);
             e!(&operands.rhs);
         }
-        ExprKind::Assign { target, value, .. } => {
+        ExprKind::Assign { sides, .. } => {
+            let (target, value) = (&sides.target, &sides.value);
             e!(target);
             e!(value);
         }
-        ExprKind::Ternary { cond, then, else_ } => {
+        ExprKind::Ternary(parts) => {
+            let (cond, then, else_) = (&parts.cond, &parts.then, &parts.else_);
             e!(cond);
             if let Some(then) = then {
                 e!(then);

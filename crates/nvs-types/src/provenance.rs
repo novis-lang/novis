@@ -177,12 +177,11 @@ pub(crate) fn note(expr: &Expr, ty: TypeId, scope: &LocalScope, env: &mut Env<'_
             read(prov, scope, name, expr.span, at, qualified, env.interner)
         }
         ExprKind::Paren(inner) => prov.paths.get(&inner.span).cloned(),
-        ExprKind::Ternary {
-            then: arm, else_, ..
-        } => arm
-            .as_deref()
+        ExprKind::Ternary(parts) => parts
+            .then
+            .as_ref()
             .and_then(|arm| prov.live(arm.span))
-            .or_else(|| prov.live(else_.span))
+            .or_else(|| prov.live(parts.else_.span))
             .cloned(),
         ExprKind::Binary {
             op: BinaryOp::Coalesce,
@@ -194,13 +193,15 @@ pub(crate) fn note(expr: &Expr, ty: TypeId, scope: &LocalScope, env: &mut Env<'_
         ExprKind::Binary {
             op: BinaryOp::Concat,
             operands,
-        } if qualified => Some(match prov
-            .live(operands.lhs.span)
-            .or_else(|| prov.live(operands.rhs.span))
-        {
-            Some(path) => then(path, at(Step::Concatenated, expr.span)),
-            None => vec![at(Step::Unchecked, expr.span)],
-        }),
+        } if qualified => Some(
+            match prov
+                .live(operands.lhs.span)
+                .or_else(|| prov.live(operands.rhs.span))
+            {
+                Some(path) => then(path, at(Step::Concatenated, expr.span)),
+                None => vec![at(Step::Unchecked, expr.span)],
+            },
+        ),
         ExprKind::Interpolated(parts) if qualified => {
             let carried = parts.iter().find_map(|part| match part {
                 StringPart::Expr(hole) => prov.live(hole.span),
@@ -240,9 +241,10 @@ pub(crate) fn note(expr: &Expr, ty: TypeId, scope: &LocalScope, env: &mut Env<'_
         ExprKind::PropertyAccess { .. } | ExprKind::StaticPropertyAccess { .. } if qualified => {
             Some(vec![at(Step::Declared, expr.span)])
         }
-        ExprKind::Assign {
-            op, target, value, ..
-        } => assign(prov, scope, *op, target, value.span, src, at, qualified),
+        ExprKind::Assign { op, sides, .. } => {
+            let value = sides.value.span;
+            assign(prov, scope, *op, &sides.target, value, src, at, qualified)
+        }
         _ => None,
     };
     if let Some(path) = path {

@@ -274,12 +274,7 @@ impl<'src, 'd> Parser<'src, 'd> {
         let span = target.span.to(value.span);
         Expr {
             span,
-            kind: ExprKind::Assign {
-                op,
-                target: Box::new(target),
-                value: Box::new(value),
-                by_ref,
-            },
+            kind: ExprKind::assign(op, target, value, by_ref),
         }
     }
 
@@ -396,11 +391,7 @@ impl<'src, 'd> Parser<'src, 'd> {
             let span = cond.span.to(else_.span);
             return Expr {
                 span,
-                kind: ExprKind::Ternary {
-                    cond: Box::new(cond),
-                    then: None,
-                    else_: Box::new(else_),
-                },
+                kind: ExprKind::ternary(cond, None, else_),
             };
         }
         let then = self.parse_assignment();
@@ -410,11 +401,7 @@ impl<'src, 'd> Parser<'src, 'd> {
         let span = cond.span.to(else_.span);
         Expr {
             span,
-            kind: ExprKind::Ternary {
-                cond: Box::new(cond),
-                then: Some(Box::new(then)),
-                else_: Box::new(else_),
-            },
+            kind: ExprKind::ternary(cond, Some(then), else_),
         }
     }
 

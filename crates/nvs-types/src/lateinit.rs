@@ -344,9 +344,8 @@ fn scan_expr(
     env: &mut Env<'_>,
 ) {
     match &e.kind {
-        ExprKind::Assign {
-            op, target, value, ..
-        } => {
+        ExprKind::Assign { op, sides, .. } => {
+            let (target, value) = (&sides.target, &sides.value);
             scan_expr(value, written, tracked, env);
             if *op == AssignOp::Assign
                 && let ExprKind::PropertyAccess {

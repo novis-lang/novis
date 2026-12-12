@@ -90,13 +90,13 @@ fn assignment_is_right_associative() {
     let e = parse_ok("$a = $b = 1");
     let ExprKind::Assign {
         op: AssignOp::Assign,
-        target,
-        value,
+        sides,
         ..
     } = e.kind
     else {
         panic!("expected `=`: {e:?}");
     };
+    let (target, value) = (sides.target, sides.value);
     assert!(matches!(target.kind, ExprKind::Variable(_)));
     assert!(matches!(
         value.kind,
@@ -127,20 +127,22 @@ fn the_defaulting_assignment_operators_parse_as_right_associative_assignments() 
     let e = parse_ok("$a ??+= $b ??-= $c ?? 1");
     let ExprKind::Assign {
         op: AssignOp::CoalesceAddAssign,
-        value,
+        sides,
         ..
     } = e.kind
     else {
         panic!("expected `??+=`: {e:?}");
     };
+    let value = sides.value;
     let ExprKind::Assign {
         op: AssignOp::CoalesceSubAssign,
-        value: inner,
+        sides,
         ..
     } = value.kind
     else {
         panic!("expected `??-=` on the right: {value:?}");
     };
+    let inner = sides.value;
     assert!(matches!(
         inner.kind,
         ExprKind::Binary {
@@ -243,15 +245,17 @@ fn not_nests_inside_a_rejected_cast_and_other_unary_operators() {
 #[test]
 fn ternary_and_elvis() {
     let e = parse_ok("$a ? $b : $c");
-    let ExprKind::Ternary { then, .. } = e.kind else {
+    let ExprKind::Ternary(parts) = e.kind else {
         panic!("expected ternary: {e:?}");
     };
+    let then = parts.then;
     assert!(then.is_some());
 
     let e = parse_ok("$a ?: $c");
-    let ExprKind::Ternary { then, .. } = e.kind else {
+    let ExprKind::Ternary(parts) = e.kind else {
         panic!("expected elvis ternary: {e:?}");
     };
+    let then = parts.then;
     assert!(then.is_none());
 }
 
@@ -1099,9 +1103,10 @@ fn catch_is_tighter_than_assignment_and_looser_than_the_ternary_level() {
     // `$x = (($a / $b) catch (ArithmeticError) => 0)` — the guard covers the
     // whole division, and the assignment covers the whole guard.
     let e = parse_ok("$x = 6 / 2 catch (ArithmeticError) => 0");
-    let ExprKind::Assign { value, .. } = e.kind else {
+    let ExprKind::Assign { sides, .. } = e.kind else {
         panic!("expected a top-level `=`: {e:?}");
     };
+    let value = sides.value;
     let ExprKind::Catch { guarded, arms } = value.kind else {
         panic!("expected the assigned value to be a `catch`: {value:?}");
     };
@@ -1145,7 +1150,7 @@ fn an_expression_catch_is_arms_on_one_guarded_expression() {
     assert!(matches!(guarded.kind, ExprKind::Int(_)));
     assert_eq!(arms.len(), 2);
     assert!(arms[0].var.is_some());
-    assert!(matches!(arms[0].body.kind, ExprKind::Ternary { .. }));
+    assert!(matches!(arms[0].body.kind, ExprKind::Ternary(_)));
     assert!(arms[1].var.is_none());
     assert!(matches!(arms[1].body.kind, ExprKind::Int(_)));
 }

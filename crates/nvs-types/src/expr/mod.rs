@@ -538,12 +538,8 @@ fn infer_kind(
             regroup_bitwise_over_comparison(*op, lhs, rhs, expr.span, before, env);
             ty
         }
-        ExprKind::Assign {
-            op,
-            target,
-            value,
-            by_ref,
-        } => {
+        ExprKind::Assign { op, by_ref, sides } => {
+            let (target, value) = (&sides.target, &sides.value);
             // `$a = &$b;` — refused here rather than left to `check_assign`,
             // whose whole job is the type on either side of a `=` and which
             // has nothing to say about the `&`. Reported and then checked
@@ -554,7 +550,8 @@ fn infer_kind(
             }
             check_assign(*op, expr.span, target, value, live, scope, ctx, env)
         }
-        ExprKind::Ternary { cond, then, else_ } => {
+        ExprKind::Ternary(parts) => {
+            let (cond, then, else_) = (&parts.cond, &parts.then, &parts.else_);
             let cond_ty = check_condition(cond, live, scope, ctx, env);
             // `rule:types/narrowing`: the two arms are branches, so each is
             // checked under exactly what `crate::locals::narrow` installs for
@@ -722,7 +719,15 @@ fn infer_kind(
             property,
             nullsafe,
         } => check_property_access(
-            expr.span, &object.expr(), property, *nullsafe, false, live, scope, ctx, env,
+            expr.span,
+            &object.expr(),
+            property,
+            *nullsafe,
+            false,
+            live,
+            scope,
+            ctx,
+            env,
         ),
         ExprKind::StaticPropertyAccess { class, name } => {
             let class = class.expr();

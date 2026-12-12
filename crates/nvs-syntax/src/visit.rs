@@ -137,11 +137,13 @@ pub fn each_stored_child_expr<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
             f(&operands.lhs);
             f(&operands.rhs);
         }
-        ExprKind::Assign { target, value, .. } => {
+        ExprKind::Assign { sides, .. } => {
+            let (target, value) = (&sides.target, &sides.value);
             f(target);
             f(value);
         }
-        ExprKind::Ternary { cond, then, else_ } => {
+        ExprKind::Ternary(parts) => {
+            let (cond, then, else_) = (&parts.cond, &parts.then, &parts.else_);
             f(cond);
             if let Some(then) = then {
                 f(then);

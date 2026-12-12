@@ -336,7 +336,7 @@ const fn binary(op: BinaryOp) -> (u8, u8, u8) {
 fn precedence(expr: &Expr) -> u8 {
     match &expr.kind {
         ExprKind::Binary { op, .. } => binary(*op).0,
-        ExprKind::Ternary { .. } => TERNARY,
+        ExprKind::Ternary(_) => TERNARY,
         ExprKind::Unary {
             op: UnaryOp::Not, ..
         } => NOT,
@@ -424,8 +424,9 @@ fn pure(expr: &Expr) -> bool {
         | ExprKind::ClassConstAccess { class, .. }
         | ExprKind::ClassNameConst { class } => pure(&class.expr()),
         ExprKind::Binary { operands, .. } => pure(&operands.lhs) && pure(&operands.rhs),
-        ExprKind::Ternary { cond, then, else_ } => {
-            pure(cond) && then.as_deref().is_none_or(pure) && pure(else_)
+        ExprKind::Ternary(parts) => {
+            let (cond, then, else_) = (&parts.cond, &parts.then, &parts.else_);
+            pure(cond) && then.as_ref().is_none_or(pure) && pure(else_)
         }
         ExprKind::Index { base, index } => pure(base) && index.as_deref().is_none_or(pure),
         ExprKind::ArrayLiteral(items) => items
@@ -499,14 +500,14 @@ impl Holes<'_> {
             }
             ExprKind::Assign {
                 op: AssignOp::Assign,
-                target,
-                value,
+                sides,
                 by_ref: false,
-            } if !matches!(target.kind, ExprKind::Variable(_)) => {
-                self.walk(target, ATOM)?;
-                self.walk(value, LOWEST)?;
+            } if !matches!(sides.target.kind, ExprKind::Variable(_)) => {
+                self.walk(&sides.target, ATOM)?;
+                self.walk(&sides.value, LOWEST)?;
             }
-            ExprKind::Ternary { cond, then, else_ } => {
+            ExprKind::Ternary(parts) => {
+                let (cond, then, else_) = (&parts.cond, &parts.then, &parts.else_);
                 self.walk(cond, TERNARY + 1)?;
                 if let Some(then) = then {
                     self.walk(then, LOWEST)?;

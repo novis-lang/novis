@@ -653,7 +653,7 @@ impl Lowering<'_> {
             | ExprKind::PostIncDec { .. }
             | ExprKind::Binary { .. }
             | ExprKind::Assign { .. }
-            | ExprKind::Ternary { .. }
+            | ExprKind::Ternary(_)
             | ExprKind::Conversion { .. }
             | ExprKind::TypeTest { .. }
             | ExprKind::Call { .. }

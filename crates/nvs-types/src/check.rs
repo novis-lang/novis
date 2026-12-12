@@ -2015,14 +2015,10 @@ pub(crate) fn yields_the_called_class(
         ExprKind::PropertyAccess { .. } => scope.read_the_called_class(e.span),
         ExprKind::Paren(inner) => yields_the_called_class(inner, scope, ctx, env),
         ExprKind::Null => true,
-        ExprKind::Ternary {
-            then: Some(then),
-            else_,
-            ..
-        } => {
+        ExprKind::Ternary(parts) => parts.then.as_ref().is_some_and(|then| {
             yields_the_called_class(then, scope, ctx, env)
-                && yields_the_called_class(else_, scope, ctx, env)
-        }
+                && yields_the_called_class(&parts.else_, scope, ctx, env)
+        }),
         ExprKind::ArrayLiteral(items) => items
             .iter()
             .all(|item| yields_the_called_class(&item.value, scope, ctx, env)),

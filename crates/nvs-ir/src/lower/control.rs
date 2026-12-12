@@ -2523,12 +2523,12 @@ impl<'a> Lowering<'a> {
         // diagnostic.
         let target = match &e.kind {
             ExprKind::Assign {
-                target,
+                sides,
                 by_ref: false,
                 ..
-            }
-            | ExprKind::PreIncDec { expr: target, .. }
-            | ExprKind::PostIncDec { expr: target, .. } => Some(target),
+            } => Some(&sides.target),
+            ExprKind::PreIncDec { expr: target, .. }
+            | ExprKind::PostIncDec { expr: target, .. } => Some(&**target),
             _ => None,
         };
         if let Some(target) = target
@@ -2632,11 +2632,13 @@ impl<'a> Lowering<'a> {
                 self.collect_reassigned_in_expr(&operands.lhs, seen, out);
                 self.collect_reassigned_in_expr(&operands.rhs, seen, out);
             }
-            ExprKind::Assign { target, value, .. } => {
+            ExprKind::Assign { sides, .. } => {
+                let (target, value) = (&sides.target, &sides.value);
                 self.collect_reassigned_in_expr(target, seen, out);
                 self.collect_reassigned_in_expr(value, seen, out);
             }
-            ExprKind::Ternary { cond, then, else_ } => {
+            ExprKind::Ternary(parts) => {
+                let (cond, then, else_) = (&parts.cond, &parts.then, &parts.else_);
                 self.collect_reassigned_in_expr(cond, seen, out);
                 if let Some(then) = then {
                     self.collect_reassigned_in_expr(then, seen, out);

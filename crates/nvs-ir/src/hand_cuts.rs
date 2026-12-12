@@ -459,7 +459,7 @@ impl<'a> Cx<'a> {
         };
         let own = match &e.kind {
             ExprKind::Fn(_) => true,
-            ExprKind::Assign { target, by_ref, .. } => *by_ref || named(target),
+            ExprKind::Assign { sides, by_ref, .. } => *by_ref || named(&sides.target),
             ExprKind::PreIncDec { expr, .. } | ExprKind::PostIncDec { expr, .. } => named(expr),
             ExprKind::Call { args, .. }
             | ExprKind::MethodCall { args, .. }

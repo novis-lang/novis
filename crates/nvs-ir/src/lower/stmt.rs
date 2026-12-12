@@ -355,10 +355,10 @@ impl<'a> Lowering<'a> {
             } => self.lower_reassignment(e, env, cur),
             ExprKind::Assign {
                 op,
-                target,
-                value,
                 by_ref: false,
+                sides,
             } if op.binary_op().is_some() => {
+                let (target, value) = (&sides.target, &sides.value);
                 let binop = op.binary_op().expect("guarded by the arm's own condition");
                 self.lower_compound_assignment(e, binop, op.defaults(), target, value, env, cur);
             }
@@ -1322,7 +1322,9 @@ impl<'a> Lowering<'a> {
     /// edge as much as the normal one.
     fn stage_target_address(&mut self, target: &Expr, env: &mut Env, cur: &mut BlockId) {
         match &target.kind {
-            ExprKind::PropertyAccess { object, .. } => self.stage_address_of(&object.expr(), env, cur),
+            ExprKind::PropertyAccess { object, .. } => {
+                self.stage_address_of(&object.expr(), env, cur)
+            }
             ExprKind::Index { base, index } => {
                 self.stage_address_of(base, env, cur);
                 if let Some(index) = index
@@ -1421,13 +1423,13 @@ impl<'a> Lowering<'a> {
     pub(crate) fn lower_reassignment(&mut self, e: &Expr, env: &mut Env, cur: &mut BlockId) {
         let ExprKind::Assign {
             op: AssignOp::Assign,
-            target,
-            value,
+            sides,
             by_ref: false,
         } = &e.kind
         else {
             unreachable!("Self::lower_expr_stmt only routes a plain `AssignOp::Assign` here");
         };
+        let (target, value) = (&sides.target, &sides.value);
         if let ExprKind::Variable(name_span) = &target.kind {
             let name = strip_sigil(span_text(self.src, *name_span)).to_owned();
             // The shape below reads the binding before the value runs and
