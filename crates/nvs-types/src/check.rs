@@ -1557,7 +1557,7 @@ fn check_property_hooks(p: &nvs_syntax::ast::PropertyMember, ctx: &Ctx<'_>, env:
     for hook in hooks {
         env.exprs.record_method(
             hook.span,
-            crate::signatures::hook_label(class, &name, hook.kind),
+            crate::signatures::hook_label(class, &name, hook.kind).into(),
         );
         let Some(body) = &hook.body else {
             continue; // abstract hook — a requirement, not code
@@ -1653,13 +1653,14 @@ fn check_method(m: &MethodMember, ctx: &Ctx<'_>, env: &mut Env<'_>) {
         .or_else(|| ctx.current_class.cloned());
     let label = owner
         .as_ref()
-        .map(|class| class.member_text(span_text(env.src, m.name)));
+        .map(|class| class.member_shared(span_text(env.src, m.name)));
     if let Some(label) = &label {
-        env.exprs.record_method(m.name, label.clone());
+        env.exprs
+            .record_method(m.name, std::sync::Arc::clone(label));
         if let Some(class) = &owner
             && env.test_code.contains(class, span_text(env.src, m.name))
         {
-            env.exprs.record_test_code(label.clone());
+            env.exprs.record_test_code(label.to_string());
         }
     }
     if let Some(class) = &owner {
@@ -1796,10 +1797,10 @@ fn check_method(m: &MethodMember, ctx: &Ctx<'_>, env: &mut Env<'_>) {
         record_locals(body.span, &mut scope, env);
         check_every_path_returns(m, body, return_ty, env);
         reject_static_return_of_another_class(m, body, &scope, ctx, env);
-        keep_body_reads(label.as_ref(), env);
+        keep_body_reads(label.as_deref(), env);
         env.body_writers = outer_writers;
         if let Some(label) = label {
-            env.exprs.own_inline_snapshots(snapshots, label);
+            env.exprs.own_inline_snapshots(snapshots, &label);
         }
         return;
     };
@@ -1822,10 +1823,10 @@ fn check_method(m: &MethodMember, ctx: &Ctx<'_>, env: &mut Env<'_>) {
     let void = env.interner.void();
     check_block(&body.stmts, &mut live, &mut scope, void, &inner, env);
     record_locals(body.span, &mut scope, env);
-    keep_body_reads(label.as_ref(), env);
+    keep_body_reads(label.as_deref(), env);
     env.body_writers = outer_writers;
     if let Some(label) = label {
-        env.exprs.own_inline_snapshots(snapshots, label);
+        env.exprs.own_inline_snapshots(snapshots, &label);
     }
 }
 
@@ -1833,7 +1834,7 @@ fn check_method(m: &MethodMember, ctx: &Ctx<'_>, env: &mut Env<'_>) {
 /// [`crate::routes::check_class_routes`] puts them on the handler's rows.
 /// The calls every body made go to the table too, for
 /// [`crate::routes::check_helper_reads`].
-fn keep_body_reads(label: Option<&String>, env: &mut Env<'_>) {
+fn keep_body_reads(label: Option<&str>, env: &mut Env<'_>) {
     let bodies = env.body_writers.take_bodies();
     let calls = env.body_writers.take_calls();
     if let Some(label) = label {

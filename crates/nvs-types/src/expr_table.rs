@@ -2168,7 +2168,7 @@ pub struct ExprTypeTable {
     /// The span each of [`Self::entries`] was recorded at, by the same index.
     spans: Vec<Span>,
     by_span: FxHashMap<Span, ExprId>,
-    methods: FxHashMap<Span, String>,
+    methods: FxHashMap<Span, Arc<str>>,
     types: FxHashMap<Span, TypeId>,
     /// Whether a call of `Core\Test::double` or `Core\Test::partial` was
     /// checked. See [`Self::makes_classes_at_run_time`].
@@ -3573,7 +3573,7 @@ impl ExprTypeTable {
     /// Records the `Class::method` label of the method *declaration* whose
     /// own name sits at `span`. See [`Self::method_label`] for why a
     /// declaration is recorded in a table otherwise about expressions.
-    pub(crate) fn record_method(&mut self, span: Span, label: String) {
+    pub(crate) fn record_method(&mut self, span: Span, label: Arc<str>) {
         self.methods.insert(span, label);
     }
 
@@ -3679,12 +3679,19 @@ impl ExprTypeTable {
     /// rather than by two crates spelling a namespace the same way.
     #[must_use]
     pub fn method_label(&self, span: Span) -> Option<&str> {
-        self.methods.get(&span).map(String::as_str)
+        self.methods.get(&span).map(|label| &**label)
+    }
+
+    /// [`Self::method_label`] as the table's own shared string, so a reader that keeps
+    /// the label copies no text.
+    #[must_use]
+    pub fn shared_method_label(&self, span: Span) -> Option<&Arc<str>> {
+        self.methods.get(&span)
     }
 
     /// Every method label [`Self::method_label`] answers for, in no order.
     pub fn method_labels(&self) -> impl Iterator<Item = &str> {
-        self.methods.values().map(String::as_str)
+        self.methods.values().map(|label| &**label)
     }
 
     /// Records the call whose `E0405` has its primary label at `span`.
@@ -3823,12 +3830,12 @@ impl ExprTypeTable {
     /// not the enclosing method, and a field for it would be one more thing
     /// every one of that struct's thirteen construction sites has to answer for
     /// a fact only this table wants.
-    pub(crate) fn own_inline_snapshots(&mut self, mark: usize, label: String) {
+    pub(crate) fn own_inline_snapshots(&mut self, mark: usize, label: &str) {
         let Some(rows) = self.rare_rows.made_mut() else {
             return;
         };
         for row in &mut rows.inline_snapshots[mark..] {
-            row.owner = Some(label.clone());
+            row.owner = Some(label.to_owned());
         }
     }
 

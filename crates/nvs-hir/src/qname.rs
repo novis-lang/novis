@@ -127,6 +127,13 @@ impl QName {
         [self.as_str(), "::", name].concat()
     }
 
+    /// [`Self::member_text`] as a shared string, in one allocation of exactly its
+    /// length, for a reader that keeps the text and hands it on with no copy.
+    #[must_use]
+    pub fn member_shared(&self, name: &str) -> Arc<str> {
+        shared_concat([self.as_str(), "::", name].into_iter())
+    }
+
     /// The owner and the member name of a key [`Self::member`] built, or `None`
     /// for a name declared at file scope.
     #[must_use]

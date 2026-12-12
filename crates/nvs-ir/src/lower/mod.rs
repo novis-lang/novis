@@ -1566,9 +1566,11 @@ fn lower_part(
                                         }
                                         receiver => receiver,
                                     };
-                                    let Some(label) = exprs.method_label(m.name) else {
+                                    let Some(shared_label) = exprs.shared_method_label(m.name)
+                                    else {
                                         continue;
                                     };
+                                    let label: &str = shared_label;
                                     if !tests.lowers(exprs, label) {
                                         continue;
                                     }
@@ -1615,7 +1617,7 @@ fn lower_part(
                                     }
                                     let mut lowered = mutate::within(label, unmutated, || {
                                         lower_method_of(
-                                            label,
+                                            shared_label,
                                             m,
                                             receiver,
                                             src,
@@ -2311,7 +2313,8 @@ pub fn lower_method(
     checked_types: &TypeInterner,
     enums: &EnumTable,
 ) -> Lowered {
-    lower_method_of(name, m, None, src, exprs, checked_types, enums)
+    let name: std::sync::Arc<str> = std::sync::Arc::from(name);
+    lower_method_of(&name, m, None, src, exprs, checked_types, enums)
 }
 
 /// The representation of an enum's cases, read from its `: uint` clause: the
@@ -2331,7 +2334,7 @@ fn enum_receiver(decl: &nvs_syntax::ast::EnumDecl, src: &SourceFile) -> EnumRepr
 /// instance method binds `$this` to that integer. A static one takes a `0`
 /// its caller passes, which nothing reads, so every call keeps one convention.
 pub(crate) fn lower_method_of(
-    name: &str,
+    name: &std::sync::Arc<str>,
     m: &MethodMember,
     receiver: Option<EnumRepr>,
     src: &SourceFile,
@@ -2343,7 +2346,7 @@ pub(crate) fn lower_method_of(
         .return_type
         .as_ref()
         .map_or(Ty::Void, |t| lower_decl_type(t, exprs, checked_types));
-    let mut low = Lowering::new(name, Some(name), src, ret_ty, exprs, checked_types, enums);
+    let mut low = Lowering::of_method(name, src, ret_ty, exprs, checked_types, enums);
     let entry = low.new_block();
     let mut cur = entry;
     // Room for the receiver and every parameter, so binding them grows nothing.
@@ -3693,6 +3696,41 @@ impl<'a> Lowering<'a> {
                 std::sync::Arc::from(member)
             }
         });
+        Self::labelled(fn_label, member, src, ret_ty, exprs, checked_types, enums)
+    }
+
+    /// A method's lowering state, labelled and enclosed by `label`, the check's own
+    /// shared string, so the lowering copies no text for it.
+    pub(crate) fn of_method(
+        label: &std::sync::Arc<str>,
+        src: &'a SourceFile,
+        ret_ty: Ty,
+        exprs: &'a ExprTypeTable,
+        checked_types: &'a TypeInterner,
+        enums: &'a EnumTable,
+    ) -> Self {
+        let member = Some(std::sync::Arc::clone(label));
+        Self::labelled(
+            std::sync::Arc::clone(label),
+            member,
+            src,
+            ret_ty,
+            exprs,
+            checked_types,
+            enums,
+        )
+    }
+
+    /// The state for a frame labelled `fn_label`, its statements enclosed by `member`.
+    fn labelled(
+        fn_label: std::sync::Arc<str>,
+        member: Option<std::sync::Arc<str>>,
+        src: &'a SourceFile,
+        ret_ty: Ty,
+        exprs: &'a ExprTypeTable,
+        checked_types: &'a TypeInterner,
+        enums: &'a EnumTable,
+    ) -> Self {
         Self {
             ids: IdGen::new(),
             exprs,
