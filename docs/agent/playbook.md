@@ -27,6 +27,13 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **After a change to the type check, run both large-program count cases, because the index's
+  workers run the check too.** In `lean-front-end`'s stage 9, two map reservations measured
+  on the check alone raised a cold `code refs` at every core from 160 to 284 bytes per source
+  byte, over its bound, and the next session found `main` red. One went through
+  `SignatureTable::entry`, which copies a shared class signature into each worker. Run
+  `cargo test --test start_cost on_a_large_program_stays_within_its_counted_work`. See
+  `crates/nvs-cli/tests/start_cost.rs`, `CODE_EVERY_CORE`.
 - **Run `cargo build` before counting with `target/debug/nvs`, because `cargo clippy` checks
   the tree and leaves the binary as it was.** In `lean-front-end`'s stage 9, a count taken
   after clippy alone came from an older binary, and a commit message carried its figure. For a

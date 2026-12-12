@@ -372,6 +372,15 @@ and would rewrite every reader. Simplicity ranks above memory, so the slices sta
 per element type writes a slice as a `Vec` is, so a stored record's bytes did not change.
 **Cost:** a 16-byte refcount header per list per signature, and none per call.
 
+**A check reserves no room it cannot count from its own walk.** Reserving the check cache's
+outputs from the program's file count, and a class's method map through
+`SignatureTable::entry`, saved about 300 allocations and was declined. In the language
+server's index a part walks at most 128 files of the program, so the first gave each worker
+room it never filled. The second copied every class signature a folded table shares into
+each worker. A cold `code refs` at every core peaked at 283.69 bytes per source byte against
+160.22 without them. A reservation is taken only where its count is what the walk itself
+fills, such as a method body's parameters or a function count.
+
 **A parser list takes exactly its room.** The parser pushes a list's items onto one open list
 per element type and moves them into a `Vec` of exactly their number when the list closes
 (`take_exact`, `crates/nvs-syntax/src/parser/mod.rs`). A class body takes the open member
@@ -796,13 +805,17 @@ builds, and the session builds once they all end.
           `code refs` 83.93 and 13.85, bounds 92.4 and 15.3.
         - [x] A new profile after `d55c12c7b3`: `Box<Expr>` 0.7% of blocks.
         - [ ] The maps that rehash while the check fills them (### Next).
-          - [x] The check cache's outputs and records reserve one room per program file
-            (`CheckCache::reserve_walk`), a class's method map one per written method, and
-            the effect summaries' map its function count: the registry check 329,909 to
-            329,783.
+          - [x] The effect summaries' map is sized from its function count. The check cache's
+            and the method map's reservations were taken out again (`3439edebaf`): they
+            raised a cold `code refs` at every core to 283.69, over its bound.
           - [x] A method body's scope and live set have room for its parameters
             (`LocalScope::with_params`, `Live::with_room`): 329,619.
-          - [ ] The span-to-`ExprId` map, `Uses`' map and the lowering's `Env`.
+          - [x] The span-to-`ExprId` map: weighed. `shrink_to_fit` at `trim` moved no figure,
+            because the map is over half full when the walk ends.
+          - [ ] `Uses`' map and the lowering's `Env`.
+        - [x] Each pass reads a `namespace` line's segments from the file's `use` maps
+          (`UseMaps::namespace_of`): the large check 396,908 to 391,193, 9.77, bound 10.8;
+          `code refs` 13.47, bound 14.9.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -827,56 +840,59 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first two items are done. The profile item stays open
-until the final bounds hold. The check is at 397,046 allocations over 40,029 tokens (9.92
-per token, bound 11.0) and 71.40 bytes per source byte (bound 78.6). A cold `code refs` at
-one worker is at 83.93 bytes per source byte (bound 92.4) and 13.85 allocations per token
-(bound 15.3). At every core it measured 171.96 and 23.79; its bounds stay at 228 and 30
+until the final bounds hold. The check is at 391,193 allocations over 40,029 tokens (9.77
+per token, bound 10.8) and 71.72 bytes per source byte (bound 78.6). A cold `code refs` at
+one worker is at 83.87 bytes per source byte (bound 92.4) and 13.47 allocations per token
+(bound 14.9). At every core it measured 173.10 and 22.72; its bounds stay at 228 and 30
 until the workers item, because that figure moves with timing.
 
-This session sized three maps from counts they know (`73b061adc0`): the check cache's
-outputs and records (`CheckCache::reserve_walk`, one per program file), a class's method map
-(one per written method, `collect_members`) and the effect summaries' map (its function
-count). Then a method body's scope and live set (`01e40398f8`, `LocalScope::with_params`,
-`Live::with_room`). A cold debug check of `apps/registry` (`NOVIS_COUNT_WORK=1
-target/debug/nvs --data <fresh dir> check public/index.nvs`, run there) went from 329,909 to
-329,619 allocations; that count moves by about 20 between runs. The large program's check
-went from 397,046 to 397,010, and its peak stayed at 71.40, because the peak is in the
-lowering. The bounds did not move.
+This session found `main` red: `73b061adc0` had raised a cold `code refs` at every core to
+283.69 bytes per source byte (bound 228) and at one worker to 87.68. Two of its reservations
+did it. The method map's went through `SignatureTable::entry`, which copies a class signature
+a folded table shares, so each worker held a copy (54 MB against 35 MB). The check cache's
+`reserve_walk` gave each index part room for the whole program's outputs, though a part
+walks at most 128 files (715 KB at one worker). Both saved about 300 allocations, and both
+were taken out (`3439edebaf`). Then each pass reads a `namespace` line's segments from
+`UseMaps::namespace_of` (`a2041ed8ec`): 5,700 allocations fewer in the check. The peak rose
+by 0.32 bytes per source byte, the kept segment lists.
 
-Reserving `check_generic_args`' bindings from `sig.type_params` changed nothing and was
-dropped: a `Core` member's type variables come from unification.
+`shrink_to_fit` on the span-to-`ExprId` map at `trim` moved no figure and was dropped: the
+map is over half full when the walk ends, so it keeps its bucket count.
 
-Nightly 48852666865 ran on `e3a5a4e8ea`, about 200 commits behind `main`, and every failure it
-names is fixed there (`fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95`, `08b317b2c7`).
-`gh run view` gave that head again this session. The next nightly after a push confirms it.
+Nightly 48852666865 ran on `e3a5a4e8ea`, 252 commits behind `main`, and every failure it
+names is fixed there (`fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95`, `08b317b2c7`;
+none is an ancestor of that head). The next nightly after a push confirms it.
 
 ### Next
+
+**After a change to the check, run both large-program cases**, not only the check's:
+`cargo test --test start_cost on_a_large_program_stays_within_its_counted_work`. A change in
+`nvs-types` runs in every index worker too, and the every-core figure is where it shows.
 
 **The profile after `d55c12c7b3`** (`.agent-tmp/start-cost/dhat.json`), by blocks:
 `Vec<Inst>` 5.7% (`exact_list`), the `ValueId` lists 3.0%, `Box<ResolvedCall>` 1.8%, the
 `Arg` lists 1.5%, `cook_single_quoted` 1.4%, `uses::insert_member` 1.3%, `QName::parse`
 1.2%, `QName::member_text` 1.1%, `Live::insert`, `record::Writer::raw` and
 `Surface::write_piece` 1.0% each, `Surface::members`, the `Span` lists and the lowering's
-`Rc<str>` binding table 0.9% each, `QName::split_segments`, `ownership::releases_after` and
-`QName`'s `Display` 0.8% each. `Box<Expr>` fell from 2.8% to 0.7%, and `Operands` is 0.7%.
-By bytes live at the peak: `Box<ResolvedCall>` 10.5%, the `ExprInfo` table 8.6%, the `Stmt`
-lists 8.1%, the `Arg` lists 7.9%, `SourceMap::read` 4.5%, the `MethodSig` map's rehash
-3.3%, `Operands` 3.1%, `FileOutput`'s map rehash 2.7%, the span-to-`ExprId` map's rehash
-2.1%, `Uses`' map rehash 1.6%, `effects::Summary`'s map rehash 1.4%.
+`Rc<str>` binding table 0.9% each, `ownership::releases_after` and `QName`'s `Display` 0.8%
+each (`QName::split_segments`, 0.8%, is now mostly taken). By bytes live at the peak:
+`Box<ResolvedCall>` 10.5%, the `ExprInfo` table 8.6%, the `Stmt` lists 8.1%, the `Arg` lists
+7.9%, `SourceMap::read` 4.5%, the `MethodSig` map 3.3%, `Operands` 3.1%, `FileOutput`'s map
+2.7%, the span-to-`ExprId` map 2.1%, `Uses`' map 1.6%, `effects::Summary`'s map 1.4%.
 
-**Next, in order.** 1. The maps left that rehash while the check fills them. The
-span-to-`ExprId` map (2.1% live at the peak) is extended per file in `absorb_facts`
-(`crates/nvs-types/src/expr_table.rs:2896`). It mirrors `spans`, so it could be built once at
-`trim` with exact room. Read every `by_span` reader first: `record` repoints a span at its
-latest entry (`:3261`), and the lines near `:3082` and `:3117` filter it, so a rebuild must
-keep "latest entry wins" and no reader may run between the walk and `trim`. `Uses`' map
-(1.6%, `nvs_hir::uses::FileUses::at`, `uses.rs:240`) and the lowering's `Env`
-(`bind_local_value`, `crates/nvs-ir/src/lower/mod.rs:5089`) have no count to reserve from
-yet. Pitfall: `Vec::with_capacity(1)` is exact, so a list that grows past it regrows sooner
-than one whose first push took room for 4. Use `reserve`, which keeps the minimum of 4. 2. `QName::split_segments` and `QName`'s `Display` callers
-(`start-cost --callers`), each a name built to be thrown away. 3. The larger levers below: a
-per-file node arena, and the lowering's second pass over most files. Both rewrite every
-reader of `Expr`, so weigh them against the bound of 4 per token first: the check is near 10.
+**Next, in order.** 1. `QName`'s `Display` callers (`start-cost --callers "QName as
+core::fmt::Display"`), each a name built to be thrown away, and `QName::parse`'s callers
+left. The split left in `nvs-hir` (`resolve.rs:157`, the resolver's own collect, and
+`link_targets.rs:231`, `requires.rs:1612` and `:2222`, `autoload.rs:2249`) and in
+`consts.rs:246` and `layout.rs:695` has no `UseMaps` in reach; each is one split per
+`namespace` line. 2. `Uses`' map (1.6%, `nvs_hir::uses::FileUses::at`, `uses.rs:240`) and
+the lowering's `Env` (`bind_local_value`, `crates/nvs-ir/src/lower/mod.rs:5089`) have no
+count to reserve from yet. Pitfall: `Vec::with_capacity(1)` is exact, so a list that grows
+past it regrows sooner than one whose first push took room for 4. Use `reserve`, which keeps
+the minimum of 4. Never reserve through `SignatureTable::entry`: it unshares a folded
+signature. 3. The larger levers below: a per-file node arena, and the lowering's second pass
+over most files. Both rewrite every reader of `Expr`, so weigh them against the bound of 4 per
+token first: the check is near 10.
 
 How to fix the callers of a changed `ExprKind` field fast: `cargo build --message-format
 short` into `.agent-tmp/`, then a script under `.agent-tmp/` that rewrites the match arms.
@@ -885,8 +901,10 @@ This session's `sides_fix.py` rewrote a `{ target, value }` pattern to `{ sides 
 `let ... else`, so check those by hand. A site edit through the shell is refused, so the
 script lives under `.agent-tmp/`.
 
-Tests that may go red at the full gate, from this session: none expected. Only room changed,
-and no result. From the sessions before: none from the `Assign` and `Ternary` slice, and a test outside `nvs-syntax` that matches a `MethodCall` or
+Tests that may go red at the full gate, from this session: an `nvs-hir` or `nvs-types` test
+that hands a pass a `UseMaps` built from other statements than the ones it walks (a
+`namespace` line it does not list is split again, so the result holds). From the sessions
+before: none from the `Assign` and `Ternary` slice, and a test outside `nvs-syntax` that matches a `MethodCall` or
 `PropertyAccess` receiver's `kind`, an `nvs-lsp` test of `each_child_expr`'s order (a
 variable receiver is still yielded first), and a parser test that builds a `Binary` by hand.
 
