@@ -1211,6 +1211,7 @@ fn parse_keeping_source(src: &str) -> (Expr, Diagnostics, SourceMap, nvs_diagnos
     let mut p = Parser::new(map.file(id), &mut diags);
     p.bump(); // OpenTagNvs
     let e = p.parse_expr();
+    drop(p);
     (e, diags, map, id)
 }
 

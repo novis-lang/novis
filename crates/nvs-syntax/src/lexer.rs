@@ -148,7 +148,7 @@ impl<'a> Lexer<'a> {
             } else {
                 Mode::Html
             }),
-            pending: VecDeque::new(),
+            pending: SPARE_PENDING.take(),
             shebang_open,
             collect_trivia: false,
             trivia: Vec::new(),
@@ -164,10 +164,15 @@ impl<'a> Lexer<'a> {
     /// for [`Self::take_trivia`] at the end.
     #[must_use]
     pub fn with_trivia(file: &'a SourceFile) -> Self {
-        Self {
-            collect_trivia: true,
-            ..Self::new(file)
-        }
+        let mut lexer = Self::new(file);
+        lexer.collect_trivia();
+        lexer
+    }
+
+    /// Turns on [`Self::with_trivia`]'s collecting for a lexer that has read
+    /// nothing yet.
+    pub(crate) fn collect_trivia(&mut self) {
+        self.collect_trivia = true;
     }
 
     /// Every trivium skipped so far, in source order. A lexer that did not come
@@ -218,6 +223,37 @@ impl<'a> Lexer<'a> {
         std::mem::swap(&mut self.pending, &mut mark.pending);
         mark
     }
+}
+
+impl Drop for Lexer<'_> {
+    /// Gives the lexer's emptied token queue to its thread's next lexer.
+    fn drop(&mut self) {
+        give_back_tokens(&SPARE_PENDING, std::mem::take(&mut self.pending));
+    }
+}
+
+/// Empties `queue` and keeps it in `spare` for the thread's next lexer or
+/// parser, unless it never allocated or grew past [`TOKENS_KEPT`].
+pub(crate) fn give_back_tokens(
+    spare: &'static std::thread::LocalKey<std::cell::Cell<VecDeque<Token>>>,
+    mut queue: VecDeque<Token>,
+) {
+    if queue.capacity() == 0 || queue.capacity() > TOKENS_KEPT {
+        return;
+    }
+    queue.clear();
+    spare.set(queue);
+}
+
+/// The most tokens of room a thread keeps in each spare token queue.
+pub(crate) const TOKENS_KEPT: usize = 64;
+
+thread_local! {
+    /// The token queue a [`Lexer`] starts with, kept emptied between lexers, so
+    /// a file after the first grows none. **What it spends:** per thread that
+    /// lexes, up to [`TOKENS_KEPT`] tokens of room (1.5 KiB at most), for as
+    /// long as the thread lives.
+    static SPARE_PENDING: std::cell::Cell<VecDeque<Token>> = const { std::cell::Cell::new(VecDeque::new()) };
 }
 
 /// The lexer's mode stack: `modes[0]`, kept inline, and the nested modes above it. A lexer

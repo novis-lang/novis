@@ -293,7 +293,7 @@ impl<'src, 'd> Parser<'src, 'd> {
             file,
             lexer: Lexer::new(file),
             diags,
-            lookahead: VecDeque::new(),
+            lookahead: SPARE_LOOKAHEAD.take(),
             last_span: start,
             suppress_as: false,
             in_as_target: false,
@@ -342,11 +342,10 @@ impl<'src, 'd> Parser<'src, 'd> {
     /// channel (`rule:ide/one-grammar-one-tree`).
     #[must_use]
     pub fn with_trivia(file: &'src SourceFile, diags: &'d mut Diagnostics) -> Self {
-        Self {
-            lexer: Lexer::with_trivia(file),
-            modifiers: Some(ModifierRuns::default()),
-            ..Self::new(file, diags)
-        }
+        let mut parser = Self::new(file, diags);
+        parser.lexer.collect_trivia();
+        parser.modifiers = Some(ModifierRuns::default());
+        parser
     }
 
     /// Takes the trivia collected so far, leaving this parser able to collect
@@ -711,6 +710,9 @@ impl<'src, 'd> Parser<'src, 'd> {
         let stmts = take_exact(&mut self.open_stmts, base);
         self.report_unattached_docs();
         self.check_one_namespace(&stmts);
+        // The file is read to its end, so the lookahead serves the thread's next
+        // parser. A later peek reads the lexer's end again.
+        crate::lexer::give_back_tokens(&SPARE_LOOKAHEAD, std::mem::take(&mut self.lookahead));
         stmts
     }
 
@@ -1318,6 +1320,15 @@ fn kept_trivia(parser: &mut Parser<'_, '_>) -> Vec<Trivia> {
         OPEN_TRIVIA.set(open);
     }
     trivia
+}
+
+thread_local! {
+    /// The lookahead a [`Parser`] starts with, kept emptied between parsers,
+    /// so a file after the first grows none. A whole file's parse gives it
+    /// back when it reaches the end (`parse_all`). **What it spends:** per thread that
+    /// parses, up to [`crate::lexer::TOKENS_KEPT`] tokens of room (1.5 KiB at
+    /// most), for as long as the thread lives.
+    static SPARE_LOOKAHEAD: std::cell::Cell<VecDeque<Token>> = const { std::cell::Cell::new(VecDeque::new()) };
 }
 
 /// The most trivia of room a thread keeps for its next parse.
