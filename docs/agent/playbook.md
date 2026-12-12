@@ -26,6 +26,13 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **Bisect a red count test with `git bisect run` limited to the crates it reads, before
+  you guess at a cause.** In `lean-front-end`'s stage 9, four `nvs-lsp` `incremental`
+  failures had three suspects in the handoff. `git bisect start HEAD <last green> --
+  crates/nvs-lsp crates/nvs-types crates/nvs-hir crates/nvs-syntax` with a script that
+  runs one test by name found each first bad commit in 8 steps, about 30 minutes, in the
+  background. Match `^test <name> \.\.\. (ok|FAILED)` without `-q`. See
+  `.agent-tmp/bisect.sh`.
 
 - **Take a traced block dump under WSL, because a Windows test binary's frames do not
   resolve.** In `lean-front-end`'s stage 9, a `cold_memory` dump at each rest named the

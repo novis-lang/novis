@@ -1243,29 +1243,42 @@ green at `e2a261c625`: the check at 154,711 allocations, **3.86 per token**, pea
 per source byte; a cold `code refs` at one worker 160,412, 4.01, peak 54.18; at every
 core 181,763, 4.54, peak 61.12.
 
-**This session took three of the push run's seven red items**, green build and clippy:
-- `6f21e4aa9a`: `bun nv site --check changes review` is green. `Core\Program::implementing`
-  and the router-target feature are recorded unseen, and the five texts are reviewed by a
-  newcomer, fixed (the mount name page says what a mount, a pattern and a capture are) and
-  stamped.
-- `b9964b4c58`: a watched run keeps each checked output for its next pass
-  (`Looked::reused`, set in `nvs test --watch`'s loop), and frees its thread's lists while it
-  waits (`nvs_lsp::free_thread_spares`, which `Documents::long_idle` now calls too).
-  `test_watch` (3 of 3) and `zero_growth::a_watched_test_run_grows_nothing` pass by name.
-
-Nightly 48852666865's supply chain and cost guards are fixed by `fefd14707b` and
-`ea5665beec`, which its commit lacked. Its test jobs each failed one timing or rest test
-(`a_caller_waiting_for_the_request_gate_parks_without_its_core`, `a_cores_first_request_grows_nothing`
-256 bytes, `a_disk_change_grows_nothing` 155 bytes): read the next nightly before chasing them.
+Push run 48973092234's red items: most were fixed by the commits after it. This session
+landed, green build and clippy: `bdbc513e6d`, a settle counts the files the survey parsed
+for it (`Documents::take_surveyed_parses`; stage 5's `88c11b3b67` had left them uncounted,
+and the warm-start tests state the survey's `PROGRAMS` entry parses); `3031d32d17`, the
+thread checks the extension's pathless class once (`SINGLES + 1`), since every map starts
+from the cache's pins; `6f322cb87d` rustfmt; `080b06f0f3` the roadmap's `this-method`
+theme. `incremental` is 42 of 43. Nightly 48852666865's three timing and rest tests:
+read the next nightly before chasing them.
 
 ### Next
 
 **First, the red items below, in order**, each run by name once fixed. They are CI's
-failures on the pushed tree, so they come before any slice. Then check push CI again
-(`gh run list --limit 3`; push run 48973092234 was still running at this hand-off).
-1. `cold_memory` (`crates/nvs-cli/tests/cold_memory.rs`, three:
+failures on the pushed tree, so they come before any slice.
+1. **`unlend_parts` makes the index depend on edit history** (bisected: first bad
+   `a0531173ac`). `incremental::a_cached_analysis_reports_what_a_fresh_one_does_after_every_kind_of_edit`
+   fails after the "subclass named" edit of `Part5`. Every record is the same except
+   `readers`: the cached index lists `[Blog/main.nvs, Part4, Part5]`, a fresh one
+   `[Blog/main.nvs, Child, Part5]`. `unlend_parts` (`crates/nvs-lsp/src/index.rs`, called
+   at the end of `revalidate`) makes each lent file in a lender's partial turn its own
+   entry "from then on". So which lent files are entries depends on which edits came
+   before. The edited file's dependants differ too: `Part4` in one, `Child` in the other.
+   The `index::never_stale` three (a loaded index differs from a cold build after an edit,
+   and holds 41,416 bytes against 34,305 once compacted, `tests/index.rs:1247`, `:1489`)
+   and the `walk` two (`references_check_only_the_files_that_name_the_symbol`: 157 bodies
+   and 317 loads against 17 and 37; `no_request_waits_for_the_whole_queue`) are most
+   likely the same cause. Check each at `a0531173ac^` and `a0531173ac` before you assume
+   it (`.agent-tmp/bisect.sh` bisects by test name; its per-test log did not work).
+   Candidate: an unlent file is analysed alone but its record stays filed under its
+   lender, so the entries and the `readers` are the cold build's. Then a references
+   request no longer turns a lent file into an entry whose turn analyses the lender's
+   program. This is a design call: decide it by the ordering, record it under
+   § *Standing decisions* (it changes *An edit to a lent file is analysed from that file*),
+   and keep `a_lent_file_edit`'s bound of about 101 reads.
+2. `cold_memory` (`crates/nvs-cli/tests/cold_memory.rs`, three:
    `after_the_long_idle_the_live_heap_is_the_baseline_to_the_byte` 224 bytes, and the two
-   `walks_of_*` tests). What this session found: block dumps at each test rest (the
+   `walks_of_*` tests). What the session before found: block dumps at each test rest (the
    `blocks` feature, `.agent-tmp/rest-probes.patch`, which adds a `PROBE_DUMP` dump to
    `live_at_rest` and process-heap probes to the server's long idle) differ **only in the
    count of 32-byte blocks**, one or two per rest. Every other size cancels. The swing stays
@@ -1276,27 +1289,16 @@ failures on the pushed tree, so they come before any slice. Then check push CI a
    by frames with `.agent-tmp/b32.py <rest-a> <rest-b>`. Apply the patch with
    `git apply`, run `cargo test --features nvs-cli/blocks --test cold_memory walks_of_one_library
    -- --nocapture`, and `git restore` both files before a commit.
-2. `nvs-lsp` `incremental`: `a_cold_index_checks_each_body_once` (25 bodies, not 48),
-   `a_cold_settle_parses_each_file_once_on_any_number_of_workers` (32 parses, not 44),
-   `a_keystroke_counts_the_files_it_parsed_and_the_bodies_it_checked` (`parsed: 0`, wants
-   1), `a_cached_analysis_reports_what_a_fresh_one_does_after_every_kind_of_edit` (the
-   index differs after the subclass edit). The counts fall short, so a parse or a check
-   path no longer counts: suspect the lean parse (`parse_with_trivia`), the survey's
-   parses through the cache (stage 5), and the stub outputs a worker forgets.
-3. `nvs-lsp` `index::never_stale` (three, `crates/nvs-lsp/tests/index.rs`): a loaded index
-   differs from a cold build after an edit, and holds 41,416 bytes against a built one's
-   34,305 once compacted (`index.rs:1489`): suspect the postings (`index::Posted`) or
-   `Declaration::symbol` sharing, which a load may not compact the same way.
-4. `nvs-lsp` `walk`: `references_check_only_the_files_that_name_the_symbol` and
-   `no_request_waits_for_the_whole_queue`: references check 157 bodies and load 317 files
-   against 17 and 37. A lender's whole program is analysed for a references request
-   (stage 7's turn order or `unlend_parts`).
-
-Items 2 to 4 were not rerun this session; their figures are the push run's.
-
-Not reproduced on Windows here, from the CI log: the asan job's failures were the
-coverage ones fixed above; Windows' two nextest LEAK reports (`lsp_replace`, `nvs-test
-run`) are not failures.
+3. Not run here, from the push run's log: `whole_hit::an_unchanged_test_build_and_server_start_parse_no_file`
+   (`crates/nvs-cli/tests/whole_hit.rs:105`: E0303 `Shop2\Book` is not declared, at
+   `Shop1/Book.nvs:11:36`, on every runner); `zero_growth` on Linux and macOS
+   (`a_cancelled_or_limited_request_grows_nothing` 906 bytes, `a_scheduled_job_grows_nothing`,
+   `a_cores_first_request_grows_nothing`); `lsp_zero_growth::a_disk_change_grows_nothing`
+   (96 bytes); `incremental::changes_during_a_run_check_no_more_than_the_same_changes_settled_one_by_one`
+   (Linux only, burst parsed 9 against 6, likely moved by `bdbc513e6d`'s count, so rerun it
+   under WSL); `release_soak` on Windows (1 of 76,080 responses differ); and an nvs-runtime
+   unit-test binary that died with no message in the asan job and in Linux conformance 2/2
+   (after about 696 tests). Run each by name; the runtime crash needs `bun nv linux-test`.
 
 **How far the final bounds are.** 160,116 allocations is 4 per token. The check is about
 5,400 under. `code refs` at one worker needs about 300 fewer, and about 1,000 for room,
