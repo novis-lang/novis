@@ -118,7 +118,8 @@ pub(crate) struct Site<'a> {
 /// another `Mode`. Kept per class declaration rather than per site, since every
 /// attribute on a class and on its members shares one.
 struct Scope {
-    namespace: Vec<String>,
+    /// The namespace, shared with the scope before it when the two are the same.
+    namespace: std::sync::Arc<[String]>,
     /// The file's own map at the declaration, shared, so a scope copies no import.
     imports: std::sync::Arc<nvs_hir::UseMap>,
     class: QName,
@@ -200,12 +201,14 @@ impl<'a> AttributeTable<'a> {
 struct ClassAttrs<'a> {
     /// The declaration's own `#[...]` groups.
     own: Vec<Site<'a>>,
-    /// Each method's own groups, by method name.
+    /// Each method's own groups, by method name. A method with no attribute has
+    /// no entry.
     methods: FxHashMap<String, Vec<Site<'a>>>,
-    /// Each declared property's groups, by name with no `$` sigil.
+    /// Each declared property's groups, by name with no `$` sigil. A property
+    /// with no attribute has no entry.
     properties: FxHashMap<String, Vec<Site<'a>>>,
     /// Each parameter's groups, keyed by its method's name and its own, with
-    /// no `$` sigil.
+    /// no `$` sigil. A parameter with no attribute has no entry.
     params: FxHashMap<(String, String), Vec<Site<'a>>>,
 }
 
@@ -224,19 +227,44 @@ pub(crate) fn build_attribute_table<'a>(
         };
         let qname = QName::join(current_ns, span_text(src, name.span));
         let scope = table.scopes.len();
+        let namespace = match table.scopes.last() {
+            Some(last) if *last.namespace == *current_ns => std::sync::Arc::clone(&last.namespace),
+            _ => std::sync::Arc::from(current_ns),
+        };
         table.scopes.push(Scope {
-            namespace: current_ns.to_vec(),
+            namespace,
             imports: std::sync::Arc::clone(current_imports),
             class: qname.clone(),
         });
         if let Some(decl) = class {
             table.decls.insert(qname.clone(), (decl, src, scope));
         }
+        // A class with no attribute on it or on any member takes no entry, since a missing
+        // entry and an empty one give every reader the same answer.
+        if !carried(attributes) && !members_carry(members) {
+            return;
+        }
         let entry = table.classes.entry(qname).or_default();
         push(&mut entry.own, attributes, src, scope);
         collect_members(entry, members, src, scope);
     });
     table
+}
+
+/// Whether `groups` holds at least one attribute.
+fn carried(groups: &[AttributeGroup]) -> bool {
+    groups.iter().any(|group| !group.attributes.is_empty())
+}
+
+/// Whether a property, a method or a method's parameter among `members` carries an attribute.
+fn members_carry(members: &[ClassMember]) -> bool {
+    members.iter().any(|member| match &member.kind {
+        ClassMemberKind::Property(p) => carried(&p.attributes),
+        ClassMemberKind::Method(m) => {
+            carried(&m.attributes) || m.params.iter().any(|param| carried(&param.attributes))
+        }
+        _ => false,
+    })
 }
 
 fn collect_members<'a>(
@@ -247,7 +275,7 @@ fn collect_members<'a>(
 ) {
     for member in members {
         match &member.kind {
-            ClassMemberKind::Property(p) => {
+            ClassMemberKind::Property(p) if carried(&p.attributes) => {
                 let name = crate::strip_sigil(span_text(src, p.name)).to_owned();
                 push(
                     entry.properties.entry(name).or_default(),
@@ -257,17 +285,19 @@ fn collect_members<'a>(
                 );
             }
             ClassMemberKind::Method(m) => {
-                let method = span_text(src, m.name).to_owned();
-                push(
-                    entry.methods.entry(method.clone()).or_default(),
-                    &m.attributes,
-                    src,
-                    scope,
-                );
-                for param in &m.params {
+                let method = span_text(src, m.name);
+                if carried(&m.attributes) {
+                    push(
+                        entry.methods.entry(method.to_owned()).or_default(),
+                        &m.attributes,
+                        src,
+                        scope,
+                    );
+                }
+                for param in m.params.iter().filter(|param| carried(&param.attributes)) {
                     let name = crate::strip_sigil(span_text(src, param.name)).to_owned();
                     push(
-                        entry.params.entry((method.clone(), name)).or_default(),
+                        entry.params.entry((method.to_owned(), name)).or_default(),
                         &param.attributes,
                         src,
                         scope,

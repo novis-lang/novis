@@ -428,8 +428,9 @@ struct Ratios {
     loads_per_file: f64,
 }
 
-/// A cold `nvs code refs` at one worker measured 83.04 bytes per source byte, 12.29
-/// allocations per token, 1 parse and 1 load per file. A check finds what its files read in
+/// A cold `nvs code refs` at one worker measured 83.10 bytes per source byte, 11.68
+/// allocations per token, 1 parse and 1 load per file. The attribute table keeps an entry only
+/// for a class, member or parameter that carries an attribute. A check finds what its files read in
 /// sorted lists of the graph's rows, and a worker's part keeps no second copy of an output it
 /// walked. A declaration surface's rows are written
 /// in one buffer the file shares, and each keeps an exact copy. Its members reuse one list of
@@ -440,12 +441,12 @@ struct Ratios {
 /// file, so these cases drive `refs`.
 const CODE_ONE_WORKER: Ratios = Ratios {
     peak_per_byte: 91.4,
-    allocations_per_token: 13.6,
+    allocations_per_token: 12.9,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
 
-/// The same call at every core measured, at 15 workers, 150.93 bytes per source byte, 20.64
+/// The same call at every core measured, at 15 workers, 128.47 bytes per source byte, 18.70
 /// allocations per token, 1 parse and 1 load per file. A part checks
 /// against its plan's resolution and starts from its plan's signatures, so neither the loads
 /// nor the signatures grow with the workers. The peak and the allocations still do, so a
@@ -458,7 +459,7 @@ const CODE_EVERY_CORE: Ratios = Ratios {
     loads_per_file: 1.1,
 };
 
-/// A cold whole-program `nvs check` measured 70.18 bytes per source byte, 8.18 allocations per
+/// A cold whole-program `nvs check` measured 70.20 bytes per source byte, 8.06 allocations per
 /// token, 1 parse and 1 load per file, in a run without `--count`. Its warnings lower one file
 /// at a time, which costs one more lowering of most files and holds no more than one file's IR.
 /// Each walked file's expression facts are live once: the session writes the file's record to
@@ -497,10 +498,11 @@ const CODE_EVERY_CORE: Ratios = Ratios {
 /// assigned set and the body's recorded locals share it. A branch's environment is copied into a
 /// map an earlier function freed, and a method's return check builds its label only for a
 /// diagnostic. A function's effect parts keep their callee names in one string, and the check
-/// finds what each file read in sorted lists of the graph's rows.
+/// finds what each file read in sorted lists of the graph's rows. The attribute table keeps no
+/// entry for a declaration with no attribute.
 const CHECK: Ratios = Ratios {
     peak_per_byte: 77.2,
-    allocations_per_token: 9.0,
+    allocations_per_token: 8.9,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
