@@ -111,7 +111,8 @@ struct Held {
 pub(crate) struct Place<'p> {
     pub namespace: &'p [String],
     pub class: Option<&'p QName>,
-    pub member: Option<&'p Member>,
+    /// The method around the body, for a method's body.
+    pub method: Option<&'p str>,
 }
 
 /// The index of `restrictions`, or `None` when there is no entry. Each entry's target is checked
@@ -672,10 +673,7 @@ impl Restricted<'_> {
     fn allows(&self, at: usize, place: &Place<'_>, file: SourceId, env: &Env<'_>) -> bool {
         let namespace = place.namespace.join("\\");
         let class = place.class.map(QName::to_string);
-        let method = match place.member {
-            Some(Member::Method(name)) => Some(name.as_str()),
-            _ => None,
-        };
+        let method = place.method;
         let site = Site {
             namespace: &namespace,
             class: class.as_deref(),

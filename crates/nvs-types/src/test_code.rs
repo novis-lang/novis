@@ -55,7 +55,6 @@ use nvs_syntax::ast::{
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::deprecated::Member;
 use crate::expr_table::ExprInfo;
 use crate::{Env, ProgramFile, SignatureTable, span_text};
 
@@ -99,14 +98,14 @@ impl TestCode {
         !self.only_types.is_empty() && self.only_types.contains(qname)
     }
 
-    /// Whether a body that is `member` of `owner` is test code: a test-code method, or any
-    /// member of a test-only type.
-    pub(crate) fn is_test_body(&self, owner: Option<&QName>, member: Option<&Member>) -> bool {
+    /// Whether a body that is a member of `owner` is test code: test-code method `method`, or
+    /// any member of a test-only type.
+    pub(crate) fn is_test_body(&self, owner: Option<&QName>, method: Option<&str>) -> bool {
         let Some(owner) = owner else {
             return false;
         };
         self.is_test_only_type(owner)
-            || matches!(member, Some(Member::Method(name)) if self.contains(owner, name))
+            || method.is_some_and(|name| self.contains(owner, name))
     }
 
     /// Whether the program has no test code at all, so no use can be refused.
@@ -479,14 +478,14 @@ pub(crate) fn check_hierarchy(
 }
 
 /// `E0889` at every call the entries recorded after `mark` make into test code, unless the body
-/// they were recorded for is method `member` of `owner` and that method is test code.
+/// they were recorded for is method `method` of `owner` and that method is test code.
 pub(crate) fn refuse_calls(
     owner: Option<&QName>,
-    member: Option<&Member>,
+    method: Option<&str>,
     mark: usize,
     env: &mut Env<'_>,
 ) {
-    if env.test_code.is_empty() || env.test_code.is_test_body(owner, member) {
+    if env.test_code.is_empty() || env.test_code.is_test_body(owner, method) {
         return;
     }
     let mut found: Vec<(Span, QName, Option<String>)> = Vec::new();

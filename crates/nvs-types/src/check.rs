@@ -1468,12 +1468,12 @@ fn check_owned_enums(members: &[ClassMember], owner: &QName, ctx: &Ctx<'_>, env:
 /// Checks each method and property hook body, each in its own
 /// [`crate::deprecated::window`].
 fn check_members(members: &[ClassMember], ctx: &Ctx<'_>, env: &mut Env<'_>) {
-    use crate::deprecated::{Member, window};
+    use crate::deprecated::{BodyOf, window};
     for member in members {
         match &member.kind {
             ClassMemberKind::Method(m) => {
                 let name = span_text(env.src, m.name);
-                let member = Some(Member::Method(name.to_owned()));
+                let member = Some(BodyOf::Method(name));
                 window(ctx.namespace, ctx.current_class, member, env, |env| {
                     if let Some(class) = ctx.current_class {
                         crate::deprecated::warn_override(class, name, m.name, env);
@@ -1485,11 +1485,11 @@ fn check_members(members: &[ClassMember], ctx: &Ctx<'_>, env: &mut Env<'_>) {
                 });
             }
             ClassMemberKind::Property(p) => {
-                let name = strip_sigil(span_text(env.src, p.name)).to_owned();
+                let name = strip_sigil(span_text(env.src, p.name));
                 window(
                     ctx.namespace,
                     ctx.current_class,
-                    Some(Member::Property(name)),
+                    Some(BodyOf::Property(name)),
                     env,
                     |env| {
                         if let Some(default) = &p.default {
@@ -1500,11 +1500,11 @@ fn check_members(members: &[ClassMember], ctx: &Ctx<'_>, env: &mut Env<'_>) {
                 );
             }
             ClassMemberKind::Const(c) => {
-                let name = span_text(env.src, c.name).to_owned();
+                let name = span_text(env.src, c.name);
                 window(
                     ctx.namespace,
                     ctx.current_class,
-                    Some(Member::Const(name)),
+                    Some(BodyOf::Const(name)),
                     env,
                     |env| crate::defaults::record_default_use(&c.value, ctx, env),
                 );

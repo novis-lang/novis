@@ -228,6 +228,38 @@ impl Deprecations {
     }
 }
 
+/// The member a checked body belongs to, by its name in the source. It builds a [`Member`]
+/// only where a table keyed on one is read, so a body of a class with no deprecation copies
+/// no name.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum BodyOf<'a> {
+    /// A method's body.
+    Method(&'a str),
+    /// A property's hooks or default.
+    Property(&'a str),
+    /// A class constant's value.
+    Const(&'a str),
+}
+
+impl<'a> BodyOf<'a> {
+    /// The method's name, for a method's body.
+    pub(crate) fn method(self) -> Option<&'a str> {
+        match self {
+            Self::Method(name) => Some(name),
+            Self::Property(_) | Self::Const(_) => None,
+        }
+    }
+
+    /// The table key of this member.
+    fn member(self) -> Member {
+        match self {
+            Self::Method(name) => Member::Method(name.to_owned()),
+            Self::Property(name) => Member::Property(name.to_owned()),
+            Self::Const(name) => Member::Const(name.to_owned()),
+        }
+    }
+}
+
 /// The uses one body has already warned about, so a span that two table
 /// entries describe warns once.
 #[derive(Default)]
@@ -244,18 +276,18 @@ pub(crate) struct Uses(FxHashSet<(Span, QName, Member)>);
 pub(crate) fn window<'e, R>(
     namespace: &[String],
     owner: Option<&QName>,
-    member: Option<Member>,
+    member: Option<BodyOf<'_>>,
     env: &mut Env<'e>,
     check: impl FnOnce(&mut Env<'e>) -> R,
 ) -> R {
     let quiet = owner.is_some_and(|owner| {
-        env.deprecations.contains(owner, &Member::Type)
-            || member
-                .as_ref()
-                .is_some_and(|member| env.deprecations.contains(owner, member))
+        env.deprecations.names_owner(owner)
+            && (env.deprecations.contains(owner, &Member::Type)
+                || member.is_some_and(|member| env.deprecations.contains(owner, &member.member())))
     });
+    let method = member.and_then(BodyOf::method);
     let outer = std::mem::replace(&mut env.deprecated_uses, (!quiet).then(Uses::default));
-    let production = !env.test_code.is_test_body(owner, member.as_ref());
+    let production = !env.test_code.is_test_body(owner, method);
     let outer_production = std::mem::replace(&mut env.in_production_body, production);
     let mark = env.exprs.len();
     let out = check(env);
@@ -263,14 +295,14 @@ pub(crate) fn window<'e, R>(
     if env.deprecated_uses.is_some() {
         warn_uses(mark, env);
     }
-    crate::test_code::refuse_calls(owner, member.as_ref(), mark, env);
+    crate::test_code::refuse_calls(owner, method, mark, env);
     // An `extend` body's place is its block, never the type it extends, so a block cannot use a
     // member restricted on its type from inside.
     let block = env.extend_block.clone();
     let place = crate::restrict::Place {
         namespace,
         class: block.as_ref().or(owner),
-        member: member.as_ref(),
+        method,
     };
     crate::restrict::check_uses(place, mark, env);
     env.deprecated_uses = outer;
