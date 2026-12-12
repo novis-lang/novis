@@ -988,7 +988,7 @@ pub(crate) fn fold_signatures(
             interner,
             &mut scratch,
         ) {
-            table.uses.insert(id, uses);
+            table.uses.insert(id, std::sync::Arc::new(uses));
         }
         cache.collected += 1;
         let part = Arc::new(SignaturePart {

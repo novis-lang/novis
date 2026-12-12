@@ -929,15 +929,19 @@ pub struct SignatureTable {
     base: Option<&'static crate::core_lib::Natives>,
     /// What each file's declarations looked up while their types were
     /// lowered, filled only when [`build_signatures`] records. A partial
-    /// check adds a walked file's set to its [`crate::FileOutput`].
-    pub(crate) uses: FxHashMap<nvs_diagnostics::SourceId, nvs_hir::Uses>,
+    /// check adds a walked file's set to its [`crate::FileOutput`]. A fold
+    /// shares each part's set ([`Self::absorb`]). **What it spends:** a
+    /// 16-byte reference-count header per file.
+    pub(crate) uses: FxHashMap<nvs_diagnostics::SourceId, Arc<nvs_hir::Uses>>,
     /// What each member's declaration looked up while its types and its
     /// value were lowered, keyed by the member as `Owner::name`, `Owner::$name`
     /// or `Owner::NAME`. Filled only when [`build_signatures`] records. A
     /// lookup that finds the member records these too, because a constant's
     /// value is inlined at each read and a parameter's type is checked at each
     /// call. So `B = self::A` read in another file is a use of `A` as well.
-    member_reads: FxHashMap<Box<str>, nvs_hir::Uses>,
+    /// A fold shares each part's key and set. **What it spends:** a 16-byte
+    /// reference-count header per member, on its key and on its set.
+    member_reads: FxHashMap<Arc<str>, Arc<nvs_hir::Uses>>,
     /// Each declaration's own signatures. A fold shares a part's signature
     /// with the part ([`Self::absorb`]), and a write copies one only while a
     /// part shares it. **What it spends:** a 16-byte reference-count header
@@ -1159,7 +1163,7 @@ impl SignatureTable {
 
     /// What `id`'s declarations looked up while their types were lowered.
     pub(crate) fn uses_of(&self, id: nvs_diagnostics::SourceId) -> Option<&nvs_hir::Uses> {
-        self.uses.get(&id)
+        self.uses.get(&id).map(|uses| &**uses)
     }
 
     /// Adds one file's part to this table, as collecting the file into it
@@ -1174,14 +1178,15 @@ impl SignatureTable {
             self.marks.insert(qname.clone(), marks.clone());
         }
         for (symbol, uses) in &part.member_reads {
-            self.member_reads.insert(symbol.clone(), uses.clone());
+            self.member_reads
+                .insert(Arc::clone(symbol), Arc::clone(uses));
         }
         self.property_default_types
             .extend_from_slice(&part.property_default_types);
         self.narrowed_properties
             .extend(part.narrowed_properties.iter().cloned());
         for (id, uses) in &part.uses {
-            self.uses.insert(*id, uses.clone());
+            self.uses.insert(*id, Arc::clone(uses));
         }
     }
 
@@ -1224,7 +1229,8 @@ impl SignatureTable {
             self.by_class.insert(qname.clone(), Arc::clone(sig));
         }
         for (symbol, uses) in &part.member_reads {
-            self.member_reads.insert(symbol.clone(), uses.clone());
+            self.member_reads
+                .insert(Arc::clone(symbol), Arc::clone(uses));
         }
         self.property_default_types
             .retain(|(span, _)| span.file != id);
@@ -1232,7 +1238,7 @@ impl SignatureTable {
             .extend_from_slice(&part.property_default_types);
         match part.uses.get(&id) {
             Some(uses) => {
-                self.uses.insert(id, uses.clone());
+                self.uses.insert(id, Arc::clone(uses));
             }
             None => {
                 self.uses.remove(&id);
@@ -1473,7 +1479,7 @@ pub fn build_signatures(
             file, files, module, enums, consts, record, &mut table, interner, diags,
         );
         if let Some(uses) = uses {
-            table.uses.insert(file.src.id(), uses);
+            table.uses.insert(file.src.id(), Arc::new(uses));
         }
     }
     mark_program(&mut table, &module.graph);
@@ -2032,7 +2038,11 @@ fn collect_members(
     for member in members {
         // Each member's lookups go into a set of their own while it is
         // collected, so a lookup of the member can replay them.
-        let reads = member_symbol(member, qname, env.src).filter(|_| env.uses.is_on());
+        let reads = env
+            .uses
+            .is_on()
+            .then(|| member_symbol(member, qname, env.src))
+            .flatten();
         let file_uses = reads
             .is_some()
             .then(|| std::mem::replace(env.uses, nvs_hir::Uses::recording()));
@@ -2040,21 +2050,25 @@ fn collect_members(
         if let (Some(symbol), Some(file_uses)) = (reads, file_uses) {
             let own = std::mem::replace(env.uses, file_uses);
             env.uses.absorb_from(&own);
-            table.member_reads.insert(symbol.into(), own);
+            table.member_reads.insert(symbol, Arc::new(own));
         }
     }
 }
 
 /// The symbol `member` is written as in a uses set (`nvs_hir::uses`), or
-/// `None` for a member that is not a property, a method or a constant.
-fn member_symbol(member: &ClassMember, qname: &QName, src: &SourceFile) -> Option<String> {
+/// `None` for a member that is not a property, a method or a constant. The
+/// symbol is one allocation, and a fold shares it.
+fn member_symbol(member: &ClassMember, qname: &QName, src: &SourceFile) -> Option<Arc<str>> {
     let (sigil, name) = match &member.kind {
         ClassMemberKind::Property(p) => ("$", strip_sigil(span_text(src, p.name))),
         ClassMemberKind::Method(m) => ("", span_text(src, m.name)),
         ClassMemberKind::Const(c) => ("", span_text(src, c.name)),
         _ => return None,
     };
-    Some([qname.as_str(), "::", sigil, name].concat())
+    let parts = [qname.as_str(), "::", sigil, name];
+    Some(nvs_hir::qname::with_joined(parts.into_iter(), |text: &str| {
+        Arc::from(text)
+    }))
 }
 
 /// Collects one member of `qname` into `table`.
