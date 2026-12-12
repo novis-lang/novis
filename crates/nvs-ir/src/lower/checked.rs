@@ -83,15 +83,16 @@ impl Lowering<'_> {
             declared,
             nullable,
             expr.span,
-            "the value read here",
+            &"the value read here",
             env,
             cur,
         );
     }
 
     /// The test itself: `value` against `declared`, or `null` too when
-    /// `nullable`. `what` names the read in the message. `cur` moves to the
-    /// block where the test passed.
+    /// `nullable`. `what` names the read in the message, and is written only
+    /// there, so a caller builds no label for a test it does not emit. `cur`
+    /// moves to the block where the test passed.
     ///
     /// `owned` says this frame owns `value` and nothing has staged it yet,
     /// such as a call's result. The stop's `FATAL` edge then releases it, as
@@ -108,7 +109,7 @@ impl Lowering<'_> {
         declared: TypeId,
         nullable: bool,
         span: Span,
-        what: &str,
+        what: &dyn std::fmt::Display,
         env: &mut Env,
         cur: &mut BlockId,
     ) {

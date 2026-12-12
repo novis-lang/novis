@@ -2455,7 +2455,7 @@ pub(crate) fn lower_method_of(
             entry_checks.push((
                 (v, bound_ty),
                 declared,
-                format!("parameter `${pname}`"),
+                pname,
                 p.name,
             ));
         }
@@ -2488,7 +2488,7 @@ pub(crate) fn lower_method_of(
         promoted_stores(&mut low, cur, &class, m, src, &mut env);
     }
 
-    for (read, declared, what, span) in entry_checks {
+    for (read, declared, pname, span) in entry_checks {
         // A parameter is the frame's own variable, which the stop's edge
         // already releases.
         low.emit_type_check(
@@ -2496,7 +2496,7 @@ pub(crate) fn lower_method_of(
             declared,
             false,
             span,
-            &what,
+            &format_args!("parameter `${pname}`"),
             &mut env,
             &mut cur,
         );
