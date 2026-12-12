@@ -620,7 +620,12 @@ pub fn shared_list<T>(items: Vec<T>) -> Arc<[T]> {
 pub struct TypeInterner {
     base: Option<Base>,
     types: Vec<Ty>,
+    /// Every type interned here but a union, by value.
     index: FxHashMap<Ty, TypeId>,
+    /// Every union interned here, by its sorted members. A union is kept apart
+    /// so [`Self::make_union`] can look its members up as a slice, and builds
+    /// the shared list only for a union that is new.
+    unions: FxHashMap<Arc<[TypeId]>, TypeId>,
     /// The `Core` aliases interned so far, each under the type it stands for
     /// (`Core\Bytes::Source`). Only [`Self::describe`] reads it, so a message
     /// names the alias the program or the member wrote, and the alias stays
@@ -746,6 +751,8 @@ impl TypeInterner {
         flat.types.extend(self.types.iter().cloned());
         flat.index
             .extend(self.index.iter().map(|(ty, id)| (ty.clone(), *id)));
+        flat.unions
+            .extend(self.unions.iter().map(|(members, id)| (Arc::clone(members), *id)));
         flat.aliases.extend(self.aliases.iter().copied());
         flat.core_names
             .extend(self.core_names.iter().map(|(name, id)| (*name, *id)));
@@ -770,10 +777,22 @@ impl TypeInterner {
 
     /// The id `ty` was interned at, here or in a base.
     fn find(&self, ty: &Ty) -> Option<TypeId> {
+        if let Ty::Union(members) = ty {
+            return self.find_union(members);
+        }
         self.base
             .as_deref()
             .and_then(|base| base.find(ty))
             .or_else(|| self.index.get(ty).copied())
+    }
+
+    /// The union of exactly `members`, sorted, when it is interned here or in
+    /// the base.
+    fn find_union(&self, members: &[TypeId]) -> Option<TypeId> {
+        self.base
+            .as_deref()
+            .and_then(|base| base.find_union(members))
+            .or_else(|| self.unions.get(members).copied())
     }
 
     /// Whether this interner sits on a frozen base, which is then the one
@@ -826,7 +845,14 @@ impl TypeInterner {
                 .expect("far fewer than u32::MAX types are ever interned in one compilation"),
         );
         self.types.push(ty.clone());
-        self.index.insert(ty, id);
+        match ty {
+            Ty::Union(members) => {
+                self.unions.insert(members, id);
+            }
+            ty => {
+                self.index.insert(ty, id);
+            }
+        }
         id
     }
 
@@ -901,6 +927,9 @@ impl TypeInterner {
         }
         if ids.len() == 1 {
             return ids[0];
+        }
+        if let Some(id) = self.find_union(ids) {
+            return id;
         }
         self.intern(Ty::Union(Arc::from(ids.as_slice())))
     }
