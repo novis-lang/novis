@@ -36,6 +36,8 @@
 //! moved here unchanged; an item is `pub(crate)` where it reaches across these
 //! modules, which is the reach it had when `expr` was a single file.
 
+use std::borrow::Cow;
+
 use super::*;
 
 /// `rule:types/single-value-types`'s producer half: the single-value atom `expected` names that this
@@ -840,8 +842,15 @@ pub(crate) fn report_decimal_out_of_range(reason: &str, span: Span, env: &mut En
 /// like PHP's `0755` is deliberately not one of the recognized prefixes (see
 /// `nvs_ir`'s own copy of this function for why), so it falls through to the
 /// decimal case, matching `nvs-syntax`'s lexer.
-pub(crate) fn int_literal_digits(src: &SourceFile, span: Span) -> (u32, String) {
-    let cleaned: String = span_text(src, span).chars().filter(|&c| c != '_').collect();
+///
+/// A literal with no separator is the source's own text, so it copies nothing.
+pub(crate) fn int_literal_digits(src: &SourceFile, span: Span) -> (u32, Cow<'_, str>) {
+    let text = span_text(src, span);
+    let cleaned: Cow<'_, str> = if text.contains('_') {
+        Cow::Owned(text.chars().filter(|&c| c != '_').collect())
+    } else {
+        Cow::Borrowed(text)
+    };
     for (prefix, radix) in [
         ("0x", 16),
         ("0X", 16),
@@ -850,8 +859,15 @@ pub(crate) fn int_literal_digits(src: &SourceFile, span: Span) -> (u32, String) 
         ("0b", 2),
         ("0B", 2),
     ] {
-        if let Some(rest) = cleaned.strip_prefix(prefix) {
-            return (radix, rest.to_owned());
+        if cleaned.starts_with(prefix) {
+            let rest = match cleaned {
+                Cow::Borrowed(text) => Cow::Borrowed(&text[prefix.len()..]),
+                Cow::Owned(mut text) => {
+                    text.drain(..prefix.len());
+                    Cow::Owned(text)
+                }
+            };
+            return (radix, rest);
         }
     }
     (10, cleaned)

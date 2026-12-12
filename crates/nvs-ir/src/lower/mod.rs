@@ -83,6 +83,7 @@ use nvs_types::EnumTable;
 use nvs_types::expr_table::{ArgSlot, ExprInfo, ExprTypeTable, ForeachDrive, ResolvedCall};
 use nvs_types::layout::ClassLayoutTable;
 use nvs_types::ty::{Ty as CheckedTy, TypeId, TypeInterner};
+use std::borrow::Cow;
 use std::rc::Rc;
 
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -5747,9 +5748,15 @@ impl<'a> Lowering<'a> {
     }
 }
 
-/// Reads a numeric-literal span's text with `_` digit separators stripped.
-fn clean_digits(src: &SourceFile, span: nvs_diagnostics::Span) -> String {
-    span_text(src, span).chars().filter(|&c| c != '_').collect()
+/// Reads a numeric-literal span's text with `_` digit separators stripped. A literal with no
+/// separator is the source's own text, so it copies nothing.
+fn clean_digits(src: &SourceFile, span: nvs_diagnostics::Span) -> Cow<'_, str> {
+    let text = span_text(src, span);
+    if text.contains('_') {
+        Cow::Owned(text.chars().filter(|&c| c != '_').collect())
+    } else {
+        Cow::Borrowed(text)
+    }
 }
 
 /// A fractional literal's text as `rule:types/decimal`'s `(mantissa, scale)` —
@@ -5787,7 +5794,10 @@ pub(crate) fn cook_str_literal(src: &SourceFile, span: nvs_diagnostics::Span) ->
 /// function to do so, since this crate has no reverse dependency on that one) and reports `rule:types/arithmetic`'s diagnostic before lowering ever runs — see its doc comment — so [`Lowering::lower_int_literal`] can
 /// treat an out-of-range literal as unreachable input, the same "trusts `nvs_types::check_program`
 /// already ran" contract every other panic in this crate relies on.
-pub(crate) fn int_literal_digits(src: &SourceFile, span: nvs_diagnostics::Span) -> (u32, String) {
+pub(crate) fn int_literal_digits(
+    src: &SourceFile,
+    span: nvs_diagnostics::Span,
+) -> (u32, Cow<'_, str>) {
     let digits = clean_digits(src, span);
     for (prefix, radix) in [
         ("0x", 16),
@@ -5797,8 +5807,15 @@ pub(crate) fn int_literal_digits(src: &SourceFile, span: nvs_diagnostics::Span) 
         ("0b", 2),
         ("0B", 2),
     ] {
-        if let Some(rest) = digits.strip_prefix(prefix) {
-            return (radix, rest.to_owned());
+        if digits.starts_with(prefix) {
+            let rest = match digits {
+                Cow::Borrowed(text) => Cow::Borrowed(&text[prefix.len()..]),
+                Cow::Owned(mut text) => {
+                    text.drain(..prefix.len());
+                    Cow::Owned(text)
+                }
+            };
+            return (radix, rest);
         }
     }
     (10, digits)
