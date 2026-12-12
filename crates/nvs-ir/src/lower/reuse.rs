@@ -168,9 +168,9 @@ fn touches(hasher: &mut blake3::Hasher, touches: &crate::effects::Touches) {
             let mut sorted: Vec<_> = slots.iter().collect();
             sorted.sort();
             hasher.update(&[1]).update(&sorted.len().to_le_bytes());
-            for (is_static, class, field) in sorted {
-                hasher.update(&[u8::from(*is_static)]);
-                for text in [class, field] {
+            for slot in sorted {
+                hasher.update(&[u8::from(slot.is_static)]);
+                for text in [&slot.class, &slot.name] {
                     hasher.update(&text.len().to_le_bytes());
                     hasher.update(text.as_bytes());
                 }

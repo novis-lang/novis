@@ -485,10 +485,12 @@ const CODE_EVERY_CORE: Ratios = Ratios {
 /// a variable receiver. A binary expression, an assignment and a ternary box their operands
 /// together. Each pass reads a `namespace` line's segments from the file's `use` maps, and a
 /// class or interface looked up by name is compared as text, with no name built for it. A
-/// lowered function's blocks share one list of its instructions.
+/// lowered function's blocks share one list of its instructions. The ownership pass's walks
+/// reuse one function's lists, and an effect summary's slots share their names, so a join
+/// copies no name and a lookup builds none.
 const CHECK: Ratios = Ratios {
-    peak_per_byte: 78.6,
-    allocations_per_token: 10.4,
+    peak_per_byte: 77.9,
+    allocations_per_token: 10.2,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };

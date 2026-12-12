@@ -34,8 +34,10 @@
 //! the rounds are bounded by the depth of the call graph plus its cycles.
 //! Nothing at run time.
 
-use std::borrow::Cow;
+use std::borrow::{Borrow, Cow};
 use std::cell::Cell;
+use std::hash::{Hash, Hasher};
+use std::sync::Arc;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -44,15 +46,76 @@ use crate::ir::{Function, InstKind, Slot, Touch, UserCode};
 use crate::ty::Ty;
 
 /// A slot by value, so a summary outlives the function it was read from:
-/// whether it is static, the declaring class, and the property's name.
-pub(crate) type OwnedSlot = (bool, String, String);
+/// whether it is static, the declaring class, and the property's name. A clone
+/// shares both names, and a set of them is searched with a [`Slot`] and no copy
+/// ([`SlotKey`]).
+///
+/// **What it spends:** two shared names per distinct slot a set holds, while it lives.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub(crate) struct OwnedSlot {
+    pub(crate) is_static: bool,
+    pub(crate) class: Arc<str>,
+    pub(crate) name: Arc<str>,
+}
 
 /// `slot` by value.
 pub(crate) fn own(slot: Slot<'_>) -> OwnedSlot {
-    match slot {
-        Slot::Field { class, field } => (false, class.to_owned(), field.to_owned()),
-        Slot::Static { class, name } => (true, class.to_owned(), name.to_owned()),
+    let (is_static, class, name) = slot.key();
+    OwnedSlot {
+        is_static,
+        class: class.into(),
+        name: name.into(),
     }
+}
+
+/// A slot's parts, so a set of [`OwnedSlot`]s is searched with a borrowed [`Slot`]. Both
+/// types hash their parts in the same order, as a derived `Hash` of [`OwnedSlot`] does.
+pub(crate) trait SlotKey {
+    /// Whether it is static, the declaring class, and the property's name.
+    fn key(&self) -> (bool, &str, &str);
+}
+
+impl SlotKey for OwnedSlot {
+    fn key(&self) -> (bool, &str, &str) {
+        (self.is_static, &self.class, &self.name)
+    }
+}
+
+impl SlotKey for Slot<'_> {
+    fn key(&self) -> (bool, &str, &str) {
+        match *self {
+            Slot::Field { class, field } => (false, class, field),
+            Slot::Static { class, name } => (true, class, name),
+        }
+    }
+}
+
+impl<'a> Borrow<dyn SlotKey + 'a> for OwnedSlot {
+    fn borrow(&self) -> &(dyn SlotKey + 'a) {
+        self
+    }
+}
+
+impl PartialEq for dyn SlotKey + '_ {
+    fn eq(&self, other: &Self) -> bool {
+        self.key() == other.key()
+    }
+}
+
+impl Eq for dyn SlotKey + '_ {}
+
+impl Hash for dyn SlotKey + '_ {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        let (is_static, class, name) = self.key();
+        is_static.hash(state);
+        class.hash(state);
+        name.hash(state);
+    }
+}
+
+/// Whether `slots` has `slot`, with no copy of its names.
+fn has_slot(slots: &FxHashSet<OwnedSlot>, slot: Slot<'_>) -> bool {
+    slots.contains(&slot as &dyn SlotKey)
 }
 
 /// The storage a summary may read, or may write.
@@ -75,7 +138,7 @@ impl Touches {
     pub(crate) fn reaches(&self, slot: Slot<'_>) -> bool {
         match self {
             Touches::Anything => true,
-            Touches::Slots(slots) => slots.contains(&own(slot)),
+            Touches::Slots(slots) => has_slot(slots, slot),
         }
     }
 
@@ -83,7 +146,9 @@ impl Touches {
         match touch {
             Touch::Nothing => {}
             Touch::Slot(slot) => {
-                if let Touches::Slots(slots) = self {
+                if let Touches::Slots(slots) = self
+                    && !has_slot(slots, slot)
+                {
                     slots.insert(own(slot));
                 }
             }

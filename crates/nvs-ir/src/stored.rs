@@ -24,7 +24,7 @@ use nvs_types::record::{Codec, Reader, Writer, codec_enum, codec_struct, codec_t
 use nvs_types::ty::TypeInterner;
 
 use crate::copies::{Fix, KeptCopy, Reason};
-use crate::effects::{Own, Summary, Touches};
+use crate::effects::{Own, OwnedSlot, Summary, Touches};
 use crate::forms::Recorded;
 use crate::ir::{
     Class, ConstantRecipes, Enum, Function, Linked, ParamChecks, Program, PropertyDefault,
@@ -71,6 +71,11 @@ codec_enum!(Touches {
     1 => Slots(slots),
 });
 
+codec_struct!(OwnedSlot {
+    is_static,
+    class,
+    name
+});
 codec_struct!(Summary { reads, writes });
 codec_struct!(Own { own, callees });
 
