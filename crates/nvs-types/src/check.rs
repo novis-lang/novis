@@ -501,7 +501,6 @@ fn check_files(
                         cache.stamp(id, &mut output);
                         if program_ids.is_empty() {
                             program_ids = files.iter().map(|file| file.src.id()).collect();
-                            cache.reserve_walk(program_ids.len());
                         }
                         let (program, walked_facts) = cache.keep_walked(
                             id,

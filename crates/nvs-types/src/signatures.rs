@@ -1919,14 +1919,6 @@ fn collect_members(
         .get(qname)
         .is_some_and(|sym| sym.kind == SymbolKind::Interface);
     reject_members_declared_twice(members, qname, env);
-    // One room per written method, so the method map never rehashes while the loop fills it.
-    let methods = members
-        .iter()
-        .filter(|member| matches!(member.kind, ClassMemberKind::Method(_)))
-        .count();
-    if methods > 0 {
-        table.entry(qname.clone()).methods.reserve(methods);
-    }
     for member in members {
         // Each member's lookups go into a set of their own while it is
         // collected, so a lookup of the member can replay them.
