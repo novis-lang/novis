@@ -396,24 +396,26 @@ the long idle, bisected to 12af9e88f4), and ee18227114 (a footprint log's writes
 `process_heap`'s debug counts, so `start_cost` holds its bounds under verify's
 `NVS_FOOTPRINT_LOG`; about 700 allocations still escape the bracket).
 
+The third session fixed two more causes. e84dec0967: the in-process language server never
+installed the footprint bracket, so `cold_memory:730` read 68 bytes over its baseline under the log.
+`serve_generation` (`crates/nvs-lsp/src/server.rs`) installs it now, and `process_live_bytes`
+(`budget/registry.rs`, `KEPT_OUT`) leaves out the bytes the log keeps. All 18 `cold_memory` tests and
+all 4 `lsp_zero_growth` tests pass with the log set. e186d680c8: an `nvs-host` lib test,
+`calls_one_after_another_use_one_thread_and_allocate_the_same`, counted 1013 for 1000 under the full
+Linux lib run, because a quiet test moved the idle clock. Both now hold `quiet::IDLE_CLOCK`.
+
+Nightly 49004866603 ran at a786f45b5d, 65 commits back. At HEAD: `bun nv rules --check` and
+rustfmt are green, every lib test passes on Linux (`bun nv linux-test --lib`), and `bun nv deep
+--only asan` is green. The ASAN and conformance 2/2 logs stopped at different tests in
+nvs-runtime's lib with no failure line, and neither reproduces. The rest of that nightly's reds have
+later commits on their files, and verify at 5cec70c5dc did not name them.
+
 ### Next
 
-Stage 7, at a full gate. Fix these reds of the second verify (run at 5cec70c5dc) in one pass:
-- `cold_memory`, `after_the_long_idle_the_live_heap_is_the_baseline_to_the_byte` (`:730`), 68
-  bytes, green in a shell. Its `Editor` runs the language server in the test process, so the
-  footprint recorder's set of lines is in `process_live_bytes` (`budget/registry.rs`), and a path
-  read first after the baseline adds a line. The fix is to keep the log's bytes out of that sum too,
-  as ee18227114 does for the counts.
-- `cold_memory` `:669` (10 vs 16) and `:886` (15 vs 16, 0 vs 10), and `zero_growth.rs:409` (a
-  time-limited request, -1,784 bytes): red beside other binaries only. Read each assertion's
-  counts before blaming load.
-- `lsp_zero_growth`, `a_disk_change_grows_nothing` (`:388`), 256 bytes, at the first run only. Six
-  parallel copies passed. It also measures its own process with the footprint log on.
-- Not run here: ASAN and linux conformance 2/2 from nightly 49004866603, whose logs stop in
-  nvs-runtime's lib tests with no error line. Run them with `bun nv linux-test`.
-
-Then `looper verify` in the background once more, then `bun nv verify --doc` and `bun nv ci
---check`.
+Stage 7, at a full gate. A third `looper verify` ran at e186d680c8. If it is green, run `bun nv
+verify --doc` and `bun nv ci --check`, fix each red, then `bun nv close --goal db-time-and-schema` and
+DONE. If it is red, the reds most likely are `cold_memory` `:669` and `:886`, and `zero_growth.rs:409`.
+Each was red beside other binaries only. Read each assertion's counts before blaming load.
 
 - Any edit to `crates/nvs-stdlib/src/db/registry.rs` makes every `Core\Db` figure stale again. Then
   rerun `bun nv proofs --record-perf --group <class>` for each class `--owed` names, on an idle

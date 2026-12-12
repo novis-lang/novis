@@ -31,6 +31,14 @@ session the bullets it ranks highest for the live goal, and names how many more 
   green four times in a shell, under load too. Verify's recorder sets the footprint log for every
   test binary (`tools/nv/select/record.ts`, `env`), and the log's writes reached `nvs`'s counts. See
   `crates/nvs-runtime/src/budget.rs`, `keep_footprint_outside`.
+- **A server a test runs in its own process installs the footprint bracket itself, because no `nvs`
+  `main` did.** In `db-time-and-schema`'s stage 7, `cold_memory`'s long idle read 68 bytes above its
+  baseline under the log. Its `Editor` serves the language server in the test, so each log line
+  was counted as heap. See `crates/nvs-lsp/src/server.rs`, `serve_generation`.
+- **A test that counts allocations on a core holds every lock its binary's clock-moving tests
+  take.** In `db-time-and-schema`'s stage 7, an `nvs-host` lib test counted 1013 allocations in one
+  batch instead of 1000, beside the other lib tests only. A quiet test's `skip_idle_time` made its
+  parked core rest. See `crates/nvs-host/src/quiet.rs`, `IDLE_CLOCK`.
 - **Give `--record-perf` one `--group` per class, and run it on an idle machine.** In
   `db-time-and-schema`'s stage 6, `--group 'Core\Db'` recorded only the `Core\Db` class's own
   members, and 180 figures of its classes stayed stale. A run beside four subagents' builds measured
