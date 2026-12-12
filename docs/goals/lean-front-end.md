@@ -1014,6 +1014,19 @@ builds, and the session builds once they all end.
                 2,312; every core 71.40 to 72.01, bound 79.3; 1.10 to 1.13 times one worker.
               - [ ] The per-part fixed tables, built once in the plan: not needed for the
                 workers test now, and kept in ### Next as a lever on the every-core peak.
+            - [x] The `large_program` profile's allocation sites in the index.
+              - [x] The index lexes a file with no token list, and again only for a file
+                with a `use` line, into its thread's list (`7e00ea7e81`): 315,608.
+              - [x] A read's hash walks a class's ancestors into its thread's list
+                (`55962915bc`), and sorts the used and missed names in one list
+                (`3823032e4d`): 309,813.
+              - [x] An autoloaded file's path is compared with its class name in place
+                (`6641ee1280`): 304,093.
+              - [x] A record's used and missed names are the check's shared names
+                (`e007d616ba`), a used class shares its name, and a member's symbol is one
+                exact allocation (`def4eb2878`): `code refs` 290,928, 7.27, bound 8.0; the
+                check 295,137, 7.37, bound 8.2.
+              - [x] The shape scan keeps a namespace as its text (`2d97f53480`): 289,248.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -1038,36 +1051,51 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first three items are done. On `large_program` the check
-is at 61.11 bytes per source byte (bound 66.9) and 7.72 allocations per token, 309,058
-(bound 8.5). A cold `code refs` at one worker is at 61.44 (bound 67.6) and 8.04, 321,781
-(bound 8.9). At every core, in two runs of the whole file, it measured 71.40 and 72.01
-(bound 79.3) and 9.35 allocations per token, 374,115 (bound 10.3). The workers test
-measured 1.10 and 1.13 (bound 1.25).
+is at 60.93 bytes per source byte (bound 66.9) and 7.36 allocations per token, 294,450
+(bound 8.2). A cold `code refs` at one worker is at 61.12 (bound 67.3) and 7.23, 289,248
+(bound 8.0). At every core, beside the file's other cases, it measured 69.18 to 73.47
+(bound 79.3) and 8.26 allocations per token, 330,499 (bound 9.2). The workers test
+measured 1.16 (bound 1.25).
 
-This session: `56595a9713`. An `ExprTypeTable` keeps its rare program rows and rare
-per-span facts in two groups, `RareRows` and `RareFacts`, each an `Option<Box<_>>` made on
-its first write (`Rare`, `crates/nvs-types/src/expr_table.rs`), with a `Deref` to one static
-empty group. A merge into a table with no group moves the part's box, and
-`take_facts_out` moves the facts box. The record writes each group as an `Option`, and
-`record::FORMAT` is 13. A probe on the 100-copy tree showed which rare fields most files
-write: `ctor_accesses` (every class), `callable_values` and `proven_callbacks`. Those three
-stay inline. Then `property_defaults`, `plain_arrays` and `foreach` make a box in about one
-file of five. `an_empty_table_keeps_its_rare_fields_in_no_box` pins 344 bytes.
+This session: seven slices on the index's allocation sites (`7e00ea7e81` to
+`2d97f53480`), listed under stage 9 and in ### Next.
 
-`origin/main` is still `e3a5a4e8ea` (checked with `git fetch`), and nightly 48852666865
-ran on it, so its seven failed jobs (the acceptance sweep's list) ran on that tree. Local
-`main` has a fix for each (`fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95`,
-`e990155cb3` and after). Only a push and the next nightly confirm them, and a session does
-not push.
+`origin/main` is still `e3a5a4e8ea` (checked with `git fetch` this session), and nightly
+48852666865 ran on it, so its seven failed jobs (the acceptance sweep's list) ran on that
+tree. Local `main` has a fix for each (`fefd14707b`, `ea5665beec`, `7ff4351194`,
+`e459bcad95`, `e990155cb3` and after). Only a push and the next nightly confirm them, and a
+session does not push.
 
 ### Next
 
 **The final bounds** (`crates/nvs-cli/tests/start_cost.rs`, `CODE_ONE_WORKER`,
 `CODE_EVERY_CORE`, `CHECK`): 24 bytes per source byte for `code refs` at one worker and at
-every core, 14 for the check, and 4 allocations per token for both. The figures are 61.44,
-71.40 to 72.01, 61.11, 8.04 and 7.72, so each needs structural work.
+every core, 14 for the check, and 4 allocations per token for both. The figures are 61.12,
+69.18 to 73.47, 60.93, 7.23 and 7.36, so each needs structural work.
 
-Tests that may go red at the full gate, from this session: a test that pins a stored
+What this session landed, from `.agent-tmp/profile-large-code.txt`:
+`index::written_words` reads tokens straight from a `Lexer`, and `index::reads` returns
+nothing for a file with no import and otherwise lexes into the thread's `TOKENS` list.
+`file_key::with_ancestors` fills the thread's `ANCESTORS` list, and `Surfaces::each_read`
+sorts the used and then the missed names in one list. `autoload::spelled_exactly` compares
+in place (`a_found_file_is_accepted_only_where_its_name_is_spelled_exactly`). `LookedUp`'s
+lists are `Vec<Arc<str>>` cloned from the check's `Uses`, with the stored bytes unchanged.
+`Uses::class` inserts `QName::shared`, `member_symbol` is exact, and `scan_shape` carries
+a `namespace` line's text.
+
+**First, a new profile** (`bun nv start-cost --profile code --large`, in the background),
+since this session took most of the small index sites the old one ranked. What is left of
+that list: `index::add`'s keys (`index.rs`, `add_keyed`), `walk::Node`'s exact lists,
+`Resolver::declare` and `AliasResolver::record_members`' joins, `QName::split_segments` in
+`resolve::qname_segments`, `UseMaps::walk` and `FileScope::of` (`definition.rs`), and
+`candidate_at`'s `format!` per probe (`autoload.rs`). By bytes at the peak, the AST's exact
+lists, the `MethodSig` and `(Box<str>, Uses)` maps' rehashes and `Declaration`'s growth.
+
+Tests that may go red at the full gate, from this session: an `nvs-lsp` test that builds a
+`LookedUp` with `String`s or compares its lists with `String`s (every test target builds,
+so none is expected), and an `nvs-hir` autoload test of a braced `namespace` whose name span
+has no text (a name under it is now the bare name, not one with a leading `\`). From the
+session before: a test that pins a stored
 record's bytes or the format number 12, and a test that reads an `ExprTypeTable` field by
 name (the fields are private to `expr_table.rs`, and every test target builds, so none is
 expected).
@@ -1090,12 +1118,17 @@ taken before `2202df5ff1`, so apply it with `git apply --3way --exclude` of `gra
   0.02, then 0.01 each for the `files` list, `left_out` and `owned`, the adopted
   signatures and `defaults`. 14 extra parts times 0.13 is about 1.8 MB of the excess.
   Building the enum and attribute tables once in the plan and sharing them through
-  `Resolution`, as the signatures are, is the candidate.
+  `Resolution`, as the signatures are, is the candidate. The enum table owns its data. The
+  attribute table borrows the files' statements (`AttributeTable<'a>`,
+  `retrieval.rs`), so it must own or share its sites before a `Resolution` can keep it.
+  `build_enum_table` also reports diagnostics, which a shared table must still give each
+  part that reports them.
 - The walk adds about 6 KB per file: the program table's facts and one stub output per
   file. A stub is a boxed `FileOutput`, now about 0.8 KB inline (`56595a9713`).
 
-**Then the `large_program` profile's sites** (`.agent-tmp/profile-large-code.txt`, before
-`45220de45e`), by blocks: `walk::Node`'s exact lists 4.6% (`walk::close`), the `ignore`
+**The old `large_program` profile's sites, as ranked before this session took the token
+lists, the ancestors, `LookedUp`, `Uses::class`, `member_symbol` and `scan_shape`**
+(`.agent-tmp/profile-large-code.txt`, before `45220de45e`), by blocks: `walk::Node`'s exact lists 4.6% (`walk::close`), the `ignore`
 walk in `lenders::sources` 3.2% (one walk from `index::tree`, about 25 blocks per entry
 inside the crate; replacing it means reimplementing the ignore-file rules, so it stays),
 `QName::join` 3.2% (left: `autoload::scan_shape` `:2266`, `Resolver::declare`,
