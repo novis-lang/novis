@@ -1105,6 +1105,12 @@ builds, and the session builds once they all end.
                       one `Seen` (`db47e2811c`): the check 247,015.
                     - [x] A declaration's modifier list is inline (`ast::Modifiers`,
                       `e30eb21127`): the check 245,259, `code refs` 227,844.
+                    - [x] A lowered function's name is its frame label's shared string
+                      (`ir::Function::name`, `59d98f948f`): the check 241,248.
+                    - [x] A method's label is one shared string from the check to its
+                      lowering (`ExprTypeTable::shared_method_label`,
+                      `Lowering::of_method`, `ebcbd7dd7a`): the check 238,640, 5.96, bound
+                      6.6; `code refs` 226,619, 5.66, bound 6.3 (`b0798eb142`).
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -1128,35 +1134,50 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9's first three items are done. On `large_program` the check
-is at 59.92 bytes per source byte (bound 66.9) and 245,259 allocations, 6.13 per token
-(bound 7.1). A cold `code refs` at one worker is at 57.44 (bound 64.7) and 227,844, 5.69
-(bound 6.7). At every core it measured 70.06 to 71.34 (bound 79.3) and 260,804, 6.52 (bound
-7.6). The bounds were not lowered this session: lower them with the next slice, from a run
-of the whole `start_cost` file. The workers test last measured 1.16 to 1.18 (bound 1.25),
-five sessions ago.
+Stages 1 to 8 are done. Stage 9's first three items are done. Two runs of the whole
+`start_cost` file after this session's slices: the check at 59.77 to 59.79 bytes per source
+byte (bound 65.8) and 238,640 allocations, 5.96 per token (bound 6.6). A cold `code refs` at
+one worker at 57.41 to 57.45 (bound 63.2) and 226,619, 5.66 (bound 6.3). At every core 68.90
+to 70.87 (bound 78.0) and 259,578, 6.49 (bound 7.2). The workers test measured 1.12 and 1.13
+(bound 1.25). The bounds were lowered from these runs (`b0798eb142`).
 
-This session's ten slices (`162f24945f` to `4b70b31c9c`) are each recorded under stage 9.
-A new `check` profile is `.agent-tmp/profile-large-check4.txt` (taken after `40a75a0858`).
-Clippy over every target is clean, and `cargo fmt --check` is clean.
+This session's two slices (`59d98f948f`, `ebcbd7dd7a`) are recorded under stage 9. Clippy
+over every target is clean, and `cargo fmt --check` is clean.
 
 On the 100-copy tree a counted check splits 1,144k allocations (173k tokens) into
 `collection` 255k (1.47 a token), `check` 489k (2.82) and about 390k after it (2.25, the
-warnings' lowering). Each phase needs cutting to reach 4.
+warnings' lowering), before this session. Each phase needs cutting to reach 4.
 
-The nightly failures: `origin/main` is still `e3a5a4e8ea` and nightly 48852666865 ran on
-it. Local `main` fixes each (`fefd14707b`, `ea5665beec`, `7ff4351194`, `e990155cb3`,
-`08b317b2c7`). Only a push and the next nightly confirm them; a session does not push.
+The nightly failures: `origin/main` is still `e3a5a4e8ea`, and nightly 48852666865 ran on
+it (checked this session). Local `main` fixes each (`fefd14707b`, `ea5665beec`,
+`7ff4351194`, `e990155cb3`, `08b317b2c7`). Only a push and the next nightly confirm them; a
+session does not push.
 
 ### Next
 
 **The final bounds** (`crates/nvs-cli/tests/start_cost.rs`, `CODE_ONE_WORKER`,
 `CODE_EVERY_CORE`, `CHECK`): 24 bytes per source byte for `code refs` at one worker and at
-every core, 14 for the check, and 4 allocations per token for both. The figures are 60.19,
-72.80, 60.24, 6.30 and 6.64, so each needs structural work: no site left in either profile
+every core, 14 for the check, and 4 allocations per token for both. The figures are 57.45,
+70.87, 59.79, 5.66 and 5.96, so each needs structural work: no site left in either profile
 is over 2% of blocks.
 
-**This session's next sites, from `.agent-tmp/profile-large-check4.txt`, by blocks:**
+**First, in order:** 1. Take a new `check` profile (`bun nv start-cost --profile check
+--large`, in the background), since `check_method`'s label and the function name are taken.
+2. `ResolvedCall::label` and `lower_method_call`'s labels (the rest of `QName::member_text`):
+an IR call target is a `String` read in 24 files across `nvs-ir` and `nvs-codegen`. Making
+`InstKind::Call::target` an `Arc<str>` lets a call share its resolved call's label. The
+`Function::name` slice shows the shape: about 60 compile fixes, most `== "x"` to
+`&*x == "x"` and `.clone()` to `.to_string()` where a `String` is kept. 3. The lowering's
+other per-function lists (`frame_label`, the `Inst` and `BasicBlock` lists), below. 4. The
+generator and anonymous-function lowerings still build their label with `format!` and then
+copy it into the `Lowering`: `Lowering::of_method` could take it as an `Arc` too.
+
+Tests that may go red at the full gate, from this session: an `nvs-ir`, `nvs-codegen` or
+`nvs-cli` test that compares `Function::name` with a `String` through `contains` or a map
+key (every test target builds, so none is expected), and an `nvs-types` inline-snapshot test
+that relied on a row's owner being moved, not copied (the text is the same).
+
+**The session before's next sites, from `.agent-tmp/profile-large-check4.txt`, by blocks:**
 `insert_member` 2.2% (weighed, stays), `QName::member_text` 1.2% (`check_method`'s label
 `check.rs:1656` 42%, which two tables keep; `ResolvedCall::label` 31%; `lower_method_call`
 28%), one function's lowering lists 1.1% each (`Lowering::new` `mod.rs:3688`, `frame_label`
