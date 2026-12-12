@@ -518,6 +518,9 @@ fn walk(
     // entry.
     let mut scan: Option<Span> = asked.scan.then(|| Span::at(entry_id, 0));
     let mut probed: FxHashSet<QName> = FxHashSet::default();
+    // Every name the walk built for a class nothing had declared yet, by its
+    // text, so a class named in many files is built once (`Harvest::built`).
+    let mut built: FxHashSet<QName> = FxHashSet::default();
     let mut autoload_map: Option<AutoloadMap> = None;
     // The classes a link names in a folder with `links` and no `code`, each read for
     // its routes and never queued (`crate::link_targets`).
@@ -553,9 +556,11 @@ fn walk(
             let mut harvest = Harvest {
                 symbols: Some(&resolver.module().symbols),
                 uses: Some(&uses),
+                built: std::mem::take(&mut built),
                 ..Harvest::default()
             };
             find_in_file(&stmts, map.file(id), &mut harvest);
+            built = std::mem::take(&mut harvest.built);
             for (name, _) in &harvest.names {
                 record_component(name, &components);
             }
@@ -1143,6 +1148,10 @@ struct Harvest<'s> {
     /// The names declared so far, so a written name that is one of them
     /// shares its declaration's name and builds none.
     symbols: Option<&'s crate::SymbolTable>,
+    /// Each name an earlier file's walk built because nothing had declared it
+    /// yet, so a later file that names the same class shares it. It lives for
+    /// the whole `require` walk: one entry per distinct undeclared class name.
+    built: FxHashSet<QName>,
     /// Each statically-known `require` target's path, as the segments it is
     /// built out of, and its span. Segments rather than one cooked string
     /// because a constant in the path cannot be answered where it is read —
@@ -1198,23 +1207,43 @@ impl Harvest<'_> {
 /// `extends`/`implements` reference — the same answer, reached the same way,
 /// so an autoload lookup can never disagree with the resolver that will
 /// later look the name up in the symbol table. A `Core` name is judged on
-/// its text, so no name is built for one.
+/// its text, so no name is built for one. A name the symbol table does not
+/// have yet is built once per walk and shared from [`Harvest::built`].
 fn record_name(name: &Name, src: &SourceFile, out: &mut Harvest<'_>) {
     let Some(text) = src.span_text(name.span) else {
         return;
     };
     let qname = match out.symbols {
         Some(symbols) => {
-            let in_core = crate::hierarchy::with_resolved(
-                text,
-                &out.namespace,
-                out.imports(),
-                QName::text_is_core,
-            );
-            if in_core {
+            let imports = out.shared.unwrap_or(&out.imports);
+            if !text.contains('\\')
+                && let Some(target) = imports.get(text)
+            {
+                if target.is_core() {
+                    return;
+                }
+                out.names.push((target.clone(), name.span));
                 return;
             }
-            crate::hierarchy::resolve_ref_in(text, &out.namespace, out.imports(), symbols)
+            let built = &mut out.built;
+            let found = crate::hierarchy::with_resolved(text, &out.namespace, imports, |name| {
+                if QName::text_is_core(name) {
+                    return None;
+                }
+                if let Some(symbol) = symbols.get_text(name) {
+                    return Some(symbol.qname.clone());
+                }
+                if let Some(shared) = built.get(name) {
+                    return Some(shared.clone());
+                }
+                let fresh = QName::parse(name);
+                built.insert(fresh.clone());
+                Some(fresh)
+            });
+            let Some(qname) = found else {
+                return;
+            };
+            qname
         }
         None => crate::hierarchy::resolve_ref(text, &out.namespace, out.imports()),
     };
