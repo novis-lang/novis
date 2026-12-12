@@ -760,7 +760,7 @@ impl<'a> Lowering<'a> {
             // is the only owner — a `Const::Str` argument leaks without this,
             // once per use site of the constant. Staged the same way a written
             // argument is, so the builder's own failure edge drops them too.
-            let values: Vec<ValueId> = args
+            let values: crate::ir::Args = args
                 .iter()
                 .map(|arg| {
                     let (v, ty) = self.emit_const_arg(arg, None, env, cur);
@@ -773,7 +773,7 @@ impl<'a> Lowering<'a> {
                 Ty::Object,
                 InstKind::CoreCall {
                     symbol,
-                    args: values.into(),
+                    args: values,
                     subject: None,
                     proven: 0,
                     plain: 0,
@@ -1034,7 +1034,7 @@ impl<'a> Lowering<'a> {
             *cur,
         );
         self.account_for_arg(anon_fn, callable_ty, borrowed, aliasing, *cur);
-        let mut values = vec![anon_fn];
+        let mut values = crate::ir::Args::from([anon_fn]);
         assert!(
             list.iter().all(|arg| arg.name.is_none()),
             "nvs-ir: a `name:` argument reached a call through a `callable` — this crate trusts \
@@ -1100,7 +1100,7 @@ impl<'a> Lowering<'a> {
             Ty::Tagged,
             InstKind::HelperCall {
                 helper,
-                args: values.into(),
+                args: values,
             },
             env,
         );
@@ -1300,7 +1300,7 @@ impl<'a> Lowering<'a> {
             return self.close_nullsafe(guard, bound, bound_ty, env, cur);
         }
         self.account_for_arg(bound, bound_ty, ArgOwnership::Borrowed, false, *cur);
-        let mut values = vec![bound];
+        let mut values = crate::ir::Args::from([bound]);
         let helper = if rest.iter().any(|arg| arg.spread) {
             let rest: Vec<&nvs_syntax::ast::Arg> = rest.iter().collect();
             let array = self.lower_args_as_array(&rest, None, env, cur);
@@ -1322,7 +1322,7 @@ impl<'a> Lowering<'a> {
             Ty::Tagged,
             InstKind::HelperCall {
                 helper,
-                args: values.into(),
+                args: values,
             },
             env,
         );
@@ -1689,7 +1689,7 @@ pub(crate) fn delegation_forward(
 
     let mut entry_block = entry;
     let mut params = vec![Ty::Object];
-    let mut args = Vec::new();
+    let mut args = crate::ir::Args::default();
     let mut insts = vec![defines(this, Ty::Object, InstKind::Param(0))];
     for (at, param) in delegation.params.iter().enumerate() {
         let ty = super::erase_checked_ty(*param, checked_types);
@@ -1842,7 +1842,7 @@ pub(crate) fn delegation_forward(
             method: delegation.method.clone(),
             fallback: None,
             receiver: Some(inner),
-            args: args.into(),
+            args,
         },
         on_error: Some(landing),
         raise_site: None,

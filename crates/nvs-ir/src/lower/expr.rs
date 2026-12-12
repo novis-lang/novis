@@ -4582,7 +4582,8 @@ impl<'a> Lowering<'a> {
         // parameter tags, never names). It goes **last**, after the two
         // narrowings above, so that the argument the method form alone takes
         // stays the one at the end of the list.
-        let mut call_args = vec![path_v, args_v, output_v, on_v, limits_v, grants_v];
+        let mut call_args =
+            crate::ir::Args::from([path_v, args_v, output_v, on_v, limits_v, grants_v]);
         if let Some((_, names)) = &method {
             let (names_v, _) = self.emit(*cur, Ty::Str, InstKind::ConstStr(names.join(",")));
             self.account_for_arg(names_v, Ty::Str, ArgOwnership::Borrowed, false, *cur);
@@ -4608,7 +4609,7 @@ impl<'a> Lowering<'a> {
                 } else {
                     nvs_types::CORE_SCRIPT_SPAWN
                 },
-                args: call_args.into(),
+                args: call_args,
                 subject: None,
                 proven: 0,
                 plain: 0,
@@ -4773,7 +4774,7 @@ impl<'a> Lowering<'a> {
         let CallArgs::List(list) = args else {
             panic!("nvs-ir: a resolved route link has a written argument list")
         };
-        let mut lowered = vec![template];
+        let mut lowered = crate::ir::Args::from([template]);
         // A route of another module: the handler follows the path, and the
         // server picks the mount that serves it.
         if let Some(handler) = &handler {
@@ -4850,7 +4851,7 @@ impl<'a> Lowering<'a> {
             Ty::Str,
             InstKind::CoreCall {
                 symbol,
-                args: lowered.into(),
+                args: lowered,
                 subject: None,
                 proven: 0,
                 plain: 0,
@@ -6410,7 +6411,7 @@ impl<'a> Lowering<'a> {
             self.emit_retain(cur, object_v);
         }
         let (name_v, _) = self.emit(cur, Ty::Str, InstKind::ConstStr(name.to_owned()));
-        let mut args = vec![name_v];
+        let mut args = crate::ir::Args::from([name_v]);
         let method = match value {
             Some((v, ty, fresh)) => {
                 if ty.is_refcounted() {
@@ -6448,7 +6449,7 @@ impl<'a> Lowering<'a> {
                 method: method.to_owned(),
                 fallback,
                 receiver: Some(object_v),
-                args: args.into(),
+                args,
             },
             env,
         );

@@ -797,7 +797,7 @@ pub(crate) fn lower_callable(
         v
     });
 
-    let mut args = Vec::with_capacity(params.len());
+    let mut args = crate::ir::Args::with_capacity(params.len());
     let mut class_checks: Vec<(usize, ValueId, String)> = Vec::new();
     // What a bare `callable` call checks each argument against, from the
     // `invoke` row. A forwarded method's variadic tail and its `covariant`
@@ -988,13 +988,13 @@ pub(crate) fn lower_callable(
             .chain(path_graph)
             .chain(site)
             .chain(query_site)
-            .collect::<Vec<_>>();
+            .collect::<crate::ir::Args>();
         let (v, _) = low.emit_fallible(
             cur,
             ret,
             InstKind::CoreCall {
                 symbol,
-                args: args.into(),
+                args,
                 subject: None,
                 proven: 0,
                 plain: 0,
@@ -1020,13 +1020,13 @@ pub(crate) fn lower_callable(
                     method: call.method.to_string(),
                     fallback: call.has_body.then_some(target),
                     receiver: Some(receiver),
-                    args: args.into(),
+                    args,
                 }
             }
             Some(receiver) => InstKind::Call {
                 target,
                 receiver: Some(receiver),
-                args: args.into(),
+                args,
             },
             // A static target's slot 0 carries the called class, as it does
             // at an ordinary call site. `static_class` is the class the site
@@ -1050,7 +1050,7 @@ pub(crate) fn lower_callable(
                     method: call.method.to_string(),
                     fallback: call.has_body.then_some(target),
                     receiver: None,
-                    args: args.into(),
+                    args,
                 }
             }
             // An enum's static method, and every static method an `extend`
@@ -1060,7 +1060,7 @@ pub(crate) fn lower_callable(
                 InstKind::Call {
                     target,
                     receiver: Some(zero),
-                    args: args.into(),
+                    args,
                 }
             }
             None => {
@@ -1077,7 +1077,7 @@ pub(crate) fn lower_callable(
                     InstKind::Call {
                         target,
                         receiver: Some(desc),
-                        args: args.into(),
+                        args,
                     }
                 } else {
                     InstKind::CallVirtual {
@@ -1085,7 +1085,7 @@ pub(crate) fn lower_callable(
                         method: call.method.to_string(),
                         fallback: None,
                         receiver: None,
-                        args: args.into(),
+                        args,
                     }
                 }
             }
@@ -1151,7 +1151,7 @@ pub(crate) fn lower_callable(
 fn pass_omitted_defaults(
     low: &mut Lowering<'_>,
     call: &ResolvedCall,
-    args: &mut Vec<ValueId>,
+    args: &mut crate::ir::Args,
     ownership: ArgOwnership,
     env: &mut Env,
     cur: &mut BlockId,
@@ -1181,13 +1181,13 @@ fn build_thunk_body(
     low: &mut Lowering<'_>,
     built: &str,
     ctor: Option<&ResolvedCall>,
-    args: Vec<ValueId>,
+    args: crate::ir::Args,
     params: &[Ty],
     mark: usize,
     env: &mut Env,
     cur: &mut BlockId,
 ) -> ValueId {
-    let mut values = Vec::with_capacity(args.len());
+    let mut values = crate::ir::Args::with_capacity(args.len());
     if let Some(call) = ctor {
         let sig = ArgSig::of(call);
         let checked_types = low.checked_types;
@@ -1231,7 +1231,7 @@ fn build_thunk_body(
         InstKind::New {
             class: built.into(),
             ctor: ctor.map(|call| call.label()),
-            args: values.into(),
+            args: values,
         },
         env,
     );

@@ -49,24 +49,84 @@ impl<'a> Lowering<'a> {
         cur: &mut BlockId,
     ) -> (ValueId, Ty) {
         let (helper, ty, args, negate) = match op {
-            BinaryOp::Add => (Helper::DecimalAdd, Ty::Decimal, vec![lhs, rhs], false),
-            BinaryOp::Sub => (Helper::DecimalSub, Ty::Decimal, vec![lhs, rhs], false),
-            BinaryOp::Mul => (Helper::DecimalMul, Ty::Decimal, vec![lhs, rhs], false),
-            BinaryOp::Div => (Helper::DecimalDiv, Ty::Decimal, vec![lhs, rhs], false),
-            BinaryOp::Mod => (Helper::DecimalMod, Ty::Decimal, vec![lhs, rhs], false),
-            BinaryOp::Eq => (Helper::DecimalEq, Ty::Bool, vec![lhs, rhs], false),
-            BinaryOp::NotEq => (Helper::DecimalEq, Ty::Bool, vec![lhs, rhs], true),
-            BinaryOp::Lt => (Helper::DecimalLt, Ty::Bool, vec![lhs, rhs], false),
-            BinaryOp::Gt => (Helper::DecimalLt, Ty::Bool, vec![rhs, lhs], false),
-            BinaryOp::LtEq => (Helper::DecimalLtEq, Ty::Bool, vec![lhs, rhs], false),
-            BinaryOp::GtEq => (Helper::DecimalLtEq, Ty::Bool, vec![rhs, lhs], false),
+            BinaryOp::Add => (
+                Helper::DecimalAdd,
+                Ty::Decimal,
+                crate::ir::Args::from([lhs, rhs]),
+                false,
+            ),
+            BinaryOp::Sub => (
+                Helper::DecimalSub,
+                Ty::Decimal,
+                crate::ir::Args::from([lhs, rhs]),
+                false,
+            ),
+            BinaryOp::Mul => (
+                Helper::DecimalMul,
+                Ty::Decimal,
+                crate::ir::Args::from([lhs, rhs]),
+                false,
+            ),
+            BinaryOp::Div => (
+                Helper::DecimalDiv,
+                Ty::Decimal,
+                crate::ir::Args::from([lhs, rhs]),
+                false,
+            ),
+            BinaryOp::Mod => (
+                Helper::DecimalMod,
+                Ty::Decimal,
+                crate::ir::Args::from([lhs, rhs]),
+                false,
+            ),
+            BinaryOp::Eq => (
+                Helper::DecimalEq,
+                Ty::Bool,
+                crate::ir::Args::from([lhs, rhs]),
+                false,
+            ),
+            BinaryOp::NotEq => (
+                Helper::DecimalEq,
+                Ty::Bool,
+                crate::ir::Args::from([lhs, rhs]),
+                true,
+            ),
+            BinaryOp::Lt => (
+                Helper::DecimalLt,
+                Ty::Bool,
+                crate::ir::Args::from([lhs, rhs]),
+                false,
+            ),
+            BinaryOp::Gt => (
+                Helper::DecimalLt,
+                Ty::Bool,
+                crate::ir::Args::from([rhs, lhs]),
+                false,
+            ),
+            BinaryOp::LtEq => (
+                Helper::DecimalLtEq,
+                Ty::Bool,
+                crate::ir::Args::from([lhs, rhs]),
+                false,
+            ),
+            BinaryOp::GtEq => (
+                Helper::DecimalLtEq,
+                Ty::Bool,
+                crate::ir::Args::from([rhs, lhs]),
+                false,
+            ),
             // The one row here whose answer is neither a `bool` nor a
             // `decimal`: `<=>` is the ordering the comparisons above each ask
             // one question of, returned whole. `rule:types/arithmetic` grants it on the same
             // grounds it grants them — an exact comparison is computable
             // across every pairing, including the `decimal`/`float` one
             // arithmetic refuses.
-            BinaryOp::Cmp => (Helper::DecimalCmp, Ty::Int, vec![lhs, rhs], false),
+            BinaryOp::Cmp => (
+                Helper::DecimalCmp,
+                Ty::Int,
+                crate::ir::Args::from([lhs, rhs]),
+                false,
+            ),
             // Every `BinaryOp` is accounted for and this arm has no reachable
             // target left. The rows above are exactly what `rule:types/arithmetic`
             // grants a `decimal`: the arithmetic operators, `==`/`!=`, the
@@ -95,10 +155,7 @@ impl<'a> Lowering<'a> {
                  table; see this arm's own comment for the roster it subtracts"
             ),
         };
-        let inst = InstKind::HelperCall {
-            helper,
-            args: args.into(),
-        };
+        let inst = InstKind::HelperCall { helper, args };
         // Only the arithmetic rows can *throw*: every one of them raises
         // `ArithmeticError` on either overflow kind, and `/` on a zero
         // divisor. A comparison is total — and still takes an error edge,
@@ -1044,21 +1101,14 @@ impl<'a> Lowering<'a> {
                 self.account_for_arg(value, ty, ArgOwnership::Borrowed, borrowed, *cur);
             }
             let (helper, ty, args) = match op {
-                BinaryOp::Lt => (Helper::ValueLt, Ty::Bool, vec![lv, rv]),
-                BinaryOp::Gt => (Helper::ValueLt, Ty::Bool, vec![rv, lv]),
-                BinaryOp::LtEq => (Helper::ValueLtEq, Ty::Bool, vec![lv, rv]),
-                BinaryOp::GtEq => (Helper::ValueLtEq, Ty::Bool, vec![rv, lv]),
-                _ => (Helper::ValueCmp, Ty::Int, vec![lv, rv]),
+                BinaryOp::Lt => (Helper::ValueLt, Ty::Bool, crate::ir::Args::from([lv, rv])),
+                BinaryOp::Gt => (Helper::ValueLt, Ty::Bool, crate::ir::Args::from([rv, lv])),
+                BinaryOp::LtEq => (Helper::ValueLtEq, Ty::Bool, crate::ir::Args::from([lv, rv])),
+                BinaryOp::GtEq => (Helper::ValueLtEq, Ty::Bool, crate::ir::Args::from([rv, lv])),
+                _ => (Helper::ValueCmp, Ty::Int, crate::ir::Args::from([lv, rv])),
             };
-            let (answer, _) = self.emit_fallible(
-                *cur,
-                ty,
-                InstKind::HelperCall {
-                    helper,
-                    args: args.into(),
-                },
-                env,
-            );
+            let (answer, _) =
+                self.emit_fallible(*cur, ty, InstKind::HelperCall { helper, args }, env);
             self.release_temporaries_since(mark, *cur);
             return (answer, ty);
         }
@@ -1241,22 +1291,14 @@ impl<'a> Lowering<'a> {
             && matches!(rty, Ty::Int | Ty::Uint | Ty::Float)
         {
             let (helper, args) = match op {
-                BinaryOp::Lt => (Helper::NumericLt, vec![lv, rv]),
-                BinaryOp::Gt => (Helper::NumericLt, vec![rv, lv]),
-                BinaryOp::LtEq => (Helper::NumericLtEq, vec![lv, rv]),
-                _ => (Helper::NumericLtEq, vec![rv, lv]),
+                BinaryOp::Lt => (Helper::NumericLt, crate::ir::Args::from([lv, rv])),
+                BinaryOp::Gt => (Helper::NumericLt, crate::ir::Args::from([rv, lv])),
+                BinaryOp::LtEq => (Helper::NumericLtEq, crate::ir::Args::from([lv, rv])),
+                _ => (Helper::NumericLtEq, crate::ir::Args::from([rv, lv])),
             };
             // Nothing is released: every representation in this arm is a
             // scalar, so neither operand is `Ty::is_refcounted`.
-            return self.emit_fallible(
-                *cur,
-                Ty::Bool,
-                InstKind::HelperCall {
-                    helper,
-                    args: args.into(),
-                },
-                env,
-            );
+            return self.emit_fallible(*cur, Ty::Bool, InstKind::HelperCall { helper, args }, env);
         }
         // `rule:types/arithmetic`'s "either operand a `float`" row, made real: the
         // checker types the pair `float`, but until here both operands still
