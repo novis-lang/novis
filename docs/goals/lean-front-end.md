@@ -1027,6 +1027,16 @@ builds, and the session builds once they all end.
                 exact allocation (`def4eb2878`): `code refs` 290,928, 7.27, bound 8.0; the
                 check 295,137, 7.37, bound 8.2.
               - [x] The shape scan keeps a namespace as its text (`2d97f53480`): 289,248.
+            - [ ] The profile after `2d97f53480` (`.agent-tmp/profile-large-code2.txt`),
+              and its largest sites (### Next).
+              - [x] An autoload probe builds its path in one allocation, and a recorded
+                probe moves its paths into the trace (`8959c7a255`): the check 292,718.
+              - [x] A name posted once keeps its posting in the map's slot
+                (`index::Posted`, `de1882c7ce`): `code refs` 280,676.
+              - [x] An index record walks a file into one flat list of its nodes
+                (`walk::flat_of_stmts`, `c420e7978e`): `code refs` 269,659, 6.74.
+              - [ ] `requires::record_name`'s names, shared per class.
+              - [ ] `Surfaces::record` and `each_read`.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -1051,14 +1061,19 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first three items are done. On `large_program` the check
-is at 60.93 bytes per source byte (bound 66.9) and 7.36 allocations per token, 294,450
-(bound 8.2). A cold `code refs` at one worker is at 61.12 (bound 67.3) and 7.23, 289,248
-(bound 8.0). At every core, beside the file's other cases, it measured 69.18 to 73.47
-(bound 79.3) and 8.26 allocations per token, 330,499 (bound 9.2). The workers test
-measured 1.16 (bound 1.25).
+is at 61.02 bytes per source byte (bound 66.9) and 7.31 allocations per token, 292,752
+(bound 8.2). A cold `code refs` at one worker is at 61.22 (bound 67.3) and 6.74, 269,659
+(bound 8.0). At every core it measured 74.14 run alone (bound 79.3) and 7.77 allocations
+per token, 310,952 (bound 9.2). The workers test measured 1.19, 1.21 and 1.22 in three
+runs (bound 1.25), against 1.16 in one run the session before. The postings live once in
+the server, so no slice of this session should move the ratio. Run it three times before
+the next index slice, and take the per-part fixed tables below first if it reaches 1.25.
 
-This session: seven slices on the index's allocation sites (`7e00ea7e81` to
-`2d97f53480`), listed under stage 9 and in ### Next.
+This session: a new `large_program` profile of `code refs`
+(`.agent-tmp/profile-large-code2.txt`), and three slices from it. An autoload probe builds
+its path in one allocation (`8959c7a255`). A name posted once keeps its posting in the
+map's slot (`index::Posted`, `de1882c7ce`). An index record walks a file into one flat
+list of its nodes (`walk::flat_of_stmts`, `walk::Flat`, `c420e7978e`).
 
 `origin/main` is still `e3a5a4e8ea` (checked with `git fetch` this session), and nightly
 48852666865 ran on it, so its seven failed jobs (the acceptance sweep's list) ran on that
@@ -1070,10 +1085,40 @@ session does not push.
 
 **The final bounds** (`crates/nvs-cli/tests/start_cost.rs`, `CODE_ONE_WORKER`,
 `CODE_EVERY_CORE`, `CHECK`): 24 bytes per source byte for `code refs` at one worker and at
-every core, 14 for the check, and 4 allocations per token for both. The figures are 61.12,
-69.18 to 73.47, 60.93, 7.23 and 7.36, so each needs structural work.
+every core, 14 for the check, and 4 allocations per token for both. The figures are 61.22,
+74.14, 61.02, 6.74 and 7.31, so each needs structural work.
 
-What this session landed, from `.agent-tmp/profile-large-code.txt`:
+**The profile after `2d97f53480`** (`.agent-tmp/profile-large-code2.txt`, `code refs` on
+`large_program`), by blocks: `walk::Node`'s exact lists 5.7% and the `descendants` list
+1.2% (now taken for the index's record walk; `arguments.rs`, `extract.rs`, `imports.rs`,
+`inline.rs`, `locals.rs` and `signature_change.rs` still build the tree, and none runs in
+a cold `code refs`), the `ignore` walk in `lenders::sources` 4.0% (stays, as below),
+`index::add_keyed` 3.2% and its key 2.1% (the list now taken), `QName::parse` 2.0%,
+`uses::insert_member` 1.9% (weighed: nothing left), `Surfaces::record` 1.5%,
+`QName::join` 1.4%, `Surfaces::each_read` 1.4%, `QName::split_segments` 1.4%. By bytes at
+the peak: `add_keyed`'s list 5.0% (now taken) and the postings tables 3.9%, the `Stmt`,
+`ClassMember`, surface `Row` and syntax index `Entry` lists 4.3 to 5.0% (exact),
+`Declaration`'s growth 3.8%, the `MethodSig` and `(Box<str>, Uses)` maps' rehashes 3.8%
+and 3.7%, `Trivia` 2.9%.
+
+`QName::parse`'s callers (`start-cost --callers "QName>::parse"`): `resolve_ref_in`'s
+fallback 39%, and 48% of that is `requires::record_name` (`requires.rs:1217`): the
+`require` walk names each autoloaded class before the symbol table has it, so each file
+that names a class builds its name again. A table of the names the walk has built, by
+text, would share one per class; first check how long a `Harvest` lives, since a table per
+file saves nothing. Then `autoload::scan_shape` (`autoload.rs:2276`) 16% and
+`hierarchy::Fresh::classes` (`hierarchy.rs:934`) 8%.
+
+In order: 1. `record_name`'s names, above. 2. `Surfaces::record` and `each_read`
+(`file_key.rs:352`, `:420`). 3. The rest of the old list below.
+
+Tests that may go red at the full gate, from this session: an `nvs-lsp` index test that
+reads a postings map's value as a `Vec` (every test target builds, so none is expected),
+and an `nvs-lsp` references or attribute-key test whose answer relied on the record walk's
+tree (the flat list gives the same nodes in the same order, as
+`a_flat_walk_lists_the_trees_nodes_in_order` pins).
+
+What the session before landed, from `.agent-tmp/profile-large-code.txt`:
 `index::written_words` reads tokens straight from a `Lexer`, and `index::reads` returns
 nothing for a file with no import and otherwise lexes into the thread's `TOKENS` list.
 `file_key::with_ancestors` fills the thread's `ANCESTORS` list, and `Surfaces::each_read`
@@ -1083,19 +1128,15 @@ lists are `Vec<Arc<str>>` cloned from the check's `Uses`, with the stored bytes 
 `Uses::class` inserts `QName::shared`, `member_symbol` is exact, and `scan_shape` carries
 a `namespace` line's text.
 
-**First, a new profile** (`bun nv start-cost --profile code --large`, in the background),
-since this session took most of the small index sites the old one ranked. What is left of
-that list: `index::add`'s keys (`index.rs`, `add_keyed`), `walk::Node`'s exact lists,
-`Resolver::declare` and `AliasResolver::record_members`' joins, `QName::split_segments` in
-`resolve::qname_segments`, `UseMaps::walk` and `FileScope::of` (`definition.rs`), and
-`candidate_at`'s `format!` per probe (`autoload.rs`). By bytes at the peak, the AST's exact
-lists, the `MethodSig` and `(Box<str>, Uses)` maps' rehashes and `Declaration`'s growth.
+What is left of the old profile's list: `Resolver::declare` and
+`AliasResolver::record_members`' joins, `QName::split_segments` in
+`resolve::qname_segments`, `UseMaps::walk` and `FileScope::of` (`definition.rs`).
 
-Tests that may go red at the full gate, from this session: an `nvs-lsp` test that builds a
+Tests that may go red at the full gate, from the session before: an `nvs-lsp` test that builds a
 `LookedUp` with `String`s or compares its lists with `String`s (every test target builds,
 so none is expected), and an `nvs-hir` autoload test of a braced `namespace` whose name span
 has no text (a name under it is now the bare name, not one with a leading `\`). From the
-session before: a test that pins a stored
+session before that: a test that pins a stored
 record's bytes or the format number 12, and a test that reads an `ExprTypeTable` field by
 name (the fields are private to `expr_table.rs`, and every test target builds, so none is
 expected).
