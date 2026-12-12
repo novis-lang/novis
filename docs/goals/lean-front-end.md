@@ -1252,26 +1252,20 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stage 11 is done. The build, `cargo clippy --all-targets -- -D warnings` and
-`an_enumeration_of_the_programs_classes_releases_in_proportion_to_its_classes` are green, and
-`bun nv close --goal lean-front-end` is green. Its first run named three reds, all fixed in one
-pass: a broken rustdoc link in `crates/nvs-hir/src/lenders.rs`, the stale stamps and missing
-`changes.json` entry of the three `Core\Program` enumerations, and five stale question entries
-and `llms-full.txt`. The goal is closed without the full gate, which runs at a later goal.
+Every stage is done, and the refused `DONE` is fixed. `index-saved`, `qname-shared` and
+`resolver-allocations` each run the whole `cargo test --lib`, which stopped at a stale pin:
+`an_empty_table_keeps_its_rare_fields_in_no_box` held `ExprTypeTable` at 344 bytes, and
+`911fd41194` made it 320. `6e6088eab9` sets the pin, and `looper check --name index-saved` is
+green with all four named tests passing.
 
-Stages 1 to 9 are done, and the final bounds hold (`e6845c00d2`: the check at 3.82 allocations
-per token and 56.47 peak bytes per source byte, `code refs` at 3.96 and 54.53 with one worker
-and 4.51 and 65.86 at every core; 1.00 parses and loads per file; the workers ratio 1.20).
-Stage 10 is done (`d09eb2a292`, `6bf13779c7`, `b5972d144b`), and `bun nv proofs --gate --goal
-lean-front-end` is green with nothing owed. The last owed proof was the `implementingWith`
-size bench, whose instructions grew with slope 1.25. The cause predates this goal:
-`Core\Program::implementing`, `implementingWith` and `constructors` staged every row until one
-`ArrayNew`, so the nth constructor's landing block released the n - 1 rows before it. Each now
-writes its row into a staged array as it is built (`open_enumerated_array`,
-`crates/nvs-ir/src/lower/expr.rs`). The script's releases went from 483, 1,675 and 6,363 to 171,
-283 and 507 at 16, 32 and 64 classes. The check's `peak_heap` at 16 to 128 classes went from
-1.47 to 10.35 MB to 1.37 to 3.49 MB. The recorded ramp is flat, at 420M to 967M instructions
-from 4 to 64 classes. `an_enumeration_of_the_programs_classes_releases_in_proportion_to_its_classes`
+`bun nv close --goal lean-front-end` and `bun nv proofs --gate --goal lean-front-end` are green.
+The goal is closed without the full gate, which runs at a later goal. The final bounds hold
+(`e6845c00d2`): the check at 3.82 allocations per token and 56.47 peak bytes per source byte,
+`code refs` at 3.96 and 54.53 with one worker and 4.51 and 65.86 at every core, 1.00 parses
+and loads per file, and the workers ratio 1.20. The last owed proof, the `implementingWith`
+bench, is flat: each `Core\Program` enumeration writes its row into a staged array as it is
+built (`open_enumerated_array`, `crates/nvs-ir/src/lower/expr.rs`), and
+`an_enumeration_of_the_programs_classes_releases_in_proportion_to_its_classes`
 (`crates/nvs-ir/src/lower/tests.rs`) pins it.
 
 ### Next

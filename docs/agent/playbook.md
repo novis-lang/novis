@@ -26,6 +26,11 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **Read a red acceptance check's log for its first `FAILED` line, not for the test it names.**
+  In `lean-front-end`'s close, three checks that name single tests run the whole `cargo test
+  --lib`. One stale size pin in `nvs-types` stopped cargo before their crates ran, so all three
+  were red. `grep -n FAILED` on the log names it at once. See
+  `crates/nvs-types/src/expr_table.rs`, `an_empty_table_keeps_its_rare_fields_in_no_box`.
 - **Read `hyper`'s dispatcher before you blame the socket for a cut response's lost tail.**
   In `lean-front-end`'s stage 9, a soak answer lost its last event about once in 76,000
   rounds. `poll_write` in `hyper`'s `proto/h1/dispatch.rs` returns a body's error before
