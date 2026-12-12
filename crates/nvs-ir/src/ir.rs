@@ -4538,12 +4538,16 @@ pub struct Site {
 }
 
 /// The part of a [`Site`] every site of one function shares.
+///
+/// **What it spends:** one allocation per function with a site. The file's
+/// name is the lowering's one shared copy per file, and the member is the
+/// function's own label.
 #[derive(Debug, PartialEq, Eq)]
 pub struct SitePart {
     /// The file's path as the program named it.
-    pub file: String,
+    pub file: std::sync::Arc<str>,
     /// The enclosing member, `Class::member`, or `None` at file scope.
-    pub member: Option<String>,
+    pub member: Option<std::sync::Arc<str>>,
 }
 
 impl Site {
@@ -4551,60 +4555,67 @@ impl Site {
     #[must_use]
     pub fn source(&self) -> Source {
         Source {
-            file: self.part.file.clone(),
+            file: String::from(&*self.part.file),
             line: self.line,
-            member: self.part.member.clone(),
+            member: self.part.member.as_deref().map(String::from),
         }
     }
 }
 
 /// A frame's backtrace label, `Class::method() at <file>:<line>`, as
-/// [`Terminator::Propagate`] carries it: the frame's part, shared by every
-/// landing block of one function, and the line apart. A label with no line
-/// is its frame's part alone, as a synthesized function's is.
+/// [`Terminator::Propagate`] carries it: the function's label, the file and
+/// the line, each kept apart. A label with no file and line is its function's
+/// label alone, as a synthesized function's is.
 ///
-/// **What it spends:** one shared string per function that has a landing
-/// block, and none per landing block. The whole label is written only where
-/// it is read: by `nvs-codegen` into the data object it emits, and by the IR
-/// printer.
+/// **What it spends:** nothing per function or per landing block. The label is
+/// the function's own shared string, and the file is the lowering's one shared
+/// copy per file. The whole label is written only where it is read: by
+/// `nvs-codegen` into the data object it emits, and by the IR printer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FrameLabel {
-    /// `Class::method() at <file>`, or a synthesized function's whole label.
-    pub frame: std::sync::Arc<str>,
-    /// The enclosing statement's one-based line, when the label has one.
-    pub line: Option<u32>,
+    /// `Class::method`, or a synthesized function's whole label.
+    pub label: std::sync::Arc<str>,
+    /// The file and the enclosing statement's one-based line, when the label
+    /// has them: the label is then `label() at <file>:<line>`.
+    pub at: Option<(std::sync::Arc<str>, u32)>,
 }
 
 impl FrameLabel {
-    /// A label with no line: `frame` is all of it.
+    /// A label with no file and line: `label` is all of it.
     #[must_use]
-    pub fn whole(frame: &str) -> Self {
+    pub fn whole(label: &str) -> Self {
         Self {
-            frame: frame.into(),
-            line: None,
+            label: label.into(),
+            at: None,
         }
     }
 
     /// The whole label's bytes, in a list of exactly their length.
     #[must_use]
     pub fn bytes(&self) -> Vec<u8> {
-        let Some(line) = self.line else {
-            return self.frame.as_bytes().to_vec();
+        let Some((file, line)) = &self.at else {
+            return self.label.as_bytes().to_vec();
         };
         let digits = line.checked_ilog10().map_or(1, |log| log as usize + 1);
-        let mut out = Vec::with_capacity(self.frame.len() + 1 + digits);
-        out.extend_from_slice(self.frame.as_bytes());
+        let mut out =
+            Vec::with_capacity(self.label.len() + FRAME_AT.len() + file.len() + 1 + digits);
+        out.extend_from_slice(self.label.as_bytes());
+        out.extend_from_slice(FRAME_AT.as_bytes());
+        out.extend_from_slice(file.as_bytes());
         out.push(b':');
         let _ = std::io::Write::write_fmt(&mut out, format_args!("{line}"));
         out
     }
 }
 
+/// What joins a frame's label to its file.
+const FRAME_AT: &str = "() at ";
+
 impl std::fmt::Display for FrameLabel {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.frame)?;
-        match self.line {
-            Some(line) => write!(f, ":{line}"),
+        f.write_str(&self.label)?;
+        match &self.at {
+            Some((file, line)) => write!(f, "{FRAME_AT}{file}:{line}"),
             None => Ok(()),
         }
     }

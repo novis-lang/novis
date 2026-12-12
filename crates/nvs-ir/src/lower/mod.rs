@@ -2335,6 +2335,23 @@ pub fn lower_method(
 
 /// The representation of an enum's cases, read from its `: uint` clause: the
 /// receiver an enum method is compiled with.
+/// `src`'s name as one shared string, which every frame label and raise site
+/// of the file's functions shares.
+///
+/// A thread keeps the last name it shared and gives it again while the text
+/// is the same, so a file's lowering makes one copy however many functions it
+/// has. **Cost:** per lowering thread, one file name, for its life.
+fn shared_file_name(src: &SourceFile) -> std::sync::Arc<str> {
+    thread_local! {
+        static LAST: std::cell::RefCell<Option<std::sync::Arc<str>>> =
+            const { std::cell::RefCell::new(None) };
+    }
+    LAST.with_borrow_mut(|last| match last {
+        Some(name) if **name == *src.name() => std::sync::Arc::clone(name),
+        _ => std::sync::Arc::clone(last.insert(std::sync::Arc::from(src.name()))),
+    })
+}
+
 fn enum_receiver(decl: &nvs_syntax::ast::EnumDecl, src: &SourceFile) -> EnumRepr {
     match &decl.backing {
         Some(ty) if span_text(src, ty.span) == "uint" => EnumRepr::Uint,
@@ -3329,9 +3346,6 @@ pub(crate) struct Lowering<'a> {
     /// [`lower_script`] picks the spelling; this is the same string, shared
     /// with [`Self::member`] when the two are equal.
     fn_label: std::sync::Arc<str>,
-    /// The frame's part of every label [`Self::frame_label`] gives,
-    /// `Class::method() at <file>`, built at the first one.
-    frame_part: Option<std::sync::Arc<str>>,
     /// The file and member every [`Self::source`] of this frame shares,
     /// built at the first one.
     site_part: std::cell::OnceCell<std::sync::Arc<crate::ir::SitePart>>,
@@ -3768,7 +3782,6 @@ impl<'a> Lowering<'a> {
             this: None,
             entry: None,
             fn_label,
-            frame_part: None,
             site_part: std::cell::OnceCell::new(),
             member,
             cur_stmt_span: Span::at(src.id(), 0),
@@ -4759,34 +4772,14 @@ impl<'a> Lowering<'a> {
     /// so a producer called from a statement that needs no error path has no
     /// constant here at all and gets one emitted at its own call.
     ///
-    /// The frame's part is built once per function and shared, and the line
-    /// is kept apart ([`FrameLabel`](crate::ir::FrameLabel)), so a landing
+    /// The label, the file and the line are kept apart
+    /// ([`FrameLabel`](crate::ir::FrameLabel)): the label is the function's
+    /// shared string and the file is [`shared_file_name`]'s, so a landing
     /// block builds no string.
     pub(crate) fn frame_label(&mut self) -> crate::ir::FrameLabel {
-        let line = self.line();
-        let frame = match &self.frame_part {
-            Some(frame) => std::sync::Arc::clone(frame),
-            None => {
-                // Joined in the thread's reused buffer, so the shared copy is the one allocation.
-                // Cost: per lowering thread, the longest frame text it built, for its life.
-                thread_local! {
-                    static FRAME_TEXT: std::cell::RefCell<String> =
-                        const { std::cell::RefCell::new(String::new()) };
-                }
-                let frame: std::sync::Arc<str> = FRAME_TEXT.with_borrow_mut(|text| {
-                    text.clear();
-                    text.push_str(&self.fn_label);
-                    text.push_str("() at ");
-                    text.push_str(self.src.name());
-                    std::sync::Arc::from(text.as_str())
-                });
-                self.frame_part = Some(std::sync::Arc::clone(&frame));
-                frame
-            }
-        };
         crate::ir::FrameLabel {
-            frame,
-            line: Some(line),
+            label: std::sync::Arc::clone(&self.fn_label),
+            at: Some((shared_file_name(self.src), self.line())),
         }
     }
     /// The one-based line of the statement being lowered, as
@@ -4815,8 +4808,8 @@ impl<'a> Lowering<'a> {
     pub(crate) fn source(&self) -> crate::ir::Site {
         let part = self.site_part.get_or_init(|| {
             std::sync::Arc::new(crate::ir::SitePart {
-                file: self.src.name().to_owned(),
-                member: self.member.as_deref().map(str::to_owned),
+                file: shared_file_name(self.src),
+                member: self.member.clone(),
             })
         });
         crate::ir::Site {
