@@ -638,6 +638,113 @@ pub enum Modifier {
     Lateinit,
 }
 
+/// A declaration's modifier list, in the order written, kept inline.
+///
+/// The parser keeps each modifier once ([`Modifier`] says why), so a list has at
+/// most one of each of the 11 values and needs no allocation. It reads as a
+/// `[Modifier]`. **What it spends:** 12 bytes inline, against a `Vec`'s 24 and
+/// one allocation per declaration with a modifier.
+#[derive(Clone, Copy)]
+pub struct Modifiers {
+    items: [Modifier; Modifiers::MAX],
+    len: u8,
+}
+
+impl Modifiers {
+    /// How many different modifiers there are: the eight keywords and the three
+    /// `(set)` visibilities.
+    const MAX: usize = 11;
+
+    /// An empty list.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            items: [Modifier::Public; Self::MAX],
+            len: 0,
+        }
+    }
+
+    /// Adds `modifier` at the end. A modifier the list already has is not added
+    /// again, so the list never outgrows its room.
+    pub fn push(&mut self, modifier: Modifier) {
+        if self.contains(&modifier) {
+            return;
+        }
+        if let Some(slot) = self.items.get_mut(usize::from(self.len)) {
+            *slot = modifier;
+            self.len += 1;
+        }
+    }
+
+    /// The modifiers, in the order written.
+    #[must_use]
+    pub fn as_slice(&self) -> &[Modifier] {
+        self
+    }
+
+    /// Keeps only the modifiers `keep` accepts, in their order.
+    pub fn retain(&mut self, mut keep: impl FnMut(&Modifier) -> bool) {
+        let mut kept = Self::new();
+        for modifier in self.iter().filter(|modifier| keep(modifier)) {
+            kept.push(*modifier);
+        }
+        *self = kept;
+    }
+}
+
+impl Default for Modifiers {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl std::ops::Deref for Modifiers {
+    type Target = [Modifier];
+
+    fn deref(&self) -> &[Modifier] {
+        &self.items[..usize::from(self.len)]
+    }
+}
+
+impl<'a> IntoIterator for &'a Modifiers {
+    type Item = &'a Modifier;
+    type IntoIter = std::slice::Iter<'a, Modifier>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+impl std::fmt::Debug for Modifiers {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list().entries(self.iter()).finish()
+    }
+}
+
+impl PartialEq for Modifiers {
+    fn eq(&self, other: &Self) -> bool {
+        **self == **other
+    }
+}
+
+impl Eq for Modifiers {}
+
+impl PartialEq<Vec<Modifier>> for Modifiers {
+    fn eq(&self, other: &Vec<Modifier>) -> bool {
+        **self == **other
+    }
+}
+
+impl From<&[Modifier]> for Modifiers {
+    fn from(modifiers: &[Modifier]) -> Self {
+        let mut list = Self::new();
+        for &modifier in modifiers {
+            list.push(modifier);
+        }
+        list
+    }
+}
+
 /// One of the three visibility levels, as named by
 /// [`Modifier::SetVisibility`] (the plain `public`/`protected`/`private`
 /// modifiers are their own `Modifier` variants instead, since they can also
@@ -683,7 +790,7 @@ pub struct Param {
     /// `#[...]` attribute groups, if any.
     pub attributes: Vec<AttributeGroup>,
     /// Promoted-property modifiers (constructor parameters only).
-    pub modifiers: Vec<Modifier>,
+    pub modifiers: Modifiers,
     /// The declared type, or `None` where the parameter left it out — inferred
     /// on an anonymous function, already reported anywhere else.
     pub ty: Option<Type>,
@@ -2153,7 +2260,7 @@ pub struct ClassDecl {
     pub attributes: Vec<AttributeGroup>,
     /// `abstract`/`final`, if written. The parser accepts any [`Modifier`]
     /// here; which ones make sense on a class is a later check.
-    pub modifiers: Vec<Modifier>,
+    pub modifiers: Modifiers,
     /// The declared name.
     pub name: Name,
     /// The single superclass, if any.
@@ -2342,7 +2449,7 @@ pub struct PropertyMember {
     pub attributes: Vec<AttributeGroup>,
     /// Visibility, `readonly`, `static`, and PHP 8.4's asymmetric-visibility
     /// `(set)` modifier, in any combination the parser accepts permissively.
-    pub modifiers: Vec<Modifier>,
+    pub modifiers: Modifiers,
     /// The declared type.
     pub ty: Type,
     /// Whether the type is written `covariant`, narrower than the superclass
@@ -2408,7 +2515,7 @@ pub struct ConstMember {
     /// `#[...]` attribute groups, if any.
     pub attributes: Vec<AttributeGroup>,
     /// Visibility, if written.
-    pub modifiers: Vec<Modifier>,
+    pub modifiers: Modifiers,
     /// The declared type, if written — optional per PHP 8.3.
     pub ty: Option<Type>,
     /// The constant's name (no sigil).
@@ -2428,7 +2535,7 @@ pub struct MethodMember {
     pub attributes: Vec<AttributeGroup>,
     /// Visibility, `static`, `abstract`, `final`, in any combination the
     /// parser accepts permissively.
-    pub modifiers: Vec<Modifier>,
+    pub modifiers: Modifiers,
     /// The method's name (no sigil) — a keyword-shaped spelling (`list`,
     /// `default`, ...) is accepted, same as a member name after `->`/`::`.
     pub name: Span,
@@ -2703,5 +2810,24 @@ mod tests {
         assert_eq!(std::mem::size_of::<Expr>(), 96);
         assert_eq!(std::mem::size_of::<Stmt>(), 208);
         assert_eq!(std::mem::size_of::<Arg>(), 128);
+    }
+
+    /// A modifier list is inline: 12 bytes, a repeat is kept once, and it
+    /// prints as a `Vec` of the same modifiers does.
+    #[test]
+    fn a_modifier_list_is_inline_and_keeps_each_modifier_once() {
+        use super::{Modifier, Modifiers};
+        assert_eq!(std::mem::size_of::<Modifiers>(), 12);
+        let mut list = Modifiers::new();
+        list.push(Modifier::Public);
+        list.push(Modifier::Static);
+        list.push(Modifier::Public);
+        assert_eq!(list, vec![Modifier::Public, Modifier::Static]);
+        assert_eq!(
+            format!("{list:?}"),
+            format!("{:?}", vec![Modifier::Public, Modifier::Static])
+        );
+        list.retain(|&modifier| modifier != Modifier::Static);
+        assert_eq!(list, vec![Modifier::Public]);
     }
 }

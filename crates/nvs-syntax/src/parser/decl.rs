@@ -245,7 +245,7 @@ impl<'src, 'd> Parser<'src, 'd> {
 
     /// A modifier list at a site whose kind is known before the list is
     /// read — a class header or a parameter — read and checked in one call.
-    pub(super) fn parse_modifiers(&mut self, site: ModifierSite) -> Vec<Modifier> {
+    pub(super) fn parse_modifiers(&mut self, site: ModifierSite) -> Modifiers {
         let written = self.parse_written_modifiers();
         self.check_modifiers(site, &written)
     }
@@ -259,8 +259,8 @@ impl<'src, 'd> Parser<'src, 'd> {
         &mut self,
         site: ModifierSite,
         written: &[WrittenModifier],
-    ) -> Vec<Modifier> {
-        let mut kept: Vec<Modifier> = Vec::with_capacity(written.len());
+    ) -> Modifiers {
+        let mut kept = Modifiers::new();
         for w in written {
             let text = self.file.span_text(w.span).unwrap_or_default();
             let problem = if kept.contains(&w.modifier) {
@@ -1749,7 +1749,7 @@ impl<'src, 'd> Parser<'src, 'd> {
             let value = self.parse_expr();
             members.push(ConstMember {
                 attributes: attributes.to_vec(),
-                modifiers: modifiers.to_vec(),
+                modifiers: Modifiers::from(modifiers),
                 ty: ty.clone(),
                 name,
                 value,
@@ -1798,7 +1798,7 @@ impl<'src, 'd> Parser<'src, 'd> {
         &mut self,
         start: Span,
         attributes: Vec<AttributeGroup>,
-        modifiers: Vec<Modifier>,
+        modifiers: Modifiers,
     ) -> ClassMember {
         let method = self.parse_method_body(attributes, modifiers);
         let span = start.to(self.last_span);
@@ -1819,7 +1819,7 @@ impl<'src, 'd> Parser<'src, 'd> {
     pub(super) fn parse_method_body(
         &mut self,
         attributes: Vec<AttributeGroup>,
-        modifiers: Vec<Modifier>,
+        modifiers: Modifiers,
     ) -> MethodMember {
         self.bump(); // 'function'
         if let Some(amp) = self.eat(TokenKind::Amp) {
@@ -1866,7 +1866,7 @@ impl<'src, 'd> Parser<'src, 'd> {
         &mut self,
         start: Span,
         attributes: Vec<AttributeGroup>,
-        modifiers: Vec<Modifier>,
+        modifiers: Modifiers,
         covariant: bool,
         out: &mut Vec<ClassMember>,
     ) {
@@ -1952,7 +1952,7 @@ impl<'src, 'd> Parser<'src, 'd> {
                 doc: None,
                 kind: ClassMemberKind::Property(PropertyMember {
                     attributes: attributes.clone(),
-                    modifiers: modifiers.clone(),
+                    modifiers,
                     ty: ty.clone(),
                     covariant,
                     name,
@@ -2070,7 +2070,7 @@ impl<'src, 'd> Parser<'src, 'd> {
         Param {
             span: start.to(close),
             attributes,
-            modifiers: Vec::new(),
+            modifiers: Modifiers::new(),
             ty,
             inout: false,
             covariant: false,
@@ -2454,7 +2454,7 @@ impl<'src, 'd> Parser<'src, 'd> {
         start: Span,
         attributes: Vec<AttributeGroup>,
     ) -> Stmt {
-        let method = self.parse_method_body(attributes, Vec::new());
+        let method = self.parse_method_body(attributes, Modifiers::new());
         let span = start.to(self.last_span);
         self.diags.report(
             Diagnostic::error(
