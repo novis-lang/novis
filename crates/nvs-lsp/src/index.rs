@@ -916,6 +916,12 @@ pub struct SymbolIndex {
     /// Until then the file is the owner's, indexed or not, so an open entry's
     /// refresh leaves it out ([`absorb`](Self::absorb)).
     rows_before: BTreeMap<PathBuf, (PathBuf, crate::surface::Rows)>,
+    /// Each lent file whose own turn waits in place of its lender's partial
+    /// turn, with that lender ([`unlend_parts`](Self::unlend_parts)). The
+    /// turn analyses the file alone, and [`merge`](Self::merge) files what it
+    /// found under the lender. One pair of paths per such file, freed at its
+    /// turn.
+    unlent: BTreeMap<PathBuf, PathBuf>,
     /// Whether a [`revalidate`](Self::revalidate) took back every mark and
     /// queued no entry since [`take_unmarked`](Self::take_unmarked) last read
     /// it. One byte.
@@ -1453,6 +1459,7 @@ impl SymbolIndex {
         rebuild(&mut self.partial);
         rebuild(&mut self.marked);
         rebuild(&mut self.rows_before);
+        rebuild(&mut self.unlent);
         rebuild(&mut self.inputs);
         rebuild_set(&mut self.pending);
         rebuild_set(&mut self.panicked);
@@ -1599,6 +1606,7 @@ impl SymbolIndex {
         // that a pending entry owns is re-indexed by its own analysis.
         let reindexed = open_document(documents, &key).is_some();
         if reindexed {
+            self.unlent.remove(&key);
             now.push(key.clone());
         }
         now.sort();
@@ -1752,15 +1760,19 @@ impl SymbolIndex {
     }
 
     /// Takes out of each lender's partial turn the files it lends its
-    /// `autoload` map to, and queues each such file as its own entry.
+    /// `autoload` map to, and queues a turn of each such file in its place.
     ///
     /// A lender's partial turn resolves its whole program again to check a
     /// few files: on the large program, one edited class file read every
     /// file of the tree. The file borrows the lender's map, so its own
-    /// analysis resolves only what it reaches, and it owns its record from
-    /// then on, as the lender's sites still reach it. A file whose turn
-    /// waits for its rows to move waits on its own turn now
-    /// ([`reach_moved`](Self::reach_moved)).
+    /// analysis resolves only what it reaches. What that turn finds is filed
+    /// under the lender ([`unlent`](Self::unlent)), so the lender still owns
+    /// the file and the index's entries are the ones a cold build gives,
+    /// whatever edits came before. The file keeps its record until its turn
+    /// ([`drop_for_turn`](Self::drop_for_turn)), as in the lender's partial
+    /// turn, so a request finds the turn that names what it asks about
+    /// ([`next_reading`](Self::next_reading)). A file whose turn waits for its
+    /// rows to move waits on its own turn now ([`reach_moved`](Self::reach_moved)).
     fn unlend_parts(&mut self, documents: &Documents) {
         let mut lent = Vec::new();
         for (entry, files) in &mut self.partial {
@@ -1777,17 +1789,10 @@ impl SymbolIndex {
             if self.partial.get(&entry).is_some_and(BTreeSet::is_empty) {
                 self.unqueue(&entry);
             }
-            if self
-                .files
-                .get(&key)
-                .is_some_and(|indexed| indexed.entry == entry)
-                && let Some(indexed) = self.files.remove(&key)
-            {
-                self.unpost(&key, &indexed);
-            }
             if let Some((owner, _)) = self.rows_before.get_mut(&key) {
                 key.clone_into(owner);
             }
+            self.unlent.insert(key.clone(), entry);
             self.queue_whole(key);
         }
     }
@@ -1881,6 +1886,7 @@ impl SymbolIndex {
         };
         if self.skips(&entry) {
             self.partial.remove(&entry);
+            self.unlent.remove(&entry);
         } else {
             let before = self.drop_for_turn(&entry);
             self.analyse_here(documents, &entry);
@@ -1919,7 +1925,9 @@ impl SymbolIndex {
     /// no file, so its analysis would read a graph another entry indexed.
     fn skips(&self, entry: &Path) -> bool {
         self.panicked.contains(entry)
-            || (self.files.contains_key(entry) && self.owned_by(entry).is_empty())
+            || (self.files.contains_key(entry)
+                && !self.unlent.contains_key(entry)
+                && self.owned_by(entry).is_empty())
     }
 
     /// Whether the split cursor passes `entry`: it was split, its job
@@ -1928,6 +1936,7 @@ impl SymbolIndex {
         pool.is_split(entry)
             || self.panicked.contains(entry)
             || ((self.files.contains_key(entry) || pool.is_claimed(entry))
+                && !self.unlent.contains_key(entry)
                 && self.owned_by(entry).is_empty())
     }
 
@@ -2048,6 +2057,7 @@ impl SymbolIndex {
             self.pending.remove(&entry);
             if self.skips(&entry) {
                 self.partial.remove(&entry);
+                self.unlent.remove(&entry);
             } else {
                 let before = self.drop_for_turn(&entry);
                 self.analyse_here(documents, &entry);
@@ -2075,6 +2085,9 @@ impl SymbolIndex {
         files
             .into_iter()
             .filter_map(|file| {
+                if self.unlent.contains_key(file) && self.pending.contains(file) {
+                    return self.pending.get(file);
+                }
                 let entry = &self.files.get(file)?.entry;
                 let waits = self.pending.contains(entry)
                     && self
@@ -2354,6 +2367,7 @@ impl SymbolIndex {
         // its other files keep their records.
         let owned = match self.partial.get(entry) {
             Some(reached) => reached.iter().cloned().collect(),
+            None if self.unlent.contains_key(entry) => vec![entry.to_path_buf()],
             None => self.owned_by(entry),
         };
         let mut free: Vec<PathBuf> = graph
@@ -2438,6 +2452,7 @@ impl SymbolIndex {
         self.pending.remove(entry);
         if self.skips(entry) {
             self.partial.remove(entry);
+            self.unlent.remove(entry);
             return;
         }
         let reached = self.partial.get(entry).cloned().unwrap_or_default();
@@ -2922,13 +2937,27 @@ impl SymbolIndex {
     /// Takes `entry` out of the queue, whole or partial.
     fn unqueue(&mut self, entry: &Path) {
         self.partial.remove(entry);
+        self.unlent.remove(entry);
         self.pending.remove(entry);
     }
 
     /// Drops what `entry`'s turn analyses again: the files a partial queueing
-    /// reached that it still owns, or else every file it owns. Returns the
-    /// files it read before, where the turn is partial.
+    /// reached that it still owns, or else every file it owns. The turn of a
+    /// file its lender lends to drops that file's record alone
+    /// ([`unlent`](Self::unlent)). Returns the files it read before, where the
+    /// turn is partial.
     fn drop_for_turn(&mut self, entry: &Path) -> Option<BTreeSet<PathBuf>> {
+        if let Some(lender) = self.unlent.get(entry) {
+            if self
+                .files
+                .get(entry)
+                .is_some_and(|indexed| indexed.entry == *lender)
+                && let Some(indexed) = self.files.remove(entry)
+            {
+                self.unpost(entry, &indexed);
+            }
+            return None;
+        }
         let Some(reached) = self.partial.remove(entry) else {
             self.drop_owned(&[entry.to_path_buf()]);
             return None;
@@ -3815,6 +3844,10 @@ impl SymbolIndex {
     /// keeps it. An entry that files no record keeps no reads.
     fn merge(&mut self, analysis: Analysis) {
         self.work += analysis.work;
+        if let Some(lender) = self.unlent.remove(&analysis.entry) {
+            self.merge_lent(analysis, lender);
+            return;
+        }
         let mut owns_a_file = false;
         for (key, indexed) in analysis.records {
             if self.files.contains_key(&key) {
@@ -3834,6 +3867,39 @@ impl SymbolIndex {
             self.reads.insert(analysis.entry, analysis.reads.to_vec());
         }
         self.reach_moved();
+    }
+
+    /// Files what the turn of a file `lender` lends to found
+    /// ([`unlend_parts`](Self::unlend_parts)): each record under `lender`,
+    /// and each file the turn read that `lender` did not read yet among its
+    /// reads. Where that adds a file, the readers of every file `lender`
+    /// owns wait, as after a partial turn of `lender` whose reads moved
+    /// ([`after_turn`](Self::after_turn)).
+    fn merge_lent(&mut self, analysis: Analysis, lender: PathBuf) {
+        let before = self.read_set(&lender);
+        let mut filed = false;
+        for (key, mut indexed) in analysis.records {
+            if self.files.contains_key(&key) {
+                continue;
+            }
+            indexed.entry.clone_from(&lender);
+            self.post(&key, &indexed);
+            self.files.insert(key, indexed);
+            filed = true;
+        }
+        if filed {
+            let reads = self.reads.entry(lender.clone()).or_default();
+            let known: BTreeSet<&PathBuf> = reads.iter().collect();
+            let added: Vec<PathBuf> = analysis
+                .reads
+                .iter()
+                .filter(|read| !known.contains(read))
+                .cloned()
+                .collect();
+            reads.extend(added);
+        }
+        self.reach_moved();
+        self.after_turn(&lender, before);
     }
 
     /// Adds what `indexed` declares and uses to the three maps, under `key`.

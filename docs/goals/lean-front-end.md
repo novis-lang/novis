@@ -447,15 +447,23 @@ a `None`. A `ResolvedCall` is 256 bytes, down from about 380, pinned by
 fell from 95.8 to 94.5 bytes per source byte. **Cost:** one allocation more per call on a roster,
 which is a few calls in a program.
 
-**An edit to a lent file is analysed from that file.** A lender owns every file it lends its map
-to (stage 7's turn order), so an edit to one class file queued a partial turn of the lender,
-which resolved its whole program again: 423 reads for one edit on `large_program`, against a
-bound of 102. `SymbolIndex::unlend_parts` (`crates/nvs-lsp/src/index.rs`, called at the end of
-`revalidate`) takes each file a lender lends to out of the lender's partial turn, drops its
-record, and queues the file as its own entry. It borrows the map and resolves only what it
-reaches: 101 reads. The file owns its record from then on, as before stage 7, and the lender's
-`require` chain still reaches it through the lender's sites. A cold index and a whole turn of
-the lender are unchanged. **Cost:** none. One edited file costs its own reach, not the program.
+**An edit to a lent file is analysed from that file, and filed under its lender.** A lender owns
+every file it lends its map to (stage 7's turn order), so an edit to one class file queued a
+partial turn of the lender, which resolved its whole program again: 423 reads for one edit on
+`large_program`, against a bound of 102. `SymbolIndex::unlend_parts`
+(`crates/nvs-lsp/src/index.rs`, called at the end of `revalidate`) takes each file a lender lends
+to out of the lender's partial turn and queues a turn of that file in its place
+(`SymbolIndex::unlent`). The turn borrows the map and resolves only what it reaches: 101 reads.
+What it finds is filed under the lender (`merge_lent`): each record keeps the lender as its
+owner, and a file the turn read that the lender did not is added to the lender's reads. The file
+keeps its record until its turn (`drop_for_turn`), so a request finds the turn that names what it
+asks about (`next_reading`). The first form made the file its own entry from then on, so which
+files were entries, and which entries read a file, depended on the edits that came before: a
+cached index and a fresh one differed (`incremental::a_cached_analysis_reports_what_a_fresh_one_does_after_every_kind_of_edit`),
+and a request settled the whole queue (`walk::references_check_only_the_files_that_name_the_symbol`).
+A cold index and a whole turn of the lender are unchanged. **Cost:** one pair of paths per file
+waiting on such a turn. A lender's reads only grow until its next whole turn: a reference an edit
+removes stays among them, so a later edit of that file may queue the lender once more.
 
 **The index file goes to the user's cache folder** when the data folder cannot be written: the
 platform's cache folder and `nvs` in it, `%LOCALAPPDATA%\nvs` on Windows,
