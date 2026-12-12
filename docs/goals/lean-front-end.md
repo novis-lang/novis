@@ -963,6 +963,15 @@ builds, and the session builds once they all end.
           - [x] The deprecation table builds a name only for a deprecation it finds
             (`ceec9adcbf`): `code refs` 414,077, 10.34, bound 11.4; the check 8.00, bound 8.8.
           - [ ] A new `code refs` profile, and its largest sites (### Next).
+            - [x] The profile after `ceec9adcbf` (`.agent-tmp/profile-code.txt`).
+            - [x] A walk node's children take exactly their room, from one open list per
+              thread (`walk::close`, `6c9d2b49d1`).
+            - [x] A name's postings are one sorted list, and a name already posted copies no
+              key (`index::add`, `ebd44340cc`): `code refs` 64.79, bound 71.3.
+            - [x] A record's uses and a parse's trivia are exact copies of their thread's
+              lists (`5ff9db4d52`, `9efd4e00eb`): `code refs` 398,975, 9.97, bound 11.0;
+              the check 319,015.
+            - [ ] `QName`'s `Display` and `QName::join` in `code refs`, and the next sites.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -987,21 +996,18 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first three items are done. On `large_program` the check
-is at 60.82 bytes per source byte (bound 66.9) and 8.00 allocations per token (bound 8.8).
-A cold `code refs` at one worker is at 71.03 (bound 78.2) and 10.34 (bound 11.4). At every
-core it measured 76.55 to 86.86 run alone (bound 96.6, not lowered: the playbook sets it
-from two runs of the whole file), and 15.63 allocations per token (bound 19.1, not lowered:
-the count follows the machine's core count).
+is at 60.86 bytes per source byte (bound 66.9) and 7.97 allocations per token, 319,015
+(bound 8.8). A cold `code refs` at one worker is at 64.16 (bound 71.3) and 9.97, 398,975
+(bound 11.0). At every core it measured 85.41 to 88.36 run with the other two large-program
+cases (bound 96.6, not lowered: the playbook sets it from two runs of the whole file), and
+15.25 allocations per token (bound 19.1, not lowered: the count follows the core count).
 
-This session: `1e1089fad1`: `disk_index::encode` returns the header with the path table,
-the body and a BLAKE3 checksum taken over both, and `disk_index::write` writes the three
-in turn, so the body is never copied. The file's bytes are unchanged. It moved the
-one-worker peak only from 72.62 to 71.03: the registry tree's profile ranked the save first,
-and on `large_program` the save is not the peak. `ce5eb27478`: `walk::Node::fields` is a
-24-byte `walk::Fields` (a shape, one word, one flag), so no node allocates for its scalars,
-pinned by `a_nodes_scalars_are_kept_in_the_node_in_order`. `f4e16c003c`: `occurrences`
-hands its walk to `attribute_decls::written_keys_in`, so a record walks its file once.
-`ceec9adcbf`: `deprecated::collect` builds a name only for a deprecation it finds.
+This session: `6c9d2b49d1`: a walk node's children are an exact list closed off its
+thread's open list (`walk::close`). `ebd44340cc`: a name's postings are a sorted
+`Vec<At>`, not a `BTreeSet` whose first node had room for eleven, and `add` copies no key
+for a name already posted: the one-worker peak fell from 71.03 to 64.79. `5ff9db4d52` and
+`9efd4e00eb`: a record's uses and a parse's trivia are exact copies of their thread's
+lists (`FOUND`, `OPEN_TRIVIA`).
 
 `origin/main` is still `e3a5a4e8ea`, so nightly 48852666865's seven failed jobs (the
 acceptance sweep's list) still ran on that tree. Local `main` has a fix for each
@@ -1012,23 +1018,33 @@ push and the next nightly confirm them; a session does not push.
 
 **The final bounds** (`crates/nvs-cli/tests/start_cost.rs`, `CODE_ONE_WORKER`,
 `CODE_EVERY_CORE`, `CHECK`): 24 bytes per source byte for `code refs` at one worker and at
-every core, 14 for the check, and 4 allocations per token for both. The figures are 71.03,
-about 81 to 87, 60.82, 10.34 and 8.00, so each needs structural work.
+every core, 14 for the check, and 4 allocations per token for both. The figures are 64.16,
+about 85 to 88, 60.86, 9.97 and 7.97, so each needs structural work.
 
-In order: 1. **A new `code refs` profile** (`bun nv start-cost --profile code`, in the
-background), since the save, the walk's scalars and `deprecated::collect` are taken. Rank it
-on the registry tree and also probe `large_program` (`thread_live_bytes`, the playbook's
-probe recipe): the registry's peak was the save, and `large_program`'s is elsewhere. 2. The
-walk's `Vec<Node>` lists (`nvs_syntax::walk`, 10.9% of blocks before this session): each
-node with children allocates one list, grown by doubling. A shared stack of open nodes
-drained into an exact `Vec` at each node's end, as the parser's `take_exact` does, makes one
-exact list per parent; weigh it against a flat node list, which rewrites every `walk`
-reader in `nvs-lsp`. `occurrences` (`crates/nvs-lsp/src/index.rs`, `fn occurrences`) is
-the index's only walk per file now. 3. `index::add` (`index.rs:4393`, 11.6% of the
-registry's peak bytes), `QName`'s `Display` and `QName::join` (4.5% and 3.5% of blocks).
-4. The items of the check's list below.
+**The profile of `code refs` after `ceec9adcbf`** (the registry tree, before this
+session's four slices), by blocks: `walk::Node`'s `grow_one` 8.8% (now taken),
+`index::add`'s key 6.6% (now taken), `QName`'s `Display` 5.4%, `QName::join`'s
+`shared_concat` 3.5%, `QName::parse` 3.3%, `TypeParser::ty` (`nvs-ext`) 2.1%,
+`QName::split_segments` 2.0%, `ext_lib::lower_shape` 2.0%, `file_key::ancestors` 1.9%,
+`UseMaps::walk` 1.9%, `Surfaces::record` 1.8%. By bytes live at the peak: `index::add`'s
+set 13.4% (now taken), the syntax index's `Entry` rows 10.5% (exact already), the `Stmt`
+and `Arg` lists 8.2% and 7.9% (exact, the tree's own size), `ParseCache::entry` 4.5%,
+`Trivia` 4.5% (now taken), `index::Occurrence` 4.5% and 2.6% (now taken), `Operands`
+3.1%, the `ClassMember` lists 2.3%, `QName`'s `Display` 2.1%, the `MethodSig` map's rehash
+2.1%.
 
-Tests that may go red at the full gate, from this session: an `nvs-syntax`, `nvs-lsp`,
+In order: 1. `QName`'s `Display`, `join` and `parse` in `code refs`: walk `start-cost
+--callers "QName as core::fmt::Display"` up to the first `nvs_lsp` frame. An
+`Occurrence::symbol` or a `Declaration::symbol` is a `String` per row, so a record that
+keeps a name as text is the likely caller. 2. `ParseCache::entry` (`parse_cache.rs:582`).
+3. A new profile once those are taken. 4. The items of the check's list below.
+
+Tests that may go red at the full gate, from this session: an `nvs-syntax` test that pins a
+walk's order (each node's children are pushed in the order they were before, so none is
+expected), and an `nvs-lsp` test that reads a postings map's value as a `BTreeSet` (every
+test target builds, so none is expected).
+
+Tests that may go red at the full gate, from the session before: an `nvs-syntax`, `nvs-lsp`,
 `nvs-types` or `nvs-fmt` test that builds a `walk::Node` with a `Vec` of fields, or compares
 `node.fields` with a list (every test target builds, so none is expected); an `nvs-types`
 deprecation test of a nested enum in an `extend` block (its owner is the extended type, as

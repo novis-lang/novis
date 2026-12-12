@@ -27,6 +27,13 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **Judge a change of under 200 allocations to the large check by three runs of each build,
+  because the count moves between runs.** In `lean-front-end`'s stage 9, one build of the
+  check counted 320,470 to 320,640 allocations on `large_program`, so a first run looked
+  like a rise of 68. Run `cargo test --test start_cost
+  a_whole_program_check_on_a_large_program_stays_within_its_counted_work -- --nocapture`
+  three times, with `git stash` for the build before. See
+  `crates/nvs-cli/tests/start_cost.rs`, `CHECK`.
 - **Expect a peak site from the registry tree's profile to move `large_program`'s peak
   little, and probe `large_program` before a slice is planned around it.** In
   `lean-front-end`'s stage 9, the registry's `code refs` profile ranked the index file's save
