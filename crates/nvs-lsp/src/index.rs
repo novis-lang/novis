@@ -5304,7 +5304,7 @@ fn occurrences<'a>(
     loaded: &Loaded,
     path: &Arc<Path>,
 ) -> Uses {
-    let mut found = Vec::new();
+    let mut found = FOUND.take();
     let mut requests = Vec::new();
     let mut unfollowed = Vec::new();
     let mut queries = Vec::new();
@@ -5451,16 +5451,35 @@ fn occurrences<'a>(
     // the two walks into the one order the index answers in.
     found.sort();
     found.dedup();
+    let mut occurrences = Vec::with_capacity(found.len());
+    occurrences.append(&mut found);
+    if found.capacity() <= FOUND_KEPT {
+        FOUND.set(found);
+    }
     requests.sort();
     requests.dedup();
     queries.sort();
     queries.dedup();
     Uses {
-        occurrences: found,
+        occurrences,
         requests,
         unfollowed,
         queries,
     }
+}
+
+/// The most occurrences of room a thread keeps for its next file's
+/// [`occurrences`].
+const FOUND_KEPT: usize = 8192;
+
+thread_local! {
+    /// The list [`occurrences`] collects a file's uses in, kept emptied
+    /// between files. A record keeps an exact copy of what it collected, so no
+    /// record keeps the room the list grew, and a file after the first grows
+    /// no list. **What it spends:** per thread that indexes files, up to
+    /// [`FOUND_KEPT`] occurrences of room (512 KiB), for as long as the thread
+    /// lives.
+    static FOUND: std::cell::Cell<Vec<Occurrence>> = const { std::cell::Cell::new(Vec::new()) };
 }
 
 /// Every property name a property callback this file declares compares with
