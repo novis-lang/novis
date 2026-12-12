@@ -129,7 +129,7 @@ impl<'a> Lowering<'a> {
                 Ty::Tagged,
                 InstKind::HelperCall {
                     helper: Helper::TaggedWidenToFloat,
-                    args: vec![v],
+                    args: crate::ir::Args::from([v]),
                 },
                 env,
             ),
@@ -562,7 +562,7 @@ impl<'a> Lowering<'a> {
                         ty,
                         InstKind::HelperCall {
                             helper: Helper::ClassConstant,
-                            args: vec![desc, name_v],
+                            args: crate::ir::Args::from([desc, name_v]),
                         },
                         env,
                     );
@@ -638,7 +638,7 @@ impl<'a> Lowering<'a> {
                         Ty::Str,
                         InstKind::HelperCall {
                             helper: Helper::ClassDescName,
-                            args: vec![desc],
+                            args: crate::ir::Args::from([desc]),
                         },
                         env,
                     )
@@ -789,7 +789,7 @@ impl<'a> Lowering<'a> {
                         InstKind::Call {
                             target: crate::lower::file_script_label(target),
                             receiver: None,
-                            args: Vec::new(),
+                            args: crate::ir::Args::new(),
                         },
                         env,
                     )
@@ -914,7 +914,7 @@ impl<'a> Lowering<'a> {
             ty: None,
             kind: InstKind::HelperCall {
                 helper,
-                args: vec![v],
+                args: crate::ir::Args::from([v]),
             },
             on_error: Some(landing),
             raise_site: None,
@@ -1071,7 +1071,7 @@ impl<'a> Lowering<'a> {
                         ty: None,
                         kind: InstKind::HelperCall {
                             helper: Helper::EchoStr,
-                            args: vec![v],
+                            args: crate::ir::Args::from([v]),
                         },
                         on_error: Some(landing),
                         raise_site: None,
@@ -1088,7 +1088,7 @@ impl<'a> Lowering<'a> {
             ty: None,
             kind: InstKind::HelperCall {
                 helper: Helper::Exit,
-                args: vec![code],
+                args: crate::ir::Args::from([code]),
             },
             on_error: Some(landing),
             raise_site: None,
@@ -1166,7 +1166,7 @@ impl<'a> Lowering<'a> {
                     Ty::Str,
                     InstKind::HelperCall {
                         helper,
-                        args: vec![v],
+                        args: crate::ir::Args::from([v]),
                     },
                     env,
                 );
@@ -1197,7 +1197,7 @@ impl<'a> Lowering<'a> {
                     Ty::Str,
                     InstKind::HelperCall {
                         helper: Helper::TaggedToString,
-                        args: vec![v],
+                        args: crate::ir::Args::from([v]),
                     },
                     env,
                 );
@@ -1225,7 +1225,7 @@ impl<'a> Lowering<'a> {
                         Ty::Str,
                         InstKind::HelperCall {
                             helper: Helper::TaggedToString,
-                            args: vec![v],
+                            args: crate::ir::Args::from([v]),
                         },
                         env,
                     );
@@ -1317,7 +1317,7 @@ impl<'a> Lowering<'a> {
                 Ty::Str,
                 InstKind::CoreCall {
                     symbol,
-                    args: vec![receiver],
+                    args: crate::ir::Args::from([receiver]),
                     subject: None,
                     proven: 0,
                     plain: 0,
@@ -1355,7 +1355,7 @@ impl<'a> Lowering<'a> {
                 method: method.to_string(),
                 fallback,
                 receiver: Some(receiver),
-                args: vec![],
+                args: crate::ir::Args::from([]),
             },
             env,
         );
@@ -2321,7 +2321,7 @@ impl<'a> Lowering<'a> {
                     InstKind::New {
                         class: "LogicError".into(),
                         ctor: Some(THROWABLE_CTOR.to_owned()),
-                        args: vec![message, absent],
+                        args: crate::ir::Args::from([message, absent]),
                     },
                     env,
                 );
@@ -2818,7 +2818,7 @@ impl<'a> Lowering<'a> {
             Ty::Str,
             InstKind::CoreCall {
                 symbol: nvs_types::CORE_STR_FORMAT_PIECE,
-                args: vec![spec, v],
+                args: crate::ir::Args::from([spec, v]),
                 subject: None,
                 proven: 0,
                 plain: 0,
@@ -2936,7 +2936,7 @@ impl<'a> Lowering<'a> {
             Ty::Object,
             InstKind::CoreCall {
                 symbol: nvs_types::CORE_HTML_MARKUP,
-                args: vec![bytes],
+                args: crate::ir::Args::from([bytes]),
                 subject: None,
                 proven: 0,
                 plain: 0,
@@ -2994,7 +2994,7 @@ impl<'a> Lowering<'a> {
                 Ty::Str,
                 InstKind::CoreCall {
                     symbol: nvs_types::CORE_HTML_MARKUP_TEXT,
-                    args: vec![v],
+                    args: crate::ir::Args::from([v]),
                     subject: None,
                     proven: 0,
                     plain: 0,
@@ -3031,15 +3031,15 @@ impl<'a> Lowering<'a> {
             PartKind::Str => return part.value,
             PartKind::Int => InstKind::HelperCall {
                 helper: Helper::IntToString,
-                args: vec![part.value],
+                args: crate::ir::Args::from([part.value]),
             },
             PartKind::Uint => InstKind::HelperCall {
                 helper: Helper::UintToString,
-                args: vec![part.value],
+                args: crate::ir::Args::from([part.value]),
             },
             PartKind::HtmlText => InstKind::CoreCall {
                 symbol: nvs_types::CORE_HTML_ESCAPE_TEXT,
-                args: vec![part.value],
+                args: crate::ir::Args::from([part.value]),
                 subject: None,
                 proven: 0,
                 plain: 0,
@@ -3156,7 +3156,7 @@ impl<'a> Lowering<'a> {
                     Ty::Str,
                     InstKind::HelperCall {
                         helper: Helper::UintToString,
-                        args: vec![v],
+                        args: crate::ir::Args::from([v]),
                     },
                     env,
                 );
@@ -3168,7 +3168,7 @@ impl<'a> Lowering<'a> {
                     Ty::Str,
                     InstKind::HelperCall {
                         helper: Helper::ValueToArrayKey,
-                        args: vec![v],
+                        args: crate::ir::Args::from([v]),
                     },
                     env,
                 );
@@ -3235,7 +3235,7 @@ impl<'a> Lowering<'a> {
             Ty::Str,
             InstKind::HelperCall {
                 helper: Helper::UintToString,
-                args: vec![v],
+                args: crate::ir::Args::from([v]),
             },
             env,
         );
@@ -3278,7 +3278,7 @@ impl<'a> Lowering<'a> {
             Ty::Str,
             InstKind::HelperCall {
                 helper: Helper::IntToString,
-                args: vec![v],
+                args: crate::ir::Args::from([v]),
             },
             env,
         );
@@ -3612,7 +3612,7 @@ impl<'a> Lowering<'a> {
             InstKind::New {
                 class: class.as_str().into(),
                 ctor: None,
-                args: Vec::new(),
+                args: crate::ir::Args::new(),
             },
             env,
         );
@@ -3863,7 +3863,7 @@ impl<'a> Lowering<'a> {
             InstKind::New {
                 class: class.into(),
                 ctor: None,
-                args: Vec::new(),
+                args: crate::ir::Args::new(),
             },
             env,
         );
@@ -3957,7 +3957,7 @@ impl<'a> Lowering<'a> {
                     )
                     .values
                 }
-                None => Vec::new(),
+                None => crate::ir::Args::new(),
             };
             let built = self.emit_fallible(
                 *cur,
@@ -4010,7 +4010,7 @@ impl<'a> Lowering<'a> {
                      zero-arity check here (see its own known gaps), so this crate \
                      cannot trust it was rejected upstream"
                 );
-                Vec::new()
+                crate::ir::Args::new()
             }
         };
         // `new static()` is correct by construction: the class comes
@@ -4108,7 +4108,7 @@ impl<'a> Lowering<'a> {
                      with arguments — `Self::lower_new`'s own note owns why this crate \
                      cannot trust that was rejected upstream"
                 );
-                Vec::new()
+                crate::ir::Args::new()
             }
         };
         self.forget_transferred_since(mark);
@@ -4195,7 +4195,7 @@ impl<'a> Lowering<'a> {
                 )
                 .values
             }
-            None => Vec::new(),
+            None => crate::ir::Args::new(),
         };
         let ctor = ctor.map(|call| call.label());
         self.forget_transferred_since(mark);
@@ -4259,7 +4259,7 @@ impl<'a> Lowering<'a> {
                 InstKind::New {
                     class: label.as_str().into(),
                     ctor: None,
-                    args: Vec::new(),
+                    args: crate::ir::Args::new(),
                 },
                 env,
             );
@@ -4344,7 +4344,7 @@ impl<'a> Lowering<'a> {
                 InstKind::New {
                     class: label.as_str().into(),
                     ctor: None,
-                    args: Vec::new(),
+                    args: crate::ir::Args::new(),
                 },
                 env,
             );
@@ -4608,7 +4608,7 @@ impl<'a> Lowering<'a> {
                 } else {
                     nvs_types::CORE_SCRIPT_SPAWN
                 },
-                args: call_args,
+                args: call_args.into(),
                 subject: None,
                 proven: 0,
                 plain: 0,
@@ -4721,7 +4721,7 @@ impl<'a> Lowering<'a> {
             Ty::Object,
             InstKind::CoreCall {
                 symbol: nvs_types::CORE_SCRIPT_AWAIT,
-                args: vec![handle],
+                args: crate::ir::Args::from([handle]),
                 subject: None,
                 proven: 0,
                 plain: 0,
@@ -4850,7 +4850,7 @@ impl<'a> Lowering<'a> {
             Ty::Str,
             InstKind::CoreCall {
                 symbol,
-                args: lowered,
+                args: lowered.into(),
                 subject: None,
                 proven: 0,
                 plain: 0,
@@ -4956,7 +4956,7 @@ impl<'a> Lowering<'a> {
             Ty::Bool,
             InstKind::CoreCall {
                 symbol: nvs_types::CORE_ROUTE_IS,
-                args: vec![object_v, label],
+                args: crate::ir::Args::from([object_v, label]),
                 subject: None,
                 proven: 0,
                 plain: 0,
@@ -5169,7 +5169,7 @@ impl<'a> Lowering<'a> {
                     .then(|| self.route_attributes_constant(*cur, call, env));
             let LoweredArgs { values, .. } =
                 self.lower_call_args(args, &sig, checked_types, ArgOwnership::Borrowed, env, cur);
-            let mut arg_values = Vec::with_capacity(values.len() + 6);
+            let mut arg_values = crate::ir::Args::new();
             arg_values.extend(prepared);
             arg_values.extend(source);
             arg_values.extend(written_class.into_iter().flatten());
@@ -5893,7 +5893,7 @@ impl<'a> Lowering<'a> {
         // `Lowering::path_graph_constant` owns it.
         let path_graph = nvs_types::core_takes_path_graph(class, method)
             .then(|| self.path_graph_constant(*cur, call.written().path_graph.as_deref()));
-        let leading: Vec<ValueId> = prepared
+        let mut arg_values: crate::ir::Args = prepared
             .into_iter()
             .chain(source)
             .chain(written_class.into_iter().flatten())
@@ -5902,14 +5902,11 @@ impl<'a> Lowering<'a> {
         // The first declared parameter's slot, after every prepared
         // argument. `crate::ownership` reads it.
         let subject = (!lowered.values.is_empty())
-            .then(|| u32::try_from(leading.len()).expect("an argument count fits u32"));
-        let arg_values = leading
-            .into_iter()
-            .chain(lowered.values)
-            .chain(path_graph)
-            .chain(site)
-            .chain(query_site)
-            .collect::<Vec<_>>();
+            .then(|| u32::try_from(arg_values.len()).expect("an argument count fits u32"));
+        arg_values.extend(lowered.values);
+        arg_values.extend(path_graph);
+        arg_values.extend(site);
+        arg_values.extend(query_site);
         // A proven callback is marked only for `Core\Arr`, whose members call
         // a callback during the call and keep no reference to it.
         let proven = if class == "Core\\Arr" {
@@ -5947,7 +5944,7 @@ impl<'a> Lowering<'a> {
                 result.1,
                 InstKind::HelperCall {
                     helper: Helper::KeyAsCase,
-                    args: vec![result.0, flag],
+                    args: crate::ir::Args::from([result.0, flag]),
                 },
                 env,
             );
@@ -6371,7 +6368,7 @@ impl<'a> Lowering<'a> {
                 method: method.to_owned(),
                 fallback,
                 receiver: Some(object_v),
-                args: vec![name_v, tagged],
+                args: crate::ir::Args::from([name_v, tagged]),
             },
             env,
         );
@@ -6451,7 +6448,7 @@ impl<'a> Lowering<'a> {
                 method: method.to_owned(),
                 fallback,
                 receiver: Some(object_v),
-                args,
+                args: args.into(),
             },
             env,
         );
@@ -6495,7 +6492,7 @@ impl<'a> Lowering<'a> {
             Ty::Bool,
             InstKind::HelperCall {
                 helper: Helper::LateInitRunning,
-                args: Vec::new(),
+                args: crate::ir::Args::new(),
             },
             env,
         );
@@ -6569,7 +6566,7 @@ impl<'a> Lowering<'a> {
             Ty::Bool,
             InstKind::HelperCall {
                 helper: Helper::LateInitRunning,
-                args: Vec::new(),
+                args: crate::ir::Args::new(),
             },
             env,
         );
@@ -6900,7 +6897,7 @@ impl<'a> Lowering<'a> {
                     InstKind::Call {
                         target: label,
                         receiver: Some(object_v),
-                        args: Vec::new(),
+                        args: crate::ir::Args::new(),
                     },
                     env,
                 )
@@ -7214,7 +7211,7 @@ impl<'a> Lowering<'a> {
             InstKind::New {
                 class: "LogicError".into(),
                 ctor: Some(THROWABLE_CTOR.to_owned()),
-                args: vec![message, absent],
+                args: crate::ir::Args::from([message, absent]),
             },
             env,
         );
@@ -7300,7 +7297,7 @@ impl<'a> Lowering<'a> {
             InstKind::New {
                 class: class.as_str().into(),
                 ctor: None,
-                args: Vec::new(),
+                args: crate::ir::Args::new(),
             },
             env,
         );
@@ -7999,7 +7996,7 @@ impl<'a> Lowering<'a> {
             };
             InstKind::HelperCall {
                 helper,
-                args: vec![array_v, key_v],
+                args: crate::ir::Args::from([array_v, key_v]),
             }
         } else {
             InstKind::ArrayGet {
@@ -8338,7 +8335,7 @@ impl<'a> Lowering<'a> {
                     Ty::Tagged,
                     InstKind::HelperCall {
                         helper: Helper::ToArrayOfOrNull,
-                        args: vec![value, word],
+                        args: crate::ir::Args::from([value, word]),
                     },
                     env,
                 );
@@ -8829,7 +8826,7 @@ impl<'a> Lowering<'a> {
             ty: None,
             kind: InstKind::HelperCall {
                 helper: Helper::CloneGuard,
-                args: vec![object],
+                args: crate::ir::Args::from([object]),
             },
             on_error: Some(landing),
             raise_site: None,
@@ -8891,7 +8888,7 @@ impl<'a> Lowering<'a> {
                 ty: None,
                 kind: InstKind::HelperCall {
                     helper: Helper::CloneOperandNotAnObject,
-                    args: vec![v],
+                    args: crate::ir::Args::from([v]),
                 },
                 on_error: Some(landing),
                 raise_site: None,

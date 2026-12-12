@@ -1320,7 +1320,7 @@ impl<'a> Lowering<'a> {
             Ty::Int,
             InstKind::HelperCall {
                 helper: Helper::RangeLast,
-                args: vec![start_v, end_v, step_v],
+                args: crate::ir::Args::from([start_v, end_v, step_v]),
             },
             env,
         );
@@ -1597,7 +1597,7 @@ impl<'a> Lowering<'a> {
             Ty::Array,
             InstKind::HelperCall {
                 helper: Helper::ArrayInoutWrite,
-                args: vec![array_v, walked_v, slot_v, v],
+                args: crate::ir::Args::from([array_v, walked_v, slot_v, v]),
             },
             env,
         );
@@ -1832,7 +1832,7 @@ impl<'a> Lowering<'a> {
                 method: method.to_owned(),
                 fallback: None,
                 receiver: Some(receiver),
-                args: Vec::new(),
+                args: crate::ir::Args::new(),
             },
             env,
         );

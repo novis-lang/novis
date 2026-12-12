@@ -212,3 +212,240 @@ fn exact_spans(mut building: Vec<Span>) -> Vec<Span> {
     }
     exact
 }
+
+/// How many values an [`Args`] keeps with no allocation.
+const INLINE_ARGS: usize = 7;
+
+/// The values one instruction passes, in order: a call's arguments.
+///
+/// Up to seven values are kept inside the list itself, so a call with seven
+/// arguments or fewer allocates nothing for them. A longer list moves to the
+/// heap at its eighth value. The list reads as a `[ValueId]` slice.
+///
+/// **Cost:** 32 bytes, against a `Vec`'s 24. [`crate::ir::InstKind`]'s largest
+/// variant is wider, so an [`crate::ir::Inst`] keeps its size.
+#[derive(Clone)]
+pub struct Args(ArgsRepr);
+
+#[derive(Clone)]
+enum ArgsRepr {
+    Inline {
+        len: u8,
+        items: [ValueId; INLINE_ARGS],
+    },
+    Heap(Vec<ValueId>),
+}
+
+impl Args {
+    /// An empty list.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self(ArgsRepr::Inline {
+            len: 0,
+            items: [ValueId(0); INLINE_ARGS],
+        })
+    }
+
+    /// An empty list with room for `room` values. Room for seven or fewer
+    /// allocates nothing.
+    #[must_use]
+    pub fn with_capacity(room: usize) -> Self {
+        if room <= INLINE_ARGS {
+            Self::new()
+        } else {
+            Self(ArgsRepr::Heap(Vec::with_capacity(room)))
+        }
+    }
+
+    /// Adds `value` at the end.
+    pub fn push(&mut self, value: ValueId) {
+        match &mut self.0 {
+            ArgsRepr::Inline { len, items } => {
+                let at = usize::from(*len);
+                if at < INLINE_ARGS {
+                    items[at] = value;
+                    *len += 1;
+                } else {
+                    let mut heap = Vec::with_capacity(INLINE_ARGS * 2);
+                    heap.extend_from_slice(items);
+                    heap.push(value);
+                    self.0 = ArgsRepr::Heap(heap);
+                }
+            }
+            ArgsRepr::Heap(heap) => heap.push(value),
+        }
+    }
+
+    /// Keeps the first `len` values and drops the rest.
+    pub fn truncate(&mut self, keep: usize) {
+        match &mut self.0 {
+            ArgsRepr::Inline { len, .. } => {
+                if keep < usize::from(*len) {
+                    *len = u8::try_from(keep).expect("an inline length fits u8");
+                }
+            }
+            ArgsRepr::Heap(heap) => heap.truncate(keep),
+        }
+    }
+
+    /// Inserts `value` at `index`, moving the values after it up by one.
+    pub fn insert(&mut self, index: usize, value: ValueId) {
+        assert!(
+            index <= self.len(),
+            "an argument is inserted inside the list"
+        );
+        self.push(value);
+        self[index..].rotate_right(1);
+    }
+
+    /// The values as a slice.
+    #[must_use]
+    pub fn as_slice(&self) -> &[ValueId] {
+        self
+    }
+}
+
+impl Default for Args {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl std::ops::Deref for Args {
+    type Target = [ValueId];
+    fn deref(&self) -> &[ValueId] {
+        match &self.0 {
+            ArgsRepr::Inline { len, items } => &items[..usize::from(*len)],
+            ArgsRepr::Heap(heap) => heap,
+        }
+    }
+}
+
+impl std::ops::DerefMut for Args {
+    fn deref_mut(&mut self) -> &mut [ValueId] {
+        match &mut self.0 {
+            ArgsRepr::Inline { len, items } => &mut items[..usize::from(*len)],
+            ArgsRepr::Heap(heap) => heap,
+        }
+    }
+}
+
+impl std::fmt::Debug for Args {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list().entries(self.iter()).finish()
+    }
+}
+
+impl PartialEq for Args {
+    fn eq(&self, other: &Self) -> bool {
+        **self == **other
+    }
+}
+
+impl Eq for Args {}
+
+impl PartialEq<Vec<ValueId>> for Args {
+    fn eq(&self, other: &Vec<ValueId>) -> bool {
+        **self == **other
+    }
+}
+
+impl PartialEq<[ValueId]> for Args {
+    fn eq(&self, other: &[ValueId]) -> bool {
+        **self == *other
+    }
+}
+
+impl std::hash::Hash for Args {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        (**self).hash(state);
+    }
+}
+
+impl Extend<ValueId> for Args {
+    fn extend<I: IntoIterator<Item = ValueId>>(&mut self, values: I) {
+        for value in values {
+            self.push(value);
+        }
+    }
+}
+
+impl FromIterator<ValueId> for Args {
+    fn from_iter<I: IntoIterator<Item = ValueId>>(values: I) -> Self {
+        let values = values.into_iter();
+        let mut args = Self::with_capacity(values.size_hint().0);
+        args.extend(values);
+        args
+    }
+}
+
+impl From<Vec<ValueId>> for Args {
+    fn from(values: Vec<ValueId>) -> Self {
+        if values.len() <= INLINE_ARGS {
+            values.into_iter().collect()
+        } else {
+            Self(ArgsRepr::Heap(values))
+        }
+    }
+}
+
+impl From<&[ValueId]> for Args {
+    fn from(values: &[ValueId]) -> Self {
+        values.iter().copied().collect()
+    }
+}
+
+impl<const N: usize> From<[ValueId; N]> for Args {
+    fn from(values: [ValueId; N]) -> Self {
+        values.into_iter().collect()
+    }
+}
+
+impl<'a> IntoIterator for &'a Args {
+    type Item = &'a ValueId;
+    type IntoIter = std::slice::Iter<'a, ValueId>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+impl<'a> IntoIterator for &'a mut Args {
+    type Item = &'a mut ValueId;
+    type IntoIter = std::slice::IterMut<'a, ValueId>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter_mut()
+    }
+}
+
+impl IntoIterator for Args {
+    type Item = ValueId;
+    type IntoIter = ArgsIntoIter;
+    fn into_iter(self) -> ArgsIntoIter {
+        ArgsIntoIter {
+            args: self,
+            next: 0,
+        }
+    }
+}
+
+/// The values of an [`Args`], taken by value in order.
+#[derive(Debug)]
+pub struct ArgsIntoIter {
+    args: Args,
+    next: usize,
+}
+
+impl Iterator for ArgsIntoIter {
+    type Item = ValueId;
+    fn next(&mut self) -> Option<ValueId> {
+        let value = self.args.get(self.next).copied()?;
+        self.next += 1;
+        Some(value)
+    }
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let left = self.args.len() - self.next;
+        (left, Some(left))
+    }
+}
+
+impl ExactSizeIterator for ArgsIntoIter {}

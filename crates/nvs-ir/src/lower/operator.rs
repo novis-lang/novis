@@ -95,7 +95,10 @@ impl<'a> Lowering<'a> {
                  table; see this arm's own comment for the roster it subtracts"
             ),
         };
-        let inst = InstKind::HelperCall { helper, args };
+        let inst = InstKind::HelperCall {
+            helper,
+            args: args.into(),
+        };
         // Only the arithmetic rows can *throw*: every one of them raises
         // `ArithmeticError` on either overflow kind, and `/` on a zero
         // divisor. A comparison is total — and still takes an error edge,
@@ -202,7 +205,7 @@ impl<'a> Lowering<'a> {
                 Ty::Int,
                 InstKind::CoreCall {
                     symbol,
-                    args: vec![lv, rv],
+                    args: crate::ir::Args::from([lv, rv]),
                     subject: None,
                     proven: 0,
                     plain: 0,
@@ -250,7 +253,7 @@ impl<'a> Lowering<'a> {
                     method: method.to_string(),
                     fallback,
                     receiver: Some(lv),
-                    args: vec![rv],
+                    args: crate::ir::Args::from([rv]),
                 },
                 env,
             );
@@ -486,7 +489,7 @@ impl<'a> Lowering<'a> {
                 Ty::Decimal,
                 InstKind::HelperCall {
                     helper: Helper::DecimalNeg,
-                    args: vec![v],
+                    args: crate::ir::Args::from([v]),
                 },
                 env,
             );
@@ -518,7 +521,7 @@ impl<'a> Lowering<'a> {
                 Ty::Tagged,
                 InstKind::HelperCall {
                     helper,
-                    args: vec![v],
+                    args: crate::ir::Args::from([v]),
                 },
                 env,
             );
@@ -708,7 +711,7 @@ impl<'a> Lowering<'a> {
             Ty::Object,
             InstKind::CoreCall {
                 symbol,
-                args: operands.map(|(_, value)| value).to_vec(),
+                args: crate::ir::Args::from(operands.map(|(_, value)| value)),
                 subject: None,
                 proven: 0,
                 plain: 0,
@@ -800,7 +803,7 @@ impl<'a> Lowering<'a> {
                 Ty::Bool,
                 InstKind::HelperCall {
                     helper: Helper::Identical,
-                    args: vec![lv, rv],
+                    args: crate::ir::Args::from([lv, rv]),
                 },
                 env,
             );
@@ -835,7 +838,7 @@ impl<'a> Lowering<'a> {
                 Ty::Bool,
                 InstKind::HelperCall {
                     helper: Helper::NumericEq,
-                    args: vec![lv, rv],
+                    args: crate::ir::Args::from([lv, rv]),
                 },
                 env,
             );
@@ -1047,8 +1050,15 @@ impl<'a> Lowering<'a> {
                 BinaryOp::GtEq => (Helper::ValueLtEq, Ty::Bool, vec![rv, lv]),
                 _ => (Helper::ValueCmp, Ty::Int, vec![lv, rv]),
             };
-            let (answer, _) =
-                self.emit_fallible(*cur, ty, InstKind::HelperCall { helper, args }, env);
+            let (answer, _) = self.emit_fallible(
+                *cur,
+                ty,
+                InstKind::HelperCall {
+                    helper,
+                    args: args.into(),
+                },
+                env,
+            );
             self.release_temporaries_since(mark, *cur);
             return (answer, ty);
         }
@@ -1107,7 +1117,7 @@ impl<'a> Lowering<'a> {
                 Ty::Tagged,
                 InstKind::HelperCall {
                     helper,
-                    args: vec![lv, rv],
+                    args: crate::ir::Args::from([lv, rv]),
                 },
                 env,
             );
@@ -1144,7 +1154,7 @@ impl<'a> Lowering<'a> {
                 Ty::Bool,
                 InstKind::HelperCall {
                     helper: Helper::SecretEq,
-                    args: vec![lv, rv],
+                    args: crate::ir::Args::from([lv, rv]),
                 },
                 env,
             );
@@ -1218,7 +1228,7 @@ impl<'a> Lowering<'a> {
                 Ty::Int,
                 InstKind::HelperCall {
                     helper: Helper::NumericCmp,
-                    args: vec![lv, rv],
+                    args: crate::ir::Args::from([lv, rv]),
                 },
                 env,
             );
@@ -1238,7 +1248,15 @@ impl<'a> Lowering<'a> {
             };
             // Nothing is released: every representation in this arm is a
             // scalar, so neither operand is `Ty::is_refcounted`.
-            return self.emit_fallible(*cur, Ty::Bool, InstKind::HelperCall { helper, args }, env);
+            return self.emit_fallible(
+                *cur,
+                Ty::Bool,
+                InstKind::HelperCall {
+                    helper,
+                    args: args.into(),
+                },
+                env,
+            );
         }
         // `rule:types/arithmetic`'s "either operand a `float`" row, made real: the
         // checker types the pair `float`, but until here both operands still
@@ -1412,7 +1430,7 @@ impl<'a> Lowering<'a> {
             Ty::Float,
             InstKind::HelperCall {
                 helper,
-                args: vec![v],
+                args: crate::ir::Args::from([v]),
             },
             env,
         )

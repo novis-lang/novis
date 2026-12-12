@@ -127,7 +127,7 @@ impl<'a> Lowering<'a> {
                 .all(|(i, slot)| matches!(*slot, ArgSlot::Param(index) if index == i));
         if in_order {
             let mut out = LoweredArgs {
-                values: Vec::with_capacity(fixed),
+                values: crate::ir::Args::with_capacity(fixed),
                 ..LoweredArgs::default()
             };
             for (i, arg) in list.iter().enumerate() {
@@ -773,7 +773,7 @@ impl<'a> Lowering<'a> {
                 Ty::Object,
                 InstKind::CoreCall {
                     symbol,
-                    args: values,
+                    args: values.into(),
                     subject: None,
                     proven: 0,
                     plain: 0,
@@ -920,7 +920,7 @@ impl<'a> Lowering<'a> {
             InstKind::New {
                 class: class.as_str().into(),
                 ctor: None,
-                args: Vec::new(),
+                args: crate::ir::Args::new(),
             },
             env,
         );
@@ -1100,7 +1100,7 @@ impl<'a> Lowering<'a> {
             Ty::Tagged,
             InstKind::HelperCall {
                 helper,
-                args: values,
+                args: values.into(),
             },
             env,
         );
@@ -1220,7 +1220,7 @@ impl<'a> Lowering<'a> {
             Ty::Tagged,
             InstKind::HelperCall {
                 helper: Helper::CallErasedMethod,
-                args: vec![object_v, member, array],
+                args: crate::ir::Args::from([object_v, member, array]),
             },
             env,
         );
@@ -1291,7 +1291,7 @@ impl<'a> Lowering<'a> {
             Ty::Object,
             InstKind::HelperCall {
                 helper: Helper::BindCallable,
-                args: vec![anon_fn, this_v],
+                args: crate::ir::Args::from([anon_fn, this_v]),
             },
             env,
         );
@@ -1322,7 +1322,7 @@ impl<'a> Lowering<'a> {
             Ty::Tagged,
             InstKind::HelperCall {
                 helper,
-                args: values,
+                args: values.into(),
             },
             env,
         );
@@ -1842,7 +1842,7 @@ pub(crate) fn delegation_forward(
             method: delegation.method.clone(),
             fallback: None,
             receiver: Some(inner),
-            args,
+            args: args.into(),
         },
         on_error: Some(landing),
         raise_site: None,

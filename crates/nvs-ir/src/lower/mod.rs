@@ -2636,7 +2636,7 @@ impl Lowering<'_> {
             Ty::Tagged,
             InstKind::HelperCall {
                 helper: Helper::CovariantRejected,
-                args: vec![message, got],
+                args: crate::ir::Args::from([message, got]),
             },
             env,
         );
@@ -2847,7 +2847,7 @@ pub fn lower_property_hook(
                 InstKind::Call {
                     target,
                     receiver: Some(this_v),
-                    args: vec![v],
+                    args: crate::ir::Args::from([v]),
                 },
                 &env,
             );
@@ -2948,7 +2948,7 @@ pub fn lower_added_accessors(
                 Ty::Bool,
                 InstKind::HelperCall {
                     helper: Helper::AddedHas,
-                    args: vec![this_v, index_v],
+                    args: crate::ir::Args::from([this_v, index_v]),
                 },
                 &env,
             );
@@ -2986,7 +2986,7 @@ pub fn lower_added_accessors(
             prop_ty,
             InstKind::HelperCall {
                 helper: Helper::AddedGet,
-                args: vec![this_v, index_v, name_v],
+                args: crate::ir::Args::from([this_v, index_v, name_v]),
             },
             &env,
         );
@@ -3015,7 +3015,7 @@ pub fn lower_added_accessors(
             ty: None,
             kind: InstKind::HelperCall {
                 helper: Helper::AddedSet,
-                args: vec![this_v, index_v, value_v],
+                args: crate::ir::Args::from([this_v, index_v, value_v]),
             },
             on_error: Some(landing),
             raise_site: None,
@@ -3526,7 +3526,7 @@ pub(crate) enum TemporaryKind {
 #[derive(Default)]
 pub(crate) struct LoweredArgs {
     /// The argument values, positional.
-    values: Vec<ValueId>,
+    values: crate::ir::Args,
     /// The values among [`Self::values`] that are anonymous functions the
     /// checker proved against the parameter they fill
     /// (`ExprTypeTable::callback_is_proven`). Only a `Core` call reads it.
@@ -4276,7 +4276,7 @@ impl<'a> Lowering<'a> {
             Ty::Tagged,
             InstKind::HelperCall {
                 helper: Helper::RestrictedErasedAct,
-                args: vec![receiver, member, act, site],
+                args: crate::ir::Args::from([receiver, member, act, site]),
             },
             env,
         );
@@ -4868,7 +4868,7 @@ impl<'a> Lowering<'a> {
                     Ty::Float,
                     InstKind::HelperCall {
                         helper,
-                        args: vec![v],
+                        args: crate::ir::Args::from([v]),
                     },
                     env,
                 )
@@ -4886,7 +4886,7 @@ impl<'a> Lowering<'a> {
                     Ty::Float,
                     InstKind::HelperCall {
                         helper: Helper::TaggedToFloat,
-                        args: vec![v],
+                        args: crate::ir::Args::from([v]),
                     },
                     env,
                 )

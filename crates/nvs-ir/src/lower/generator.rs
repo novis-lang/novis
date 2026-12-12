@@ -769,7 +769,7 @@ pub(crate) fn lower_generator_factory(
         InstKind::New {
             class: class.into(),
             ctor: None,
-            args: Vec::new(),
+            args: crate::ir::Args::new(),
         },
         &env,
     );
@@ -1107,7 +1107,7 @@ pub(crate) fn lower_generator_current(
         InstKind::New {
             class: LOGIC_ERROR.into(),
             ctor: Some(THROWABLE_CTOR.to_owned()),
-            args: vec![message, previous],
+            args: crate::ir::Args::from([message, previous]),
         },
         &Env::default(),
     );
@@ -1270,7 +1270,7 @@ pub(crate) fn lower_generator_unwind(
         InstKind::Call {
             target: format!("{class}::{GEN_ADVANCE}"),
             receiver: Some(gen_v),
-            args: Vec::new(),
+            args: crate::ir::Args::new(),
         },
         &Env::default(),
     );

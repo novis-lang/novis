@@ -427,7 +427,7 @@ impl<'a> Lowering<'a> {
                         InstKind::Call {
                             target: crate::lower::file_script_label(target),
                             receiver: None,
-                            args: Vec::new(),
+                            args: crate::ir::Args::new(),
                         },
                         env,
                     );
@@ -1598,7 +1598,7 @@ impl<'a> Lowering<'a> {
             Ty::Tagged,
             InstKind::HelperCall {
                 helper: Helper::CovariantPropertyChecked,
-                args: vec![object, slot, tagged],
+                args: crate::ir::Args::from([object, slot, tagged]),
             },
             env,
         );
@@ -1939,7 +1939,7 @@ impl<'a> Lowering<'a> {
                         InstKind::Call {
                             target: label,
                             receiver: Some(object_v),
-                            args: vec![v],
+                            args: crate::ir::Args::from([v]),
                         },
                         env,
                     );
@@ -2498,7 +2498,7 @@ impl<'a> Lowering<'a> {
                 Ty::Array,
                 InstKind::HelperCall {
                     helper,
-                    args: vec![root_v, inner_v, last_v, v],
+                    args: crate::ir::Args::from([root_v, inner_v, last_v, v]),
                 },
                 env,
             )
@@ -2562,7 +2562,7 @@ impl<'a> Lowering<'a> {
             Ty::Array,
             InstKind::HelperCall {
                 helper: Helper::GuardKeyPath,
-                args: vec![root_v, raw],
+                args: crate::ir::Args::from([root_v, raw]),
             },
             env,
         );

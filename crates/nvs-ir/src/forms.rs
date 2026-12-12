@@ -1719,7 +1719,7 @@ struct Rewrite {
     /// The filter's result, which the fast member's result takes over.
     filtered: ValueId,
     /// The filter's subject and callback.
-    operands: Vec<ValueId>,
+    operands: crate::ir::Args,
     /// The fast member's symbol and its result type.
     fast: (&'static str, Ty),
     /// Whether the outer result is the fast result negated.

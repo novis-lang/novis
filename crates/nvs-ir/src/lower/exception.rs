@@ -94,7 +94,7 @@ impl<'a> Lowering<'a> {
             InstKind::New {
                 class: "RuntimeError".into(),
                 ctor: Some(THROWABLE_CTOR.to_owned()),
-                args: vec![message, absent],
+                args: crate::ir::Args::from([message, absent]),
             },
             env,
         );
@@ -270,7 +270,7 @@ impl<'a> Lowering<'a> {
             InstKind::New {
                 class: class.into(),
                 ctor: Some(THROWABLE_CTOR.to_owned()),
-                args: vec![message, absent],
+                args: crate::ir::Args::from([message, absent]),
             },
             env,
         );
@@ -313,7 +313,7 @@ impl<'a> Lowering<'a> {
             InstKind::New {
                 class: nvs_types::CORE_SCRIPT_FINISH_CLASS.into(),
                 ctor: None,
-                args: Vec::new(),
+                args: crate::ir::Args::new(),
             },
             env,
         );
@@ -1407,7 +1407,7 @@ fn exception_constructor(class: &str, extra: &[(&str, ExtraInit)]) -> Function {
                 ty: Some(Ty::Int),
                 kind: InstKind::CoreCall {
                     symbol,
-                    args: vec![value],
+                    args: crate::ir::Args::from([value]),
                     subject: None,
                     proven: 0,
                     plain: 0,

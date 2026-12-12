@@ -158,7 +158,7 @@ impl Lowering<'_> {
             Ty::Tagged,
             InstKind::HelperCall {
                 helper: Helper::TypeCheckFailed,
-                args: vec![message, tagged],
+                args: crate::ir::Args::from([message, tagged]),
             },
             env,
         );

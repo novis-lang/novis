@@ -6,6 +6,7 @@
 use nvs_diagnostics::Span;
 use nvs_render::Source;
 
+pub use crate::ids::Args;
 use crate::ids::{BlockId, EdgeId, StmtId, ValueId};
 use crate::ty::Ty;
 
@@ -1468,7 +1469,7 @@ pub enum InstKind {
         /// which has a receiver at all.
         receiver: Option<ValueId>,
         /// Each positional argument, already lowered.
-        args: Vec<ValueId>,
+        args: Args,
     },
     /// `new Target(...)`: allocates an instance of `class` and, if it
     /// declares one, invokes its resolved `constructor` with `args` —
@@ -1492,7 +1493,7 @@ pub enum InstKind {
         ctor: Option<String>,
         /// Each constructor argument, already lowered — empty when `ctor` is
         /// `None`.
-        args: Vec<ValueId>,
+        args: Args,
     },
     /// The [`Ty::ClassDesc`] of a class named in source — `Foo::bar()`'s
     /// `Foo`, or the enclosing class for `self::`/`parent::`. One `iconst` of
@@ -1645,7 +1646,7 @@ pub enum InstKind {
         /// [`InstKind::Call`]'s does.
         receiver: Option<ValueId>,
         /// Each positional argument, already lowered.
-        args: Vec<ValueId>,
+        args: Args,
     },
     /// `new static(...)` — [`InstKind::New`] with the class taken from a
     /// [`Ty::ClassDesc`] value rather than a label, and the constructor
@@ -1664,7 +1665,7 @@ pub enum InstKind {
         ctor: Option<String>,
         /// Each constructor argument, already lowered — empty when `ctor` is
         /// `None`.
-        args: Vec<ValueId>,
+        args: Args,
     },
     /// `rule:types/class-reference`'s checked way *into* a `class<T>`: the [`Ty::ClassDesc`] of the
     /// class `subject` denotes, or a null one when it denotes no class that is
@@ -2511,7 +2512,7 @@ pub enum InstKind {
         /// Which conversion.
         helper: Helper,
         /// Each argument, already lowered.
-        args: Vec<ValueId>,
+        args: Args,
     },
     /// `[...]`/legacy `array(...)`: builds a fresh [`crate::ty::Ty::Array`]
     /// value — `rule:types/arrays`'s insertion-ordered, string-keyed hash. A
@@ -2874,7 +2875,7 @@ pub enum InstKind {
         /// `nvs_stdlib::registry::CoreMethod::symbol`.
         symbol: &'static str,
         /// The already-lowered arguments, positional.
-        args: Vec<ValueId>,
+        args: Args,
         /// The index in `args` of the member's first declared parameter, for a
         /// call written in the program, or `None` for a call the lowering
         /// makes itself. [`crate::ownership`] moves the subject into the
@@ -2919,7 +2920,7 @@ pub enum InstKind {
         /// The method, as its manifest names it.
         method: String,
         /// The already-lowered arguments, positional, one per declared parameter.
-        args: Vec<ValueId>,
+        args: Args,
     },
 }
 

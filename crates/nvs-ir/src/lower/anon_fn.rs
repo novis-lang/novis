@@ -532,7 +532,7 @@ fn check_param_class(
         InstKind::New {
             class: "LogicError".into(),
             ctor: Some(THROWABLE_CTOR.to_owned()),
-            args: vec![message, absent],
+            args: crate::ir::Args::from([message, absent]),
         },
         env,
     );
@@ -994,7 +994,7 @@ pub(crate) fn lower_callable(
             ret,
             InstKind::CoreCall {
                 symbol,
-                args,
+                args: args.into(),
                 subject: None,
                 proven: 0,
                 plain: 0,
@@ -1020,13 +1020,13 @@ pub(crate) fn lower_callable(
                     method: call.method.to_string(),
                     fallback: call.has_body.then_some(target),
                     receiver: Some(receiver),
-                    args,
+                    args: args.into(),
                 }
             }
             Some(receiver) => InstKind::Call {
                 target,
                 receiver: Some(receiver),
-                args,
+                args: args.into(),
             },
             // A static target's slot 0 carries the called class, as it does
             // at an ordinary call site. `static_class` is the class the site
@@ -1050,7 +1050,7 @@ pub(crate) fn lower_callable(
                     method: call.method.to_string(),
                     fallback: call.has_body.then_some(target),
                     receiver: None,
-                    args,
+                    args: args.into(),
                 }
             }
             // An enum's static method, and every static method an `extend`
@@ -1060,7 +1060,7 @@ pub(crate) fn lower_callable(
                 InstKind::Call {
                     target,
                     receiver: Some(zero),
-                    args,
+                    args: args.into(),
                 }
             }
             None => {
@@ -1077,7 +1077,7 @@ pub(crate) fn lower_callable(
                     InstKind::Call {
                         target,
                         receiver: Some(desc),
-                        args,
+                        args: args.into(),
                     }
                 } else {
                     InstKind::CallVirtual {
@@ -1085,7 +1085,7 @@ pub(crate) fn lower_callable(
                         method: call.method.to_string(),
                         fallback: None,
                         receiver: None,
-                        args,
+                        args: args.into(),
                     }
                 }
             }
@@ -1231,7 +1231,7 @@ fn build_thunk_body(
         InstKind::New {
             class: built.into(),
             ctor: ctor.map(|call| call.label()),
-            args: values,
+            args: values.into(),
         },
         env,
     );
