@@ -492,8 +492,8 @@ const CODE_EVERY_CORE: Ratios = Ratios {
     loads_per_file: 1.1,
 };
 
-/// A cold whole-program `nvs check` measured 59.79 bytes per source byte, 5.96 allocations per
-/// token, 238,640, 1 parse and 1 load per file, in a run without `--count`. Its warnings lower one file
+/// A cold whole-program `nvs check` measured 60.04 bytes per source byte, 5.51 allocations per
+/// token, 220,753, 1 parse and 1 load per file, in a run without `--count`. Its warnings lower one file
 /// at a time, which costs one more lowering of most files and holds no more than one file's IR.
 /// Each walked file's expression facts are live once: the session writes the file's record to
 /// the store as its walk ends, so one record is live at a time, and keeps only the output's
@@ -545,10 +545,12 @@ const CODE_EVERY_CORE: Ratios = Ratios {
 /// map takes its room once, and a record's path in the store and its payload are each built in
 /// one allocation. A file's declaration surface is written in its thread's buffers. A lowered
 /// function's name is its frame label's string, and a method's label is one string from the
-/// check to its lowering.
+/// check to its lowering. A frame label and a raise site share their function's label and
+/// file, the ownership pass fills its thread's pooled maps, a declaration's modifiers are kept
+/// inline, and a method's entry environment reuses a map an earlier function freed.
 const CHECK: Ratios = Ratios {
     peak_per_byte: 65.8,
-    allocations_per_token: 6.6,
+    allocations_per_token: 6.1,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
