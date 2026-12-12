@@ -84,106 +84,24 @@ impl ExprTypeTable {
             spans: _,
             by_span: _,
             methods: _,
-            extend_targets: _,
-            added_stored: _,
-            unresolved_calls: _,
             types: _,
-            float_widened: _,
-            proven_callbacks: _,
-            value_equalities: _,
-            plain_arrays: _,
             run_time_classes,
-            guarded_target_reads: _,
-            covariant_writes: _,
-            never_stmts: _,
-            foreach: _,
-            codecs,
-            db_codecs,
-            shape_codecs,
-            tests,
-            fixtures,
-            properties,
-            test_hooks,
-            test_code,
-            test_only_types,
-            no_mutate,
-            test_lineages,
-            inline_snapshots,
-            property_defaults,
-            property_default_types: _,
-            property_types,
-            secret_returns,
-            property_keys,
-            lateinit_properties,
-            pipeline_armed,
-            pipeline_guarded,
-            ctor_accesses,
-            static_properties,
-            to_string: _,
-            require_targets: _,
-            written_paths: _,
-            written_zones: _,
-            setting_names,
-            prepared: _,
-            plain_binds: _,
-            restricted_acts: _,
-            formats: _,
-            delegations,
             locals: _,
-            routes,
-            commands,
-            callable_values,
-            callable_markers,
-            callable_conformance: _,
-            attribute_names: _,
-            attribute_shapes: _,
-            reflected_values: _,
-            object_shapes: _,
-            keyed_literals: _,
-            shape_field_docs,
-            deprecation_checks: _,
-            deprecated_entries: _,
-            capability_guards: _,
-            promoted_pipelines: _,
-            literal_types: _,
-            bare_arguments: _,
-            revocable,
             tested,
             concealed,
             provenance: _,
+            ctor_accesses,
+            callable_values,
+            proven_callbacks: _,
+            rare_rows,
+            rare_facts: _,
         } = self;
         crate::record::Codec::put(run_time_classes, w);
-        crate::record::Codec::put(codecs, w);
-        crate::record::Codec::put(db_codecs, w);
-        crate::record::Codec::put(shape_codecs, w);
-        crate::record::Codec::put(tests, w);
-        crate::record::Codec::put(fixtures, w);
-        crate::record::Codec::put(properties, w);
-        crate::record::Codec::put(test_hooks, w);
-        crate::record::Codec::put(test_code, w);
-        crate::record::Codec::put(test_only_types, w);
-        crate::record::Codec::put(no_mutate, w);
-        crate::record::Codec::put(test_lineages, w);
-        crate::record::Codec::put(inline_snapshots, w);
-        crate::record::Codec::put(property_defaults, w);
-        crate::record::Codec::put(property_types, w);
-        crate::record::Codec::put(secret_returns, w);
-        crate::record::Codec::put(property_keys, w);
-        crate::record::Codec::put(lateinit_properties, w);
-        crate::record::Codec::put(pipeline_armed, w);
-        crate::record::Codec::put(pipeline_guarded, w);
-        crate::record::Codec::put(ctor_accesses, w);
-        crate::record::Codec::put(static_properties, w);
-        crate::record::Codec::put(setting_names, w);
-        crate::record::Codec::put(delegations, w);
-        crate::record::Codec::put(routes, w);
-        crate::record::Codec::put(commands, w);
-        crate::record::Codec::put(callable_values, w);
-        crate::record::Codec::put(callable_markers, w);
-        crate::record::Codec::put(shape_field_docs, w);
-        crate::record::Codec::put(revocable, w);
         crate::record::Codec::put(tested, w);
         crate::record::Codec::put(concealed, w);
+        crate::record::Codec::put(ctor_accesses, w);
+        crate::record::Codec::put(callable_values, w);
+        crate::record::Codec::put(rare_rows, w);
     }
 
     /// Writes the table's per-span facts: each field the lowering of the file the span is in
@@ -195,113 +113,27 @@ impl ExprTypeTable {
             spans,
             by_span,
             methods,
-            extend_targets,
-            added_stored,
-            unresolved_calls,
             types,
-            float_widened,
-            proven_callbacks,
-            value_equalities,
-            plain_arrays,
             run_time_classes: _,
-            guarded_target_reads,
-            covariant_writes,
-            never_stmts,
-            foreach,
-            codecs: _,
-            db_codecs: _,
-            shape_codecs: _,
-            tests: _,
-            fixtures: _,
-            properties: _,
-            test_hooks: _,
-            test_code: _,
-            test_only_types: _,
-            no_mutate: _,
-            test_lineages: _,
-            inline_snapshots: _,
-            property_defaults: _,
-            property_default_types,
-            property_types: _,
-            secret_returns: _,
-            property_keys: _,
-            lateinit_properties: _,
-            pipeline_armed: _,
-            pipeline_guarded: _,
-            ctor_accesses: _,
-            static_properties: _,
-            to_string,
-            require_targets,
-            written_paths,
-            written_zones,
-            setting_names: _,
-            prepared,
-            plain_binds,
-            restricted_acts,
-            formats,
-            delegations: _,
             locals,
-            routes: _,
-            commands: _,
-            callable_values: _,
-            callable_markers: _,
-            callable_conformance,
-            attribute_names,
-            attribute_shapes,
-            reflected_values,
-            object_shapes,
-            keyed_literals,
-            shape_field_docs: _,
-            deprecation_checks,
-            deprecated_entries,
-            capability_guards,
-            promoted_pipelines,
-            literal_types,
-            bare_arguments,
-            revocable: _,
             tested: _,
             concealed: _,
             provenance,
+            ctor_accesses: _,
+            callable_values: _,
+            proven_callbacks,
+            rare_rows: _,
+            rare_facts,
         } = self;
         crate::record::Codec::put(entries, w);
         crate::record::Codec::put(spans, w);
         crate::record::Codec::put(by_span, w);
         crate::record::Codec::put(methods, w);
-        crate::record::Codec::put(extend_targets, w);
-        crate::record::Codec::put(added_stored, w);
-        crate::record::Codec::put(unresolved_calls, w);
         crate::record::Codec::put(types, w);
-        crate::record::Codec::put(float_widened, w);
-        crate::record::Codec::put(proven_callbacks, w);
-        crate::record::Codec::put(value_equalities, w);
-        crate::record::Codec::put(plain_arrays, w);
-        crate::record::Codec::put(guarded_target_reads, w);
-        crate::record::Codec::put(covariant_writes, w);
-        crate::record::Codec::put(never_stmts, w);
-        crate::record::Codec::put(foreach, w);
-        crate::record::Codec::put(property_default_types, w);
-        crate::record::Codec::put(to_string, w);
-        crate::record::Codec::put(require_targets, w);
-        crate::record::Codec::put(written_paths, w);
-        crate::record::Codec::put(written_zones, w);
-        crate::record::Codec::put(prepared, w);
-        crate::record::Codec::put(plain_binds, w);
-        crate::record::Codec::put(restricted_acts, w);
-        crate::record::Codec::put(formats, w);
         crate::record::Codec::put(locals, w);
-        crate::record::Codec::put(callable_conformance, w);
-        crate::record::Codec::put(attribute_names, w);
-        crate::record::Codec::put(attribute_shapes, w);
-        crate::record::Codec::put(reflected_values, w);
-        crate::record::Codec::put(object_shapes, w);
-        crate::record::Codec::put(keyed_literals, w);
-        crate::record::Codec::put(deprecation_checks, w);
-        crate::record::Codec::put(deprecated_entries, w);
-        crate::record::Codec::put(capability_guards, w);
-        crate::record::Codec::put(promoted_pipelines, w);
-        crate::record::Codec::put(literal_types, w);
-        crate::record::Codec::put(bare_arguments, w);
+        crate::record::Codec::put(proven_callbacks, w);
         crate::record::Codec::put(provenance, w);
+        crate::record::Codec::put(rare_facts, w);
     }
 
     /// Reads what [`put_rows`](Self::put_rows) wrote, with every fact empty.
@@ -312,106 +144,24 @@ impl ExprTypeTable {
             spans: _,
             by_span: _,
             methods: _,
-            extend_targets: _,
-            added_stored: _,
-            unresolved_calls: _,
             types: _,
-            float_widened: _,
-            proven_callbacks: _,
-            value_equalities: _,
-            plain_arrays: _,
             run_time_classes,
-            guarded_target_reads: _,
-            covariant_writes: _,
-            never_stmts: _,
-            foreach: _,
-            codecs,
-            db_codecs,
-            shape_codecs,
-            tests,
-            fixtures,
-            properties,
-            test_hooks,
-            test_code,
-            test_only_types,
-            no_mutate,
-            test_lineages,
-            inline_snapshots,
-            property_defaults,
-            property_default_types: _,
-            property_types,
-            secret_returns,
-            property_keys,
-            lateinit_properties,
-            pipeline_armed,
-            pipeline_guarded,
-            ctor_accesses,
-            static_properties,
-            to_string: _,
-            require_targets: _,
-            written_paths: _,
-            written_zones: _,
-            setting_names,
-            prepared: _,
-            plain_binds: _,
-            restricted_acts: _,
-            formats: _,
-            delegations,
             locals: _,
-            routes,
-            commands,
-            callable_values,
-            callable_markers,
-            callable_conformance: _,
-            attribute_names: _,
-            attribute_shapes: _,
-            reflected_values: _,
-            object_shapes: _,
-            keyed_literals: _,
-            shape_field_docs,
-            deprecation_checks: _,
-            deprecated_entries: _,
-            capability_guards: _,
-            promoted_pipelines: _,
-            literal_types: _,
-            bare_arguments: _,
-            revocable,
             tested,
             concealed,
             provenance: _,
+            ctor_accesses,
+            callable_values,
+            proven_callbacks: _,
+            rare_rows,
+            rare_facts: _,
         } = &mut table;
         *run_time_classes = crate::record::Codec::take(r)?;
-        *codecs = crate::record::Codec::take(r)?;
-        *db_codecs = crate::record::Codec::take(r)?;
-        *shape_codecs = crate::record::Codec::take(r)?;
-        *tests = crate::record::Codec::take(r)?;
-        *fixtures = crate::record::Codec::take(r)?;
-        *properties = crate::record::Codec::take(r)?;
-        *test_hooks = crate::record::Codec::take(r)?;
-        *test_code = crate::record::Codec::take(r)?;
-        *test_only_types = crate::record::Codec::take(r)?;
-        *no_mutate = crate::record::Codec::take(r)?;
-        *test_lineages = crate::record::Codec::take(r)?;
-        *inline_snapshots = crate::record::Codec::take(r)?;
-        *property_defaults = crate::record::Codec::take(r)?;
-        *property_types = crate::record::Codec::take(r)?;
-        *secret_returns = crate::record::Codec::take(r)?;
-        *property_keys = crate::record::Codec::take(r)?;
-        *lateinit_properties = crate::record::Codec::take(r)?;
-        *pipeline_armed = crate::record::Codec::take(r)?;
-        *pipeline_guarded = crate::record::Codec::take(r)?;
-        *ctor_accesses = crate::record::Codec::take(r)?;
-        *static_properties = crate::record::Codec::take(r)?;
-        *setting_names = crate::record::Codec::take(r)?;
-        *delegations = crate::record::Codec::take(r)?;
-        *routes = crate::record::Codec::take(r)?;
-        *commands = crate::record::Codec::take(r)?;
-        *callable_values = crate::record::Codec::take(r)?;
-        *callable_markers = crate::record::Codec::take(r)?;
-        *shape_field_docs = crate::record::Codec::take(r)?;
-        *revocable = crate::record::Codec::take(r)?;
         *tested = crate::record::Codec::take(r)?;
         *concealed = crate::record::Codec::take(r)?;
+        *ctor_accesses = crate::record::Codec::take(r)?;
+        *callable_values = crate::record::Codec::take(r)?;
+        *rare_rows = crate::record::Codec::take(r)?;
         Some(table)
     }
 
@@ -422,113 +172,27 @@ impl ExprTypeTable {
             spans,
             by_span,
             methods,
-            extend_targets,
-            added_stored,
-            unresolved_calls,
             types,
-            float_widened,
-            proven_callbacks,
-            value_equalities,
-            plain_arrays,
             run_time_classes: _,
-            guarded_target_reads,
-            covariant_writes,
-            never_stmts,
-            foreach,
-            codecs: _,
-            db_codecs: _,
-            shape_codecs: _,
-            tests: _,
-            fixtures: _,
-            properties: _,
-            test_hooks: _,
-            test_code: _,
-            test_only_types: _,
-            no_mutate: _,
-            test_lineages: _,
-            inline_snapshots: _,
-            property_defaults: _,
-            property_default_types,
-            property_types: _,
-            secret_returns: _,
-            property_keys: _,
-            lateinit_properties: _,
-            pipeline_armed: _,
-            pipeline_guarded: _,
-            ctor_accesses: _,
-            static_properties: _,
-            to_string,
-            require_targets,
-            written_paths,
-            written_zones,
-            setting_names: _,
-            prepared,
-            plain_binds,
-            restricted_acts,
-            formats,
-            delegations: _,
             locals,
-            routes: _,
-            commands: _,
-            callable_values: _,
-            callable_markers: _,
-            callable_conformance,
-            attribute_names,
-            attribute_shapes,
-            reflected_values,
-            object_shapes,
-            keyed_literals,
-            shape_field_docs: _,
-            deprecation_checks,
-            deprecated_entries,
-            capability_guards,
-            promoted_pipelines,
-            literal_types,
-            bare_arguments,
-            revocable: _,
             tested: _,
             concealed: _,
             provenance,
+            ctor_accesses: _,
+            callable_values: _,
+            proven_callbacks,
+            rare_rows: _,
+            rare_facts,
         } = self;
         *entries = crate::record::Codec::take(r)?;
         *spans = crate::record::Codec::take(r)?;
         *by_span = crate::record::Codec::take(r)?;
         *methods = crate::record::Codec::take(r)?;
-        *extend_targets = crate::record::Codec::take(r)?;
-        *added_stored = crate::record::Codec::take(r)?;
-        *unresolved_calls = crate::record::Codec::take(r)?;
         *types = crate::record::Codec::take(r)?;
-        *float_widened = crate::record::Codec::take(r)?;
-        *proven_callbacks = crate::record::Codec::take(r)?;
-        *value_equalities = crate::record::Codec::take(r)?;
-        *plain_arrays = crate::record::Codec::take(r)?;
-        *guarded_target_reads = crate::record::Codec::take(r)?;
-        *covariant_writes = crate::record::Codec::take(r)?;
-        *never_stmts = crate::record::Codec::take(r)?;
-        *foreach = crate::record::Codec::take(r)?;
-        *property_default_types = crate::record::Codec::take(r)?;
-        *to_string = crate::record::Codec::take(r)?;
-        *require_targets = crate::record::Codec::take(r)?;
-        *written_paths = crate::record::Codec::take(r)?;
-        *written_zones = crate::record::Codec::take(r)?;
-        *prepared = crate::record::Codec::take(r)?;
-        *plain_binds = crate::record::Codec::take(r)?;
-        *restricted_acts = crate::record::Codec::take(r)?;
-        *formats = crate::record::Codec::take(r)?;
         *locals = crate::record::Codec::take(r)?;
-        *callable_conformance = crate::record::Codec::take(r)?;
-        *attribute_names = crate::record::Codec::take(r)?;
-        *attribute_shapes = crate::record::Codec::take(r)?;
-        *reflected_values = crate::record::Codec::take(r)?;
-        *object_shapes = crate::record::Codec::take(r)?;
-        *keyed_literals = crate::record::Codec::take(r)?;
-        *deprecation_checks = crate::record::Codec::take(r)?;
-        *deprecated_entries = crate::record::Codec::take(r)?;
-        *capability_guards = crate::record::Codec::take(r)?;
-        *promoted_pipelines = crate::record::Codec::take(r)?;
-        *literal_types = crate::record::Codec::take(r)?;
-        *bare_arguments = crate::record::Codec::take(r)?;
+        *proven_callbacks = crate::record::Codec::take(r)?;
         *provenance = crate::record::Codec::take(r)?;
+        *rare_facts = crate::record::Codec::take(r)?;
         Some(())
     }
 }
@@ -2505,26 +2169,37 @@ pub struct ExprTypeTable {
     spans: Vec<Span>,
     by_span: FxHashMap<Span, ExprId>,
     methods: FxHashMap<Span, String>,
-    /// Each `extend` block's target, keyed by the span of the block's name.
-    extend_targets: FxHashMap<Span, QName>,
-    /// Each stored property an `extend` block adds, keyed by the span of its
-    /// name: what `nvs-ir` compiles its two accessors from.
-    added_stored: FxHashMap<Span, AddedStored>,
-    unresolved_calls: FxHashMap<Span, UnresolvedCall>,
     types: FxHashMap<Span, TypeId>,
-    float_widened: FxHashSet<Span>,
-    proven_callbacks: FxHashSet<Span>,
-    value_equalities: FxHashSet<Span>,
-    /// Call arguments that are arrays holding no object. See
-    /// [`Self::is_plain_array`].
-    plain_arrays: FxHashSet<Span>,
     /// Whether a call of `Core\Test::double` or `Core\Test::partial` was
     /// checked. See [`Self::makes_classes_at_run_time`].
     run_time_classes: bool,
-    guarded_target_reads: FxHashSet<Span>,
-    covariant_writes: FxHashSet<Span>,
-    never_stmts: FxHashSet<Span>,
-    foreach: FxHashMap<Span, ForeachDrive>,
+    locals: Vec<(Span, Vec<LocalBinding>)>,
+    /// The type of each `is`, and of each `as` into a shape, in recording order. It repeats
+    /// what [`Self::entries`] holds, so [`Self::tested_types`] reads no per-span fact: the
+    /// whole-program pass that reads it runs where a file's facts are not decoded yet.
+    /// Cost: one `TypeId` per type test, per check.
+    tested: Vec<TypeId>,
+    /// Every range of the checked files that is a `secret` value written into the program
+    /// (`crate::redaction`), each file's computed from its own output when it is walked. A
+    /// row, so a start that decodes no per-span fact of a file still conceals its secrets.
+    /// Cost: one `Span` per concealed literal, per check and per file's record.
+    concealed: Vec<Span>,
+    /// Set only by [`Self::record_provenance`], which `nvs-lsp` alone calls
+    /// (`rule:ide/a-hover-shows-where-a-tainted-or-secret-value-came-from`).
+    /// `None` for every compile that runs or checks a program.
+    provenance: Option<Box<crate::provenance::Provenance>>,
+    ctor_accesses: FxHashMap<QName, CtorAccesses>,
+    callable_values: FxHashMap<Span, TypeId>,
+    proven_callbacks: FxHashSet<Span>,
+    /// The program rows few files have, made on the first write (see [`Rare`]).
+    rare_rows: Rare<RareRows>,
+    /// The per-span facts few files have, made on the first write (see [`Rare`]).
+    rare_facts: Rare<RareFacts>,
+}
+
+/// The program rows of an [`ExprTypeTable`] that most files leave empty.
+#[derive(Clone, Debug, Default)]
+struct RareRows {
     codecs: FxHashMap<String, crate::derive::DerivedCodec>,
     db_codecs: FxHashMap<String, crate::derive::DerivedCodec>,
     shape_codecs: FxHashMap<Span, crate::derive::DerivedCodec>,
@@ -2540,60 +2215,335 @@ pub struct ExprTypeTable {
     test_lineages: Vec<(String, Vec<String>)>,
     inline_snapshots: Vec<crate::testing::InlineSnapshot>,
     property_defaults: FxHashMap<String, Vec<(String, crate::defaults::ConstArg)>>,
-    property_default_types: FxHashMap<Span, TypeId>,
     property_types: FxHashMap<String, Vec<(String, TypeId)>>,
     secret_returns: FxHashMap<String, Vec<String>>,
     property_keys: FxHashMap<String, Vec<(String, TypeId)>>,
     lateinit_properties: FxHashMap<String, Vec<String>>,
     pipeline_armed: FxHashMap<String, Vec<String>>,
     pipeline_guarded: FxHashMap<String, Vec<String>>,
-    ctor_accesses: FxHashMap<QName, CtorAccesses>,
     static_properties: FxHashMap<String, Vec<(String, Option<crate::defaults::ConstArg>)>>,
+    setting_names: crate::setting_names::SettingNames,
+    delegations: Vec<Delegation>,
+    routes: crate::routes::RouteTable,
+    commands: crate::commands::CommandTable,
+    callable_markers: Vec<(TypeId, String)>,
+    shape_field_docs: FxHashMap<(TypeId, String), nvs_syntax::ast::DocComment>,
+    /// `rule:classes/revocable-objects`'s set of names that may hold a
+    /// revocable object, written once at the end of the check.
+    revocable: crate::revocable::RevocableTypes,
+}
+
+/// The per-span facts of an [`ExprTypeTable`] that most files leave empty.
+#[derive(Clone, Debug, Default)]
+struct RareFacts {
+    /// Each `extend` block's target, keyed by the span of the block's name.
+    extend_targets: FxHashMap<Span, QName>,
+    /// Each stored property an `extend` block adds, keyed by the span of its
+    /// name: what `nvs-ir` compiles its two accessors from.
+    added_stored: FxHashMap<Span, AddedStored>,
+    unresolved_calls: FxHashMap<Span, UnresolvedCall>,
+    float_widened: FxHashSet<Span>,
+    value_equalities: FxHashSet<Span>,
+    /// Call arguments that are arrays holding no object. See
+    /// [`Self::is_plain_array`].
+    plain_arrays: FxHashSet<Span>,
+    guarded_target_reads: FxHashSet<Span>,
+    covariant_writes: FxHashSet<Span>,
+    never_stmts: FxHashSet<Span>,
+    foreach: FxHashMap<Span, ForeachDrive>,
+    property_default_types: FxHashMap<Span, TypeId>,
     to_string: FxHashMap<Span, ResolvedCall>,
     require_targets: FxHashMap<Span, nvs_diagnostics::SourceId>,
     written_paths: FxHashMap<Span, String>,
     written_zones: FxHashMap<Span, String>,
-    setting_names: crate::setting_names::SettingNames,
     prepared: FxHashMap<Span, Prepared>,
     plain_binds: FxHashSet<Span>,
     restricted_acts: FxHashMap<Span, std::sync::Arc<[u8]>>,
     formats: FxHashMap<Span, Vec<FormatPiece>>,
-    delegations: Vec<Delegation>,
-    locals: Vec<(Span, Vec<LocalBinding>)>,
-    routes: crate::routes::RouteTable,
-    commands: crate::commands::CommandTable,
-    callable_values: FxHashMap<Span, TypeId>,
-    callable_markers: Vec<(TypeId, String)>,
     callable_conformance: FxHashMap<Span, Vec<String>>,
     attribute_names: Vec<(Span, QName)>,
     attribute_shapes: FxHashMap<Span, TypeId>,
     reflected_values: FxHashMap<Span, ConstArg>,
     object_shapes: FxHashMap<Span, TypeId>,
     keyed_literals: FxHashMap<Span, TypeId>,
-    shape_field_docs: FxHashMap<(TypeId, String), nvs_syntax::ast::DocComment>,
     deprecation_checks: FxHashMap<Span, Vec<DeprecationCheck>>,
     deprecated_entries: FxHashMap<Span, DeprecationCheck>,
     capability_guards: FxHashMap<Span, CapabilityGuard>,
     promoted_pipelines: FxHashMap<Span, PromotedPipeline>,
     literal_types: FxHashMap<Span, TypeId>,
     bare_arguments: FxHashMap<(Span, usize), TypeId>,
-    /// `rule:classes/revocable-objects`'s set of names that may hold a
-    /// revocable object, written once at the end of the check.
-    revocable: crate::revocable::RevocableTypes,
-    /// The type of each `is`, and of each `as` into a shape, in recording order. It repeats
-    /// what [`Self::entries`] holds, so [`Self::tested_types`] reads no per-span fact: the
-    /// whole-program pass that reads it runs where a file's facts are not decoded yet.
-    /// Cost: one `TypeId` per type test, per check.
-    tested: Vec<TypeId>,
-    /// Every range of the checked files that is a `secret` value written into the program
-    /// (`crate::redaction`), each file's computed from its own output when it is walked. A
-    /// row, so a start that decodes no per-span fact of a file still conceals its secrets.
-    /// Cost: one `Span` per concealed literal, per check and per file's record.
-    concealed: Vec<Span>,
-    /// Set only by [`Self::record_provenance`], which `nvs-lsp` alone calls
-    /// (`rule:ide/a-hover-shows-where-a-tainted-or-secret-value-came-from`).
-    /// `None` for every compile that runs or checks a program.
-    provenance: Option<Box<crate::provenance::Provenance>>,
+}
+
+/// A group of an [`ExprTypeTable`]'s fields that most files leave empty, boxed on its first
+/// write. A read of a group that was never written reads one empty group every table shares.
+///
+/// An empty map is 32 bytes whether or not it is ever filled, so a table that kept all its
+/// fields inline was about 2.3 KB before its first record. With the rare fields here, an
+/// empty table is 344 bytes. A field most files write, such as a class's
+/// constructor accesses, stays in the table itself. A write through [`DerefMut`](std::ops::DerefMut) makes the
+/// box, so a merge or a move tests for it first ([`Rare::made_mut`], [`Rare::into_inner`]).
+///
+/// **Cost:** one allocation for a table that writes a field of the group, and one pointer
+/// read per access.
+#[derive(Clone, Debug, Default)]
+struct Rare<T>(Option<Box<T>>);
+
+/// The one empty group of each kind, which [`Rare`] reads when it has no box.
+trait EmptyGroup: Default + 'static {
+    fn empty() -> &'static Self;
+}
+
+impl EmptyGroup for RareRows {
+    fn empty() -> &'static Self {
+        static EMPTY: std::sync::LazyLock<RareRows> = std::sync::LazyLock::new(RareRows::default);
+        &EMPTY
+    }
+}
+
+impl EmptyGroup for RareFacts {
+    fn empty() -> &'static Self {
+        static EMPTY: std::sync::LazyLock<RareFacts> = std::sync::LazyLock::new(RareFacts::default);
+        &EMPTY
+    }
+}
+
+impl<T> Rare<T> {
+    /// The group, where a write made it.
+    fn made_mut(&mut self) -> Option<&mut T> {
+        self.0.as_deref_mut()
+    }
+
+    /// The group's box, where a write made it.
+    fn into_inner(self) -> Option<Box<T>> {
+        self.0
+    }
+}
+
+impl<T: EmptyGroup> std::ops::Deref for Rare<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        self.0.as_deref().unwrap_or_else(|| T::empty())
+    }
+}
+
+impl<T: EmptyGroup> std::ops::DerefMut for Rare<T> {
+    fn deref_mut(&mut self) -> &mut T {
+        self.0.get_or_insert_with(Box::default)
+    }
+}
+
+/// A group is written as an `Option`: a table that never made it writes one byte.
+impl<T: crate::record::Codec> crate::record::Codec for Rare<T> {
+    fn put(&self, w: &mut crate::record::Writer<'_>) {
+        crate::record::Codec::put(&self.0, w);
+    }
+
+    fn take(r: &mut crate::record::Reader<'_>) -> Option<Self> {
+        Some(Self(crate::record::Codec::take(r)?))
+    }
+}
+
+// Each field in order, by an exhaustive destructuring, so a new field does not compile
+// until it is written here too.
+impl crate::record::Codec for RareRows {
+    fn put(&self, w: &mut crate::record::Writer<'_>) {
+        let Self {
+            codecs,
+            db_codecs,
+            shape_codecs,
+            tests,
+            fixtures,
+            properties,
+            test_hooks,
+            test_code,
+            test_only_types,
+            no_mutate,
+            test_lineages,
+            inline_snapshots,
+            property_defaults,
+            property_types,
+            secret_returns,
+            property_keys,
+            lateinit_properties,
+            pipeline_armed,
+            pipeline_guarded,
+            static_properties,
+            setting_names,
+            delegations,
+            routes,
+            commands,
+            callable_markers,
+            shape_field_docs,
+            revocable,
+        } = self;
+        crate::record::Codec::put(codecs, w);
+        crate::record::Codec::put(db_codecs, w);
+        crate::record::Codec::put(shape_codecs, w);
+        crate::record::Codec::put(tests, w);
+        crate::record::Codec::put(fixtures, w);
+        crate::record::Codec::put(properties, w);
+        crate::record::Codec::put(test_hooks, w);
+        crate::record::Codec::put(test_code, w);
+        crate::record::Codec::put(test_only_types, w);
+        crate::record::Codec::put(no_mutate, w);
+        crate::record::Codec::put(test_lineages, w);
+        crate::record::Codec::put(inline_snapshots, w);
+        crate::record::Codec::put(property_defaults, w);
+        crate::record::Codec::put(property_types, w);
+        crate::record::Codec::put(secret_returns, w);
+        crate::record::Codec::put(property_keys, w);
+        crate::record::Codec::put(lateinit_properties, w);
+        crate::record::Codec::put(pipeline_armed, w);
+        crate::record::Codec::put(pipeline_guarded, w);
+        crate::record::Codec::put(static_properties, w);
+        crate::record::Codec::put(setting_names, w);
+        crate::record::Codec::put(delegations, w);
+        crate::record::Codec::put(routes, w);
+        crate::record::Codec::put(commands, w);
+        crate::record::Codec::put(callable_markers, w);
+        crate::record::Codec::put(shape_field_docs, w);
+        crate::record::Codec::put(revocable, w);
+    }
+
+    fn take(r: &mut crate::record::Reader<'_>) -> Option<Self> {
+        Some(Self {
+            codecs: crate::record::Codec::take(r)?,
+            db_codecs: crate::record::Codec::take(r)?,
+            shape_codecs: crate::record::Codec::take(r)?,
+            tests: crate::record::Codec::take(r)?,
+            fixtures: crate::record::Codec::take(r)?,
+            properties: crate::record::Codec::take(r)?,
+            test_hooks: crate::record::Codec::take(r)?,
+            test_code: crate::record::Codec::take(r)?,
+            test_only_types: crate::record::Codec::take(r)?,
+            no_mutate: crate::record::Codec::take(r)?,
+            test_lineages: crate::record::Codec::take(r)?,
+            inline_snapshots: crate::record::Codec::take(r)?,
+            property_defaults: crate::record::Codec::take(r)?,
+            property_types: crate::record::Codec::take(r)?,
+            secret_returns: crate::record::Codec::take(r)?,
+            property_keys: crate::record::Codec::take(r)?,
+            lateinit_properties: crate::record::Codec::take(r)?,
+            pipeline_armed: crate::record::Codec::take(r)?,
+            pipeline_guarded: crate::record::Codec::take(r)?,
+            static_properties: crate::record::Codec::take(r)?,
+            setting_names: crate::record::Codec::take(r)?,
+            delegations: crate::record::Codec::take(r)?,
+            routes: crate::record::Codec::take(r)?,
+            commands: crate::record::Codec::take(r)?,
+            callable_markers: crate::record::Codec::take(r)?,
+            shape_field_docs: crate::record::Codec::take(r)?,
+            revocable: crate::record::Codec::take(r)?,
+        })
+    }
+}
+
+// Each field in order, by an exhaustive destructuring, so a new field does not compile
+// until it is written here too.
+impl crate::record::Codec for RareFacts {
+    fn put(&self, w: &mut crate::record::Writer<'_>) {
+        let Self {
+            extend_targets,
+            added_stored,
+            unresolved_calls,
+            float_widened,
+            value_equalities,
+            plain_arrays,
+            guarded_target_reads,
+            covariant_writes,
+            never_stmts,
+            foreach,
+            property_default_types,
+            to_string,
+            require_targets,
+            written_paths,
+            written_zones,
+            prepared,
+            plain_binds,
+            restricted_acts,
+            formats,
+            callable_conformance,
+            attribute_names,
+            attribute_shapes,
+            reflected_values,
+            object_shapes,
+            keyed_literals,
+            deprecation_checks,
+            deprecated_entries,
+            capability_guards,
+            promoted_pipelines,
+            literal_types,
+            bare_arguments,
+        } = self;
+        crate::record::Codec::put(extend_targets, w);
+        crate::record::Codec::put(added_stored, w);
+        crate::record::Codec::put(unresolved_calls, w);
+        crate::record::Codec::put(float_widened, w);
+        crate::record::Codec::put(value_equalities, w);
+        crate::record::Codec::put(plain_arrays, w);
+        crate::record::Codec::put(guarded_target_reads, w);
+        crate::record::Codec::put(covariant_writes, w);
+        crate::record::Codec::put(never_stmts, w);
+        crate::record::Codec::put(foreach, w);
+        crate::record::Codec::put(property_default_types, w);
+        crate::record::Codec::put(to_string, w);
+        crate::record::Codec::put(require_targets, w);
+        crate::record::Codec::put(written_paths, w);
+        crate::record::Codec::put(written_zones, w);
+        crate::record::Codec::put(prepared, w);
+        crate::record::Codec::put(plain_binds, w);
+        crate::record::Codec::put(restricted_acts, w);
+        crate::record::Codec::put(formats, w);
+        crate::record::Codec::put(callable_conformance, w);
+        crate::record::Codec::put(attribute_names, w);
+        crate::record::Codec::put(attribute_shapes, w);
+        crate::record::Codec::put(reflected_values, w);
+        crate::record::Codec::put(object_shapes, w);
+        crate::record::Codec::put(keyed_literals, w);
+        crate::record::Codec::put(deprecation_checks, w);
+        crate::record::Codec::put(deprecated_entries, w);
+        crate::record::Codec::put(capability_guards, w);
+        crate::record::Codec::put(promoted_pipelines, w);
+        crate::record::Codec::put(literal_types, w);
+        crate::record::Codec::put(bare_arguments, w);
+    }
+
+    fn take(r: &mut crate::record::Reader<'_>) -> Option<Self> {
+        Some(Self {
+            extend_targets: crate::record::Codec::take(r)?,
+            added_stored: crate::record::Codec::take(r)?,
+            unresolved_calls: crate::record::Codec::take(r)?,
+            float_widened: crate::record::Codec::take(r)?,
+            value_equalities: crate::record::Codec::take(r)?,
+            plain_arrays: crate::record::Codec::take(r)?,
+            guarded_target_reads: crate::record::Codec::take(r)?,
+            covariant_writes: crate::record::Codec::take(r)?,
+            never_stmts: crate::record::Codec::take(r)?,
+            foreach: crate::record::Codec::take(r)?,
+            property_default_types: crate::record::Codec::take(r)?,
+            to_string: crate::record::Codec::take(r)?,
+            require_targets: crate::record::Codec::take(r)?,
+            written_paths: crate::record::Codec::take(r)?,
+            written_zones: crate::record::Codec::take(r)?,
+            prepared: crate::record::Codec::take(r)?,
+            plain_binds: crate::record::Codec::take(r)?,
+            restricted_acts: crate::record::Codec::take(r)?,
+            formats: crate::record::Codec::take(r)?,
+            callable_conformance: crate::record::Codec::take(r)?,
+            attribute_names: crate::record::Codec::take(r)?,
+            attribute_shapes: crate::record::Codec::take(r)?,
+            reflected_values: crate::record::Codec::take(r)?,
+            object_shapes: crate::record::Codec::take(r)?,
+            keyed_literals: crate::record::Codec::take(r)?,
+            deprecation_checks: crate::record::Codec::take(r)?,
+            deprecated_entries: crate::record::Codec::take(r)?,
+            capability_guards: crate::record::Codec::take(r)?,
+            promoted_pipelines: crate::record::Codec::take(r)?,
+            literal_types: crate::record::Codec::take(r)?,
+            bare_arguments: crate::record::Codec::take(r)?,
+        })
+    }
 }
 
 /// The guard and observer a promoted constructor parameter's store runs,
@@ -2748,19 +2698,35 @@ impl ExprTypeTable {
             spans: _,
             by_span: _,
             methods: _,
-            extend_targets: _,
-            added_stored: _,
-            unresolved_calls: _,
             types: _,
-            float_widened: _,
-            proven_callbacks: _,
-            value_equalities: _,
-            plain_arrays: _,
             run_time_classes,
-            guarded_target_reads: _,
-            covariant_writes: _,
-            never_stmts: _,
-            foreach: _,
+            locals: _,
+            tested,
+            concealed,
+            provenance: _,
+            ctor_accesses,
+            callable_values,
+            proven_callbacks: _,
+            rare_rows,
+            rare_facts: _,
+        } = part;
+        self.run_time_classes |= run_time_classes;
+        self.tested.extend(tested);
+        self.concealed.extend(concealed);
+        self.ctor_accesses.extend(ctor_accesses);
+        self.callable_values.extend(callable_values);
+        let Some(mut theirs) = rare_rows.into_inner() else {
+            return;
+        };
+        // The set of revocable names is the program's, written once at the end of the check.
+        theirs.revocable = crate::revocable::RevocableTypes::default();
+        // A table with no rare rows of its own takes the part's whole, which is what
+        // extending each empty field gives.
+        let Some(own) = self.rare_rows.made_mut() else {
+            self.rare_rows = Rare(Some(theirs));
+            return;
+        };
+        let RareRows {
             codecs,
             db_codecs,
             shape_codecs,
@@ -2774,81 +2740,49 @@ impl ExprTypeTable {
             test_lineages,
             inline_snapshots,
             property_defaults,
-            property_default_types: _,
             property_types,
             secret_returns,
             property_keys,
             lateinit_properties,
             pipeline_armed,
             pipeline_guarded,
-            ctor_accesses,
             static_properties,
-            to_string: _,
-            require_targets: _,
-            written_paths: _,
-            written_zones: _,
             setting_names,
-            prepared: _,
-            plain_binds: _,
-            restricted_acts: _,
-            formats: _,
             delegations,
-            locals: _,
             routes,
             commands,
-            callable_values,
             callable_markers,
-            callable_conformance: _,
-            attribute_names: _,
-            attribute_shapes: _,
-            reflected_values: _,
-            object_shapes: _,
-            keyed_literals: _,
             shape_field_docs,
-            deprecation_checks: _,
-            deprecated_entries: _,
-            capability_guards: _,
-            promoted_pipelines: _,
-            literal_types: _,
-            bare_arguments: _,
             revocable: _,
-            tested,
-            concealed,
-            provenance: _,
-        } = part;
-        self.run_time_classes |= run_time_classes;
-        self.codecs.extend(codecs);
-        self.db_codecs.extend(db_codecs);
-        self.shape_codecs.extend(shape_codecs);
-        self.tests.extend(tests);
-        self.fixtures.extend(fixtures);
-        self.properties.extend(properties);
-        self.test_hooks.extend(test_hooks);
-        self.test_code.extend(test_code);
-        self.test_only_types.extend(test_only_types);
-        self.no_mutate.extend(no_mutate);
-        self.test_lineages.extend(test_lineages);
-        self.inline_snapshots.extend(inline_snapshots);
-        self.property_defaults.extend(property_defaults);
-        self.property_types.extend(property_types);
-        self.secret_returns.extend(secret_returns);
-        self.property_keys.extend(property_keys);
-        self.lateinit_properties.extend(lateinit_properties);
-        self.pipeline_armed.extend(pipeline_armed);
-        self.pipeline_guarded.extend(pipeline_guarded);
-        self.ctor_accesses.extend(ctor_accesses);
-        self.static_properties.extend(static_properties);
-        self.setting_names.absorb(setting_names);
-        self.delegations.extend(delegations);
-        self.routes.absorb(routes);
-        self.commands.absorb(commands);
-        self.callable_values.extend(callable_values);
-        self.callable_markers.extend(callable_markers);
+        } = *theirs;
+        own.codecs.extend(codecs);
+        own.db_codecs.extend(db_codecs);
+        own.shape_codecs.extend(shape_codecs);
+        own.tests.extend(tests);
+        own.fixtures.extend(fixtures);
+        own.properties.extend(properties);
+        own.test_hooks.extend(test_hooks);
+        own.test_code.extend(test_code);
+        own.test_only_types.extend(test_only_types);
+        own.no_mutate.extend(no_mutate);
+        own.test_lineages.extend(test_lineages);
+        own.inline_snapshots.extend(inline_snapshots);
+        own.property_defaults.extend(property_defaults);
+        own.property_types.extend(property_types);
+        own.secret_returns.extend(secret_returns);
+        own.property_keys.extend(property_keys);
+        own.lateinit_properties.extend(lateinit_properties);
+        own.pipeline_armed.extend(pipeline_armed);
+        own.pipeline_guarded.extend(pipeline_guarded);
+        own.static_properties.extend(static_properties);
+        own.setting_names.absorb(setting_names);
+        own.delegations.extend(delegations);
+        own.routes.absorb(routes);
+        own.commands.absorb(commands);
+        own.callable_markers.extend(callable_markers);
         for (key, doc) in shape_field_docs {
-            self.shape_field_docs.entry(key).or_insert(doc);
+            own.shape_field_docs.entry(key).or_insert(doc);
         }
-        self.tested.extend(tested);
-        self.concealed.extend(concealed);
     }
 
     /// Folds the per-span facts of `part` into this table, as [`Self::absorb`] does. An entry's
@@ -2859,73 +2793,17 @@ impl ExprTypeTable {
             spans,
             by_span,
             methods,
-            extend_targets,
-            added_stored,
-            unresolved_calls,
             types,
-            float_widened,
-            proven_callbacks,
-            value_equalities,
-            plain_arrays,
             run_time_classes: _,
-            guarded_target_reads,
-            covariant_writes,
-            never_stmts,
-            foreach,
-            codecs: _,
-            db_codecs: _,
-            shape_codecs: _,
-            tests: _,
-            fixtures: _,
-            properties: _,
-            test_hooks: _,
-            test_code: _,
-            test_only_types: _,
-            no_mutate: _,
-            test_lineages: _,
-            inline_snapshots: _,
-            property_defaults: _,
-            property_default_types,
-            property_types: _,
-            secret_returns: _,
-            property_keys: _,
-            lateinit_properties: _,
-            pipeline_armed: _,
-            pipeline_guarded: _,
-            ctor_accesses: _,
-            static_properties: _,
-            to_string,
-            require_targets,
-            written_paths,
-            written_zones,
-            setting_names: _,
-            prepared,
-            plain_binds,
-            restricted_acts,
-            formats,
-            delegations: _,
             locals,
-            routes: _,
-            commands: _,
-            callable_values: _,
-            callable_markers: _,
-            callable_conformance,
-            attribute_names,
-            attribute_shapes,
-            reflected_values,
-            object_shapes,
-            keyed_literals,
-            shape_field_docs: _,
-            deprecation_checks,
-            deprecated_entries,
-            capability_guards,
-            promoted_pipelines,
-            literal_types,
-            bare_arguments,
-            revocable: _,
             tested: _,
             concealed: _,
             provenance,
+            ctor_accesses: _,
+            callable_values: _,
+            proven_callbacks,
+            rare_rows: _,
+            rare_facts,
         } = part;
 
         let offset = u32::try_from(self.entries.len())
@@ -2938,43 +2816,85 @@ impl ExprTypeTable {
                 .map(|(span, id)| (span, ExprId(id.0 + offset))),
         );
         self.methods.extend(methods);
-        self.extend_targets.extend(extend_targets);
-        self.added_stored.extend(added_stored);
-        self.unresolved_calls.extend(unresolved_calls);
         self.types.extend(types);
-        self.float_widened.extend(float_widened);
-        self.proven_callbacks.extend(proven_callbacks);
-        self.value_equalities.extend(value_equalities);
-        self.plain_arrays.extend(plain_arrays);
-        self.guarded_target_reads.extend(guarded_target_reads);
-        self.covariant_writes.extend(covariant_writes);
-        self.never_stmts.extend(never_stmts);
-        self.foreach.extend(foreach);
-        self.property_default_types.extend(property_default_types);
-        self.to_string.extend(to_string);
-        self.require_targets.extend(require_targets);
-        self.written_paths.extend(written_paths);
-        self.written_zones.extend(written_zones);
-        self.prepared.extend(prepared);
-        self.plain_binds.extend(plain_binds);
-        self.restricted_acts.extend(restricted_acts);
-        self.formats.extend(formats);
         self.locals.extend(locals);
-        self.callable_conformance.extend(callable_conformance);
-        self.attribute_names.extend(attribute_names);
-        self.attribute_shapes.extend(attribute_shapes);
-        self.reflected_values.extend(reflected_values);
-        self.object_shapes.extend(object_shapes);
-        self.keyed_literals.extend(keyed_literals);
-        self.deprecation_checks.extend(deprecation_checks);
-        self.deprecated_entries.extend(deprecated_entries);
-        self.capability_guards.extend(capability_guards);
-        self.promoted_pipelines.extend(promoted_pipelines);
-        self.literal_types.extend(literal_types);
-        self.bare_arguments.extend(bare_arguments);
+        self.proven_callbacks.extend(proven_callbacks);
         if let (Some(own), Some(part)) = (self.provenance.as_mut(), provenance) {
             own.absorb(*part);
         }
+        let Some(theirs) = rare_facts.into_inner() else {
+            return;
+        };
+        // A table with no rare facts of its own takes the part's whole, which is what
+        // extending each empty field gives.
+        let Some(own) = self.rare_facts.made_mut() else {
+            self.rare_facts = Rare(Some(theirs));
+            return;
+        };
+        let RareFacts {
+            extend_targets,
+            added_stored,
+            unresolved_calls,
+            float_widened,
+            value_equalities,
+            plain_arrays,
+            guarded_target_reads,
+            covariant_writes,
+            never_stmts,
+            foreach,
+            property_default_types,
+            to_string,
+            require_targets,
+            written_paths,
+            written_zones,
+            prepared,
+            plain_binds,
+            restricted_acts,
+            formats,
+            callable_conformance,
+            attribute_names,
+            attribute_shapes,
+            reflected_values,
+            object_shapes,
+            keyed_literals,
+            deprecation_checks,
+            deprecated_entries,
+            capability_guards,
+            promoted_pipelines,
+            literal_types,
+            bare_arguments,
+        } = *theirs;
+        own.extend_targets.extend(extend_targets);
+        own.added_stored.extend(added_stored);
+        own.unresolved_calls.extend(unresolved_calls);
+        own.float_widened.extend(float_widened);
+        own.value_equalities.extend(value_equalities);
+        own.plain_arrays.extend(plain_arrays);
+        own.guarded_target_reads.extend(guarded_target_reads);
+        own.covariant_writes.extend(covariant_writes);
+        own.never_stmts.extend(never_stmts);
+        own.foreach.extend(foreach);
+        own.property_default_types.extend(property_default_types);
+        own.to_string.extend(to_string);
+        own.require_targets.extend(require_targets);
+        own.written_paths.extend(written_paths);
+        own.written_zones.extend(written_zones);
+        own.prepared.extend(prepared);
+        own.plain_binds.extend(plain_binds);
+        own.restricted_acts.extend(restricted_acts);
+        own.formats.extend(formats);
+        own.callable_conformance.extend(callable_conformance);
+        own.attribute_names.extend(attribute_names);
+        own.attribute_shapes.extend(attribute_shapes);
+        own.reflected_values.extend(reflected_values);
+        own.object_shapes.extend(object_shapes);
+        own.keyed_literals.extend(keyed_literals);
+        own.deprecation_checks.extend(deprecation_checks);
+        own.deprecated_entries.extend(deprecated_entries);
+        own.capability_guards.extend(capability_guards);
+        own.promoted_pipelines.extend(promoted_pipelines);
+        own.literal_types.extend(literal_types);
+        own.bare_arguments.extend(bare_arguments);
     }
 
     /// Moves the per-span facts out of this table into a new one, and leaves the rows.
@@ -2985,113 +2905,27 @@ impl ExprTypeTable {
             spans,
             by_span,
             methods,
-            extend_targets,
-            added_stored,
-            unresolved_calls,
             types,
-            float_widened,
-            proven_callbacks,
-            value_equalities,
-            plain_arrays,
             run_time_classes: _,
-            guarded_target_reads,
-            covariant_writes,
-            never_stmts,
-            foreach,
-            codecs: _,
-            db_codecs: _,
-            shape_codecs: _,
-            tests: _,
-            fixtures: _,
-            properties: _,
-            test_hooks: _,
-            test_code: _,
-            test_only_types: _,
-            no_mutate: _,
-            test_lineages: _,
-            inline_snapshots: _,
-            property_defaults: _,
-            property_default_types,
-            property_types: _,
-            secret_returns: _,
-            property_keys: _,
-            lateinit_properties: _,
-            pipeline_armed: _,
-            pipeline_guarded: _,
-            ctor_accesses: _,
-            static_properties: _,
-            to_string,
-            require_targets,
-            written_paths,
-            written_zones,
-            setting_names: _,
-            prepared,
-            plain_binds,
-            restricted_acts,
-            formats,
-            delegations: _,
             locals,
-            routes: _,
-            commands: _,
-            callable_values: _,
-            callable_markers: _,
-            callable_conformance,
-            attribute_names,
-            attribute_shapes,
-            reflected_values,
-            object_shapes,
-            keyed_literals,
-            shape_field_docs: _,
-            deprecation_checks,
-            deprecated_entries,
-            capability_guards,
-            promoted_pipelines,
-            literal_types,
-            bare_arguments,
-            revocable: _,
             tested: _,
             concealed: _,
             provenance,
+            ctor_accesses: _,
+            callable_values: _,
+            proven_callbacks,
+            rare_rows: _,
+            rare_facts,
         } = self;
         facts.entries = std::mem::take(entries);
         facts.spans = std::mem::take(spans);
         facts.by_span = std::mem::take(by_span);
         facts.methods = std::mem::take(methods);
-        facts.extend_targets = std::mem::take(extend_targets);
-        facts.added_stored = std::mem::take(added_stored);
-        facts.unresolved_calls = std::mem::take(unresolved_calls);
         facts.types = std::mem::take(types);
-        facts.float_widened = std::mem::take(float_widened);
-        facts.proven_callbacks = std::mem::take(proven_callbacks);
-        facts.value_equalities = std::mem::take(value_equalities);
-        facts.plain_arrays = std::mem::take(plain_arrays);
-        facts.guarded_target_reads = std::mem::take(guarded_target_reads);
-        facts.covariant_writes = std::mem::take(covariant_writes);
-        facts.never_stmts = std::mem::take(never_stmts);
-        facts.foreach = std::mem::take(foreach);
-        facts.property_default_types = std::mem::take(property_default_types);
-        facts.to_string = std::mem::take(to_string);
-        facts.require_targets = std::mem::take(require_targets);
-        facts.written_paths = std::mem::take(written_paths);
-        facts.written_zones = std::mem::take(written_zones);
-        facts.prepared = std::mem::take(prepared);
-        facts.plain_binds = std::mem::take(plain_binds);
-        facts.restricted_acts = std::mem::take(restricted_acts);
-        facts.formats = std::mem::take(formats);
         facts.locals = std::mem::take(locals);
-        facts.callable_conformance = std::mem::take(callable_conformance);
-        facts.attribute_names = std::mem::take(attribute_names);
-        facts.attribute_shapes = std::mem::take(attribute_shapes);
-        facts.reflected_values = std::mem::take(reflected_values);
-        facts.object_shapes = std::mem::take(object_shapes);
-        facts.keyed_literals = std::mem::take(keyed_literals);
-        facts.deprecation_checks = std::mem::take(deprecation_checks);
-        facts.deprecated_entries = std::mem::take(deprecated_entries);
-        facts.capability_guards = std::mem::take(capability_guards);
-        facts.promoted_pipelines = std::mem::take(promoted_pipelines);
-        facts.literal_types = std::mem::take(literal_types);
-        facts.bare_arguments = std::mem::take(bare_arguments);
+        facts.proven_callbacks = std::mem::take(proven_callbacks);
         facts.provenance = std::mem::take(provenance);
+        facts.rare_facts = std::mem::take(rare_facts);
         facts
     }
 
@@ -3169,72 +3003,117 @@ impl ExprTypeTable {
         };
         section("entries", entries);
         section("methods", sorted(&self.methods));
-        section("unresolved_calls", sorted(&self.unresolved_calls));
+        section(
+            "unresolved_calls",
+            sorted(&self.rare_facts.unresolved_calls),
+        );
         section("types", sorted(&self.types));
-        section("float_widened", sorted(&self.float_widened));
+        section("float_widened", sorted(&self.rare_facts.float_widened));
         section("proven_callbacks", sorted(&self.proven_callbacks));
-        section("value_equalities", sorted(&self.value_equalities));
-        section("plain_arrays", sorted(&self.plain_arrays));
+        section(
+            "value_equalities",
+            sorted(&self.rare_facts.value_equalities),
+        );
+        section("plain_arrays", sorted(&self.rare_facts.plain_arrays));
         if self.run_time_classes {
             section("run_time_classes", vec!["true".to_owned()]);
         }
-        section("guarded_target_reads", sorted(&self.guarded_target_reads));
-        section("covariant_writes", sorted(&self.covariant_writes));
-        section("never_stmts", sorted(&self.never_stmts));
-        section("foreach", sorted(&self.foreach));
-        section("codecs", sorted(&self.codecs));
-        section("db_codecs", sorted(&self.db_codecs));
-        section("shape_codecs", sorted(&self.shape_codecs));
-        section("tests", sorted(&self.tests));
-        section("fixtures", sorted(&self.fixtures));
-        section("properties", sorted(&self.properties));
-        section("test_hooks", sorted(&self.test_hooks));
-        section("test_code", sorted(&self.test_code));
-        section("test_only_types", sorted(&self.test_only_types));
-        section("no_mutate", sorted(&self.no_mutate));
-        section("test_lineages", sorted(&self.test_lineages));
-        section("inline_snapshots", sorted(&self.inline_snapshots));
-        section("property_defaults", sorted(&self.property_defaults));
+        section(
+            "guarded_target_reads",
+            sorted(&self.rare_facts.guarded_target_reads),
+        );
+        section(
+            "covariant_writes",
+            sorted(&self.rare_facts.covariant_writes),
+        );
+        section("never_stmts", sorted(&self.rare_facts.never_stmts));
+        section("foreach", sorted(&self.rare_facts.foreach));
+        section("codecs", sorted(&self.rare_rows.codecs));
+        section("db_codecs", sorted(&self.rare_rows.db_codecs));
+        section("shape_codecs", sorted(&self.rare_rows.shape_codecs));
+        section("tests", sorted(&self.rare_rows.tests));
+        section("fixtures", sorted(&self.rare_rows.fixtures));
+        section("properties", sorted(&self.rare_rows.properties));
+        section("test_hooks", sorted(&self.rare_rows.test_hooks));
+        section("test_code", sorted(&self.rare_rows.test_code));
+        section("test_only_types", sorted(&self.rare_rows.test_only_types));
+        section("no_mutate", sorted(&self.rare_rows.no_mutate));
+        section("test_lineages", sorted(&self.rare_rows.test_lineages));
+        section("inline_snapshots", sorted(&self.rare_rows.inline_snapshots));
+        section(
+            "property_defaults",
+            sorted(&self.rare_rows.property_defaults),
+        );
         section(
             "property_default_types",
-            sorted(&self.property_default_types),
+            sorted(&self.rare_facts.property_default_types),
         );
-        section("property_types", sorted(&self.property_types));
-        section("property_keys", sorted(&self.property_keys));
-        section("lateinit_properties", sorted(&self.lateinit_properties));
-        section("pipeline_armed", sorted(&self.pipeline_armed));
-        section("pipeline_guarded", sorted(&self.pipeline_guarded));
+        section("property_types", sorted(&self.rare_rows.property_types));
+        section("property_keys", sorted(&self.rare_rows.property_keys));
+        section(
+            "lateinit_properties",
+            sorted(&self.rare_rows.lateinit_properties),
+        );
+        section("pipeline_armed", sorted(&self.rare_rows.pipeline_armed));
+        section("pipeline_guarded", sorted(&self.rare_rows.pipeline_guarded));
         section("ctor_accesses", sorted(&self.ctor_accesses));
-        section("static_properties", sorted(&self.static_properties));
-        section("to_string", sorted(&self.to_string));
-        section("require_targets", sorted(&self.require_targets));
-        section("written_paths", sorted(&self.written_paths));
-        section("written_zones", sorted(&self.written_zones));
-        section("setting_names", vec![format!("{:?}", self.setting_names)]);
-        section("prepared", sorted(&self.prepared));
-        section("plain_binds", sorted(&self.plain_binds));
-        section("restricted_acts", sorted(&self.restricted_acts));
-        section("formats", sorted(&self.formats));
-        section("delegations", sorted(&self.delegations));
+        section(
+            "static_properties",
+            sorted(&self.rare_rows.static_properties),
+        );
+        section("to_string", sorted(&self.rare_facts.to_string));
+        section("require_targets", sorted(&self.rare_facts.require_targets));
+        section("written_paths", sorted(&self.rare_facts.written_paths));
+        section("written_zones", sorted(&self.rare_facts.written_zones));
+        section(
+            "setting_names",
+            vec![format!("{:?}", self.rare_rows.setting_names)],
+        );
+        section("prepared", sorted(&self.rare_facts.prepared));
+        section("plain_binds", sorted(&self.rare_facts.plain_binds));
+        section("restricted_acts", sorted(&self.rare_facts.restricted_acts));
+        section("formats", sorted(&self.rare_facts.formats));
+        section("delegations", sorted(&self.rare_rows.delegations));
         section("locals", sorted(&self.locals));
-        section("routes", vec![format!("{:?}", self.routes)]);
-        section("commands", vec![format!("{:?}", self.commands)]);
+        section("routes", vec![format!("{:?}", self.rare_rows.routes)]);
+        section("commands", vec![format!("{:?}", self.rare_rows.commands)]);
         section("callable_values", sorted(&self.callable_values));
-        section("callable_markers", sorted(&self.callable_markers));
-        section("callable_conformance", sorted(&self.callable_conformance));
-        section("attribute_names", sorted(&self.attribute_names));
-        section("attribute_shapes", sorted(&self.attribute_shapes));
-        section("reflected_values", sorted(&self.reflected_values));
-        section("object_shapes", sorted(&self.object_shapes));
-        section("keyed_literals", sorted(&self.keyed_literals));
-        section("shape_field_docs", sorted(&self.shape_field_docs));
-        section("deprecation_checks", sorted(&self.deprecation_checks));
-        section("deprecated_entries", sorted(&self.deprecated_entries));
-        section("capability_guards", sorted(&self.capability_guards));
-        section("promoted_pipelines", sorted(&self.promoted_pipelines));
-        section("literal_types", sorted(&self.literal_types));
-        section("bare_arguments", sorted(&self.bare_arguments));
-        section("revocable", sorted(self.revocable.names()));
+        section("callable_markers", sorted(&self.rare_rows.callable_markers));
+        section(
+            "callable_conformance",
+            sorted(&self.rare_facts.callable_conformance),
+        );
+        section("attribute_names", sorted(&self.rare_facts.attribute_names));
+        section(
+            "attribute_shapes",
+            sorted(&self.rare_facts.attribute_shapes),
+        );
+        section(
+            "reflected_values",
+            sorted(&self.rare_facts.reflected_values),
+        );
+        section("object_shapes", sorted(&self.rare_facts.object_shapes));
+        section("keyed_literals", sorted(&self.rare_facts.keyed_literals));
+        section("shape_field_docs", sorted(&self.rare_rows.shape_field_docs));
+        section(
+            "deprecation_checks",
+            sorted(&self.rare_facts.deprecation_checks),
+        );
+        section(
+            "deprecated_entries",
+            sorted(&self.rare_facts.deprecated_entries),
+        );
+        section(
+            "capability_guards",
+            sorted(&self.rare_facts.capability_guards),
+        );
+        section(
+            "promoted_pipelines",
+            sorted(&self.rare_facts.promoted_pipelines),
+        );
+        section("literal_types", sorted(&self.rare_facts.literal_types));
+        section("bare_arguments", sorted(&self.rare_facts.bare_arguments));
+        section("revocable", sorted(self.rare_rows.revocable.names()));
         section(
             "provenance",
             vec![format!("{:?}", self.provenance.is_some())],
@@ -3380,7 +3259,7 @@ impl ExprTypeTable {
     /// one record an editor reads an attribute's target off, and
     /// [`crate::attributes`] writes it at the one place the name is resolved.
     pub(crate) fn record_attribute_name(&mut self, span: Span, name: QName) {
-        self.attribute_names.push((span, name));
+        self.rare_facts.attribute_names.push((span, name));
     }
 
     /// Records the shape a named attribute's alias resolved to, at the span of
@@ -3388,7 +3267,7 @@ impl ExprTypeTable {
     /// syntax index. An editor reads the field names and each field's type off
     /// it while the payload is still being written.
     pub(crate) fn record_attribute_shape(&mut self, span: Span, shape: TypeId) {
-        self.attribute_shapes.insert(span, shape);
+        self.rare_facts.attribute_shapes.insert(span, shape);
     }
 
     /// The shape the named attribute written at `span` resolved to, or `None`
@@ -3396,7 +3275,7 @@ impl ExprTypeTable {
     /// no shape alias.
     #[must_use]
     pub fn attribute_shape(&self, span: Span) -> Option<TypeId> {
-        self.attribute_shapes.get(&span).copied()
+        self.rare_facts.attribute_shapes.get(&span).copied()
     }
 
     /// Records the value a reflective read returns for the declaration at
@@ -3412,14 +3291,14 @@ impl ExprTypeTable {
     /// **Cost:** one [`ConstArg`] per attribute and per class constant, once per
     /// compiled unit, never per request.
     pub(crate) fn record_reflected_value(&mut self, span: Span, value: ConstArg) {
-        self.reflected_values.insert(span, value);
+        self.rare_facts.reflected_values.insert(span, value);
     }
 
     /// The value [`Self::record_reflected_value`] recorded at `span`, or `None`
     /// for a declaration whose value did not fold.
     #[must_use]
     pub fn reflected_value(&self, span: Span) -> Option<&ConstArg> {
-        self.reflected_values.get(&span)
+        self.rare_facts.reflected_values.get(&span)
     }
 
     /// Records the shape the position of the anonymous object written at
@@ -3427,28 +3306,28 @@ impl ExprTypeTable {
     /// and their docs off it. One entry per object literal at a shape
     /// position, while compiling only.
     pub(crate) fn record_object_shape(&mut self, span: Span, shape: TypeId) {
-        self.object_shapes.insert(span, shape);
+        self.rare_facts.object_shapes.insert(span, shape);
     }
 
     /// The shape the position of the anonymous object written at `span`
     /// declares, or `None` where it declares none.
     #[must_use]
     pub fn object_shape(&self, span: Span) -> Option<TypeId> {
-        self.object_shapes.get(&span).copied()
+        self.rare_facts.object_shapes.get(&span).copied()
     }
 
     /// Records that the array literal at `span` is written where an
     /// `array<E, T>` is expected, as the enum `E`. An editor offers `E`'s cases
     /// at a key of it. One entry per such literal, while compiling only.
     pub(crate) fn record_keyed_literal(&mut self, span: Span, key: TypeId) {
-        self.keyed_literals.insert(span, key);
+        self.rare_facts.keyed_literals.insert(span, key);
     }
 
     /// The enum whose cases key the array literal written at `span`, or
     /// `None` where no `array<E, T>` is expected there.
     #[must_use]
     pub fn keyed_literal(&self, span: Span) -> Option<TypeId> {
-        self.keyed_literals.get(&span).copied()
+        self.rare_facts.keyed_literals.get(&span).copied()
     }
 
     /// Records the `///` run above the field `name` of a written shape type.
@@ -3463,7 +3342,10 @@ impl ExprTypeTable {
         name: String,
         doc: nvs_syntax::ast::DocComment,
     ) {
-        self.shape_field_docs.entry((shape, name)).or_insert(doc);
+        self.rare_rows
+            .shape_field_docs
+            .entry((shape, name))
+            .or_insert(doc);
     }
 
     /// The `///` run above the field `name` of the shape `shape`, when a
@@ -3475,7 +3357,9 @@ impl ExprTypeTable {
         shape: TypeId,
         name: &str,
     ) -> Option<&nvs_syntax::ast::DocComment> {
-        self.shape_field_docs.get(&(shape, name.to_owned()))
+        self.rare_rows
+            .shape_field_docs
+            .get(&(shape, name.to_owned()))
     }
 
     /// The declaration the attribute name written at `span` resolved to.
@@ -3485,7 +3369,8 @@ impl ExprTypeTable {
     /// name, while compiling only.
     #[must_use]
     pub fn attribute_name_at(&self, span: Span) -> Option<&QName> {
-        self.attribute_names
+        self.rare_facts
+            .attribute_names
             .iter()
             .find(|(at, _)| *at == span)
             .map(|(_, name)| name)
@@ -3494,7 +3379,8 @@ impl ExprTypeTable {
     /// Every attribute name the checker resolved, with the span it was written
     /// at, in the order the walk reached them.
     pub fn attribute_names(&self) -> impl Iterator<Item = (Span, &QName)> {
-        self.attribute_names
+        self.rare_facts
+            .attribute_names
             .iter()
             .map(|(span, name)| (*span, name))
     }
@@ -3630,12 +3516,13 @@ impl ExprTypeTable {
         conformers: &[Span],
     ) {
         for span in conformers {
-            self.callable_conformance
+            self.rare_facts
+                .callable_conformance
                 .entry(*span)
                 .or_default()
                 .push(marker.clone());
         }
-        self.callable_markers.push((sig, marker));
+        self.rare_rows.callable_markers.push((sig, marker));
     }
 
     /// The marker class a test against the written signature `sig` walks for,
@@ -3645,7 +3532,8 @@ impl ExprTypeTable {
     /// interner holds.
     #[must_use]
     pub fn callable_sig_marker(&self, sig: TypeId) -> Option<&str> {
-        self.callable_markers
+        self.rare_rows
+            .callable_markers
             .iter()
             .find(|(tested, _)| *tested == sig)
             .map(|(_, marker)| marker.as_str())
@@ -3654,7 +3542,8 @@ impl ExprTypeTable {
     /// Every marker class this program needs a descriptor for, in the order
     /// [`crate::callables`] resolved them.
     pub fn callable_sig_markers(&self) -> impl Iterator<Item = &str> {
-        self.callable_markers
+        self.rare_rows
+            .callable_markers
             .iter()
             .map(|(_, marker)| marker.as_str())
     }
@@ -3664,7 +3553,8 @@ impl ExprTypeTable {
     /// one every callable carries.
     #[must_use]
     pub fn callable_markers_at(&self, span: Span) -> &[String] {
-        self.callable_conformance
+        self.rare_facts
+            .callable_conformance
             .get(&span)
             .map_or(&[], Vec::as_slice)
     }
@@ -3674,7 +3564,8 @@ impl ExprTypeTable {
     /// [`Self::callable_markers_at`], for a consumer with no span to start
     /// from.
     pub fn callable_conformance(&self) -> impl Iterator<Item = (Span, &[String])> {
-        self.callable_conformance
+        self.rare_facts
+            .callable_conformance
             .iter()
             .map(|(span, markers)| (*span, markers.as_slice()))
     }
@@ -3689,7 +3580,7 @@ impl ExprTypeTable {
     /// Records the type the `extend` block whose name sits at `span` adds
     /// members to.
     pub(crate) fn record_extend_target(&mut self, span: Span, target: QName) {
-        self.extend_targets.insert(span, target);
+        self.rare_facts.extend_targets.insert(span, target);
     }
 
     /// The type the `extend` block whose name sits at `span` adds members to,
@@ -3697,12 +3588,12 @@ impl ExprTypeTable {
     /// to compile each added method with its target's receiver.
     #[must_use]
     pub fn extend_target(&self, span: Span) -> Option<&QName> {
-        self.extend_targets.get(&span)
+        self.rare_facts.extend_targets.get(&span)
     }
 
     /// Records the stored added property whose name sits at `span`.
     pub(crate) fn record_added_stored(&mut self, span: Span, stored: AddedStored) {
-        self.added_stored.insert(span, stored);
+        self.rare_facts.added_stored.insert(span, stored);
     }
 
     /// The stored property an `extend` block adds, whose name sits at `span`,
@@ -3710,14 +3601,18 @@ impl ExprTypeTable {
     /// accessors from it.
     #[must_use]
     pub fn added_stored(&self, span: Span) -> Option<&AddedStored> {
-        self.added_stored.get(&span)
+        self.rare_facts.added_stored.get(&span)
     }
 
     /// Records that the expression at `span` uses deprecated code and checks
     /// `[errors] deprecated` where it runs. One expression may use more than
     /// one deprecated declaration, and each is its own check.
     pub(crate) fn record_deprecation_check(&mut self, span: Span, check: DeprecationCheck) {
-        self.deprecation_checks.entry(span).or_default().push(check);
+        self.rare_facts
+            .deprecation_checks
+            .entry(span)
+            .or_default()
+            .push(check);
     }
 
     /// The checks the expression at `span` makes before it runs, in the order
@@ -3725,7 +3620,8 @@ impl ExprTypeTable {
     /// deprecated property, constant, case, class or parameter.
     #[must_use]
     pub fn deprecation_checks(&self, span: Span) -> &[DeprecationCheck] {
-        self.deprecation_checks
+        self.rare_facts
+            .deprecation_checks
             .get(&span)
             .map_or(&[], Vec::as_slice)
     }
@@ -3733,40 +3629,40 @@ impl ExprTypeTable {
     /// Records that the call or method reference at `span` throws before it
     /// runs, because its capability is optional and not granted.
     pub(crate) fn record_capability_guard(&mut self, span: Span, guard: CapabilityGuard) {
-        self.capability_guards.insert(span, guard);
+        self.rare_facts.capability_guards.insert(span, guard);
     }
 
     /// The guard the expression at `span` throws, or `None` for every
     /// expression that is not an ungranted call to an optional capability.
     #[must_use]
     pub fn capability_guard(&self, span: Span) -> Option<&CapabilityGuard> {
-        self.capability_guards.get(&span)
+        self.rare_facts.capability_guards.get(&span)
     }
 
     /// Records that the method whose name sits at `span` is deprecated and
     /// checks `[errors] deprecated` on entry.
     pub(crate) fn record_deprecated_entry(&mut self, span: Span, check: DeprecationCheck) {
-        self.deprecated_entries.insert(span, check);
+        self.rare_facts.deprecated_entries.insert(span, check);
     }
 
     /// The entry check of the method whose name sits at `span`, keyed as
     /// [`Self::method_label`] is, or `None` when the method is not deprecated.
     #[must_use]
     pub fn deprecated_entry(&self, span: Span) -> Option<&DeprecationCheck> {
-        self.deprecated_entries.get(&span)
+        self.rare_facts.deprecated_entries.get(&span)
     }
 
     /// Records the pipeline the promoted parameter whose name sits at `span`
     /// stores through.
     pub(crate) fn record_promoted_pipeline(&mut self, span: Span, pipeline: PromotedPipeline) {
-        self.promoted_pipelines.insert(span, pipeline);
+        self.rare_facts.promoted_pipelines.insert(span, pipeline);
     }
 
     /// The guard and observer the promoted parameter whose name sits at
     /// `span` stores through, or `None` when its class implements neither.
     #[must_use]
     pub fn promoted_pipeline(&self, span: Span) -> Option<&PromotedPipeline> {
-        self.promoted_pipelines.get(&span)
+        self.rare_facts.promoted_pipelines.get(&span)
     }
 
     /// The `Class::method` label of the method declaration whose name sits at
@@ -3793,14 +3689,14 @@ impl ExprTypeTable {
 
     /// Records the call whose `E0405` has its primary label at `span`.
     pub(crate) fn record_unresolved_call(&mut self, span: Span, call: UnresolvedCall) {
-        self.unresolved_calls.insert(span, call);
+        self.rare_facts.unresolved_calls.insert(span, call);
     }
 
     /// The call whose `E0405` has its primary label at `span`: the receiver
     /// of a method its class does not declare.
     #[must_use]
     pub fn unresolved_call(&self, span: Span) -> Option<&UnresolvedCall> {
-        self.unresolved_calls.get(&span)
+        self.rare_facts.unresolved_calls.get(&span)
     }
 
     /// Records the class labelled `label` as carrying `rule:core-classes/derive-attribute`'s derive
@@ -3819,8 +3715,8 @@ impl ExprTypeTable {
         codec: crate::derive::DerivedCodec,
     ) {
         match format {
-            crate::derive::Format::Json => self.codecs.insert(label, codec),
-            crate::derive::Format::Db => self.db_codecs.insert(label, codec),
+            crate::derive::Format::Json => self.rare_rows.codecs.insert(label, codec),
+            crate::derive::Format::Db => self.rare_rows.db_codecs.insert(label, codec),
         };
     }
 
@@ -3833,7 +3729,7 @@ impl ExprTypeTable {
     /// in `nvs_types::layout`) reaches it by label, never by AST node.
     #[must_use]
     pub fn codec(&self, label: &str) -> Option<&crate::derive::DerivedCodec> {
-        self.codecs.get(label)
+        self.rare_rows.codecs.get(label)
     }
 
     /// The derived row mapping of the class labelled `label`, or `None` when
@@ -3844,7 +3740,7 @@ impl ExprTypeTable {
     /// is what the generated `fromRow` reads.
     #[must_use]
     pub fn db_codec(&self, label: &str) -> Option<&crate::derive::DerivedCodec> {
-        self.db_codecs.get(label)
+        self.rare_rows.db_codecs.get(label)
     }
 
     /// Records the wire contract of the inline shape written at `span`, read
@@ -3858,7 +3754,7 @@ impl ExprTypeTable {
     /// site, exactly as [`WrittenTypeArg::written_class`] is, and never one about
     /// a declaration.
     pub(crate) fn record_shape_codec(&mut self, span: Span, codec: crate::derive::DerivedCodec) {
-        self.shape_codecs.insert(span, codec);
+        self.rare_rows.shape_codecs.insert(span, codec);
     }
 
     /// Every inline shape written on that roster this run, in no particular
@@ -3870,7 +3766,7 @@ impl ExprTypeTable {
     /// call sites writing one shape share one table without a merge step. The
     /// order is a hash map's, so the caller that needs a stable one sorts.
     pub fn shape_codecs(&self) -> impl Iterator<Item = &crate::derive::DerivedCodec> {
-        self.shape_codecs.values()
+        self.rare_rows.shape_codecs.values()
     }
 
     /// The wire contract of the inline shape written at `span`, or `None` where
@@ -3878,14 +3774,14 @@ impl ExprTypeTable {
     /// there — [`WrittenTypeArg::written_shape`] carries the span to ask with.
     #[must_use]
     pub fn shape_codec(&self, span: Span) -> Option<&crate::derive::DerivedCodec> {
-        self.shape_codecs.get(&span)
+        self.rare_rows.shape_codecs.get(&span)
     }
 
     /// Records `rule:testing/test-attribute`'s `#[Test]` table for the class labelled `label`,
     /// in declaration order — [`crate::testing::check_class_tests`] read it
     /// off that class's members.
     pub(crate) fn record_tests(&mut self, label: String, cases: Vec<crate::testing::TestCase>) {
-        self.tests.insert(label, cases);
+        self.rare_rows.tests.insert(label, cases);
     }
 
     /// The `#[Test]` methods of the class labelled `label`, or `None` when it
@@ -3897,7 +3793,7 @@ impl ExprTypeTable {
     /// AST node.
     #[must_use]
     pub fn tests(&self, label: &str) -> Option<&[crate::testing::TestCase]> {
-        self.tests.get(label).map(Vec::as_slice)
+        self.rare_rows.tests.get(label).map(Vec::as_slice)
     }
 
     /// Records one written `Core\Test::assertMatchesInline` — `rule:testing/inline-snapshots`'s
@@ -3909,13 +3805,13 @@ impl ExprTypeTable {
     /// snapshot at `""` — so the table keeps every row and the runner is the
     /// one place that decides an ambiguous join is not rewritable.
     pub(crate) fn record_inline_snapshot(&mut self, row: crate::testing::InlineSnapshot) {
-        self.inline_snapshots.push(row);
+        self.rare_rows.inline_snapshots.push(row);
     }
 
     /// How many inline-snapshot rows have been recorded so far — the mark
     /// [`Self::own_inline_snapshots`] stamps from.
     pub(crate) fn inline_snapshot_mark(&self) -> usize {
-        self.inline_snapshots.len()
+        self.rare_rows.inline_snapshots.len()
     }
 
     /// Names `label` as the owner of every inline-snapshot row recorded at or after
@@ -3928,7 +3824,10 @@ impl ExprTypeTable {
     /// every one of that struct's thirteen construction sites has to answer for
     /// a fact only this table wants.
     pub(crate) fn own_inline_snapshots(&mut self, mark: usize, label: String) {
-        for row in &mut self.inline_snapshots[mark..] {
+        let Some(rows) = self.rare_rows.made_mut() else {
+            return;
+        };
+        for row in &mut rows.inline_snapshots[mark..] {
             row.owner = Some(label.clone());
         }
     }
@@ -3938,7 +3837,7 @@ impl ExprTypeTable {
     /// one consumer, and a program that writes no snapshot has none.
     #[must_use]
     pub fn inline_snapshots(&self) -> &[crate::testing::InlineSnapshot] {
-        &self.inline_snapshots
+        &self.rare_rows.inline_snapshots
     }
 
     /// Records `rule:testing/fixtures`'s `#[Fixture]` roster for the class labelled
@@ -3951,7 +3850,7 @@ impl ExprTypeTable {
         label: String,
         fixtures: Vec<crate::testing::Fixture>,
     ) {
-        self.fixtures.insert(label, fixtures);
+        self.rare_rows.fixtures.insert(label, fixtures);
     }
 
     /// The `#[Fixture]` methods of the class labelled `label`, or `None` when
@@ -3963,7 +3862,7 @@ impl ExprTypeTable {
     /// class may declare either without the other.
     #[must_use]
     pub fn fixtures(&self, label: &str) -> Option<&[crate::testing::Fixture]> {
-        self.fixtures.get(label).map(Vec::as_slice)
+        self.rare_rows.fixtures.get(label).map(Vec::as_slice)
     }
 
     /// Records `rule:testing/property-testing`'s `#[Property]` methods of the class labelled
@@ -3973,7 +3872,7 @@ impl ExprTypeTable {
         label: String,
         properties: Vec<crate::property::PropertyCase>,
     ) {
-        self.properties.insert(label, properties);
+        self.rare_rows.properties.insert(label, properties);
     }
 
     /// The `#[Property]` methods of the class labelled `label`, or `None` when it declares
@@ -3981,28 +3880,28 @@ impl ExprTypeTable {
     /// and a test's are injected.
     #[must_use]
     pub fn properties(&self, label: &str) -> Option<&[crate::property::PropertyCase]> {
-        self.properties.get(label).map(Vec::as_slice)
+        self.rare_rows.properties.get(label).map(Vec::as_slice)
     }
 
     /// Records the test hooks of the class labelled `label` —
     /// [`crate::test_hooks::check_class_hooks`] read them off that class's
     /// members. A class that declares no hook has no entry.
     pub(crate) fn record_test_hooks(&mut self, label: String, hooks: crate::test_hooks::TestHooks) {
-        self.test_hooks.insert(label, hooks);
+        self.rare_rows.test_hooks.insert(label, hooks);
     }
 
     /// The test hooks of the class labelled `label`, or `None` when it
     /// declares none. Keyed by a class label for [`Self::tests`]' reason.
     #[must_use]
     pub fn test_hooks(&self, label: &str) -> Option<&crate::test_hooks::TestHooks> {
-        self.test_hooks.get(label)
+        self.rare_rows.test_hooks.get(label)
     }
 
     /// Records that the method labelled `label` is test code
     /// (`rule:testing/tests-never-reach-a-build`): it carries `#[Test]`, `#[Fixture]` or one of
     /// the class hooks.
     pub(crate) fn record_test_code(&mut self, label: String) {
-        self.test_code.insert(label);
+        self.rare_rows.test_code.insert(label);
     }
 
     /// Whether the method labelled `label` is test code, which `nvs run` and `nvs build` do not
@@ -4010,20 +3909,20 @@ impl ExprTypeTable {
     /// [`Self::method_label`] answers for its declaration.
     #[must_use]
     pub fn is_test_code(&self, label: &str) -> bool {
-        self.test_code.contains(label)
+        self.rare_rows.test_code.contains(label)
     }
 
     /// Whether any method or hook is test code, so a caller with no label yet builds
     /// none for a program that has none.
     #[must_use]
     pub fn has_test_code(&self) -> bool {
-        !self.test_code.is_empty()
+        !self.rare_rows.test_code.is_empty()
     }
 
     /// Records that the class, interface or enum labelled `label` carries `#[TestOnly]`
     /// (`rule:testing/a-test-only-declaration-is-test-code`).
     pub(crate) fn record_test_only_type(&mut self, label: String) {
-        self.test_only_types.insert(label);
+        self.rare_rows.test_only_types.insert(label);
     }
 
     /// Whether the class, interface or enum labelled `label` carries `#[TestOnly]`, so `nvs run`
@@ -4031,39 +3930,42 @@ impl ExprTypeTable {
     /// ([`Self::is_test_code`]).
     #[must_use]
     pub fn is_test_only_type(&self, label: &str) -> bool {
-        !self.test_only_types.is_empty() && self.test_only_types.contains(label)
+        !self.rare_rows.test_only_types.is_empty() && self.rare_rows.test_only_types.contains(label)
     }
 
     /// Records that the class or method labelled `label` carries
     /// `rule:testing/mutation-testing`'s `#[NoMutate]`.
     pub(crate) fn record_no_mutate(&mut self, label: String) {
-        self.no_mutate.insert(label);
+        self.rare_rows.no_mutate.insert(label);
     }
 
     /// Whether the method or property hook labelled `label` makes no mutant:
     /// it, or the class its label starts with, carries `#[NoMutate]`.
     #[must_use]
     pub fn is_no_mutate(&self, label: &str) -> bool {
-        if self.no_mutate.is_empty() {
+        if self.rare_rows.no_mutate.is_empty() {
             return false;
         }
-        self.no_mutate.contains(label)
+        self.rare_rows.no_mutate.contains(label)
             || label
                 .match_indices("::")
-                .any(|(at, _)| self.no_mutate.contains(&label[..at]))
+                .any(|(at, _)| self.rare_rows.no_mutate.contains(&label[..at]))
     }
 
     /// Records that the class labelled `label` inherits a marked method from
     /// one of `ancestors`, which are labels, nearest first. Read once, by
     /// [`crate::test_inherit::merge`], which takes them.
     pub(crate) fn record_test_lineage(&mut self, label: String, ancestors: Vec<String>) {
-        self.test_lineages.push((label, ancestors));
+        self.rare_rows.test_lineages.push((label, ancestors));
     }
 
     /// Every lineage [`Self::record_test_lineage`] recorded, taken out of the
     /// table.
     pub(crate) fn take_test_lineages(&mut self) -> Vec<(String, Vec<String>)> {
-        std::mem::take(&mut self.test_lineages)
+        self.rare_rows
+            .made_mut()
+            .map(|rows| std::mem::take(&mut rows.test_lineages))
+            .unwrap_or_default()
     }
 
     /// Replaces the class labelled `label`'s four test tables with the ones
@@ -4077,21 +3979,25 @@ impl ExprTypeTable {
         fixtures: Vec<crate::testing::Fixture>,
         hooks: crate::test_hooks::TestHooks,
     ) {
-        self.tests.remove(label);
-        self.properties.remove(label);
-        self.fixtures.remove(label);
-        self.test_hooks.remove(label);
+        if let Some(rows) = self.rare_rows.made_mut() {
+            rows.tests.remove(label);
+            rows.properties.remove(label);
+            rows.fixtures.remove(label);
+            rows.test_hooks.remove(label);
+        }
         if !tests.is_empty() {
-            self.tests.insert(label.to_owned(), tests);
+            self.rare_rows.tests.insert(label.to_owned(), tests);
         }
         if !properties.is_empty() {
-            self.properties.insert(label.to_owned(), properties);
+            self.rare_rows
+                .properties
+                .insert(label.to_owned(), properties);
         }
         if !fixtures.is_empty() {
-            self.fixtures.insert(label.to_owned(), fixtures);
+            self.rare_rows.fixtures.insert(label.to_owned(), fixtures);
         }
         if hooks != crate::test_hooks::TestHooks::default() {
-            self.test_hooks.insert(label.to_owned(), hooks);
+            self.rare_rows.test_hooks.insert(label.to_owned(), hooks);
         }
     }
 
@@ -4099,8 +4005,10 @@ impl ExprTypeTable {
     /// runner runs none of them for that class: an abstract class, or a class of a package the
     /// program loads. Its fixtures and hooks stay for its subclasses to read.
     pub(crate) fn forget_tests(&mut self, label: &str) {
-        self.tests.remove(label);
-        self.properties.remove(label);
+        if let Some(rows) = self.rare_rows.made_mut() {
+            rows.tests.remove(label);
+            rows.properties.remove(label);
+        }
     }
 
     /// Records `rule:routing/table-is-opt-in`'s finished route table — every
@@ -4115,13 +4023,13 @@ impl ExprTypeTable {
     /// rows, and a table that could be read back half-built would let a
     /// consumer see a program state no program is ever in.
     pub(crate) fn record_routes(&mut self, routes: crate::routes::RouteTable) {
-        self.routes = routes;
+        self.rare_rows.routes = routes;
     }
 
     /// Records `rule:classes/revocable-objects`'s set, once, at the end of
     /// [`crate::check::check_program`], as [`Self::record_routes`] does.
     pub(crate) fn record_revocable(&mut self, revocable: crate::revocable::RevocableTypes) {
-        self.revocable = revocable;
+        self.rare_rows.revocable = revocable;
     }
 
     /// Whether an access whose member resolved to the class or interface
@@ -4130,14 +4038,15 @@ impl ExprTypeTable {
     /// [`crate::revocable::RevocableTypes::contains`].
     #[must_use]
     pub fn may_be_revocable_class(&self, name: &str) -> bool {
-        !self.revocable.is_empty() && self.revocable.contains(&QName::parse(name))
+        !self.rare_rows.revocable.is_empty()
+            && self.rare_rows.revocable.contains(&QName::parse(name))
     }
 
     /// Whether any class of the program is revocable, so an access through
     /// `mixed`, `object` or a type variable needs the check.
     #[must_use]
     pub fn has_revocable(&self) -> bool {
-        !self.revocable.is_empty()
+        !self.rare_rows.revocable.is_empty()
     }
 
     /// `rule:routing/table-is-opt-in`'s route table, empty for a program declaring no `#[Route]`.
@@ -4149,7 +4058,7 @@ impl ExprTypeTable {
     /// across is the answer.
     #[must_use]
     pub fn routes(&self) -> &crate::routes::RouteTable {
-        &self.routes
+        &self.rare_rows.routes
     }
 
     /// Whether this program builds an absolute link at all — `true` exactly
@@ -4200,7 +4109,7 @@ impl ExprTypeTable {
     /// a question about the whole enumeration is reported over the collected
     /// rows, so a half-built table must not be readable at all.
     pub(crate) fn record_commands(&mut self, commands: crate::commands::CommandTable) {
-        self.commands = commands;
+        self.rare_rows.commands = commands;
     }
 
     /// `rule:tooling/commands-are-compiled`'s command table, empty for a program declaring no
@@ -4208,7 +4117,7 @@ impl ExprTypeTable {
     /// builds no table" as a consumer sees it.
     #[must_use]
     pub fn commands(&self) -> &crate::commands::CommandTable {
-        &self.commands
+        &self.rare_rows.commands
     }
 
     /// Every class that declares at least one `#[Test]` or `#[Property]`, sorted and once each,
@@ -4217,9 +4126,10 @@ impl ExprTypeTable {
     #[must_use]
     pub fn test_classes(&self) -> Vec<&str> {
         let mut labels: Vec<&str> = self
+            .rare_rows
             .tests
             .keys()
-            .chain(self.properties.keys())
+            .chain(self.rare_rows.properties.keys())
             .map(String::as_str)
             .collect();
         labels.sort_unstable();
@@ -4240,7 +4150,7 @@ impl ExprTypeTable {
         label: String,
         defaults: Vec<(String, crate::defaults::ConstArg)>,
     ) {
-        self.property_defaults.insert(label, defaults);
+        self.rare_rows.property_defaults.insert(label, defaults);
     }
 
     /// Records the class labelled `label`'s **own** `lateinit` properties
@@ -4255,7 +4165,7 @@ impl ExprTypeTable {
     /// signature's own set being a hash set.
     pub(crate) fn record_lateinit_properties(&mut self, label: String, mut names: Vec<String>) {
         names.sort();
-        self.lateinit_properties.insert(label, names);
+        self.rare_rows.lateinit_properties.insert(label, names);
     }
 
     /// The class labelled `label`'s own `lateinit` properties, sorted —
@@ -4265,7 +4175,8 @@ impl ExprTypeTable {
     /// one is recorded under the class that declared it.
     #[must_use]
     pub fn lateinit_properties(&self, label: &str) -> &[String] {
-        self.lateinit_properties
+        self.rare_rows
+            .lateinit_properties
             .get(label)
             .map_or(&[], Vec::as_slice)
     }
@@ -4306,9 +4217,9 @@ impl ExprTypeTable {
         };
         let mut own = own.clone();
         own.sort();
-        self.pipeline_armed.insert(label.clone(), own);
+        self.rare_rows.pipeline_armed.insert(label.clone(), own);
         for (owner, mut names) in armed {
-            let entry = self.pipeline_guarded.entry(owner).or_default();
+            let entry = self.rare_rows.pipeline_guarded.entry(owner).or_default();
             entry.append(&mut names);
             entry.sort();
             entry.dedup();
@@ -4320,7 +4231,10 @@ impl ExprTypeTable {
     /// class's own label is the only one to ask.
     #[must_use]
     pub fn pipeline_armed(&self, label: &str) -> &[String] {
-        self.pipeline_armed.get(label).map_or(&[], Vec::as_slice)
+        self.rare_rows
+            .pipeline_armed
+            .get(label)
+            .map_or(&[], Vec::as_slice)
     }
 
     /// Whether the compiled read of `$name` through the class labelled
@@ -4331,6 +4245,7 @@ impl ExprTypeTable {
     pub fn read_may_find_unset(&self, label: &str, name: &str) -> bool {
         self.is_lateinit_property(label, name)
             || self
+                .rare_rows
                 .pipeline_guarded
                 .get(label)
                 .is_some_and(|names| names.binary_search_by(|p| p.as_str().cmp(name)).is_ok())
@@ -4346,7 +4261,10 @@ impl ExprTypeTable {
     /// label.
     #[must_use]
     pub fn property_defaults(&self, label: &str) -> &[(String, crate::defaults::ConstArg)] {
-        self.property_defaults.get(label).map_or(&[], Vec::as_slice)
+        self.rare_rows
+            .property_defaults
+            .get(label)
+            .map_or(&[], Vec::as_slice)
     }
 
     /// Records which file the `require` whose path expression is at `span`
@@ -4363,7 +4281,7 @@ impl ExprTypeTable {
     /// frame below it, a `require` being writable inside any body) for a
     /// fact that has a home beside the others here.
     pub fn record_require_target(&mut self, span: Span, target: nvs_diagnostics::SourceId) {
-        self.require_targets.insert(span, target);
+        self.rare_facts.require_targets.insert(span, target);
     }
 
     /// Records the absolute path the relative string literal at `span` names —
@@ -4371,7 +4289,7 @@ impl ExprTypeTable {
     /// [`crate::paths`] at the one place that sees both the literal and the
     /// parameter it fills.
     pub(crate) fn record_written_path(&mut self, span: Span, path: String) {
-        self.written_paths.insert(span, path);
+        self.rare_facts.written_paths.insert(span, path);
     }
 
     /// The absolute path `nvs-ir` lowers the expression at `span` to, or
@@ -4381,14 +4299,15 @@ impl ExprTypeTable {
     /// `Core\Path::thisFile` or `thisDirectory` call, keyed by the call's span.
     #[must_use]
     pub fn written_path(&self, span: Span) -> Option<&str> {
-        self.written_paths.get(&span).map(String::as_str)
+        self.rare_facts.written_paths.get(&span).map(String::as_str)
     }
 
     /// Every resolved written path with the span it was written at, in no
     /// particular order — for a caller that wants to show them rather than
     /// lower one.
     pub fn written_paths(&self) -> impl Iterator<Item = (Span, &str)> + '_ {
-        self.written_paths
+        self.rare_facts
+            .written_paths
             .iter()
             .map(|(span, path)| (*span, path.as_str()))
     }
@@ -4397,7 +4316,7 @@ impl ExprTypeTable {
     /// (`rule:core-classes/a-time-class-builds-its-own-values`). Decided by
     /// [`crate::zones`].
     pub(crate) fn record_written_zone(&mut self, span: Span, id: String) {
-        self.written_zones.insert(span, id);
+        self.rare_facts.written_zones.insert(span, id);
     }
 
     /// The zone id `nvs-ir` builds one immortal `Core\Time\Zone` from, or
@@ -4408,7 +4327,7 @@ impl ExprTypeTable {
     /// expression's span.
     #[must_use]
     pub fn written_zone(&self, span: Span) -> Option<&str> {
-        self.written_zones.get(&span).map(String::as_str)
+        self.rare_facts.written_zones.get(&span).map(String::as_str)
     }
 
     /// The names the program passes to `Core\Config::setting` and `secret`, which
@@ -4416,12 +4335,12 @@ impl ExprTypeTable {
     /// [`crate::setting_names`].
     #[must_use]
     pub fn setting_names(&self) -> &crate::setting_names::SettingNames {
-        &self.setting_names
+        &self.rare_rows.setting_names
     }
 
     /// The table [`crate::setting_names::record`] fills as the walk reaches each call.
     pub(crate) fn setting_names_mut(&mut self) -> &mut crate::setting_names::SettingNames {
-        &mut self.setting_names
+        &mut self.rare_rows.setting_names
     }
 
     /// Records what [`crate::intrinsics`]'s fold prepared out of the literal a
@@ -4443,7 +4362,7 @@ impl ExprTypeTable {
     /// pattern's own span, which is what a reader of the record slices the
     /// source at.
     pub(crate) fn record_prepared(&mut self, call: Span, prepared: Prepared) {
-        self.prepared.insert(call, prepared);
+        self.rare_facts.prepared.insert(call, prepared);
     }
 
     /// What the fold prepared for the call at `call`, or `None` for one it did
@@ -4451,7 +4370,7 @@ impl ExprTypeTable {
     /// `...`, or a literal already refused.
     #[must_use]
     pub fn prepared(&self, call: Span) -> Option<Prepared> {
-        self.prepared.get(&call).copied()
+        self.rare_facts.prepared.get(&call).copied()
     }
 
     /// Records that the statement call at `call` binds no `secret` value: no
@@ -4459,47 +4378,48 @@ impl ExprTypeTable {
     /// inside an argument (`rule:core-classes/db-error`). Only a call on
     /// `nvs_stdlib::registry::QUERY_SITE_MEMBERS` is recorded.
     pub(crate) fn record_plain_binds(&mut self, call: Span) {
-        self.plain_binds.insert(call);
+        self.rare_facts.plain_binds.insert(call);
     }
 
     /// Whether the statement call at `call` was proved to bind no `secret`
     /// value. A call with no record is `false`, so the default is closed.
     #[must_use]
     pub fn plain_binds(&self, call: Span) -> bool {
-        self.plain_binds.contains(&call)
+        self.rare_facts.plain_binds.contains(&call)
     }
 
     /// Records the restricted-act list (`nvs_runtime::source::encode_restricted`)
     /// the `Core\Reflect\ClassInfo` call or callable reference at `span` carries
     /// to its call-site constant (`crate::restrict::record_acts`).
     pub(crate) fn record_restricted_acts(&mut self, span: Span, acts: std::sync::Arc<[u8]>) {
-        self.restricted_acts.insert(span, acts);
+        self.rare_facts.restricted_acts.insert(span, acts);
     }
 
     /// The restricted-act list of the call or callable reference at `span`, or
     /// `None` where no `[[restrict]]` entry refuses an act there.
     #[must_use]
     pub fn restricted_acts(&self, span: Span) -> Option<&std::sync::Arc<[u8]>> {
-        self.restricted_acts.get(&span)
+        self.rare_facts.restricted_acts.get(&span)
     }
 
     /// Records that the `Core\Str::format` call at `call` lowers to `pieces`.
     pub(crate) fn record_format(&mut self, call: Span, pieces: Vec<FormatPiece>) {
-        self.formats.insert(call, pieces);
+        self.rare_facts.formats.insert(call, pieces);
     }
 
     /// The pieces the `Core\Str::format` call at `call` lowers to, or `None`
     /// for a call that stays a call.
     #[must_use]
     pub fn format_pieces(&self, call: Span) -> Option<&[FormatPiece]> {
-        self.formats.get(&call).map(Vec::as_slice)
+        self.rare_facts.formats.get(&call).map(Vec::as_slice)
     }
 
     /// Every pattern this run settled a *tier* for, in no particular order —
     /// for a caller counting them rather than asking about one site. A
     /// preparation of another grammar answers no tier and is not one of them.
     pub fn regex_tiers(&self) -> impl Iterator<Item = nvs_stdlib::regex::Tier> + '_ {
-        self.prepared
+        self.rare_facts
+            .prepared
             .values()
             .filter_map(|prepared| match prepared.fact {
                 PreparedFact::RegexTier(tier) => Some(tier),
@@ -4516,7 +4436,8 @@ impl ExprTypeTable {
     /// them — the span is the literal's own, so slicing the source at it gives
     /// the pattern back as it was written.
     pub fn regex_tier_sites(&self) -> impl Iterator<Item = (Span, nvs_stdlib::regex::Tier)> + '_ {
-        self.prepared
+        self.rare_facts
+            .prepared
             .values()
             .filter_map(|prepared| match prepared.fact {
                 PreparedFact::RegexTier(tier) => Some((prepared.literal, tier)),
@@ -4535,14 +4456,14 @@ impl ExprTypeTable {
     /// about an expression, and `nvs-ir` reads the whole list once while it
     /// builds the class table, so a map would only be a slower `Vec`.
     pub(crate) fn record_delegation(&mut self, delegation: Delegation) {
-        self.delegations.push(delegation);
+        self.rare_rows.delegations.push(delegation);
     }
 
     /// Every synthesized `by $field` forward the program owes, in the order
     /// the delegating classes were checked.
     #[must_use]
     pub fn delegations(&self) -> &[Delegation] {
-        &self.delegations
+        &self.rare_rows.delegations
     }
 
     /// The file the `require` at `span` resolved to, or `None` for a path
@@ -4551,7 +4472,7 @@ impl ExprTypeTable {
     /// so the site has nothing to call.
     #[must_use]
     pub fn require_target(&self, span: Span) -> Option<nvs_diagnostics::SourceId> {
-        self.require_targets.get(&span).copied()
+        self.rare_facts.require_targets.get(&span).copied()
     }
 
     /// Records the class labelled `label`'s **own** `static` properties and
@@ -4563,7 +4484,7 @@ impl ExprTypeTable {
         label: String,
         statics: Vec<(String, Option<crate::defaults::ConstArg>)>,
     ) {
-        self.static_properties.insert(label, statics);
+        self.rare_rows.static_properties.insert(label, statics);
     }
 
     /// The class labelled `label`'s own `static` properties, in declaration
@@ -4575,7 +4496,10 @@ impl ExprTypeTable {
     /// class's own entry and stops there.
     #[must_use]
     pub fn static_properties(&self, label: &str) -> &[(String, Option<crate::defaults::ConstArg>)] {
-        self.static_properties.get(label).map_or(&[], Vec::as_slice)
+        self.rare_rows
+            .static_properties
+            .get(label)
+            .map_or(&[], Vec::as_slice)
     }
 
     /// Records the class labelled `label`'s **own** declared property types,
@@ -4584,7 +4508,7 @@ impl ExprTypeTable {
     /// reason, and sorted because the signature's own map has no order a
     /// build can reproduce.
     pub(crate) fn record_property_types(&mut self, label: String, types: Vec<(String, TypeId)>) {
-        self.property_types.insert(label, types);
+        self.rare_rows.property_types.insert(label, types);
     }
 
     /// The class labelled `label`'s own declared property types, by name.
@@ -4596,7 +4520,10 @@ impl ExprTypeTable {
     /// mistyped.
     #[must_use]
     pub fn property_types(&self, label: &str) -> &[(String, TypeId)] {
-        self.property_types.get(label).map_or(&[], Vec::as_slice)
+        self.rare_rows
+            .property_types
+            .get(label)
+            .map_or(&[], Vec::as_slice)
     }
 
     /// Every class's declared property types, in no particular order:
@@ -4604,7 +4531,7 @@ impl ExprTypeTable {
     /// Records the class labelled `label`'s **own** methods whose declared
     /// return type carries `secret`, sorted by name.
     pub(crate) fn record_secret_returns(&mut self, label: String, names: Vec<String>) {
-        self.secret_returns.insert(label, names);
+        self.rare_rows.secret_returns.insert(label, names);
     }
 
     /// The class labelled `label`'s own methods whose declared return type
@@ -4616,24 +4543,28 @@ impl ExprTypeTable {
     /// erased call is the one reader.
     #[must_use]
     pub fn secret_returns(&self, label: &str) -> &[String] {
-        self.secret_returns.get(label).map_or(&[], Vec::as_slice)
+        self.rare_rows
+            .secret_returns
+            .get(label)
+            .map_or(&[], Vec::as_slice)
     }
 
     pub(crate) fn all_property_types(&self) -> impl Iterator<Item = TypeId> + '_ {
-        self.property_types
+        self.rare_rows
+            .property_types
             .values()
             .flat_map(|types| types.iter().map(|(_, ty)| *ty))
     }
 
     /// Whether [`Self::property_keys`] already has the class labelled `label`.
     pub(crate) fn has_property_keys(&self, label: &str) -> bool {
-        self.property_keys.contains_key(label)
+        self.rare_rows.property_keys.contains_key(label)
     }
 
     /// Records the names a `property<T>` over the class labelled `label` may
     /// hold, each with the type it is declared at. See [`Self::property_keys`].
     pub(crate) fn record_property_keys(&mut self, label: String, keys: Vec<(String, TypeId)>) {
-        self.property_keys.insert(label, keys);
+        self.rare_rows.property_keys.insert(label, keys);
     }
 
     /// `rule:types/property-key`'s set for the class labelled `label`: its
@@ -4649,13 +4580,16 @@ impl ExprTypeTable {
     /// the editor does not keep. Empty for every other class.
     #[must_use]
     pub fn property_keys(&self, label: &str) -> &[(String, TypeId)] {
-        self.property_keys.get(label).map_or(&[], Vec::as_slice)
+        self.rare_rows
+            .property_keys
+            .get(label)
+            .map_or(&[], Vec::as_slice)
     }
 
     /// Records that the property initializer at `span` is written into a
     /// binding declared `ty`. See [`Self::property_default_ty`].
     pub(crate) fn record_property_default_ty(&mut self, span: Span, ty: TypeId) {
-        self.property_default_types.insert(span, ty);
+        self.rare_facts.property_default_types.insert(span, ty);
     }
 
     /// The declared type the property initializer at `span` is written into.
@@ -4676,13 +4610,13 @@ impl ExprTypeTable {
     /// own.
     #[must_use]
     pub fn property_default_ty(&self, span: Span) -> Option<TypeId> {
-        self.property_default_types.get(&span).copied()
+        self.rare_facts.property_default_types.get(&span).copied()
     }
 
     /// Records how the `foreach` whose subject sits at `span` reaches its
     /// elements. See [`Self::foreach_drive`].
     pub(crate) fn record_foreach(&mut self, span: Span, drive: ForeachDrive) {
-        self.foreach.insert(span, drive);
+        self.rare_facts.foreach.insert(span, drive);
     }
 
     /// Which of `rule:iteration/foreach-subjects`'s three shapes the `foreach` subject at `span`
@@ -4705,13 +4639,13 @@ impl ExprTypeTable {
     /// [`nvs_hir::ClassGraph`], which `nvs-ir` does not depend on.
     #[must_use]
     pub fn foreach_drive(&self, span: Span) -> Option<ForeachDrive> {
-        self.foreach.get(&span).copied()
+        self.rare_facts.foreach.get(&span).copied()
     }
 
     /// Records the resolved `toString()` the operand at `span` is implicitly
     /// converted through. See [`Self::to_string_call`].
     pub(crate) fn record_to_string(&mut self, span: Span, call: ResolvedCall) {
-        self.to_string.insert(span, call);
+        self.rare_facts.to_string.insert(span, call);
     }
 
     /// The `Stringable::toString()` the object-typed operand at `span`
@@ -4734,7 +4668,7 @@ impl ExprTypeTable {
     /// crate can do at all.
     #[must_use]
     pub fn to_string_call(&self, span: Span) -> Option<&ResolvedCall> {
-        self.to_string.get(&span)
+        self.rare_facts.to_string.get(&span)
     }
 
     /// Records the [`TypeId`] a *declared* type annotation at `span` resolved
@@ -4766,7 +4700,7 @@ impl ExprTypeTable {
     /// names `float` and not the value's own integer type. See
     /// [`Self::widens_to_float`].
     pub(crate) fn record_float_widening(&mut self, span: Span) {
-        self.float_widened.insert(span);
+        self.rare_facts.float_widened.insert(span);
     }
 
     /// Whether the value expression at `span` converts to `float` where it is
@@ -4778,7 +4712,7 @@ impl ExprTypeTable {
     /// integer. One span per stored value, held for the compile.
     #[must_use]
     pub fn widens_to_float(&self, span: Span) -> bool {
-        self.float_widened.contains(&span)
+        self.rare_facts.float_widened.contains(&span)
     }
 
     /// Records that the anonymous function at `span`, an argument of a `Core`
@@ -4804,7 +4738,7 @@ impl ExprTypeTable {
     /// (`crate::expr::operators::may_hold_a_value_object`). See
     /// [`Self::compares_by_value`].
     pub(crate) fn record_value_equality(&mut self, span: Span) {
-        self.value_equalities.insert(span);
+        self.rare_facts.value_equalities.insert(span);
     }
 
     /// Whether the equality at `span` — a written `==` or `!=`, a `match` arm
@@ -4816,13 +4750,13 @@ impl ExprTypeTable {
     /// held for the compile.
     #[must_use]
     pub fn compares_by_value(&self, span: Span) -> bool {
-        self.value_equalities.contains(&span)
+        self.rare_facts.value_equalities.contains(&span)
     }
 
     /// Records that the call argument at `span` is an array that holds no
     /// object at any depth (`crate::expr::members::is_plain_array`).
     pub(crate) fn record_plain_array(&mut self, span: Span) {
-        self.plain_arrays.insert(span);
+        self.rare_facts.plain_arrays.insert(span);
     }
 
     /// Whether the call argument at `span` is an array that holds no object
@@ -4832,13 +4766,13 @@ impl ExprTypeTable {
     /// object. One span per such argument, held for the compile.
     #[must_use]
     pub fn is_plain_array(&self, span: Span) -> bool {
-        self.plain_arrays.contains(&span)
+        self.rare_facts.plain_arrays.contains(&span)
     }
 
     /// Records that the level at `span` of a `??=` target is read guarded.
     /// See [`Self::is_guarded_target_read`].
     pub(crate) fn record_guarded_target_read(&mut self, span: Span) {
-        self.guarded_target_reads.insert(span);
+        self.rare_facts.guarded_target_reads.insert(span);
     }
 
     /// Whether the level at `span` — a subscript or a property of a `??=`
@@ -4856,14 +4790,14 @@ impl ExprTypeTable {
     /// One span per level of each `??=` target, held for the compile.
     #[must_use]
     pub fn is_guarded_target_read(&self, span: Span) -> bool {
-        self.guarded_target_reads.contains(&span)
+        self.rare_facts.guarded_target_reads.contains(&span)
     }
 
     /// Records that the property write whose target is at `span` can reach a
     /// slot that a subclass narrows with `covariant`. See
     /// [`Self::is_covariant_write`].
     pub(crate) fn record_covariant_write(&mut self, span: Span) {
-        self.covariant_writes.insert(span);
+        self.rare_facts.covariant_writes.insert(span);
     }
 
     /// Whether the property write whose target is at `span` tests the value
@@ -4874,13 +4808,13 @@ impl ExprTypeTable {
     /// such write, held for the compile.
     #[must_use]
     pub fn is_covariant_write(&self, span: Span) -> bool {
-        self.covariant_writes.contains(&span)
+        self.rare_facts.covariant_writes.contains(&span)
     }
 
     /// Records that the expression statement at `span` is typed `never`.
     /// See [`Self::is_never_stmt`].
     pub(crate) fn record_never_stmt(&mut self, span: Span) {
-        self.never_stmts.insert(span);
+        self.rare_facts.never_stmts.insert(span);
     }
 
     /// Whether the expression statement at `span` is typed `never` — a call
@@ -4893,13 +4827,13 @@ impl ExprTypeTable {
     /// compile.
     #[must_use]
     pub(crate) fn is_never_stmt(&self, span: Span) -> bool {
-        self.never_stmts.contains(&span)
+        self.rare_facts.never_stmts.contains(&span)
     }
 
     /// Records the type the synthesis gave the array literal at `span`. See
     /// [`Self::literal_type`].
     pub(crate) fn record_literal_type(&mut self, span: Span, ty: TypeId) {
-        self.literal_types.insert(span, ty);
+        self.rare_facts.literal_types.insert(span, ty);
     }
 
     /// The type `rule:types/var-inference`'s synthesis gives the bare array
@@ -4915,14 +4849,14 @@ impl ExprTypeTable {
     /// entry per `var` array literal, held for the compile.
     #[must_use]
     pub fn literal_type(&self, span: Span) -> Option<TypeId> {
-        self.literal_types.get(&span).copied()
+        self.rare_facts.literal_types.get(&span).copied()
     }
 
     /// Records the type of the argument the call at `call` passes to its
     /// parameter `param`, a parameter of a Novis method declared bare
     /// `callable` or `mixed`. See [`Self::bare_argument`].
     pub(crate) fn record_bare_argument(&mut self, call: Span, param: usize, ty: TypeId) {
-        self.bare_arguments.insert((call, param), ty);
+        self.rare_facts.bare_arguments.insert((call, param), ty);
     }
 
     /// The type the call at `call` passes to parameter `param` of the Novis
@@ -4935,7 +4869,7 @@ impl ExprTypeTable {
     /// for the compile.
     #[must_use]
     pub fn bare_argument(&self, call: Span, param: usize) -> Option<TypeId> {
-        self.bare_arguments.get(&(call, param)).copied()
+        self.rare_facts.bare_arguments.get(&(call, param)).copied()
     }
 }
 
@@ -4966,6 +4900,33 @@ mod tests {
         assert_eq!(std::mem::size_of::<ExprInfo>(), 112);
         assert_eq!(std::mem::size_of::<ResolvedCall>(), 208);
         assert_eq!(std::mem::size_of::<crate::signatures::MethodSig>(), 152);
+    }
+
+    #[test]
+    fn an_empty_table_keeps_its_rare_fields_in_no_box() {
+        assert_eq!(std::mem::size_of::<ExprTypeTable>(), 344);
+        let mut table = ExprTypeTable::new();
+        let ty = crate::ty::TypeInterner::new().int();
+        let new = |ty| ExprInfo::New {
+            class: QName::parse("Foo"),
+            ctor: None,
+            ty,
+            keying: nvs_stdlib::registry::Keying::Chain,
+        };
+        table.record(span(1), new(ty));
+        table.record(span(2), new(ty));
+        table.record_type(span(2), ty);
+        assert!(!table.is_plain_array(span(1)));
+        assert!(table.rare_rows.0.is_none() && table.rare_facts.0.is_none());
+        let mut program = ExprTypeTable::new();
+        program.absorb(table.clone());
+        assert!(program.rare_rows.0.is_none() && program.rare_facts.0.is_none());
+        // A rare fact makes its box, and a merge into a table with none moves it.
+        table.record_plain_array(span(3));
+        program.absorb(table);
+        assert!(program.is_plain_array(span(3)) && program.rare_rows.0.is_none());
+        // Each merge appends the part's two entries.
+        assert_eq!(program.len(), 4);
     }
 
     #[test]

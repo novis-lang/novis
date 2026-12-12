@@ -463,7 +463,7 @@ const CODE_ONE_WORKER: Ratios = Ratios {
     loads_per_file: 1.1,
 };
 
-/// The same call at every core measured, at 15 workers, 74.55 to 75.78 bytes per source byte
+/// The same call at every core measured, at 15 workers, 71.40 to 72.01 bytes per source byte
 /// beside the file's other cases, 9.34 allocations per token, 1 parse and 1
 /// load per file. The bound is the higher figure's. A part checks
 /// against its plan's resolution and starts from its plan's signatures, and interns its own
@@ -472,9 +472,11 @@ const CODE_ONE_WORKER: Ratios = Ratios {
 /// worker keeps no output of a part it ran, and an empty bucket of its cache's map is 16
 /// bytes. No part builds the built-in components' classes again, and a worker copies neither
 /// the server's pins nor its plan's part digests. A part frees each file's stub output as it
-/// builds that file's record. The peak is 1.12 to 1.24 times the peak at one worker, which [`a_cold_index_peak_does_not_grow_with_its_workers`] bounds.
+/// builds that file's record. An empty expression table keeps the fields most files leave
+/// empty in no box, so each stub output is about 2 KB smaller. The peak is 1.10 to 1.13 times
+/// the peak at one worker, which [`a_cold_index_peak_does_not_grow_with_its_workers`] bounds.
 const CODE_EVERY_CORE: Ratios = Ratios {
-    peak_per_byte: 83.1,
+    peak_per_byte: 79.3,
     allocations_per_token: 10.3,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
@@ -521,7 +523,7 @@ const CODE_EVERY_CORE: Ratios = Ratios {
 /// diagnostic. A function's effect parts keep their callee names in one string, and the check
 /// finds what each file read in sorted lists of the graph's rows. The attribute table keeps no
 /// entry for a declaration with no attribute. The check cache keeps each file's output in a box
-/// of its own, so its map holds no 2.8 KB per bucket. A resolved call keeps the type an `extend`
+/// of its own, so its map holds 16 bytes per bucket. A resolved call keeps the type an `extend`
 /// block adds its method to and its route slots in its box of rare facts. A method's signature
 /// keeps its rare facts in a box too, so a class's method map holds 152 bytes per bucket. A
 /// typed expression's entry boxes a route link's facts, so each entry is 112 bytes. The

@@ -279,10 +279,9 @@ impl FileOutput {
 /// (`nvs_lsp`'s `session` module gives the figure and how it was taken).
 #[derive(Clone, Debug, Default)]
 pub struct CheckCache {
-    /// Each file's output, boxed. A `FileOutput` is about 2.8 KB inline, so a map of them
-    /// kept that much per bucket, full or empty: an index worker's map grew to 256 buckets
-    /// for a part of 128 files and held 0.71 MB for as long as the worker lived. A box costs
-    /// one allocation per kept output, and an empty bucket 16 bytes.
+    /// Each file's output, boxed. A `FileOutput` is about 0.8 KB inline, and a map of them
+    /// would keep that much per bucket, full or empty, for as long as an index worker lives.
+    /// A box costs one allocation per kept output, and an empty bucket 16 bytes.
     pub(crate) outputs: FxHashMap<SourceId, Box<FileOutput>>,
     /// Each file's part of the signatures, by the file's id, shared with every
     /// cache that adopted it ([`adopt`](Self::adopt)).
