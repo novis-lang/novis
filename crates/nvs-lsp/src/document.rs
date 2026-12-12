@@ -2208,7 +2208,7 @@ pub(crate) fn check_resolved(
                 copy_warnings(&files, &module, &exprs, &interner, &enums, &map, entry)
             }));
         }
-        deprecated = nvs_types::deprecated::notices(&files);
+        deprecated = nvs_types::deprecated::notices(&files, &module);
     }
     let interner = session.shared_interner();
     // The entry's alone: a diagnostic is published for the document it points

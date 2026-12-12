@@ -178,11 +178,12 @@ pub type Notices = FxHashMap<(QName, Member), Notice>;
 ///
 /// The same walk the checker makes before it checks a body, so an attribute
 /// name means here what it means to `W1003`. It reads attributes and nothing
-/// else, and the map is O(deprecated declarations in the program).
+/// else, and the map is O(deprecated declarations in the program). Each
+/// file's `use` maps are the ones `module` recorded when it resolved the file,
+/// and a file it did not resolve builds its own as it is walked.
 #[must_use]
-pub fn notices(files: &[ProgramFile<'_>]) -> Notices {
-    // No resolved module here, so each file's `use` maps are built as it is walked.
-    build_table(files, &nvs_hir::Module::default())
+pub fn notices(files: &[ProgramFile<'_>], module: &nvs_hir::Module) -> Notices {
+    build_table(files, module)
         .sites
         .into_iter()
         .map(|(key, deprecation)| {
