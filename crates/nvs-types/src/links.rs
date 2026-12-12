@@ -773,16 +773,18 @@ fn resolve(
             site.span,
             ExprInfo::RouteLink {
                 call,
-                spellings: spellings(&pieces, row),
-                pieces,
-                absolute: site.member == ABSOLUTE,
-                // The row's declared path pattern, mount-relative: what
-                // `signedRoute` derives again from the route the request
-                // matched (`rule:core-classes/router-signed-url`).
-                signed: (site.member == SIGNED).then(|| row.path.clone()),
-                params_at: site.params_at,
-                settings_at: site.settings_at,
-                handler: elsewhere.then(|| site.handler.clone()),
+                link: Box::new(crate::expr_table::RouteLinkFacts {
+                    spellings: spellings(&pieces, row),
+                    pieces,
+                    absolute: site.member == ABSOLUTE,
+                    // The row's declared path pattern, mount-relative: what
+                    // `signedRoute` derives again from the route the request
+                    // matched (`rule:core-classes/router-signed-url`).
+                    signed: (site.member == SIGNED).then(|| row.path.clone()),
+                    params_at: site.params_at,
+                    settings_at: site.settings_at,
+                    handler: elsewhere.then(|| site.handler.clone()),
+                }),
             },
         ));
     }
@@ -1692,7 +1694,7 @@ mod tests {
                 .since(0)
                 .iter()
                 .filter_map(|info| match info {
-                    ExprInfo::RouteLink { handler, .. } => Some(handler.clone()),
+                    ExprInfo::RouteLink { link, .. } => Some(link.handler.clone()),
                     _ => None,
                 })
                 .collect()

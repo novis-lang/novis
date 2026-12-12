@@ -358,6 +358,7 @@ fn method_sig(
         } else {
             returns
         },
+        core_class: None,
         rare: RareSig {
             contagious_return: (tainted != returns).then_some(tainted),
             ..RareSig::default()

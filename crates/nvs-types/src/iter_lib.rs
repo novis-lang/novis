@@ -377,6 +377,7 @@ pub(crate) fn bodiless(names: &[&str], params: Vec<TypeId>, return_ty: TypeId) -
         // row, so nothing classified it — see `MethodSig::param_quals`.
         param_quals: Vec::new().into(),
         param_text: Vec::new().into(),
+        core_class: None,
         rare: None,
         defaults: vec![None; params.len()].into(),
         param_names: names.iter().map(|name| (*name).to_owned()).collect(),

@@ -148,15 +148,24 @@ pub struct MethodSig {
     /// `crate::paths` is the one reader: it resolves a relative string literal
     /// written at a [`ParamText::Path`] parameter.
     pub param_text: Arc<[ParamText]>,
-    /// The facts only a `Core` row, an extension method or a few user methods
-    /// have, and `None` for every other signature. Read through
+    /// The `Core` class whose row this is, and `None` for every other
+    /// signature. A `tainted` argument refused at a [`Qual::Sink`] parameter
+    /// reads it to name the launderers of that class
+    /// (`crate::core_lib::sink_launderers`), and only once it is refused, so
+    /// a call that checks costs nothing more.
+    ///
+    /// It stays out of [`Self::rare`] because every `Core` row has one, and
+    /// a box per row would cost one allocation for each.
+    pub core_class: Option<&'static str>,
+    /// The facts only a generic `Core` row, an extension method or a few
+    /// user methods have, and `None` for every other signature. Read through
     /// [`Self::rare`], which returns an empty [`RareSig`] for `None`, and
     /// written through [`Self::rare_mut`].
     ///
     /// They are boxed because a class's method map keeps a `MethodSig` in
-    /// every bucket, empty or full, and these six fields were half of one.
-    /// **Cost:** one allocation for each signature that has one of them, and
-    /// 120 bytes less for every signature, in every bucket.
+    /// every bucket, empty or full, and these five fields were 112 bytes of
+    /// its 248. **Cost:** one allocation for each signature that has one of
+    /// them, and 104 bytes less for every signature, in every bucket.
     pub rare: Option<Box<RareSig>>,
     /// The declared return type (`mixed` if omitted).
     pub return_ty: TypeId,
@@ -255,12 +264,6 @@ pub struct MethodSig {
 /// empty value is what a signature without the box has.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RareSig {
-    /// The `Core` class whose row this is, and `None` for every other
-    /// signature. A `tainted` argument refused at a [`Qual::Sink`] parameter
-    /// reads it to name the launderers of that class
-    /// (`crate::core_lib::sink_launderers`), and only once it is refused, so
-    /// a call that checks costs nothing more.
-    pub core_class: Option<&'static str>,
     /// Which parameters carry `#[Core\Router\Target]` and
     /// `#[Core\Router\Params]` (`rule:routing/a-route-target-parameter-is-checked-like-a-link`),
     /// read by [`crate::route_params::declared_slots`]. `None` for every
@@ -313,7 +316,6 @@ pub struct RareSig {
 
 /// What [`MethodSig::rare`] returns for a signature with no box.
 static NO_RARE: RareSig = RareSig {
-    core_class: None,
     route_slots: None,
     type_params: Vec::new(),
     type_bounds: Vec::new(),
@@ -459,8 +461,7 @@ impl MethodSig {
     /// an argument only as far as its own row says.
     #[must_use]
     pub fn reads_whole_arguments(&self) -> bool {
-        let rare = self.rare();
-        rare.core_class.is_none() && rare.contagious_return.is_some()
+        self.core_class.is_none() && self.rare().contagious_return.is_some()
     }
 
     /// What the text of the parameter filled by argument position `index`
@@ -2225,6 +2226,7 @@ fn collect_member(
                     param_text: param_text.into(),
                     // `rule:types/declaration`: a user-declared method
                     // has no type parameters to write.
+                    core_class: None,
                     rare: RareSig {
                         route_slots,
                         params_bind_static,

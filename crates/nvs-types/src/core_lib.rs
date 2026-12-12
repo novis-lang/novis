@@ -270,11 +270,10 @@ fn seed_class(
             .chain(class.instance.iter().map(|method| (method, false)))
         {
             let mut sig = method_sig(method, is_static, interner);
-            let return_ty = sig.return_ty;
-            let rare = sig.rare_mut();
-            rare.core_class = Some(class.name);
+            sig.core_class = Some(class.name);
             if decodes_a_document(class.name, method.name) {
-                rare.contagious_return = Some(return_ty);
+                let return_ty = sig.return_ty;
+                sig.rare_mut().contagious_return = Some(return_ty);
             }
             methods.insert(method.name.to_owned(), sig);
         }
@@ -288,7 +287,7 @@ fn seed_class(
         // a static one.
         if let Some(new) = nvs_stdlib::registry::constructor_of(class.name) {
             let mut sig = method_sig(new, false, interner);
-            sig.rare_mut().core_class = Some(class.name);
+            sig.core_class = Some(class.name);
             methods.insert(new.name.to_owned(), sig);
         }
         // No properties, for either kind: a `Core` instance's slots are
@@ -649,6 +648,7 @@ fn method_sig(
         defaults: defaults_of(method).into(),
         // The registry's own first-appearance order, never
         // recomputed here — see `CoreMethod::written`.
+        core_class: None,
         rare: crate::signatures::RareSig {
             type_params: method
                 .written()

@@ -437,24 +437,16 @@ impl<'a> Lowering<'a> {
                 // link percent-encodes runtime values and is not a constant —
                 // so what changes is which implementation answers and what
                 // argument 0 is. See `nvs_stdlib::router::link`.
-                if let Some(ExprInfo::RouteLink {
-                    pieces,
-                    absolute,
-                    signed,
-                    spellings,
-                    params_at,
-                    settings_at,
-                    handler,
-                    ..
-                }) = self.exprs.lookup(expr.span)
+                if let Some(ExprInfo::RouteLink { link: facts, .. }) =
+                    self.exprs.lookup(expr.span)
                 {
-                    let prepared = nvs_types::UrlPiece::prepared(pieces, spellings);
+                    let prepared = nvs_types::UrlPiece::prepared(&facts.pieces, &facts.spellings);
                     let link = RouteLink {
-                        absolute: *absolute,
-                        signed: signed.clone(),
-                        params_at: *params_at,
-                        settings_at: *settings_at,
-                        handler: handler.clone(),
+                        absolute: facts.absolute,
+                        signed: facts.signed.clone(),
+                        params_at: facts.params_at,
+                        settings_at: facts.settings_at,
+                        handler: facts.handler.clone(),
                     };
                     return self.lower_route_link(&prepared, link, args, env, cur);
                 }

@@ -371,6 +371,7 @@ fn constructor(name: &str, interner: &mut TypeInterner) -> FxHashMap<String, Met
             // carry a classification — see `MethodSig::param_quals`.
             param_quals: Vec::new().into(),
             param_text: Vec::new().into(),
+            core_class: None,
             rare: None,
             variadic: false,
             defaults: vec![None, Some(ConstArg::Options(bag_defaults))].into(),

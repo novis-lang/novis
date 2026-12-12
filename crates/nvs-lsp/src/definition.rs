@@ -342,13 +342,10 @@ pub(crate) fn linked_at(
     let path = analysed.index.at(offset);
     let nodes = path.nodes();
     nodes.iter().enumerate().find_map(|(depth, node)| {
-        let ExprInfo::RouteLink {
-            handler: Some(handler),
-            ..
-        } = analysed.exprs.lookup(node.span)?
-        else {
+        let ExprInfo::RouteLink { link, .. } = analysed.exprs.lookup(node.span)? else {
             return None;
         };
+        let handler = link.handler.as_ref()?;
         let argument = nodes.get(depth.checked_sub(1)?)?.span;
         let (class, method) = handler.rsplit_once("::")?;
         let written = text_of(analysed.map.file(analysed.entry), argument);

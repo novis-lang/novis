@@ -1498,7 +1498,7 @@ fn sink_site(sig: &MethodSig, slot: ArgSlot) -> Option<SinkSite> {
     };
     matches!(sig.qual_at(index), Some(Qual::Sink)).then(|| SinkSite {
         text: sig.text_at(index),
-        class: sig.rare().core_class,
+        class: sig.core_class,
     })
 }
 
@@ -3120,7 +3120,7 @@ pub(crate) fn help_function_for_a_subclass(
     let (CallArgs::List(list), Some(sig)) = (args, sig) else {
         return;
     };
-    if env.diags.len() == before || sig.rare().core_class.is_some() || !sig.param_quals.is_empty() {
+    if env.diags.len() == before || sig.core_class.is_some() || !sig.param_quals.is_empty() {
         return;
     }
     for ((arg, slot), &actual) in list.iter().zip(slots).zip(arg_types) {

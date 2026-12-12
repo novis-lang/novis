@@ -244,7 +244,7 @@ pub use expr::members::{
 };
 pub use expr_table::{
     Delegation, EnumSpelling, ExprId, ExprInfo, ExprTypeTable, ForeachDrive, LocalBinding,
-    ResolvedCall, UrlPiece,
+    ResolvedCall, RouteLinkFacts, UrlPiece,
 };
 pub use layout::{
     ClassAttribute, ClassConstant, ClassLayout, ClassLayoutTable, MethodEntry, build_class_layouts,

@@ -441,9 +441,9 @@ struct Ratios {
 /// locals. The survey's walk of the program loads
 /// only its `require` chain, and the program's own analysis loads the rest, before the class
 /// files it lends its map to. `refs` builds the whole index, and `outline` reads one parse of one
-/// file, so these cases drive `refs`.
+/// file, so these cases drive `refs`. A typed expression's entry boxes a route link's facts.
 const CODE_ONE_WORKER: Ratios = Ratios {
-    peak_per_byte: 80.2,
+    peak_per_byte: 79.9,
     allocations_per_token: 12.3,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
@@ -508,9 +508,10 @@ const CODE_EVERY_CORE: Ratios = Ratios {
 /// entry for a declaration with no attribute. The check cache keeps each file's output in a box
 /// of its own, so its map holds no 2.8 KB per bucket. A resolved call keeps the type an `extend`
 /// block adds its method to and its route slots in its box of rare facts. A method's signature
-/// keeps its rare facts in a box too, so a class's method map holds 136 bytes per bucket.
+/// keeps its rare facts in a box too, so a class's method map holds 152 bytes per bucket. A
+/// typed expression's entry boxes a route link's facts, so each entry is 112 bytes.
 const CHECK: Ratios = Ratios {
-    peak_per_byte: 67.8,
+    peak_per_byte: 66.9,
     allocations_per_token: 8.9,
     parses_per_file: 1.1,
     loads_per_file: 1.1,

@@ -575,9 +575,18 @@ crate::record::codec_enum!(ExprInfo {
     36 => ProgramInstances { classes, ctors },
     37 => ProgramInstancesWith { classes, ctors, payloads },
     38 => ProgramConstructors { classes, ctors, params },
-    39 => RouteLink { call, pieces, absolute, signed, spellings, params_at, settings_at, handler },
+    39 => RouteLink { call, link },
     40 => RouteIs { call, handler },
     41 => AnonFn { class, captures, return_ty },
+});
+crate::record::codec_struct!(RouteLinkFacts {
+    pieces,
+    absolute,
+    signed,
+    spellings,
+    params_at,
+    settings_at,
+    handler,
 });
 crate::record::codec_struct!(AddedStored {
     get,
@@ -2146,43 +2155,10 @@ pub enum ExprInfo {
         /// variant does not widen every entry; it spends one copy of the call
         /// per resolved link, per compile.
         call: Box<ResolvedCall>,
-        /// The named route's declared path, already split by
-        /// `rule:routing/path-grammar`.
-        pieces: Vec<UrlPiece>,
-        /// `true` for `urlAbsolute`, which prepends `rule:routing/an-absolute-link-takes-a-configured-origin`'s configured
-        /// origin in front of everything `url` builds.
-        absolute: bool,
-        /// The route's declared path pattern, for `urlSigned` alone, and
-        /// `None` for the two members that sign nothing.
-        ///
-        /// The pattern reaches run time as a value of its own because it is
-        /// what the signature is taken over: `rule:core-classes/router-signed-url`
-        /// signs the mount-relative pattern and the parameters, and never the
-        /// assembled path, since one compiled table serves at more than one
-        /// mount and the prefix is the half a remount changes.
-        signed: Option<String>,
-        /// Every capture whose parameter narrows to a **name**-spelled enum
-        /// subset, as the table run time converts its value with — empty for
-        /// every other link, which is most of them.
-        ///
-        /// Here rather than inside a [`UrlPiece`] because it is not a property
-        /// of the *path*: [`crate::routes::link_pieces`] reads the path grammar and
-        /// the spelling comes off the handler's signature, so joining the two in
-        /// one variant would make the only reading of that grammar answer a
-        /// second question. [`crate::links`]' `spellings` is where they meet.
-        spellings: Vec<EnumSpelling>,
-        /// The written position of the argument that fills `$params`, and
-        /// `None` where the call left it out and it is `[]`. A `name:` may
-        /// write the arguments in any order, and lowering reads each one here.
-        params_at: Option<usize>,
-        /// The written position of the argument that fills `urlSigned`'s
-        /// signing settings, and `None` for the two members that sign nothing.
-        settings_at: Option<usize>,
-        /// The route's handler, `Class::method`, for a link to a class in a folder
-        /// with `links` and no `code`, and `None` for a route of this program. The
-        /// server finds the mount that serves this handler; the compiler never
-        /// reads a mount.
-        handler: Option<String>,
+        /// What the link builds. Boxed for the same reason: inline, it made
+        /// this the widest variant, and every entry of the table is as wide
+        /// as the widest variant.
+        link: Box<RouteLinkFacts>,
     },
     /// `Core\Router\Match::is` over a **written** method reference that
     /// resolved to a method with a route — [`ExprInfo::RouteLink`]'s fold for
@@ -2231,6 +2207,48 @@ pub enum ExprInfo {
         /// expression.
         return_ty: TypeId,
     },
+}
+
+/// What an [`ExprInfo::RouteLink`] builds: the route's path and what fills it.
+#[derive(Clone, Debug)]
+pub struct RouteLinkFacts {
+    /// The named route's declared path, already split by
+    /// `rule:routing/path-grammar`.
+    pub pieces: Vec<UrlPiece>,
+    /// `true` for `urlAbsolute`, which prepends `rule:routing/an-absolute-link-takes-a-configured-origin`'s configured
+    /// origin in front of everything `url` builds.
+    pub absolute: bool,
+    /// The route's declared path pattern, for `urlSigned` alone, and
+    /// `None` for the two members that sign nothing.
+    ///
+    /// The pattern reaches run time as a value of its own because it is
+    /// what the signature is taken over: `rule:core-classes/router-signed-url`
+    /// signs the mount-relative pattern and the parameters, and never the
+    /// assembled path, since one compiled table serves at more than one
+    /// mount and the prefix is the half a remount changes.
+    pub signed: Option<String>,
+    /// Every capture whose parameter narrows to a **name**-spelled enum
+    /// subset, as the table run time converts its value with — empty for
+    /// every other link, which is most of them.
+    ///
+    /// Here rather than inside a [`UrlPiece`] because it is not a property
+    /// of the *path*: [`crate::routes::link_pieces`] reads the path grammar and
+    /// the spelling comes off the handler's signature, so joining the two in
+    /// one variant would make the only reading of that grammar answer a
+    /// second question. [`crate::links`]' `spellings` is where they meet.
+    pub spellings: Vec<EnumSpelling>,
+    /// The written position of the argument that fills `$params`, and
+    /// `None` where the call left it out and it is `[]`. A `name:` may
+    /// write the arguments in any order, and lowering reads each one here.
+    pub params_at: Option<usize>,
+    /// The written position of the argument that fills `urlSigned`'s
+    /// signing settings, and `None` for the two members that sign nothing.
+    pub settings_at: Option<usize>,
+    /// The route's handler, `Class::method`, for a link to a class in a folder
+    /// with `links` and no `code`, and `None` for a route of this program. The
+    /// server finds the mount that serves this handler; the compiler never
+    /// reads a mount.
+    pub handler: Option<String>,
 }
 
 /// Which of `rule:iteration/foreach-subjects`'s subject shapes a `foreach` is walking, and
@@ -4152,7 +4170,7 @@ impl ExprTypeTable {
     pub fn links_absolutely(&self) -> bool {
         self.entries
             .iter()
-            .any(|info| matches!(info, ExprInfo::RouteLink { absolute: true, .. }))
+            .any(|info| matches!(info, ExprInfo::RouteLink { link, .. } if link.absolute))
     }
 
     /// Every handler this program links to in a folder with `links` and no `code`, sorted and once
@@ -4164,10 +4182,7 @@ impl ExprTypeTable {
             .entries
             .iter()
             .filter_map(|info| match info {
-                ExprInfo::RouteLink {
-                    handler: Some(handler),
-                    ..
-                } => Some(handler.clone()),
+                ExprInfo::RouteLink { link, .. } => link.handler.clone(),
                 _ => None,
             })
             .collect();
@@ -4938,18 +4953,19 @@ mod tests {
 
     /// One entry is as wide as the widest variant, and the table holds one per recorded
     /// expression of every checked file. A call's resolution and a property's observer and
-    /// guard are boxed, so the common entries stay small: 144 bytes, down from 448.
+    /// guard are boxed, and so are a route link's facts, so the common entries stay small:
+    /// 112 bytes, down from 448. A hooked property is now the widest variant.
     /// A call's resolution keeps its rare facts in a box of their own: its type-argument
     /// facts, the type an `extend` block adds a method to and a route's slots. Its argument
     /// slots are a shared list. It is 208 bytes, down from about 380.
     /// A class's method map keeps a `MethodSig` in every bucket, empty or full, so its rare
-    /// facts are boxed the same way (`RareSig`): 136 bytes, down from 248.
+    /// facts are boxed the same way (`RareSig`): 152 bytes, down from 248.
     #[test]
     #[cfg(target_pointer_width = "64")]
     fn an_entry_costs_a_bounded_number_of_bytes() {
-        assert_eq!(std::mem::size_of::<ExprInfo>(), 144);
+        assert_eq!(std::mem::size_of::<ExprInfo>(), 112);
         assert_eq!(std::mem::size_of::<ResolvedCall>(), 208);
-        assert_eq!(std::mem::size_of::<crate::signatures::MethodSig>(), 136);
+        assert_eq!(std::mem::size_of::<crate::signatures::MethodSig>(), 152);
     }
 
     #[test]
