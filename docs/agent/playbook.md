@@ -53,6 +53,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
   a_cold_index_peak_does_not_grow_with_its_workers -- --ignored --nocapture` with
   `git stash` for the build before. See `crates/nvs-cli/tests/start_cost.rs`,
   `CODE_EVERY_CORE`.
+- **Run the workers test before a slice that changes the index, and trust its printed ratio,
+  not one a handoff gives.** In `lean-front-end`'s stage 9, a handoff said 1.14 to 1.17
+  times, its own figures gave 1.33, and the test failed at 1.35 on the build the session
+  started from. Run `cargo test --test start_cost
+  a_cold_index_peak_does_not_grow_with_its_workers -- --nocapture` three times. See
+  `crates/nvs-cli/tests/start_cost.rs`, `CODE_EVERY_CORE`.
 - **Set the every-core bound from a run of the whole `start_cost` file, not from a case run
   alone.** In `lean-front-end`'s stage 9, `code refs` at every core measured 81.82 bytes per
   source byte alone and 91.4 to 93.4 beside the file's other cases, so a bound of 90 failed.

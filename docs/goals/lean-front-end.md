@@ -995,7 +995,16 @@ builds, and the session builds once they all end.
             - [x] Each check's seed of the built-in components' signatures, shared
               (`ext_lib::BuiltIns`, `e6dfb36798`): `code refs` 355,705, 8.89, bound 9.8, peak
               bound 70.1; at every core 11.96 and 84.75, bounds 13.2 and 93.2.
-            - [ ] A profile of `code refs` on `large_program` itself, and its largest sites
+            - [x] A profile of `code refs` on `large_program` itself, and its largest sites
+              (`bun nv start-cost --profile code --large`, `34ae12387e`).
+              - [x] A read of the classes above a class shares their names, a file's read
+                hashes take exactly their room, and a class with no enum or constant builds no
+                name for those tables (`45220de45e`): `code refs` 322,390, 8.05, bound 8.9;
+                the check 309,064, 7.72, bound 8.5.
+              - [x] A worker shares the server's pins and its plan's part digests
+                (`afb86ad90f`): every core 74.02 to 75.56, bound 83.1; one worker 63.07,
+                bound 69.4; 1.13 to 1.25 times one worker.
+            - [ ] The workers test holds with room: it measured 1.25 in one of five runs
               (### Next).
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
@@ -1021,16 +1030,20 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first three items are done. On `large_program` the check
-is at 61.07 bytes per source byte (bound 66.9) and 7.97 allocations per token, 318,909
-(bound 8.8). A cold `code refs` at one worker is at 63.72 (bound 70.1) and 8.89, 355,705
-(bound 9.8). At every core, beside the file's other cases, it measured 83.94 to 84.75
-(bound 93.2) and 11.96 allocations per token (bound 13.2); 1.14 to 1.17 times one worker.
+is at 61.10 bytes per source byte (bound 66.9) and 7.72 allocations per token, 309,051
+(bound 8.5). A cold `code refs` at one worker is at 63.07 (bound 69.4) and 8.03, 321,551
+(bound 8.9). At every core, beside the file's other cases, it measured 74.02 to 75.56
+(bound 83.1) and 9.34 allocations per token, 373,918 (bound 10.3).
 
-This session: `e6dfb36798`: the built-in components' classes are built once per process
-(`ext_lib::BuiltIns`, § *Standing decisions*), with a unit test
-`two_checks_of_one_built_in_set_share_its_classes`. The check makes one seed per run either
-way, so only `code refs` moved: 380,320 to 355,705 at one worker, about 571k to 478,768 at
-every core. The whole `start_cost` file passed twice, and clippy and rustfmt are clean.
+This session: `34ae12387e` (`start-cost --profile <command> --large`), `45220de45e`
+(shared ancestor names, exact read lists, fewer names in the declaration tables) and
+`afb86ad90f` (`Pins::ids` and `Graph::part_keys` copied on write).
+
+**`main` was red before this session:** `a_cold_index_peak_does_not_grow_with_its_workers`
+measured 1.35 to 1.37 times on `e6dfb36798`, three runs (the last handoff's "1.14 to 1.17"
+did not match its own figures). It now measures 1.13 to 1.24 alone, three runs, and 1.19
+and 1.25 in two runs of the whole file. The bound is 1.25, so one run in five fails.
+Clippy and rustfmt are clean.
 
 `origin/main` is still `e3a5a4e8ea` (checked with `git fetch` and `gh run view`: nightly
 48852666865 ran on it), so its seven failed jobs (the acceptance sweep's list) still ran on
@@ -1042,22 +1055,40 @@ push and the next nightly confirm them; a session does not push.
 
 **The final bounds** (`crates/nvs-cli/tests/start_cost.rs`, `CODE_ONE_WORKER`,
 `CODE_EVERY_CORE`, `CHECK`): 24 bytes per source byte for `code refs` at one worker and at
-every core, 14 for the check, and 4 allocations per token for both. The figures are 63.72,
-83.94 to 84.75, 61.07, 8.89 and 7.97, so each needs structural work.
+every core, 14 for the check, and 4 allocations per token for both. The figures are 63.07,
+74.02 to 75.56, 61.10, 8.03 and 7.72, so each needs structural work.
 
-**First: a profile of `code refs` on `large_program` itself.** The registry profile's next
-sites do not reach `large_program`: its writer (`crates/nvs-cli/tests/large/`) writes no
-`use` line, so `UseMaps::walk`'s key (`use_maps.rs:149`, one `String` per `use` line) and
-`FileScope::of`'s `imports_in` map move nothing the bounds measure. Changing the key would
-also retype about 50 sites in 4 crates (`FxHashMap<String, QName>`), so it waits for a
-profile that ranks it. Run `bun nv start-cost --profile code` in the background on a tree
-`large::write` built, or probe with `nvs_runtime::budget::thread_live_bytes()` as the
-playbook says, and take its largest sites by blocks and by bytes live at the peak. The
-registry list after `ceec9adcbf` names `file_key::ancestors` 1.9%, `Surfaces::record` 1.8%
-and `ParseCache::entry` (`parse_cache.rs:582`) as the candidates that also run on
-`large_program`.
+**First: room under the workers test's 1.25.** What each extra worker still holds, from a
+DHAT run at `NOVIS_INDEX_WORKERS=15` (by hand in WSL on the `--large` tree, before
+`afb86ad90f`): `build_analysis`'s `skipped_rows` (`index.rs:4052`, a program-sized
+`Vec<Option<Digest>>` per part, 33 bytes per loaded file), and the per-part copies the pins
+and digests were. Rank a new run's sites by bytes at the peak with a script over
+`rankDhat` (`tools/nv/cmd/start-cost.ts`). A `--workers` flag for `--profile --large` would
+make that run a command.
 
-Tests that may go red at the full gate, from this session: a test that pins a `TypeId`'s
+**Then the `large_program` profile's sites** (`.agent-tmp/profile-large-code.txt`, before
+`45220de45e`), by blocks: `walk::Node`'s exact lists 4.6% (`walk::close`), the `ignore`
+walk in `lenders::sources` 3.2% (one walk from `index::tree`, about 25 blocks per entry
+inside the crate; replacing it means reimplementing the ignore-file rules, so it stays),
+`QName::join` 3.2% (left: `autoload::scan_shape` `:2266`, `Resolver::declare`,
+`AliasResolver::record_members`), `QName::split_segments` 2.8% (left: `autoload.rs:2249`,
+`resolve::qname_segments` `:489`, `UseMaps::walk` `:131`, `FileScope::of`
+`definition.rs:1918`), `index::add` 2.6%, the `Token` list's growth 1.9% of blocks and
+7.1% of bytes (the lexer's list doubles; sizing it from the text's length is a candidate),
+`index::member_symbol` 1.8%, `Uses::class` 1.3% (`SignatureTable::get` 45%,
+`lower::resolve_name_type` 37%), `LookedUp::of` 1.4%. By bytes at the peak: the `Stmt`,
+`ClassMember`, syntax index `Entry` and surface `Row` lists 4.2 to 4.8% each (exact), the
+`MethodSig` map's rehash 3.6%, the `(Box<str>, Uses)` map's rehash 3.5%, `Declaration`'s
+growth 3.4%, `FileOutput` 3.0%, `Trivia` 2.8%, `ParseCache::entry`'s text copy 1.7%
+(`parse_cache.rs:582`: a `SourceFile`'s text is a `String`, so sharing it is a change to
+`nvs-diagnostics`' `SourceFile` and its `Known` trait, worth about 1 byte per source byte).
+
+Tests that may go red at the full gate, from this session: an `nvs-lsp` `file_key` test
+that compared an ancestor list with `String`s (none was found; every test target builds), and
+an `nvs-diagnostics` test that relied on a cloned `Pins` keeping its own map after a
+`pin_key` of a path already pinned (it is shared until a change, so none is expected).
+
+Tests that may go red at the full gate, from the session before: a test that pins a `TypeId`'s
 number or an interner's length in a check whose set has the built-in components (their
 types now sit in a layer under the check's interner, so its own types number after them),
 and a test that loads two different built-in sets in one process and counts the second's
