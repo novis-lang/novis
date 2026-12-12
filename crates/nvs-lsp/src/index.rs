@@ -4048,11 +4048,23 @@ impl SymbolIndex {
         }
         for (at, used) in indexed.occurrences.iter().enumerate() {
             let posting = (Arc::clone(&key), at);
-            remove_shared(&mut self.by_use, &used.symbol, &posting, &self.files, used_name);
+            remove_shared(
+                &mut self.by_use,
+                &used.symbol,
+                &posting,
+                &self.files,
+                used_name,
+            );
         }
         for (at, sent) in indexed.requests.iter().enumerate() {
             let posting = (Arc::clone(&key), at);
-            remove_shared(&mut self.by_request, &sent.symbol, &posting, &self.files, sent_name);
+            remove_shared(
+                &mut self.by_request,
+                &sent.symbol,
+                &posting,
+                &self.files,
+                sent_name,
+            );
         }
         for (at, named) in indexed.unfollowed.iter().enumerate() {
             remove(&mut self.by_unfollowed, named, &(Arc::clone(&key), at));
@@ -4074,7 +4086,13 @@ impl SymbolIndex {
             .enumerate()
         {
             let posting = (Arc::clone(&key), at);
-            remove_shared(&mut self.by_missed, name, &posting, &self.files, missed_name);
+            remove_shared(
+                &mut self.by_missed,
+                name,
+                &posting,
+                &self.files,
+                missed_name,
+            );
             if let Some(owner) = owner_of(name) {
                 remove(&mut self.by_missed_on, owner, &posting);
             }
@@ -6774,7 +6792,9 @@ mod postings_tests {
     fn a_shared_key_moves_to_a_record_still_posted() {
         let name = "Framework\\Helper";
         let copies: Vec<Arc<str>> = (0..3).map(|_| Arc::from(name)).collect();
-        let paths: Vec<PathBuf> = (0..3).map(|n| PathBuf::from(format!("Part{n}.nvs"))).collect();
+        let paths: Vec<PathBuf> = (0..3)
+            .map(|n| PathBuf::from(format!("Part{n}.nvs")))
+            .collect();
         let mut index = SymbolIndex::default();
         for (path, copy) in paths.iter().zip(&copies) {
             let indexed = using(path, copy);
