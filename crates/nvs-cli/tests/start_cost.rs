@@ -456,8 +456,9 @@ struct Ratios {
 /// pins and of its plan's part digests shares their maps. A part frees each file's stub output
 /// before it builds that file's record. The index reads each file's tokens as the lexer makes
 /// them, with no list, and lexes a file again only for its `use` lines, into its thread's list.
-/// A read's hash walks a class's ancestors into its thread's list. These cases measured 61.45
-/// bytes per source byte and 7.80 allocations per token, 312,153.
+/// A read's hash walks a class's ancestors into its thread's list, and sorts a file's used and
+/// missed names in one list. These cases measured 61.45 bytes per source byte and 7.74
+/// allocations per token, 309,813.
 const CODE_ONE_WORKER: Ratios = Ratios {
     peak_per_byte: 67.6,
     allocations_per_token: 8.6,
@@ -466,7 +467,7 @@ const CODE_ONE_WORKER: Ratios = Ratios {
 };
 
 /// The same call at every core measured, at 15 workers, 71.40 to 72.01 bytes per source byte
-/// beside the file's other cases, 8.95 allocations per token, 1 parse and 1
+/// beside the file's other cases, 8.77 allocations per token, 1 parse and 1
 /// load per file. The bound is the higher figure's. A part checks
 /// against its plan's resolution and starts from its plan's signatures, and interns its own
 /// types over its plan's interner, so neither the loads, the signatures nor the interner grow
@@ -479,7 +480,7 @@ const CODE_ONE_WORKER: Ratios = Ratios {
 /// the peak at one worker, which [`a_cold_index_peak_does_not_grow_with_its_workers`] bounds.
 const CODE_EVERY_CORE: Ratios = Ratios {
     peak_per_byte: 79.3,
-    allocations_per_token: 9.9,
+    allocations_per_token: 9.7,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };

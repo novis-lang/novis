@@ -414,10 +414,19 @@ impl Surfaces {
                 .update(self.whole.as_bytes()));
             return;
         }
-        for name in uses.used_sorted() {
+        // One list, sized for the larger side, sorts the used names and then
+        // the missed ones.
+        let (_, used, missed) = uses.parts();
+        let mut sorted: Vec<&str> = Vec::with_capacity(used.len().max(missed.len()));
+        sorted.extend(used.iter().map(AsRef::as_ref));
+        sorted.sort_unstable();
+        for &name in &sorted {
             read!(Borrowed::Used(name), |hasher| self.used(&mut hasher, name));
         }
-        for name in uses.missed_sorted() {
+        sorted.clear();
+        sorted.extend(missed.iter().map(AsRef::as_ref));
+        sorted.sort_unstable();
+        for &name in &sorted {
             read!(Borrowed::Missed(name), |hasher| self.missed(
                 graph,
                 &mut hasher,
