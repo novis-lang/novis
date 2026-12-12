@@ -931,7 +931,8 @@ impl Fresh {
         diags: &mut Diagnostics,
     ) -> Self {
         let before = diags.len();
-        let revocable = QName::parse(crate::interfaces::REVOCABLE);
+        // A name equals `Revocable` when its text does, so no name is built.
+        let revocable = crate::interfaces::REVOCABLE;
         let mut uses = if recording {
             crate::uses::Uses::recording()
         } else {
@@ -963,7 +964,7 @@ impl Fresh {
                     dropped = true;
                     continue;
                 };
-                if qname == revocable {
+                if qname.as_str() == revocable {
                     report_revocable_interface(raw.span, diags);
                     continue;
                 }
@@ -985,7 +986,7 @@ impl Fresh {
                     dropped = true;
                     continue;
                 };
-                if qname == revocable && !pending.extends.is_empty() {
+                if qname.as_str() == revocable && !pending.extends.is_empty() {
                     below_root.push((pending.qname.clone(), raw.span));
                     continue;
                 }
