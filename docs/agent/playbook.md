@@ -26,6 +26,11 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **Read `hyper`'s dispatcher before you blame the socket for a cut response's lost tail.**
+  In `lean-front-end`'s stage 9, a soak answer lost its last event about once in 76,000
+  rounds. `poll_write` in `hyper`'s `proto/h1/dispatch.rs` returns a body's error before
+  `poll_flush`, so a chunk framed in the same loop never reaches the wire. See
+  `crates/nvs-server/src/serve.rs`, `Answer::Streaming::stopped`.
 - **Check a CI run's commit against HEAD before you fix a red item it names, because a later
   commit may have fixed it.** In `lean-front-end`'s stage 9, the handoff listed the yanked
   crate and the request-gate test as red. `git log <run's sha>..HEAD -- <file>` showed both

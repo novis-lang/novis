@@ -1221,6 +1221,9 @@ builds, and the session builds once they all end.
                       check's record to the field instructions and the effect slots, and a
                       `Core` secret-return row is shared (`e2a261c625`): the check 154,711,
                       3.86; `code refs` 160,412, 4.01, and 181,763 at every core.
+                    - [x] A file's `Uses` sets fill the thread's spare tables and keep one
+                      exact copy (`Uses::settle`, `12af9e88f4`): the check 154,089, 3.85;
+                      `code refs` 159,590, 3.99, and 181,430 at every core.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -1245,49 +1248,38 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done, and stage 9's first three items. The d35 answer stands: the peak
-bounds stay at their measured figures. Last large run, at `e2a261c625`: the check 154,711
-allocations, 3.86 per token, peak 56.11; `code refs` at one worker 160,412, 4.01, peak
-54.18; at every core 181,763, 4.54, peak 61.12.
+bounds stay at their measured figures. Last large run, at `12af9e88f4`: the check 154,089
+allocations, 3.85 per token, peak 56.13; `code refs` at one worker 159,590, 3.99, peak
+54.19; at every core 181,430, 4.53, peak 64.15.
 
-This session took the red items of nightly 48852666865 (on `e3a5a4e8ea`) and push run
-48973092234 (on `a786f45b5d`). Most were already fixed on disk after those runs:
-`supply chain` by `fefd14707b` (`owned_ttf_parser` 0.25.3; `cargo deny check advisories`
-is ok), and the request-gate test by `7ff4351194`. Each item below was run by name at HEAD
-and is green. Under WSL: `a_caller_waiting_for_the_request_gate_parks_without_its_core`,
-all 8 `zero_growth` cases, and `incremental::changes_during_a_run_check_no_more_than_the_same_changes_settled_one_by_one`.
-Natively: `whole_hit` 6/6, `cargo fmt --all --check` and `bun nv rules --check`.
+The acceptance sweep's red items are nightly 48852666865's, the ones the session before
+read: `supply chain` and the request-gate test were fixed after that run (`fefd14707b`,
+`7ff4351194`), and the rest were run green by name at `6db3e2779e`.
 
-`6db3e2779e` fixed `lsp_zero_growth::a_disk_change_grows_nothing`, which failed 3 of 3 under
-WSL at HEAD (455 to 487 bytes). Block dumps at each rest showed one step at run three, then
-a flat heap: one second copy of one file's surface rows. A worker's plan and the server's
-thread each parsed the same text, the cache kept the server's parse, and the record kept
-the worker's rows. `SymbolIndex::share_cached_rows` now points each record at the cache's
-rows where they are equal, each time the server goes quiet (`server.rs`, `Rest::Busy`).
-Then it passed twice under WSL, and the whole file 4/4 natively.
+This session fixed the soak's cut stream (`79d1b5c4c1`). The case is cut when served
+because the program stops mid-stream. Its last chunk was lost by timing in two places: the
+stream cell dropped a chunk still in flight at the abort (`Drain::next_chunk`), and `hyper`
+drops the connection on a body's error without flushing what it framed in the same write
+loop (`hyper` 1.13 `proto/h1/dispatch.rs`, `poll_write`'s `?` before `poll_flush`). Now the
+cell gives that chunk first, and the body yields once before `BodyCut::ProgramStopped`
+(`Answer::Streaming::stopped`), so `hyper` flushes. Only a client whose socket is full at
+the cut can still lose the tail. `an_aborted_stream_is_cut_off_without_its_terminating_chunk`
+pins the chunk on the wire. Then the per-file `Uses` sets fill the thread's spare tables
+(`12af9e88f4`): about 600 to 800 fewer allocations, not the 1,500 estimated.
 
 ### Next
 
 **First, the red items left:**
-1. `release_soak::the_release_allocator_serves_the_corpus_while_cores_rest`, Windows cost
-   guard of push run 48973092234 (`crates/nvs-cli/tests/release_soak.rs:852`): 1 of 76,080
-   responses differ, on `tests/conformance/core/an-event-streams-current-handle-is-the-one-the-stream-opened.nvst`.
-   Both answers are `cut`: the server ends that stream's connection early in every round.
-   The first answer ends at `data: halfway`, and round 20's has `data: done` too. So
-   the tail of a cut stream depends on timing. Find why the case is cut when served, then
-   whether the server can close with a write still pending, or close with a reset that
-   drops bytes on Windows. The fix makes every byte written before the cut arrive, or
-   makes the case end its stream whole. One run takes about 5 minutes
-   (`cargo test --release -p nvs-abi-probe -p nvs-cli --test release_soak -- --ignored`),
-   and the mismatch is one in 76,080, so the proof is reading the close path, not a run.
-2. The nvs-runtime unit-test binary that the last handoff said died with no message in
-   asan and Linux conformance 2/2. The push run's asan job failed only on the two
+1. The nvs-runtime unit-test binary that a handoff said died with no message in asan and
+   Linux conformance 2/2. The push run's asan job failed only on the two
    `conformance_coverage` tests and conformance 2/2 only on the walk table test, both
    fixed by `e702ede9ac`. So read the next nightly before working on it.
-3. The next nightly or push run settles the rest: push it once the full gate's goal comes.
+2. The next nightly or push run settles the rest, the soak included: push it once the full
+   gate's goal comes.
 
 **How far the final bounds are.** 160,116 allocations is 4 per token. The check is about
-5,400 under. `code refs` at one worker needs about 300 fewer, and about 1,000 for room,
-since its count moves by about 170 between runs. At every core it stays over 4; set
+6,000 under. `code refs` at one worker is about 500 under, and its count moves by about 170
+between runs, so take about 500 more for room. At every core it stays over 4; set
 `CODE_EVERY_CORE`'s bound to its measured figure plus 10%, as the last handoff decided.
 
 **The final bounds** (`crates/nvs-cli/tests/start_cost.rs`, `CODE_ONE_WORKER`,
@@ -1301,14 +1293,8 @@ hand-off, so take one first: `bun nv start-cost --profile code --large`, in the
 background. Rank callers with `bun .agent-tmp/callers.ts <dhat> "<frame>" ""`.
 
 **Next, in order, for `code refs`:**
-1. **The per-file `Uses` sets' growth**, shared by both commands. `Uses::class`'s 1,706
-   blocks in the check are the `used` set's rehashes (`resolve_name_type` 780,
-   `SignatureTable::get` 603), and `absorb_from`'s 1,361 are its `clone_from` (`check.rs:455`
-   600, `signatures::collect_members` 640). A file's `Uses` starts at `check.rs:453`, is
-   filled by the walk, and ends in `cache.stamp` and `keep_walked`. The plan: fill a
-   thread's spare set (as `PartSpare` does in `expr_table.rs`), then give the output one
-   exact copy and give the spare back emptied. That turns about five growths per file into
-   one allocation: about 1,500 to 2,500 fewer for each command.
+1. `signatures::collect_members`' `absorb_from` (640 blocks in the check): the same spare
+   tables as `Uses::settle` could serve it, if its sets end where a settle can run.
 2. `nvs_hir::members::collect_class_members` (`members.rs:415`, 1,181, once per method): a
    `String` per method name. `layout::own_methods` (`layout.rs:800`, 1,081): an `Arc<str>`
    per method name. `build_class_layouts` takes no signature table (7 callers), so sharing
@@ -1318,7 +1304,13 @@ background. Rank callers with `bun .agent-tmp/callers.ts <dhat> "<frame>" ""`.
    (`index::Spelled::of`, `index::joined::<3>`, the two `member_symbol`s), `QName::parse`,
    and `Touches::join`'s `clone_from` (1,614 in the check).
 
-Tests that may go red at the full gate, from this session: an `nvs-lsp` test that counts
+Tests that may go red at the full gate, from this session: an `nvs-server` or `nvs-runtime`
+test that polls an aborted stream once and expects its error at once (it yields once first,
+and the two found were changed), a test that expects a chunk in flight at an abort to be
+dropped (it is sent), and an `nvs-types` test that reads a walked output's `Uses` capacity
+(it is exact).
+
+Tests that may go red at the full gate, from the session before: an `nvs-lsp` test that counts
 a resting heap's blocks or compares a record's rows by pointer with the parse its own
 analysis made (a record now shares the cache's equal rows once the server goes quiet;
 none is expected).
