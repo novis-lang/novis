@@ -2103,23 +2103,27 @@ fn spelled_exactly<'a>(
     root: &Path,
     suffix: impl Iterator<Item = &'a str> + Clone,
 ) -> bool {
-    let actual: Vec<String> = canonical
-        .components()
-        .map(|c| c.as_os_str().to_string_lossy().into_owned())
-        .collect();
     let root_len = root.components().count();
     let len = suffix.clone().count();
-    if actual.len() != root_len + len {
+    if canonical.components().count() != root_len + len {
         return true;
     }
+    // Each component is compared where it is, so the check copies no name.
     let last = len - 1;
-    for (i, written) in suffix.enumerate() {
-        let expected = if i == last {
-            format!("{written}.{SOURCE_EXTENSION}")
+    for (i, (written, component)) in suffix
+        .zip(canonical.components().skip(root_len))
+        .enumerate()
+    {
+        let actual = component.as_os_str().to_string_lossy();
+        let same = if i == last {
+            actual
+                .strip_suffix(SOURCE_EXTENSION)
+                .and_then(|stem| stem.strip_suffix('.'))
+                == Some(written)
         } else {
-            written.to_owned()
+            *actual == *written
         };
-        if expected != actual[root_len + i] {
+        if !same {
             return false;
         }
     }
@@ -2285,5 +2289,28 @@ pub fn reject_declarations(sites: &[Site], diags: &mut Diagnostics) {
             )
             .with_note("write it in a file that the entry point loads with `require`"),
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::spelled_exactly;
+
+    /// A file found under its root is accepted only where each directory and
+    /// the file's name are spelled as the class name writes them, and a path
+    /// whose length differs, as one through a symlink, is not judged.
+    #[test]
+    fn a_found_file_is_accepted_only_where_its_name_is_spelled_exactly() {
+        let root = Path::new("/srv/app/src");
+        let name = || ["Shop", "Cart"].into_iter();
+        let at = |rest: &str| root.join(rest);
+        assert!(spelled_exactly(&at("Shop/Cart.nvs"), root, name()));
+        assert!(!spelled_exactly(&at("Shop/cart.nvs"), root, name()));
+        assert!(!spelled_exactly(&at("shop/Cart.nvs"), root, name()));
+        assert!(!spelled_exactly(&at("Shop/Cart.nv"), root, name()));
+        assert!(!spelled_exactly(&at("Shop/Cartnvs"), root, name()));
+        assert!(spelled_exactly(&at("Elsewhere/Shop/cart.nvs"), root, name()));
     }
 }
