@@ -2188,6 +2188,8 @@ struct PartSpare {
     by_span: FxHashMap<Span, ExprId>,
     methods: FxHashMap<Span, Arc<str>>,
     types: FxHashMap<Span, TypeId>,
+    locals: Vec<(Span, Vec<LocalBinding>)>,
+    proven_callbacks: FxHashSet<Span>,
 }
 
 impl PartSpare {
@@ -2198,6 +2200,8 @@ impl PartSpare {
             && self.by_span.capacity() <= PART_SPARE_KEPT
             && self.methods.capacity() <= PART_SPARE_KEPT
             && self.types.capacity() <= PART_SPARE_KEPT
+            && self.locals.capacity() <= PART_SPARE_KEPT
+            && self.proven_callbacks.capacity() <= PART_SPARE_KEPT
         {
             PART_SPARE.set(Some(self));
         }
@@ -2719,11 +2723,15 @@ impl ExprTypeTable {
                 by_span,
                 methods,
                 types,
+                locals,
+                proven_callbacks,
             } = spare;
             part.entries = entries;
             part.by_span = by_span;
             part.methods = methods;
             part.types = types;
+            part.locals = locals;
+            part.proven_callbacks = proven_callbacks;
         }
         part.provenance = self.provenance.as_ref().map(|_| Box::default());
         part
@@ -2879,15 +2887,18 @@ impl ExprTypeTable {
         );
         self.methods.extend(methods.drain());
         self.types.extend(types.drain());
+        let (mut locals, mut proven_callbacks) = (locals, proven_callbacks);
+        self.locals.append(&mut locals);
+        self.proven_callbacks.extend(proven_callbacks.drain());
         PartSpare {
             entries,
             by_span,
             methods,
             types,
+            locals,
+            proven_callbacks,
         }
         .give_back();
-        self.locals.extend(locals);
-        self.proven_callbacks.extend(proven_callbacks);
         if let (Some(own), Some(part)) = (self.provenance.as_mut(), provenance) {
             own.absorb(*part);
         }
