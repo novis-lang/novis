@@ -1238,23 +1238,69 @@ builds, and the session builds once they all end.
 
 Stages 1 to 8 are done. Stage 9's first three items are done. The user's answer to d35
 stands: the goal ends on the allocation, parse and load bounds, and the peak bounds stay
-at their measured figures (§ *Standing decisions*). This session landed one slice,
-`e2a261c625`. The last run of the two large cases, green: the check at 154,711
-allocations, **3.86 per token, under the goal's 4**, peak 10,695,263 bytes (56.11 per
-source byte). A cold `code refs` at one worker 160,412, 4.01, peak 54.18. At every core
-181,763, 4.54, peak 61.12. Clippy is clean.
+at their measured figures (§ *Standing decisions*). The last run of the two large cases,
+green at `e2a261c625`: the check at 154,711 allocations, **3.86 per token**, peak 56.11
+per source byte; a cold `code refs` at one worker 160,412, 4.01, peak 54.18; at every
+core 181,763, 4.54, peak 61.12.
 
-The user pushed: `origin/main` is `a786f45b5d`, and push run 48973092234 was queued on it
-when this session ended. That run, and the next nightly, settle the seven failures of
-nightly 48852666865, which ran on the old `e3a5a4e8ea`. Read that run first next session
-(`gh run view 48973092234`); a red job there is a real failure to fix before slices.
+**This session repaired push run 48973092234** (`a786f45b5d`, CI's first run over stages
+3 to 9), green build and clippy:
+- `e702ede9ac`: the walk table test (`walk.rs`, it read its own `SPANS` after the walk
+  functions became generic), the two closed `Core\Request` rosters (`core_lib.rs`,
+  `queryString` and `Mount::name`), a third conformance case each for those two, the
+  `json.rs:5932` declaration inside the coverage window, `bun nv nvs-fmt` on three
+  blocks, and the `rules --check` citation in `this-method.md`. Each passed by name.
+- `05e85f441c`: `whole_hit`'s test program loads every copy (passed), and
+  `Documents::long_idle` frees every crate's thread-local pools (`free_thread_spares` in
+  `nvs-syntax`, `nvs-types`, `nvs-ir`, and `index`, `file_key`, `surface` in `nvs-lsp`).
+- `79a8ba6243`: the 15 stale site stamps, reread; `nvs code`'s help card and CLI page
+  name the cache folder and `outline`'s one file.
+
+### Next
+
+**First, the red items below, in order**, each run by name once fixed. They are CI's
+failures on the pushed tree, so they come before any slice. Then check push CI again
+(`gh run list --limit 3`). rustfmt is clean, and `lsp_zero_growth` passes locally.
+1. `bun nv site --check changes review`: `changes` wants a `changed` entry or an `unseen`
+   record for `Core\Program::implementing` and the router-target feature (their tests
+   moved; `bun nv site --changes --unseen --why ...` if nothing a user sees moved), and
+   `review` wants the five texts `79a8ba6243` changed reviewed and stamped
+   (`bun nv site --review --stamp <key>`, keys as the check prints them).
+2. `cold_memory` (all three): the rests now swing by 32 bytes between walks (was up to
+   2,800 before `05e85f441c`). Something of about 32 bytes on the server thread still
+   depends on the last walk. Probe with `nvs_runtime::budget::thread_live_bytes()` around
+   `Documents::long_idle`, or look for a thread-local or a cached `Arc<str>` not freed
+   there (`signatures.rs` `RECORDING`, `counting.rs`, `lower/mutate.rs` `PLAN`).
+3. `nvs-lsp` `incremental`: `a_cold_index_checks_each_body_once` (25 bodies, not 48),
+   `a_cold_settle_parses_each_file_once_on_any_number_of_workers` (32 parses, not 44),
+   `a_keystroke_counts_the_files_it_parsed_and_the_bodies_it_checked` (`parsed: 0`, wants
+   1), `a_cached_analysis_reports_what_a_fresh_one_does_after_every_kind_of_edit` (the
+   index differs after the subclass edit). The counts fall short, so a parse or a check
+   path no longer counts: suspect the lean parse (`parse_with_trivia`), the survey's
+   parses through the cache (stage 5), and the stub outputs a worker forgets.
+4. `nvs-lsp` `index::never_stale` (three): a loaded index differs from a cold build after
+   an edit, and holds 41,416 bytes against a built one's 34,305 once compacted
+   (`index.rs:1489`): suspect the postings (`index::Posted`) or `Declaration::symbol`
+   sharing, which a load may not compact the same way.
+5. `nvs-lsp` `walk`: `references_check_only_the_files_that_name_the_symbol` and
+   `no_request_waits_for_the_whole_queue`: references check 157 bodies and load 317 files
+   against 17 and 37. A lender's whole program is analysed for a references request
+   (stage 7's turn order or `unlend_parts`).
+6. `nvs-cli` `test_watch` (two): a watched pass checks 3 of 3 files, not the one changed.
+   The handoffs before named this: a one-shot check keeps stub outputs, so a later check
+   walks the file again (`CheckCache::keep_walked`, `20f061e20c`). A watched run is not
+   one-shot; it must keep its outputs.
+7. `nvs-cli` `zero_growth::a_watched_test_run_grows_nothing` (2,880 bytes): likely the
+   same cause as 6, or the pools (rerun it after `05e85f441c`).
+
+Not reproduced on Windows here, from the CI log: the asan job's failures were the
+coverage ones fixed above; Windows' two nextest LEAK reports (`lsp_replace`, `nvs-test
+run`) are not failures.
 
 **How far the final bounds are.** 160,116 allocations is 4 per token. The check is about
 5,400 under. `code refs` at one worker needs about 300 fewer, and about 1,000 for room,
 since its count moves by about 170 between runs. At every core it stays over 4; set
 `CODE_EVERY_CORE`'s bound to its measured figure plus 10%, as the last handoff decided.
-
-### Next
 
 **The final bounds** (`crates/nvs-cli/tests/start_cost.rs`, `CODE_ONE_WORKER`,
 `CODE_EVERY_CORE`, `CHECK`): 4 allocations per token for the check and for a cold `code
