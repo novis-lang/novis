@@ -1091,6 +1091,20 @@ builds, and the session builds once they all end.
                     - [x] A `namespace` line is split once per file, and the member check
                       reads the resolver's `use` maps (`9e6d4ffca9`): the check 255,632,
                       `code refs` 238,792.
+                    - [x] An import's short name is a slice of its target (`162f24945f`),
+                      and a file's line index is one exact allocation (`c7a1d965c4`).
+                    - [x] The sole-body and override passes share each method's name
+                      (`ea0aedde29`, `3711aefe63`): the check 251,741.
+                    - [x] A record's method declarations share the callers' list's symbols
+                      (`40a75a0858`), a file's name table is one string (`8fc4069c8e`), and
+                      a record's declaration list is sized first (`c96f089540`): `code
+                      refs` 229,685, peak 57.52.
+                    - [x] A visibility check builds its member text only for an error
+                      (`1373538fd5`, `4b70b31c9c`), the front-end key hashes the
+                      manifests' text as written (`5e88468386`), and the layout walks share
+                      one `Seen` (`db47e2811c`): the check 247,015.
+                    - [x] A declaration's modifier list is inline (`ast::Modifiers`,
+                      `e30eb21127`): the check 245,259, `code refs` 227,844.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -1115,18 +1129,20 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first three items are done. On `large_program` the check
-is at 60.29 bytes per source byte (bound 66.9) and 255,632 allocations, 6.39 per token
-(bound 7.1). A cold `code refs` at one worker is at 58.75 (bound 64.7) and 238,792, 5.97
-(bound 6.7). At every core it measured 66.5 to 72.14 (bound 79.3) and 271,549, 6.78 (bound
-7.6). The bounds were lowered after `245db61ffa`'s figures. The workers test last measured
-1.16 to 1.18 (bound 1.25), four sessions ago.
+is at 59.92 bytes per source byte (bound 66.9) and 245,259 allocations, 6.13 per token
+(bound 7.1). A cold `code refs` at one worker is at 57.44 (bound 64.7) and 227,844, 5.69
+(bound 6.7). At every core it measured 70.06 to 71.34 (bound 79.3) and 260,804, 6.52 (bound
+7.6). The bounds were not lowered this session: lower them with the next slice, from a run
+of the whole `start_cost` file. The workers test last measured 1.16 to 1.18 (bound 1.25),
+five sessions ago.
+
+This session's ten slices (`162f24945f` to `4b70b31c9c`) are each recorded under stage 9.
+A new `check` profile is `.agent-tmp/profile-large-check4.txt` (taken after `40a75a0858`).
+Clippy over every target is clean, and `cargo fmt --check` is clean.
 
 On the 100-copy tree a counted check splits 1,144k allocations (173k tokens) into
 `collection` 255k (1.47 a token), `check` 489k (2.82) and about 390k after it (2.25, the
 warnings' lowering). Each phase needs cutting to reach 4.
-
-The `code refs` profile with a store is `.agent-tmp/profile-large-code4.txt`, taken before
-this session's two slices. Clippy over every target is clean.
 
 The nightly failures: `origin/main` is still `e3a5a4e8ea` and nightly 48852666865 ran on
 it. Local `main` fixes each (`fefd14707b`, `ea5665beec`, `7ff4351194`, `e990155cb3`,
@@ -1139,6 +1155,21 @@ it. Local `main` fixes each (`fefd14707b`, `ea5665beec`, `7ff4351194`, `e990155c
 every core, 14 for the check, and 4 allocations per token for both. The figures are 60.19,
 72.80, 60.24, 6.30 and 6.64, so each needs structural work: no site left in either profile
 is over 2% of blocks.
+
+**This session's next sites, from `.agent-tmp/profile-large-check4.txt`, by blocks:**
+`insert_member` 2.2% (weighed, stays), `QName::member_text` 1.2% (`check_method`'s label
+`check.rs:1656` 42%, which two tables keep; `ResolvedCall::label` 31%; `lower_method_call`
+28%), one function's lowering lists 1.1% each (`Lowering::new` `mod.rs:3688`, `frame_label`
+`:4727`, `into_lowered` `:5699`, the `Inst` and `BasicBlock` lists: each file is lowered two
+or three times), `QName::parse` 1.0%, `TypeParser::ty` 0.8% (`nvs-ext` `types.rs:237`, a
+shape field name per built-in manifest type, once per process), the `ValueId` maps 0.8%,
+`ids::exact_spans` 0.9%, the `Arc<[TypeId]>` slices 1.6%, `Uses::class` 0.7%
+(`resolve_name_type` `lower.rs:1279` 46%, `SignatureTable::get` 35%), and the `QName`
+lists' `to_vec` 0.8%. By bytes live at the peak: the `Stmt` and `ClassMember` lists 5.1% and
+4.9% (exact), the `MethodSig` map 3.8%, the `(Box<str>, Uses)` map 3.7%, the effect
+summaries' map 2.9%, the layout map 2.7% (`(String, ClassLayout)`'s rehash: its room is
+reserved, so find which map still rehashes), the `ExprInfo` list 2.6%, `ClassMembers`'
+map 2.5%.
 
 **First, in order:** 0. What `.agent-tmp/profile-large-code4.txt` ranks, by blocks: the
 `ignore` walk 4.6% (stays), `walk::Node`'s exact lists 3.3%, `insert_member` 2.2%
@@ -1198,7 +1229,15 @@ reach. 4. The earlier notes: `Resolver::declare`'s join
 (`resolve.rs:157`, `members.rs:592`, `link_targets.rs:231`) split one `namespace` line each,
 with no `use` maps in reach.
 
-Tests that may go red at the full gate, from this session: an `nvs-lsp` `surface` test whose
+Tests that may go red at the full gate, from this session: a test that reads
+`Import::short_name` as a field or a `Marks::sole_bodies` or `overridden_methods` key as a
+`String` (every test target builds, so none is expected), an `nvs-lsp` `workspace/symbol`
+test of a name outside ASCII (it folds with `to_lowercase`, as before), an `nvs-lsp` record
+test whose method declaration's symbol was compared by pointer (it is now the callers'
+list's `Arc`), and an `nvs-syntax` or `nvs-fmt` test that relied on a repeated modifier in
+a hand-built list (`Modifiers::push` keeps each once; the parser already dropped repeats).
+
+Tests that may go red at the full gate, from the session before: an `nvs-lsp` `surface` test whose
 rows relied on a map's order for two declarations of one symbol (they join in the order
 written, as before, and `a_symbol_declared_twice_joins_one_row_and_a_second_walk_gives_the_same_rows`
 passed), an `nvs-lsp` index test that compacts rows another holder shares (their symbols
