@@ -412,10 +412,20 @@ later commits on their files, and verify at 5cec70c5dc did not name them.
 
 ### Next
 
-Stage 7, at a full gate. A third `looper verify` ran at e186d680c8. If it is green, run `bun nv
-verify --doc` and `bun nv ci --check`, fix each red, then `bun nv close --goal db-time-and-schema` and
-DONE. If it is red, the reds most likely are `cold_memory` `:669` and `:886`, and `zero_growth.rs:409`.
-Each was red beside other binaries only. Read each assertion's counts before blaming load.
+Stage 7, at a full gate. The third `looper verify` (at e186d680c8) named two reds, both red beside
+other binaries only and green alone. `cold_memory` is all green.
+- `lsp_zero_growth`, `a_disk_change_grows_nothing` (`crates/nvs-lsp/tests/lsp_zero_growth.rs:388`):
+  32 bytes, down from 256. All 4 tests pass alone with `NVS_FOOTPRINT_LOG` set.
+- `zero_growth`, `a_watched_test_run_grows_nothing` (`crates/nvs-cli/tests/zero_growth.rs:409`,
+  `growth`): -176 bytes. The heap is *below* the second run's, so something the second run held
+  was freed late. Look for a free that only load delays, such as a pool or a cache trimmed on a
+  timer.
+
+For each one, take block dumps at each rest under WSL (`dump_blocks`, `NVS_BLOCKS_DIR`, the
+`blocks` feature, `bun nv linux-test`). Run it beside a load, such as a second `cargo test` of
+another crate. Diff the dumps' size counts, as the playbook says. Then run `looper verify` once
+more, then `bun nv verify --doc` and `bun nv ci --check`, then `bun nv close --goal
+db-time-and-schema`.
 
 - Any edit to `crates/nvs-stdlib/src/db/registry.rs` makes every `Core\Db` figure stale again. Then
   rerun `bun nv proofs --record-perf --group <class>` for each class `--owed` names, on an idle
