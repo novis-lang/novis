@@ -345,7 +345,10 @@ pub(crate) fn build_table(files: &[ProgramFile<'_>], module: &nvs_hir::Module) -
         let Some((name, attributes, members)) = type_parts(stmt) else {
             return;
         };
-        let owner = QName::join(current_ns, span_text(src, name.span));
+        // The declaration's own name, so a declared type copies none.
+        let owner = module
+            .symbols
+            .joined_name(current_ns, span_text(src, name.span));
         let only = [crate::derive::TEST_ONLY];
         let type_only = names_one_of(attributes, &only, src, current_ns, current_imports);
         if type_only {

@@ -228,31 +228,42 @@ const MAX_ANCESTOR_DEPTH: u32 = 32;
 /// One table spans the whole [`crate::ProgramFile`] slice, for the reason
 /// [`crate::enums::build_enum_table`]'s docs give: a constant declared in a
 /// `require`d file is named from the file that required it.
-pub(crate) fn build_const_table(files: &[crate::ProgramFile<'_>]) -> ConstTable {
+pub(crate) fn build_const_table(
+    files: &[crate::ProgramFile<'_>],
+    module: &nvs_hir::Module,
+) -> ConstTable {
     let mut table = ConstTable::default();
     for file in files {
-        collect(file.stmts, file.src, &[], &mut table);
+        let uses = module.use_maps(file.src, file.stmts);
+        collect(file.stmts, file.src, &[], &uses, &mut table);
     }
     table
 }
 
-fn collect(stmts: &[Stmt], src: &SourceFile, namespace: &[String], table: &mut ConstTable) {
-    let mut current_ns = namespace.to_vec();
+/// The constants of each class in `stmts`. A `namespace` line's segments are
+/// the ones the resolver split, read from `uses`.
+fn collect(
+    stmts: &[Stmt],
+    src: &SourceFile,
+    namespace: &[String],
+    uses: &nvs_hir::UseMaps,
+    table: &mut ConstTable,
+) {
+    let mut current_ns: std::borrow::Cow<'_, [String]> = std::borrow::Cow::Borrowed(namespace);
     for stmt in stmts {
         match &stmt.kind {
-            StmtKind::NamespaceDecl(NamespaceDecl { name, body, .. }) => {
-                let new_ns = name
-                    .as_ref()
-                    .map_or_else(Vec::new, |n| QName::split_segments(span_text(src, n.span)));
+            StmtKind::NamespaceDecl(NamespaceDecl { body, .. }) => {
+                let new_ns = uses.namespace_of(stmt, src);
                 match body {
-                    Some(block) => collect(&block.stmts, src, &new_ns, table),
+                    Some(block) => collect(&block.stmts, src, &new_ns, uses, table),
                     None => current_ns = new_ns,
                 }
             }
             StmtKind::ClassDecl(decl) => {
-                let qname = QName::join(&current_ns, span_text(src, decl.name.span));
                 let consts = fold_class(decl, src);
+                // A class with no constant has no entry, so its name is not built.
                 if !consts.is_empty() {
+                    let qname = QName::join(&current_ns, span_text(src, decl.name.span));
                     table.by_class.insert(qname, consts);
                 }
             }

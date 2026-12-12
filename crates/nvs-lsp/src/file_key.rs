@@ -72,7 +72,7 @@ use std::sync::Arc;
 
 use nvs_diagnostics::{SourceFile, SourceId};
 use nvs_hir::{ClassGraph, QName, Uses};
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashMap;
 
 use crate::parse_cache::ParseCache;
 use crate::surface::{Kind, Row, Rows};
@@ -340,7 +340,16 @@ impl Surfaces {
     /// The hash of each read of the file `id`, whose last check recorded
     /// `uses`, in `graph`.
     pub(crate) fn record(&self, graph: &ClassGraph, id: SourceId, uses: &Uses) -> Reads {
-        let mut hashes = Vec::new();
+        // `each_read` gives the shared read, the text, and then either the
+        // whole program or every use, miss and declared class, so the list
+        // takes exactly its room and the box below copies nothing.
+        let (on, used, missed) = uses.parts();
+        let count = 2 + if on {
+            used.len() + missed.len() + self.declared_by(id).len()
+        } else {
+            1
+        };
+        let mut hashes = Vec::with_capacity(count);
         self.each_read(graph, id, uses, |_, hash| {
             hashes.push(hash);
             ControlFlow::Continue(())
@@ -419,9 +428,9 @@ impl Surfaces {
             let class = self.symbol(at);
             read!(Borrowed::Above(class), |hasher| {
                 for ancestor in ancestors(graph, class) {
-                    hasher.update(ancestor.as_bytes());
+                    hasher.update(ancestor.as_str().as_bytes());
                     hasher.update(&[0]);
-                    self.rows(&mut hasher, self.owned_by(&ancestor));
+                    self.rows(&mut hasher, self.owned_by(ancestor.as_str()));
                 }
             });
         }
@@ -500,17 +509,15 @@ impl Surfaces {
                         .is_ok()
                 };
                 let ancestors = ancestors(graph, receiver);
-                let reaches = |target: &QName| {
-                    let target = target.to_string();
-                    target == receiver || ancestors.contains(&target)
-                };
+                let reaches =
+                    |target: &QName| target.as_str() == receiver || ancestors.contains(target);
                 // An `extend` block adds its members to its target, so a
                 // member it adds to the receiver or a class above it is found.
                 let found = declares(receiver)
-                    || ancestors.iter().any(|class| declares(class))
+                    || ancestors.iter().any(|class| declares(class.as_str()))
                     || graph
                         .blocks()
-                        .any(|(block, target)| reaches(target) && declares(&block.to_string()));
+                        .any(|(block, target)| reaches(target) && declares(block.as_str()));
                 hasher.update(&[u8::from(found)]);
             }
             None => {
@@ -537,24 +544,29 @@ impl Surfaces {
     }
 }
 
-/// Every class and interface above `class` in `graph`, each once, sorted.
-/// Each ancestor's name is copied once, into the list.
-fn ancestors(graph: &ClassGraph, class: &str) -> Vec<String> {
-    let mut seen: FxHashSet<&QName> = FxHashSet::default();
-    let mut out = Vec::new();
-    let mut queue = vec![class];
-    while let Some(name) = queue.pop() {
+/// Every class and interface above `class` in `graph`, each once, sorted by
+/// name. Each is a shared name, so the list is its one allocation, and a
+/// class with no parent makes none. The list is also the walk's queue and its
+/// visited set: a hierarchy has few ancestors, so a scan finds a repeat.
+fn ancestors(graph: &ClassGraph, class: &str) -> Vec<QName> {
+    let mut out: Vec<QName> = Vec::new();
+    let mut next = 0;
+    let add_parents = |out: &mut Vec<QName>, name: &str| {
         let Some(links) = graph.get_text(name) else {
-            continue;
+            return;
         };
         for parent in links.extends.iter().chain(&links.implements) {
-            if seen.insert(parent) {
-                out.push(parent.as_str().to_owned());
-                queue.push(parent.as_str());
+            if !out.contains(parent) {
+                out.push(parent.clone());
             }
         }
+    };
+    add_parents(&mut out, class);
+    while let Some(name) = out.get(next).cloned() {
+        next += 1;
+        add_parents(&mut out, name.as_str());
     }
-    out.sort_unstable();
+    out.sort_unstable_by(|a, b| a.as_str().cmp(b.as_str()));
     out
 }
 

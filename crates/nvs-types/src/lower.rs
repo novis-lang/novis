@@ -1382,7 +1382,7 @@ mod tests {
         }];
         let enums =
             crate::enums::build_enum_table(&files, &nvs_hir::Module::default(), &[], &mut diags);
-        let consts = crate::consts::build_const_table(&files);
+        let consts = crate::consts::build_const_table(&files, &nvs_hir::Module::default());
         let attributes = crate::retrieval::AttributeTable::default();
         let deprecations = crate::deprecated::Deprecations::default();
         let test_code = crate::test_code::TestCode::default();

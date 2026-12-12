@@ -318,6 +318,13 @@ fn collect_owned(
     table: &mut EnumTable,
     diags: &mut nvs_diagnostics::Diagnostics,
 ) {
+    // Most classes declare no enum, and their name is not built.
+    if !members
+        .iter()
+        .any(|member| matches!(member.kind, ClassMemberKind::Enum(_)))
+    {
+        return;
+    }
     let owner = QName::join(namespace, span_text(src, owner.span));
     collect_owned_of(&owner, members, src, table, diags);
 }

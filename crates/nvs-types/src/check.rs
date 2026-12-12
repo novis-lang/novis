@@ -291,7 +291,7 @@ fn check_files(
     // `rule:types/constant-in-type-position`'s fold, on the same terms and for the same reason as the
     // enum table one line above: `build_signatures` interns every declared
     // annotation, and one of them may be a `Foo::CONST` type.
-    let consts = crate::consts::build_const_table(files);
+    let consts = crate::consts::build_const_table(files, module);
     // A partial check folds each file's part of the signatures, which the
     // cache keeps (`crate::partial`), and a whole check builds them in one
     // pass and keeps nothing.

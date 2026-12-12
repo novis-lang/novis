@@ -450,32 +450,35 @@ struct Ratios {
 /// the resolved name's text, and a file's uses of one member share one copy of its name.
 /// The deprecation notices read the `use` maps the resolver recorded, and a name a file
 /// writes for a declared class is the declaration's own. The built-in components' classes
-/// are built once per process, and every check shares them.
+/// are built once per process, and every check shares them. A read of the classes above a
+/// class shares their names, and a file's list of read hashes takes exactly its room. A class
+/// with no enum or constant builds no name for those tables. These cases measured 8.05
+/// allocations per token, 322,390.
 const CODE_ONE_WORKER: Ratios = Ratios {
     peak_per_byte: 70.1,
-    allocations_per_token: 9.8,
+    allocations_per_token: 8.9,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
 
-/// The same call at every core measured, at 15 workers, 83.94 to 84.75 bytes per source byte
-/// beside the file's other cases, 11.96 allocations per token, 1 parse and 1
+/// The same call at every core measured, at 15 workers, 85.84 to 87.16 bytes per source byte
+/// beside the file's other cases, 9.51 allocations per token, 1 parse and 1
 /// load per file. The bound is the higher figure's. A part checks
 /// against its plan's resolution and starts from its plan's signatures, and interns its own
 /// types over its plan's interner, so neither the loads, the signatures nor the interner grow
 /// with the workers. The parts of a plan share one list of the files the plan read. A
 /// worker keeps no output of a part it ran, and an empty bucket of its cache's map is 16
-/// bytes. No part builds the built-in components' classes again. The peak is 1.14 to 1.17
+/// bytes. No part builds the built-in components' classes again. The peak is 1.06 to 1.29
 /// times the peak at one worker, which [`a_cold_index_peak_does_not_grow_with_its_workers`]
 /// bounds.
 const CODE_EVERY_CORE: Ratios = Ratios {
     peak_per_byte: 93.2,
-    allocations_per_token: 13.2,
+    allocations_per_token: 10.5,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
 
-/// A cold whole-program `nvs check` measured 60.82 bytes per source byte, 8.00 allocations per
+/// A cold whole-program `nvs check` measured 61.10 bytes per source byte, 7.72 allocations per
 /// token, 1 parse and 1 load per file, in a run without `--count`. Its warnings lower one file
 /// at a time, which costs one more lowering of most files and holds no more than one file's IR.
 /// Each walked file's expression facts are live once: the session writes the file's record to
@@ -520,10 +523,11 @@ const CODE_EVERY_CORE: Ratios = Ratios {
 /// block adds its method to and its route slots in its box of rare facts. A method's signature
 /// keeps its rare facts in a box too, so a class's method map holds 152 bytes per bucket. A
 /// typed expression's entry boxes a route link's facts, so each entry is 112 bytes. The
-/// deprecation table builds a name only for a deprecation it finds.
+/// deprecation table builds a name only for a deprecation it finds. A class with no enum or
+/// constant builds no name for those tables, and the test-code table shares a declared name.
 const CHECK: Ratios = Ratios {
     peak_per_byte: 66.9,
-    allocations_per_token: 8.8,
+    allocations_per_token: 8.5,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };

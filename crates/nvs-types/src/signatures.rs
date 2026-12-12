@@ -3546,7 +3546,7 @@ mod tests {
             stmts: &stmts,
         }];
         let enums = crate::enums::build_enum_table(&files, &module, &[], &mut diags);
-        let consts = crate::consts::build_const_table(&files);
+        let consts = crate::consts::build_const_table(&files, &module);
         let table = build_signatures(
             &files,
             &module,
