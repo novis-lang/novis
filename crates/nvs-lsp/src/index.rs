@@ -4853,7 +4853,20 @@ fn declarations<'a>(
     path: &Arc<Path>,
     methods: &[(Span, Arc<str>)],
 ) -> Vec<Declaration> {
-    let mut found = Vec::new();
+    // The list is sized from the file's types and their bodies first, so it is
+    // one allocation, and the index keeps no doubling room for as long as it
+    // keeps the record. Only an `attribute` declaration's fields can grow it.
+    let room = analysed
+        .module
+        .symbols
+        .iter()
+        .filter(|symbol| symbol.decl_span.file == loaded.id)
+        .map(|symbol| {
+            1 + declared_body(analysed, scope, &symbol.qname)
+                .map_or(0, |body| body.members.len() + body.cases.len())
+        })
+        .sum();
+    let mut found = Vec::with_capacity(room);
     let mut methods = Methods { methods, next: 0 };
 
     for symbol in analysed.module.symbols.iter() {
