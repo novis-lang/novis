@@ -1042,6 +1042,18 @@ builds, and the session builds once they all end.
                 7.3; the check 291,346, 7.28, bound 8.0 (`06c7777c09`).
               - [ ] A new `large_program` profile of `code refs` and of `check`, and their
                 largest sites (### Next).
+                - [x] The workers test three times: 1.16, 1.17 and 1.18.
+                - [x] The `code refs` profile (`.agent-tmp/profile-large-code3.txt`).
+                - [x] A file's hierarchy pass compares a name with `Revocable` by its text
+                  (`7c9a79c622`), and an extension set hashes its manifests' text as it is
+                  written (`776006b58b`): the check 291,010, `code refs` 264,832.
+                - [x] The sink carriers' names are built once per process, and the
+                  topmost-declaration walk copies no ancestor list (`f362a7a801`): the
+                  check 290,246, `code refs` 264,034.
+                - [x] A written `Core` class name shares the process's `Core` table name
+                  (`core_lib::resolve_ref_in`, `55485ab88f`): the check 289,689, 7.24;
+                  `code refs` 263,358, 6.58.
+                - [ ] The `check` profile, and the sites both rank next (### Next).
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -1066,47 +1078,62 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first three items are done. On `large_program` the check
-is at 61.02 bytes per source byte (bound 66.9) and 7.28 allocations per token, 291,346
-(bound 8.0). A cold `code refs` at one worker is at 61.22 (bound 67.3) and 6.63, 265,270
-(bound 7.3). At every core it measured 72.25 run alone (bound 79.3) and 7.45 allocations
-per token, 298,230 (bound 9.2, left as it was: its bound is set from a run of the whole
-file, and this session ran only the three large-program cases). The workers test was not
-run this session. The session before measured 1.19, 1.21 and 1.22 (bound 1.25). Run it
-three times before the next index slice, and take the per-part fixed tables below first if
-it reaches 1.25.
+is at 60.98 bytes per source byte (bound 66.9) and 7.24 allocations per token, 289,689
+(bound 8.0). A cold `code refs` at one worker is at 61.25 (bound 67.3) and 6.58, 263,358
+(bound 7.3). At every core it measured 66.04 to 73.07 run alone (bound 79.3) and 7.39
+allocations per token, 295,952 (bound 9.2). The bounds were not lowered: each figure plus
+10% rounds to the bound it has. The workers test measured 1.16, 1.17 and 1.18 (bound 1.25).
 
-This session took the two sites the profile after `2d97f53480` named next. The `require`
-walk builds an undeclared class's name once per walk (`Harvest::built`, `6b9747773f`). A
-file's read hashes sort its names in its thread's list (`file_key::Sorted`, `580ae27bd5`,
-pinned by `a_sorted_list_reuses_its_threads_room`). The bounds are lowered (`06c7777c09`).
+This session took a new `code refs` profile on `large_program`
+(`.agent-tmp/profile-large-code3.txt`) and four of its small sites: the `Revocable` name in
+the hierarchy pass (`7c9a79c622`), the extension set's digest text (`776006b58b`: a 0.7 MB
+string per set, built only to be hashed), the sink carriers' names and the
+topmost-declaration walk's ancestor list (`f362a7a801`), and a written `Core` class name
+(`55485ab88f`: `nvs_types::core_lib::resolve_ref_in` shares the process's `Core` table key,
+used by `resolve_class_expr` and `FileScope::resolved_name`).
 
-`origin/main` is still `e3a5a4e8ea` (checked with `git fetch` this session), and nightly
-48852666865 ran on it, so its seven failed jobs (the acceptance sweep's list) ran on that
-tree. Local `main` has a fix for each (`fefd14707b`, `ea5665beec`, `7ff4351194`,
-`e459bcad95`, `e990155cb3` and after). Only a push and the next nightly confirm them, and a
-session does not push.
+The acceptance sweep's seven nightly failures: `origin/main` is still `e3a5a4e8ea` (checked
+with `git fetch` this session), and nightly 48852666865 ran on it (`gh run view`: head
+`e3a5a4e8ea`). Its logs name the yanked `owned_ttf_parser` (fixed by `fefd14707b`),
+`nvs_host::counts` in a release build (`ea5665beec`), the parked-gate test (`7ff4351194`)
+and `lsp_zero_growth`'s `a_disk_change_grows_nothing` (`e990155cb3`, `08b317b2c7`). Local
+`main` has each fix. Only a push and the next nightly confirm them, and a session does not
+push.
 
 ### Next
 
 **The final bounds** (`crates/nvs-cli/tests/start_cost.rs`, `CODE_ONE_WORKER`,
 `CODE_EVERY_CORE`, `CHECK`): 24 bytes per source byte for `code refs` at one worker and at
-every core, 14 for the check, and 4 allocations per token for both. The figures are 61.22,
-72.25, 61.02, 6.63 and 7.28, so each needs structural work.
+every core, 14 for the check, and 4 allocations per token for both. The figures are 61.25,
+73.07, 60.98, 6.58 and 7.24, so each needs structural work.
 
-**First, in order:** 1. The workers test three times
-(`a_cold_index_peak_does_not_grow_with_its_workers -- --nocapture`). 2. A new
-`large_program` profile of `code refs` and of `check` (`bun nv start-cost --profile code
---large` and `--profile check`, in the background), since the list below is nearly taken.
-3. What is left of it: `autoload::scan_shape`'s `QName::parse` (`autoload.rs:2276`) and
-`hierarchy::Fresh::classes` (`hierarchy.rs:934`). `Resolver::declare`'s join
+**First, in order:** 1. A `large_program` profile of `check` (`bun nv start-cost --profile
+check --large`, in the background). 2. The `code refs` profile's sites left
+(`.agent-tmp/profile-large-code3.txt`). By bytes live at the peak: the postings map's
+rehash 5.6% (`HashMap<Arc<str>, Posted>`), the `Stmt`, `ClassMember`, surface `Row` and
+syntax index `Entry` lists 4.3 to 5.0% (exact), `add_keyed` 4.3%, `Declaration`'s growth
+3.8%, the `MethodSig` and `(Box<str>, Uses)` maps' rehashes 3.7% each, `Trivia` 2.9%. By
+blocks: the `ignore` walk 4.4% (stays), `walk::Node`'s exact lists 3.1%, `index::add`'s
+closure 2.3% (`index.rs:4459`), `insert_member` 2.1% (weighed), `QName::parse` 1.9%,
+`Surfaces::record` 1.7% (`file_key.rs:352`), `QName::join`'s `shared_concat` 1.6%,
+`split_segments` 1.5% (`qname_segments` 44%, `UseMaps::walk` 33%, `FileScope::of` 22%),
+`index::add_keyed` 1.2%, `QName`'s `Display` 1.2%. `QName::parse`'s callers left:
+`scan_shape` (the declared name itself, so it stays), `requires::record_name`,
+`ext_lib::enum_name` (`ext_lib.rs:156`, a `String` and a name per lookup),
+`core_lib::base`'s and `core_lib::lower`'s (once per process), and
+`nvs_hir::members::resolve_class_name` (`members.rs:2647`), which has no `Core` table in
+reach. 3. The earlier notes: `Resolver::declare`'s join
 (`resolve.rs:256`) is the declared name itself, one per class. It could take the name the
 `require` walk already built (`Harvest::built`, `requires.rs`), if that set moved into the
 `Resolver`: about one allocation per autoloaded class. `qname_segments`' callers
 (`resolve.rs:157`, `members.rs:592`, `link_targets.rs:231`) split one `namespace` line each,
 with no `use` maps in reach.
 
-Tests that may go red at the full gate, from this session: an `nvs-hir` `requires` test that
-counts the names a walk built (one per distinct undeclared class now, so none is expected).
+Tests that may go red at the full gate, from this session: an `nvs-lsp` test that pins an
+extension set's digest (the same bytes are hashed, so none is expected), and an `nvs-types`
+or `nvs-lsp` test of a written `Core` name with another case, such as `core\Arr` (it misses
+the table and is built as before, so none is expected). From the session before: an
+`nvs-hir` `requires` test that counts the names a walk built (none is expected).
 
 **The profile after `2d97f53480`** (`.agent-tmp/profile-large-code2.txt`, `code refs` on
 `large_program`), by blocks: `walk::Node`'s exact lists 5.7% and the `descendants` list
