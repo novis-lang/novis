@@ -68,12 +68,26 @@ pub(crate) struct Extensions {
 }
 
 impl Extensions {
+    /// The digest hashes the manifests' debug text as it is written, so no
+    /// copy of that text is built.
     fn of(manifests: Vec<Arc<Manifest>>) -> Self {
-        let digest = blake3::hash(format!("{manifests:?}").as_bytes());
+        let mut hasher = DigestWriter(blake3::Hasher::new());
+        // Writing into a hasher cannot fail.
+        let _ = std::fmt::Write::write_fmt(&mut hasher, format_args!("{manifests:?}"));
         Self {
             manifests: Arc::new(manifests),
-            digest,
+            digest: hasher.0.finalize(),
         }
+    }
+}
+
+/// A hasher that text is written into.
+struct DigestWriter(blake3::Hasher);
+
+impl std::fmt::Write for DigestWriter {
+    fn write_str(&mut self, s: &str) -> std::fmt::Result {
+        self.0.update(s.as_bytes());
+        Ok(())
     }
 }
 
