@@ -547,6 +547,7 @@ pub(crate) fn sites_of(
     let entry = index[&f.entry.index()];
     let defs = defs_of(f);
     let removed = FxHashSet::default();
+    let scratch = RefCell::default();
     let lend = Lend {
         f,
         defs: &defs,
@@ -579,7 +580,7 @@ pub(crate) fn sites_of(
                 }
                 let lent = lend
                     .of_call((b, c), arg, summary)
-                    .or_else(|| lend_local(f, &index, entry, (b, c), arg));
+                    .or_else(|| lend_local(f, &index, entry, (b, c), arg, &scratch));
                 if let Some(lent) = lent {
                     sites.push(Site {
                         caller,
@@ -634,28 +635,29 @@ fn lend_local(
     entry: usize,
     (b, c): At,
     value: ValueId,
+    scratch: &RefCell<Scratch>,
 ) -> Option<Lent> {
     f.blocks[b].insts[c].on_error?;
     let removed = FxHashSet::default();
     let retain = retain_before(&f.blocks[b].insts, c, value, b, &removed)?;
-    let scratch = RefCell::default();
     let walk = Walk {
         f,
         index,
         removed: &removed,
         value,
         call: (b, c),
-        scratch: &scratch,
+        scratch,
     };
-    let mut gone: Vec<At> = walk
-        .releases_after(false, 1)?
-        .into_iter()
-        .map(|(at, _)| at)
-        .collect();
-    if walk.reached_avoiding_call(entry, true, gone.iter().copied()) {
-        return None;
-    }
-    gone.push((b, retain));
+    let found = walk.releases_after(false, 1)?;
+    let reached = walk.reached_avoiding_call(entry, true, found.iter().map(|&(at, _)| at));
+    let gone = (!reached).then(|| {
+        let mut gone = Vec::with_capacity(found.len() + 1);
+        gone.extend(found.iter().map(|&(at, _)| at));
+        gone.push((b, retain));
+        gone
+    });
+    Scratch::give_back(scratch, found);
+    let gone = gone?;
     Some(Lent {
         symbol: None,
         gone,
@@ -737,8 +739,9 @@ fn run_function(
     let tys = types(f);
     let entry = index[&f.entry.index()];
     let mut removed: FxHashSet<At> = FxHashSet::default();
+    let scratch = RefCell::default();
     for lp in f.own_entry_loops.clone() {
-        drop_loop_reference(f, &index, entry, lp, &mut removed);
+        drop_loop_reference(f, &index, entry, lp, &mut removed, &scratch);
     }
     let defs = defs_of(f);
     let mut ids =
@@ -775,7 +778,6 @@ fn run_function(
         }
     }
     let mut released_before: FxHashMap<At, Vec<ValueId>> = FxHashMap::default();
-    let scratch = RefCell::default();
     for b in 0..f.blocks.len() {
         for c in 0..f.blocks[b].insts.len() {
             for (value, how) in candidates(f, (b, c), &tys, &removed) {
@@ -790,7 +792,8 @@ fn run_function(
                 })
                 .excess_releases(entry)
                 {
-                    removed.extend(firsts);
+                    removed.extend(firsts.iter().map(|&(at, _)| at));
+                    Scratch::give_back(&scratch, firsts);
                     released_before.entry((b, c)).or_default().push(value);
                 }
                 let walk = Walk {
@@ -801,12 +804,17 @@ fn run_function(
                     call: (b, c),
                     scratch: &scratch,
                 };
-                let releases = walk.releases_after(error_edge_owned, 1).filter(|found| {
-                    !walk.reached_avoiding_call(
+                let releases = walk.releases_after(error_edge_owned, 1).and_then(|found| {
+                    if walk.reached_avoiding_call(
                         entry,
                         !error_edge_owned,
                         found.iter().map(|&(at, _)| at),
-                    )
+                    ) {
+                        Scratch::give_back(&scratch, found);
+                        None
+                    } else {
+                        Some(found)
+                    }
                 });
                 let Some(releases) = releases else {
                     if !lent_calls.contains(&(b, c))
@@ -816,7 +824,8 @@ fn run_function(
                     }
                     continue;
                 };
-                removed.extend(releases.into_iter().map(|(at, _)| at));
+                removed.extend(releases.iter().map(|&(at, _)| at));
+                Scratch::give_back(&scratch, releases);
                 match how {
                     Move::Novis { retain, landings } => {
                         removed.insert(retain);
@@ -1074,6 +1083,7 @@ fn drop_loop_reference(
     entry: usize,
     lp: crate::ir::OwnEntryLoop,
     removed: &mut FxHashSet<At>,
+    scratch: &RefCell<Scratch>,
 ) {
     let header = index[&lp.header.index()];
     let Some((phi_at, incoming)) =
@@ -1166,14 +1176,13 @@ fn drop_loop_reference(
     {
         return;
     }
-    let scratch = RefCell::default();
     let walk = Walk {
         f,
         index,
         removed,
         value: lp.walked,
         call: (header, phi_at),
-        scratch: &scratch,
+        scratch,
     };
     let Some(firsts) = walk.first_releases() else {
         return;
@@ -2255,6 +2264,8 @@ struct Scratch {
     reached: Vec<bool>,
     /// The blocks [`Walk::reached_avoiding_call`] has still to leave.
     blocks: Vec<usize>,
+    /// The list [`Walk::releases_after`] returns, kept here when its caller gives it back.
+    found: Vec<(At, u8)>,
 }
 
 /// A path a [`Walk`] has left: its block, its first instruction and its releases so far.
@@ -2267,6 +2278,15 @@ impl Scratch {
         self.work.clear();
         self.work.push(first);
         (&mut self.seen, &mut self.work)
+    }
+
+    /// Keeps `found`, a list [`Walk::releases_after`] returned, for the next walk to fill.
+    fn give_back(scratch: &RefCell<Self>, mut found: Vec<(At, u8)>) {
+        found.clear();
+        let mut scratch = scratch.borrow_mut();
+        if found.capacity() > scratch.found.capacity() {
+            scratch.found = found;
+        }
     }
 }
 
@@ -2282,9 +2302,29 @@ impl Walk<'_> {
     /// release fails the walk. With more, a path may have more, and each
     /// release found is paired with how many came before it on its path,
     /// capped at `need - 1`.
+    ///
+    /// The list is the function's [`Scratch`] list, taken out, so a caller gives it back with
+    /// [`Scratch::give_back`] once it has read it. A walk that fails keeps it there itself.
     fn releases_after(&self, error_edge: bool, need: u8) -> Option<Vec<(At, u8)>> {
+        let mut releases = std::mem::take(&mut self.scratch.borrow_mut().found);
+        releases.clear();
+        if self.fill_releases(error_edge, need, &mut releases).is_none() {
+            Scratch::give_back(self.scratch, releases);
+            return None;
+        }
+        releases.sort_unstable();
+        releases.dedup();
+        Some(releases)
+    }
+
+    /// [`Walk::releases_after`]'s walk, which pushes each release it finds onto `releases`.
+    fn fill_releases(
+        &self,
+        error_edge: bool,
+        need: u8,
+        releases: &mut Vec<(At, u8)>,
+    ) -> Option<()> {
         let (cb, ci) = self.call;
-        let mut releases = Vec::new();
         let mut scratch = self.scratch.borrow_mut();
         let (seen, work) = scratch.start((cb, ci + 1, 0));
         if error_edge && let Some(landing) = self.f.blocks[cb].insts[ci].on_error {
@@ -2339,9 +2379,7 @@ impl Walk<'_> {
                 self.edge(b, target, released, seen, work)?;
             }
         }
-        releases.sort_unstable();
-        releases.dedup();
-        Some(releases)
+        Some(())
     }
 
     /// A reference the program holds past the call but never needs, as the
@@ -2354,21 +2392,26 @@ impl Walk<'_> {
     /// the release comes before the call fails. `None` when one release is
     /// first on one path and later on another, or when a path from the entry
     /// that avoids the call reaches one.
-    fn excess_releases(&self, entry: usize) -> Option<Vec<At>> {
+    ///
+    /// Each release in the list has `0` beside it. The list is [`Walk::releases_after`]'s, so a
+    /// caller gives it back with [`Scratch::give_back`].
+    fn excess_releases(&self, entry: usize) -> Option<Vec<(At, u8)>> {
         let mut found = self.releases_after(true, 2)?;
         // `found` is sorted and has no repeat, so a release found both first and later on
         // two paths is two neighbours with the same place.
-        if found
+        let ok = !found
             .windows(2)
             .any(|pair| pair[0].0 == pair[1].0 && pair[0].1 == 0)
-        {
-            return None;
+            && {
+                found.retain(|&(_, before)| before == 0);
+                !self.reached_avoiding_call(entry, false, found.iter().map(|&(at, _)| at))
+            };
+        if ok {
+            Some(found)
+        } else {
+            Scratch::give_back(self.scratch, found);
+            None
         }
-        found.retain(|&(_, before)| before == 0);
-        if self.reached_avoiding_call(entry, false, found.iter().map(|&(at, _)| at)) {
-            return None;
-        }
-        Some(found.into_iter().map(|(at, _)| at).collect())
     }
 
     /// The first release of the value on every path from `call`, or `None`
