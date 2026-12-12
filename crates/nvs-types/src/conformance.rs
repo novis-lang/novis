@@ -82,31 +82,28 @@ pub(crate) fn check_constant_redeclarations(
     qname: &QName,
     env: &mut Env<'_>,
 ) {
-    let Some(links) = env.graph.get(qname) else {
+    // The graph outlives `env`'s borrow, so the class's links are read in place.
+    let graph = env.graph;
+    let Some(links) = graph.get(qname) else {
         return;
     };
-    let parents: Vec<QName> = links
-        .extends
-        .iter()
-        .chain(links.implements.iter())
-        .cloned()
-        .collect();
+    let parents = || links.extends.iter().chain(links.implements.iter());
     for member in members {
         let ClassMemberKind::Const(constant) = &member.kind else {
             continue;
         };
-        let name = span_text(env.src, constant.name).to_owned();
+        let name = span_text(env.src, constant.name);
         let Some(own) = env
             .signatures
             .get(qname)
-            .and_then(|sig| sig.constants.get(&name))
+            .and_then(|sig| sig.constants.get(name))
             .map(|sig| sig.ty)
         else {
             continue;
         };
-        for parent in &parents {
+        for parent in parents() {
             let Some((owner, inherited)) =
-                crate::signatures::resolve_const_owned(parent, &name, env.signatures, env.graph)
+                crate::signatures::resolve_const_owned(parent, name, env.signatures, env.graph)
             else {
                 continue;
             };
@@ -163,10 +160,11 @@ pub(crate) fn check_constant_redeclarations(
 ///
 /// [`field_fits`]: crate::expr::assign::field_fits
 pub(crate) fn check_property_redeclarations(decl: &ClassDecl, qname: &QName, env: &mut Env<'_>) {
-    let Some(links) = env.graph.get(qname) else {
+    let graph = env.graph;
+    let Some(links) = graph.get(qname) else {
         return;
     };
-    let parents = links.extends.clone();
+    let parents = || links.extends.iter();
     let mut declared: Vec<Redeclared> = Vec::new();
     for member in &decl.members {
         match &member.kind {
@@ -214,7 +212,7 @@ pub(crate) fn check_property_redeclarations(decl: &ClassDecl, qname: &QName, env
             continue;
         };
         let mut replaces = false;
-        for parent in &parents {
+        for parent in parents() {
             let Some((owner, inherited)) =
                 crate::signatures::resolve_property_owned(parent, &name, env.signatures, env.graph)
             else {
@@ -495,7 +493,8 @@ pub(crate) fn check_class_conformance(decl: &ClassDecl, qname: &QName, env: &mut
 /// is not reported a second time. An `abstract` class is checked too, because
 /// the conflict is in the clauses it wrote.
 pub(crate) fn check_member_conflicts(decl: &ClassDecl, qname: &QName, env: &mut Env<'_>) {
-    let Some(links) = env.graph.get(qname) else {
+    let graph = env.graph;
+    let Some(links) = graph.get(qname) else {
         return;
     };
     // The graph drops a clause that resolved to nothing, and that error is
@@ -503,12 +502,12 @@ pub(crate) fn check_member_conflicts(decl: &ClassDecl, qname: &QName, env: &mut 
     if links.implements.len() < 2 || links.implements.len() != decl.implements.len() {
         return;
     }
-    let interfaces = links.implements.clone();
-    let superclasses = links.extends.clone();
+    let interfaces = &links.implements;
+    let superclasses = &links.extends;
 
     let mut names: Vec<String> = Vec::new();
     let mut seen = FxHashSet::default();
-    for interface in &interfaces {
+    for interface in interfaces {
         reachable_method_names(interface, env, &mut seen, &mut names);
     }
     names.sort();
@@ -526,7 +525,7 @@ pub(crate) fn check_member_conflicts(decl: &ClassDecl, qname: &QName, env: &mut 
         }
         // `(interface the body is declared on, the delegate field)`.
         let mut sources: Vec<(QName, Option<String>)> = Vec::new();
-        for (clause, interface) in decl.implements.iter().zip(&interfaces) {
+        for (clause, interface) in decl.implements.iter().zip(interfaces) {
             let Some((declaring, sig)) =
                 resolve_method(interface, &method, env.signatures, env.graph)
             else {
@@ -720,19 +719,15 @@ fn final_class_names_itself(
 /// already refused where it was named, and reporting again here would name a
 /// class the author never wrote.
 pub(crate) fn check_class_finality(decl: &ClassDecl, qname: &QName, env: &mut Env<'_>) {
-    let Some(links) = env.graph.get(qname) else {
+    let graph = env.graph;
+    let Some(links) = graph.get(qname) else {
         return;
     };
-    let parent = links.extends.first().cloned();
-    let ancestors: Vec<QName> = links
-        .extends
-        .iter()
-        .chain(links.implements.iter())
-        .cloned()
-        .collect();
+    let parent = links.extends.first();
+    let ancestors = || links.extends.iter().chain(links.implements.iter());
 
     if let (Some(parent), Some(written)) = (parent, decl.extends.as_ref())
-        && crate::signatures::class_is_final(&parent, env.signatures)
+        && crate::signatures::class_is_final(parent, env.signatures)
     {
         env.diags.report(
             Diagnostic::error(
@@ -755,13 +750,12 @@ pub(crate) fn check_class_finality(decl: &ClassDecl, qname: &QName, env: &mut En
         let ClassMemberKind::Method(m) = &member.kind else {
             continue;
         };
-        let name = span_text(env.src, m.name).to_owned();
-        let owner = ancestors
-            .iter()
-            .find_map(|ancestor| resolve_method(ancestor, &name, env.signatures, env.graph))
+        let name = span_text(env.src, m.name);
+        let owner = ancestors()
+            .find_map(|ancestor| resolve_method(ancestor, name, env.signatures, env.graph))
             .map(|(owner, _)| owner);
         let Some(owner) = owner else { continue };
-        if !crate::signatures::method_is_final(&owner, &name, env.signatures) {
+        if !crate::signatures::method_is_final(&owner, name, env.signatures) {
             continue;
         }
         env.diags.report(
@@ -808,17 +802,13 @@ pub(crate) fn check_method_overrides(
     qname: &QName,
     env: &mut Env<'_>,
 ) {
-    let Some(links) = env.graph.get(qname) else {
+    let graph = env.graph;
+    let Some(links) = graph.get(qname) else {
         return;
     };
-    let ancestors: Vec<QName> = links
-        .extends
-        .iter()
-        .chain(links.implements.iter())
-        .cloned()
-        .collect();
-    let interfaces = links.implements.clone();
-    let superclass = links.extends.first().cloned();
+    let ancestors = || links.extends.iter().chain(links.implements.iter());
+    let interfaces = &links.implements;
+    let superclass = links.extends.first();
     // The table outlives `env`'s borrow, so the class's methods are read in place.
     let signatures = env.signatures;
     let Some(own_sigs) = signatures.get(qname).map(|sig| &sig.methods) else {
@@ -829,23 +819,23 @@ pub(crate) fn check_method_overrides(
         let ClassMemberKind::Method(m) = &member.kind else {
             continue;
         };
-        let name = span_text(env.src, m.name).to_owned();
+        let name = span_text(env.src, m.name);
         if name == "constructor" {
             continue;
         }
-        let Some(own) = own_sigs.get(name.as_str()).cloned() else {
+        let Some(own) = own_sigs.get(name).cloned() else {
             continue;
         };
-        if reject_revocable_redeclaration(qname, &name, m.name, env) {
+        if reject_revocable_redeclaration(qname, name, m.name, env) {
             continue;
         }
-        for ancestor in &ancestors {
-            let Some((owner, parent)) = resolve_method(ancestor, &name, env.signatures, env.graph)
+        for ancestor in ancestors() {
+            let Some((owner, parent)) = resolve_method(ancestor, name, env.signatures, env.graph)
             else {
                 continue;
             };
             let at = m.return_type.as_ref().map_or(m.name, |ty| ty.span);
-            compare_override(qname, &owner, &name, &own, &parent, (m.name, at), env);
+            compare_override(qname, &owner, name, &own, &parent, (m.name, at), env);
         }
     }
 
@@ -854,7 +844,7 @@ pub(crate) fn check_method_overrides(
     };
     let mut names = Vec::new();
     let mut seen = FxHashSet::default();
-    for interface in &interfaces {
+    for interface in interfaces {
         reachable_method_names(interface, env, &mut seen, &mut names);
     }
     names.sort();
@@ -863,11 +853,11 @@ pub(crate) fn check_method_overrides(
         if own_sigs.contains_key(name.as_str()) {
             continue;
         }
-        let Some((_, inherited)) = resolve_method(&superclass, &name, env.signatures, env.graph)
+        let Some((_, inherited)) = resolve_method(superclass, &name, env.signatures, env.graph)
         else {
             continue;
         };
-        for interface in &interfaces {
+        for interface in interfaces {
             let Some((owner, declared)) =
                 resolve_method(interface, &name, env.signatures, env.graph)
             else {
@@ -1129,27 +1119,26 @@ fn parent_params_problem(
 /// A constructor's parameter is not an override, and a promoted one declares
 /// a property: [`crate::signatures`] reports one that is not promoted.
 pub(crate) fn check_covariant_params(members: &[ClassMember], qname: &QName, env: &mut Env<'_>) {
-    let ancestors: Vec<QName> = env.graph.get(qname).map_or_else(Vec::new, |links| {
+    let graph = env.graph;
+    let links = graph.get(qname);
+    let ancestors = || {
         links
-            .extends
-            .iter()
-            .chain(links.implements.iter())
-            .cloned()
-            .collect()
-    });
+            .into_iter()
+            .flat_map(|links| links.extends.iter().chain(links.implements.iter()))
+    };
     let signatures = env.signatures;
     let own_sigs = signatures.get(qname).map(|sig| &sig.methods);
     for member in members {
         let ClassMemberKind::Method(m) = &member.kind else {
             continue;
         };
-        let name = span_text(env.src, m.name).to_owned();
+        let name = span_text(env.src, m.name);
         if name == "constructor" {
             continue;
         }
         let Some(own) = own_sigs
             .as_ref()
-            .and_then(|sigs| sigs.get(name.as_str()))
+            .and_then(|sigs| sigs.get(name))
             .cloned()
         else {
             continue;
@@ -1157,15 +1146,15 @@ pub(crate) fn check_covariant_params(members: &[ClassMember], qname: &QName, env
         let mut nearest = Vec::new();
         let mut roots = Vec::new();
         let mut seen = FxHashSet::default();
-        for ancestor in &ancestors {
-            let Some((owner, parent)) = resolve_method(ancestor, &name, env.signatures, env.graph)
+        for ancestor in ancestors() {
+            let Some((owner, parent)) = resolve_method(ancestor, name, env.signatures, env.graph)
             else {
                 continue;
             };
             if parent.interface_private || owner == *qname {
                 continue;
             }
-            topmost_declarations(&owner, &parent, &name, env, &mut seen, &mut roots);
+            topmost_declarations(&owner, &parent, name, env, &mut seen, &mut roots);
             let parent = bind_interface_args(qname, &owner, &parent, env);
             nearest.push((owner, parent));
         }
@@ -1226,7 +1215,7 @@ pub(crate) fn check_covariant_params(members: &[ClassMember], qname: &QName, env
                     sig.params[index]
                 };
                 let reported = if p.covariant {
-                    covariant_param_problem(qname, root, &name, p, taken, top, sig, index, env)
+                    covariant_param_problem(qname, root, name, p, taken, top, sig, index, env)
                 } else {
                     let nearest_fits = nearest.iter().all(|(_, parent)| {
                         parent
@@ -1242,7 +1231,7 @@ pub(crate) fn check_covariant_params(members: &[ClassMember], qname: &QName, env
                         report_incompatible_override(
                             qname,
                             root,
-                            &name,
+                            name,
                             at,
                             format!(
                                 "`${param}` is `{have}`, and a call to `{root}::{name}` passes `{want}`"
@@ -1260,7 +1249,7 @@ pub(crate) fn check_covariant_params(members: &[ClassMember], qname: &QName, env
                 }
             }
             if p.covariant {
-                reject_covariant_unrelated_to_nearest(qname, &name, p, index, taken, &nearest, env);
+                reject_covariant_unrelated_to_nearest(qname, name, p, index, taken, &nearest, env);
             }
         }
     }
@@ -1552,7 +1541,7 @@ pub(crate) fn check_abstract_members(decl: &ClassDecl, qname: &QName, env: &mut 
         if m.body.is_some() {
             continue;
         }
-        let name = span_text(env.src, m.name).to_owned();
+        let name = span_text(env.src, m.name);
         let written_abstract = m.modifiers.contains(&Modifier::Abstract);
         let message = if written_abstract {
             format!("`{qname}::{name}` is `abstract`, but `{qname}` is not")
@@ -1611,21 +1600,16 @@ fn collect_obligations(
     seen: &mut FxHashSet<QName>,
     out: &mut Vec<(QName, String)>,
 ) {
-    let Some(links) = env.graph.get(qname) else {
+    let graph = env.graph;
+    let Some(links) = graph.get(qname) else {
         return;
     };
-    let parents: Vec<QName> = links
-        .extends
-        .iter()
-        .chain(links.implements.iter())
-        .cloned()
-        .collect();
-    for parent in parents {
+    for parent in links.extends.iter().chain(links.implements.iter()) {
         if !seen.insert(parent.clone()) {
             continue;
         }
-        own_obligations(&parent, env, out);
-        collect_obligations(&parent, env, seen, out);
+        own_obligations(parent, env, out);
+        collect_obligations(parent, env, seen, out);
     }
 }
 
