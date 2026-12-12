@@ -949,7 +949,13 @@ builds, and the session builds once they all end.
             worker, bound 80.2, and 87.76 at every core, bound 96.6.
           - [x] A resolved call keeps its `extend` target and route slots in its box of rare
             facts: 208 bytes (`fc24921ca1`): the check 62.98, bound 69.3.
-          - [ ] `MethodSig`'s rare fields behind one box (### Next).
+          - [x] `MethodSig`'s rare fields behind one box (`RareSig`, `c7a6fcf2d2`): 152 bytes,
+            down from 248; `core_class` stays inline, since every `Core` row has one
+            (`0c053531b5`).
+          - [x] A route link's facts boxed beside its call (`RouteLinkFacts`, `0c053531b5`):
+            an `ExprInfo` is 112 bytes, down from 144. The check 60.79, bound 66.9; `code refs`
+            at one worker 72.62, bound 79.9.
+          - [ ] The index file's save, the peak of `code refs` (### Next).
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -974,27 +980,60 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first three items are done. On `large_program` the check
-is at 62.98 bytes per source byte (bound 69.3) and 8.05 allocations per token (bound 8.9).
-A cold `code refs` at one worker is at 72.83 (bound 80.2) and 11.18 (bound 12.3). At every
-core it is 87.51 to 87.76 beside the file's other cases (bound 96.6), and 17.33 allocations
-per token (bound 19.1). The workers test measured 1.05 to 1.10 times, against 1.25.
+is at 60.79 bytes per source byte (bound 66.9) and 8.05 allocations per token (bound 8.9).
+A cold `code refs` at one worker is at 72.62 (bound 79.9) and 11.18 (bound 12.3). At every
+core it measured 77.47 run beside the other two large-program cases (bound 96.6, not
+lowered: the playbook sets it from two runs of the whole file), and 17.31 allocations per
+token (bound 19.1).
 
-This session: `f7bfe068c5`: a syntax index row is 40 bytes (`u32` ids) and the rows are
-reserved exactly from the walk's tree, and `parse` trims its trivia. `parse_with_trivia`
-does not: the check's peak is in its lowering, so its copy bought nothing there.
-`fc24921ca1`: `ResolvedCall::added_to` and `route_slots` live in its `WrittenTypeArg` box,
-read through `added_to()` and `route_slots()`; the record format is 12.
+This session: `c7a6fcf2d2` and `0c053531b5`: `MethodSig`'s `route_slots`, `type_params`,
+`type_bounds`, `contagious_return` and `params_bind_static` live in one `RareSig` box,
+read through `rare()` and written through `rare_mut()`, so a signature is 152 bytes, down
+from 248. `core_class` stays inline: in the box, every `Core` row cost one allocation
+(1.4% of `code refs`' blocks). `ExprInfo::RouteLink` keeps its route facts in a
+`RouteLinkFacts` box beside its call, so an `ExprInfo` is 112 bytes, down from 144; a
+record's bytes are unchanged, and the format stays 12. Both pinned by
+`an_entry_costs_a_bounded_number_of_bytes`.
 
-`origin/main` is still `e3a5a4e8ea`, so nightly 48852666865's seven failed jobs still ran
-on that tree. Local `main` has a fix for each (`fefd14707b`, `ea5665beec`, `7ff4351194`,
-`e459bcad95`, `e990155cb3` and after). Only a push and the next nightly confirm them.
+`origin/main` is still `e3a5a4e8ea`, so nightly 48852666865's seven failed jobs (the
+acceptance sweep's list) still ran on that tree. Local `main` has a fix for each
+(`fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95`, `e990155cb3` and after). Only a
+push and the next nightly confirm them; a session does not push.
 
 ### Next
 
 **The final bounds** (`crates/nvs-cli/tests/start_cost.rs`, `CODE_ONE_WORKER`,
 `CODE_EVERY_CORE`, `CHECK`): 24 bytes per source byte for `code refs` at one worker and at
-every core, 14 for the check, and 4 allocations per token for both. The figures are 72.83,
-87.76, 62.98, 11.18 and 8.05, so each needs structural work.
+every core, 14 for the check, and 4 allocations per token for both. The figures are 72.62,
+77.47, 60.79, 11.18 and 8.05, so each needs structural work.
+
+**The profile of `code refs` after `c7a6fcf2d2`** (`.agent-tmp/profile-code.txt`, the
+registry tree), by bytes live at the peak: `disk_index::encode` 15.5%
+(`crates/nvs-lsp/src/disk_index.rs:319`, `out.out.extend_from_slice(&body.out)`) and the
+body's `Writer::u32` growth 8.4% (`:537`), `index::add` 11.6% (`index.rs:4393`) and 2.9%
+(`:4391`), the syntax index's `Entry` rows 8.9%, the `Stmt` and `Arg` lists 6.9% and 6.7%,
+`ParseCache::entry` 3.8%, `Trivia` 3.8%, `index::Occurrence` 3.8% and its `reserve` 2.2%,
+`Operands` 2.7%. By blocks: `walk::Node`'s `grow_one` 10.9% and the `(&str, walk::Field)`
+list 6.1%, `index::add` 5.5%, `deprecated::collect` 4.7% (`deprecated.rs:648`), `QName`'s
+`Display` 4.5%, `QName::join`'s `shared_concat` 3.5%, `QName::parse` 2.7%.
+
+In order: 1. **The index file's save is the peak of `code refs`.** `encode` writes the body
+into one growing `Writer`, then copies it after the header and the path table into a
+second, and appends the checksum, so the body is live twice, and the copy's checksum push
+may double it. The path table comes before the body in the file and is only known once
+the body is written. Ways out, to weigh: write the header, the table and the body to the
+file in turn with an incremental checksum (`nvs_config::cache::content_hash` is one call
+over one slice today), or move the path table after the body (an index format bump, and
+`decode` reads the table first). A cold `code refs` with no writable folder saves nothing,
+so the one-worker and every-core peaks both fall by about a quarter if the save holds one
+copy. 2. `walk::Node`'s and `walk::Field`'s growth (`nvs_syntax::walk`): 17% of blocks, so
+the allocations per token of `code refs` lean on it; find its caller with
+`start-cost --callers "walk::Node"`. 3. `deprecated::collect` (`deprecated.rs:648`). 4. The
+items of the check's list below.
+
+Tests that may go red at the full gate, from this session: an `nvs-types` or `nvs-ir`
+test that builds an `ExprInfo::RouteLink` with its fields inline, or a `MethodSig` with
+`type_params` or `route_slots` (every test target builds, so none is expected).
 
 **The profile of `check` after `ce747192cf`** (the registry tree, `.agent-tmp/start-cost/dhat.json`),
 by bytes live at the peak: `Box<ResolvedCall>` 10.7% (now 16% smaller), the `ExprInfo` table
@@ -1004,13 +1043,9 @@ lists 4.5%, the `MethodSig` map's rehash 3.4% (and its `new_uninitialized`), `Op
 `Box<ResolvedCall>` 2.4%, the `Arg` lists 2.0%, `cook_single_quoted` 1.9%,
 `uses::insert_member` 1.7%, `QName::member_text` 1.5%, `QName::parse` 1.4%.
 
-In order: 1. **`MethodSig`'s rare fields behind one `Option<Box<_>>`**, as `ResolvedCall`'s
-are. Its map keeps a 248-byte value in every bucket, empty or full. `route_slots` (32
-bytes), `type_params` and `type_bounds` (24 each, empty for every user method),
-`core_class` and `contagious_return` are rare. Builders: `core_lib.rs:656`,
-`error_lib.rs:380`, `ext_lib.rs:358`, `iter_lib.rs:387`, `signatures.rs:2180`; readers of
-`type_params` are about 60 lines. 2. A `--profile code` run, which this session did not
-take: the index's makeup moved. 3. The items of the older lists below.
+That list's first two items are taken (`c7a6fcf2d2`, and the `code refs` profile above).
+`HookedProperty` (112 bytes) is now the widest `ExprInfo` variant; its `get` and `set`
+labels and the `ClassConst` variants' `ConstArg` (48 bytes) are the next width levers.
 
 Tests that may go red at the full gate, from this session: a test that pins a stored record's
 bytes or the format number 11, and an `nvs-syntax` test that reads an index row's `parent`
