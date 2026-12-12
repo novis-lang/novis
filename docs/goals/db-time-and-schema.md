@@ -354,17 +354,28 @@ goal runs after `derive-gaps`.
 `Core\Db\Row::instant`, `Core\Db\Schema::fromArray` and `Core\Db\Connection::query`. Their folders
 are disjoint. None of them builds, and the session builds once they all end.
 
-- [ ] For `Core\Db::statementCount`: `about.md`, three examples, one bench with its growth, one attack
+- [x] For `Core\Db::statementCount`: `about.md`, three examples, one bench with its growth, one attack
   and the tests from Novis and from Rust, at the paths `bun nv proofs --id 'Core\Db::statementCount'`
   prints. `rule:testing/feature-proofs`.
-- [ ] For `Core\Db\Row::instant`, `Core\Db\Schema::fromArray`, `Core\Db\Schema::planAgainst`,
+  - [x] about.md and three examples, blessed
+  - [x] bench and attack, run green
+  - [x] a second Novis case (transaction, refused statement), run green by name
+- [x] For `Core\Db\Row::instant`, `Core\Db\Schema::fromArray`, `Core\Db\Schema::planAgainst`,
   `Core\Db\Connection::query` and `Core\Db\Connection::queryAs`: each `about.md` names the change, with
   one example where it is new, and what `bun nv proofs --id '<feature>'` names as owed.
+  - [x] Row::instant: skip file deleted, bench and attack on SQLite, example 02 reads a zone-less column
+  - [x] query and queryAs: about.md and example 03 each
+  - [x] fromArray (`datetime(3)`, unknown key) and planAgainst about.md; the cards of query and fromArray
 - [ ] Each page `bun nv site --check stale` names after the change, reread and stamped with
   `bun nv site --stamp`.
-- [ ] `website/src/data/changes.json:1`: the entries of § *Website*.
+  - [x] the newcomer review of 26 texts, every finding fixed, stamped
+  - [x] 15 stale keys reread and stamped
+  - [ ] the five pages and five cards left, and `changes.json` (see ## Handoff)
+- [x] `website/src/data/changes.json:1`: the entries of § *Website*.
   `rule:testing/every-change-reaches-the-website`.
 - [ ] `bun nv proofs --owed --goal db-time-and-schema`, and every proof it names is written.
+  - [x] every about, example, bench, attack and case written
+  - [ ] the stale perf figures of every `Core\Db`, `Core\Time` and `Core\Queue` class recorded
 
 ### 7. the goal is verified once, and every failure is fixed
 
@@ -375,43 +386,51 @@ are disjoint. None of them builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 4 are done. Stage 1's and stage 4's server legs other than SQLite first run in CI's
-matrix, because Docker is not running here, so `bun nv db-matrix --all` did not run. If one is red, look first at the server's cast of the bound text
-in `instant_read_back` (`crates/nvs-stdlib/tests/db_stream.rs`). Stage 2 converts a scalar `Instant`
-property only: a list element (`array<Instant>` over a PostgreSQL `timestamp[]`) is not converted.
+Stages 1 to 5 are done. Their server legs first run in CI (no Docker here). A red one: look first
+at `instant_read_back` (`crates/nvs-stdlib/tests/db_stream.rs`) and at how the server prints
+`CURRENT_TIMESTAMP(n)` and `datetime2(n)`.
 
-Stage 4: if a server leg of `a_time_precision_and_the_text_family_introspect_back_to_an_empty_plan`
-is red in CI, look first at how that server prints a default of `CURRENT_TIMESTAMP(n)` and a
-`datetime2(n)`.
+Stage 6 is almost done. Every proof is written, the cards of `query` and `fromArray` say what
+changed, and `changes.json` has the seven entries. Every review finding in a text this goal wrote is
+fixed and stamped. The `Row::instant` examples need PostgreSQL, so example 02's `.out` was written
+from the code and not by a run.
 
-Stage 5 is done. `Core\Db::statementCount` counts in `QueryWatch::file` (`db/span.rs`), and
-`Spans::file` (`queue.rs`) adds the queue statements nothing took. The word is `Ctx::statements`.
-The group runner (`nvs-host/src/group.rs`, `Child::run`, `collect`) adds a task's count to its
-parent. The standing decision records why the count is per span filed and not per watch built. The
-`statement-count` case ran green with the suite's binary, `bun nv names --check` is green, the build
-and clippy are green, and `bun nv rules --render` is clean.
-
-The nightly run the sweep listed (48852666865, sha `e3a5a4e8ea`) is the one fixed by later commits
-before stage 1: `fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95` and `6db3e2779e`. No test
-is expected to go red.
+Tests that may go red at stage 7's full gate:
+- `task-after-response-deadline-of-zero-or-less-is-already-over.nvst`: red once under load, green
+  alone.
+- The open causes of push run 48973092234: the `cold_memory.rs:730` and `zero_growth.rs:409` byte
+  drift, and nvs-lsp `walk.rs:736` and `:791`.
+- ASAN and linux conformance 2/2. Their logs stop in nvs-runtime's lib tests with no error line.
+The nightly 48852666865 is fixed by commits after its sha.
 
 ### Next
 
-Stage 6: the feature proofs, under its **Split:** line. Start with `bun nv proofs --owed --goal
-db-time-and-schema` and `bun nv proofs --id 'Core\Db::statementCount'`. The card is
-`STATEMENT_COUNT_DOC` (`crates/nvs-stdlib/src/db/registry.rs`), and the rule is
-`docs/rules/observability/a-request-counts-its-statements.md`. A `statementCount` attack can try to
-raise or reset the count from inside a task.
+Stage 6's last two checkpoints, then stage 7.
 
-Stage 6 also owes, for `Core\Db\Schema::fromArray`, an example of `datetime(3)` and the
-`SchemaError::BadTimePrecision` message in its card, and for `Core\Db\Schema::planAgainst` the MySQL
-`instant` and `TEXT` family in its `about.md` (`breaking: true` in `changes.json`).
-
-Stage 6 owes, for `Core\Db\Row::instant`: `data/proofs/skip/core/Db-Row/instant.json` says SQLite
-has no column the member reads. That is no longer true, so the skip file is deleted and the member
-gets its example, bench and attack on SQLite.
+- **Perf.** A `--record-perf` over every class `bun nv proofs --owed --goal db-time-and-schema`
+  lists may still be running when this session ends; its log is `.agent-tmp/perf2.log`. If
+  `data/perf/members.ndjson` is uncommitted, check the log ends with `exit 0`, and commit the ledger.
+  Then rerun `--owed`. Each `--group` is one exact class name, not a prefix. A busy machine makes
+  the calibration measure nothing, so run it with nothing else building.
+- **Stale pages.** `bun nv site --check stale` still names the about.md of
+  `Connection::execute`, `Connection::executeMany`, `Transaction::queryAs`, `Transaction::execute`
+  and `Transaction::executeMany`. They moved through the shared timeout entry and the `Instant` bind.
+  Add one sentence each that an `Instant` binds as UTC, where the page talks about values, then reread
+  and `bun nv site --stamp`.
+- **Review left.** `bun nv site --review` still lists five cards: `help:` of those five members, plus
+  `Connection::queryAs`, and `changes.json`. The reader's findings are in older text:
+  - The `Transaction::executeMany` card says "Each run is its own transaction" and "use
+    `runTransaction`". On a transaction that is wrong, so it needs a card of its own.
+  - `queryAs`: "Both errors come from the call itself, but they are found when the program runs."
+  - `changes.json`: older entries that read densely.
+  Fix each, review again, and stamp.
+- The `execute` card does not say an `Instant` binds. Add it with the same sentence as `query`'s.
 
 ### Backlog
+
+- A SQLite `TIMESTAMPTZ` cell with offset `+25:00` reads as a moment; an offset past `±18:00`
+  should throw. `9999-12-31 23:59:59` is refused in both column kinds, although `Instant` holds that
+  year. Found by the `Row::instant` attack; outside this goal.
 
 - SQL Server's `NVARCHAR(n)` takes `n` up to 4,000, and the emitter writes `NVARCHAR(n)` for any
   `text(n)`, so a `text(5000)` fails on that server. It is outside this goal; the fix is
