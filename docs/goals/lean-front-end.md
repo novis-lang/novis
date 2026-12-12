@@ -1168,6 +1168,18 @@ builds, and the session builds once they all end.
                       index reads its rows from the thread's flat walk (`1d5ae2f35d`), and
                       the project walk lists folders with `read_dir` (`e8e3f156d3`): the
                       check 170,196; `code refs` 175,019, 4.37, and 202,296 at every core.
+                    - [x] The `code refs` bounds lowered from two runs of the file
+                      (`da1b477dcd`): one worker 59.5 and 4.9, every core 74.3 and 5.6, the
+                      check's peak 62.2.
+                    - [x] The built-in manifests' member types are read once per process:
+                      the first `hir_classes` hands its parse to `BuiltIns::build`
+                      (`de1b6d9344`): `code refs` 172,475, the check 167,755.
+                    - [x] Every enum table reads the built-in components' enums from one
+                      process-wide table (`BuiltInEnums`, `aafa7431cf`): `code refs` 170,516,
+                      and 192,402 at every core.
+                    - [x] A union already interned is found by its members with no list built
+                      (`TypeInterner::find_union`, `499b402d6f`): the check 166,544;
+                      `code refs` 169,407, and 191,295 at every core.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -1191,22 +1203,21 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9's first three items are done. This session's three slices
-(`ba107330de`, `1d5ae2f35d`, `e8e3f156d3`) are recorded under stage 9. One run of the
-large-program cases after the last one, all green: the check at 56.49 bytes per source
-byte (bound 62.6) and 170,196 allocations, 4.25 per token (bound 4.7). A cold `code refs`
-at one worker at 54.07 (bound 59.8) and 175,019, 4.37 (bound 5.4). At every core 67.48
-(bound 75.0) and 202,296, 5.05 (bound 6.3). The bounds were not lowered this session:
-lower `CODE_ONE_WORKER` and `CODE_EVERY_CORE`'s allocations from a run of the whole file
-(twice, the higher figure). Clippy is clean. `walk::FLAT` is a new per-thread list.
+Stages 1 to 8 are done. Stage 9's first three items are done. This session's four slices
+(`da1b477dcd`, `de1b6d9344`, `aafa7431cf`, `499b402d6f`) are recorded under stage 9. The
+bounds were lowered from two runs of the whole `start_cost` file: `CODE_ONE_WORKER` 59.5 and
+4.9, `CODE_EVERY_CORE` 74.3 and 5.6, `CHECK` 62.2 and 4.7. The last run, all green: the
+check at 56.19 bytes per source byte and 166,544 allocations, 4.16 per token. A cold
+`code refs` at one worker at 54.15 and 169,407, 4.23. At every core 65.16 and 191,295,
+4.78. Clippy is clean.
 
-Nightly 48852666865 ran on `origin/main` `e3a5a4e8ea`, still unmoved. Local `main` fixes
-each failure (`fefd14707b`, `ea5665beec`, `7ff4351194`, `e990155cb3`, `08b317b2c7`,
-`e459bcad95`); only a push and the next nightly confirm them.
+Nightly 48852666865 ran on `origin/main` `e3a5a4e8ea`, which is still 445 commits behind
+local `main`. Local `main` fixes each failure (`fefd14707b`, `ea5665beec`, `7ff4351194`,
+`e990155cb3`, `08b317b2c7`, `e459bcad95`); only a push and the next nightly confirm them.
 
-**How far the final bounds are.** The allocations are near: the check needs about 10,100
-fewer (160,116 is 4 per token), and `code refs` about 15,000 at one worker and 42,000 at
-every core. The peaks are not near: 56.53 against 14 and 53.97 against 24. The check's
+**How far the final bounds are.** The allocations are near: the check needs about 6,400
+fewer (160,116 is 4 per token), and `code refs` about 9,300 at one worker and 31,200 at
+every core. The peaks are not near: 56.19 against 14 and 54.15 against 24. The check's
 peak holds every file's tree (the `Stmt`, `ClassMember`, `Param` and `Arg` lists are about
 15% of it, 8.5 bytes per source byte alone), the class signatures and the expression
 table. Small sites will not close that gap. The lever is to stop holding every file's
@@ -1223,22 +1234,27 @@ every core, 14 for the check, and 4 allocations per token for both.
 (its DHAT file kept as `.agent-tmp/dhat-code5.json`; `start-cost/dhat.json` is the code
 one too). Rank callers with `bun .agent-tmp/callers.ts <dhat> "<frame>" ""`.
 
-**Next, in order, by blocks** (items 1 to 3 of the last list are taken):
-1. Lower `CODE_ONE_WORKER` and `CODE_EVERY_CORE`'s `allocations_per_token` to the new
-   figures plus 10%, from two runs of `cargo test --test start_cost -- --nocapture`.
-2. `code refs`: `Surfaces::record` 4,210 (`file_key.rs:352`, once per file per check),
-   `index::add_shared`'s `add_keyed` 2,867 (`index.rs:4512`).
-3. The built-in manifests' method types are parsed twice per process: once in
-   `ext_lib::hir_classes` (`ext_lib.rs:89`, only to filter the method names) and once in
-   `ext_lib::seed` for `BuiltIns`: about 2,600 blocks (`TypeParser::ty`,
-   `Manifest::named`). Building `BuiltIns` in `hir_classes` moves the check phase's seed
-   into the `built_in` phase of `ALLOCATIONS` (`start_cost.rs:36`); a kept parse per
-   built-in manifest does not. Weigh both.
+**Next, in order, by blocks** (the last list's items 1 and 3 are taken, and the
+built-in enums and the union lookup beside them):
+1. A new `code refs` profile (`bun nv start-cost --profile code --large`, in the
+   background), since `dhat-code5.json` predates nine slices.
+2. `code refs`: `Surfaces::record` 4,210 (`file_key.rs:352`, the kept `Reads` box, once per
+   file per check, so it stays unless a check that moved nothing keeps the old box).
+   `index::add_keyed`'s list 2,867 (`index.rs:4512`): a `Posted::Two` variant was weighed
+   and declined this session. `At` is 24 bytes, so every postings bucket would grow from
+   48 to 72 bytes, which works against the peak bound.
+3. Per-method copies in `code refs`, each 1,500 or more (one per method of
+   `large_program`): `index::Spelled::of` (`index.rs:6044`), `index::joined::<3>`
+   (`:6024`), `surface::member_symbol` (`surface.rs:562`), `signatures::member_symbol`
+   (`signatures.rs:2108`). Then `index::short_names` 1,225 (`index.rs:3952`),
+   `SourceFile::new` 1,692 (`source.rs:109`), and `SourceMap::read`'s two and `place` at
+   842 each (one per file).
 4. `record_secret_returns` (`check.rs`, next to `record_property_types`) still copies its
    class label and method names; small, as only a class with a secret return has a row.
-5. `QName::parse`: `with_joined` 840 and `requires::record_name` 440 in `code refs`,
-   `ext_lib::enum_name` 349 (`ext_lib.rs:156`).
-6. The check: `insert_member` 3,102 (weighed, stays), `Arc<[TypeId]>` 2,286,
+5. `QName::parse`: `with_joined` 840 and `requires::record_name` 440 in `code refs`.
+   `ext_lib::enum_name` now runs once per process for a built-in set.
+6. The check: `insert_member` 3,102 (weighed, stays), `Arc<[TypeId]>` 2,286 (a repeated
+   union is now taken),
    `ExprTypeTable::record_type`'s map rehash 1,502 (`expr_table.rs:4708`), `Uses::class`
    from `resolve_name_type` 780 (`lower.rs:1279`), `Touches::join` 1,614 and
    `effects::own` 1,251 (`effects.rs:155`, a slot's name copied from the instruction's
@@ -1246,7 +1262,16 @@ one too). Rank callers with `bun .agent-tmp/callers.ts <dhat> "<frame>" ""`.
    `layout::flatten_fields` 1,219, `build_class_layouts`' `Display` 745 (`layout.rs:633`).
 7. The peak: a design for freeing each file's tree once its walk and lowering are done.
 
-Tests that may go red at the full gate, from this session: an `nvs-syntax` index test
+Tests that may go red at the full gate, from this session: an `nvs-types` extension test
+that loads two different built-in sets in one process and reads the second's enums or
+member names (only the first set is shared, as with `BuiltIns`; any other set is read
+as before), an `nvs-types` enum test that counts `EnumTable::iter`'s entries for a set
+with built-in components (they are listed once, under the table's own entries, as
+before), and an `nvs-types` interner test that reads a union through the general index
+(unions are kept in their own map; `find` and `intern` read it, and every test target
+builds).
+
+Tests that may go red at the full gate, from the session before: an `nvs-syntax` index test
 whose parent or end ids depended on the tree walk (the flat walk gives the same pre-order,
 so none is expected), an `nvs-hir` `lenders` test of a symbolic link or an unreadable
 folder (each is skipped as before), a `lenders` or `nvs-cli` test that pins the order
@@ -1254,7 +1279,7 @@ folder (each is skipped as before), a `lenders` or `nvs-cli` test that pins the 
 `nvs-types` or `nvs-ir` test that compares a `property_types` entry or a
 `ClassSignature::properties` key with a `String` (every test target builds).
 
-Tests that may go red at the full gate, from the session before: an `nvs-fmt` or `nvs-syntax`
+Tests that may go red at the full gate, from two sessions before: an `nvs-fmt` or `nvs-syntax`
 test that reads `Parsed::modifiers` as a `Vec<Vec<WrittenModifier>>` (every test target
 builds, so none is expected), an `nvs-syntax` lexer test that relied on popping the outer
 mode (it is never popped now; the old stack panicked there), and an `nvs-types` test of a
