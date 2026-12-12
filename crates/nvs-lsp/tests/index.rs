@@ -1484,6 +1484,9 @@ mod never_stale {
             (0, 0),
             "every record of the loaded index was read from its file"
         );
+        // The documents' parse cache shares each built record's surface rows,
+        // so it goes first: the index then holds what it alone keeps.
+        drop(documents);
         let built = compacted_bytes(built);
         let loaded = compacted_bytes(loaded);
         assert_eq!(

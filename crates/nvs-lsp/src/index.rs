@@ -739,6 +739,50 @@ impl Indexed {
     }
 }
 
+/// The distinct names [`SymbolIndex::compact`] has met, each one copy the
+/// index owns. Freed when the compact ends.
+#[derive(Default)]
+struct SharedNames(rustc_hash::FxHashSet<Arc<str>>);
+
+impl SharedNames {
+    /// Makes `name` the one copy of its text. The first copy of a text is
+    /// made afresh, so no name the index keeps is shared with a table outside
+    /// it, such as a check's, and the index's bytes do not depend on what
+    /// else is alive.
+    fn one(&mut self, name: &mut Arc<str>) {
+        match self.0.get(&**name) {
+            Some(one) => {
+                if !Arc::ptr_eq(one, name) {
+                    *name = Arc::clone(one);
+                }
+            }
+            None => {
+                let one: Arc<str> = Arc::from(&**name);
+                self.0.insert(Arc::clone(&one));
+                *name = one;
+            }
+        }
+    }
+
+    /// Makes every name `indexed` keeps as an `Arc<str>` one copy.
+    fn share_record(&mut self, indexed: &mut Indexed) {
+        for declared in &mut indexed.decls {
+            self.one(&mut declared.symbol);
+        }
+        for occurrence in indexed.occurrences.iter_mut().chain(&mut indexed.requests) {
+            self.one(&mut occurrence.symbol);
+            if let Some(caller) = &mut occurrence.caller {
+                self.one(caller);
+            }
+        }
+        if let Some(uses) = &mut indexed.uses {
+            for name in uses.used.iter_mut().chain(&mut uses.missed) {
+                self.one(name);
+            }
+        }
+    }
+}
+
 /// Frees the room of `strings` and of each string beyond its length.
 fn shrink_strings(strings: &mut Vec<String>) {
     strings.shrink_to_fit();
@@ -1421,17 +1465,26 @@ impl SymbolIndex {
     /// grew, and one the index file read back keeps none, so each record is
     /// shrunk to its length ([`Indexed::shrink_to_fit`]). Without that, a
     /// warm start's resting heap rose by about 7 KB for each file opened
-    /// since the start. After this the index holds the same bytes as any
-    /// index with the same contents, so the resting heap is a function of
-    /// the tree. Changes
-    /// nothing a reader sees, and leaves [`generation`](Self::generation) as
-    /// it was. Costs one pass over the index, once per long idle.
+    /// since the start. Each name a record or a posting keeps as an
+    /// `Arc<str>` becomes one copy per distinct name ([`SharedNames::one`]): an
+    /// analysis shares a name across the files of one check, and the index
+    /// file reads each name as its own copy. After this the index holds the
+    /// same bytes as any index with the same contents, so the resting heap is
+    /// a function of the tree. Changes nothing a reader sees, and leaves
+    /// [`generation`](Self::generation) as it was. Costs one pass over the
+    /// index and a set of its distinct names while it runs, once per long
+    /// idle.
     pub fn compact(&mut self) {
+        let mut names = SharedNames::default();
+        for indexed in self.files.values_mut() {
+            names.share_record(indexed);
+        }
         let mut shared: BTreeSet<Arc<Path>> = BTreeSet::new();
         for postings in self.postings_mut() {
             let entries: Vec<(Arc<str>, Posted)> = std::mem::take(postings)
                 .into_iter()
-                .map(|(name, at)| {
+                .map(|(mut name, at)| {
+                    names.one(&mut name);
                     let at = at
                         .iter()
                         .map(|(path, row)| {
@@ -1452,7 +1505,7 @@ impl SymbolIndex {
                 .collect();
             *postings = entries.into_iter().collect();
         }
-        drop(shared);
+        drop((shared, names));
         rebuild(&mut self.files);
         rebuild(&mut self.reads);
         rebuild(&mut self.programs);
