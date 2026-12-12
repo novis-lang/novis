@@ -224,7 +224,7 @@ pub fn signature(
     }
     let target = members
         .iter()
-        .position(|member| member.symbol == declared.symbol)
+        .position(|member| *member.symbol == *declared.symbol)
         .ok_or_else(|| format!("`{symbol}` cannot be read."))?;
     let old = members[target].params.clone();
     if members

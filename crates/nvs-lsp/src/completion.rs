@@ -1495,7 +1495,7 @@ fn prefixes(cursor: &Cursor<'_>, text_start: BytePos) -> Vec<CompletionItem> {
         .symbols
         .types()
         .filter(|declared| namespace_kind(declared.kind).is_some())
-        .map(|declared| declared.symbol.clone());
+        .map(|declared| declared.symbol.to_string());
     let loaded = cursor
         .analysed
         .module
@@ -3265,7 +3265,7 @@ fn under(
         if let Some(rest) = under_prefix(&declared.symbol, prefix) {
             found.insert(
                 rest.clone(),
-                named_type(rest, kind, declared.symbol.clone()),
+                named_type(rest, kind, declared.symbol.to_string()),
             );
         }
     }
@@ -4205,7 +4205,7 @@ impl<'a> Classes<'a> {
         Self(
             symbols
                 .types()
-                .map(|declared| (declared.symbol.as_str(), declared))
+                .map(|declared| (&*declared.symbol, declared))
                 .collect(),
         )
     }
@@ -4595,7 +4595,7 @@ fn every_type(symbols: &SymbolIndex, from: Option<&Analysed>) -> Vec<TypeRow> {
     let declared = symbols.types().filter_map(|declared| {
         let kind = namespace_kind(declared.kind)?;
         let offered = from.is_none_or(|analysed| loadable(analysed, declared));
-        Some((declared.symbol.clone(), kind, Tier::Workspace, offered))
+        Some((declared.symbol.to_string(), kind, Tier::Workspace, offered))
     });
     declared.chain(core).collect()
 }
@@ -4622,7 +4622,7 @@ fn loadable(analysed: &Analysed, declared: &Declaration) -> bool {
     let outer = declared
         .symbol
         .split_once("::")
-        .map_or(declared.symbol.as_str(), |(class, _)| class);
+        .map_or(&*declared.symbol, |(class, _)| class);
     let name = QName::parse(outer);
     analysed.module.symbols.get(&name).is_some() || map.loads_file(&name, &declared.site.path)
 }

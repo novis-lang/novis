@@ -179,7 +179,7 @@ fn implementations_list_every_subtype_transitively_and_every_overrider() {
     let symbols = |found: &[&nvs_lsp::Declaration]| -> Vec<String> {
         found
             .iter()
-            .map(|declared| declared.symbol.clone())
+            .map(|declared| declared.symbol.to_string())
             .collect()
     };
 
@@ -227,13 +227,13 @@ fn an_outline_lists_a_files_declarations_nested_by_owner_in_source_order() {
     let outline = query::outline(project.workspace.index(), &project.at("src/Cart.nvs"));
     let top: Vec<&str> = outline
         .iter()
-        .map(|entry| entry.declaration.symbol.as_str())
+        .map(|entry| &*entry.declaration.symbol)
         .collect();
     assert_eq!(top, [r"Shop\Cart"]);
     let members: Vec<&str> = outline[0]
         .members
         .iter()
-        .map(|entry| entry.declaration.symbol.as_str())
+        .map(|entry| &*entry.declaration.symbol)
         .collect();
     assert_eq!(
         members,

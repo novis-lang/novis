@@ -437,8 +437,8 @@ fn above(index: &SymbolIndex, class: &str) -> BTreeSet<String> {
     let mut todo = vec![class.to_owned()];
     while let Some(next) = todo.pop() {
         for up in index.supertypes(&next) {
-            if seen.insert(up.symbol.clone()) {
-                todo.push(up.symbol.clone());
+            if seen.insert(up.symbol.to_string()) {
+                todo.push(up.symbol.to_string());
             }
         }
     }
@@ -717,7 +717,7 @@ fn resolved(index: &SymbolIndex, uses: &[String], space: &str, word: &str) -> Op
                     | DeclKind::Attribute
             )
         })
-        .map(|declared| declared.symbol.clone())
+        .map(|declared| declared.symbol.to_string())
 }
 
 /// How the file `path` writes the type `full` at `at`: its short name where

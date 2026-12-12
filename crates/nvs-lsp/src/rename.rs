@@ -479,7 +479,7 @@ pub fn relocated(
         let Some(name) = names.into_keys().next() else {
             continue;
         };
-        if name == symbol {
+        if *name == *symbol {
             continue;
         }
         let declared = index
@@ -1094,8 +1094,8 @@ pub(crate) fn family(index: &SymbolIndex, method: &str) -> Vec<String> {
             .into_iter()
             .chain(index.overriders(&current))
         {
-            if !found.contains(&related.symbol) {
-                found.push(related.symbol.clone());
+            if !found.iter().any(|known| **known == *related.symbol) {
+                found.push(related.symbol.to_string());
             }
         }
     }
@@ -1178,8 +1178,8 @@ fn lineage(index: &SymbolIndex, class: &str) -> BTreeSet<String> {
                 index.subtypes(&current)
             };
             for declared in next {
-                if found.insert(declared.symbol.clone()) {
-                    pending.push(declared.symbol.clone());
+                if found.insert(declared.symbol.to_string()) {
+                    pending.push(declared.symbol.to_string());
                 }
             }
         }
@@ -1371,7 +1371,7 @@ fn callback_uses(
                     index
                         .subtypes(&current)
                         .into_iter()
-                        .map(|below| below.symbol.clone()),
+                        .map(|below| below.symbol.to_string()),
                 );
             }
         }

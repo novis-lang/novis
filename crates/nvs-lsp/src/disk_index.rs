@@ -1236,7 +1236,7 @@ impl<'a> Reader<'a> {
     }
 
     fn declaration(&mut self) -> Option<Declaration> {
-        let symbol = self.string()?;
+        let symbol = Arc::from(self.str()?);
         let kind = kind_of(self.u8()?)?;
         let site = self.site()?;
         let visibility = visibility_of(self.u8()?)?;

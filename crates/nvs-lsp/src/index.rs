@@ -262,7 +262,8 @@ pub struct Site {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Declaration {
     /// The name, spelled the way the module doc's first decision spells it.
-    pub symbol: String,
+    /// A type's is its `QName`'s own string, and the postings share it.
+    pub symbol: Arc<str>,
     /// What it declares.
     pub kind: DeclKind,
     /// Where the declared name itself was written — never the whole
@@ -657,7 +658,6 @@ impl Indexed {
     /// it was made. [`SymbolIndex::compact`] calls it at the long idle.
     fn shrink_to_fit(&mut self) {
         for declared in &mut self.decls {
-            declared.symbol.shrink_to_fit();
             shrink_strings(&mut declared.supertypes);
             declared.parameters.shrink_to_fit();
             for parameter in &mut declared.parameters {
@@ -2952,10 +2952,10 @@ impl SymbolIndex {
                 };
                 files.insert(stored.as_path());
                 if let Some(declared) = indexed.decls.get(*at)
-                    && declared.symbol != class
-                    && classes.insert(declared.symbol.clone())
+                    && *declared.symbol != *class
+                    && classes.insert(declared.symbol.to_string())
                 {
-                    queue.push(declared.symbol.clone());
+                    queue.push(declared.symbol.to_string());
                 }
             }
         }
@@ -3251,7 +3251,7 @@ impl SymbolIndex {
                     | DeclKind::TypeAlias => {
                         !(scanned && !declared.supertypes.is_empty())
                             && !decls.iter().any(|member| {
-                                owner_of(&member.symbol) == Some(declared.symbol.as_str())
+                                owner_of(&member.symbol) == Some(&*declared.symbol)
                                     && (self.used(member, scope)
                                         || (member.kind == DeclKind::Method
                                             && self.reached_otherwise(member)))
@@ -3267,7 +3267,7 @@ impl SymbolIndex {
     /// a name a string or the configuration writes.
     fn used(&self, declared: &Declaration, scope: &Unused) -> bool {
         let name = own_name(&declared.symbol);
-        self.by_use.contains_key(declared.symbol.as_str())
+        self.by_use.contains_key(&*declared.symbol)
             || self.entered(declared)
             || self.by_written.contains_key(name)
             || scope.configured.contains(name)
@@ -3280,7 +3280,7 @@ impl SymbolIndex {
         !declared.routes.is_empty()
             || declared.test
             || declared.attributed
-            || self.by_request.contains_key(declared.symbol.as_str())
+            || self.by_request.contains_key(&*declared.symbol)
     }
 
     /// Whether the method `declared` is reached with no occurrence of its
@@ -3307,7 +3307,7 @@ impl SymbolIndex {
                 if !seen.insert(other.symbol.clone()) {
                     continue;
                 }
-                if self.by_use.contains_key(other.symbol.as_str()) || self.entered(other) {
+                if self.by_use.contains_key(&*other.symbol) || self.entered(other) {
                     return true;
                 }
                 pending.push(other.symbol.clone());
@@ -3441,7 +3441,7 @@ impl SymbolIndex {
         seen: &mut FxHashSet<String>,
         found: &mut Vec<&'a Declaration>,
     ) {
-        if !seen.insert(ty.symbol.clone()) {
+        if !seen.insert(ty.symbol.to_string()) {
             return;
         }
         if let Some(declared) = self.method_of(&ty.symbol, name) {
@@ -3471,7 +3471,7 @@ impl SymbolIndex {
         let mut next = 0;
         while let Some(&ty) = pending.get(next) {
             next += 1;
-            if !seen.insert(ty.symbol.clone()) {
+            if !seen.insert(ty.symbol.to_string()) {
                 continue;
             }
             if let Some(declared) = self.method_of(&ty.symbol, name) {
@@ -3809,9 +3809,9 @@ impl SymbolIndex {
                 add(&mut self.by_supertype, above, posting.clone());
             }
             if declared.kind.is_type() {
-                add(&mut self.types, &declared.symbol, posting.clone());
+                add_shared(&mut self.types, &declared.symbol, posting.clone());
             }
-            add(&mut self.by_symbol, &declared.symbol, posting);
+            add_shared(&mut self.by_symbol, &declared.symbol, posting);
         }
         for (at, used) in indexed.occurrences.iter().enumerate() {
             add_shared(&mut self.by_use, &used.symbol, (Arc::clone(&key), at));
@@ -3826,7 +3826,7 @@ impl SymbolIndex {
             add(&mut self.by_written, word, (Arc::clone(&key), at));
         }
         for (at, name) in indexed.uses.iter().flat_map(|uses| &uses.used).enumerate() {
-            add(&mut self.by_used, name, (Arc::clone(&key), at));
+            add_shared(&mut self.by_used, name, (Arc::clone(&key), at));
             if let Some(owner) = owner_of(name) {
                 add(&mut self.by_used_on, owner, (Arc::clone(&key), at));
             }
@@ -3837,7 +3837,7 @@ impl SymbolIndex {
             .flat_map(|uses| &uses.missed)
             .enumerate()
         {
-            add(&mut self.by_missed, name, (Arc::clone(&key), at));
+            add_shared(&mut self.by_missed, name, (Arc::clone(&key), at));
             if let Some(owner) = owner_of(name) {
                 add(&mut self.by_missed_on, owner, (Arc::clone(&key), at));
             }
@@ -4827,10 +4827,10 @@ fn declarations<'a>(
         if symbol.decl_span.file != loaded.id {
             continue;
         }
-        let class = symbol.qname.to_string();
+        let class = symbol.qname.shared();
         let declared = scope.declared_type(&symbol.qname);
         found.push(Declaration {
-            symbol: class.clone(),
+            symbol: Arc::clone(&class),
             kind: DeclKind::of_symbol(symbol.kind),
             site: site(path, symbol.decl_span),
             // A type declaration carries no visibility modifier: it is reachable
@@ -4855,7 +4855,7 @@ fn declarations<'a>(
     // `Name::field`, so a key a payload writes is a use of it.
     for field in crate::attribute_decls::declared_fields(analysed, loaded.id) {
         found.push(Declaration {
-            symbol: field.symbol(),
+            symbol: Arc::from(field.symbol()),
             kind: DeclKind::Field,
             site: site(path, field.span),
             visibility: Visibility::Public,
@@ -5024,7 +5024,7 @@ fn parsed_fields(
 /// visibility, and nothing the index reads off an analysis.
 fn outlined(symbol: String, kind: DeclKind, site: Site, visibility: Visibility) -> Declaration {
     Declaration {
-        symbol,
+        symbol: Arc::from(symbol),
         kind,
         site,
         visibility,
@@ -5089,7 +5089,7 @@ fn members(
 ) {
     let tests = analysed.exprs.tests(class).unwrap_or_default();
     for (name, kind, visibility) in member_names(body) {
-        let Some(symbol) = member_symbol(class, body.file, name) else {
+        let Some(symbol) = shared_member_symbol(class, body.file, name) else {
             continue;
         };
         let method = kind == DeclKind::Method;
@@ -5099,7 +5099,7 @@ fn members(
                 .routes()
                 .rows()
                 .iter()
-                .filter(|row| row.handler == symbol)
+                .filter(|row| *row.handler == *symbol)
                 .map(|row| format!("{} {}", row.verb.to_ascii_uppercase(), row.path))
                 .collect()
         } else {
@@ -5335,6 +5335,12 @@ fn member_symbol(class: &str, file: &SourceFile, name: Span) -> Option<String> {
         symbol.push_str(spelling);
         symbol
     })
+}
+
+/// [`member_symbol`] as one shared string, made in one allocation.
+fn shared_member_symbol(class: &str, file: &SourceFile, name: Span) -> Option<Arc<str>> {
+    let spelling = text_of(file, name);
+    (!spelling.is_empty()).then(|| joined([class, "::", spelling]))
 }
 
 /// The names `qname` directly extends or implements, spelled the way the
@@ -5636,7 +5642,7 @@ fn compared_names<'a>(
             if names.assigned.is_some() || !implements {
                 continue;
             }
-            let caller = member_symbol(&class, file, method.name).map(Arc::from);
+            let caller = shared_member_symbol(&class, file, method.name);
             for span in names.compared {
                 let property = format!("${}", text_of(file, span));
                 let owner = nvs_hir::hierarchy::find_in_ancestors(&symbol.qname, graph, |above| {
@@ -5700,13 +5706,13 @@ fn method_bodies<'a>(
         let Some(body) = declared_body(analysed, scope, &symbol.qname) else {
             continue;
         };
-        let class = symbol.qname.to_string();
+        let class = symbol.qname.as_str();
         for member in body.members {
             if let ClassMemberKind::Method(method) = &member.kind
                 && method.body.is_some()
-                && let Some(declared) = member_symbol(&class, body.file, method.name)
+                && let Some(declared) = shared_member_symbol(class, body.file, method.name)
             {
-                found.push((member.span, Arc::from(declared)));
+                found.push((member.span, declared));
             }
         }
     }

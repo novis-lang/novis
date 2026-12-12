@@ -623,8 +623,8 @@ impl CompletionFiles {
         if !wanted.is_empty() {
             for path in index.files() {
                 for declaration in index.declarations_in(path) {
-                    if wanted.contains(&declaration.symbol) {
-                        declared.entry(&declaration.symbol).or_insert(declaration);
+                    if wanted.contains(&*declaration.symbol) {
+                        declared.entry(&*declaration.symbol).or_insert(declaration);
                     }
                 }
             }

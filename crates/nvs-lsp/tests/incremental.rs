@@ -317,7 +317,7 @@ fn a_file_whose_text_changed_on_disk_is_parsed_again() {
         .files()
         .filter(|file| file.ends_with("Part5.nvs"))
         .flat_map(|file| index.declarations_in(file))
-        .map(|declared| declared.symbol.clone())
+        .map(|declared| declared.symbol.to_string())
         .collect();
     assert!(
         declared
@@ -729,7 +729,7 @@ fn greyed(index: &SymbolIndex, path: &Path) -> Vec<String> {
     index
         .dimmed(path)
         .into_iter()
-        .map(|declared| declared.symbol.clone())
+        .map(|declared| declared.symbol.to_string())
         .collect()
 }
 

@@ -2699,7 +2699,7 @@ fn workspace_symbols(
                 Some((class, member)) => (Some(class), member),
                 None => match declared.symbol.rsplit_once('\\') {
                     Some((namespace, name)) => (Some(namespace), name),
-                    None => (None, declared.symbol.as_str()),
+                    None => (None, &*declared.symbol),
                 },
             };
             Some(WorkspaceSymbol {
@@ -3145,7 +3145,7 @@ fn hierarchy_items(
                 encoding,
             );
             Some(TypeHierarchyItem {
-                name: declared.symbol.clone(),
+                name: declared.symbol.to_string(),
                 kind: symbol_kind(declared.kind),
                 tags: None,
                 detail: None,
@@ -3245,7 +3245,7 @@ fn call_item(
         encoding,
     );
     Some(CallHierarchyItem {
-        name: declared.symbol.clone(),
+        name: declared.symbol.to_string(),
         kind: SymbolKind::METHOD,
         tags: None,
         detail: None,
@@ -3371,7 +3371,7 @@ fn code_lens(
                 .into_iter()
                 .map(|occurrence| &occurrence.site)
                 .collect();
-            let run_by_runner = declared.test || test_classes.contains(&declared.symbol.as_str());
+            let run_by_runner = declared.test || test_classes.contains(&&*declared.symbol);
             let counted =
                 (!run_by_runner || !uses.is_empty()).then(|| (reference_count(uses.len()), uses));
             // A test reaches only itself, and the test view runs it already.
@@ -3968,7 +3968,7 @@ fn hierarchy_lenses<'index>(
         DeclKind::Method => {
             let above = index.overridden(&declared.symbol);
             if !above.is_empty() {
-                let names: Vec<&str> = above.iter().map(|over| over.symbol.as_str()).collect();
+                let names: Vec<&str> = above.iter().map(|over| &*over.symbol).collect();
                 lenses.push((format!("overrides {}", names.join(", ")), sites(&above)));
             }
             let below = index.overriders(&declared.symbol);

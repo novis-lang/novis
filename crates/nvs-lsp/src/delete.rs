@@ -216,7 +216,7 @@ fn refuse_used(
     index: &SymbolIndex,
     declared: &Declaration,
 ) -> Result<(), String> {
-    let symbol = declared.symbol.as_str();
+    let symbol = &*declared.symbol;
     if matches!(
         declared.kind,
         DeclKind::Extend | DeclKind::Attribute | DeclKind::Field

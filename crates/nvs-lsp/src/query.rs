@@ -153,7 +153,7 @@ pub fn implementations<'a>(index: &'a SymbolIndex, symbol: &str) -> Implementati
     while let Some(ty) = below.get(next).copied() {
         next += 1;
         for deeper in index.subtypes(&ty.symbol) {
-            if deeper.symbol != symbol && !below.iter().any(|seen| seen.symbol == deeper.symbol) {
+            if *deeper.symbol != *symbol && !below.iter().any(|seen| seen.symbol == deeper.symbol) {
                 below.push(deeper);
             }
         }
@@ -224,7 +224,7 @@ pub fn doc_parsed(
 
 /// The owner and the member `crate::definition::site_of` finds `declared` by.
 fn site_key(declared: &Declaration) -> (&str, Option<(&str, MemberKind)>) {
-    let symbol = declared.symbol.as_str();
+    let symbol = &*declared.symbol;
     let member = |kind: MemberKind| {
         symbol
             .rsplit_once("::")
@@ -335,7 +335,7 @@ fn owner_in<'a>(declared: &[Declaration], candidate: &'a Declaration) -> Option<
     let (owner, _) = candidate.symbol.rsplit_once("::")?;
     declared
         .iter()
-        .any(|other| other.symbol == owner)
+        .any(|other| *other.symbol == *owner)
         .then_some(owner)
 }
 
@@ -742,7 +742,7 @@ fn nearest_of<'a>(
         .flat_map(|path| index.declarations_in(path))
         .filter(|declared| keep(declared))
         .map(|declared| {
-            let symbol = declared.symbol.as_str();
+            let symbol = &*declared.symbol;
             let whole = edit_distance(&wanted, &folded(symbol));
             let last = edit_distance(&wanted_last, &folded(last_part(symbol)));
             (whole.min(last), symbol)
