@@ -8243,3 +8243,48 @@ fn no_case_form_fix_is_offered_across_a_comment() {
         "Core\\Str::lower(/* left */ $a) != Core\\Str::lower($b)"
     ));
 }
+
+/// An enumeration of the program's classes writes each row into its array
+/// as the row is built, so the landing block of each constructor releases
+/// the array and the row in flight, never every row before it. Staging the
+/// rows until one `ArrayNew` gave the script's frame releases that grew with
+/// the classes squared. Here twice the classes give at most twice the
+/// releases.
+// covers: Core\Program::implementing
+// covers: Core\Program::implementingWith
+// covers: Core\Program::constructors
+#[test]
+fn an_enumeration_of_the_programs_classes_releases_in_proportion_to_its_classes() {
+    let releases = |call: &str, classes: usize| {
+        let mut src = String::from(
+            "<?nvs\nattribute Label on method { text: string }\n\
+             interface Check { public function name(): string; }\n",
+        );
+        for n in 0..classes {
+            src.push_str(&format!(
+                "class C{n} implements Check {{\n  #[Label(text: \"c{n}\")]\n  \
+                 public function name(): string {{ return \"c{n}\"; }}\n}}\n"
+            ));
+        }
+        src.push_str(&format!(
+            "var $rows = {call};\necho Core\\Arr::count($rows);\n"
+        ));
+        let (f, _, _) = lower_script_src(&src);
+        f.blocks
+            .iter()
+            .flat_map(|b| b.insts.iter())
+            .filter(|inst| matches!(inst.kind, InstKind::Release { .. }))
+            .count()
+    };
+    for call in [
+        "Core\\Program::implementing<Check>()",
+        "Core\\Program::implementingWith<Check, Label>(\"name\")",
+        "Core\\Program::constructors<Check, callable(): Check>()",
+    ] {
+        let (eight, sixteen) = (releases(call, 8), releases(call, 16));
+        assert!(
+            sixteen <= 2 * eight,
+            "{call}: {eight} releases at 8 classes and {sixteen} at 16"
+        );
+    }
+}

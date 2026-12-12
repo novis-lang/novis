@@ -4121,16 +4121,13 @@ impl<'a> Lowering<'a> {
 
     /// `Core\Program::implementing<T>()` — `rule:programs/implementing`'s expansion, emitted as the array literal it is specified to be.
     ///
-    /// One `InstKind::New` per implementor with no arguments, gathered into
-    /// one `InstKind::ArrayNew` — instruction for instruction what
-    /// `[new Alpha(), new Beta()]` written by hand lowers to through
-    /// [`Self::lower_array_literal`]'s keyless fast path, which is the whole
-    /// point of the rule specifying an *array literal of `new` expressions* rather
-    /// than a runtime answer. Nothing is retained: each entry is a fresh
-    /// allocation transferred straight into the array, exactly as an
-    /// element that is not an aliasing read already is. Each is staged as a
-    /// transferred temporary until then, so a later constructor that throws
-    /// releases the instances built before it.
+    /// One `InstKind::New` per implementor with no arguments, each written
+    /// into the array as it is built ([`Self::open_enumerated_array`]), which
+    /// is the array literal of `new` expressions the rule specifies.
+    /// Nothing is retained: each entry is a fresh allocation transferred
+    /// straight into the array, exactly as an element that is not an aliasing
+    /// read already is. A later constructor that throws releases the array,
+    /// and with it the instances built before.
     ///
     /// `nvs_types::program` resolved both halves — the classes and each one's
     /// declaring constructor — for [`Self::lower_new`]'s reason: this crate
@@ -4143,20 +4140,60 @@ impl<'a> Lowering<'a> {
         env: &mut Env,
         cur: &mut BlockId,
     ) -> (ValueId, Ty) {
-        let mark = self.temporaries_mark();
-        let mut entries = Vec::with_capacity(classes.len());
-        for (index, class) in classes.iter().enumerate() {
+        let (mut array, slot) = self.open_enumerated_array(*cur);
+        for ((index, class), key) in classes.iter().enumerate().zip(0_i64..) {
             let built = self.emit_enumerated_new(
                 class,
                 ctors.get(index).and_then(Option::as_ref),
                 env,
                 cur,
             );
-            self.own_transferred_temporary(built);
-            entries.push((index.to_string(), built));
+            array = self.put_enumerated_row(*cur, slot, array, key, built);
         }
-        self.forget_transferred_since(mark);
-        self.emit(*cur, Ty::Array, InstKind::ArrayNew { entries })
+        self.forget_temporary(slot);
+        (array, Ty::Array)
+    }
+
+    /// Opens the array an enumeration of the program's classes fills: an
+    /// empty `InstKind::ArrayNew`, staged as this frame's temporary at the
+    /// slot it returns, so a constructor that throws releases it and every
+    /// row it already holds.
+    ///
+    /// Each row goes into the array as soon as it is built
+    /// ([`Self::put_enumerated_row`]), so a landing block releases the array
+    /// and the one row in flight. Staging every row until one `ArrayNew` took
+    /// them gave the `n`th constructor a landing block that released the
+    /// `n - 1` rows before it, so the function grew with the classes squared.
+    /// At run time it is the same work: an `ArrayNew` with entries writes each
+    /// one with its own call too.
+    fn open_enumerated_array(&mut self, cur: BlockId) -> (ValueId, usize) {
+        let (array, _) = self.emit(
+            cur,
+            Ty::Array,
+            InstKind::ArrayNew {
+                entries: Vec::new(),
+            },
+        );
+        let slot = self.temporaries_mark();
+        self.own_temporary(array);
+        (array, slot)
+    }
+
+    /// Writes `row` at the integer `key` of the array staged at `slot`, and
+    /// returns the array the write yields, which the slot now names. The row
+    /// is a fresh producer whose one reference the array takes.
+    fn put_enumerated_row(
+        &mut self,
+        cur: BlockId,
+        slot: usize,
+        array: ValueId,
+        key: i64,
+        row: ValueId,
+    ) -> ValueId {
+        let (key, _) = self.emit(cur, Ty::Int, InstKind::ConstInt(key));
+        let array = self.emit_array_set(cur, array, key, row);
+        self.retarget_temporary(slot, array);
+        array
     }
 
     /// One enumerated `new C()` — [`Self::lower_new`]'s named half with an
@@ -4219,8 +4256,9 @@ impl<'a> Lowering<'a> {
     /// [`Self::record_shape_class`] degrades to that anyway. Nothing is
     /// retained — the instance and the payload are fresh producers whose one
     /// reference the slot takes, exactly as in [`Self::emit_const_shape`].
-    /// The instance is staged until its row takes it, and each row until
-    /// `ArrayNew` does, so a later constructor that throws releases them.
+    /// The instance is staged until its row takes it, and each row goes into
+    /// the array as it is built ([`Self::open_enumerated_array`]), so a later
+    /// constructor that throws releases the array and the instance in flight.
     fn lower_program_instances_with(
         &mut self,
         classes: &[String],
@@ -4231,9 +4269,8 @@ impl<'a> Lowering<'a> {
     ) -> (ValueId, Ty) {
         let fields = vec!["attribute".to_owned(), "instance".to_owned()];
         let label = super::shape_class_label(&fields);
-        let mark = self.temporaries_mark();
-        let mut entries = Vec::with_capacity(classes.len());
-        for (index, class) in classes.iter().enumerate() {
+        let (mut array, slot) = self.open_enumerated_array(*cur);
+        for ((index, class), key) in classes.iter().enumerate().zip(0_i64..) {
             let instance = self.emit_enumerated_new(
                 class,
                 ctors.get(index).and_then(Option::as_ref),
@@ -4271,12 +4308,11 @@ impl<'a> Lowering<'a> {
                 "instance".into(),
                 instance,
             );
-            self.own_transferred_temporary(row);
-            entries.push((index.to_string(), row));
+            array = self.put_enumerated_row(*cur, slot, array, key, row);
         }
-        self.forget_transferred_since(mark);
+        self.forget_temporary(slot);
         self.record_shape_class(label, fields, vec![Ty::Tagged, Ty::Object]);
-        self.emit(*cur, Ty::Array, InstKind::ArrayNew { entries })
+        (array, Ty::Array)
     }
 
     /// `Core\Program::constructors<T, C>()` — `rule:programs/constructors`'
@@ -4286,10 +4322,10 @@ impl<'a> Lowering<'a> {
     /// Each `make` is the object [`Self::lower_method_ref`] builds for a
     /// `(...)`, over a [`ThunkTarget::Build`] thunk whose `invoke` writes the
     /// `new`, so nothing is constructed here. The row is the synthesized class
-    /// a written `{ class: …, make: … }` literal gets. Every fresh value is
-    /// staged until the row or the array takes it, as in
-    /// [`Self::lower_program_instances_with`], so a later allocation that
-    /// fails releases what was built before it.
+    /// a written `{ class: …, make: … }` literal gets. Each `make` and name is
+    /// staged until its row takes it, and each row goes into the array as it
+    /// is built, as in [`Self::lower_program_instances_with`], so a later
+    /// allocation that fails releases what was built before it.
     ///
     /// It spends one callable object per listed class per call, charged to the
     /// request and freed with the array.
@@ -4308,9 +4344,8 @@ impl<'a> Lowering<'a> {
             .iter()
             .map(|&id| erase_checked_ty(id, self.checked_types))
             .collect();
-        let mark = self.temporaries_mark();
-        let mut entries = Vec::with_capacity(classes.len());
-        for (index, class) in classes.iter().enumerate() {
+        let (mut array, slot) = self.open_enumerated_array(*cur);
+        for ((index, class), key) in classes.iter().enumerate().zip(0_i64..) {
             let ctor = ctors.get(index).cloned().flatten();
             let names = ctor.as_ref().map_or_else(String::new, |call| {
                 call.param_names[..params.len()].join(",")
@@ -4344,12 +4379,11 @@ impl<'a> Lowering<'a> {
             self.forget_transferred_since(row_mark);
             self.emit_field_set(*cur, row, label.as_str().into(), "class".into(), name);
             self.emit_field_set(*cur, row, label.as_str().into(), "make".into(), make);
-            self.own_transferred_temporary(row);
-            entries.push((index.to_string(), row));
+            array = self.put_enumerated_row(*cur, slot, array, key, row);
         }
-        self.forget_transferred_since(mark);
+        self.forget_temporary(slot);
         self.record_shape_class(label, fields, vec![Ty::Str, Ty::Object]);
-        self.emit(*cur, Ty::Array, InstKind::ArrayNew { entries })
+        (array, Ty::Array)
     }
 
     /// `Core\Router::url`/`::urlAbsolute` over a route name
