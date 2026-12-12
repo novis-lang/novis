@@ -425,7 +425,7 @@
   "docs/examples/core/Db-Connection/close/about.md": "b51afa5a29e29cb7",
   "docs/examples/core/Db-Connection/driver/about.md": "b7af06d02cdf6608",
   "docs/examples/core/Db-Connection/execute/about.md": "0ad590df40750085",
-  "docs/examples/core/Db-Connection/executeMany/about.md": "2289f64ffd834368",
+  "docs/examples/core/Db-Connection/executeMany/about.md": "6521d333a3f75249",
   "docs/examples/core/Db-Connection/query/03-build-a-report-from-named-values.nvs": "a356fd30b257ac17",
   "docs/examples/core/Db-Connection/query/about.md": "0562029cf1a6f1d0",
   "docs/examples/core/Db-Connection/queryAs/03-pass-typed-rows-to-the-rest-of-the-program.nvs": "4d34fa81d191e0e9",
