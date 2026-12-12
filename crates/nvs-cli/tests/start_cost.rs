@@ -419,8 +419,11 @@ fn every_command_on_a_large_program_stays_within_its_counted_work() {
 
 /// The bounds of one cold command on the large program, each a ratio of the program's own size
 /// (`docs/goals/lean-front-end.md` § *Standing decisions*): its highest live heap per source
-/// byte, its allocations per token, and its parses and loads per file. Each is the figure measured
-/// on Windows, plus 10%. A change that does less work lowers it in the same commit.
+/// byte, its allocations per token, and its parses and loads per file. A command makes at most 4
+/// allocations per token, parses each file once, and loads each file once, or at most 1.1 times
+/// in the language server's index, where a lent file may be resolved once per lender. Each peak
+/// is its measured figure plus 10%, because a peak moves a little with thread timing. A bound is
+/// never raised, and a change that does less work lowers it in the same commit.
 struct Ratios {
     peak_per_byte: f64,
     allocations_per_token: f64,
@@ -428,146 +431,37 @@ struct Ratios {
     loads_per_file: f64,
 }
 
-/// A cold `nvs code refs` at one worker measured 63.72 bytes per source byte, 8.89
-/// allocations per token, 1 parse and 1 load per file. A parse's syntax index and trivia take
-/// exactly their room, and an index row is 40 bytes. Every use a file's record lists shares
-/// the file's path and its method's name. The check cache keeps each file's output in a box of
-/// its own, and a worker forgets a part's outputs once their records are built. The attribute table keeps an entry only
-/// for a class, member or parameter that carries an attribute. A check finds what its files read in
-/// sorted lists of the graph's rows, and a worker's part keeps no second copy of an output it
-/// walked. A declaration surface's rows are written
-/// in one buffer the file shares, and each keeps an exact copy. Its members reuse one list of
-/// cuts, and a local's name is shared by its scope, its assigned set and the body's recorded
-/// locals. The survey's walk of the program loads
-/// only its `require` chain, and the program's own analysis loads the rest, before the class
-/// files it lends its map to. `refs` builds the whole index, and `outline` reads one parse of one
-/// file, so these cases drive `refs`. A typed expression's entry boxes a route link's facts, and
-/// the index file's save writes its body as it was built, with no copy after the header. A
-/// syntax walk's node keeps its scalars in itself, and a file's uses are found in one walk of it.
-/// The deprecation table builds a name only for a deprecation it finds. A walk node's children
-/// take exactly their room, and a name's postings in the index are a sorted list. A record's
-/// uses and a parse's trivia are exact copies of their thread's lists. A use of a type shares
-/// the resolved name's text, and a file's uses of one member share one copy of its name.
-/// The deprecation notices read the `use` maps the resolver recorded, and a name a file
-/// writes for a declared class is the declaration's own. The built-in components' classes
-/// are built once per process, and every check shares them. A read of the classes above a
-/// class shares their names, and a file's list of read hashes takes exactly its room. A class
-/// with no enum or constant builds no name for those tables. A worker's copy of the server's
-/// pins and of its plan's part digests shares their maps. A part frees each file's stub output
-/// before it builds that file's record. The index reads each file's tokens as the lexer makes
-/// them, with no list, and lexes a file again only for its `use` lines, into its thread's list.
-/// A read's hash walks a class's ancestors into its thread's list, and sorts a file's used and
-/// missed names in one list. An autoloaded file's path is compared with the class name in place.
-/// A record's used and missed names are the check's own shared names, a used class shares its
-/// name's text, and a member's symbol is built at its exact length. A name posted once keeps
-/// its posting in the map's slot, and a record walks a file into one flat list of its nodes.
-/// The `require` walk builds an undeclared class's name once, and a file's read hashes sort
-/// its names in its thread's list. A file's declaration surface is written in its thread's
-/// buffers, and a copy of its rows shares them. A method's label is one string from the check
-/// to its lowering. A method's signature lists are built straight into their shared slices.
-/// A signature fold shares each part's member reads, and a found member's use shares its
-/// declared symbol. A lexer keeps its outer mode inline, and a file's modifier lists are one
-/// list. A class's recorded property types share the signature's names, a syntax index reads
-/// its rows from the thread's flat walk, and the project walk lists folders with `read_dir`.
-/// These cases measured 54.03 to 54.07 bytes per source byte and 4.37 allocations per token,
-/// 175,019, beside the file's other cases, in two runs.
+/// A cold `nvs code refs` at one worker measured 54.19 to 54.53 bytes per source byte and 3.96
+/// allocations per token, 158,608, with 1 parse and 1 load per file.
 const CODE_ONE_WORKER: Ratios = Ratios {
     peak_per_byte: 59.5,
-    allocations_per_token: 4.9,
-    parses_per_file: 1.1,
+    allocations_per_token: 4.0,
+    parses_per_file: 1.0,
     loads_per_file: 1.1,
 };
 
-/// The same call at every core measured, at 15 workers, 66.81 to 67.48 bytes per source byte
-/// beside the file's other cases, with 5.05 allocations per token, 202,296, 1 parse and 1 load
-/// per file, in three runs. The bound is the higher figure's. A part checks
-/// against its plan's resolution and starts from its plan's signatures, and interns its own
-/// types over its plan's interner, so neither the loads, the signatures nor the interner grow
-/// with the workers. The parts of a plan share one list of the files the plan read. A
-/// worker keeps no output of a part it ran, and an empty bucket of its cache's map is 16
-/// bytes. No part builds the built-in components' classes again, and a worker copies neither
-/// the server's pins nor its plan's part digests. A part frees each file's stub output as it
-/// builds that file's record. An empty expression table keeps the fields most files leave
-/// empty in no box, so each stub output is about 2 KB smaller. The peak is 1.10 to 1.13 times
-/// the peak at one worker, which [`a_cold_index_peak_does_not_grow_with_its_workers`] bounds.
+/// The same call at every core measured, at 15 workers, 59.69 to 65.86 bytes per source byte
+/// and 4.49 to 4.53 allocations per token, 179,923 to 180,535, with 1 parse and 1 load per
+/// file. Each part of the index walks its own files with a table of its own, so a part's fixed
+/// cost is paid once per worker, and its allocations stay over 4 per token. Both bounds are the
+/// higher figure plus 10%. The peak is 1.10 to 1.20 times the peak at one worker, which
+/// [`a_cold_index_peak_does_not_grow_with_its_workers`] bounds.
 const CODE_EVERY_CORE: Ratios = Ratios {
-    peak_per_byte: 74.3,
-    allocations_per_token: 5.6,
-    parses_per_file: 1.1,
+    peak_per_byte: 72.4,
+    allocations_per_token: 5.0,
+    parses_per_file: 1.0,
     loads_per_file: 1.1,
 };
 
-/// A cold whole-program `nvs check` measured 60.04 bytes per source byte, 5.51 allocations per
-/// token, 220,753, 1 parse and 1 load per file, in a run without `--count`. Its warnings lower one file
-/// at a time, which costs one more lowering of most files and holds no more than one file's IR.
-/// Each walked file's expression facts are live once: the session writes the file's record to
-/// the store as its walk ends, so one record is live at a time, and keeps only the output's
-/// counts, stamps and reads, while the program takes the output itself. Every list the parser builds takes exactly its room, and its lean parse
-/// cache builds no syntax index. A declared class's resolved name is the declaration's own, and
-/// a test-code or grant lookup builds no key. The effect summaries grow in place, a landing
-/// block's backtrace label builds no string, and a raise site shares its function's file and
-/// member. A call's arguments are judged with no list of their own, and its argument types
-/// reuse a pooled list. A function's blocks grow one list, and the resolver's collect passes
-/// read each file's `use` maps. A `try` region's landing edges share one environment, and a
-/// class constant, a `new` and a property's read or write share the resolved class name, and a
-/// resolved call shares its method's name with the signature that declares it. A block builds
-/// its instructions in a list an earlier block gave back, and keeps a copy of exactly its size.
-/// The ownership pass sizes its map of where each value is defined once, and a function's
-/// statement and edge spans are recorded the same way as its blocks' instructions. A local
-/// bound again, in another branch or function, shares the name an earlier bind made. A function's
-/// block list is one an earlier function gave back, a reread scan reads a statement's heads in
-/// place, and a static call borrows its method's name from the source. An anonymous function's
-/// literal and a `Core` shape parameter's field lists are shared, so keeping or cloning either
-/// copies nothing. A lean parse records no modifier positions, and a substitution reads a
-/// type variable in place. A folded signature table shares each file's class signatures with
-/// the file's part, and keeps the whole program's marks beside them. A walked file's names of
-/// what it used are shared with the sets they came from. A body's callees, a generic call's
-/// type variables and a `require` walk's declared class names are shared names too, and so is
-/// a `use` line's target. A member or constant lookup a class answers itself builds no visited
-/// set, and an override check in a program with nothing deprecated walks no ancestors. A
-/// written class on the left of `::` is kept in its node with no box of its own, and so is
-/// a variable receiver. A binary expression, an assignment and a ternary box their operands
-/// together. Each pass reads a `namespace` line's segments from the file's `use` maps, and a
-/// class or interface looked up by name is compared as text, with no name built for it. A
-/// lowered function's blocks share one list of its instructions. The ownership pass's walks
-/// reuse one function's lists, and an effect summary's slots share their names, so a join
-/// copies no name and a lookup builds none. A record is written into the lists and maps the
-/// thread's last record emptied. A local's name is copied once per body, and its scope, its
-/// assigned set and the body's recorded locals share it. A branch's environment is copied into a
-/// map an earlier function freed, and a method's return check builds its label only for a
-/// diagnostic. A function's effect parts keep their callee names in one string, and the check
-/// finds what each file read in sorted lists of the graph's rows. The attribute table keeps no
-/// entry for a declaration with no attribute. The check cache keeps each file's output in a box
-/// of its own, so its map holds 16 bytes per bucket. A resolved call keeps the type an `extend`
-/// block adds its method to and its route slots in its box of rare facts. A method's signature
-/// keeps its rare facts in a box too, so a class's method map holds 152 bytes per bucket. A
-/// typed expression's entry boxes a route link's facts, so each entry is 112 bytes. The
-/// deprecation table builds a name only for a deprecation it finds. A class with no enum or
-/// constant builds no name for those tables, and the test-code table shares a declared name.
-/// An autoloaded file's path is compared with its class name in place, and a used or missed
-/// class shares its name's text. An autoload probe builds its path in one allocation, and the
-/// `require` walk builds an undeclared class's name once and shares it. A class's own method
-/// map takes its room once, and a record's path in the store and its payload are each built in
-/// one allocation. A file's declaration surface is written in its thread's buffers. A lowered
-/// function's name is its frame label's string, and a method's label is one string from the
-/// check to its lowering. A frame label and a raise site share their function's label and
-/// file, the ownership pass fills its thread's pooled maps, a declaration's modifiers are kept
-/// inline, and a method's entry environment reuses a map an earlier function freed. The
-/// conformance checks read a class's links and names in place, a method's signature lists are
-/// built straight into their shared slices, and a body's live set and name map are its
-/// thread's. A signature fold shares each part's member reads and file uses, a method's label
-/// shares the key its reads are kept under, and a store's temp path is one allocation. A
-/// function the per-file passes free gives its instruction, block and span lists, and its
-/// file's function lists, to the next one, and so does its parameter type list. A checked
-/// body names its member by a slice of the source, a member that reads nothing shares one empty
-/// set, and a class property read borrows its name. A class's recorded property types share
-/// the signature's names. It measured 56.47 to 56.49 bytes per source byte and 4.25 allocations
-/// per token, 170,129, in two runs.
+/// A cold whole-program `nvs check` measured 56.13 to 56.46 bytes per source byte and 3.82
+/// allocations per token, 152,956, with 1 parse and 1 load per file, in a run without
+/// `--count`. Its warnings lower one file at a time, and the session writes each file's record
+/// to the store as its walk ends, so one file's IR and one record are live at a time.
 const CHECK: Ratios = Ratios {
-    peak_per_byte: 62.2,
-    allocations_per_token: 4.7,
-    parses_per_file: 1.1,
-    loads_per_file: 1.1,
+    peak_per_byte: 62.1,
+    allocations_per_token: 4.0,
+    parses_per_file: 1.0,
+    loads_per_file: 1.0,
 };
 
 /// The bytes of every `.nvs` file under `dir`, the large program's source size.
