@@ -72,7 +72,7 @@ use std::sync::Arc;
 
 use nvs_diagnostics::{SourceFile, SourceId};
 use nvs_hir::{ClassGraph, QName, Uses};
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::parse_cache::ParseCache;
 use crate::surface::{Kind, Row, Rows};
@@ -414,19 +414,13 @@ impl Surfaces {
                 .update(self.whole.as_bytes()));
             return;
         }
-        // One list, sized for the larger side, sorts the used names and then
-        // the missed ones.
+        // The thread's one list sorts the used names and then the missed ones.
         let (_, used, missed) = uses.parts();
-        let mut sorted: Vec<&str> = Vec::with_capacity(used.len().max(missed.len()));
-        sorted.extend(used.iter().map(AsRef::as_ref));
-        sorted.sort_unstable();
-        for &name in &sorted {
+        let mut sorted = Sorted::take();
+        for &name in sorted.fill(used) {
             read!(Borrowed::Used(name), |hasher| self.used(&mut hasher, name));
         }
-        sorted.clear();
-        sorted.extend(missed.iter().map(AsRef::as_ref));
-        sorted.sort_unstable();
-        for &name in &sorted {
+        for &name in sorted.fill(missed) {
             read!(Borrowed::Missed(name), |hasher| self.missed(
                 graph,
                 &mut hasher,
@@ -568,6 +562,52 @@ thread_local! {
     static ANCESTORS: std::cell::Cell<Vec<QName>> = const { std::cell::Cell::new(Vec::new()) };
 }
 
+/// The most names of room a thread keeps for its next [`Sorted`] list.
+const SORTED_KEPT: usize = 1024;
+
+thread_local! {
+    /// The list a [`Sorted`] fills, kept emptied between reads, so a file's
+    /// read hashes allocate no list once the thread's list has room. **What it
+    /// spends:** per thread that hashes reads, up to [`SORTED_KEPT`] names of
+    /// room (16 KiB), for as long as the thread lives.
+    static SORTED: std::cell::Cell<Vec<&'static str>> = const { std::cell::Cell::new(Vec::new()) };
+}
+
+/// A file's used or missed names in sorted order, in the thread's own list.
+/// The list is given back emptied when this is dropped, on every way out of
+/// a read, so a later file's reads reuse its room.
+struct Sorted<'a>(Vec<&'a str>);
+
+impl<'a> Sorted<'a> {
+    /// The thread's list, or a new one inside another `Sorted`.
+    fn take() -> Self {
+        Self(SORTED.take())
+    }
+
+    /// Fills the list with `names` alone, sorted.
+    fn fill(&mut self, names: &'a FxHashSet<Arc<str>>) -> &[&'a str] {
+        self.0.clear();
+        self.0.extend(names.iter().map(AsRef::as_ref));
+        self.0.sort_unstable();
+        &self.0
+    }
+}
+
+impl Drop for Sorted<'_> {
+    fn drop(&mut self) {
+        let mut list = std::mem::take(&mut self.0);
+        list.clear();
+        if list.capacity() > SORTED_KEPT {
+            return;
+        }
+        // The list is empty, so it borrows nothing. Collecting it into a list
+        // of `'static` names reuses its room in place, with no allocation:
+        // the two element types have one size.
+        let kept: Vec<&'static str> = list.into_iter().map(|_| "").collect();
+        SORTED.set(kept);
+    }
+}
+
 /// Calls `f` with every class and interface above `class` in `graph`, each
 /// once, sorted by name. The list is the thread's own and is emptied after,
 /// so a call allocates nothing once the thread's list has room. A call
@@ -609,7 +649,25 @@ fn ancestors(graph: &ClassGraph, class: &str, out: &mut Vec<QName>) {
 
 #[cfg(test)]
 mod tests {
-    use super::members_of;
+    use std::sync::Arc;
+
+    use rustc_hash::FxHashSet;
+
+    use super::{Sorted, members_of};
+
+    #[test]
+    fn a_sorted_list_reuses_its_threads_room() {
+        let names: FxHashSet<Arc<str>> = ["b", "c", "a"].into_iter().map(Arc::from).collect();
+        let first = {
+            let mut sorted = Sorted::take();
+            assert_eq!(sorted.fill(&names), ["a", "b", "c"]);
+            sorted.0.as_ptr().addr()
+        };
+        let mut again = Sorted::take();
+        assert_eq!(again.0.as_ptr().addr(), first);
+        assert!(again.0.is_empty());
+        assert_eq!(again.fill(&names), ["a", "b", "c"]);
+    }
 
     #[test]
     fn a_class_members_are_found_past_a_class_whose_name_extends_it() {
