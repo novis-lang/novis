@@ -1346,7 +1346,7 @@ fn record_pipeline_slots(
             nvs_hir::interfaces::LATE_INIT,
         ]
         .iter()
-        .any(|name| nvs_hir::hierarchy::implements_interface(qname, &QName::parse(name), graph));
+        .any(|name| nvs_hir::hierarchy::implements_interface_named(qname, name, graph));
         let hooked: FxHashSet<&str> = chain
             .iter()
             .filter_map(|class| signatures.get(class))

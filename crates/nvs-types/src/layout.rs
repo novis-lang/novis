@@ -1111,9 +1111,11 @@ fn flatten_fields<'a>(
         // A revocable root's hidden slot comes before its own properties, so
         // it is slot 0 in every class of its tree. Only a root may implement
         // `Revocable`; one below the root is already an error, and gets none.
-        let revocable = QName::parse(nvs_hir::interfaces::REVOCABLE);
         if links.extends.is_empty()
-            && links.implements.contains(&revocable)
+            && links
+                .implements
+                .iter()
+                .any(|interface| interface.as_str() == nvs_hir::interfaces::REVOCABLE)
             && seen
                 .names
                 .insert((nvs_runtime::revoke::HIDDEN_SLOT_NAME, false))

@@ -75,8 +75,11 @@ use crate::{Env, span_text, strip_sigil};
 /// `LateInit` does nothing either: there a read before the first write is what
 /// calls `initProperty` (`rule:classes/late-init-initializes-on-the-first-read`).
 pub(crate) fn check_class_lateinit_reads(decl: &ClassDecl, qname: &QName, env: &mut Env<'_>) {
-    let late_init = QName::parse(nvs_hir::interfaces::LATE_INIT);
-    if nvs_hir::hierarchy::implements_interface(qname, &late_init, env.graph) {
+    if nvs_hir::hierarchy::implements_interface_named(
+        qname,
+        nvs_hir::interfaces::LATE_INIT,
+        env.graph,
+    ) {
         return;
     }
     let tracked = lateinit_in_reach(qname, env);
