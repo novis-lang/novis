@@ -121,6 +121,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::doc_targets::{DocTarget, Resolved};
 use crate::hierarchy::{ClassGraph, CoreRoster, resolve_ref};
+use crate::name_set::NameSet;
 use crate::qname::QName;
 use crate::resolve::name_text;
 use crate::symbol::SymbolTable;
@@ -132,28 +133,28 @@ use crate::use_maps::UseMaps;
 #[derive(Clone, Debug, Default)]
 pub struct ClassMembers {
     /// Method names.
-    pub methods: FxHashSet<String>,
+    pub methods: NameSet,
     /// The names in [`Self::methods`] declared with a `///` above them. An
     /// undocumented override of one of these inherits its doc comment, which
     /// is what [`check_documented`] asks of it. The three `documented_*` sets
     /// below do the same for their kinds.
-    pub documented_methods: FxHashSet<String>,
+    pub documented_methods: NameSet,
     /// Constant names, enum cases included.
-    pub consts: FxHashSet<String>,
+    pub consts: NameSet,
     /// The names in [`Self::consts`] declared with a `///` above them. An
     /// enum case is never among them: no case is a member `--strict-docs`
     /// reports, so none is inherited from.
-    pub documented_consts: FxHashSet<String>,
+    pub documented_consts: NameSet,
     /// Static property names, `$` sigil stripped.
-    pub static_props: FxHashSet<String>,
+    pub static_props: NameSet,
     /// The names in [`Self::static_props`] declared with a `///` above them.
-    pub documented_static_props: FxHashSet<String>,
+    pub documented_static_props: NameSet,
     /// Instance property names, `$` sigil stripped.
-    pub props: FxHashSet<String>,
+    pub props: NameSet,
     /// The names in [`Self::props`] declared with a `///` above them. A
     /// promoted constructor parameter is never among them: a parameter carries
     /// no doc comment of its own.
-    pub documented_props: FxHashSet<String>,
+    pub documented_props: NameSet,
 }
 
 /// Every declaration's own [`ClassMembers`], keyed by its [`QName`].
@@ -206,7 +207,7 @@ impl MemberKind {
 
     /// The names of this kind that `members` declares with a `///` above
     /// them, which an undocumented redeclaration inherits from.
-    const fn documented(self, members: &ClassMembers) -> &FxHashSet<String> {
+    const fn documented(self, members: &ClassMembers) -> &NameSet {
         match self {
             Self::Method => &members.documented_methods,
             Self::Const => &members.documented_consts,
@@ -243,9 +244,9 @@ impl Default for MemberResolver<'_> {
     fn default() -> Self {
         let mut table = MemberTable::new();
         let root = table.entry(QName::parse(crate::errors::ROOT));
-        root.methods.insert("constructor".to_owned());
+        root.methods.insert("constructor");
         for property in crate::errors::PROPERTIES {
-            root.props.insert((*property).to_owned());
+            root.props.insert(property);
         }
         for (name, _) in crate::errors::TREE {
             table.entry(QName::parse(name));
@@ -280,8 +281,8 @@ impl<'a> MemberResolver<'a> {
     /// no source for [`Self::collect_members`] to walk.
     pub fn declare_extension(&mut self, class: &crate::symbol::ExtensionClass) {
         let entry = self.table.entry(class.name.clone());
-        entry.methods.extend(class.methods.iter().cloned());
-        entry.consts.extend(class.consts.iter().cloned());
+        entry.methods.extend(class.methods.iter().map(String::as_str));
+        entry.consts.extend(class.consts.iter().map(String::as_str));
     }
 
     /// Gives [`Self::check`] the classes a link may name in a folder with
@@ -363,7 +364,7 @@ impl<'a> MemberResolver<'a> {
                     {
                         let members = self.table.entry(qname.clone());
                         for case in &decl.cases {
-                            members.consts.insert(name_text(src, &case.name).to_owned());
+                            members.consts.insert(name_text(src, &case.name));
                         }
                     }
                     self.collect_class_members(&decl.members, src, qname);
@@ -399,7 +400,7 @@ impl<'a> MemberResolver<'a> {
                 {
                     let entry = self.table.entry(qname.clone());
                     for case in &decl.cases {
-                        entry.consts.insert(name_text(src, &case.name).to_owned());
+                        entry.consts.insert(name_text(src, &case.name));
                     }
                 }
                 self.collect_class_members(&decl.members, src, qname);
@@ -409,10 +410,19 @@ impl<'a> MemberResolver<'a> {
 
     fn collect_class_members(&mut self, members: &[ClassMember], src: &SourceFile, qname: QName) {
         let entry = self.table.entry(qname);
+        // Each kind's set takes its room once, from the names this body declares.
+        let (mut methods, mut method_bytes) = (0, 0);
+        for member in members {
+            if let ClassMemberKind::Method(m) = &member.kind {
+                methods += 1;
+                method_bytes += m.name.len() as usize;
+            }
+        }
+        entry.methods.reserve(methods, method_bytes);
         for member in members {
             match &member.kind {
                 ClassMemberKind::Method(m) => {
-                    let name = src.span_text(m.name).unwrap_or_default().to_owned();
+                    let name = src.span_text(m.name).unwrap_or_default();
                     // A promoted constructor parameter declares a property,
                     // so `$this->n` inside the class resolves to one — see
                     // `nvs_syntax::ast::Param::is_promoted`, which is the one
@@ -420,33 +430,31 @@ impl<'a> MemberResolver<'a> {
                     if name == "constructor" {
                         for p in m.params.iter().filter(|p| p.is_promoted()) {
                             let text = src.span_text(p.name).unwrap_or_default();
-                            entry
-                                .props
-                                .insert(text.strip_prefix('$').unwrap_or(text).to_owned());
+                            entry.props.insert(text.strip_prefix('$').unwrap_or(text));
                         }
                     }
                     if member.doc.is_some() {
-                        entry.documented_methods.insert(name.clone());
+                        entry.documented_methods.insert(name);
                     }
                     entry.methods.insert(name);
                 }
                 ClassMemberKind::Const(c) => {
-                    let name = src.span_text(c.name).unwrap_or_default().to_owned();
+                    let name = src.span_text(c.name).unwrap_or_default();
                     if member.doc.is_some() {
-                        entry.documented_consts.insert(name.clone());
+                        entry.documented_consts.insert(name);
                     }
                     entry.consts.insert(name);
                 }
                 ClassMemberKind::Property(p) => {
                     let text = src.span_text(p.name).unwrap_or_default();
-                    let name = text.strip_prefix('$').unwrap_or(text).to_owned();
+                    let name = text.strip_prefix('$').unwrap_or(text);
                     let (names, documented) = if p.modifiers.contains(&Modifier::Static) {
                         (&mut entry.static_props, &mut entry.documented_static_props)
                     } else {
                         (&mut entry.props, &mut entry.documented_props)
                     };
                     if member.doc.is_some() {
-                        documented.insert(name.clone());
+                        documented.insert(name);
                     }
                     names.insert(name);
                 }
@@ -2971,7 +2979,7 @@ fn collect_candidates(
             MemberKind::StaticProp => &members.static_props,
             MemberKind::Prop => &members.props,
         };
-        out.extend(names.iter().cloned());
+        out.extend(names.iter().map(str::to_owned));
     }
     let Some(links) = graph.get(qname) else {
         return;

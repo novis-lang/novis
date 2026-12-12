@@ -66,6 +66,7 @@ pub mod interfaces;
 pub mod lenders;
 pub mod link_targets;
 pub mod members;
+pub mod name_set;
 pub mod qname;
 pub mod requires;
 pub mod resolve;
@@ -86,6 +87,7 @@ pub use imports::{ImportSite, candidates, import_site};
 pub use lenders::Lender;
 pub use link_targets::{LinkParam, LinkRoute, LinkTarget, LinkTargets};
 pub use members::{ClassMembers, MemberResolver, MemberTable};
+pub use name_set::NameSet;
 pub use qname::QName;
 pub use requires::{
     Asked, Loaded, Parses, resolve_program, resolve_program_borrowing, resolve_program_linted,
