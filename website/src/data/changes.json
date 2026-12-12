@@ -1,6 +1,62 @@
 {
   "entries": [
     {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Db::statementCount"
+      ],
+      "text": "`Core\\Db::statementCount()` returns how many database statements the current request has run. A transaction also counts its `BEGIN` and its `COMMIT`. A statement that a task runs counts when the task ends. A test can use it to check that a page runs one query and not one per row."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "Core\\Db\\Connection::query"
+      ],
+      "text": "You can now bind a `Core\\Time\\Instant` as a query parameter. It is sent as UTC, with microseconds, on all five databases. When the connection's `time_zone` is not `UTC`, the bind throws a `LogicError` that names the `[db.<name>]` block."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "Core\\Db\\Row::instant"
+      ],
+      "text": "`Row::instant` now also reads a column with no time zone, such as `DATETIME`. The value is read in the zone that the connection's `time_zone` setting gives, and the result is that moment as an `Instant`."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "Core\\Db\\Connection::queryAs"
+      ],
+      "text": "A class property of type `Core\\Time\\Instant` can now read a column with no time zone, such as `DATETIME`. The value is read in the zone that the connection's `time_zone` setting gives."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "Core\\Db\\Schema::fromArray"
+      ],
+      "text": "`Schema::fromArray` now throws a `LogicError` for a key it does not know, such as a misspelled `nulable`. The message names the key, its table and the keys that are allowed. Before, the key was ignored."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "Core\\Db\\Schema::fromArray"
+      ],
+      "text": "A schema can now give a time column its digits of a second, from 0 to 6: `datetime(3)` or `instant(6)`. A bare `datetime` or `instant` uses the database's default."
+    },
+    {
+      "kind": "changed",
+      "breaking": true,
+      "features": [
+        "Core\\Db\\Schema::planAgainst"
+      ],
+      "text": "On MySQL and MariaDB, a new `instant` column is now a `DATETIME(6)` that contains UTC. Before, it was a `TIMESTAMP`, which ends in 2038. An existing `TIMESTAMP` column is not changed, and the plan for it is empty. Text up to 16,383 characters is a `VARCHAR`, and a `TEXT` column reads back with the characters it can contain."
+    },
+    {
       "kind": "fixed",
       "breaking": false,
       "features": [

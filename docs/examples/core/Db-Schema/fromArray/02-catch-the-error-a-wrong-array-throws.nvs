@@ -24,7 +24,19 @@ try {
     echo $e->message, "\n";
 }
 
-// `tables` holds a list of tables. Here it holds a text.
+// `nullable` is not a column key. The message names the key, its table and
+// column, and the keys that are allowed.
+try {
+    Schema::fromArray([
+        'tables' => [
+            ['name' => 'notes', 'columns' => [['name' => 'id', 'type' => 'int64', 'nullable' => true]]],
+        ],
+    ]);
+} catch (LogicError $e) {
+    echo $e->message, "\n";
+}
+
+// `tables` must be a list of tables. Here it is a string, so `fromArray` throws.
 try {
     Schema::fromArray(['tables' => 'notes']);
 } catch (LogicError $e) {

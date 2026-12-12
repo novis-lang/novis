@@ -1,3 +1,4 @@
 Core\Db\Schema::fromArray(): table `notes` declares no columns
-Core\Db\Schema::fromArray(): `int65` is not one of the column types the vocabulary contains
+Core\Db\Schema::fromArray(): column `id` of table `notes` has the type `int65`. That is not a column type a schema can contain
+Core\Db\Schema::fromArray(): column `id` of table `notes` has the key `nullable`, which a column does not have. The keys a column can have are `name`, `type`, `null`, `identity` and `default`
 Core\Db\Schema::fromArray(): the array form's `tables` wants a list

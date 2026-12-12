@@ -9,12 +9,16 @@ class Order
     public uint $id;
     public tainted string $customer;
     public uint $cents;
+    // A `datetime` column has no time zone. It is read in the `time_zone` of
+    // the connection, which is `+01:00` in `nvs.toml`.
+    public Core\Time\Instant $placed;
 
-    public function constructor(uint $id, tainted string $customer, uint $cents)
+    public function constructor(uint $id, tainted string $customer, uint $cents, Core\Time\Instant $placed)
     {
         $this->id = $id;
         $this->customer = $customer;
         $this->cents = $cents;
+        $this->placed = $placed;
     }
 }
 
@@ -24,18 +28,19 @@ class Orders
     // result of `Order` objects, so the statement stays in this one method.
     public static function of(Core\Db\Connection $db, string $customer): Core\Db\Rows<Order>
     {
-        return $db->queryAs<Order>('select id, customer, cents from orders where customer = ? order by id', [$customer]);
+        return $db->queryAs<Order>('select id, customer, cents, placed from orders where customer = ? order by id', [$customer]);
     }
 }
 
 var $db = Core\Db::connect('notes');
-$db->execute('create table orders (id integer primary key, customer text not null, cents int not null)', []);
-$db->execute('insert into orders (customer, cents) values (?, ?), (?, ?), (?, ?)', ['Ana', 1200, 'Bo', 4500, 'Ana', 800]);
+$db->execute('create table orders (id integer primary key, customer text not null, cents int not null, placed datetime not null)', []);
+$db->execute('insert into orders (customer, cents, placed) values (?, ?, ?), (?, ?, ?), (?, ?, ?)', ['Ana', 1200, '2026-01-04 10:30:00', 'Bo', 4500, '2026-01-22 09:00:00', 'Ana', 800, '2026-01-19 18:05:00']);
 
-// This prints one line per order of Ana, then the total of the two.
+// This prints each order of Ana in UTC, then the total. The first one stores
+// 10:30 at `+01:00`, which is 09:30 UTC, so this prints `2026-01-04T09:30:00Z`.
 uint $total = 0;
 foreach (Orders::of($db, 'Ana') as Order $order) {
-    echo $order->id, ': ', $order->cents, "\n";
+    echo $order->id, ': ', $order->cents, ' at ', $order->placed->toIso(), "\n";
     $total = $total + $order->cents;
 }
 echo 'total: ', $total, "\n";

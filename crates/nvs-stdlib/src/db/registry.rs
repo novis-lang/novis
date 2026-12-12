@@ -1761,8 +1761,11 @@ const SCHEMA_FROM_ARRAY_DOC: MethodDoc = MethodDoc {
         name: "array",
         desc: "The schema, as `[\"tables\" => [...]]`. A table has `name`, `columns`, and \
                optionally `primary_key`, `unique` and `indexes`. A column has `name` and `type`, \
-               and optionally `null`, `identity` and a one-key `default`. A missing key means \
-               the empty list or `false`.",
+               and optionally `null`, `identity` and `default`. `identity` is `true` for the \
+               column that the database fills with the next number. A `default` has one key, \
+               such as `[\"int\" => 1]` or `[\"now\" => true]`. A missing key means the empty \
+               list or `false`. A time type may state its digits of a second, from \
+               0 to 6: `datetime(3)` or `instant(6)`.",
         shape: &[],
     }],
     ret: "A `Core\\Db\\Schema` in **normalized** form: tables in name order, columns in \
@@ -1773,8 +1776,9 @@ const SCHEMA_FROM_ARRAY_DOC: MethodDoc = MethodDoc {
         desc: "A key is missing or has the wrong type of value, a type name is not supported, or \
                an identifier is not a plain identifier. It is also thrown for a key that a schema, \
                a table, a column, a key or a default does not have. The message names that key, \
-               its table and the keys that are allowed. It is also thrown when the schema is not \
-               consistent. Examples are a table with no columns, a second identity column, an \
+               its table and the keys that are allowed. A time precision above 6, such as \
+               `datetime(7)`, throws it too. A schema whose parts do not agree also throws \
+               it, for example a table with no columns, a second identity column, an \
                identity column outside the primary key, or an index on a missing column.",
     }],
 };
@@ -2311,8 +2315,8 @@ pub(super) const STATEMENT_COUNT_DOC: MethodDoc = MethodDoc {
     short: "Returns how many database statements the current request has run so far. Each \
             `query`, `execute` and `executeMany` call counts as one statement. A transaction \
             also counts its `BEGIN` and its `COMMIT` or `ROLLBACK`. A statement that throws an \
-            error is not counted. A statement that a `Core\\Task` runs counts when that task \
-            ends. In a command, the count is for the whole program. Each test case starts at `0`.",
+            error is not counted. A `Core\\Task` is a function that runs at the same time as \
+            the rest of the request. Its statements are added when the task ends. In a command, the count is for the whole program. Each test case starts at `0`.",
     params: &[],
     ret: "The number of statements, as an `int`. It is `0` before the first statement.",
     errors: &[],
@@ -2321,8 +2325,9 @@ pub(super) const STATEMENT_COUNT_DOC: MethodDoc = MethodDoc {
 /// `Core\Db\Connection::query`'s reference card — `rule:core-api/reference-card`.
 pub(super) const QUERY_DOC: MethodDoc = MethodDoc {
     short: "Runs one statement with its values bound, and reads every row it returns into memory. \
-            Every statement is prepared, so there is no separate prepare step. The connection is \
-            free again as soon as this returns. `queryEach` keeps the connection while you read.",
+            Every statement is prepared, so there is no separate prepare step. The next \
+            statement can run while you still read these rows. For a result too large to keep \
+            in memory, use `queryEach`, which reads one row at a time.",
     params: &[
         ParamDoc {
             name: "sql",
@@ -2334,8 +2339,10 @@ pub(super) const QUERY_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "params",
             desc: "The values to bind. Use list keys for `?` and string keys for `:name`, and \
-                   never both in one array. A `Core\\Db::inList` element expands into several \
-                   placeholders at its position. Nothing else expands.",
+                   never both in one array. A `Core\\Db::inList` value is a list of values for \
+                   one `IN ?`, and it fills one placeholder for each of its values. Every other \
+                   value fills exactly one placeholder. A `Core\\Time\\Instant` is sent as UTC, \
+                   with microseconds.",
             shape: &[],
         },
         TIMEOUT_PARAM_DOC,
@@ -2350,7 +2357,8 @@ pub(super) const QUERY_DOC: MethodDoc = MethodDoc {
                    different styles or different counts, or a `:name` has no element. It is also \
                    thrown for an element that cannot be bound, such as an array or an object \
                    that is not an `inList`. A statement already streaming on this connection \
-                   throws it too.",
+                   throws it too. A `Core\\Time\\Instant` throws it when the connection's \
+                   `time_zone` is not `UTC`.",
         },
         ErrorDoc {
             error: "Core\\Db\\DbError",
@@ -2377,9 +2385,9 @@ const TIMEOUT_PARAM_DOC: ParamDoc = ParamDoc {
     name: "timeout",
     desc: "How long this statement may take. The limit covers the whole statement: the \
            prepare, the execution and every row of the result. When the time passes, the \
-           statement stops with an `IOError`. The connection cannot be used again, because it \
-           stopped in the middle of a message. Without it, the statement waits as long as the \
-           server takes.",
+           statement stops with an `IOError`. The connection cannot be used again, because the \
+           server's reply was not read to its end. Without it, the statement waits as long as \
+           the server takes.",
     shape: &[],
 };
 

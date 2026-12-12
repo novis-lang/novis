@@ -2,6 +2,8 @@
 [db.notes]
 driver = "sqlite"
 path = ":memory:"
+# A column with no time zone, such as `datetime`, is read in this time zone.
+time_zone = "+01:00"
 
 # The program may open the `notes` database.
 [capabilities.db]

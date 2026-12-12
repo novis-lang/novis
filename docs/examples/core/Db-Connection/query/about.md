@@ -4,13 +4,17 @@ Runs one statement that reads rows, and returns all of them.
 `foreach` over that object reads one row at a time. `all()` gives every row as an array, `count()`
 gives the number of rows, and `first()` gives the first row or `null`.
 
-Every row is read into memory before the method returns. The connection is free again right after
-that, so the next statement can run while you are still reading the rows. When a result is too
-large to hold in memory, use `Core\Db\Connection::queryEach` instead.
+The method reads every row into memory before it returns. So the next statement can run while you
+are still reading the rows. For a result too large for memory, use
+`Core\Db\Connection::queryEach` instead.
 
 A value never goes into the text of the statement. Write a `?` for each value, or a `:name` for
-each, and pass the values as the second argument. The database keeps the statement and the values
-apart, so a value that looks like SQL stays a value.
+each, and pass the values as the second argument. A value that looks like SQL stays a
+value.
 
-The examples read the rows one at a time, read a result without a loop, and build a report from a
-statement whose values are named.
+A value can be a `Core\Time\Instant`. It is sent in UTC, with microseconds. SQLite stores it as
+text, such as `2026-03-01 09:30:00.000000+00:00`. The `[db.<name>]` block in `nvs.toml` configures
+the connection. If its `time_zone` is not UTC, the method throws a `LogicError` that tells you to set `time_zone = "UTC"`.
+
+The examples read rows one at a time, read a result without a loop, and build a report from
+named values that include `Instant` values.

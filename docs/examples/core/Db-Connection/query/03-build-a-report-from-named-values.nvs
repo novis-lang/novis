@@ -3,15 +3,24 @@
 // and a total built from the rows it returns.
 
 var $db = Core\Db::connect('notes');
-$db->execute('create table orders (id integer primary key, customer text not null, cents int not null, day text not null)', []);
-$db->execute('insert into orders (customer, cents, day) values (?, ?, ?), (?, ?, ?), (?, ?, ?), (?, ?, ?)', ['Ana', 1200, '2026-01-04', 'Ana', 800, '2026-01-19', 'Bo', 4500, '2026-01-22', 'Bo', 300, '2026-02-02']);
+$db->execute('create table orders (id integer primary key, customer text not null, cents int not null, placed timestamptz not null)', []);
+
+// A `Core\Time\Instant` is one point in time. It can be a value of a statement,
+// and it is sent in UTC.
+var $jan4 = Core\Time\Instant::fromIso('2026-01-04T09:30:00Z');
+var $jan19 = Core\Time\Instant::fromIso('2026-01-19T17:05:00Z');
+var $jan22 = Core\Time\Instant::fromIso('2026-01-22T08:00:00Z');
+var $feb2 = Core\Time\Instant::fromIso('2026-02-02T12:00:00Z');
+$db->execute('insert into orders (customer, cents, placed) values (?, ?, ?), (?, ?, ?), (?, ?, ?), (?, ?, ?)', ['Ana', 1200, $jan4, 'Ana', 800, $jan19, 'Bo', 4500, $jan22, 'Bo', 300, $feb2]);
 
 // A `:name` marks each value, and the same names are the keys of the second
 // argument. A long statement is easier to read this way than with `?`.
-var $rows = $db->query('select customer, sum(cents) as spent from orders where day >= :from and day <= :to group by customer order by spent desc', ['from' => '2026-01-01', 'to' => '2026-01-31']);
+var $from = Core\Time\Instant::fromIso('2026-01-01T00:00:00Z');
+var $to = Core\Time\Instant::fromIso('2026-02-01T00:00:00Z');
+var $rows = $db->query('select customer, sum(cents) as spent from orders where placed >= :from and placed < :to group by customer order by spent desc', ['from' => $from, 'to' => $to]);
 
-// This prints one line per customer, then the total of all of them. The order
-// of February is outside the two dates, so it is not counted.
+// This prints one line per customer, then the total of all of them. The
+// February order is placed after `:to`, so the query does not return it.
 int $total = 0;
 foreach ($rows as Core\Db\Row $row) {
     int $spent = $row->int('spent') ?? 0;
@@ -19,5 +28,8 @@ foreach ($rows as Core\Db\Row $row) {
     echo $row->string('customer') ?? '', ': ', $spent, "\n";
 }
 echo 'total: ', $total, "\n";
+
+// SQLite stores an `Instant` as text. This prints `2026-01-04 09:30:00.000000+00:00`.
+echo $db->query('select cast(placed as text) as placed from orders where id = 1', [])->first()?->string('placed') ?? '', "\n";
 
 $db->close();
