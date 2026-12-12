@@ -867,6 +867,15 @@ builds, and the session builds once they all end.
           (`record::Spare`, `b38fd3fbda`): 352,868, 8.82, bound 9.8.
         - [x] A declaration surface writes its rows in one shared buffer (`Surface::row`,
           `5b370d0270`): 350,397; `code refs` 13.31, bound 14.7.
+        - [x] A new profile after `5b370d0270`: `Box<ResolvedCall>` 2.2% of blocks, the
+          `Arg` lists 1.7%, `cook_single_quoted` 1.7%.
+        - [x] A declaration surface's members reuse one cut list and name a member in one
+          allocation (`20649a0a07`): the registry check 283,769 to 281,351.
+        - [x] A local's name is copied once per body, and its scope, `Live` and the body's
+          `LocalBinding` share it (`ca45372793`): 342,543, 8.56, bound 9.5; peak bound 77.7;
+          `code refs` 13.08, bounds 92.3 and 14.4.
+        - [x] An integer literal with no `_` reads its digits from the source
+          (`31ce23814f`): 341,402, 8.53.
         - [ ] The sites that profile ranks next (### Next).
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
@@ -892,27 +901,59 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first two items are done. The profile item stays open
-until the final bounds hold. The check is at 350,397 allocations over 40,029 tokens (8.75
-per token, bound 9.8) and 70.75 bytes per source byte (bound 77.9). A cold `code refs` at
-one worker is at 83.87 bytes per source byte (bound 92.4) and 13.31 allocations per token
-(bound 14.7). At every core it measured 181.48 and 22.57; its bounds stay at 228 and 30
+until the final bounds hold. The check is at 341,402 allocations over 40,029 tokens (8.53
+per token, bound 9.5) and 70.59 bytes per source byte (bound 77.7). A cold `code refs` at
+one worker is at 83.84 bytes per source byte (bound 92.3) and 13.07 allocations per token
+(bound 14.4). At every core it measured 180.93 and 22.32; its bounds stay at 228 and 30
 until the workers item, because that figure moves with timing.
 
-This session's four slices, each counted with both large-program cases: the ownership
-pass's walks reuse one function's lists (`76f242cadd`), an effect summary's slots are two
-shared names searched with a borrowed `Slot` (`0ce1d101b2`, the largest: 8.4k), a record's
-writer reuses its thread's emptied lists and maps (`b38fd3fbda`, 16.1k, at most 1 MiB kept
-per thread), and a declaration surface's rows share one buffer (`5b370d0270`). A stored
-summary's and a record's bytes are unchanged.
+This session took a new profile and three slices, each counted on the registry check: a
+surface member's cut lists and symbol (`20649a0a07`, 2.4k), a local's name shared by its
+scope, `Live` and `LocalBinding` (`ca45372793`, 5.2k, the largest), and an integer
+literal's digits borrowed from the source (`31ce23814f`, 2.9k). A record's bytes are
+unchanged: `LocalBinding::name` is an `Arc<str>`, written as a `String` is.
 
-Nightly 48852666865 ran on `origin/main`, `e3a5a4e8ea`; `main` is unpushed and fixes each
-failure it names (`fefd14707b` for `supply chain`, `ea5665beec`, `7ff4351194`,
-`e459bcad95`). This session found `origin/main` unchanged, so the next nightly after a push
-confirms it.
+Nightly 48852666865 ran on `origin/main`, `e3a5a4e8ea`, which is still unchanged. Local
+`main` has a fix for each job it failed: `fefd14707b` (`supply chain`), `ea5665beec` (the
+cost guards' `nvs_host::counts`), `7ff4351194` (the parked-gate test), `e459bcad95`
+(`a_cores_first_request_grows_nothing`), and `e990155cb3` and the commits after it
+(`a_disk_change_grows_nothing` on linux-aarch64). The next nightly after a push confirms them.
 
 ### Next
 
-**The profile after `2083056544`** (`.agent-tmp/start-cost/dhat.json`), by blocks:
+**The profile after `5b370d0270`** (`.agent-tmp/start-cost/dhat.json`), by blocks:
+`Box<ResolvedCall>` 2.2%, the `Arg` lists 1.7%, `cook_single_quoted` 1.7%,
+`uses::insert_member` 1.5%, `QName::member_text` 1.3%, `QName::parse` 1.2%, `Live::insert`
+1.2% (now taken), the `Span` lists 1.1%, the lowering's `Rc<str>` binding table 1.1%
+(`fork_env`, `mod.rs:4489` and `:4498`, are 58% of all clones' blocks),
+`cook_double_quoted_chars` 1.0%, `QName`'s `Display` 0.9%, `Surface::write_piece` 0.9%,
+`declare_binding` 0.7% (now taken), the integer literal's `Extend<char>` 0.6% (now taken).
+By bytes live at the peak: `Box<ResolvedCall>` 10.4%, the `ExprInfo` table 8.5%, the `Stmt`
+lists 8.0%, the `Arg` lists 7.8%, `SourceMap::read` 4.4%, `with_capacity_in<Inst>` 4.4%.
+
+`QName`'s `Display` callers (`start-cost --callers "QName as core::fmt::Display"`):
+`layout::flatten_methods` (`layout.rs:1192`) is 28% of its blocks and 68% of its bytes live
+at the peak. It copies the declaring class name, and the method name and both parameter
+lists, into each class's `MethodEntry` for every method it inherits. `MethodEntry` is a
+tuple read by `nvs-ir` (`ir::Class::methods`, `stored.rs:232`) and `nvs-codegen`
+(`lib.rs:2253`). Sharing its strings (`Arc<str>`, `Arc<[String]>`) is one slice across the
+three crates, and the stored codec must write them as today. Then `slot_check`
+(`lower/mod.rs:908`, `:917`) and `admitted_classes` (`:1024`), each a `String` an IR
+`SlotCheck` keeps.
+
+Then, in order: 1. `flatten_methods`' `MethodEntry`, above. 2. `fork_env`'s clones: weigh a
+map that shares its unchanged entries. 3. `cook_str_literal` (`lower/mod.rs`): one exact
+`String` per literal per lowering, which an IR `ConstStr(String)` keeps (105 sites read
+`ConstStr`). Each file is lowered two or three times, so a shared `Arc<str>` saves nothing
+unless the cooked text is kept across the lowerings. Weigh that first. 4. The items of the
+older lists below.
+
+Tests that may go red at the full gate, from this session: an `nvs-lsp` `locals`, `rename`,
+`extract` or `inline` test that builds a `LocalBinding` with a `String` name (every test
+target builds, so none is expected), and an `nvs-types` or `nvs-ir` test of an integer
+literal with a radix prefix and a `_` (the prefix is cut from the cleaned text, as before).
+
+**The profile after `2083056544`**, by blocks:
 `Box<ResolvedCall>` 2.1%, the `Arg` lists 1.7% (the parser's exact lists), `cook_single_quoted`
 1.6% (84% from `lower::cook_str_literal`), `uses::insert_member` 1.4%, `QName::member_text`
 1.2%, `QName::parse` 1.2%, `Live::insert` 1.2%, `record::Writer::raw` 1.1% (now taken),
@@ -937,7 +978,7 @@ lowerings. Weigh that first. 5. The items of the older lists below.
 instructions of a large function, such as `make_sole` at every element lend, could batch them
 into one `edit_insts`, if a profile ranks `unshare_insts` or `reshare_insts`.
 
-Tests that may go red at the full gate, from this session: an `nvs-types` test that pins a
+Tests that may go red at the full gate, from the session before: an `nvs-types` test that pins a
 record's bytes after a failed encode on the same thread (the writer's lists are emptied
 either way, so none is expected), and an `nvs-lsp` `surface` test that relied on a row's
 text buffer keeping its doubling room. Every test target builds. From the session before:
