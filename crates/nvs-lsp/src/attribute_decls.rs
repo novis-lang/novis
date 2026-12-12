@@ -331,7 +331,9 @@ pub(crate) fn written_keys<'a>(
     file: SourceId,
     stmts: &[Stmt],
 ) -> Vec<FieldName<'a>> {
-    written_keys_in(analysed, file, &walk::of_stmts(stmts))
+    let mut nodes = Vec::new();
+    walk::flat_of_stmts(stmts, &mut nodes);
+    written_keys_in(analysed, file, &nodes)
 }
 
 /// [`written_keys`] over `roots`, the walk of the file's statements a caller
@@ -339,36 +341,34 @@ pub(crate) fn written_keys<'a>(
 pub(crate) fn written_keys_in<'a>(
     analysed: &'a Analysed,
     file: SourceId,
-    roots: &[walk::Node],
+    nodes: &[walk::FlatNode],
 ) -> Vec<FieldName<'a>> {
     let source = analysed.map.file(file);
     let mut found = Vec::new();
-    for root in roots {
-        for node in std::iter::once(root).chain(root.descendants()) {
-            if node.kind != "Attribute" || node.children.is_empty() {
-                continue;
-            }
-            let Some((_, attribute)) = analysed.exprs.attribute_names().find(|(span, _)| {
-                span.file == file && node.span.start <= span.start && span.end <= node.span.end
-            }) else {
+    for node in walk::Flat::each(nodes) {
+        if node.kind != "Attribute" || node.first_child().is_none() {
+            continue;
+        }
+        let Some((_, attribute)) = analysed.exprs.attribute_names().find(|(span, _)| {
+            span.file == file && node.span.start <= span.start && span.end <= node.span.end
+        }) else {
+            continue;
+        };
+        let Some(declared) = named(analysed, attribute) else {
+            continue;
+        };
+        let keys = declared.keys();
+        for value in node.children() {
+            let Some(span) = key_before(source, node.span.start, value.span.start) else {
                 continue;
             };
-            let Some(declared) = named(analysed, attribute) else {
-                continue;
-            };
-            let keys = declared.keys();
-            for value in &node.children {
-                let Some(span) = key_before(source, node.span.start, value.span.start) else {
-                    continue;
-                };
-                let name = slice(source, span);
-                if keys.iter().any(|key| key.name == name) {
-                    found.push(FieldName {
-                        span,
-                        attribute,
-                        name,
-                    });
-                }
+            let name = slice(source, span);
+            if keys.iter().any(|key| key.name == name) {
+                found.push(FieldName {
+                    span,
+                    attribute,
+                    name,
+                });
             }
         }
     }

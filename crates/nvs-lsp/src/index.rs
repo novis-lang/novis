@@ -5412,58 +5412,57 @@ fn occurrences<'a>(
     let file = analysed.map.file(loaded.id);
     let mut table = None;
 
-    let roots = walk::of_stmts(&loaded.stmts);
-    for root in &roots {
-        for node in std::iter::once(root).chain(root.descendants()) {
-            found.extend(
-                class_qualifier(analysed, scope, node, path).map(|used| Occurrence {
-                    caller: caller(node.span),
-                    ..used
-                }),
-            );
-            let info = analysed.exprs.lookup(node.span);
-            // Every call a recorded request can name by line: a statement, an
-            // HTTP call, a cache or session read or write, or a file open.
-            if let Some(ExprInfo::Call(call)) = info
-                && nvs_types::core_records_site(call.class.as_str(), &call.method)
-            {
-                queries.push((node.span.start, node.span.end));
-            }
-            let resolved = info.and_then(|info| Some((info, target_in(analysed, info)?)));
-            let Some((info, target)) = resolved else {
-                // A call by name that resolved to no one method: on a `mixed`
-                // receiver, or one the checker reported.
-                if matches!(node.kind, "MethodCall" | "StaticCall")
-                    && let Some(name) = node.name
-                {
-                    unfollowed.push(format!("::{}", text_of(file, name)));
-                }
-                continue;
-            };
-            let symbol = symbol_of(&target, &mut spelled);
-            let callable = matches!(info, ExprInfo::CallableRef(_));
-            if callable {
-                unfollowed.push(symbol.to_string());
-            }
-            if let ExprInfo::Call(call) = info
-                && let Some(sent) = request_sent(analysed, file, call, node, &mut table)
-            {
-                requests.push(Occurrence {
-                    symbol: spelled.of([sent.0.as_str()]),
-                    site: site(path, sent.1),
-                    caller: caller(node.span),
-                });
-            }
-            found.push(Occurrence {
-                symbol,
-                site: site(path, named(node)),
-                caller: if callable { None } else { caller(node.span) },
-            });
-            found.extend(case_qualifier(info, node, path).map(|used| Occurrence {
+    let mut nodes = NODES.take();
+    walk::flat_of_stmts(&loaded.stmts, &mut nodes);
+    for node in walk::Flat::each(&nodes) {
+        found.extend(
+            class_qualifier(analysed, scope, node, path).map(|used| Occurrence {
                 caller: caller(node.span),
                 ..used
-            }));
+            }),
+        );
+        let info = analysed.exprs.lookup(node.span);
+        // Every call a recorded request can name by line: a statement, an
+        // HTTP call, a cache or session read or write, or a file open.
+        if let Some(ExprInfo::Call(call)) = info
+            && nvs_types::core_records_site(call.class.as_str(), &call.method)
+        {
+            queries.push((node.span.start, node.span.end));
         }
+        let resolved = info.and_then(|info| Some((info, target_in(analysed, info)?)));
+        let Some((info, target)) = resolved else {
+            // A call by name that resolved to no one method: on a `mixed`
+            // receiver, or one the checker reported.
+            if matches!(node.kind, "MethodCall" | "StaticCall")
+                && let Some(name) = node.name
+            {
+                unfollowed.push(format!("::{}", text_of(file, name)));
+            }
+            continue;
+        };
+        let symbol = symbol_of(&target, &mut spelled);
+        let callable = matches!(info, ExprInfo::CallableRef(_));
+        if callable {
+            unfollowed.push(symbol.to_string());
+        }
+        if let ExprInfo::Call(call) = info
+            && let Some(sent) = request_sent(analysed, file, call, node, &mut table)
+        {
+            requests.push(Occurrence {
+                symbol: spelled.of([sent.0.as_str()]),
+                site: site(path, sent.1),
+                caller: caller(node.span),
+            });
+        }
+        found.push(Occurrence {
+            symbol,
+            site: site(path, flat_named(node)),
+            caller: if callable { None } else { caller(node.span) },
+        });
+        found.extend(case_qualifier(info, node, path).map(|used| Occurrence {
+            caller: caller(node.span),
+            ..used
+        }));
     }
 
     for symbol in analysed.module.symbols.iter() {
@@ -5539,7 +5538,7 @@ fn occurrences<'a>(
         });
     }
     // Every key a payload writes is a use of the field it names.
-    for key in crate::attribute_decls::written_keys_in(analysed, loaded.id, &roots) {
+    for key in crate::attribute_decls::written_keys_in(analysed, loaded.id, &nodes) {
         found.push(Occurrence {
             symbol: spelled.of([key.attribute.as_str(), "::", key.name]),
             site: site(path, key.span),
@@ -5557,6 +5556,10 @@ fn occurrences<'a>(
     occurrences.append(&mut found);
     if found.capacity() <= FOUND_KEPT {
         FOUND.set(found);
+    }
+    if nodes.capacity() <= NODES_KEPT {
+        nodes.clear();
+        NODES.set(nodes);
     }
     requests.sort();
     requests.dedup();
@@ -5582,7 +5585,16 @@ thread_local! {
     /// [`FOUND_KEPT`] occurrences of room (512 KiB), for as long as the thread
     /// lives.
     static FOUND: std::cell::Cell<Vec<Occurrence>> = const { std::cell::Cell::new(Vec::new()) };
+
+    /// The flat walk of the file [`occurrences`] reads, kept between files.
+    /// **What it spends:** per thread that indexes files, up to
+    /// [`NODES_KEPT`] nodes of room (640 KiB), for as long as the thread lives.
+    static NODES: std::cell::Cell<Vec<walk::FlatNode>> = const { std::cell::Cell::new(Vec::new()) };
 }
+
+/// The most nodes of room a thread keeps for its next file's walk in
+/// [`occurrences`].
+const NODES_KEPT: usize = 8192;
 
 /// Every property name a property callback this file declares compares with
 /// its name parameter, as a use of that property
@@ -5725,7 +5737,7 @@ fn request_sent(
     analysed: &Analysed,
     file: &SourceFile,
     call: &nvs_types::ResolvedCall,
-    node: &walk::Node,
+    node: walk::Flat<'_>,
     table: &mut Option<nvs_runtime::routes::Routes>,
 ) -> Option<(String, Span)> {
     if call.class.as_str() != TEST_CLASS || &*call.method != "request" {
@@ -5733,7 +5745,7 @@ fn request_sent(
     }
     // The class written in front of `::` is the first child, and the
     // arguments follow it in order.
-    let mut args = node.children.iter().skip(1);
+    let mut args = node.children().skip(1);
     let verb = match analysed.exprs.lookup(args.next()?.span)? {
         ExprInfo::EnumCase { case, .. } => case,
         _ => return None,
@@ -5789,11 +5801,11 @@ fn clause_uses(
 /// [`crate::definition::named_at`] reads the qualifier off the node inside the
 /// production, so a reader who clicks `Status` is asked about the enum and one
 /// who clicks `Draft` about the case.
-fn case_qualifier(info: &ExprInfo, node: &walk::Node, path: &Arc<Path>) -> Option<Occurrence> {
+fn case_qualifier(info: &ExprInfo, node: walk::Flat<'_>, path: &Arc<Path>) -> Option<Occurrence> {
     let ExprInfo::EnumCase { enum_, .. } = info else {
         return None;
     };
-    let written = node.children.first()?;
+    let written = node.first_child()?;
     Some(Occurrence {
         symbol: enum_.shared(),
         site: site(path, written.name.unwrap_or(written.span)),
@@ -5812,7 +5824,7 @@ fn case_qualifier(info: &ExprInfo, node: &walk::Node, path: &Arc<Path>) -> Optio
 fn class_qualifier(
     analysed: &Analysed,
     scope: &FileScope<'_>,
-    node: &walk::Node,
+    node: walk::Flat<'_>,
     path: &Arc<Path>,
 ) -> Option<Occurrence> {
     if !matches!(
@@ -5821,7 +5833,7 @@ fn class_qualifier(
     ) {
         return None;
     }
-    let written = node.children.first()?;
+    let written = node.first_child()?;
     if written.kind != "ConstFetch" {
         return None;
     }
@@ -5984,6 +5996,16 @@ thread_local! {
 pub(crate) fn named(node: &walk::Node) -> Span {
     let written = match node.kind {
         "Call" => node.children.first(),
+        _ => None,
+    }
+    .unwrap_or(node);
+    written.name.unwrap_or(written.span)
+}
+
+/// [`named`] for a node of a flat walk.
+fn flat_named(node: walk::Flat<'_>) -> Span {
+    let written = match node.kind {
+        "Call" => node.first_child(),
         _ => None,
     }
     .unwrap_or(node);

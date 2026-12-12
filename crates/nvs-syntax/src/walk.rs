@@ -566,6 +566,134 @@ fn close(open: &mut Vec<Node>, start: usize) -> Vec<Node> {
     open.drain(start..).collect()
 }
 
+/// A node's own facts, without the nodes it contains.
+struct Head {
+    kind: &'static str,
+    span: Span,
+    name: Option<Span>,
+    fields: Fields,
+}
+
+/// Where the walk puts each node: a tree of [`Node`]s, or one flat list of
+/// [`FlatNode`]s in source order.
+trait Sink {
+    /// Starts a node, before the nodes it contains, and returns its mark.
+    fn open(&mut self) -> usize;
+    /// Ends the node `open` returned `start` for, once its contents are walked.
+    fn finish(&mut self, start: usize, head: Head);
+}
+
+impl Sink for Vec<Node> {
+    fn open(&mut self) -> usize {
+        self.len()
+    }
+
+    fn finish(&mut self, start: usize, head: Head) {
+        let children = close(self, start);
+        self.push(Node {
+            kind: head.kind,
+            span: head.span,
+            name: head.name,
+            children,
+            fields: head.fields,
+        });
+    }
+}
+
+impl Sink for Vec<FlatNode> {
+    fn open(&mut self) -> usize {
+        self.push(FlatNode {
+            kind: "",
+            span: Span::at(nvs_diagnostics::SourceId::from_raw(0), 0),
+            name: None,
+            fields: Fields::default(),
+            end: 0,
+        });
+        self.len() - 1
+    }
+
+    fn finish(&mut self, start: usize, head: Head) {
+        let end = self.len();
+        self[start] = FlatNode {
+            kind: head.kind,
+            span: head.span,
+            name: head.name,
+            fields: head.fields,
+            end,
+        };
+    }
+}
+
+/// One node of [`flat_of_stmts`]'s list: a [`Node`] without its children.
+/// The nodes it contains follow it in the list, up to [`Self::end`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FlatNode {
+    /// The production this node is, as [`Node::kind`].
+    pub kind: &'static str,
+    /// The source range it covers, as [`Node::span`].
+    pub span: Span,
+    /// Where it wrote its own name, as [`Node::name`].
+    pub name: Option<Span>,
+    /// Its own scalars, as [`Node::fields`].
+    pub fields: Fields,
+    end: usize,
+}
+
+/// Every node of a parsed file's statements, into `out`, in the order a walk
+/// of [`of_stmts`]'s roots and each root's [`Node::descendants`] gives them.
+///
+/// `out` is emptied first. The list is one allocation, or none when `out`
+/// already has the room, where [`of_stmts`] makes one per node with children.
+pub fn flat_of_stmts(stmts: &[Stmt], out: &mut Vec<FlatNode>) {
+    out.clear();
+    for s in stmts {
+        stmt(out, s);
+    }
+}
+
+/// One node of a flat list, with the nodes it contains in reach.
+#[derive(Clone, Copy, Debug)]
+pub struct Flat<'a> {
+    nodes: &'a [FlatNode],
+    at: usize,
+}
+
+impl<'a> Flat<'a> {
+    /// Every node of `nodes`, a list [`flat_of_stmts`] filled, in its order.
+    pub fn each(nodes: &'a [FlatNode]) -> impl Iterator<Item = Flat<'a>> {
+        (0..nodes.len()).map(move |at| Flat { nodes, at })
+    }
+
+    /// The nodes this one contains directly, in source order.
+    pub fn children(self) -> impl Iterator<Item = Flat<'a>> {
+        let nodes = self.nodes;
+        let end = nodes[self.at].end;
+        let mut next = self.at + 1;
+        std::iter::from_fn(move || {
+            if next >= end {
+                return None;
+            }
+            let child = Flat { nodes, at: next };
+            next = nodes[next].end;
+            Some(child)
+        })
+    }
+
+    /// The first node this one contains, and `None` for a leaf.
+    #[must_use]
+    pub fn first_child(self) -> Option<Flat<'a>> {
+        self.children().next()
+    }
+}
+
+impl std::ops::Deref for Flat<'_> {
+    type Target = FlatNode;
+
+    fn deref(&self) -> &FlatNode {
+        &self.nodes[self.at]
+    }
+}
+
 /// The most nodes of open list a thread keeps for its next walk.
 const OPEN_KEPT: usize = 4096;
 
@@ -591,8 +719,8 @@ fn with_open<R>(walk: impl FnOnce(&mut Vec<Node>) -> R) -> R {
 }
 
 /// One statement, and the nodes under it.
-fn stmt(kids: &mut Vec<Node>, s: &Stmt) {
-    let start = kids.len();
+fn stmt<S: Sink>(kids: &mut S, s: &Stmt) {
+    let start = kids.open();
     let mut name = None;
     let kind = match &s.kind {
         StmtKind::Expr(e) => {
@@ -794,19 +922,20 @@ fn stmt(kids: &mut Vec<Node>, s: &Stmt) {
         }
         StmtKind::Error => "Error",
     };
-    let children = close(kids, start);
-    kids.push(Node {
-        kind,
-        span: s.span,
-        name,
-        children,
-        fields: Fields::default(),
-    });
+    kids.finish(
+        start,
+        Head {
+            kind,
+            span: s.span,
+            name,
+            fields: Fields::default(),
+        },
+    );
 }
 
 /// One expression, and the nodes under it.
-fn expr(kids: &mut Vec<Node>, e: &Expr) {
-    let start = kids.len();
+fn expr<S: Sink>(kids: &mut S, e: &Expr) {
+    let start = kids.open();
     let mut fields = Fields::default();
     let mut name = None;
     let kind = match &e.kind {
@@ -1079,14 +1208,15 @@ fn expr(kids: &mut Vec<Node>, e: &Expr) {
         }
         ExprKind::Error(_) => "Error",
     };
-    let children = close(kids, start);
-    kids.push(Node {
-        kind,
-        span: e.span,
-        name,
-        children,
-        fields,
-    });
+    kids.finish(
+        start,
+        Head {
+            kind,
+            span: e.span,
+            name,
+            fields,
+        },
+    );
 }
 
 /// A unary operator's own spelling.
@@ -1189,8 +1319,8 @@ fn new_target(target: &NewTarget) -> &'static str {
 }
 
 /// One member of a class, interface or enum body.
-fn member(kids: &mut Vec<Node>, m: &ClassMember) {
-    let start = kids.len();
+fn member<S: Sink>(kids: &mut S, m: &ClassMember) {
+    let start = kids.open();
     let mut name = None;
     let kind = match &m.kind {
         ClassMemberKind::Property(p) => {
@@ -1241,58 +1371,61 @@ fn member(kids: &mut Vec<Node>, m: &ClassMember) {
         }
         ClassMemberKind::Error => "Error",
     };
-    let children = close(kids, start);
-    kids.push(Node {
-        kind,
-        span: m.span,
-        name,
-        children,
-        fields: Fields::default(),
-    });
+    kids.finish(
+        start,
+        Head {
+            kind,
+            span: m.span,
+            name,
+            fields: Fields::default(),
+        },
+    );
 }
 
 /// One `case` of an enum declaration.
-fn enum_case(kids: &mut Vec<Node>, c: &EnumCase) {
-    let start = kids.len();
+fn enum_case<S: Sink>(kids: &mut S, c: &EnumCase) {
+    let start = kids.open();
     push_attributes(kids, &c.attributes);
     push_opt(kids, c.value.as_ref());
-    let children = close(kids, start);
-    kids.push(Node {
-        kind: "EnumCase",
-        span: c.span,
-        name: Some(c.name.span),
-        children,
-        fields: Fields::default(),
-    });
+    kids.finish(
+        start,
+        Head {
+            kind: "EnumCase",
+            span: c.span,
+            name: Some(c.name.span),
+            fields: Fields::default(),
+        },
+    );
 }
 
 /// One `Attribute` node per attribute in `groups`, in source order, each
 /// holding the values its payload writes. The node's name is the name the
 /// attribute wrote, and a bare `#[{...}]` has none.
-fn push_attributes(kids: &mut Vec<Node>, groups: &[AttributeGroup]) {
+fn push_attributes<S: Sink>(kids: &mut S, groups: &[AttributeGroup]) {
     for attribute in groups.iter().flat_map(|group| &group.attributes) {
-        let start = kids.len();
+        let start = kids.open();
         for field in &attribute.fields {
             expr(kids, &field.value);
         }
-        let children = close(kids, start);
-        kids.push(Node {
-            kind: "Attribute",
-            span: attribute.span,
-            name: attribute.written_name(),
-            children,
-            fields: Fields::default(),
-        });
+        kids.finish(
+            start,
+            Head {
+                kind: "Attribute",
+                span: attribute.span,
+                name: attribute.written_name(),
+                fields: Fields::default(),
+            },
+        );
     }
 }
 
-fn push_opt(kids: &mut Vec<Node>, value: Option<&Expr>) {
+fn push_opt<S: Sink>(kids: &mut S, value: Option<&Expr>) {
     if let Some(value) = value {
         expr(kids, value);
     }
 }
 
-fn push_exprs(kids: &mut Vec<Node>, values: &[Expr]) {
+fn push_exprs<S: Sink>(kids: &mut S, values: &[Expr]) {
     for item in values.iter() {
         expr(kids, item);
     }
@@ -1300,13 +1433,13 @@ fn push_exprs(kids: &mut Vec<Node>, values: &[Expr]) {
 
 /// A block that is not itself a statement contributes its statements — a
 /// `try` body's braces are the `try`'s, not a node between them.
-fn push_block(kids: &mut Vec<Node>, block: &Block) {
+fn push_block<S: Sink>(kids: &mut S, block: &Block) {
     for item in block.stmts.iter() {
         stmt(kids, item);
     }
 }
 
-fn push_args(kids: &mut Vec<Node>, args: &CallArgs) {
+fn push_args<S: Sink>(kids: &mut S, args: &CallArgs) {
     match args {
         CallArgs::List(list) => {
             for arg in list.iter() {
@@ -1334,33 +1467,33 @@ fn member_span(name: &MemberName) -> Option<Span> {
     }
 }
 
-fn push_member_name(kids: &mut Vec<Node>, name: &MemberName) {
+fn push_member_name<S: Sink>(kids: &mut S, name: &MemberName) {
     match name {
         MemberName::Ident(_) | MemberName::Missing(_) => {}
         MemberName::Variable(e) | MemberName::Expr(e) => expr(kids, e),
     }
 }
 
-fn push_params(kids: &mut Vec<Node>, params: &[Param]) {
+fn push_params<S: Sink>(kids: &mut S, params: &[Param]) {
     for param in params {
         push_param(kids, param);
     }
 }
 
-fn push_param(kids: &mut Vec<Node>, param: &Param) {
+fn push_param<S: Sink>(kids: &mut S, param: &Param) {
     push_attributes(kids, &param.attributes);
     push_types(kids, param.ty.as_ref());
     push_opt(kids, param.default.as_ref());
 }
 
-fn push_binding(kids: &mut Vec<Node>, binding: &ForeachBinding) {
+fn push_binding<S: Sink>(kids: &mut S, binding: &ForeachBinding) {
     match &binding.ty {
         ForeachBindingTy::Written(ty) => push_type(kids, ty),
         ForeachBindingTy::Var(_) | ForeachBindingTy::Omitted => {}
     }
 }
 
-fn push_types(kids: &mut Vec<Node>, ty: Option<&Type>) {
+fn push_types<S: Sink>(kids: &mut S, ty: Option<&Type>) {
     if let Some(ty) = ty {
         push_type(kids, ty);
     }
@@ -1371,7 +1504,7 @@ fn push_types(kids: &mut Vec<Node>, ty: Option<&Type>) {
 /// from a block's. A shape written inside another type — `?{ a: int }`,
 /// `array<{ a: int }>`, a field's own shape — is a node too, and a shape inside a
 /// shape is that shape's child.
-fn push_type(kids: &mut Vec<Node>, ty: &Type) {
+fn push_type<S: Sink>(kids: &mut S, ty: &Type) {
     match &ty.kind {
         TypeKind::Nullable(inner) | TypeKind::Paren(inner) => push_type(kids, inner),
         TypeKind::Union(members) | TypeKind::Intersection(members) => {
@@ -1385,23 +1518,24 @@ fn push_type(kids: &mut Vec<Node>, ty: &Type) {
 /// A shape's field list over `span`, its braces included. An attribute
 /// declaration's body is this node too, so the formatter lays the two out
 /// alike.
-fn push_shape(kids: &mut Vec<Node>, span: Span, fields: &[ShapeField]) {
-    let start = kids.len();
+fn push_shape<S: Sink>(kids: &mut S, span: Span, fields: &[ShapeField]) {
+    let start = kids.open();
     for field in fields {
         push_type(kids, &field.ty);
     }
-    let children = close(kids, start);
-    kids.push(Node {
-        kind: "ShapeType",
-        span,
-        name: None,
-        children,
-        fields: Fields::default(),
-    });
+    kids.finish(
+        start,
+        Head {
+            kind: "ShapeType",
+            span,
+            name: None,
+            fields: Fields::default(),
+        },
+    );
 }
 
 /// The shape types written inside an atom that is not one itself.
-fn push_atom(kids: &mut Vec<Node>, atom: &TypeAtom) {
+fn push_atom<S: Sink>(kids: &mut S, atom: &TypeAtom) {
     match atom {
         TypeAtom::Array(Some(inner), key) => {
             key.iter().for_each(|key| push_type(kids, key));
@@ -1451,7 +1585,7 @@ fn push_atom(kids: &mut Vec<Node>, atom: &TypeAtom) {
     }
 }
 
-fn push_method(kids: &mut Vec<Node>, f: &MethodMember) {
+fn push_method<S: Sink>(kids: &mut S, f: &MethodMember) {
     push_attributes(kids, &f.attributes);
     push_params(kids, &f.params);
     push_types(kids, f.return_type.as_ref());
@@ -1460,7 +1594,7 @@ fn push_method(kids: &mut Vec<Node>, f: &MethodMember) {
     }
 }
 
-fn push_fn(kids: &mut Vec<Node>, f: &FnExpr) {
+fn push_fn<S: Sink>(kids: &mut S, f: &FnExpr) {
     push_params(kids, &f.params);
     push_types(kids, f.return_type.as_ref());
     match &f.body {
@@ -1471,26 +1605,27 @@ fn push_fn(kids: &mut Vec<Node>, f: &FnExpr) {
 
 /// One `Case` node for a `case` or the `default` of a `switch`, holding its
 /// value and then its statements.
-fn switch_case(kids: &mut Vec<Node>, case: &SwitchCase) {
-    let start = kids.len();
+fn switch_case<S: Sink>(kids: &mut S, case: &SwitchCase) {
+    let start = kids.open();
     push_opt(kids, case.cond.as_ref());
     for item in case.body.iter() {
         stmt(kids, item);
     }
-    let children = close(kids, start);
-    kids.push(Node {
-        kind: "Case",
-        span: case.span,
-        name: None,
-        children,
-        fields: Fields::default(),
-    });
+    kids.finish(
+        start,
+        Head {
+            kind: "Case",
+            span: case.span,
+            name: None,
+            fields: Fields::default(),
+        },
+    );
 }
 
 /// One `PropertyHook` node, holding the hook's attributes, its parameter's
 /// default and its body.
-fn hook(kids: &mut Vec<Node>, hook: &PropertyHook) {
-    let start = kids.len();
+fn hook<S: Sink>(kids: &mut S, hook: &PropertyHook) {
+    let start = kids.open();
     push_attributes(kids, &hook.attributes);
     if let Some(param) = &hook.param {
         push_param(kids, param);
@@ -1500,24 +1635,25 @@ fn hook(kids: &mut Vec<Node>, hook: &PropertyHook) {
         Some(PropertyHookBody::Expr(e)) => expr(kids, e),
         Some(PropertyHookBody::Block(b)) => push_block(kids, b),
     }
-    let children = close(kids, start);
-    kids.push(Node {
-        kind: "PropertyHook",
-        span: hook.span,
-        name: None,
-        children,
-        fields: Fields::default(),
-    });
+    kids.finish(
+        start,
+        Head {
+            kind: "PropertyHook",
+            span: hook.span,
+            name: None,
+            fields: Fields::default(),
+        },
+    );
 }
 
-fn push_anon_class(kids: &mut Vec<Node>, decl: &AnonClassDecl) {
+fn push_anon_class<S: Sink>(kids: &mut S, decl: &AnonClassDecl) {
     for item in decl.members.iter() {
         member(kids, item);
     }
 }
 
 /// A destructuring target's *keys* are expressions; its leaves are names.
-fn push_destructure(kids: &mut Vec<Node>, target: &DestructureTarget) {
+fn push_destructure<S: Sink>(kids: &mut S, target: &DestructureTarget) {
     for element in &target.elements {
         match element {
             DestructureElement::Skip => {}
@@ -1647,6 +1783,40 @@ mod tests {
         let parsed = crate::parse(map.file(id), &mut nvs_diagnostics::Diagnostics::new());
         let roots = of_stmts(&parsed.stmts);
         assert_eq!(roots.capacity(), roots.len());
+    }
+
+    /// A flat walk lists the tree walk's nodes in the same order, and each
+    /// node's children are the tree node's children.
+    #[test]
+    fn a_flat_walk_lists_the_trees_nodes_in_order() {
+        use super::{Flat, Node, flat_of_stmts, of_stmts};
+        let source = "<?nvs #[A(x: 1)] class A {\n\
+                      public int $p { get => 1; }\n\
+                      public function f(int $x = 1): int { if ($x > 1) { return $this->g($x, [1, 2]); } return 0; }\n\
+                      }\n\
+                      $x = fn(int $y): int => $y + A::C;\n\
+                      switch ($x) { case 1: echo 'one'; break; default: echo 'x'; }";
+        let mut map = nvs_diagnostics::SourceMap::new();
+        let id = map.add("<test>", source);
+        let parsed = crate::parse(map.file(id), &mut nvs_diagnostics::Diagnostics::new());
+        let roots = of_stmts(&parsed.stmts);
+        let tree: Vec<&Node> = roots
+            .iter()
+            .flat_map(|root| std::iter::once(root).chain(root.descendants()))
+            .collect();
+        let mut nodes = Vec::new();
+        flat_of_stmts(&parsed.stmts, &mut nodes);
+        let flat: Vec<Flat<'_>> = Flat::each(&nodes).collect();
+        assert_eq!(flat.len(), tree.len());
+        for (node, flat) in tree.iter().zip(&flat) {
+            assert_eq!(
+                (node.kind, node.span, node.name, node.fields),
+                (flat.kind, flat.span, flat.name, flat.fields)
+            );
+            let children: Vec<_> = node.children.iter().map(|c| (c.kind, c.span)).collect();
+            let flat_children: Vec<_> = flat.children().map(|c| (c.kind, c.span)).collect();
+            assert_eq!(children, flat_children, "a `{}` node's children", node.kind);
+        }
     }
 
     /// A node keeps its scalars in itself, in the production's order, and they
