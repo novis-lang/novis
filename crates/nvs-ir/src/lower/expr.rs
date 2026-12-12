@@ -5205,10 +5205,12 @@ impl<'a> Lowering<'a> {
             .direct
             .clone()
             .filter(|_| cheaper_forms_on() && !self.exprs.makes_classes_at_run_time());
-        let target_label = direct
-            .as_ref()
-            .unwrap_or(&call.class)
-            .member_shared(&call.method);
+        // The resolved call's own label, built once across every lowering of
+        // the file, unless the direct body is on another class.
+        let target_label = match &direct {
+            Some(class) if *class != call.class => class.member_shared(&call.method),
+            _ => std::sync::Arc::clone(call.label()),
+        };
         let sig = ArgSig::of(call);
         let return_ty = erase_checked_ty(call.return_ty, self.checked_types);
         let checked_types = self.checked_types;
