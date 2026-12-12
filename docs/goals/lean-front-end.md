@@ -1234,11 +1234,11 @@ builds, and the session builds once they all end.
 
 ### 10. the changed commands have their feature proofs, and the website says what changed
 
-- [ ] `nvs code`'s `about.md` and help say where the index file lives and the line it prints, at the
+- [x] `nvs code`'s `about.md` and help say where the index file lives and the line it prints, at the
   paths `bun nv proofs --id 'nvs code'` names. `rule:testing/feature-proofs`.
-- [ ] Each page `bun nv site --check stale` names after the change, reread and stamped with
+- [x] Each page `bun nv site --check stale` names after the change, reread and stamped with
   `bun nv site --stamp`.
-- [ ] `website/src/data/changes.json:1`: `fixed` `nvs code` (the index is kept where the data folder
+- [x] `website/src/data/changes.json:1`: `fixed` `nvs code` (the index is kept where the data folder
   cannot be written, and a cold call's memory), `changed` `nvs code outline` (reads one file), `fixed`
   `nvs check` (a whole-program check's memory). `rule:testing/every-change-reaches-the-website`.
 - [ ] `bun nv proofs --owed --goal lean-front-end`, and every proof it names is written.
@@ -1252,34 +1252,41 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 9 are done, and the final bounds hold. The stage's three tests at `e6845c00d2`,
-debug, on `large_program` (190,597 source bytes, 40,029 tokens):
+Stages 1 to 9 are done, and the final bounds hold (`e6845c00d2`: the check at 3.82 allocations
+per token and 56.47 peak bytes per source byte, `code refs` at 3.96 and 54.53 with one worker
+and 4.51 and 65.86 at every core; 1.00 parses and loads per file; the workers ratio 1.20).
+Stage 10 is done but for one owed proof (`d09eb2a292`, `6bf13779c7`): the texts, stamps, reviews
+and `changes.json` entries are in, and `site --check stale`, `review` and `changes` are green.
+`bun nv proofs --owed --goal lean-front-end` names one feature, the `implementingWith`
+attribute bench (`benches/members/lang/attributes/core-program-implementingwith-*.scale.nvs`).
+Its instructions grow with slope 1.25 against `complexity linear`: 422M to 1198M at 4 to 64
+classes. `implementing<I>`'s bench has the same shape and passed as `unclear`.
 
-| Case | Allocations | Per token | Peak per byte | Bounds: per token, peak |
-|---|---|---|---|---|
-| `check app.nvs` | 152,991 | 3.82 | 56.47 | 4, 62.1 |
-| `code refs`, one worker | 158,608 | 3.96 | 54.53 | 4, 59.5 |
-| `code refs`, every core | 180,535 | 4.51 | 65.86 (59.69 a run before) | 5.0, 72.4 |
-
-Each parses and loads 1.00 per file. The workers test measured 1.20, against 1.25.
-`bun nv start-cost --code` (Linux release, 18 registry copies, wall, CPU, peak):
-
-| Run | Cold | Warm |
-|---|---|---|
-| `code refs` 1 core | 9.10 s, 9.07 s, 330 MB | 0.71 s, 0.71 s, 109 MB |
-| `code refs` every core | 4.48 s, 9.98 s, 427 MB | 0.66 s, 0.66 s, 109 MB |
-| `check` 1 core | 4.96 s, 4.95 s, 287 MB | 3.27 s, 3.27 s, 242 MB |
-| `check` every core | 8.50 s, 8.47 s, 286 MB | 2.86 s, 2.85 s, 242 MB |
+A probe (`.agent-tmp/scale/probe.py`, debug `nvs check --count`) gave the shape. At 16, 32, 64
+and 128 classes the allocations are 21,785, 24,692, 30,499 and 42,080, linear, and each
+phase's bytes are linear. `peak_heap` is 1.47, 2.13, 4.10 and 10.35 MB, close to quadratic.
+So a site after the type check holds bytes in proportion to the classes squared. The check's
+lowering for warnings (stage 8) and `implementingWith`'s table are the first suspects.
 
 ### Next
 
-1. Stage 10: `nvs code`'s `about.md` and help, each page `bun nv site --check stale` names,
-   the `website/src/data/changes.json` entry, and `bun nv proofs --owed --goal lean-front-end`.
-   `79a8ba6243` already stamped the stale pages and named the cache folder in `nvs code`'s
-   help, so run the checks first and write only what they still name.
-2. Stage 11: the goal's close, `bun nv close --goal lean-front-end`, with a build and this
+1. Stage 10's last item: the `implementingWith` bench's growth. Run
+   `python -I .agent-tmp/scale/probe.py check` (it writes `gen<n>.nvs` and `p<n>.nvs` beside
+   it) and profile `p128.nvs`'s check with `bun nv start-cost --profile` or DHAT by bytes live
+   at the peak. That names the site holding the quadratic bytes. Then check whether it is from this
+   goal: build `a786f45b5d` or an earlier commit in a worktree and run the probe
+   there. Fix the site, then `bun nv proofs --record-perf --group 'lang:attributes'` and
+   `bun nv proofs --owed --goal lean-front-end`, which must list nothing. Delete
+   `.agent-tmp/scale/` once done. A `// proof: gap` marker is the fallback only for growth that
+   predates the goal, and needs a gap id with an owner goal.
+2. The nightly 48852666865 (at `e3a5a4e8ea`) was read: each of its seven red jobs was fixed by a
+   later commit. The yanked `owned_ttf_parser` by `fefd14707b`, the cost guards' release compile
+   error by `ea5665beec`, the request-gate test by `7ff4351194`, macOS `zero_growth` by
+   `e459bcad95`, and aarch64 `a_disk_change_grows_nothing` most likely by `6db3e2779e`. The
+   next nightly confirms the last one.
+3. Stage 11: the goal's close, `bun nv close --goal lean-front-end`, with a build and this
    goal's tests by name.
-3. Push run 48973092234 (at `a786f45b5d`) was read: every failure it names was fixed by a
+4. Push run 48973092234 (at `a786f45b5d`) was read: every failure it names was fixed by a
    later commit (`e702ede9ac`, `6f322cb87d`, `080b06f0f3`, `79a8ba6243`, `05e85f441c`,
    `b9964b4c58`, `4ae61b79d7`, `9d20a59bd6`, `6db3e2779e`, `79d1b5c4c1`). Its asan job and
    Linux conformance 2/2 stopped in the `nvs-runtime` unit tests with no failure line. The
