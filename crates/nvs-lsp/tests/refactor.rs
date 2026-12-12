@@ -71,7 +71,7 @@ impl Project {
         let pos = |at: usize| u32::try_from(at).expect("a small file");
         Rewrite {
             site: Site {
-                path: self.key(path),
+                path: self.key(path).into(),
                 start: pos(start),
                 end: pos(start + old.len()),
             },
@@ -98,7 +98,7 @@ fn an_edit_that_adds_an_error_is_refused_and_names_the_error() {
         .checked(vec![rewrite])
         .expect_err("the call in index.nvs no longer finds its method");
 
-    assert_eq!(broken.site.path, project.key("public/index.nvs"));
+    assert_eq!(*broken.site.path, *project.key("public/index.nvs"));
     assert_eq!(broken.code.as_deref(), Some("E0405"), "{broken:?}");
     assert_eq!(broken.line, 6, "{broken:?}");
     let refusal = broken.refusal();

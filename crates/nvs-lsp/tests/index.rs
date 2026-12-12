@@ -699,7 +699,7 @@ fn an_occurrence_records_the_method_it_is_written_in() {
     let callers: BTreeSet<Option<String>> = index
         .occurrences("Shop::tax")
         .into_iter()
-        .map(|used| used.caller.clone())
+        .map(|used| used.caller.as_deref().map(str::to_owned))
         .collect();
     let want: BTreeSet<Option<String>> = ["Shop::price", "Shop::sum", "ShopTest::addsTax"]
         .into_iter()

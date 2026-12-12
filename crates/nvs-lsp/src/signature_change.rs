@@ -730,7 +730,7 @@ fn nested(files: &mut Files, rewrites: &[Rewrite], symbol: &str) -> Result<(), W
 fn rewrite(path: &Path, start: BytePos, end: BytePos, text: String) -> Rewrite {
     Rewrite {
         site: Site {
-            path: path.to_path_buf(),
+            path: path.into(),
             start,
             end,
         },

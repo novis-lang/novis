@@ -76,8 +76,9 @@ pub fn reach(index: &SymbolIndex, method: &str) -> Reach {
             calls
                 .into_iter()
                 .chain(sent)
-                .filter_map(|edge| edge.caller.clone())
-                .filter(|caller| !seen.contains(caller)),
+                .filter_map(|edge| edge.caller.as_deref())
+                .filter(|caller| !seen.contains(*caller))
+                .map(str::to_owned),
         );
     }
     found.routes.sort();

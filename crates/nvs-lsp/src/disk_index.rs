@@ -81,6 +81,7 @@
 //! as well, and no file is parsed.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -350,7 +351,7 @@ pub(crate) fn decode(bytes: &[u8], stamp: Digest, root: &Path) -> Option<Saved> 
     let paths = reader.count(least::STR)?;
     let mut table = Vec::with_capacity(paths);
     for _ in 0..paths {
-        table.push(path_of(reader.bytes()?)?);
+        table.push(Arc::from(path_of(reader.bytes()?)?));
     }
     reader.paths = table;
 
@@ -947,7 +948,7 @@ mod least {
 /// The bytes not read yet, and the path table read so far.
 struct Reader<'a> {
     bytes: &'a [u8],
-    paths: Vec<PathBuf>,
+    paths: Vec<Arc<Path>>,
 }
 
 impl<'a> Reader<'a> {
@@ -1047,9 +1048,15 @@ impl<'a> Reader<'a> {
         Some(values)
     }
 
-    fn path(&mut self) -> Option<PathBuf> {
+    /// The next path, shared with every other read of it.
+    fn shared_path(&mut self) -> Option<Arc<Path>> {
         let at = usize::try_from(self.u32()?).ok()?;
         self.paths.get(at).cloned()
+    }
+
+    fn path(&mut self) -> Option<PathBuf> {
+        let at = usize::try_from(self.u32()?).ok()?;
+        self.paths.get(at).map(|path| path.to_path_buf())
     }
 
     fn span(&mut self) -> Option<(BytePos, BytePos)> {
@@ -1157,7 +1164,7 @@ impl<'a> Reader<'a> {
     }
 
     fn site(&mut self) -> Option<Site> {
-        let path = self.path()?;
+        let path = self.shared_path()?;
         let (start, end) = self.span()?;
         Some(Site { path, start, end })
     }
@@ -1166,7 +1173,7 @@ impl<'a> Reader<'a> {
         let symbol = self.string()?;
         let site = self.site()?;
         let caller = if self.present()? {
-            Some(self.string()?)
+            Some(Arc::from(self.string()?))
         } else {
             None
         };

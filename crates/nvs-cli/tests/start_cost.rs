@@ -428,8 +428,9 @@ struct Ratios {
     loads_per_file: f64,
 }
 
-/// A cold `nvs code refs` at one worker measured 83.10 bytes per source byte, 11.68
-/// allocations per token, 1 parse and 1 load per file. The attribute table keeps an entry only
+/// A cold `nvs code refs` at one worker measured 79.75 bytes per source byte, 11.19
+/// allocations per token, 1 parse and 1 load per file. Every use a file's record lists shares
+/// the file's path and its method's name. The attribute table keeps an entry only
 /// for a class, member or parameter that carries an attribute. A check finds what its files read in
 /// sorted lists of the graph's rows, and a worker's part keeps no second copy of an output it
 /// walked. A declaration surface's rows are written
@@ -440,22 +441,22 @@ struct Ratios {
 /// files it lends its map to. `refs` builds the whole index, and `outline` reads one parse of one
 /// file, so these cases drive `refs`.
 const CODE_ONE_WORKER: Ratios = Ratios {
-    peak_per_byte: 91.4,
-    allocations_per_token: 12.9,
+    peak_per_byte: 87.8,
+    allocations_per_token: 12.4,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
 
-/// The same call at every core measured, at 15 workers, 102.37 bytes per source byte, 17.53
+/// The same call at every core measured, at 15 workers, 99.24 bytes per source byte, 17.34
 /// allocations per token, 1 parse and 1 load per file. A part checks
 /// against its plan's resolution and starts from its plan's signatures, and interns its own
 /// types over its plan's interner, so neither the loads, the signatures nor the interner grow
 /// with the workers. The parts of a plan share one list of the files the plan read. The peak
-/// is 1.24 to 1.26 times the peak at one worker, which
+/// is 1.26 to 1.28 times the peak at one worker, which
 /// [`a_cold_index_peak_does_not_grow_with_its_workers`] bounds.
 const CODE_EVERY_CORE: Ratios = Ratios {
-    peak_per_byte: 112.7,
-    allocations_per_token: 19.3,
+    peak_per_byte: 109.2,
+    allocations_per_token: 19.1,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };

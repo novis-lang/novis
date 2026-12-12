@@ -2285,7 +2285,7 @@ struct Named {
 impl Named {
     fn new(project: &mut Project, path: &Path, class: &order::Class) -> Self {
         let site = Site {
-            path: path.to_owned(),
+            path: path.into(),
             start: class.at,
             end: class.at,
         };
@@ -2358,7 +2358,7 @@ pub(crate) fn order(paths: &[String], check: bool, dry_run: bool, json: bool) ->
                 moved.push((path.clone(), classes));
                 rewrites.push(Rewrite {
                     site: Site {
-                        path,
+                        path: path.into(),
                         start: 0,
                         end: BytePos::try_from(text.len()).unwrap_or(BytePos::MAX),
                     },
@@ -2745,14 +2745,11 @@ fn planned(
             escaped(&relative(path, &root))
         )
     };
-    let judged = rewrites
-        .iter()
-        .map(|rewrite| rewrite.site.path.as_path())
-        .chain(
-            moves
-                .iter()
-                .flat_map(|(from, to)| [from.as_path(), to.as_path()]),
-        );
+    let judged = rewrites.iter().map(|rewrite| &*rewrite.site.path).chain(
+        moves
+            .iter()
+            .flat_map(|(from, to)| [from.as_path(), to.as_path()]),
+    );
     for path in judged {
         if !inside(&root, path) {
             return Err(outside(path));
@@ -2769,7 +2766,7 @@ fn planned(
             )
         })?;
         changes.push(Change {
-            path: path.clone(),
+            path: path.to_path_buf(),
             before,
             after,
             edits: group.len(),

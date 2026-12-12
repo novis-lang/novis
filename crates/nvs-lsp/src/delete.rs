@@ -92,7 +92,7 @@ pub fn delete(
              written in a string. It was not deleted."
         ));
     }
-    let path = declared.site.path.clone();
+    let path = declared.site.path.to_path_buf();
     let analysed = analyse_file(documents, &path, 0)
         .ok_or_else(|| format!("`{}` cannot be read.", shown(&path)))?;
     let text = analysed.map.file(analysed.entry).text().to_owned();
@@ -123,7 +123,7 @@ pub fn delete(
         refuse_required(documents, index, &path)?;
         let emptied = Rewrite {
             site: Site {
-                path: path.clone(),
+                path: path.as_path().into(),
                 start: 0,
                 end: byte(text.len()),
             },
@@ -138,7 +138,7 @@ pub fn delete(
     }
     let rewrite = Rewrite {
         site: Site {
-            path,
+            path: path.into(),
             start: byte(from),
             end: byte(to),
         },
@@ -191,7 +191,7 @@ pub fn at(
     let [rewrite] = deleted.rewrites.as_slice() else {
         return None;
     };
-    if deleted.file.is_some() || rewrite.site.path != path {
+    if deleted.file.is_some() || *rewrite.site.path != *path {
         return None;
     }
     let span = Span::new(analysed.entry, rewrite.site.start, rewrite.site.end);
@@ -271,7 +271,7 @@ fn refuse_required(documents: &Documents, index: &SymbolIndex, path: &Path) -> R
                     continue;
                 };
                 let site = Site {
-                    path: canonical_key(here),
+                    path: canonical_key(here).into(),
                     start: span.start,
                     end: span.end,
                 };

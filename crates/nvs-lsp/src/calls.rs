@@ -50,7 +50,7 @@ pub fn incoming<'a>(index: &'a SymbolIndex, method: &str) -> Vec<Calls<'a>> {
             .occurrences(method)
             .into_iter()
             .chain(index.requests(method))
-            .filter_map(|edge| Some((edge.caller.clone()?, &edge.site))),
+            .filter_map(|edge| Some((edge.caller.as_deref()?.to_owned(), &edge.site))),
     )
 }
 
@@ -62,7 +62,7 @@ pub fn outgoing<'a>(index: &'a SymbolIndex, method: &str) -> Vec<Calls<'a>> {
     let Some(declared) = index.declaration(method) else {
         return Vec::new();
     };
-    let path = declared.site.path.as_path();
+    let path = &*declared.site.path;
     let written_in = |edge: &&'a Occurrence| edge.caller.as_deref() == Some(method);
     let calls = index
         .occurrences_in(path)

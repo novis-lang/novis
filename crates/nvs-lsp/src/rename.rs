@@ -547,7 +547,7 @@ impl Freed {
                     freed.symbols.insert(symbol.clone());
                     freed.sites.extend(sites.iter().cloned());
                     if let Some(declared) = index.declaration(symbol) {
-                        freed.files.insert(declared.site.path.clone());
+                        freed.files.insert(declared.site.path.to_path_buf());
                     }
                 }
                 What::Owned { symbol, sites, .. } => {
@@ -579,7 +579,7 @@ impl Freed {
     fn site(&self, path: &Path, span: Span) -> bool {
         self.sites
             .iter()
-            .any(|site| site.path == path && site.start <= span.start && span.end <= site.end)
+            .any(|site| &*site.path == path && site.start <= span.start && span.end <= site.end)
     }
 
     /// Whether `binding`, a local of a body in `path`, is renamed away.
@@ -716,7 +716,7 @@ fn planned(
                 .into_iter()
                 .map(|span| Rewrite {
                     site: Site {
-                        path: path.clone(),
+                        path: path.as_path().into(),
                         start: span.start,
                         end: span.end,
                     },
@@ -814,7 +814,7 @@ pub fn moved(
                 };
                 found.push(Rewrite {
                     site: Site {
-                        path: here.clone(),
+                        path: here.as_path().into(),
                         start: span.start,
                         end: span.end,
                     },
@@ -953,7 +953,7 @@ fn subject(index: &SymbolIndex, analysed: &Analysed, offset: BytePos) -> Result<
         let sites = sites_of(index, std::slice::from_ref(symbol));
         let here = sites
             .iter()
-            .find(|site| site.path == entry && site.start <= offset && offset <= site.end);
+            .find(|site| *site.path == *entry && site.start <= offset && offset <= site.end);
         if let Some(here) = here {
             let at = here.clone();
             return member(index, symbol, at);
@@ -1563,7 +1563,7 @@ fn written_already(
     sites: &[Site],
     freed: &Freed,
 ) -> Result<(), String> {
-    let touched: BTreeSet<&Path> = sites.iter().map(|site| site.path.as_path()).collect();
+    let touched: BTreeSet<&Path> = sites.iter().map(|site| &*site.path).collect();
     for path in &touched {
         let file = texts
             .file(path)
@@ -1610,7 +1610,7 @@ fn missed_sites(
             };
             named
                 && !sites.iter().any(|site| {
-                    site.path == path
+                    &*site.path == path
                         && site.start <= token.span.start
                         && token.span.end <= site.end
                 })
@@ -1689,7 +1689,7 @@ fn namespaced(
     let declared = index
         .declaration(symbol)
         .ok_or_else(|| outside(index, symbol))?;
-    let path = declared.site.path.clone();
+    let path = declared.site.path.to_path_buf();
     if !index.sole_kinds().any(|(file, _)| file == path) {
         return Err(format!(
             "`{symbol}` is not the only declaration in its file. Move it to its own file first."
@@ -1769,7 +1769,7 @@ fn namespaced(
         if new != old {
             rewrites.push(replace(new.to_owned()));
         }
-        if site.path == path || imports.iter().any(|import| import.site.path == site.path) {
+        if *site.path == *path || imports.iter().any(|import| import.site.path == site.path) {
             continue;
         }
         if index
@@ -1780,7 +1780,7 @@ fn namespaced(
             continue;
         }
         let entry = wanted
-            .entry(site.path.clone())
+            .entry(site.path.to_path_buf())
             .or_insert_with(|| (site.start, BTreeSet::new()));
         entry.0 = entry.0.min(site.start);
         entry.1.insert(full.to_owned());
@@ -1829,7 +1829,7 @@ fn namespaced(
         })?;
     heads.push(Rewrite {
         site: Site {
-            path: path.clone(),
+            path: path.as_path().into(),
             start: line.1.start,
             end: line.1.end,
         },
@@ -1868,7 +1868,7 @@ fn namespaced(
         let names: Vec<QName> = names.iter().map(|name| QName::parse(name)).collect();
         heads.push(Rewrite {
             site: Site {
-                path: file_path,
+                path: file_path.into(),
                 start: place.at,
                 end: place.at,
             },
@@ -2077,7 +2077,7 @@ impl UseLine {
     fn deletion(&self, path: &Path) -> Rewrite {
         Rewrite {
             site: Site {
-                path: path.to_path_buf(),
+                path: path.into(),
                 start: self.gone.0,
                 end: self.gone.1,
             },
@@ -2255,10 +2255,10 @@ fn owned(
 /// is named `old` plus `.nvs`. An `autoload` finds a type by that file name, so
 /// the file is renamed with the type.
 fn named_after(index: &SymbolIndex, symbol: &str, old: &str) -> Option<PathBuf> {
-    let path = &index.declaration(symbol)?.site.path;
+    let path: &Path = &index.declaration(symbol)?.site.path;
     let named = path.file_stem().is_some_and(|stem| stem == old)
         && path.extension().is_some_and(|extension| extension == "nvs");
-    (named && index.sole_kinds().any(|(file, _)| file == path)).then(|| path.clone())
+    (named && index.sole_kinds().any(|(file, _)| file == path)).then(|| path.to_path_buf())
 }
 
 /// The text of the files sites are in, with the open buffers overlaid and each
@@ -2351,7 +2351,7 @@ fn local(
     }
     Ok(Subject {
         at: Site {
-            path: entry.to_path_buf(),
+            path: entry.into(),
             start: at.start,
             end: at.end,
         },

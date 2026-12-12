@@ -542,7 +542,7 @@ fn error_sites(
             kind,
             Broken {
                 site: Site {
-                    path,
+                    path: path.into(),
                     start: span.start,
                     end: span.end,
                 },

@@ -98,7 +98,7 @@ pub fn at(
     let mut others: FxHashMap<PathBuf, Option<Analysed>> = FxHashMap::default();
     let mut passed: Option<String> = None;
     for call in calls {
-        let typed = if call.site.path == here {
+        let typed = if *call.site.path == *here {
             passed_at(
                 analysed,
                 &call.site.path,
@@ -108,7 +108,7 @@ pub fn at(
             )
         } else {
             others
-                .entry(call.site.path.clone())
+                .entry(call.site.path.to_path_buf())
                 .or_insert_with(|| analyse_file(documents, &call.site.path, 0))
                 .as_ref()
                 .and_then(|caller| {

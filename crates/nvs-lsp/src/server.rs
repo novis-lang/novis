@@ -2632,7 +2632,7 @@ fn local_sites(analysed: &Analysed, here: Option<&Path>, offset: BytePos) -> Opt
             .sites
             .iter()
             .map(|span| Site {
-                path: path.clone(),
+                path: path.as_path().into(),
                 start: span.start,
                 end: span.end,
             })
@@ -2653,7 +2653,7 @@ fn local_sites(analysed: &Analysed, here: Option<&Path>, offset: BytePos) -> Opt
 /// developer asked about, which beats refusing the answer over one file that
 /// has been deleted since it was indexed.
 fn locations(documents: &Documents, sites: &[&Site], encoding: PositionEncoding) -> Vec<Location> {
-    let (map, loaded) = overlaid(documents, sites.iter().map(|site| site.path.as_path()));
+    let (map, loaded) = overlaid(documents, sites.iter().map(|site| &*site.path));
 
     sites
         .iter()
@@ -2671,7 +2671,7 @@ fn site_location(
     site: &Site,
     encoding: PositionEncoding,
 ) -> Option<Location> {
-    let id = (*loaded.get(&site.path)?)?;
+    let id = (*loaded.get(&*site.path)?)?;
     Some(Location {
         uri: uri_of(&site.path)?,
         range: range_of(map.file(id), site.start, site.end, encoding),
@@ -2807,8 +2807,11 @@ fn rename_symbol(
         encoding,
     );
     let renamed = rename::rename(documents, index, &analysed, offset, &params.new_name)?;
-    let moved = renamed.file.iter().flat_map(|(from, to)| [from, to]);
-    let rewritten = renamed.rewrites.iter().map(|rewrite| &rewrite.site.path);
+    let moved = renamed
+        .file
+        .iter()
+        .flat_map(|(from, to)| [from.as_path(), to.as_path()]);
+    let rewritten = renamed.rewrites.iter().map(|rewrite| &*rewrite.site.path);
     if let Some(refusal) = fetched_refusal(rewritten.chain(moved)) {
         return Err(refusal);
     }
@@ -2832,7 +2835,7 @@ fn rename_symbol(
 /// The refusal of an edit when one of `paths`, the files it would change,
 /// move or create, belongs to a fetched package
 /// ([`crate::refactor::fetched`]). `nvs code` gives the same refusal.
-fn fetched_refusal<'a>(mut paths: impl Iterator<Item = &'a PathBuf>) -> Option<String> {
+fn fetched_refusal<'a>(mut paths: impl Iterator<Item = &'a Path>) -> Option<String> {
     let path = paths.find(|path| crate::refactor::fetched(path))?;
     Some(crate::refactor::fetched_refusal(
         &path.display().to_string(),
@@ -2936,8 +2939,8 @@ fn execute_command(
     }
     match crate::commands::execute(documents, index, &params.command, &params.arguments) {
         Ok(executed) => {
-            let created = executed.created.iter().map(|(path, _)| path);
-            let rewritten = executed.rewrites.iter().map(|rewrite| &rewrite.site.path);
+            let created = executed.created.iter().map(|(path, _)| path.as_path());
+            let rewritten = executed.rewrites.iter().map(|rewrite| &*rewrite.site.path);
             if let Some(refusal) = fetched_refusal(rewritten.chain(created)) {
                 return (refused(id, refusal), None);
             }
@@ -3040,13 +3043,13 @@ fn located(
 ) -> Vec<(Location, String)> {
     let (map, loaded) = overlaid(
         documents,
-        rewrites.iter().map(|rewrite| rewrite.site.path.as_path()),
+        rewrites.iter().map(|rewrite| &*rewrite.site.path),
     );
     rewrites
         .iter()
         .filter_map(|rewrite| {
             let site = &rewrite.site;
-            let id = (*loaded.get(&site.path)?)?;
+            let id = (*loaded.get(&*site.path)?)?;
             let at = Location {
                 uri: uri_of(&site.path)?,
                 range: range_of(map.file(id), site.start, site.end, encoding),
@@ -3129,15 +3132,12 @@ fn hierarchy_items(
     found: &[&Declaration],
     encoding: PositionEncoding,
 ) -> Vec<TypeHierarchyItem> {
-    let (map, loaded) = overlaid(
-        documents,
-        found.iter().map(|declared| declared.site.path.as_path()),
-    );
+    let (map, loaded) = overlaid(documents, found.iter().map(|declared| &*declared.site.path));
 
     found
         .iter()
         .filter_map(|declared| {
-            let id = (*loaded.get(&declared.site.path)?)?;
+            let id = (*loaded.get(&*declared.site.path)?)?;
             let range = range_of(
                 map.file(id),
                 declared.site.start,
@@ -3183,7 +3183,7 @@ fn prepare_call_hierarchy(
     if declared.kind != DeclKind::Method {
         return None;
     }
-    let (map, loaded) = overlaid(documents, std::iter::once(declared.site.path.as_path()));
+    let (map, loaded) = overlaid(documents, std::iter::once(&*declared.site.path));
     Some(vec![call_item(&map, &loaded, declared, encoding)?])
 }
 
@@ -3207,8 +3207,8 @@ fn call_edges(
         documents,
         found
             .iter()
-            .flat_map(|edge| edge.sites.iter().map(|site| site.path.as_path()))
-            .chain(declared.iter().flatten().map(|at| at.site.path.as_path())),
+            .flat_map(|edge| edge.sites.iter().map(|site| &*site.path))
+            .chain(declared.iter().flatten().map(|at| &*at.site.path)),
     );
 
     found
@@ -3220,7 +3220,7 @@ fn call_edges(
                 .sites
                 .iter()
                 .filter_map(|site| {
-                    let id = (*loaded.get(&site.path)?)?;
+                    let id = (*loaded.get(&*site.path)?)?;
                     Some(range_of(map.file(id), site.start, site.end, encoding))
                 })
                 .collect();
@@ -3237,7 +3237,7 @@ fn call_item(
     declared: &Declaration,
     encoding: PositionEncoding,
 ) -> Option<CallHierarchyItem> {
-    let id = (*loaded.get(&declared.site.path)?)?;
+    let id = (*loaded.get(&*declared.site.path)?)?;
     let range = range_of(
         map.file(id),
         declared.site.start,
@@ -3412,7 +3412,7 @@ fn code_lens(
             documents,
             lenses
                 .iter()
-                .flat_map(|(_, _, sites, _)| sites.iter().map(|site| site.path.as_path())),
+                .flat_map(|(_, _, sites, _)| sites.iter().map(|site| &*site.path)),
         )
     });
     let queries = query_lenses(index, settings, &path, file, encoding);

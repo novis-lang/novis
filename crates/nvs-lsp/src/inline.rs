@@ -534,13 +534,13 @@ pub fn method(
             }
         }
         by_file
-            .entry(used.site.path.clone())
+            .entry(used.site.path.to_path_buf())
             .or_default()
             .push(&used.site);
     }
     let mut rewrites = Vec::new();
     for (file, sites) in by_file {
-        let read = if file == path {
+        let read = if *file == *path {
             None
         } else {
             Some(
@@ -570,7 +570,7 @@ pub fn method(
             let (span, text) = body.inlined(&roots, source, site.start, symbol)?;
             rewrites.push(Rewrite {
                 site: Site {
-                    path: file.clone(),
+                    path: file.as_path().into(),
                     start: span.start,
                     end: span.end,
                 },
@@ -1003,7 +1003,7 @@ pub fn at(
     let Ok(rewrites) = method(documents, index, &symbol, site.as_ref()) else {
         return offered;
     };
-    if rewrites.iter().any(|rewrite| rewrite.site.path != path) {
+    if rewrites.iter().any(|rewrite| *rewrite.site.path != *path) {
         return offered;
     }
     let edits: Vec<Change> = rewrites

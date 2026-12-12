@@ -381,7 +381,7 @@ pub fn types(workspace: &Workspace, path: &Path, lines: RangeInclusive<u32>) -> 
                     name: text.get(start..end as usize)?.to_owned(),
                     ty: label.strip_prefix(": ").unwrap_or(&label).to_owned(),
                     site: Site {
-                        path: site_path.clone(),
+                        path: site_path.as_path().into(),
                         start: u32::try_from(start).ok()?,
                         end,
                     },
@@ -490,7 +490,7 @@ fn located(
                 .ok_or_else(|| format!("This project does not declare `{symbol}`."))?
                 .site;
             (
-                site.path.as_path(),
+                &*site.path,
                 Some(site.start),
                 lsp_types::Position::default(),
             )
@@ -557,7 +557,7 @@ pub fn extract(
         .into_iter()
         .map(|(span, text)| Rewrite {
             site: Site {
-                path: path.to_owned(),
+                path: path.into(),
                 start: span.start,
                 end: span.end,
             },
@@ -627,7 +627,7 @@ pub fn inline(workspace: &Workspace, target: &Inlined<'_>) -> Result<Vec<Rewrite
         .into_iter()
         .map(|(span, text)| Rewrite {
             site: Site {
-                path: path.to_owned(),
+                path: path.into(),
                 start: span.start,
                 end: span.end,
             },

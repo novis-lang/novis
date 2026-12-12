@@ -247,8 +247,11 @@ impl DeclKind {
 pub struct Site {
     /// The file, under `nvs_diagnostics::canonical_key` — the same key
     /// [`crate::Documents`] holds a graph under, so the two agree about what
-    /// "the same file" means.
-    pub path: PathBuf,
+    /// "the same file" means. Every site of one file's record shares one
+    /// copy, as every site the index file reads back shares its path table's.
+    /// That is one allocation per file in place of one per use: about 76 KB
+    /// and 1,000 allocations a part of 128 files on `large_program`.
+    pub path: Arc<Path>,
     /// First byte of the name.
     pub start: BytePos,
     /// One past its last byte.
@@ -380,8 +383,9 @@ pub struct Occurrence {
     /// (`rule:ide/used-by-counts-the-routes-and-tests-that-reach-a-method`).
     /// A closure's body belongs to the method that writes it. A method taken
     /// as a callable value is `None` here, because it calls nothing where it
-    /// is written; [`SymbolIndex::unfollowed`] counts it instead.
-    pub caller: Option<String>,
+    /// is written; [`SymbolIndex::unfollowed`] counts it instead. Every use
+    /// in one method body shares one copy of the name.
+    pub caller: Option<Arc<str>>,
 }
 
 /// One `use` import a file writes.
@@ -652,7 +656,6 @@ impl Indexed {
     fn shrink_to_fit(&mut self) {
         for declared in &mut self.decls {
             declared.symbol.shrink_to_fit();
-            shrink_site(&mut declared.site);
             shrink_strings(&mut declared.supertypes);
             declared.parameters.shrink_to_fit();
             for parameter in &mut declared.parameters {
@@ -666,17 +669,14 @@ impl Indexed {
         shrink_occurrences(&mut self.occurrences);
         for import in &mut self.imports {
             import.symbol.shrink_to_fit();
-            shrink_site(&mut import.site);
         }
         self.imports.shrink_to_fit();
         for mention in &mut self.mentions {
             mention.symbol.shrink_to_fit();
-            shrink_site(&mut mention.site);
         }
         self.mentions.shrink_to_fit();
         for linked in &mut self.linked {
             linked.target.shrink_to_fit();
-            shrink_site(&mut linked.site);
         }
         self.linked.shrink_to_fit();
         shrink_occurrences(&mut self.requests);
@@ -703,11 +703,6 @@ impl Indexed {
     }
 }
 
-/// Frees the room of `site`'s path beyond its length.
-fn shrink_site(site: &mut Site) {
-    site.path.shrink_to_fit();
-}
-
 /// Frees the room of `strings` and of each string beyond its length.
 fn shrink_strings(strings: &mut Vec<String>) {
     strings.shrink_to_fit();
@@ -722,10 +717,6 @@ fn shrink_occurrences(occurrences: &mut Vec<Occurrence>) {
     occurrences.shrink_to_fit();
     for used in occurrences {
         used.symbol.shrink_to_fit();
-        shrink_site(&mut used.site);
-        if let Some(caller) = &mut used.caller {
-            caller.shrink_to_fit();
-        }
     }
 }
 
@@ -4087,7 +4078,14 @@ fn build_analysis(
             .checks
             .get(loaded.id)
             .and_then(|output| LookedUp::of(output.uses()));
-        let mut indexed = record(&analysed, loaded, &key, stamp, (rows, uses), entry.key);
+        let mut indexed = record(
+            &analysed,
+            loaded,
+            &Arc::from(key.as_path()),
+            stamp,
+            (rows, uses),
+            entry.key,
+        );
         indexed.from_buffer = open.contains(&key);
         records.push((key, indexed));
     }
@@ -4249,7 +4247,7 @@ pub(crate) fn analyse_part(
 fn record(
     analysed: &Analysed,
     loaded: &Loaded,
-    key: &Path,
+    key: &Arc<Path>,
     stamp: Option<Stamp>,
     (rows, looked_up): (crate::surface::Rows, Option<LookedUp>),
     entry: &Path,
@@ -4707,7 +4705,7 @@ fn declarations<'a>(
     analysed: &'a Analysed,
     scope: &FileScope<'a>,
     loaded: &Loaded,
-    path: &Path,
+    path: &Arc<Path>,
 ) -> Vec<Declaration> {
     let mut found = Vec::new();
 
@@ -4777,7 +4775,13 @@ pub(crate) fn parsed_declarations(
     path: &Path,
 ) -> Vec<Declaration> {
     let mut found = Vec::new();
-    parsed_into(stmts, file, path, &mut String::new(), &mut found);
+    parsed_into(
+        stmts,
+        file,
+        &Arc::from(path),
+        &mut String::new(),
+        &mut found,
+    );
     found.sort_by_key(|declared| (declared.site.start, declared.site.end));
     found
 }
@@ -4787,7 +4791,7 @@ pub(crate) fn parsed_declarations(
 fn parsed_into(
     stmts: &[Stmt],
     file: &SourceFile,
-    path: &Path,
+    path: &Arc<Path>,
     namespace: &mut String,
     found: &mut Vec<Declaration>,
 ) {
@@ -4844,7 +4848,7 @@ fn parsed_members(
     members: &[ClassMember],
     cases: &[EnumCase],
     file: &SourceFile,
-    path: &Path,
+    path: &Arc<Path>,
     found: &mut Vec<Declaration>,
 ) {
     let body = Body {
@@ -4887,7 +4891,7 @@ fn parsed_fields(
     attribute: &str,
     fields: &[nvs_syntax::ast::ShapeField],
     file: &SourceFile,
-    path: &Path,
+    path: &Arc<Path>,
     found: &mut Vec<Declaration>,
 ) {
     for field in fields {
@@ -4966,7 +4970,7 @@ fn members(
     analysed: &Analysed,
     body: &Body<'_>,
     class: &str,
-    path: &Path,
+    path: &Arc<Path>,
     found: &mut Vec<Declaration>,
 ) {
     let tests = analysed.exprs.tests(class).unwrap_or_default();
@@ -5275,7 +5279,7 @@ fn occurrences<'a>(
     analysed: &'a Analysed,
     scope: &FileScope<'a>,
     loaded: &Loaded,
-    path: &Path,
+    path: &Arc<Path>,
 ) -> Uses {
     let mut found = Vec::new();
     let mut requests = Vec::new();
@@ -5449,7 +5453,7 @@ fn compared_names<'a>(
     analysed: &'a Analysed,
     scope: &FileScope<'a>,
     loaded: &Loaded,
-    path: &Path,
+    path: &Arc<Path>,
 ) -> Vec<Occurrence> {
     let graph = &analysed.module.graph;
     let mut found = Vec::new();
@@ -5475,7 +5479,7 @@ fn compared_names<'a>(
             if names.assigned.is_some() || !implements {
                 continue;
             }
-            let caller = member_symbol(&class, file, method.name);
+            let caller = member_symbol(&class, file, method.name).map(Arc::from);
             for span in names.compared {
                 let property = format!("${}", text_of(file, span));
                 let owner = nvs_hir::hierarchy::find_in_ancestors(&symbol.qname, graph, |above| {
@@ -5530,7 +5534,7 @@ fn method_bodies<'a>(
     analysed: &'a Analysed,
     scope: &FileScope<'a>,
     loaded: &Loaded,
-) -> Vec<(Span, String)> {
+) -> Vec<(Span, Arc<str>)> {
     let mut found = Vec::new();
     for symbol in analysed.module.symbols.iter() {
         if symbol.decl_span.file != loaded.id {
@@ -5545,7 +5549,7 @@ fn method_bodies<'a>(
                 && method.body.is_some()
                 && let Some(declared) = member_symbol(&class, body.file, method.name)
             {
-                found.push((member.span, declared));
+                found.push((member.span, Arc::from(declared)));
             }
         }
     }
@@ -5556,7 +5560,7 @@ fn method_bodies<'a>(
 ///
 /// Innermost, because a method of an anonymous class is written inside the
 /// body of another method.
-fn caller_at(methods: &[(Span, String)], span: Span) -> Option<String> {
+fn caller_at(methods: &[(Span, Arc<str>)], span: Span) -> Option<Arc<str>> {
     methods
         .iter()
         .filter(|(body, _)| body.start <= span.start && span.end <= body.end)
@@ -5609,7 +5613,12 @@ const TEST_CLASS: &str = "Core\\Test";
 /// Paired off by position, which is [`crate::definition::paired`] and is read
 /// by [`crate::definition::clause_at`] as well, so the name a clause entry is
 /// recorded against is the name a cursor standing on it asks about.
-fn clause_uses(written: &[Span], resolved: &[QName], path: &Path, found: &mut Vec<Occurrence>) {
+fn clause_uses(
+    written: &[Span],
+    resolved: &[QName],
+    path: &Arc<Path>,
+    found: &mut Vec<Occurrence>,
+) {
     let (names, qnames) = paired(written, resolved);
     for (name, qname) in names.iter().zip(qnames) {
         found.push(Occurrence {
@@ -5635,7 +5644,7 @@ fn clause_uses(written: &[Span], resolved: &[QName], path: &Path, found: &mut Ve
 /// [`crate::definition::named_at`] reads the qualifier off the node inside the
 /// production, so a reader who clicks `Status` is asked about the enum and one
 /// who clicks `Draft` about the case.
-fn case_qualifier(info: &ExprInfo, node: &walk::Node, path: &Path) -> Option<Occurrence> {
+fn case_qualifier(info: &ExprInfo, node: &walk::Node, path: &Arc<Path>) -> Option<Occurrence> {
     let ExprInfo::EnumCase { enum_, .. } = info else {
         return None;
     };
@@ -5659,7 +5668,7 @@ fn class_qualifier(
     analysed: &Analysed,
     scope: &FileScope<'_>,
     node: &walk::Node,
-    path: &Path,
+    path: &Arc<Path>,
 ) -> Option<Occurrence> {
     if !matches!(
         node.kind,
@@ -5780,7 +5789,7 @@ pub(crate) fn named(node: &walk::Node) -> Span {
 }
 
 /// Every `use` import one file of an analysis writes.
-fn imports(analysed: &Analysed, loaded: &Loaded, path: &Path) -> Vec<Import> {
+fn imports(analysed: &Analysed, loaded: &Loaded, path: &Arc<Path>) -> Vec<Import> {
     reads(
         analysed.map.file(loaded.id),
         loaded,
@@ -5802,7 +5811,11 @@ fn imports(analysed: &Analysed, loaded: &Loaded, path: &Path) -> Vec<Import> {
 /// A class is kept only where the written name ends with the class's own
 /// name, so `@see self::total` keeps the member and not `self`: a rename of
 /// the class has nothing to change there.
-fn doc_mentions(analysed: &Analysed, loaded: &Loaded, path: &Path) -> (Vec<Mention>, Vec<Linked>) {
+fn doc_mentions(
+    analysed: &Analysed,
+    loaded: &Loaded,
+    path: &Arc<Path>,
+) -> (Vec<Mention>, Vec<Linked>) {
     use nvs_hir::doc_targets::{MemberKind, Resolved};
     let file = analysed.map.file(loaded.id);
     let mut mentions = Vec::new();
@@ -5848,7 +5861,7 @@ fn doc_mentions(analysed: &Analysed, loaded: &Loaded, path: &Path) -> (Vec<Menti
                 mentions.push(Mention {
                     symbol: format!("{owner}::{}{name}", if property { "$" } else { "" }),
                     site: Site {
-                        path: path.to_path_buf(),
+                        path: Arc::clone(path),
                         start: target.span.start + start,
                         end: target.span.start + end,
                     },
@@ -5862,7 +5875,7 @@ fn doc_mentions(analysed: &Analysed, loaded: &Loaded, path: &Path) -> (Vec<Menti
                 linked.push(Linked {
                     target: canonical_key(there),
                     site: Site {
-                        path: path.to_path_buf(),
+                        path: Arc::clone(path),
                         start: target.span.start,
                         end: target.span.start + len,
                     },
@@ -6072,9 +6085,9 @@ fn beside_a_backslash(tokens: &[Token], at: usize) -> bool {
 }
 
 /// A span of one file, as a site the index can keep.
-fn site(path: &Path, span: Span) -> Site {
+fn site(path: &Arc<Path>, span: Span) -> Site {
     Site {
-        path: path.to_path_buf(),
+        path: Arc::clone(path),
         start: span.start,
         end: span.end,
     }

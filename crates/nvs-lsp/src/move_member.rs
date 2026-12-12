@@ -411,7 +411,7 @@ fn rewrite(path: &Path, start: usize, end: usize, text: String) -> Rewrite {
     let at = |offset: usize| BytePos::try_from(offset).unwrap_or(BytePos::MAX);
     Rewrite {
         site: Site {
-            path: path.to_path_buf(),
+            path: path.into(),
             start: at(start),
             end: at(end),
         },
