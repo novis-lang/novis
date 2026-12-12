@@ -1128,6 +1128,19 @@ builds, and the session builds once they all end.
                     - [x] A method's entry environment reuses a freed map
                       (`Lowering::fresh_env`), and the release order is the thread's list
                       (`8ed9a00108`): 220,684, 5.51, bound 6.1 (`765c239562`).
+                    - [x] The conformance checks read a class's links and method names in
+                      place (`ec76432bdd`): 216,363.
+                    - [x] A method's signature lists are built straight into their shared
+                      slices, and an empty one shares the static slice (`a8c12a44df`,
+                      `a76823b706`): 203,146.
+                    - [x] A property read copies its name once, and an effect slot shares
+                      its class label (`f7157707d3`): 200,269.
+                    - [x] A body's live set and name map are its thread's (`Live`,
+                      `locals::give_back_names`, `eafd73f50e`): 196,805.
+                    - [x] The reread scans reuse one list, short positional slot lists are
+                      the process's, and a property access borrows its name (`b8779d7dc0`,
+                      `ad7d78ea6b`): 193,778, 4.84, bound 5.4; `code refs` 5.08 and 5.90,
+                      bounds 5.6 and 6.5 (`d7989858bd`).
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -1152,62 +1165,69 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first three items are done. One run of the whole
-`start_cost` file at the end of this session: the check at 60.04 bytes per source byte
-(bound 65.8) and 220,753 allocations, 5.51 per token (bound lowered to 6.1). A cold
-`code refs` at one worker at 57.50 (bound 63.2) and 225,142, 5.62 (bound 6.3). At every
-core 71.26 (bound 78.0) and 258,102, 6.45 (bound 7.2). The workers test measured 1.06
-(bound 1.25). This session's slices touched only the parser and the lowering, which a
-cold `code refs` runs little of, so its bounds stayed.
+`start_cost` file at the end of this session: the check at 59.08 bytes per source byte
+(bound lowered to 65.0) and 193,762 allocations, 4.84 per token (bound 5.4). A cold
+`code refs` at one worker at 56.87 (bound 63.2) and 203,219, 5.08 (bound 5.6). At every
+core 69.78 (bound 78.0) and 236,304, 5.90 (bound 6.5). The workers test measured 1.15
+(bound 1.25). The `code refs` peak bounds stayed: one run only, and the trap says two.
 
-This session's six slices (`ae3bdd8cbf` to `765c239562`) are recorded under stage 9.
-`pool.rs` (`nvs-ir`) is new: a per-thread spare map for the ownership and effect passes'
-per-function maps, with its cost in its module doc. Clippy over every target is clean.
+This session's slices (`ec76432bdd` to `d7989858bd`) are recorded under stage 9. Two
+per-thread pools are new, each with its cost in its doc: `Live`'s emptied set and log
+(`nvs-types` `live.rs`) and a body's name map (`locals::give_back_names`). Clippy over
+every target is clean, and `cargo fmt --all --check` is clean.
 
-The nightly failures: `origin/main` is still `e3a5a4e8ea` (fetched this session), so
-nightly 48852666865 ran on it. Local `main` fixes each (`fefd14707b`, `ea5665beec`,
-`7ff4351194`, `e990155cb3`, `08b317b2c7`). Only a push and the next nightly confirm them; a
-session does not push.
+The nightly failures: `origin/main` is still `e3a5a4e8ea` (fetched this session), and
+nightly 48852666865 ran on that commit. Local `main` fixes each (`fefd14707b`,
+`ea5665beec`, `7ff4351194`, `e990155cb3`, `08b317b2c7`). Only a push and the next nightly
+confirm them; a session does not push.
 
 ### Next
 
 **The final bounds** (`crates/nvs-cli/tests/start_cost.rs`, `CODE_ONE_WORKER`,
 `CODE_EVERY_CORE`, `CHECK`): 24 bytes per source byte for `code refs` at one worker and at
-every core, 14 for the check, and 4 allocations per token for both. The figures are 57.50,
-71.26, 60.04, 5.62 and 5.51, so each needs structural work: no site left in either profile
-is over 2.4% of blocks, and the peak's largest sites are the trees' own exact lists.
+every core, 14 for the check, and 4 allocations per token for both. The figures are 56.87,
+69.78, 59.08, 5.08 and 4.84. The allocations are near; the peaks need structural work.
 
-**The profile after `3bde7b4a82`** (`.agent-tmp/profile-large-check6.txt`, `check` on
-`large_program`, with a store; taken before the modifier and environment slices), by
-blocks: `insert_member` 2.4% (weighed, stays), the IR's `Inst` list 1.3% and its `Arc` box
-1.2% (weighed, below), the `BasicBlock` list 1.2%, `shared_concat` 1.1%, `QName::parse`
-1.1%, `graph.rs:754`'s record closure 1.0%, the `Span` lists 1.0%, `TypeParser::ty` 0.9%
-(once per process), `release_all_locals`' list 0.9% (now taken), the `Arc<[TypeId]>`
-slices 1.7%, the `QName` lists 0.8% (`to_vec` 44%, `conformance::collect_obligations`,
-`hierarchy::implementors`, `check_constant_redeclarations`, `check_method_overrides`),
-`QName`'s `Display` 0.8%, `Uses::class` 0.8%, the `(Span, TypeId)` map's rehash 0.8%
-(`ExprTypeTable::record_type` 88%: a file's declared-type map, with no count to reserve
-from), the method entry's `Env` and its `Ty` list 0.8% each (the `Env` now taken; the `Ty`
-list is the function's `params`), the `OwnedSlot` sets' `clone_from` 0.7%
-(`Touches::join`'s first copy, the summary's own set), `WrittenModifier`'s growth 0.7%
-(now taken), the `Function` list's growth 0.7% (`lower_part`'s `walk` and script list). By
-bytes live at the peak: as the profile before.
+**How this session found its sites:** `.agent-tmp/rank.ts` (`bun .agent-tmp/rank.ts
+.agent-tmp/start-cost/dhat.json 80 [filter]`) ranks the kept profile by each stack's own
+`nvs_` function and line, deeper than `start-cost`'s 25 rows. A count equal to the
+program's method count (1181 on `large_program`) or body count (1020) marks a per-member
+copy. That found 13k allocations in one function (`collect_member`).
 
-*Measured and declined this session:* reserving `lower_part`'s method list from a count of
-the file's declared bodies (`declared_bodies`). The check moved from 220,684 to 220,834: a
-file of one or two methods took exact room, and its anonymous functions grew the list again.
+**The profile** (`.agent-tmp/profile-large-check7.txt`, taken at `765c239562`, before
+this session's slices). Sites left, by blocks, per member or body: `Lowering::finish`'s
+three lists per function (`mod.rs:5821`, `:5845`, `:5846`, 2524 each; item 4 below),
+`ids::exact_spans` 2084, `lower_method_of`'s `param_tys` (`mod.rs:2398`, 1682, the
+function's `params`), `Touches::join` 1614 (`effects.rs:182`), `ExprTypeTable::record_type`
+1502 (the `(Span, TypeId)` map's rehash), both `member_symbol`s 1501 (a kept key each),
+`SignatureTable::absorb` 2711 (`signatures.rs:1177`: each member's `Uses` cloned into the
+folded table; sharing them in an `Arc` would take it), `Uses::absorb_from` 1361,
+`layout::flatten_fields` 1219 (`layout.rs:1158`), `layout::declared_type` 880 x2
+(`layout.rs:1092`, a `String` per parameter's written type), `lower_property_access` 1200
+(`expr.rs:6835`, the `ClassPropertyRead`'s name copied from `ExprInfo::Property`; an
+`Arc<str>` name there and on `FieldGet::field` would share it: the handoff before records
+about 60 compile fixes), `forms::Body::of` 1024, `Lexer::new` 924, `ext_lib::lower_shape`
+908 and `Manifest::named` 1336 (once per process). By bytes live at the peak: the `Stmt`
+and `ClassMember` lists 5.1% and 4.9% (exact), the `MethodSig` map 3.8%, the
+`(Box<str>, Uses)` map 3.7%, the summaries' map 2.9%, the layout map 2.7%.
 
-**First, in order:** 1. A new profile (`bun nv start-cost --profile check --large`, about
-15 minutes, in the background), then its largest per-function site. 2. The `QName` lists:
-`conformance.rs:1622`, `:93`, `:819` and `hierarchy.rs:1781` each collect a class's
-ancestors or members into a fresh `Vec<QName>` per class; a pooled list, or a walk with no
-list, would take them. 3. The hook lowerings (`mod.rs:2834`, `:2973`, `:3039`) still copy
-their `String` label into the `Lowering`; a `HookedProperty`'s `get` and `set` labels and
-the observer calls' (`nvs-types`) as `Arc<str>` would let them share it, and would narrow
-`ExprInfo`'s widest variant. Hooks are rare in `large_program`, so weigh its count first.
-4. The IR's instruction list stays two allocations per function: `rewrite_insts` moves the
-old instructions out by value, which an `Arc<[Inst]>` cannot give without `unsafe`.
+**First, in order:** 1. A new profile (`bun nv start-cost --profile check --large`, a few
+minutes, in the background), ranked with `rank.ts`. 2. `SignatureTable::absorb`'s
+`Uses` clones and `member_reads` (`signatures.rs:2035`): a member's reads as an `Arc`.
+3. The property name as `Arc<str>` from `ExprInfo::Property` to `FieldGet::field`. 4. The
+IR's instruction list stays two allocations per function: `rewrite_insts` moves the old
+instructions out by value, which an `Arc<[Inst]>` cannot give without `unsafe`. 5. The
+`code refs` profile (`--profile code --large`) the same way, since its count is now the
+higher one.
 
-Tests that may go red at the full gate, from this session: an `nvs-ir` test that builds a
+Tests that may go red at the full gate, from this session: an `nvs-types` test that pins
+a method's `inout` or `param_names` list as non-empty for a method with no parameters
+(none was found; they were empty before too), an `nvs-types` test that compares two
+positional calls' slot lists by pointer across files (short lists are now one per process),
+and an `nvs-types` test that relied on a `Live` or `LocalScope` map's iteration order
+(`record_locals` sorts by name).
+
+Tests that may go red at the full gate, from the session before: an `nvs-ir` test that builds a
 `FrameLabel` with `frame` and `line` or reads them (every test target builds, so none is
 expected), an `nvs-ir` lower test that pins a phi's or a release's order where a reused
 entry environment iterates in another order (each join and `release_all_locals` sort their
