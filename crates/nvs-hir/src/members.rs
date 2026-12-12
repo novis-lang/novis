@@ -2139,9 +2139,9 @@ fn walk_expr(expr: &Expr, src: &SourceFile, ctx: &Ctx<'_>, env: &mut Env<'_>) {
         | ExprKind::Empty(expr)
         | ExprKind::IsInit(expr)
         | ExprKind::Paren(expr) => e!(expr),
-        ExprKind::Binary { lhs, rhs, .. } => {
-            e!(lhs);
-            e!(rhs);
+        ExprKind::Binary { operands, .. } => {
+            e!(&operands.lhs);
+            e!(&operands.rhs);
         }
         ExprKind::Assign { target, value, .. } => {
             e!(target);

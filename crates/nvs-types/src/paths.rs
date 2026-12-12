@@ -206,11 +206,10 @@ fn report_built(value: &Expr, env: &mut Env<'_>) {
     let mut first = value;
     while let ExprKind::Binary {
         op: BinaryOp::Concat,
-        lhs,
-        ..
+        operands,
     } = &first.kind
     {
-        first = lhs.unparenthesized();
+        first = operands.lhs.unparenthesized();
     }
     // A plain literal here is the left end of a `.` chain: [`resolve_literal`]
     // has already taken a literal that is the whole argument.

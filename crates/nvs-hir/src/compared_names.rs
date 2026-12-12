@@ -262,9 +262,9 @@ impl Scan<'_> {
             }
             ExprKind::Binary {
                 op: BinaryOp::Eq | BinaryOp::NotEq,
-                lhs,
-                rhs,
+                operands,
             } => {
+                let (lhs, rhs) = (&operands.lhs, &operands.rhs);
                 if self.is_name(lhs) {
                     self.compare(rhs);
                 }

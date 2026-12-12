@@ -423,7 +423,7 @@ fn pure(expr: &Expr) -> bool {
         ExprKind::StaticPropertyAccess { class, .. }
         | ExprKind::ClassConstAccess { class, .. }
         | ExprKind::ClassNameConst { class } => pure(&class.expr()),
-        ExprKind::Binary { lhs, rhs, .. } => pure(lhs) && pure(rhs),
+        ExprKind::Binary { operands, .. } => pure(&operands.lhs) && pure(&operands.rhs),
         ExprKind::Ternary { cond, then, else_ } => {
             pure(cond) && then.as_deref().is_none_or(pure) && pure(else_)
         }
@@ -492,10 +492,10 @@ impl Holes<'_> {
                 }
             }
             ExprKind::Unary { expr, .. } => self.walk(expr, OPERAND)?,
-            ExprKind::Binary { op, lhs, rhs } => {
+            ExprKind::Binary { op, operands } => {
                 let (_, left, right) = binary(*op);
-                self.walk(lhs, left)?;
-                self.walk(rhs, right)?;
+                self.walk(&operands.lhs, left)?;
+                self.walk(&operands.rhs, right)?;
             }
             ExprKind::Assign {
                 op: AssignOp::Assign,

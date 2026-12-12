@@ -106,9 +106,9 @@ pub fn each_child_expr<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
         | ExprKind::IsInit(operand)
         | ExprKind::Await(operand)
         | ExprKind::Paren(operand) => f(operand),
-        ExprKind::Binary { lhs, rhs, .. } => {
-            f(lhs);
-            f(rhs);
+        ExprKind::Binary { operands, .. } => {
+            f(&operands.lhs);
+            f(&operands.rhs);
         }
         ExprKind::Assign { target, value, .. } => {
             f(target);

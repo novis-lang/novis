@@ -451,7 +451,8 @@ fn infer_kind(
             }
             inner_ty
         }
-        ExprKind::Binary { op, lhs, rhs } => {
+        ExprKind::Binary { op, operands } => {
+            let (lhs, rhs) = (&operands.lhs, &operands.rhs);
             // PHP's `??` is "absent or `null`, without the warning", so no read
             // under one takes `rule:types/absent-storage-is-never-a-zero-value`'s throw — and that
             // is the whole chain, not only the outermost level: PHP reads
@@ -1300,9 +1301,8 @@ fn regroup_bitwise_over_comparison(
                 | BinaryOp::LtEq
                 | BinaryOp::Gt
                 | BinaryOp::GtEq,
-            lhs,
-            rhs,
-        } => Some((lhs.span, rhs.span)),
+            operands,
+        } => Some((operands.lhs.span, operands.rhs.span)),
         _ => None,
     };
     // Where the opening and the closing parenthesis go.

@@ -329,7 +329,7 @@ impl Checker<'_> {
                 Ok((probe, Known::Any))
             }
             ExprKind::Unary { op, expr: operand } => self.unary(*op, operand),
-            ExprKind::Binary { op, lhs, rhs } => self.binary(*op, lhs, rhs),
+            ExprKind::Binary { op, operands } => self.binary(*op, &operands.lhs, &operands.rhs),
             ExprKind::Call { .. }
             | ExprKind::MethodCall { .. }
             | ExprKind::StaticCall { .. }

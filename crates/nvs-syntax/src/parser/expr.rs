@@ -102,11 +102,7 @@ impl<'src, 'd> Parser<'src, 'd> {
             let span = lhs.span.to(rhs.span);
             lhs = Expr {
                 span,
-                kind: ExprKind::Binary {
-                    op,
-                    lhs: Box::new(lhs),
-                    rhs: Box::new(rhs),
-                },
+                kind: ExprKind::binary(op, lhs, rhs),
             };
         }
         for _ in 0..links {
@@ -437,11 +433,7 @@ impl<'src, 'd> Parser<'src, 'd> {
             let span = lhs.span.to(rhs.span);
             return Expr {
                 span,
-                kind: ExprKind::Binary {
-                    op: BinaryOp::Coalesce,
-                    lhs: Box::new(lhs),
-                    rhs: Box::new(rhs),
-                },
+                kind: ExprKind::binary(BinaryOp::Coalesce, lhs, rhs),
             };
         }
         lhs
@@ -940,11 +932,7 @@ impl<'src, 'd> Parser<'src, 'd> {
             let span = lhs.span.to(rhs.span);
             return Expr {
                 span,
-                kind: ExprKind::Binary {
-                    op: BinaryOp::Pow,
-                    lhs: Box::new(lhs),
-                    rhs: Box::new(rhs),
-                },
+                kind: ExprKind::binary(BinaryOp::Pow, lhs, rhs),
             };
         }
         lhs

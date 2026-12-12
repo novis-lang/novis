@@ -712,10 +712,10 @@ fn expr(e: &Expr) -> Node {
             kids.push(expr(operand));
             "PostIncDec"
         }
-        ExprKind::Binary { op, lhs, rhs } => {
+        ExprKind::Binary { op, operands } => {
             fields.push(("op", Field::Word(binary_op(*op))));
-            kids.push(expr(lhs));
-            kids.push(expr(rhs));
+            kids.push(expr(&operands.lhs));
+            kids.push(expr(&operands.rhs));
             "Binary"
         }
         ExprKind::Assign {

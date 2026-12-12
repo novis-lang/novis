@@ -1258,7 +1258,8 @@ fn this_property_written<'s>(target: &Expr, env: &Env<'s>) -> Option<(&'s str, S
 /// join just declined.
 fn scan_branches(e: &Expr, state: &mut InitState, env: &Env<'_>) -> bool {
     match &e.kind {
-        ExprKind::Binary { op, lhs, rhs } if op.short_circuits() => {
+        ExprKind::Binary { op, operands } if op.short_circuits() => {
+            let (lhs, rhs) = (&operands.lhs, &operands.rhs);
             // The right operand of `&&`, `||` and `??` runs only for some
             // values of the left, so nothing it assigns is proven here, and
             // only what it may write is kept.

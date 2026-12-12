@@ -277,12 +277,11 @@ pub fn convert(text: &str) -> Option<String> {
 fn flatten<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {
     if let ExprKind::Binary {
         op: BinaryOp::Concat,
-        lhs,
-        rhs,
+        operands,
     } = &expr.kind
     {
-        flatten(lhs, out);
-        flatten(rhs, out);
+        flatten(&operands.lhs, out);
+        flatten(&operands.rhs, out);
     } else {
         out.push(expr);
     }

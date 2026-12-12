@@ -186,14 +186,18 @@ pub(crate) fn note(expr: &Expr, ty: TypeId, scope: &LocalScope, env: &mut Env<'_
             .cloned(),
         ExprKind::Binary {
             op: BinaryOp::Coalesce,
-            lhs,
-            rhs,
-        } => prov.live(lhs.span).or_else(|| prov.live(rhs.span)).cloned(),
+            operands,
+        } => prov
+            .live(operands.lhs.span)
+            .or_else(|| prov.live(operands.rhs.span))
+            .cloned(),
         ExprKind::Binary {
             op: BinaryOp::Concat,
-            lhs,
-            rhs,
-        } if qualified => Some(match prov.live(lhs.span).or_else(|| prov.live(rhs.span)) {
+            operands,
+        } if qualified => Some(match prov
+            .live(operands.lhs.span)
+            .or_else(|| prov.live(operands.rhs.span))
+        {
             Some(path) => then(path, at(Step::Concatenated, expr.span)),
             None => vec![at(Step::Unchecked, expr.span)],
         }),

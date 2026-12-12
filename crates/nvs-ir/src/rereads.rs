@@ -333,9 +333,8 @@ impl<'a> Cx<'a> {
         match &e.kind {
             ExprKind::Binary {
                 op: BinaryOp::And | BinaryOp::Or | BinaryOp::Coalesce,
-                lhs,
-                ..
-            } => walk(lhs),
+                operands,
+            } => walk(&operands.lhs),
             ExprKind::Ternary { cond, .. } => walk(cond),
             ExprKind::Match { subject, .. } => walk(subject),
             ExprKind::Catch { guarded, .. } => walk(guarded),
@@ -850,9 +849,9 @@ pub(crate) fn children<'a>(e: &'a Expr, out: &mut impl Kids<'a>) -> bool {
                 out.push(class);
             }
         }
-        ExprKind::Binary { lhs, rhs, .. } => {
-            out.push(lhs);
-            out.push(rhs);
+        ExprKind::Binary { operands, .. } => {
+            out.push(&operands.lhs);
+            out.push(&operands.rhs);
         }
         ExprKind::Assign { target, value, .. } => {
             out.push(target);

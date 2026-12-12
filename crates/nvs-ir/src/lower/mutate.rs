@@ -501,14 +501,13 @@ impl Lowering<'_> {
             } => self.narrows(inner, env),
             ExprKind::Binary {
                 op: BinaryOp::And | BinaryOp::Or,
-                lhs,
-                rhs,
-            } => self.narrows(lhs, env) || self.narrows(rhs, env),
+                operands,
+            } => self.narrows(&operands.lhs, env) || self.narrows(&operands.rhs, env),
             ExprKind::Binary {
                 op: BinaryOp::Eq | BinaryOp::NotEq,
-                lhs,
-                rhs,
+                operands,
             } => {
+                let (lhs, rhs) = (&operands.lhs, &operands.rhs);
                 (is_narrowing_operand(rhs) && self.stored_tagged(lhs, env))
                     || (is_narrowing_operand(lhs) && self.stored_tagged(rhs, env))
             }

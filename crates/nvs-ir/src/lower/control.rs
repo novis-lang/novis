@@ -2628,9 +2628,9 @@ impl<'a> Lowering<'a> {
                     self.collect_reassigned_in_expr(operand, seen, out);
                 }
             }
-            ExprKind::Binary { lhs, rhs, .. } => {
-                self.collect_reassigned_in_expr(lhs, seen, out);
-                self.collect_reassigned_in_expr(rhs, seen, out);
+            ExprKind::Binary { operands, .. } => {
+                self.collect_reassigned_in_expr(&operands.lhs, seen, out);
+                self.collect_reassigned_in_expr(&operands.rhs, seen, out);
             }
             ExprKind::Assign { target, value, .. } => {
                 self.collect_reassigned_in_expr(target, seen, out);

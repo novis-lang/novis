@@ -245,8 +245,11 @@ pub(crate) fn expr_children<W: Walk + ?Sized>(walk: &mut W, expr: &Expr) {
                 walk.expr(operand);
             }
         }
-        ExprKind::Binary { lhs, rhs, .. }
-        | ExprKind::Assign {
+        ExprKind::Binary { operands, .. } => {
+            walk.expr(&operands.lhs);
+            walk.expr(&operands.rhs);
+        }
+        ExprKind::Assign {
             target: lhs,
             value: rhs,
             ..

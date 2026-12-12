@@ -113,10 +113,10 @@ impl Parser<'_, '_> {
         // The operand nearest the `??`: down the left of every operator this
         // warning covers, so `$n ?? $a * 2 + 1` reads as `($n ?? $a) * 2 + 1`.
         let mut nearest = rhs;
-        while let ExprKind::Binary { op, lhs, .. } = &nearest.kind
+        while let ExprKind::Binary { op, operands } = &nearest.kind
             && is_arithmetic_or_concat(*op)
         {
-            nearest = lhs;
+            nearest = &operands.lhs;
         }
         let mut warning = Diagnostic::warning(
             code::W_MISREAD_GROUPING,
@@ -158,10 +158,10 @@ impl Parser<'_, '_> {
         // The operand nearest the `?`: down the right of every operator this
         // warning covers, so `"n=" . $ok ? …` reads as `"n=" . ($ok ? …)`.
         let mut nearest = cond;
-        while let ExprKind::Binary { op, rhs, .. } = &nearest.kind
+        while let ExprKind::Binary { op, operands } = &nearest.kind
             && warned(*op)
         {
-            nearest = rhs;
+            nearest = &operands.rhs;
         }
         let question = if short { "?:" } else { "?" };
         let mut warning = Diagnostic::warning(
@@ -202,8 +202,8 @@ impl Parser<'_, '_> {
             return false;
         }
         let mut rightmost = target;
-        while let ExprKind::Binary { rhs, .. } = &rightmost.kind {
-            rightmost = rhs;
+        while let ExprKind::Binary { operands, .. } = &rightmost.kind {
+            rightmost = &operands.rhs;
         }
         is_assignable(rightmost) && !matches!(rightmost.kind, ExprKind::Error(_))
     }
@@ -220,8 +220,8 @@ impl Parser<'_, '_> {
         by_ref: bool,
     ) -> Expr {
         let mut rightmost = &target;
-        while let ExprKind::Binary { rhs, .. } = &rightmost.kind {
-            rightmost = rhs;
+        while let ExprKind::Binary { operands, .. } = &rightmost.kind {
+            rightmost = &operands.rhs;
         }
         let whole = target.span.to(value.span);
         let mut error = Diagnostic::error(
@@ -255,17 +255,13 @@ fn graft_assignment(target: Expr, op: AssignOp, value: Expr, by_ref: bool) -> Ex
     match target.kind {
         ExprKind::Binary {
             op: binary,
-            lhs,
-            rhs,
+            operands,
         } => {
-            let rhs = graft_assignment(*rhs, op, value, by_ref);
+            let crate::ast::Operands { lhs, rhs } = *operands;
+            let rhs = graft_assignment(rhs, op, value, by_ref);
             Expr {
                 span: lhs.span.to(rhs.span),
-                kind: ExprKind::Binary {
-                    op: binary,
-                    lhs,
-                    rhs: Box::new(rhs),
-                },
+                kind: ExprKind::binary(binary, lhs, rhs),
             }
         }
         kind => {

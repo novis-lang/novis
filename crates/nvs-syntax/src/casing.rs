@@ -735,9 +735,9 @@ fn check_expr(expr: &Expr, src: &SourceFile, diags: &mut Diagnostics) {
         | ExprKind::Throw(expr)
         | ExprKind::Empty(expr)
         | ExprKind::Paren(expr) => check_expr(expr, src, diags),
-        ExprKind::Binary { lhs, rhs, .. } => {
-            check_expr(lhs, src, diags);
-            check_expr(rhs, src, diags);
+        ExprKind::Binary { operands, .. } => {
+            check_expr(&operands.lhs, src, diags);
+            check_expr(&operands.rhs, src, diags);
         }
         ExprKind::Assign { target, value, .. } => {
             check_expr(target, src, diags);

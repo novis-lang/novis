@@ -1090,11 +1090,7 @@ impl<'a> Lowering<'a> {
             (target.clone(), old_ty)
         };
         let combined = Expr {
-            kind: ExprKind::Binary {
-                op,
-                lhs: Box::new(lhs),
-                rhs: Box::new(rhs.clone()),
-            },
+            kind: ExprKind::binary(op, lhs, rhs.clone()),
             span,
         };
         let (new, new_ty) = self.lower_expr(&combined, Some(hint), env, cur);
@@ -1274,14 +1270,14 @@ impl<'a> Lowering<'a> {
         let zero_span = self.synthetic_span();
         self.stage(zero_span, zero, ty);
         let read = Expr {
-            kind: ExprKind::Binary {
-                op: BinaryOp::Coalesce,
-                lhs: Box::new(target.clone()),
-                rhs: Box::new(Expr {
+            kind: ExprKind::binary(
+                BinaryOp::Coalesce,
+                target.clone(),
+                Expr {
                     kind: ExprKind::Int(zero_span),
                     span: zero_span,
-                }),
-            },
+                },
+            ),
             span: read_span,
         };
         (read, ty)
@@ -1441,16 +1437,16 @@ impl<'a> Lowering<'a> {
             if let Some(&(current, Ty::Object)) = env.get(name.as_str())
                 && let ExprKind::Binary {
                     op: BinaryOp::Add,
-                    lhs,
-                    rhs,
+                    operands,
                 } = &value.kind
-                && matches!(&lhs.kind, ExprKind::Variable(span)
+                && matches!(&operands.lhs.kind, ExprKind::Variable(span)
                     if strip_sigil(span_text(self.src, *span)) == name)
-                && !self.writes_local(rhs, &name)
+                && !self.writes_local(&operands.rhs, &name)
                 && let Some(ExprInfo::CarrierComposition { append, .. }) =
                     self.exprs.lookup(value.span)
             {
-                self.lower_carrier_self_append(name, current, append, (lhs, rhs), env, cur);
+                let pair = (&operands.lhs, &operands.rhs);
+                self.lower_carrier_self_append(name, current, append, pair, env, cur);
                 return;
             }
         }

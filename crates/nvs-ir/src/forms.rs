@@ -1288,12 +1288,12 @@ pub(crate) fn comparator_by<'a>(
     };
     let ExprKind::Binary {
         op: BinaryOp::Cmp,
-        lhs,
-        rhs,
+        operands,
     } = &body.kind
     else {
         return None;
     };
+    let (lhs, rhs) = (&operands.lhs, &operands.rhs);
     let (xn, yn) = (
         strip_sigil(span_text(src, x.name)),
         strip_sigil(span_text(src, y.name)),
@@ -1302,14 +1302,14 @@ pub(crate) fn comparator_by<'a>(
     let (e, descending) =
         if text_names_variable(lt, xn) && !text_names_variable(lt, yn) && renamed(lt, xn, yn) == rt
         {
-            (lhs.as_ref(), false)
+            (lhs, false)
         } else if order.is_some()
             && field("order").is_none()
             && text_names_variable(rt, xn)
             && !text_names_variable(rt, yn)
             && renamed(rt, xn, yn) == lt
         {
-            (rhs.as_ref(), true)
+            (rhs, true)
         } else {
             return None;
         };

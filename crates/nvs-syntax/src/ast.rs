@@ -810,6 +810,28 @@ pub enum NewTarget {
     AnonClass(Box<AnonClassDecl>),
 }
 
+/// The two operands of an [`ExprKind::Binary`], boxed together.
+///
+/// A parse makes one allocation per binary expression for them, where a box per operand
+/// made two. **Cost:** none; the two operands take the same bytes in one block.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Operands {
+    /// The left operand.
+    pub lhs: Expr,
+    /// The right operand.
+    pub rhs: Expr,
+}
+
+impl ExprKind {
+    /// A binary expression of `op` over `lhs` and `rhs`.
+    pub fn binary(op: BinaryOp, lhs: Expr, rhs: Expr) -> Self {
+        Self::Binary {
+            op,
+            operands: Box::new(Operands { lhs, rhs }),
+        }
+    }
+}
+
 /// The class on the left of `::`: in `Foo::bar()`, `self::X`, `static::$p` and `$c::class`.
 ///
 /// A name or a keyword is kept in place, and only a computed class is boxed. Nearly every
@@ -1057,14 +1079,13 @@ pub enum ExprKind {
         /// The operand.
         expr: Box<Expr>,
     },
-    /// A binary operator.
+    /// A binary operator. Both operands sit in one box, so a binary expression costs one
+    /// allocation, not two.
     Binary {
         /// Which operator.
         op: BinaryOp,
-        /// The left operand.
-        lhs: Box<Expr>,
-        /// The right operand.
-        rhs: Box<Expr>,
+        /// The left and the right operand.
+        operands: Box<Operands>,
     },
     /// An assignment, `=` or a compound form.
     Assign {

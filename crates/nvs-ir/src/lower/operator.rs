@@ -913,9 +913,10 @@ impl<'a> Lowering<'a> {
         // checker recorded there, and taking the span as a fourth parameter
         // beside the parts it already implies is what pushed this signature
         // past `clippy::too_many_arguments`.
-        let ExprKind::Binary { op, lhs, rhs } = &whole.kind else {
+        let ExprKind::Binary { op, operands } = &whole.kind else {
             unreachable!("lower_binary is reached only from `lower_expr`'s `Binary` arm");
         };
+        let (lhs, rhs) = (&operands.lhs, &operands.rhs);
         let op = *op;
         if matches!(op, BinaryOp::Eq | BinaryOp::NotEq) {
             self.shield_literal(lhs);
@@ -946,7 +947,7 @@ impl<'a> Lowering<'a> {
             OperandSite::Binary,
             first,
             (fv, fty),
-            Later::exprs(&[&**second]),
+            Later::exprs(&[second]),
             *cur,
         );
         let held = first_owner == OperandOwner::Held;

@@ -12,12 +12,12 @@ fn multiplication_binds_tighter_than_addition() {
     let e = parse_ok("1 + 2 * 3");
     let ExprKind::Binary {
         op: BinaryOp::Add,
-        lhs,
-        rhs,
+        operands,
     } = e.kind
     else {
         panic!("expected a top-level `+`: {e:?}");
     };
+    let (lhs, rhs) = (&operands.lhs, &operands.rhs);
     assert!(matches!(lhs.kind, ExprKind::Int(_)));
     assert!(matches!(
         rhs.kind,
@@ -33,12 +33,12 @@ fn power_is_right_associative() {
     let e = parse_ok("2 ** 3 ** 2");
     let ExprKind::Binary {
         op: BinaryOp::Pow,
-        lhs,
-        rhs,
+        operands,
     } = e.kind
     else {
         panic!("expected `**`: {e:?}");
     };
+    let (lhs, rhs) = (&operands.lhs, &operands.rhs);
     assert!(matches!(lhs.kind, ExprKind::Int(_)));
     assert!(matches!(
         rhs.kind,
@@ -75,12 +75,12 @@ fn as_conversion_binds_tighter_than_any_binary_operator() {
     let e = parse_ok("$a as int + 1");
     let ExprKind::Binary {
         op: BinaryOp::Add,
-        lhs,
-        rhs,
+        operands,
     } = e.kind
     else {
         panic!("expected a top-level `+`: {e:?}");
     };
+    let (lhs, rhs) = (&operands.lhs, &operands.rhs);
     assert!(matches!(lhs.kind, ExprKind::Conversion { .. }));
     assert!(matches!(rhs.kind, ExprKind::Int(_)));
 }
@@ -260,14 +260,13 @@ fn coalesce_is_right_associative() {
     let e = parse_ok("$a ?? $b ?? $c");
     let ExprKind::Binary {
         op: BinaryOp::Coalesce,
-        rhs,
-        ..
+        operands,
     } = e.kind
     else {
         panic!("expected `??`: {e:?}");
     };
     assert!(matches!(
-        rhs.kind,
+        operands.rhs.kind,
         ExprKind::Binary {
             op: BinaryOp::Coalesce,
             ..
@@ -1246,9 +1245,10 @@ fn an_error_expression_carries_the_span_it_stood_in_for() {
     // variant rather than the width is what says recovery happened.
     let (e, diags, map, id) = parse_keeping_source("1 +");
     assert!(diags.has_errors());
-    let ExprKind::Binary { rhs, .. } = e.kind else {
+    let ExprKind::Binary { operands, .. } = e.kind else {
         panic!("expected a binary expression: {e:?}");
     };
+    let rhs = &operands.rhs;
     let ExprKind::Error(span) = &rhs.kind else {
         panic!("expected a recovery node: {rhs:?}");
     };
@@ -1616,12 +1616,12 @@ fn is_binds_below_unary_not_and_above_every_binary_operator() {
     let e = parse_ok("$a + $x is int");
     let ExprKind::Binary {
         op: BinaryOp::Add,
-        rhs,
-        ..
+        operands,
     } = e.kind
     else {
         panic!("expected a top-level `+`: {e:?}");
     };
+    let rhs = &operands.rhs;
     assert!(matches!(rhs.kind, ExprKind::TypeTest { .. }), "{rhs:?}");
 }
 

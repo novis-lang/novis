@@ -1984,9 +1984,9 @@ fn walk_expr(expr: &Expr, src: &SourceFile, out: &mut Harvest<'_>) {
         | ExprKind::Empty(expr)
         | ExprKind::IsInit(expr)
         | ExprKind::Paren(expr) => e!(expr),
-        ExprKind::Binary { lhs, rhs, .. } => {
-            e!(lhs);
-            e!(rhs);
+        ExprKind::Binary { operands, .. } => {
+            e!(&operands.lhs);
+            e!(&operands.rhs);
         }
         ExprKind::Assign { target, value, .. } => {
             e!(target);
@@ -2351,11 +2351,10 @@ fn require_path_segments(
         }
         ExprKind::Binary {
             op: BinaryOp::Concat,
-            lhs,
-            rhs,
+            operands,
         } => {
-            let mut folded = require_path_segments(lhs, src, namespace, imports)?;
-            folded.extend(require_path_segments(rhs, src, namespace, imports)?);
+            let mut folded = require_path_segments(&operands.lhs, src, namespace, imports)?;
+            folded.extend(require_path_segments(&operands.rhs, src, namespace, imports)?);
             Some(folded)
         }
         _ => None,

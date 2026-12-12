@@ -183,17 +183,20 @@ impl<'a> Lowering<'a> {
             // A mutant may swap the two (`rule:testing/mutation-testing`).
             ExprKind::Binary {
                 op: op @ (BinaryOp::And | BinaryOp::Or),
-                lhs,
-                rhs,
-            } => match self.mutated_connector(expr, *op, env) {
-                (BinaryOp::And, switch) => (self.lower_and(lhs, rhs, switch, env, cur), Ty::Bool),
-                (_, switch) => (self.lower_or(lhs, rhs, switch, env, cur), Ty::Bool),
-            },
+                operands,
+            } => {
+                let (lhs, rhs) = (&operands.lhs, &operands.rhs);
+                match self.mutated_connector(expr, *op, env) {
+                    (BinaryOp::And, switch) => {
+                        (self.lower_and(lhs, rhs, switch, env, cur), Ty::Bool)
+                    }
+                    (_, switch) => (self.lower_or(lhs, rhs, switch, env, cur), Ty::Bool),
+                }
+            }
             ExprKind::Binary {
                 op: BinaryOp::Coalesce,
-                lhs,
-                rhs,
-            } => self.lower_coalesce(expr, lhs, rhs, env, cur),
+                operands,
+            } => self.lower_coalesce(expr, &operands.lhs, &operands.rhs, env, cur),
             ExprKind::Ternary { cond, then, else_ } => {
                 self.lower_ternary(cond, then.as_deref(), else_, expected, env, cur)
             }
@@ -301,9 +304,8 @@ impl<'a> Lowering<'a> {
             }
             ExprKind::Binary {
                 op: BinaryOp::Concat,
-                lhs,
-                rhs,
-            } => self.lower_concat(lhs, rhs, env, cur),
+                operands,
+            } => self.lower_concat(&operands.lhs, &operands.rhs, env, cur),
             // `rule:classes/ordering-lowers-to-compare-to`: ordering two objects is a `Comparable::compareTo`
             // call, never a comparison of the values themselves — there is no
             // property-walk fallback and nothing else an object `<` could
@@ -316,8 +318,7 @@ impl<'a> Lowering<'a> {
                     | BinaryOp::Gt
                     | BinaryOp::GtEq
                     | BinaryOp::Cmp),
-                lhs,
-                rhs,
+                operands,
             }
                 // The discriminator is the recorded `compareTo` target, not
                 // the operands' representations: deciding those would mean
@@ -325,16 +326,18 @@ impl<'a> Lowering<'a> {
                 // exactly once.
                 if matches!(self.exprs.lookup(expr.span), Some(ExprInfo::Call(_))) =>
             {
-                self.lower_object_comparison(*op, expr, lhs, rhs, env, cur)
+                self.lower_object_comparison(*op, expr, &operands.lhs, &operands.rhs, env, cur)
             }
             ExprKind::Binary {
                 op: op @ (BinaryOp::Eq | BinaryOp::NotEq),
-                lhs,
-                rhs,
-            } if matches!(lhs.kind, ExprKind::Null) != matches!(rhs.kind, ExprKind::Null) => {
-                self.lower_null_identity(*op, lhs, rhs, env, cur)
+                operands,
+            } if matches!(operands.lhs.kind, ExprKind::Null)
+                != matches!(operands.rhs.kind, ExprKind::Null) =>
+            {
+                self.lower_null_identity(*op, &operands.lhs, &operands.rhs, env, cur)
             }
-            ExprKind::Binary { op, lhs, rhs } => {
+            ExprKind::Binary { op, operands } => {
+                let (lhs, rhs) = (&operands.lhs, &operands.rhs);
                 if let Some(lowered) = self.lower_case_compared(*op, lhs, rhs, expr.span, env, cur)
                 {
                     return lowered;
@@ -3549,12 +3552,11 @@ impl<'a> Lowering<'a> {
     pub(crate) fn flatten_concat<'e>(expr: &'e Expr, out: &mut Vec<&'e Expr>) {
         if let ExprKind::Binary {
             op: BinaryOp::Concat,
-            lhs,
-            rhs,
+            operands,
         } = &expr.kind
         {
-            Self::flatten_concat(lhs, out);
-            Self::flatten_concat(rhs, out);
+            Self::flatten_concat(&operands.lhs, out);
+            Self::flatten_concat(&operands.rhs, out);
         } else {
             out.push(expr);
         }

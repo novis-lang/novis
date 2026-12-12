@@ -570,17 +570,18 @@ fn null_test(cond: &Expr) -> Option<(&Expr, bool)> {
             op: nvs_syntax::ast::UnaryOp::Not,
             expr: inner,
         } => null_test(inner).map(|(tested, non_null)| (tested, !non_null)),
-        ExprKind::Binary { op, lhs, rhs }
+        ExprKind::Binary { op, operands }
             if matches!(
                 op,
                 nvs_syntax::ast::BinaryOp::Eq | nvs_syntax::ast::BinaryOp::NotEq
             ) =>
         {
+            let (lhs, rhs) = (&operands.lhs, &operands.rhs);
             let non_null = *op == nvs_syntax::ast::BinaryOp::NotEq;
             match (&lhs.kind, &rhs.kind) {
                 (ExprKind::Null, ExprKind::Null) => None,
-                (_, ExprKind::Null) => Some((&**lhs, non_null)),
-                (ExprKind::Null, _) => Some((&**rhs, non_null)),
+                (_, ExprKind::Null) => Some((lhs, non_null)),
+                (ExprKind::Null, _) => Some((rhs, non_null)),
                 _ => None,
             }
         }
@@ -633,10 +634,11 @@ pub(crate) fn narrow(cond: &Expr, when: bool, scope: &LocalScope, env: &mut Env<
             op: nvs_syntax::ast::UnaryOp::Not,
             expr: inner,
         } => return narrow(inner, !when, scope, env),
-        ExprKind::Binary { op, lhs, rhs }
+        ExprKind::Binary { op, operands }
             if (*op == nvs_syntax::ast::BinaryOp::And && when)
                 || (*op == nvs_syntax::ast::BinaryOp::Or && !when) =>
         {
+            let (lhs, rhs) = (&operands.lhs, &operands.rhs);
             let mut both = narrow(lhs, when, scope, env);
             both.absorb(narrow(rhs, when, scope, env));
             return both;
@@ -977,12 +979,13 @@ fn literal_test(cond: &Expr) -> Option<(&Expr, &Expr, bool)> {
             op: nvs_syntax::ast::UnaryOp::Not,
             expr: inner,
         } => literal_test(inner).map(|(name, lit, proved)| (name, lit, !proved)),
-        ExprKind::Binary { op, lhs, rhs }
+        ExprKind::Binary { op, operands }
             if matches!(
                 op,
                 nvs_syntax::ast::BinaryOp::Eq | nvs_syntax::ast::BinaryOp::NotEq
             ) =>
         {
+            let (lhs, rhs) = (&operands.lhs, &operands.rhs);
             let proved = *op == nvs_syntax::ast::BinaryOp::Eq;
             let tested = |e: &Expr| {
                 matches!(
@@ -991,9 +994,9 @@ fn literal_test(cond: &Expr) -> Option<(&Expr, &Expr, bool)> {
                 )
             };
             if tested(lhs) {
-                Some((&**lhs, &**rhs, proved))
+                Some((lhs, rhs, proved))
             } else if tested(rhs) {
-                Some((&**rhs, &**lhs, proved))
+                Some((rhs, lhs, proved))
             } else {
                 None
             }

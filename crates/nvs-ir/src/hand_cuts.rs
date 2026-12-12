@@ -280,11 +280,11 @@ impl<'a> Cx<'a> {
                         } => self.is_length(expr, test),
                         ExprKind::Binary {
                             op: BinaryOp::Sub,
-                            lhs,
-                            rhs,
+                            operands,
                         } => {
-                            self.length_of(strip(lhs, self)).is_some_and(subject_is)
-                                && self.is_length(rhs, test)
+                            self.length_of(strip(&operands.lhs, self))
+                                .is_some_and(subject_is)
+                                && self.is_length(&operands.rhs, test)
                         }
                         _ => false,
                     }
@@ -571,11 +571,10 @@ fn operands<'a>(e: &'a Expr, op: BinaryOp, out: &mut Vec<&'a Expr>) {
     match &unparen(e).kind {
         ExprKind::Binary {
             op: found,
-            lhs,
-            rhs,
+            operands: pair,
         } if *found == op => {
-            operands(lhs, op, out);
-            operands(rhs, op, out);
+            operands(&pair.lhs, op, out);
+            operands(&pair.rhs, op, out);
         }
         _ => out.push(e),
     }
