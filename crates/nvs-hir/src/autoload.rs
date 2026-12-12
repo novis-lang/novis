@@ -2149,7 +2149,7 @@ pub fn check_file_shape(
 ) {
     let mut declared: Vec<(QName, Span, SymbolKind)> = Vec::new();
     let mut stray: Option<Span> = None;
-    scan_shape(stmts, src, &[], &mut declared, &mut stray);
+    scan_shape(stmts, src, "", &mut declared, &mut stray);
 
     let file_name = expected.short_name();
     let complaint = if declared.is_empty() {
@@ -2207,7 +2207,7 @@ pub fn check_file_shape(
 pub fn sole_declaration(stmts: &[Stmt], src: &SourceFile) -> Option<(QName, SymbolKind)> {
     let mut declared: Vec<(QName, Span, SymbolKind)> = Vec::new();
     let mut stray: Option<Span> = None;
-    scan_shape(stmts, src, &[], &mut declared, &mut stray);
+    scan_shape(stmts, src, "", &mut declared, &mut stray);
     match (declared.as_slice(), stray) {
         ([(name, _, kind)], None) => Some((name.clone(), *kind)),
         _ => None,
@@ -2225,18 +2225,22 @@ pub fn sole_declaration(stmts: &[Stmt], src: &SourceFile) -> Option<(QName, Symb
 pub fn declared_names(stmts: &[Stmt], src: &SourceFile) -> Vec<QName> {
     let mut declared = Vec::new();
     let mut stray = None;
-    scan_shape(stmts, src, &[], &mut declared, &mut stray);
+    scan_shape(stmts, src, "", &mut declared, &mut stray);
     declared.into_iter().map(|(name, ..)| name).collect()
 }
 
-fn scan_shape(
+/// Adds each declaration of `stmts` to `declared`, under the namespace whose
+/// text is `outer`, and the first statement that declares nothing to `stray`.
+/// A namespace is kept as the text its line writes, so a name is one
+/// allocation, the name itself.
+fn scan_shape<'s>(
     stmts: &[Stmt],
-    src: &SourceFile,
-    outer: &[String],
+    src: &'s SourceFile,
+    outer: &'s str,
     declared: &mut Vec<(QName, Span, SymbolKind)>,
     stray: &mut Option<Span>,
 ) {
-    let mut namespace = outer.to_vec();
+    let mut namespace = outer;
     for stmt in stmts {
         let (span, kind) = match &stmt.kind {
             StmtKind::ClassDecl(d) => (d.name.span, SymbolKind::Class),
@@ -2248,12 +2252,11 @@ fn scan_shape(
             // (`rule:classes/an-extend-block-adds-members-to-a-type`).
             StmtKind::ExtendDecl(d) => (d.name.span, SymbolKind::Extend),
             StmtKind::NamespaceDecl(NamespaceDecl { name, body, .. }) => {
-                let named = name.as_ref().map_or_else(Vec::new, |name| {
-                    let text = src.span_text(name.span).unwrap_or_default();
-                    QName::split_segments(text)
+                let named = name.as_ref().map_or("", |name| {
+                    src.span_text(name.span).unwrap_or_default()
                 });
                 match body {
-                    Some(block) => scan_shape(&block.stmts, src, &named, declared, stray),
+                    Some(block) => scan_shape(&block.stmts, src, named, declared, stray),
                     None => namespace = named,
                 }
                 continue;
@@ -2267,7 +2270,12 @@ fn scan_shape(
             }
         };
         let text = src.span_text(span).unwrap_or_default();
-        declared.push((QName::join(&namespace, text), span, kind));
+        let qname = if namespace.is_empty() {
+            QName::parse(text)
+        } else {
+            crate::qname::with_joined([namespace, "\\", text].into_iter(), QName::parse)
+        };
+        declared.push((qname, span, kind));
     }
 }
 
