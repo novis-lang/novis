@@ -1093,8 +1093,9 @@ pub struct DebugSlot {
 pub struct BasicBlock {
     /// This block's own id.
     pub id: BlockId,
-    /// The block's instructions, in execution order.
-    pub insts: Vec<Inst>,
+    /// The block's instructions, in execution order: a range of the one list
+    /// its function's blocks share ([`InstList`]).
+    pub insts: InstList,
     /// How the block ends.
     pub term: Terminator,
 }
@@ -1120,6 +1121,228 @@ impl BasicBlock {
             .filter_map(|inst| inst.on_error)
             .chain(self.term.targets())
             .collect()
+    }
+}
+
+/// One block's instructions: the range `start..end` of a list every block of
+/// its function shares. A reader sees a `[Inst]`. A pass that changes a
+/// function's instructions goes through [`Function::edit_insts`], which edits
+/// them in place, or [`Function::rewrite_insts`], which builds the function's
+/// list again.
+///
+/// The lowering puts every block's instructions in one list, so a function
+/// costs two allocations for its instructions, not one per block.
+/// **What it spends:** a rewrite leaves no dead room, and a list built per
+/// block (`From<Vec<Inst>>`) is packed into one at the function's first edit.
+#[derive(Clone, Default)]
+pub struct InstList {
+    /// The shared list, or `None` for a block with no instructions that has
+    /// none to share.
+    all: Option<std::sync::Arc<Vec<Inst>>>,
+    start: u32,
+    end: u32,
+}
+
+impl InstList {
+    /// The block's instructions.
+    #[must_use]
+    pub fn as_slice(&self) -> &[Inst] {
+        match &self.all {
+            Some(all) => &all[self.start as usize..self.end as usize],
+            None => &[],
+        }
+    }
+
+    /// The range `start..end` of a list not built yet, which [`Self::share`]
+    /// gives it.
+    pub(crate) fn pending(start: usize, end: usize) -> Self {
+        Self {
+            all: None,
+            start: position(start),
+            end: position(end),
+        }
+    }
+
+    /// Points this range at `all`, the list every block of its function shares.
+    pub(crate) fn share(&mut self, all: &std::sync::Arc<Vec<Inst>>) {
+        self.all = Some(std::sync::Arc::clone(all));
+    }
+
+    fn range(&self) -> std::ops::Range<usize> {
+        self.start as usize..self.end as usize
+    }
+}
+
+/// A count in a function's instruction list. A function has far fewer than
+/// `u32::MAX` instructions; the lowering's own ids are `u32` too.
+fn position(at: usize) -> u32 {
+    u32::try_from(at).expect("nvs-ir: a function has at most u32::MAX instructions")
+}
+
+impl From<Vec<Inst>> for InstList {
+    fn from(insts: Vec<Inst>) -> Self {
+        let end = position(insts.len());
+        Self {
+            all: Some(std::sync::Arc::new(insts)),
+            start: 0,
+            end,
+        }
+    }
+}
+
+impl FromIterator<Inst> for InstList {
+    fn from_iter<I: IntoIterator<Item = Inst>>(iter: I) -> Self {
+        iter.into_iter().collect::<Vec<_>>().into()
+    }
+}
+
+impl std::ops::Deref for InstList {
+    type Target = [Inst];
+    fn deref(&self) -> &[Inst] {
+        self.as_slice()
+    }
+}
+
+impl<'a> IntoIterator for &'a InstList {
+    type Item = &'a Inst;
+    type IntoIter = std::slice::Iter<'a, Inst>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.as_slice().iter()
+    }
+}
+
+impl std::fmt::Debug for InstList {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list().entries(self.as_slice()).finish()
+    }
+}
+
+/// One block's old instructions, by value, as [`Function::rewrite_insts`]
+/// gives them.
+pub type OldInsts<'a> = std::iter::Take<&'a mut std::vec::IntoIter<Inst>>;
+
+impl Function {
+    /// Every block's instructions laid out in one list, block after block, with
+    /// that list taken out of the blocks: each block keeps its range, and the
+    /// list is the only handle on it unless a clone of the function shares it.
+    fn unshare_insts(&mut self) -> std::sync::Arc<Vec<Inst>> {
+        let mut shared: Option<&std::sync::Arc<Vec<Inst>>> = None;
+        let mut cursor = 0;
+        let mut tiles = true;
+        for block in &self.blocks {
+            let insts = &block.insts;
+            match &insts.all {
+                Some(all) => {
+                    let same = shared.is_none_or(|shared| std::sync::Arc::ptr_eq(shared, all));
+                    if !same || insts.start != cursor {
+                        tiles = false;
+                        break;
+                    }
+                    shared = Some(all);
+                    cursor = insts.end;
+                }
+                None if insts.start != insts.end => {
+                    tiles = false;
+                    break;
+                }
+                None => {}
+            }
+        }
+        let tiles = tiles && shared.is_none_or(|all| all.len() == cursor as usize);
+        if tiles {
+            let all = shared.cloned().unwrap_or_default();
+            let mut cursor = 0;
+            for block in &mut self.blocks {
+                block.insts.all = None;
+                if block.insts.start == block.insts.end {
+                    block.insts.start = cursor;
+                    block.insts.end = cursor;
+                }
+                cursor = block.insts.end;
+            }
+            return all;
+        }
+        // Blocks built one list each, such as a synthesized function's: copy
+        // them into one list once.
+        let mut all = Vec::with_capacity(self.blocks.iter().map(|b| b.insts.len()).sum());
+        for block in &mut self.blocks {
+            let start = position(all.len());
+            all.extend_from_slice(&block.insts);
+            block.insts = InstList {
+                all: None,
+                start,
+                end: position(all.len()),
+            };
+        }
+        std::sync::Arc::new(all)
+    }
+
+    /// Gives every block its range of `all` back.
+    fn reshare_insts(&mut self, all: &std::sync::Arc<Vec<Inst>>) {
+        for block in &mut self.blocks {
+            block.insts.all = Some(std::sync::Arc::clone(all));
+        }
+    }
+
+    /// Edits every block's instructions in place: `edit` gets each block's
+    /// index and its instructions. Allocates nothing unless a clone of this
+    /// function shares the list, which it then copies once.
+    pub fn edit_insts(&mut self, mut edit: impl FnMut(usize, &mut [Inst])) {
+        let mut all = self.unshare_insts();
+        let list = std::sync::Arc::make_mut(&mut all);
+        for (b, block) in self.blocks.iter().enumerate() {
+            edit(b, &mut list[block.insts.range()]);
+        }
+        self.reshare_insts(&all);
+    }
+
+    /// Keeps only the instructions `keep` returns `true` for, in every block.
+    pub fn retain_insts(&mut self, mut keep: impl FnMut(&Inst) -> bool) {
+        self.rewrite_insts(0, |_, old, insts| {
+            insts.extend(old.filter(|inst| keep(inst)))
+        });
+    }
+
+    /// Edits the instruction at index `i` of block `b` in place, and returns
+    /// what `edit` returns. Allocates nothing unless a clone of this function
+    /// shares the list; its cost is one refcount step per block.
+    ///
+    /// # Panics
+    ///
+    /// Panics if block `b` has no instruction `i`.
+    pub fn edit_inst<R>(&mut self, (b, i): (usize, usize), edit: impl FnOnce(&mut Inst) -> R) -> R {
+        let mut all = self.unshare_insts();
+        let range = self.blocks[b].insts.range();
+        let result = edit(&mut std::sync::Arc::make_mut(&mut all)[range][i]);
+        self.reshare_insts(&all);
+        result
+    }
+
+    /// Builds every block's instructions again: `edit` gets each block's
+    /// index and its old instructions by value, and pushes the block's new
+    /// ones. The new list takes room for the old instructions and `added`
+    /// more, so a rewrite that adds at most `added` makes one allocation.
+    pub fn rewrite_insts(
+        &mut self,
+        added: usize,
+        mut edit: impl FnMut(usize, &mut OldInsts<'_>, &mut Vec<Inst>),
+    ) {
+        let mut all = self.unshare_insts();
+        let list = std::sync::Arc::make_mut(&mut all);
+        let mut old = std::mem::take(list).into_iter();
+        let mut new = Vec::with_capacity(old.len() + added);
+        for (b, block) in self.blocks.iter_mut().enumerate() {
+            let count = block.insts.range().len();
+            let start = position(new.len());
+            let mut taken = old.by_ref().take(count);
+            edit(b, &mut taken, &mut new);
+            // An instruction `edit` did not take is dropped.
+            taken.for_each(drop);
+            block.insts.start = start;
+            block.insts.end = position(new.len());
+        }
+        *list = new;
+        self.reshare_insts(&all);
     }
 }
 

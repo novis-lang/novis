@@ -103,17 +103,15 @@ fn without_element_retains(mut f: Function) -> (Function, Vec<nvs_ir::ids::Value
         .filter_map(|inst| inst.result)
         .collect();
     let mut changed = Vec::new();
-    for block in &mut f.blocks {
-        block.insts.retain(|inst| match inst.kind {
-            InstKind::Retain { operand } | InstKind::Release { operand }
-                if reads.contains(&operand) =>
-            {
-                changed.push(operand);
-                false
-            }
-            _ => true,
-        });
-    }
+    f.retain_insts(|inst| match inst.kind {
+        InstKind::Retain { operand } | InstKind::Release { operand }
+            if reads.contains(&operand) =>
+        {
+            changed.push(operand);
+            false
+        }
+        _ => true,
+    });
     changed.dedup();
     (f, changed)
 }
@@ -171,15 +169,13 @@ fn a_retain_of_the_owner_before_the_read_pays_for_the_call_that_takes_it() {
         .collect();
     let mut broken = script;
     let mut removed = false;
-    for block in &mut broken.blocks {
-        block.insts.retain(|inst| match inst.kind {
-            InstKind::Retain { operand } if given.contains(&operand) && !removed => {
-                removed = true;
-                false
-            }
-            _ => true,
-        });
-    }
+    broken.retain_insts(|inst| match inst.kind {
+        InstKind::Retain { operand } if given.contains(&operand) && !removed => {
+            removed = true;
+            false
+        }
+        _ => true,
+    });
     assert!(removed, "the call's argument has a retain");
     verify_borrows(&broken).expect_err("`$cart->item` is read after `$cart` was given up");
 }

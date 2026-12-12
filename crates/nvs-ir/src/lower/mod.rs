@@ -271,8 +271,8 @@ struct Building {
 
 thread_local! {
     /// Empty instruction lists that earlier functions built in, with their room kept. A new
-    /// block takes one, so its list does not grow from nothing again, and [`exact_list`] gives
-    /// it back once the block's instructions are copied out.
+    /// block takes one, so its list does not grow from nothing again, and [`give_back_list`]
+    /// returns it once [`Lowering::finish`] has moved its instructions into the function's list.
     ///
     /// **What it spends:** at most [`POOL_LISTS`] lists of at most [`POOL_LIST_ROOM`]
     /// instructions each, per thread that lowers: about 1.2 MB at most, and far less for
@@ -293,24 +293,18 @@ fn pooled_list() -> Vec<Inst> {
         .unwrap_or_default()
 }
 
-/// A finished block's instructions in a list of exactly their number. The list the block was
-/// built in goes back to [`INST_LISTS`], unless it is already exact.
-fn exact_list(mut building: Vec<Inst>) -> Vec<Inst> {
-    if building.len() == building.capacity() {
-        return building;
+/// Gives an emptied block's list back to [`INST_LISTS`], if it has room and is not too large
+/// to keep.
+fn give_back_list(building: Vec<Inst>) {
+    if building.capacity() == 0 || building.capacity() > POOL_LIST_ROOM {
+        return;
     }
-    // `append` moves the instructions and keeps the building list's room.
-    let mut exact = Vec::with_capacity(building.len());
-    exact.append(&mut building);
-    if building.capacity() <= POOL_LIST_ROOM {
-        INST_LISTS.with(|lists| {
-            let mut lists = lists.borrow_mut();
-            if lists.len() < POOL_LISTS {
-                lists.push(building);
-            }
-        });
-    }
-    exact
+    INST_LISTS.with(|lists| {
+        let mut lists = lists.borrow_mut();
+        if lists.len() < POOL_LISTS {
+            lists.push(building);
+        }
+    });
 }
 
 thread_local! {
@@ -5662,19 +5656,37 @@ impl<'a> Lowering<'a> {
             None => (None, Vec::new()),
         };
         let mut building = self.blocks;
-        let blocks = building
+        // Every block's instructions go into one list of exactly their number,
+        // and each block keeps its range of it.
+        let mut all = Vec::with_capacity(building.iter().map(|b| b.insts.len()).sum());
+        let mut blocks: Vec<BasicBlock> = building
             .drain(..)
-            .map(|Building { id, insts, term }| BasicBlock {
-                id,
-                insts: exact_list(insts),
-                term: term.unwrap_or_else(|| {
-                    panic!(
-                        "nvs-ir: bb{} was never sealed with a terminator",
-                        id.index()
-                    )
-                }),
-            })
+            .map(
+                |Building {
+                     id,
+                     mut insts,
+                     term,
+                 }| {
+                    let start = all.len();
+                    all.append(&mut insts);
+                    give_back_list(insts);
+                    BasicBlock {
+                        id,
+                        insts: crate::ir::InstList::pending(start, all.len()),
+                        term: term.unwrap_or_else(|| {
+                            panic!(
+                                "nvs-ir: bb{} was never sealed with a terminator",
+                                id.index()
+                            )
+                        }),
+                    }
+                },
+            )
             .collect();
+        let all = std::sync::Arc::new(all);
+        for block in &mut blocks {
+            block.insts.share(&all);
+        }
         give_back_blocks(building);
         (blocks, stmt_spans, edge_spans, debug_slots, debug_catches)
     }

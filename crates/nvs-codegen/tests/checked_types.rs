@@ -89,14 +89,16 @@ fn the_switch_stops_a_confused_read_and_adds_nothing_when_off() {
         .find(|function| function.name == "K::make")
         .expect("`K::make` was lowered");
     let mut rewritten = 0;
-    for inst in make.blocks.iter_mut().flat_map(|block| &mut block.insts) {
-        if let InstKind::New { class, .. } = &mut inst.kind
-            && &**class == "Animal"
-        {
-            *class = "Rock".into();
-            rewritten += 1;
+    make.edit_insts(|_, insts| {
+        for inst in insts {
+            if let InstKind::New { class, .. } = &mut inst.kind
+                && &**class == "Animal"
+            {
+                *class = "Rock".into();
+                rewritten += 1;
+            }
         }
-    }
+    });
     assert_eq!(rewritten, 1, "`K::make` constructs one `Animal`");
 
     let (status, fatal) = run(&checked);

@@ -1797,33 +1797,33 @@ impl Rewrite {
 
     /// Compiles the fast form in place of the written one.
     fn apply(self, f: &mut Function) {
-        let filter = &mut f.blocks[self.filter.0].insts[self.filter.1];
-        filter.kind = InstKind::CoreCall {
-            symbol: self.fast.0,
-            args: self.operands,
-            subject: Some(0),
-            proven: 0,
-            plain: 0,
-        };
-        filter.ty = Some(self.fast.1);
-        let outer = &mut f.blocks[self.outer.0].insts[self.outer.1];
-        outer.kind = if self.negated {
-            InstKind::UnOp {
-                op: crate::ir::UnOp::Not,
-                operand: self.filtered,
-            }
-        } else {
-            InstKind::Reinterpret {
-                operand: self.filtered,
-            }
-        };
-        outer.on_error = None;
+        let (fast, operands) = (self.fast, self.operands);
+        f.edit_inst(self.filter, |filter| {
+            filter.kind = InstKind::CoreCall {
+                symbol: fast.0,
+                args: operands,
+                subject: Some(0),
+                proven: 0,
+                plain: 0,
+            };
+            filter.ty = Some(fast.1);
+        });
         let filtered = self.filtered;
-        for block in &mut f.blocks {
-            block.insts.retain(
-                |inst| !matches!(inst.kind, InstKind::Release { operand } if operand == filtered),
-            );
-        }
+        let negated = self.negated;
+        f.edit_inst(self.outer, |outer| {
+            outer.kind = if negated {
+                InstKind::UnOp {
+                    op: crate::ir::UnOp::Not,
+                    operand: filtered,
+                }
+            } else {
+                InstKind::Reinterpret { operand: filtered }
+            };
+            outer.on_error = None;
+        });
+        f.retain_insts(
+            |inst| !matches!(inst.kind, InstKind::Release { operand } if operand == filtered),
+        );
     }
 }
 
@@ -1894,15 +1894,19 @@ impl Retarget {
     /// Compiles the fast form in place of the written one.
     fn apply(self, f: &mut Function) {
         let twin = self.twin;
-        if let InstKind::CoreCall { args, .. } = &mut f.blocks[self.call.0].insts[self.call.1].kind
-        {
-            args.swap(twin.slots.0, twin.slots.1);
-        }
-        if let Some((b, i)) = self.order {
-            f.blocks[b].insts[i].kind = InstKind::ConstInt(1);
-        }
-        for block in &mut f.blocks {
-            for inst in &mut block.insts {
+        let (call, order) = (self.call, self.order);
+        f.edit_insts(|b, insts| {
+            if b == call.0
+                && let InstKind::CoreCall { args, .. } = &mut insts[call.1].kind
+            {
+                args.swap(twin.slots.0, twin.slots.1);
+            }
+            if let Some((ob, i)) = order
+                && ob == b
+            {
+                insts[i].kind = InstKind::ConstInt(1);
+            }
+            for inst in insts {
                 let result = inst.result;
                 match &mut inst.kind {
                     InstKind::New { class, .. } if result == Some(twin.object) => {
@@ -1916,7 +1920,7 @@ impl Retarget {
                     _ => {}
                 }
             }
-        }
+        });
     }
 }
 

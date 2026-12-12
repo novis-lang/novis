@@ -1717,7 +1717,7 @@ pub(crate) fn delegation_forward(
     released.push(plain(InstKind::Release { operand: this }));
     let stopped_block = BasicBlock {
         id: stopped,
-        insts: released,
+        insts: released.into(),
         term: Terminator::Propagate {
             frame: crate::ir::FrameLabel::whole(&delegation.frame),
         },
@@ -1751,7 +1751,7 @@ pub(crate) fn delegation_forward(
         let unset_edge = ids.next_edge(delegation.span);
         guard_blocks.push(BasicBlock {
             id: entry,
-            insts: entry_insts,
+            insts: entry_insts.into(),
             term: Terminator::Branch {
                 cond: is_init,
                 then_block: body,
@@ -1785,7 +1785,8 @@ pub(crate) fn delegation_forward(
                 plain(InstKind::Release {
                     operand: initialized,
                 }),
-            ],
+            ]
+            .into(),
             term: Terminator::Jump(body),
         });
         entry_block = body;
@@ -1854,12 +1855,12 @@ pub(crate) fn delegation_forward(
     blocks.extend([
         BasicBlock {
             id: entry_block,
-            insts,
+            insts: insts.into(),
             term: Terminator::Return(answer),
         },
         BasicBlock {
             id: landing,
-            insts: vec![plain(InstKind::Release { operand: this })],
+            insts: vec![plain(InstKind::Release { operand: this })].into(),
             term: Terminator::Propagate {
                 frame: crate::ir::FrameLabel::whole(&delegation.frame),
             },

@@ -152,20 +152,20 @@ pub(super) fn body(
     }
     let mut lent = callee.clone();
     lent.name = format!("{}#lent{param}", callee.name);
-    for (b, block) in lent.blocks.iter_mut().enumerate() {
-        let insts = std::mem::take(&mut block.insts);
-        for (i, inst) in insts.into_iter().enumerate() {
+    let added = retain_before.len() + release_before_return.len();
+    lent.rewrite_insts(added, |b, old, insts| {
+        for (i, inst) in old.enumerate() {
             if retain_before.contains(&(b, i)) {
-                block.insts.push(plain(InstKind::Retain { operand: p }));
+                insts.push(plain(InstKind::Retain { operand: p }));
             }
             if !removed.contains(&(b, i)) {
-                block.insts.push(inst);
+                insts.push(inst);
             }
         }
         if release_before_return.contains(&b) {
-            block.insts.push(plain(InstKind::Release { operand: p }));
+            insts.push(plain(InstKind::Release { operand: p }));
         }
-    }
+    });
     Some((lent, kept))
 }
 

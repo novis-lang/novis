@@ -376,17 +376,17 @@ fn count_copies(functions: &mut [Function], rows: &[Row]) {
         let Some(f) = functions.get_mut(at) else {
             continue;
         };
-        for block in &mut f.blocks {
-            if counts.is_empty() {
-                break;
-            }
-            let insts = std::mem::take(&mut block.insts);
-            for inst in insts {
-                let placed = inst.result.and_then(|result| counts.remove(&result));
-                block.insts.push(inst);
-                block.insts.extend(placed.into_iter().flatten());
-            }
+        if counts.is_empty() {
+            continue;
         }
+        let added = counts.values().map(Vec::len).sum();
+        f.rewrite_insts(added, |_, old, insts| {
+            for inst in old {
+                let placed = inst.result.and_then(|result| counts.remove(&result));
+                insts.push(inst);
+                insts.extend(placed.into_iter().flatten());
+            }
+        });
     }
 }
 
@@ -512,9 +512,11 @@ fn lend_to_callees(
             if let Some(poison) = lent.poison {
                 place_poison(f, (b, c), &poison, &mut before, &mut after);
             }
-            if let InstKind::Call { target, .. } = &mut f.blocks[b].insts[c].kind {
-                *target = name;
-            }
+            f.edit_inst((b, c), |inst| {
+                if let InstKind::Call { target, .. } = &mut inst.kind {
+                    *target = name;
+                }
+            });
         }
         rebuild(f, &removed, before, after, &FxHashMap::default());
     }
@@ -759,10 +761,12 @@ fn run_function(
                 if let Some(poison) = lent.poison {
                     place_poison(f, (b, c), &poison, &mut before, &mut after);
                 }
-                if let (Some(owned), InstKind::CoreCall { symbol, .. }) =
-                    (lent.symbol, &mut f.blocks[b].insts[c].kind)
-                {
-                    *symbol = owned;
+                if let Some(owned) = lent.symbol {
+                    f.edit_inst((b, c), |inst| {
+                        if let InstKind::CoreCall { symbol, .. } = &mut inst.kind {
+                            *symbol = owned;
+                        }
+                    });
                 }
                 if let Some(element) = lent.element {
                     make_sole(f, &element, &mut ids, &mut before, &mut after);
@@ -819,15 +823,18 @@ fn run_function(
                         removed.extend(landings);
                     }
                     Move::Core { owned } => {
-                        if let InstKind::CoreCall { symbol, .. } = &mut f.blocks[b].insts[c].kind {
-                            *symbol = owned;
-                        }
+                        f.edit_inst((b, c), |inst| {
+                            if let InstKind::CoreCall { symbol, .. } = &mut inst.kind {
+                                *symbol = owned;
+                            }
+                        });
                     }
                     Move::Spread => {
-                        if let InstKind::ArraySpread { owned, .. } = &mut f.blocks[b].insts[c].kind
-                        {
-                            *owned = true;
-                        }
+                        f.edit_inst((b, c), |inst| {
+                            if let InstKind::ArraySpread { owned, .. } = &mut inst.kind {
+                                *owned = true;
+                            }
+                        });
                     }
                 }
                 // One move per call: a second argument with the same value
@@ -917,29 +924,19 @@ fn rebuild(
     if removed.is_empty() && before.is_empty() && after.is_empty() && released_before.is_empty() {
         return;
     }
-    // What each block gains, or `None` for a block no decision touches.
-    let mut placed: Vec<Option<usize>> = vec![None; f.blocks.len()];
-    for (&(b, _), insts) in before.iter().chain(after.iter()) {
-        *placed[b].get_or_insert(0) += insts.len();
-    }
-    for (&(b, _), released) in released_before {
-        *placed[b].get_or_insert(0) += released.len();
-    }
-    for &(b, _) in removed {
-        placed[b].get_or_insert(0);
-    }
-    for (b, block) in f.blocks.iter_mut().enumerate() {
-        let Some(placed) = placed[b] else {
-            continue;
-        };
-        let insts = std::mem::take(&mut block.insts);
-        block.insts.reserve_exact(insts.len() + placed);
-        for (i, inst) in insts.into_iter().enumerate() {
-            block
-                .insts
-                .extend(before.remove(&(b, i)).into_iter().flatten());
+    // The function's list takes its room once: its old instructions and
+    // everything placed.
+    let placed: usize = before
+        .values()
+        .chain(after.values())
+        .map(Vec::len)
+        .sum::<usize>()
+        + released_before.values().map(Vec::len).sum::<usize>();
+    f.rewrite_insts(placed, |b, old, insts| {
+        for (i, inst) in old.enumerate() {
+            insts.extend(before.remove(&(b, i)).into_iter().flatten());
             for &operand in released_before.get(&(b, i)).into_iter().flatten() {
-                block.insts.push(Inst {
+                insts.push(Inst {
                     result: None,
                     ty: None,
                     kind: InstKind::Release { operand },
@@ -948,13 +945,11 @@ fn rebuild(
                 });
             }
             if !removed.contains(&(b, i)) {
-                block.insts.push(inst);
+                insts.push(inst);
             }
-            block
-                .insts
-                .extend(after.remove(&(b, i)).into_iter().flatten());
+            insts.extend(after.remove(&(b, i)).into_iter().flatten());
         }
-    }
+    });
 }
 
 /// Rewrites an element's lend: after the container's read, the array is
@@ -980,19 +975,23 @@ fn make_sole(
                 on_error: None,
                 raise_site: None,
             });
-            let (gb, gi) = element.get;
-            if let InstKind::ArrayGet { array, .. } = &mut f.blocks[gb].insts[gi].kind {
-                *array = sole;
-            }
-            let (sb, si) = element.set;
-            if let InstKind::ArraySet { array, lent, .. } = &mut f.blocks[sb].insts[si].kind {
-                *array = sole;
-                *lent = true;
-            }
-            for &(lb, li) in &element.landings {
-                if let InstKind::Release { operand } = &mut f.blocks[lb].insts[li].kind {
-                    *operand = sole;
+            f.edit_inst(element.get, |inst| {
+                if let InstKind::ArrayGet { array, .. } = &mut inst.kind {
+                    *array = sole;
                 }
+            });
+            f.edit_inst(element.set, |inst| {
+                if let InstKind::ArraySet { array, lent, .. } = &mut inst.kind {
+                    *array = sole;
+                    *lent = true;
+                }
+            });
+            for &landing in &element.landings {
+                f.edit_inst(landing, |inst| {
+                    if let InstKind::Release { operand } = &mut inst.kind {
+                        *operand = sole;
+                    }
+                });
             }
             return;
         }
@@ -1043,14 +1042,16 @@ fn make_sole(
             raise_site: None,
         },
     ]);
-    let (gb, gi) = element.get;
-    if let InstKind::ArrayGet { array, .. } = &mut f.blocks[gb].insts[gi].kind {
-        *array = sole;
-    }
-    let (sb, si) = element.set;
-    if let InstKind::ArraySet { lent, .. } = &mut f.blocks[sb].insts[si].kind {
-        *lent = true;
-    }
+    f.edit_inst(element.get, |inst| {
+        if let InstKind::ArrayGet { array, .. } = &mut inst.kind {
+            *array = sole;
+        }
+    });
+    f.edit_inst(element.set, |inst| {
+        if let InstKind::ArraySet { lent, .. } = &mut inst.kind {
+            *lent = true;
+        }
+    });
 }
 
 /// Lets a by-value `foreach` whose body writes only the entry it is on walk
@@ -1123,26 +1124,33 @@ fn drop_loop_reference(
     }
     // The walk reads the variable's current array from here on.
     let mut slot = None;
-    for inst in &mut f.blocks[header].insts {
-        if let InstKind::ArrayNextSlot { array, .. } = &mut inst.kind
-            && *array == lp.walked
-        {
-            *array = lp.current;
-            slot = inst.result;
+    f.edit_insts(|b, insts| {
+        if b != header {
+            return;
         }
-    }
+        for inst in insts {
+            if let InstKind::ArrayNextSlot { array, .. } = &mut inst.kind
+                && *array == lp.walked
+            {
+                *array = lp.current;
+                slot = inst.result;
+            }
+        }
+    });
     let Some(slot) = slot else {
         return;
     };
-    for inst in f.blocks.iter_mut().flat_map(|block| &mut block.insts) {
-        if let InstKind::ArrayKeyAt { array, slot: at } | InstKind::ArrayValueAt { array, slot: at } =
-            &mut inst.kind
-            && *array == lp.walked
-            && *at == slot
-        {
-            *array = lp.current;
+    f.edit_insts(|_, insts| {
+        for inst in insts {
+            if let InstKind::ArrayKeyAt { array, slot: at }
+            | InstKind::ArrayValueAt { array, slot: at } = &mut inst.kind
+                && *array == lp.walked
+                && *at == slot
+            {
+                *array = lp.current;
+            }
         }
-    }
+    });
     // The loop's own retain, and the first release of the walked array on
     // every path from the header.
     let pre = index[&pre.index()];

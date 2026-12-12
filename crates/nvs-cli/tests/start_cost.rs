@@ -484,10 +484,11 @@ const CODE_EVERY_CORE: Ratios = Ratios {
 /// written class on the left of `::` is kept in its node with no box of its own, and so is
 /// a variable receiver. A binary expression, an assignment and a ternary box their operands
 /// together. Each pass reads a `namespace` line's segments from the file's `use` maps, and a
-/// class or interface looked up by name is compared as text, with no name built for it.
+/// class or interface looked up by name is compared as text, with no name built for it. A
+/// lowered function's blocks share one list of its instructions.
 const CHECK: Ratios = Ratios {
     peak_per_byte: 78.6,
-    allocations_per_token: 10.7,
+    allocations_per_token: 10.4,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };

@@ -5144,21 +5144,23 @@ echo Holder::take(\"a\");
             .find(|f| f.name == "Holder::take")
             .expect("the fixture lowers `Holder::take`");
         let entry = take.entry;
-        let poll = take
+        let block = take
             .blocks
-            .iter_mut()
-            .find(|b| b.id == entry)
-            .and_then(|b| {
-                b.insts
-                    .iter_mut()
-                    .find(|inst| matches!(inst.kind, nvs_ir::ir::InstKind::Safepoint))
-            })
+            .iter()
+            .position(|b| b.id == entry)
+            .expect("`Holder::take` has its entry block");
+        let poll = take.blocks[block]
+            .insts
+            .iter()
+            .position(|inst| matches!(inst.kind, nvs_ir::ir::InstKind::Safepoint))
             .expect("`Holder::take` polls at its entry");
-        assert!(
-            poll.on_error.is_some(),
-            "the lowering gave the poll an edge"
-        );
-        poll.on_error = None;
+        take.edit_inst((block, poll), |poll| {
+            assert!(
+                poll.on_error.is_some(),
+                "the lowering gave the poll an edge"
+            );
+            poll.on_error = None;
+        });
 
         let mut jit = UnitBuilder::new(None).expect("this host has a Cranelift backend");
         let err = jit

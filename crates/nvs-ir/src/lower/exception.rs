@@ -1476,12 +1476,12 @@ fn exception_constructor(class: &str, extra: &[(&str, ExtraInit)]) -> Function {
         blocks: vec![
             BasicBlock {
                 id: block,
-                insts,
+                insts: insts.into(),
                 term: Terminator::Return(None),
             },
             BasicBlock {
                 id: stopped,
-                insts: releases(&transferred),
+                insts: releases(&transferred).into(),
                 term: Terminator::Propagate {
                     frame: crate::ir::FrameLabel::whole(&format!("{class}::constructor()")),
                 },
