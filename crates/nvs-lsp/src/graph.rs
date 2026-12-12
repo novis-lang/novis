@@ -175,6 +175,13 @@ pub struct Graph {
     /// Whether each check encodes every file it walks into its record as the walk ends
     /// ([`keep_records`](Self::keep_records)).
     keep_records: bool,
+    /// On a worker, while a plan runs: whether the next check keeps the rows it read in
+    /// `surfaces`, for [`share_signatures`](Self::share_signatures) to give every part.
+    keep_surfaces: bool,
+    /// The rows the last check read, while `keep_surfaces` is on. On a worker, during a
+    /// part: the rows its plan read, which a check over the plan's files and graph reads
+    /// in place of its own ([`file_key::Surfaces::fits`]).
+    surfaces: Option<Arc<Surfaces>>,
 }
 
 /// The expression facts of a kept output, as its record wrote them, with this process's id of
@@ -257,7 +264,7 @@ struct Stored {
 pub(crate) struct Digests {
     whole: blake3::Hash,
     program: blake3::Hash,
-    texts: FxHashMap<SourceId, [u8; 32]>,
+    texts: Arc<FxHashMap<SourceId, [u8; 32]>>,
 }
 
 /// The unused-`use` warnings and the copy warnings of each entry.
@@ -329,7 +336,9 @@ impl Next {
 /// (`crate::workers`).
 ///
 /// **Cost:** one reference count for the interner and one per file's part,
-/// one map of the parts' keys, and a copy of the class graph. A part copies
+/// one map of the parts' keys, and a copy of the class graph. The plan's rows
+/// are one [`Surfaces`] for every part, about 0.9 MB on a graph of 2101 files,
+/// where each part in flight built its own before. A part copies
 /// the interner at its first new type, which is one interner per part and
 /// never a copy of the graph's signatures.
 #[derive(Debug)]
@@ -337,6 +346,9 @@ pub(crate) struct SharedSignatures {
     interner: Arc<TypeInterner>,
     signatures: nvs_types::Signatures,
     part_keys: FxHashMap<SourceId, blake3::Hash>,
+    /// The rows the plan's check read, which each part's check reads in place of
+    /// its own.
+    surfaces: Option<Arc<Surfaces>>,
 }
 
 /// Recorded reads by file, as a job carries them to a worker and a worker
@@ -565,7 +577,23 @@ impl Graph {
                 self.marks.remove(&canonical_key(path));
             }
         }
-        let surfaces = Surfaces::new(&self.parses, files.iter().copied(), base, graph);
+        // A part of a plan's graph reads the rows its plan read, so the workers in flight
+        // hold one copy of them.
+        let surfaces = match self.surfaces.take() {
+            Some(shared) if !self.keep_surfaces && shared.fits(files, base, graph) => {
+                self.surfaces = Some(Arc::clone(&shared));
+                shared
+            }
+            kept => {
+                self.surfaces = kept.filter(|_| !self.keep_surfaces);
+                Arc::new(Surfaces::new(
+                    &self.parses,
+                    files.iter().copied(),
+                    base,
+                    graph,
+                ))
+            }
+        };
         let wanted = wanted.and_then(|wanted| wanted(surfaces.whole().as_bytes()));
         let wants = |id: SourceId| wanted.as_ref().is_none_or(|wanted| wanted.contains(&id));
         let mut why: FxHashMap<SourceId, Option<Read>> = FxHashMap::default();
@@ -578,7 +606,7 @@ impl Graph {
                 && let Some(stored) = self.stored.remove(&id)
                 && let Some(recorded) = self.reads.get(&id)
             {
-                if let Some(read) = surfaces.moved(id, &stored.uses, recorded) {
+                if let Some(read) = surfaces.moved(graph, id, &stored.uses, recorded) {
                     why.insert(id, Some(read));
                     continue;
                 }
@@ -620,7 +648,7 @@ impl Graph {
             }
             match (self.reads.get(&id), self.checks.get(id)) {
                 (Some(recorded), Some(output)) => {
-                    if let Some(read) = surfaces.moved(id, output.uses(), recorded) {
+                    if let Some(read) = surfaces.moved(graph, id, output.uses(), recorded) {
                         why.insert(id, Some(read));
                     }
                 }
@@ -660,7 +688,7 @@ impl Graph {
             !bodies.contains(&id)
                 || part_keys
                     .get(&id)
-                    .is_some_and(|key| surfaces.record(id, uses).digest() == *key)
+                    .is_some_and(|key| surfaces.record(graph, id, uses).digest() == *key)
         });
         // The codec passes read declarations and their own sites, so they
         // run again only when a row of the program or a site moved.
@@ -705,7 +733,7 @@ impl Graph {
                     let Some(&at) = at.get(&id) else {
                         return;
                     };
-                    let reads = by_file.record(id, uses);
+                    let reads = by_file.record(graph, id, uses);
                     let named_paths: &[&Path] = if named == [id] {
                         std::slice::from_ref(&paths[at])
                     } else if named == ids.as_slice() {
@@ -738,7 +766,7 @@ impl Graph {
             if (bodies.contains(&id) || !part_keys.contains_key(&id))
                 && let Some(uses) = self.checks.signature_uses(id)
             {
-                part_keys.insert(id, surfaces.record(id, uses).digest());
+                part_keys.insert(id, surfaces.record(graph, id, uses).digest());
             }
         }
         self.recomputed.clear();
@@ -755,7 +783,7 @@ impl Graph {
                 Some(output) => {
                     let reads = hashed
                         .remove(&id)
-                        .unwrap_or_else(|| surfaces.record(id, output.uses()));
+                        .unwrap_or_else(|| surfaces.record(graph, id, output.uses()));
                     self.stamps.insert(id, reads.digest());
                     self.reads.insert(id, reads);
                     self.fresh.push(id);
@@ -771,7 +799,7 @@ impl Graph {
             });
         }
         let whole = *surfaces.whole();
-        let texts = surfaces.into_texts();
+        let texts = surfaces.texts();
         let mut program = blake3::Hasher::new();
         program.update(whole.as_bytes());
         for src in files {
@@ -784,6 +812,9 @@ impl Graph {
             program: program.finalize(),
             texts,
         });
+        if self.keep_surfaces {
+            self.surfaces = Some(surfaces);
+        }
         out
     }
 
@@ -890,12 +921,28 @@ impl Graph {
     /// On a worker, after a plan: the interner, the signature parts and the
     /// fold the plan's check left, with each part's key, for every part of the
     /// plan's graph to start from ([`adopt_signatures`](Self::adopt_signatures)).
-    pub(crate) fn share_signatures(&self) -> SharedSignatures {
+    pub(crate) fn share_signatures(&mut self) -> SharedSignatures {
+        self.keep_surfaces = false;
         SharedSignatures {
             interner: Arc::clone(&self.interner),
             signatures: self.checks.signatures(),
             part_keys: self.part_keys.clone(),
+            surfaces: self.surfaces.take(),
         }
+    }
+
+    /// On a worker, before a plan: the next check keeps the rows it reads, which
+    /// [`share_signatures`](Self::share_signatures) gives every part of the plan.
+    pub(crate) fn keep_surfaces(&mut self) {
+        self.keep_surfaces = true;
+        self.surfaces = None;
+    }
+
+    /// On a worker, after a part: frees the rows its plan shared, so the worker holds
+    /// none between jobs and no later graph is taken for the plan's.
+    pub(crate) fn forget_shared_surfaces(&mut self) {
+        self.keep_surfaces = false;
+        self.surfaces = None;
     }
 
     /// On a worker, before a part: starts from the signatures a plan shared,
@@ -904,6 +951,7 @@ impl Graph {
     /// to a rebuild's tables deletes them. A graph that checks against that
     /// interner already changes nothing.
     pub(crate) fn adopt_signatures(&mut self, shared: &SharedSignatures) {
+        self.surfaces.clone_from(&shared.surfaces);
         if Arc::ptr_eq(&self.interner, &shared.interner) {
             return;
         }

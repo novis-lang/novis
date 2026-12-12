@@ -4105,6 +4105,8 @@ pub(crate) fn plan_entry(
 ) -> Option<Planned> {
     let before = nvs_diagnostics::work::so_far();
     let mut kept = None;
+    // The plan's check keeps the rows it read, and every part reads them.
+    session.keep_surfaces();
     let analysed = crate::document::analyse_through_kept(
         reads,
         session,
@@ -4115,7 +4117,11 @@ pub(crate) fn plan_entry(
         &|_| true,
         false,
         Some(&mut kept),
-    )?;
+    );
+    let Some(analysed) = analysed else {
+        session.forget_shared_surfaces();
+        return None;
+    };
     let graph = analysed
         .loaded
         .iter()
@@ -4134,6 +4140,7 @@ pub(crate) fn plan_entry(
         resolution.keep_signatures(session.share_signatures());
         Arc::new(resolution)
     });
+    session.forget_shared_surfaces();
     Some((graph, work, resolution))
 }
 
@@ -4180,6 +4187,7 @@ pub(crate) fn analyse_part(
         before,
     );
     session.checks.set_drop_walked(false);
+    session.forget_shared_surfaces();
     if resolution.wants_siblings(&analysed) {
         return analyse_entry(
             reads,

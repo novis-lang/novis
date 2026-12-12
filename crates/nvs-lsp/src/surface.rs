@@ -178,6 +178,11 @@ impl Rows {
         self.rows.iter()
     }
 
+    /// Every row, sorted by symbol and kind, as a slice an index reads.
+    pub(crate) fn as_slice(&self) -> &[Row] {
+        &self.rows
+    }
+
     /// Frees the room the rows and their symbols have beyond their length,
     /// so their bytes depend on what they hold alone, as rows the index file
     /// read back do. `crate::index::SymbolIndex::compact` calls it.

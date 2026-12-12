@@ -533,6 +533,15 @@ impl ParseCache {
     /// checked a plan's resolution found the server's parse of the text before
     /// a write back, and filed that text's rows for good.
     pub(crate) fn hashes(&self, src: &SourceFile) -> Option<(Digest, &crate::surface::Rows)> {
+        self.shared_rows(src).map(|(hash, rows)| (hash, &**rows))
+    }
+
+    /// [`hashes`](Self::hashes) with the rows' own `Arc`, which a reader keeps
+    /// after this cache moves on.
+    pub(crate) fn shared_rows(
+        &self,
+        src: &SourceFile,
+    ) -> Option<(Digest, &Arc<crate::surface::Rows>)> {
         let key = self.key_of(src);
         let hash = Digest::from_bytes(src.text_hash());
         let entry = self.find(&key, src.id(), &hash)?;
