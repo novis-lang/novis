@@ -826,6 +826,11 @@ builds, and the session builds once they all end.
           `namespace` segments (`Harvest::uses`, `d3cb3f798a`): 386,204, 9.65; `code refs` 13.38.
         - [x] A call's arguments are kept inline up to seven (`ids::Args`, `fd0f964360`):
           383,961, 9.59.
+        - [x] The ownership pass's reach walk reuses its function's scratch lists
+          (`Walk::reached_avoiding_call`, `d34856a0f1`): 383,274.
+        - [x] Every call's argument list is built as an `Args`, none converted from a `Vec`
+          (`79466c5217`): 383,121, 9.57.
+        - [ ] A function's instructions in one list (### Next).
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -850,28 +855,40 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first two items are done. The profile item stays open
-until the final bounds hold. The check is at 383,961 allocations over 40,029 tokens (9.59
+until the final bounds hold. The check is at 383,121 allocations over 40,029 tokens (9.57
 per token, bound 10.7) and 71.74 bytes per source byte (bound 78.6). A cold `code refs` at
 one worker is at 83.93 bytes per source byte (bound 92.4) and 13.38 allocations per token
-(bound 14.8). At every core it measured 185.10 and 22.63; its bounds stay at 228 and 30
+(bound 14.8). At every core it measured 168 to 170 and 22.63; its bounds stay at 228 and 30
 until the workers item, because that figure moves with timing. No bound moved this session:
 each new figure plus 10% rounds up to the bound it has.
 
-The last slices: the `require` walk and the constant pass read the resolver's `UseMaps`
-(`d3cb3f798a`, 386,204), and a call's arguments are an `ids::Args`, seven values inline
-(`fd0f964360`, 383,961; `Args` is 32 bytes, an `Inst` stays within 144).
+The last slices: the ownership pass's reach walk reuses its function's scratch lists, and a
+release found first and later is read off the sorted list with no set (`d34856a0f1`,
+383,274); every call's argument list is built as an `Args` (`79466c5217`, 383,121); and
+rustfmt over six files earlier slices left unformatted (`1cbb786eab`).
 
-Nightly 48852666865 ran on `origin/main`, `e3a5a4e8ea`; `main` is 259 commits ahead,
-unpushed, and fixes each failure it names (`fefd14707b`, `ea5665beec`, `7ff4351194`,
-`e459bcad95`). The next nightly after a push confirms it.
+Nightly 48852666865 ran on `origin/main`, `e3a5a4e8ea`; `main` is unpushed and fixes each
+failure it names (`fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95`). The next nightly
+after a push confirms it. This session found `origin/main` unchanged, so it did not reread
+the run.
 
 ### Next
 
-**`Args` sites left.** About 15 sites still convert a `Vec` they build with `.into()`
-(`anon_fn.rs:997` to `:1234`, `call.rs:1845`, `expr.rs:4611`, `:4853`, `:6451`,
-`operator.rs:100`, `:1058`, `:1256`): each could build an `Args` directly, a few hundred
-allocations at most. The 130 sites were rewritten by a script that read the build's
-`expected Args, found Vec` lines and wrapped each expression.
+**A function's instructions in one list, the next slice and the whole of it.** `Vec<Inst>`
+is the largest site by blocks: 35,319 allocations on the registry profile (5.8%), at an
+average of 1,009 bytes, about 7 instructions a block, about 16 blocks a function. One list
+per function, each block a range of it, saves about 33k there, and on `large_program` about
+5% of the check's allocations. Its reach: `BasicBlock::insts` is read at 225 sites in 39
+files. The lowering builds blocks in `lower::Building`, which stays as it is; only
+`Lowering::finish` (`crates/nvs-ir/src/lower/mod.rs`, `exact_list` at `:298`) would write the
+one list. After lowering, only `forms.rs` (1 site) and `ownership.rs` with `ownership/lent.rs`
+(19 sites) change a block's list in place, and `ownership::rebuild` already rebuilds a whole
+block, so each could rebuild the function's list. Weigh first whether readers take a
+`Function::insts(block) -> &[Inst]` accessor (a mechanical rewrite of the 225 sites, by a
+script that reads the build's errors, as the `Args` slice did) or whether `BasicBlock` keeps
+a `Range<u32>` and the readers index the function's list. Codegen (`nvs-codegen`) reads the
+same field, so the slice covers it too. If the rewrite does not fit one session, record it
+as declined under § *Standing decisions* with its count, and take the items below.
 
 **What the `QName` slices left** (`e3da6c410a`, `89ce1ed0e1`). What
 those two rankings still name keeps the string it builds: an IR label (`caught_class_label`,
@@ -899,13 +916,15 @@ each, `cook_double_quoted_chars` and `ownership::releases_after` 0.8% each,
 `ownership::reachable_avoiding`, `effects::Touches::join`, the `TypeId` lists, `Operands`
 and `Box<Expr>` 0.7% each. By bytes live at the peak it matches the one below.
 
-**Next, in order.** 1. `Vec<Inst>`, the largest site by blocks: one exact list per block. A
-function's instructions in one list, each block a range of it, makes one allocation per
-function, but the ownership and forms passes insert and remove instructions inside a block,
-so weigh that rewrite first. 2. The ownership pass's own lists (`releases_after`,
-`reachable_avoiding`, `edge`, `Touches::join`, about 3% together), which may take a pooled
-buffer as `lower::exact_list` does. 3. The remaining `Args` conversions above. 4. The items
-of the older list below.
+**Then, in order.** 1. The rest of the ownership pass's lists: `releases_after`'s result
+and `excess_releases`' copy of it (`crates/nvs-ir/src/ownership.rs`, about `:2283`; a walk
+that fails allocates nothing already), the fresh `Scratch` per call at `:639` and `:1167`,
+and `effects::Touches::join`. 2. `cook_str_literal` (`lower/mod.rs:5764`, 1.3% of blocks, an
+IR `ConstStr` owns it). 3. The items of the older list below.
+
+Tests that may go red at the full gate, from this session: an `nvs-ir` ownership test of a
+move whose release sits first on one path and later on another (`excess_releases` now finds
+that pair as two neighbours in the sorted list), and none from the `Args` slice.
 
 **The profile after `d55c12c7b3`** (`.agent-tmp/start-cost/dhat.json`), by blocks:
 `Vec<Inst>` 5.7% (`exact_list`), the `ValueId` lists 3.0%, `Box<ResolvedCall>` 1.8%, the
