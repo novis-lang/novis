@@ -26,6 +26,11 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **Give `--record-perf` one `--group` per class, and run it on an idle machine.** In
+  `db-time-and-schema`'s stage 6, `--group 'Core\Db'` recorded only the `Core\Db` class's own
+  members, and 180 figures of its classes stayed stale. A run beside four subagents' builds measured
+  nothing, because its calibration failed. `--owed --goal <slug>` gives the class list, and
+  `--record-perf --id <feature>` records one bench in minutes. See `tools/nv/cmd/proofs.ts`.
 - **Read a red acceptance check's log for its first `FAILED` line, not for the test it names.**
   In `lean-front-end`'s close, three checks that name single tests run the whole `cargo test
   --lib`. One stale size pin in `nvs-types` stopped cargo before their crates ran, so all three

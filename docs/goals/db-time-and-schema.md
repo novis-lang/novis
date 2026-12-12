@@ -375,7 +375,9 @@ are disjoint. None of them builds, and the session builds once they all end.
   `rule:testing/every-change-reaches-the-website`.
 - [ ] `bun nv proofs --owed --goal db-time-and-schema`, and every proof it names is written.
   - [x] every about, example, bench, attack and case written
-  - [ ] the stale perf figures of every `Core\Db`, `Core\Time` and `Core\Queue` class recorded
+  - [x] the stale perf figures of every `Core\Db`, `Core\Time` and `Core\Queue` class recorded
+  - [x] `statementCount`'s Rust test with its `covers:` marker
+  - [ ] the seven `reviewed` proofs `--owed` still lists, under the item above
 
 ### 7. the goal is verified once, and every failure is fixed
 
@@ -407,11 +409,12 @@ The nightly 48852666865 is fixed by commits after its sha.
 
 Stage 6's last two checkpoints, then stage 7.
 
-- **Perf.** A `--record-perf` over every class `bun nv proofs --owed --goal db-time-and-schema`
-  lists may still be running when this session ends; its log is `.agent-tmp/perf2.log`. If
-  `data/perf/members.ndjson` is uncommitted, check the log ends with `exit 0`, and commit the ledger.
-  Then rerun `--owed`. Each `--group` is one exact class name, not a prefix. A busy machine makes
-  the calibration measure nothing, so run it with nothing else building.
+- **Perf is recorded.** Any further edit to `crates/nvs-stdlib/src/db/registry.rs` makes every
+  `Core\Db` figure stale again. Then rerun `bun nv proofs --record-perf --group <class>` for each
+  class `--owed` names. A group is one exact class name, not a prefix. Run it when nothing else is
+  building, or the calibration measures nothing.
+- **`benches/members/core/Db-Row/instant.nvs`** changed after its review, to read one zone-less
+  column. It owes a new review and its stamp.
 - **Stale pages.** `bun nv site --check stale` still names the about.md of
   `Connection::execute`, `Connection::executeMany`, `Transaction::queryAs`, `Transaction::execute`
   and `Transaction::executeMany`. They moved through the shared timeout entry and the `Instant` bind.
