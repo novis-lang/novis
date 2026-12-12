@@ -74,6 +74,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
   much as a full one.** In `lean-front-end`'s stage 9, the check cache's map kept a 2,784-byte
   `FileOutput` inline, so 128 files grew it to 0.71 MB per worker. Boxing the value cut the
   check's peak by 10%. See `crates/nvs-types/src/partial.rs`, `CheckCache::outputs`.
+- **Probe which fields a real tree writes before you box a struct's "rare" fields.** In
+  `lean-front-end`'s stage 9, the first split of `ExprTypeTable` boxed `ctor_accesses`,
+  which every class writes, so the box was made in every file and the check rose by 530
+  allocations. An `eprintln!` of each non-empty field at the merge, over one `nvs check` of
+  the 100-copy tree, named the three to keep inline. See
+  `crates/nvs-types/src/expr_table.rs`, `Rare`.
 - **After a change to the type check, run both large-program count cases, because the index's
   workers run the check too.** In `lean-front-end`'s stage 9, two map reservations measured
   on the check alone raised a cold `code refs` at every core from 160 to 284 bytes per source

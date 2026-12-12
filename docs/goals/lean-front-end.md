@@ -1004,13 +1004,16 @@ builds, and the session builds once they all end.
               - [x] A worker shares the server's pins and its plan's part digests
                 (`afb86ad90f`): every core 74.02 to 75.56, bound 83.1; one worker 63.07,
                 bound 69.4; 1.13 to 1.25 times one worker.
-            - [ ] The workers test holds with room: it measured 1.25 in one of five runs
-              (### Next).
+            - [x] The workers test holds with room: it measured 1.25 in one of five runs,
+              and 1.10 and 1.13 after the two slices below.
               - [x] A part frees each file's stub output before it builds that file's record
                 (`2202df5ff1`): one worker 61.44, bound 67.6; every core 74.55 to 75.78;
                 1.12 to 1.24 times one worker.
-              - [ ] The per-part fixed tables, built once in the plan (### Next).
-              - [ ] An empty `ExprTypeTable` keeps its rare maps behind one box (### Next).
+              - [x] An empty `ExprTypeTable` keeps the fields most files leave empty in two
+                boxes made on their first write (`Rare`, `56595a9713`): 344 bytes, down from
+                2,312; every core 71.40 to 72.01, bound 79.3; 1.10 to 1.13 times one worker.
+              - [ ] The per-part fixed tables, built once in the plan: not needed for the
+                workers test now, and kept in ### Next as a lever on the every-core peak.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -1035,16 +1038,21 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first three items are done. On `large_program` the check
-is at 61.10 bytes per source byte (bound 66.9) and 7.72 allocations per token, 309,102
-(bound 8.5). A cold `code refs` at one worker is at 61.44 (bound 67.6) and 8.03, 321,551
-(bound 8.9). At every core, beside the file's other cases, it measured 74.55 to 75.78
-(bound 83.1) and 9.34 allocations per token, 373,919 (bound 10.3).
+is at 61.11 bytes per source byte (bound 66.9) and 7.72 allocations per token, 309,058
+(bound 8.5). A cold `code refs` at one worker is at 61.44 (bound 67.6) and 8.04, 321,781
+(bound 8.9). At every core, in two runs of the whole file, it measured 71.40 and 72.01
+(bound 79.3) and 9.35 allocations per token, 374,115 (bound 10.3). The workers test
+measured 1.10 and 1.13 (bound 1.25).
 
-This session: `2202df5ff1` (a part frees each file's stub output before it builds that
-file's record). The workers test measured 1.28, 1.22 and 1.09 alone on the build before it,
-so `main` failed about one run in three. After it: 1.22, 1.24 and 1.24 alone, and 1.12 and
-1.20 in two runs of the whole file. The bound is 1.25, so the test passes but has little
-room. Clippy and rustfmt are clean.
+This session: `56595a9713`. An `ExprTypeTable` keeps its rare program rows and rare
+per-span facts in two groups, `RareRows` and `RareFacts`, each an `Option<Box<_>>` made on
+its first write (`Rare`, `crates/nvs-types/src/expr_table.rs`), with a `Deref` to one static
+empty group. A merge into a table with no group moves the part's box, and
+`take_facts_out` moves the facts box. The record writes each group as an `Option`, and
+`record::FORMAT` is 13. A probe on the 100-copy tree showed which rare fields most files
+write: `ctor_accesses` (every class), `callable_values` and `proven_callbacks`. Those three
+stay inline. Then `property_defaults`, `plain_arrays` and `foreach` make a box in about one
+file of five. `an_empty_table_keeps_its_rare_fields_in_no_box` pins 344 bytes.
 
 `origin/main` is still `e3a5a4e8ea` (checked with `git fetch`), and nightly 48852666865
 ran on it, so its seven failed jobs (the acceptance sweep's list) ran on that tree. Local
@@ -1057,9 +1065,14 @@ not push.
 **The final bounds** (`crates/nvs-cli/tests/start_cost.rs`, `CODE_ONE_WORKER`,
 `CODE_EVERY_CORE`, `CHECK`): 24 bytes per source byte for `code refs` at one worker and at
 every core, 14 for the check, and 4 allocations per token for both. The figures are 61.44,
-74.55 to 75.78, 61.10, 8.03 and 7.72, so each needs structural work.
+71.40 to 72.01, 61.11, 8.04 and 7.72, so each needs structural work.
 
-**First: more room under the workers test's 1.25.** What this session's probes found
+Tests that may go red at the full gate, from this session: a test that pins a stored
+record's bytes or the format number 12, and a test that reads an `ExprTypeTable` field by
+name (the fields are private to `expr_table.rs`, and every test target builds, so none is
+expected).
+
+**The every-core peak's per-part costs.** What the session before's probes found
 (`.agent-tmp/probes2.patch`: a timeline of the process's live heap at each worker job's
 start and end, each job's own thread peak, and the phase probes of `probes.patch`. It was
 taken before `2202df5ff1`, so apply it with `git apply --3way --exclude` of `graph.rs` and
@@ -1078,17 +1091,8 @@ taken before `2202df5ff1`, so apply it with `git apply --3way --exclude` of `gra
   signatures and `defaults`. 14 extra parts times 0.13 is about 1.8 MB of the excess.
   Building the enum and attribute tables once in the plan and sharing them through
   `Resolution`, as the signatures are, is the candidate.
-- The walk adds about 8 KB per file: the program table's facts and one stub output per
-  file. A stub is a boxed `FileOutput`, 2.8 KB inline, of which 2.3 KB is an empty
-  `ExprTypeTable` (71 fields, most of them rare maps). Moving the rare maps behind one
-  lazily made box (`Option<Box<Rare>>` with a `Deref` to a static empty `Rare`) makes an
-  empty table about 260 bytes. That saves about 0.85 MB at every core and 0.26 MB at one
-  worker, and shrinks every output the editor keeps. The cost is eight exhaustive
-  destructurings (`put_rows`, `put_facts`, `take_rows`, `take_facts`, `absorb_rows`,
-  `absorb_facts`, `take_facts_out` and one more), each split into its inline and its rare
-  half. A merge or `take_facts_out` must test for the box before it moves a rare field,
-  because a `DerefMut` makes the box. A decoded table makes the box whenever it decodes a
-  rare field.
+- The walk adds about 6 KB per file: the program table's facts and one stub output per
+  file. A stub is a boxed `FileOutput`, now about 0.8 KB inline (`56595a9713`).
 
 **Then the `large_program` profile's sites** (`.agent-tmp/profile-large-code.txt`, before
 `45220de45e`), by blocks: `walk::Node`'s exact lists 4.6% (`walk::close`), the `ignore`
