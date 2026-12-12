@@ -27,6 +27,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **Find what one index worker holds with probes of its own thread's heap, not a profile.**
+  In `lean-front-end`'s stage 9, `eprintln!` of `nvs_runtime::budget::thread_live_bytes()`
+  around `analyse_part`'s steps showed in one build that `Surfaces::new` was 2.25 MB of
+  each part's 7 MB. A DHAT run of the 100-copy tree takes far longer. Python that edits a
+  tree file must write bytes or pass `newline=''`, because text mode on Windows writes CRLF.
+  See `crates/nvs-runtime/src/budget.rs`, `thread_live_bytes`.
 - **After a change to the type check, run both large-program count cases, because the index's
   workers run the check too.** In `lean-front-end`'s stage 9, two map reservations measured
   on the check alone raised a cold `code refs` at every core from 160 to 284 bytes per source
