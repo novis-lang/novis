@@ -1941,7 +1941,7 @@ impl Retarget {
 /// file it is in is lowered again.
 fn judge<'a>(
     callback: &str,
-    summaries: &Summaries,
+    summaries: &Summaries<'_>,
     mut reads: Option<&mut Vec<String>>,
     mut look: impl FnMut(&str) -> Look<'a>,
 ) -> Option<Outcome> {
@@ -1987,7 +1987,7 @@ fn judge<'a>(
 /// by name, with no function's instructions held.
 pub(crate) fn judge_from<'a>(
     callback: &str,
-    summaries: &Summaries,
+    summaries: &Summaries<'_>,
     body: impl Fn(&str) -> Option<&'a Body>,
 ) -> Outcome {
     judge(callback, summaries, None, |name| {

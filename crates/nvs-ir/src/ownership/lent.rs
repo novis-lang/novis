@@ -54,7 +54,7 @@ pub(super) fn body(
     callee: &Function,
     param: usize,
     slots: &FxHashSet<OwnedSlot>,
-    summaries: &Summaries,
+    summaries: &Summaries<'_>,
 ) -> Option<(Function, Vec<BodyRow>)> {
     let index: FxHashMap<u32, usize> = callee
         .blocks
@@ -228,7 +228,7 @@ struct Reach<'a> {
     f: &'a Function,
     index: &'a FxHashMap<u32, usize>,
     slots: &'a FxHashSet<OwnedSlot>,
-    summaries: &'a Summaries,
+    summaries: &'a Summaries<'a>,
     tys: FxHashMap<ValueId, crate::ty::Ty>,
     defs: FxHashMap<ValueId, &'a InstKind>,
 }

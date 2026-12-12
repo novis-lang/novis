@@ -212,23 +212,24 @@ impl Summary {
     }
 }
 
-/// Every function's [`Summary`], by name.
-pub(crate) struct Summaries {
-    by_name: FxHashMap<String, Summary>,
+/// Every function's [`Summary`], by name. Each name is the function's own, so a solve copies
+/// none.
+pub(crate) struct Summaries<'a> {
+    by_name: FxHashMap<&'a str, Summary>,
     /// Whether [`Self::get`] has run.
     read: Cell<bool>,
 }
 
-impl Summaries {
+impl<'a> Summaries<'a> {
     /// Solves every function's summary to a fixed point over the call graph.
-    pub(crate) fn of(functions: &[Function]) -> Self {
+    pub(crate) fn of(functions: &'a [Function]) -> Self {
         let parts: Vec<Own> = functions.iter().map(Own::of).collect();
         Self::of_parts(functions, &parts)
     }
 
     /// [`Self::of`] with each function's parts already taken, in the same order.
-    pub(crate) fn of_parts(functions: &[Function], parts: &[Own]) -> Self {
-        let bodies: Vec<(&str, &Own)> = functions
+    pub(crate) fn of_parts(functions: &'a [Function], parts: &[Own]) -> Self {
+        let bodies: Vec<(&'a str, &Own)> = functions
             .iter()
             .map(|f| f.name.as_str())
             .zip(parts)
@@ -238,11 +239,11 @@ impl Summaries {
 
     /// [`Self::of`] from each function's name and parts alone, in program order, so it solves
     /// with no function's instructions held.
-    pub(crate) fn of_named(bodies: &[(&str, &Own)]) -> Self {
-        let mut by_name: FxHashMap<String, Summary> =
+    pub(crate) fn of_named(bodies: &[(&'a str, &Own)]) -> Self {
+        let mut by_name: FxHashMap<&'a str, Summary> =
             FxHashMap::with_capacity_and_hasher(bodies.len(), Default::default());
         for (name, _) in bodies {
-            by_name.insert((*name).to_owned(), Summary::default());
+            by_name.insert(name, Summary::default());
         }
         let mut summaries = Self {
             by_name,
@@ -255,13 +256,13 @@ impl Summaries {
             for (name, parts) in bodies {
                 let slot = summaries
                     .by_name
-                    .get_mut(*name)
+                    .get_mut(name)
                     .expect("every function has a summary");
                 let mut summary = std::mem::take(slot);
                 grew |= parts.grow(&mut summary, &summaries);
                 *summaries
                     .by_name
-                    .get_mut(*name)
+                    .get_mut(name)
                     .expect("every function has a summary") = summary;
             }
             if !grew {
@@ -608,7 +609,7 @@ impl Own {
     /// Joins into `summary` what these parts make with each callee's summary as it stands, and
     /// returns whether it grew. `summary` is the function's own summary of the last round, or
     /// empty, so a function that calls itself reads nothing it does not already have.
-    fn grow(&self, summary: &mut Summary, summaries: &Summaries) -> bool {
+    fn grow(&self, summary: &mut Summary, summaries: &Summaries<'_>) -> bool {
         let mut grew = summary.join(&self.own);
         for name in self.callees.iter() {
             if *summary == Summary::ANYTHING {

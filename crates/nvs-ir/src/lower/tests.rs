@@ -8009,7 +8009,7 @@ fn a_stub_keeps_every_functions_effect_summary() {
     ));
     // The summaries the ownership pass solved, from the parts it recorded.
     let whole = Summaries::of_parts(&program.functions, &program.effects);
-    let named = |summaries: &Summaries, name: &str| summaries.get(name).cloned();
+    let named = |summaries: &Summaries<'_>, name: &str| summaries.get(name).cloned();
     assert!(
         named(&whole, "Tally::bump")
             .is_some_and(|summary| summary.writes != crate::effects::Touches::default()),

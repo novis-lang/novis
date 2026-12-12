@@ -169,7 +169,12 @@ pub use borrows::{Refusal, verify as verify_borrows};
 /// `None`, and the program is lowered again whole.
 pub(crate) fn run(functions: &mut Vec<Function>, lent: Vec<Function>) -> Option<Owned> {
     let parts: Vec<crate::effects::Own> = functions.iter().map(crate::effects::Own::of).collect();
-    let summaries = Summaries::of_parts(functions, &parts);
+    // The functions are edited while the summaries are read, so the summaries borrow a copy of
+    // their names: one per function, as many as the table itself once made.
+    let names: Vec<String> = functions.iter().map(|f| f.name.clone()).collect();
+    let named: Vec<(&str, &crate::effects::Own)> =
+        names.iter().map(String::as_str).zip(&parts).collect();
+    let summaries = Summaries::of_named(&named);
     let ignore = ignore_effects();
     let mut refused: Vec<(usize, Decided, KeptCopy)> = Vec::new();
     for (at, f) in functions.iter_mut().enumerate() {
@@ -438,7 +443,7 @@ impl Site {
 /// slots every caller lends it.
 fn lend_to_callees(
     functions: &mut Vec<Function>,
-    summaries: &Summaries,
+    summaries: &Summaries<'_>,
     ignore: bool,
 ) -> Option<LentBodies> {
     let by_name: FxHashMap<&str, usize> = functions
@@ -533,7 +538,7 @@ pub(crate) fn sites_of(
     caller: usize,
     f: &Function,
     callee_of: impl Fn(&str) -> Option<(usize, usize)>,
-    summaries: &Summaries,
+    summaries: &Summaries<'_>,
     ignore: bool,
 ) -> Vec<Site> {
     let mut sites = Vec::new();
@@ -606,7 +611,7 @@ pub(crate) fn lent_copies(
     callee: &Function,
     param: usize,
     slots: &FxHashSet<OwnedSlot>,
-    summaries: &Summaries,
+    summaries: &Summaries<'_>,
 ) -> Option<Vec<KeptCopy>> {
     lent::body(callee, param, slots, summaries)
         .map(|(_, kept)| kept.into_iter().map(|(copy, _)| copy).collect())
@@ -708,7 +713,7 @@ enum Move {
 /// keeps.
 pub(crate) fn decide_function(
     f: &mut Function,
-    summaries: &Summaries,
+    summaries: &Summaries<'_>,
     ignore: bool,
 ) -> Vec<(ValueId, KeptCopy)> {
     run_function(f, summaries, ignore)
@@ -725,7 +730,7 @@ pub(crate) fn decide_function(
 /// may still take it.
 fn run_function(
     f: &mut Function,
-    summaries: &Summaries,
+    summaries: &Summaries<'_>,
     ignore: bool,
 ) -> Vec<(ValueId, KeptCopy, Option<Count>)> {
     let mut kept = Vec::new();
@@ -1286,7 +1291,7 @@ struct Lend<'a> {
     f: &'a Function,
     defs: &'a FxHashMap<ValueId, At>,
     tys: &'a FxHashMap<ValueId, Ty>,
-    summaries: &'a Summaries,
+    summaries: &'a Summaries<'a>,
     removed: &'a FxHashSet<At>,
     /// [`ignore_effects`], read once per program.
     ignore: bool,
