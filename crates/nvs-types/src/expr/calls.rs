@@ -3462,7 +3462,7 @@ pub(crate) fn check_anon_fn(
         } else {
             ty
         };
-        inner.declare_live_param(inner_live,name, bound, param.name);
+        inner.declare_live_param(inner_live, name, bound, param.name);
     }
     inner.captures = Some(Captures {
         available: scope.visible(),

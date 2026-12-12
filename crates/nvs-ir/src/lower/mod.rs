@@ -835,7 +835,12 @@ fn field_slots(
         checked_types,
         enums,
     };
-    type Slot = (Ty, bool, Option<Vec<std::sync::Arc<str>>>, Option<SlotCheck>);
+    type Slot = (
+        Ty,
+        bool,
+        Option<Vec<std::sync::Arc<str>>>,
+        Option<SlotCheck>,
+    );
     let mut image: Vec<Option<Slot>> = vec![None; layout.fields.len()];
     let chain = std::iter::once(label).chain(layout.conforms.iter().map(String::as_str));
     for owner in chain {
@@ -1821,7 +1826,10 @@ fn link(
                     .methods
                     .iter()
                     .filter(|(name, declaring, ..)| {
-                        exprs.secret_returns(declaring).iter().any(|s| **s == **name)
+                        exprs
+                            .secret_returns(declaring)
+                            .iter()
+                            .any(|s| **s == **name)
                     })
                     .map(|(name, ..)| name.to_string())
                     .collect(),

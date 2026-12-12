@@ -2308,7 +2308,10 @@ impl Walk<'_> {
     fn releases_after(&self, error_edge: bool, need: u8) -> Option<Vec<(At, u8)>> {
         let mut releases = std::mem::take(&mut self.scratch.borrow_mut().found);
         releases.clear();
-        if self.fill_releases(error_edge, need, &mut releases).is_none() {
+        if self
+            .fill_releases(error_edge, need, &mut releases)
+            .is_none()
+        {
             Scratch::give_back(self.scratch, releases);
             return None;
         }

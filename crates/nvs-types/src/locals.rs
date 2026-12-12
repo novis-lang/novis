@@ -309,7 +309,13 @@ impl LocalScope {
 
     /// Declares the parameter `name` and marks it assigned in `live`, with one copy of the name
     /// for both.
-    pub(crate) fn declare_live_param(&mut self, live: &mut Live, name: &str, ty: TypeId, span: Span) {
+    pub(crate) fn declare_live_param(
+        &mut self,
+        live: &mut Live,
+        name: &str,
+        ty: TypeId,
+        span: Span,
+    ) {
         let name: Arc<str> = Arc::from(name);
         live.insert_shared(Arc::clone(&name));
         self.declare_param(name, ty, span);
@@ -328,7 +334,9 @@ impl LocalScope {
 
     /// The shared string a declared `name` is keyed on, or `None` when nothing declared it.
     pub(crate) fn shared_name(&self, name: &str) -> Option<Arc<str>> {
-        self.by_name.get_key_value(name).map(|(key, _)| Arc::clone(key))
+        self.by_name
+            .get_key_value(name)
+            .map(|(key, _)| Arc::clone(key))
     }
 
     /// The span of the declaration `name` is bound by in this body, and the
@@ -2163,7 +2171,9 @@ pub(crate) fn check_stmt(
                         .get(name_str)
                         .is_some_and(|info| info.declared_span == *name)
                     {
-                        scope.var_initializers.insert(name_str.to_owned(), value.span);
+                        scope
+                            .var_initializers
+                            .insert(name_str.to_owned(), value.span);
                     }
                     crate::provenance::declared(*name, value.span, scope, env);
                     live.insert_in(scope, name_str);
