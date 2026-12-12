@@ -702,10 +702,30 @@ impl Cache {
 
     /// The path for `key` in the module doc's layout:`<dir>/<key[0..2]>/<key[2..]>.nvsc`.
     #[must_use]
+    ///
+    /// **Cost:** one allocation, the path at its exact length. Every record a check loads or
+    /// writes builds one.
     pub(crate) fn path(&self, key: Digest) -> PathBuf {
-        let hex = key.to_string();
+        const DIGITS: &[u8; 16] = b"0123456789abcdef";
+        let mut pairs = [[0u8; 2]; 32];
+        for (pair, byte) in pairs.iter_mut().zip(key.as_bytes()) {
+            *pair = [
+                DIGITS[usize::from(byte >> 4)],
+                DIGITS[usize::from(byte & 0x0f)],
+            ];
+        }
+        let hex = std::str::from_utf8(pairs.as_flattened()).expect("hex digits are ASCII");
         let (shard, rest) = hex.split_at(2);
-        self.dir.join(shard).join(format!("{rest}.{EXTENSION}"))
+        // Two separators, the shard, the name, its dot and its extension.
+        let mut path = PathBuf::with_capacity(
+            self.dir.as_os_str().len() + 2 + hex.len() + 1 + EXTENSION.len(),
+        );
+        path.as_mut_os_string().push(self.dir.as_os_str());
+        path.push(shard);
+        path.push(rest);
+        path.as_mut_os_string().push(".");
+        path.as_mut_os_string().push(EXTENSION);
+        path
     }
 
     /// The read path: the artifact published under `key`, verified whole, or [`None`].
