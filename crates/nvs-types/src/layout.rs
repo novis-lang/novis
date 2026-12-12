@@ -598,9 +598,11 @@ pub fn build_class_layouts(
     let mut table = ClassLayoutTable::default();
     // One layout per class below, so the map takes its room once.
     table.by_label.reserve(own.len());
+    // One pair of sets serves every walk of every class, emptied before each.
+    let mut seen = Seen::default();
     for qname in own.keys() {
         let mut slots = Vec::new();
-        flatten_fields(qname, graph, &own, &added, &mut slots, &mut Seen::default());
+        flatten_fields(qname, graph, &own, &added, &mut slots, seen.cleared());
         let mut fields = Vec::with_capacity(slots.len());
         let mut public_fields = Vec::with_capacity(slots.len());
         let mut protected_fields = Vec::with_capacity(slots.len());
@@ -624,11 +626,11 @@ pub fn build_class_layouts(
             graph,
             &own_methods,
             &mut methods,
-            &mut Seen::default(),
+            seen.cleared(),
         );
 
         let mut hooks = Vec::new();
-        flatten_hooks(qname, graph, &own_hooks, &mut hooks, &mut Seen::default());
+        flatten_hooks(qname, graph, &own_hooks, &mut hooks, seen.cleared());
 
         let mut constants = Vec::new();
         flatten_constants(
@@ -636,7 +638,7 @@ pub fn build_class_layouts(
             graph,
             &own_constants,
             &mut constants,
-            &mut Seen::default(),
+            seen.cleared(),
         );
 
         table.by_label.insert(
@@ -996,14 +998,24 @@ fn flatten_constants<'a>(
 /// because a hook is keyed on its property and its accessor together.
 ///
 /// Both are sets, so a class of many members flattens in time linear in the
-/// layout it ends up with, and spends one set of borrowed names while it is
-/// built. Each class still walks its own ancestors: its
+/// layout it ends up with. One pair of sets serves every walk of the table,
+/// emptied before each ([`Seen::cleared`]), so it spends the room of the
+/// largest walk's names. Each class still walks its own ancestors: its
 /// layout is a full copy of everything it inherits, so reusing a parent's
 /// layout would save a constant factor and nothing more.
 #[derive(Default)]
 struct Seen<'a> {
     classes: FxHashSet<&'a QName>,
     names: FxHashSet<(&'a str, bool)>,
+}
+
+impl<'a> Seen<'a> {
+    /// These sets, emptied for the next walk, with their room kept.
+    fn cleared(&mut self) -> &mut Self {
+        self.classes.clear();
+        self.names.clear();
+        self
+    }
 }
 
 /// Whether `modifiers` leave the member they decorate readable from outside its
