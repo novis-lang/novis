@@ -3938,18 +3938,18 @@ impl SymbolIndex {
 const UNRECORDED: &str = "::";
 
 /// The last segment of each name `indexed` used and missed, numbered across
-/// both lists, or [`UNRECORDED`] once for a file with no recorded uses.
-fn short_names(indexed: &Indexed) -> Vec<(usize, &str)> {
-    let Some(uses) = &indexed.uses else {
-        return vec![(0, UNRECORDED)];
-    };
-    uses.used
+/// both lists, or [`UNRECORDED`] once for a file with no recorded uses. It
+/// builds no list.
+fn short_names(indexed: &Indexed) -> impl Iterator<Item = (usize, &str)> + '_ {
+    let unrecorded = indexed.uses.is_none().then_some((0, UNRECORDED));
+    indexed
+        .uses
         .iter()
-        .chain(&uses.missed)
+        .flat_map(|uses| uses.used.iter().chain(&uses.missed))
         .map(|name| short_name(name))
         .enumerate()
         .filter(|(_, short)| !short.is_empty())
-        .collect()
+        .chain(unrecorded)
 }
 
 /// The last segment of a name as the index writes it: `twice` for
