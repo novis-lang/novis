@@ -427,11 +427,13 @@ impl Surfaces {
         for &at in self.declared_by(id) {
             let class = self.symbol(at);
             read!(Borrowed::Above(class), |hasher| {
-                for ancestor in ancestors(graph, class) {
-                    hasher.update(ancestor.as_str().as_bytes());
-                    hasher.update(&[0]);
-                    self.rows(&mut hasher, self.owned_by(ancestor.as_str()));
-                }
+                with_ancestors(graph, class, |ancestors| {
+                    for ancestor in ancestors {
+                        hasher.update(ancestor.as_str().as_bytes());
+                        hasher.update(&[0]);
+                        self.rows(&mut hasher, self.owned_by(ancestor.as_str()));
+                    }
+                });
             });
         }
     }
@@ -508,16 +510,18 @@ impl Surfaces {
                         .binary_search_by(|at| self.owner_pair(*at).cmp(&(member, class)))
                         .is_ok()
                 };
-                let ancestors = ancestors(graph, receiver);
-                let reaches =
-                    |target: &QName| target.as_str() == receiver || ancestors.contains(target);
                 // An `extend` block adds its members to its target, so a
                 // member it adds to the receiver or a class above it is found.
                 let found = declares(receiver)
-                    || ancestors.iter().any(|class| declares(class.as_str()))
-                    || graph
-                        .blocks()
-                        .any(|(block, target)| reaches(target) && declares(block.as_str()));
+                    || with_ancestors(graph, receiver, |ancestors| {
+                        let reaches = |target: &QName| {
+                            target.as_str() == receiver || ancestors.contains(target)
+                        };
+                        ancestors.iter().any(|class| declares(class.as_str()))
+                            || graph
+                                .blocks()
+                                .any(|(block, target)| reaches(target) && declares(block.as_str()))
+                    });
                 hasher.update(&[u8::from(found)]);
             }
             None => {
@@ -544,12 +548,37 @@ impl Surfaces {
     }
 }
 
-/// Every class and interface above `class` in `graph`, each once, sorted by
-/// name. Each is a shared name, so the list is its one allocation, and a
-/// class with no parent makes none. The list is also the walk's queue and its
+/// The most ancestors of room a thread keeps for its next [`with_ancestors`].
+const ANCESTORS_KEPT: usize = 256;
+
+thread_local! {
+    /// The list [`with_ancestors`] fills, kept emptied between calls, so a
+    /// call after the first allocates nothing. **What it spends:** per thread
+    /// that hashes reads, up to [`ANCESTORS_KEPT`] names of room (2 KiB), for
+    /// as long as the thread lives.
+    static ANCESTORS: std::cell::Cell<Vec<QName>> = const { std::cell::Cell::new(Vec::new()) };
+}
+
+/// Calls `f` with every class and interface above `class` in `graph`, each
+/// once, sorted by name. The list is the thread's own and is emptied after,
+/// so a call allocates nothing once the thread's list has room. A call
+/// inside `f` takes a fresh list.
+fn with_ancestors<R>(graph: &ClassGraph, class: &str, f: impl FnOnce(&[QName]) -> R) -> R {
+    let mut out = ANCESTORS.take();
+    ancestors(graph, class, &mut out);
+    let result = f(&out);
+    out.clear();
+    if out.capacity() <= ANCESTORS_KEPT {
+        ANCESTORS.set(out);
+    }
+    result
+}
+
+/// Fills the empty `out` with every class and interface above `class` in
+/// `graph`, each once, sorted by name. Each is a shared name, so a class
+/// with no parent adds none. The list is also the walk's queue and its
 /// visited set: a hierarchy has few ancestors, so a scan finds a repeat.
-fn ancestors(graph: &ClassGraph, class: &str) -> Vec<QName> {
-    let mut out: Vec<QName> = Vec::new();
+fn ancestors(graph: &ClassGraph, class: &str, out: &mut Vec<QName>) {
     let mut next = 0;
     let add_parents = |out: &mut Vec<QName>, name: &str| {
         let Some(links) = graph.get_text(name) else {
@@ -561,13 +590,12 @@ fn ancestors(graph: &ClassGraph, class: &str) -> Vec<QName> {
             }
         }
     };
-    add_parents(&mut out, class);
+    add_parents(out, class);
     while let Some(name) = out.get(next).cloned() {
         next += 1;
-        add_parents(&mut out, name.as_str());
+        add_parents(out, name.as_str());
     }
     out.sort_unstable_by(|a, b| a.as_str().cmp(b.as_str()));
-    out
 }
 
 #[cfg(test)]
