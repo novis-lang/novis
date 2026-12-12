@@ -830,7 +830,8 @@ pub(crate) struct Marks {
     /// receiver's static class, so an override in a sibling class leaves a
     /// call through this class direct. **What it spends:** one map entry for
     /// each class and each method name it can answer, while compiling only.
-    pub sole_bodies: FxHashMap<String, Option<QName>>,
+    /// Each key shares the declaring signature's own method name.
+    pub sole_bodies: FxHashMap<Arc<str>, Option<QName>>,
 }
 
 /// One class constant, as a **read** of it sees it: the type
@@ -1665,28 +1666,32 @@ pub(crate) fn mark_program(table: &mut SignatureTable, graph: &ClassGraph) {
 /// implementing `Iterator` would otherwise call that class's `advance` with a
 /// generator as `$this`.
 fn mark_sole_bodies(table: &mut SignatureTable, graph: &ClassGraph) {
-    let mut found: Vec<(QName, String, Option<QName>)> = Vec::new();
+    let mut found: Vec<(QName, Arc<str>, Option<QName>)> = Vec::new();
+    // One ancestor list and one name set serve every class: each is emptied, not
+    // made again. A name is the signature's own `Arc`, so it is shared, not copied.
+    let mut ancestors: Vec<&QName> = Vec::new();
+    let mut names: FxHashSet<&Arc<str>> = FxHashSet::default();
     for (qname, _) in table.iter() {
         if !graph.get(qname).is_some_and(|links| links.concrete) || is_native(qname, table) {
             continue;
         }
-        let mut ancestors: Vec<&QName> = Vec::new();
+        ancestors.clear();
         nvs_hir::find_in_ancestors(qname, graph, |ancestor| {
             ancestors.push(ancestor);
             None::<()>
         });
-        let mut names: FxHashSet<&str> = FxHashSet::default();
+        names.clear();
         for ancestor in &ancestors {
             if let Some(sig) = table.get(ancestor) {
-                names.extend(sig.methods.keys().map(|name| &**name));
+                names.extend(sig.methods.keys());
             }
         }
-        for name in names {
+        for name in names.drain() {
             let body = resolve_method_ref(qname, name, table, graph)
                 .filter(|(_, sig)| sig.has_body)
                 .map(|(owner, _)| owner.clone());
             for ancestor in ancestors.iter().filter(|a| !is_native(a, table)) {
-                found.push(((*ancestor).clone(), name.to_owned(), body.clone()));
+                found.push(((*ancestor).clone(), Arc::clone(name), body.clone()));
             }
         }
     }
