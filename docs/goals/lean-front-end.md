@@ -780,8 +780,11 @@ builds, and the session builds once they all end.
         for a callee it has not visited: the registry check 339,636 to 338,763.
       - [x] The `require` walk builds no name for a `Core` class
         (`QName::text_is_core`): 338,631.
-      - [ ] `StaticCall`, `ClassConstAccess` and `StaticPropertyAccess` keep a named class
-        with no `Box<Expr>` (### Next).
+      - [x] `StaticCall`, `ClassConstAccess`, `StaticPropertyAccess` and `ClassNameConst`
+        keep a named class with no `Box<Expr>` (`ast::ClassTarget`), and `StaticCall`'s type
+        arguments are a boxed slice, so an `Expr` stays at 96 bytes: the registry check
+        338,631 to 334,080; peak 72.03, bound 79.3; `code refs` 84.56, bound 93.1.
+      - [ ] The structural levers (### Next).
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -806,24 +809,26 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first two items are done. The profile item stays open
-until the final bounds hold. The check is at 400,311 allocations over 40,029 tokens (10.00
-per token, bound 11.0) and 72.31 bytes per source byte (bound 79.7). A cold `code refs` at
-one worker is at 84.85 bytes per source byte (bound 93.4) and 13.93 allocations per token
-(bound 15.4). At every core it measured 175.04 and 23.87; its bounds stay at 228 and 30
+until the final bounds hold. The check is at 399,400 allocations over 40,029 tokens (9.98
+per token, bound 11.0) and 72.03 bytes per source byte (bound 79.3). A cold `code refs` at
+one worker is at 84.56 bytes per source byte (bound 93.1) and 13.91 allocations per token
+(bound 15.4). At every core it measured 176.97 and 23.85; its bounds stay at 228 and 30
 until the workers item, because that figure moves with timing.
 
-This session landed two small slices from the profile after `2f223b7568`: a `Core` roster
-lookup builds no name and the route walk reuses one label buffer (`201d745aa1`), and the
-`require` walk builds no name for a `Core` class (`9726b775db`). A cold debug check of
-`apps/registry` (`NOVIS_COUNT_WORK=1 target/debug/nvs --data <fresh dir> check
-public/index.nvs`, run in `apps/registry`) went from 339,636 to 338,631 allocations. That
-count is exact from run to run; `large_program`'s varies by a few dozen with thread timing,
-and these sites are not on it. `cargo clippy` does not rebuild `target/debug/nvs`, so run
-`cargo build` before each count.
+This session landed the `ClassTarget` slice (`4a8be6c035`). The class on the left of `::`
+is `nvs_syntax::ast::ClassTarget`: a `Name`, `SelfTy`, `StaticTy` or `ParentTy` kept in the
+node, or a boxed `Expr`. A reader that wants an `Expr` calls `ClassTarget::expr()`, a `Cow`
+built on the stack with no allocation, and `nvs_types::expr::resolve_class` resolves a
+target. `nvs_syntax::visit::each_child_expr` yields only a boxed class, as it already did for
+a `new` target, and the rereads scan does the same. `StaticCall`'s `type_args` became a
+`Box<[Type]>`, because the 16-byte target alone grew an `Expr` to 104 bytes. A cold debug
+check of `apps/registry` (`NOVIS_COUNT_WORK=1 target/debug/nvs --data <fresh dir> check
+public/index.nvs`, run in `apps/registry`) went from 338,631 to 334,080 allocations.
 
 Nightly 48852666865 ran on `e3a5a4e8ea`, 199 commits behind `main`, and every failure it names
-is fixed on `main` (`fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95`, `08b317b2c7`). A
-sweep that names that run again needs no change; the next nightly after a push confirms it.
+is fixed on `main` (`fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95`, `08b317b2c7`). The
+sweep named it again this session, with no change needed; the next nightly after a push
+confirms it.
 
 ### Next
 
@@ -835,17 +840,17 @@ the `Arg` lists 1.4%, `QName::member_text` 1.4%, `cook_single_quoted` 1.4%,
 live at the peak: `Box<ResolvedCall>` 10.0%, `Box<Expr>` 9.0%, the `ExprInfo` table 8.2%, the
 `Stmt` lists 7.7%, the `Arg` lists 7.5%, `SourceMap::read` 4.2%, the `MethodSig` map 3.1%.
 
-**Next, in order.** The parser's `Box<Expr>`, counted by site
-(`start-cost --callers "new<nvs_syntax::ast::Expr>"`): `StaticCall`'s `class`
-(`crates/nvs-syntax/src/parser/expr.rs:1194`) 27%, `parse_left_assoc`'s two operands
-(`:107`, `:108`) 15% each, `MethodCall`'s `object` (`:998`) 12.5%, `ClassConstAccess`'s
-`class` (`:1231`) 5.2%, `PropertyAccess`'s `object` (`:1010`) 4.9%. A static call's class
-is nearly always a name, `self`, `static` or `parent`. So a `ClassTarget` enum on
-`StaticCall`, `ClassConstAccess` and `StaticPropertyAccess` (a name, the three keywords, or a
-boxed `Expr`) takes a third of the boxes. It touches 70 `StaticCall` match sites in 35 files,
-plus the other two variants', so it is one session of its own; a reader that takes `&Expr`
-(`resolve_class_expr`) takes the enum instead. One box per `Binary` pair would touch 131
-match sites and takes 30%.
+**Next, in order.** The structural levers, weighed first, because each site the profile
+ranks is under 1.5% of blocks and the gap is 9.98 allocations per token against 4: a
+per-file node arena in the parser, and the lowering's second pass over most files (the older
+notes below). Take a new profile first (`bun nv start-cost --profile check`), since the
+`ClassTarget` slice moved `Box<Expr>`. The parser's `Box<Expr>` left, by the last count
+(`start-cost --callers "new<nvs_syntax::ast::Expr>"`): `parse_left_assoc`'s two operands
+(`crates/nvs-syntax/src/parser/expr.rs:107`, `:108`) 15% each before this slice, about 22%
+each now; one box per `Binary` pair touches 131 match sites. `MethodCall`'s `object`
+(`:998`) and `PropertyAccess`'s `object` (`:1010`) are mostly a `$variable` or `$this`, so
+a target enum like `ClassTarget` would take them too, at the cost of the same kind of
+sweep. Readers there take `&Expr`, so `ClassTarget::expr()`'s stack `Cow` is the pattern.
 
 What is left of the earlier list: `QName::parse` from `resolve_ref_in`'s fallback in
 `nvs-types` (`expr/members.rs:1761`, a name nothing declares, kept in the result, so it
@@ -854,10 +859,11 @@ left are the IR's call targets (`lower_static_call`, `lower_new`, `lower_method_
 an `InstKind` `String` the IR keeps, and `check_method`'s label (`check.rs:1655`), which
 `record_method` and `own_inline_snapshots` both keep. Then the workers' peak.
 
-The gap to the final bound is large: 10.00 allocations per token against 4. Each site the
-profile ranks is under 1.5% of blocks, so the sites alone will not close it. The next
-session after the `ClassTarget` slice weighs the structural levers the older notes below
-name: a per-file node arena in the parser, and the lowering's second pass over most files.
+Tests that may go red at the full gate, from this session: an `nvs-syntax` `visit` test that
+counts a static call's or a class constant's children (a written class is no child now), an
+`nvs-syntax` parser test that compares a hand-built `StaticCall` with `class: Box::new(..)`
+(none was found by the build), and an `nvs-ir` rereads or hand-cut test whose verdict read a
+named class as an expression.
 
 **The profile after `0beb0f235d`** (`.agent-tmp/start-cost/dhat.json`, the registry tree),
 by blocks: `Vec<Inst>` 5.3% (99.9% is `lower::exact_list`, one exact list per block, so

@@ -39,6 +39,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
   `--callers` steps up through `ExprKind`, `Block`, `FnBody` and `FnExpr` clones named
   `lower_anon_fn_expr`, which copied every anonymous function's tree. See
   `tools/nv/cmd/start-cost.ts`, `--callers`.
+- **Run the AST size test before counting a slice that unboxes a field of `ExprKind`, because
+  an inline field can widen every `Expr`.** In `lean-front-end`'s stage 9, a 16-byte
+  `ClassTarget` in place of an 8-byte box grew `Expr` from 96 to 104 bytes. Making
+  `StaticCall`'s `type_args` a `Box<[Type]>` won the 8 bytes back. See
+  `crates/nvs-syntax/src/ast.rs`, `an_expression_and_a_statement_cost_a_bounded_number_of_bytes`.
 - **When a WSL command says the distro `novis-test` did not start, start it once with
   `wsl.exe -d novis-test -- echo up` before `bun nv wsl --reset`.** In `lean-front-end`'s
   stage 9, `start-cost --profile` failed this way on a distro that was only stopped. The same
