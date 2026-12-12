@@ -820,6 +820,12 @@ builds, and the session builds once they all end.
           the slot checks, the admitted classes, the carrier and value-object tests, a written
           class's owner rosters, the method flattening, and three interface tests (`e3da6c410a`,
           `89ce1ed0e1`): 388,379, 9.70, bound 10.7; `code refs` 13.43, bound 14.8.
+        - [x] A new profile after `89ce1ed0e1`: `Vec<Inst>` 5.8% of blocks, the `ValueId`
+          lists 3.0%.
+        - [x] The `require` walk and the constant pass read the resolver's `use` maps and
+          `namespace` segments (`Harvest::uses`, `d3cb3f798a`): 386,204, 9.65; `code refs` 13.38.
+        - [x] A call's arguments are kept inline up to seven (`ids::Args`, `fd0f964360`):
+          383,961, 9.59.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -844,14 +850,30 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first two items are done. The profile item stays open
-until the final bounds hold. The check is at 388,379 allocations over 40,029 tokens (9.70
+until the final bounds hold. The check is at 383,961 allocations over 40,029 tokens (9.59
 per token, bound 10.7) and 71.74 bytes per source byte (bound 78.6). A cold `code refs` at
-one worker is at 83.93 bytes per source byte (bound 92.4) and 13.43 allocations per token
-(bound 14.8). At every core it measured 183.98 and 22.69; its bounds stay at 228 and 30
-until the workers item, because that figure moves with timing.
+one worker is at 83.93 bytes per source byte (bound 92.4) and 13.38 allocations per token
+(bound 14.8). At every core it measured 185.10 and 22.63; its bounds stay at 228 and 30
+until the workers item, because that figure moves with timing. No bound moved this session:
+each new figure plus 10% rounds up to the bound it has.
 
-This session took the `QName` `Display` and `parse` callers that build a name only to look
-it up or compare it (`e3da6c410a`, `89ce1ed0e1`): 391,193 to 388,379 in the check. What
+The last slices: the `require` walk and the constant pass read the resolver's `UseMaps`
+(`d3cb3f798a`, 386,204), and a call's arguments are an `ids::Args`, seven values inline
+(`fd0f964360`, 383,961; `Args` is 32 bytes, an `Inst` stays within 144).
+
+Nightly 48852666865 ran on `origin/main`, `e3a5a4e8ea`; `main` is 259 commits ahead,
+unpushed, and fixes each failure it names (`fefd14707b`, `ea5665beec`, `7ff4351194`,
+`e459bcad95`). The next nightly after a push confirms it.
+
+### Next
+
+**`Args` sites left.** About 15 sites still convert a `Vec` they build with `.into()`
+(`anon_fn.rs:997` to `:1234`, `call.rs:1845`, `expr.rs:4611`, `:4853`, `:6451`,
+`operator.rs:100`, `:1058`, `:1256`): each could build an `Args` directly, a few hundred
+allocations at most. The 130 sites were rewritten by a script that read the build's
+`expected Args, found Vec` lines and wrapped each expression.
+
+**What the `QName` slices left** (`e3da6c410a`, `89ce1ed0e1`). What
 those two rankings still name keeps the string it builds: an IR label (`caught_class_label`,
 `declared_class`, `lower_union_member`'s `TestedClass`), a layout's key and conformance list
 (`build_class_layouts`), a route's handler text, `record_property_types`' key, a decode
@@ -863,15 +885,27 @@ the result keeps.
 `shrink_to_fit` on the span-to-`ExprId` map at `trim` moved no figure and was dropped: the
 map is over half full when the walk ends, so it keeps its bucket count.
 
-Nightly 48852666865 ran on `e3a5a4e8ea`, 252 commits behind `main`, and every failure it
-names is fixed there (`fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95`, `08b317b2c7`;
-none is an ancestor of that head). The next nightly after a push confirms it.
-
-### Next
-
 **After a change to the check, run both large-program cases**, not only the check's:
 `cargo test --test start_cost on_a_large_program_stays_within_its_counted_work`. A change in
 `nvs-types` runs in every index worker too, and the every-core figure is where it shows.
+
+**The profile after `89ce1ed0e1`** (`.agent-tmp/start-cost/dhat.json`), by blocks:
+`Vec<Inst>` 5.8% (`with_capacity`, `exact_list`, one per block) and its `reserve_exact` 0.7%,
+the `ValueId` lists 3.0% (now taken by `Args`), `Box<ResolvedCall>` 1.8%, the `Arg` lists 1.5%,
+`cook_single_quoted` 1.4%, `uses::insert_member` 1.3%, `QName::member_text` 1.1%,
+`QName::parse` 1.1%, `Live::insert`, `record::Writer::raw` and `Surface::write_piece` 1.0%
+each, `Surface::members`, the `Span` lists and the lowering's `Rc<str>` binding table 0.9%
+each, `cook_double_quoted_chars` and `ownership::releases_after` 0.8% each,
+`ownership::reachable_avoiding`, `effects::Touches::join`, the `TypeId` lists, `Operands`
+and `Box<Expr>` 0.7% each. By bytes live at the peak it matches the one below.
+
+**Next, in order.** 1. `Vec<Inst>`, the largest site by blocks: one exact list per block. A
+function's instructions in one list, each block a range of it, makes one allocation per
+function, but the ownership and forms passes insert and remove instructions inside a block,
+so weigh that rewrite first. 2. The ownership pass's own lists (`releases_after`,
+`reachable_avoiding`, `edge`, `Touches::join`, about 3% together), which may take a pooled
+buffer as `lower::exact_list` does. 3. The remaining `Args` conversions above. 4. The items
+of the older list below.
 
 **The profile after `d55c12c7b3`** (`.agent-tmp/start-cost/dhat.json`), by blocks:
 `Vec<Inst>` 5.7% (`exact_list`), the `ValueId` lists 3.0%, `Box<ResolvedCall>` 1.8%, the
@@ -884,11 +918,10 @@ each (`QName::split_segments`, 0.8%, is now mostly taken). By bytes live at the 
 7.9%, `SourceMap::read` 4.5%, the `MethodSig` map 3.3%, `Operands` 3.1%, `FileOutput`'s map
 2.7%, the span-to-`ExprId` map 2.1%, `Uses`' map 1.6%, `effects::Summary`'s map 1.4%.
 
-**Next, in order.** 1. A new profile (`bun nv start-cost --profile check`, in the
-background), since the last one predates four slices. The split left in `nvs-hir` (`resolve.rs:157`, the resolver's own collect, and
-`link_targets.rs:231`, `requires.rs:1612` and `:2222`, `autoload.rs:2249`) and in
-`consts.rs:246` and `layout.rs:695` has no `UseMaps` in reach; each is one split per
-`namespace` line. 2. `Uses`' map (1.6%, `nvs_hir::uses::FileUses::at`, `uses.rs:240`) and
+**What that profile's list left.** 1. The split left in `nvs-hir` (`resolve.rs:157`, the
+resolver's own collect, `link_targets.rs:231` and `autoload.rs:2249`) and in `consts.rs:246`
+and `layout.rs:695` has no `UseMaps` in reach; each is one split per `namespace` line.
+2. `Uses`' map (1.6%, `nvs_hir::uses::FileUses::at`, `uses.rs:240`) and
 the lowering's `Env` (`bind_local_value`, `crates/nvs-ir/src/lower/mod.rs:5089`) have no
 count to reserve from yet. Pitfall: `Vec::with_capacity(1)` is exact, so a list that grows
 past it regrows sooner than one whose first push took room for 4. Use `reserve`, which keeps
@@ -904,7 +937,11 @@ This session's `sides_fix.py` rewrote a `{ target, value }` pattern to `{ sides 
 `let ... else`, so check those by hand. A site edit through the shell is refused, so the
 script lives under `.agent-tmp/`.
 
-Tests that may go red at the full gate, from this session: an `nvs-hir` or `nvs-types` test
+Tests that may go red at the full gate, from this session: an `nvs-hir` `requires` test whose
+file has a `use` line inside a nested block (the walk reads the top-level statement's map,
+as the other passes do), and an `nvs-ir` or `nvs-codegen` test that names an argument list's
+type as `Vec<ValueId>` where it is not compared (an `Args` compares equal to a `Vec`). From
+the session before: an `nvs-hir` or `nvs-types` test
 that hands a pass a `UseMaps` built from other statements than the ones it walks (a
 `namespace` line it does not list is split again, so the result holds). From the sessions
 before: none from the `Assign` and `Ternary` slice, and a test outside `nvs-syntax` that matches a `MethodCall` or
