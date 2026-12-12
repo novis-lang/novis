@@ -1574,10 +1574,11 @@ impl<'a> Lowering<'a> {
             let member_end = *cur;
             self.seal(member_end, Terminator::Jump(merge_block));
             self.seal(null_block, Terminator::Jump(merge_block));
-            *env = self.merge_envs(
+            self.merge_into(
                 merge_block,
                 vec![(member_end, std::mem::take(env)), (null_block, pre_env)],
                 &Env::default(),
+                env,
             );
             *cur = merge_block;
             return (value, ty);
@@ -1588,10 +1589,11 @@ impl<'a> Lowering<'a> {
         let null_v = self.emit(null_block, Ty::Null, InstKind::ConstNull).0;
         let null_v = self.coerce(null_block, null_v, Ty::Null, Ty::Tagged, env);
         self.seal(null_block, Terminator::Jump(merge_block));
-        *env = self.merge_envs(
+        self.merge_into(
             merge_block,
             vec![(member_end, std::mem::take(env)), (null_block, pre_env)],
             &Env::default(),
+            env,
         );
         let (merged, _) = self.emit(
             merge_block,
@@ -1676,10 +1678,11 @@ impl<'a> Lowering<'a> {
             let null_v = self.coerce(rhs_cur, rv, rty, result_repr, &mut null_env);
             self.seal(rhs_cur, Terminator::Jump(merge_block));
             let pre_env = std::mem::take(env);
-            *env = self.merge_envs(
+            self.merge_into(
                 merge_block,
                 vec![(value_block, pre_env), (rhs_cur, null_env)],
                 &Env::default(),
+                env,
             );
             let (value, _) = self.emit(
                 merge_block,
@@ -1753,10 +1756,11 @@ impl<'a> Lowering<'a> {
         let null_v = self.coerce(rhs_cur, rv, rty, result_repr, &mut null_env);
         self.seal(rhs_cur, Terminator::Jump(merge_block));
         let pre_env = std::mem::take(env);
-        *env = self.merge_envs(
+        self.merge_into(
             merge_block,
             vec![(value_block, pre_env), (rhs_cur, null_env)],
             &Env::default(),
+            env,
         );
 
         let (value, _) = self.emit(
@@ -1822,10 +1826,11 @@ impl<'a> Lowering<'a> {
         let rest_end = rest_cur;
         self.seal(rest_end, Terminator::Jump(merge_block));
         let pre_env = std::mem::take(env);
-        *env = self.merge_envs(
+        self.merge_into(
             merge_block,
             vec![(first_end, pre_env), (rest_end, rest_env)],
             &Env::default(),
+            env,
         );
 
         let (result, _) = self.emit(
@@ -2011,10 +2016,11 @@ impl<'a> Lowering<'a> {
         let ty = self.join_representations(&mut branches, env);
         self.seal(then_end, Terminator::Jump(merge_block));
         self.seal(else_cur, Terminator::Jump(merge_block));
-        *env = self.merge_envs(
+        self.merge_into(
             merge_block,
             vec![(then_end, then_env), (else_cur, else_env)],
             &Env::default(),
+            env,
         );
 
         let (result, _) = self.emit(
@@ -2364,7 +2370,7 @@ impl<'a> Lowering<'a> {
         for &(block, _, _) in &branches {
             self.seal(block, Terminator::Jump(merge_block));
         }
-        *env = self.merge_envs(merge_block, arm_envs, &pre_env);
+        self.merge_into(merge_block, arm_envs, &pre_env, env);
         let (result, _) = self.emit(
             merge_block,
             ty,
@@ -6526,10 +6532,11 @@ impl<'a> Lowering<'a> {
         cur: &mut BlockId,
     ) {
         self.seal(*cur, Terminator::Jump(open.done));
-        *env = self.merge_envs(
+        self.merge_into(
             open.done,
             vec![(open.check, open.pre_env), (*cur, std::mem::take(env))],
             &Env::default(),
+            env,
         );
         *cur = open.done;
     }
@@ -6602,10 +6609,11 @@ impl<'a> Lowering<'a> {
         let done = self.new_block();
         self.seal(*cur, Terminator::Jump(done));
         self.seal(split.plain, Terminator::Jump(done));
-        *env = self.merge_envs(
+        self.merge_into(
             done,
             vec![(split.plain, split.pre_env), (*cur, std::mem::take(env))],
             &Env::default(),
+            env,
         );
         *cur = done;
     }
@@ -6707,7 +6715,7 @@ impl<'a> Lowering<'a> {
             result_ty = ty;
         }
         self.unstage_to(staged);
-        *env = self.merge_envs(done, ends, &pre_env);
+        self.merge_into(done, ends, &pre_env, env);
         *cur = done;
         let v = if result_ty == Ty::Void {
             values[0].1

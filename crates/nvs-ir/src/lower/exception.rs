@@ -1044,7 +1044,7 @@ impl<'a> Lowering<'a> {
         for &(block, _, _) in &branches {
             self.seal(block, Terminator::Jump(merge_block));
         }
-        *env = self.merge_envs(merge_block, incoming, &pre_env);
+        self.merge_into(merge_block, incoming, &pre_env, env);
         let (result, _) = self.emit(
             merge_block,
             ty,

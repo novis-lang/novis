@@ -444,10 +444,11 @@ impl<'a> Lowering<'a> {
         let rhs_end = rhs_cur;
         self.seal(rhs_end, Terminator::Jump(merge_block));
         let pre_env = std::mem::take(env);
-        *env = self.merge_envs(
+        self.merge_into(
             merge_block,
             vec![(lhs_end, pre_env), (rhs_end, rhs_env)],
             &Env::default(),
+            env,
         );
 
         let (result, _) = self.emit(
@@ -497,10 +498,11 @@ impl<'a> Lowering<'a> {
         let rhs_end = rhs_cur;
         self.seal(rhs_end, Terminator::Jump(merge_block));
         let pre_env = std::mem::take(env);
-        *env = self.merge_envs(
+        self.merge_into(
             merge_block,
             vec![(lhs_end, pre_env), (rhs_end, rhs_env)],
             &Env::default(),
+            env,
         );
 
         let (result, _) = self.emit(

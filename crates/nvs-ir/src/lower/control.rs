@@ -126,7 +126,7 @@ impl<'a> Lowering<'a> {
             if rest_reaches_merge {
                 incoming.push((*cur, std::mem::take(env)));
             }
-            *env = self.merge_envs(merge_block, incoming, &entry_env);
+            self.merge_into(merge_block, incoming, &entry_env, env);
             self.recycle_env(entry_env);
             *cur = merge_block;
             owns_its_block = true;
@@ -262,9 +262,11 @@ impl<'a> Lowering<'a> {
         // With no `break` to fold in, `Self::merge_envs` degenerates to a
         // plain clone with no new phi at all, so the loop exit is simply
         // `header_env`.
-        let mut after_incoming: Vec<(BlockId, Env)> = vec![(cond_end, self.fork_env(&header_env))];
+        // The join has at least this edge, so it never reads its fallback, and the header's
+        // map moves into the edge with no copy.
+        let mut after_incoming: Vec<(BlockId, Env)> = vec![(cond_end, header_env)];
         after_incoming.extend(frame.break_edges);
-        *env = self.merge_envs(after_block, after_incoming, &header_env);
+        self.merge_into(after_block, after_incoming, &Env::default(), env);
         *cur = after_block;
     }
     /// `do body while (cond);` — [`Self::lower_while`] with the condition
@@ -403,7 +405,7 @@ impl<'a> Lowering<'a> {
             after_incoming.push((cond_end, cond_env));
         }
         after_incoming.extend(frame.break_edges);
-        *env = self.merge_envs(after_block, after_incoming, &header_env);
+        self.merge_into(after_block, after_incoming, &header_env, env);
         *cur = after_block;
     }
     /// `for (init; cond; step) body` — [`Self::lower_while`]'s exact shape
@@ -584,9 +586,11 @@ impl<'a> Lowering<'a> {
             }
         }
 
-        let mut after_incoming: Vec<(BlockId, Env)> = vec![(cond_end, self.fork_env(&header_env))];
+        // The join has at least this edge, so it never reads its fallback, and the header's
+        // map moves into the edge with no copy.
+        let mut after_incoming: Vec<(BlockId, Env)> = vec![(cond_end, header_env)];
         after_incoming.extend(frame.break_edges);
-        *env = self.merge_envs(after_block, after_incoming, &header_env);
+        self.merge_into(after_block, after_incoming, &Env::default(), env);
         *cur = after_block;
     }
     /// `switch (subject) { case a: … default: … }` — one subject, an equality
@@ -820,7 +824,7 @@ impl<'a> Lowering<'a> {
             .pop()
             .expect("just pushed this switch's own frame above");
         after_incoming.extend(frame.break_edges);
-        *env = self.merge_envs(after_block, after_incoming, &exit_env);
+        self.merge_into(after_block, after_incoming, &exit_env, env);
         if owns_subject {
             self.emit_release(after_block, subj_v);
         }
@@ -1273,14 +1277,15 @@ impl<'a> Lowering<'a> {
         }
         let frame = self.close_foreach_body(body_cur, body_env, header_block, &phi_slots);
 
-        let mut exit_env = self.fork_env(&header_env);
+        let mut exit_env = header_env;
         exit_env.remove(cursor_name.as_str());
         exit_env.remove(slot_name.as_str());
         exit_env.remove(array_name.as_str());
-        let mut after_incoming: Vec<(BlockId, Env)> =
-            vec![(header_block, self.fork_env(&exit_env))];
+        // The join has at least this edge, so it never reads its fallback, and the exit's map
+        // moves into the edge with no copy.
+        let mut after_incoming: Vec<(BlockId, Env)> = vec![(header_block, exit_env)];
         after_incoming.extend(frame.break_edges);
-        *env = self.merge_envs(after_block, after_incoming, &exit_env);
+        self.merge_into(after_block, after_incoming, &Env::default(), env);
         self.emit_release(after_block, array_v);
         *cur = after_block;
     }
@@ -1488,14 +1493,15 @@ impl<'a> Lowering<'a> {
         self.lower_stmt(body, &mut body_cur, &mut body_env);
         let frame = self.close_foreach_body(body_cur, body_env, header_block, &phi_slots);
 
-        let mut exit_env = self.fork_env(&header_env);
+        let mut exit_env = header_env;
         for name in &private {
             exit_env.remove(name.as_str());
         }
-        let mut after_incoming: Vec<(BlockId, Env)> =
-            vec![(header_block, self.fork_env(&exit_env))];
+        // The join has at least this edge, so it never reads its fallback, and the exit's map
+        // moves into the edge with no copy.
+        let mut after_incoming: Vec<(BlockId, Env)> = vec![(header_block, exit_env)];
         after_incoming.extend(frame.break_edges);
-        *env = self.merge_envs(after_block, after_incoming, &exit_env);
+        self.merge_into(after_block, after_incoming, &Env::default(), env);
         *cur = after_block;
     }
 
@@ -1776,12 +1782,13 @@ impl<'a> Lowering<'a> {
         self.lower_stmt(body, &mut body_cur, &mut body_env);
         let frame = self.close_foreach_body(body_cur, body_env, header_block, &phi_slots);
 
-        let mut exit_env = self.fork_env(&header_env);
+        let mut exit_env = header_env;
         exit_env.remove(cursor_name.as_str());
-        let mut after_incoming: Vec<(BlockId, Env)> =
-            vec![(header_block, self.fork_env(&exit_env))];
+        // The join has at least this edge, so it never reads its fallback, and the exit's map
+        // moves into the edge with no copy.
+        let mut after_incoming: Vec<(BlockId, Env)> = vec![(header_block, exit_env)];
         after_incoming.extend(frame.break_edges);
-        *env = self.merge_envs(after_block, after_incoming, &exit_env);
+        self.merge_into(after_block, after_incoming, &Env::default(), env);
         self.emit_release(after_block, cursor_v);
         *cur = after_block;
     }

@@ -1208,10 +1208,11 @@ impl<'a> Lowering<'a> {
             self.emit_retain(kept.keep, keep_v);
         }
         self.seal(kept.keep, Terminator::Jump(merge));
-        *env = self.merge_envs(
+        self.merge_into(
             merge,
             vec![(kept.keep, keep_env), (stored, std::mem::take(env))],
             &Env::default(),
+            env,
         );
         let (value, _) = self.emit(
             merge,
