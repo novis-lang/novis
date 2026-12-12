@@ -2523,9 +2523,10 @@ pub(crate) fn lower_method_of(
     // PHP 8's constructor promotion: the parameter *is* the property, so the
     // store the author did not write is emitted here, before the body, in
     // declaration order. See `promoted_stores`.
-    if let Some(class) = name.rsplit_once("::").and_then(|(class, method)| {
-        (method == "constructor" && !is_static).then_some(class)
-    }) {
+    if let Some(class) = name
+        .rsplit_once("::")
+        .and_then(|(class, method)| (method == "constructor" && !is_static).then_some(class))
+    {
         promoted_stores(&mut low, cur, class, m, src, &mut env);
     }
 

@@ -6930,15 +6930,9 @@ impl<'a> Lowering<'a> {
                     },
                 );
                 match narrowed {
-                    Some(to) => self.checked_narrowed_read(
-                        read,
-                        to,
-                        &class_label,
-                        &name,
-                        span,
-                        env,
-                        cur,
-                    ),
+                    Some(to) => {
+                        self.checked_narrowed_read(read, to, &class_label, &name, span, env, cur)
+                    }
                     None => read,
                 }
             }
