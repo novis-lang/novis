@@ -1053,7 +1053,18 @@ builds, and the session builds once they all end.
                 - [x] A written `Core` class name shares the process's `Core` table name
                   (`core_lib::resolve_ref_in`, `55485ab88f`): the check 289,689, 7.24;
                   `code refs` 263,358, 6.58.
-                - [ ] The `check` profile, and the sites both rank next (### Next).
+                - [x] The `check` profile (`.agent-tmp/profile-large-check.txt`).
+                - [x] A declaration's name in the index is one shared string, and the
+                  postings share it and each used and missed name (`067e622bbd`):
+                  `code refs` 256,221.
+                - [x] The effect summaries borrow each function's name (`acbe730aac`): the
+                  check 286,567.
+                - [x] A pass that walks a declaration shares its declared name from the
+                  symbol table (`SymbolTable::declared_name`, `76738ec6e3`): the check
+                  284,301, `code refs` 254,069.
+                - [x] A frame label is one allocation (`cc5559ff50`): the check 281,850,
+                  7.04.
+                - [ ] The sites both profiles rank next (### Next).
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -1078,19 +1089,19 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first three items are done. On `large_program` the check
-is at 60.98 bytes per source byte (bound 66.9) and 7.24 allocations per token, 289,689
-(bound 8.0). A cold `code refs` at one worker is at 61.25 (bound 67.3) and 6.58, 263,358
-(bound 7.3). At every core it measured 66.04 to 73.07 run alone (bound 79.3) and 7.39
-allocations per token, 295,952 (bound 9.2). The bounds were not lowered: each figure plus
-10% rounds to the bound it has. The workers test measured 1.16, 1.17 and 1.18 (bound 1.25).
+is at 60.22 bytes per source byte (bound 66.9) and 7.04 allocations per token, 281,850
+(bound 8.0). A cold `code refs` at one worker is at 60.15 (bound 67.3) and 6.35, 254,069
+(bound 7.3). At every core it measured 71.83 beside the check (bound 79.3) and 7.17,
+287,029 (bound 9.2). No bound moved: each figure plus 10% is within 0.2 of its bound. The
+workers test last measured 1.16 to 1.18 (bound 1.25), before this session.
 
-This session took a new `code refs` profile on `large_program`
-(`.agent-tmp/profile-large-code3.txt`) and four of its small sites: the `Revocable` name in
-the hierarchy pass (`7c9a79c622`), the extension set's digest text (`776006b58b`: a 0.7 MB
-string per set, built only to be hashed), the sink carriers' names and the
-topmost-declaration walk's ancestor list (`f362a7a801`), and a written `Core` class name
-(`55485ab88f`: `nvs_types::core_lib::resolve_ref_in` shares the process's `Core` table key,
-used by `resolve_class_expr` and `FileScope::resolved_name`).
+This session took a `large_program` profile of `check` (`.agent-tmp/profile-large-check.txt`)
+and four sites: a declaration's name in the index (`067e622bbd`: `Declaration::symbol` is an
+`Arc<str>`, a type's is its `QName`'s own, and the `types`, `by_symbol`, `by_used` and
+`by_missed` postings share their keys), the effect summaries' names (`acbe730aac`:
+`effects::Summaries<'a>` borrows them), the declared name of each class in six passes
+(`76738ec6e3`: `SymbolTable::declared_name`, an `Option<&SymbolTable>` on
+`collect_links_with` and `collect_members_with`), and the frame label (`cc5559ff50`).
 
 The acceptance sweep's seven nightly failures: `origin/main` is still `e3a5a4e8ea` (checked
 with `git fetch` this session), and nightly 48852666865 ran on it (`gh run view`: head
@@ -1104,20 +1115,37 @@ push.
 
 **The final bounds** (`crates/nvs-cli/tests/start_cost.rs`, `CODE_ONE_WORKER`,
 `CODE_EVERY_CORE`, `CHECK`): 24 bytes per source byte for `code refs` at one worker and at
-every core, 14 for the check, and 4 allocations per token for both. The figures are 61.25,
-73.07, 60.98, 6.58 and 7.24, so each needs structural work.
+every core, 14 for the check, and 4 allocations per token for both. The figures are 60.15,
+71.83, 60.22, 6.35 and 7.04, so each needs structural work: no site left in either profile
+is over 2% of blocks.
 
-**First, in order:** 1. A `large_program` profile of `check` (`bun nv start-cost --profile
-check --large`, in the background). 2. The `code refs` profile's sites left
+**First, in order:** 1. The `check` profile's sites
+(`.agent-tmp/profile-large-check.txt`, taken before this session's four slices). By bytes
+live at the peak, which is now in the lowering: the `Stmt` and `ClassMember` lists 4.2% and
+4.0% (exact), the effect parts' `OwnedSlot` sets' rehash 3.2% (`effects.rs:127`,
+`Touches::Slots`: sized from nothing), the `MethodSig` map's rehash 3.1%, the `ExprInfo`
+list's growth 3.1% and its `reserve` 2.1%, the `(Box<str>, Uses)` map's rehash 3.1%, the
+summaries' map 2.6% (now 16 bytes a key smaller), the boxed `FileOutput`s 2.5%, the
+`ClassLayout` map's rehash 2.2% (keyed on `String`). By blocks: `insert_member` 1.9%
+(weighed), `QName::join` 1.5% (the six passes now taken; `Resolver::declare`,
+`declare_owned_enums` and `AliasResolver::record_members` are left, 421 each, and
+`layout::collect_own`, which has no symbol table in reach), `split_segments` 1.4%
+(`qname_segments` 67%, `UseMaps::walk` 33%), `Summaries::of_named` 1.2% (now taken), the
+`OwnedSlot` sets 1.1%, `QName::member_text` 1.0%, `Surface::write_piece` 1.0%, the IR's
+`Inst` and `BasicBlock` lists and `Lowering::new` 0.9% each (one per function per
+lowering: `fn_label` at `lower/mod.rs:3706` and `member` beside it are a `String` each),
+`frame_label` 1.8% (now taken). The lowering's per-function lists are the lever the bound
+of 4 needs: each file is lowered two or three times. 2. The `code refs` profile's sites left
 (`.agent-tmp/profile-large-code3.txt`). By bytes live at the peak: the postings map's
 rehash 5.6% (`HashMap<Arc<str>, Posted>`), the `Stmt`, `ClassMember`, surface `Row` and
 syntax index `Entry` lists 4.3 to 5.0% (exact), `add_keyed` 4.3%, `Declaration`'s growth
 3.8%, the `MethodSig` and `(Box<str>, Uses)` maps' rehashes 3.7% each, `Trivia` 2.9%. By
 blocks: the `ignore` walk 4.4% (stays), `walk::Node`'s exact lists 3.1%, `index::add`'s
-closure 2.3% (`index.rs:4459`), `insert_member` 2.1% (weighed), `QName::parse` 1.9%,
-`Surfaces::record` 1.7% (`file_key.rs:352`), `QName::join`'s `shared_concat` 1.6%,
-`split_segments` 1.5% (`qname_segments` 44%, `UseMaps::walk` 33%, `FileScope::of` 22%),
-`index::add_keyed` 1.2%, `QName`'s `Display` 1.2%. `QName::parse`'s callers left:
+closure 2.3% (now mostly taken: `by_supertype`, `by_unfollowed`, `by_written`,
+`by_used_on`, `by_missed_on` and `by_short` still copy a new key), `insert_member` 2.1%
+(weighed), `QName::parse` 1.9%, `Surfaces::record` 1.7% (`file_key.rs:352`), `QName::join`'s
+`shared_concat` 1.6%, `split_segments` 1.5%, `index::add_keyed` 1.2%, `QName`'s `Display`
+1.2%. `QName::parse`'s callers left:
 `scan_shape` (the declared name itself, so it stays), `requires::record_name`,
 `ext_lib::enum_name` (`ext_lib.rs:156`, a `String` and a name per lookup),
 `core_lib::base`'s and `core_lib::lower`'s (once per process), and
@@ -1129,8 +1157,11 @@ reach. 3. The earlier notes: `Resolver::declare`'s join
 (`resolve.rs:157`, `members.rs:592`, `link_targets.rs:231`) split one `namespace` line each,
 with no `use` maps in reach.
 
-Tests that may go red at the full gate, from this session: an `nvs-lsp` test that pins an
-extension set's digest (the same bytes are hashed, so none is expected), and an `nvs-types`
+Tests that may go red at the full gate, from this session: an `nvs-lsp` test that compares a
+`Declaration`'s `symbol` with a `String` (every test target builds, so none is expected), and
+an `nvs-hir` hierarchy or member test that calls `collect_links_with` or
+`collect_members_with` (each takes the symbol table now; every test target builds). From the
+session before: an `nvs-lsp` test that pins an extension set's digest (the same bytes are hashed, so none is expected), and an `nvs-types`
 or `nvs-lsp` test of a written `Core` name with another case, such as `core\Arr` (it misses
 the table and is built as before, so none is expected). From the session before: an
 `nvs-hir` `requires` test that counts the names a walk built (none is expected).
