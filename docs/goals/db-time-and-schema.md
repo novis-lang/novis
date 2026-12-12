@@ -381,40 +381,39 @@ are disjoint. None of them builds, and the session builds once they all end.
 
 ### 7. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
 - [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 6 are done. Their server legs first run in CI (no Docker here). `bun nv proofs --gate --goal db-time-and-schema` owes nothing, and `bun nv site
---check stale review changes` is green. `Transaction::executeMany` has its own card,
-`TX_EXECUTE_MANY_DOC` in `crates/nvs-stdlib/src/db/registry.rs`. Every `Core\Db` perf figure was
-recorded after the last registry edit. The `Row::instant` examples need PostgreSQL, so example 02's
-`.out` was written from the code and not by a run.
-
-The nightly 49004866603 ran at a786f45b5d, 58 commits before this handoff. At HEAD, `cargo fmt
---check`, `bun nv rules --check` and `bun nv site --check changes roadmap` are green. The Windows
-`whole_hit` and `test_watch` files pass by name. The `walk.rs:1758` table, the cold-memory drift and
-the site stale keys it named were touched by later commits and are not rerun yet.
-
-Tests that may go red at stage 7's full gate:
-- `task-after-response-deadline-of-zero-or-less-is-already-over.nvst`: red once under load, green
-  alone.
-- The open causes of push run 48973092234: the `cold_memory.rs:730` and `zero_growth.rs:409` byte
-  drift, and nvs-lsp `walk.rs:736` and `:791`.
-- ASAN and linux conformance 2/2 (also red in nightly 49004866603). Their logs stop in nvs-runtime's
-  lib tests, at 696 tests, with no error line. A crash or a hang that prints nothing: run
-  nvs-runtime's lib tests with `bun nv linux-test` and read any `HANG:` report.
-- `miri (syntax)`: `walk::tests::every_kind_the_walk_answers_with_is_in_the_table`
-  (`crates/nvs-syntax/src/walk.rs:1758`), possibly fixed by e702ede9ac.
+Stages 1 to 6 are done; their server legs first run in CI. Stage 7 ran `looper verify` twice, and
+three causes are fixed: 8ff63080bd (a `queryEach` walk counted a statement per row, in
+`db/stream.rs` `stream_step`; `statementCount`'s capability row and third case; `executeMany`'s
+own card in the delegation test, `OWN_CARD`), 5cec70c5dc (`Uses::settle`'s spare tables freed at
+the long idle, bisected to 12af9e88f4), and ee18227114 (a footprint log's writes move none of
+`process_heap`'s debug counts, so `start_cost` holds its bounds under verify's
+`NVS_FOOTPRINT_LOG`; about 700 allocations still escape the bracket).
 
 ### Next
 
-Stage 7, the gate stage. Run the check the pack names. At a full gate that is `looper verify` in the
-background, then `bun nv verify --doc` and `bun nv ci --check`. Otherwise a build, clippy, this
-goal's tests by name and `bun nv close --goal db-time-and-schema`.
+Stage 7, at a full gate. Fix these reds of the second verify (run at 5cec70c5dc) in one pass:
+- `cold_memory`, `after_the_long_idle_the_live_heap_is_the_baseline_to_the_byte` (`:730`), 68
+  bytes, green in a shell. Its `Editor` runs the language server in the test process, so the
+  footprint recorder's set of lines is in `process_live_bytes` (`budget/registry.rs`), and a path
+  read first after the baseline adds a line. The fix is to keep the log's bytes out of that sum too,
+  as ee18227114 does for the counts.
+- `cold_memory` `:669` (10 vs 16) and `:886` (15 vs 16, 0 vs 10), and `zero_growth.rs:409` (a
+  time-limited request, -1,784 bytes): red beside other binaries only. Read each assertion's
+  counts before blaming load.
+- `lsp_zero_growth`, `a_disk_change_grows_nothing` (`:388`), 256 bytes, at the first run only. Six
+  parallel copies passed. It also measures its own process with the footprint log on.
+- Not run here: ASAN and linux conformance 2/2 from nightly 49004866603, whose logs stop in
+  nvs-runtime's lib tests with no error line. Run them with `bun nv linux-test`.
+
+Then `looper verify` in the background once more, then `bun nv verify --doc` and `bun nv ci
+--check`.
 
 - Any edit to `crates/nvs-stdlib/src/db/registry.rs` makes every `Core\Db` figure stale again. Then
   rerun `bun nv proofs --record-perf --group <class>` for each class `--owed` names, on an idle

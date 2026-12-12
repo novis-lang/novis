@@ -26,6 +26,11 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **When a test is red under verify and green in a shell, rerun it with `NVS_FOOTPRINT_LOG` set
+  before you blame load.** In `db-time-and-schema`'s stage 7, `start_cost` was red at two gates and
+  green four times in a shell, under load too. Verify's recorder sets the footprint log for every
+  test binary (`tools/nv/select/record.ts`, `env`), and the log's writes reached `nvs`'s counts. See
+  `crates/nvs-runtime/src/budget.rs`, `keep_footprint_outside`.
 - **Give `--record-perf` one `--group` per class, and run it on an idle machine.** In
   `db-time-and-schema`'s stage 6, `--group 'Core\Db'` recorded only the `Core\Db` class's own
   members, and 180 figures of its classes stayed stale. A run beside four subagents' builds measured
