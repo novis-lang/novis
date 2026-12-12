@@ -428,7 +428,7 @@ struct Ratios {
     loads_per_file: f64,
 }
 
-/// A cold `nvs code refs` at one worker measured 83.84 bytes per source byte, 13.08
+/// A cold `nvs code refs` at one worker measured 83.84 bytes per source byte, 12.99
 /// allocations per token, 1 parse and 1 load per file. A declaration surface's rows are written
 /// in one buffer the file shares, and each keeps an exact copy. Its members reuse one list of
 /// cuts, and a local's name is shared by its scope, its assigned set and the body's recorded
@@ -438,7 +438,7 @@ struct Ratios {
 /// file, so these cases drive `refs`.
 const CODE_ONE_WORKER: Ratios = Ratios {
     peak_per_byte: 92.3,
-    allocations_per_token: 14.4,
+    allocations_per_token: 14.3,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
@@ -456,7 +456,7 @@ const CODE_EVERY_CORE: Ratios = Ratios {
     loads_per_file: 1.1,
 };
 
-/// A cold whole-program `nvs check` measured 70.59 bytes per source byte, 8.56 allocations per
+/// A cold whole-program `nvs check` measured 70.52 bytes per source byte, 8.31 allocations per
 /// token, 1 parse and 1 load per file, in a run without `--count`. Its warnings lower one file
 /// at a time, which costs one more lowering of most files and holds no more than one file's IR.
 /// Each walked file's expression facts are live once: the session writes the file's record to
@@ -492,10 +492,12 @@ const CODE_EVERY_CORE: Ratios = Ratios {
 /// reuse one function's lists, and an effect summary's slots share their names, so a join
 /// copies no name and a lookup builds none. A record is written into the lists and maps the
 /// thread's last record emptied. A local's name is copied once per body, and its scope, its
-/// assigned set and the body's recorded locals share it.
+/// assigned set and the body's recorded locals share it. A branch's environment is copied into a
+/// map an earlier function freed, and a method's return check builds its label only for a
+/// diagnostic.
 const CHECK: Ratios = Ratios {
     peak_per_byte: 77.7,
-    allocations_per_token: 9.5,
+    allocations_per_token: 9.2,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
