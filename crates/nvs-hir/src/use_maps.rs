@@ -57,17 +57,28 @@ impl UseMaps {
     #[must_use]
     pub fn of(stmts: &[Stmt], src: &SourceFile) -> Self {
         let mut maps = Self::default();
-        maps.walk(stmts, src, &mut [].iter());
+        maps.walk(stmts, src, &mut [].iter(), true);
         maps
     }
 
     /// [`Self::of`], taking each `use` line's target from `imports`, the file's imports in
     /// the order the resolver collected them, so a target already parsed is shared. A line
-    /// whose span is not the next import's is parsed.
+    /// whose span is not the next import's is parsed. `namespaces` are each `namespace`
+    /// line's segments at the line's start, as the resolver split them, so none is split
+    /// again.
     #[must_use]
-    pub fn of_imports(stmts: &[Stmt], src: &SourceFile, imports: &[Import]) -> Self {
-        let mut maps = Self::default();
-        maps.walk(stmts, src, &mut imports.iter());
+    pub fn of_imports(
+        stmts: &[Stmt],
+        src: &SourceFile,
+        imports: &[Import],
+        mut namespaces: Vec<(BytePos, Box<[String]>)>,
+    ) -> Self {
+        namespaces.sort_unstable_by_key(|(at, _)| *at);
+        let mut maps = Self {
+            namespaces,
+            ..Self::default()
+        };
+        maps.walk(stmts, src, &mut imports.iter(), false);
         maps
     }
 
@@ -117,23 +128,29 @@ impl UseMaps {
         after.checked_sub(1).and_then(|i| self.at[i].1.as_ref())
     }
 
+    /// Walks `stmts` into these maps. Where `split`, each `namespace` line's
+    /// segments are split into [`Self::namespaces`], in a list of exactly
+    /// their number.
     fn walk(
         &mut self,
         stmts: &[Stmt],
         src: &SourceFile,
         imports: &mut std::slice::Iter<'_, Import>,
+        split: bool,
     ) {
         let mut current: Option<Arc<UseMap>> = None;
         for stmt in stmts {
             match &stmt.kind {
                 StmtKind::NamespaceDecl(NamespaceDecl { name, body, .. }) => {
-                    if let Some(name) = name {
-                        let segments = QName::split_segments(name_text(src, name));
+                    if let Some(name) = name.as_ref().filter(|_| split) {
+                        let text = name_text(src, name);
+                        let mut segments = Vec::with_capacity(text.split('\\').count());
+                        segments.extend(text.split('\\').map(str::to_owned));
                         self.namespaces
                             .push((stmt.span.start, segments.into_boxed_slice()));
                     }
                     match body {
-                        Some(block) => self.walk(&block.stmts, src, imports),
+                        Some(block) => self.walk(&block.stmts, src, imports, split),
                         None => current = None,
                     }
                 }

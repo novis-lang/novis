@@ -840,7 +840,11 @@ fn walk(
         members.check_recording(
             &file.stmts,
             map.file(file.id),
-            (&module.symbols, &module.graph),
+            (
+                &module.symbols,
+                &module.graph,
+                &module.use_maps(map.file(file.id), &file.stmts),
+            ),
             asked.strict_docs,
             (uses.at(file.id), &mut doc_targets),
             diags,

@@ -2,7 +2,7 @@
 //!
 //! See the crate's module docs for where this sits beside the other resolvers.
 
-use nvs_diagnostics::{Diagnostic, Diagnostics, SourceFile, Span, code};
+use nvs_diagnostics::{BytePos, Diagnostic, Diagnostics, SourceFile, Span, code};
 use nvs_syntax::ast::{ClassMember, ClassMemberKind, Name, NamespaceDecl, Stmt, StmtKind};
 use rustc_hash::FxHashMap;
 
@@ -131,86 +131,120 @@ impl Resolver {
         diags: &mut Diagnostics,
     ) {
         let first = self.module.imports.len();
-        self.collect_in(stmts, src, &[], diags);
-        let maps = crate::use_maps::UseMaps::of_imports(stmts, src, &self.module.imports[first..]);
+        let mut namespaces = Vec::new();
+        self.collect_in(stmts, src, &[], &mut namespaces, diags);
+        let maps = crate::use_maps::UseMaps::of_imports(
+            stmts,
+            src,
+            &self.module.imports[first..],
+            namespaces,
+        );
         self.module.use_maps.insert(src.id(), maps);
     }
 
+    /// Collects `stmts`, declared in `namespace`. Each `namespace` line's
+    /// segments are split once, into `namespaces` at the line's start, which
+    /// the file's `use` maps then keep.
     fn collect_in(
         &mut self,
         stmts: &[Stmt],
         src: &SourceFile,
         namespace: &[String],
+        namespaces: &mut Vec<(BytePos, Box<[String]>)>,
         diags: &mut Diagnostics,
     ) {
-        let mut current_ns: Vec<String> = namespace.to_vec();
-        let mut seen_imports: FxHashMap<String, Span> = FxHashMap::default();
-        // The `use` map in force, which an `extend` block's target is read
-        // through.
-        let mut scope: FxHashMap<String, QName> = FxHashMap::default();
+        let mut in_force = InForce::Outer;
+        // The short name each first import of this statement list is under,
+        // a slice of the file's text, as the import's own target ends with it.
+        let mut seen_imports: FxHashMap<&str, Span> = FxHashMap::default();
+        // The first import of each short name since the last `namespace`
+        // line, by position in the module's imports. An `extend` block's
+        // target is read through them.
+        let mut scope: Vec<usize> = Vec::new();
 
         for stmt in stmts {
+            let current_ns: &[String] = match in_force {
+                InForce::Outer => namespace,
+                InForce::Line(at) => &namespaces[at].1,
+                InForce::Global => &[],
+            };
             match &stmt.kind {
                 StmtKind::NamespaceDecl(NamespaceDecl { name, body, .. }) => {
-                    let new_ns = name
-                        .as_ref()
-                        .map_or_else(Vec::new, |n| qname_segments(src, n));
+                    let segments = name.as_ref().map(|n| exact_segments(name_text(src, n)));
                     match body {
-                        Some(block) => self.collect_in(&block.stmts, src, &new_ns, diags),
+                        Some(block) => {
+                            let inner = segments.as_deref().unwrap_or_default();
+                            self.collect_in(&block.stmts, src, inner, namespaces, diags);
+                            if let Some(segments) = segments {
+                                namespaces.push((stmt.span.start, segments));
+                            }
+                        }
                         None => {
-                            current_ns = new_ns;
+                            in_force = match segments {
+                                Some(segments) => {
+                                    namespaces.push((stmt.span.start, segments));
+                                    InForce::Line(namespaces.len() - 1)
+                                }
+                                None => InForce::Global,
+                            };
                             seen_imports.clear();
                             scope.clear();
                         }
                     }
                 }
                 StmtKind::UseDecl(use_decl) => {
-                    let target = self.module.symbols.name_of(name_text(src, &use_decl.path));
-                    let short_name = target.short_name().to_owned();
-                    if let Some(&prev_span) = seen_imports.get(&short_name) {
+                    let written = name_text(src, &use_decl.path);
+                    let target = self.module.symbols.name_of(written);
+                    let short = written.rsplit('\\').next().unwrap_or(written);
+                    if let Some(&prev_span) = seen_imports.get(short) {
                         diags.report(
                             Diagnostic::error(
                                 code::E_DUPLICATE_DECLARATION,
-                                format!("`{short_name}` is already imported"),
+                                format!("`{short}` is already imported"),
                             )
                             .with_primary(use_decl.path.span, "duplicate import")
                             .with_secondary(prev_span, "previously imported here"),
                         );
                     } else {
-                        seen_imports.insert(short_name.clone(), use_decl.path.span);
-                        scope.insert(short_name.clone(), target.clone());
+                        seen_imports.insert(short, use_decl.path.span);
+                        scope.push(self.module.imports.len());
                     }
                     self.module.imports.push(Import {
-                        short_name,
+                        short_name: target.short_name().to_owned(),
                         target,
                         span: use_decl.path.span,
                         resolved: false,
                     });
                 }
                 StmtKind::ClassDecl(decl) => {
-                    self.declare(SymbolKind::Class, &current_ns, &decl.name, src, diags);
-                    self.declare_owned_enums(&current_ns, &decl.name, &decl.members, src, diags);
+                    self.declare(SymbolKind::Class, current_ns, &decl.name, src, diags);
+                    self.declare_owned_enums(current_ns, &decl.name, &decl.members, src, diags);
                 }
                 StmtKind::InterfaceDecl(decl) => {
-                    self.declare(SymbolKind::Interface, &current_ns, &decl.name, src, diags);
-                    self.declare_owned_enums(&current_ns, &decl.name, &decl.members, src, diags);
+                    self.declare(SymbolKind::Interface, current_ns, &decl.name, src, diags);
+                    self.declare_owned_enums(current_ns, &decl.name, &decl.members, src, diags);
                 }
                 StmtKind::EnumDecl(decl) => {
-                    self.declare(SymbolKind::Enum, &current_ns, &decl.name, src, diags);
+                    self.declare(SymbolKind::Enum, current_ns, &decl.name, src, diags);
                 }
                 StmtKind::TypeAliasDecl(decl) => {
-                    self.declare(SymbolKind::TypeAlias, &current_ns, &decl.name, src, diags);
+                    self.declare(SymbolKind::TypeAlias, current_ns, &decl.name, src, diags);
                 }
                 StmtKind::AttributeDecl(decl) => {
-                    self.declare(SymbolKind::Attribute, &current_ns, &decl.name, src, diags);
+                    self.declare(SymbolKind::Attribute, current_ns, &decl.name, src, diags);
                 }
                 // A block's nested enum is declared on the extended type, as
                 // `<Type>::<Enum>`, and noted with the block that declares it.
                 StmtKind::ExtendDecl(decl) => {
-                    self.declare(SymbolKind::Extend, &current_ns, &decl.name, src, diags);
-                    let block = QName::join(&current_ns, name_text(src, &decl.name));
+                    self.declare(SymbolKind::Extend, current_ns, &decl.name, src, diags);
+                    let block = QName::join(current_ns, name_text(src, &decl.name));
+                    let imports = &self.module.imports;
+                    let scope: FxHashMap<String, QName> = scope
+                        .iter()
+                        .map(|&at| (imports[at].short_name.clone(), imports[at].target.clone()))
+                        .collect();
                     let target =
-                        crate::resolve_ref(name_text(src, &decl.target), &current_ns, &scope);
+                        crate::resolve_ref(name_text(src, &decl.target), current_ns, &scope);
                     for member in &decl.members {
                         if let ClassMemberKind::Enum(nested) = &member.kind {
                             let key = QName::member(&target, name_text(src, &nested.name));
@@ -490,6 +524,25 @@ pub(crate) fn name_text<'a>(src: &'a SourceFile, name: &Name) -> &'a str {
 #[must_use]
 pub fn qname_segments(src: &SourceFile, name: &Name) -> Vec<String> {
     QName::split_segments(name_text(src, name))
+}
+
+/// `text`'s segments, each its own string, in a list of exactly their number.
+fn exact_segments(text: &str) -> Box<[String]> {
+    let mut segments = Vec::with_capacity(text.split('\\').count());
+    segments.extend(text.split('\\').map(str::to_owned));
+    segments.into_boxed_slice()
+}
+
+/// Which namespace is in force in one statement list of
+/// [`Resolver::collect_in`].
+#[derive(Clone, Copy)]
+enum InForce {
+    /// The namespace the list was collected in.
+    Outer,
+    /// A `namespace` line's, at this position of the list of them.
+    Line(usize),
+    /// The global namespace, after a `namespace` line with no name.
+    Global,
 }
 
 /// Resolves one parsed file's namespace/`use`/declaration structure in one

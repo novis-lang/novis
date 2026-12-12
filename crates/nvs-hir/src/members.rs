@@ -122,7 +122,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use crate::doc_targets::{DocTarget, Resolved};
 use crate::hierarchy::{ClassGraph, CoreRoster, resolve_ref};
 use crate::qname::QName;
-use crate::resolve::{name_text, qname_segments};
+use crate::resolve::name_text;
 use crate::symbol::SymbolTable;
 use crate::use_maps::UseMaps;
 
@@ -463,7 +463,7 @@ impl<'a> MemberResolver<'a> {
         self.check_recording(
             stmts,
             src,
-            (symbols, graph),
+            (symbols, graph, &UseMaps::of(stmts, src)),
             strict_docs,
             (
                 &mut crate::uses::Uses::off(),
@@ -476,12 +476,14 @@ impl<'a> MemberResolver<'a> {
     /// [`Self::check`], recording into `uses` each class, member and doc
     /// tag target the file names, and each one it failed to find
     /// (`crate::uses`), and into `targets` what each doc tag that names
-    /// something resolved to (`crate::doc_targets`).
+    /// something resolved to (`crate::doc_targets`). `maps` are the file's
+    /// `use` maps, which give each `namespace` line's segments and the
+    /// imports after a run of `use` lines.
     pub fn check_recording(
         &self,
         stmts: &[Stmt],
         src: &SourceFile,
-        (symbols, graph): (&SymbolTable, &ClassGraph),
+        (symbols, graph, maps): (&SymbolTable, &ClassGraph, &UseMaps),
         strict_docs: bool,
         (uses, targets): (&mut crate::uses::Uses, &mut crate::doc_targets::DocTargets),
         diags: &mut Diagnostics,
@@ -489,6 +491,7 @@ impl<'a> MemberResolver<'a> {
         let mut env = Env {
             symbols,
             graph,
+            maps,
             table: &self.table,
             stmts,
             core: self.core.names(),
@@ -520,6 +523,8 @@ struct Ctx<'a> {
 struct Env<'a> {
     symbols: &'a SymbolTable,
     graph: &'a ClassGraph,
+    /// The file's `use` maps, built once by the resolver.
+    maps: &'a UseMaps,
     table: &'a MemberTable,
     /// The file's top-level statements, which is where an undeclared class
     /// side's `use` line would go (`crate::imports::import_site`).
@@ -590,15 +595,21 @@ fn check_stmts(
 ) {
     // Borrowed until a `namespace` or `use` changes them, so a nested block,
     // which checks every statement of a body through here, copies nothing.
+    // A `namespace` line's segments and the imports after a run of `use`
+    // lines are the file's `use` maps', which split and parse each once.
+    let maps = env.maps;
     let mut current_ns: Cow<'_, [String]> = Cow::Borrowed(namespace);
     let mut current_imports: Cow<'_, FxHashMap<String, QName>> = Cow::Borrowed(imports);
+    let mut imported = false;
 
     for stmt in stmts {
+        if imported && !matches!(stmt.kind, StmtKind::UseDecl(_)) {
+            current_imports = Cow::Borrowed(maps.before(stmt));
+            imported = false;
+        }
         match &stmt.kind {
-            StmtKind::NamespaceDecl(NamespaceDecl { name, body, .. }) => {
-                let new_ns = name
-                    .as_ref()
-                    .map_or_else(Vec::new, |n| qname_segments(src, n));
+            StmtKind::NamespaceDecl(NamespaceDecl { body, .. }) => {
+                let new_ns = maps.namespace_of(stmt, src);
                 match body {
                     Some(block) => check_stmts(
                         &block.stmts,
@@ -609,17 +620,12 @@ fn check_stmts(
                         env,
                     ),
                     None => {
-                        current_ns = Cow::Owned(new_ns);
+                        current_ns = new_ns;
                         current_imports = Cow::Owned(FxHashMap::default());
                     }
                 }
             }
-            StmtKind::UseDecl(use_decl) => {
-                let target = env.symbols.name_of(name_text(src, &use_decl.path));
-                current_imports
-                    .to_mut()
-                    .insert(target.short_name().to_owned(), target);
-            }
+            StmtKind::UseDecl(_) => imported = true,
             StmtKind::ClassDecl(decl) => {
                 let qname = env.symbols.joined_name(&current_ns, name_text(src, &decl.name));
                 let ctx = Ctx {
@@ -3344,7 +3350,11 @@ mod tests {
         members.check_recording(
             &stmts,
             map.file(file),
-            (&module.symbols, &module.graph),
+            (
+                &module.symbols,
+                &module.graph,
+                &module.use_maps(map.file(file), &stmts),
+            ),
             false,
             (&mut crate::uses::Uses::off(), &mut targets),
             &mut diags,
