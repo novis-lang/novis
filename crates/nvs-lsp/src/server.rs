@@ -2601,7 +2601,7 @@ fn uses_in(
     let mut sites: Vec<Site> = index
         .occurrences_in(here)
         .iter()
-        .filter(|occurrence| occurrence.symbol == symbol)
+        .filter(|occurrence| *occurrence.symbol == *symbol)
         .map(|occurrence| occurrence.site.clone())
         .chain(
             index

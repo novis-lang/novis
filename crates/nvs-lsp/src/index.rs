@@ -370,8 +370,10 @@ pub struct Construction {
 /// Narrowing that is a node per member name and is that module's to give.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Occurrence {
-    /// The name this use resolved to.
-    pub symbol: String,
+    /// The name this use resolved to. A type's name shares the resolved
+    /// `QName`'s text, and every other name is copied once per file
+    /// ([`Spelled`]), so a name used many times in one file is one string.
+    pub symbol: Arc<str>,
     /// Where it was written.
     pub site: Site,
     /// The method whose body this use is written in, spelled as its
@@ -711,13 +713,9 @@ fn shrink_strings(strings: &mut Vec<String>) {
     }
 }
 
-/// Frees the room of `occurrences` and of each one's strings and path beyond
-/// their length.
+/// Frees the room of `occurrences` beyond its length.
 fn shrink_occurrences(occurrences: &mut Vec<Occurrence>) {
     occurrences.shrink_to_fit();
-    for used in occurrences {
-        used.symbol.shrink_to_fit();
-    }
 }
 
 impl LookedUp {
@@ -950,7 +948,7 @@ type At = (Arc<Path>, usize);
 /// search. **Cost:** an insert or a remove in the middle of a long list moves
 /// the entries after it. A cold index posts each file's entries after the
 /// files before it, so most inserts append.
-type Postings = FxHashMap<String, Vec<At>>;
+type Postings = FxHashMap<Arc<str>, Vec<At>>;
 
 impl SymbolIndex {
     /// The index over the tree `scope` selects, `root` being the workspace
@@ -1344,7 +1342,7 @@ impl SymbolIndex {
     pub fn compact(&mut self) {
         let mut shared: BTreeSet<Arc<Path>> = BTreeSet::new();
         for postings in self.postings_mut() {
-            let entries: Vec<(String, Vec<At>)> = std::mem::take(postings)
+            let entries: Vec<(Arc<str>, Vec<At>)> = std::mem::take(postings)
                 .into_iter()
                 .map(|(name, at)| {
                     let at = at
@@ -1361,7 +1359,7 @@ impl SymbolIndex {
                             (path, row)
                         })
                         .collect();
-                    (String::from(name.into_boxed_str()), at)
+                    (name, at)
                 })
                 .collect();
             *postings = entries.into_iter().collect();
@@ -2900,7 +2898,7 @@ impl SymbolIndex {
         let mut files = BTreeSet::new();
         let mut queue = vec![class.to_owned()];
         while let Some(above) = queue.pop() {
-            for (path, at) in self.by_supertype.get(&above).into_iter().flatten() {
+            for (path, at) in self.by_supertype.get(above.as_str()).into_iter().flatten() {
                 let Some((stored, indexed)) = self.files.get_key_value(&**path) else {
                     continue;
                 };
@@ -3177,7 +3175,7 @@ impl SymbolIndex {
             .iter()
             .any(|member| {
                 self.by_use
-                    .contains_key(&format!("Core\\Program::{member}"))
+                    .contains_key(format!("Core\\Program::{member}").as_str())
             });
         let decls = self.declarations_in(path);
         decls
@@ -3196,8 +3194,9 @@ impl SymbolIndex {
                 match declared.kind {
                     DeclKind::Method => !self.reached_otherwise(declared),
                     DeclKind::Property => declared.visibility != Visibility::Public,
-                    DeclKind::EnumCase => owner_of(&declared.symbol)
-                        .is_none_or(|owner| !self.by_use.contains_key(&format!("{owner}::cases"))),
+                    DeclKind::EnumCase => owner_of(&declared.symbol).is_none_or(|owner| {
+                        !self.by_use.contains_key(format!("{owner}::cases").as_str())
+                    }),
                     DeclKind::Class
                     | DeclKind::Interface
                     | DeclKind::Enum
@@ -3220,7 +3219,7 @@ impl SymbolIndex {
     /// a name a string or the configuration writes.
     fn used(&self, declared: &Declaration, scope: &Unused) -> bool {
         let name = own_name(&declared.symbol);
-        self.by_use.contains_key(&declared.symbol)
+        self.by_use.contains_key(declared.symbol.as_str())
             || self.entered(declared)
             || self.by_written.contains_key(name)
             || scope.configured.contains(name)
@@ -3233,7 +3232,7 @@ impl SymbolIndex {
         !declared.routes.is_empty()
             || declared.test
             || declared.attributed
-            || self.by_request.contains_key(&declared.symbol)
+            || self.by_request.contains_key(declared.symbol.as_str())
     }
 
     /// Whether the method `declared` is reached with no occurrence of its
@@ -3260,7 +3259,7 @@ impl SymbolIndex {
                 if !seen.insert(other.symbol.clone()) {
                     continue;
                 }
-                if self.by_use.contains_key(&other.symbol) || self.entered(other) {
+                if self.by_use.contains_key(other.symbol.as_str()) || self.entered(other) {
                     return true;
                 }
                 pending.push(other.symbol.clone());
@@ -3486,9 +3485,10 @@ impl SymbolIndex {
     /// checker did not resolve names a method of the same name.
     #[must_use]
     pub fn unfollowed(&self, method: &str) -> bool {
-        let by_name = method
-            .rsplit_once("::")
-            .is_some_and(|(_, name)| self.by_unfollowed.contains_key(&format!("::{name}")));
+        let by_name = method.rsplit_once("::").is_some_and(|(_, name)| {
+            self.by_unfollowed
+                .contains_key(format!("::{name}").as_str())
+        });
         by_name || self.by_unfollowed.contains_key(method)
     }
 
@@ -3766,10 +3766,10 @@ impl SymbolIndex {
             add(&mut self.by_symbol, &declared.symbol, posting);
         }
         for (at, used) in indexed.occurrences.iter().enumerate() {
-            add(&mut self.by_use, &used.symbol, (Arc::clone(&key), at));
+            add_shared(&mut self.by_use, &used.symbol, (Arc::clone(&key), at));
         }
         for (at, sent) in indexed.requests.iter().enumerate() {
-            add(&mut self.by_request, &sent.symbol, (Arc::clone(&key), at));
+            add_shared(&mut self.by_request, &sent.symbol, (Arc::clone(&key), at));
         }
         for (at, named) in indexed.unfollowed.iter().enumerate() {
             add(&mut self.by_unfollowed, named, (Arc::clone(&key), at));
@@ -4396,11 +4396,21 @@ fn shrink_paths(paths: &mut Vec<PathBuf>) {
 /// Files `posting` under `symbol`, once, in its sorted place. A name already
 /// posted copies no key.
 fn add(postings: &mut Postings, symbol: &str, posting: At) {
+    add_keyed(postings, symbol, posting, || Arc::from(symbol));
+}
+
+/// [`add`] for a name that is already a shared string, which a new key shares.
+fn add_shared(postings: &mut Postings, symbol: &Arc<str>, posting: At) {
+    add_keyed(postings, symbol, posting, || Arc::clone(symbol));
+}
+
+/// [`add`], with `key` making the key of a name not posted yet.
+fn add_keyed(postings: &mut Postings, symbol: &str, posting: At, key: impl FnOnce() -> Arc<str>) {
     let Some(entries) = postings.get_mut(symbol) else {
         let mut entries = Vec::new();
         entries.reserve_exact(1);
         entries.push(posting);
-        postings.insert(symbol.to_owned(), entries);
+        postings.insert(key(), entries);
         return;
     };
     if entries.last().is_none_or(|last| *last < posting) {
@@ -4453,7 +4463,7 @@ pub fn symbol_at(analysed: &Analysed, offset: BytePos) -> Option<String> {
         return Some(key.symbol());
     }
     if let Some((target, _)) = named_at(analysed, offset) {
-        return Some(symbol_of(&target));
+        return Some(symbol_of(&target, &mut Spelled(FxHashSet::default())).to_string());
     }
     doc_symbol_at(analysed, offset)
 }
@@ -5305,6 +5315,7 @@ fn occurrences<'a>(
     path: &Arc<Path>,
 ) -> Uses {
     let mut found = FOUND.take();
+    let mut spelled = Spelled::take();
     let mut requests = Vec::new();
     let mut unfollowed = Vec::new();
     let mut queries = Vec::new();
@@ -5341,16 +5352,16 @@ fn occurrences<'a>(
                 }
                 continue;
             };
-            let symbol = symbol_of(&target);
+            let symbol = symbol_of(&target, &mut spelled);
             let callable = matches!(info, ExprInfo::CallableRef(_));
             if callable {
-                unfollowed.push(symbol.clone());
+                unfollowed.push(symbol.to_string());
             }
             if let ExprInfo::Call(call) = info
                 && let Some(sent) = request_sent(analysed, file, call, node, &mut table)
             {
                 requests.push(Occurrence {
-                    symbol: sent.0,
+                    symbol: spelled.of([sent.0.as_str()]),
                     site: site(path, sent.1),
                     caller: caller(node.span),
                 });
@@ -5393,7 +5404,7 @@ fn occurrences<'a>(
     for name in names {
         let symbol = scope
             .owned_alias(name)
-            .map(|(owner, alias)| format!("{owner}::{alias}"))
+            .map(|(owner, alias)| spelled.of([owner.as_str(), "::", alias]))
             .or_else(|| declared_name(analysed, scope, name));
         if let Some(symbol) = symbol {
             found.push(Occurrence {
@@ -5413,11 +5424,13 @@ fn occurrences<'a>(
             continue;
         };
         found.push(Occurrence {
-            symbol: class.qname.to_string(),
+            symbol: class.qname.shared(),
             site: site(path, owner),
             caller: caller(owner),
         });
-        if let Some(symbol) = owned_member(analysed, &class.qname, text_of(file, member)) {
+        if let Some(symbol) =
+            owned_member(analysed, &class.qname, text_of(file, member), &mut spelled)
+        {
             found.push(Occurrence {
                 symbol,
                 site: site(path, member),
@@ -5432,7 +5445,7 @@ fn occurrences<'a>(
     // keeps one.
     for (span, name) in attribute_uses(analysed, loaded.id) {
         found.push(Occurrence {
-            symbol: name.to_string(),
+            symbol: name.shared(),
             site: site(path, span),
             caller: caller(span),
         });
@@ -5440,7 +5453,7 @@ fn occurrences<'a>(
     // Every key a payload writes is a use of the field it names.
     for key in crate::attribute_decls::written_keys_in(analysed, loaded.id, &roots) {
         found.push(Occurrence {
-            symbol: key.symbol(),
+            symbol: spelled.of([key.attribute.as_str(), "::", key.name]),
             site: site(path, key.span),
             caller: caller(key.span),
         });
@@ -5449,6 +5462,7 @@ fn occurrences<'a>(
     // Two nodes can cover the same bytes — a statement that is one expression —
     // and both read the same entry out of the table. The sort is also what puts
     // the two walks into the one order the index answers in.
+    spelled.done();
     found.sort();
     found.dedup();
     let mut occurrences = Vec::with_capacity(found.len());
@@ -5530,7 +5544,7 @@ fn compared_names<'a>(
                 });
                 if let Some(owner) = owner {
                     found.push(Occurrence {
-                        symbol: format!("{owner}::{property}"),
+                        symbol: joined([owner.as_str(), "::", &property]),
                         site: site(path, span),
                         caller: caller.clone(),
                     });
@@ -5665,7 +5679,7 @@ fn clause_uses(
     let (names, qnames) = paired(written, resolved);
     for (name, qname) in names.iter().zip(qnames) {
         found.push(Occurrence {
-            symbol: qname.to_string(),
+            symbol: qname.shared(),
             site: site(path, *name),
             caller: None,
         });
@@ -5693,7 +5707,7 @@ fn case_qualifier(info: &ExprInfo, node: &walk::Node, path: &Arc<Path>) -> Optio
     };
     let written = node.children.first()?;
     Some(Occurrence {
-        symbol: enum_.to_string(),
+        symbol: enum_.shared(),
         site: site(path, written.name.unwrap_or(written.span)),
         caller: None,
     })
@@ -5733,19 +5747,24 @@ fn class_qualifier(
 
 /// The type the name written at `name` in the file of `scope` resolves to,
 /// spelled the module doc's way, when the program declares it.
-fn declared_name(analysed: &Analysed, scope: &FileScope<'_>, name: Span) -> Option<String> {
+fn declared_name(analysed: &Analysed, scope: &FileScope<'_>, name: Span) -> Option<Arc<str>> {
     let resolved = scope.written_name(name)?;
     let symbol = analysed.module.symbols.get(&resolved)?;
-    Some(symbol.qname.to_string())
+    Some(symbol.qname.shared())
 }
 
 /// The alias or the enum `owner` declares under `name`, spelled the module
 /// doc's way, and nothing for a constant or a name it does not declare.
-fn owned_member(analysed: &Analysed, owner: &QName, name: &str) -> Option<String> {
+fn owned_member(
+    analysed: &Analysed,
+    owner: &QName,
+    name: &str,
+    spelled: &mut Spelled,
+) -> Option<Arc<str>> {
     if analysed.module.aliases.get_member(owner, name).is_some() {
-        return Some(format!("{owner}::{name}"));
+        return Some(spelled.of([owner.as_str(), "::", name]));
     }
-    nvs_hir::owned_enum(owner, name, &analysed.module.symbols).map(|owned| owned.to_string())
+    nvs_hir::owned_enum(owner, name, &analysed.module.symbols).map(|owned| owned.shared())
 }
 
 /// The span of every class name written in `ty`, its type arguments included,
@@ -5797,15 +5816,67 @@ fn type_names(ty: &Type, found: &mut Vec<Span>, qualified: &mut Vec<(Span, Span)
 }
 
 /// What one resolved use names, spelled the module doc's way.
-fn symbol_of(target: &Target<'_>) -> String {
+/// A type's name shares the resolved `QName`'s text, and a member's is
+/// copied once per file through `spelled`.
+fn symbol_of(target: &Target<'_>, spelled: &mut Spelled) -> Arc<str> {
     match target {
-        Target::Type(qname) => qname.to_string(),
-        Target::Method(call) => format!("{}::{}", call.class, call.method),
-        Target::Property { class, name } => format!("{class}::${name}"),
+        Target::Type(qname) => qname.shared(),
+        Target::Method(call) => spelled.of([call.class.as_str(), "::", &call.method]),
+        Target::Property { class, name } => spelled.of([class.as_str(), "::$", name]),
         Target::Constant { class, name } | Target::TypeAlias { class, name } => {
-            format!("{class}::{name}")
+            spelled.of([class.as_str(), "::", name])
         }
     }
+}
+
+/// `parts` joined into one shared string with one allocation.
+fn joined<const N: usize>(parts: [&str; N]) -> Arc<str> {
+    nvs_hir::qname::with_joined(parts.into_iter(), |text| Arc::from(text))
+}
+
+/// The member names one file's uses resolve to, each copied once, so a member
+/// used many times in the file is one shared string. **What it spends:** the
+/// set's room, kept emptied on the thread for its next file ([`SPELLED`]).
+struct Spelled(FxHashSet<Arc<str>>);
+
+impl Spelled {
+    /// The thread's emptied set.
+    fn take() -> Self {
+        Self(SPELLED.take())
+    }
+
+    /// `parts` joined, shared with an earlier use of the same name in the file.
+    fn of<const N: usize>(&mut self, parts: [&str; N]) -> Arc<str> {
+        nvs_hir::qname::with_joined(parts.into_iter(), |text| {
+            if let Some(kept) = self.0.get(text) {
+                return Arc::clone(kept);
+            }
+            let kept: Arc<str> = Arc::from(text);
+            self.0.insert(Arc::clone(&kept));
+            kept
+        })
+    }
+
+    /// Gives the set back to its thread, emptied, unless it grew past
+    /// [`SPELLED_KEPT`].
+    fn done(mut self) {
+        self.0.clear();
+        if self.0.capacity() <= SPELLED_KEPT {
+            SPELLED.set(self.0);
+        }
+    }
+}
+
+/// The most member names of room a thread keeps for its next file's
+/// [`Spelled`].
+const SPELLED_KEPT: usize = 4096;
+
+thread_local! {
+    /// The set [`Spelled`] keeps a file's member names in, kept emptied
+    /// between files. **What it spends:** per thread that indexes files, up
+    /// to [`SPELLED_KEPT`] entries of room (64 KiB), for as long as the
+    /// thread lives.
+    static SPELLED: std::cell::Cell<FxHashSet<Arc<str>>> = std::cell::Cell::new(FxHashSet::default());
 }
 
 /// Where in `node` the name this use resolved to was written.

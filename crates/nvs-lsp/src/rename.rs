@@ -1791,7 +1791,7 @@ fn namespaced(
     let neighbours: Vec<(String, Site)> = index
         .occurrences_in(&path)
         .iter()
-        .map(|used| (used.symbol.clone(), used.site.clone()))
+        .map(|used| (used.symbol.to_string(), used.site.clone()))
         .chain(
             index
                 .mentions_in(&path)

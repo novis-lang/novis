@@ -4476,7 +4476,7 @@ fn in_reach(cursor: &Cursor<'_>, spelled: Spelled) -> Vec<CompletionItem> {
         .map(|path| symbols.occurrences_in(path))
         .unwrap_or_default()
         .iter()
-        .map(|occurrence| occurrence.symbol.as_str())
+        .map(|occurrence| &*occurrence.symbol)
         .collect();
     let candidates = every_type(symbols, Some(analysed));
     let taken = taken_among(&candidates, &imports, &here);

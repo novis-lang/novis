@@ -1202,7 +1202,7 @@ impl<'a> Reader<'a> {
     }
 
     fn occurrence(&mut self) -> Option<Occurrence> {
-        let symbol = self.string()?;
+        let symbol = Arc::from(self.str()?);
         let site = self.site()?;
         let caller = if self.present()? {
             Some(Arc::from(self.string()?))

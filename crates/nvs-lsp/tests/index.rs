@@ -515,7 +515,7 @@ fn a_reader_that_is_not_open_waits_and_keeps_its_files() {
         index
             .occurrences_in(&dir.at("main.nvs"))
             .iter()
-            .filter(|used| used.symbol == "Counter::bump")
+            .filter(|used| &*used.symbol == "Counter::bump")
             .count()
     };
     assert_eq!(calls(&index), 1, "main.nvs calls `bump` once");
@@ -1258,7 +1258,7 @@ mod never_stale {
             index
                 .occurrences_in(file)
                 .iter()
-                .any(|used| used.symbol == symbol)
+                .any(|used| &*used.symbol == symbol)
         })
     }
 

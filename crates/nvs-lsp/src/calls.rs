@@ -77,7 +77,7 @@ pub fn outgoing<'a>(index: &'a SymbolIndex, method: &str) -> Vec<Calls<'a>> {
     grouped(
         calls
             .chain(sent)
-            .map(|edge| (edge.symbol.clone(), &edge.site)),
+            .map(|edge| (edge.symbol.to_string(), &edge.site)),
     )
 }
 

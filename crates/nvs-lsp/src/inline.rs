@@ -989,7 +989,7 @@ pub fn at(
         let short = source.get(name.range()).unwrap_or_default();
         (
             format!("Inline this call to `{short}`"),
-            used.symbol.clone(),
+            used.symbol.to_string(),
             Some(used.site.clone()),
         )
     } else if let Some((symbol, _)) = crate::index::declared_at(analysed, offset) {
