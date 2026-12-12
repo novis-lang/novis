@@ -450,7 +450,7 @@ fn check_files(
             None => {
                 let mut output = crate::FileOutput::empty(anon_fn_seq, exprs.part());
                 if partial.is_some() {
-                    output.uses = nvs_hir::Uses::recording();
+                    output.uses = nvs_hir::Uses::recording_in_spare();
                     if let Some(declared) = signatures.uses.get(&id) {
                         output.uses.absorb_from(declared);
                     }
@@ -473,6 +473,9 @@ fn check_files(
                         &module.graph,
                         interner,
                     );
+                }
+                if output.uses.is_on() {
+                    output.uses.settle();
                 }
                 output.end_seq = end_seq;
                 output.diags = file_diags.take();

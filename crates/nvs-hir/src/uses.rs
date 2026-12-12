@@ -31,13 +31,32 @@
 //! distinct name per file, for as long as the check's output is kept. Each
 //! name is an `Arc<str>`, so a copy of a set shares its names. **What it
 //! spends:** a 16-byte reference-count header per name.
+//!
+//! A file's check fills its two sets in its thread's spare tables
+//! ([`Uses::recording_in_spare`]) and keeps one exact copy of each
+//! ([`Uses::settle`]), so a set grows in place and the output allocates once
+//! per set. **What it spends:** per thread that checks, two tables of at most
+//! [`SPARE_NAMES`] names each, for as long as the thread lives.
 
+use std::cell::RefCell;
 use std::sync::Arc;
 
 use nvs_diagnostics::SourceId;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::QName;
+
+/// The most names a spare table keeps room for. A file that names more
+/// gives its room back to the allocator, not to the thread.
+pub const SPARE_NAMES: usize = 4096;
+
+/// One set's table of names.
+type Names = FxHashSet<Arc<str>>;
+
+thread_local! {
+    /// The emptied `used` and `missed` tables the last settled set gave back.
+    static SPARE: RefCell<(Names, Names)> = RefCell::new((Names::default(), Names::default()));
+}
 
 /// The names one file's check found and failed to find.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -61,6 +80,37 @@ impl Uses {
             on: true,
             ..Self::default()
         }
+    }
+
+    /// An empty set that records into its thread's spare tables. Call
+    /// [`settle`](Self::settle) once it is filled, to keep exact copies and
+    /// give the room back.
+    #[must_use]
+    pub fn recording_in_spare() -> Self {
+        let (used, missed) = SPARE.with(|spare| std::mem::take(&mut *spare.borrow_mut()));
+        Self {
+            on: true,
+            used,
+            missed,
+        }
+    }
+
+    /// Moves each set's names into a table of exactly their room, and gives
+    /// the old tables to the thread's spare, emptied. A set with no name
+    /// allocates nothing.
+    pub fn settle(&mut self) {
+        let used = exact_copy(&mut self.used);
+        let missed = exact_copy(&mut self.missed);
+        let room_used = std::mem::replace(&mut self.used, used);
+        let room_missed = std::mem::replace(&mut self.missed, missed);
+        SPARE.with(|spare| {
+            let (spare_used, spare_missed) = &mut *spare.borrow_mut();
+            for (room, slot) in [(room_used, spare_used), (room_missed, spare_missed)] {
+                if room.capacity() <= SPARE_NAMES && room.capacity() > slot.capacity() {
+                    *slot = room;
+                }
+            }
+        });
     }
 
     /// Whether the set has no name, found or missed.
@@ -164,7 +214,9 @@ impl Uses {
             (&mut self.used, &other.used),
             (&mut self.missed, &other.missed),
         ] {
-            if mine.is_empty() {
+            // A clone makes a table of `theirs`' own room, so an empty side
+            // with room enough keeps its room and inserts each name instead.
+            if mine.is_empty() && mine.capacity() < theirs.len() {
                 mine.clone_from(theirs);
                 continue;
             }
@@ -201,6 +253,13 @@ impl Uses {
         out.sort_unstable();
         out
     }
+}
+
+/// A table of exactly `set`'s names, which leaves `set` empty with its room.
+fn exact_copy(set: &mut FxHashSet<Arc<str>>) -> FxHashSet<Arc<str>> {
+    let mut exact = FxHashSet::with_capacity_and_hasher(set.len(), Default::default());
+    exact.extend(set.drain());
+    exact
 }
 
 /// Adds `owner::member` to `set` unless it is there. The key is joined on the
