@@ -951,7 +951,51 @@ type At = (Arc<Path>, usize);
 /// search. **Cost:** an insert or a remove in the middle of a long list moves
 /// the entries after it. A cold index posts each file's entries after the
 /// files before it, so most inserts append.
-type Postings = FxHashMap<Arc<str>, Vec<At>>;
+type Postings = FxHashMap<Arc<str>, Posted>;
+
+/// One name's entries, sorted by path and then position, each once. A name
+/// with one entry keeps it in the map's own slot, so it allocates nothing,
+/// and a second entry moves both into a list.
+///
+/// **Cost:** a slot is 32 bytes, 8 more than a list's, for every name. A name
+/// with one entry saves its list's 24 bytes and one allocation, and most
+/// names have one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Posted {
+    One(At),
+    Many(Vec<At>),
+}
+
+impl std::ops::Deref for Posted {
+    type Target = [At];
+
+    fn deref(&self) -> &[At] {
+        match self {
+            Posted::One(at) => std::slice::from_ref(at),
+            Posted::Many(entries) => entries,
+        }
+    }
+}
+
+impl<'a> IntoIterator for &'a Posted {
+    type Item = &'a At;
+    type IntoIter = std::slice::Iter<'a, At>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+impl FromIterator<At> for Posted {
+    fn from_iter<I: IntoIterator<Item = At>>(entries: I) -> Self {
+        let mut entries: Vec<At> = entries.into_iter().collect();
+        if entries.len() == 1 {
+            Posted::One(entries.pop().expect("the list has one entry"))
+        } else {
+            Posted::Many(entries)
+        }
+    }
+}
 
 impl SymbolIndex {
     /// The index over the tree `scope` selects, `root` being the workspace
@@ -1345,21 +1389,22 @@ impl SymbolIndex {
     pub fn compact(&mut self) {
         let mut shared: BTreeSet<Arc<Path>> = BTreeSet::new();
         for postings in self.postings_mut() {
-            let entries: Vec<(Arc<str>, Vec<At>)> = std::mem::take(postings)
+            let entries: Vec<(Arc<str>, Posted)> = std::mem::take(postings)
                 .into_iter()
                 .map(|(name, at)| {
                     let at = at
-                        .into_iter()
+                        .iter()
                         .map(|(path, row)| {
-                            let path = match shared.get(&*path) {
+                            let path: &Path = path;
+                            let path = match shared.get(path) {
                                 Some(one) => Arc::clone(one),
                                 None => {
-                                    let one: Arc<Path> = Arc::from(&*path);
+                                    let one: Arc<Path> = Arc::from(path);
                                     shared.insert(Arc::clone(&one));
                                     one
                                 }
                             };
-                            (path, row)
+                            (path, *row)
                         })
                         .collect();
                     (name, at)
@@ -4421,30 +4466,51 @@ fn add_shared(postings: &mut Postings, symbol: &Arc<str>, posting: At) {
 
 /// [`add`], with `key` making the key of a name not posted yet.
 fn add_keyed(postings: &mut Postings, symbol: &str, posting: At, key: impl FnOnce() -> Arc<str>) {
-    let Some(entries) = postings.get_mut(symbol) else {
-        let mut entries = Vec::new();
-        entries.reserve_exact(1);
-        entries.push(posting);
-        postings.insert(key(), entries);
+    let Some(posted) = postings.get_mut(symbol) else {
+        postings.insert(key(), Posted::One(posting));
         return;
     };
-    if entries.last().is_none_or(|last| *last < posting) {
-        entries.push(posting);
-    } else if let Err(at) = entries.binary_search(&posting) {
-        entries.insert(at, posting);
+    match posted {
+        Posted::One(first) => {
+            if *first == posting {
+                return;
+            }
+            let mut entries = Vec::with_capacity(4);
+            let first = first.clone();
+            if first < posting {
+                entries.extend([first, posting]);
+            } else {
+                entries.extend([posting, first]);
+            }
+            *posted = Posted::Many(entries);
+        }
+        Posted::Many(entries) => {
+            if entries.last().is_none_or(|last| *last < posting) {
+                entries.push(posting);
+            } else if let Err(at) = entries.binary_search(&posting) {
+                entries.insert(at, posting);
+            }
+        }
     }
 }
 
 /// Removes `posting` from under `symbol`, and the name with it once nothing is
 /// left under it, so the map's size follows what is indexed.
 fn remove(postings: &mut Postings, symbol: &str, posting: &At) {
-    if let Some(entries) = postings.get_mut(symbol) {
-        if let Ok(at) = entries.binary_search(posting) {
-            entries.remove(at);
+    let Some(posted) = postings.get_mut(symbol) else {
+        return;
+    };
+    let empty = match posted {
+        Posted::One(only) => only == posting,
+        Posted::Many(entries) => {
+            if let Ok(at) = entries.binary_search(posting) {
+                entries.remove(at);
+            }
+            entries.is_empty()
         }
-        if entries.is_empty() {
-            postings.remove(symbol);
-        }
+    };
+    if empty {
+        postings.remove(symbol);
     }
 }
 
@@ -6275,22 +6341,24 @@ mod postings_tests {
     use std::path::Path;
     use std::sync::Arc;
 
-    use super::{At, Postings, add, remove};
+    use super::{At, Posted, Postings, add, remove};
 
     /// A name's postings are sorted by path and then position, each once, and
-    /// a name's first posting takes exactly its room.
+    /// a name's first posting is kept in its slot with no list.
     #[test]
     fn a_names_postings_are_one_sorted_list() {
         let a: Arc<Path> = Arc::from(Path::new("a.nvs"));
         let b: Arc<Path> = Arc::from(Path::new("b.nvs"));
         let mut postings = Postings::default();
         add(&mut postings, "X", (Arc::clone(&b), 2));
-        assert_eq!(postings["X"].capacity(), 1);
+        assert!(matches!(postings["X"], Posted::One(_)));
+        add(&mut postings, "X", (Arc::clone(&b), 2));
+        assert!(matches!(postings["X"], Posted::One(_)));
         add(&mut postings, "X", (Arc::clone(&a), 7));
         add(&mut postings, "X", (Arc::clone(&b), 1));
         add(&mut postings, "X", (Arc::clone(&b), 2));
         add(&mut postings, "X", (Arc::clone(&b), 9));
-        let listed: Vec<At> = postings["X"].clone();
+        let listed: Vec<At> = postings["X"].to_vec();
         assert_eq!(
             listed,
             [
