@@ -11,7 +11,9 @@
 //! per process from the binary's own registry. The extension set is the configuration's, so
 //! [`seed`] runs in [`build_signatures`](crate::signatures::build_signatures) for every check,
 //! after the natives and before any user declaration is collected. It spends one signature per
-//! loaded class per check, and nothing for a program checked with no set.
+//! loaded class per check, and nothing for a program checked with no set. The built-in
+//! components' manifests are the binary's, so their classes are built once per process
+//! ([`BuiltIns`]), and a check whose set starts with them shares those classes.
 //!
 //! **A built-in component's manifest class is its engine**, and [`seed`] records it with the
 //! component's name and the class's card ([`ClassSignature::engine`](crate::signatures::ClassSignature::engine)). A call to it outside
@@ -173,6 +175,67 @@ pub fn signatures(manifests: &[Arc<Manifest>], interner: &mut TypeInterner) -> S
     let mut table = SignatureTable::new();
     seed(&mut table, interner, manifests);
     table
+}
+
+/// The built-in components' classes, built once per process.
+///
+/// The built-in manifests are the binary's own, so every check that loads them would build the
+/// same classes. The first set that starts with built-in manifests builds them here, over the
+/// `Core` base, and every later set that starts with the same manifests shares them. A set that
+/// starts with other built-in manifests builds its own, as before.
+///
+/// **What it spends:** one copy of the built-in classes and of the types they name, for the life
+/// of the process. Each check that used to build and free that copy now shares it.
+pub(crate) struct BuiltIns {
+    /// The manifests the classes were built from, in the set's order.
+    manifests: Vec<Arc<Manifest>>,
+    /// The types the classes name, over the `Core` base. A check's interner sits on it.
+    pub(crate) interner: TypeInterner,
+    /// Each class the manifests declare, with what [`seed`] records for it.
+    classes: Vec<(QName, Arc<crate::signatures::ClassSignature>)>,
+}
+
+impl BuiltIns {
+    /// The process's built-in classes, when `extensions` starts with the manifests they were
+    /// built from. `None` for a set with no built-in manifest first.
+    pub(crate) fn of(extensions: &[Arc<Manifest>]) -> Option<&'static Self> {
+        static BUILT_INS: std::sync::OnceLock<BuiltIns> = std::sync::OnceLock::new();
+        let count = extensions
+            .iter()
+            .take_while(|manifest| manifest.builtin.is_some())
+            .count();
+        let set = extensions.get(..count).filter(|set| !set.is_empty())?;
+        let built = BUILT_INS.get_or_init(|| Self::build(set));
+        let same = built.manifests.len() == set.len()
+            && built
+                .manifests
+                .iter()
+                .zip(set)
+                .all(|(kept, given)| Arc::ptr_eq(kept, given) || kept == given);
+        same.then_some(built)
+    }
+
+    fn build(set: &[Arc<Manifest>]) -> Self {
+        let _quiet = nvs_footprint::Quiet::new();
+        let mut interner = TypeInterner::new();
+        interner.layer_over(&crate::core_lib::base().interner);
+        let mut table = SignatureTable::new();
+        seed(&mut table, &mut interner, set);
+        Self {
+            manifests: set.to_vec(),
+            interner,
+            classes: table.into_shared_classes(),
+        }
+    }
+
+    /// Puts every built-in class into `table`, shared, and returns how many manifests of the set
+    /// that covers.
+    pub(crate) fn seed(&self, table: &mut SignatureTable) -> usize {
+        for (qname, sig) in &self.classes {
+            table.seed_shared(qname.clone(), Arc::clone(sig));
+        }
+        self.manifests.len()
+    }
 }
 
 /// Adds the class of every manifest in `manifests` to `table`.
@@ -465,5 +528,35 @@ fn tainted_output(returns: TypeId, interner: &mut TypeInterner) -> TypeId {
             interner.make_union(members)
         }
         _ => crate::expr::quals::tainted_result(returns, interner),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// No other test of this crate loads a built-in manifest, so the process's [`BuiltIns`]
+    /// are this set's.
+    #[test]
+    fn two_checks_of_one_built_in_set_share_its_classes() {
+        let path = nvs_repo::path("tests/conformance/ext/fixtures/ledger/manifest.json");
+        let bytes = std::fs::read(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()));
+        let mut manifest = Manifest::parse(&bytes).expect("the fixture's manifest reads");
+        manifest.builtin = Some("ledger".to_owned());
+        let qname = QName::parse(&manifest.class);
+        let set = vec![Arc::new(manifest)];
+        let (mut first, mut second) = (TypeInterner::new(), TypeInterner::new());
+        let one = crate::signatures::seeded(&set, &mut first);
+        let two = crate::signatures::seeded(&set, &mut second);
+        let (one, two) = (
+            one.get(&qname).expect("the first table has the class"),
+            two.get(&qname).expect("the second table has the class"),
+        );
+        assert!(one.engine.is_some(), "the class is the component's engine");
+        assert!(!one.methods.is_empty(), "the class has its methods");
+        assert!(
+            std::ptr::eq(one, two),
+            "both tables share one signature of the class"
+        );
     }
 }

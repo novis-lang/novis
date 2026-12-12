@@ -428,7 +428,7 @@ struct Ratios {
     loads_per_file: f64,
 }
 
-/// A cold `nvs code refs` at one worker measured 63.96 bytes per source byte, 9.50
+/// A cold `nvs code refs` at one worker measured 63.72 bytes per source byte, 8.89
 /// allocations per token, 1 parse and 1 load per file. A parse's syntax index and trivia take
 /// exactly their room, and an index row is 40 bytes. Every use a file's record lists shares
 /// the file's path and its method's name. The check cache keeps each file's output in a box of
@@ -449,26 +449,28 @@ struct Ratios {
 /// uses and a parse's trivia are exact copies of their thread's lists. A use of a type shares
 /// the resolved name's text, and a file's uses of one member share one copy of its name.
 /// The deprecation notices read the `use` maps the resolver recorded, and a name a file
-/// writes for a declared class is the declaration's own.
+/// writes for a declared class is the declaration's own. The built-in components' classes
+/// are built once per process, and every check shares them.
 const CODE_ONE_WORKER: Ratios = Ratios {
-    peak_per_byte: 71.3,
-    allocations_per_token: 10.5,
+    peak_per_byte: 70.1,
+    allocations_per_token: 9.8,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
 
-/// The same call at every core measured, at 15 workers, 87.51 to 87.76 bytes per source byte
-/// beside the file's other cases, 17.33 allocations per token, 1 parse and 1
+/// The same call at every core measured, at 15 workers, 83.94 to 84.75 bytes per source byte
+/// beside the file's other cases, 11.96 allocations per token, 1 parse and 1
 /// load per file. The bound is the higher figure's. A part checks
 /// against its plan's resolution and starts from its plan's signatures, and interns its own
 /// types over its plan's interner, so neither the loads, the signatures nor the interner grow
 /// with the workers. The parts of a plan share one list of the files the plan read. A
 /// worker keeps no output of a part it ran, and an empty bucket of its cache's map is 16
-/// bytes. The peak is 1.09 to 1.10 times the peak at one worker, which
-/// [`a_cold_index_peak_does_not_grow_with_its_workers`] bounds.
+/// bytes. No part builds the built-in components' classes again. The peak is 1.14 to 1.17
+/// times the peak at one worker, which [`a_cold_index_peak_does_not_grow_with_its_workers`]
+/// bounds.
 const CODE_EVERY_CORE: Ratios = Ratios {
-    peak_per_byte: 96.6,
-    allocations_per_token: 19.1,
+    peak_per_byte: 93.2,
+    allocations_per_token: 13.2,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };

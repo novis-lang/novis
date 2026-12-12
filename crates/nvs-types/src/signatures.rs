@@ -1100,6 +1100,18 @@ impl SignatureTable {
             .collect()
     }
 
+    /// Every entry this table holds itself, each in the `Arc` a later table
+    /// shares ([`Self::seed_shared`]).
+    pub(crate) fn into_shared_classes(self) -> Vec<(QName, Arc<ClassSignature>)> {
+        self.by_class.into_iter().collect()
+    }
+
+    /// Puts `sig` in as `qname`'s entry, shared with whoever else holds it.
+    /// Only [`crate::ext_lib`] calls it, for a built-in component's class.
+    pub(crate) fn seed_shared(&mut self, qname: QName, sig: Arc<ClassSignature>) {
+        self.by_class.insert(qname, sig);
+    }
+
     /// Every property initializer written in the program, paired with the
     /// declared type it is written into.
     ///
@@ -1455,10 +1467,13 @@ pub(crate) fn seeded(
     // earlier check layered over it, which an editor keeps across checks. One
     // that already has types in it and no base would give the native types
     // other ids, so it seeds its own.
+    // The built-in components' classes are built once per process. A fresh
+    // interner sits on the types they name, so their ids hold in it.
+    let built_ins = crate::ext_lib::BuiltIns::of(extensions);
     let mut table = if interner.is_empty() || interner.is_layered() {
         let base = crate::core_lib::base();
         if interner.is_empty() {
-            interner.layer_over(&base.interner);
+            interner.layer_over(built_ins.map_or(&base.interner, |built| &built.interner));
         }
         SignatureTable::over(&base.classes)
     } else {
@@ -1468,8 +1483,13 @@ pub(crate) fn seeded(
     };
     // The loaded extension set next, still ahead of every user declaration. It
     // is the configuration's and not the binary's, so it is a layer over the
-    // frozen base rather than part of it — see `crate::ext_lib`.
-    crate::ext_lib::seed(&mut table, interner, extensions);
+    // frozen base rather than part of it — see `crate::ext_lib`. An interner
+    // that does not sit on the built-in classes' types seeds them itself.
+    let rest = match built_ins {
+        Some(built) if interner.sits_on(&built.interner) => built.seed(&mut table),
+        _ => 0,
+    };
+    crate::ext_lib::seed(&mut table, interner, &extensions[rest..]);
     table
 }
 

@@ -609,9 +609,10 @@ pub fn shared_list<T>(items: Vec<T>) -> Arc<[T]> {
 ///
 /// An interner may sit on top of a frozen `base` that lives for the whole
 /// process: the base's types keep their ids, and this interner numbers its own
-/// types after them. [`crate::core_lib::base`] is the one base, so the types
-/// `Core`'s signatures name are interned once per process rather than once per
-/// check.
+/// types after them. [`crate::core_lib::base`] is the root of every base, so the
+/// types `Core`'s signatures name are interned once per process rather than once
+/// per check. The built-in components' types sit on it in one more frozen layer
+/// (`crate::ext_lib::BuiltIns`).
 ///
 /// It is `Clone` for a caller that keeps one interner across checks and hands
 /// a reader a copy: every id the copy holds names the same type in both.
@@ -781,6 +782,16 @@ impl TypeInterner {
         match &self.base {
             Some(Base::Static(_)) => true,
             Some(Base::Shared(base)) => base.is_layered(),
+            None => false,
+        }
+    }
+
+    /// Whether `frozen` is a base of this interner, at any depth, so every id
+    /// `frozen` gave out names the same type here.
+    pub(crate) fn sits_on(&self, frozen: &'static Self) -> bool {
+        match &self.base {
+            Some(Base::Static(base)) => std::ptr::eq(*base, frozen) || base.sits_on(frozen),
+            Some(Base::Shared(base)) => base.sits_on(frozen),
             None => false,
         }
     }
