@@ -61,7 +61,7 @@
 //! Everything is dropped with the answer.
 
 use nvs_diagnostics::{BytePos, PositionEncoding, Span};
-use nvs_syntax::walk::{self, Field, Node};
+use nvs_syntax::walk::{self, Node};
 
 use crate::document::{Analysed, Documents, analyse_rewritten};
 use crate::position::range_at;
@@ -818,10 +818,7 @@ pub(crate) fn runs_first(ancestor: &Node, child: &Node, source: &str) -> bool {
         .children
         .first()
         .is_some_and(|first| first.span == child.span);
-    let op = ancestor.fields.iter().find_map(|(key, field)| match field {
-        Field::Word(word) if *key == "op" => Some(*word),
-        _ => None,
-    });
+    let op = ancestor.fields.word("op");
     match ancestor.kind {
         "Binary" if matches!(op, Some("And" | "Or" | "Coalesce")) => first,
         "Assign" if op.is_some_and(|op| op.starts_with("Coalesce")) => first,

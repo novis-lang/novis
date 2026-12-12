@@ -157,7 +157,109 @@ pub struct Node {
     pub children: Vec<Node>,
     /// This production's own scalars, in a fixed order per production — the
     /// module doc's third decision says which scalars those are.
-    pub fields: Vec<(&'static str, Field)>,
+    pub fields: Fields,
+}
+
+/// A production's own scalars, at most two, in their fixed order.
+///
+/// Each production writes one of a few fixed sets of scalars, so the node
+/// keeps which set it is, its one word and its one flag, and builds each
+/// `(label, value)` pair as it is read. **Cost:** 24 bytes in each node, the
+/// size of the list it replaces, and no allocation for a node with scalars.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub struct Fields {
+    shape: Shape,
+    word: &'static str,
+    flag: bool,
+}
+
+/// Which scalars a [`Fields`] has, in order.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+enum Shape {
+    /// None at all.
+    #[default]
+    None,
+    /// `value`, a flag.
+    Value,
+    /// `op`, a word.
+    Op,
+    /// `op`, a word, then `byRef`, a flag.
+    Assign,
+    /// `member`, a word.
+    Member,
+    /// `nullsafe`, a flag, then `member`, a word.
+    NullsafeMember,
+    /// `target`, a word.
+    Target,
+}
+
+/// The pairs of one [`Fields`], in order.
+pub type FieldsIter = std::iter::Chain<
+    std::option::IntoIter<(&'static str, Field)>,
+    std::option::IntoIter<(&'static str, Field)>,
+>;
+
+impl Fields {
+    const fn of(shape: Shape, word: &'static str, flag: bool) -> Self {
+        Self { shape, word, flag }
+    }
+
+    const fn pair(self) -> [Option<(&'static str, Field)>; 2] {
+        let word = Field::Word(self.word);
+        let flag = Field::Flag(self.flag);
+        match self.shape {
+            Shape::None => [None, None],
+            Shape::Value => [Some(("value", flag)), None],
+            Shape::Op => [Some(("op", word)), None],
+            Shape::Assign => [Some(("op", word)), Some(("byRef", flag))],
+            Shape::Member => [Some(("member", word)), None],
+            Shape::NullsafeMember => [Some(("nullsafe", flag)), Some(("member", word))],
+            Shape::Target => [Some(("target", word)), None],
+        }
+    }
+
+    /// Each scalar's label and value, in the production's order.
+    pub fn iter(&self) -> FieldsIter {
+        let [first, second] = self.pair();
+        first.into_iter().chain(second)
+    }
+
+    /// How many scalars there are.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.iter().count()
+    }
+
+    /// Whether there are none.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.shape == Shape::None
+    }
+
+    /// The word under `label`, and [`None`] for a flag or a label this node
+    /// does not have.
+    #[must_use]
+    pub fn word(&self, label: &str) -> Option<&'static str> {
+        self.iter().find_map(|(at, value)| match value {
+            Field::Word(word) if at == label => Some(word),
+            Field::Word(_) | Field::Flag(_) => None,
+        })
+    }
+}
+
+impl std::fmt::Debug for Fields {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list().entries(self.iter()).finish()
+    }
+}
+
+impl IntoIterator for &Fields {
+    type Item = (&'static str, Field);
+    type IntoIter = FieldsIter;
+
+    fn into_iter(self) -> FieldsIter {
+        self.iter()
+    }
 }
 
 /// One scalar of a production: a word the grammar chose, or a flag it recorded.
@@ -165,7 +267,7 @@ pub struct Node {
 /// Both are the parser's own vocabulary rather than the source's, on the same
 /// terms as [`Node::kind`]: a spelling written here is what a consumer freezes,
 /// so renaming the Rust variant behind it changes no consumer's contract.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Field {
     /// A fixed spelling out of a closed set — an operator, or which form a
     /// member name took.
@@ -428,7 +530,7 @@ pub fn located_within(
                 .unwrap_or_else(|| Span::at(id, 0)),
             name: None,
             children,
-            fields: Vec::new(),
+            fields: Fields::default(),
         }
     };
     Ok(Located { tree, map })
@@ -642,19 +744,19 @@ fn stmt(s: &Stmt) -> Node {
         span: s.span,
         name,
         children: kids,
-        fields: Vec::new(),
+        fields: Fields::default(),
     }
 }
 
 /// One expression, and the nodes under it.
 fn expr(e: &Expr) -> Node {
     let mut kids = Vec::new();
-    let mut fields = Vec::new();
+    let mut fields = Fields::default();
     let mut name = None;
     let kind = match &e.kind {
         ExprKind::Null => "Null",
         ExprKind::Bool(value) => {
-            fields.push(("value", Field::Flag(*value)));
+            fields = Fields::of(Shape::Value, "", *value);
             "Bool"
         }
         ExprKind::Int(_) => "Int",
@@ -698,30 +800,29 @@ fn expr(e: &Expr) -> Node {
             "ArrayLiteral"
         }
         ExprKind::Unary { op, expr: operand } => {
-            fields.push(("op", Field::Word(unary_op(*op))));
+            fields = Fields::of(Shape::Op, unary_op(*op), false);
             kids.push(expr(operand));
             "Unary"
         }
         ExprKind::PreIncDec { op, expr: operand } => {
-            fields.push(("op", Field::Word(inc_dec_op(*op))));
+            fields = Fields::of(Shape::Op, inc_dec_op(*op), false);
             kids.push(expr(operand));
             "PreIncDec"
         }
         ExprKind::PostIncDec { op, expr: operand } => {
-            fields.push(("op", Field::Word(inc_dec_op(*op))));
+            fields = Fields::of(Shape::Op, inc_dec_op(*op), false);
             kids.push(expr(operand));
             "PostIncDec"
         }
         ExprKind::Binary { op, operands } => {
-            fields.push(("op", Field::Word(binary_op(*op))));
+            fields = Fields::of(Shape::Op, binary_op(*op), false);
             kids.push(expr(&operands.lhs));
             kids.push(expr(&operands.rhs));
             "Binary"
         }
         ExprKind::Assign { op, by_ref, sides } => {
             let (target, value) = (&sides.target, &sides.value);
-            fields.push(("op", Field::Word(assign_op(*op))));
-            fields.push(("byRef", Field::Flag(*by_ref)));
+            fields = Fields::of(Shape::Assign, assign_op(*op), *by_ref);
             kids.push(expr(target));
             kids.push(expr(value));
             "Assign"
@@ -768,8 +869,7 @@ fn expr(e: &Expr) -> Node {
             type_args,
             args,
         } => {
-            fields.push(("nullsafe", Field::Flag(*nullsafe)));
-            fields.push(("member", Field::Word(member_form(method))));
+            fields = Fields::of(Shape::NullsafeMember, member_form(method), *nullsafe);
             name = member_span(method);
             kids.push(expr(&object.expr()));
             push_member_name(&mut kids, method);
@@ -783,7 +883,7 @@ fn expr(e: &Expr) -> Node {
             type_args,
             args,
         } => {
-            fields.push(("member", Field::Word(member_form(method))));
+            fields = Fields::of(Shape::Member, member_form(method), false);
             name = member_span(method);
             kids.push(expr(&class.expr()));
             push_member_name(&mut kids, method);
@@ -796,8 +896,7 @@ fn expr(e: &Expr) -> Node {
             nullsafe,
             property,
         } => {
-            fields.push(("nullsafe", Field::Flag(*nullsafe)));
-            fields.push(("member", Field::Word(member_form(property))));
+            fields = Fields::of(Shape::NullsafeMember, member_form(property), *nullsafe);
             name = member_span(property);
             kids.push(expr(&object.expr()));
             push_member_name(&mut kids, property);
@@ -827,7 +926,7 @@ fn expr(e: &Expr) -> Node {
             type_args,
             args,
         } => {
-            fields.push(("target", Field::Word(new_target(target))));
+            fields = Fields::of(Shape::Target, new_target(target), false);
             match target {
                 NewTarget::Name(written) => name = Some(written.span),
                 NewTarget::SelfTy | NewTarget::StaticTy | NewTarget::ParentTy => {}
@@ -1084,7 +1183,7 @@ fn member(m: &ClassMember) -> Node {
         span: m.span,
         name,
         children: kids,
-        fields: Vec::new(),
+        fields: Fields::default(),
     }
 }
 
@@ -1098,7 +1197,7 @@ fn enum_case(c: &EnumCase) -> Node {
         span: c.span,
         name: Some(c.name.span),
         children: kids,
-        fields: Vec::new(),
+        fields: Fields::default(),
     }
 }
 
@@ -1116,7 +1215,7 @@ fn push_attributes(kids: &mut Vec<Node>, groups: &[AttributeGroup]) {
                 .iter()
                 .map(|field| expr(&field.value))
                 .collect(),
-            fields: Vec::new(),
+            fields: Fields::default(),
         });
     }
 }
@@ -1222,7 +1321,7 @@ fn push_shape(kids: &mut Vec<Node>, span: Span, fields: &[ShapeField]) {
         span,
         name: None,
         children: inner,
-        fields: Vec::new(),
+        fields: Fields::default(),
     });
 }
 
@@ -1306,7 +1405,7 @@ fn switch_case(case: &SwitchCase) -> Node {
         span: case.span,
         name: None,
         children: kids,
-        fields: Vec::new(),
+        fields: Fields::default(),
     }
 }
 
@@ -1328,7 +1427,7 @@ fn hook(hook: &PropertyHook) -> Node {
         span: hook.span,
         name: None,
         children: kids,
-        fields: Vec::new(),
+        fields: Fields::default(),
     }
 }
 
@@ -1438,6 +1537,35 @@ mod tests {
         .expect("parses");
         let kinds: Vec<&str> = tree.descendants().iter().map(|n| n.kind).collect();
         assert_eq!(kinds, ["ClassDecl", "Method", "Echo", "Int"]);
+    }
+
+    /// A node keeps its scalars in itself, in the production's order, and they
+    /// take no more room than the list they replaced.
+    #[test]
+    fn a_nodes_scalars_are_kept_in_the_node_in_order() {
+        use super::{Field, Fields, Node};
+        assert!(size_of::<Fields>() <= size_of::<Vec<(&str, Field)>>());
+        assert!(size_of::<Node>() <= 96, "a node is {} bytes", size_of::<Node>());
+        let tree = of_source("<test>", "<?nvs $a = 1; $a?->b(); $a .= 'x'; true;").expect("parses");
+        let scalars: Vec<Vec<(&str, Field)>> = tree
+            .descendants()
+            .iter()
+            .filter(|node| !node.fields.is_empty())
+            .map(|node| node.fields.iter().collect())
+            .collect();
+        assert_eq!(
+            scalars,
+            [
+                vec![("op", Field::Word("Assign")), ("byRef", Field::Flag(false))],
+                vec![("nullsafe", Field::Flag(true)), ("member", Field::Word("written"))],
+                vec![("op", Field::Word("ConcatAssign")), ("byRef", Field::Flag(false))],
+                vec![("value", Field::Flag(true))],
+            ]
+        );
+        let assign = tree.descendants()[1];
+        assert_eq!((assign.kind, assign.fields.word("op")), ("Assign", Some("Assign")));
+        assert_eq!(assign.fields.word("byRef"), None);
+        assert_eq!(assign.fields.len(), 2);
     }
 
     #[test]

@@ -77,7 +77,7 @@
 
 use nvs_diagnostics::{SourceFile, Span};
 use nvs_syntax::ast::Stmt;
-use nvs_syntax::walk::{self, Field, Node};
+use nvs_syntax::walk::{self, Node};
 use rustc_hash::FxHashMap;
 
 use crate::expr::quals;
@@ -344,8 +344,5 @@ fn carrier(node: &Node) -> (bool, usize) {
 
 /// The word `node`'s production recorded under `name`, if it recorded one.
 fn word(node: &Node, name: &str) -> Option<&'static str> {
-    node.fields.iter().find_map(|(field, value)| match value {
-        Field::Word(word) if *field == name => Some(*word),
-        Field::Word(_) | Field::Flag(_) => None,
-    })
+    node.fields.word(name)
 }

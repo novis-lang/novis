@@ -178,10 +178,10 @@ fn node_json(node: &walk::Node, trivia: &[Trivia]) -> Value {
     out.insert("span".into(), json!([node.span.start, node.span.end]));
     for (name, value) in &node.fields {
         let value = match value {
-            walk::Field::Word(word) => Value::from(*word),
-            walk::Field::Flag(flag) => Value::from(*flag),
+            walk::Field::Word(word) => Value::from(word),
+            walk::Field::Flag(flag) => Value::from(flag),
         };
-        out.insert((*name).into(), value);
+        out.insert(name.into(), value);
     }
     out.insert(
         "children".into(),
