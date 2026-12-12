@@ -1085,6 +1085,12 @@ builds, and the session builds once they all end.
                       bound 7.4.
                     - [x] A one-shot check with no store keeps no copy of a walked output
                       (`20f061e20c`).
+                    - [x] A file's declaration surface is written in its thread's buffers,
+                      and a copy of its rows shares them (`245db61ffa`): the check
+                      257,628, 6.44, bound 7.1; `code refs` 240,992, 6.02, bound 6.7.
+                    - [x] A `namespace` line is split once per file, and the member check
+                      reads the resolver's `use` maps (`9e6d4ffca9`): the check 255,632,
+                      `code refs` 238,792.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -1109,15 +1115,18 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first three items are done. On `large_program` the check
-is at 60.24 bytes per source byte (bound 66.9) and 6.64 allocations per token, 265,877
-(bound 7.4, lowered this session). A cold `code refs` at one worker is at 60.19 (bound
-67.3) and 6.30, 252,107 (bound 7.3). At every core it measured 64.89 to 72.80 (bound 79.3)
-and 7.11, 284,656 to 285,066 (bound 9.2). The workers test last measured 1.16 to 1.18
-(bound 1.25), three sessions ago.
+is at 60.29 bytes per source byte (bound 66.9) and 255,632 allocations, 6.39 per token
+(bound 7.1). A cold `code refs` at one worker is at 58.75 (bound 64.7) and 238,792, 5.97
+(bound 6.7). At every core it measured 66.5 to 72.14 (bound 79.3) and 271,549, 6.78 (bound
+7.6). The bounds were lowered after `245db61ffa`'s figures. The workers test last measured
+1.16 to 1.18 (bound 1.25), four sessions ago.
 
-Every `--profile` before `e21ab1b97c` ran with no store, so its check cloned each output.
-The first profile with a store is `.agent-tmp/profile-large-check3.txt` (`dhat.json`).
-Clippy over every target is clean.
+On the 100-copy tree a counted check splits 1,144k allocations (173k tokens) into
+`collection` 255k (1.47 a token), `check` 489k (2.82) and about 390k after it (2.25, the
+warnings' lowering). Each phase needs cutting to reach 4.
+
+The `code refs` profile with a store is `.agent-tmp/profile-large-code4.txt`, taken before
+this session's two slices. Clippy over every target is clean.
 
 The nightly failures: `origin/main` is still `e3a5a4e8ea` and nightly 48852666865 ran on
 it. Local `main` fixes each (`fefd14707b`, `ea5665beec`, `7ff4351194`, `e990155cb3`,
@@ -1131,8 +1140,20 @@ every core, 14 for the check, and 4 allocations per token for both. The figures 
 72.80, 60.24, 6.30 and 6.64, so each needs structural work: no site left in either profile
 is over 2% of blocks.
 
-**First, in order:** 0. A new `large_program` profile of `code refs`
-(`bun nv start-cost --profile code --large`, in the background), now with a store. 1. What
+**First, in order:** 0. What `.agent-tmp/profile-large-code4.txt` ranks, by blocks: the
+`ignore` walk 4.6% (stays), `walk::Node`'s exact lists 3.3%, `insert_member` 2.2%
+(weighed), `Surfaces::record` 1.8% (`file_key.rs:352`), `split_segments` 1.6% (the
+resolver's and the `use` maps' splits and the member check's are now taken; left:
+`link_targets.rs:231`'s `read_in` and `layout.rs:705`'s `collect_own`, which can read
+`Module::use_maps` if their callers pass it), `QName::parse` 1.2%, `add_keyed` 1.2%,
+`Surface::write_piece` and `row` (now taken), `SourceFile::new` 1.2% (`source.rs:105`),
+`index::joined::<3>` 1.1% (`index.rs:5940`), `Row::clone` 1.0% (now taken: `Rows` shares
+its list), `mark_sole_bodies` 1.0% (`signatures.rs:1689`, in both profiles), the
+`(Span, TypeId)` map's rehash 0.9%, `QName`'s `Display` 0.9%, `names_of` 0.8%
+(`index.rs:499`). By bytes live at the peak: the postings map's rehash 5.7%, the `Stmt`,
+`ClassMember`, surface `Row` and syntax index `Entry` lists 4.4 to 5.1% (exact), the
+`MethodSig` and `(Box<str>, Uses)` maps' rehashes 3.8% and 3.7%, `Declaration`'s growth
+3.7%. The resolver's `Import::short_name` is still a `String` per `use` line. 1. What
 the new `check` profile ranks (`.agent-tmp/profile-large-check3.txt`). By blocks:
 `insert_member` 1.9% (weighed), `graph.rs:754`'s record closure 1.7% and `Cache::load` 1.1%
 (each mostly the path, now one allocation), `split_segments` 1.4%, `member_text` 1.1%,
@@ -1177,7 +1198,15 @@ reach. 4. The earlier notes: `Resolver::declare`'s join
 (`resolve.rs:157`, `members.rs:592`, `link_targets.rs:231`) split one `namespace` line each,
 with no `use` maps in reach.
 
-Tests that may go red at the full gate, from this session: an `nvs-cli` test that runs a
+Tests that may go red at the full gate, from this session: an `nvs-lsp` `surface` test whose
+rows relied on a map's order for two declarations of one symbol (they join in the order
+written, as before, and `a_symbol_declared_twice_joins_one_row_and_a_second_walk_gives_the_same_rows`
+passed), an `nvs-lsp` index test that compacts rows another holder shares (their symbols
+keep their room), and an `nvs-hir` member or `resolve` test of a duplicate `use` written
+with a leading `\` or a file whose `use` lines follow a class (the member check now reads
+the resolver's maps after a run of `use` lines; none is expected).
+
+Tests that may go red at the full gate, from the session before: an `nvs-cli` test that runs a
 one-shot check with no store and then reads the session's kept outputs (they are stubs now,
 as with a store, so a later check walks the file again), and an `nvs-types` signature test
 that pins a class map's capacity (none is expected).
