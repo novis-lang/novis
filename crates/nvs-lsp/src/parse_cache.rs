@@ -536,6 +536,12 @@ impl ParseCache {
         self.shared_rows(src).map(|(hash, rows)| (hash, &**rows))
     }
 
+    /// The rows of the parse this cache keeps of `key`, of whatever text it
+    /// last parsed there.
+    pub(crate) fn rows_of(&self, key: &Path) -> Option<&crate::surface::Rows> {
+        self.files.get(key).map(|entry| &*entry.rows)
+    }
+
     /// [`hashes`](Self::hashes) with the rows' own `Arc`, which a reader keeps
     /// after this cache moves on.
     pub(crate) fn shared_rows(

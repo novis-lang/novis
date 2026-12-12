@@ -190,6 +190,21 @@ impl Rows {
         &self.rows
     }
 
+    /// Shares `cached`'s list where it holds the same rows, so one text's rows
+    /// are kept once whichever thread parsed it. A worker and the server's
+    /// thread can each parse one text, and which copy a record keeps then
+    /// depends on the order the two ended in. Returns whether the list moved.
+    pub(crate) fn share_with(&mut self, cached: &Self) -> bool {
+        if self.all != cached.all
+            || Arc::ptr_eq(&self.rows, &cached.rows)
+            || self.rows != cached.rows
+        {
+            return false;
+        }
+        self.rows = Arc::clone(&cached.rows);
+        true
+    }
+
     /// Frees the room the symbols have beyond their length, so their bytes
     /// depend on what they hold alone, as rows the index file read back do.
     /// The list itself has exactly its rows. Rows another holder shares are

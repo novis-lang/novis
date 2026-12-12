@@ -1142,6 +1142,20 @@ impl Documents {
         self.session.borrow_mut().file_parses(made);
     }
 
+    /// Points each of `rows` at the session's parse of its file, where that
+    /// parse has the same rows ([`crate::surface::Rows::share_with`]).
+    pub(crate) fn share_cached_rows<'a>(
+        &self,
+        rows: impl IntoIterator<Item = (&'a Path, &'a mut crate::surface::Rows)>,
+    ) {
+        let session = self.session.borrow();
+        for (key, rows) in rows {
+            if let Some(cached) = session.parses.rows_of(key) {
+                rows.share_with(cached);
+            }
+        }
+    }
+
     /// The parse and check session and the configuration cache every analysis
     /// out of this store writes, for an analysis that reads a [`Snapshot`].
     pub(crate) fn caches(

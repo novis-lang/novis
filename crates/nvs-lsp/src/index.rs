@@ -1454,6 +1454,22 @@ impl SymbolIndex {
         }
     }
 
+    /// Makes each record share the rows of the session's parse of its file,
+    /// where both are the same rows. A record keeps the rows of the parse its
+    /// analysis made. A worker and the server's thread may each parse one
+    /// text, and the cache keeps the first parse it holds. So without this,
+    /// the rest kept one copy or two, depending on which ended first
+    /// (`rule:programs/memory-comes-back-to-its-baseline`). The server calls
+    /// it each time it goes quiet. It looks each record's path up in the cache
+    /// and compares two hashes, and allocates nothing.
+    pub fn share_cached_rows(&mut self, documents: &Documents) {
+        documents.share_cached_rows(
+            self.files
+                .iter_mut()
+                .map(|(key, indexed)| (key.as_path(), &mut indexed.rows)),
+        );
+    }
+
     /// Builds every map and set of the index again from its contents, and
     /// shares one path handle per file among all the postings. The server
     /// calls it at the long idle.

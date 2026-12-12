@@ -637,7 +637,11 @@ fn serve_generation(
                             Ok(message) => message,
                             Err(error) if error.is_timeout() => {
                                 // Quiet for `RETURN_AFTER`, so the work before
-                                // it is over. Its freed pages go back now.
+                                // it is over. A record keeps one copy of its
+                                // file's rows with the cache, whichever thread
+                                // parsed the text first. Its freed pages go
+                                // back now.
+                                index.share_cached_rows(&documents);
                                 nvs_runtime::budget::return_freed_memory();
                                 rest = Rest::Returned;
                                 if let Some(counting) = counting.as_ref() {
