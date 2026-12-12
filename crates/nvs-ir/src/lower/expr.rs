@@ -15,10 +15,11 @@ use super::*;
 
 /// What [`Lowering::lower_class_property_read`] reads: the facts of an
 /// `ExprInfo::Property` or `ExprInfo::HookedProperty` record.
-struct ClassPropertyRead {
+struct ClassPropertyRead<'t> {
     /// The class label the slot is read under, which is the record's class.
     class: std::sync::Arc<str>,
-    name: String,
+    /// The property's name, borrowed from the checker's record.
+    name: &'t str,
     ty: nvs_types::TypeId,
     /// A `get` hook's label, where the property has one.
     get: Option<std::sync::Arc<str>>,
@@ -5061,13 +5062,12 @@ impl<'a> Lowering<'a> {
             && !self.exprs.makes_classes_at_run_time()
             && let Some(read) = &call.reads_property
         {
-            let read = (**read).clone();
             let facts = ClassPropertyRead {
                 class: read.class.shared(),
-                name: read.name,
+                name: &read.name,
                 ty: read.ty,
                 get: None,
-                observer: read.observer,
+                observer: read.observer.clone(),
                 narrowed: None,
             };
             let borrowed = self.sole_operand_borrowed(object);
@@ -6834,7 +6834,7 @@ impl<'a> Lowering<'a> {
         };
         let facts = ClassPropertyRead {
             class: class.shared(),
-            name: name.clone(),
+            name,
             ty,
             get,
             observer,
@@ -6854,7 +6854,7 @@ impl<'a> Lowering<'a> {
         &mut self,
         object: &Expr,
         nullsafe: bool,
-        facts: ClassPropertyRead,
+        facts: ClassPropertyRead<'_>,
         span: Span,
         env: &mut Env,
         cur: &mut BlockId,
@@ -6871,7 +6871,7 @@ impl<'a> Lowering<'a> {
         // `rule:classes/an-unwritten-property-read-throws`'s never-written state, asked of the *declaring* class,
         // which is what the table recorded. A `get` hook answers with its own
         // body rather than with the slot, so there is nothing to guard there.
-        let never_written = get.is_none() && self.exprs.read_may_find_unset(&class_label, &name);
+        let never_written = get.is_none() && self.exprs.read_may_find_unset(&class_label, name);
         // See the `MethodCall` arm above: `?->` guards the access on
         // the receiver not being `null`, `->` opens no guard.
         let mark = self.temporaries_mark();
@@ -6915,7 +6915,7 @@ impl<'a> Lowering<'a> {
                     self.emit_never_written_guard(
                         object_v,
                         &class_label,
-                        &name,
+                        name,
                         field_ty,
                         span,
                         env,
@@ -6928,12 +6928,12 @@ impl<'a> Lowering<'a> {
                     InstKind::FieldGet {
                         object: object_v,
                         class: class_label.clone(),
-                        field: name.clone(),
+                        field: name.to_owned(),
                     },
                 );
                 match narrowed {
                     Some(to) => {
-                        self.checked_narrowed_read(read, to, &class_label, &name, span, env, cur)
+                        self.checked_narrowed_read(read, to, &class_label, name, span, env, cur)
                     }
                     None => read,
                 }
@@ -6955,7 +6955,7 @@ impl<'a> Lowering<'a> {
                 *cur,
                 object_v,
                 receiver_ty,
-                &name,
+                name,
                 v,
                 ty,
                 "onPropertyGet",
