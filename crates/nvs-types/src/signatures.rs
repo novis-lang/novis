@@ -1288,6 +1288,31 @@ impl SignatureTable {
             .is_some_and(|marks| marks.redeclared_constants.contains(name))
     }
 
+    /// Gives `qname`'s method map room for `methods` methods, so a class's own walk fills it
+    /// with one allocation. Only an entry this table owns alone and whose map is still empty
+    /// takes the room. A folded signature another part shares is left as it is, because
+    /// reserving in it would copy it. A class with no entry yet makes a fresh one, unless the
+    /// table's base has the class.
+    fn reserve_fresh_methods(&mut self, qname: &QName, methods: usize) {
+        if methods == 0 {
+            return;
+        }
+        if let Some(sig) = self.by_class.get_mut(qname) {
+            if let Some(sig) = Arc::get_mut(sig)
+                && sig.methods.is_empty()
+            {
+                sig.methods.reserve(methods);
+            }
+            return;
+        }
+        if self.base.is_some_and(|base| base.get(qname).is_some()) {
+            return;
+        }
+        let mut fresh = ClassSignature::default();
+        fresh.methods.reserve(methods);
+        self.by_class.insert(qname.clone(), Arc::new(fresh));
+    }
+
     fn entry(&mut self, qname: QName) -> &mut ClassSignature {
         let base = self.base;
         Arc::make_mut(self.by_class.entry(qname).or_insert_with_key(|qname| {
@@ -1993,6 +2018,12 @@ fn collect_members(
         // At most one entry per member, so a file's part fills its map with one allocation.
         table.member_reads.reserve(members.len());
     }
+    // Every method below inserts into this class's entry, so a fresh entry takes their room once.
+    let methods = members
+        .iter()
+        .filter(|member| matches!(member.kind, ClassMemberKind::Method(_)))
+        .count();
+    table.reserve_fresh_methods(qname, methods);
     for member in members {
         // Each member's lookups go into a set of their own while it is
         // collected, so a lookup of the member can replay them.
