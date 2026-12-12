@@ -955,7 +955,14 @@ builds, and the session builds once they all end.
           - [x] A route link's facts boxed beside its call (`RouteLinkFacts`, `0c053531b5`):
             an `ExprInfo` is 112 bytes, down from 144. The check 60.79, bound 66.9; `code refs`
             at one worker 72.62, bound 79.9.
-          - [ ] The index file's save, the peak of `code refs` (### Next).
+          - [x] An index file's save writes its body once, after its header, with an
+            incremental checksum (`disk_index::Encoded`, `1e1089fad1`): `code refs` at one
+            worker 71.03, bound 78.2. On `large_program` the save is not the peak.
+          - [x] A walk node keeps its scalars in itself (`walk::Fields`, `ce5eb27478`), and
+            an index record walks a file once (`written_keys_in`, `f4e16c003c`): 430,097.
+          - [x] The deprecation table builds a name only for a deprecation it finds
+            (`ceec9adcbf`): `code refs` 414,077, 10.34, bound 11.4; the check 8.00, bound 8.8.
+          - [ ] A new `code refs` profile, and its largest sites (### Next).
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -980,20 +987,21 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first three items are done. On `large_program` the check
-is at 60.79 bytes per source byte (bound 66.9) and 8.05 allocations per token (bound 8.9).
-A cold `code refs` at one worker is at 72.62 (bound 79.9) and 11.18 (bound 12.3). At every
-core it measured 77.47 run beside the other two large-program cases (bound 96.6, not
-lowered: the playbook sets it from two runs of the whole file), and 17.31 allocations per
-token (bound 19.1).
+is at 60.82 bytes per source byte (bound 66.9) and 8.00 allocations per token (bound 8.8).
+A cold `code refs` at one worker is at 71.03 (bound 78.2) and 10.34 (bound 11.4). At every
+core it measured 76.55 to 86.86 run alone (bound 96.6, not lowered: the playbook sets it
+from two runs of the whole file), and 15.63 allocations per token (bound 19.1, not lowered:
+the count follows the machine's core count).
 
-This session: `c7a6fcf2d2` and `0c053531b5`: `MethodSig`'s `route_slots`, `type_params`,
-`type_bounds`, `contagious_return` and `params_bind_static` live in one `RareSig` box,
-read through `rare()` and written through `rare_mut()`, so a signature is 152 bytes, down
-from 248. `core_class` stays inline: in the box, every `Core` row cost one allocation
-(1.4% of `code refs`' blocks). `ExprInfo::RouteLink` keeps its route facts in a
-`RouteLinkFacts` box beside its call, so an `ExprInfo` is 112 bytes, down from 144; a
-record's bytes are unchanged, and the format stays 12. Both pinned by
-`an_entry_costs_a_bounded_number_of_bytes`.
+This session: `1e1089fad1`: `disk_index::encode` returns the header with the path table,
+the body and a BLAKE3 checksum taken over both, and `disk_index::write` writes the three
+in turn, so the body is never copied. The file's bytes are unchanged. It moved the
+one-worker peak only from 72.62 to 71.03: the registry tree's profile ranked the save first,
+and on `large_program` the save is not the peak. `ce5eb27478`: `walk::Node::fields` is a
+24-byte `walk::Fields` (a shape, one word, one flag), so no node allocates for its scalars,
+pinned by `a_nodes_scalars_are_kept_in_the_node_in_order`. `f4e16c003c`: `occurrences`
+hands its walk to `attribute_decls::written_keys_in`, so a record walks its file once.
+`ceec9adcbf`: `deprecated::collect` builds a name only for a deprecation it finds.
 
 `origin/main` is still `e3a5a4e8ea`, so nightly 48852666865's seven failed jobs (the
 acceptance sweep's list) still ran on that tree. Local `main` has a fix for each
@@ -1004,34 +1012,42 @@ push and the next nightly confirm them; a session does not push.
 
 **The final bounds** (`crates/nvs-cli/tests/start_cost.rs`, `CODE_ONE_WORKER`,
 `CODE_EVERY_CORE`, `CHECK`): 24 bytes per source byte for `code refs` at one worker and at
-every core, 14 for the check, and 4 allocations per token for both. The figures are 72.62,
-77.47, 60.79, 11.18 and 8.05, so each needs structural work.
+every core, 14 for the check, and 4 allocations per token for both. The figures are 71.03,
+about 81 to 87, 60.82, 10.34 and 8.00, so each needs structural work.
+
+In order: 1. **A new `code refs` profile** (`bun nv start-cost --profile code`, in the
+background), since the save, the walk's scalars and `deprecated::collect` are taken. Rank it
+on the registry tree and also probe `large_program` (`thread_live_bytes`, the playbook's
+probe recipe): the registry's peak was the save, and `large_program`'s is elsewhere. 2. The
+walk's `Vec<Node>` lists (`nvs_syntax::walk`, 10.9% of blocks before this session): each
+node with children allocates one list, grown by doubling. A shared stack of open nodes
+drained into an exact `Vec` at each node's end, as the parser's `take_exact` does, makes one
+exact list per parent; weigh it against a flat node list, which rewrites every `walk`
+reader in `nvs-lsp`. `occurrences` (`crates/nvs-lsp/src/index.rs`, `fn occurrences`) is
+the index's only walk per file now. 3. `index::add` (`index.rs:4393`, 11.6% of the
+registry's peak bytes), `QName`'s `Display` and `QName::join` (4.5% and 3.5% of blocks).
+4. The items of the check's list below.
+
+Tests that may go red at the full gate, from this session: an `nvs-syntax`, `nvs-lsp`,
+`nvs-types` or `nvs-fmt` test that builds a `walk::Node` with a `Vec` of fields, or compares
+`node.fields` with a list (every test target builds, so none is expected); an `nvs-types`
+deprecation test of a nested enum in an `extend` block (its owner is the extended type, as
+before).
+
+Measured and declined: one list of a file's nodes reused across its roots
+(`Node::with_descendants_into`) in place of `descendants()`: 430,097 became 430,135,
+because a `large_program` file has few roots and the reused list also holds the root.
 
 **The profile of `code refs` after `c7a6fcf2d2`** (`.agent-tmp/profile-code.txt`, the
-registry tree), by bytes live at the peak: `disk_index::encode` 15.5%
-(`crates/nvs-lsp/src/disk_index.rs:319`, `out.out.extend_from_slice(&body.out)`) and the
-body's `Writer::u32` growth 8.4% (`:537`), `index::add` 11.6% (`index.rs:4393`) and 2.9%
+registry tree), by bytes live at the peak: `disk_index::encode` 15.5% (now taken) and the
+body's `Writer::u32` growth 8.4%, `index::add` 11.6% (`index.rs:4393`) and 2.9%
 (`:4391`), the syntax index's `Entry` rows 8.9%, the `Stmt` and `Arg` lists 6.9% and 6.7%,
 `ParseCache::entry` 3.8%, `Trivia` 3.8%, `index::Occurrence` 3.8% and its `reserve` 2.2%,
 `Operands` 2.7%. By blocks: `walk::Node`'s `grow_one` 10.9% and the `(&str, walk::Field)`
-list 6.1%, `index::add` 5.5%, `deprecated::collect` 4.7% (`deprecated.rs:648`), `QName`'s
+list 6.1% (now taken), `index::add` 5.5%, `deprecated::collect` 4.7% (now taken), `QName`'s
 `Display` 4.5%, `QName::join`'s `shared_concat` 3.5%, `QName::parse` 2.7%.
 
-In order: 1. **The index file's save is the peak of `code refs`.** `encode` writes the body
-into one growing `Writer`, then copies it after the header and the path table into a
-second, and appends the checksum, so the body is live twice, and the copy's checksum push
-may double it. The path table comes before the body in the file and is only known once
-the body is written. Ways out, to weigh: write the header, the table and the body to the
-file in turn with an incremental checksum (`nvs_config::cache::content_hash` is one call
-over one slice today), or move the path table after the body (an index format bump, and
-`decode` reads the table first). A cold `code refs` with no writable folder saves nothing,
-so the one-worker and every-core peaks both fall by about a quarter if the save holds one
-copy. 2. `walk::Node`'s and `walk::Field`'s growth (`nvs_syntax::walk`): 17% of blocks, so
-the allocations per token of `code refs` lean on it; find its caller with
-`start-cost --callers "walk::Node"`. 3. `deprecated::collect` (`deprecated.rs:648`). 4. The
-items of the check's list below.
-
-Tests that may go red at the full gate, from this session: an `nvs-types` or `nvs-ir`
+Tests that may go red at the full gate, from the session before: an `nvs-types` or `nvs-ir`
 test that builds an `ExprInfo::RouteLink` with its fields inline, or a `MethodSig` with
 `type_params` or `route_slots` (every test target builds, so none is expected).
 

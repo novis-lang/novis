@@ -27,6 +27,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **Expect a peak site from the registry tree's profile to move `large_program`'s peak
+  little, and probe `large_program` before a slice is planned around it.** In
+  `lean-front-end`'s stage 9, the registry's `code refs` profile ranked the index file's save
+  first at 15.5% of the peak. Writing the body once moved `large_program`'s one-worker peak
+  from 72.62 to 71.03 bytes per source byte, not the quarter the profile suggested. See
+  `crates/nvs-lsp/src/disk_index.rs`, `encode`.
 - **Find what one index worker holds with probes of its own thread's heap, not a profile.**
   In `lean-front-end`'s stage 9, `eprintln!` of `nvs_runtime::budget::thread_live_bytes()`
   around `analyse_part`'s steps showed in one build that `Surfaces::new` was 2.25 MB of
