@@ -679,9 +679,9 @@ impl Ctx {
     ///
     /// Counts one database statement: `rule:observability/a-request-counts-its-statements`.
     ///
-    /// Called once where a statement's `QueryWatch` is built, so it counts
-    /// what the trace would show as a `query` event, whether or not anything
-    /// is tracing. It keeps nothing of the statement.
+    /// Called once for each span a `QueryWatch` files, so it counts what the
+    /// trace shows as a `query` event, whether or not anything is tracing. It
+    /// keeps nothing of the statement.
     pub fn count_statement(&mut self) {
         self.statements = self.statements.saturating_add(1);
     }
@@ -2570,5 +2570,30 @@ mod tests {
         probe_call(&mut ctx, b"Math::double", crate::OK);
         assert_eq!(written(&mut ctx).len(), 1, "the ceiling truncated a call");
         assert_eq!(ctx.trace().len(), SPAN_EVENT_CEILING);
+    }
+
+    /// A context and a task each start at zero, a task's count moves to its
+    /// parent once, and a new isolate does not see the count of the context
+    /// that made it.
+    #[test]
+    fn a_task_adds_its_statements_to_its_parent_once_and_an_isolate_starts_at_zero() {
+        // covers: Core\Db::statementCount
+        let mut parent = Ctx::buffered();
+        assert_eq!(parent.statement_count(), 0);
+        parent.count_statement();
+        parent.count_statement();
+        #[expect(unsafe_code, reason = "the task is dropped before its parent")]
+        let mut task = unsafe { parent.child() };
+        assert_eq!(task.statement_count(), 0, "a task starts at zero");
+        task.count_statement();
+        task.count_statement();
+        task.count_statement();
+        let taken = task.take_statement_count();
+        assert_eq!((taken, task.statement_count()), (3, 0));
+        drop(task);
+        parent.add_statements(taken);
+        assert_eq!(parent.statement_count(), 5);
+        let isolate = parent.isolate(OutputSink::Sink);
+        assert_eq!(isolate.statement_count(), 0, "an isolate starts at zero");
     }
 }
