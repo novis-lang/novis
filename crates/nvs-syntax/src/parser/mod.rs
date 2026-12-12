@@ -1298,10 +1298,21 @@ pub fn parse(file: &SourceFile, diags: &mut Diagnostics) -> Parsed {
     let index = SyntaxIndex::of_stmts(&stmts);
     Parsed {
         stmts,
-        trivia: parser.take_trivia(),
+        trivia: kept_trivia(&mut parser),
         modifiers: parser.take_modifiers(),
         index,
     }
+}
+
+/// The parse's trivia at exactly its length. An editor's parse cache keeps the
+/// list as long as the parse, so the room the list doubled into would be kept
+/// too: 1% of a cold index's peak. **Cost:** one copy of the list per file
+/// [`parse`] reads. [`parse_with_trivia`] keeps its list as it grew, because a
+/// whole-program check's peak is in its lowering, where the copy buys nothing.
+fn kept_trivia(parser: &mut Parser<'_, '_>) -> Vec<Trivia> {
+    let mut trivia = parser.take_trivia();
+    trivia.shrink_to_fit();
+    trivia
 }
 
 /// [`parse`] with no syntax index and no modifier positions: the statements and

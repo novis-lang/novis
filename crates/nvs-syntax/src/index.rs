@@ -112,24 +112,53 @@ pub struct SyntaxIndex {
 }
 
 /// One node's row: what it is, where it is, and what contains it.
+///
+/// The ids are `u32`, as a [`Span`]'s offsets are, so a row is 40 bytes. An
+/// index lives as long as its file's parse in the language server's cache.
 #[derive(Clone, Copy, Debug)]
 struct Entry {
     kind: &'static str,
     span: Span,
-    parent: Option<usize>,
+    /// The containing row's id, or [`NO_PARENT`] for a top-level node.
+    parent: u32,
     /// One past the last entry of this node's subtree, so the next sibling's id.
-    end: usize,
+    end: u32,
+}
+
+/// [`Entry::parent`] of a node no other node contains.
+const NO_PARENT: u32 = u32::MAX;
+
+impl Entry {
+    /// The id of the row that contains this one.
+    fn parent(&self) -> Option<usize> {
+        (self.parent != NO_PARENT).then_some(self.parent as usize)
+    }
+}
+
+/// How many nodes `nodes` and their subtrees have: one row each.
+fn count(nodes: &[Node]) -> usize {
+    nodes.iter().map(|node| 1 + count(&node.children)).sum()
+}
+
+/// A row id as the index keeps it.
+fn id_of(id: usize) -> u32 {
+    u32::try_from(id).expect("a file has fewer nodes than bytes, and a span's offsets are u32")
 }
 
 impl SyntaxIndex {
     /// Builds the index by one walk over the statements of a parsed file.
+    ///
+    /// The rows take exactly their room, counted from the walk's tree, because
+    /// the index lives as long as the parse does and doubling room would be kept
+    /// with it.
     #[must_use]
     pub fn of_stmts(stmts: &[Stmt]) -> Self {
+        let nodes = walk::of_stmts(stmts);
         let mut index = Self {
-            entries: Vec::new(),
+            entries: Vec::with_capacity(count(&nodes)),
             ordered: true,
         };
-        index.push_all(&walk::of_stmts(stmts), None);
+        index.push_all(&nodes, NO_PARENT);
         index.ordered = index
             .entries
             .windows(2)
@@ -158,7 +187,7 @@ impl SyntaxIndex {
                 kind: entry.kind,
                 span: entry.span,
             });
-            next = entry.parent;
+            next = entry.parent();
         }
         NodePath { nodes }
     }
@@ -183,13 +212,13 @@ impl SyntaxIndex {
         };
         let mut children = Vec::new();
         let mut child = parent + 1;
-        while child < self.entries[parent].end {
+        while child < self.entries[parent].end as usize {
             let entry = self.entries[child];
             children.push(IndexNode {
                 kind: entry.kind,
                 span: entry.span,
             });
-            child = entry.end;
+            child = entry.end as usize;
         }
         children
     }
@@ -217,7 +246,7 @@ impl SyntaxIndex {
             if offset < entry.span.end && entry.span.start < entry.span.end {
                 return Some(id);
             }
-            next = entry.parent;
+            next = entry.parent();
         }
         None
     }
@@ -254,17 +283,17 @@ impl SyntaxIndex {
     }
 
     /// Appends `nodes` and their subtrees, in source order, under `parent`.
-    fn push_all(&mut self, nodes: &[Node], parent: Option<usize>) {
+    fn push_all(&mut self, nodes: &[Node], parent: u32) {
         for node in nodes {
             let id = self.entries.len();
             self.entries.push(Entry {
                 kind: node.kind,
                 span: node.span,
                 parent,
-                end: id + 1,
+                end: id_of(id + 1),
             });
-            self.push_all(&node.children, Some(id));
-            self.entries[id].end = self.entries.len();
+            self.push_all(&node.children, id_of(id));
+            self.entries[id].end = id_of(self.entries.len());
         }
     }
 }
@@ -324,6 +353,18 @@ mod tests {
     }
 
     #[test]
+    fn an_index_row_costs_forty_bytes_and_the_rows_take_exactly_their_room() {
+        // An editor's parse cache keeps every file's index, so a row's width
+        // and the list's spare room are paid once per node of the tree.
+        assert_eq!(std::mem::size_of::<super::Entry>(), 40);
+        let (index, _) = index_of(
+            "<?nvs class C { public function m(): int { return 1 + 2; } }",
+            "1",
+        );
+        assert_eq!(index.entries.capacity(), index.entries.len());
+    }
+
+    #[test]
     fn the_index_is_filled_by_one_walk() {
         // The index a parse answers with is [`crate::walk`]'s tree flattened
         // and nothing else — same nodes, same order, same parents — which is
@@ -342,7 +383,7 @@ mod tests {
             index
                 .entries
                 .iter()
-                .map(|entry| (entry.kind, entry.span, entry.parent))
+                .map(|entry| (entry.kind, entry.span, entry.parent()))
                 .collect()
         };
         assert_eq!(
@@ -394,7 +435,9 @@ mod tests {
             index.len()
         );
         for (id, entry) in index.entries.iter().enumerate() {
-            let Some(parent) = entry.parent else { continue };
+            let Some(parent) = entry.parent() else {
+                continue;
+            };
             let outer = index.entries[parent].span;
             assert!(
                 outer.start <= entry.span.start && entry.span.end <= outer.end,
@@ -441,7 +484,7 @@ mod tests {
             let children: Vec<super::IndexNode> = index
                 .entries
                 .iter()
-                .filter(|e| e.parent == first)
+                .filter(|e| e.parent() == first)
                 .map(|e| super::IndexNode {
                     kind: e.kind,
                     span: e.span,

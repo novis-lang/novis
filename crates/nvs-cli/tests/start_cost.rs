@@ -428,8 +428,9 @@ struct Ratios {
     loads_per_file: f64,
 }
 
-/// A cold `nvs code refs` at one worker measured 76.41 bytes per source byte, 11.20
-/// allocations per token, 1 parse and 1 load per file. Every use a file's record lists shares
+/// A cold `nvs code refs` at one worker measured 72.83 bytes per source byte, 11.18
+/// allocations per token, 1 parse and 1 load per file. A parse's syntax index and trivia take
+/// exactly their room, and an index row is 40 bytes. Every use a file's record lists shares
 /// the file's path and its method's name. The check cache keeps each file's output in a box of
 /// its own, and a worker forgets a part's outputs once their records are built. The attribute table keeps an entry only
 /// for a class, member or parameter that carries an attribute. A check finds what its files read in
@@ -442,23 +443,23 @@ struct Ratios {
 /// files it lends its map to. `refs` builds the whole index, and `outline` reads one parse of one
 /// file, so these cases drive `refs`.
 const CODE_ONE_WORKER: Ratios = Ratios {
-    peak_per_byte: 84.1,
-    allocations_per_token: 12.4,
+    peak_per_byte: 80.2,
+    allocations_per_token: 12.3,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
 
-/// The same call at every core measured, at 15 workers, 81.82 bytes per source byte alone and
-/// 91.43 to 93.35 beside the file's other cases, 17.30 allocations per token, 1 parse and 1
+/// The same call at every core measured, at 15 workers, 87.51 to 87.76 bytes per source byte
+/// beside the file's other cases, 17.33 allocations per token, 1 parse and 1
 /// load per file. The bound is the higher figure's. A part checks
 /// against its plan's resolution and starts from its plan's signatures, and interns its own
 /// types over its plan's interner, so neither the loads, the signatures nor the interner grow
 /// with the workers. The parts of a plan share one list of the files the plan read. A
 /// worker keeps no output of a part it ran, and an empty bucket of its cache's map is 16
-/// bytes. The peak is 1.22 to 1.24 times the peak at one worker, which
+/// bytes. The peak is 1.09 to 1.10 times the peak at one worker, which
 /// [`a_cold_index_peak_does_not_grow_with_its_workers`] bounds.
 const CODE_EVERY_CORE: Ratios = Ratios {
-    peak_per_byte: 102.7,
+    peak_per_byte: 96.6,
     allocations_per_token: 19.1,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
