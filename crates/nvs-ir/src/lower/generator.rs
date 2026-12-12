@@ -839,16 +839,8 @@ pub(crate) fn lower_generator_advance(
     checked_types: &TypeInterner,
     enums: &EnumTable,
 ) -> (Lowered, Vec<(String, Ty)>, Vec<i64>) {
-    let label = format!("{class}::{GEN_ADVANCE}");
-    let mut low = Lowering::new(
-        &label,
-        Some(&label),
-        src,
-        Ty::Bool,
-        exprs,
-        checked_types,
-        enums,
-    );
+    let label = super::member_label(class, GEN_ADVANCE);
+    let mut low = Lowering::of_method(&label, src, Ty::Bool, exprs, checked_types, enums);
     let entry = low.new_block();
     let (gen_v, _) = low.emit(entry, Ty::Object, InstKind::Param(0));
     // The entry poll. `advance` owns its receiver, so a stop here releases it.
@@ -1029,8 +1021,8 @@ pub(crate) fn lower_generator_current(
     checked_types: &TypeInterner,
     enums: &EnumTable,
 ) -> Function {
-    let label = format!("{class}::{GEN_CURRENT_METHOD}");
-    let mut low = Lowering::new(&label, Some(&label), src, elem, exprs, checked_types, enums);
+    let label = super::member_label(class, GEN_CURRENT_METHOD);
+    let mut low = Lowering::of_method(&label, src, elem, exprs, checked_types, enums);
     // The generator's declaration is the nearest real source a body nobody
     // wrote has, so it is what `$e->location` and the backtrace frame name.
     low.cur_stmt_span = m.name;
@@ -1201,16 +1193,8 @@ pub(crate) fn lower_generator_unwind(
     checked_types: &TypeInterner,
     enums: &EnumTable,
 ) -> Function {
-    let label = format!("{class}::{GEN_UNWIND_METHOD}");
-    let mut low = Lowering::new(
-        &label,
-        Some(&label),
-        src,
-        Ty::Void,
-        exprs,
-        checked_types,
-        enums,
-    );
+    let label = super::member_label(class, GEN_UNWIND_METHOD);
+    let mut low = Lowering::of_method(&label, src, Ty::Void, exprs, checked_types, enums);
     let entry = low.new_block();
     let (gen_v, _) = low.emit(entry, Ty::Object, InstKind::Param(0));
     // The entry poll, over an empty `Env`: `unwind` borrows its receiver, so a
@@ -1275,7 +1259,7 @@ pub(crate) fn lower_generator_unwind(
         resume,
         Ty::Bool,
         InstKind::Call {
-            target: format!("{class}::{GEN_ADVANCE}").into(),
+            target: super::member_label(class, GEN_ADVANCE),
             receiver: Some(gen_v),
             args: crate::ir::Args::new(),
         },

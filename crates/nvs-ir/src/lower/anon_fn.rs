@@ -187,8 +187,8 @@ pub(crate) fn lower_anon_fn(
         this_class,
         span,
     } = pending;
-    let label = format!("{class}::{FN_INVOKE}");
-    let mut low = Lowering::new(&label, Some(&label), src, *ret, exprs, checked_types, enums);
+    let label = super::member_label(class, FN_INVOKE);
+    let mut low = Lowering::of_method(&label, src, *ret, exprs, checked_types, enums);
     let entry = low.new_block();
     let mut cur = entry;
 
@@ -748,8 +748,8 @@ pub(crate) fn lower_callable(
         }
         ThunkTarget::Build { .. } => None,
     };
-    let label = format!("{class}::{FN_INVOKE}");
-    let mut low = Lowering::new(&label, Some(&label), src, ret, exprs, checked_types, enums);
+    let label = super::member_label(class, FN_INVOKE);
+    let mut low = Lowering::of_method(&label, src, ret, exprs, checked_types, enums);
     let entry = low.new_block();
     let mut cur = entry;
     // A thunk has no statement of its own, so the `(...)` is what

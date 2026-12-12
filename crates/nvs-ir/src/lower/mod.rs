@@ -1099,6 +1099,22 @@ pub fn file_script_label(id: SourceId) -> String {
     format!("file#{}$script", id.raw())
 }
 
+/// The label `Class::member` as one shared string, in one allocation. Text
+/// of up to 256 bytes is joined on the stack first, because a `String`
+/// turned into an `Arc<str>` is copied into a second allocation.
+pub(crate) fn member_label(class: &str, member: &str) -> std::sync::Arc<str> {
+    const STACK: usize = 256;
+    let len = class.len() + 2 + member.len();
+    if len > STACK {
+        return std::sync::Arc::from([class, "::", member].concat());
+    }
+    let mut buf = [0u8; STACK];
+    buf[..class.len()].copy_from_slice(class.as_bytes());
+    buf[class.len()..class.len() + 2].copy_from_slice(b"::");
+    buf[class.len() + 2..len].copy_from_slice(member.as_bytes());
+    std::sync::Arc::from(std::str::from_utf8(&buf[..len]).expect("joined text is UTF-8"))
+}
+
 /// Lowers a whole checked **program**: every class method that has a body in
 /// any of `files`, plus each file's own top-level statements as its own
 /// script frame — the entry's named `script`, the rest [`file_script_label`].
