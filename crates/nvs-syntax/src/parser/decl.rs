@@ -301,8 +301,8 @@ impl<'src, 'd> Parser<'src, 'd> {
     /// collectable without a second walk over the grammar: a parse that keeps
     /// positions ([`Parser::with_trivia`]) records each list here, in source
     /// order, and no other production writes one.
-    pub(super) fn parse_written_modifiers(&mut self) -> Vec<WrittenModifier> {
-        let mut written = Vec::new();
+    pub(super) fn parse_written_modifiers(&mut self) -> WrittenList {
+        let mut written = WrittenList::new(self.peek().span);
         self.covariant_before_modifier = false;
         loop {
             let at = self.peek().span;
@@ -359,7 +359,7 @@ impl<'src, 'd> Parser<'src, 'd> {
         if let Some(runs) = self.modifiers.as_mut()
             && !written.is_empty()
         {
-            runs.push(written.clone());
+            runs.push(written.to_vec());
         }
         written
     }
@@ -2488,6 +2488,64 @@ impl<'src, 'd> Parser<'src, 'd> {
         Stmt {
             span,
             kind: StmtKind::TopLevelConst(consts),
+        }
+    }
+}
+
+/// How many written modifiers a [`WrittenList`] keeps with no allocation.
+const INLINE_WRITTEN: usize = 8;
+
+/// The modifiers one declaration was written with, in order, as
+/// [`Parser::parse_written_modifiers`] reads them.
+///
+/// Up to eight are kept inside the list itself, so a declaration allocates
+/// nothing for its modifiers. A longer list, which repeats a modifier, moves
+/// to the heap at its ninth. The list reads as a `[WrittenModifier]` slice.
+pub(super) enum WrittenList {
+    Inline {
+        len: u8,
+        items: [WrittenModifier; INLINE_WRITTEN],
+    },
+    Heap(Vec<WrittenModifier>),
+}
+
+impl WrittenList {
+    /// An empty list. `filler` fills its unused room and is never read.
+    fn new(filler: Span) -> Self {
+        Self::Inline {
+            len: 0,
+            items: [WrittenModifier {
+                modifier: Modifier::Public,
+                span: filler,
+            }; INLINE_WRITTEN],
+        }
+    }
+
+    /// Adds `written` at the end.
+    fn push(&mut self, written: WrittenModifier) {
+        match self {
+            Self::Inline { len, items } => {
+                if let Some(slot) = items.get_mut(usize::from(*len)) {
+                    *slot = written;
+                    *len += 1;
+                } else {
+                    let mut heap = items.to_vec();
+                    heap.push(written);
+                    *self = Self::Heap(heap);
+                }
+            }
+            Self::Heap(heap) => heap.push(written),
+        }
+    }
+}
+
+impl std::ops::Deref for WrittenList {
+    type Target = [WrittenModifier];
+
+    fn deref(&self) -> &[WrittenModifier] {
+        match self {
+            Self::Inline { len, items } => &items[..usize::from(*len)],
+            Self::Heap(heap) => heap,
         }
     }
 }
