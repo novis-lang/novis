@@ -96,7 +96,7 @@ pub struct Lexer<'a> {
     file: &'a SourceFile,
     text: &'a str,
     pos: BytePos,
-    modes: Vec<Mode>,
+    modes: Modes,
     pending: VecDeque<Token>,
     /// True while this file opened with `#!` and no `?>` has left code mode
     /// yet — the exact window in which an `<?nvs` is [`code::E_TAG_IN_SHEBANG_FILE`]
@@ -139,7 +139,7 @@ impl<'a> Lexer<'a> {
             file,
             text,
             pos: 0,
-            modes: vec![if shebang_open {
+            modes: Modes::new(if shebang_open {
                 Mode::Code {
                     interpolation: false,
                     brace_depth: 0,
@@ -147,7 +147,7 @@ impl<'a> Lexer<'a> {
                 }
             } else {
                 Mode::Html
-            }],
+            }),
             pending: VecDeque::new(),
             shebang_open,
             collect_trivia: false,
@@ -220,13 +220,76 @@ impl<'a> Lexer<'a> {
     }
 }
 
+/// The lexer's mode stack: `modes[0]`, kept inline, and the nested modes above it. A lexer
+/// whose text opens no string, heredoc or template allocates nothing for it.
+#[derive(Debug)]
+struct Modes {
+    first: Mode,
+    rest: Vec<Mode>,
+}
+
+impl Default for Modes {
+    fn default() -> Self {
+        Self::new(Mode::Html)
+    }
+}
+
+impl Modes {
+    const fn new(first: Mode) -> Self {
+        Self {
+            first,
+            rest: Vec::new(),
+        }
+    }
+
+    /// The innermost mode. The stack is never empty, so this is always `Some`.
+    #[allow(clippy::unnecessary_wraps)]
+    fn last(&self) -> Option<&Mode> {
+        Some(self.rest.last().unwrap_or(&self.first))
+    }
+
+    /// The innermost mode, to change in place. Always `Some`.
+    #[allow(clippy::unnecessary_wraps)]
+    fn last_mut(&mut self) -> Option<&mut Mode> {
+        Some(self.rest.last_mut().unwrap_or(&mut self.first))
+    }
+
+    fn len(&self) -> usize {
+        self.rest.len() + 1
+    }
+
+    fn push(&mut self, mode: Mode) {
+        self.rest.push(mode);
+    }
+
+    /// Removes the innermost nested mode. `modes[0]` is never removed, so this is `None` at
+    /// depth 1.
+    fn pop(&mut self) -> Option<Mode> {
+        self.rest.pop()
+    }
+}
+
+impl Clone for Modes {
+    fn clone(&self) -> Self {
+        Self {
+            first: self.first.clone(),
+            rest: self.rest.clone(),
+        }
+    }
+
+    fn clone_from(&mut self, other: &Self) {
+        self.first.clone_from(&other.first);
+        self.rest.clone_from(&other.rest);
+    }
+}
+
 /// A lexer's position, its mode stack and its pending tokens, taken by
 /// [`Lexer::mark`]. Its buffers are reused from one mark to the next.
 #[derive(Debug, Default)]
 pub(crate) struct LexerMark {
     pos: BytePos,
     shebang_open: bool,
-    modes: Vec<Mode>,
+    modes: Modes,
     pending: VecDeque<Token>,
 }
 
