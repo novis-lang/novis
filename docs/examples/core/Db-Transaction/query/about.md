@@ -6,8 +6,8 @@ reads one row at a time, `count()` gives the number of rows, and `first()` gives
 `null`. The method is the same one the connection has, so a statement you already wrote does not
 change when you move it inside a transaction.
 
-What changes is what the read sees. Every row the transaction has written is already there, before
-the transaction ends. Nobody else sees those rows until it does.
+Inside a transaction, a read also returns the rows that the transaction has written. Other
+connections see those rows only after the transaction ends.
 
 Every row is read into memory before the method returns, so you can write inside the loop that
 reads them. A value never goes into the text of the statement. Write a `?` for each value, or a

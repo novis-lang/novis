@@ -2385,8 +2385,8 @@ const TIMEOUT_PARAM_DOC: ParamDoc = ParamDoc {
     name: "timeout",
     desc: "How long this statement may take. The limit covers the whole statement: the \
            prepare, the execution and every row of the result. When the time passes, the \
-           statement stops with an `IOError`. The connection cannot be used again, because the \
-           server's reply was not read to its end. Without it, the statement waits as long as \
+           statement stops with an `IOError`. After that, the connection cannot be used \
+           again. Without it, the statement waits as long as \
            the server takes.",
     shape: &[],
 };

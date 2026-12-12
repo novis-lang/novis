@@ -758,6 +758,9 @@
   "docs/examples/core/Db/quoteIdentifier/about.md": {
     "Core\\Db::quoteIdentifier": "64cb4c3392d156f3"
   },
+  "docs/examples/core/Db/statementCount/about.md": {
+    "Core\\Db::statementCount": "1aad620065f3ecb5"
+  },
   "docs/examples/core/Db-Column/isNullable/about.md": {
     "Core\\Db\\Column::isNullable": "8983261c326c721e"
   },
@@ -783,10 +786,10 @@
     "Core\\Db\\Connection::isOpen": "741ea5eb6d1ca822"
   },
   "docs/examples/core/Db-Connection/query/about.md": {
-    "Core\\Db\\Connection::query": "2a6a05101e02be53"
+    "Core\\Db\\Connection::query": "dd1e11ffdbdf2e9d"
   },
   "docs/examples/core/Db-Connection/queryAs/about.md": {
-    "Core\\Db\\Connection::queryAs": "f4783708da27212e"
+    "Core\\Db\\Connection::queryAs": "2dabc155db0d85c5"
   },
   "docs/examples/core/Db-Connection/queryEach/about.md": {
     "Core\\Db\\Connection::queryEach": "a3b031eb5125d755"
@@ -837,7 +840,7 @@
     "Core\\Db\\Row::has": "29243d5f26f27b75"
   },
   "docs/examples/core/Db-Row/instant/about.md": {
-    "Core\\Db\\Row::instant": "056aee1a1c61358c"
+    "Core\\Db\\Row::instant": "6c92b38260ac9d17"
   },
   "docs/examples/core/Db-Row/int/about.md": {
     "Core\\Db\\Row::int": "578d3b15cba03f3e"
@@ -882,7 +885,7 @@
     "Core\\Db\\Schema::applySafe": "ebdbbd6df6bd36a4"
   },
   "docs/examples/core/Db-Schema/fromArray/about.md": {
-    "Core\\Db\\Schema::fromArray": "5290d47e20fe9b84"
+    "Core\\Db\\Schema::fromArray": "2674d9c8302f3bcf"
   },
   "docs/examples/core/Db-Schema/planAgainst/about.md": {
     "Core\\Db\\Schema::planAgainst": "625c5dd76091759b"
@@ -897,7 +900,7 @@
     "Core\\Db\\Transaction::executeMany": "9fc41509b9086a71"
   },
   "docs/examples/core/Db-Transaction/query/about.md": {
-    "Core\\Db\\Transaction::query": "548961e5e4e9adc3"
+    "Core\\Db\\Transaction::query": "aaee139f544d2043"
   },
   "docs/examples/core/Db-Transaction/queryAs/about.md": {
     "Core\\Db\\Transaction::queryAs": "e89c70cb1d4ded55"
@@ -2385,7 +2388,7 @@
     "Core\\Queue::purge": "0bdedda03938454f"
   },
   "docs/examples/core/Queue/push/about.md": {
-    "Core\\Queue::push": "a85162f64599040a"
+    "Core\\Queue::push": "d2419071854648e3"
   },
   "docs/examples/core/Queue/retry/about.md": {
     "Core\\Queue::retry": "028b5371ade5d657"
@@ -6118,6 +6121,9 @@
   "help:Core\\Db::quoteIdentifier": {
     "Core\\Db::quoteIdentifier": "595425ef88019cd4"
   },
+  "help:Core\\Db::statementCount": {
+    "Core\\Db::statementCount": "085714a14346f68f"
+  },
   "help:Core\\Db::Tls": {
     "Core\\Db::Tls": "8ff4bad2a4c16a5f"
   },
@@ -6149,10 +6155,10 @@
     "Core\\Db\\Connection::isOpen": "65906f61f229e8f9"
   },
   "help:Core\\Db\\Connection::query": {
-    "Core\\Db\\Connection::query": "6ad50d243c47123b"
+    "Core\\Db\\Connection::query": "50abaadef6792737"
   },
   "help:Core\\Db\\Connection::queryAs": {
-    "Core\\Db\\Connection::queryAs": "899abb98cfe8589e"
+    "Core\\Db\\Connection::queryAs": "93d6d506001dd09d"
   },
   "help:Core\\Db\\Connection::queryEach": {
     "Core\\Db\\Connection::queryEach": "5a991c715dca528c"
@@ -6221,7 +6227,7 @@
     "Core\\Db\\Row::has": "92453180b8abdc90"
   },
   "help:Core\\Db\\Row::instant": {
-    "Core\\Db\\Row::instant": "ccdfd9bcf2be017c"
+    "Core\\Db\\Row::instant": "9a59ac589f8712e1"
   },
   "help:Core\\Db\\Row::int": {
     "Core\\Db\\Row::int": "e6068ace554f90e6"
@@ -6266,10 +6272,10 @@
     "Core\\Db\\Schema::applySafe": "2b576a67f37ebf06"
   },
   "help:Core\\Db\\Schema::fromArray": {
-    "Core\\Db\\Schema::fromArray": "40c37cc167e1e979"
+    "Core\\Db\\Schema::fromArray": "ffde3c306de030a5"
   },
   "help:Core\\Db\\Schema::planAgainst": {
-    "Core\\Db\\Schema::planAgainst": "4ee7943e69e17185"
+    "Core\\Db\\Schema::planAgainst": "4db35881e3c64b60"
   },
   "help:Core\\Db\\Schema::toArray": {
     "Core\\Db\\Schema::toArray": "7c46deb1c178de04"
@@ -6281,7 +6287,7 @@
     "Core\\Db\\Transaction::executeMany": "c1383a7b4e0a6df8"
   },
   "help:Core\\Db\\Transaction::query": {
-    "Core\\Db\\Transaction::query": "0db2626cf1c9556b"
+    "Core\\Db\\Transaction::query": "1f8e64131091ed76"
   },
   "help:Core\\Db\\Transaction::queryAs": {
     "Core\\Db\\Transaction::queryAs": "62d76cc758de6c30"
@@ -7826,7 +7832,7 @@
     "Core\\Queue::purge": "aae8599c05ccdbd6"
   },
   "help:Core\\Queue::push": {
-    "Core\\Queue::push": "2b41ed8893e17336"
+    "Core\\Queue::push": "b5fb16f6053b1028"
   },
   "help:Core\\Queue::retry": {
     "Core\\Queue::retry": "b0b70669412e028a"
