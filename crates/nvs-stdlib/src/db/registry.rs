@@ -542,6 +542,14 @@ const EXECUTE_MANY_ROW: CoreMethod = CoreMethod {
     doc: Some(&EXECUTE_MANY_DOC),
 };
 
+/// `executeMany`'s row on a `Transaction`: the same symbol and signature,
+/// with a card of its own, because what a failed set leaves behind is the
+/// one thing that differs inside a transaction.
+const TX_EXECUTE_MANY_ROW: CoreMethod = CoreMethod {
+    doc: Some(&TX_EXECUTE_MANY_DOC),
+    ..EXECUTE_MANY_ROW
+};
+
 /// `queryEach`'s row. Inside a transaction the walk holds the very connection
 /// the `COMMIT` goes out on, so the `LogicError` a second statement meets is
 /// the same from either receiver (`rule:core-classes/db-connection-busy-state`).
@@ -797,7 +805,7 @@ pub(crate) const TRANSACTION: CoreClass = CoreClass {
         QUERY_ROW,
         QUERY_AS_ROW,
         EXECUTE_ROW,
-        EXECUTE_MANY_ROW,
+        TX_EXECUTE_MANY_ROW,
         STREAM_ROW,
         STREAM_AS_ROW,
         TRANSACTION_ROW,
@@ -2420,15 +2428,15 @@ pub(super) const QUERY_AS_DOC: MethodDoc = MethodDoc {
             error: "LogicError",
             desc: "The type argument is an `array<...>`. A result is already a list of arrays, \
                    one per row. It is also thrown when `T` has no `#[Db\\Derive]`, so there is no \
-                   column mapping to create it from. Both errors come from the call itself, but \
-                   they are found when the program runs.",
+                   column mapping to create it from. The compiler does not find either \
+                   mistake. The error is thrown when the call runs.",
         },
         ErrorDoc {
             error: "ParseError",
             desc: "A row did not match `T`. A column is missing, or has a different type than \
-                   the property. A SQL NULL is in a property that is not `?T`, or a property's \
-                   type has no column mapping. Every bad column of the row is reported at once \
-                   in `issues`, and each `path` is the column's name.",
+                   the property. A column is SQL NULL, but its property cannot be `null`. Or a \
+                   property has a type that no column can be read into. Every bad column of the \
+                   row is reported at once in `issues`, and each `path` is the column's name.",
         },
     ],
 };
@@ -2442,14 +2450,16 @@ pub(super) const EXECUTE_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "sql",
             desc: "The statement, with a `?` or a `:name` for each value. Never write a value \
-                   into the text. A `tainted` string does not compile here, and no escape \
-                   function can make one allowed.",
+                   into the text. A `tainted` string is text that came from outside the \
+                   program, such as a request. It does not compile here, and no escape \
+                   function changes that.",
             shape: &[],
         },
         ParamDoc {
             name: "params",
             desc: "The values to bind. Use list keys for `?` and string keys for `:name`, and \
-                   never both in one array. This is the same rule as in `query`.",
+                   never both in one array. This is the same rule as in `query`. A \
+                   `Core\\Time\\Instant` is sent as UTC, with microseconds.",
             shape: &[],
         },
         TIMEOUT_PARAM_DOC,
@@ -2462,9 +2472,11 @@ pub(super) const EXECUTE_DOC: MethodDoc = MethodDoc {
             error: "LogicError",
             desc: "The call is wrong, not the database. The placeholders and the array use \
                    different styles or different counts, or a `:name` has no element. It is also \
-                   thrown for an element that cannot be bound, such as an array or an object \
-                   that is not an `inList`. A statement already streaming on this connection \
-                   throws it too.",
+                   thrown for a value that cannot be bound. An array cannot be bound. An \
+                   object can be bound only if it is a `Core\\Db::inList` list or a \
+                   `Core\\Time\\Instant`. A statement already streaming on this connection \
+                   throws it too. A `Core\\Time\\Instant` throws it when the connection's \
+                   `time_zone` is not `UTC`.",
         },
         ErrorDoc {
             error: "Core\\Db\\DbError",
@@ -2496,8 +2508,8 @@ pub(super) const EXECUTE_MANY_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "sets",
             desc: "One `$params` array for each run, each with keys as `execute` needs them. All \
-                   sets must bind the same number of values. A set whose `inList` has a \
-                   different length is a different statement.",
+                   sets must bind the same number of values. So an `inList` value must have \
+                   the same length in every set.",
             shape: &[],
         },
         TIMEOUT_PARAM_DOC,
@@ -2515,8 +2527,8 @@ pub(super) const EXECUTE_MANY_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "Core\\Db\\DbError",
             desc: "The server rejected one run, for example for a syntax error, a constraint or \
-                   a permission. Each run is its own transaction, so the writes before the \
-                   failed run stay. Use `runTransaction` to save all or nothing.",
+                   a permission. The batch is not a transaction, so the writes before the \
+                   failed run stay saved. Use `runTransaction` to save all or nothing.",
         },
         ErrorDoc {
             error: "IOError",
@@ -2524,6 +2536,24 @@ pub(super) const EXECUTE_MANY_DOC: MethodDoc = MethodDoc {
                    it finished. The connection cannot be used for the rest of the request.",
         },
     ],
+};
+
+/// `Core\Db\Transaction::executeMany`'s reference card — `rule:core-api/reference-card`.
+///
+/// [`EXECUTE_MANY_DOC`] with one error entry changed: inside a transaction a
+/// failed set does not leave the sets before it saved.
+pub(super) const TX_EXECUTE_MANY_DOC: MethodDoc = MethodDoc {
+    errors: &[
+        EXECUTE_MANY_DOC.errors[0],
+        ErrorDoc {
+            error: "Core\\Db\\DbError",
+            desc: "The server rejected one run, for example for a syntax error, a constraint or \
+                   a permission. If your transaction function does not catch the error, the \
+                   whole transaction is rolled back. No set of the batch is saved.",
+        },
+        EXECUTE_MANY_DOC.errors[2],
+    ],
+    ..EXECUTE_MANY_DOC
 };
 
 /// `Core\Db\Queryable::queryEach`'s reference card — `rule:core-api/reference-card`.

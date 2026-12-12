@@ -6,7 +6,7 @@
       "features": [
         "Core\\Db::statementCount"
       ],
-      "text": "`Core\\Db::statementCount()` returns how many database statements the current request has run. A transaction also counts its `BEGIN` and its `COMMIT`. A statement that a task runs counts when the task ends. A test can use it to check that a page runs one query and not one per row."
+      "text": "`Core\\Db::statementCount()` returns how many database statements the current request has run. A transaction also counts its `BEGIN` and its `COMMIT`, and a task's statements count when it ends. A test can use it to check that a page runs one query and not one per row."
     },
     {
       "kind": "changed",
@@ -52,9 +52,18 @@
       "kind": "changed",
       "breaking": true,
       "features": [
-        "Core\\Db\\Schema::planAgainst"
+        "Core\\Db\\Schema::fromArray"
       ],
-      "text": "On MySQL and MariaDB, a new `instant` column is now a `DATETIME(6)` that contains UTC. Before, it was a `TIMESTAMP`, which ends in 2038. An existing `TIMESTAMP` column is not changed, and the plan for it is empty. Text up to 16,383 characters is a `VARCHAR`, and a `TEXT` column reads back with the characters it can contain."
+      "text": "On MySQL and MariaDB, a new `instant` column is now a `DATETIME(6)` that contains UTC. Before, it was a `TIMESTAMP`, which ends in 2038. An existing `TIMESTAMP` column is not changed, and the plan for it is empty.",
+      "instead": "Your schema needs no change. Set `time_zone = \"UTC\"` in the `[db.<name>]` block to bind a `Core\\Time\\Instant` to the new column."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "Core\\Db\\Schema::fromArray"
+      ],
+      "text": "On MySQL and MariaDB, a `text(n)` column up to 16,383 characters is now a `VARCHAR`. A `TEXT` column reads back as the number of characters it can contain."
     },
     {
       "kind": "fixed",
@@ -363,7 +372,7 @@
         "tools:server/nvs-serve",
         "directive:server.workers"
       ],
-      "text": "New connections now spread over every worker of `nvs serve`. A worker stops accepting while its open connections and running queue jobs are above the average. When requests arrive one at a time, one worker serves them all."
+      "text": "New connections now spread over every worker of `nvs serve`. A worker takes no new connection while it has more open connections and running queue jobs than the average. When requests arrive one at a time, one worker serves them all."
     },
     {
       "kind": "changed",
@@ -552,7 +561,7 @@
       "features": [
         "tools:server/nvs-serve"
       ],
-      "text": "The server crashed when a function passed to `Core\\Task::all`, `Core\\Task::map`, `Core\\Html::later` or `Core\\Task::runAfterResponse` called a function of your program. This happened in development mode, or with `incremental = true` in `[opcache]`. These functions now run correctly."
+      "text": "The server crashed when a function you passed to `Core\\Task::all`, `Core\\Task::map`, `Core\\Html::later` or `Core\\Task::runAfterResponse` called another function of your program. This happened in development mode, or with `incremental = true` in `[opcache]`. These functions now run correctly."
     },
     {
       "kind": "fixed",
@@ -605,7 +614,7 @@
       "features": [
         "lang:concurrency/isolates-spawn-script-and-await"
       ],
-      "text": "A `class<T>` value that you pass to `spawn script`, or that the script returns, is the receiving script's own class of that name. If that script has no class of that name, an error is thrown. Before, the receiving script could build an object with the properties of the other script's class."
+      "text": "When a `class<T>` value goes to or from a `spawn script`, the script that receives it now uses its own class with that name. If that script has no class of that name, an error is thrown. Before, the receiving script could build an object with the properties of the other script's class."
     },
     {
       "kind": "fixed",
@@ -727,7 +736,7 @@
       "features": [
         "lang:classes/methods-self-static-and-parent"
       ],
-      "text": "In `$db->queryAs<static>(...)`, `static` means the class you called the method on. So a method of a parent class can return those rows as `?static`, and each row is an object of the child class. Before, `static` there meant the parent class, and the return did not compile."
+      "text": "In `$db->queryAs<static>(...)`, `static` is now the class you called the method on. So a method of a parent class can return those rows as `?static`, and each row is an object of the child class. Before, `static` there meant the parent class, and the return did not compile."
     },
     {
       "kind": "changed",

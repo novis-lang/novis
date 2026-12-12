@@ -759,7 +759,7 @@
     "Core\\Db::quoteIdentifier": "64cb4c3392d156f3"
   },
   "docs/examples/core/Db/statementCount/about.md": {
-    "Core\\Db::statementCount": "1aad620065f3ecb5"
+    "Core\\Db::statementCount": "170f78d96bb01014"
   },
   "docs/examples/core/Db-Column/isNullable/about.md": {
     "Core\\Db\\Column::isNullable": "8983261c326c721e"
@@ -777,10 +777,10 @@
     "Core\\Db\\Connection::driver": "c3b762a98e29d434"
   },
   "docs/examples/core/Db-Connection/execute/about.md": {
-    "Core\\Db\\Connection::execute": "6a429de2dbfd26a5"
+    "Core\\Db\\Connection::execute": "d55d5d1ccb76ee72"
   },
   "docs/examples/core/Db-Connection/executeMany/about.md": {
-    "Core\\Db\\Connection::executeMany": "9f5b451897988b34"
+    "Core\\Db\\Connection::executeMany": "aa554114ef060962"
   },
   "docs/examples/core/Db-Connection/isOpen/about.md": {
     "Core\\Db\\Connection::isOpen": "741ea5eb6d1ca822"
@@ -789,7 +789,7 @@
     "Core\\Db\\Connection::query": "dd1e11ffdbdf2e9d"
   },
   "docs/examples/core/Db-Connection/queryAs/about.md": {
-    "Core\\Db\\Connection::queryAs": "2dabc155db0d85c5"
+    "Core\\Db\\Connection::queryAs": "5b722b71697ac3cf"
   },
   "docs/examples/core/Db-Connection/queryEach/about.md": {
     "Core\\Db\\Connection::queryEach": "a3b031eb5125d755"
@@ -894,16 +894,16 @@
     "Core\\Db\\Schema::toArray": "e4a54eab4dccadc7"
   },
   "docs/examples/core/Db-Transaction/execute/about.md": {
-    "Core\\Db\\Transaction::execute": "de14b8b3dc070392"
+    "Core\\Db\\Transaction::execute": "6525b3efbe7ee00a"
   },
   "docs/examples/core/Db-Transaction/executeMany/about.md": {
-    "Core\\Db\\Transaction::executeMany": "9fc41509b9086a71"
+    "Core\\Db\\Transaction::executeMany": "37e4c40f3caecc45"
   },
   "docs/examples/core/Db-Transaction/query/about.md": {
     "Core\\Db\\Transaction::query": "aaee139f544d2043"
   },
   "docs/examples/core/Db-Transaction/queryAs/about.md": {
-    "Core\\Db\\Transaction::queryAs": "e89c70cb1d4ded55"
+    "Core\\Db\\Transaction::queryAs": "a274e6a24a9e171f"
   },
   "docs/examples/core/Db-Transaction/queryEach/about.md": {
     "Core\\Db\\Transaction::queryEach": "a1cb475b9bbcc273"
@@ -6122,7 +6122,7 @@
     "Core\\Db::quoteIdentifier": "595425ef88019cd4"
   },
   "help:Core\\Db::statementCount": {
-    "Core\\Db::statementCount": "085714a14346f68f"
+    "Core\\Db::statementCount": "1d92d8e7861bc0ae"
   },
   "help:Core\\Db::Tls": {
     "Core\\Db::Tls": "8ff4bad2a4c16a5f"
@@ -6146,10 +6146,10 @@
     "Core\\Db\\Connection::driver": "1e7acc56cbd5e0f5"
   },
   "help:Core\\Db\\Connection::execute": {
-    "Core\\Db\\Connection::execute": "856d0d0c14af63f1"
+    "Core\\Db\\Connection::execute": "e7b758284abc6483"
   },
   "help:Core\\Db\\Connection::executeMany": {
-    "Core\\Db\\Connection::executeMany": "2e1a5a643a0aafed"
+    "Core\\Db\\Connection::executeMany": "e765b5f67bc2fb1c"
   },
   "help:Core\\Db\\Connection::isOpen": {
     "Core\\Db\\Connection::isOpen": "65906f61f229e8f9"
@@ -6281,16 +6281,16 @@
     "Core\\Db\\Schema::toArray": "7c46deb1c178de04"
   },
   "help:Core\\Db\\Transaction::execute": {
-    "Core\\Db\\Transaction::execute": "dfcf2bb8e73dc8cc"
+    "Core\\Db\\Transaction::execute": "b2db1ae4ac45b6b3"
   },
   "help:Core\\Db\\Transaction::executeMany": {
-    "Core\\Db\\Transaction::executeMany": "c1383a7b4e0a6df8"
+    "Core\\Db\\Transaction::executeMany": "7ed5419b544fcb3b"
   },
   "help:Core\\Db\\Transaction::query": {
     "Core\\Db\\Transaction::query": "1f8e64131091ed76"
   },
   "help:Core\\Db\\Transaction::queryAs": {
-    "Core\\Db\\Transaction::queryAs": "62d76cc758de6c30"
+    "Core\\Db\\Transaction::queryAs": "b78319115c07272a"
   },
   "help:Core\\Db\\Transaction::queryEach": {
     "Core\\Db\\Transaction::queryEach": "1ab255ea798258ae"

@@ -7,7 +7,8 @@ the id the database made for a new row. A statement that reads rows belongs to
 
 A value never goes into the text of the statement. Write a `?` for each value, or a `:name` for
 each, and pass the values as the second argument. The database keeps the statement and the values
-apart, so a value that looks like SQL stays a value.
+apart, so a value that looks like SQL stays a value. A `Core\Time\Instant` is sent as UTC, with
+microseconds.
 
 The examples write one row, change several rows with one statement, and name the values of a long
 statement.
