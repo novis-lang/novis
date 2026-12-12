@@ -476,6 +476,14 @@ built one list each, such as a synthesized forward, is copied into one list at i
 edit. Measured on `large_program`: 383,121 to 377,739 allocations, about 1.4%. The estimate
 of 5% counted every block, and a block whose pooled list was already exact made none before.
 
+**A record's writer reuses its thread's lists.** `record::encode_with` takes its output and
+type lists and its file and type maps from a thread-local `Spare`, and gives them back
+emptied. A pool passed in by the caller was declined: `encode_with` has callers in
+`nvs-types`, `nvs-ir` and `nvs-lsp`, and each would carry it. **Cost:** per thread that
+writes records, the largest record's lists and maps, at most 1 MiB (`SPARE_BYTES`), for as
+long as the thread lives. That is bounded by the worker count, never by the traffic.
+Measured on `large_program`: 369,015 to 352,868 allocations.
+
 **Each fallible site keeps its own landing block.** Sharing one between two sites was weighed
 and declined. A landing block's raise site and its `Propagate` frame carry the statement's line
 (`Lowering::source`, `frame_label`), so only two sites on one line with equal temporaries,
@@ -849,7 +857,17 @@ builds, and the session builds once they all end.
           shared list (`ir::InstList`), and a pass edits through `Function::edit_insts`,
           `edit_inst`, `rewrite_insts` or `retain_insts` (`2083056544`): 377,739, 9.44,
           bound 10.4.
-        - [ ] The rest of the ownership pass's lists, then `cook_str_literal` (### Next).
+        - [x] A new profile after `2083056544`: `Box<ResolvedCall>` 2.1% of blocks, the `Arg`
+          lists 1.7%, `cook_single_quoted` 1.6%.
+        - [x] The ownership pass's walks reuse one function's release list and `Scratch`
+          (`76f242cadd`): 377,436.
+        - [x] An effect summary's slots share their names, and a lookup builds none
+          (`effects::OwnedSlot`, `SlotKey`, `0ce1d101b2`): 369,015, 9.22, bound 10.2.
+        - [x] A record is written into the lists its thread's last record emptied
+          (`record::Spare`, `b38fd3fbda`): 352,868, 8.82, bound 9.8.
+        - [x] A declaration surface writes its rows in one shared buffer (`Surface::row`,
+          `5b370d0270`): 350,397; `code refs` 13.31, bound 14.7.
+        - [ ] The sites that profile ranks next (### Next).
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -874,38 +892,56 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first two items are done. The profile item stays open
-until the final bounds hold. The check is at 377,739 allocations over 40,029 tokens (9.44
-per token, bound 10.4) and 71.62 bytes per source byte (bound 78.6). A cold `code refs` at
-one worker is at 83.87 bytes per source byte (bound 92.4) and 13.38 allocations per token
-(bound 14.8). At every core it measured 183.78 and 22.63; its bounds stay at 228 and 30
+until the final bounds hold. The check is at 350,397 allocations over 40,029 tokens (8.75
+per token, bound 9.8) and 70.75 bytes per source byte (bound 77.9). A cold `code refs` at
+one worker is at 83.87 bytes per source byte (bound 92.4) and 13.31 allocations per token
+(bound 14.7). At every core it measured 181.48 and 22.57; its bounds stay at 228 and 30
 until the workers item, because that figure moves with timing.
 
-The last slice: a lowered function's blocks share one list of its instructions
-(`2083056544`, § *Standing decisions*, *A function's blocks share one list of its
-instructions*). It saved 5,382 allocations on the check, not the 5% estimated. A new test,
-`crates/nvs-ir/tests/inst_list.rs`, pins a rewrite's ranges and a clone's independence. The
-warnings comparison and both large-program count cases passed after it.
+This session's four slices, each counted with both large-program cases: the ownership
+pass's walks reuse one function's lists (`76f242cadd`), an effect summary's slots are two
+shared names searched with a borrowed `Slot` (`0ce1d101b2`, the largest: 8.4k), a record's
+writer reuses its thread's emptied lists and maps (`b38fd3fbda`, 16.1k, at most 1 MiB kept
+per thread), and a declaration surface's rows share one buffer (`5b370d0270`). A stored
+summary's and a record's bytes are unchanged.
 
 Nightly 48852666865 ran on `origin/main`, `e3a5a4e8ea`; `main` is unpushed and fixes each
-failure it names (`fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95`). The next nightly
-after a push confirms it. This session found `origin/main` unchanged, so it did not reread
-the run.
+failure it names (`fefd14707b` for `supply chain`, `ea5665beec`, `7ff4351194`,
+`e459bcad95`). This session found `origin/main` unchanged, so the next nightly after a push
+confirms it.
 
 ### Next
 
-**Take a new profile first** (`bun nv start-cost --profile check`, in the background): the
-`Vec<Inst>` site that led the last one is gone, and the ranking below it predates that.
-Then, in order: 1. The rest of the ownership pass's lists: `releases_after`'s result and
-`excess_releases`' copy of it (`crates/nvs-ir/src/ownership.rs`, `fn releases_after`), the
-fresh `Scratch` per call (`grep -n "Scratch::default\|Scratch {" ownership.rs`), and
-`effects::Touches::join`. 2. `cook_str_literal` (`lower/mod.rs`, 1.3% of blocks, an IR
-`ConstStr` owns it). 3. The items of the older lists below.
+**The profile after `2083056544`** (`.agent-tmp/start-cost/dhat.json`), by blocks:
+`Box<ResolvedCall>` 2.1%, the `Arg` lists 1.7% (the parser's exact lists), `cook_single_quoted`
+1.6% (84% from `lower::cook_str_literal`), `uses::insert_member` 1.4%, `QName::member_text`
+1.2%, `QName::parse` 1.2%, `Live::insert` 1.2%, `record::Writer::raw` 1.1% (now taken),
+`Surface::write_piece` and `members` 1.1% each (`write_piece` now taken), the `Span` lists
+1.0%, the lowering's `Rc<str>` binding table 1.0%, `cook_double_quoted_chars` 0.9%,
+`releases_after` 0.9% and `Walk::edge` 0.7% (now taken), `Touches::join` 0.8% (now taken),
+`effects::own` 0.6%. By bytes allocated, `with_capacity_in<Inst>` is 26% (49.8 MB): it is
+`Lowering::finish`'s one exact list per function and `ownership::rebuild`'s
+`rewrite_insts`, each the function's own list, so it is the IR's size and not waste.
+
+Then, in order: 1. Take a new profile (`bun nv start-cost --profile check`, in the
+background, about 15 minutes). 2. `Surface::members` (`crates/nvs-lsp/src/surface.rs`,
+`fn members`): a `cuts` list and a `format!` symbol per member. 3. `Live::insert`
+(`crates/nvs-types/src/live.rs`): one `Arc<str>` per distinct local per body. A `Live<'src>`
+of source slices would copy none, if every caller's name is a slice of the source. 4.
+`cook_str_literal` (`lower/mod.rs`): one exact `String` per literal per lowering, which an
+IR `ConstStr(String)` keeps (105 sites read `ConstStr`). Each file is lowered two or three
+times, so a shared `Arc<str>` saves nothing unless the cooked text is kept across the
+lowerings. Weigh that first. 5. The items of the older lists below.
 
 `Function::edit_inst` costs one refcount step per block. A pass that edits many single
 instructions of a large function, such as `make_sole` at every element lend, could batch them
 into one `edit_insts`, if a profile ranks `unshare_insts` or `reshare_insts`.
 
-Tests that may go red at the full gate, from this session: an `nvs-ir` lower or ownership
+Tests that may go red at the full gate, from this session: an `nvs-types` test that pins a
+record's bytes after a failed encode on the same thread (the writer's lists are emptied
+either way, so none is expected), and an `nvs-lsp` `surface` test that relied on a row's
+text buffer keeping its doubling room. Every test target builds. From the session before:
+an `nvs-ir` lower or ownership
 test whose verdict read a block's instructions after an edit by position in a rebuilt block
 (each pass's rewrite keeps the old order, so none is expected). Every test target builds.
 
