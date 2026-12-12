@@ -601,7 +601,6 @@ crate::record::codec_enum!(ForeachDrive {
 });
 crate::record::codec_struct!(ResolvedCall {
     class,
-    added_to,
     method,
     param_tys,
     param_names,
@@ -620,9 +619,10 @@ crate::record::codec_struct!(ResolvedCall {
     reads_property,
     arg_slots,
     param_text,
-    route_slots,
 });
 crate::record::codec_struct!(WrittenTypeArg {
+    added_to,
+    route_slots,
     written_class,
     written_class_is_list,
     written_called_class,
@@ -734,11 +734,6 @@ pub struct ResolvedCall {
     /// or `new` target's own class, or an ancestor it inherited the method
     /// from; never `self`/`static`/`parent` unresolved.
     pub class: QName,
-    /// The type an `extend` block adds this method to, when [`Self::class`]
-    /// is the block (`rule:classes/an-extend-block-adds-members-to-a-type`).
-    /// The call is always direct, and its receiver in slot 0 is this type's:
-    /// the object, the case's integer of an enum, or `0` for a static method.
-    pub added_to: Option<QName>,
     /// The method's own name: the signature's own key in
     /// [`crate::signatures::ClassSignature::methods`], shared, so a call site copies no name.
     pub method: std::sync::Arc<str>,
@@ -877,17 +872,26 @@ pub struct ResolvedCall {
     /// empty list does not allocate, so a call to an unmarked method costs
     /// nothing.
     pub param_text: Arc<[nvs_stdlib::registry::ParamText]>,
-    /// [`crate::signatures::MethodSig::route_slots`], kept with the call so an
-    /// editor reads which argument is a route and which its values from the
-    /// call it already holds. `None` for a call of a method that marks no
-    /// route parameter.
-    pub route_slots: Option<crate::route_params::RouteSlots>,
 }
 
 /// The facts of [`ResolvedCall::written_args`]: what a call site's first
-/// type argument names, for the few `Core` members that need it at run time.
+/// type argument names, for the few `Core` members that need it at run time,
+/// and the two facts only a method an `extend` block adds or a method with a
+/// route parameter has.
 #[derive(Clone, Debug, Default)]
 pub struct WrittenTypeArg {
+    /// The type an `extend` block adds this method to, when
+    /// [`ResolvedCall::class`] is the block
+    /// (`rule:classes/an-extend-block-adds-members-to-a-type`). The call is
+    /// always direct, and its receiver in slot 0 is this type's: the object,
+    /// the case's integer of an enum, or `0` for a static method.
+    /// [`ResolvedCall::added_to`] reads it.
+    pub added_to: Option<QName>,
+    /// [`crate::signatures::MethodSig::route_slots`], kept with the call so an
+    /// editor reads which argument is a route and which its values from the
+    /// call it already holds. `None` for a call of a method that marks no
+    /// route parameter. [`ResolvedCall::route_slots`] reads it.
+    pub route_slots: Option<crate::route_params::RouteSlots>,
     /// The class named by the **first written type argument**, for a member on
     /// `nvs_stdlib::registry::WRITTEN_CLASS_MEMBERS` — `Core\Json::decodeAs<User>`
     /// records `User`, and every other call records `None`.
@@ -977,6 +981,8 @@ pub struct WrittenTypeArg {
 
 /// The facts a call off every written-type roster records: none.
 static NO_WRITTEN_TYPE_ARG: WrittenTypeArg = WrittenTypeArg {
+    added_to: None,
+    route_slots: None,
     written_class: None,
     written_class_is_list: false,
     written_called_class: false,
@@ -1023,7 +1029,21 @@ impl ResolvedCall {
     /// `extend` block adds, and [`Self::class`] for every other call.
     #[must_use]
     pub fn receiver_class(&self) -> &QName {
-        self.added_to.as_ref().unwrap_or(&self.class)
+        self.added_to().unwrap_or(&self.class)
+    }
+
+    /// [`WrittenTypeArg::added_to`]: the type an `extend` block adds this
+    /// method to, and `None` for every other call.
+    #[must_use]
+    pub fn added_to(&self) -> Option<&QName> {
+        self.written().added_to.as_ref()
+    }
+
+    /// [`WrittenTypeArg::route_slots`]: which argument is a route and which
+    /// its values, and `None` for a method that marks no route parameter.
+    #[must_use]
+    pub fn route_slots(&self) -> Option<crate::route_params::RouteSlots> {
+        self.written().route_slots
     }
 
     /// What the text of the parameter filled by parameter index `index`
@@ -4920,13 +4940,14 @@ mod tests {
     /// expression of every checked file. A call's resolution and a property's observer and
     /// guard are boxed, so the common entries stay small. It was 448 bytes with the call inline.
     /// A call's boxed resolution keeps its rare type-argument facts in a box of their own:
-    /// Its argument slots are a shared list, so the lowering copies none: 256 bytes, down from
+    /// Its argument slots are a shared list, so the lowering copies none. The type an `extend`
+    /// block adds a method to and a route's slots are in that box too: 208 bytes, down from
     /// about 380 with the rare facts inline.
     #[test]
     #[cfg(target_pointer_width = "64")]
     fn an_entry_costs_a_bounded_number_of_bytes() {
         assert_eq!(std::mem::size_of::<ExprInfo>(), 144);
-        assert_eq!(std::mem::size_of::<ResolvedCall>(), 256);
+        assert_eq!(std::mem::size_of::<ResolvedCall>(), 208);
     }
 
     #[test]

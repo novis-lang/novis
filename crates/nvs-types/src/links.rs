@@ -2043,11 +2043,11 @@ mod tests {
         ));
         assert!(!checked.diags.has_errors(), "{:?}", checked.diags);
         let plain = calls_to(&checked, "plain");
-        assert!(plain.iter().all(|(_, call)| call.route_slots.is_none()));
+        assert!(plain.iter().all(|(_, call)| call.route_slots().is_none()));
         assert!(!plain.is_empty(), "want a call to `Links::plain`");
         let only = calls_to(&checked, "only");
         assert!(
-            only.iter().all(|(_, call)| call.route_slots
+            only.iter().all(|(_, call)| call.route_slots()
                 == Some(crate::route_params::RouteSlots {
                     target: 0,
                     params: None

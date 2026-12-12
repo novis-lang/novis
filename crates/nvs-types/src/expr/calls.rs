@@ -2136,13 +2136,13 @@ pub(crate) fn resolved_call(
     let extension = signatures.is_extension(&qname);
     let class = signatures.get(&qname);
     let added_to = class.and_then(|class| class.added_to.clone());
+    let route_slots = sig.route_slots;
     // The declaring class's own key, shared. A signature no class declares, such as a
     // synthesized constructor, makes its name once.
     let method = class
         .and_then(|class| class.methods.get_key_value(name))
         .map_or_else(|| std::sync::Arc::from(name), |(key, _)| key.clone());
-    ResolvedCall {
-        added_to,
+    let mut call = ResolvedCall {
         extension,
         class: qname,
         method,
@@ -2153,7 +2153,6 @@ pub(crate) fn resolved_call(
         reads_property: None,
         arg_slots: arg_slots.into(),
         param_text: sig.param_text.clone(),
-        route_slots: sig.route_slots,
         param_tys: sig.params.clone(),
         param_names: sig.param_names.clone(),
         inout: sig.inout.clone(),
@@ -2169,7 +2168,10 @@ pub(crate) fn resolved_call(
         // Boxed by the first fact a call arm writes, for a member on one of
         // the registry's written-type rosters — see the field's own doc comment.
         written_args: None,
-    }
+    };
+    call.note_written(added_to, |rare| &mut rare.added_to);
+    call.note_written(route_slots, |rare| &mut rare.route_slots);
+    call
 }
 
 /// [`crate::expr_table::WrittenTypeArg::path_graph`] for the call to

@@ -5239,7 +5239,7 @@ impl<'a> Lowering<'a> {
         // An enum's static method and a static method an `extend` block adds
         // take a `0` in slot 0 (`super::lower_method_of`).
         let receiver_v =
-            if is_static && (call.added_to.is_some() || self.enums.get(&call.class).is_some()) {
+            if is_static && (call.added_to().is_some() || self.enums.get(&call.class).is_some()) {
                 // An enum's static method, reached through a case: slot 0 takes
                 // the `0` every call of one passes (`lower_method_of`).
                 self.emit(*cur, Ty::Int, InstKind::ConstInt(0)).0
@@ -5669,7 +5669,7 @@ impl<'a> Lowering<'a> {
         // (`lower_method_of`).
         // An `extend` block's method is never late-bound, and its static
         // method takes a `0` in slot 0, as an enum's does.
-        let on_enum = call.added_to.is_some() || self.enums.get(&call.class).is_some();
+        let on_enum = call.added_to().is_some() || self.enums.get(&call.class).is_some();
         let late_bound = !on_enum
             && ((matches!(class.kind, ExprKind::StaticExpr)
                 && (call.overridden || !cheaper_forms_on()))

@@ -501,7 +501,9 @@ impl CheckCache {
                 }
             }
         }
-        self.outputs.get(&id).map(|output| FileOutput::clone(output))
+        self.outputs
+            .get(&id)
+            .map(|output| FileOutput::clone(output))
     }
     /// An empty cache.
     #[must_use]

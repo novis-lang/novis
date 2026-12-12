@@ -1055,7 +1055,7 @@ pub(crate) fn lower_callable(
             }
             // An enum's static method, and every static method an `extend`
             // block adds, take a `0` in slot 0.
-            None if enum_receiver.is_some() || call.added_to.is_some() => {
+            None if enum_receiver.is_some() || call.added_to().is_some() => {
                 let (zero, _) = low.emit(cur, Ty::Int, InstKind::ConstInt(0));
                 InstKind::Call {
                     target,

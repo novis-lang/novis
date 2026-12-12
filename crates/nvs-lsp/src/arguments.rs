@@ -202,7 +202,7 @@ pub(crate) fn route_key_at(analysed: &Analysed, offset: BytePos) -> Option<(Span
         written.first().map(|(span, _)| *span)?
     } else {
         let resolved = call_at(analysed, call.span)?;
-        let (target, params) = match resolved.route_slots {
+        let (target, params) = match resolved.route_slots() {
             Some(slots) => (slots.target, slots.params?),
             None if nvs_types::is_link(&resolved.class, &resolved.method) => {
                 let named = |name: &str| resolved.param_names.iter().position(|p| p == name);
@@ -241,7 +241,7 @@ pub(crate) fn route_argument_at(analysed: &Analysed, path: &NodePath, offset: By
     let Some((call, index)) = param_at(analysed, path, offset) else {
         return false;
     };
-    let target = match call.route_slots {
+    let target = match call.route_slots() {
         Some(slots) => slots.target,
         None if nvs_types::is_link(&call.class, &call.method)
             || nvs_types::is_match_is(&call.class, &call.method) =>
