@@ -465,18 +465,19 @@ struct Ratios {
 /// its names in its thread's list. A file's declaration surface is written in its thread's
 /// buffers, and a copy of its rows shares them. A method's label is one string from the check
 /// to its lowering. A method's signature lists are built straight into their shared slices.
-/// These cases measured 56.87 bytes per source byte and 5.08 allocations per token, 203,219,
-/// beside the file's other cases.
+/// A signature fold shares each part's member reads, and a found member's use shares its
+/// declared symbol. These cases measured 54.34 bytes per source byte and 4.97 allocations per
+/// token, 198,883, beside the file's other cases, in two runs.
 const CODE_ONE_WORKER: Ratios = Ratios {
-    peak_per_byte: 63.2,
-    allocations_per_token: 5.6,
+    peak_per_byte: 59.8,
+    allocations_per_token: 5.5,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
 
-/// The same call at every core measured, at 15 workers, 68.90 to 70.87 bytes per source byte
-/// beside the file's other cases, and 69.78 in a later run with 5.90 allocations per token,
-/// 236,304, 1 parse and 1 load per file. The bound is the higher figure's. A part checks
+/// The same call at every core measured, at 15 workers, 67.94 to 68.14 bytes per source byte
+/// beside the file's other cases, with 5.79 allocations per token, 231,968, 1 parse and 1 load
+/// per file, in two runs. The bound is the higher figure's. A part checks
 /// against its plan's resolution and starts from its plan's signatures, and interns its own
 /// types over its plan's interner, so neither the loads, the signatures nor the interner grow
 /// with the workers. The parts of a plan share one list of the files the plan read. A
@@ -487,8 +488,8 @@ const CODE_ONE_WORKER: Ratios = Ratios {
 /// empty in no box, so each stub output is about 2 KB smaller. The peak is 1.10 to 1.13 times
 /// the peak at one worker, which [`a_cold_index_peak_does_not_grow_with_its_workers`] bounds.
 const CODE_EVERY_CORE: Ratios = Ratios {
-    peak_per_byte: 78.0,
-    allocations_per_token: 6.5,
+    peak_per_byte: 75.0,
+    allocations_per_token: 6.4,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
@@ -551,10 +552,14 @@ const CODE_EVERY_CORE: Ratios = Ratios {
 /// inline, and a method's entry environment reuses a map an earlier function freed. The
 /// conformance checks read a class's links and names in place, a method's signature lists are
 /// built straight into their shared slices, and a body's live set and name map are its
-/// thread's. It measured 59.08 bytes per source byte and 4.84 allocations per token, 193,762.
+/// thread's. A signature fold shares each part's member reads and file uses, a method's label
+/// shares the key its reads are kept under, and a store's temp path is one allocation. A
+/// function the per-file passes free gives its instruction, block and span lists, and its
+/// file's function lists, to the next one. It measured 56.88 bytes per source byte and 4.42
+/// allocations per token, 177,069.
 const CHECK: Ratios = Ratios {
-    peak_per_byte: 65.0,
-    allocations_per_token: 5.4,
+    peak_per_byte: 62.6,
+    allocations_per_token: 4.9,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
