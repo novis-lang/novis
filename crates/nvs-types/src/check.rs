@@ -1655,7 +1655,7 @@ fn check_method(m: &MethodMember, ctx: &Ctx<'_>, env: &mut Env<'_>) {
         .or_else(|| ctx.current_class.cloned());
     let label = owner
         .as_ref()
-        .map(|class| class.member_shared(span_text(env.src, m.name)));
+        .map(|class| env.signatures.member_label(class, span_text(env.src, m.name)));
     if let Some(label) = &label {
         env.exprs
             .record_method(m.name, std::sync::Arc::clone(label));

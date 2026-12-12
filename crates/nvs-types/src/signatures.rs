@@ -1008,6 +1008,22 @@ impl SignatureTable {
         })
     }
 
+    /// The text `Owner::name` of `owner`'s member `name` as one shared string:
+    /// the key its reads are kept under when the table records, or a new one.
+    pub(crate) fn member_label(&self, owner: &QName, name: &str) -> Arc<str> {
+        let key = [owner.as_str(), "::", name];
+        let kept = (!self.member_reads.is_empty())
+            .then(|| {
+                nvs_hir::qname::with_joined(key.into_iter(), |key| {
+                    self.member_reads
+                        .get_key_value(key)
+                        .map(|(symbol, _)| Arc::clone(symbol))
+                })
+            })
+            .flatten();
+        kept.unwrap_or_else(|| owner.member_shared(name))
+    }
+
     /// Records a lookup of `member` on `receiver` that found it on `owner`,
     /// or found nothing. `sigil` is `$` for a property and empty otherwise.
     fn note_lookup(&self, receiver: &QName, owner: Option<&QName>, sigil: &str, member: &str) {
