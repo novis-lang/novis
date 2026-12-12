@@ -4165,6 +4165,10 @@ pub(crate) fn analyse_part(
     if let Some(signatures) = resolution.signatures() {
         session.adopt_signatures(signatures);
     }
+    // The part's files are indexed once it ends, so no later part reads their
+    // outputs: the program's table takes each one whole, and the cache keeps
+    // no second copy of its facts while the part runs.
+    session.checks.set_drop_walked(true);
     let analysed = crate::document::check_resolved(
         reads,
         session,
@@ -4175,6 +4179,7 @@ pub(crate) fn analyse_part(
         checks_carried,
         before,
     );
+    session.checks.set_drop_walked(false);
     if resolution.wants_siblings(&analysed) {
         return analyse_entry(
             reads,

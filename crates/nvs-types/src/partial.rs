@@ -303,6 +303,9 @@ pub struct CheckCache {
     /// Whether a check encodes each file it walks into its record at once
     /// ([`set_keep_records`](Self::set_keep_records)).
     keep_records: bool,
+    /// Whether a check keeps no copy of an output it walks
+    /// ([`set_drop_walked`](Self::set_drop_walked)).
+    drop_walked: bool,
     /// The record of each output a check walked with `keep_records` set. That output has no
     /// expression facts until the next check that reads it decodes them from here
     /// ([`Self::current`]).
@@ -340,6 +343,19 @@ impl CheckCache {
     /// output decodes its facts once ([`Self::current`]), so a long-lived cache leaves it off.
     pub fn set_keep_records(&mut self, keep: bool) {
         self.keep_records = keep;
+    }
+
+    /// Makes each check keep no copy of an output it walks and writes no record of. The
+    /// program's table takes the output whole. The cache keeps only its counts, stamps and
+    /// reads, as it does for an output whose record went to a sink, and the next check that
+    /// reads the file walks it again. An index worker's part sets it: a cold index records
+    /// each file once, so no later part reads those outputs.
+    ///
+    /// **Cost:** none in memory. It frees one copy of each walked file's facts while the part
+    /// runs, about half of what a part holds. A later check of the same file on the same
+    /// thread, such as an edit's turn, walks it again.
+    pub fn set_drop_walked(&mut self, drop: bool) {
+        self.drop_walked = drop;
     }
 
     /// The record the check encoded for the file `id` as its walk ended, with this process's
@@ -410,6 +426,10 @@ impl CheckCache {
                 })
         });
         let Some(Some((parts, named))) = record else {
+            if self.drop_walked {
+                self.keep_stub(id, &mut output, Vec::new());
+                return (output, None);
+            }
             let program = output.clone();
             self.outputs.insert(id, output);
             return (program, None);
@@ -417,15 +437,7 @@ impl CheckCache {
         let facts = output.exprs.take_facts_out();
         if let Some(sink) = sink {
             sink(id, output.uses(), parts, &named);
-            // The record is written, so the cache keeps only what a reader of this run needs:
-            // the output's place in the anonymous-function count, its stamps and its reads.
-            // [`current`](Self::current) never serves it, because its record has no parts.
-            let mut kept = FileOutput::empty(output.start_seq, ExprTypeTable::default());
-            kept.end_seq = output.end_seq;
-            kept.stamps = output.stamps;
-            kept.uses = std::mem::replace(&mut output.uses, nvs_hir::Uses::off());
-            self.outputs.insert(id, kept);
-            self.records.insert(id, KeptRecord { parts: None, named });
+            self.keep_stub(id, &mut output, named);
             return (output, Some(facts));
         }
         let parts = Some(parts);
@@ -433,6 +445,19 @@ impl CheckCache {
         self.outputs.insert(id, output);
         self.records.insert(id, KeptRecord { parts, named });
         (program, Some(facts))
+    }
+
+    /// Keeps only what a reader of this run needs of the walked `output` of the file `id`:
+    /// its place in the anonymous-function count, its stamps and its reads, which it takes
+    /// from `output`. [`current`](Self::current) never serves it, because its record has no
+    /// parts.
+    fn keep_stub(&mut self, id: SourceId, output: &mut FileOutput, named: Vec<SourceId>) {
+        let mut kept = FileOutput::empty(output.start_seq, ExprTypeTable::default());
+        kept.end_seq = output.end_seq;
+        kept.stamps = output.stamps;
+        kept.uses = std::mem::replace(&mut output.uses, nvs_hir::Uses::off());
+        self.outputs.insert(id, kept);
+        self.records.insert(id, KeptRecord { parts: None, named });
     }
 
     /// A copy of the kept output of the file `id` when it starts at `start_seq` anonymous
