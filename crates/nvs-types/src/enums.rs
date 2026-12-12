@@ -41,7 +41,9 @@
 //!
 //! One [`EnumInfo`] per declared enum, each holding one small map entry per
 //! case — O(enums × cases in the compiled file), built once per compile and
-//! dropped with the rest of the check run's tables. Nothing survives into the
+//! dropped with the rest of the check run's tables. `Core`'s enums are one
+//! table the process builds at its first check ([`core_enums`]), which every
+//! table reads, so a check copies none of them. Nothing survives into the
 //! compiled artifact but the constants themselves.
 
 use nvs_diagnostics::{Diagnostic, SourceFile, Span, code};
@@ -106,9 +108,12 @@ pub struct EnumInfo {
     pub written: FxHashSet<String>,
 }
 
-/// Every enum declared in the files walked, by resolved name.
+/// Every enum declared in the files walked, by resolved name, and every
+/// `Core` enum, read from [`core_enums`].
 #[derive(Debug, Default)]
 pub struct EnumTable {
+    /// The program's and the extensions' enums. An entry here hides a `Core`
+    /// entry of the same name.
     by_name: FxHashMap<QName, EnumInfo>,
 }
 
@@ -125,7 +130,7 @@ impl EnumTable {
         if nvs_footprint::enabled() && qname.is_core() {
             nvs_footprint::class(qname.as_str());
         }
-        self.by_name.get(qname)
+        self.by_name.get(qname).or_else(|| core_enums().get(qname))
     }
 
     /// `qname`'s backing type, defaulting to [`EnumBacking::Int`] for a name
@@ -154,7 +159,10 @@ impl EnumTable {
     /// below the parser, so the order a reader sees is settled once, by
     /// `nvs_runtime::ClassTable::define_enum`, rather than half here.
     pub fn iter(&self) -> impl Iterator<Item = (&QName, &EnumInfo)> {
-        self.by_name.iter()
+        let core = core_enums()
+            .iter()
+            .filter(|(name, _)| !self.by_name.contains_key(*name));
+        self.by_name.iter().chain(core)
     }
 
     /// Adds `info` under `qname`, replacing an entry of the same name.
@@ -173,9 +181,10 @@ impl EnumTable {
 /// slice: an enum declared in a `require`d file is named from the file that
 /// required it, so a per-file table would answer `None` there.
 ///
-/// The enums of the loaded extension set, `extensions`, are seeded after
-/// `Core`'s and before any declaration, for `seed_core`'s reason
-/// (`crate::ext_lib::seed_enums`).
+/// The enums of the loaded extension set, `extensions`, are seeded before any
+/// declaration, so a declaration of the same name replaces one
+/// (`crate::ext_lib::seed_enums`). `Core`'s are not copied in: every table
+/// reads them from [`core_enums`].
 pub(crate) fn build_enum_table(
     files: &[crate::ProgramFile<'_>],
     module: &nvs_hir::Module,
@@ -183,7 +192,6 @@ pub(crate) fn build_enum_table(
     diags: &mut nvs_diagnostics::Diagnostics,
 ) -> EnumTable {
     let mut table = EnumTable::default();
-    seed_core(&mut table);
     crate::ext_lib::seed_enums(&mut table, extensions);
     for file in files {
         let uses = module.use_maps(file.src, file.stmts);
@@ -192,8 +200,8 @@ pub(crate) fn build_enum_table(
     table
 }
 
-/// Adds every `nvs_stdlib::registry::ENUMS` entry, before any declaration is
-/// walked.
+/// Every `nvs_stdlib::registry::ENUMS` entry, by name: the one table every
+/// [`EnumTable`] reads for a `Core` enum.
 ///
 /// The same "seed a table rather than special-case `Core`" arrangement
 /// [`crate::core_lib`] uses for members, and it buys the same thing: nothing
@@ -201,27 +209,37 @@ pub(crate) fn build_enum_table(
 /// `ClassConstAccess` arm, not `nvs-ir` — learns that a `Core` enum is
 /// different from a declared one.
 ///
-/// Seeded first so a *declared* `Core\Arr::Order` would overwrite it rather than
-/// the other way round. That cannot happen today: `Core` is the reserved
-/// namespace (`rule:classes/no-free-functions-or-constants`),
-/// and a program declaring into it is a question for `nvs-hir`'s resolver,
-/// not something this table should answer by silently winning.
-fn seed_core(table: &mut EnumTable) {
-    for declared in nvs_stdlib::registry::ENUMS {
-        let cases = declared
-            .cases
+/// A table's own entry of the same name hides this one, so a *declared*
+/// `Core\Arr::Order` would win. That cannot happen today: `Core` is the
+/// reserved namespace (`rule:classes/no-free-functions-or-constants`), and a
+/// program declaring into it is a question for `nvs-hir`'s resolver, not
+/// something this table should answer by silently winning.
+///
+/// Every input is the binary's own registry, so every check would build the
+/// same rows, as [`crate::core_lib::base`] says of `Core`'s signatures. It is
+/// built once and kept for the life of the process: the size of the copy each
+/// check built before, which in the language server was one copy per index
+/// part in flight.
+fn core_enums() -> &'static FxHashMap<QName, EnumInfo> {
+    static CORE: std::sync::OnceLock<FxHashMap<QName, EnumInfo>> = std::sync::OnceLock::new();
+    CORE.get_or_init(|| {
+        nvs_stdlib::registry::ENUMS
             .iter()
-            .map(|(name, value)| ((*name).to_owned(), EnumValue::Int(*value)))
-            .collect();
-        table.by_name.insert(
-            QName::parse(declared.name),
-            EnumInfo {
-                backing: EnumBacking::Int,
-                cases,
-                written: core_written(declared.cases),
-            },
-        );
-    }
+            .map(|declared| {
+                let cases = declared
+                    .cases
+                    .iter()
+                    .map(|(name, value)| ((*name).to_owned(), EnumValue::Int(*value)))
+                    .collect();
+                let info = EnumInfo {
+                    backing: EnumBacking::Int,
+                    cases,
+                    written: core_written(declared.cases),
+                };
+                (QName::parse(declared.name), info)
+            })
+            .collect()
+    })
 }
 
 /// Which of a `Core` enum's cases stated a value, read back out of the run of

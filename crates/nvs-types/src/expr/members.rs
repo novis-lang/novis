@@ -118,9 +118,9 @@ pub(crate) fn infer_class_const(
         .map(|qname| added_const_owner(qname, span_text(env.src, name), ctx, env));
     // A `Core`-owned enum and a loaded extension's enum have no
     // `SymbolKind::Enum` entry — no source file declared them — but they are in
-    // the same enum table, seeded from `nvs_stdlib::registry::ENUMS` and the
+    // the same enum table, which reads `nvs_stdlib::registry::ENUMS` and the
     // set's manifests, so asking that table is the one question that answers
-    // all three. `crate::enums::seed_core` owns why there is one table rather
+    // all three. `crate::enums::core_enums` owns why there is one table rather
     // than two.
     let is_enum = qname.as_ref().is_some_and(|qname| {
         matches!(env.symbols.get(qname), Some(sym) if sym.kind == SymbolKind::Enum)
