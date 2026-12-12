@@ -1692,7 +1692,6 @@ mod tests {
         fn handlers(&self) -> Vec<Option<String>> {
             self.exprs
                 .since(0)
-                .iter()
                 .filter_map(|info| match info {
                     ExprInfo::RouteLink { link, .. } => Some(link.handler.clone()),
                     _ => None,

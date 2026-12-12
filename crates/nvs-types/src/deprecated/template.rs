@@ -638,7 +638,6 @@ pub(crate) fn check_restriction(
 fn named(mark: usize, env: &Env<'_>) -> Vec<(QName, Member, Visibility)> {
     env.exprs
         .since(mark)
-        .iter()
         .flat_map(|info| resolved(info, env))
         .collect()
 }

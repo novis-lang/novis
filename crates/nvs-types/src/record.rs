@@ -688,6 +688,32 @@ impl Codec for nvs_diagnostics::Code {
     }
 }
 
+/// Writes a list of pairs as two lists, every second item first and then every first item,
+/// so the bytes are those of a `Vec<B>` and then a `Vec<A>`.
+pub(crate) fn put_unzipped<A: Codec, B: Codec>(pairs: &[(A, B)], w: &mut Writer<'_>) {
+    w.len(pairs.len());
+    for (_, b) in pairs {
+        b.put(w);
+    }
+    w.len(pairs.len());
+    for (a, _) in pairs {
+        a.put(w);
+    }
+}
+
+/// Reads what [`put_unzipped`] wrote. `None` where the two lists differ in length.
+pub(crate) fn take_unzipped<A: Codec, B: Codec>(r: &mut Reader<'_>) -> Option<Vec<(A, B)>> {
+    let seconds = Vec::<B>::take(r)?;
+    if r.len()? != seconds.len() {
+        return None;
+    }
+    let mut pairs = Vec::with_capacity(seconds.len());
+    for b in seconds {
+        pairs.push((A::take(r)?, b));
+    }
+    Some(pairs)
+}
+
 impl<T: Codec> Codec for Vec<T> {
     fn put(&self, w: &mut Writer<'_>) {
         w.len(self.len());

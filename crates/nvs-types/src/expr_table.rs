@@ -81,7 +81,6 @@ impl ExprTypeTable {
     pub(crate) fn put_rows(&self, w: &mut crate::record::Writer<'_>) {
         let Self {
             entries: _,
-            spans: _,
             by_span: _,
             methods: _,
             types: _,
@@ -110,7 +109,6 @@ impl ExprTypeTable {
     pub(crate) fn put_facts(&self, w: &mut crate::record::Writer<'_>) {
         let Self {
             entries,
-            spans,
             by_span,
             methods,
             types,
@@ -125,8 +123,7 @@ impl ExprTypeTable {
             rare_rows: _,
             rare_facts,
         } = self;
-        crate::record::Codec::put(entries, w);
-        crate::record::Codec::put(spans, w);
+        crate::record::put_unzipped(entries, w);
         crate::record::Codec::put(by_span, w);
         crate::record::Codec::put(methods, w);
         crate::record::Codec::put(types, w);
@@ -141,7 +138,6 @@ impl ExprTypeTable {
         let mut table = Self::default();
         let Self {
             entries: _,
-            spans: _,
             by_span: _,
             methods: _,
             types: _,
@@ -169,7 +165,6 @@ impl ExprTypeTable {
     pub(crate) fn take_facts(&mut self, r: &mut crate::record::Reader<'_>) -> Option<()> {
         let Self {
             entries,
-            spans,
             by_span,
             methods,
             types,
@@ -184,8 +179,7 @@ impl ExprTypeTable {
             rare_rows: _,
             rare_facts,
         } = self;
-        *entries = crate::record::Codec::take(r)?;
-        *spans = crate::record::Codec::take(r)?;
+        *entries = crate::record::take_unzipped(r)?;
         *by_span = crate::record::Codec::take(r)?;
         *methods = crate::record::Codec::take(r)?;
         *types = crate::record::Codec::take(r)?;
@@ -2188,9 +2182,9 @@ pub struct AddedStored {
 /// module docs for the full design and why a span is the lookup key.
 #[derive(Clone, Debug, Default)]
 pub struct ExprTypeTable {
-    entries: Vec<ExprInfo>,
-    /// The span each of [`Self::entries`] was recorded at, by the same index.
-    spans: Vec<Span>,
+    /// Each entry beside the span it was recorded at, in id order. One list, so the two
+    /// grow together and a doubling is one allocation, not two.
+    entries: Vec<(Span, ExprInfo)>,
     by_span: FxHashMap<Span, ExprId>,
     methods: FxHashMap<Span, Arc<str>>,
     types: FxHashMap<Span, TypeId>,
@@ -2695,7 +2689,6 @@ impl ExprTypeTable {
     /// heaps Novis runs on.
     pub(crate) fn trim(&mut self) {
         self.entries.shrink_to_fit();
-        self.spans.shrink_to_fit();
     }
 
     /// Moves every record of `part` into this table, after this table's own.
@@ -2719,7 +2712,6 @@ impl ExprTypeTable {
     pub(crate) fn absorb_rows(&mut self, part: Self) {
         let Self {
             entries: _,
-            spans: _,
             by_span: _,
             methods: _,
             types: _,
@@ -2814,7 +2806,6 @@ impl ExprTypeTable {
     pub(crate) fn absorb_facts(&mut self, part: Self) {
         let Self {
             entries,
-            spans,
             by_span,
             methods,
             types,
@@ -2833,7 +2824,6 @@ impl ExprTypeTable {
         let offset = u32::try_from(self.entries.len())
             .expect("far fewer than u32::MAX expressions are ever checked in one compilation");
         self.entries.extend(entries);
-        self.spans.extend(spans);
         self.by_span.extend(
             by_span
                 .into_iter()
@@ -2926,7 +2916,6 @@ impl ExprTypeTable {
         let mut facts = Self::default();
         let Self {
             entries,
-            spans,
             by_span,
             methods,
             types,
@@ -2942,7 +2931,6 @@ impl ExprTypeTable {
             rare_facts,
         } = self;
         facts.entries = std::mem::take(entries);
-        facts.spans = std::mem::take(spans);
         facts.by_span = std::mem::take(by_span);
         facts.methods = std::mem::take(methods);
         facts.types = std::mem::take(types);
@@ -2988,11 +2976,9 @@ impl ExprTypeTable {
     /// and each entry has its span. A decoded table that fails it is a miss
     /// (`crate::record`).
     pub(crate) fn ids_in_range(&self) -> bool {
-        self.spans.len() == self.entries.len()
-            && self
-                .by_span
-                .values()
-                .all(|id| (id.0 as usize) < self.entries.len())
+        self.by_span
+            .values()
+            .all(|id| (id.0 as usize) < self.entries.len())
     }
 
     /// Every record of this table as text, in an order that does not depend
@@ -3013,7 +2999,7 @@ impl ExprTypeTable {
         let entries = sorted(
             self.by_span
                 .iter()
-                .map(|(span, id)| (span, &self.entries[id.0 as usize])),
+                .map(|(span, id)| (span, &self.entries[id.0 as usize].1)),
         );
         let mut text = String::new();
         let mut section = |name: &str, lines: Vec<String>| {
@@ -3216,8 +3202,7 @@ impl ExprTypeTable {
         if let ExprInfo::TypeTest { tested } | ExprInfo::ShapeConversion { shape: tested } = &info {
             self.tested.push(*tested);
         }
-        self.entries.push(info);
-        self.spans.push(span);
+        self.entries.push((span, info));
         self.by_span.insert(span, id);
         id
     }
@@ -3242,7 +3227,7 @@ impl ExprTypeTable {
     pub fn lookup(&self, span: Span) -> Option<&ExprInfo> {
         self.by_span
             .get(&span)
-            .map(|id| &self.entries[id.0 as usize])
+            .map(|id| &self.entries[id.0 as usize].1)
     }
 
     /// The [`ExprInfo::HookedProperty`] recorded for the property access at
@@ -3265,15 +3250,15 @@ impl ExprTypeTable {
     /// they were recorded — what one expression's check resolved, for a
     /// caller that took [`Self::len`] before it
     /// (`crate::deprecated`'s template check).
-    pub(crate) fn since(&self, mark: usize) -> &[ExprInfo] {
-        self.entries.get(mark..).unwrap_or_default()
+    pub(crate) fn since(&self, mark: usize) -> impl Iterator<Item = &ExprInfo> {
+        self.since_at(mark).map(|(_, info)| info)
     }
 
     /// [`Self::since`], with the span each entry was recorded at — what one
     /// body's check resolved, for `crate::deprecated`'s use warning.
     pub(crate) fn since_at(&self, mark: usize) -> impl Iterator<Item = (Span, &ExprInfo)> {
-        let spans = self.spans.get(mark..).unwrap_or_default();
-        spans.iter().copied().zip(self.since(mark))
+        let entries: &[(Span, ExprInfo)] = self.entries.get(mark..).unwrap_or_default();
+        entries.iter().map(|(span, info)| (*span, info))
     }
 
     /// Records what the name of one `#[Name(...)]` resolved to, at the span
@@ -3475,7 +3460,7 @@ impl ExprTypeTable {
     /// lowering, but a test (and, later, anything that has to enumerate the
     /// synthesized classes) has no span to start from.
     pub fn anon_fns(&self) -> impl Iterator<Item = (&str, &Vec<(String, TypeId)>, TypeId)> {
-        self.entries.iter().filter_map(|info| match info {
+        self.entries.iter().filter_map(|(_, info)| match info {
             ExprInfo::AnonFn {
                 class,
                 captures,
@@ -3526,8 +3511,8 @@ impl ExprTypeTable {
     }
 
     /// Every entry the checker recorded, in id order.
-    pub(crate) fn infos(&self) -> &[ExprInfo] {
-        &self.entries
+    pub(crate) fn infos(&self) -> impl Iterator<Item = &ExprInfo> {
+        self.entries.iter().map(|(_, info)| info)
     }
 
     /// Records [`crate::callables`]' answer for one written signature: the
@@ -4110,7 +4095,7 @@ impl ExprTypeTable {
     pub fn links_absolutely(&self) -> bool {
         self.entries
             .iter()
-            .any(|info| matches!(info, ExprInfo::RouteLink { link, .. } if link.absolute))
+            .any(|(_, info)| matches!(info, ExprInfo::RouteLink { link, .. } if link.absolute))
     }
 
     /// Every handler this program links to in a folder with `links` and no `code`, sorted and once
@@ -4121,7 +4106,7 @@ impl ExprTypeTable {
         let mut handlers: Vec<String> = self
             .entries
             .iter()
-            .filter_map(|info| match info {
+            .filter_map(|(_, info)| match info {
                 ExprInfo::RouteLink { link, .. } => link.handler.clone(),
                 _ => None,
             })
@@ -5344,13 +5329,11 @@ mod tests {
         // The hook body's own `$this->n` is the plain slot. The constructor's
         // write is the one hooked access, outside the hook.
         let hooked = exprs
-            .entries
-            .iter()
+            .infos()
             .filter(|e| matches!(e, ExprInfo::HookedProperty { .. }))
             .count();
         let plain = exprs
-            .entries
-            .iter()
+            .infos()
             .filter(|e| matches!(e, ExprInfo::Property { name, .. } if name == "n"))
             .count();
         assert_eq!((hooked, plain), (1, 1));
@@ -5439,8 +5422,7 @@ mod tests {
             "<?nvs\nclass T {\n  function m({a?: int} $p): int {\n    return $p->a ?? 0;\n  }\n}\n",
         );
         let entry = exprs
-            .entries
-            .iter()
+            .infos()
             .find(|e| matches!(e, ExprInfo::ShapeProperty { .. }))
             .expect("expected a recorded `ShapeProperty` entry");
         let ExprInfo::ShapeProperty { name, guarded, .. } = entry else {
@@ -5460,8 +5442,7 @@ mod tests {
         );
         assert!(
             exprs
-                .entries
-                .iter()
+                .infos()
                 .any(|e| matches!(e, ExprInfo::ShapeProperty { guarded: false, .. })),
             "a required field's read must not be marked guarded"
         );

@@ -128,7 +128,7 @@ pub(crate) fn secret_literals_of_file(
     let secret = |ty: TypeId| quals::carries_secret(ty, interner);
     let may_conceal = !secret_bindings(exprs, interner).is_empty()
         || defaults.values().any(|ty| secret(*ty))
-        || exprs.infos().iter().any(|info| {
+        || exprs.infos().any(|info| {
             matches!(
                 info,
                 ExprInfo::Property { ty, .. }
