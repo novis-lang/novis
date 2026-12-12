@@ -4352,7 +4352,7 @@ fn record(
             *error_counts.entry(kind).or_insert(0) += 1;
         }
     }
-    let decls = declarations(analysed, &scope, loaded, key);
+    let decls = declarations(analysed, &scope, loaded, key, &uses.methods);
     let file = analysed.map.file(loaded.id);
     let places = decls
         .iter()
@@ -4820,8 +4820,10 @@ fn declarations<'a>(
     scope: &FileScope<'a>,
     loaded: &Loaded,
     path: &Arc<Path>,
+    methods: &[(Span, Arc<str>)],
 ) -> Vec<Declaration> {
     let mut found = Vec::new();
+    let mut methods = Methods { methods, next: 0 };
 
     for symbol in analysed.module.symbols.iter() {
         if symbol.decl_span.file != loaded.id {
@@ -4848,7 +4850,7 @@ fn declarations<'a>(
             extent: None,
         });
         if let Some(body) = declared_body(analysed, scope, &symbol.qname) {
-            members(analysed, &body, &class, path, &mut found);
+            members(analysed, &body, &class, path, &mut methods, &mut found);
         }
     }
     // Each field of an `attribute` declaration is a name of its own, under
@@ -5085,11 +5087,15 @@ fn members(
     body: &Body<'_>,
     class: &str,
     path: &Arc<Path>,
+    methods: &mut Methods<'_>,
     found: &mut Vec<Declaration>,
 ) {
     let tests = analysed.exprs.tests(class).unwrap_or_default();
     for (name, kind, visibility) in member_names(body) {
-        let Some(symbol) = shared_member_symbol(class, body.file, name) else {
+        let shared = (kind == DeclKind::Method)
+            .then(|| methods.symbol(class, text_of(body.file, name), name))
+            .flatten();
+        let Some(symbol) = shared.or_else(|| shared_member_symbol(class, body.file, name)) else {
             continue;
         };
         let method = kind == DeclKind::Method;
@@ -5337,6 +5343,33 @@ fn member_symbol(class: &str, file: &SourceFile, name: Span) -> Option<String> {
     })
 }
 
+/// The method symbols [`method_bodies`] built for a file, read in the order
+/// [`declarations`] reaches the same methods, so each is shared and not built
+/// again.
+struct Methods<'a> {
+    methods: &'a [(Span, Arc<str>)],
+    /// The first entry not yet shared.
+    next: usize,
+}
+
+impl Methods<'_> {
+    /// The symbol of the method whose name `spelling` is written at `name` in
+    /// `class`, when it is the next entry. Otherwise nothing, and the caller
+    /// builds it.
+    fn symbol(&mut self, class: &str, spelling: &str, name: Span) -> Option<Arc<str>> {
+        let (span, symbol) = self.methods.get(self.next)?;
+        let covers = span.file == name.file && span.start <= name.start && name.end <= span.end;
+        let spells = symbol.len() == class.len() + 2 + spelling.len()
+            && symbol.starts_with(class)
+            && symbol[class.len()..].starts_with("::")
+            && symbol.ends_with(spelling);
+        (covers && spells).then(|| {
+            self.next += 1;
+            Arc::clone(symbol)
+        })
+    }
+}
+
 /// [`member_symbol`] as one shared string, made in one allocation.
 fn shared_member_symbol(class: &str, file: &SourceFile, name: Span) -> Option<Arc<str>> {
     let spelling = text_of(file, name);
@@ -5576,6 +5609,7 @@ fn occurrences<'a>(
         requests,
         unfollowed,
         queries,
+        methods,
     }
 }
 
@@ -5689,6 +5723,9 @@ struct Uses {
     unfollowed: Vec<String>,
     /// Every `Core\Db` call that sends a statement, as the call's start and end.
     queries: Vec<(BytePos, BytePos)>,
+    /// Every method with a body the file declares, as [`method_bodies`] gives
+    /// them. [`declarations`] shares each symbol, so a method's name is built once.
+    methods: Vec<(Span, Arc<str>)>,
 }
 
 /// Every method with a body that one file declares: the whole declaration's
