@@ -186,8 +186,10 @@ impl<'a> Lexer<'a> {
 
     /// Puts a taken vector back, for [`crate::parser::Parser`]'s checkpoint,
     /// which moves the trivia aside so cloning a lexer does not copy it. The
-    /// vector must be this lexer's own: any other would leave the trivia out of
-    /// source order, which is the one thing a consumer relies on.
+    /// vector must be this lexer's own, or an empty one before the lexer
+    /// reads anything, such as [`crate::parse`]'s pooled list: any other would
+    /// leave the trivia out of source order, which is the one thing a consumer
+    /// relies on.
     pub(crate) fn put_trivia(&mut self, trivia: Vec<Trivia>) {
         self.trivia = trivia;
     }

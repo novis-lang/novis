@@ -1294,6 +1294,7 @@ pub struct Parsed {
 #[must_use]
 pub fn parse(file: &SourceFile, diags: &mut Diagnostics) -> Parsed {
     let mut parser = Parser::with_trivia(file, diags);
+    parser.lexer.put_trivia(OPEN_TRIVIA.take());
     let stmts = parser.parse_all();
     let index = SyntaxIndex::of_stmts(&stmts);
     Parsed {
@@ -1304,15 +1305,30 @@ pub fn parse(file: &SourceFile, diags: &mut Diagnostics) -> Parsed {
     }
 }
 
-/// The parse's trivia at exactly its length. An editor's parse cache keeps the
-/// list as long as the parse, so the room the list doubled into would be kept
-/// too: 1% of a cold index's peak. **Cost:** one copy of the list per file
-/// [`parse`] reads. [`parse_with_trivia`] keeps its list as it grew, because a
-/// whole-program check's peak is in its lowering, where the copy buys nothing.
+/// The parse's trivia at exactly its length. The lexer collects it in its
+/// thread's open list ([`OPEN_TRIVIA`]), and the parse keeps a copy of exactly
+/// its number. An editor's parse cache keeps the list as long as the parse, so
+/// no parse keeps the room the list doubled into, and a file after the first
+/// grows no list. **Cost:** each trivium is moved twice.
 fn kept_trivia(parser: &mut Parser<'_, '_>) -> Vec<Trivia> {
-    let mut trivia = parser.take_trivia();
-    trivia.shrink_to_fit();
+    let mut open = parser.take_trivia();
+    let mut trivia = Vec::with_capacity(open.len());
+    trivia.append(&mut open);
+    if open.capacity() <= TRIVIA_KEPT {
+        OPEN_TRIVIA.set(open);
+    }
     trivia
+}
+
+/// The most trivia of room a thread keeps for its next parse.
+const TRIVIA_KEPT: usize = 16_384;
+
+thread_local! {
+    /// The list a [`parse`] or [`parse_with_trivia`] collects its trivia in,
+    /// kept emptied between parses. **What it spends:** per thread that
+    /// parses, up to [`TRIVIA_KEPT`] trivia of room (256 KiB at most), for as
+    /// long as the thread lives.
+    static OPEN_TRIVIA: std::cell::Cell<Vec<Trivia>> = const { std::cell::Cell::new(Vec::new()) };
 }
 
 /// [`parse`] with no syntax index and no modifier positions: the statements and
@@ -1324,8 +1340,10 @@ fn kept_trivia(parser: &mut Parser<'_, '_>) -> Vec<Trivia> {
 pub fn parse_with_trivia(file: &SourceFile, diags: &mut Diagnostics) -> (Vec<Stmt>, Vec<Trivia>) {
     let mut parser = Parser::with_trivia(file, diags);
     parser.modifiers = None;
+    parser.lexer.put_trivia(OPEN_TRIVIA.take());
     let stmts = parser.parse_all();
-    (stmts, parser.take_trivia())
+    let trivia = kept_trivia(&mut parser);
+    (stmts, trivia)
 }
 
 /// Parses a whole file top to bottom: the `nvs ast`/corpus-parse entry point,
