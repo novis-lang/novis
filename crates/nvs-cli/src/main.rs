@@ -1562,10 +1562,14 @@ fn front_end_in(
         // record from the walk, so no file's facts are live twice while the check walks. A
         // server defers its records and keeps the session for its next reload, so it keeps
         // each output whole.
-        let keeps_records = store.is_some() && !looked.as_deref().is_some_and(|l| l.defer_records);
+        // A one-shot run with no store writes no record, and nothing reads its walked outputs
+        // after the check, so the cache keeps no copy of them.
+        let one_shot = !looked.as_deref().is_some_and(|l| l.defer_records);
+        let keeps_records = store.is_some() && one_shot;
         let session = looked.as_deref_mut().and_then(|l| l.session.as_mut());
         let (enums, interner) = if let Some(session) = session {
             session.keep_records(keeps_records);
+            session.drop_walked(store.is_none() && one_shot);
             // A kept session checks the bodies whose key moved and folds every
             // other file's kept output, and the result is the whole check's.
             let sources: Vec<&nvs_diagnostics::SourceFile> =

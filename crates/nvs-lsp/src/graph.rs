@@ -1209,6 +1209,14 @@ impl Graph {
         self.keep_records = keep;
     }
 
+    /// Makes each check keep no copy of an output it walks and writes no record of
+    /// ([`CheckCache::set_drop_walked`]). A one-shot run with no store turns it on: nothing
+    /// reads its outputs after the check, so the program's table takes each one whole, with
+    /// no copy. A later check in the same process walks such a file again.
+    pub fn drop_walked(&mut self, drop: bool) {
+        self.checks.set_drop_walked(drop);
+    }
+
     /// On a worker, once a part's records are built: deletes the output the part's check kept
     /// of each file in `ids` without its facts ([`CheckCache::set_drop_walked`]). Such an output
     /// keeps only counts, stamps and reads, the part's records already took what they read, and
