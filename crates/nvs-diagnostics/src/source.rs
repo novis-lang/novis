@@ -102,7 +102,11 @@ impl SourceFile {
     /// arithmetic below infallible.
     fn new(id: SourceId, name: String, path: Option<PathBuf>, text: String) -> Self {
         debug_assert!(text.len() <= MAX_SOURCE_LEN);
-        let mut line_starts = Vec::with_capacity(text.len() / 32 + 1);
+        // The lines are counted first, so the index is one allocation of exactly
+        // its length and never regrows. A guess from the text's length regrew
+        // several times for a file of short lines.
+        let lines = text.bytes().filter(|&b| b == b'\n').count();
+        let mut line_starts = Vec::with_capacity(lines + 1);
         line_starts.push(0);
         for (i, b) in text.bytes().enumerate() {
             if b == b'\n' {
