@@ -673,7 +673,7 @@ builds, and the session builds once they all end.
   - [x] Each declaration statement and a `foreach` binding's written type are boxed: a `Stmt` is
     208 bytes, down from 352, and an `Arg` 128, down from 192.
   - [x] `an_expression_and_a_statement_cost_a_bounded_number_of_bytes` pins all three.
-- [ ] `crates/nvs-cli/tests/start_cost.rs`: `a_cold_index_peak_does_not_grow_with_its_workers`
+- [x] `crates/nvs-cli/tests/start_cost.rs`: `a_cold_index_peak_does_not_grow_with_its_workers`
   (written, `#[ignore]`d while red, 1.72 times now) passes, peak at `NOVIS_INDEX_WORKERS=1`
   against the machine's count, within 1.25 times. Find what each worker still holds with
   `start-cost --callers` on the sites below, fix it, remove the `ignore`, and lower
@@ -684,7 +684,7 @@ builds, and the session builds once they all end.
     (`file_key::Surfaces`, `70053993ae`): every core 150.93, 1.82 times one worker.
   - [x] The parts of a plan share one `Surfaces` (`008b47d97d`): every core 138.52,
     1.67 times one worker.
-  - [ ] What the check holds per part, probed and cut (### Next).
+  - [x] What the check holds per part, probed and cut.
     - [x] The probes found the attribute table was 2.26 MB of each part: it keeps an entry
       only for a declaration with an attribute (`a99025cce3`): every core 128.47.
     - [x] A kept signature fold shares its class graph (`d7da8df538`).
@@ -699,8 +699,12 @@ builds, and the session builds once they all end.
       1.24 to 1.26 times one worker.
     - [x] Every use a record lists shares the file's path and its method's name
       (`10b60b914d`): every core 99.24, one worker 79.75; 1.26 to 1.28 times.
-    - [ ] The walk's facts and `after_walk` per part (### Next).
-  - [ ] The test passes, its `ignore` is removed, and `CODE_EVERY_CORE` is lowered.
+    - [x] The check cache boxes each output, and a worker forgets a part's outputs once
+      its records are built (`b78fd8425b`): a `FileOutput` is 2.8 KB inline, so each
+      worker's map kept 0.71 MB. Every core 81.82 alone, 1.22 to 1.24 times one worker.
+    - [x] A stub output keeps its file's errors, so a cold index flags a file whose body
+      erred (`ce747192cf`).
+  - [x] The test passes, its `ignore` is removed, and `CODE_EVERY_CORE` is lowered (102.7).
 - [ ] Run `bun nv start-cost --profile check` and `--profile code` (`code refs`) again, and fix the
   largest site by bytes live at the peak until the final bounds hold.
   - [x] The parser's call arguments, statements, `if` arms, array items and parameters take
@@ -959,68 +963,59 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9's first two items are done. On `large_program` the check is
-at 8.03 allocations per token (bound 8.9) and 70.20 bytes per source byte (bound 77.2). A
-cold `code refs` at one worker is at 79.75 bytes per source byte (bound 87.8) and 11.19
-allocations per token (bound 12.4), and at every core at 99.24 and 17.34 (bounds 109.2
-and 19.1). The workers test, still `#[ignore]`d, measured 1.26, 1.28 and 1.27 times in
-three runs (19.17 to 19.42 MB against 15.23 MB at one worker), against 1.25.
+Stages 1 to 8 are done. Stage 9's first three items are done: the workers test passes and
+runs again. On `large_program` the check is at 63.23 bytes per source byte (bound 69.6) and
+8.04 allocations per token (bound 8.9). A cold `code refs` at one worker is at 76.41 (bound
+84.1) and 11.20 (bound 12.4). At every core it is 81.82 bytes per source byte alone and
+91.43 to 93.35 beside the file's other cases (bound 102.7), and 17.30 allocations per token
+(bound 19.1). The workers test measured 1.23, 1.24 and 1.22 times alone, and 1.15 to 1.18
+beside the other cases, against 1.25.
 
-This session took one slice (`10b60b914d`): every use a file's record lists shares the
-file's path (`Site::path`, an `Arc<Path>`) and its method's name (`Occurrence::caller`).
-A part's records were 450 KB, 280 KB of it occurrences. Both peaks fell by about the same
-bytes, so the ratio did not. On the 100-copy tree (`sh .agent-tmp/peak.sh 1 4 all`): 64.3
-MB at 1 worker, 68.5 at 4, 84.2 at every core, down from 66.5, 70.7 and 87.5.
+This session: `b78fd8425b` boxes each `FileOutput` (2,784 bytes inline) in the check
+cache's map, which kept 0.71 MB per worker, and a worker forgets a part's stub outputs
+(`Graph::forget_walked_stubs`). `ce747192cf`: a stub keeps its file's errors, so a cold
+index flags a file whose body erred again (`flagged::*` in `nvs-lsp`'s `tests/index.rs`
+had been red since `61bf4cead0`).
 
-Nightly 48852666865 ran on `origin/main`, `e3a5a4e8ea`, which is still unchanged, and the
-acceptance sweep names its seven failed jobs again. Local `main` has a fix for each:
-`fefd14707b` (`supply chain`), `ea5665beec` (the cost guards' `nvs_host::counts`),
-`7ff4351194` (the parked-gate test), `e459bcad95` (`a_cores_first_request_grows_nothing`),
-and `e990155cb3` and the commits after it (`a_disk_change_grows_nothing` on linux-aarch64).
-Only a push and the next nightly confirm them. A session cannot push, so until then the
-sweep keeps naming this run, and the next session checks `git rev-parse origin/main` first.
+Nightly 48852666865 ran on `origin/main`, `e3a5a4e8ea`, still unchanged. Local `main` has
+a fix for each of its seven failed jobs (`fefd14707b`, `ea5665beec`, `7ff4351194`,
+`e459bcad95`, `e990155cb3` and after). Only a push and the next nightly confirm them, so
+the next session checks `git rev-parse origin/main` first.
 
 ### Next
 
-**The workers' peak: about 0.2 to 0.4 MB at every core.** The bound needs the every-core
-peak at or under 19.04 MB while one worker stays at 15.23. A cut that lowers both alike
-does not move the ratio: the lever is what a part holds that one worker's run does not
-hold at its own peak. `sh .agent-tmp/peak.sh 1 4 all` prints the peak and allocations of
-a cold `code refs` on the 100-copy tree per worker count. `.agent-tmp/probes.patch` puts
-the probes back: it no longer applies plainly, so use `git apply --3way`, and before a
-commit `git restore --staged --worktree` the five files it touches (`document.rs`,
-`index.rs`, `budget.rs`, `nvs-types`' `check.rs` and `lib.rs`). Run it with `PROBE=4000`
-and read one thread's lines (`grep "ThreadId(3)"`).
+**The final bounds** (`crates/nvs-cli/tests/start_cost.rs`, `CODE_ONE_WORKER`,
+`CODE_EVERY_CORE`, `CHECK`): 24 bytes per source byte for `code refs` at one worker and at
+every core, 14 for the check, and 4 allocations per token for both. The figures are 76.41,
+81.82, 63.23, 11.20 and 8.04, so each needs structural work.
 
-What the probes showed after `195da211f4`, per part at 4 workers, from a part's start at
-0.29 MB: `adopt` +0.22, `exprs` +0.11, the check's setup to `defaults` +0.47 (the closure
-0.19, the attribute table 0.12), the walk +1.38, `after_walk` +0.23, `trim` -0.07, the end
-of `check_resolved` -0.41, then the records +0.75 in `build_analysis` (now about 0.1 MB
-less), the part's highest point. A thread's live bytes count what it allocated and another
-thread freed, so the records it sends to the server stay in its figure.
+In order: 1. **Large values kept inline in a map or a list.** This session's slice found a
+2.8 KB value in every bucket of a map, empty or full. Look for more: a `size_of` of each
+value type in an `FxHashMap` or `Vec` the check keeps per file or per class
+(`ExprTypeTable`'s maps, `SignatureTable`'s `MethodSig` map, `FileOutput`'s own fields,
+`ClassSignature`). An `Explore` agent can list the maps and their value types, and a
+temporary `size_of` print gives the bytes. Box a large rare value, as `ExprInfo` did.
+2. **A new profile** (`bun nv start-cost --profile check` and `--profile code`, in the
+background), since the peak's makeup moved by 7 bytes per source byte. Fix the largest site
+by bytes live at the peak. 3. The items of the older lists below.
 
-Measured and not the lever: `Resolution::for_part`'s clones are small (no lent file, 100
-autoload sites, 1620 trivia entries, no diagnostic). Clearing the worker's `CheckCache`
-after each part lowered the one-worker and the every-core peak alike (15.86 to 15.23 MB,
-and 19.6 to 20.0 to 19.1 to 19.5 MB), so the ratio stayed at 1.25 to 1.28. It frees the
-plan's signature parts and fold the worker kept, and a later plan on that worker would
-collect them again, so it was not taken. The worker that ran the plan keeps its plan
-session's state (41 MB of live bytes on the 100-copy tree, much of it parses the server
-shares) while the other workers run the parts.
+What the probes showed after `10b60b914d`, per part at 4 workers on the 100-copy tree: a
+part's own peak has two humps of about the same height. The first is the walk's end, about
+1.56 MB over the part's start. The second is the records, about 0.82 MB of `Analysed` and
+0.75 MB of records over the start. A cut to one hump alone does not lower the part's peak.
+The records stay in the server in both runs, so a cut to their size lowers the one-worker
+and every-core peaks alike. `sh .agent-tmp/peak.sh 1 4 all` and `.agent-tmp/probes.patch`
+(apply with `git apply --3way`, then `git restore --staged --worktree` the five files it
+touches before a commit) still work.
 
-In order: 1. The walk's facts: a part builds each file's `Indexed` record as that file's
-walk ends and frees its facts. The records need `Analysed` (`record`, `index.rs`), which
-exists only after `check_resolved` returns, and read the program's `diags` and `erring`,
-so a record built during the walk needs those split per file first. `occurrences` and
-`FileScope::of` read `Analysed`'s program-wide `exprs`. 2. The rest of a record: the
-occurrence list keeps a third of its room spare (about 43 KB a part), and each `symbol`
-is a `String` per use (21 KB). `Indexed::shrink_to_fit` runs only at the long idle
-(`SymbolIndex::compact`). 3. `check_resolved`'s per-part lists over the program's files
-(`files`, `left_out`, `sources`, `owned`): under 0.1 MB. 4. Remove the `ignore` on
-`a_cold_index_peak_does_not_grow_with_its_workers` once three runs pass, and lower
-`CODE_EVERY_CORE`. Smaller parts stay declined, and so does a cap on the workers.
+Smaller parts stay declined, and so does a cap on the workers.
 
-Tests that may go red at the full gate, from this session: an `nvs-lsp` or `nvs-cli` test
+Tests that may go red at the full gate, from this session: an `nvs-types` `partial` test
+that counts the allocations of a check that keeps outputs (one box per kept output), and an
+`nvs-lsp` test that counts a worker's kept outputs or checks after a part (a worker forgets
+a part's outputs, and a later check of the file walks it again, as it did before).
+
+From the session before: an `nvs-lsp` or `nvs-cli` test
 that compares a `Site`'s path with a `PathBuf` or an occurrence's caller with a `String`
 (every test target builds, so none is expected).
 
@@ -1050,12 +1045,6 @@ worker's checks or walks of a file a cold index's part walked before (its output
 kept without facts, so a later check walks it again), and a `file_key` or `graph` test whose
 recorded read hash covers a class declared in two files (its rows now hash in symbol order,
 not file order).
-
-**The list before `70053993ae`: the workers' peak.** Each worker in flight added about
-4.9 MB, one part of 128 files (`index::PART_FILES`). The plan then was: 1. A part builds
-each file's `Indexed` record as that file's walk ends, and frees the file's expression
-facts, as a one-shot check writes its record (`nvs_types::partial::RecordSink`,
-`CheckCache::keep_walked`). 2. Remove the `ignore`.
 
 **The profile of `code refs` after `0a4762afac`** (`bun nv start-cost --profile code`, the
 registry tree, every core; `.agent-tmp/profile-code.txt`), by bytes live at the peak:

@@ -40,6 +40,15 @@ session the bullets it ranks highest for the live goal, and names how many more 
   a_cold_index_peak_does_not_grow_with_its_workers -- --ignored --nocapture` with
   `git stash` for the build before. See `crates/nvs-cli/tests/start_cost.rs`,
   `CODE_EVERY_CORE`.
+- **Set the every-core bound from a run of the whole `start_cost` file, not from a case run
+  alone.** In `lean-front-end`'s stage 9, `code refs` at every core measured 81.82 bytes per
+  source byte alone and 91.4 to 93.4 beside the file's other cases, so a bound of 90 failed.
+  Run `cargo test --test start_cost -- --nocapture` twice and take the higher figure. See
+  `crates/nvs-cli/tests/start_cost.rs`, `CODE_EVERY_CORE`.
+- **Print `size_of` of each value a per-file map keeps, because an empty bucket costs as
+  much as a full one.** In `lean-front-end`'s stage 9, the check cache's map kept a 2,784-byte
+  `FileOutput` inline, so 128 files grew it to 0.71 MB per worker. Boxing the value cut the
+  check's peak by 10%. See `crates/nvs-types/src/partial.rs`, `CheckCache::outputs`.
 - **After a change to the type check, run both large-program count cases, because the index's
   workers run the check too.** In `lean-front-end`'s stage 9, two map reservations measured
   on the check alone raised a cold `code refs` at every core from 160 to 284 bytes per source
