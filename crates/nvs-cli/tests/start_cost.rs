@@ -487,10 +487,11 @@ const CODE_EVERY_CORE: Ratios = Ratios {
 /// class or interface looked up by name is compared as text, with no name built for it. A
 /// lowered function's blocks share one list of its instructions. The ownership pass's walks
 /// reuse one function's lists, and an effect summary's slots share their names, so a join
-/// copies no name and a lookup builds none.
+/// copies no name and a lookup builds none. A record is written into the lists and maps the
+/// thread's last record emptied.
 const CHECK: Ratios = Ratios {
     peak_per_byte: 77.9,
-    allocations_per_token: 10.2,
+    allocations_per_token: 9.8,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };

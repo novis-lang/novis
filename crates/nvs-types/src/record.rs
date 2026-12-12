@@ -230,30 +230,68 @@ pub fn encode_with(
     files: &[SourceId],
     put: impl FnOnce(&mut Writer<'_>),
 ) -> Option<Vec<u8>> {
+    let spare = SPARE.with(|spare| std::mem::take(&mut *spare.borrow_mut()));
     let mut w = Writer {
-        out: Vec::new(),
+        out: spare.out,
         interner,
-        files: files
-            .iter()
-            .enumerate()
-            .filter_map(|(index, id)| Some((*id, u32::try_from(index).ok()?)))
-            .collect(),
-        types: FxHashMap::default(),
-        table: Vec::new(),
-        spare: Vec::new(),
+        files: spare.files,
+        types: spare.types,
+        table: spare.table,
+        spare: spare.spare,
         count: 0,
         broken: false,
     };
+    w.files.extend(
+        files
+            .iter()
+            .enumerate()
+            .filter_map(|(index, id)| Some((*id, u32::try_from(index).ok()?))),
+    );
     put(&mut w);
-    if w.broken {
-        return None;
+    let record = (!w.broken).then(|| {
+        let mut record = Vec::with_capacity(8 + w.table.len() + w.out.len());
+        record.extend_from_slice(&FORMAT.to_le_bytes());
+        record.extend_from_slice(&w.count.to_le_bytes());
+        record.extend_from_slice(&w.table);
+        record.extend_from_slice(&w.out);
+        record
+    });
+    if w.out.capacity() + w.table.capacity() <= SPARE_BYTES {
+        w.out.clear();
+        w.table.clear();
+        w.files.clear();
+        w.types.clear();
+        let kept = Spare {
+            out: w.out,
+            files: w.files,
+            types: w.types,
+            table: w.table,
+            spare: w.spare,
+        };
+        SPARE.with(|spare| *spare.borrow_mut() = kept);
     }
-    let mut record = Vec::with_capacity(8 + w.table.len() + w.out.len());
-    record.extend_from_slice(&FORMAT.to_le_bytes());
-    record.extend_from_slice(&w.count.to_le_bytes());
-    record.extend_from_slice(&w.table);
-    record.extend_from_slice(&w.out);
-    Some(record)
+    record
+}
+
+/// The emptied lists and maps of the last [`Writer`] on this thread, so the next record
+/// writes into room an earlier one took.
+///
+/// **What it spends:** per thread that writes records, the largest record's lists and maps
+/// up to [`SPARE_BYTES`], for as long as the thread lives.
+#[derive(Default)]
+struct Spare {
+    out: Vec<u8>,
+    files: FxHashMap<SourceId, u32>,
+    types: FxHashMap<TypeId, u32>,
+    table: Vec<u8>,
+    spare: Vec<Vec<u8>>,
+}
+
+/// The most bytes of record lists a thread keeps for its next record.
+const SPARE_BYTES: usize = 1 << 20;
+
+thread_local! {
+    static SPARE: std::cell::RefCell<Spare> = std::cell::RefCell::default();
 }
 
 /// The value `take` reads from a record [`encode_with`] wrote, with its types
