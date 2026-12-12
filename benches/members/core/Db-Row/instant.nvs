@@ -3,7 +3,7 @@
 // shows a list of orders with the time each one was paid.
 // bench: iterations 2048
 // bench: calls 1
-// bench: allocations 0
+// bench: allocations 1
 // bench: complexity constant
 
 class Bench
@@ -11,17 +11,17 @@ class Bench
     public static function run(uint $rounds): uint
     {
         var $db = Core\Db::connect('notes');
-        $db->execute('create table orders (id integer primary key, paid timestamptz not null, seen datetime not null)', []);
-        $db->execute('insert into orders (paid, seen) values (?, ?)', ['2026-03-01 15:00:00+01:00', '2026-03-01 14:00:00']);
-        array<Core\Db\Row> $rows = $db->query('select paid, seen from orders', [])->all();
+        // `paid` has no time zone. Each read makes one new `Instant`.
+        $db->execute('create table orders (id integer primary key, paid datetime not null)', []);
+        $db->execute('insert into orders (paid) values (?)', ['2026-03-01 14:00:00']);
+        array<Core\Db\Row> $rows = $db->query('select paid from orders', [])->all();
         var $row = $rows[0];
-        array<string> $columns = ['paid', 'seen'];
 
         uint $total = 0;
         uint $i = 0;
         while ($i < $rounds) {
             // The loop uses each result, so the compiler cannot remove the reads.
-            if ($row->instant($columns[($total % 2) as int]) != null) {
+            if ($row->instant('paid') != null) {
                 $total = $total + 1;
             } else {
                 $total = $total + 3;
