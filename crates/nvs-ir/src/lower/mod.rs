@@ -450,9 +450,48 @@ fn pooled_function_lists(
 
 /// Gives the lists of every function of `part` back to [`FUNCTION_LISTS`], for a pass that is
 /// done with the file's IR.
-fn give_back_part(part: FilePart) {
-    for function in part.methods.into_iter().chain(part.script) {
+fn give_back_part(mut part: FilePart) {
+    for function in part.methods.drain(..).chain(part.script.drain(..)) {
         give_back_function(function);
+    }
+    let lists = (part.methods, part.script);
+    if lists.0.capacity() > POOL_PART_ROOM || lists.1.capacity() > POOL_PART_ROOM {
+        return;
+    }
+    PART_LISTS.with(|pool| {
+        let mut pool = pool.borrow_mut();
+        if pool.len() < POOL_PARTS {
+            pool.push(lists);
+        }
+    });
+}
+
+thread_local! {
+    /// The emptied method and script lists of file parts a pass of the check freed
+    /// ([`give_back_part`]), with their room kept, so the next file's lowering does not grow
+    /// them from nothing again.
+    ///
+    /// **What it spends:** at most [`POOL_PARTS`] pairs of lists of at most
+    /// [`POOL_PART_ROOM`] functions of under 1 KB each, per thread that lowers: about 256 KB at
+    /// most.
+    static PART_LISTS: std::cell::RefCell<Vec<(Vec<Function>, Vec<Function>)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The most pairs of lists [`PART_LISTS`] keeps.
+const POOL_PARTS: usize = 2;
+/// The most room a list [`PART_LISTS`] keeps may have, in functions.
+const POOL_PART_ROOM: usize = 128;
+
+/// An empty file part, with the lists a freed part gave back where [`PART_LISTS`] has them.
+fn pooled_part() -> FilePart {
+    let (methods, script) = PART_LISTS
+        .with(|pool| pool.borrow_mut().pop())
+        .unwrap_or_default();
+    FilePart {
+        methods,
+        script,
+        ..FilePart::default()
     }
 }
 
@@ -1814,7 +1853,7 @@ fn lower_part(
         }
     }
 
-    let mut part = FilePart::default();
+    let mut part = pooled_part();
     walk(
         file.stmts,
         file.src,
