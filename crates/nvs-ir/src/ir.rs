@@ -699,9 +699,10 @@ pub struct Class {
     /// `nvs_runtime::ClassTable::set_field_classes`, and
     /// `nvs_runtime::write_erased_property` is what reads it.
     ///
-    /// **Cost:** one `Option<Vec<String>>` per field slot per class, once per
-    /// compiled unit, not per request.
-    pub field_classes: Vec<Option<Vec<String>>>,
+    /// **Cost:** one `Option<Vec<_>>` per field slot per class, once per
+    /// compiled unit, not per request. Each label is the checker's resolved
+    /// name, shared.
+    pub field_classes: Vec<Option<Vec<std::sync::Arc<str>>>>,
     /// Each field slot's whole declared type as a [`SlotCheck`], in
     /// [`Self::fields`]' own order — or **empty**, on [`Self::field_reprs`]'
     /// terms exactly.
@@ -837,11 +838,12 @@ pub enum SlotCheck {
     /// sorted and without duplicates: an enum's case values, or the one value
     /// of an enum case or a single-value type (`rule:enums/representation`).
     Values(Ty, Vec<u64>),
-    /// An object whose class conforms to this label.
-    Class(String),
+    /// An object whose class conforms to this label. The label is the
+    /// checker's resolved name, shared.
+    Class(std::sync::Arc<str>),
     /// A class value whose class conforms to this label: a `class<T>` slot.
     /// It does not admit `null`; a `?class<T>` adds a `null` arm.
-    ClassRef(String),
+    ClassRef(std::sync::Arc<str>),
     /// An array whose every value passes the inner check.
     Array(Box<Self>),
     /// An object with these fields: name, whether it is required, and its check.
@@ -1048,7 +1050,7 @@ pub struct OwnEntryLoop {
 pub struct ParamChecks {
     /// The labels of the classes an object argument must conform to, per
     /// parameter, or `None` where the type is not only classes and `null`.
-    pub classes: Vec<Option<Vec<String>>>,
+    pub classes: Vec<Option<Vec<std::sync::Arc<str>>>>,
     /// The rest of each parameter's type, or `None` where the tag and the
     /// admitted classes already check all of it.
     pub checks: Vec<Option<SlotCheck>>,

@@ -804,7 +804,7 @@ fn field_slots(
         checked_types,
         enums,
     };
-    type Slot = (Ty, bool, Option<Vec<String>>, Option<SlotCheck>);
+    type Slot = (Ty, bool, Option<Vec<std::sync::Arc<str>>>, Option<SlotCheck>);
     let mut image: Vec<Option<Slot>> = vec![None; layout.fields.len()];
     let chain = std::iter::once(label).chain(layout.conforms.iter().map(String::as_str));
     for owner in chain {
@@ -841,7 +841,7 @@ fn field_slots(
 struct FieldSlots {
     reprs: Vec<Ty>,
     secret: Vec<bool>,
-    classes: Vec<Option<Vec<String>>>,
+    classes: Vec<Option<Vec<std::sync::Arc<str>>>>,
     checks: Vec<Option<SlotCheck>>,
 }
 
@@ -906,30 +906,30 @@ fn slot_check(id: TypeId, scope: &SlotScope<'_>) -> SlotCheck {
     match checked_types.get(id) {
         CheckedTy::Class(name, _) => {
             if scope.layouts.get(name.as_str()).is_some() {
-                SlotCheck::Class(name.to_string())
+                SlotCheck::Class(name.shared())
             } else if let Some(implementors) = nvs_types::core_interface_implementors(name) {
                 SlotCheck::AnyOf(
                     implementors
                         .iter()
-                        .map(|class| SlotCheck::Class((*class).to_owned()))
+                        .map(|class| SlotCheck::Class((*class).into()))
                         .collect(),
                 )
             } else if nvs_types::expr::testable_core_class(name) {
-                SlotCheck::Class(name.to_string())
+                SlotCheck::Class(name.shared())
             } else {
                 SlotCheck::Repr(Ty::Object)
             }
         }
-        CheckedTy::Callable => SlotCheck::Class(CALLABLE_MARKER.to_owned()),
+        CheckedTy::Callable => SlotCheck::Class(CALLABLE_MARKER.into()),
         CheckedTy::ClassRef(argument) => match checked_types.get(*argument) {
-            CheckedTy::Class(name, _) => SlotCheck::ClassRef(name.to_string()),
+            CheckedTy::Class(name, _) => SlotCheck::ClassRef(name.shared()),
             _ => SlotCheck::Any,
         },
         CheckedTy::CallableSig { .. } => scope
             .exprs
             .callable_sig_marker(id)
             .map_or(SlotCheck::Repr(Ty::Object), |marker| {
-                SlotCheck::Class(marker.to_owned())
+                SlotCheck::Class(marker.into())
             }),
         CheckedTy::Enum(qname, backing) => match scope.enums.get(qname) {
             Some(info) => {
@@ -1000,7 +1000,7 @@ fn admitted_classes(
     id: TypeId,
     layouts: &ClassLayoutTable,
     checked_types: &TypeInterner,
-) -> Option<Vec<String>> {
+) -> Option<Vec<std::sync::Arc<str>>> {
     let members = match checked_types.get(id) {
         CheckedTy::Union(members) => &**members,
         _ => std::slice::from_ref(&id),
@@ -1022,7 +1022,7 @@ fn admitted_classes(
     let mut labels = Vec::with_capacity(admitted);
     for &member in members {
         if let CheckedTy::Class(name, _) = checked_types.get(member) {
-            labels.push(name.to_string());
+            labels.push(name.shared());
         }
     }
     Some(labels)
@@ -2511,7 +2511,10 @@ fn method_param_checks(m: &MethodMember, scope: &SlotScope<'_>) -> crate::ir::Pa
 }
 
 /// One parameter's admitted classes and check, for declared type `id`.
-fn param_check(id: TypeId, scope: &SlotScope<'_>) -> (Option<Vec<String>>, Option<SlotCheck>) {
+fn param_check(
+    id: TypeId,
+    scope: &SlotScope<'_>,
+) -> (Option<Vec<std::sync::Arc<str>>>, Option<SlotCheck>) {
     (
         admitted_classes(id, scope.layouts, scope.checked_types),
         deep_check(id, scope),

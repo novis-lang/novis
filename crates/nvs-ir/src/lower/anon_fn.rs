@@ -357,7 +357,7 @@ pub(crate) fn lower_anon_fn(
                     .chain(
                         captures
                             .iter()
-                            .map(|(n, _)| (n == "this").then(|| vec![label.clone()])),
+                            .map(|(n, _)| (n == "this").then(|| vec![label.as_str().into()])),
                     )
                     .collect(),
                 None => Vec::new(),

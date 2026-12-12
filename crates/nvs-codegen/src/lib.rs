@@ -2223,7 +2223,7 @@ impl MethodShape {
         let checks = &function.param_checks;
         let arity = shape.arity as usize;
         if checks.classes.len() == arity && checks.checks.len() == arity && arity > 0 {
-            shape.param_classes.clone_from(&checks.classes);
+            shape.param_classes = runtime_classes(&checks.classes);
             shape.param_checks = checks
                 .checks
                 .iter()
@@ -2864,7 +2864,7 @@ impl Classes {
         // write against them, which the slot's one tag cannot do.
         if class.field_classes.len() == class.fields.len() && !class.field_classes.is_empty() {
             self.table
-                .set_field_classes(id, class.field_classes.clone());
+                .set_field_classes(id, runtime_classes(&class.field_classes));
         }
         // The rest of each slot's declared type, guarded the same way.
         if class.field_checks.len() == class.fields.len() && !class.field_checks.is_empty() {
@@ -2955,6 +2955,19 @@ impl Classes {
     }
 }
 
+/// The IR's admitted class labels per slot or parameter, as the runtime's own
+/// strings: one copy of each label per compiled unit.
+fn runtime_classes(classes: &[Option<Vec<std::sync::Arc<str>>>]) -> Vec<Option<Vec<String>>> {
+    classes
+        .iter()
+        .map(|labels| {
+            labels
+                .as_ref()
+                .map(|labels| labels.iter().map(ToString::to_string).collect())
+        })
+        .collect()
+}
+
 /// `nvs_ir::ir::SlotCheck` in the runtime's own terms, arm for arm. A
 /// representation with no single tag becomes `Any`, as the slot's tag does.
 fn runtime_slot_check(check: &nvs_ir::ir::SlotCheck) -> nvs_runtime::SlotCheck {
@@ -2966,8 +2979,8 @@ fn runtime_slot_check(check: &nvs_ir::ir::SlotCheck) -> nvs_runtime::SlotCheck {
         Ir::Values(ty, values) => {
             crate::ty::tag_of(*ty).map_or(Rt::Any, |tag| Rt::Values(tag, values.clone()))
         }
-        Ir::Class(label) => Rt::Class(label.clone()),
-        Ir::ClassRef(label) => Rt::ClassRef(label.clone()),
+        Ir::Class(label) => Rt::Class(label.to_string()),
+        Ir::ClassRef(label) => Rt::ClassRef(label.to_string()),
         Ir::Array(element) => Rt::Array(Box::new(runtime_slot_check(element))),
         Ir::Shape(fields) => Rt::Shape(
             fields
