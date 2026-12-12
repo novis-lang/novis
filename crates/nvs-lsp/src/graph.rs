@@ -1213,16 +1213,29 @@ impl Graph {
     /// of each file in `ids` without its facts ([`CheckCache::set_drop_walked`]). Such an output
     /// keeps only counts, stamps and reads, the part's records already took what they read, and
     /// a later check of the file walks it again whether or not the output is kept. Without
-    /// this a worker kept one per file of every part it ran, until its next plan.
+    /// this a worker kept one per file of every part it ran, until its next plan. A part's
+    /// records take each file's stub as they read it ([`take_walked_stub`](Self::take_walked_stub)),
+    /// so this frees the stubs of the files the part did not record.
     ///
     /// **Cost:** none. It frees one boxed output and its reads per file of the part.
     pub(crate) fn forget_walked_stubs(&mut self, ids: impl Iterator<Item = SourceId>) {
         for id in ids {
-            if self.checks.kept_without_facts(id) {
-                self.checks.remove(id);
-                self.stamps.remove(&id);
-            }
+            drop(self.take_walked_stub(id));
         }
+    }
+
+    /// Takes the output a part's check kept of the file `id` without its facts
+    /// ([`forget_walked_stubs`](Self::forget_walked_stubs)), so the caller frees it once it has
+    /// read what the file looked up. `None` where the output has its facts, or there is none.
+    pub(crate) fn take_walked_stub(
+        &mut self,
+        id: SourceId,
+    ) -> Option<nvs_types::partial::FileOutput> {
+        if !self.checks.kept_without_facts(id) {
+            return None;
+        }
+        self.stamps.remove(&id);
+        self.checks.remove(id)
     }
 
     /// Frees every record the last check kept ([`kept_record`](Self::kept_record)) with the

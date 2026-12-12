@@ -4016,7 +4016,7 @@ pub(crate) fn analyse_entry(
 /// the analysis started.
 fn build_analysis(
     reads: &impl Reads,
-    session: &Session,
+    session: &mut Session,
     entry: Entry<'_>,
     indexed: &impl Fn(&Path) -> bool,
     (analysed, shared): (Analysed, Option<SharedReads>),
@@ -4081,11 +4081,16 @@ fn build_analysis(
         );
         // The file's checked output, current after the walk, has what its
         // check looked up. A file the walk left out and that has no output
-        // has no recording.
-        let uses = session
-            .checks
-            .get(loaded.id)
-            .and_then(|output| LookedUp::of(output.uses()));
+        // has no recording. A part's check kept only a stub of the output,
+        // which nothing reads after this, so it is freed before the record is
+        // built: the part never holds every stub and every record at once.
+        let uses = match session.take_walked_stub(loaded.id) {
+            Some(stub) => LookedUp::of(stub.uses()),
+            None => session
+                .checks
+                .get(loaded.id)
+                .and_then(|output| LookedUp::of(output.uses())),
+        };
         let mut indexed = record(
             &analysed,
             loaded,
