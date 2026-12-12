@@ -6866,8 +6866,6 @@ impl<'a> Lowering<'a> {
             narrowed,
         } = facts;
         let field_ty = erase_checked_ty(ty, self.checked_types);
-        let field_name = name.clone();
-        let observed_name = name.clone();
         // `rule:classes/an-unwritten-property-read-throws`'s never-written state, asked of the *declaring* class,
         // which is what the table recorded. A `get` hook answers with its own
         // body rather than with the slot, so there is nothing to guard there.
@@ -6915,7 +6913,7 @@ impl<'a> Lowering<'a> {
                     self.emit_never_written_guard(
                         object_v,
                         &class_label,
-                        &observed_name,
+                        &name,
                         field_ty,
                         span,
                         env,
@@ -6928,7 +6926,7 @@ impl<'a> Lowering<'a> {
                     InstKind::FieldGet {
                         object: object_v,
                         class: class_label.clone(),
-                        field: field_name,
+                        field: name.clone(),
                     },
                 );
                 match narrowed {
@@ -6936,7 +6934,7 @@ impl<'a> Lowering<'a> {
                         read,
                         to,
                         &class_label,
-                        &observed_name,
+                        &name,
                         span,
                         env,
                         cur,
@@ -6961,7 +6959,7 @@ impl<'a> Lowering<'a> {
                 *cur,
                 object_v,
                 receiver_ty,
-                &observed_name,
+                &name,
                 v,
                 ty,
                 "onPropertyGet",

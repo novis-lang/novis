@@ -2791,12 +2791,13 @@ fn recursive_callees_reach_one_summary() {
     let a = summaries.get("T::a").expect("T::a");
     let b = summaries.get("T::b").expect("T::b");
     assert_eq!(a, b);
+    let class: std::sync::Arc<str> = "T".into();
     let x = crate::ir::Slot::Static {
-        class: "T",
+        class: &class,
         name: "x",
     };
     let y = crate::ir::Slot::Static {
-        class: "T",
+        class: &class,
         name: "y",
     };
     assert!(a.writes.reaches(x) && !a.writes.reaches(y), "{a:?}");

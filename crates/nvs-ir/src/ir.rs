@@ -4999,15 +4999,16 @@ impl Terminator {
 pub enum Slot<'a> {
     /// `$obj->field` of the declaring class `class`.
     Field {
-        /// The declaring class's label.
-        class: &'a str,
+        /// The declaring class's label, the instruction's shared one, so a set
+        /// that keeps the slot shares it.
+        class: &'a std::sync::Arc<str>,
         /// The property's own name.
         field: &'a str,
     },
     /// `Class::$name` of the declaring class `class`.
     Static {
-        /// The declaring class's label.
-        class: &'a str,
+        /// The declaring class's label, shared as `Field`'s is.
+        class: &'a std::sync::Arc<str>,
         /// The property's own name.
         name: &'a str,
     },

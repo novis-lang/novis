@@ -58,12 +58,15 @@ pub(crate) struct OwnedSlot {
     pub(crate) name: Arc<str>,
 }
 
-/// `slot` by value.
+/// `slot` by value. The class label is the instruction's own, shared.
 pub(crate) fn own(slot: Slot<'_>) -> OwnedSlot {
-    let (is_static, class, name) = slot.key();
+    let (is_static, class, name) = match slot {
+        Slot::Field { class, field } => (false, class, field),
+        Slot::Static { class, name } => (true, class, name),
+    };
     OwnedSlot {
         is_static,
-        class: class.into(),
+        class: Arc::clone(class),
         name: name.into(),
     }
 }
