@@ -57,6 +57,8 @@
 //! lookup that misses is a class from one of those two families rather than a
 //! class this pass failed to lay out.
 
+use std::sync::Arc;
+
 use nvs_diagnostics::SourceFile;
 use nvs_hir::{ClassGraph, QName};
 use nvs_syntax::ast::{ClassMemberKind, Modifier, NamespaceDecl, PropertyMember, Stmt, StmtKind};
@@ -78,7 +80,13 @@ use nvs_hir::qname_segments;
 /// the pattern each of them destructures it with — so the shape is stated once
 /// and a layer cannot come to disagree with the one above it about which
 /// element is which. The field's own doc is what every element means.
-pub type MethodEntry = (String, String, bool, bool, Vec<String>, Vec<String>);
+///
+/// The strings and lists are shared: every class that inherits a method holds
+/// the declaring class's name and the declaration's own lists, so a row costs
+/// four refcount increments and no allocation. **Cost:** a refcount header per
+/// declared method's name and each of its two lists, against a copy of each per
+/// inheriting class.
+pub type MethodEntry = (Arc<str>, Arc<str>, bool, bool, Arc<[String]>, Arc<[String]>);
 
 /// One class's or interface's instance-field slot order and supertype set.
 #[derive(Clone, Debug, Default)]
@@ -456,7 +464,7 @@ impl ClassLayoutTable {
 /// `public`, is `protected`, parameter names, parameter type spellings)` — a
 /// [`MethodEntry`] without the declaring class label, which is the one element
 /// the declaration itself does not spell and [`flatten_methods`] joins on.
-type OwnMethod = (String, bool, bool, Vec<String>, Vec<String>);
+type OwnMethod = (Arc<str>, bool, bool, Arc<[String]>, Arc<[String]>);
 
 /// What one declaration says about one of its own instance properties:
 /// `(property name, is `public`, is `protected`, is `readonly`, declared type
@@ -530,11 +538,11 @@ pub fn build_class_layouts(
             // takes the flattened values, so no one declaration spells its
             // parameters or types them.
             vec![(
-                "constructor".to_owned(),
+                Arc::from("constructor"),
                 true,
                 false,
-                Vec::new(),
-                Vec::new(),
+                Arc::from([]),
+                Arc::from([]),
             )]
         } else {
             Vec::new()
@@ -790,17 +798,17 @@ fn own_methods(members: &[nvs_syntax::ast::ClassMember], src: &SourceFile) -> Ve
         .iter()
         .filter_map(|member| match &member.kind {
             ClassMemberKind::Method(m) if m.body.is_some() => Some((
-                span_text(src, m.name).to_owned(),
+                Arc::from(span_text(src, m.name)),
                 is_public(&m.modifiers),
                 is_protected(&m.modifiers),
                 m.params
                     .iter()
                     .map(|p| crate::strip_sigil(span_text(src, p.name)).to_owned())
-                    .collect(),
+                    .collect::<Arc<[String]>>(),
                 m.params
                     .iter()
                     .map(|p| declared_type(src, p.ty.as_ref()))
-                    .collect(),
+                    .collect::<Arc<[String]>>(),
             )),
             _ => None,
         })
@@ -1186,14 +1194,14 @@ fn flatten_methods<'a>(
     }
     if let Some(names) = own.get(qname) {
         for (name, public, protected, params, param_types) in names {
-            if seen.names.insert((name.as_str(), false)) {
+            if seen.names.insert((&**name, false)) {
                 methods.push((
-                    name.clone(),
-                    qname.to_string(),
+                    Arc::clone(name),
+                    qname.shared(),
                     *public,
                     *protected,
-                    params.clone(),
-                    param_types.clone(),
+                    Arc::clone(params),
+                    Arc::clone(param_types),
                 ));
             }
         }

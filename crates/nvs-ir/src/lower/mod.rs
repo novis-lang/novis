@@ -1789,8 +1789,10 @@ fn link(
                 secret_returns: layout
                     .methods
                     .iter()
-                    .filter(|(name, declaring, ..)| exprs.secret_returns(declaring).contains(name))
-                    .map(|(name, ..)| name.clone())
+                    .filter(|(name, declaring, ..)| {
+                        exprs.secret_returns(declaring).iter().any(|s| **s == **name)
+                    })
+                    .map(|(name, ..)| name.to_string())
                     .collect(),
                 // `rule:security/reflection-enforces-visibility`'s visibility bit, copied across with the slot
                 // order it is aligned to — `nvs_types::layout` decided it where
@@ -2046,7 +2048,7 @@ fn link(
         if class
             .methods
             .iter()
-            .any(|(name, _, _, _, _, _)| *name == delegation.method)
+            .any(|(name, _, _, _, _, _)| **name == *delegation.method)
         {
             continue;
         }
@@ -2063,12 +2065,12 @@ fn link(
         // declaration wrote, and nothing anywhere names them — the forward is
         // written by no one.
         class.methods.push((
-            delegation.method.clone(),
-            delegation.class.clone(),
+            delegation.method.as_str().into(),
+            delegation.class.as_str().into(),
             true,
             false,
-            Vec::new(),
-            Vec::new(),
+            [].into(),
+            [].into(),
         ));
         functions.push(function);
     }

@@ -379,12 +379,12 @@ pub(crate) fn lower_anon_fn(
             // literal's, and the row is synthesized —
             // `nvs_types::layout::ClassLayout::methods`' empty case.
             methods: vec![(
-                FN_INVOKE.to_owned(),
-                class.clone(),
+                FN_INVOKE.into(),
+                class.as_str().into(),
                 true,
                 false,
-                Vec::new(),
-                Vec::new(),
+                [].into(),
+                [].into(),
             )],
             // Nor a property to hook: every slot is a capture.
             hooks: Vec::new(),
@@ -1298,12 +1298,12 @@ fn thunk_class(
             .chain(exprs.callable_markers_at(span).iter().cloned())
             .collect(),
         methods: vec![(
-            FN_INVOKE.to_owned(),
-            class.to_owned(),
+            FN_INVOKE.into(),
+            (*class).into(),
             true,
             false,
-            Vec::new(),
-            Vec::new(),
+            [].into(),
+            [].into(),
         )],
         // Nor a property to hook: every slot is a capture.
         hooks: Vec::new(),

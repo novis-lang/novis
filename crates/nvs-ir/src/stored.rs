@@ -231,7 +231,8 @@ impl Codec for Function {
 
 /// A class's method row ([`crate::MethodEntry`]): its name, its label, two bits, and its
 /// parameters' names and declared types.
-type MethodRow = (String, String, bool, bool, Vec<String>, Vec<String>);
+/// Its shared strings and lists are written as a `String` and a `Vec` are.
+type MethodRow = crate::MethodEntry;
 
 fn put_method((name, label, first, second, params, types): &MethodRow, w: &mut Writer<'_>) {
     name.put(w);

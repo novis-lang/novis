@@ -566,32 +566,33 @@ pub(crate) fn lower_generator(
         // synthesized, which is `nvs_types::layout::ClassLayout::methods`'
         // empty case.
         methods: {
-            let mut methods = vec![
+            let class: std::sync::Arc<str> = class.as_str().into();
+            let mut methods: Vec<crate::MethodEntry> = vec![
                 (
-                    GEN_ADVANCE.to_owned(),
+                    GEN_ADVANCE.into(),
                     class.clone(),
                     true,
                     false,
-                    Vec::new(),
-                    Vec::new(),
+                    [].into(),
+                    [].into(),
                 ),
                 (
-                    GEN_CURRENT_METHOD.to_owned(),
+                    GEN_CURRENT_METHOD.into(),
                     class.clone(),
                     true,
                     false,
-                    Vec::new(),
-                    Vec::new(),
+                    [].into(),
+                    [].into(),
                 ),
             ];
             if !owed.is_empty() {
                 methods.push((
-                    GEN_UNWIND_METHOD.to_owned(),
+                    GEN_UNWIND_METHOD.into(),
                     class,
                     true,
                     false,
-                    Vec::new(),
-                    Vec::new(),
+                    [].into(),
+                    [].into(),
                 ));
             }
             methods

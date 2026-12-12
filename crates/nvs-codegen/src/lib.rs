@@ -1902,15 +1902,15 @@ impl Descriptors {
                         let label = format!("{declaring}::{method}");
                         let (symbol, shape) = functions.get(&label)?;
                         Some(nvs_runtime::MethodRow {
-                            name: method.clone(),
+                            name: method.to_string(),
                             code: code.address_of(symbol)?,
                             arity: shape.arity,
                             param_tags: shape.param_tags,
                             // The spellings beside the shape, from the one layer
                             // that saw the declaration — `nvs_types::layout` owns
                             // what an empty list means.
-                            param_names: params.clone(),
-                            param_types: param_types.clone(),
+                            param_names: params.to_vec(),
+                            param_types: param_types.to_vec(),
                             public: *public,
                             protected: *protected,
                             // Every row here is a compiled Novis function, for the
@@ -4355,13 +4355,13 @@ impl UnitBuilder<JitPages> {
                         // halves of a row cannot describe two different callees.
                         let shape = self.shapes.get(&label).cloned().unwrap_or_default();
                         Some(nvs_runtime::MethodRow {
-                            name: method.clone(),
+                            name: method.to_string(),
                             code: self.module.module().get_finalized_function(*id),
                             arity: shape.arity,
                             param_tags: shape.param_tags,
                             // The AOT binder's join exactly, off the same roster.
-                            param_names: params.clone(),
-                            param_types: param_types.clone(),
+                            param_names: params.to_vec(),
+                            param_types: param_types.to_vec(),
                             public: *public,
                             protected: *protected,
                             // Every row here is a compiled Novis function, which

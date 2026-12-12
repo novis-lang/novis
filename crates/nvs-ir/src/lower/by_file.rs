@@ -438,7 +438,7 @@ fn forwards(
             continue;
         };
         let answered = layout.methods.iter().any(|(name, owner, ..)| {
-            *name == delegation.method && tests.lowers_member(exprs, owner, name)
+            **name == *delegation.method && tests.lowers_member(exprs, owner, name)
         });
         if answered || made.contains(&(delegation.class.as_str(), delegation.method.as_str())) {
             continue;
