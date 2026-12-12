@@ -821,7 +821,7 @@ impl Cache {
         // inherit its mode, and a compiled unit is code every program of this process runs.
         nvs_config::data::create_private_root(shard)?;
 
-        let temp = shard.join(temp_name()?);
+        let temp = temp_path(shard)?;
         if let Err(err) = self.write_temp(&temp, payload) {
             drop(fs::remove_file(&temp));
             return Err(err);
@@ -866,7 +866,7 @@ impl Cache {
             .parent()
             .expect("a shard path always has the cache root above it");
         nvs_config::data::create_private_root(shard)?;
-        let temp = shard.join(temp_name()?);
+        let temp = temp_path(shard)?;
         let written = self
             .write_temp(&temp, payload)
             .and_then(|()| fs::rename(&temp, &published));
@@ -1092,8 +1092,9 @@ fn keep(path: &Path, modified: Option<SystemTime>) {
     }
 }
 
-/// A temp file's name in a shard: `.tmp-` and 128 random bits, so two writers, in this process
-/// or another, never open the same temp file.
+/// A temp file's path in `shard`: a name of `.tmp-` and 128 random bits, so two writers, in
+/// this process or another, never open the same temp file. The name is written on the stack and
+/// the path is one allocation of exactly its length.
 ///
 /// The bits come from the operating system's generator ([`SysRng`]), which keeps no state.
 /// `rand::rng()` keeps a generator per thread, 336 bytes made on the thread's first draw and
@@ -1104,10 +1105,24 @@ fn keep(path: &Path, modified: Option<SystemTime>) {
 /// # Errors
 ///
 /// The generator's error, where the operating system cannot give random bytes.
-fn temp_name() -> io::Result<String> {
+fn temp_path(shard: &Path) -> io::Result<PathBuf> {
+    const PREFIX: &[u8] = b".tmp-";
+    const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut bits = [0_u8; 16];
     SysRng.try_fill_bytes(&mut bits).map_err(io::Error::other)?;
-    Ok(format!(".tmp-{:032x}", u128::from_le_bytes(bits)))
+    let value = u128::from_le_bytes(bits);
+    let mut name = [0_u8; PREFIX.len() + 32];
+    name[..PREFIX.len()].copy_from_slice(PREFIX);
+    for (at, byte) in name[PREFIX.len()..].iter_mut().enumerate() {
+        let shift = 4 * (31 - at);
+        *byte = HEX[usize::try_from((value >> shift) & 0xf).expect("a nibble fits a usize")];
+    }
+    let name = std::str::from_utf8(&name).expect("the name is ASCII");
+    // The separator `push` adds is one byte.
+    let mut temp = PathBuf::with_capacity(shard.as_os_str().len() + 1 + name.len());
+    temp.push(shard);
+    temp.push(name);
+    Ok(temp)
 }
 
 /// The key an artifact at `path` is stored under, read back from its shard and its file name
@@ -1673,6 +1688,23 @@ mod tests {
     /// The environment this test process compiles for, with no extensions configured.
     fn env() -> EnvHash {
         env_hash(&Config::default(), &nvs_config::grants::Grants::default())
+    }
+
+    #[test]
+    fn a_temp_path_is_a_random_hex_name_in_its_shard_at_its_exact_length() {
+        let shard = Path::new("root").join("ab");
+        let first = temp_path(&shard).expect("the generator gives bytes");
+        let second = temp_path(&shard).expect("the generator gives bytes");
+        assert_eq!(first.parent(), Some(shard.as_path()));
+        let name = first
+            .file_name()
+            .and_then(|name| name.to_str())
+            .expect("the name is text");
+        let hex = name.strip_prefix(".tmp-").expect("the name starts `.tmp-`");
+        assert_eq!(hex.len(), 32);
+        assert!(hex.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()));
+        assert_ne!(first, second, "two temp paths never share a name");
+        assert_eq!(first.capacity(), first.as_os_str().len());
     }
 
     /// Every name directly inside `dir`, sorted.
