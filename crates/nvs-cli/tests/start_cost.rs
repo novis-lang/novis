@@ -428,7 +428,7 @@ struct Ratios {
     loads_per_file: f64,
 }
 
-/// A cold `nvs code refs` at one worker measured 64.79 bytes per source byte, 10.03
+/// A cold `nvs code refs` at one worker measured 64.16 bytes per source byte, 9.97
 /// allocations per token, 1 parse and 1 load per file. A parse's syntax index and trivia take
 /// exactly their room, and an index row is 40 bytes. Every use a file's record lists shares
 /// the file's path and its method's name. The check cache keeps each file's output in a box of
@@ -445,10 +445,11 @@ struct Ratios {
 /// the index file's save writes its body as it was built, with no copy after the header. A
 /// syntax walk's node keeps its scalars in itself, and a file's uses are found in one walk of it.
 /// The deprecation table builds a name only for a deprecation it finds. A walk node's children
-/// take exactly their room, and a name's postings in the index are a sorted list.
+/// take exactly their room, and a name's postings in the index are a sorted list. A record's
+/// uses and a parse's trivia are exact copies of their thread's lists.
 const CODE_ONE_WORKER: Ratios = Ratios {
     peak_per_byte: 71.3,
-    allocations_per_token: 11.1,
+    allocations_per_token: 11.0,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
