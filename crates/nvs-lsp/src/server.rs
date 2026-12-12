@@ -287,6 +287,10 @@ fn serve_generation(
     store: Option<std::sync::Arc<dyn crate::Store>>,
     generation: Option<u64>,
 ) -> Result<(), ServerError> {
+    // The footprint log's bytes are the recording's, so they stay out of the live heap the long
+    // idle compares with its baseline. A server run inside another program, as a test runs it,
+    // has no `nvs` to install this first.
+    nvs_runtime::budget::keep_footprint_outside();
     let (id, params) = connection.initialize_start()?;
     let params: InitializeParams = serde_json::from_value(params)?;
     // Negotiated once, and what every position from here on is counted in is

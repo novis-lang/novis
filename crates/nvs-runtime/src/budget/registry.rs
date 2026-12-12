@@ -120,6 +120,18 @@ static LIST: Mutex<Head> = Mutex::new(Head(ptr::null_mut()));
 /// What the threads that ended held when they ended, and every change they made after.
 static DEPARTED: AtomicIsize = AtomicIsize::new(0);
 
+/// What the footprint log keeps of the bytes its writes allocated: its set of lines. The log
+/// is the recording's, not the program's, so [`process_live_bytes`] leaves these bytes out.
+static KEPT_OUT: AtomicIsize = AtomicIsize::new(0);
+
+/// Leaves `bytes` the footprint log kept out of [`process_live_bytes`], negative for bytes it
+/// gave back. `budget::keep_footprint_outside` calls it once per write.
+pub(super) fn keep_out(bytes: isize) {
+    if bytes != 0 {
+        KEPT_OUT.fetch_add(bytes, Ordering::Relaxed);
+    }
+}
+
 /// Unlinks the thread whose storage this is when the thread ends.
 struct Leave;
 
@@ -270,13 +282,16 @@ fn leave(thread: &PerThread) {
 /// the threads that ended included.
 ///
 /// Exact when no thread allocates while it is read, which is the case once the process is at
-/// rest. Blocks in the allocator's free lists are freed bytes, so they are not in it.
+/// rest. Blocks in the allocator's free lists are freed bytes, so they are not in it. Neither
+/// are the bytes the footprint log keeps ([`keep_out`]).
 #[must_use]
 pub fn process_live_bytes() -> isize {
     let head = LIST
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let mut sum = DEPARTED.load(Ordering::Relaxed);
+    let mut sum = DEPARTED
+        .load(Ordering::Relaxed)
+        .wrapping_sub(KEPT_OUT.load(Ordering::Relaxed));
     let mut at = head.0;
     while let Some(thread) = linked(at) {
         sum = sum.wrapping_add(held(&thread.counters));

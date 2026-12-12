@@ -611,20 +611,39 @@ impl Drop for Detached {
 /// A write also gives back what it added to [`allocations`] and [`allocated_bytes`], and in a debug
 /// build it moves none of [`process_heap`]'s counts. Those count the work this thread and the
 /// process did, and the log's lines are the recording's work. A counted run then prints the same
-/// figures with a log as without one, as `rule:testing/bench-counters` needs.
+/// figures with a log as without one, as `rule:testing/bench-counters` needs. The bytes the log
+/// keeps, its set of lines, stay out of [`process_live_bytes`] too, so a heap compared to its
+/// baseline to the byte reads the same with a log. Lines kept by `nvs_footprint::capture` are
+/// freed by its caller, so they stay counted.
 ///
-/// **Cost:** one atomic load per call. Without a log, a write is never reached.
+/// **Cost:** one atomic load per call. Without a log, a write is never reached. With one, a
+/// write adds one relaxed atomic add and sets one thread-local flag.
 pub fn keep_footprint_outside() {
     static INSTALLED: std::sync::Once = std::sync::Once::new();
     INSTALLED.call_once(|| {
         nvs_footprint::keep_outside(|write| {
+            std::thread_local! {
+                /// Whether this thread is inside a write already. The log opens inside its
+                /// first write, so that opening is a write inside a write, and only the outer
+                /// one keeps its bytes out.
+                static WRITING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+            }
             let before = with_counters(|c| (c.requests.get(), c.total.get()));
+            let outer = !WRITING.with(|on| on.replace(true));
+            let kept_by_log = outer && !nvs_footprint::capturing();
             {
                 let _process = Detached::begin();
+                let start = detached_bytes();
                 #[cfg(debug_assertions)]
                 process::while_recording(write);
                 #[cfg(not(debug_assertions))]
                 write();
+                if kept_by_log {
+                    registry::keep_out(detached_bytes().wrapping_sub(start));
+                }
+            }
+            if outer {
+                WRITING.with(|on| on.set(false));
             }
             with_counters(|c| {
                 c.requests.set(before.0);

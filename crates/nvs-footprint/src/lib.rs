@@ -245,8 +245,10 @@ thread_local! {
     static CAPTURED: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
 }
 
-/// Whether this thread is inside [`capture`].
-fn capturing() -> bool {
+/// Whether this thread is inside [`capture`]. A write then keeps its line in the capture, which
+/// the caller frees, and the log keeps nothing.
+#[must_use]
+pub fn capturing() -> bool {
     CAPTURED.with(|captured| captured.borrow().is_some())
 }
 
