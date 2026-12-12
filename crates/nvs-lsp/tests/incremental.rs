@@ -1746,8 +1746,10 @@ fn warm_start(dir: &TempDir, file: &Path) -> (Vec<String>, Work) {
 }
 
 /// A start with the index file of an unchanged tree of many programs over one
-/// library parses nothing, checks nothing and plans nothing. The files were
-/// written just before the index was, as a tree that was just checked out.
+/// library checks nothing and plans nothing. It parses only what the survey of
+/// the lenders reads: each program's entry, whose `require` chain ends there,
+/// because the library is autoloaded. The files were written just before the
+/// index was, as a tree that was just checked out.
 // covers: tools:editor/nvs-lsp
 #[test]
 fn a_warm_start_on_an_unchanged_tree_of_many_programs_does_no_work() {
@@ -1756,7 +1758,7 @@ fn a_warm_start_on_an_unchanged_tree_of_many_programs_does_no_work() {
     let (queued, work) = warm_start(&dir, &file);
     assert_eq!(
         (work.parsed, work.checked, work.planned),
-        (0, 0, 0),
+        (PROGRAMS, 0, 0),
         "a warm start of an unchanged tree did {work:?}, with {queued:?} waiting"
     );
 }
@@ -1764,8 +1766,9 @@ fn a_warm_start_on_an_unchanged_tree_of_many_programs_does_no_work() {
 /// A start after a body edit to every library file checks each changed file
 /// once, however many programs read the library and however many workers run.
 /// It parses the graph of the one program that checks them once: the changed
-/// files and that program's three files. Each worker parsing that graph
-/// again would be four times as many.
+/// files and that program's three files, whose entry the survey of the
+/// lenders already parsed with every other program's entry. Each worker
+/// parsing that graph again would be four times as many.
 #[test]
 fn a_warm_start_parses_each_file_at_most_once() {
     let dir = tree(PROGRAMS, LIBRARY);
@@ -1778,7 +1781,7 @@ fn a_warm_start_parses_each_file_at_most_once() {
     }
     let (queued, work) = warm_start(&dir, &file);
     assert!(
-        work.parsed <= LIBRARY + 3 && work.checked <= LIBRARY,
+        work.parsed <= PROGRAMS + LIBRARY + 2 && work.checked <= LIBRARY,
         "a warm start after {LIBRARY} body edits did {work:?}, with {queued:?} waiting"
     );
 }

@@ -205,6 +205,11 @@ pub struct Documents {
     /// name and per file of the folder, for each such file, and
     /// [`resurvey`](Self::resurvey) frees each table the changed file touches.
     siblings: Siblings,
+    /// The files a survey parsed through the session's cache since the index
+    /// last took the count ([`take_surveyed_parses`](Self::take_surveyed_parses)).
+    /// An analysis then reads that parse and counts none, so the index adds
+    /// these to its own work.
+    surveyed_parses: Cell<usize>,
 }
 
 /// The test-folder tables of [`Documents::siblings`], under each plain file's
@@ -289,13 +294,22 @@ impl Documents {
         let parses = &mut session.parses;
         let mut survey = Survey::over(parses.map());
         self.overlay(survey.map_mut());
+        let misses = parses.misses();
         let mut cache = ParsesOnly(parses);
         let found = paths
             .into_iter()
             .filter_map(|path| Lender::walk_through(&mut survey, path, &mut cache))
             .collect();
         parses.keep_pins(&mut survey.into_map());
+        self.surveyed_parses
+            .set(self.surveyed_parses.get() + (parses.misses() - misses));
         found
+    }
+
+    /// How many files the surveys parsed since the last call, and the count
+    /// starts again from zero. The index adds it to its work.
+    pub(crate) fn take_surveyed_parses(&self) -> usize {
+        self.surveyed_parses.replace(0)
     }
 }
 

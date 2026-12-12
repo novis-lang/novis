@@ -1978,6 +1978,9 @@ impl SymbolIndex {
     /// entries still waiting keep waiting, so the next settle goes on from
     /// there (`rule:ide/the-server-is-synchronous`).
     pub fn settle_until(&mut self, documents: &Documents, stop: &mut dyn FnMut() -> bool) -> bool {
+        // An analysis reads a survey's parse and counts none, so the survey's
+        // parses are this settle's work.
+        self.work.parsed += documents.take_surveyed_parses();
         self.revalidate(documents);
         if let Some(mut pool) = self.workers.take() {
             let mut settled = true;
