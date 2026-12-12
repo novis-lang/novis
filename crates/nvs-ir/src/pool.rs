@@ -64,6 +64,8 @@ impl<K, V> Drop for PooledMap<K, V> {
 thread_local! {
     static TYPES: RefCell<FxHashMap<ValueId, Ty>> = RefCell::new(FxHashMap::default());
     static BLOCK_INDEX: RefCell<FxHashMap<u32, usize>> = RefCell::new(FxHashMap::default());
+    static DEFINITIONS: RefCell<FxHashMap<ValueId, (usize, usize)>> =
+        RefCell::new(FxHashMap::default());
 }
 
 /// Every value's type in `f`, in the thread's spare map.
@@ -77,6 +79,26 @@ pub(crate) fn types(f: &Function) -> PooledMap<ValueId, Ty> {
     let mut tys = PooledMap::take(&TYPES, typed().count());
     tys.map.extend(typed());
     tys
+}
+
+/// Where each value of `f` is defined, as its block's position and its instruction's, in the
+/// thread's spare map.
+pub(crate) fn definitions(f: &Function) -> PooledMap<ValueId, (usize, usize)> {
+    let count = f
+        .blocks
+        .iter()
+        .flat_map(|block| &block.insts)
+        .filter(|inst| inst.result.is_some())
+        .count();
+    let mut defs = PooledMap::take(&DEFINITIONS, count);
+    for (b, block) in f.blocks.iter().enumerate() {
+        for (i, inst) in block.insts.iter().enumerate() {
+            if let Some(v) = inst.result {
+                defs.map.insert(v, (b, i));
+            }
+        }
+    }
+    defs
 }
 
 /// Each block's position in `f.blocks`, by its id, in the thread's spare map.

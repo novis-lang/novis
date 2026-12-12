@@ -671,25 +671,8 @@ fn lend_local(
 /// instruction's index in it.
 type At = (usize, usize);
 
-/// Where each value of `f` is defined. The map takes its room once, from a count of the
-/// instructions that define a value, so it never grows while it is filled.
-fn defs_of(f: &Function) -> FxHashMap<ValueId, At> {
-    let count = f
-        .blocks
-        .iter()
-        .flat_map(|block| &block.insts)
-        .filter(|inst| inst.result.is_some())
-        .count();
-    let mut defs = FxHashMap::with_capacity_and_hasher(count, rustc_hash::FxBuildHasher);
-    for (b, block) in f.blocks.iter().enumerate() {
-        for (i, inst) in block.insts.iter().enumerate() {
-            if let Some(v) = inst.result {
-                defs.insert(v, (b, i));
-            }
-        }
-    }
-    defs
-}
+/// Where each value of `f` is defined, in its thread's spare map.
+use crate::pool::definitions as defs_of;
 
 /// What a call's move does once the check passes.
 enum Move {
