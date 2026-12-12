@@ -511,7 +511,7 @@ impl Context<'_> {
             .exprs
             .bodies_at(rewritten.entry, at)
             .into_iter()
-            .find_map(|locals| locals.iter().find(|local| local.name == name))
+            .find_map(|locals| locals.iter().find(|local| *local.name == *name))
             .ok_or_else(unknown)?
             .ty;
         Ok(Probe {
@@ -624,7 +624,7 @@ impl Context<'_> {
                 .into_iter()
                 .find_map(|locals| {
                     locals.iter().find(|binding| {
-                        binding.name == local && binding.declared.start < self.selection.start
+                        &*binding.name == local && binding.declared.start < self.selection.start
                     })
                 })?
                 .ty;

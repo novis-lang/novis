@@ -15,14 +15,18 @@
 //! that must not survive a branch, such as a `catch` binding, is dropped from
 //! the list the rewind returns.
 //!
-//! Each name is one shared string, in the set and in the log: a name is
-//! copied once, when it is first assigned, and a name assigned again copies
-//! nothing. The memory spent is one copy of each name assigned, per function
-//! body being checked, freed when the body is done.
+//! Each name is one shared string, in the set and in the log. A name the body's
+//! [`LocalScope`] declares is the scope's own string ([`Live::insert_in`]), so a
+//! declared local's name is copied once per body. Any other name is copied when
+//! it is first assigned, and a name assigned again copies nothing. The memory
+//! spent is one copy of each name, per function body being checked, freed when
+//! the body is done.
 
 use std::sync::Arc;
 
 use rustc_hash::FxHashSet;
+
+use crate::locals::LocalScope;
 
 /// Where a branch starts, from [`Live::mark`].
 #[derive(Clone, Copy)]
@@ -58,8 +62,17 @@ impl Live {
         }
     }
 
+    /// Marks `name` assigned, sharing the string `scope` declared it with. A name `scope` does
+    /// not declare is copied, as [`Self::insert`] does.
+    pub(crate) fn insert_in(&mut self, scope: &LocalScope, name: &str) {
+        if !self.set.contains(name) {
+            let shared = scope.shared_name(name).unwrap_or_else(|| Arc::from(name));
+            self.add(shared);
+        }
+    }
+
     /// Marks a name already shared assigned, with no copy.
-    fn insert_shared(&mut self, name: Arc<str>) {
+    pub(crate) fn insert_shared(&mut self, name: Arc<str>) {
         if !self.set.contains(&name) {
             self.add(name);
         }

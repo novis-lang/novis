@@ -334,7 +334,7 @@ fn a_covariant_array_argument_is_not_restamped_at_the_call() {
         .exprs()
         .local_scopes()
         .flat_map(|(_, locals)| locals)
-        .find(|local| local.name == "a")
+        .find(|local| &*local.name == "a")
         .expect("the caller declares `$a`");
     assert_eq!(
         a.ty, narrow,

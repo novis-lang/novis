@@ -3449,7 +3449,7 @@ pub(crate) fn check_anon_fn(
                 inferred
             }
         };
-        let name = strip_sigil(span_text(env.src, param.name)).to_owned();
+        let name = strip_sigil(span_text(env.src, param.name));
         if param.inout {
             report_by_reference_parameter(param, env);
         }
@@ -3462,8 +3462,7 @@ pub(crate) fn check_anon_fn(
         } else {
             ty
         };
-        inner_live.insert(&name);
-        inner.declare_param(name, bound, param.name);
+        inner.declare_live_param(inner_live,name, bound, param.name);
     }
     inner.captures = Some(Captures {
         available: scope.visible(),

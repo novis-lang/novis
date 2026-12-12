@@ -586,7 +586,7 @@ impl Freed {
     fn local(&self, path: &Path, binding: &LocalBinding) -> bool {
         self.locals.iter().any(|(file, name, sites)| {
             file == path
-                && *name == binding.name
+                && *name == *binding.name
                 && sites.iter().any(|span| {
                     binding.declared.start <= span.start && span.end <= binding.declared.end
                 })
@@ -708,7 +708,7 @@ fn planned(
             }
             let bound = bindings
                 .iter()
-                .any(|binding| binding.name == new && !freed.local(&path, binding));
+                .any(|binding| &*binding.name == new && !freed.local(&path, binding));
             if bound || nested.contains(new) {
                 return Err(format!("This code already has a variable named `${new}`."));
             }

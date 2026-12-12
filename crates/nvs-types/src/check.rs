@@ -1559,23 +1559,22 @@ fn check_property_hooks(p: &nvs_syntax::ast::PropertyMember, ctx: &Ctx<'_>, env:
         let mut scope = LocalScope::new();
         let mut live = Live::default();
         let this_ty = class_of_ctx(&inner, env);
-        scope.declare_param("this".to_owned(), this_ty, p.name);
-        live.insert("this");
+        scope.declare_this(&mut live, this_ty, p.name);
         let is_set = hook.kind == nvs_syntax::ast::PropertyHookKind::Set;
         if is_set {
+            let src = env.src;
             let (pname, pspan, pty) = match &hook.param {
                 Some(param) => (
-                    strip_sigil(span_text(env.src, param.name)).to_owned(),
+                    strip_sigil(span_text(src, param.name)),
                     param.name,
                     lower_optional_type(param.ty.as_ref(), &inner, env),
                 ),
-                None => (HOOK_VALUE_PARAM.to_owned(), p.name, prop_ty),
+                None => (HOOK_VALUE_PARAM, p.name, prop_ty),
             };
             if let Some(written) = hook.param.as_ref().and_then(|param| param.ty.as_ref()) {
                 check_set_hook_param(written.span, prop_ty, pty, env);
             }
-            live.insert(&pname);
-            scope.declare_param(pname, pty, pspan);
+            scope.declare_live_param(&mut live, pname, pty, pspan);
         }
         let return_ty = if is_set { env.interner.void() } else { prop_ty };
         match body {
@@ -1705,8 +1704,7 @@ fn check_method(m: &MethodMember, ctx: &Ctx<'_>, env: &mut Env<'_>) {
         // and `nvs_ir::lower::expr` panics on the read if it is not refused
         // here.
         let this_ty = class_of_ctx(ctx, env);
-        scope.declare_param("this".to_owned(), this_ty, m.name);
-        live.insert("this");
+        scope.declare_this(&mut live, this_ty, m.name);
     }
     // The variables the body writes, read only where a parameter takes a
     // `callable(static)`: after a write the value is no longer the function
@@ -1765,9 +1763,8 @@ fn check_method(m: &MethodMember, ctx: &Ctx<'_>, env: &mut Env<'_>) {
             true => env.interner.array(ty),
             false => ty,
         };
-        let name = strip_sigil(span_text(env.src, param.name)).to_owned();
-        live.insert(&name);
-        scope.declare_param(name, ty, param.name);
+        let name = strip_sigil(span_text(env.src, param.name));
+        scope.declare_live_param(&mut live, name, ty, param.name);
     }
     let return_ty = lower_optional_type(m.return_type.as_ref(), ctx, env);
 

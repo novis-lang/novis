@@ -181,7 +181,7 @@ pub fn local(
             "`{name}` is a parameter. Only a local variable can be inlined."
         ));
     }
-    if local.global || local.nested.contains(&local.binding.name) {
+    if local.global || local.nested.contains(&*local.binding.name) {
         return Err(format!(
             "`{name}` is also used by a `global` statement or declared again in an anonymous \
              function, so it cannot be inlined."

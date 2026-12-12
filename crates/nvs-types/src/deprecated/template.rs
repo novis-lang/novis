@@ -471,8 +471,7 @@ fn compile(
     let mut live = Live::default();
     if bindings.this && inner.current_class.is_some() {
         let this_ty = class_of_ctx(&inner, env);
-        scope.declare_param("this".to_owned(), this_ty, lit);
-        live.insert("this");
+        scope.declare_this(&mut live, this_ty, lit);
     }
     for param in bindings.params {
         let ty = lower_optional_type(param.ty.as_ref(), &inner, env);
@@ -481,9 +480,8 @@ fn compile(
         } else {
             ty
         };
-        let name = strip_sigil(span_text(env.src, param.name)).to_owned();
-        live.insert(&name);
-        scope.declare_param(name, ty, param.name);
+        let name = strip_sigil(span_text(env.src, param.name));
+        scope.declare_live_param(&mut live, name, ty, param.name);
     }
 
     let before = env.diags.len();
@@ -591,8 +589,7 @@ pub(crate) fn check_restriction(
     let whole = expr.span;
     if !sig.is_static {
         let this = env.interner.class(owner.clone());
-        scope.declare_param("this".to_owned(), this, whole);
-        live.insert("this");
+        scope.declare_this(&mut live, this, whole);
     }
     for (at, name) in sig.param_names.iter().enumerate() {
         let ty = sig
@@ -605,8 +602,7 @@ pub(crate) fn check_restriction(
         } else {
             ty
         };
-        scope.declare_param(name.clone(), ty, whole);
-        live.insert(name);
+        scope.declare_live_param(&mut live, name, ty, whole);
     }
     let want = (!matches!(env.interner.get(sig.return_ty), Ty::Void)).then_some(sig.return_ty);
     let before = env.diags.len();

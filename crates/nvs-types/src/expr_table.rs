@@ -2605,8 +2605,9 @@ pub struct DeprecationCheck {
 #[derive(Clone, Debug)]
 pub struct LocalBinding {
     /// The name, `$`-sigil not included — [`crate::locals::LocalScope`] keys
-    /// it that way and `ExprInfo::Property`'s `name` does too.
-    pub name: String,
+    /// it that way and `ExprInfo::Property`'s `name` does too. It is the scope's own shared
+    /// string, so recording a body's locals copies no name.
+    pub name: Arc<str>,
     /// The type it was declared at, never a narrowing: a narrowing is a fact
     /// about one path and this is the binding.
     pub ty: TypeId,
@@ -3513,7 +3514,7 @@ impl ExprTypeTable {
     pub fn local_ty(&self, file: SourceId, name: &str, offset: BytePos) -> Option<TypeId> {
         self.bodies_at(file, offset)
             .into_iter()
-            .find_map(|locals| locals.iter().find(|local| local.name == name))
+            .find_map(|locals| locals.iter().find(|local| &*local.name == name))
             .map(|local| local.ty)
     }
 

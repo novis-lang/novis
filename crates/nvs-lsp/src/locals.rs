@@ -137,14 +137,14 @@ pub(crate) fn of<'a>(
             (body.start <= offset && offset < body.end)
                 || bindings
                     .iter()
-                    .any(|binding| binding.name == name && binding.declared == token)
+                    .any(|binding| &*binding.name == name && binding.declared == token)
         })
         .collect();
     covering.sort_by_key(|(body, _)| body.end - body.start);
     let &&(body, bindings) = covering
         .iter()
-        .find(|(_, bindings)| bindings.iter().any(|binding| binding.name == name))?;
-    let binding = bindings.iter().find(|binding| binding.name == name)?;
+        .find(|(_, bindings)| bindings.iter().any(|binding| &*binding.name == name))?;
+    let binding = bindings.iter().find(|binding| &*binding.name == name)?;
 
     let stmts = entry_stmts(analysed);
     let roots = walk::of_stmts(stmts);
@@ -304,7 +304,7 @@ fn bound_in(
     let mut found: BTreeSet<String> = scopes
         .iter()
         .filter(|(body, _)| inside(function.span, *body))
-        .flat_map(|(_, bindings)| bindings.iter().map(|binding| binding.name.clone()))
+        .flat_map(|(_, bindings)| bindings.iter().map(|binding| binding.name.to_string()))
         .collect();
     for token in tokens.iter().filter(|token| {
         token.kind == TokenKind::Variable

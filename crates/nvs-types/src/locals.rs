@@ -143,6 +143,8 @@
 //! class table can give it. Nothing below the checker ever sees one, which
 //! is why `nvs_ir::lower::stmt`'s dispatch does not carry an arm for it.
 
+use std::sync::Arc;
+
 use nvs_diagnostics::{Diagnostic, Span, code};
 use nvs_syntax::ast::{
     ArrayItem, CallArgs, DestructureElement, DestructureTarget, Expr, ExprKind, ForeachBinding,
@@ -177,7 +179,9 @@ pub(crate) struct LocalInfo {
 /// through [`Captures`] rather than through `by_name`.
 #[derive(Debug, Default)]
 pub(crate) struct LocalScope {
-    pub(crate) by_name: FxHashMap<String, LocalInfo>,
+    /// Each name is one shared string, which [`Live::insert_in`] shares too, so a local's name
+    /// is copied once per body.
+    pub(crate) by_name: FxHashMap<Arc<str>, LocalInfo>,
     /// Set only for an anonymous function body's own scope — see [`Captures`].
     pub(crate) captures: Option<Captures>,
     /// What a dominating condition proved about a name on the path being
@@ -299,8 +303,32 @@ impl LocalScope {
     /// check: the parser reports a parameter list's duplicate names
     /// (`E_BAD_PARAM_LIST`), and a parameter is always definitely assigned,
     /// so the caller adds `name` to `live` itself.
-    pub(crate) fn declare_param(&mut self, name: String, ty: TypeId, declared_span: Span) {
+    pub(crate) fn declare_param(&mut self, name: Arc<str>, ty: TypeId, declared_span: Span) {
         self.by_name.insert(name, LocalInfo { ty, declared_span });
+    }
+
+    /// Declares the parameter `name` and marks it assigned in `live`, with one copy of the name
+    /// for both.
+    pub(crate) fn declare_live_param(&mut self, live: &mut Live, name: &str, ty: TypeId, span: Span) {
+        let name: Arc<str> = Arc::from(name);
+        live.insert_shared(Arc::clone(&name));
+        self.declare_param(name, ty, span);
+    }
+
+    /// Declares `this` and marks it assigned in `live`. Every body this thread checks shares one
+    /// string for it.
+    pub(crate) fn declare_this(&mut self, live: &mut Live, ty: TypeId, span: Span) {
+        thread_local! {
+            static THIS: Arc<str> = Arc::from("this");
+        }
+        let name = THIS.with(Arc::clone);
+        live.insert_shared(Arc::clone(&name));
+        self.declare_param(name, ty, span);
+    }
+
+    /// The shared string a declared `name` is keyed on, or `None` when nothing declared it.
+    pub(crate) fn shared_name(&self, name: &str) -> Option<Arc<str>> {
+        self.by_name.get_key_value(name).map(|(key, _)| Arc::clone(key))
     }
 
     /// The span of the declaration `name` is bound by in this body, and the
@@ -489,7 +517,7 @@ impl LocalScope {
             .map(|c| c.available.clone())
             .unwrap_or_default();
         for (name, info) in &self.by_name {
-            out.insert(name.clone(), info.ty);
+            out.insert(name.to_string(), info.ty);
         }
         // An anonymous function written inside a `catch` arm may capture the arm's own
         // binding, which is a local of this body like any other for as long as
@@ -1313,7 +1341,7 @@ fn declare_binding(
         return;
     }
     scope.by_name.insert(
-        name.to_owned(),
+        Arc::from(name),
         LocalInfo {
             ty,
             declared_span: span,
@@ -1834,9 +1862,10 @@ pub(crate) fn check_stmt(
                 let given = crate::expr::foreach_key_ty(&source, subject_ty, env);
                 let ty = foreach_binding_ty(k, given, ctx, env);
                 crate::expr::check_foreach_key(&source, given, ty, k, env);
-                let name = strip_sigil(span_text(env.src, k.name)).to_owned();
-                declare_binding(scope, &name, ty, k.name, false, env);
-                live.insert(&name);
+                let src = env.src;
+                let name = strip_sigil(span_text(src, k.name));
+                declare_binding(scope, name, ty, k.name, false, env);
+                live.insert_in(scope, name);
             }
             let element = source.value_ty().unwrap_or_else(|| env.interner.mixed());
             let value_ty = foreach_binding_ty(value, element, ctx, env);
@@ -1855,7 +1884,8 @@ pub(crate) fn check_stmt(
                     );
                 }
             }
-            let value_name = strip_sigil(span_text(env.src, value.name)).to_owned();
+            let src = env.src;
+            let value_name = strip_sigil(span_text(src, value.name));
             // Whether every element the loop writes into its value is the
             // called class, as each row of `$db->queryAs<static>(...)` is.
             let called_elements = !*value_inout
@@ -1864,7 +1894,7 @@ pub(crate) fn check_stmt(
                 );
             // A value binding that reuses a `static` local writes each element
             // of the subject into it.
-            if !called_elements && let Some(declared) = scope.static_local(&value_name) {
+            if !called_elements && let Some(declared) = scope.static_local(value_name) {
                 crate::check::report_static_local_write(
                     value.name,
                     declared,
@@ -1872,7 +1902,7 @@ pub(crate) fn check_stmt(
                     env,
                 );
             }
-            declare_binding(scope, &value_name, value_ty, value.name, false, env);
+            declare_binding(scope, value_name, value_ty, value.name, false, env);
             // `foreach ($db->queryAs<static>(...) as static $row)`: a value
             // declared with a type that binds `static`, over elements that are
             // the called class, is a `static` local ([`LocalScope::static_locals`]).
@@ -1881,23 +1911,23 @@ pub(crate) fn check_stmt(
                 && let ForeachBindingTy::Written(ty) = &value.ty
                 && scope
                     .by_name
-                    .get(&value_name)
+                    .get(value_name)
                     .is_some_and(|info| info.declared_span == value.name)
                 && declares_a_static_local(ty, ctx, env)
             {
-                scope.static_locals.insert(value_name.clone(), ty.span);
+                scope.static_locals.insert(value_name.to_owned(), ty.span);
             }
             // The header binds the key and the value again on every pass, and
             // an `inout` value writes into the subject.
             let mut writes = loop_writes([StmtChild::Stmt(body)], env);
-            writes.insert(value_name.clone());
+            writes.insert(value_name.to_owned());
             if let Some(k) = key {
                 writes.insert(strip_sigil(span_text(env.src, k.name)).to_owned());
             }
             if *value_inout {
                 writes.extend(write_key(subject, env));
             }
-            live.insert(&value_name);
+            live.insert_in(scope, value_name);
             let suspended = suspend(scope, writes);
             enter_loop(env);
             check_stmt(body, live, scope, return_ty, ctx, env);
@@ -2009,21 +2039,22 @@ pub(crate) fn check_stmt(
                 reject_finish_marker_arm(ty, catch.ty.span, env);
                 reject_uncatchable_arm(ty, catch.ty.span, env);
                 if let Some(var) = catch.var {
-                    let name = strip_sigil(span_text(env.src, var)).to_owned();
+                    let src = env.src;
+                    let name = strip_sigil(span_text(src, var));
                     // A clause reuses only a name an earlier clause declared.
                     // A parameter, a local or a `foreach` binding of the same
                     // name is a second declaration, held strictly: the clause's
                     // binding ends with the clause, so reusing that storage
                     // would end the outer local with it.
-                    let strict = !scope.catch_bound.contains(&name);
-                    declare_binding(scope, &name, ty, var, strict, env);
-                    scope.catch_bound.insert(name.clone());
+                    let strict = !scope.catch_bound.contains(name);
+                    declare_binding(scope, name, ty, var, strict, env);
+                    scope.catch_bound.insert(name.to_owned());
                     // Unless the name was already assigned before the `try`,
                     // in which case the clause reused an existing binding
                     // (`declare_binding`'s non-strict path) and what was live
                     // going in is still live coming out.
-                    bound = (!live.contains(&name)).then(|| name.clone());
-                    live.insert(&name);
+                    bound = (!live.contains(name)).then(|| name.to_owned());
+                    live.insert_in(scope, name);
                 }
                 check_block(&catch.body.stmts, live, scope, return_ty, ctx, env);
                 let mut catch_added = live.rewind(mark);
@@ -2079,18 +2110,19 @@ pub(crate) fn check_stmt(
             }
         }
         StmtKind::LocalDecl { ty, name, value } => {
-            let name_str = strip_sigil(span_text(env.src, *name)).to_owned();
+            let src = env.src;
+            let name_str = strip_sigil(span_text(src, *name));
             match ty {
                 Some(ty) => {
                     let written = lower_type(ty, ctx, env);
                     let declared_ty = reject_void_or_never_binding(written, ty.span, false, env);
-                    declare_binding(scope, &name_str, declared_ty, *name, true, env);
+                    declare_binding(scope, name_str, declared_ty, *name, true, env);
                     let fresh = scope
                         .by_name
-                        .get(&name_str)
+                        .get(name_str)
                         .is_some_and(|info| info.declared_span == *name);
                     if fresh && declares_a_static_local(ty, ctx, env) {
-                        scope.static_locals.insert(name_str.clone(), ty.span);
+                        scope.static_locals.insert(name_str.to_owned(), ty.span);
                     }
                     if let Some(value) = value {
                         // A refused `void` or `never` binding is `mixed` from
@@ -2098,13 +2130,13 @@ pub(crate) fn check_stmt(
                         // a `void` call there is the error already reported.
                         let expected = (declared_ty == written).then_some(declared_ty);
                         check_expr(value, expected, live, scope, ctx, env);
-                        if fresh && let Some(declared) = scope.static_local(&name_str) {
+                        if fresh && let Some(declared) = scope.static_local(name_str) {
                             crate::check::check_static_local_write(
                                 value, declared, scope, ctx, env,
                             );
                         }
                         crate::provenance::declared(*name, value.span, scope, env);
-                        live.insert(&name_str);
+                        live.insert_in(scope, name_str);
                     }
                 }
                 // `rule:types/var-inference`: `var` — the parser never produces this without
@@ -2119,22 +2151,22 @@ pub(crate) fn check_stmt(
                         .expect("parser guarantees `var`'s initializer");
                     let synthesized = match &value.kind {
                         ExprKind::ArrayLiteral(items) => {
-                            var_array_literal(items, value, Some(&name_str), live, scope, ctx, env)
+                            var_array_literal(items, value, Some(name_str), live, scope, ctx, env)
                         }
                         _ => check_expr(value, None, live, scope, ctx, env),
                     };
                     let inferred_ty =
                         reject_void_or_never_binding(synthesized, value.span, true, env);
-                    declare_binding(scope, &name_str, inferred_ty, *name, true, env);
+                    declare_binding(scope, name_str, inferred_ty, *name, true, env);
                     if scope
                         .by_name
-                        .get(&name_str)
+                        .get(name_str)
                         .is_some_and(|info| info.declared_span == *name)
                     {
-                        scope.var_initializers.insert(name_str.clone(), value.span);
+                        scope.var_initializers.insert(name_str.to_owned(), value.span);
                     }
                     crate::provenance::declared(*name, value.span, scope, env);
-                    live.insert(&name_str);
+                    live.insert_in(scope, name_str);
                 }
             }
         }
@@ -2434,9 +2466,10 @@ fn walk_destructure_target(
                         report_mismatch(*span, declared, elem_ty, env);
                     }
                 }
-                let name_str = strip_sigil(span_text(env.src, *name)).to_owned();
-                declare_binding(scope, &name_str, declared, *name, true, env);
-                live.insert(&name_str);
+                let src = env.src;
+                let name_str = strip_sigil(span_text(src, *name));
+                declare_binding(scope, name_str, declared, *name, true, env);
+                live.insert_in(scope, name_str);
             }
             DestructureElement::Nested { key, target, span } => {
                 check_destructure_key(key.as_ref(), key_expected, live, scope, ctx, env);
