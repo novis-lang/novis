@@ -1136,11 +1136,7 @@ pub(crate) fn check_covariant_params(members: &[ClassMember], qname: &QName, env
         if name == "constructor" {
             continue;
         }
-        let Some(own) = own_sigs
-            .as_ref()
-            .and_then(|sigs| sigs.get(name))
-            .cloned()
-        else {
+        let Some(own) = own_sigs.as_ref().and_then(|sigs| sigs.get(name)).cloned() else {
             continue;
         };
         let mut nearest = Vec::new();

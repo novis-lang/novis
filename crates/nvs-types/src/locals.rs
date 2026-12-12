@@ -177,6 +177,37 @@ pub(crate) struct LocalInfo {
 /// block-scoped. An anonymous function gets a fresh one of its own: `rule:types/anonymous-function`'s capture is
 /// by value, never a shared binding, so an outer name reaches the body
 /// through [`Captures`] rather than through `by_name`.
+/// How many emptied name maps a thread keeps: one per body being checked at once.
+const SPARE_MAPS: usize = 4;
+
+/// The most names an emptied map may have room for and still be kept.
+const SPARE_ROOM: usize = 256;
+
+thread_local! {
+    /// The emptied name maps of the bodies this thread has recorded.
+    static SPARE_NAMES: std::cell::RefCell<Vec<FxHashMap<Arc<str>, LocalInfo>>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Gives a body's emptied name map to its thread, so the next body's
+/// [`LocalScope::with_params`] allocates none. **What it spends:** per thread that
+/// checks bodies, at most [`SPARE_MAPS`] empty maps of at most [`SPARE_ROOM`]
+/// names, for as long as the thread lives.
+pub(crate) fn give_back_names(mut names: FxHashMap<Arc<str>, LocalInfo>) {
+    if names.capacity() == 0 || names.capacity() > SPARE_ROOM {
+        return;
+    }
+    names.clear();
+    // A thread being torn down keeps nothing.
+    let _ = SPARE_NAMES.try_with(|spare| {
+        if let Ok(mut spare) = spare.try_borrow_mut()
+            && spare.len() < SPARE_MAPS
+        {
+            spare.push(names);
+        }
+    });
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct LocalScope {
     /// Each name is one shared string, which [`Live::insert_in`] shares too, so a local's name
@@ -293,8 +324,21 @@ impl LocalScope {
     }
 
     /// An empty scope with room for `params` parameters, so declaring them never rehashes.
+    /// Its map is one an earlier body emptied ([`give_back_names`]), when its thread kept one.
     pub(crate) fn with_params(params: usize) -> Self {
         let mut scope = Self::default();
+        if let Some(names) = SPARE_NAMES
+            .try_with(|spare| {
+                spare
+                    .try_borrow_mut()
+                    .ok()
+                    .and_then(|mut spare| spare.pop())
+            })
+            .ok()
+            .flatten()
+        {
+            scope.by_name = names;
+        }
         scope.by_name.reserve(params);
         scope
     }

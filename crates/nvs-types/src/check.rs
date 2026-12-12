@@ -920,14 +920,16 @@ fn after_walk(
 /// Sorted by name so the order does not come from a hash map's, which is what
 /// a `.lspt` expectation would otherwise be frozen against.
 pub(crate) fn record_locals(body: Span, scope: &mut LocalScope, env: &mut Env<'_>) {
-    let mut locals: Vec<LocalBinding> = std::mem::take(&mut scope.by_name)
-        .into_iter()
+    let mut names = std::mem::take(&mut scope.by_name);
+    let mut locals: Vec<LocalBinding> = names
+        .drain()
         .map(|(name, info)| LocalBinding {
             name,
             ty: info.ty,
             declared: info.declared_span,
         })
         .collect();
+    crate::locals::give_back_names(names);
     locals.sort_by(|left, right| left.name.cmp(&right.name));
     env.exprs.record_locals(body, locals);
 }

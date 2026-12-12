@@ -21,7 +21,13 @@
 //! it is first assigned, and a name assigned again copies nothing. The memory
 //! spent is one copy of each name, per function body being checked, freed when
 //! the body is done.
+//!
+//! A dropped [`Live`] gives its emptied set and log to its thread, and the next
+//! body's [`Live::with_room`] takes them, so a body allocates neither. **What it
+//! spends:** per thread that checks bodies, at most [`SPARE_LISTS`] emptied sets
+//! and logs of at most [`SPARE_ROOM`] names each, for as long as the thread lives.
 
+use std::cell::RefCell;
 use std::sync::Arc;
 
 use rustc_hash::FxHashSet;
@@ -40,10 +46,58 @@ pub(crate) struct Live {
     log: Vec<Arc<str>>,
 }
 
+/// How many emptied sets and logs a thread keeps: one per body being checked at
+/// once, which an anonymous function's body nests.
+const SPARE_LISTS: usize = 4;
+
+/// The most names an emptied set or log may have room for and still be kept.
+const SPARE_ROOM: usize = 256;
+
+/// One body's emptied set and log.
+type Spare = (FxHashSet<Arc<str>>, Vec<Arc<str>>);
+
+thread_local! {
+    /// The emptied sets and logs of the bodies this thread has finished.
+    static SPARE: RefCell<Vec<Spare>> = const { RefCell::new(Vec::new()) };
+}
+
+impl Drop for Live {
+    fn drop(&mut self) {
+        if self.set.capacity() == 0
+            || self.set.capacity() > SPARE_ROOM
+            || self.log.capacity() > SPARE_ROOM
+        {
+            return;
+        }
+        let mut set = std::mem::take(&mut self.set);
+        let mut log = std::mem::take(&mut self.log);
+        set.clear();
+        log.clear();
+        // A thread being torn down keeps nothing.
+        let _ = SPARE.try_with(|spare| {
+            if let Ok(mut spare) = spare.try_borrow_mut()
+                && spare.len() < SPARE_LISTS
+            {
+                spare.push((set, log));
+            }
+        });
+    }
+}
+
 impl Live {
     /// An empty set with room for `names` names, so a body's parameters fill it with no rehash.
+    /// It is a set and log an earlier body emptied, when its thread kept one.
     pub(crate) fn with_room(names: usize) -> Self {
-        let mut live = Self::default();
+        let mut live = SPARE
+            .try_with(|spare| {
+                spare
+                    .try_borrow_mut()
+                    .ok()
+                    .and_then(|mut spare| spare.pop())
+            })
+            .ok()
+            .flatten()
+            .map_or_else(Self::default, |(set, log)| Self { set, log });
         live.set.reserve(names);
         // `reserve` keeps a growing list's smallest room of 4, which a body's later locals use.
         live.log.reserve(names);
