@@ -1,0 +1,15 @@
+--TEST--
+`Core\Request\Mount::name()` returns the name exactly as it was written: two mounts whose names differ only in case give two different names — `rule:routing/a-request-reads-its-mount`
+--FILE--
+<?nvs
+// covers: Core\Request\Mount::name
+if (Core\Env::context() == Core\Env::Context::Request) {
+    string $name = Core\Request::mount()->name() ?? "none";
+    echo "name ", $name, " lower ", $name == "shop" ? "yes" : "no";
+} else {
+    echo Core\Test::request(Core\Http\Method::Get, "/orders", {mount: "/shop", mountName: "Shop"})->body(), "\n";
+    echo Core\Test::request(Core\Http\Method::Get, "/orders", {mount: "/shop", mountName: "shop"})->body(), "\n";
+}
+--EXPECT--
+name Shop lower no
+name shop lower yes

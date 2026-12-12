@@ -11,5 +11,5 @@ echo 'length: ', Core\Str::length($query), "\n";
 if ($query == '') {
     echo "no query string\n";
 } else {
-    echo "query: ", $query, "\n";
+    echo 'query: ', $query, "\n";
 }

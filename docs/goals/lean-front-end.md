@@ -2171,9 +2171,6 @@ The full gate has not run on stages 3 to 8.
   programs that each autoload one shared library still resolves the library once per program.
   Building it needs a resolved surface per file that does not depend on the map that reached it,
   and a fixture with several programs over one library to measure it.
-- `bun nv rules --check` names `docs/goals/this-method.md:163`, which cites
-  `rule:classes/this-method-names-the-method-that-contains-it` before that goal writes it. The
-  goal `this-method` owns it.
 - The cost guards' release-allocator soak and the asan hang of nightly 48605834825 are not
   settled: push run 48703480598 passed asan, and its cost guards stopped earlier, at the
   release build `ea5665beec` fixes. The next nightly after a push settles both. If the soak

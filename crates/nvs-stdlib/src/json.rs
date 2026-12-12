@@ -5920,12 +5920,12 @@ unsafe fn build_shape<'a>(
     let object = unsafe { NvsObj::new(contract.class()) };
     let values = values.get_mut(skip..).unwrap_or_default();
     for field in contract.fields() {
-        // Unreachable from source with no diagnostic to name: a shape class's
-        // slots are the sorted field names its contract was built from, so a
-        // slot past the end is `nvs-ir`'s two halves disagreeing about one
-        // written shape. Checked here rather than left to
-        // `nvs_runtime::NvsObj::set_field`, whose answer is a panic and so
-        // costs the process rather than the request.
+        // A shape class's slots are the sorted field names its contract was
+        // built from, so a slot past the end is `nvs-ir`'s two halves
+        // disagreeing about one written shape. Checked here rather than left
+        // to `nvs_runtime::NvsObj::set_field`, whose answer is a panic and so
+        // costs the process rather than the request. Unreachable from source,
+        // with no diagnostic to name.
         let at = field.param.filter(|at| *at < values.len());
         let Some(at) = at.filter(|_| field.slot < object.field_count()) else {
             release_all(values);

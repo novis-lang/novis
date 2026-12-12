@@ -29,7 +29,7 @@ echo Core\Json::encode(new Label()), "\n";
 
 // `decodeAs` calls the `fromJson` of `Label`. The JSON text `[1,2]` has 5 characters.
 // This prints `read 5`.
-var $label = Core\Json::decodeAs<Label>("[1,2]");
+var $label = Core\Json::decodeAs<Label>('[1,2]');
 echo $label->text, ' ', $label->size, "\n";
 
 // The decoded object encodes like any other. This prints {"text":"read","size":5}.

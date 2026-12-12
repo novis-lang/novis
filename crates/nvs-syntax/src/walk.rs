@@ -1715,10 +1715,10 @@ mod tests {
     /// [`Field::Word`]: super::Field::Word
     const SPANS: &[(&str, &str)] = &[
         ("pub fn of_source(", "pub fn of_stmts("),
-        ("fn stmt(", "fn unary_op("),
-        ("fn member(", "fn push_opt("),
-        ("fn push_type(", "fn push_atom("),
-        ("fn switch_case(", "fn push_anon_class("),
+        ("fn stmt<", "fn unary_op("),
+        ("fn member<", "fn push_opt<"),
+        ("fn push_type<", "fn push_atom<"),
+        ("fn switch_case<", "fn push_anon_class<"),
     ];
 
     /// [`KINDS`] is the productions the match arms answer with, exactly.
@@ -1730,7 +1730,10 @@ mod tests {
     /// obligation the table adds.
     #[test]
     fn every_kind_the_walk_answers_with_is_in_the_table() {
-        let text = include_str!("walk.rs");
+        // Only the code above this module: a pattern found in `SPANS` itself
+        // would read a span of the tests and miss the walk's arms.
+        let whole = include_str!("walk.rs");
+        let text = &whole[..whole.find("#[cfg(test)]").expect("the file has a test module")];
         let mut answered: BTreeSet<&str> = BTreeSet::new();
         for (open, close) in SPANS {
             let start = text

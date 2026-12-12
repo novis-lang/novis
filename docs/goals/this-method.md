@@ -160,7 +160,8 @@ writing subagents.
 - [ ] `tests/conformance/core/reflect-this-method-names-the-method-that-contains-it.nvst:1`: one case
   that prints the name from an ordinary method, a static method, a constructor, an anonymous function
   inside a method, a method an `extend` block adds and an interface method with a body. Its expected
-  output is written now and never edited to pass. `rule:classes/this-method-names-the-method-that-contains-it`
+  output is written now and never edited to pass. It pins the rule this goal writes,
+  `docs/rules/classes/this-method-names-the-method-that-contains-it.md`.
 - [ ] `tests/conformance/reject/reflect-this-method-outside-a-method-does-not-compile.nvst:1`: one
   case per place in the standing decisions that does not compile, and the callable form, each
   expecting the new code. The code number is a placeholder until stage 2 takes it, and stage 2 writes

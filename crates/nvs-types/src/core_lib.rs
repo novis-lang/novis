@@ -2497,6 +2497,7 @@ mod tests {
                     "queryParameters",
                     "array<tainted string>".to_owned(),
                 ),
+                (r"Core\Request", "queryString", "tainted string".to_owned()),
                 (r"Core\Request", "scheme", "tainted string".to_owned()),
                 (
                     r"Core\Request\Mount",
@@ -2664,9 +2665,9 @@ mod tests {
     /// row handing the question to a class the prefix does not reach. `mount`
     /// is the same shape read the *inside* way: it answers
     /// `Core\Request\Mount`, which the prefix does reach, so that class's own
-    /// two rows are swept here — the marked `captures()` and the sixth plain
-    /// row, `prefix()`, which is plain because a mount row was expanded against
-    /// the disk at boot rather than derived from the URL
+    /// rows are swept here — the marked `captures()` and the plain `prefix()`
+    /// and `name()`, which are plain because a mount row is the operator's text,
+    /// expanded against the disk at boot rather than derived from the URL
     /// (`rule:http-server/a-path-is-never-derived-from-a-url`
     /// ).
     ///
@@ -2736,15 +2737,17 @@ mod tests {
                 ),
                 (r"Core\Request", "mount", r"Core\Request\Mount".to_owned(),),
                 (r"Core\Request\Mount", "prefix", "string".to_owned()),
+                (r"Core\Request\Mount", "name", "string|null".to_owned()),
                 (r"Core\Request\Part", "saveTo", "void".to_owned()),
             ]),
-            "the request tree's rows that answer an unqualified value are closed at ten, and \
-             nine of them have the mark somewhere other than the return type: a closed method \
+            "the request tree's rows that answer an unqualified value are closed at eleven, and \
+             ten of them have the mark somewhere other than the return type: a closed method \
              enum, the bit derived from it, the `void` of bytes that went to a file, the matched \
              route, whose own class carries the mark on the captures it hands back, the mount \
-             serving the request, whose class does the same, and that class's own `prefix()` — a \
-             mount row is expanded against the disk at boot (`rule:http-server/a-path-is-never-derived-from-a-url`), so a prefix is the \
-             operator's text and not the peer's — and `jsonAs`, `queryAs` and `postAs`, whose `T` \
+             serving the request, whose class does the same, and that class's own `prefix()` and \
+             `name()` — a mount row is written by the operator and expanded against the disk at \
+             boot (`rule:http-server/a-path-is-never-derived-from-a-url`), so a prefix and a name \
+             are the operator's text and not the peer's — and `jsonAs`, `queryAs` and `postAs`, whose `T` \
              is a class or shape the call site wrote, so \
              `rule:security/derived-codec-qualifiers` asks for the mark on that type's \
              own declared fields. `json` is the tenth: its `mixed` carries no mark, and text taken \

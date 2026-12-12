@@ -1,0 +1,15 @@
+--TEST--
+`Core\Request::queryString` reads only the text after the `?` in the URL: a posted form body is not part of it, and a POST with no `?` gives `""` `rule:security/tainted-sources`
+--FILE--
+<?nvs
+// covers: Core\Request::queryString
+if (Core\Env::context() == Core\Env::Context::Request) {
+    // The body is sent as a form, but `queryString` reads the URL alone.
+    echo "[", Core\Request::queryString(), "]\n";
+} else {
+    echo Core\Test::request(Core\Http\Method::Post, "/notes?draft=1", {body: "title=Milk"})->body();
+    echo Core\Test::request(Core\Http\Method::Post, "/notes", {body: "title=Milk"})->body();
+}
+--EXPECT--
+[draft=1]
+[]
