@@ -306,6 +306,16 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             symbol: "nvs_core_db_quote_identifier",
             doc: Some(&QUOTE_IDENTIFIER_DOC),
         },
+        CoreMethod {
+            name: "statementCount",
+            names: &[],
+            params: &[],
+            defaults: &[],
+            return_ty: CoreTy::Int,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_db_statement_count",
+            doc: Some(&STATEMENT_COUNT_DOC),
+        },
     ],
     instance: &[],
     slots: &[],
@@ -2294,6 +2304,18 @@ pub(super) const QUOTE_IDENTIFIER_DOC: MethodDoc = MethodDoc {
                It is also thrown when the database reads `$name` as a value without quotes, \
                such as `current_user`, `user` or `current_timestamp`, in upper or lower case.",
     }],
+};
+
+/// `Core\Db::statementCount`'s reference card — `rule:core-api/reference-card`.
+pub(super) const STATEMENT_COUNT_DOC: MethodDoc = MethodDoc {
+    short: "Returns how many database statements the current request has run so far. Each \
+            `query`, `execute` and `executeMany` call counts as one statement. A transaction \
+            also counts its `BEGIN` and its `COMMIT` or `ROLLBACK`. A statement that throws an \
+            error is not counted. A statement that a `Core\\Task` runs counts when that task \
+            ends. In a command, the count is for the whole program. Each test case starts at `0`.",
+    params: &[],
+    ret: "The number of statements, as an `int`. It is `0` before the first statement.",
+    errors: &[],
 };
 
 /// `Core\Db\Connection::query`'s reference card — `rule:core-api/reference-card`.

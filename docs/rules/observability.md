@@ -539,6 +539,47 @@ readers there are, and it is what becomes a query span in
 
 <sub>See also [`observability/a-slow-query-is-logged-past-a-threshold`](observability.md#observability-a-slow-query-is-logged-past-a-threshold), [`observability/four-kinds-become-a-span`](observability.md#observability-four-kinds-become-a-span), [`core-classes/db-error`](core-classes.md#core-classes-db-error), [`core-classes/db-connection-is-named`](core-classes.md#core-classes-db-connection-is-named), [`testing/debug-probes`](testing.md#testing-debug-probes), [`observability/trace-events-carry-a-kind`](observability.md#observability-trace-events-carry-a-kind).</sub>
 
+<a id="observability-a-request-counts-its-statements"></a>
+
+## `Core\Db::statementCount` returns how many statements the request has run, counted once per `query` event, with its tasks' statements added as each task ends
+
+`rule:observability/a-request-counts-its-statements`
+
+`Core\Db::statementCount(): int` returns how many statements the current request has run. It is the
+number a test or a handler compares against a bound to catch a loop that runs one query per row. It
+counts what [`observability/a-query-is-a-trace-event`](observability.md#observability-a-query-is-a-trace-event) records as `query` events: one per statement
+that ends, counted where its span is filed, whether or not anything is tracing. So an `executeMany`
+counts one, as the trace shows it, and a transaction counts its `BEGIN` and the command that ends it.
+A statement the server refused files no event and is not counted. A queue member's statements count
+the same way, each one it runs. The count never holds statement text or a value.
+
+The count is one word on the request's context. A task's context starts at zero, and the group that
+ran the task adds the task's count to its parent's when it collects the task, beside its output and
+its assertions. The parent waits for every task before the call returns
+([`concurrency/nothing-is-still-running-when-a-call-returns`](concurrency.md#concurrency-nothing-is-still-running-when-a-call-returns)), so the count a handler reads after
+`Core\Task::all` includes every statement its tasks ran. A task cancelled midway adds what it ran
+before it stopped. A task torn down by a forced unwind adds nothing, because its body never reaches
+the point that takes its count.
+
+An isolate starts at zero and counts its own. A served request runs in an isolate of its own, so its
+count is its own and does not grow across a keep-alive connection. A test case runs in its own
+isolate ([`testing/isolate-per-test`](testing.md#testing-isolate-per-test)), and so does a request `Core\Test::request` runs. A command
+has no request, so the count is the program's.
+
+**What it costs:** eight bytes per context, one add per statement, and one add per task as it ends.
+
+**Declined:**
+- **A per-statement listener, `onStatement`, with the connection name, the text and the duration.**
+  It runs program code inside every statement, on the request path. The trace already records each
+  statement with those fields, and it is inert unless asked for.
+- **A count shared by the whole request tree through one atomic word.** It would let a task's
+  statements show in the parent before the task ends. But the parent cannot read the count while a
+  task it waits on still runs, and an atomic add on every statement pays for an ordering nobody reads.
+- **Counting an attempt where the watch is built.** A transaction builds one watch for every command
+  it runs, so a count per watch would read one where the trace shows three events.
+
+<sub>See also [`observability/a-query-is-a-trace-event`](observability.md#observability-a-query-is-a-trace-event), [`testing/isolate-per-test`](testing.md#testing-isolate-per-test), [`concurrency/nothing-is-still-running-when-a-call-returns`](concurrency.md#concurrency-nothing-is-still-running-when-a-call-returns).</sub>
+
 <a id="observability-a-query-span-names-its-call-site"></a>
 
 ## Every `Core\Db` call that sends a statement passes a compile-time site id, and a recorded query span carries the file and line it names

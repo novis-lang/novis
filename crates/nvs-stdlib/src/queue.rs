@@ -5851,6 +5851,10 @@ pub struct Spans {
     watch: crate::db::QueryWatch,
     /// One entry per statement that ran, in the order they ran.
     taken: Vec<crate::db::Taken>,
+    /// How many statements ran, traced or not. [`Self::file`] counts each taken one as it files
+    /// it, and adds the rest to the context's count
+    /// (`rule:observability/a-request-counts-its-statements`).
+    ran: u64,
 }
 
 impl std::fmt::Debug for Spans {
@@ -5865,6 +5869,7 @@ impl Spans {
         Spans {
             watch: crate::db::QueryWatch::named(ctx, Some(block)),
             taken: Vec::new(),
+            ran: 0,
         }
     }
 
@@ -5875,11 +5880,13 @@ impl Spans {
         Spans {
             watch: crate::db::QueryWatch::unwatched(),
             taken: Vec::new(),
+            ran: 0,
         }
     }
 
     /// A running statement's span, taken while its rows still lend it out.
     fn note(&mut self, span: &nvs_db::QuerySpan) {
+        self.ran = self.ran.saturating_add(1);
         if let Some(one) = self.watch.taken(span) {
             self.taken.push(one);
         }
@@ -5903,7 +5910,10 @@ impl Spans {
 
     /// Files every event held, once the connection has let the context go.
     fn file(self, ctx: &mut nvs_runtime::Ctx) {
-        let Spans { watch, taken } = self;
+        let Spans { watch, taken, ran } = self;
+        // Each filing below counts its statement, so only the ones nothing took are added here.
+        let filed = u64::try_from(taken.len()).unwrap_or(u64::MAX);
+        ctx.add_statements(ran.saturating_sub(filed));
         for one in taken {
             watch.file(ctx, Some(one));
         }

@@ -1,0 +1,12 @@
+{
+  "title": "`Core\\Db::statementCount` returns how many statements the request has run, counted once per `query` event, with its tasks' statements added as each task ends",
+  "status": "shipped",
+  "seeAlso": [
+    "observability/a-query-is-a-trace-event",
+    "testing/isolate-per-test",
+    "concurrency/nothing-is-still-running-when-a-call-returns"
+  ],
+  "guardedBy": [
+    "tests/conformance/core/db-statement-count-counts-each-statement-of-the-request.nvst"
+  ]
+}

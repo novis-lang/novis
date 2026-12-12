@@ -432,6 +432,7 @@ impl Ctx {
             peer: None,
             connection: None,
             deliveries: None,
+            statements: 0,
             late_inits: Vec::new(),
             late_table: std::cell::OnceCell::new(),
             live: std::rc::Rc::new(crate::object::LiveList::default()),

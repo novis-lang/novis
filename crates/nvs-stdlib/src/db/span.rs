@@ -146,7 +146,15 @@ impl QueryWatch {
 
     /// Files what [`QueryWatch::taken`] took, once the statement has let the
     /// context go.
+    ///
+    /// **It also counts the statement**, traced or not, so
+    /// `Core\Db::statementCount` counts what the trace shows as `query` events
+    /// (`rule:observability/a-request-counts-its-statements`). Every statement
+    /// that ends files once, so an `executeMany` counts one, and a transaction
+    /// counts its `BEGIN` and the command that ends it. A statement the server
+    /// refused files nothing and counts nothing, as it is no `query` event.
     pub(crate) fn file(self, ctx: &mut nvs_runtime::Ctx, taken: Option<Taken>) {
+        ctx.count_statement();
         if self.ungranted && !TRACE_UNGRANTED_SAID.swap(true, std::sync::atomic::Ordering::Relaxed)
         {
             trace_ungranted_record(ctx);

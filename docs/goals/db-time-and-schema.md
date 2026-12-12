@@ -22,7 +22,7 @@ stages:
     context: [crates/nvs-db/src/schema.rs, crates/nvs-db/src/ddl.rs, crates/nvs-db/src/catalog.rs, crates/nvs-db/src/plan.rs, docs/rules/core-classes/schema-is-a-value.md]
   - id: 5
     title: "Core\\Db::statementCount returns the statements the request ran"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/db/span.rs, crates/nvs-stdlib/src/db/registry.rs, crates/nvs-runtime/src/ctx/mod.rs, docs/rules/observability/a-query-is-a-trace-event.md]
   - id: 6
     title: "every changed and new member has its feature proofs, and the website says what changed"
@@ -219,18 +219,24 @@ index kinds get a Declined bullet in `rule:core-classes/schema-vocabulary-is-clo
 spelling all five backends share, and `Schema::fromArray` now throws on both keys.
 
 **`Core\Db::statementCount(): int`.** It returns the number of statements the current request has
-run. It counts what the trace records as query events: one per `QueryWatch` built
-(`crates/nvs-stdlib/src/db/span.rs:63`, and `QueryWatch::named` for the statements other classes run),
-so `executeMany` counts one, as the trace shows it. It never holds statement text or values.
+run. It counts what the trace records as query events: one per span filed, in `QueryWatch::file`
+(`crates/nvs-stdlib/src/db/span.rs`), traced or not (built, decided in stage 5, replacing one per
+watch built). A transaction builds one watch for its `BEGIN`, its commands and its `COMMIT`, so a
+count per watch read one where the trace shows three. `executeMany` counts one, as the trace shows
+it, and a statement the server refused files nothing and counts nothing. The queue's `Spans` counts
+each statement it notes, and adds the ones nothing took when it files. It never holds statement
+text or values.
 
-- **Where.** One `u64` on the request's `Ctx` (`crates/nvs-runtime/src/ctx/mod.rs:338`), and one add
-  where the watch is built. With no request (a command), it counts the program's statements.
+- **Where.** One `u64` on the request's `Ctx` (`statements`, `crates/nvs-runtime/src/ctx/mod.rs`),
+  with `count_statement`, `statement_count`, `take_statement_count` and `add_statements` in
+  `ctx/trace.rs`. With no request (a command), it counts the program's statements. An isolate starts
+  at zero, so a served request's count does not grow across a keep-alive connection.
 - **A test case starts at zero**, because each case runs in its own isolate
   (`rule:testing/isolate-per-test`).
-- **A task's statements count to its request.** A child context (`Ctx::child`,
-  `crates/nvs-runtime/src/ctx/isolate.rs:471`) adds its count to its parent's when the task ends: one
-  add per task. If the child has no path back to its parent's count, the task's statements stay in
-  the task's own context, and the rule says so.
+- **A task's statements count to its request** (built, decided in stage 5). `Ctx::child` starts at
+  zero, and the group runner (`crates/nvs-host/src/group.rs`, `Child::run` and `collect`) takes the
+  child's count into its `Slot` and adds it to the parent, beside its output and assertions. A task
+  is made on its parent's core and the parent waits for it, so a plain word and no atomic.
 - **Cost.** One integer add per statement, and eight bytes per context.
 - **No listener.** A per-statement listener (`onStatement`) with the connection name, the text and the
   duration is declined now: it runs program code inside every statement, and the trace already shows
@@ -330,15 +336,15 @@ goal runs after `derive-gaps`.
 
 ### 5. Core\Db::statementCount returns the statements the request ran
 
-- [ ] `tests/conformance/core/db-statement-count-counts-each-statement-of-the-request.nvst:1`:
+- [x] `tests/conformance/core/db-statement-count-counts-each-statement-of-the-request.nvst:1`:
   through `Core\Test::request`, a handler that runs a `query`, an `execute`, an `executeMany` and a
   statement inside a `Core\Task`, and prints the count after each. Written first.
-- [ ] `crates/nvs-runtime/src/ctx/mod.rs:338` and `crates/nvs-runtime/src/ctx/isolate.rs:471`: the
+- [x] `crates/nvs-runtime/src/ctx/mod.rs:338` and `crates/nvs-runtime/src/ctx/isolate.rs:471`: the
   count and the add at a task's end.
-- [ ] `crates/nvs-stdlib/src/db/span.rs:63`: one add where a watch is built.
-- [ ] `crates/nvs-stdlib/src/db/registry.rs:300`: `Core\Db::statementCount` beside `quoteIdentifier`,
+- [x] `crates/nvs-stdlib/src/db/span.rs:63`: one add where a watch is built.
+- [x] `crates/nvs-stdlib/src/db/registry.rs:300`: `Core\Db::statementCount` beside `quoteIdentifier`,
   with its card, body and `address()` arm. `bun nv names --check` is green.
-- [ ] `data/rules/observability/a-request-counts-its-statements.json:1` and
+- [x] `data/rules/observability/a-request-counts-its-statements.json:1` and
   `docs/rules/observability/a-request-counts-its-statements.md:1`: the rule, its cost and its Declined
   list. Then `bun nv rules --render`.
 
@@ -374,29 +380,28 @@ matrix, because Docker is not running here, so `bun nv db-matrix --all` did not 
 in `instant_read_back` (`crates/nvs-stdlib/tests/db_stream.rs`). Stage 2 converts a scalar `Instant`
 property only: a list element (`array<Instant>` over a PostgreSQL `timestamp[]`) is not converted.
 
-Stage 3's refusals are `Node::only_keys` and `SchemaError::in_table`/`in_column` (`schema.rs`).
-
-Stage 4: `ScalarType::DateTime` and `Instant` are struct variants with `precision: Option<u8>`, and
-`SchemaError::BadTimePrecision` refuses `n` above `MAX_TIME_PRECISION` (6). The three new standing
-decisions above record what changed from the plan: a hand-made MySQL `TIMESTAMP` plans no change,
-the `TEXT` family reads in characters, and a default precision is written bare. The matrix cases in
-`catalog.rs` now share `matrix_connection`, and `introspects_back_to_an_empty_plan` takes the schema.
-The five `time-precision` tests and every `nvs-db` `schema`, `ddl`, `catalog` and `plan` unit test
-ran green. If a server leg of `a_time_precision_and_the_text_family_introspect_back_to_an_empty_plan`
+Stage 4: if a server leg of `a_time_precision_and_the_text_family_introspect_back_to_an_empty_plan`
 is red in CI, look first at how that server prints a default of `CURRENT_TIMESTAMP(n)` and a
 `datetime2(n)`.
 
-The nightly run the sweep listed (48852666865, sha `e3a5a4e8ea`) was fixed by later commits before
-stage 1: `fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95` and `6db3e2779e`. No test is
-expected to go red.
+Stage 5 is done. `Core\Db::statementCount` counts in `QueryWatch::file` (`db/span.rs`), and
+`Spans::file` (`queue.rs`) adds the queue statements nothing took. The word is `Ctx::statements`.
+The group runner (`nvs-host/src/group.rs`, `Child::run`, `collect`) adds a task's count to its
+parent. The standing decision records why the count is per span filed and not per watch built. The
+`statement-count` case ran green with the suite's binary, `bun nv names --check` is green, the build
+and clippy are green, and `bun nv rules --render` is clean.
+
+The nightly run the sweep listed (48852666865, sha `e3a5a4e8ea`) is the one fixed by later commits
+before stage 1: `fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95` and `6db3e2779e`. No test
+is expected to go red.
 
 ### Next
 
-Stage 5: `Core\Db::statementCount`. Start with the conformance case
-`tests/conformance/core/db-statement-count-counts-each-statement-of-the-request.nvst`, then
-`crates/nvs-runtime/src/ctx/mod.rs:338`, `ctx/isolate.rs:471` (`Ctx::child`),
-`crates/nvs-stdlib/src/db/span.rs:63` (`QueryWatch`) and `db/registry.rs:300` (beside
-`quoteIdentifier`). The rule pair goes after `observability/a-query-is-a-trace-event`.
+Stage 6: the feature proofs, under its **Split:** line. Start with `bun nv proofs --owed --goal
+db-time-and-schema` and `bun nv proofs --id 'Core\Db::statementCount'`. The card is
+`STATEMENT_COUNT_DOC` (`crates/nvs-stdlib/src/db/registry.rs`), and the rule is
+`docs/rules/observability/a-request-counts-its-statements.md`. A `statementCount` attack can try to
+raise or reset the count from inside a task.
 
 Stage 6 also owes, for `Core\Db\Schema::fromArray`, an example of `datetime(3)` and the
 `SchemaError::BadTimePrecision` message in its card, and for `Core\Db\Schema::planAgainst` the MySQL

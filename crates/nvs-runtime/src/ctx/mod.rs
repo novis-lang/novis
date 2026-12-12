@@ -1772,6 +1772,20 @@ pub struct Ctx {
     /// first time something asks, which is a subscribe or a delivery and
     /// therefore a connection.
     deliveries: Option<std::rc::Rc<crate::peer::Inbox>>,
+    /// The database statements this context has run, and those of every task
+    /// it started that has ended: `rule:observability/a-request-counts-its-statements`.
+    /// [`Self::count_statement`] adds one per statement, and a task's count is
+    /// added to its parent's where the group collects it
+    /// ([`Self::take_statement_count`], [`Self::add_statements`]).
+    ///
+    /// A plain word and not a handle the tree shares, because a task's context
+    /// is made on its parent's core and its parent waits for it to end
+    /// (`rule:concurrency/nothing-is-still-running-when-a-call-returns`). An
+    /// isolate starts at zero, so a served request, a test case and a
+    /// `spawn script` child each count their own.
+    ///
+    /// **What it spends:** eight bytes per context, and one add per statement.
+    statements: u64,
     /// The `initProperty` calls running in this task, each keyed by the
     /// object's address and the slot it initializes. Empty, and unallocated, in
     /// a task that never reaches `initProperty`. [`late_init`] owns the

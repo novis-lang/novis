@@ -677,6 +677,32 @@ impl Ctx {
     /// decides whether the span is rendered at all: a site that filed here
     /// unasked would have paid for the rendering of an event nothing reads.
     ///
+    /// Counts one database statement: `rule:observability/a-request-counts-its-statements`.
+    ///
+    /// Called once where a statement's `QueryWatch` is built, so it counts
+    /// what the trace would show as a `query` event, whether or not anything
+    /// is tracing. It keeps nothing of the statement.
+    pub fn count_statement(&mut self) {
+        self.statements = self.statements.saturating_add(1);
+    }
+
+    /// The statements this context and its ended tasks have run.
+    #[must_use]
+    pub fn statement_count(&self) -> u64 {
+        self.statements
+    }
+
+    /// Takes a task's count as the task ends, for its group to add to the
+    /// parent with [`Self::add_statements`].
+    pub fn take_statement_count(&mut self) -> u64 {
+        std::mem::take(&mut self.statements)
+    }
+
+    /// Adds the count an ended task took.
+    pub fn add_statements(&mut self, count: u64) {
+        self.statements = self.statements.saturating_add(count);
+    }
+
     /// **The span arrives rendered and as the spool's fields.**
     /// `rule:observability/a-query-is-a-trace-event`'s field set lives in
     /// `nvs_db::QuerySpan`, in a crate that depends on this one, so the trace

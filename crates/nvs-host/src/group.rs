@@ -37,7 +37,9 @@
 //!   exactly the non-determinism `rule:concurrency/map-preserves-keys-and-order`'s "preserving the input's keys and order"
 //!   removes from the result. Assertions travel the same way, so an assertion
 //!   inside a child still reaches `rule:testing/failure-ledger`'s ledger, which is the one
-//!   record a `catch` cannot erase.
+//!   record a `catch` cannot erase. The statement count is added back too, so
+//!   `Core\Db::statementCount` in the parent includes what its children ran
+//!   (`rule:observability/a-request-counts-its-statements`).
 //! - **Fresh, and dropped**: the capture stack, the pending failure, the
 //!   yielder, the stack bounds. A `Core\Out::capture` inside a child is scoped
 //!   to that child, and the stack bounds are re-armed by [`crate::Scheduler`]
@@ -381,6 +383,10 @@ struct Slot {
     /// `None` for a child nobody was observing, which is the same `None` that
     /// says no clock was read for it.
     wall: Option<Duration>,
+    /// The database statements the child ran, added to the parent's count
+    /// when the group is collected
+    /// (`rule:observability/a-request-counts-its-statements`).
+    statements: u64,
 }
 
 /// What the parent and its children share for the length of the group.
@@ -466,12 +472,14 @@ impl Child {
         let thrown = failed.then(|| ctx.take_thrown());
         let output = ctx.take_buffered_output().unwrap_or_default();
         let assertions = ctx.take_assertions();
+        let statements = ctx.take_statement_count();
 
         let mut group = self.group.borrow_mut();
         let slot = &mut group.slots[self.index];
         slot.output = output;
         slot.assertions = assertions;
         slot.wall = wall;
+        slot.statements = statements;
         if cancelled {
             // What it echoed before it was stopped, it did echo, so the two
             // fields above are still filed. The value is not an answer.
@@ -773,6 +781,7 @@ fn collect(ctx: &mut Ctx, group: &Rc<RefCell<Group>>, ending: Option<Ending>) ->
         for assertion in std::mem::take(&mut slot.assertions) {
             ctx.record_entry(assertion);
         }
+        ctx.add_statements(std::mem::take(&mut slot.statements));
     }
 
     let fatal = group.fatal.take();

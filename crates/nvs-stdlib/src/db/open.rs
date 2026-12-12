@@ -1309,6 +1309,17 @@ nvs_runtime::nvs_helper! {
     }
 }
 
+nvs_runtime::nvs_helper! {
+    /// `Core\Db::statementCount(): int` —
+    /// `rule:observability/a-request-counts-its-statements`.
+    ///
+    /// It reads the one word [`nvs_runtime::Ctx::statement_count`] keeps, so it
+    /// costs a load. The count holds no statement text and no value.
+    fn nvs_core_db_statement_count(ctx, args: [0]) {
+        Ok(Value::int(i64::try_from(ctx.statement_count()).unwrap_or(i64::MAX)))
+    }
+}
+
 /// One [`nvs_db::Driver`] as the [`DRIVER`] case a program compares against.
 ///
 /// [`crate::db::column::column_type_value`]'s shape and for its reason: an enum

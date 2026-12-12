@@ -1,0 +1,53 @@
+--TEST--
+`Core\Db::statementCount` counts each statement of the request once: an `execute`, a `query` and an `executeMany` count one each, a statement a `Core\Task` runs counts when the task ends, a request starts at zero, and its statements are not counted by the program that sent it — `rule:observability/a-request-counts-its-statements`
+--FILE--
+<?nvs
+// covers: Core\Db::statementCount
+// This program counts the database statements of a request, and of the program that sends it.
+class Report {
+    #[Core\Route(path: "/report", method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function show(): string { return "shown"; }
+}
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    // The request starts at 0, although the program that sent it ran two statements.
+    echo "start ", Core\Db::statementCount(), "\n";
+    var $db = Core\Db::connect("main");
+    $db->execute("create table notes (id integer primary key, body text)", []);
+    echo "after execute ", Core\Db::statementCount(), "\n";
+    // `executeMany` runs the statement three times, and counts as one.
+    $db->executeMany("insert into notes (body) values (?)", [["a"], ["b"], ["c"]]);
+    echo "after executeMany ", Core\Db::statementCount(), "\n";
+    var $rows = $db->query("select id from notes", [])->count();
+    echo "after query ", Core\Db::statementCount(), " (", $rows, " rows)\n";
+    // A task runs one statement on its own connection. It counts when the task ends.
+    var $result = Core\Task::all({
+        one: fn (): uint => Core\Db::connect("main")->query("select 1 as one", [])->count(),
+    });
+    echo "after task ", Core\Db::statementCount(), " (", $result->one, " row)\n";
+} else {
+    var $program = Core\Db::connect("main");
+    $program->execute("create table runs (id integer primary key)", []);
+    $program->execute("insert into runs (id) values (1)", []);
+    echo "program before ", Core\Db::statementCount(), "\n";
+    var $answered = Core\Test::request(Core\Http\Method::Get, "/report");
+    echo $answered->body();
+    // The request's statements are its own, so this count is still 2.
+    echo "program after ", Core\Db::statementCount(), "\n";
+}
+--FILE nvs.toml--
+[capabilities.db]
+connect = ["main"]
+
+[db.main]
+driver = "sqlite"
+path = ":memory:"
+--EXPECT--
+program before 2
+start 0
+after execute 1
+after executeMany 2
+after query 3 (3 rows)
+after task 4 (1 row)
+program after 2

@@ -651,6 +651,7 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
         "nvs_core_db_open" => (nvs_core_db_open as *const ()).cast(),
         "nvs_core_db_in_list" => (nvs_core_db_in_list as *const ()).cast(),
         "nvs_core_db_quote_identifier" => return Some(nvs_core_db_quote_identifier::entry()),
+        "nvs_core_db_statement_count" => (nvs_core_db_statement_count as *const ()).cast(),
         "nvs_core_db_connection_query" => (nvs_core_db_connection_query as *const ()).cast(),
         "nvs_core_db_connection_query_as" => (nvs_core_db_connection_query_as as *const ()).cast(),
         "nvs_core_db_connection_execute" => (nvs_core_db_connection_execute as *const ()).cast(),
