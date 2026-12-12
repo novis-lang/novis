@@ -1470,7 +1470,7 @@ fn exception_constructor(class: &str, extra: &[(&str, ExtraInit)]) -> Function {
     params.extend(option.map(|_| Ty::Tagged));
     let (stmt_spans, edge_spans) = ids.into_spans();
     Function {
-        name: format!("{class}::constructor"),
+        name: format!("{class}::constructor").into(),
         params,
         ret: Ty::Void,
         blocks: vec![

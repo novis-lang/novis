@@ -2659,7 +2659,7 @@ impl Emitter<'_, '_> {
             .module
             .declare_data(&name, Linkage::Local, false, false)
             .map_err(|source| CodegenError::Cranelift {
-                function: self.f.name.clone(),
+                function: self.f.name.to_string(),
                 source: Box::new(source),
             })?;
         if self.literals.digests.is_some() {
@@ -2682,7 +2682,7 @@ impl Emitter<'_, '_> {
         self.module
             .define_data(data, desc)
             .map_err(|source| CodegenError::Cranelift {
-                function: self.f.name.clone(),
+                function: self.f.name.to_string(),
                 source: Box::new(source),
             })?;
         Ok(data)
@@ -2696,7 +2696,7 @@ impl Emitter<'_, '_> {
             .module
             .declare_data(crate::MUTANT_SWITCH_SYMBOL, Linkage::Import, true, false)
             .map_err(|source| CodegenError::Cranelift {
-                function: self.f.name.clone(),
+                function: self.f.name.to_string(),
                 source: Box::new(source),
             })?;
         let global = self.module.declare_data_in_func(data, self.b.func);
@@ -4074,7 +4074,7 @@ impl Emitter<'_, '_> {
         self.module
             .declare_data(&name, Linkage::Import, false, false)
             .map_err(|source| CodegenError::Cranelift {
-                function: self.f.name.clone(),
+                function: self.f.name.to_string(),
                 source: Box::new(source),
             })
     }
@@ -4108,7 +4108,7 @@ impl Emitter<'_, '_> {
             .module
             .declare_data(&name, Linkage::Import, false, false)
             .map_err(|source| CodegenError::Cranelift {
-                function: self.f.name.clone(),
+                function: self.f.name.to_string(),
                 source: Box::new(source),
             })?;
         let global = self.module.declare_data_in_func(data, self.b.func);
@@ -4149,7 +4149,7 @@ impl Emitter<'_, '_> {
     fn table_function(&mut self, target: &str) -> Result<Value, CodegenError> {
         if self.classes.function(target).is_none() {
             return Err(CodegenError::UnknownTarget {
-                caller: self.f.name.clone(),
+                caller: self.f.name.to_string(),
                 target: target.to_owned(),
             });
         }
@@ -4169,7 +4169,7 @@ impl Emitter<'_, '_> {
                 .module
                 .declare_data(&slot, Linkage::Import, false, false)
                 .map_err(|source| CodegenError::Cranelift {
-                    function: self.f.name.clone(),
+                    function: self.f.name.to_string(),
                     source: Box::new(source),
                 })?;
             let global = self.module.declare_data_in_func(data, self.b.func);
@@ -5159,7 +5159,7 @@ impl Emitter<'_, '_> {
             .classes
             .function(target)
             .ok_or_else(|| CodegenError::UnknownTarget {
-                caller: self.f.name.clone(),
+                caller: self.f.name.to_string(),
                 target: target.to_owned(),
             })?;
         let reference = self.module.declare_func_in_func(id, self.b.func);
@@ -6244,7 +6244,7 @@ impl Emitter<'_, '_> {
             .module
             .declare_function(symbol, Linkage::Import, signature)
             .map_err(|source| CodegenError::Cranelift {
-                function: self.f.name.clone(),
+                function: self.f.name.to_string(),
                 source: Box::new(source),
             })?;
         let reference = self.module.declare_func_in_func(id, self.b.func);

@@ -109,7 +109,7 @@ fn known<'a>(stubs: impl IntoIterator<Item = &'a Function>) -> Known<'a> {
         .into_iter()
         .filter_map(|f| {
             let stub = f.stub.as_ref()?;
-            Some((f.name.as_str(), (&stub.linked.summary, stub.ir)))
+            Some((&*f.name, (&stub.linked.summary, stub.ir)))
         })
         .collect()
 }
@@ -406,7 +406,7 @@ impl Reusable {
                 if record.linked.lends {
                     return None;
                 }
-                summaries.insert(f.name.clone(), record.linked.summary.clone());
+                summaries.insert(f.name.to_string(), record.linked.summary.clone());
             }
         }
         let parts: Vec<Option<FilePart>> = keys
@@ -499,7 +499,7 @@ pub(crate) fn still_holds(
         }
         for at in part.methods.clone().chain(part.script.clone()) {
             if let Some(f) = functions.get(at) {
-                fresh.insert(f.name.as_str(), at);
+                fresh.insert(&*f.name, at);
             }
         }
     }

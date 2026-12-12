@@ -103,7 +103,7 @@ impl Place {
 
 /// What the survey keeps of one function.
 struct Surveyed {
-    name: String,
+    name: std::sync::Arc<str>,
     params: usize,
     own: Own,
     body: Body,
@@ -269,12 +269,12 @@ pub fn warnings_by_file(
     let by_name: FxHashMap<&str, usize> = names
         .iter()
         .enumerate()
-        .map(|(pos, name)| (name.as_str(), pos))
+        .map(|(pos, name)| (&**name, pos))
         .collect();
 
     // 2. The summaries before the forms pass, and the effect parts after it.
     let before = {
-        let named: Vec<(&str, &Own)> = names.iter().map(String::as_str).zip(&parts).collect();
+        let named: Vec<(&str, &Own)> = names.iter().map(|n| &**n).zip(&parts).collect();
         Summaries::of_named(&named)
     };
     let mut judged: FxHashMap<String, Outcome> = FxHashMap::default();
@@ -306,7 +306,7 @@ pub fn warnings_by_file(
 
     // 3. The summaries after the forms pass.
     let after = {
-        let named: Vec<(&str, &Own)> = names.iter().map(String::as_str).zip(&parts).collect();
+        let named: Vec<(&str, &Own)> = names.iter().map(|n| &**n).zip(&parts).collect();
         Summaries::of_named(&named)
     };
     drop(parts);

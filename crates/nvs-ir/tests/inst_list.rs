@@ -34,7 +34,7 @@ fn three_blocks() -> Function {
         })
         .collect();
     Function {
-        name: "f".to_owned(),
+        name: "f".into(),
         params: Vec::new(),
         ret: Ty::Void,
         entry: blocks[0].id,

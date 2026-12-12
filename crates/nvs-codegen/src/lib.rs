@@ -1572,7 +1572,7 @@ pub fn function_code_hashes(
 ) -> Result<Vec<Option<[u8; 32]>>, CodegenError> {
     let mut by_name: FxHashMap<&str, &nvs_ir::ir::Function> = FxHashMap::default();
     for function in &program.functions {
-        by_name.entry(function.name.as_str()).or_insert(function);
+        by_name.entry(&*function.name).or_insert(function);
     }
     let mut unit = UnitBuilder::for_object()?;
     unit.declare_all(program)?;
@@ -1831,7 +1831,7 @@ impl Descriptors {
             .enumerate()
             .map(|(index, function)| {
                 (
-                    function.name.clone(),
+                    function.name.to_string(),
                     (
                         function_symbol(index, &function.name),
                         MethodShape::of_function(function),
@@ -3790,18 +3790,20 @@ impl<M: Backend> UnitBuilder<M> {
                 .module()
                 .declare_function(&symbol, Linkage::Local, &self.sigs.helper)
                 .map_err(|source| CodegenError::Cranelift {
-                    function: function.name.clone(),
+                    function: function.name.to_string(),
                     source: Box::new(source),
                 })?;
-            self.functions.insert(function.name.clone(), id);
+            self.functions.insert(function.name.to_string(), id);
             if self.keys.is_some() {
-                self.key_names.insert(id, function.name.clone());
+                self.key_names.insert(id, function.name.to_string());
             }
-            self.shapes
-                .insert(function.name.clone(), MethodShape::of_function(function));
+            self.shapes.insert(
+                function.name.to_string(),
+                MethodShape::of_function(function),
+            );
             if let Some(slots) = &function.debug_slots {
                 self.debug_slots
-                    .insert(function.name.clone(), slots.clone());
+                    .insert(function.name.to_string(), slots.clone());
             }
         }
         self.publish_debug_sites(program);
@@ -3846,7 +3848,11 @@ impl<M: Backend> UnitBuilder<M> {
             .unwrap_or_else(PoisonError::into_inner)
             .insert(DEBUG_SITES_SYMBOL.to_owned(), table.base());
         self.debug_sites = Some(table);
-        self.debug_functions = program.functions.iter().map(|f| f.name.clone()).collect();
+        self.debug_functions = program
+            .functions
+            .iter()
+            .map(|f| f.name.to_string())
+            .collect();
     }
 
     /// Emits, compiles and defines one already-declared function on this
@@ -3891,15 +3897,15 @@ impl<M: Backend> UnitBuilder<M> {
         ctx: &mut codegen::Context,
     ) -> Result<cranelift_module::FuncId, CodegenError> {
         if function.is_stub() {
-            return Err(CodegenError::NotLowered(function.name.clone()));
+            return Err(CodegenError::NotLowered(function.name.to_string()));
         }
         let id =
             *self
                 .functions
-                .get(&function.name)
+                .get(&*function.name)
                 .ok_or_else(|| CodegenError::UnknownTarget {
                     caller: "<unit>".to_owned(),
-                    target: function.name.clone(),
+                    target: function.name.to_string(),
                 })?;
 
         ctx.func.signature = self.sigs.helper.clone();
@@ -3933,11 +3939,11 @@ impl<M: Backend> UnitBuilder<M> {
         if self.keys.is_some() {
             let key = self.function_key(&mut ctx.func);
             if let Some(keys) = self.keys.as_mut() {
-                keys.push((function.name.clone(), key));
+                keys.push((function.name.to_string(), key));
             }
             if let (Some(records), Some(ir)) = (self.records.as_mut(), ir) {
                 records.insert(
-                    function.name.clone(),
+                    function.name.to_string(),
                     pieces::Record {
                         ir,
                         key,
@@ -4002,7 +4008,7 @@ impl<M: Backend> UnitBuilder<M> {
         let Some(ir) = ir else {
             return false;
         };
-        let Some(record) = prior.get(&function.name) else {
+        let Some(record) = prior.get(&*function.name) else {
             return false;
         };
         if record.ir != ir || !reuse(&record.key) {
@@ -4019,10 +4025,10 @@ impl<M: Backend> UnitBuilder<M> {
             return false;
         }
         if let Some(keys) = self.keys.as_mut() {
-            keys.push((function.name.clone(), record.key));
+            keys.push((function.name.to_string(), record.key));
         }
         if let Some(records) = self.records.as_mut() {
-            records.insert(function.name.clone(), record.clone());
+            records.insert(function.name.to_string(), record.clone());
         }
         true
     }
@@ -5154,7 +5160,7 @@ echo Holder::take(\"a\");
         let take = program
             .functions
             .iter_mut()
-            .find(|f| f.name == "Holder::take")
+            .find(|f| &*f.name == "Holder::take")
             .expect("the fixture lowers `Holder::take`");
         let entry = take.entry;
         let block = take

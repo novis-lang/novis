@@ -1678,7 +1678,7 @@ fn bench_sum(program: &nvs_ir::Program) -> &nvs_ir::Function {
     program
         .functions
         .iter()
-        .find(|f| f.name == "Bench::sum")
+        .find(|f| &*f.name == "Bench::sum")
         .expect("the fixture declares Bench::sum")
 }
 
@@ -2559,7 +2559,7 @@ fn a_class_without_a_property_observer_costs_nothing_extra() {
     let touch = program
         .functions
         .iter()
-        .find(|f| f.name == "Cell::touch")
+        .find(|f| &*f.name == "Cell::touch")
         .expect("the fixture declares Cell::touch");
     let insts = || touch.blocks.iter().flat_map(|b| b.insts.iter());
     let calls: Vec<&InstKind> = insts()
@@ -2627,7 +2627,7 @@ fn a_class_without_a_property_observer_costs_nothing_extra() {
         for inst in program
             .functions
             .iter()
-            .find(|f| f.name == name)
+            .find(|f| &*f.name == name)
             .expect("the fixture declares it")
             .blocks
             .iter()

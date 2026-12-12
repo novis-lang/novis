@@ -298,10 +298,12 @@ pub(crate) fn lower_anon_fn(
     let own_entry_loops = std::mem::take(&mut low.own_entry_loops);
     let form_candidates = std::mem::take(&mut low.form_candidates);
     let form_infos = std::mem::take(&mut low.form_infos);
+    // The frame label is this function's name, so the two share one string.
+    let fn_name = std::sync::Arc::clone(&low.fn_label);
     let (blocks, stmt_spans, edge_spans, debug_slots, debug_catches) = low.finish();
     (
         Function {
-            name: label,
+            name: fn_name,
             params: param_tys,
             ret: *ret,
             blocks,
@@ -857,10 +859,12 @@ pub(crate) fn lower_callable(
             low.seal(cur, Terminator::Return(Some(value)));
             let mut classes = vec![thunk_class(class, false, false, None, *span, exprs)];
             classes.append(&mut low.shapes);
+            // The frame label is this function's name, so the two share one string.
+            let fn_name = std::sync::Arc::clone(&low.fn_label);
             let (blocks, stmt_spans, edge_spans, debug_slots, debug_catches) = low.finish();
             return (
                 Function {
-                    name: label,
+                    name: fn_name,
                     params: param_tys,
                     ret,
                     blocks,
@@ -1117,10 +1121,12 @@ pub(crate) fn lower_callable(
         exprs,
     )];
     classes.append(&mut low.shapes);
+    // The frame label is this function's name, so the two share one string.
+    let fn_name = std::sync::Arc::clone(&low.fn_label);
     let (blocks, stmt_spans, edge_spans, debug_slots, debug_catches) = low.finish();
     (
         Function {
-            name: label,
+            name: fn_name,
             params: param_tys,
             ret,
             blocks,

@@ -86,7 +86,7 @@ fn the_switch_stops_a_confused_read_and_adds_nothing_when_off() {
     let make = checked
         .functions
         .iter_mut()
-        .find(|function| function.name == "K::make")
+        .find(|function| &*function.name == "K::make")
         .expect("`K::make` was lowered");
     let mut rewritten = 0;
     make.edit_insts(|_, insts| {

@@ -1605,7 +1605,7 @@ fn lower_part(
                                             });
                                         // The factory is the function a call reaches.
                                         if let Some(factory) =
-                                            fns.iter_mut().find(|f| f.name == label)
+                                            fns.iter_mut().find(|f| *f.name == *label)
                                         {
                                             factory.param_checks = method_param_checks(m, &scope);
                                         }
@@ -5690,13 +5690,19 @@ impl<'a> Lowering<'a> {
         let own_entry_loops = std::mem::take(&mut self.own_entry_loops);
         let form_candidates = std::mem::take(&mut self.form_candidates);
         let form_infos = std::mem::take(&mut self.form_infos);
+        // Every caller names a function by its frame label, so the two share one string.
+        let name = if *self.fn_label == *name {
+            std::sync::Arc::clone(&self.fn_label)
+        } else {
+            std::sync::Arc::from(name)
+        };
         let (blocks, stmt_spans, edge_spans, debug_slots, debug_catches) = self.finish();
         let (anon_fns, mut classes) =
             drain_anon_fns(pending, callables, src, exprs, checked_types, enums);
         classes.extend(shapes);
         Lowered {
             function: Function {
-                name: name.to_owned(),
+                name,
                 params,
                 ret,
                 blocks,

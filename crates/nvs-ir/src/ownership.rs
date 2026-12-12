@@ -169,11 +169,10 @@ pub use borrows::{Refusal, verify as verify_borrows};
 /// `None`, and the program is lowered again whole.
 pub(crate) fn run(functions: &mut Vec<Function>, lent: Vec<Function>) -> Option<Owned> {
     let parts: Vec<crate::effects::Own> = functions.iter().map(crate::effects::Own::of).collect();
-    // The functions are edited while the summaries are read, so the summaries borrow a copy of
-    // their names: one per function, as many as the table itself once made.
-    let names: Vec<String> = functions.iter().map(|f| f.name.clone()).collect();
-    let named: Vec<(&str, &crate::effects::Own)> =
-        names.iter().map(String::as_str).zip(&parts).collect();
+    // The functions are edited while the summaries are read, so the summaries borrow a list of
+    // their names. Each is the function's own shared string, so the list copies no text.
+    let names: Vec<std::sync::Arc<str>> = functions.iter().map(|f| f.name.clone()).collect();
+    let named: Vec<(&str, &crate::effects::Own)> = names.iter().map(|n| &**n).zip(&parts).collect();
     let summaries = Summaries::of_named(&named);
     let ignore = ignore_effects();
     let mut refused: Vec<(usize, Decided, KeptCopy)> = Vec::new();
@@ -449,7 +448,7 @@ fn lend_to_callees(
     let by_name: FxHashMap<&str, usize> = functions
         .iter()
         .enumerate()
-        .map(|(at, f)| (f.name.as_str(), at))
+        .map(|(at, f)| (&*f.name, at))
         .collect();
     let reusing = functions.iter().any(Function::is_stub);
     let mut sites = Vec::new();
@@ -487,12 +486,12 @@ fn lend_to_callees(
     keys.sort_unstable();
     for key in keys {
         let body = lent::body(&functions[key.0], key.1, &slots[&key], summaries);
-        bodies.insert(key, body.as_ref().map(|(f, _)| f.name.clone()));
+        bodies.insert(key, body.as_ref().map(|(f, _)| f.name.to_string()));
         if let Some((body, kept)) = body {
             // Its index once `functions.extend(built)` below has run.
             let at = functions.len() + built.len();
             built.push(body);
-            callees.push(functions[key.0].name.clone());
+            callees.push(functions[key.0].name.to_string());
             copies.extend(kept.into_iter().map(|(copy, count)| (at, copy, count)));
         }
     }

@@ -1868,7 +1868,7 @@ pub(crate) fn delegation_forward(
         stopped_block,
     ]);
     Some(Function {
-        name: format!("{}::{}", delegation.class, delegation.method),
+        name: format!("{}::{}", delegation.class, delegation.method).into(),
         params,
         ret,
         blocks,

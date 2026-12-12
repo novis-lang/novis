@@ -238,11 +238,7 @@ impl<'a> Summaries<'a> {
 
     /// [`Self::of`] with each function's parts already taken, in the same order.
     pub(crate) fn of_parts(functions: &'a [Function], parts: &[Own]) -> Self {
-        let bodies: Vec<(&'a str, &Own)> = functions
-            .iter()
-            .map(|f| f.name.as_str())
-            .zip(parts)
-            .collect();
+        let bodies: Vec<(&'a str, &Own)> = functions.iter().map(|f| &*f.name).zip(parts).collect();
         Self::of_named(&bodies)
     }
 

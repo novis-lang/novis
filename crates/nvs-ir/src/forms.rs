@@ -1497,8 +1497,7 @@ pub(crate) fn run(functions: &mut [Function]) -> Option<Ran> {
         return Some(ran);
     }
     let summaries = judging.then(|| Summaries::of(functions));
-    let by_name: FxHashMap<&str, &Function> =
-        functions.iter().map(|f| (f.name.as_str(), f)).collect();
+    let by_name: FxHashMap<&str, &Function> = functions.iter().map(|f| (&*f.name, f)).collect();
     let mut decided: Vec<Option<Decided>> = Vec::with_capacity(functions.len());
     for (at, f) in functions.iter().enumerate() {
         let (rows, reads) = &mut ran.by_function[at];

@@ -2323,7 +2323,7 @@ fn lower_lends(body: &str) -> String {
     program
         .functions
         .iter()
-        .filter(|f| f.name == "T::m")
+        .filter(|f| &*f.name == "T::m")
         .map(|f| print_function(f, map.file(file)))
         .collect()
 }
@@ -2494,7 +2494,7 @@ fn lower_concats(body: &str) -> String {
     program
         .functions
         .iter()
-        .filter(|f| f.name == "T::m")
+        .filter(|f| &*f.name == "T::m")
         .map(|f| print_function(f, map.file(file)))
         .collect()
 }
@@ -2657,7 +2657,7 @@ fn a_lateinit_root_is_lent_and_a_union_root_keeps_its_store() {
         program
             .functions
             .iter()
-            .filter(|f| f.name == "T::m")
+            .filter(|f| &*f.name == "T::m")
             .map(|f| print_function(f, map.file(file)))
             .collect::<String>()
     };
@@ -2727,7 +2727,7 @@ fn a_slot_append_is_lent() {
         program
             .functions
             .iter()
-            .filter(|f| f.name == "T::m")
+            .filter(|f| &*f.name == "T::m")
             .map(|f| print_function(f, map.file(file)))
             .collect::<String>()
     };
@@ -3705,7 +3705,7 @@ fn print_shipped_method(src: &str) -> String {
     let f = program
         .functions
         .iter()
-        .find(|f| f.name == "T::m")
+        .find(|f| &*f.name == "T::m")
         .expect("the fixture has a `T::m`");
     print_function(f, map.file(file))
 }
@@ -3780,7 +3780,7 @@ fn each_property_hook_is_lowered_as_its_own_function() {
     let names: Vec<&str> = program
         .functions
         .iter()
-        .map(|f| f.name.as_str())
+        .map(|f| &*f.name)
         .filter(|n| n.contains("$doubled"))
         .collect();
     assert_eq!(names, ["Counter::$doubled::get", "Counter::$doubled::set"]);
@@ -3789,7 +3789,7 @@ fn each_property_hook_is_lowered_as_its_own_function() {
         program
             .functions
             .iter()
-            .find(|f| f.name == name)
+            .find(|f| &*f.name == name)
             .unwrap_or_else(|| panic!("{name} should have been lowered"))
     };
     // `get` takes only the receiver and returns the property's type;
@@ -3811,7 +3811,7 @@ fn reading_a_get_hooked_property_calls_the_hook_instead_of_reading_the_slot() {
     let read = program
         .functions
         .iter()
-        .find(|f| f.name == "Counter::read")
+        .find(|f| &*f.name == "Counter::read")
         .expect("`read` should have been lowered");
     let text = print_function(read, map.file(file));
     assert!(text.contains("Counter::$doubled::get"), "{text}");
@@ -3826,7 +3826,7 @@ fn writing_a_set_hooked_property_calls_the_hook_instead_of_writing_the_slot() {
     let write = program
         .functions
         .iter()
-        .find(|f| f.name == "Counter::write")
+        .find(|f| &*f.name == "Counter::write")
         .expect("`write` should have been lowered");
     let text = print_function(write, map.file(file));
     assert!(text.contains("Counter::$doubled::set"), "{text}");
@@ -3854,7 +3854,7 @@ fn a_hook_body_reaching_its_own_property_touches_the_slot_directly() {
         let f = program
             .functions
             .iter()
-            .find(|f| f.name == name)
+            .find(|f| &*f.name == name)
             .unwrap_or_else(|| panic!("{name} should have been lowered"));
         let text = print_function(f, map.file(file));
         assert!(text.contains(expected), "{name}: {text}");
@@ -4766,7 +4766,7 @@ fn a_file_with_no_class_still_carries_every_compiler_declared_class() {
             "TimeoutError",
         ]
     );
-    let functions: Vec<&str> = program.functions.iter().map(|f| f.name.as_str()).collect();
+    let functions: Vec<&str> = program.functions.iter().map(|f| &*f.name).collect();
     assert_eq!(
         functions,
         [
@@ -5634,7 +5634,7 @@ fn coalesce_assign_on_a_hooked_property_reads_once_and_writes_once() {
     let title = program
         .functions
         .iter()
-        .find(|f| f.name == "Post::title")
+        .find(|f| &*f.name == "Post::title")
         .expect("`title` should have been lowered");
     let text = print_function(title, map.file(file));
     assert_eq!(text.matches("Post::$title::get").count(), 1, "{text}");
@@ -5661,7 +5661,7 @@ fn a_defaulting_assignment_stages_its_target_once() {
     let seen = program
         .functions
         .iter()
-        .find(|f| f.name == "Post::seen")
+        .find(|f| &*f.name == "Post::seen")
         .expect("`seen` should have been lowered");
     let text = print_function(seen, map.file(file));
     assert_eq!(text.matches("Post::$views::get").count(), 1, "{text}");
@@ -6017,7 +6017,7 @@ fn two_shapes_of_one_field_name_share_a_class_and_carry_a_contract_each() {
     let script = program
         .functions
         .iter()
-        .find(|f| f.name == "<script>")
+        .find(|f| &*f.name == "<script>")
         .expect("the script frame should have been lowered");
     let text = print_function(script, map.file(file));
     assert!(text.contains("class.desc $shape{n}"), "{text}");
@@ -6047,7 +6047,7 @@ fn a_written_class_carries_no_contract_beside_its_descriptor() {
     let script = program
         .functions
         .iter()
-        .find(|f| f.name == "<script>")
+        .find(|f| &*f.name == "<script>")
         .expect("the script frame should have been lowered");
     let text = print_function(script, map.file(file));
     assert!(text.contains("class.desc Note"), "{text}");
@@ -6576,7 +6576,11 @@ final class CartTest {
             || program.statics.iter().any(|s| s.class == label)
     };
     let names = |program: &crate::ir::Program| -> Vec<String> {
-        program.functions.iter().map(|f| f.name.clone()).collect()
+        program
+            .functions
+            .iter()
+            .map(|f| f.name.to_string())
+            .collect()
     };
     let rows = |program: &crate::ir::Program| -> Vec<String> {
         assert!(program.classes.iter().any(|c| c.label == "CartTest"));
@@ -7060,7 +7064,7 @@ fn an_applied_form_is_an_info_whose_fix_is_the_clearer_form() {
 /// `Core\Queue\TryLater`'s calls a `Core` helper whatever `src` says.
 fn core_calls_both_ways(src: &str) -> (Vec<&'static str>, Vec<&'static str>) {
     fn symbols(program: &crate::ir::Program) -> Vec<&'static str> {
-        let synthesized: Vec<String> = synthesized_exception_constructors()
+        let synthesized: Vec<std::sync::Arc<str>> = synthesized_exception_constructors()
             .into_iter()
             .map(|f| f.name)
             .collect();
@@ -7969,7 +7973,7 @@ fn added_method_lowers_to_a_direct_call() {
         "Shop\\Tools::check",
     ] {
         assert!(
-            program.functions.iter().any(|f| f.name == label),
+            program.functions.iter().any(|f| &*f.name == label),
             "no function `{label}`"
         );
     }
@@ -8093,7 +8097,7 @@ fn a_file_under_the_same_key_is_linked_from_its_stubs_as_a_fresh_lowering_links_
     let (linked, lowered) = relink(&key).expect("nothing in the fixture needs a stub's blocks");
     assert_eq!(lowered, 0, "no file is lowered again");
     let names = |p: &crate::ir::Program| -> Vec<String> {
-        p.functions.iter().map(|f| f.name.clone()).collect()
+        p.functions.iter().map(|f| f.name.to_string()).collect()
     };
     let again = lower();
     assert_eq!(names(&linked), names(&again));
@@ -8192,7 +8196,7 @@ fn a_lowered_part_read_back_from_its_record_links_as_the_kept_one_does() {
     let (from_record, lowered) = relink(&read);
     assert_eq!(lowered, 0, "no file is lowered again");
     let names = |p: &crate::ir::Program| -> Vec<String> {
-        p.functions.iter().map(|f| f.name.clone()).collect()
+        p.functions.iter().map(|f| f.name.to_string()).collect()
     };
     assert_eq!(names(&from_record), names(&from_memory));
     assert_eq!(from_record.copies, from_memory.copies);

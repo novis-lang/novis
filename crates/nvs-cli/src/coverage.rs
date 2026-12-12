@@ -116,7 +116,7 @@ impl Probes {
         let mut edge_base = 0;
         for function in &program.functions {
             if !function.stmt_spans.is_empty() {
-                functions.push((function.name.clone(), base));
+                functions.push((function.name.to_string(), base));
             }
             for block in &function.blocks {
                 if let nvs_ir::ir::Terminator::Branch {

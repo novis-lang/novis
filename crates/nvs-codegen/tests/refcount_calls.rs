@@ -74,7 +74,7 @@ fn a_literal_is_never_retained_or_released() {
         let function = program
             .functions
             .iter()
-            .find(|f| f.name == name)
+            .find(|f| &*f.name == name)
             .unwrap_or_else(|| panic!("the unit lowers no `{name}`"));
         let counted = function.blocks.iter().flat_map(|b| &b.insts).any(|inst| {
             matches!(
@@ -300,7 +300,7 @@ fn compiled_code_names_no_retain_helper() {
         let function = program
             .functions
             .iter()
-            .find(|f| f.name == name)
+            .find(|f| &*f.name == name)
             .unwrap_or_else(|| panic!("the unit lowers no `{name}`"));
         let retains = function
             .blocks

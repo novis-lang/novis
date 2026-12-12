@@ -799,9 +799,11 @@ pub(crate) fn lower_generator_factory(
     }
     low.seal(entry, Terminator::Return(Some(gen_v)));
 
+    // The frame label is this function's name, so the two share one string.
+    let fn_name = std::sync::Arc::clone(&low.fn_label);
     let (blocks, stmt_spans, edge_spans, debug_slots, debug_catches) = low.finish();
     Function {
-        name: name.to_owned(),
+        name: fn_name,
         params: param_tys,
         ret: Ty::Object,
         blocks,
@@ -956,6 +958,8 @@ pub(crate) fn lower_generator_advance(
     let own_entry_loops = std::mem::take(&mut low.own_entry_loops);
     let form_candidates = std::mem::take(&mut low.form_candidates);
     let form_infos = std::mem::take(&mut low.form_infos);
+    // The frame label is this function's name, so the two share one string.
+    let fn_name = std::sync::Arc::clone(&low.fn_label);
     let (blocks, stmt_spans, edge_spans, debug_slots, debug_catches) = low.finish();
     let (anon_fns, mut classes) =
         drain_anon_fns(pending, callables, src, exprs, checked_types, enums);
@@ -963,7 +967,7 @@ pub(crate) fn lower_generator_advance(
     (
         Lowered {
             function: Function {
-                name: label,
+                name: fn_name,
                 params: vec![Ty::Object],
                 ret: Ty::Bool,
                 blocks,
@@ -1123,9 +1127,11 @@ pub(crate) fn lower_generator_current(
         },
     );
 
+    // The frame label is this function's name, so the two share one string.
+    let fn_name = std::sync::Arc::clone(&low.fn_label);
     let (blocks, stmt_spans, edge_spans, debug_slots, debug_catches) = low.finish();
     Function {
-        name: label,
+        name: fn_name,
         params: vec![Ty::Object],
         ret: elem,
         blocks,
@@ -1279,9 +1285,11 @@ pub(crate) fn lower_generator_unwind(
 
     low.seal(nothing_owed, Terminator::Return(None));
 
+    // The frame label is this function's name, so the two share one string.
+    let fn_name = std::sync::Arc::clone(&low.fn_label);
     let (blocks, stmt_spans, edge_spans, debug_slots, debug_catches) = low.finish();
     Function {
-        name: label,
+        name: fn_name,
         params: vec![Ty::Object],
         ret: Ty::Void,
         blocks,

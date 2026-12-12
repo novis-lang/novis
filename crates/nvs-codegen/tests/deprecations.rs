@@ -18,7 +18,7 @@ fn checks(program: &nvs_ir::Program) -> Vec<(String, String)> {
         for block in &f.blocks {
             for inst in &block.insts {
                 if let InstKind::DeprecationCheck { message, .. } = &inst.kind {
-                    out.push((f.name.clone(), message.clone()));
+                    out.push((f.name.to_string(), message.clone()));
                 }
             }
         }

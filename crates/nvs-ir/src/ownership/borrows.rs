@@ -124,7 +124,7 @@ pub fn verify(f: &Function) -> Result<(), Refusal> {
             };
             if let Some(block) = walk.read_after_given_up(at, walk.paid_before(at)) {
                 return Err(Refusal {
-                    function: f.name.clone(),
+                    function: f.name.to_string(),
                     borrowed: value,
                     owner: o,
                     block,

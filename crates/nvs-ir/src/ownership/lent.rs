@@ -151,7 +151,7 @@ pub(super) fn body(
         }
     }
     let mut lent = callee.clone();
-    lent.name = format!("{}#lent{param}", callee.name);
+    lent.name = format!("{}#lent{param}", callee.name).into();
     let added = retain_before.len() + release_before_return.len();
     lent.rewrite_insts(added, |b, old, insts| {
         for (i, inst) in old.enumerate() {

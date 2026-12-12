@@ -1332,8 +1332,8 @@ fn in_program_order<'a>(
         .iter()
         .enumerate()
         .map(|(index, function)| {
-            let piece = pieces.get(function.name.as_str())?;
-            Some((index, function.name.as_str(), *piece))
+            let piece = pieces.get(&*function.name)?;
+            Some((index, &*function.name, *piece))
         })
         .collect()
 }
@@ -1527,7 +1527,7 @@ pub(crate) fn compile_and_store(
         .iter()
         .zip(&owned)
         .enumerate()
-        .map(|(index, (function, piece))| (index, function.name.as_str(), piece))
+        .map(|(index, (function, piece))| (index, &*function.name, piece))
         .collect();
     let all: Vec<&Piece> = owned.iter().collect();
     let literals = compiled.literals_for(&all);

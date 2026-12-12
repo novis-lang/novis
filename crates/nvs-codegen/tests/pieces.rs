@@ -187,8 +187,8 @@ fn a_stub_whose_record_holds_keeps_its_key_and_one_that_does_not_needs_lowering(
     let fresh = nvs_codegen::function_keys(&after).expect("the edit emits");
     let (sites, copies) = (after.query_sites(), after.copy_site_rows());
     for function in &mut after.functions {
-        if function.name != "A::first" {
-            let ir = all.records[&function.name].ir;
+        if &*function.name != "A::first" {
+            let ir = all.records[&*function.name].ir;
             *function = function.to_stub(ir);
         }
     }
@@ -213,7 +213,7 @@ fn a_stub_whose_record_holds_keeps_its_key_and_one_that_does_not_needs_lowering(
     let first = unrecorded
         .functions
         .iter_mut()
-        .find(|function| function.name == "A::first")
+        .find(|function| &*function.name == "A::first")
         .expect("the fixture has `A::first`");
     *first = first.to_stub([0; 32]);
     let error = nvs_codegen::compile_pieces(

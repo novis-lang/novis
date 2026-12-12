@@ -857,8 +857,9 @@ pub enum SlotCheck {
 pub struct Function {
     /// The function's name, for diagnostics and the text listing —
     /// `crate::lower::lower_method`'s caller decides how it is qualified
-    /// (bare method name, `Class::method`, ...).
-    pub name: String,
+    /// (bare method name, `Class::method`, ...). A lowered function shares
+    /// this string with its backtrace label, so naming it allocates nothing.
+    pub name: std::sync::Arc<str>,
     /// Each parameter's representation, positional. For a *method*, index 0
     /// is always the implicit receiver (`$this`) — every lowered method
     /// carries it, whether or not its body ever reads `$this`, mirroring

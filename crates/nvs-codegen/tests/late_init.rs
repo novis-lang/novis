@@ -16,7 +16,7 @@ fn script_insts(program: &nvs_ir::Program) -> Vec<&InstKind> {
     program
         .functions
         .iter()
-        .filter(|function| function.name == nvs_ir::lower::ENTRY_SCRIPT_LABEL)
+        .filter(|function| &*function.name == nvs_ir::lower::ENTRY_SCRIPT_LABEL)
         .flat_map(|function| &function.blocks)
         .flat_map(|block| &block.insts)
         .map(|inst| &inst.kind)

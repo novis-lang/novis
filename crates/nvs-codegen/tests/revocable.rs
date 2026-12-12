@@ -188,7 +188,7 @@ fn checks_in(name: &str) -> usize {
     let function = program
         .functions
         .iter()
-        .find(|f| f.name == name)
+        .find(|f| &*f.name == name)
         .unwrap_or_else(|| panic!("the program defines no `{name}`"));
     function
         .blocks
