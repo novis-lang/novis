@@ -3285,7 +3285,10 @@ mod tests {
         )
         .expect("count is registered");
         assert!(sig.is_generic(&interner), "`count` mentions `T`");
-        assert!(sig.rare().type_params.is_empty(), "but infers it from the subject");
+        assert!(
+            sig.rare().type_params.is_empty(),
+            "but infers it from the subject"
+        );
 
         let written = lower(&CoreTy::Written("T"), &mut interner);
         let inferred = lower(&CoreTy::Var("T"), &mut interner);

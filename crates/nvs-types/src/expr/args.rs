@@ -3130,7 +3130,12 @@ pub(crate) fn help_function_for_a_subclass(
         let Some(&declared) = sig.params.get(index) else {
             continue;
         };
-        let binds = sig.rare().params_bind_static.get(index).copied().unwrap_or(false);
+        let binds = sig
+            .rare()
+            .params_bind_static
+            .get(index)
+            .copied()
+            .unwrap_or(false);
         let Some((taken, narrower)) = narrower_class_param(declared, actual, env) else {
             continue;
         };

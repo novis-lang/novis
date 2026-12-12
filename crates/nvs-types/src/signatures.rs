@@ -542,11 +542,7 @@ impl MethodSig {
             out.params = self
                 .params
                 .iter()
-                .zip(
-                    binds_static
-                        .iter()
-                        .chain(std::iter::repeat(&false)),
-                )
+                .zip(binds_static.iter().chain(std::iter::repeat(&false)))
                 .map(|(ty, binds)| {
                     if *binds {
                         bind_static(*ty, declaring, called, interner)
