@@ -508,6 +508,19 @@ extra lowering. `large_program` has one or two literals per file, so its count w
 few hundred of 332k. The registry tree ranks `cook_single_quoted` at 1.8% of blocks, so a profile
 that ranks it first reopens this. **Cost:** none; each lowering keeps its own exact `String`.
 
+**The built-in components' classes are built once per process.** Every check seeded the
+built-in manifests' signatures again, and they are the binary's. `ext_lib::BuiltIns` builds
+them once, from the first set that starts with built-in manifests: their types in a frozen
+interner layer over the `Core` base, and each class in an `Arc` every table shares
+(`SignatureTable::seed_shared`). A later set uses them when it starts with the same manifests
+(`Arc::ptr_eq`, else `==`), and when its interner sits on that layer
+(`TypeInterner::sits_on`); a fresh interner is layered over it. Any other interner, or a set
+that starts with other built-in manifests, seeds them itself, as before. Putting the
+components in the `Core` base itself was declined: the base would need the manifests, which
+`nvs-types` cannot load, and a check with no built-ins would carry their types. **Cost:** one
+copy of the built-in classes and their types for the life of the process, which each check
+used to build and free. Only the first set is kept, so it never grows.
+
 **What stops it.** One attempt per item and two sessions per stage. An item that cannot land in one
 attempt goes to `### Backlog` with what blocked it.
 
@@ -979,7 +992,11 @@ builds, and the session builds once they all end.
                 384,340.
               - [x] `FileScope::class_at` and `resolved_name` share a declared class's name
                 (`SymbolTable::joined_name`, `82df91bed7`): 380,320, 9.50, bound 10.5.
-            - [ ] Each check's seed of the built-in components' signatures, shared (### Next).
+            - [x] Each check's seed of the built-in components' signatures, shared
+              (`ext_lib::BuiltIns`, `e6dfb36798`): `code refs` 355,705, 8.89, bound 9.8, peak
+              bound 70.1; at every core 11.96 and 84.75, bounds 13.2 and 93.2.
+            - [ ] A profile of `code refs` on `large_program` itself, and its largest sites
+              (### Next).
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -1004,23 +1021,20 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first three items are done. On `large_program` the check
-is at 60.86 bytes per source byte (bound 66.9) and 7.97 allocations per token, 319,015
-(bound 8.8; not measured again this session). A cold `code refs` at one worker is at 63.96
-(bound 71.3) and 9.50, 380,320 (bound 10.5). At every core it measured 85.06 to 87.97
-alone (bound 96.6, not lowered) and 14.26 allocations per token (bound 19.1, not lowered).
+is at 61.07 bytes per source byte (bound 66.9) and 7.97 allocations per token, 318,909
+(bound 8.8). A cold `code refs` at one worker is at 63.72 (bound 70.1) and 8.89, 355,705
+(bound 9.8). At every core, beside the file's other cases, it measured 83.94 to 84.75
+(bound 93.2) and 11.96 allocations per token (bound 13.2); 1.14 to 1.17 times one worker.
 
-This session: `2cfd9f6942`: `Occurrence::symbol` is an `Arc<str>`. A type's use shares the
-resolved `QName`'s text, a file's uses of one member share one copy (`index::Spelled`, a
-thread's emptied set), and the postings map keys on `Arc<str>` (`add_shared`). `a22a603b54`:
-three `nvs-types` files were not as rustfmt writes them. `03a39b7892`:
-`nvs_types::deprecated::notices` takes the analysis's module, so it reads the resolver's
-`use` maps (it built them again from an empty module for every file: 8,900 allocations).
-`82df91bed7`: `FileScope::class_at` and `resolved_name` share a declared class's name
-(`SymbolTable::joined_name`, `resolve_ref_in`), and the deprecation table tests an
-attribute name with `resolves_to`.
+This session: `e6dfb36798`: the built-in components' classes are built once per process
+(`ext_lib::BuiltIns`, § *Standing decisions*), with a unit test
+`two_checks_of_one_built_in_set_share_its_classes`. The check makes one seed per run either
+way, so only `code refs` moved: 380,320 to 355,705 at one worker, about 571k to 478,768 at
+every core. The whole `start_cost` file passed twice, and clippy and rustfmt are clean.
 
-`origin/main` is still `e3a5a4e8ea`, so nightly 48852666865's seven failed jobs (the
-acceptance sweep's list) still ran on that tree. Local `main` has a fix for each
+`origin/main` is still `e3a5a4e8ea` (checked with `git fetch` and `gh run view`: nightly
+48852666865 ran on it), so its seven failed jobs (the acceptance sweep's list) still ran on
+that tree. Local `main` has a fix for each
 (`fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95`, `e990155cb3` and after). Only a
 push and the next nightly confirm them; a session does not push.
 
@@ -1028,31 +1042,26 @@ push and the next nightly confirm them; a session does not push.
 
 **The final bounds** (`crates/nvs-cli/tests/start_cost.rs`, `CODE_ONE_WORKER`,
 `CODE_EVERY_CORE`, `CHECK`): 24 bytes per source byte for `code refs` at one worker and at
-every core, 14 for the check, and 4 allocations per token for both. The figures are 64.16,
-about 85 to 88, 60.86, 9.50 and 7.97, so each needs structural work.
+every core, 14 for the check, and 4 allocations per token for both. The figures are 63.72,
+83.94 to 84.75, 61.07, 8.89 and 7.97, so each needs structural work.
 
-**First: each check seeds the built-in components' signatures again.** A probe that made
-`ext_lib::seed` (`crates/nvs-types/src/ext_lib.rs:179`) a no-op moved a cold `code refs` on
-`large_program` from 380,320 to 349,567 allocations at one worker, and from 571k to 472k at
-every core (peak 16.5 MB to 14.3 MB). On the registry profile it is 11% of all blocks
-(`signatures::seeded`, `signatures.rs:1448`, through `method_sig`, `lower`,
-`TypeParser::ty` and `Manifest::named`). Every caller prefixes the built-in manifests
-(`nvs-cli`'s `extensions::with_built_in`, `nvs-lsp`'s `tree_cache::built_in`), and they are
-the binary's, so their types and classes can be built once per process, as `Core`'s are
-(`core_lib::base`, `core_lib.rs:108`). Two designs: (a) a process-wide seed per extension set,
-keyed by the manifests' `Arc`s it keeps alive (only the last set kept): a frozen interner
-layer over the `Core` base with the components' types, and the classes in `Arc`s a table
-shares; or (b) the built-in manifests' types and classes in the `Core` base itself, seeded
-only when the set holds them. (b) must not give `Novis\` classes to a check whose set has no
-built-ins (tests pass `&[]`). Read `TypeInterner::layer_over`, `is_layered` and
-`Graph::flatten_interner` first: a part's interner already sits on a plan's, which sits on the
-base. Then run both large-program cases.
+**First: a profile of `code refs` on `large_program` itself.** The registry profile's next
+sites do not reach `large_program`: its writer (`crates/nvs-cli/tests/large/`) writes no
+`use` line, so `UseMaps::walk`'s key (`use_maps.rs:149`, one `String` per `use` line) and
+`FileScope::of`'s `imports_in` map move nothing the bounds measure. Changing the key would
+also retype about 50 sites in 4 crates (`FxHashMap<String, QName>`), so it waits for a
+profile that ranks it. Run `bun nv start-cost --profile code` in the background on a tree
+`large::write` built, or probe with `nvs_runtime::budget::thread_live_bytes()` as the
+playbook says, and take its largest sites by blocks and by bytes live at the peak. The
+registry list after `ceec9adcbf` names `file_key::ancestors` 1.9%, `Surfaces::record` 1.8%
+and `ParseCache::entry` (`parse_cache.rs:582`) as the candidates that also run on
+`large_program`.
 
-Next after it, from the profile after `ceec9adcbf`: `UseMaps::walk`'s key
-(`use_maps.rs:149`, `target.short_name().to_owned()`, one `String` per `use` line per file;
-a `UseMap` is `FxHashMap<String, QName>`), `FileScope::of`'s `imports_in` map and
-`split_segments` per scope (`definition.rs:1904`), `file_key::ancestors` 1.9%,
-`Surfaces::record` 1.8%, then `ParseCache::entry` (`parse_cache.rs:582`).
+Tests that may go red at the full gate, from this session: a test that pins a `TypeId`'s
+number or an interner's length in a check whose set has the built-in components (their
+types now sit in a layer under the check's interner, so its own types number after them),
+and a test that loads two different built-in sets in one process and counts the second's
+allocations (only the first set is shared).
 
 **The profile of `code refs` after `ceec9adcbf`** (the registry tree, before this
 session's four slices), by blocks: `walk::Node`'s `grow_one` 8.8% (now taken),
