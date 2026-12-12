@@ -1116,6 +1116,18 @@ builds, and the session builds once they all end.
                       237,843, peak 60.03.
                     - [x] A generator's and an anonymous function's label is one
                       allocation (`lower::member_label`, `506b5acb36`): the check 237,572.
+                    - [x] A frame label keeps its function's label and its file apart, and a
+                      raise site shares both (`ir::FrameLabel`, `lower::shared_file_name`,
+                      `ae3bdd8cbf`): the check 233,519.
+                    - [x] A constructor's promoted stores share one class name
+                      (`dac8bd2773`), and the ownership and effect passes fill their
+                      thread's pooled type, block-index and definitions maps (`pool`,
+                      `46405aa12f`, `3bde7b4a82`): 225,761.
+                    - [x] A declaration's written modifiers are kept inline
+                      (`WrittenList`, `a1d9be4370`): 224,325.
+                    - [x] A method's entry environment reuses a freed map
+                      (`Lowering::fresh_env`), and the release order is the thread's list
+                      (`8ed9a00108`): 220,684, 5.51, bound 6.1 (`765c239562`).
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -1140,24 +1152,19 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first three items are done. One run of the whole
-`start_cost` file after this session's first slice: the check at 60.03 bytes per source byte
-(bound 65.8) and 237,843 allocations, 5.94 per token (bound 6.6); after the second slice, a
-run of the check alone gave 237,572, 5.93. A cold `code refs` at one worker at 57.50 (bound
-63.2) and 226,663, 5.66 (bound 6.3). At every core 70.75 (bound 78.0) and 259,623, 6.49
-(bound 7.2). The workers test measured 1.11 (bound 1.25). The bounds were not lowered this
-session: the moves are under 1%.
+`start_cost` file at the end of this session: the check at 60.04 bytes per source byte
+(bound 65.8) and 220,753 allocations, 5.51 per token (bound lowered to 6.1). A cold
+`code refs` at one worker at 57.50 (bound 63.2) and 225,142, 5.62 (bound 6.3). At every
+core 71.26 (bound 78.0) and 258,102, 6.45 (bound 7.2). The workers test measured 1.06
+(bound 1.25). This session's slices touched only the parser and the lowering, which a
+cold `code refs` runs little of, so its bounds stayed.
 
-This session's two slices (`3842a1ad8d`, `506b5acb36`) are recorded under stage 9. A
-`ResolvedCall` is 232 bytes, up from 208, for its `CallLabel` cell; the check's peak rose
-0.25 bytes per source byte for it (its doc states the cost). Clippy over every target is
-clean, and `cargo fmt --check` is clean.
+This session's six slices (`ae3bdd8cbf` to `765c239562`) are recorded under stage 9.
+`pool.rs` (`nvs-ir`) is new: a per-thread spare map for the ownership and effect passes'
+per-function maps, with its cost in its module doc. Clippy over every target is clean.
 
-On the 100-copy tree a counted check splits 1,144k allocations (173k tokens) into
-`collection` 255k (1.47 a token), `check` 489k (2.82) and about 390k after it (2.25, the
-warnings' lowering), before this session. Each phase needs cutting to reach 4.
-
-The nightly failures: `origin/main` is still `e3a5a4e8ea`, and nightly 48852666865 ran on
-it (checked this session). Local `main` fixes each (`fefd14707b`, `ea5665beec`,
+The nightly failures: `origin/main` is still `e3a5a4e8ea` (fetched this session), so
+nightly 48852666865 ran on it. Local `main` fixes each (`fefd14707b`, `ea5665beec`,
 `7ff4351194`, `e990155cb3`, `08b317b2c7`). Only a push and the next nightly confirm them; a
 session does not push.
 
@@ -1165,46 +1172,54 @@ session does not push.
 
 **The final bounds** (`crates/nvs-cli/tests/start_cost.rs`, `CODE_ONE_WORKER`,
 `CODE_EVERY_CORE`, `CHECK`): 24 bytes per source byte for `code refs` at one worker and at
-every core, 14 for the check, and 4 allocations per token for both. The figures are 57.45,
-70.87, 59.79, 5.66 and 5.96, so each needs structural work: no site left in either profile
-is over 2% of blocks.
+every core, 14 for the check, and 4 allocations per token for both. The figures are 57.50,
+71.26, 60.04, 5.62 and 5.51, so each needs structural work: no site left in either profile
+is over 2.4% of blocks, and the peak's largest sites are the trees' own exact lists.
 
-**The profile after `506b5acb36`** (`.agent-tmp/profile-large-check5.txt`, `check` on
-`large_program`, with a store), by blocks: `insert_member` 2.3% (weighed, stays), the IR's
-`Inst` list 1.2% and its `Arc` box 1.1% (`Lowering::finish`, `mod.rs:5804` and `:5829`),
-`frame_label`'s frame part 1.1% (`mod.rs:4781`), the `BasicBlock` list 1.1%,
-`shared_concat` 1.1%, `QName::parse` 1.0%, `graph.rs:754`'s record closure 0.9%, the
-lowering's `(ValueId, Ty)` map 0.9%, the `Span` lists 0.9%, `TypeParser::ty` 0.9% (once per
-process), the `(ValueId, (usize, usize))` map 0.8%, the `Env` reserve 0.8%, the
-`Arc<[TypeId]>` slices 1.6%, `QName`'s `Display` 0.8%, `Uses::class` 0.7%,
-`lower_method_of`'s `{closure#3}` 0.7% (`mod.rs:2500`). By bytes live at the peak: the `Stmt`
-and `ClassMember` lists 5.1% and 4.9% (exact), the `MethodSig` map 3.8%, the
-`(Box<str>, Uses)` map 3.7%, the effect summaries' map 2.9%, the layout map 2.7%, the
-`ExprInfo` list 2.6%, `ClassMembers` 2.5%, `Box<ResolvedCall>` 2.4%.
+**The profile after `3bde7b4a82`** (`.agent-tmp/profile-large-check6.txt`, `check` on
+`large_program`, with a store; taken before the modifier and environment slices), by
+blocks: `insert_member` 2.4% (weighed, stays), the IR's `Inst` list 1.3% and its `Arc` box
+1.2% (weighed, below), the `BasicBlock` list 1.2%, `shared_concat` 1.1%, `QName::parse`
+1.1%, `graph.rs:754`'s record closure 1.0%, the `Span` lists 1.0%, `TypeParser::ty` 0.9%
+(once per process), `release_all_locals`' list 0.9% (now taken), the `Arc<[TypeId]>`
+slices 1.7%, the `QName` lists 0.8% (`to_vec` 44%, `conformance::collect_obligations`,
+`hierarchy::implementors`, `check_constant_redeclarations`, `check_method_overrides`),
+`QName`'s `Display` 0.8%, `Uses::class` 0.8%, the `(Span, TypeId)` map's rehash 0.8%
+(`ExprTypeTable::record_type` 88%: a file's declared-type map, with no count to reserve
+from), the method entry's `Env` and its `Ty` list 0.8% each (the `Env` now taken; the `Ty`
+list is the function's `params`), the `OwnedSlot` sets' `clone_from` 0.7%
+(`Touches::join`'s first copy, the summary's own set), `WrittenModifier`'s growth 0.7%
+(now taken), the `Function` list's growth 0.7% (`lower_part`'s `walk` and script list). By
+bytes live at the peak: as the profile before.
 
-**First, in order:** 1. `frame_label`'s frame part (`mod.rs:4776`): one
-`Class::m() at <file>` string per function with a landing block, about 2,500 a run.
-`FrameLabel` (`ir.rs:4571`) could keep the function's label (`fn_label`, already shared)
-and the file's name as two `Arc<str>`s and render them in `bytes()`. The file's name needs
-one shared string per file lowering, passed to each function's `Lowering`; `SitePart`
-(`ir.rs:4542`, a `String` file and member per function with a raise site) could share the
-same two strings. 2. The IR's instruction list is two allocations per function, the `Vec`
-and its `Arc` box. One allocation needs an `Arc<[Inst]>`, but `rewrite_insts` moves the old
-instructions out by value, which an `Arc<[T]>` cannot give without `unsafe` (forbidden in
-`nvs-ir`) or a clone of each: weighed and not taken. 3. `lower_method_of`'s `{closure#3}`
-(`mod.rs:2500`) and the `(ValueId, Ty)` and `(ValueId, (usize, usize))` maps: find which
-per-function map these are and whether a pooled one, as `Env`'s are, serves them. 4. The
-hook lowerings (`mod.rs:2834`, `:2973`, `:3039`) still copy their `String` label into the
-`Lowering`; a `HookedProperty`'s `get` and `set` labels and the observer calls'
-(`nvs-types`) as `Arc<str>` would let them share it, and would narrow `ExprInfo`'s widest
-variant.
+*Measured and declined this session:* reserving `lower_part`'s method list from a count of
+the file's declared bodies (`declared_bodies`). The check moved from 220,684 to 220,834: a
+file of one or two methods took exact room, and its anonymous functions grew the list again.
 
-Tests that may go red at the full gate, from this session: an `nvs-ir` or `nvs-codegen`
+**First, in order:** 1. A new profile (`bun nv start-cost --profile check --large`, about
+15 minutes, in the background), then its largest per-function site. 2. The `QName` lists:
+`conformance.rs:1622`, `:93`, `:819` and `hierarchy.rs:1781` each collect a class's
+ancestors or members into a fresh `Vec<QName>` per class; a pooled list, or a walk with no
+list, would take them. 3. The hook lowerings (`mod.rs:2834`, `:2973`, `:3039`) still copy
+their `String` label into the `Lowering`; a `HookedProperty`'s `get` and `set` labels and
+the observer calls' (`nvs-types`) as `Arc<str>` would let them share it, and would narrow
+`ExprInfo`'s widest variant. Hooks are rare in `large_program`, so weigh its count first.
+4. The IR's instruction list stays two allocations per function: `rewrite_insts` moves the
+old instructions out by value, which an `Arc<[Inst]>` cannot give without `unsafe`.
+
+Tests that may go red at the full gate, from this session: an `nvs-ir` test that builds a
+`FrameLabel` with `frame` and `line` or reads them (every test target builds, so none is
+expected), an `nvs-ir` lower test that pins a phi's or a release's order where a reused
+entry environment iterates in another order (each join and `release_all_locals` sort their
+names, so none is expected), and an `nvs-ir` test that compares a `SitePart`'s `file` or
+`member` with a `String` (every test target builds).
+
+Tests that may go red at the full gate, from the session before: an `nvs-ir` or `nvs-codegen`
 test that compares an IR call's `target`, `ctor`, `method` or `fallback` with a `String`
 (every test target builds, so none is expected), and an `nvs-types` test that pins a
 record's bytes (the label is not written, so none is expected).
 
-Tests that may go red at the full gate, from the session before: an `nvs-ir`, `nvs-codegen`
+Tests that may go red at the full gate, from two sessions before: an `nvs-ir`, `nvs-codegen`
 or `nvs-cli` test that compares `Function::name` with a `String` through `contains` or a
 map key (every test target builds, so none is expected), and an `nvs-types` inline-snapshot
 test that relied on a row's owner being moved, not copied (the text is the same).
