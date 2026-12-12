@@ -24,7 +24,7 @@ use nvs_types::record::{Codec, Reader, Writer, codec_enum, codec_struct, codec_t
 use nvs_types::ty::TypeInterner;
 
 use crate::copies::{Fix, KeptCopy, Reason};
-use crate::effects::{Own, OwnedSlot, Summary, Touches};
+use crate::effects::{Callees, Own, OwnedSlot, Summary, Touches};
 use crate::forms::Recorded;
 use crate::ir::{
     Class, ConstantRecipes, Enum, Function, Linked, ParamChecks, Program, PropertyDefault,
@@ -78,6 +78,17 @@ codec_struct!(OwnedSlot {
 });
 codec_struct!(Summary { reads, writes });
 codec_struct!(Own { own, callees });
+
+/// Written as a `Vec<String>` is, so a record's bytes do not depend on how the names are kept.
+impl Codec for Callees {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.texts(self.iter().count(), self.iter());
+    }
+    fn take(r: &mut Reader<'_>) -> Option<Self> {
+        let names = Vec::<String>::take(r)?;
+        Some(Callees::of(names.iter().map(String::as_str)))
+    }
+}
 
 codec_enum!(Reason {
     0 => ReadAfterChange,

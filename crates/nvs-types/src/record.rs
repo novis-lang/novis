@@ -149,6 +149,16 @@ impl Writer<'_> {
         }
     }
 
+    /// Writes a list of `len` texts, as a `Vec<String>` is written, from texts a caller keeps
+    /// in another form. Each text is written as a `String` is.
+    pub fn texts<'t>(&mut self, len: usize, texts: impl IntoIterator<Item = &'t str>) {
+        self.len(len);
+        for text in texts {
+            self.len(text.len());
+            self.raw(text.as_bytes());
+        }
+    }
+
     fn file(&mut self, file: SourceId) {
         match self.files.get(&file) {
             Some(&index) => self.raw(&index.to_le_bytes()),

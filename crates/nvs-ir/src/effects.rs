@@ -34,7 +34,7 @@
 //! the rounds are bounded by the depth of the call graph plus its cycles.
 //! Nothing at run time.
 
-use std::borrow::{Borrow, Cow};
+use std::borrow::Borrow;
 use std::cell::Cell;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
@@ -363,6 +363,16 @@ pub(crate) fn callback(kind: &InstKind) -> Option<String> {
     }
 }
 
+/// The class whose `invoke` body [`callback`] names, with no name built.
+fn callback_class(kind: &InstKind) -> Option<&str> {
+    match kind {
+        InstKind::New {
+            class, ctor: None, ..
+        } => Some(class),
+        _ => None,
+    }
+}
+
 /// Every value's type in `f`. The map takes its room once, from a count of the typed values,
 /// so it grows by no rehash.
 pub(crate) fn types(f: &Function) -> FxHashMap<ValueId, Ty> {
@@ -477,32 +487,93 @@ pub(crate) fn may_be_an_object(ty: Option<&Ty>, plain: bool) -> bool {
 /// instruction by instruction. A stub ([`crate::ir::Stub`]) carries the one its function had, so
 /// it takes part in the fixed point with no instruction held.
 ///
-/// **What it spends:** per stub, its own slots and its callees' names, held with the stub.
+/// **What it spends:** per stub, its own slots and its callees' names in one exact string,
+/// held with the stub.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Own {
     /// What the function's instructions read and write, with no callee joined. Every slot when
     /// one of them may park or runs code no callee names.
     pub(crate) own: Summary,
     /// The name of each body a call or a callback reaches, each once, in first-use order.
-    pub(crate) callees: Vec<String>,
+    pub(crate) callees: Callees,
+}
+
+/// The names of a function's callees, each ended by a NUL, in one string of exactly their
+/// length. A function with no callee holds an empty string and allocates nothing.
+///
+/// [`Own::of`] gathers the names in its thread's scratch string ([`CALLEE_SCRATCH`]) and
+/// copies them once, so a function makes one allocation for its callees. A list made one per
+/// callee, and more as it grew. A name never holds a NUL: it is a `Class::method` label.
+///
+/// **What it spends:** per thread that takes effect parts, the scratch string's room for the
+/// largest function's callee names.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Callees(Box<str>);
+
+thread_local! {
+    /// The string [`Own::of`] gathers a function's callee names in.
+    static CALLEE_SCRATCH: std::cell::RefCell<String> =
+        const { std::cell::RefCell::new(String::new()) };
+}
+
+impl Callees {
+    /// Each name, in first-use order.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &str> {
+        self.0.split_terminator('\0')
+    }
+
+    /// The list of `names`, each once, in the order given.
+    pub(crate) fn of<'a>(names: impl IntoIterator<Item = &'a str>) -> Self {
+        let mut text = String::new();
+        for name in names {
+            add_callee(&mut text, name, "");
+        }
+        Self(text.into_boxed_str())
+    }
+}
+
+/// Adds `head` followed by `tail` to the NUL-ended names in `text`, unless that name is there
+/// already. The name is compared in its two parts, so a repeat builds nothing.
+fn add_callee(text: &mut String, head: &str, tail: &str) {
+    debug_assert!(!head.contains('\0') && !tail.contains('\0'));
+    let known = text.split_terminator('\0').any(|known| {
+        known
+            .strip_prefix(head)
+            .is_some_and(|rest| rest == tail)
+    });
+    if !known {
+        text.push_str(head);
+        text.push_str(tail);
+        text.push('\0');
+    }
 }
 
 impl Own {
     /// `f`'s parts: its stub's record, or a walk of its instructions. The value types and the
-    /// definitions are built at the first instruction that runs its callables, and a callee
-    /// already listed builds no name.
+    /// definitions are built at the first instruction that runs its callables, and the callee
+    /// names are copied once, into one exact string.
     pub(crate) fn of(f: &Function) -> Self {
         if let Some(stub) = &f.stub {
             return stub.effects.clone();
         }
+        CALLEE_SCRATCH.with(|scratch| {
+            let mut names = scratch.take();
+            names.clear();
+            let own = Self::walk(f, &mut names);
+            let parts = Self {
+                own,
+                callees: Callees(Box::from(names.as_str())),
+            };
+            names.clear();
+            *scratch.borrow_mut() = names;
+            parts
+        })
+    }
+
+    /// What `f`'s own instructions read and write. Each callee's name is added to `names`.
+    fn walk(f: &Function, names: &mut String) -> Summary {
         type Looked<'f> = (FxHashMap<ValueId, Ty>, FxHashMap<ValueId, &'f InstKind>);
         let mut looked: Option<Looked<'_>> = None;
-        let mut parts = Self::default();
-        let mut call = |name: Cow<'_, str>| {
-            if !parts.callees.iter().any(|known| **known == *name) {
-                parts.callees.push(name.into_owned());
-            }
-        };
         let mut own = Summary::default();
         for inst in f.blocks.iter().flat_map(|block| &block.insts) {
             let kind = &inst.kind;
@@ -517,7 +588,7 @@ impl Own {
                     own.writes.add(effects.writes);
                 }
                 UserCode::Yes => match callee(kind) {
-                    Some(name) => call(Cow::Borrowed(name)),
+                    Some(name) => add_callee(names, name, ""),
                     None => own = Summary::ANYTHING,
                 },
                 UserCode::ItsCallables => {
@@ -525,16 +596,15 @@ impl Own {
                     own.writes.add(effects.writes);
                     let (tys, defs) = looked.get_or_insert_with(|| (types(f), definitions(f)));
                     for v in object_operands(kind, tys) {
-                        match defs.get(&v).and_then(|kind| callback(kind)) {
-                            Some(name) => call(Cow::Owned(name)),
+                        match defs.get(&v).and_then(|kind| callback_class(kind)) {
+                            Some(class) => add_callee(names, class, "::invoke"),
                             None => own = Summary::ANYTHING,
                         }
                     }
                 }
             }
         }
-        parts.own = own;
-        parts
+        own
     }
 
     /// Joins into `summary` what these parts make with each callee's summary as it stands, and
@@ -542,7 +612,7 @@ impl Own {
     /// empty, so a function that calls itself reads nothing it does not already have.
     fn grow(&self, summary: &mut Summary, summaries: &Summaries) -> bool {
         let mut grew = summary.join(&self.own);
-        for name in &self.callees {
+        for name in self.callees.iter() {
             if *summary == Summary::ANYTHING {
                 break;
             }

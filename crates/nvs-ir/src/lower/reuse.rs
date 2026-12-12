@@ -126,7 +126,7 @@ fn assumed(part: &FilePart, known: &Known<'_>) -> [u8; 32] {
         .chain(&part.script)
         .filter_map(|f| f.stub.as_ref())
     {
-        callees.extend(stub.effects.callees.iter().map(String::as_str));
+        callees.extend(stub.effects.callees.iter());
         read.extend(stub.linked.form_reads.iter().map(String::as_str));
     }
     let mut hasher = blake3::Hasher::new();
@@ -516,7 +516,7 @@ pub(crate) fn still_holds(
             stub.effects
                 .callees
                 .iter()
-                .all(|callee| summary_holds(callee))
+                .all(summary_holds)
                 && stub
                     .linked
                     .form_reads
