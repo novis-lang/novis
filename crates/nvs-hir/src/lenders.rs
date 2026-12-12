@@ -852,17 +852,33 @@ fn walk_folder(
     dir: &Path,
     levels: &mut Vec<Ignores>,
     enter: &mut dyn FnMut(&Path) -> bool,
+    files: Option<&mut Vec<PathBuf>>,
+) -> bool {
+    walk_listed(dir, levels, enter, files, &mut Vec::new())
+}
+
+/// [`walk_folder`], listing each folder at the end of `listed`, one list down the whole
+/// walk. A folder's entries are cut off the list once it is walked, so the list grows to
+/// the longest path of folders' listings and is allocated once, not once per folder.
+fn walk_listed(
+    dir: &Path,
+    levels: &mut Vec<Ignores>,
+    enter: &mut dyn FnMut(&Path) -> bool,
     mut files: Option<&mut Vec<PathBuf>>,
+    listed: &mut Vec<(PathBuf, std::fs::FileType)>,
 ) -> bool {
     let Ok(listing) = std::fs::read_dir(dir) else {
         return false;
     };
-    let entries: Vec<(PathBuf, std::fs::FileType)> = listing
-        .filter_map(Result::ok)
-        .filter_map(|entry| Some((entry.path(), entry.file_type().ok()?)))
-        .collect();
+    let start = listed.len();
+    listed.extend(
+        listing
+            .filter_map(Result::ok)
+            .filter_map(|entry| Some((entry.path(), entry.file_type().ok()?))),
+    );
+    let end = listed.len();
     let mut level = Ignores::default();
-    for (path, kind) in &entries {
+    for (path, kind) in &listed[start..end] {
         match path.file_name() {
             Some(name) if kind.is_file() && name == ".ignore" => {
                 level.ignore = Some(ignore_file(dir, path));
@@ -874,7 +890,10 @@ fn walk_folder(
         }
     }
     levels.push(level);
-    for (path, kind) in entries {
+    for at in start..end {
+        let kind = listed[at].1;
+        // The entry's path moves out, leaving an empty one that owns no memory.
+        let path = std::mem::take(&mut listed[at].0);
         let folder = kind.is_dir();
         if !(folder || kind.is_file()) || ignored(levels, &path, folder) {
             continue;
@@ -894,8 +913,9 @@ fn walk_folder(
             continue;
         }
         nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Listed);
-        walk_folder(&path, levels, enter, files.as_deref_mut());
+        walk_listed(&path, levels, enter, files.as_deref_mut(), listed);
     }
+    listed.truncate(start);
     levels.pop();
     true
 }
