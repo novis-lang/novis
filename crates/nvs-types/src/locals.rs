@@ -288,6 +288,13 @@ impl LocalScope {
         Self::default()
     }
 
+    /// An empty scope with room for `params` parameters, so declaring them never rehashes.
+    pub(crate) fn with_params(params: usize) -> Self {
+        let mut scope = Self::default();
+        scope.by_name.reserve(params);
+        scope
+    }
+
     /// Declares a parameter — always freshly, with no reuse/redeclaration
     /// check: the parser reports a parameter list's duplicate names
     /// (`E_BAD_PARAM_LIST`), and a parameter is always definitely assigned,

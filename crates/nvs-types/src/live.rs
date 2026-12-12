@@ -37,6 +37,15 @@ pub(crate) struct Live {
 }
 
 impl Live {
+    /// An empty set with room for `names` names, so a body's parameters fill it with no rehash.
+    pub(crate) fn with_room(names: usize) -> Self {
+        let mut live = Self::default();
+        live.set.reserve(names);
+        // `reserve` keeps a growing list's smallest room of 4, which a body's later locals use.
+        live.log.reserve(names);
+        live
+    }
+
     pub(crate) fn contains(&self, name: &str) -> bool {
         self.set.contains(name)
     }

@@ -1694,9 +1694,12 @@ fn check_method(m: &MethodMember, ctx: &Ctx<'_>, env: &mut Env<'_>) {
         crate::expr::assign::record_promoted_covariant_writes(m, class, env);
     }
 
-    let mut scope = LocalScope::new();
-    let mut live = Live::default();
-    if ctx.current_class.is_some() && !m.modifiers.contains(&Modifier::Static) {
+    let has_this = ctx.current_class.is_some() && !m.modifiers.contains(&Modifier::Static);
+    // Room for every parameter and `$this`, and none for a body with neither.
+    let params = m.params.len() + usize::from(has_this);
+    let mut scope = LocalScope::with_params(params);
+    let mut live = Live::with_room(params);
+    if has_this {
         // Seeded here rather than as an ordinary parameter: `$this` has no
         // `Param` node of its own to read a span from, and property/method
         // access on it (`crate::expr`) needs its type to be `self`'s class
