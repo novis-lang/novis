@@ -971,7 +971,15 @@ builds, and the session builds once they all end.
             - [x] A record's uses and a parse's trivia are exact copies of their thread's
               lists (`5ff9db4d52`, `9efd4e00eb`): `code refs` 398,975, 9.97, bound 11.0;
               the check 319,015.
-            - [ ] `QName`'s `Display` and `QName::join` in `code refs`, and the next sites.
+            - [x] `QName`'s `Display` and `QName::join` in `code refs`.
+              - [x] An occurrence's name is an `Arc<str>`: a type's shares its `QName`, and a
+                file's uses of one member share one copy (`index::Spelled`, `2cfd9f6942`):
+                393,240, 9.82, bound 10.8.
+              - [x] The deprecation notices read the resolver's `use` maps (`03a39b7892`):
+                384,340.
+              - [x] `FileScope::class_at` and `resolved_name` share a declared class's name
+                (`SymbolTable::joined_name`, `82df91bed7`): 380,320, 9.50, bound 10.5.
+            - [ ] Each check's seed of the built-in components' signatures, shared (### Next).
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -997,17 +1005,19 @@ builds, and the session builds once they all end.
 
 Stages 1 to 8 are done. Stage 9's first three items are done. On `large_program` the check
 is at 60.86 bytes per source byte (bound 66.9) and 7.97 allocations per token, 319,015
-(bound 8.8). A cold `code refs` at one worker is at 64.16 (bound 71.3) and 9.97, 398,975
-(bound 11.0). At every core it measured 85.41 to 88.36 run with the other two large-program
-cases (bound 96.6, not lowered: the playbook sets it from two runs of the whole file), and
-15.25 allocations per token (bound 19.1, not lowered: the count follows the core count).
+(bound 8.8; not measured again this session). A cold `code refs` at one worker is at 63.96
+(bound 71.3) and 9.50, 380,320 (bound 10.5). At every core it measured 85.06 to 87.97
+alone (bound 96.6, not lowered) and 14.26 allocations per token (bound 19.1, not lowered).
 
-This session: `6c9d2b49d1`: a walk node's children are an exact list closed off its
-thread's open list (`walk::close`). `ebd44340cc`: a name's postings are a sorted
-`Vec<At>`, not a `BTreeSet` whose first node had room for eleven, and `add` copies no key
-for a name already posted: the one-worker peak fell from 71.03 to 64.79. `5ff9db4d52` and
-`9efd4e00eb`: a record's uses and a parse's trivia are exact copies of their thread's
-lists (`FOUND`, `OPEN_TRIVIA`).
+This session: `2cfd9f6942`: `Occurrence::symbol` is an `Arc<str>`. A type's use shares the
+resolved `QName`'s text, a file's uses of one member share one copy (`index::Spelled`, a
+thread's emptied set), and the postings map keys on `Arc<str>` (`add_shared`). `a22a603b54`:
+three `nvs-types` files were not as rustfmt writes them. `03a39b7892`:
+`nvs_types::deprecated::notices` takes the analysis's module, so it reads the resolver's
+`use` maps (it built them again from an empty module for every file: 8,900 allocations).
+`82df91bed7`: `FileScope::class_at` and `resolved_name` share a declared class's name
+(`SymbolTable::joined_name`, `resolve_ref_in`), and the deprecation table tests an
+attribute name with `resolves_to`.
 
 `origin/main` is still `e3a5a4e8ea`, so nightly 48852666865's seven failed jobs (the
 acceptance sweep's list) still ran on that tree. Local `main` has a fix for each
@@ -1019,7 +1029,30 @@ push and the next nightly confirm them; a session does not push.
 **The final bounds** (`crates/nvs-cli/tests/start_cost.rs`, `CODE_ONE_WORKER`,
 `CODE_EVERY_CORE`, `CHECK`): 24 bytes per source byte for `code refs` at one worker and at
 every core, 14 for the check, and 4 allocations per token for both. The figures are 64.16,
-about 85 to 88, 60.86, 9.97 and 7.97, so each needs structural work.
+about 85 to 88, 60.86, 9.50 and 7.97, so each needs structural work.
+
+**First: each check seeds the built-in components' signatures again.** A probe that made
+`ext_lib::seed` (`crates/nvs-types/src/ext_lib.rs:179`) a no-op moved a cold `code refs` on
+`large_program` from 380,320 to 349,567 allocations at one worker, and from 571k to 472k at
+every core (peak 16.5 MB to 14.3 MB). On the registry profile it is 11% of all blocks
+(`signatures::seeded`, `signatures.rs:1448`, through `method_sig`, `lower`,
+`TypeParser::ty` and `Manifest::named`). Every caller prefixes the built-in manifests
+(`nvs-cli`'s `extensions::with_built_in`, `nvs-lsp`'s `tree_cache::built_in`), and they are
+the binary's, so their types and classes can be built once per process, as `Core`'s are
+(`core_lib::base`, `core_lib.rs:108`). Two designs: (a) a process-wide seed per extension set,
+keyed by the manifests' `Arc`s it keeps alive (only the last set kept): a frozen interner
+layer over the `Core` base with the components' types, and the classes in `Arc`s a table
+shares; or (b) the built-in manifests' types and classes in the `Core` base itself, seeded
+only when the set holds them. (b) must not give `Novis\` classes to a check whose set has no
+built-ins (tests pass `&[]`). Read `TypeInterner::layer_over`, `is_layered` and
+`Graph::flatten_interner` first: a part's interner already sits on a plan's, which sits on the
+base. Then run both large-program cases.
+
+Next after it, from the profile after `ceec9adcbf`: `UseMaps::walk`'s key
+(`use_maps.rs:149`, `target.short_name().to_owned()`, one `String` per `use` line per file;
+a `UseMap` is `FxHashMap<String, QName>`), `FileScope::of`'s `imports_in` map and
+`split_segments` per scope (`definition.rs:1904`), `file_key::ancestors` 1.9%,
+`Surfaces::record` 1.8%, then `ParseCache::entry` (`parse_cache.rs:582`).
 
 **The profile of `code refs` after `ceec9adcbf`** (the registry tree, before this
 session's four slices), by blocks: `walk::Node`'s `grow_one` 8.8% (now taken),
@@ -1033,13 +1066,16 @@ and `Arg` lists 8.2% and 7.9% (exact, the tree's own size), `ParseCache::entry` 
 3.1%, the `ClassMember` lists 2.3%, `QName`'s `Display` 2.1%, the `MethodSig` map's rehash
 2.1%.
 
-In order: 1. `QName`'s `Display`, `join` and `parse` in `code refs`: walk `start-cost
---callers "QName as core::fmt::Display"` up to the first `nvs_lsp` frame. An
-`Occurrence::symbol` or a `Declaration::symbol` is a `String` per row, so a record that
-keeps a name as text is the likely caller. 2. `ParseCache::entry` (`parse_cache.rs:582`).
+In order: 1. `QName`'s `Display`, `join` and `parse` in `code refs` (now taken for
+`Occurrence`; `Declaration::symbol` is still a `String` per row). 2. `ParseCache::entry`
+(`parse_cache.rs:582`).
 3. A new profile once those are taken. 4. The items of the check's list below.
 
-Tests that may go red at the full gate, from this session: an `nvs-syntax` test that pins a
+Tests that may go red at the full gate, from this session: an `nvs-lsp` test that compares an
+occurrence's `symbol` with a `String` or a `&str` (the build found two, in `tests/index.rs`,
+and every test target builds, so none is expected).
+
+Tests that may go red at the full gate, from the session before: an `nvs-syntax` test that pins a
 walk's order (each node's children are pushed in the order they were before, so none is
 expected), and an `nvs-lsp` test that reads a postings map's value as a `BTreeSet` (every
 test target builds, so none is expected).
