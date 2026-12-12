@@ -281,7 +281,9 @@ impl<'a> MemberResolver<'a> {
     /// no source for [`Self::collect_members`] to walk.
     pub fn declare_extension(&mut self, class: &crate::symbol::ExtensionClass) {
         let entry = self.table.entry(class.name.clone());
-        entry.methods.extend(class.methods.iter().map(String::as_str));
+        entry
+            .methods
+            .extend(class.methods.iter().map(String::as_str));
         entry.consts.extend(class.consts.iter().map(String::as_str));
     }
 

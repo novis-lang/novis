@@ -110,7 +110,10 @@ mod tests {
         assert!(set.insert("add"));
         assert!(!set.insert("total"));
         assert!(set.insert("constructor"));
-        assert_eq!(set.iter().collect::<Vec<_>>(), ["add", "constructor", "total"]);
+        assert_eq!(
+            set.iter().collect::<Vec<_>>(),
+            ["add", "constructor", "total"]
+        );
         assert!(set.contains("add"));
         assert!(!set.contains("ad"));
         assert_eq!(set.len(), 3);
