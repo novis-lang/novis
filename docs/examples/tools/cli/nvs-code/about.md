@@ -1,18 +1,18 @@
 `nvs code` prints information about your project's code and can change it.
 
-`refs`, `calls`, `impls` and `types` show where a name is used, which methods call a method, and
-which type a variable has. `unused` lists each declaration that nothing uses, and `delete` deletes one.
+`refs` shows where a name is used, and `calls` shows which methods call a method. `impls` lists the
+classes that extend or implement a type. `types` shows the type of each variable in a file. `unused`
+lists what nothing uses.
 
-`rename` renames a name everywhere. `nvs code rename 'Shop\Cart' 'Shop\Billing\Cart'` moves a class
-to another namespace. `rename --from <file>` applies a list of renames in one change. `move` moves a
-file or a method. `extract` writes a new variable, method or interface. `inline` replaces a variable
-or a call with its value. `signature` changes a method's parameters at every call. `implement` and
-`order` write missing methods and sort class members.
+`rename` changes a name everywhere it is used, and can move a class to another namespace. Other
+commands move a file or a method, change a method's parameters at every call, or delete code.
 
-Each command that changes files takes `--dry-run` and `--json`. If the new code would not compile,
-or a file changes while it runs, the command changes nothing and prints why. It does the same for an
-edit to a package in `vendor/`. Each file is written whole or not at all. Every command warns you
-about project files with errors.
+If the new code would not compile, a command changes nothing and prints why. When a file changes
+while the command runs, it also changes nothing. Each file is written whole or not at all.
+
+`nvs code` saves an index of the project, a list of every name and where it is used. It keeps it in
+the data folder, where Novis keeps its files. When that folder cannot be written, it uses your cache
+folder and prints one line with both folders.
 
 **Good to know:** write the name with its namespace, in single quotes. Without the quotes, the shell
 removes the backslashes and the name matches nothing.

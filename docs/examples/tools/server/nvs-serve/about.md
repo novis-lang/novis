@@ -1,20 +1,17 @@
-`nvs serve` starts a web server that runs your program one time for each HTTP request.
+`nvs serve` starts a web server. For each HTTP request, it runs your program from its first line.
 
 `nvs serve app.nvs` serves one file at `/`. Without a file, it serves what the `[[server.mount]]`
 blocks of `nvs.toml` name. The server listens on `127.0.0.1:8000`, or on the address that
-`--listen`, `--port` or `[server] listen` sets. It compiles every file at the start. A file with a
-compile error never runs. Each request to that file gets the status `500` until you fix the file.
-When no file compiles, the server does not start. Development and production use the same command.
+`--listen`, `--port` or `[server] listen` sets. It compiles every file when it starts. A request to a
+file with a compile error gets the status `500`. When no file compiles, the server does not start.
 
-The server shares new connections between all CPU cores. The `[queue]` workers run background jobs,
-and the server shares them between all CPU cores too.
+The server uses all CPU cores for requests, and for the background jobs of the `[queue]` block.
 
-Each request starts the program at its first line, with its own memory. Variables do not keep their
-values between requests. Data that must last after the request ends goes into a session, a cache or
-a database.
+Each request has its own memory. Variables do not keep their values between requests. Put data that
+must last into a session, a cache or a database.
 
-If no request used a program for some time, the server deletes its compiled code. The next request
-to that program compiles it again. Other requests keep running during that compile.
+When no request has used a program for some time, the server deletes the program's compiled code.
+The next request compiles it again. Requests to other programs keep running during that compile.
 
 **The example below** reads a request's path and one header. It then adds 1 to a static variable.
-That variable is 0 at the start of every request.
+A static variable starts at 0 again in every request.

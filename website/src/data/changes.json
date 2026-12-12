@@ -1,6 +1,30 @@
 {
   "entries": [
     {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "tools:cli/nvs-code"
+      ],
+      "text": "`nvs code` saves an index, a list of every name and where it is used, in the folder where Novis keeps its data. When that folder cannot be written, it now uses your cache folder, such as `~/.cache/nvs`, and prints one line with both folders. The first run on a project, before it has an index, now reads each file one time and uses less memory."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "tools:cli/nvs-code"
+      ],
+      "text": "`nvs code outline <file>` lists the classes, functions and other declarations of one file. `outline` now reads only that file. Before, it read the whole project to build its index first."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "tools:cli/nvs-check"
+      ],
+      "text": "`nvs check` now uses less memory on a large program. It reads each file one time, and it looks for warnings in one file at a time."
+    },
+    {
       "kind": "new",
       "breaking": false,
       "features": [

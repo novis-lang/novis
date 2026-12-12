@@ -1192,7 +1192,7 @@
   "docs/examples/core/Request-Mount/name/01-one-program-at-two-doors.nvs": "9404683c87906941",
   "docs/examples/core/Request-Mount/name/02-a-mount-without-a-name.nvs": "0a6672de65da57db",
   "docs/examples/core/Request-Mount/name/03-a-name-with-a-capture.nvs": "889c7ba3af560c99",
-  "docs/examples/core/Request-Mount/name/about.md": "037edf116299871d",
+  "docs/examples/core/Request-Mount/name/about.md": "44b9178ec94e2da6",
   "docs/examples/core/Request-Mount/prefix/about.md": "65f31d9f7fc31a95",
   "docs/examples/core/Request-Part/saveTo/about.md": "0086badb47284d78",
   "docs/examples/core/Request/files/02-a-form-with-files-and-text-fields.nvs": "0f45fc54614d47e5",
@@ -1980,7 +1980,7 @@
   "docs/examples/tools/cli/nvs-code/05-inline-a-variable-and-a-method.nvs": "118fb663ebabc580",
   "docs/examples/tools/cli/nvs-code/06-add-a-parameter-to-a-method.nvs": "f9cc048862ac9c17",
   "docs/examples/tools/cli/nvs-code/07-extract-an-interface.nvs": "4e93367237dc1b99",
-  "docs/examples/tools/cli/nvs-code/about.md": "accbaf363b39e945",
+  "docs/examples/tools/cli/nvs-code/about.md": "cf58048ff81548dd",
   "docs/examples/tools/cli/nvs-code/billing/Cart.nvs": "c196dfac0e596c8c",
   "docs/examples/tools/cli/nvs-code/parts/Priced.nvs": "7f00317956184c42",
   "docs/examples/tools/cli/nvs-debug-link/about.md": "77630b006dc8abb4",
@@ -2021,7 +2021,7 @@
   "docs/examples/tools/server/nvs-reload/02-an-edit-is-live-at-once.nvs": "68dca5a940aac0a8",
   "docs/examples/tools/server/nvs-reload/about.md": "14c6ff33969042ac",
   "docs/examples/tools/server/nvs-reload/details.md": "1fe778e7e6bcd1f7",
-  "docs/examples/tools/server/nvs-serve/about.md": "702d5a80ebd602dc",
+  "docs/examples/tools/server/nvs-serve/about.md": "c84327b507cabe3a",
   "docs/examples/tools/server/nvs-serve/details.md": "cc3fe93aa4a41d39",
   "docs/examples/tools/server/nvs-service/01-the-settings-a-service-reads.nvs": "d75d3b0cb95fc8ff",
   "docs/examples/tools/server/the-server-block/01-the-settings-of-this-server.nvs": "1f81d64e4fd6a0ac",
@@ -3351,5 +3351,5 @@
   "website/src/content/docs/tools/editor/index.mdx": "47f05539a4ad668e",
   "website/src/content/docs/tools/profiler/index.mdx": "38959b30880db87b",
   "website/src/content/docs/tools/test-runner/index.mdx": "6f32f32c27da2ec7",
-  "website/src/data/changes.json": "29a59e3a5d0499bc"
+  "website/src/data/changes.json": "a0fefa61edc4b89d"
 }
