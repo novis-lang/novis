@@ -676,7 +676,8 @@ builds, and the session builds once they all end.
     (`CheckCache::set_drop_walked`, `61bf4cead0`).
   - [x] A check finds what each file read in sorted lists of the graph's rows
     (`file_key::Surfaces`, `70053993ae`): every core 150.93, 1.82 times one worker.
-  - [ ] The parts of a plan share one `Surfaces` (### Next).
+  - [x] The parts of a plan share one `Surfaces` (`008b47d97d`): every core 138.52,
+    1.67 times one worker.
   - [ ] What the check holds per part, probed and cut (### Next).
   - [ ] The test passes, its `ignore` is removed, and `CODE_EVERY_CORE` is lowered.
 - [ ] Run `bun nv start-cost --profile check` and `--profile code` (`code refs`) again, and fix the
@@ -938,19 +939,19 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first two items are done. The profile item stays open
-until the final bounds hold. The check is at 327,599 allocations over 40,029 tokens (8.18
+until the final bounds hold. The check is at 327,720 allocations over 40,029 tokens (8.19
 per token, bound 9.0) and 70.18 bytes per source byte (bound 77.2). A cold `code refs` at
-one worker is at 83.04 bytes per source byte (bound 91.4) and 12.29 allocations per token
-(bound 13.6). At every core it measured 150.93 and 20.64, 1.82 times the one-worker peak;
+one worker is at 83.04 bytes per source byte (bound 91.4) and 12.28 allocations per token
+(bound 13.6). At every core it measured 138.52 and 20.62, 1.67 times the one-worker peak;
 its bounds stay at 228 and 30 until the workers item, because that figure moves with timing.
 
-This session worked on the workers' peak, measured with `.agent-tmp/peak.sh` (below), and
-took two slices. An index worker's part keeps no second copy of an output it walked
-(`CheckCache::set_drop_walked`, `61bf4cead0`): 54k fewer allocations on the 100-copy tree,
-and no move in the peak. A check finds what each file read in sorted lists of the graph's
-rows (`file_key::Surfaces`, `70053993ae`): one build fell from 2.25 MB to 0.93 MB on the
-100-copy tree, its allocations from 3.74M to 3.50M, and its every-core peak from 151 MB to
-132 MB. `1d2ad78112` formats three `nvs-ir` files the session before left unformatted.
+This session took one slice. The parts of an index plan read one copy of the graph's rows
+(`008b47d97d`). `file_key::Surfaces` owns what it reads: an `Arc` of each file's rows and
+an 8-byte place per row. A plan's check keeps it (`Graph::keep_surfaces`, in
+`index::plan_entry`), `SharedSignatures` carries it, and a part's check reads it when
+`Surfaces::fits` its files, base and class graph. On the 100-copy tree a cold `code refs`
+peaks at 72.4 MB at 1 worker, 79.9 at 4 and 108.8 at every core, down from 72.8, 84.3 and
+131.6, with the same allocations.
 
 Nightly 48852666865 ran on `origin/main`, `e3a5a4e8ea`, which is still unchanged, and the
 acceptance sweep named its seven failed jobs again. Local `main` has a fix for each:
@@ -962,41 +963,51 @@ sweep keeps naming this run, and the next session checks `git rev-parse origin/m
 
 ### Next
 
-**The workers' peak: what one part holds while it runs.** A cold `code refs` on the 100-copy
-tree (`.agent-tmp/start-cost/large`, `Shop3\Book`) now peaks at 72.8 MB at 1 worker, 84.3 at
-4 and 131.6 at every core (16), with 3.50M to 3.54M allocations. `sh .agent-tmp/peak.sh 1 4
-all` prints both figures per worker count, each with a fresh `--data`. With `PROBE=<n>` it
-also prints the first `n` lines with `PROBE` on standard error, for `eprintln!` probes of
-`nvs_runtime::budget::thread_live_bytes()` and `peak_bytes()` (a worker thread's own heap)
-put in by hand and taken out before a commit.
+**The workers' peak: what one part's check holds while it runs.** `sh .agent-tmp/peak.sh 1 4
+all` prints the peak and allocations of a cold `code refs` on the 100-copy tree
+(`.agent-tmp/start-cost/large`, `Shop3\Book`) per worker count, each with a fresh `--data`.
+With `PROBE=<n>` it also prints the first `n` lines with `PROBE` on standard error, for
+`eprintln!` probes of `nvs_runtime::budget::thread_live_bytes()` and `peak_bytes()` (a
+worker thread's own heap) put in by hand and taken out before a commit.
 
-What the probes showed, per part of 128 files of 2101, before `70053993ae`: the worker's
-heap rose about 7 MB above its start while the part ran, and about 1.5 MB stayed (the
-records, freed on the server's thread). `Surfaces::new` over all 2101 files of the graph
-was 2.25 MB of it (`graph::Graph::check_with`, `file_key.rs`), now 0.93 MB. The check
-itself (`check_program_partial` through `session.check`) adds about 2 MB it keeps and 2.5 MB
-more at its peak. The cache's retained outputs were not it: dropping them after the part
-moved nothing.
+What the probes showed after `008b47d97d`, per part of 128 files of 2101, at 4 workers (a
+part's first part on a worker is larger: it adopts the plan's signatures, 0.54 MB):
 
-The fix, in order: 1. **Share one `Surfaces` between the parts of a plan.** It depends only
-on the graph's parses and `ClassGraph`, so every part builds the same one again: 0.93 MB
-per worker in flight. It borrows the rows from the parse cache (`Surfaces<'a>`), so a shared
-form holds the parse cache's `Arc<Entry>` per file, or an owned copy of the rows' symbols
-built once by the plan (`plan_entry`) and sent in `Resolution`. Weigh which first. 2.
-**Probe inside the check** for the 4.5 MB: put probes around `check_program_partial`'s
-phases (`crates/nvs-types/src/check.rs`, the walk loop near `keep_walked`, and
-`after_walk`). `nvs-types` has no `nvs-runtime`, so probe from `graph::Graph::check_with`'s
-closure, or pass a probe in. The interner copy per part (`Arc::make_mut`) and the walk's
-`FileOutput`s are the candidates. 3. Then, if the walk's facts are the rest, a part builds
-each file's `Indexed` record as that file's walk ends and frees its facts, as the list
-before this one planned (`occurrences` and `FileScope::of` read `Analysed`'s program-wide
-`exprs`, so check what they read beyond one file first). 4. Remove the `ignore` on
+| Step | Kept | Peak above the part's start |
+|---|---|---|
+| `adopt_signatures` | -0.32 MB (the last part's outputs freed) | |
+| `Arc::make_mut` of the interner, in `check_with` | 0.16 MB | |
+| the check closure (`check_program_partial`) | 0.85 MB | 3.55 MB above the check's start |
+| `check_resolved` in all | 1.14 MB | |
+| `build_analysis` (the records, freed on the server's thread) | 1.48 MB | 3.62 MB in all |
+
+Every part's check names all 2101 files as `bodies` (`check_with`'s `why`: the adopt clears
+the stamps), and `left_out` keeps the other parts' files from their walk. So the 2.7 MB that
+the check frees before it returns is the walk of 128 files and what `after_walk` builds over
+the program. On `large_program` the test needs the every-core peak within 1.25 times 83.04,
+about 104 bytes per source byte, against 138.52: about 0.4 MB less per extra worker.
+
+The fix, in order: 1. **Probe inside `check_program_partial`** (`crates/nvs-types/src/check.rs`,
+the walk loop near `keep_walked`, and `after_walk`). `nvs-types` has no `nvs-runtime`, so
+pass a probe in, such as a `&dyn Fn(&str)` the closure in `document::check_resolved` gives.
+Find which phase makes the 2.7 MB. 2. If it is a program-wide pass over all 2101 files that
+a part repeats (the route, command or link tables, `fold_signatures`, the uses), the plan's
+check has the same result: share it in `SharedSignatures` as the rows now are. 3. If it is
+the walk's facts, a part builds each file's `Indexed` record as that file's walk ends and
+frees its facts (`occurrences` and `FileScope::of` read `Analysed`'s program-wide `exprs`, so
+check what they read beyond one file first). 4. `build_analysis`'s 1.48 MB of records per
+part is held until the server's thread takes them: a smaller record (`index::record`) cuts
+the per-worker peak too. 5. Remove the `ignore` on
 `a_cold_index_peak_does_not_grow_with_its_workers` and lower `CODE_EVERY_CORE`. Smaller
 parts stay declined (parts of 32 made 1.2M allocations against 794k), and so does a cap on
-the workers. On `large_program` the test needs the every-core peak within 1.25 times 83.04,
-about 104 bytes per source byte: each of 15 extra parts may add about 0.1 MB.
+the workers.
 
-Tests that may go red at the full gate, from this session: an `nvs-lsp` test that counts a
+Tests that may go red at the full gate, from this session: an `nvs-lsp` test that pins a
+part's recorded reads where the part's own parse cache held fewer files than its plan's
+(the part now hashes the plan's rows, so a file it had no parse of is no longer in the
+shared read), and a `graph` test that calls `share_signatures` on a shared `&Graph`.
+
+Tests that may go red at the full gate, from the session before: an `nvs-lsp` test that counts a
 worker's checks or walks of a file a cold index's part walked before (its output is now
 kept without facts, so a later check walks it again), and a `file_key` or `graph` test whose
 recorded read hash covers a class declared in two files (its rows now hash in symbol order,
