@@ -1989,6 +1989,10 @@ fn collect_members(
         .get(qname)
         .is_some_and(|sym| sym.kind == SymbolKind::Interface);
     reject_members_declared_twice(members, qname, env);
+    if env.uses.is_on() {
+        // At most one entry per member, so a file's part fills its map with one allocation.
+        table.member_reads.reserve(members.len());
+    }
     for member in members {
         // Each member's lookups go into a set of their own while it is
         // collected, so a lookup of the member can replay them.
