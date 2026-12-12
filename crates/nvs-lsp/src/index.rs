@@ -2369,25 +2369,32 @@ impl SymbolIndex {
             return;
         }
         let mut records: Vec<(PathBuf, Indexed)> = Vec::new();
-        let mut skipped: FxHashSet<PathBuf> = FxHashSet::default();
-        let mut reads = Vec::new();
+        let mut loaded: Vec<SharedReads> = Vec::new();
+        let mut reads: Option<SharedReads> = None;
         let mut folders = None;
         for part in parts.into_iter().flatten() {
-            if reads.is_empty() {
-                reads = part.reads;
+            if reads.is_none() {
+                reads = Some((Arc::clone(&part.reads), part.loaded));
                 folders = part.folders;
             }
             records.extend(part.records);
-            skipped.extend(part.skipped);
+            // The parts of one plan share their reads, which are walked once.
+            if !loaded
+                .iter()
+                .any(|(seen, _)| Arc::ptr_eq(seen, &part.reads))
+            {
+                loaded.push((part.reads, part.loaded));
+            }
         }
         let recorded: FxHashSet<&PathBuf> = records.iter().map(|(key, _)| key).collect();
         let is_moved = |key: &PathBuf| moved.iter().any(|(at, _)| at == key);
-        // A file the result took as indexed or recorded with an old text, that
-        // the index no longer holds. One this turn dropped or that changed is
-        // indexed again at the entry's next turn, and any other sends the
-        // entry to this thread's analysis.
-        let lost: BTreeSet<PathBuf> = skipped
+        // A file the result took as indexed, because no part recorded it, or
+        // recorded with an old text, that the index no longer holds. One this
+        // turn dropped or that changed is indexed again at the entry's next turn,
+        // and any other sends the entry to this thread's analysis.
+        let lost: BTreeSet<PathBuf> = loaded
             .iter()
+            .flat_map(|(keys, count)| &keys[..*count])
             .chain(moved.iter().map(|(key, _)| key))
             .filter(|key| {
                 !recorded.contains(key)
@@ -2408,6 +2415,7 @@ impl SymbolIndex {
             .into_iter()
             .filter(|key| reached.contains(key) || is_moved(key))
             .collect();
+        let (reads, loaded) = reads.unwrap_or_else(|| (Arc::from([]), 0));
         // In the order the graph loaded them, which is the serial analysis's.
         let order: FxHashMap<&PathBuf, usize> = reads
             .iter()
@@ -2422,9 +2430,9 @@ impl SymbolIndex {
             entry: entry.to_path_buf(),
             records,
             reads,
+            loaded,
             folders,
-            skipped: Vec::new(),
-            skipped_rows: FxHashMap::default(),
+            skipped_rows: Vec::new(),
             work: Work::default(),
         });
         self.after_turn(entry, before);
@@ -2479,11 +2487,11 @@ impl SymbolIndex {
         // over, or compares other rows than this result read, the rows it
         // read are lost.
         let unrecorded_reach_is_waiting = parts.iter().flatten().all(|analysis| {
-            analysis.reads.iter().all(|read| {
+            analysis.reads.iter().enumerate().all(|(at, read)| {
                 !moved(read)
                     || taken.iter().any(|(key, _)| key == read)
                     || self.waiting_reach(read).is_some_and(|before| {
-                        analysis.skipped_rows.get(read) == Some(&before.digest())
+                        analysis.skipped_rows.get(at).copied().flatten() == Some(before.digest())
                     })
             })
         });
@@ -3739,7 +3747,7 @@ impl SymbolIndex {
                 Some(folders) => self.programs.insert(analysis.entry.clone(), folders),
                 None => self.programs.remove(&analysis.entry),
             };
-            self.reads.insert(analysis.entry, analysis.reads);
+            self.reads.insert(analysis.entry, analysis.reads.to_vec());
         }
         self.reach_moved();
     }
@@ -3925,23 +3933,26 @@ pub(crate) struct Analysis {
     /// Each file the analysis reached that the index did not hold when it
     /// started, under `canonical_key`, in the order the graph loaded them.
     records: Vec<(PathBuf, Indexed)>,
-    /// Every file the analysis read, under `canonical_key`, entry first.
-    reads: Vec<PathBuf>,
+    /// Every file the analysis read, under `canonical_key`, entry first: the
+    /// files it loaded, then the ones it was lent. Every part of one plan
+    /// shares the plan's list.
+    reads: Arc<[PathBuf]>,
+    /// How many of [`reads`](Self::reads), from the first, the analysis
+    /// loaded. A worker's result is analysed again if one it did not record
+    /// was dropped before its turn.
+    loaded: usize,
     /// The folders of the entry's `autoload` map with their features, under
     /// `canonical_key`, and `None` for an entry analysed with another
     /// program's map, which is no program of its own.
     folders: Option<Vec<(PathBuf, Features)>>,
-    /// Each file the analysis reached and left out because the index held it.
-    /// A worker's result is analysed again if one of them was dropped before
-    /// its turn.
-    skipped: Vec<PathBuf>,
-    /// The digest of the surface rows each file in
-    /// [`skipped`](Self::skipped) had in the text this analysis read, where
-    /// its parse cache held them. A worker's result that read such a file
-    /// after it changed is kept only if these are the rows the file's
-    /// waiting reach compares ([`SymbolIndex::keep_green`]). One path and 32
-    /// bytes per skipped file, for as long as the result is in flight.
-    skipped_rows: FxHashMap<PathBuf, Digest>,
+    /// The digest of the surface rows each loaded file the analysis left out,
+    /// because the index held it, had in the text this analysis read, where
+    /// its parse cache held them, at the file's place in
+    /// [`reads`](Self::reads). A worker's result that read such a file after
+    /// it changed is kept only if these are the rows the file's waiting reach
+    /// compares ([`SymbolIndex::keep_green`]). 33 bytes per loaded file, for
+    /// as long as the result is in flight.
+    skipped_rows: Vec<Option<Digest>>,
     /// The front-end work the analysis did, and all the file-system work of
     /// building its records.
     work: Work,
@@ -3996,7 +4007,7 @@ pub(crate) fn analyse_entry(
         session,
         entry,
         &indexed,
-        analysed,
+        (analysed, None),
         (before, started),
     ))
 }
@@ -4009,32 +4020,51 @@ fn build_analysis(
     session: &Session,
     entry: Entry<'_>,
     indexed: &impl Fn(&Path) -> bool,
-    analysed: Analysed,
+    (analysed, shared): (Analysed, Option<SharedReads>),
     (before, started): (nvs_diagnostics::work::FileWork, SystemTime),
 ) -> (Analysed, Analysis) {
     let open = reads.open_keys();
     // The entry was loaded by the path the caller gave, and every other file
-    // by the key the walk resolved.
-    let key_of = |loaded: &Loaded| -> Option<PathBuf> {
-        if loaded.id == analysed.entry {
-            return Some(entry.key.to_path_buf());
-        }
-        analysed.map.file(loaded.id).path().map(Path::to_path_buf)
+    // by the key the walk resolved. A part of a plan shares the plan's list.
+    let has_key = |loaded: &&Loaded| {
+        loaded.id == analysed.entry || analysed.map.file(loaded.id).path().is_some()
     };
+    let (read, loaded_count) = shared.unwrap_or_else(|| {
+        let mut keys: Vec<PathBuf> = analysed
+            .loaded
+            .iter()
+            .filter(has_key)
+            .map(|loaded| {
+                if loaded.id == analysed.entry {
+                    return entry.key.to_path_buf();
+                }
+                analysed
+                    .map
+                    .file(loaded.id)
+                    .path()
+                    .map_or_else(PathBuf::new, Path::to_path_buf)
+            })
+            .collect();
+        let count = keys.len();
+        keys.extend(analysed.lent.iter().cloned());
+        (Arc::from(keys), count)
+    });
     let mut records = Vec::new();
-    let mut skipped = Vec::new();
-    let mut skipped_rows = FxHashMap::default();
-    for loaded in analysed.loaded.iter() {
-        let Some(key) = key_of(loaded) else {
-            continue;
-        };
-        if indexed(&key) {
+    let mut skipped_rows = vec![None; loaded_count];
+    for ((loaded, key), skipped_row) in analysed
+        .loaded
+        .iter()
+        .filter(has_key)
+        .zip(read.iter())
+        .zip(skipped_rows.iter_mut())
+    {
+        if indexed(key) {
             if let Some((_, rows)) = session.parses.hashes(analysed.map.file(loaded.id)) {
-                skipped_rows.insert(key.clone(), rows.digest());
+                *skipped_row = Some(rows.digest());
             }
-            skipped.push(key);
             continue;
         }
+        let key = key.clone();
         let text = analysed.map.file(loaded.id).text();
         let stamp = if open.contains(&key) {
             None
@@ -4061,12 +4091,6 @@ fn build_analysis(
         indexed.from_buffer = open.contains(&key);
         records.push((key, indexed));
     }
-    let reads = analysed
-        .loaded
-        .iter()
-        .filter_map(key_of)
-        .chain(analysed.lent.iter().cloned())
-        .collect();
     let folders = analysed.program.is_none().then(|| {
         analysed
             .autoload
@@ -4079,14 +4103,18 @@ fn build_analysis(
     let analysis = Analysis {
         entry: entry.key.to_path_buf(),
         records,
-        reads,
+        reads: read,
+        loaded: loaded_count,
         folders,
-        skipped,
         skipped_rows,
         work,
     };
     (analysed, analysis)
 }
+
+/// Every file a graph read, the loaded ones first and then the lent ones,
+/// with the count of the loaded ones, which every part of one plan shares.
+pub(crate) type SharedReads = (Arc<[PathBuf]>, usize);
 
 /// What a worker's plan returns: the files of the entry's graph, the work of
 /// resolving it, and the resolution its parts check against.
@@ -4123,7 +4151,7 @@ pub(crate) fn plan_entry(
         session.forget_shared_surfaces();
         return None;
     };
-    let graph = analysed
+    let graph: Vec<PathBuf> = analysed
         .loaded
         .iter()
         .filter_map(|loaded| {
@@ -4136,9 +4164,13 @@ pub(crate) fn plan_entry(
     let mut work = analysed.work;
     work.files = nvs_diagnostics::work::so_far() - before;
     // The parts start from the interner and the signatures this check left,
-    // so no worker collects the graph's signatures again.
+    // so no worker collects the graph's signatures again. They share one list
+    // of the graph's reads: one copy of its paths per plan, in place of one
+    // per part.
     let resolution = kept.map(|mut resolution| {
         resolution.keep_signatures(session.share_signatures());
+        let reads: Arc<[PathBuf]> = graph.iter().chain(analysed.lent.iter()).cloned().collect();
+        resolution.keep_reads(reads, graph.len());
         Arc::new(resolution)
     });
     session.forget_shared_surfaces();
@@ -4177,6 +4209,7 @@ pub(crate) fn analyse_part(
     // outputs: the program's table takes each one whole, and the cache keeps
     // no second copy of its facts while the part runs.
     session.checks.set_drop_walked(true);
+    let shared = resolution.reads();
     let analysed = crate::document::check_resolved(
         reads,
         session,
@@ -4206,7 +4239,7 @@ pub(crate) fn analyse_part(
         session,
         entry,
         &indexed,
-        analysed,
+        (analysed, shared),
         (before, started),
     ))
 }

@@ -446,16 +446,16 @@ const CODE_ONE_WORKER: Ratios = Ratios {
     loads_per_file: 1.1,
 };
 
-/// The same call at every core measured, at 15 workers, 110.11 bytes per source byte, 18.56
+/// The same call at every core measured, at 15 workers, 102.37 bytes per source byte, 17.53
 /// allocations per token, 1 parse and 1 load per file. A part checks
 /// against its plan's resolution and starts from its plan's signatures, and interns its own
 /// types over its plan's interner, so neither the loads, the signatures nor the interner grow
-/// with the workers. The peak and the allocations still do, so a
-/// machine with more than 16 cores can go over these bounds until that stops (the goal's stage
-/// 9). A CI runner has four.
+/// with the workers. The parts of a plan share one list of the files the plan read. The peak
+/// is 1.24 to 1.26 times the peak at one worker, which
+/// [`a_cold_index_peak_does_not_grow_with_its_workers`] bounds.
 const CODE_EVERY_CORE: Ratios = Ratios {
-    peak_per_byte: 228.0,
-    allocations_per_token: 30.0,
+    peak_per_byte: 112.7,
+    allocations_per_token: 19.3,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
@@ -706,10 +706,15 @@ fn a_cold_index_loads_each_file_once() {
 /// A cold index's peak heap at every core stays within 1.25 times its peak at one worker, so
 /// what the workers hold together is the graphs of the jobs in flight, never a copy of the
 /// tree each. It measured 4.44 times at 15 workers when each part resolved its entry's whole
-/// graph again, 4.09 times once a part checks against its plan's resolution, and 1.72 times
-/// once a part also starts from its plan's signatures.
+/// graph again, 4.09 times once a part checks against its plan's resolution, 1.72 times
+/// once a part also starts from its plan's signatures, and 1.24 to 1.26 times once the parts of
+/// a plan share their interner and their list of the files the plan read.
 #[test]
-#[ignore = "red at 1.72 times until what each worker still holds is found (docs/goals/lean-front-end.md stage 6)"]
+#[ignore = "red at up to 1.26 times until what each part's check holds is cut (docs/goals/lean-front-end.md stage 9)"]
+#[allow(
+    clippy::print_stderr,
+    reason = "a run prints its ratio, so a session judges a change by three runs"
+)]
 fn a_cold_index_peak_does_not_grow_with_its_workers() {
     let (dir, _, _) = large_program("flat-in-workers");
     let peaks: Vec<f64> = [Some("1"), None]
@@ -726,6 +731,10 @@ fn a_cold_index_peak_does_not_grow_with_its_workers() {
         })
         .collect();
     let (one, every) = (peaks[0], peaks[1]);
+    eprintln!(
+        "the peak at every core is {every} bytes, {:.2} times the {one} at one worker",
+        every / one
+    );
     assert!(
         every <= one * 1.25,
         "the peak at every core is {every} bytes, {:.2} times the {one} at one worker",

@@ -1826,6 +1826,10 @@ pub(crate) struct Resolution {
     /// The interner and the signatures the plan's check left, which each part
     /// starts from. `None` until the plan's check ran.
     signatures: Option<Arc<crate::graph::SharedSignatures>>,
+    /// Every file the graph read under `canonical_key`, the loaded ones first
+    /// and then the lent ones, with the count of the loaded ones. Each part's
+    /// result shares it. `None` until the plan's check ran.
+    reads: Option<crate::index::SharedReads>,
 }
 
 /// A plan's resolution is read by the parts on every worker.
@@ -1858,6 +1862,17 @@ impl Resolution {
     /// What the plan's check left, which each part starts from.
     pub(crate) fn signatures(&self) -> Option<&crate::graph::SharedSignatures> {
         self.signatures.as_deref()
+    }
+
+    /// Keeps `reads`, every file the plan read with the count of the loaded
+    /// ones, for each part's result.
+    pub(crate) fn keep_reads(&mut self, reads: Arc<[PathBuf]>, loaded: usize) {
+        self.reads = Some((reads, loaded));
+    }
+
+    /// What [`keep_reads`](Self::keep_reads) kept.
+    pub(crate) fn reads(&self) -> Option<crate::index::SharedReads> {
+        self.reads.clone()
     }
 }
 
@@ -2031,6 +2046,7 @@ fn resolve_lent(
         parsed,
         siblings: lent_siblings,
         signatures: None,
+        reads: None,
     })
 }
 
@@ -2068,6 +2084,7 @@ pub(crate) fn check_resolved(
         parsed,
         siblings: _,
         signatures: _,
+        reads: _,
     } = resolution;
     // Every diagnostic so far is a parse's, a declaration's or the graph's,
     // and the same whatever the check leaves out.
