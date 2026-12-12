@@ -5567,14 +5567,15 @@ fn occurrences<'a>(
     }
     found.extend(compared_names(analysed, scope, loaded, path));
 
-    let mut names = Vec::new();
-    let mut qualified = Vec::new();
+    let (mut names, mut qualified) = TYPE_NAMES.take();
+    names.clear();
+    qualified.clear();
     for ty in written_types_in(&loaded.stmts, 0, BytePos::MAX) {
         type_names(ty, &mut names, &mut qualified);
     }
     // A bare name inside an owner's body is the owner's alias first, as the
     // cursor reads it ([`FileScope::owned_alias`]).
-    for name in names {
+    for &name in &names {
         let symbol = scope
             .owned_alias(name)
             .map(|(owner, alias)| spelled.of([owner.as_str(), "::", alias]))
@@ -5589,7 +5590,7 @@ fn occurrences<'a>(
     }
     // `Owner::Name` in a type is a use of the owner, and of the alias or the
     // enum it declares under that name.
-    for (owner, member) in qualified {
+    for &(owner, member) in &qualified {
         let Some(class) = scope
             .written_name(owner)
             .and_then(|written| analysed.module.symbols.get(&written))
@@ -5610,6 +5611,9 @@ fn occurrences<'a>(
                 caller: caller(member),
             });
         }
+    }
+    if names.capacity() <= TYPE_NAMES_KEPT && qualified.capacity() <= TYPE_NAMES_KEPT {
+        TYPE_NAMES.set((names, qualified));
     }
 
     // Every `#[Name]` and every retrieval's `<Name>` is a use of the attribute
@@ -5664,6 +5668,12 @@ fn occurrences<'a>(
 /// [`occurrences`].
 const FOUND_KEPT: usize = 8192;
 
+/// The most type names of room a thread keeps in each of [`TYPE_NAMES`]' lists.
+const TYPE_NAMES_KEPT: usize = 4096;
+
+/// A file's bare and qualified type names, as [`occurrences`] collects them.
+type TypeNames = (Vec<Span>, Vec<(Span, Span)>);
+
 thread_local! {
     /// The list [`occurrences`] collects a file's uses in, kept emptied
     /// between files. A record keeps an exact copy of what it collected, so no
@@ -5677,6 +5687,12 @@ thread_local! {
     /// **What it spends:** per thread that indexes files, up to
     /// [`NODES_KEPT`] nodes of room (640 KiB), for as long as the thread lives.
     static NODES: std::cell::Cell<Vec<walk::FlatNode>> = const { std::cell::Cell::new(Vec::new()) };
+
+    /// The two lists [`occurrences`] collects a file's written type names in, kept
+    /// emptied between files. **What it spends:** per thread that indexes files, up to
+    /// [`TYPE_NAMES_KEPT`] names of room in each (144 KiB), for as long as the thread lives.
+    static TYPE_NAMES: std::cell::Cell<TypeNames> =
+        const { std::cell::Cell::new((Vec::new(), Vec::new())) };
 }
 
 /// The most nodes of room a thread keeps for its next file's walk in
