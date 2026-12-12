@@ -332,6 +332,7 @@ pub fn free_thread_spares() {
     locals::free_spares();
     record::free_spares();
     expr_table::free_spares();
+    nvs_hir::uses::free_spares();
 }
 
 use nvs_diagnostics::{SourceFile, Span};

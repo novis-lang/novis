@@ -36,7 +36,8 @@
 //! ([`Uses::recording_in_spare`]) and keeps one exact copy of each
 //! ([`Uses::settle`]), so a set grows in place and the output allocates once
 //! per set. **What it spends:** per thread that checks, two tables of at most
-//! [`SPARE_NAMES`] names each, for as long as the thread lives.
+//! [`SPARE_NAMES`] names each, until the thread ends or a language server's
+//! long idle frees them ([`free_spares`]).
 
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -253,6 +254,13 @@ impl Uses {
         out.sort_unstable();
         out
     }
+}
+
+/// Frees this thread's spare `used` and `missed` tables. A language server
+/// calls it at its long idle, through `nvs_types::free_thread_spares`, so its
+/// live heap at rest does not depend on which files it checked last.
+pub fn free_spares() {
+    SPARE.with(|spare| *spare.borrow_mut() = (Names::default(), Names::default()));
 }
 
 /// A table of exactly `set`'s names, which leaves `set` empty with its room.
