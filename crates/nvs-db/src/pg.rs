@@ -2134,6 +2134,20 @@ pub fn encode(value: Value) -> io::Result<Option<Vec<u8>>> {
     Ok(Some(rendered.into_bytes()))
 }
 
+/// A `Core\Time\Instant`, given as microseconds since the Unix epoch, as the
+/// text `timestamptz` reads: the UTC civil time and the offset `+00`.
+///
+/// The server reads it as the type the statement puts it in. A `timestamptz`
+/// column stores the moment, and a zone-less `timestamp` column stores the UTC
+/// civil time, because the cast to it drops the offset.
+///
+/// # Errors
+///
+/// [`crate::sql::instant_text`]'s, for a moment outside the years 1 to 9999.
+pub fn encode_instant(micros: i64) -> io::Result<Option<Vec<u8>>> {
+    crate::sql::instant_text(micros, "+00").map(|text| Some(text.into_bytes()))
+}
+
 impl PgColumn {
     /// The column's declared type, as `Core\Db`'s `ColumnType` names it — what
     /// `Core\Db\Rows::columns` answers for this column.
@@ -4058,6 +4072,32 @@ mod tests {
     };
     use crate::conn::{ColumnType, DbErrorKind, Driver, Isolation, ServerError};
     use crate::sql::{DEFAULT_STATEMENT_CACHE, StatementCache};
+
+    /// An `Instant` binds as `timestamptz` text: its UTC civil time with six
+    /// fraction digits and the offset `+00`. A moment before the epoch keeps
+    /// its fraction, and one past the year 9999 is refused.
+    #[test]
+    fn pg_binds_an_instant_as_timestamptz_microseconds() {
+        // 2026-12-09 10:11:12.123456 UTC.
+        assert_eq!(
+            super::encode_instant(1_796_811_072_123_456)
+                .expect("it binds")
+                .as_deref(),
+            Some(&b"2026-12-09 10:11:12.123456+00"[..])
+        );
+        assert_eq!(
+            super::encode_instant(-1_500_000)
+                .expect("it binds")
+                .as_deref(),
+            Some(&b"1969-12-31 23:59:58.500000+00"[..])
+        );
+        assert_eq!(
+            super::encode_instant(253_402_300_800_000_000)
+                .expect_err("the year 10000 has no timestamp")
+                .kind(),
+            io::ErrorKind::InvalidInput
+        );
+    }
 
     /// A cache that never caches, so a test about the wire asserts the unnamed
     /// statement rather than a cached name. The cached path has its own case.

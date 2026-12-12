@@ -1465,12 +1465,13 @@ pub(super) fn sqlite_column_value(
         ColumnType::Date => "a date",
         ColumnType::Time => "a time of day",
         ColumnType::DateTime => "a date and time",
+        ColumnType::Instant => "a date and time with an offset",
         ColumnType::Uuid => "a UUID",
         ColumnType::Decimal => "a number",
         ColumnType::Bool => "`0` or `1`",
         // `Int`, `Float`, `Text`, `Bytes` and `Other` are storage classes
         // SQLite has, so the cell is already the type map's answer — and this
-        // map never answers `Uint`, `Instant` or `Json`, which
+        // map never answers `Uint` or `Json`, which
         // `nvs_db::SqliteColumn::column_type` argues in full.
         _ => return Ok(sqlite_stored_value(cell)),
     };
@@ -1480,6 +1481,7 @@ pub(super) fn sqlite_column_value(
         (ColumnType::DateTime, SqliteValue::Text(text)) => {
             crate::time::datetime_of_text(text, zone)
         }
+        (ColumnType::Instant, SqliteValue::Text(text)) => crate::time::instant_of_text(text),
         (ColumnType::Uuid, SqliteValue::Text(text)) => crate::uuid::of_text(text),
         (ColumnType::Decimal, SqliteValue::Text(text)) => {
             nvs_runtime::Decimal::parse(text).map(Value::decimal)
@@ -2597,6 +2599,7 @@ mod tests {
         let statement = statement_in(
             dialect,
             encode,
+            0,
             0,
             Value::null(),
             &[Value::null(), sql, set],

@@ -4377,11 +4377,17 @@ pub(crate) fn time_of_day_of_text(text: &str) -> Option<Value> {
 /// `DATETIME`, read in the zone the connection declared — `offset` is [`datetime_at`]'s, for its reason.
 ///
 /// The separator is either ISO 8601's `T` or the space SQLite's own `datetime()`
-/// writes, which [`jiff`] reads as one grammar; a rendering carrying an offset
-/// is refused here rather than silently dropping it, because a column declared
-/// `datetime` is that rule's zone-*less* row and an `Instant` is what carries one.
+/// writes, which [`jiff`] reads as one grammar. A rendering carrying an offset,
+/// such as the text a bound `Instant` is stored as, reads by its own offset:
+/// the result is the same moment, in the declared zone. Dropping the offset
+/// would give a moment that many hours away.
 pub(crate) fn datetime_of_text(text: &str, offset: i32) -> Option<Value> {
-    let at: civil::DateTime = text.trim().parse().ok()?;
+    let text = text.trim();
+    if let Ok(moment) = text.parse::<Timestamp>() {
+        let zone = TimeZone::fixed(Offset::from_seconds(offset).ok()?);
+        return Some(datetime_built(&moment.to_zoned_datetime(zone)));
+    }
+    let at: civil::DateTime = text.parse().ok()?;
     datetime_at(
         &Civil {
             year: i32::from(at.year()),
@@ -4394,6 +4400,16 @@ pub(crate) fn datetime_of_text(text: &str, offset: i32) -> Option<Value> {
         },
         offset,
     )
+}
+
+/// A `Core\Time\Instant` off text that carries its offset, such as
+/// `2026-12-09 10:11:12.123456+00:00`: SQLite's `TIMESTAMPTZ` column, which
+/// holds the text a bound `Instant` is written as
+/// (`rule:core-classes/db-parameters`).
+///
+/// `None` for text with no offset, which names no moment.
+pub(crate) fn instant_of_text(text: &str) -> Option<Value> {
+    text.trim().parse::<Timestamp>().ok().map(instant_built)
 }
 
 /// The [`ZonedDateTime`] `at` names at a fixed offset, which is the whole of what the

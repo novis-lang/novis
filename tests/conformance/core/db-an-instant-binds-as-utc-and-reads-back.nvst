@@ -1,0 +1,59 @@
+--TEST--
+A `Core\Time\Instant` binds as UTC with microseconds and reads back from a `timestamptz` column as the same moment, rounded down to the microsecond, and a connection whose `time_zone` is not UTC throws naming its block — `rule:core-classes/db-parameters`
+--FILE--
+<?nvs
+// An `Instant` is bound as text with its UTC time and six fraction digits.
+// The column is declared `timestamptz`, so `Row::instant` reads it back.
+var $db = Core\Db::connect("main");
+$db->execute("create table events (id integer primary key, at timestamptz)", []);
+
+// The nanoseconds below a microsecond are dropped when the value is bound.
+var $at = Core\Time\Instant::fromIso("2026-12-09T10:11:12.123456789Z");
+$db->execute("insert into events (at) values (?)", [$at]);
+// A moment before 1970 rounds down too.
+$db->execute(
+    "insert into events (at) values (:at)",
+    ["at" => Core\Time\Instant::fromIso("1969-12-31T23:59:59.0000005Z")]
+);
+
+foreach ($db->query("select at from events order by id", [])->all() as Core\Db\Row $row) {
+    var $read = $row->instant("at");
+    if ($read != null) {
+        echo $read->toIso(), "\n";
+    }
+}
+
+// The stored text compares in time order, so a bound `Instant` works in a `WHERE`.
+var $later = $db->query(
+    "select count(*) as n from events where at > ?",
+    [Core\Time\Instant::fromIso("2000-01-01T00:00:00Z")]
+)->all();
+foreach ($later as Core\Db\Row $row) {
+    echo "later ", $row->int("n"), "\n";
+}
+
+// This connection declares a zone two hours east of UTC, so the bind throws.
+var $local = Core\Db::connect("local");
+try {
+    $local->execute("select ?", [$at]);
+    echo "bound\n";
+} catch (LogicError $refused) {
+    echo $refused->message, "\n";
+}
+--FILE nvs.toml--
+[capabilities.db]
+connect = ["main", "local"]
+
+[db.main]
+driver = "sqlite"
+path = ":memory:"
+
+[db.local]
+driver = "sqlite"
+path = ":memory:"
+time_zone = "+02:00"
+--EXPECT--
+2026-12-09T10:11:12.123456Z
+1969-12-31T23:59:59Z
+later 1
+Core\Db\Connection::execute: a `Core\Time\Instant` cannot be bound on `[db.local]`, because its `time_zone` is `+02:00`. An `Instant` is stored in UTC. Set `time_zone = "UTC"` in `[db.local]`

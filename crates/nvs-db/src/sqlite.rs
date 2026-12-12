@@ -433,6 +433,20 @@ pub fn encode(value: Value) -> io::Result<SqliteValue> {
     })
 }
 
+/// A `Core\Time\Instant`, given as microseconds since the Unix epoch, as the
+/// text `YYYY-MM-DD HH:MM:SS.ffffff+00:00`.
+///
+/// SQLite has no time type, so the text is what the file holds. It carries its
+/// offset, so a reader finds the moment whatever zone the column was declared
+/// in, and it sorts in time order against every other value bound this way.
+///
+/// # Errors
+///
+/// [`crate::sql::instant_text`]'s, for a moment outside the years 1 to 9999.
+pub fn encode_instant(micros: i64) -> io::Result<SqliteValue> {
+    crate::sql::instant_text(micros, "+00:00").map(SqliteValue::Text)
+}
+
 /// One result column, as the statement described it before it was stepped.
 ///
 /// `declared` is the column's *declared* type and is the whole reason this type
@@ -477,8 +491,13 @@ impl SqliteColumn {
     /// than the rule — and where it *does* answer, its answer is kept, quirks
     /// included: a column declared `POINT` contains `INT` and describes as
     /// [`ColumnType::Int`], which is the integer affinity SQLite will really
-    /// give it. Order matters inside the first group too: `DATETIME` and
-    /// `TIMESTAMP` are checked before `TIME`, and `DATETIME` before `DATE`.
+    /// give it. Order matters inside the first group too: `TIMESTAMPTZ` and
+    /// `WITH TIME ZONE` are checked before `TIMESTAMP`, `DATETIME` and
+    /// `TIMESTAMP` before `TIME`, and `DATETIME` before `DATE`.
+    ///
+    /// A column declared `TIMESTAMPTZ` is [`ColumnType::Instant`], the type the
+    /// schema emitter writes for an `instant`. Its cells are the text
+    /// [`encode_instant`] binds, which carries its offset.
     ///
     /// The answers this map deliberately does not give:
     ///
@@ -506,7 +525,9 @@ impl SqliteColumn {
         let declared = declared.to_ascii_uppercase();
         let has = |needle: &str| declared.contains(needle);
 
-        if has("DATETIME") || has("TIMESTAMP") {
+        if has("TIMESTAMPTZ") || has("WITH TIME ZONE") {
+            ColumnType::Instant
+        } else if has("DATETIME") || has("TIMESTAMP") {
             ColumnType::DateTime
         } else if has("DATE") {
             ColumnType::Date
@@ -4043,6 +4064,8 @@ mod tests {
             ("time", ColumnType::Time),
             ("datetime", ColumnType::DateTime),
             ("timestamp", ColumnType::DateTime),
+            ("timestamptz", ColumnType::Instant),
+            ("timestamp with time zone", ColumnType::Instant),
             ("uuid", ColumnType::Uuid),
             ("point", ColumnType::Int),
             ("geometry", ColumnType::Other),
@@ -4136,6 +4159,24 @@ mod tests {
         );
         assert_eq!(conn.depth(), 0);
         drop(rows);
+    }
+
+    /// An `Instant` binds as text with its UTC civil time, six fraction digits
+    /// and the offset `+00:00`, and a column declared `TIMESTAMPTZ` describes as
+    /// an instant while a zone-less `DATETIME` stays a date and time.
+    #[test]
+    fn sqlite_binds_an_instant_as_utc_text() {
+        // 2026-12-09 10:11:12.123456 UTC.
+        assert_eq!(
+            super::encode_instant(1_796_811_072_123_456).expect("it binds"),
+            SqliteValue::Text("2026-12-09 10:11:12.123456+00:00".to_owned())
+        );
+        let column = |declared: &str| super::SqliteColumn {
+            name: "at".to_owned(),
+            declared: Some(declared.to_ascii_uppercase()),
+        };
+        assert_eq!(column("TIMESTAMPTZ(6)").column_type(), ColumnType::Instant);
+        assert_eq!(column("DATETIME(6)").column_type(), ColumnType::DateTime);
     }
 
     /// The type map's write half: a bound value takes a storage class rather than a text

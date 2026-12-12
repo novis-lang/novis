@@ -1225,6 +1225,22 @@ impl Connection {
         }
     }
 
+    /// `rule:core-classes/db-column-types`'s declared zone, in seconds east of
+    /// UTC, whichever backend this is.
+    ///
+    /// `nvs-stdlib` reads it before it binds a `Core\Time\Instant`, which binds
+    /// only where this is `0` (`rule:core-classes/db-parameters`).
+    #[must_use]
+    pub fn time_zone(&self) -> i32 {
+        match self {
+            Connection::Postgres(conn) => conn.time_zone(),
+            Connection::MySql(conn) => conn.time_zone(),
+            Connection::MariaDb(conn) => conn.time_zone(),
+            Connection::SqlServer(conn) => conn.time_zone(),
+            Connection::Sqlite(conn) => conn.time_zone(),
+        }
+    }
+
     /// What the other end reported itself as, spelled per driver by
     /// `rule:core-classes/server-version-is-what-the-server-said`.
     ///

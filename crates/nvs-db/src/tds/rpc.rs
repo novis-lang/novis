@@ -646,10 +646,41 @@ pub fn encode(value: Value) -> io::Result<Option<Vec<u8>>> {
     Ok(Some(rendered.into_bytes()))
 }
 
+/// A `Core\Time\Instant`, given as microseconds since the Unix epoch, as the
+/// text a `datetimeoffset(6)` reads: the UTC civil time and the offset
+/// `+00:00`.
+///
+/// It goes out as `nvarchar`, as every other text does, and the server casts it
+/// to the column's type. A `datetime2` column drops the offset and stores the
+/// UTC civil time.
+///
+/// # Errors
+///
+/// [`crate::sql::instant_text`]'s, for a moment outside the years 1 to 9999.
+pub fn encode_instant(micros: i64) -> io::Result<Option<Vec<u8>>> {
+    crate::sql::instant_text(micros, " +00:00").map(|text| Some(text.into_bytes()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::tds::testing::*;
+
+    /// An `Instant` binds as its UTC civil time with six fraction digits and
+    /// a zero offset, and a moment before the epoch keeps its fraction.
+    #[test]
+    fn tds_binds_an_instant_as_a_utc_datetimeoffset() {
+        // 2026-12-09 10:11:12.123456 UTC.
+        let micros = 1_796_811_072_123_456;
+        assert_eq!(
+            encode_instant(micros).expect("it binds").as_deref(),
+            Some(&b"2026-12-09 10:11:12.123456 +00:00"[..])
+        );
+        assert_eq!(
+            encode_instant(-1).expect("it binds").as_deref(),
+            Some(&b"1969-12-31 23:59:59.999999 +00:00"[..])
+        );
+    }
 
     #[test]
     fn an_rpc_names_sp_prepexec_and_carries_a_handle_a_declaration_the_sql_and_every_value() {

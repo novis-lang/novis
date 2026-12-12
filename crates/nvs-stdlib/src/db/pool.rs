@@ -192,13 +192,25 @@ pub(crate) fn wait_for_slot(
 /// both valid text, `t` and `1` are both valid bytes — and fails at the server
 /// or, worse, binds the wrong value. [`rendering_for`] is the single place the
 /// pair is made.
+///
+/// Each variant carries a second encoder for a `Core\Time\Instant`, given as
+/// microseconds since the Unix epoch in UTC. `nvs-db` cannot see `Core` classes
+/// (`rule:core-classes/db-crate-boundary`), so [`crate::db`] reads the
+/// `Instant` and hands the driver that number.
 #[derive(Clone, Copy)]
 pub(crate) enum Encoder {
     /// The four drivers with a wire: a type-map value as the octets that protocol
-    /// reads a parameter in, `None` for `null`.
-    Wire(fn(Value) -> std::io::Result<Option<Vec<u8>>>),
-    /// SQLite: a type-map value as one of five storage classes, `NULL` among them.
-    Sqlite(fn(Value) -> std::io::Result<nvs_db::SqliteValue>),
+    /// reads a parameter in, `None` for `null`, and an `Instant` the same way.
+    Wire(
+        fn(Value) -> std::io::Result<Option<Vec<u8>>>,
+        fn(i64) -> std::io::Result<Option<Vec<u8>>>,
+    ),
+    /// SQLite: a type-map value as one of five storage classes, `NULL` among
+    /// them, and an `Instant` as text.
+    Sqlite(
+        fn(Value) -> std::io::Result<nvs_db::SqliteValue>,
+        fn(i64) -> std::io::Result<nvs_db::SqliteValue>,
+    ),
 }
 
 /// `rule:core-classes/db-parameters`'s dialect and the type map's encoder for
@@ -224,17 +236,24 @@ pub(crate) enum Encoder {
 /// five, so that module's `no_dialect` splits on its own `migration` instead.
 pub(crate) fn rendering_for(driver: nvs_db::Driver) -> (nvs_db::Dialect, Encoder) {
     let encode = match driver {
-        nvs_db::Driver::Postgres => Encoder::Wire(nvs_db::encode),
-        nvs_db::Driver::MySql | nvs_db::Driver::MariaDb => Encoder::Wire(nvs_db::mysql::encode),
-        nvs_db::Driver::SqlServer => Encoder::Wire(nvs_db::tds::encode),
-        nvs_db::Driver::Sqlite => Encoder::Sqlite(nvs_db::sqlite::encode),
+        nvs_db::Driver::Postgres => Encoder::Wire(nvs_db::encode, nvs_db::pg::encode_instant),
+        nvs_db::Driver::MySql | nvs_db::Driver::MariaDb => {
+            Encoder::Wire(nvs_db::mysql::encode, nvs_db::mysql::encode_instant)
+        }
+        nvs_db::Driver::SqlServer => {
+            Encoder::Wire(nvs_db::tds::encode, nvs_db::tds::encode_instant)
+        }
+        nvs_db::Driver::Sqlite => {
+            Encoder::Sqlite(nvs_db::sqlite::encode, nvs_db::sqlite::encode_instant)
+        }
     };
     (nvs_db::Dialect::of(driver), encode)
 }
 
 /// [`rendering_for`] the connection filed under `key`, which is how a statement
 /// is written in its own connection's dialect rather than in one this module
-/// picked.
+/// picked, and that connection's declared zone in seconds east of UTC, which
+/// decides whether a `Core\Time\Instant` binds on it.
 ///
 /// It no longer refuses anything, and neither does anything downstream of it:
 /// every driver binds, every driver sends, and `runTransaction`'s [`transacting`] — the last
@@ -252,9 +271,10 @@ pub(super) fn rendering_of(
     key: u64,
     _block: &Value,
     named: &str,
-) -> Result<(nvs_db::Dialect, Encoder), Fault> {
-    let driver = filed_connection(ctx, key, named)?.driver();
-    Ok(rendering_for(driver))
+) -> Result<(nvs_db::Dialect, Encoder, i32), Fault> {
+    let filed = filed_connection(ctx, key, named)?;
+    let (dialect, encode) = rendering_for(filed.driver());
+    Ok((dialect, encode, filed.time_zone()))
 }
 
 /// The `nvs-db` connection filed under `key`, whichever driver it is.
@@ -390,7 +410,7 @@ mod tests {
                 "{driver:?} rewrites in the dialect `Dialect::of` gives it"
             );
             match encode {
-                Encoder::Wire(encode) => {
+                Encoder::Wire(encode, _) => {
                     let rendered =
                         encode(Value::bool(true)).expect("`true` renders on every driver");
                     let expected: &[u8] = if dialect == nvs_db::Dialect::PostgreSql {
@@ -404,7 +424,7 @@ mod tests {
                         "{driver:?} is paired with another protocol's encoder"
                     );
                 }
-                Encoder::Sqlite(encode) => {
+                Encoder::Sqlite(encode, _) => {
                     assert_eq!(
                         dialect,
                         nvs_db::Dialect::Sqlite,
@@ -432,7 +452,7 @@ mod tests {
     fn a_parameter_is_octets_on_every_driver_but_the_one_with_no_wire() {
         let owned: Vec<nvs_db::Driver> = nvs_db::Driver::ALL
             .into_iter()
-            .filter(|driver| matches!(rendering_for(*driver).1, Encoder::Sqlite(_)))
+            .filter(|driver| matches!(rendering_for(*driver).1, Encoder::Sqlite(..)))
             .collect();
         assert_eq!(
             owned,

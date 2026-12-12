@@ -13,3 +13,34 @@ type, so a `mixed` that turned out to be a list would reshape the query instead 
 `inList([])` throws. An empty list means "match nothing" inside `IN` and "match everything" inside
 `NOT IN`, the rewriter cannot tell which it is in, and picking one silently is worse than making the
 caller branch. Expansion changes the statement's arity, so the statement cache keys on it.
+
+**The bindable types** are `null`, `bool`, `int`, `uint`, `float`, `decimal`, `string`, `bytes` and
+`Core\Time\Instant`. Anything else throws `LogicError` naming its type, before anything is sent. A
+`DateTime`, a `Date` and a `TimeOfDay` are not bindable: a program converts one to text or to an
+`Instant` first.
+
+**An `Instant` binds as UTC with microseconds.** `nvs-stdlib` reads the `Instant` and gives the
+driver its microseconds since the Unix epoch, because `nvs-db` cannot see `Core` classes
+(`rule:core-classes/db-crate-boundary`). The count is the floor: nanoseconds below a microsecond are
+dropped, and a moment before 1970 rounds down. Every driver sends text its server casts to the
+column's type, since a parameter is text on every wire:
+
+- PostgreSQL: `YYYY-MM-DD HH:MM:SS.ffffff+00`, which `timestamptz` reads as the moment.
+- MySQL and MariaDB: the UTC civil time with no offset, which a `DATETIME(6)` stores.
+- SQL Server: the UTC civil time and ` +00:00`, which `datetimeoffset` reads as the moment.
+- SQLite: the UTC civil time and `+00:00`, stored as that text. A column declared `TIMESTAMPTZ` reads
+  it back as an `Instant`, and a zone-less `DATETIME` column reads it by its own offset.
+
+**A bind on a connection that is not UTC throws.** A zone-less column and MySQL's `DATETIME` store
+the civil time without an offset, and a connection whose `[db.<name>] time_zone` is not UTC reads
+that civil time back as another moment. So binding an `Instant` there throws `LogicError` naming the
+block and its zone, and says to set `time_zone = "UTC"`. The rule is the same on every backend, so a
+program moved from one to another keeps its behaviour. **Cost:** one class check per bound value,
+and no allocation beyond the encoded text.
+
+**Declined:**
+- **Binary timestamp parameters.** A binary `timestamptz` or `DATETIME` would need a parameter type
+  per marker, and every driver sends text with no type today. The text is one format call per bound
+  `Instant`.
+- **Converting to the connection's zone instead of throwing.** It would store a civil time in a zone
+  the column does not say, and a second connection with another zone would read it as another moment.

@@ -16,14 +16,17 @@ There is deliberately **no universal string**: the universal path is `get(): mix
 language's own `as`, so `Core\Db` never grows a second stringification table. Every value a row
 yields is `tainted` where its type can carry it, which closes stored injection by the same mechanism
 as reflected. Only `string` and `bytes` carry the qualifier, so arithmetic on an `int`, `decimal` or
-`Instant` column needs no laundering.
+`Instant` column needs no laundering. The map is read in the bind direction too: an `Instant` is
+bindable, as UTC with microseconds (`rule:core-classes/db-parameters`).
 
 `query` yields a dynamic `Db\Row` whose typed readers answer `?T`, a NULL column being an ordinary
 absence; `queryAs<T>` hydrates an inline shape or a `Core\Db\Codec` class, the same split as
 `Json::decode` and `decodeAs<T>`. Field names match column names exactly, so there is no
 snake-to-camel layer; `AS` in the SQL, or a derived codec's per-field `name`
 (`rule:core-classes/derive-property-list`), is the way to rename. SQLite has no date or time types: its mapping
-keys off the *declared* column type and throws on a value that does not parse. The declared zone is
+keys off the *declared* column type and throws on a value that does not parse. A column declared
+`TIMESTAMPTZ` reads as an `Instant` off text that carries its offset, and a `DATETIME` cell whose text
+carries an offset reads by that offset. The declared zone is
 a property of one database, written by the operator who knows what its columns mean, not an ambient
 process or request default (`rule:core-api/no-ambient-state`).
 

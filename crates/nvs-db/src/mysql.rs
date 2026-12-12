@@ -4010,6 +4010,20 @@ pub fn encode(value: Value) -> io::Result<Option<Vec<u8>>> {
     Ok(Some(rendered.into_bytes()))
 }
 
+/// A `Core\Time\Instant`, given as microseconds since the Unix epoch, as the
+/// UTC civil time with microseconds: the text a `DATETIME(6)` reads.
+///
+/// It carries no offset, so it is the moment only on a session whose zone is
+/// UTC. `nvs-stdlib` refuses the bind on any other connection before this runs
+/// (`rule:core-classes/db-parameters`).
+///
+/// # Errors
+///
+/// [`crate::sql::instant_text`]'s, for a moment outside the years 1 to 9999.
+pub fn encode_instant(micros: i64) -> io::Result<Option<Vec<u8>>> {
+    crate::sql::instant_text(micros, "").map(|text| Some(text.into_bytes()))
+}
+
 /// One column's value as the Novis value `rule:core-classes/db-column-types`'s
 /// table names, or `None` for the
 /// rows that are class instances.
@@ -4866,6 +4880,23 @@ mod tests {
     use nvs_config::tree::Database;
     use std::cell::Cell;
     use std::io;
+
+    /// An `Instant` binds as the UTC civil time with six fraction digits and no
+    /// offset, which is what a `DATETIME(6)` on a UTC session stores.
+    #[test]
+    fn mysql_binds_an_instant_as_a_utc_datetime() {
+        // 2026-12-09 10:11:12.123456 UTC.
+        assert_eq!(
+            super::encode_instant(1_796_811_072_123_456)
+                .expect("it binds")
+                .as_deref(),
+            Some(&b"2026-12-09 10:11:12.123456"[..])
+        );
+        assert_eq!(
+            super::encode_instant(0).expect("it binds").as_deref(),
+            Some(&b"1970-01-01 00:00:00.000000"[..])
+        );
+    }
 
     /// The nonce every case challenges with, and the password every case
     /// refuses to find on the wire.

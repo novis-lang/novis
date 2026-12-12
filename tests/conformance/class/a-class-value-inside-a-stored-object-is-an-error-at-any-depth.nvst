@@ -77,16 +77,16 @@ json {"top":{"kind":"Circle"}}
 cache: Core\Cache\Store::put(): cannot store a class. Convert it with `as string`
 session: Core\Session::setShortLived(): cannot store a class. Convert it with `as string`
 queue: Core\Queue::push: `arguments` cannot be stored: it contains a class. Convert it with `as string`
-db: Core\Db\Connection::query: a parameter of type `object` cannot be bound. A parameter must be `null`, `bool`, `int`, `uint`, `float`, `decimal`, `string` or `bytes`
+db: Core\Db\Connection::query: a parameter of type `object` cannot be bound. A parameter must be `null`, `bool`, `int`, `uint`, `float`, `decimal`, `string`, `bytes` or `Core\Time\Instant`
 == an array of objects
 json [{"kind":"Circle"}]
 cache: Core\Cache\Store::put(): cannot store a class. Convert it with `as string`
 session: Core\Session::setShortLived(): cannot store a class. Convert it with `as string`
 queue: Core\Queue::push: `arguments` cannot be stored: it contains a class. Convert it with `as string`
-db: Core\Db\Connection::query: a parameter of type `array` cannot be bound. A parameter must be `null`, `bool`, `int`, `uint`, `float`, `decimal`, `string` or `bytes`
+db: Core\Db\Connection::query: a parameter of type `array` cannot be bound. A parameter must be `null`, `bool`, `int`, `uint`, `float`, `decimal`, `string`, `bytes` or `Core\Time\Instant`
 == an anonymous object
 json {"inner":{"kind":"Circle"}}
 cache: Core\Cache\Store::put(): cannot store a class. Convert it with `as string`
 session: Core\Session::setShortLived(): cannot store a class. Convert it with `as string`
 queue: Core\Queue::push: `arguments` cannot be stored: it contains a class. Convert it with `as string`
-db: Core\Db\Connection::query: a parameter of type `object` cannot be bound. A parameter must be `null`, `bool`, `int`, `uint`, `float`, `decimal`, `string` or `bytes`
+db: Core\Db\Connection::query: a parameter of type `object` cannot be bound. A parameter must be `null`, `bool`, `int`, `uint`, `float`, `decimal`, `string`, `bytes` or `Core\Time\Instant`

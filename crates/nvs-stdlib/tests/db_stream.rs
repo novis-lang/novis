@@ -986,3 +986,121 @@ fn a_numeric_30_10_postgres_column_throws_on_read_rather_than_truncating() {
         "no refusal carries the value — `PgColumn::malformed`'s reason — and said: {refused}"
     );
 }
+
+/// The statement that reads one bound `Instant` back as its UTC civil time with
+/// six fraction digits, in `driver`'s own spelling.
+///
+/// The server casts the bound text to its own zone-carrying type, or to
+/// `DATETIME(6)` on the two that have none, and formats it again. So the text
+/// that comes back is the server's reading of the bind and not the bind itself.
+/// SQLite has no time type, so its leg reads back the text it stored.
+fn instant_read_back(driver: Driver) -> &'static str {
+    match driver {
+        Driver::Postgres => {
+            "select to_char(($1::timestamptz) at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') as t"
+        }
+        Driver::MySql | Driver::MariaDb => {
+            "select date_format(cast(? as datetime(6)), '%Y-%m-%d %H:%i:%s.%f') as t"
+        }
+        Driver::SqlServer => {
+            "select convert(nvarchar(30), cast(switchoffset(cast(@p1 as datetimeoffset(6)), \
+             '+00:00') as datetime2(6)), 121) as t"
+        }
+        Driver::Sqlite => "select ? as t",
+    }
+}
+
+/// The first column of [`instant_read_back`]'s one row, with `micros` bound
+/// through the driver's own `encode_instant`.
+///
+/// # Errors
+///
+/// Whatever the driver answered to the bind, the statement or the step.
+fn instant_text_back(conn: &mut Connection, micros: i64) -> io::Result<String> {
+    let sql = instant_read_back(conn.driver());
+    let read = match conn {
+        Connection::Postgres(pg) => {
+            let bound = nvs_db::pg::encode_instant(micros)?;
+            pg.stream(sql, &[bound.as_deref()])?;
+            let row = pg.stream_next_row()?.expect("the statement answers a row");
+            let columns = pg
+                .stream_columns()
+                .expect("an open walk describes its columns");
+            text(columns[0].decode(row.column(0)?)?)
+        }
+        Connection::MySql(mysql) => {
+            let bound = nvs_db::mysql::encode_instant(micros)?;
+            mysql.stream(sql, &[bound.as_deref()])?;
+            let row = mysql
+                .stream_next_row()?
+                .expect("the statement answers a row");
+            let columns = mysql
+                .stream_columns()
+                .expect("an open walk describes its columns");
+            let cell = row.value(0).expect("the row has the column it selected");
+            text(nvs_db::mysql::decode(&columns[0], cell)?)
+        }
+        Connection::MariaDb(maria) => {
+            let bound = nvs_db::mysql::encode_instant(micros)?;
+            maria.stream(sql, &[bound.as_deref()])?;
+            let row = maria
+                .stream_next_row()?
+                .expect("the statement answers a row");
+            let columns = maria
+                .stream_columns()
+                .expect("an open walk describes its columns");
+            let cell = row.value(0).expect("the row has the column it selected");
+            text(nvs_db::mysql::decode(&columns[0], cell)?)
+        }
+        Connection::SqlServer(tds) => {
+            let bound = nvs_db::tds::encode_instant(micros)?;
+            tds.stream(sql, &[bound.as_deref()])?;
+            let row = tds.stream_next_row()?.expect("the statement answers a row");
+            let columns = tds
+                .stream_columns()
+                .expect("an open walk describes its columns");
+            let cell = row.column(0).expect("the row has the column it selected");
+            text(nvs_db::tds::decode_column(&columns[0], cell)?)
+        }
+        Connection::Sqlite(sqlite) => {
+            let bound = nvs_db::sqlite::encode_instant(micros)?;
+            sqlite.stream(sql, vec![bound])?;
+            let cells = sqlite
+                .stream_next_row()?
+                .expect("the statement answers a row");
+            match cells.first().expect("the row has the column it selected") {
+                SqliteValue::Text(read) => read.clone(),
+                other => panic!("an `Instant` binds as text on SQLite: {other:?}"),
+            }
+        }
+    };
+    end_stream(conn);
+    Ok(read)
+}
+
+/// `rule:core-classes/db-parameters`: an `Instant` binds as UTC with
+/// microseconds, and the server reads the same moment back, to the
+/// microsecond, on whichever driver this process was pointed at.
+///
+/// A moment before 1970 is bound as well, because its fraction is where a
+/// rounding toward zero would show.
+// covers: Core\Db\Connection::query
+#[test]
+fn an_instant_binds_and_reads_back_on_this_server() {
+    let Some(mut conn) = leg() else {
+        return;
+    };
+    let driver = conn.driver();
+    for (micros, utc) in [
+        // 2026-12-09 10:11:12.123456 UTC.
+        (1_796_811_072_123_456, "2026-12-09 10:11:12.123456"),
+        (-1_500_000, "1969-12-31 23:59:58.500000"),
+    ] {
+        let read = instant_text_back(&mut conn, micros).expect("the server reads the bind");
+        assert!(
+            read.starts_with(utc),
+            "{} read the `Instant` bound as {utc} back as `{read}`",
+            driver.display_name()
+        );
+    }
+}

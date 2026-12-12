@@ -2987,6 +2987,37 @@ type, so a `mixed` that turned out to be a list would reshape the query instead 
 `NOT IN`, the rewriter cannot tell which it is in, and picking one silently is worse than making the
 caller branch. Expansion changes the statement's arity, so the statement cache keys on it.
 
+**The bindable types** are `null`, `bool`, `int`, `uint`, `float`, `decimal`, `string`, `bytes` and
+`Core\Time\Instant`. Anything else throws `LogicError` naming its type, before anything is sent. A
+`DateTime`, a `Date` and a `TimeOfDay` are not bindable: a program converts one to text or to an
+`Instant` first.
+
+**An `Instant` binds as UTC with microseconds.** `nvs-stdlib` reads the `Instant` and gives the
+driver its microseconds since the Unix epoch, because `nvs-db` cannot see `Core` classes
+([`core-classes/db-crate-boundary`](core-classes.md#core-classes-db-crate-boundary)). The count is the floor: nanoseconds below a microsecond are
+dropped, and a moment before 1970 rounds down. Every driver sends text its server casts to the
+column's type, since a parameter is text on every wire:
+
+- PostgreSQL: `YYYY-MM-DD HH:MM:SS.ffffff+00`, which `timestamptz` reads as the moment.
+- MySQL and MariaDB: the UTC civil time with no offset, which a `DATETIME(6)` stores.
+- SQL Server: the UTC civil time and ` +00:00`, which `datetimeoffset` reads as the moment.
+- SQLite: the UTC civil time and `+00:00`, stored as that text. A column declared `TIMESTAMPTZ` reads
+  it back as an `Instant`, and a zone-less `DATETIME` column reads it by its own offset.
+
+**A bind on a connection that is not UTC throws.** A zone-less column and MySQL's `DATETIME` store
+the civil time without an offset, and a connection whose `[db.<name>] time_zone` is not UTC reads
+that civil time back as another moment. So binding an `Instant` there throws `LogicError` naming the
+block and its zone, and says to set `time_zone = "UTC"`. The rule is the same on every backend, so a
+program moved from one to another keeps its behaviour. **Cost:** one class check per bound value,
+and no allocation beyond the encoded text.
+
+**Declined:**
+- **Binary timestamp parameters.** A binary `timestamptz` or `DATETIME` would need a parameter type
+  per marker, and every driver sends text with no type today. The text is one format call per bound
+  `Instant`.
+- **Converting to the connection's zone instead of throwing.** It would store a civil time in a zone
+  the column does not say, and a second connection with another zone would read it as another moment.
+
 <sub>See also [`core-classes/db-one-api`](core-classes.md#core-classes-db-one-api), [`core-classes/db-statement-members`](core-classes.md#core-classes-db-statement-members).</sub>
 
 <a id="core-classes-db-compile-time-query-checking"></a>
@@ -3043,14 +3074,17 @@ There is deliberately **no universal string**: the universal path is `get(): mix
 language's own `as`, so `Core\Db` never grows a second stringification table. Every value a row
 yields is `tainted` where its type can carry it, which closes stored injection by the same mechanism
 as reflected. Only `string` and `bytes` carry the qualifier, so arithmetic on an `int`, `decimal` or
-`Instant` column needs no laundering.
+`Instant` column needs no laundering. The map is read in the bind direction too: an `Instant` is
+bindable, as UTC with microseconds ([`core-classes/db-parameters`](core-classes.md#core-classes-db-parameters)).
 
 `query` yields a dynamic `Db\Row` whose typed readers answer `?T`, a NULL column being an ordinary
 absence; `queryAs<T>` hydrates an inline shape or a `Core\Db\Codec` class, the same split as
 `Json::decode` and `decodeAs<T>`. Field names match column names exactly, so there is no
 snake-to-camel layer; `AS` in the SQL, or a derived codec's per-field `name`
 ([`core-classes/derive-property-list`](core-classes.md#core-classes-derive-property-list)), is the way to rename. SQLite has no date or time types: its mapping
-keys off the *declared* column type and throws on a value that does not parse. The declared zone is
+keys off the *declared* column type and throws on a value that does not parse. A column declared
+`TIMESTAMPTZ` reads as an `Instant` off text that carries its offset, and a `DATETIME` cell whose text
+carries an offset reads by that offset. The declared zone is
 a property of one database, written by the operator who knows what its columns mean, not an ambient
 process or request default ([`core-api/no-ambient-state`](core-api.md#core-api-no-ambient-state)).
 

@@ -1,14 +1,12 @@
 --TEST--
-`Core\Db\Row::instant` refuses every column that carries no zone of its own, down to one an engine let a program declare `timestamptz`, and it still reads a NULL column as an absence — `rule:core-classes/db-column-types`
+`Core\Db\Row::instant` reads a SQLite column declared `timestamptz`, refuses every column that carries no zone of its own, and still reads a NULL column as an absence — `rule:core-classes/db-column-types`
 --FILE--
 <?nvs
 // covers: Core\Db\Row::instant
-// SQLite holds no zone-carrying column type: `rule:core-classes/db-column-types`'s SQLite half
-// folds every `TIMESTAMP` spelling into a zone-*less* reading, so `at` below is
-// declared with this member's own type name and is still a `Core\Time\DateTime`.
-// That is the column worth pinning — a reader deciding on the declaration
-// rather than on the value would answer it, and the moment it answered would be
-// a moment nobody wrote down a zone for.
+// SQLite has no time types, so the declaration decides: a column declared
+// `timestamptz` holds text with an offset, the text a bound `Instant` is
+// stored as, and reads as an `Instant`. A `datetime` column holds no offset,
+// and `->instant()` refuses it.
 use Core\Db\Row;
 
 var $db = Core\Db::connect("main");
@@ -18,7 +16,7 @@ $db->execute(
 );
 $db->execute(
     "insert into pings (at, seen, born, opens, label, missed) values (?, ?, ?, ?, ?, ?)",
-    ["2026-09-03 14:05:00", "2026-09-03 14:05:00", "2026-09-03", "09:30:00", "2026-09-03T14:05:00Z", null]
+    ["2026-09-03 14:05:00+00:00", "2026-09-03 14:05:00", "2026-09-03", "09:30:00", "2026-09-03T14:05:00Z", null]
 );
 
 array<Row> $one = $db->query("select at, seen, born, opens, label, missed from pings", [])->all();
@@ -61,7 +59,7 @@ connect = ["main"]
 driver = "sqlite"
 path = ":memory:"
 --EXPECT--
-instant over at: refused
+instant over at: answered
 instant over seen: refused
 instant over born: refused
 instant over opens: refused

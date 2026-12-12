@@ -515,12 +515,15 @@ pub(super) fn statement_of(
     named: &str,
 ) -> Result<Statement, Fault> {
     let (key, block) = handle_of(args[0], member)?;
-    let (dialect, encode) = rendering_of(ctx, key, &block, named)?;
-    statement_in(dialect, encode, key, block, args, named)
+    let (dialect, encode, zone) = rendering_of(ctx, key, &block, named)?;
+    statement_in(dialect, encode, zone, key, block, args, named)
 }
 
 /// [`statement_of`] with the connection already asked about, so a batch asks
 /// once for every set it binds rather than once per set.
+///
+/// `zone` is the connection's declared zone in seconds east of UTC, and a
+/// `Core\Time\Instant` binds only where it is `0` ([`instant_micros`]).
 ///
 /// The key and the block are passed in for that reason and not carried back out
 /// of [`handle_of`] again: they are the receiver's, and every set of a batch has
@@ -532,6 +535,7 @@ pub(super) fn statement_of(
 pub(super) fn statement_in(
     dialect: nvs_db::Dialect,
     encode: Encoder,
+    zone: i32,
     key: u64,
     block: Value,
     args: &[Value],
@@ -615,22 +619,29 @@ pub(super) fn statement_in(
     // A loop per shape rather than one loop with a `match` inside it: the rule
     // is identical and only the vector's type is not, and the refusal a value
     // draws is [`statement_failure`]'s on either side.
+    let refused = |why: std::io::Error| statement_failure(named, &block, Some(sql), true, &why);
     let binds = match encode {
-        Encoder::Wire(encode) => {
+        Encoder::Wire(encode, instant) => {
             let mut rendered: Vec<Option<Vec<u8>>> = Vec::with_capacity(rewritten.binds.len());
             for source in &rewritten.binds {
-                rendered.push(encode(bounds[source.arg].values[source.element]).map_err(
-                    |refused| statement_failure(named, &block, Some(sql), true, &refused),
-                )?);
+                let value = bounds[source.arg].values[source.element];
+                let one = match instant_micros(value, zone, &block) {
+                    Some(micros) => micros.and_then(instant),
+                    None => encode(value),
+                };
+                rendered.push(one.map_err(refused)?);
             }
             Binds::Wire(rendered)
         }
-        Encoder::Sqlite(encode) => {
+        Encoder::Sqlite(encode, instant) => {
             let mut rendered: Vec<nvs_db::SqliteValue> = Vec::with_capacity(rewritten.binds.len());
             for source in &rewritten.binds {
-                rendered.push(encode(bounds[source.arg].values[source.element]).map_err(
-                    |refused| statement_failure(named, &block, Some(sql), true, &refused),
-                )?);
+                let value = bounds[source.arg].values[source.element];
+                let one = match instant_micros(value, zone, &block) {
+                    Some(micros) => micros.and_then(instant),
+                    None => encode(value),
+                };
+                rendered.push(one.map_err(refused)?);
             }
             Binds::Sqlite(rendered)
         }
@@ -643,6 +654,53 @@ pub(super) fn statement_in(
         binds,
         plain_binds: false,
     })
+}
+
+/// The microseconds since the Unix epoch of `value`, where it is a
+/// `Core\Time\Instant`, and `None` for every other value.
+///
+/// The count is the floor: nanoseconds below a microsecond are dropped, and a
+/// moment before the epoch rounds down, never toward zero. The driver turns it
+/// into the UTC text its server reads (`rule:core-classes/db-parameters`).
+///
+/// **The bind needs a UTC connection.** MySQL's `DATETIME` and a zone-less
+/// column on every backend store the civil time with no offset. On a
+/// connection whose `time_zone` is not UTC, that civil time would read back as
+/// another moment. So a non-zero `zone` is an `InvalidInput` naming the block
+/// and its zone, which [`statement_failure`] throws as a `LogicError` before
+/// anything is sent. **Cost:** one class check per bound value, and no
+/// allocation beyond the encoded text.
+fn instant_micros(value: Value, zone: i32, block: &Value) -> Option<std::io::Result<i64>> {
+    if !crate::instance::is_instance(value, &crate::time::INSTANT) {
+        return None;
+    }
+    if zone != 0 {
+        return Some(Err(not_utc(block.as_text().unwrap_or("?"), zone)));
+    }
+    let at = crate::time::instant_of(&[value], 0, "bind").ok()?;
+    let nanos = i128::from(at.as_second()) * 1_000_000_000 + i128::from(at.subsec_nanosecond());
+    // Every `Instant` is within the years -9999 to 9999, about 3.2e17
+    // microseconds from the epoch, so the count always fits.
+    Some(Ok(
+        i64::try_from(nanos.div_euclid(1_000)).unwrap_or(i64::MAX)
+    ))
+}
+
+/// The refusal for an `Instant` bound on a connection whose declared zone is
+/// `zone` seconds east of UTC, naming the block it was opened from.
+fn not_utc(block: &str, zone: i32) -> std::io::Error {
+    let sign = if zone < 0 { '-' } else { '+' };
+    let magnitude = zone.unsigned_abs();
+    std::io::Error::new(
+        std::io::ErrorKind::InvalidInput,
+        format!(
+            "a `Core\\Time\\Instant` cannot be bound on `[db.{block}]`, because its `time_zone` \
+             is `{sign}{:02}:{:02}`. An `Instant` is stored in UTC. Set `time_zone = \"UTC\"` in \
+             `[db.{block}]`",
+            magnitude / 3_600,
+            magnitude / 60 % 60
+        ),
+    )
 }
 
 /// `rule:core-classes/db-statement-members`'s batch: one statement the wire is ready for, and one encoded
@@ -701,7 +759,7 @@ pub(super) fn batch_of(
     let (key, block) = handle_of(args[0], member)?;
     // Once for the batch: every set binds to the same connection, so asking per
     // set would be the same answer read `$sets` times.
-    let (dialect, encode) = rendering_of(ctx, key, &block, named)?;
+    let (dialect, encode, zone) = rendering_of(ctx, key, &block, named)?;
     // Unreachable from source for both, as in `statement_of`: the row declares
     // a `string` and an `array<array<mixed>>`, so `E0401` refuses either tag
     // first.
@@ -739,7 +797,15 @@ pub(super) fn batch_of(
                 set.tag_byte()
             )));
         }
-        let one = statement_in(dialect, encode, key, block, &[args[0], args[1], set], named)?;
+        let one = statement_in(
+            dialect,
+            encode,
+            zone,
+            key,
+            block,
+            &[args[0], args[1], set],
+            named,
+        )?;
         match &text {
             None => text = Some(one.sql),
             Some(first) if *first == one.sql => {}
@@ -857,6 +923,45 @@ mod tests {
             }
             other => panic!("a server's refusal is a `Db\\DbError`: {other:?}"),
         }
+    }
+
+    /// `rule:core-classes/db-parameters`: an `Instant` binds as its
+    /// microseconds since the epoch, rounded down, on a UTC connection. On a
+    /// connection with another `time_zone` the bind is an `InvalidInput` naming
+    /// the block and its zone, which [`statement_failure`] throws as a
+    /// `LogicError`.
+    #[test]
+    fn an_instant_bind_on_a_connection_that_is_not_utc_names_the_block() {
+        let block = Value::text("main");
+        let at = crate::time::instant_built(
+            jiff::Timestamp::new(-1, -1).expect("a moment before the epoch"),
+        );
+
+        let micros = instant_micros(at, 0, &block)
+            .expect("an `Instant` is recognized")
+            .expect("a UTC connection binds it");
+        assert_eq!(
+            micros, -1_000_001,
+            "the nanoseconds below a microsecond are dropped"
+        );
+        assert!(instant_micros(Value::int(7), 0, &block).is_none());
+
+        let refused = instant_micros(at, 2 * 3_600 + 30 * 60, &block)
+            .expect("an `Instant` is recognized")
+            .expect_err("a connection that is not UTC refuses it");
+        assert_eq!(refused.kind(), std::io::ErrorKind::InvalidInput);
+        assert_eq!(
+            refused.to_string(),
+            "a `Core\\Time\\Instant` cannot be bound on `[db.main]`, because its `time_zone` is \
+             `+02:30`. An `Instant` is stored in UTC. Set `time_zone = \"UTC\"` in `[db.main]`"
+        );
+        let west = instant_micros(at, -5 * 3_600, &block)
+            .expect("an `Instant` is recognized")
+            .expect_err("a zone west of UTC refuses it too");
+        assert!(west.to_string().contains("`-05:00`"), "{west}");
+
+        discard(at);
+        discard(block);
     }
 
     /// `rule:core-classes/db-error`: the server's sentence is never in

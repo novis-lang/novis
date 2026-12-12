@@ -938,8 +938,9 @@ fn positional_mismatch(placeholders: usize, arguments: usize) -> io::Error {
 /// The error for a bound value whose type no driver can send, naming that type
 /// in the words a program uses.
 ///
-/// Every driver's `encode` binds the same eight types, so the four of them
-/// share this sentence. The value's type is all it names: the value itself
+/// Every driver's `encode` binds the same eight types, and each driver's
+/// `encode_instant` binds a `Core\Time\Instant`, so the four of them share this
+/// sentence. The value's type is all it names: the value itself
 /// never reaches an error, for the reason [`crate::tds::encode`] gives. A class
 /// value gets a sentence of its own that names `as string`, because its address
 /// is valid only inside the compiled unit (`rule:types/class-reference`).
@@ -960,7 +961,7 @@ pub(crate) fn unbindable(value: nvs_runtime::Value) -> io::Error {
         io::ErrorKind::InvalidInput,
         format!(
             "a parameter {named} cannot be bound. A parameter must be `null`, `bool`, `int`, \
-             `uint`, `float`, `decimal`, `string` or `bytes`"
+             `uint`, `float`, `decimal`, `string`, `bytes` or `Core\\Time\\Instant`"
         ),
     )
 }
@@ -1186,6 +1187,58 @@ fn offset_seconds(written: &str) -> Option<i32> {
     // fat-fingered `+90:00` a refusal rather than a plausible number.
     let offset = sign * (hours * 3600 + minutes * 60 + seconds);
     (offset.abs() <= 18 * 3600).then_some(offset)
+}
+
+/// The UTC civil time `micros` microseconds after the Unix epoch, as
+/// `YYYY-MM-DD HH:MM:SS.ffffff` and then `suffix`: the text every driver binds a
+/// `Core\Time\Instant` as (`rule:core-classes/db-parameters`).
+///
+/// `nvs-stdlib` turns the `Instant` into `micros`, because this crate cannot see
+/// `Core` classes (`rule:core-classes/db-crate-boundary`). Each driver's
+/// `encode_instant` passes the suffix its server reads an offset in, or none
+/// where the server's column holds the UTC civil time itself. A parameter is
+/// text on every wire driver, so the server reads this as the column's type.
+///
+/// # Errors
+///
+/// `InvalidInput` for a moment outside the years 1 to 9999, which is the range
+/// every backend's timestamp types share.
+pub fn instant_text(micros: i64, suffix: &str) -> io::Result<String> {
+    let seconds = micros.div_euclid(1_000_000);
+    let fraction = micros.rem_euclid(1_000_000);
+    let days = seconds.div_euclid(86_400);
+    let of_day = seconds.rem_euclid(86_400);
+    // Howard Hinnant's `civil_from_days`: a 400-year era of 146,097 days, and
+    // a year that starts on 1 March so the leap day falls at its end.
+    let shifted = days + 719_468;
+    let era = shifted.div_euclid(146_097);
+    let day_of_era = shifted.rem_euclid(146_097);
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_index = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_index + 2) / 5 + 1;
+    let month = if month_index < 10 {
+        month_index + 3
+    } else {
+        month_index - 9
+    };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    if !(1..=9999).contains(&year) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!(
+                "a `Core\\Time\\Instant` in the year {year} cannot be bound. A database stores \
+                 the years 1 to 9999"
+            ),
+        ));
+    }
+    Ok(format!(
+        "{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02}.{fraction:06}{suffix}",
+        of_day / 3_600,
+        of_day / 60 % 60,
+        of_day % 60
+    ))
 }
 
 /// Exactly two ASCII digits as a number, which is what makes the compact
