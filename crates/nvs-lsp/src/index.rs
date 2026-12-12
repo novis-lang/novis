@@ -4107,6 +4107,7 @@ pub(crate) fn plan_entry(
     let mut kept = None;
     // The plan's check keeps the rows it read, and every part reads them.
     session.keep_surfaces();
+    session.flatten_interner();
     let analysed = crate::document::analyse_through_kept(
         reads,
         session,

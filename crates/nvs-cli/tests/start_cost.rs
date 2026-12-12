@@ -446,10 +446,11 @@ const CODE_ONE_WORKER: Ratios = Ratios {
     loads_per_file: 1.1,
 };
 
-/// The same call at every core measured, at 15 workers, 128.47 bytes per source byte, 18.70
+/// The same call at every core measured, at 15 workers, 110.11 bytes per source byte, 18.56
 /// allocations per token, 1 parse and 1 load per file. A part checks
-/// against its plan's resolution and starts from its plan's signatures, so neither the loads
-/// nor the signatures grow with the workers. The peak and the allocations still do, so a
+/// against its plan's resolution and starts from its plan's signatures, and interns its own
+/// types over its plan's interner, so neither the loads, the signatures nor the interner grow
+/// with the workers. The peak and the allocations still do, so a
 /// machine with more than 16 cores can go over these bounds until that stops (the goal's stage
 /// 9). A CI runner has four.
 const CODE_EVERY_CORE: Ratios = Ratios {

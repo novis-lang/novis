@@ -338,9 +338,9 @@ impl Next {
 /// **Cost:** one reference count for the interner and one per file's part,
 /// one map of the parts' keys, and a copy of the class graph. The plan's rows
 /// are one [`Surfaces`] for every part, about 0.9 MB on a graph of 2101 files,
-/// where each part in flight built its own before. A part copies
-/// the interner at its first new type, which is one interner per part and
-/// never a copy of the graph's signatures.
+/// where each part in flight built its own before. A part interns its own
+/// types in a layer over the plan's interner, so it copies neither the
+/// interner nor the graph's signatures.
 #[derive(Debug)]
 pub(crate) struct SharedSignatures {
     interner: Arc<TypeInterner>,
@@ -918,6 +918,27 @@ impl Graph {
         Carried(out)
     }
 
+    /// On a worker, before a plan: copies into the graph's interner the types of
+    /// the plan interner a part layered it over, so the interner the plan
+    /// shares sits on the `Core` base alone. Without it a worker's plans would
+    /// make a chain of interners, each keeping the plan before it alive. Every
+    /// id names the same type, so no kept output changes.
+    ///
+    /// **Cost:** one copy of the plan's interner, once per plan on a worker
+    /// that ran a part before it.
+    pub(crate) fn flatten_interner(&mut self) {
+        if !self.interner.is_over_shared() {
+            return;
+        }
+        let before = self.interner.own_len();
+        self.interner = Arc::new(self.interner.flattened());
+        // The size the interner settled at grows by the types it took in, so
+        // the copy does not read as growth.
+        if self.settled_len > 0 {
+            self.settled_len += self.interner.own_len() - before;
+        }
+    }
+
     /// On a worker, after a plan: the interner, the signature parts and the
     /// fold the plan's check left, with each part's key, for every part of the
     /// plan's graph to start from ([`adopt_signatures`](Self::adopt_signatures)).
@@ -952,12 +973,18 @@ impl Graph {
     /// interner already changes nothing.
     pub(crate) fn adopt_signatures(&mut self, shared: &SharedSignatures) {
         self.surfaces.clone_from(&shared.surfaces);
-        if Arc::ptr_eq(&self.interner, &shared.interner) {
+        if Arc::ptr_eq(&self.interner, &shared.interner)
+            || self.interner.is_bare_layer_over(&shared.interner)
+        {
             return;
         }
         self.leave_next();
         self.next = None;
-        self.interner = Arc::clone(&shared.interner);
+        // The part's own types go in a layer over the plan's interner, so the
+        // part never copies it.
+        self.interner = Arc::new(TypeInterner::layer_over_shared(Arc::clone(
+            &shared.interner,
+        )));
         self.checks.adopt(&shared.signatures);
         self.stamps.clear();
         self.pending.clear();

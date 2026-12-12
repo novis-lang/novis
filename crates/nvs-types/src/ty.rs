@@ -617,7 +617,7 @@ pub fn shared_list<T>(items: Vec<T>) -> Arc<[T]> {
 /// a reader a copy: every id the copy holds names the same type in both.
 #[derive(Clone, Debug, Default)]
 pub struct TypeInterner {
-    base: Option<&'static TypeInterner>,
+    base: Option<Base>,
     types: Vec<Ty>,
     index: FxHashMap<Ty, TypeId>,
     /// The `Core` aliases interned so far, each under the type it stands for
@@ -657,6 +657,25 @@ pub(crate) enum CoreName {
     EnumCase(&'static str, &'static str),
 }
 
+/// The frozen interner under another one: the process's `Core` base, or an
+/// interner another thread shares ([`TypeInterner::layer_over_shared`]).
+#[derive(Clone, Debug)]
+enum Base {
+    Static(&'static TypeInterner),
+    Shared(Arc<TypeInterner>),
+}
+
+impl std::ops::Deref for Base {
+    type Target = TypeInterner;
+
+    fn deref(&self) -> &TypeInterner {
+        match self {
+            Self::Static(base) => base,
+            Self::Shared(base) => base,
+        }
+    }
+}
+
 impl TypeInterner {
     /// An interner with nothing interned yet.
     #[must_use]
@@ -681,25 +700,97 @@ impl TypeInterner {
             self.is_empty(),
             "an interner is layered before its first type"
         );
-        self.base = Some(base);
+        self.base = Some(Base::Static(base));
+    }
+
+    /// An empty interner over `shared`, which no one interns into while it is
+    /// shared, so every id `shared` gave out names the same type here.
+    ///
+    /// **Cost:** a reference count. The types this interner adds are its own,
+    /// and `shared` is never copied. Each lookup of a type reads one more map
+    /// for each base. `shared` sits on the `Core` base alone, so there are
+    /// at most three maps in all.
+    ///
+    /// # Panics
+    /// Panics if `shared` itself sits on a shared interner, which would make
+    /// a chain of interners that each keeps the one under it.
+    #[must_use]
+    pub fn layer_over_shared(shared: Arc<Self>) -> Self {
+        assert!(
+            !shared.is_over_shared(),
+            "a shared interner sits on the `Core` base alone"
+        );
+        Self {
+            base: Some(Base::Shared(shared)),
+            ..Self::default()
+        }
+    }
+
+    /// Whether this interner sits on an interner another thread shares.
+    #[must_use]
+    pub const fn is_over_shared(&self) -> bool {
+        matches!(self.base, Some(Base::Shared(_)))
+    }
+
+    /// This interner with every shared base's types copied in, over the
+    /// process's `Core` base alone. Every id names the same type in both.
+    ///
+    /// **Cost:** one copy of each shared base's types and index.
+    #[must_use]
+    pub fn flattened(&self) -> Self {
+        let Some(Base::Shared(shared)) = &self.base else {
+            return self.clone();
+        };
+        let mut flat = shared.flattened();
+        flat.types.extend(self.types.iter().cloned());
+        flat.index
+            .extend(self.index.iter().map(|(ty, id)| (ty.clone(), *id)));
+        flat.aliases.extend(self.aliases.iter().copied());
+        flat.core_names
+            .extend(self.core_names.iter().map(|(name, id)| (*name, *id)));
+        flat
+    }
+
+    /// Whether this interner adds nothing to `shared`, the base it was layered over.
+    #[must_use]
+    pub fn is_bare_layer_over(&self, shared: &Arc<Self>) -> bool {
+        self.types.is_empty()
+            && matches!(&self.base, Some(Base::Shared(base)) if Arc::ptr_eq(base, shared))
+    }
+
+    /// Every type here and in the bases.
+    fn total_len(&self) -> usize {
+        self.base_len() + self.types.len()
     }
 
     fn base_len(&self) -> usize {
-        self.base.map_or(0, |base| base.types.len())
+        self.base.as_deref().map_or(0, Self::total_len)
+    }
+
+    /// The id `ty` was interned at, here or in a base.
+    fn find(&self, ty: &Ty) -> Option<TypeId> {
+        self.base
+            .as_deref()
+            .and_then(|base| base.find(ty))
+            .or_else(|| self.index.get(ty).copied())
     }
 
     /// Whether this interner sits on a frozen base, which is then the one
     /// [`crate::core_lib::base`] gives.
-    pub(crate) const fn is_layered(&self) -> bool {
-        self.base.is_some()
+    pub(crate) fn is_layered(&self) -> bool {
+        match &self.base {
+            Some(Base::Static(_)) => true,
+            Some(Base::Shared(base)) => base.is_layered(),
+            None => false,
+        }
     }
 
     /// The id a `Core` row's named type was interned at, here or in the base.
     pub(crate) fn core_name(&self, name: CoreName) -> Option<TypeId> {
         self.base
-            .and_then(|base| base.core_names.get(&name))
-            .or_else(|| self.core_names.get(&name))
-            .copied()
+            .as_deref()
+            .and_then(|base| base.core_name(name))
+            .or_else(|| self.core_names.get(&name).copied())
     }
 
     /// Records `id` as the type `name` interns to, for [`Self::core_name`].
@@ -716,10 +807,7 @@ impl TypeInterner {
     /// Interns `ty`, returning its `TypeId` — the same one a structurally
     /// identical `Ty` interned earlier already has.
     pub fn intern(&mut self, ty: Ty) -> TypeId {
-        if let Some(&id) = self.base.and_then(|base| base.index.get(&ty)) {
-            return id;
-        }
-        if let Some(&id) = self.index.get(&ty) {
+        if let Some(id) = self.find(&ty) {
             return id;
         }
         let id = TypeId(
@@ -738,9 +826,16 @@ impl TypeInterner {
     #[must_use]
     pub fn get(&self, id: TypeId) -> &Ty {
         let at = id.0 as usize;
-        match self.base {
-            Some(base) if at < base.types.len() => &base.types[at],
-            _ => &self.types[at - self.base_len()],
+        match self.base.as_deref() {
+            Some(base) => {
+                let base_len = base.total_len();
+                if at < base_len {
+                    base.get(id)
+                } else {
+                    &self.types[at - base_len]
+                }
+            }
+            None => &self.types[at],
         }
     }
 
@@ -850,7 +945,7 @@ impl TypeInterner {
     /// `Core\Bytes::Source|Core\Bytes::Chunks`.
     #[must_use]
     pub fn describe(&self, id: TypeId) -> String {
-        if let Some((_, name)) = self.alias_names().find(|(found, _)| *found == id) {
+        if let Some(name) = self.alias_of(id) {
             return name.to_owned();
         }
         match self.get(id) {
@@ -964,18 +1059,30 @@ impl TypeInterner {
     /// Records that `id` is what the `Core` alias `name` stands for, so
     /// [`Self::describe`] spells it by that name. The type is unchanged.
     pub(crate) fn name_alias(&mut self, id: TypeId, name: &'static str) {
-        if !self.alias_names().any(|(found, _)| found == id) {
+        if self.alias_of(id).is_none() {
             self.aliases.push((id, name));
         }
     }
 
-    /// Every alias name recorded here and in the base, the base's first.
-    fn alias_names(&self) -> impl Iterator<Item = (TypeId, &'static str)> + '_ {
+    /// The alias name recorded for `id`, in a base first.
+    fn alias_of(&self, id: TypeId) -> Option<&'static str> {
         self.base
-            .into_iter()
-            .flat_map(|base| base.aliases.iter())
-            .chain(self.aliases.iter())
-            .copied()
+            .as_deref()
+            .and_then(|base| base.alias_of(id))
+            .or_else(|| {
+                self.aliases
+                    .iter()
+                    .find(|(found, _)| *found == id)
+                    .map(|(_, name)| *name)
+            })
+    }
+
+    /// Every alias name recorded here and in the bases, the bases' first.
+    fn alias_names(&self, out: &mut Vec<(TypeId, &'static str)>) {
+        if let Some(base) = self.base.as_deref() {
+            base.alias_names(out);
+        }
+        out.extend(self.aliases.iter().copied());
     }
 
     /// A union's spelling: each alias whose members are all in it, by its
@@ -983,7 +1090,9 @@ impl TypeInterner {
     fn describe_union(&self, members: &[TypeId]) -> String {
         let mut rest: Vec<TypeId> = members.to_vec();
         let mut parts: Vec<String> = Vec::new();
-        for (alias, name) in self.alias_names() {
+        let mut aliases = Vec::new();
+        self.alias_names(&mut aliases);
+        for (alias, name) in aliases {
             let Ty::Union(inner) = self.get(alias) else {
                 continue;
             };
@@ -1460,6 +1569,38 @@ mod tests {
     fn identical_atoms_share_one_id() {
         let mut i = TypeInterner::new();
         assert_eq!(i.int(), i.int());
+    }
+
+    /// A part of the language server's index interns over its plan's
+    /// interner and copies none of it, and a plan flattens the layer again.
+    #[test]
+    fn a_layer_over_a_shared_interner_keeps_its_ids_and_copies_none() {
+        let mut plan = TypeInterner::new();
+        plan.layer_over(&crate::core_lib::base().interner);
+        let int = plan.int();
+        let string = plan.string();
+        let pair = plan.make_union([int, string]);
+        let plan = Arc::new(plan);
+        let mut part = TypeInterner::layer_over_shared(Arc::clone(&plan));
+        assert!(part.is_bare_layer_over(&plan));
+        assert_eq!(part.make_union([string, int]), pair);
+        assert_eq!(
+            part.own_len(),
+            0,
+            "a type the plan has is not interned again"
+        );
+        let float = part.float();
+        let wide = part.make_union([pair, float]);
+        assert!(!part.is_bare_layer_over(&plan));
+        assert!(part.is_layered());
+        let flat = part.flattened();
+        assert!(!flat.is_over_shared());
+        for id in [int, string, pair, float, wide] {
+            assert_eq!(flat.get(id), part.get(id));
+        }
+        let mut flat = flat;
+        assert_eq!(flat.make_union([float, string, int]), wide);
+        assert_eq!(flat.describe(wide), part.describe(wide));
     }
 
     #[test]
