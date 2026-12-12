@@ -2138,9 +2138,12 @@ fn check_every_path_returns(m: &MethodMember, body: &Block, return_ty: TypeId, e
     if m.return_type.is_none() {
         return;
     }
-    let name = span_text(env.src, m.name).to_owned();
+    // The label is written only into a diagnostic, so a body whose every path returns builds no
+    // text.
+    let src = env.src;
+    let name = span_text(src, m.name);
     let declared = m.return_type.as_ref().map_or(m.name, |t| t.span);
-    check_body_exits(&format!("`{name}`"), body, return_ty, declared, env);
+    check_body_exits(format_args!("`{name}`"), body, return_ty, declared, env);
 }
 
 /// `rule:types/declaration`'s promise read at both exits of one block body:
@@ -2161,7 +2164,7 @@ fn check_every_path_returns(m: &MethodMember, body: &Block, return_ty: TypeId, e
 /// `never` counts as an exit there. So that refusal is what keeps the walk
 /// sound, and the help it gives names the exits a `never` body has.
 pub(crate) fn check_body_exits(
-    subject: &str,
+    subject: impl std::fmt::Display,
     body: &Block,
     return_ty: TypeId,
     declared: Span,
