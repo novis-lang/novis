@@ -1,6 +1,7 @@
 Returns the whole query string of the request. The query string is the part of the address after
 the first `?`, such as `q=red+shoes&page=2`. The result is a `tainted string`. Tainted text came from
-the client, so Novis does not allow it in an SQL query or in HTML until you escape or check it.
+the client. Novis does not allow it in the text of an SQL query or in HTML. Pass it to SQL as a
+bound value, and escape it for HTML with `Core\Html::escape`.
 
 The text is returned exactly as it arrived. It is not decoded, so `+` stays a `+` and `%20` stays
 `%20`. An address with no `?` gives the empty string `""`. An address that ends with `?` gives `""`

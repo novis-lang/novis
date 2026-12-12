@@ -654,6 +654,10 @@
       "hash": "5b140d5e4d8b7ebb",
       "why": "Only the tests changed. They now read the tree as it is, and no behaviour moved."
     },
+    "Core\\Program::implementing": {
+      "hash": "5c3147414f06fd4b",
+      "why": "lean-front-end moved these tests while it cut the check's allocations; what a program sees did not change"
+    },
     "Core\\Queue\\AttemptError::errorClass": {
       "hash": "f28ec6050341b4a8",
       "why": "a reader's case now expects U+FFFD where a saved message had a line break; these three members return what they did"
@@ -801,6 +805,10 @@
     "directive:http.client.socket": {
       "hash": "e58699e3180ac84c",
       "why": "its tests and examples were rewritten for an option renamed elsewhere, such as maximumDepth or maximumAge; what it does is unchanged"
+    },
+    "lang:attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route": {
+      "hash": "852e7f05b26d161c",
+      "why": "lean-front-end moved these tests while it cut the check's allocations; what a program sees did not change"
     },
     "lang:enums/core-enums": {
       "hash": "888bcb2c799cbfc9",
