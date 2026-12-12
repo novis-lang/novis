@@ -796,6 +796,13 @@ builds, and the session builds once they all end.
           `code refs` 83.93 and 13.85, bounds 92.4 and 15.3.
         - [x] A new profile after `d55c12c7b3`: `Box<Expr>` 0.7% of blocks.
         - [ ] The maps that rehash while the check fills them (### Next).
+          - [x] The check cache's outputs and records reserve one room per program file
+            (`CheckCache::reserve_walk`), a class's method map one per written method, and
+            the effect summaries' map its function count: the registry check 329,909 to
+            329,783.
+          - [x] A method body's scope and live set have room for its parameters
+            (`LocalScope::with_params`, `Live::with_room`): 329,619.
+          - [ ] The span-to-`ExprId` map, `Uses`' map and the lowering's `Env`.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -826,11 +833,18 @@ one worker is at 83.93 bytes per source byte (bound 92.4) and 13.85 allocations 
 (bound 15.3). At every core it measured 171.96 and 23.79; its bounds stay at 228 and 30
 until the workers item, because that figure moves with timing.
 
-`Assign`'s target and value are one `Box<ast::AssignSides>`, and `Ternary` is one
-`Box<ast::TernaryParts>` (`d55c12c7b3`); `ExprKind::assign` and `ExprKind::ternary` build
-them. A cold debug check of `apps/registry` (`NOVIS_COUNT_WORK=1 target/debug/nvs --data
-<fresh dir> check public/index.nvs`, run there) went from 330,354 to 329,909 allocations.
-`c9af48b227` lowered the bounds above.
+This session sized three maps from counts they know (`73b061adc0`): the check cache's
+outputs and records (`CheckCache::reserve_walk`, one per program file), a class's method map
+(one per written method, `collect_members`) and the effect summaries' map (its function
+count). Then a method body's scope and live set (`01e40398f8`, `LocalScope::with_params`,
+`Live::with_room`). A cold debug check of `apps/registry` (`NOVIS_COUNT_WORK=1
+target/debug/nvs --data <fresh dir> check public/index.nvs`, run there) went from 329,909 to
+329,619 allocations; that count moves by about 20 between runs. The large program's check
+went from 397,046 to 397,010, and its peak stayed at 71.40, because the peak is in the
+lowering. The bounds did not move.
+
+Reserving `check_generic_args`' bindings from `sig.type_params` changed nothing and was
+dropped: a `Core` member's type variables come from unification.
 
 Nightly 48852666865 ran on `e3a5a4e8ea`, about 200 commits behind `main`, and every failure it
 names is fixed there (`fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95`, `08b317b2c7`).
@@ -850,11 +864,16 @@ lists 8.1%, the `Arg` lists 7.9%, `SourceMap::read` 4.5%, the `MethodSig` map's 
 3.3%, `Operands` 3.1%, `FileOutput`'s map rehash 2.7%, the span-to-`ExprId` map's rehash
 2.1%, `Uses`' map rehash 1.6%, `effects::Summary`'s map rehash 1.4%.
 
-**Next, in order.** 1. The maps that rehash while the check fills them and stay live at the
-peak: `FileOutput`'s (`SourceId` keyed, 2.7%), the span-to-`ExprId` map (2.1%), `Uses`'
-(1.6%) and the effect summaries' (`String` keyed, 1.4%). Each could reserve from a count it
-knows (the program's file count, the walk's expression count, the function count), which is
-less work and less room. 2. `QName::split_segments` and `QName`'s `Display` callers
+**Next, in order.** 1. The maps left that rehash while the check fills them. The
+span-to-`ExprId` map (2.1% live at the peak) is extended per file in `absorb_facts`
+(`crates/nvs-types/src/expr_table.rs:2896`). It mirrors `spans`, so it could be built once at
+`trim` with exact room. Read every `by_span` reader first: `record` repoints a span at its
+latest entry (`:3261`), and the lines near `:3082` and `:3117` filter it, so a rebuild must
+keep "latest entry wins" and no reader may run between the walk and `trim`. `Uses`' map
+(1.6%, `nvs_hir::uses::FileUses::at`, `uses.rs:240`) and the lowering's `Env`
+(`bind_local_value`, `crates/nvs-ir/src/lower/mod.rs:5089`) have no count to reserve from
+yet. Pitfall: `Vec::with_capacity(1)` is exact, so a list that grows past it regrows sooner
+than one whose first push took room for 4. Use `reserve`, which keeps the minimum of 4. 2. `QName::split_segments` and `QName`'s `Display` callers
 (`start-cost --callers`), each a name built to be thrown away. 3. The larger levers below: a
 per-file node arena, and the lowering's second pass over most files. Both rewrite every
 reader of `Expr`, so weigh them against the bound of 4 per token first: the check is near 10.
@@ -866,9 +885,8 @@ This session's `sides_fix.py` rewrote a `{ target, value }` pattern to `{ sides 
 `let ... else`, so check those by hand. A site edit through the shell is refused, so the
 script lives under `.agent-tmp/`.
 
-Tests that may go red at the full gate, from this session: none expected; clippy compiled
-every test, and the parser tests that match `Assign` and `Ternary` were adapted. From the
-sessions before: a test outside `nvs-syntax` that matches a `MethodCall` or
+Tests that may go red at the full gate, from this session: none expected. Only room changed,
+and no result. From the sessions before: none from the `Assign` and `Ternary` slice, and a test outside `nvs-syntax` that matches a `MethodCall` or
 `PropertyAccess` receiver's `kind`, an `nvs-lsp` test of `each_child_expr`'s order (a
 variable receiver is still yielded first), and a parser test that builds a `Binary` by hand.
 
