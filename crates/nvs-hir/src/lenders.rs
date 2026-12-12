@@ -22,7 +22,7 @@ use std::borrow::Borrow;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use ignore::WalkBuilder;
+use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use nvs_diagnostics::{Diagnostic, Diagnostics, SourceFile, SourceId, SourceMap, canonical_key};
 use nvs_syntax::ast::Stmt;
 use nvs_syntax::{Keyword, Lexer, TokenKind, check_declarations, parse_file};
@@ -764,8 +764,9 @@ fn holds_a_project(dir: &Path) -> bool {
 ///
 /// This is the one project walk: `nvs code`, the editor's workspace index,
 /// `nvs check`'s lender search and `nvs fmt` all read the files it returns
-/// (`rule:tooling/nvs-code-answers-about-the-project`). It goes through the
-/// `ignore` crate's [`WalkBuilder`], and:
+/// (`rule:tooling/nvs-code-answers-about-the-project`). It lists each folder
+/// with `read_dir` and reads each ignore file with the `ignore` crate's
+/// [`Gitignore`] matcher, and:
 ///
 /// * a `.gitignore` or `.ignore` in `root` or any directory under it is read,
 ///   also outside a git repository, and a path one of them names is skipped;
@@ -783,47 +784,120 @@ fn holds_a_project(dir: &Path) -> bool {
 /// A search for the program of one file walks more than this:
 /// [`around`] adds the folder this walk skipped on the way to that file.
 ///
-/// Cost: each ignore file is read once per walk, and its parsed patterns, a
-/// few KiB, live until the walk ends. Nothing here runs on the request path.
+/// An ignore file applies to its own folder and every folder under it. For
+/// each path, the nearest `.ignore` with a line that matches decides. Only
+/// when none does, the nearest `.gitignore` with a matching line decides. A
+/// `!` line keeps the path. These are the rules of the `ignore` crate's own
+/// walk with `require_git(false)`, which this walk replaced: that walk made
+/// about 25 allocations per file, and this one makes about three.
+///
+/// Cost: one path per entry of each folder it lists, and one list of them per
+/// folder while that folder is walked. Each ignore file is read once per walk,
+/// and its parsed patterns, a few KiB, live until its folder's walk ends.
+/// Nothing here runs on the request path.
 #[must_use]
 pub fn sources(root: &Path) -> Vec<PathBuf> {
-    walker(root)
-        .filter_entry(entered)
-        .build()
+    let mut files = Vec::new();
+    if walk_folder(root, &mut Vec::new(), &mut |_| true, Some(&mut files)) {
+        nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Listed);
+    } else if root.is_file() && root.extension().is_some_and(|ext| ext == "nvs") {
+        files.push(root.to_path_buf());
+    }
+    files
+}
+
+/// One folder's ignore files, each read when the folder lists it.
+#[derive(Default)]
+struct Ignores {
+    /// The folder's `.ignore`, which is read before every `.gitignore`.
+    ignore: Option<Gitignore>,
+    /// The folder's `.gitignore`.
+    git: Option<Gitignore>,
+}
+
+/// The ignore file `file` of the folder `dir`. A line that does not parse is
+/// left out, as the `ignore` crate's walk leaves it out, and a file whose
+/// lines do not build matches nothing.
+fn ignore_file(dir: &Path, file: &Path) -> Gitignore {
+    let mut builder = GitignoreBuilder::new(dir);
+    let _bad_line = builder.add(file);
+    builder.build().unwrap_or_else(|_| Gitignore::empty())
+}
+
+/// Whether the ignore files of `levels`, the walk's folders from its root
+/// down, skip `path`: the nearest `.ignore` with a matching line decides, and
+/// then the nearest `.gitignore`.
+fn ignored(levels: &[Ignores], path: &Path, dir: bool) -> bool {
+    let nearest = |pick: fn(&Ignores) -> Option<&Gitignore>| {
+        levels
+            .iter()
+            .rev()
+            .filter_map(pick)
+            .map(|matcher| matcher.matched(path, dir))
+            .find(|found| !found.is_none())
+    };
+    nearest(|level| level.ignore.as_ref())
+        .or_else(|| nearest(|level| level.git.as_ref()))
+        .is_some_and(|found| found.is_ignore())
+}
+
+/// Walks the folder `dir`, whose parent folders' ignore files are `levels`.
+///
+/// Each `.nvs` file no ignore file skips is pushed onto `files`. A folder no
+/// ignore file skips is entered when it is not `target`, `vendor` or a
+/// dot-folder and `enter` returns `true` for it, and each one entered counts
+/// as one listing. A link is neither a file nor a folder, so it is not
+/// followed. Returns `false` when `dir` cannot be listed.
+fn walk_folder(
+    dir: &Path,
+    levels: &mut Vec<Ignores>,
+    enter: &mut dyn FnMut(&Path) -> bool,
+    mut files: Option<&mut Vec<PathBuf>>,
+) -> bool {
+    let Ok(listing) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    let entries: Vec<(PathBuf, std::fs::FileType)> = listing
         .filter_map(Result::ok)
-        .inspect(|entry| {
-            if entry.file_type().is_some_and(|kind| kind.is_dir()) {
-                nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Listed);
+        .filter_map(|entry| Some((entry.path(), entry.file_type().ok()?)))
+        .collect();
+    let mut level = Ignores::default();
+    for (path, kind) in &entries {
+        match path.file_name() {
+            Some(name) if kind.is_file() && name == ".ignore" => {
+                level.ignore = Some(ignore_file(dir, path));
             }
-        })
-        .filter(|entry| entry.file_type().is_some_and(|kind| kind.is_file()))
-        .map(ignore::DirEntry::into_path)
-        .filter(|path| path.extension().is_some_and(|ext| ext == "nvs"))
-        .collect()
-}
-
-/// The walk [`sources`] makes, before it decides which folders to enter: the
-/// ignore files it reads and the links it does not follow.
-fn walker(root: &Path) -> WalkBuilder {
-    let mut walker = WalkBuilder::new(root);
-    walker
-        .hidden(false)
-        .parents(false)
-        .ignore(true)
-        .git_ignore(true)
-        .require_git(false)
-        .git_global(false)
-        .git_exclude(false)
-        .follow_links(false);
-    walker
-}
-
-/// Whether [`sources`] enters `entry` once no ignore file names it: every
-/// file, and every folder but `target`, `vendor` and a dot-directory.
-fn entered(entry: &ignore::DirEntry) -> bool {
-    let dir = entry.file_type().is_some_and(|kind| kind.is_dir());
-    let name = entry.file_name().to_str();
-    !(dir && name.is_some_and(|name| name == "target" || name == "vendor" || name.starts_with('.')))
+            Some(name) if kind.is_file() && name == ".gitignore" => {
+                level.git = Some(ignore_file(dir, path));
+            }
+            _ => {}
+        }
+    }
+    levels.push(level);
+    for (path, kind) in entries {
+        let folder = kind.is_dir();
+        if !(folder || kind.is_file()) || ignored(levels, &path, folder) {
+            continue;
+        }
+        if !folder {
+            if let Some(files) = files.as_deref_mut()
+                && path.extension().is_some_and(|ext| ext == "nvs")
+            {
+                files.push(path);
+            }
+            continue;
+        }
+        let name = path.file_name().and_then(|name| name.to_str());
+        if name.is_some_and(|name| name == "target" || name == "vendor" || name.starts_with('.'))
+            || !enter(&path)
+        {
+            continue;
+        }
+        nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Listed);
+        walk_folder(&path, levels, enter, files.as_deref_mut());
+    }
+    levels.pop();
+    true
 }
 
 /// The `.nvs` files a search for the program of `path` walks besides
@@ -866,19 +940,18 @@ pub fn skipped_folder(root: &Path, path: &Path) -> Option<PathBuf> {
     if folder == top || !folder.starts_with(&top) {
         return None;
     }
-    let on_the_way = folder.clone();
     let mut deepest = top.clone();
-    for entry in walker(&top)
-        .filter_entry(move |entry| entered(entry) && on_the_way.starts_with(entry.path()))
-        .build()
-        .filter_map(Result::ok)
-    {
-        if entry.file_type().is_some_and(|kind| kind.is_dir()) {
-            nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Listed);
-            if entry.path().components().count() > deepest.components().count() {
-                deepest = entry.into_path();
-            }
+    let mut on_the_way = |entered: &Path| {
+        if !folder.starts_with(entered) {
+            return false;
         }
+        if entered.components().count() > deepest.components().count() {
+            deepest = entered.to_path_buf();
+        }
+        true
+    };
+    if walk_folder(&top, &mut Vec::new(), &mut on_the_way, None) {
+        nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Listed);
     }
     if deepest == folder {
         return None;
@@ -990,6 +1063,25 @@ mod tests {
             ],
         );
         assert_eq!(found(&dir), ["cache.nvs", "src/main.nvs"]);
+    }
+
+    #[test]
+    fn the_nearest_ignore_file_with_a_matching_line_decides_and_ignore_wins_over_gitignore() {
+        let dir = tree(
+            "precedence",
+            &[
+                (".gitignore", "skip/\n*.tmp.nvs\n"),
+                (".ignore", "!skip/\n"),
+                ("sub/.gitignore", "!b.tmp.nvs\n"),
+                ("sub/.ignore", "c.nvs\n"),
+                ("a.nvs", ""),
+                ("skip/x.nvs", ""),
+                ("sub/b.tmp.nvs", ""),
+                ("sub/c.nvs", ""),
+                ("sub/d.tmp.nvs", ""),
+            ],
+        );
+        assert_eq!(found(&dir), ["a.nvs", "skip/x.nvs", "sub/b.tmp.nvs"]);
     }
 
     #[test]
