@@ -9,13 +9,10 @@
 //! names "no such column" and "a value that will not fit" as different
 //! refusals, and a `bool` that is really a `0` has to be told from a `7`.
 //!
-//! [`nvs_core_db_row_instant`] is the one member here with no reading on
-//! SQLite: its columns are the two that carry their own zone, and
-//! [`nvs_db::SqliteColumn::column_type`] folds every `TIMESTAMP` spelling into
-//! [`nvs_db::ColumnType::DateTime`], which this member refuses by class. Every
-//! proof program in this repository connects to an in-memory SQLite block, so
-//! that member's example, attack and bench are skipped in its file under
-//! `data/proofs/skip/` and its tests are not.
+//! [`nvs_core_db_row_instant`] reads a column that carries its own zone, and a
+//! zone-less one through the zone the connection declared. A derived
+//! `Instant` property reads both the same way, through
+//! [`crate::time::instant_of_datetime`].
 
 use super::*;
 
@@ -167,7 +164,10 @@ pub(super) unsafe fn hydrate(
     let mut issues: Vec<(String, String)> = Vec::new();
     for field in fields {
         let outcome = match row.get(field.key.as_bytes()) {
-            Some(held) => hydrated(field, held).map(owned),
+            Some(held) => match zone_less_instant(field, held) {
+                Some(instant) => Ok(instant),
+                None => hydrated(field, held).map(owned),
+            },
             // A column the result does not carry is this door's absent key, and
             // `rule:core-api/required-optional-and-nullable` answers it here as
             // `crate::json` answers it at the other one: a field whose
@@ -297,6 +297,25 @@ fn hand_written(
             ),
         )
     })
+}
+
+/// A fresh, owned `Core\Time\Instant` where `field` is a scalar `Instant`
+/// property and the column is zone-less, and `None` otherwise.
+///
+/// A zone-less column gives a `Core\Time\DateTime` in the zone the connection
+/// declared, and the property takes its moment, as `Row::instant` does
+/// (`rule:core-classes/db-column-types`). It is apart from [`hydrated`]
+/// because that path borrows and this one builds an object, so [`hydrate`]
+/// takes no second reference to it. A list's element is not converted.
+fn zone_less_instant(field: &nvs_runtime::CodecField, held: Value) -> Option<Value> {
+    use nvs_runtime::CodecTy;
+
+    if !matches!(field.ty, CodecTy::Class | CodecTy::ValueText)
+        || field.class.as_deref() != Some(crate::time::INSTANT.name)
+    {
+        return None;
+    }
+    crate::time::instant_of_datetime(held)
 }
 
 /// One column as the value one [`nvs_runtime::CodecField`] takes, borrowed from
@@ -1170,17 +1189,23 @@ nvs_runtime::nvs_helper! {
 }
 
 nvs_runtime::nvs_helper! {
-    /// `$row->instant(string $name): ?Core\Time\Instant` — `TIMESTAMPTZ` and
-    /// `datetimeoffset`.
+    /// `$row->instant(string $name): ?Core\Time\Instant` — `TIMESTAMPTZ`,
+    /// `datetimeoffset`, and every zone-less `DATETIME`, `TIMESTAMP` and
+    /// `datetime2`.
     ///
-    /// One of the four [`ROW`]'s docs name: the value is the `Core\Time\Instant`
-    /// [`column_value`] built out of the column, so this member is the lookup
-    /// and the class check and nothing else.
+    /// A column that carries its zone gives the `Core\Time\Instant`
+    /// [`column_value`] built, returned as it is. A zone-less column gives a
+    /// `Core\Time\DateTime` in the zone the connection declared, and
+    /// [`crate::time::instant_of_datetime`] returns its moment
+    /// (`rule:core-classes/db-column-types`).
     fn nvs_core_db_row_instant(_ctx, args: [2]) {
         let (name, found) = typed_column(args, "instant")?;
         let Some(value) = found else {
             return Ok(Value::null());
         };
+        if let Some(instant) = crate::time::instant_of_datetime(value) {
+            return Ok(instant);
+        }
         if !crate::instance::is_instance(value, &crate::time::INSTANT) {
             return Err(wrong_column_type(
                 "instant",
@@ -1978,34 +2003,22 @@ mod tests {
         released(row);
     }
 
-    /// **`Core\Db\Row::instant` answers the moment a row holds**, and refuses
-    /// the zone-*less* reading that is the only thing a column like that one's
-    /// carries on the engine every proof program here runs against.
+    /// **`Core\Db\Row::instant` returns the moment a row holds**, and refuses
+    /// a `Core\Time\Date`, which is an instance and names no moment.
     ///
-    /// This is the one place the answer is reached at all. SQLite folds every
-    /// `TIMESTAMP` spelling into `ColumnType::DateTime`, so this member's
-    /// example, attack and bench are skipped in its file under
-    /// `data/proofs/skip/` and the `.nvst` case beside them can
-    /// pin the refusals and nothing else. A row built here holds whatever it is
-    /// given, so the `TIMESTAMPTZ` column the member is written for is one
-    /// [`NvsArray::set`] away.
-    ///
-    /// `Core\Time\DateTime` is the refusal worth asserting: it is an instance,
-    /// it came out of a column spelled almost like this one's, and only the
-    /// class tells the two apart. The answer is read back through its own
-    /// rendering, so a member handing over the right class carrying some other
-    /// moment fails here rather than passing on the class check alone.
+    /// The answer is read back through its own rendering, so a member
+    /// returning the right class carrying some other moment fails here rather
+    /// than passing on the class check alone.
     // covers: Core\Db\Row::instant
     #[test]
-    fn instant_answers_the_moment_a_row_holds_and_refuses_a_zoneless_reading() {
+    fn instant_answers_the_moment_a_row_holds_and_refuses_a_date() {
         let mut ctx = Ctx::buffered();
         let moment = crate::time::instant_from_iso("2026-09-03T14:05:00Z")
             .expect("an RFC 3339 rendering is a moment");
-        let zoneless = crate::time::datetime_of_text("2026-09-03 14:05:00", 0)
-            .expect("a `datetime` cell is a reading with no zone");
+        let day = crate::time::date_of_text("2026-09-03").expect("a `date` cell is a day");
         let mut columns = NvsArray::new();
         columns.set(NvsStr::new(b"at"), moment);
-        columns.set(NvsStr::new(b"seen"), zoneless);
+        columns.set(NvsStr::new(b"born"), day);
         columns.set(NvsStr::new(b"empty"), Value::null());
         let row = crate::instance::build(&ROW, [Value::array(columns)]);
 
@@ -2030,15 +2043,15 @@ mod tests {
         released(answered);
         released(name);
 
-        // 2. The neighbouring class, which is an instance and carries no zone.
-        let other = Value::text("seen");
+        // 2. A day, which is an instance and names no moment.
+        let other = Value::text("born");
         nvs_runtime::call(nvs_core_db_row_instant::HELPER, &mut ctx, &[row, other])
-            .expect_err("a reading with no zone is not a moment");
+            .expect_err("a day is not a moment");
         let message = ctx
             .take_pending()
             .expect("a refusal is a throw, and it carries a sentence");
         assert!(
-            message.contains("seen") && message.contains("Instant"),
+            message.contains("born") && message.contains("Instant"),
             "the refusal names the column and the class it answers: {message}"
         );
         released(other);
@@ -2052,6 +2065,69 @@ mod tests {
         released(absent);
 
         released(row);
+    }
+
+    /// A zone-less column's `Core\Time\DateTime` was read in the declared
+    /// zone, so `Row::instant` returns its moment: 14:05 at `+02:00` is
+    /// 12:05 UTC (`rule:core-classes/db-column-types`).
+    // covers: Core\Db\Row::instant
+    #[test]
+    fn a_zone_less_column_reads_as_an_instant_through_the_declared_zone() {
+        let mut ctx = Ctx::buffered();
+        let seen = crate::time::datetime_of_text("2026-09-03 14:05:00.123456", 7200)
+            .expect("a `datetime` cell is a civil time");
+        let mut columns = NvsArray::new();
+        columns.set(NvsStr::new(b"seen"), seen);
+        let row = crate::instance::build(&ROW, [Value::array(columns)]);
+
+        let name = Value::text("seen");
+        let answered = nvs_runtime::call(nvs_core_db_row_instant::HELPER, &mut ctx, &[row, name])
+            .expect("a zone-less column reads as an `Instant`");
+        assert!(
+            crate::instance::is_instance(answered, &crate::time::INSTANT),
+            "the answer is a `Core\\Time\\Instant`"
+        );
+        assert_eq!(
+            crate::time::instant_iso(answered).as_deref(),
+            Some("2026-09-03T12:05:00.123456Z"),
+            "the civil time is read at the declared offset"
+        );
+        released(answered);
+        released(name);
+        released(row);
+    }
+
+    /// A derived `Instant` property reads a zone-less column as `Row::instant`
+    /// does, and a property of another class is left to [`hydrated`].
+    // covers: Core\Db\Connection::queryAs
+    #[test]
+    fn a_derived_instant_property_reads_a_zone_less_column() {
+        use nvs_runtime::CodecTy;
+
+        let seen = crate::time::datetime_of_text("2026-09-03 14:05:00", -3600)
+            .expect("a `datetime` cell is a civil time");
+
+        let mut at = codec_field("seen", 0, CodecTy::ValueText);
+        at.class = Some(crate::time::INSTANT.name.to_owned());
+        let read = zone_less_instant(&at, seen).expect("an `Instant` property reads it");
+        assert_eq!(
+            crate::time::instant_iso(read).as_deref(),
+            Some("2026-09-03T15:05:00Z"),
+            "the civil time is read at the declared offset"
+        );
+        released(read);
+
+        let mut other = codec_field("seen", 0, CodecTy::ValueText);
+        other.class = Some(crate::time::DATETIME.name.to_owned());
+        assert!(
+            zone_less_instant(&other, seen).is_none(),
+            "a `DateTime` property takes the column as it is"
+        );
+        assert!(
+            hydrated(&other, seen).is_ok(),
+            "a `DateTime` property still hydrates"
+        );
+        released(seen);
     }
 
     /// **`Core\Db\Row::uuid` answers an id and refuses every other class a

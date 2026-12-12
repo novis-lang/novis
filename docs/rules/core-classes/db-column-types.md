@@ -10,7 +10,9 @@ to their `Core` types, PostgreSQL arrays to `array<T>`, and everything with no N
 ranges, `hstore`, geometry, `interval` — to `tainted string`. **JSON is not auto-decoded**, because
 MariaDB's `JSON` is a `LONGTEXT` alias and so is not reliably detectable from metadata at all. A
 zone-less `DATETIME` reads in a zone the connection declares, sent to the server as a numeric offset
-so `CURRENT_TIMESTAMP` agrees.
+so `CURRENT_TIMESTAMP` agrees. Its natural type is `DateTime`, and `Row::instant` and a derived
+`Instant` property read it as the moment it names in that zone, through one conversion. That costs
+one object per read, as a zone-carrying column's read does.
 
 There is deliberately **no universal string**: the universal path is `get(): mixed` plus the
 language's own `as`, so `Core\Db` never grows a second stringification table. Every value a row

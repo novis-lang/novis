@@ -1,12 +1,10 @@
 --TEST--
-`Core\Db\Row::instant` reads a SQLite column declared `timestamptz`, refuses every column that carries no zone of its own, and still reads a NULL column as an absence — `rule:core-classes/db-column-types`
+`Core\Db\Row::instant` reads a SQLite column declared `timestamptz`, reads a `datetime` column through the declared zone, refuses a column that names no moment, and reads a NULL column as an absence — `rule:core-classes/db-column-types`
 --FILE--
 <?nvs
 // covers: Core\Db\Row::instant
-// SQLite has no time types, so the declaration decides: a column declared
-// `timestamptz` holds text with an offset, the text a bound `Instant` is
-// stored as, and reads as an `Instant`. A `datetime` column holds no offset,
-// and `->instant()` refuses it.
+// `->instant()` reads a `timestamptz` column by the offset in its text, and a
+// `datetime` column in the `time_zone` of `[db.main]`. Other columns throw an error.
 use Core\Db\Row;
 
 var $db = Core\Db::connect("main");
@@ -22,29 +20,27 @@ $db->execute(
 array<Row> $one = $db->query("select at, seen, born, opens, label, missed from pings", [])->all();
 var $row = $one[0];
 
-// One question asked of every column the table has, so a member answering one
-// of them fails here while still looking right on its own line. The last is the
-// text that *is* an RFC 3339 rendering: the reading a member parsing the cell
-// would find, in a column declared to hold text.
+// The same call on every column. The `label` column contains text that looks
+// like a moment, but its type is text, so it throws an error.
 array<string> $columns = ["at", "seen", "born", "opens", "label"];
 foreach ($columns as string $column) {
     try {
-        $row->instant($column);
-        echo "instant over ", $column, ": answered\n";
+        ?Core\Time\Instant $moment = $row->instant($column);
+        if ($moment != null) {
+            echo "instant over ", $column, ": ", $moment->toIso(), "\n";
+        }
     } catch (LogicError $stopped) {
         echo "instant over ", $column, ": refused\n";
     }
 }
 
-// A NULL column is an absence and not a refusal, which is the one answer this
-// member has on an engine like this one — `rule:core-classes/db-column-types`.
+// A NULL column gives `null`.
 ?Core\Time\Instant $missed = $row->instant("missed");
 if ($missed == null) {
     echo "instant over missed: null\n";
 }
 
-// And the row is a readable row: the neighbour that shares its column answers,
-// so every refusal above is this member's class check and not a broken read.
+// The `born` column is readable as a date, so the error above comes from its type.
 ?Core\Time\Date $born = $row->date("born");
 if ($born != null) {
     echo "date over born: ", $born->format("yyyy-MM-dd"), "\n";
@@ -58,9 +54,10 @@ connect = ["main"]
 [db.main]
 driver = "sqlite"
 path = ":memory:"
+time_zone = "+02:00"
 --EXPECT--
-instant over at: answered
-instant over seen: refused
+instant over at: 2026-09-03T14:05:00Z
+instant over seen: 2026-09-03T12:05:00Z
 instant over born: refused
 instant over opens: refused
 instant over label: refused

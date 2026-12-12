@@ -2969,8 +2969,10 @@ pub(super) const ROW_DECIMAL_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Db\Row::instant`'s reference card — `rule:core-api/reference-card`.
 pub(super) const ROW_INSTANT_DOC: MethodDoc = MethodDoc {
-    short: "Returns one column as a `Core\\Time\\Instant`. It reads `TIMESTAMPTZ` and \
-            `datetimeoffset`, the two types that store their own time zone.",
+    short: "Returns one column as a `Core\\Time\\Instant`. It reads every timestamp column. \
+            A `TIMESTAMPTZ` or `datetimeoffset` column stores its own time zone. A \
+            `DATETIME`, `TIMESTAMP` or `datetime2` column is read in the `time_zone` set for \
+            the connection.",
     params: &[ParamDoc {
         name: "name",
         desc: "The column label, as the server described it.",
@@ -2979,9 +2981,8 @@ pub(super) const ROW_INSTANT_DOC: MethodDoc = MethodDoc {
     ret: "The instant, or `null` for a NULL column.",
     errors: &[ErrorDoc {
         error: "LogicError",
-        desc: "The row has no column with that name, or the column is not a timestamp with a \
-               time zone. A timestamp without a time zone is a `Core\\Time\\DateTime` in the \
-               time zone set for the connection.",
+        desc: "The row has no column with that name, or the column is not a timestamp. A \
+               `DATE` or a `TIME` column is not a timestamp.",
     }],
 };
 

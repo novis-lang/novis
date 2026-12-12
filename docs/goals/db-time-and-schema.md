@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-stdlib/src/db/bind.rs, crates/nvs-db/src/pg.rs, crates/nvs-db/src/mysql.rs, crates/nvs-db/src/sqlite.rs, crates/nvs-db/src/tds/rpc.rs, docs/rules/core-classes/db-parameters.md]
   - id: 2
     title: "Row::instant and a derived Instant property read a zone-less column through the declared zone"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/db/row.rs, crates/nvs-stdlib/src/db/column.rs, crates/nvs-stdlib/src/db/execute.rs, crates/nvs-types/src/derive.rs]
   - id: 3
     title: "Schema::fromArray throws on an unknown key, and an unknown server type names its table and column"
@@ -275,13 +275,18 @@ goal runs after `derive-gaps`.
 
 ### 2. Row::instant and a derived Instant property read a zone-less column through the declared zone
 
-- [ ] `crates/nvs-stdlib/src/db/row.rs:1171`: `Row::instant` converts a zone-less column's `DateTime`,
+- [x] `crates/nvs-stdlib/src/db/row.rs:1171`: `Row::instant` converts a zone-less column's `DateTime`,
   with `a_zone_less_column_reads_as_an_instant_through_the_declared_zone`, and its reference card
   says which columns it reads. `rule:core-classes/db-column-types`.
-- [ ] `crates/nvs-stdlib/src/db/row.rs:501`: a derived `Instant` property does the same, with
+  - [x] `crate::time::instant_of_datetime`, the one conversion.
+  - [x] `nvs_core_db_row_instant` calls it, and `ROW_INSTANT_DOC` names every timestamp column.
+  - [x] The test, and the SQLite case rewritten with a `+02:00` block.
+- [x] `crates/nvs-stdlib/src/db/row.rs:501`: a derived `Instant` property does the same, with
   `a_derived_instant_property_reads_a_zone_less_column`. `crates/nvs-types/src/derive.rs:2647`:
   nothing changes in `db_reachable` unless the test shows a refusal there.
-- [ ] `docs/rules/core-classes/db-column-types.md:12`: the zone-less sentence. Then
+  - [x] `zone_less_instant` in `hydrate`, outside the borrowing `hydrated`.
+  - [x] The test.
+- [x] `docs/rules/core-classes/db-column-types.md:12`: the zone-less sentence. Then
   `bun nv rules --render`.
 
 ### 3. Schema::fromArray throws on an unknown key, and an unknown server type names its table and column
@@ -353,32 +358,36 @@ are disjoint. None of them builds, and the session builds once they all end.
 
 ### State
 
-Stage 1 is done (`7c69d87e73`). An `Instant` binds on all five drivers through each driver's
-`encode_instant`, and a non-UTC connection throws `LogicError` naming its block. The stage's five
-lib tests, `db-an-instant-binds-as-utc-and-reads-back.nvst` and
-`an_instant_binds_and_reads_back_on_this_server` ran green once. The last ran with no leg and on a
-local SQLite leg only: Docker is not running on this machine, so the PostgreSQL, MySQL, MariaDB and
-SQL Server legs first run in CI's matrix. If one of them is red, the likely cause is the server's
-cast of the bound text in `instant_read_back` (`crates/nvs-stdlib/tests/db_stream.rs`), not the
-encoder.
+Stages 1 and 2 are done. Stage 1 (`7c69d87e73`): an `Instant` binds on all five drivers, and a
+non-UTC connection throws `LogicError` naming its block. Its server legs other than SQLite first run
+in CI's matrix, because Docker is not running here. If one is red, look first at the server's cast
+of the bound text in `instant_read_back` (`crates/nvs-stdlib/tests/db_stream.rs`).
 
-Two existing cases changed with the behaviour: the bindable-types message in
-`tests/conformance/class/a-class-value-inside-a-stored-object-is-an-error-at-any-depth.nvst`, and
-`db-row-instant-refuses-every-column-that-carries-no-zone.nvst`, whose SQLite `timestamptz` column
-now reads as an `Instant`. No test is expected to go red.
+Stage 2: `crate::time::instant_of_datetime` (`crates/nvs-stdlib/src/time.rs`) turns a zone-less
+column's `DateTime` into an `Instant`. `nvs_core_db_row_instant` calls it, and `hydrate`
+(`crates/nvs-stdlib/src/db/row.rs`) calls it through `zone_less_instant` for a scalar `Instant`
+property, before the borrowing `hydrated`, so the fresh object takes no second reference. A list
+element (`array<Instant>` over a PostgreSQL `timestamp[]`) is not converted. `db_reachable` needed
+no change. The reference card, `about.md` and the rule say every timestamp column reads.
+`db-row-instant-refuses-every-column-that-carries-no-zone.nvst` is now
+`db-row-instant-reads-every-column-that-names-a-moment.nvst`, with `time_zone = "+02:00"`. The
+existing lib test is now `instant_answers_the_moment_a_row_holds_and_refuses_a_date`, and
+`db-query-as-hydrates-a-decimal-an-instant-and-bytes.nvst` reads its `Instant` field and pins the
+class refusal with a `Date` field. Both cases and the stage's `zone-less-reads` check ran green.
 
-The nightly failures the sweep listed (run 48852666865, sha `e3a5a4e8ea`) were all fixed by later
-commits before this session: the yanked crate by `fefd14707b`, the cost guards' release build by
-`ea5665beec`, the request-gate test by `7ff4351194`, and the two zero-growth tests by `e459bcad95`
-and `6db3e2779e`.
+The nightly failures the sweep listed (run 48852666865, sha `e3a5a4e8ea`) were fixed by later
+commits before stage 1's session: `fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95` and
+`6db3e2779e`. No test is expected to go red.
 
 ### Next
 
-Stage 2: `Row::instant` (`crates/nvs-stdlib/src/db/row.rs:1179`, `nvs_core_db_row_instant`) accepts
-the `Core\Time\DateTime` a zone-less column gives and returns its moment, and a derived `Instant`
-property does the same (`crates/nvs-stdlib/src/db/row.rs:501`). One conversion function serves
-both. After it, `db-row-instant-refuses-every-column-that-carries-no-zone.nvst` expects `seen`
-(a `datetime` column) to answer, and the case is renamed or rewritten to match. Stages 3 and 5 may
-still run beside it as side goals.
+Stage 3: `SchemaError::UnknownKey` and the table and column on `UnknownType`
+(`crates/nvs-db/src/schema.rs:1234`, `:1292`, `:1371`), every node reader checking its keys
+(`:1066`, `:1113`, `:1170`, `:1218`), and the catalog filling both (`crates/nvs-db/src/catalog.rs:1138`).
+Stage 5 (`span.rs`, `ctx/`) is disjoint and may run beside it.
+
+Stage 6 owes, for `Core\Db\Row::instant`: `data/proofs/skip/core/Db-Row/instant.json` says SQLite
+has no column the member reads. That is no longer true, so the skip file is deleted and the member
+gets its example, bench and attack on SQLite.
 
 ### Backlog

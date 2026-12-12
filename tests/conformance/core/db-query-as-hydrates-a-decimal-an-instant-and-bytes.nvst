@@ -1,13 +1,12 @@
 --TEST--
-`queryAs<T>` fills a `decimal` field and a `bytes` field from the columns the type map gives them, and an `Instant` field over a column that read back as a `DateTime` is a `ParseError` naming both classes — `rule:core-classes/db-column-types`, `rule:core-classes/derive-generates-what-is-missing`
+`queryAs<T>` fills a `decimal` field and a `bytes` field from the columns the type map gives them, an `Instant` field reads a zone-less `datetime` column through the declared zone, and a `Date` field over that column is a `ParseError` naming both classes — `rule:core-classes/db-column-types`, `rule:core-classes/derive-generates-what-is-missing`
 --FILE--
 <?nvs
 // `nvs_stdlib::db::row`'s `converted` answers a field the same way the typed
 // readers answer a `Core\Db\Row`, and these are the three wire types the
 // derive's erasure gives a codec type of its own: a `decimal`, a `bytes` and
-// an `Instant`. The first two are asked of a live SQLite database here; the
-// third is a type SQLite cannot produce at all, and what it pins is the other
-// half of the same arm.
+// an `Instant`. All three are asked of a live SQLite database here, and a
+// `Date` field over the `datetime` column pins the class check.
 //
 // SQLite is the backend a case can reach: a `:memory:` block needs no server.
 // The four drivers with a wire send a `TIMESTAMPTZ` and are asserted from
@@ -38,16 +37,26 @@ class Payment {
 }
 
 // The same row read as a class that declares an `Instant`. SQLite describes a
-// column declared `datetime` as a `DateTime` — it has no zone to read one
-// against, which is why the type map gives this backend a declared zone at all — so the
-// column really does come back as the wrong class here, and the refusal is a
-// row's rather than the program's: `queryAs<T>` over an `Instant` field is
-// well typed, and `nvs_types::derive`'s `check_row_sites` admits it.
+// column declared `datetime` as a `DateTime` in the declared zone, UTC here,
+// and the field takes the moment it names (`rule:core-classes/db-column-types`).
 #[Derive]
 class Reading {
     public Core\Time\Instant $at;
 
     public function constructor(Core\Time\Instant $at)
+    {
+        $this->at = $at;
+    }
+}
+
+// And as a class that declares a `Date`, which no `datetime` column reads as:
+// the refusal is a row's rather than the program's, because `queryAs<T>` over
+// a `Date` field is well typed.
+#[Derive]
+class Day {
+    public Core\Time\Date $at;
+
+    public function constructor(Core\Time\Date $at)
     {
         $this->at = $at;
     }
@@ -72,10 +81,14 @@ foreach ($db->queryAs<Payment>("select id, owed, photo from t", [])->all() as Pa
     echo "photo ", $paid->photo == $stored ? "yes" : "no", "\n";
 }
 
+foreach ($db->queryAs<Reading>("select at from t", [])->all() as Reading $reading) {
+    echo "at ", $reading->at->toIso(), "\n";
+}
+
 // One issue per column that did not match, so the refusal names the column and
 // both class names: what the row held, and what the field declared.
 try {
-    var $readings = $db->queryAs<Reading>("select at from t", [])->all();
+    var $days = $db->queryAs<Day>("select at from t", [])->all();
     echo "not reached\n";
 } catch (ParseError $bad) {
     echo $bad->message, "\n";
@@ -94,5 +107,6 @@ path = ":memory:"
 id 1
 owed 1.25
 photo yes
-Core\Db\Connection::queryAs: 1 column(s) of `Reading` did not match the row
-  at: the column came back as a `Core\Time\DateTime` and this property declares `Core\Time\Instant`
+at 2026-09-03T09:30:00Z
+Core\Db\Connection::queryAs: 1 column(s) of `Day` did not match the row
+  at: the column came back as a `Core\Time\DateTime` and this property declares `Core\Time\Date`

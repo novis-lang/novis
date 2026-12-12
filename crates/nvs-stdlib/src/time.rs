@@ -4412,6 +4412,28 @@ pub(crate) fn instant_of_text(text: &str) -> Option<Value> {
     text.trim().parse::<Timestamp>().ok().map(instant_built)
 }
 
+/// A fresh `Core\Time\Instant` at the moment the `Core\Time\DateTime` in
+/// `value` names, or `None` where `value` is not a `DateTime`.
+///
+/// `rule:core-classes/db-column-types`'s zone-less column: the driver read it
+/// as a `DateTime` in the zone the connection declared, so its moment is
+/// already fixed and this only drops the zone. `Row::instant` and a derived
+/// `Instant` property both read a zone-less column through this one function.
+/// The value it returns is owned by the caller. **Cost:** one object, as the
+/// read of a column that carries its zone already makes.
+pub(crate) fn instant_of_datetime(value: Value) -> Option<Value> {
+    if !crate::instance::is_instance(value, &DATETIME) {
+        return None;
+    }
+    let object = value.obj_ptr()?;
+    let seconds = crate::instance::slot(object, DATETIME_SECONDS_SLOT).as_int()?;
+    let nanos = crate::instance::slot(object, DATETIME_NANOS_SLOT).as_int()?;
+    Some(crate::instance::build(
+        &INSTANT,
+        [Value::int(seconds), Value::int(nanos)],
+    ))
+}
+
 /// The [`ZonedDateTime`] `at` names at a fixed offset, which is the whole of what the
 /// two seams above share.
 fn zoned_at(at: &Civil, offset: i32) -> Option<ZonedDateTime> {
