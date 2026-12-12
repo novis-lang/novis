@@ -121,7 +121,7 @@ use nvs_syntax::ast::{
     ClassMember, ClassMemberKind, EnumCase, Modifier, NamespaceDecl, Stmt, StmtKind, Type,
     TypeAtom, TypeKind,
 };
-use nvs_syntax::{Token, TokenKind, tokenize, walk};
+use nvs_syntax::{Lexer, Token, TokenKind, walk};
 use nvs_types::ExprInfo;
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -4347,10 +4347,17 @@ fn record(
 }
 
 /// Every word the string literals of `file` write, each once and sorted, as
-/// [`Indexed::written`] keeps them.
+/// [`Indexed::written`] keeps them. It reads each token as the lexer makes
+/// it, so it keeps no list of them.
 fn written_words(file: &SourceFile) -> Vec<String> {
     let mut words = BTreeSet::new();
-    for token in tokenize(file, &mut Diagnostics::new()) {
+    let mut lexer = Lexer::new(file);
+    let mut diags = Diagnostics::new();
+    loop {
+        let token = lexer.next_token(&mut diags);
+        if token.kind == TokenKind::Eof {
+            break;
+        }
         if !matches!(
             token.kind,
             TokenKind::SingleQuotedString | TokenKind::StringPart
@@ -6100,8 +6107,49 @@ pub(crate) fn reads<'a>(
     imports: &'a [nvs_hir::Import],
     added: &FxHashMap<QName, Vec<String>>,
 ) -> Vec<Read<'a>> {
+    // A file with no import reads none, and needs no token list.
+    if !imports.iter().any(|import| import.span.file == loaded.id) {
+        return Vec::new();
+    }
+    let mut tokens = TOKENS.take();
+    tokens.clear();
     // The file parsed already, so lexing it again reports nothing new.
-    let tokens = tokenize(file, &mut Diagnostics::new());
+    let mut lexer = Lexer::new(file);
+    let mut diags = Diagnostics::new();
+    loop {
+        let token = lexer.next_token(&mut diags);
+        let end = token.kind == TokenKind::Eof;
+        tokens.push(token);
+        if end {
+            break;
+        }
+    }
+    let found = reads_in(file, loaded, imports, added, &tokens);
+    if tokens.capacity() <= TOKENS_KEPT {
+        TOKENS.set(tokens);
+    }
+    found
+}
+
+/// The most tokens of room a thread keeps for its next file's [`reads`].
+const TOKENS_KEPT: usize = 16384;
+
+thread_local! {
+    /// The list [`reads`] lexes a file into, kept between files, so a file
+    /// after the first grows no list. **What it spends:** per thread that
+    /// indexes files, up to [`TOKENS_KEPT`] tokens of room (256 KiB), for as
+    /// long as the thread lives.
+    static TOKENS: std::cell::Cell<Vec<Token>> = const { std::cell::Cell::new(Vec::new()) };
+}
+
+/// [`reads`] over `tokens`, the whole token list of `file`.
+fn reads_in<'a>(
+    file: &SourceFile,
+    loaded: &Loaded,
+    imports: &'a [nvs_hir::Import],
+    added: &FxHashMap<QName, Vec<String>>,
+    tokens: &[Token],
+) -> Vec<Read<'a>> {
     let end = BytePos::try_from(file.text().len()).unwrap_or(BytePos::MAX);
     let scopes = namespace_scopes(&loaded.stmts, end);
     let mut statements = Vec::new();
@@ -6122,8 +6170,8 @@ pub(crate) fn reads<'a>(
                     && !statements
                         .iter()
                         .any(|used| covers(*used, token.span.start))
-                    && !beside_a_backslash(&tokens, at);
-                named || (adds.iter().any(|name| name == text) && after_an_access(&tokens, at))
+                    && !beside_a_backslash(tokens, at);
+                named || (adds.iter().any(|name| name == text) && after_an_access(tokens, at))
             });
             let statement = statements
                 .iter()
