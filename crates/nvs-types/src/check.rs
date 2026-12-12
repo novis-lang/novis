@@ -50,7 +50,6 @@ use crate::signatures::build_signatures;
 use crate::ty::{Ty, TypeInterner};
 use crate::{Ctx, Env, TypeId, span_text, strip_sigil};
 
-use nvs_hir::qname_segments;
 
 /// Type-checks every method body reachable from `files`, using the already
 /// name-resolved `module` for symbol/alias lookups. `interner` accumulates
@@ -1008,15 +1007,13 @@ pub(crate) fn check_stmts(
     frame: &mut ScriptFrame,
     env: &mut Env<'_>,
 ) {
-    let mut current_ns: Vec<String> = namespace.to_vec();
+    let mut current_ns: std::borrow::Cow<'_, [String]> = std::borrow::Cow::Borrowed(namespace);
 
     for stmt in stmts {
         let current_imports = uses.before(stmt);
         match &stmt.kind {
-            StmtKind::NamespaceDecl(NamespaceDecl { name, body, .. }) => {
-                let new_ns = name
-                    .as_ref()
-                    .map_or_else(Vec::new, |n| qname_segments(env.src, n));
+            StmtKind::NamespaceDecl(NamespaceDecl { body, .. }) => {
+                let new_ns = uses.namespace_of(stmt, env.src);
                 match body {
                     Some(block) => {
                         check_stmts(&block.stmts, &new_ns, uses, frame, env);

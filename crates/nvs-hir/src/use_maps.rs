@@ -12,13 +12,18 @@
 //! of a short name replaces the first. Consecutive statements with the same map share one
 //! [`Arc`], so a file whose `use` lines are all at the top holds one map.
 //!
+//! The maps also keep each `namespace` line's name split into its segments, which every
+//! pass reads with [`UseMaps::namespace_of`] in place of splitting it again.
+//!
 //! **Cost:** one map per run of `use` lines per file, kept for as long as the [`Module`]
-//! that resolved the file: about the size of that file's [`Import`] entries again. A pass
-//! then makes no allocation for a `use` line.
+//! that resolved the file: about the size of that file's [`Import`] entries again, plus one
+//! list of segments per `namespace` line. A pass then makes no allocation for a `use` line
+//! or a `namespace` line.
 //!
 //! [`Module`]: crate::Module
 //! [`Import`]: crate::resolve::Import
 
+use std::borrow::Cow;
 use std::sync::{Arc, LazyLock};
 
 use nvs_diagnostics::{BytePos, SourceFile};
@@ -41,6 +46,9 @@ pub struct UseMaps {
     /// Each statement where the map changes, by its start, with the map from there on.
     /// `None` is the empty map. Sorted by position, since the walk is in source order.
     at: Vec<(BytePos, Option<Arc<UseMap>>)>,
+    /// Each named `namespace` line, by its start, with the segments of its name. Sorted by
+    /// position, as `at` is.
+    namespaces: Vec<(BytePos, Box<[String]>)>,
 }
 
 impl UseMaps {
@@ -83,6 +91,24 @@ impl UseMaps {
         }
     }
 
+    /// The segments of the name `stmt` declares, where `stmt` is a `namespace` line of the
+    /// file these maps were built from. A global `namespace { }` block has none. The
+    /// segments are split once, when the maps are built, so a pass borrows them. A line
+    /// these maps do not list is split here.
+    #[must_use]
+    pub fn namespace_of<'a>(&'a self, stmt: &Stmt, src: &SourceFile) -> Cow<'a, [String]> {
+        let StmtKind::NamespaceDecl(NamespaceDecl { name: Some(name), .. }) = &stmt.kind else {
+            return Cow::Borrowed(&[]);
+        };
+        match self
+            .namespaces
+            .binary_search_by_key(&stmt.span.start, |(at, _)| *at)
+        {
+            Ok(i) => Cow::Borrowed(&self.namespaces[i].1),
+            Err(_) => Cow::Owned(QName::split_segments(name_text(src, name))),
+        }
+    }
+
     fn slot(&self, stmt: &Stmt) -> Option<&Arc<UseMap>> {
         let after = self.at.partition_point(|(at, _)| *at <= stmt.span.start);
         after.checked_sub(1).and_then(|i| self.at[i].1.as_ref())
@@ -97,10 +123,17 @@ impl UseMaps {
         let mut current: Option<Arc<UseMap>> = None;
         for stmt in stmts {
             match &stmt.kind {
-                StmtKind::NamespaceDecl(NamespaceDecl { body, .. }) => match body {
-                    Some(block) => self.walk(&block.stmts, src, imports),
-                    None => current = None,
-                },
+                StmtKind::NamespaceDecl(NamespaceDecl { name, body, .. }) => {
+                    if let Some(name) = name {
+                        let segments = QName::split_segments(name_text(src, name));
+                        self.namespaces
+                            .push((stmt.span.start, segments.into_boxed_slice()));
+                    }
+                    match body {
+                        Some(block) => self.walk(&block.stmts, src, imports),
+                        None => current = None,
+                    }
+                }
                 StmtKind::UseDecl(use_decl) => {
                     let target = match imports.as_slice().first() {
                         Some(import) if import.span == use_decl.path.span => {
@@ -164,6 +197,25 @@ mod tests {
         assert_eq!(at(3), ["A\\One"]);
         // A second `use` of a short name replaces the first, as every pass did.
         assert_eq!(at(6), ["B\\Two", "C\\One"]);
+    }
+
+    #[test]
+    fn a_namespace_lines_segments_are_split_once_and_borrowed() {
+        let mut map = SourceMap::new();
+        let file = map.add(
+            "t.nvs",
+            "<?nvs\nnamespace App\\Shop;\nclass X {}\nnamespace Blog { class Y {} }\n",
+        );
+        let src = map.file(file);
+        let mut diags = Diagnostics::new();
+        let stmts = parse_file(src, &mut diags);
+        let maps = UseMaps::of(&stmts, src);
+        let first = maps.namespace_of(&stmts[0], src);
+        assert!(matches!(first, Cow::Borrowed(_)));
+        assert_eq!(&*first, ["App", "Shop"]);
+        assert_eq!(&*maps.namespace_of(&stmts[2], src), ["Blog"]);
+        // A statement that is not a `namespace` line has no segments.
+        assert!(maps.namespace_of(&stmts[1], src).is_empty());
     }
 
     #[test]

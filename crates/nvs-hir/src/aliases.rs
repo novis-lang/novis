@@ -64,13 +64,14 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::hierarchy::resolve_ref;
 use crate::qname::QName;
+use std::borrow::Cow;
 use std::sync::Arc;
 
 /// The `use` imports in force at a declaration, keyed by the short name each
 /// binds. Every alias and attribute written under the same imports shares
 /// one table, so recording one costs a reference count, not a copy.
 pub type Imports = Arc<FxHashMap<String, QName>>;
-use crate::resolve::{name_text, qname_segments};
+use crate::resolve::name_text;
 use crate::use_maps::UseMaps;
 
 /// What one alias is filed under — the two sites `rule:types/type-alias` lets
@@ -303,14 +304,12 @@ impl AliasResolver {
         namespace: &[String],
         uses: &UseMaps,
     ) {
-        let mut current_ns: Vec<String> = namespace.to_vec();
+        let mut current_ns: Cow<'_, [String]> = Cow::Borrowed(namespace);
 
         for stmt in stmts {
             match &stmt.kind {
-                StmtKind::NamespaceDecl(NamespaceDecl { name, body, .. }) => {
-                    let new_ns = name
-                        .as_ref()
-                        .map_or_else(Vec::new, |n| qname_segments(src, n));
+                StmtKind::NamespaceDecl(NamespaceDecl { body, .. }) => {
+                    let new_ns = uses.namespace_of(stmt, src);
                     match body {
                         Some(block) => self.collect_in(&block.stmts, src, &new_ns, uses),
                         None => current_ns = new_ns,

@@ -45,6 +45,7 @@
 //! a caller with no stdlib in hand passes [`CoreRoster::Trusted`], never an
 //! empty slice.
 
+use std::borrow::Cow;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -54,7 +55,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::imports::{self, ImportSite};
 use crate::qname::QName;
-use crate::resolve::{name_text, qname_segments};
+use crate::resolve::name_text;
 use crate::symbol::{SymbolKind, SymbolTable};
 use crate::use_maps::{UseMap, UseMaps};
 
@@ -451,15 +452,13 @@ impl<'a> HierarchyResolver<'a> {
         bracketed: bool,
         uses: &UseMaps,
     ) {
-        let mut current_ns: Vec<String> = namespace.to_vec();
+        let mut current_ns: Cow<'_, [String]> = Cow::Borrowed(namespace);
         let mut above = imports::SitesAbove::default();
 
         for stmt in stmts {
             match &stmt.kind {
-                StmtKind::NamespaceDecl(NamespaceDecl { name, body, .. }) => {
-                    let new_ns = name
-                        .as_ref()
-                        .map_or_else(Vec::new, |n| qname_segments(src, n));
+                StmtKind::NamespaceDecl(NamespaceDecl { body, .. }) => {
+                    let new_ns = uses.namespace_of(stmt, src);
                     match body {
                         Some(block) => self.collect_in(&block.stmts, src, &new_ns, true, uses),
                         None => current_ns = new_ns,
@@ -470,7 +469,7 @@ impl<'a> HierarchyResolver<'a> {
                         QName::join(&current_ns, name_text(src, &decl.name)),
                         SymbolKind::Class,
                         !decl.modifiers.contains(&Modifier::Abstract),
-                        current_ns.clone(),
+                        current_ns.to_vec(),
                         uses.shared_before(stmt),
                         above.site(src, stmt.span.start, bracketed),
                     );
@@ -487,7 +486,7 @@ impl<'a> HierarchyResolver<'a> {
                         QName::join(&current_ns, name_text(src, &decl.name)),
                         SymbolKind::Interface,
                         false,
-                        current_ns.clone(),
+                        current_ns.to_vec(),
                         uses.shared_before(stmt),
                         above.site(src, stmt.span.start, bracketed),
                     );
@@ -501,7 +500,7 @@ impl<'a> HierarchyResolver<'a> {
                         QName::join(&current_ns, name_text(src, &decl.name)),
                         SymbolKind::Extend,
                         false,
-                        current_ns.clone(),
+                        current_ns.to_vec(),
                         uses.shared_before(stmt),
                         above.site(src, stmt.span.start, bracketed),
                     );

@@ -1717,7 +1717,6 @@ fn mark_overridden_methods(table: &mut SignatureTable, graph: &ClassGraph) {
     }
 }
 
-use nvs_hir::qname_segments;
 
 fn collect_stmts(
     stmts: &[Stmt],
@@ -1726,15 +1725,13 @@ fn collect_stmts(
     table: &mut SignatureTable,
     env: &mut Env<'_>,
 ) {
-    let mut current_ns: Vec<String> = namespace.to_vec();
+    let mut current_ns: std::borrow::Cow<'_, [String]> = std::borrow::Cow::Borrowed(namespace);
 
     for stmt in stmts {
         let current_imports = uses.before(stmt);
         match &stmt.kind {
-            StmtKind::NamespaceDecl(NamespaceDecl { name, body, .. }) => {
-                let new_ns = name
-                    .as_ref()
-                    .map_or_else(Vec::new, |n| qname_segments(env.src, n));
+            StmtKind::NamespaceDecl(NamespaceDecl { body, .. }) => {
+                let new_ns = uses.namespace_of(stmt, env.src);
                 match body {
                     Some(block) => {
                         collect_stmts(&block.stmts, &new_ns, uses, table, env);

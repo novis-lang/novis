@@ -316,14 +316,12 @@ impl<'a> MemberResolver<'a> {
         namespace: &[String],
         uses: &UseMaps,
     ) {
-        let mut current_ns: Vec<String> = namespace.to_vec();
+        let mut current_ns: Cow<'_, [String]> = Cow::Borrowed(namespace);
 
         for stmt in stmts {
             match &stmt.kind {
-                StmtKind::NamespaceDecl(NamespaceDecl { name, body, .. }) => {
-                    let new_ns = name
-                        .as_ref()
-                        .map_or_else(Vec::new, |n| qname_segments(src, n));
+                StmtKind::NamespaceDecl(NamespaceDecl { body, .. }) => {
+                    let new_ns = uses.namespace_of(stmt, src);
                     match body {
                         Some(block) => self.collect_in(&block.stmts, src, &new_ns, uses),
                         None => current_ns = new_ns,

@@ -254,13 +254,11 @@ fn collect(
     table: &mut EnumTable,
     diags: &mut nvs_diagnostics::Diagnostics,
 ) {
-    let mut current_ns = namespace.to_vec();
+    let mut current_ns: std::borrow::Cow<'_, [String]> = std::borrow::Cow::Borrowed(namespace);
     for stmt in stmts {
         match &stmt.kind {
-            StmtKind::NamespaceDecl(NamespaceDecl { name, body, .. }) => {
-                let new_ns = name
-                    .as_ref()
-                    .map_or_else(Vec::new, |n| QName::split_segments(span_text(src, n.span)));
+            StmtKind::NamespaceDecl(NamespaceDecl { body, .. }) => {
+                let new_ns = uses.namespace_of(stmt, src);
                 match body {
                     Some(block) => collect(&block.stmts, src, &new_ns, uses, table, diags),
                     None => current_ns = new_ns,

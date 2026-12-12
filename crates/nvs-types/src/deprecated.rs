@@ -32,6 +32,7 @@ mod template;
 
 pub(crate) use template::{check_restriction, resolved};
 
+use std::borrow::Cow;
 use std::fmt::Write as _;
 use std::sync::Arc;
 
@@ -543,25 +544,23 @@ pub(crate) fn each_declaration<'a>(
 ) {
     for file in files {
         let uses = module.use_maps(file.src, file.stmts);
-        in_namespace(file.stmts, file.src, Vec::new(), &uses, &mut visit);
+        in_namespace(file.stmts, file.src, Cow::Borrowed(&[]), &uses, &mut visit);
     }
 }
 
-fn in_namespace<'a, F>(
+fn in_namespace<'a, 'u, F>(
     stmts: &'a [Stmt],
     src: &'a SourceFile,
-    mut namespace: Vec<String>,
-    uses: &nvs_hir::UseMaps,
+    mut namespace: Cow<'u, [String]>,
+    uses: &'u nvs_hir::UseMaps,
     visit: &mut F,
 ) where
     F: FnMut(&'a Stmt, &'a SourceFile, &[String], &Arc<nvs_hir::UseMap>),
 {
     for stmt in stmts {
         match &stmt.kind {
-            StmtKind::NamespaceDecl(NamespaceDecl { name, body, .. }) => {
-                let new_ns = name
-                    .as_ref()
-                    .map_or_else(Vec::new, |n| QName::split_segments(span_text(src, n.span)));
+            StmtKind::NamespaceDecl(NamespaceDecl { body, .. }) => {
+                let new_ns = uses.namespace_of(stmt, src);
                 match body {
                     Some(block) => in_namespace(&block.stmts, src, new_ns, uses, visit),
                     None => namespace = new_ns,
