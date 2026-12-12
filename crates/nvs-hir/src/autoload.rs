@@ -2059,7 +2059,10 @@ fn longest_entry<'a>(entries: &'a [Entry], name: &QName, feature: Feature) -> Op
 /// The path is built in one allocation of its exact length.
 fn candidate_at<'a>(root: &Path, suffix: impl Iterator<Item = &'a str> + Clone) -> PathBuf {
     let room = root.as_os_str().len()
-        + suffix.clone().map(|segment| segment.len() + 1).sum::<usize>()
+        + suffix
+            .clone()
+            .map(|segment| segment.len() + 1)
+            .sum::<usize>()
         + 1
         + SOURCE_EXTENSION.len();
     let mut candidate = PathBuf::with_capacity(room);
@@ -2261,9 +2264,9 @@ fn scan_shape<'s>(
             // (`rule:classes/an-extend-block-adds-members-to-a-type`).
             StmtKind::ExtendDecl(d) => (d.name.span, SymbolKind::Extend),
             StmtKind::NamespaceDecl(NamespaceDecl { name, body, .. }) => {
-                let named = name.as_ref().map_or("", |name| {
-                    src.span_text(name.span).unwrap_or_default()
-                });
+                let named = name
+                    .as_ref()
+                    .map_or("", |name| src.span_text(name.span).unwrap_or_default());
                 match body {
                     Some(block) => scan_shape(&block.stmts, src, named, declared, stray),
                     None => namespace = named,
@@ -2328,6 +2331,10 @@ mod tests {
         assert!(!spelled_exactly(&at("shop/Cart.nvs"), root, name()));
         assert!(!spelled_exactly(&at("Shop/Cart.nv"), root, name()));
         assert!(!spelled_exactly(&at("Shop/Cartnvs"), root, name()));
-        assert!(spelled_exactly(&at("Elsewhere/Shop/cart.nvs"), root, name()));
+        assert!(spelled_exactly(
+            &at("Elsewhere/Shop/cart.nvs"),
+            root,
+            name()
+        ));
     }
 }
