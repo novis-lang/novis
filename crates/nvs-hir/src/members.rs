@@ -300,13 +300,21 @@ impl<'a> MemberResolver<'a> {
     /// Walks `stmts`, recording every class/interface/trait/enum's own
     /// directly-declared members into this resolver's [`MemberTable`].
     pub fn collect_members(&mut self, stmts: &[Stmt], src: &SourceFile) {
-        self.collect_members_with(stmts, src, &UseMaps::of(stmts, src));
+        self.collect_members_with(stmts, src, &UseMaps::of(stmts, src), None);
     }
 
     /// [`Self::collect_members`] with the file's `use` maps already built, as the
     /// resolver builds them. An `extend` block's target is read through them.
-    pub fn collect_members_with(&mut self, stmts: &[Stmt], src: &SourceFile, uses: &UseMaps) {
-        self.collect_in(stmts, src, &[], uses);
+    /// `symbols`, when the resolver has declared the file's names in it, gives
+    /// each type its declared name.
+    pub fn collect_members_with(
+        &mut self,
+        stmts: &[Stmt],
+        src: &SourceFile,
+        uses: &UseMaps,
+        symbols: Option<&SymbolTable>,
+    ) {
+        self.collect_in(stmts, src, &[], uses, symbols);
     }
 
     fn collect_in(
@@ -315,6 +323,7 @@ impl<'a> MemberResolver<'a> {
         src: &SourceFile,
         namespace: &[String],
         uses: &UseMaps,
+        symbols: Option<&SymbolTable>,
     ) {
         let mut current_ns: Cow<'_, [String]> = Cow::Borrowed(namespace);
 
@@ -323,22 +332,22 @@ impl<'a> MemberResolver<'a> {
                 StmtKind::NamespaceDecl(NamespaceDecl { body, .. }) => {
                     let new_ns = uses.namespace_of(stmt, src);
                     match body {
-                        Some(block) => self.collect_in(&block.stmts, src, &new_ns, uses),
+                        Some(block) => self.collect_in(&block.stmts, src, &new_ns, uses, symbols),
                         None => current_ns = new_ns,
                     }
                 }
                 StmtKind::ClassDecl(decl) => {
-                    let qname = QName::join(&current_ns, name_text(src, &decl.name));
+                    let qname = SymbolTable::declared_name(symbols, &current_ns, name_text(src, &decl.name));
                     self.collect_owned_enums(&decl.members, src, &qname);
                     self.collect_class_members(&decl.members, src, qname);
                 }
                 StmtKind::InterfaceDecl(decl) => {
-                    let qname = QName::join(&current_ns, name_text(src, &decl.name));
+                    let qname = SymbolTable::declared_name(symbols, &current_ns, name_text(src, &decl.name));
                     self.collect_owned_enums(&decl.members, src, &qname);
                     self.collect_class_members(&decl.members, src, qname);
                 }
                 StmtKind::EnumDecl(decl) => {
-                    let qname = QName::join(&current_ns, name_text(src, &decl.name));
+                    let qname = SymbolTable::declared_name(symbols, &current_ns, name_text(src, &decl.name));
                     {
                         let members = self.table.entry(qname.clone());
                         for case in &decl.cases {
@@ -350,7 +359,7 @@ impl<'a> MemberResolver<'a> {
                 // An `extend` block's members, under the block's own name. Its
                 // nested enums are the extended type's, `<Type>::<Enum>`.
                 StmtKind::ExtendDecl(decl) => {
-                    let qname = QName::join(&current_ns, name_text(src, &decl.name));
+                    let qname = SymbolTable::declared_name(symbols, &current_ns, name_text(src, &decl.name));
                     let target = crate::resolve_ref(
                         name_text(src, &decl.target),
                         &current_ns,
@@ -612,7 +621,7 @@ fn check_stmts(
                     .insert(target.short_name().to_owned(), target);
             }
             StmtKind::ClassDecl(decl) => {
-                let qname = QName::join(&current_ns, name_text(src, &decl.name));
+                let qname = env.symbols.joined_name(&current_ns, name_text(src, &decl.name));
                 let ctx = Ctx {
                     current_class: Some(&qname),
                     namespace: &current_ns,
@@ -628,7 +637,7 @@ fn check_stmts(
                 check_members(&decl.members, src, &ctx, env);
             }
             StmtKind::InterfaceDecl(decl) => {
-                let qname = QName::join(&current_ns, name_text(src, &decl.name));
+                let qname = env.symbols.joined_name(&current_ns, name_text(src, &decl.name));
                 let ctx = Ctx {
                     current_class: Some(&qname),
                     namespace: &current_ns,
@@ -644,7 +653,7 @@ fn check_stmts(
                 check_members(&decl.members, src, &ctx, env);
             }
             StmtKind::EnumDecl(decl) => {
-                let qname = QName::join(&current_ns, name_text(src, &decl.name));
+                let qname = env.symbols.joined_name(&current_ns, name_text(src, &decl.name));
                 let ctx = Ctx {
                     current_class: Some(&qname),
                     namespace: &current_ns,
@@ -674,7 +683,7 @@ fn check_stmts(
             // An `extend` block's body sees the extended type as `self` and
             // `$this`, and its own members without a `use`.
             StmtKind::ExtendDecl(decl) => {
-                let block = QName::join(&current_ns, name_text(src, &decl.name));
+                let block = env.symbols.joined_name(&current_ns, name_text(src, &decl.name));
                 let Some(target) = env.graph.block_target(&block).cloned() else {
                     continue;
                 };

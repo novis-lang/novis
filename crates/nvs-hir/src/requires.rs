@@ -543,8 +543,9 @@ fn walk(
                 resolver.collect_declarations(&stmts, src, diags);
                 // The `use` maps the resolver just built, read by every pass below.
                 let uses = resolver.module().use_maps(src, &stmts);
-                hierarchy.collect_links_with(&stmts, src, &uses);
-                members.collect_members_with(&stmts, src, &uses);
+                let symbols = Some(&resolver.module().symbols);
+                hierarchy.collect_links_with(&stmts, src, &uses, symbols);
+                members.collect_members_with(&stmts, src, &uses, symbols);
                 aliases.collect_aliases_with(&stmts, src, &uses);
                 // Before this file's own `require` paths are folded below, so
                 // a constant it declares is one of them however far down the

@@ -1024,7 +1024,9 @@ pub(crate) fn check_stmts(
             }
             StmtKind::UseDecl(_) => {}
             StmtKind::ClassDecl(decl) => {
-                let qname = QName::join(&current_ns, span_text(env.src, decl.name.span));
+                let qname = env
+                    .symbols
+                    .joined_name(&current_ns, span_text(env.src, decl.name.span));
                 let ctx = Ctx {
                     namespace: &current_ns,
                     imports: current_imports,
@@ -1077,7 +1079,9 @@ pub(crate) fn check_stmts(
                 crate::test_code::record_type(&qname, env);
             }
             StmtKind::InterfaceDecl(decl) => {
-                let qname = QName::join(&current_ns, span_text(env.src, decl.name.span));
+                let qname = env
+                    .symbols
+                    .joined_name(&current_ns, span_text(env.src, decl.name.span));
                 crate::test_code::record_type(&qname, env);
                 crate::conformance::check_constant_redeclarations(&decl.members, &qname, env);
                 crate::conformance::check_method_overrides(
@@ -1110,7 +1114,9 @@ pub(crate) fn check_stmts(
                 );
             }
             StmtKind::EnumDecl(decl) => {
-                let qname = QName::join(&current_ns, span_text(env.src, decl.name.span));
+                let qname = env
+                    .symbols
+                    .joined_name(&current_ns, span_text(env.src, decl.name.span));
                 crate::test_code::record_type(&qname, env);
                 let ctx = Ctx {
                     namespace: &current_ns,

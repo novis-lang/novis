@@ -415,15 +415,22 @@ impl<'a> HierarchyResolver<'a> {
     /// resets the tracked imports for the rest of this call's statement
     /// sequence, matching [`crate::resolve::Resolver::collect_declarations`].
     pub fn collect_links(&mut self, stmts: &[Stmt], src: &SourceFile) {
-        self.collect_links_with(stmts, src, &UseMaps::of(stmts, src));
+        self.collect_links_with(stmts, src, &UseMaps::of(stmts, src), None);
     }
 
     /// [`Self::collect_links`] with the file's `use` maps already built, as the
     /// resolver builds them, so no `use` line is parsed again and each class
-    /// shares the map in force at it.
-    pub fn collect_links_with(&mut self, stmts: &[Stmt], src: &SourceFile, uses: &UseMaps) {
+    /// shares the map in force at it. `symbols`, when the resolver has
+    /// declared the file's names in it, gives each class its declared name.
+    pub fn collect_links_with(
+        &mut self,
+        stmts: &[Stmt],
+        src: &SourceFile,
+        uses: &UseMaps,
+        symbols: Option<&SymbolTable>,
+    ) {
         let (classes, blocks) = (self.pending.len(), self.blocks.len());
-        self.collect_in(stmts, src, &[], false, uses);
+        self.collect_in(stmts, src, &[], false, uses, symbols);
         let classes = classes..self.pending.len();
         let blocks = blocks..self.blocks.len();
         if classes.is_empty() && blocks.is_empty() {
@@ -451,6 +458,7 @@ impl<'a> HierarchyResolver<'a> {
         namespace: &[String],
         bracketed: bool,
         uses: &UseMaps,
+        symbols: Option<&SymbolTable>,
     ) {
         let mut current_ns: Cow<'_, [String]> = Cow::Borrowed(namespace);
         let mut above = imports::SitesAbove::default();
@@ -460,13 +468,15 @@ impl<'a> HierarchyResolver<'a> {
                 StmtKind::NamespaceDecl(NamespaceDecl { body, .. }) => {
                     let new_ns = uses.namespace_of(stmt, src);
                     match body {
-                        Some(block) => self.collect_in(&block.stmts, src, &new_ns, true, uses),
+                        Some(block) => {
+                            self.collect_in(&block.stmts, src, &new_ns, true, uses, symbols);
+                        }
                         None => current_ns = new_ns,
                     }
                 }
                 StmtKind::ClassDecl(decl) => {
                     let mut pending = PendingLinks::new(
-                        QName::join(&current_ns, name_text(src, &decl.name)),
+                        SymbolTable::declared_name(symbols, &current_ns, name_text(src, &decl.name)),
                         SymbolKind::Class,
                         !decl.modifiers.contains(&Modifier::Abstract),
                         current_ns.to_vec(),
@@ -483,7 +493,7 @@ impl<'a> HierarchyResolver<'a> {
                 }
                 StmtKind::InterfaceDecl(decl) => {
                     let mut pending = PendingLinks::new(
-                        QName::join(&current_ns, name_text(src, &decl.name)),
+                        SymbolTable::declared_name(symbols, &current_ns, name_text(src, &decl.name)),
                         SymbolKind::Interface,
                         false,
                         current_ns.to_vec(),
@@ -497,7 +507,7 @@ impl<'a> HierarchyResolver<'a> {
                 }
                 StmtKind::ExtendDecl(decl) => {
                     let mut pending = PendingLinks::new(
-                        QName::join(&current_ns, name_text(src, &decl.name)),
+                        SymbolTable::declared_name(symbols, &current_ns, name_text(src, &decl.name)),
                         SymbolKind::Extend,
                         false,
                         current_ns.to_vec(),

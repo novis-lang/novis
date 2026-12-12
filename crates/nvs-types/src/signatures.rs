@@ -1810,7 +1810,9 @@ fn collect_stmts(
             }
             StmtKind::UseDecl(_) => {}
             StmtKind::ClassDecl(decl) => {
-                let qname = QName::join(&current_ns, span_text(env.src, decl.name.span));
+                let qname = env
+                    .symbols
+                    .joined_name(&current_ns, span_text(env.src, decl.name.span));
                 let ctx = Ctx {
                     namespace: &current_ns,
                     imports: current_imports,
@@ -1834,7 +1836,9 @@ fn collect_stmts(
                 collect_owned_enum_members(&decl.members, &qname, &ctx, table, env);
             }
             StmtKind::InterfaceDecl(decl) => {
-                let qname = QName::join(&current_ns, span_text(env.src, decl.name.span));
+                let qname = env
+                    .symbols
+                    .joined_name(&current_ns, span_text(env.src, decl.name.span));
                 let ctx = Ctx {
                     namespace: &current_ns,
                     imports: current_imports,
@@ -1849,7 +1853,9 @@ fn collect_stmts(
                 collect_owned_enum_members(&decl.members, &qname, &ctx, table, env);
             }
             StmtKind::EnumDecl(decl) => {
-                let qname = QName::join(&current_ns, span_text(env.src, decl.name.span));
+                let qname = env
+                    .symbols
+                    .joined_name(&current_ns, span_text(env.src, decl.name.span));
                 let ctx = Ctx {
                     namespace: &current_ns,
                     imports: current_imports,

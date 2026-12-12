@@ -169,12 +169,22 @@ impl SymbolTable {
     /// one is declared, so it allocates nothing, and a new name otherwise.
     #[must_use]
     pub fn joined_name(&self, namespace: &[String], short_name: &str) -> QName {
+        Self::declared_name(Some(self), namespace, short_name)
+    }
+
+    /// [`Self::joined_name`] where a pass may have no table: with `None` the
+    /// name is built, as [`QName::join`] builds it.
+    #[must_use]
+    pub fn declared_name(symbols: Option<&Self>, namespace: &[String], short_name: &str) -> QName {
+        let Some(symbols) = symbols else {
+            return QName::join(namespace, short_name);
+        };
         let parts = namespace
             .iter()
             .flat_map(|segment| [segment.as_str(), "\\"])
             .chain([short_name]);
         crate::qname::with_joined(parts, |text| {
-            self.get_text(text).map(|symbol| symbol.qname.clone())
+            symbols.get_text(text).map(|symbol| symbol.qname.clone())
         })
         .unwrap_or_else(|| QName::join(namespace, short_name))
     }
