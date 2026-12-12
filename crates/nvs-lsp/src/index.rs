@@ -1221,7 +1221,7 @@ impl SymbolIndex {
         // records that directory's inputs as they are now.
         let mut inputs = self.inputs.clone();
         add_inputs(&mut inputs, self.reads.keys().map(PathBuf::as_path));
-        let bytes = disk_index::encode(
+        let encoded = disk_index::encode(
             self.files.iter(),
             self.reads.iter(),
             self.programs.iter(),
@@ -1231,7 +1231,7 @@ impl SymbolIndex {
             &canonical_key(root),
         )
         .ok_or_else(|| refused("the index is too large for its file format"))?;
-        disk_index::write(path, &bytes)
+        disk_index::write(path, &encoded.pieces())
     }
 
     /// The lenders the loaded index file stored, where they still hold, once.

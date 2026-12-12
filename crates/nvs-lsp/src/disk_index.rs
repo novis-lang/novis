@@ -75,7 +75,8 @@
 //!
 //! One file per workspace root, about the size of the index's entries in
 //! memory without the postings. A write is one encode and one rename, in one
-//! idle turn. A load is one read, one BLAKE3 pass over the file, one read and
+//! idle turn. The body is written as it was built, after the header and the
+//! path table, so a save holds one copy of it. A load is one read, one BLAKE3 pass over the file, one read and
 //! hash of each input, and one `metadata` call per indexed file. A file whose
 //! size or modification time moved, or has none recorded, is read and hashed
 //! as well, and no file is parsed.
@@ -219,13 +220,14 @@ pub(crate) fn file_for(dir: &Path, root: &Path) -> PathBuf {
     dir.join(format!("{}.idx", &hash[..16]))
 }
 
-/// Writes `bytes` to `path` through a temporary file beside it, which is
-/// renamed over `path`. Every way out of a failed write deletes the
-/// temporary file.
+/// Writes `pieces`, one after another, to `path` through a temporary file
+/// beside it, which is renamed over `path`. Every way out of a failed write
+/// deletes the temporary file.
 ///
 /// The temporary name has the process id and a counter, so two writers never
 /// share one, in one process or in two.
-pub(crate) fn write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write(path: &Path, pieces: &[&[u8]]) -> std::io::Result<()> {
+    use std::io::Write as _;
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
         return Err(std::io::Error::new(
@@ -239,7 +241,9 @@ pub(crate) fn write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
-    let written = std::fs::write(&temp, bytes).and_then(|()| std::fs::rename(&temp, path));
+    let written = std::fs::File::create(&temp)
+        .and_then(|mut file| pieces.iter().try_for_each(|piece| file.write_all(piece)))
+        .and_then(|()| std::fs::rename(&temp, path));
     if written.is_err() {
         drop(std::fs::remove_file(&temp));
     }
@@ -271,7 +275,7 @@ pub(crate) fn encode<'a>(
     lenders: Option<&[Lender]>,
     stamp: Digest,
     root: &Path,
-) -> Option<Vec<u8>> {
+) -> Option<Encoded> {
     let mut body = Writer::default();
     let files: Vec<_> = files.collect();
     body.u32(u32::try_from(files.len()).ok()?);
@@ -315,19 +319,47 @@ pub(crate) fn encode<'a>(
         }
     }
 
-    let mut out = Writer::default();
-    out.out.extend_from_slice(MAGIC);
-    out.u32(FORMAT);
-    out.out.extend_from_slice(stamp.as_bytes());
-    out.bytes(&path_bytes(root))?;
-    out.u32(u32::try_from(body.paths.len()).ok()?);
+    let mut head = Writer::default();
+    head.out.extend_from_slice(MAGIC);
+    head.u32(FORMAT);
+    head.out.extend_from_slice(stamp.as_bytes());
+    head.bytes(&path_bytes(root))?;
+    head.u32(u32::try_from(body.paths.len()).ok()?);
     for path in &body.table {
-        out.bytes(path)?;
+        head.bytes(path)?;
     }
-    out.out.extend_from_slice(&body.out);
-    let checksum = content_hash(&out.out);
-    out.out.extend_from_slice(checksum.as_bytes());
-    Some(out.out)
+    drop(body.table);
+    drop(body.paths);
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(&head.out);
+    hasher.update(&body.out);
+    Some(Encoded {
+        head: head.out,
+        body: body.out,
+        checksum: Digest::from_bytes(*hasher.finalize().as_bytes()),
+    })
+}
+
+/// An index file's bytes in three pieces, in file order: the header with the
+/// path table, the body, and the checksum of the two. The body is the largest
+/// piece, and it is written as it was built, never copied after the header.
+pub(crate) struct Encoded {
+    head: Vec<u8>,
+    body: Vec<u8>,
+    checksum: Digest,
+}
+
+impl Encoded {
+    /// The pieces in file order.
+    pub(crate) fn pieces(&self) -> [&[u8]; 3] {
+        [&self.head, &self.body, self.checksum.as_bytes()]
+    }
+
+    /// The whole file in one list, for a test that decodes it.
+    #[cfg(test)]
+    pub(crate) fn to_bytes(&self) -> Vec<u8> {
+        self.pieces().concat()
+    }
 }
 
 /// What `bytes` holds, when it is a whole index file of this format, for the
@@ -1403,7 +1435,7 @@ mod tests {
             &root,
         )
         .expect("the fixture's paths are UTF-8");
-        let read = decode(&bytes, stamp, &root)
+        let read = decode(&bytes.to_bytes(), stamp, &root)
             .and_then(|saved| saved.lenders)
             .expect("the file decodes with its lenders");
         assert_eq!(read.len(), found.len());
@@ -1431,7 +1463,7 @@ mod tests {
         )
         .expect("an empty index encodes");
         assert!(
-            decode(&without, stamp, &root).is_some_and(|saved| saved.lenders.is_none()),
+            decode(&without.to_bytes(), stamp, &root).is_some_and(|saved| saved.lenders.is_none()),
             "a file written with no survey has no lenders"
         );
     }
@@ -1480,7 +1512,7 @@ mod tests {
                 &root,
             )
             .expect("a path that is not UTF-8 is written");
-            let saved = decode(&bytes, stamp, &root).expect("the file reads back");
+            let saved = decode(&bytes.to_bytes(), stamp, &root).expect("the file reads back");
             assert_eq!(saved.reads, reads.to_vec(), "under the root {root:?}");
         }
     }
