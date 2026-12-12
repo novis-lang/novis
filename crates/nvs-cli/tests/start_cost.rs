@@ -458,17 +458,18 @@ struct Ratios {
 /// them, with no list, and lexes a file again only for its `use` lines, into its thread's list.
 /// A read's hash walks a class's ancestors into its thread's list, and sorts a file's used and
 /// missed names in one list. An autoloaded file's path is compared with the class name in place.
-/// A record's used and missed names are the check's own shared names. These cases measured
-/// 61.53 bytes per source byte and 7.43 allocations per token, 297,271.
+/// A record's used and missed names are the check's own shared names, a used class shares its
+/// name's text, and a member's symbol is built at its exact length. These cases measured 61.12
+/// bytes per source byte and 7.27 allocations per token, 290,928.
 const CODE_ONE_WORKER: Ratios = Ratios {
-    peak_per_byte: 67.6,
-    allocations_per_token: 8.2,
+    peak_per_byte: 67.3,
+    allocations_per_token: 8.0,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
 
 /// The same call at every core measured, at 15 workers, 71.40 to 72.01 bytes per source byte
-/// beside the file's other cases, 8.46 allocations per token, 1 parse and 1
+/// beside the file's other cases, 8.30 allocations per token, 1 parse and 1
 /// load per file. The bound is the higher figure's. A part checks
 /// against its plan's resolution and starts from its plan's signatures, and interns its own
 /// types over its plan's interner, so neither the loads, the signatures nor the interner grow
@@ -481,13 +482,13 @@ const CODE_ONE_WORKER: Ratios = Ratios {
 /// the peak at one worker, which [`a_cold_index_peak_does_not_grow_with_its_workers`] bounds.
 const CODE_EVERY_CORE: Ratios = Ratios {
     peak_per_byte: 79.3,
-    allocations_per_token: 9.3,
+    allocations_per_token: 9.2,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
 
-/// A cold whole-program `nvs check` measured 61.10 bytes per source byte, 7.72 allocations per
-/// token, 1 parse and 1 load per file, in a run without `--count`. Its warnings lower one file
+/// A cold whole-program `nvs check` measured 60.93 bytes per source byte, 7.37 allocations per
+/// token, 295,137, 1 parse and 1 load per file, in a run without `--count`. Its warnings lower one file
 /// at a time, which costs one more lowering of most files and holds no more than one file's IR.
 /// Each walked file's expression facts are live once: the session writes the file's record to
 /// the store as its walk ends, so one record is live at a time, and keeps only the output's
@@ -533,9 +534,11 @@ const CODE_EVERY_CORE: Ratios = Ratios {
 /// typed expression's entry boxes a route link's facts, so each entry is 112 bytes. The
 /// deprecation table builds a name only for a deprecation it finds. A class with no enum or
 /// constant builds no name for those tables, and the test-code table shares a declared name.
+/// An autoloaded file's path is compared with its class name in place, and a used or missed
+/// class shares its name's text.
 const CHECK: Ratios = Ratios {
     peak_per_byte: 66.9,
-    allocations_per_token: 8.5,
+    allocations_per_token: 8.2,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };

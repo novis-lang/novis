@@ -5261,7 +5261,14 @@ pub(crate) fn visibility_of(modifiers: &[Modifier]) -> Visibility {
 /// `C::$x` from `C::x`.
 fn member_symbol(class: &str, file: &SourceFile, name: Span) -> Option<String> {
     let spelling = text_of(file, name);
-    (!spelling.is_empty()).then(|| format!("{class}::{spelling}"))
+    (!spelling.is_empty()).then(|| {
+        // Built at its exact length, in one allocation.
+        let mut symbol = String::with_capacity(class.len() + 2 + spelling.len());
+        symbol.push_str(class);
+        symbol.push_str("::");
+        symbol.push_str(spelling);
+        symbol
+    })
 }
 
 /// The names `qname` directly extends or implements, spelled the way the

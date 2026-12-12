@@ -88,10 +88,11 @@ impl Uses {
         Self { on, used, missed }
     }
 
-    /// Records a use of the class, interface, enum or alias `name`.
+    /// Records a use of the class, interface, enum or alias `name`. The set
+    /// shares the name's own text, so a use copies nothing.
     pub fn class(&mut self, name: &QName) {
         if self.on && !self.used.contains(name.as_str()) {
-            self.used.insert(name.as_str().into());
+            self.used.insert(name.shared());
         }
     }
 
@@ -123,7 +124,7 @@ impl Uses {
     /// Records a class name that resolved to `name` and to nothing declared.
     pub fn missed_class(&mut self, name: &QName) {
         if self.on && !self.missed.contains(name.as_str()) {
-            self.missed.insert(name.as_str().into());
+            self.missed.insert(name.shared());
         }
     }
 
