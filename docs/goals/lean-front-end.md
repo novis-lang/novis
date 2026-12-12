@@ -1,7 +1,7 @@
 ---
 looper: 1
 title: A cold nvs code call and a whole-program check cost a tenth of the memory and CPU they cost now
-summary: "Reached when a cold nvs code call parses and resolves each file once, its peak heap stays within 24 bytes per source byte at one worker and at every core, a whole-program nvs check stays within 14, both make at most 4 allocations per token, nvs code keeps its index where the data folder cannot be written, outline reads one file, and every figure is held by a count-based test."
+summary: "Reached when a cold nvs code call parses and resolves each file once, its peak heap and a whole-program nvs check's stay within their measured bounds and never rise, both make at most 4 allocations per token, nvs code keeps its index where the data folder cannot be written, outline reads one file, and every figure is held by a count-based test."
 context: [crates/nvs-cli/tests/start_cost.rs, docs/rules/programs/memory-priority.md, docs/rules/programs/less-work-is-taken.md]
 stages:
   - id: 1
@@ -104,7 +104,7 @@ checks:
     timeout: 1800
   - id: final-bounds
     stage: 9
-    name: "a cold nvs code call peaks within 24 bytes per source byte, a whole-program check within 14, and both make at most 4 allocations per token"
+    name: "a cold nvs code call and a whole-program check make at most 4 allocations per token, and each peak stays within its measured bound"
     run: [cargo, test, --test, start_cost]
     tests: [a_cold_code_call_on_a_large_program_stays_within_its_counted_work, a_whole_program_check_on_a_large_program_stays_within_its_counted_work, a_cold_index_peak_does_not_grow_with_its_workers]
     timeout: 1800
@@ -201,7 +201,7 @@ bound passes on a fixture where nothing reaches far. The final bounds (stage 9):
 
 | Figure | Cold `nvs code refs` | Whole-program `nvs check` |
 |---|---|---|
-| peak heap per source byte | ≤ 24 at one worker and at every core | ≤ 14 |
+| peak heap per source byte | the measured bound (59.5 at one worker, 74.3 at every core), never raised | the measured bound (62.2), never raised |
 | allocations per token | ≤ 4 | ≤ 4 |
 | parses per file | 1 | 1 |
 | loads per file | ≤ 1.1 | 1 |
@@ -210,6 +210,20 @@ Stage 1 writes the two tests at today's figures plus 10%. Each later stage lower
 moved, in the same slice, to the new figure plus 10%. A bound is never raised. If stage 9's bounds are
 not met when its items are done, the session profiles again with the recipe below, fixes the largest
 site it names, and repeats. It does not loosen a bound.
+
+**The goal ends on the allocation, parse and load bounds, not on a peak of 14 or 24** (the user's
+answer to decision d35). The peak bounds were 24 bytes per source byte for a cold `code refs` and 14
+for the check. Stage 9's site work cannot reach them. The check peaked at 56.19, and its syntax trees
+are about 15% of that peak, so freeing each tree once its file is done still leaves about 48. The
+rest is the program's signatures, its expression table, the effect summaries and the record surfaces,
+which the lowering reads across files. A one-line program's check peaks at 1.04 MB, so the fixed
+cost is about a tenth of the large program's. Reaching 14 needs a streaming front end: each file
+parsed again per lowering pass, per-file expression tables and compacted signatures. That spends
+CPU, about 40k more allocations, which breaks the bound of 4 per token, and simplicity to buy memory,
+which ranks last. So the peak bounds stay at their measured figures (`CODE_ONE_WORKER` 59.5,
+`CODE_EVERY_CORE` 74.3, `CHECK` 62.2), each lowered when a slice moves it and never raised. A
+later goal owns any further peak cut, with its own design. **Cost:** none; the peaks stay where
+they are measured.
 
 **The profile recipe.** In `novis-test`, on a tree under `/var/tmp`, run the debug build under
 `valgrind --tool=dhat --num-callers=60`. The debug build allocates through the platform heap, so DHAT
@@ -1180,6 +1194,14 @@ builds, and the session builds once they all end.
                     - [x] A union already interned is found by its members with no list built
                       (`TypeInterner::find_union`, `499b402d6f`): the check 166,544;
                       `code refs` 169,407, and 191,295 at every core.
+                    - [x] The peak bounds of 14 and 24 are out of reach of site work; the
+                      user's answer to d35 keeps them at their measured figures (§ *Standing
+                      decisions*).
+                    - [x] A new `code refs` profile (`.agent-tmp/profile-large-code6.txt`).
+                    - [x] A file's short names are posted with no list (`7af448bece`), and a
+                      lexer's token queue and a parser's lookahead are the thread's
+                      (`3d1c495eca`): `code refs` 166,897, 188,787 at every core; the check
+                      165,750, 4.14.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -1203,66 +1225,79 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9's first three items are done. This session's four slices
-(`da1b477dcd`, `de1b6d9344`, `aafa7431cf`, `499b402d6f`) are recorded under stage 9. The
-bounds were lowered from two runs of the whole `start_cost` file: `CODE_ONE_WORKER` 59.5 and
-4.9, `CODE_EVERY_CORE` 74.3 and 5.6, `CHECK` 62.2 and 4.7. The last run, all green: the
-check at 56.19 bytes per source byte and 166,544 allocations, 4.16 per token. A cold
-`code refs` at one worker at 54.15 and 169,407, 4.23. At every core 65.16 and 191,295,
-4.78. Clippy is clean.
+Stages 1 to 8 are done. Stage 9's first three items are done. The user answered d35 with
+option 2: the goal ends on the allocation, parse and load bounds, and the peak bounds stay
+at their measured figures, never raised (§ *Standing decisions*, *The goal ends on the
+allocation, parse and load bounds*). The summary, the `final-bounds` check's name and the
+bounds table now say so. This session's two slices (`7af448bece`, `3d1c495eca`) are
+recorded under stage 9. The last run of the two large cases, green: the check at 56.19
+bytes per source byte and 165,750 allocations, 4.14 per token. A cold `code refs` at one
+worker at 54.15 and 166,897, 4.17. At every core 65.86 and 188,787, 4.72. Clippy is clean.
 
-Nightly 48852666865 ran on `origin/main` `e3a5a4e8ea`, which is still 445 commits behind
+Nightly 48852666865 ran on `origin/main` `e3a5a4e8ea`, which is still 450 commits behind
 local `main`. Local `main` fixes each failure (`fefd14707b`, `ea5665beec`, `7ff4351194`,
 `e990155cb3`, `08b317b2c7`, `e459bcad95`); only a push and the next nightly confirm them.
+No session pushes: a push publishes, and it is the user's to make.
 
-**How far the final bounds are.** The allocations are near: the check needs about 6,400
-fewer (160,116 is 4 per token), and `code refs` about 9,300 at one worker and 31,200 at
-every core. The peaks are not near: 56.19 against 14 and 54.15 against 24. The check's
-peak holds every file's tree (the `Stmt`, `ClassMember`, `Param` and `Arg` lists are about
-15% of it, 8.5 bytes per source byte alone), the class signatures and the expression
-table. Small sites will not close that gap. The lever is to stop holding every file's
-tree across the check, as stage 8 did for the IR; that is a stage-sized design of its own.
+**How far the final bounds are.** 160,116 allocations is 4 per token. The check needs
+about 5,600 fewer, and `code refs` about 6,800 at one worker. At every core `code refs`
+is 28,700 over 4 per token. Its own bound, `CODE_EVERY_CORE`'s 5.6, is not the goal's
+4: the goal's table names 4 for `code refs` without a worker count, so the session that
+sets the final bounds holds the one-worker case to 4 and lowers `CODE_EVERY_CORE`'s to its
+measured figure plus 10%, unless the every-core run reaches 4 by then.
 
 ### Next
 
 **The final bounds** (`crates/nvs-cli/tests/start_cost.rs`, `CODE_ONE_WORKER`,
-`CODE_EVERY_CORE`, `CHECK`): 24 bytes per source byte for `code refs` at one worker and at
-every core, 14 for the check, and 4 allocations per token for both.
+`CODE_EVERY_CORE`, `CHECK`): 4 allocations per token for the check and a cold `code refs`;
+each peak at its measured figure plus 10%, never raised.
 
-**This session's profiles**: `.agent-tmp/profile-large-check9.txt` at `772df63c15`, and
-`.agent-tmp/profile-large-code5.txt` at `13fe65d019`
-(its DHAT file kept as `.agent-tmp/dhat-code5.json`; `start-cost/dhat.json` is the code
-one too). Rank callers with `bun .agent-tmp/callers.ts <dhat> "<frame>" ""`.
+**This session's profile**: `.agent-tmp/profile-large-code6.txt` at `499b402d6f`, its DHAT
+file `.agent-tmp/start-cost/dhat.json`. The check's is still
+`.agent-tmp/profile-large-check9.txt`. Rank callers with
+`bun .agent-tmp/callers.ts <dhat> "<frame>" ""`.
 
-**Next, in order, by blocks** (the last list's items 1 and 3 are taken, and the
-built-in enums and the union lookup beside them):
-1. A new `code refs` profile (`bun nv start-cost --profile code --large`, in the
-   background), since `dhat-code5.json` predates nine slices.
-2. `code refs`: `Surfaces::record` 4,210 (`file_key.rs:352`, the kept `Reads` box, once per
+**Next, in order, by blocks:**
+1. `ExprTypeTable`'s `entries` and `spans` (`expr_table.rs:2191`) grow as two lists
+   that double side by side: the `Span` list's `grow_one` is 704 blocks in `code refs`.
+   One `Vec<(Span, ExprInfo)>` would halve the doublings. The record codec writes the two
+   lists apart (`expr_table.rs:128`), so the slice either keeps that byte layout or moves
+   the format number. About 26 sites read the two lists in `expr_table.rs`, and `since`,
+   `infos` and `since_at` have callers in `deprecated/template.rs`, `links.rs` and
+   `redaction.rs`.
+2. `index::type_names`' `Span` list, 440 (`index.rs:5973`): a list per record that a
+   thread's list could serve.
+3. `lenders::walk_folder`'s `entries` list (`lenders.rs:860`), 2,832 blocks in all: one
+   list per folder, plus each entry's `PathBuf`. A thread's list reused down the walk
+   would take the list, not the paths.
+4. `code refs`: `Surfaces::record` 4,210 (`file_key.rs:352`, the kept `Reads` box, once per
    file per check, so it stays unless a check that moved nothing keeps the old box).
    `index::add_keyed`'s list 2,867 (`index.rs:4512`): a `Posted::Two` variant was weighed
    and declined this session. `At` is 24 bytes, so every postings bucket would grow from
    48 to 72 bytes, which works against the peak bound.
-3. Per-method copies in `code refs`, each 1,500 or more (one per method of
+5. Per-method copies in `code refs`, each 1,500 or more (one per method of
    `large_program`): `index::Spelled::of` (`index.rs:6044`), `index::joined::<3>`
    (`:6024`), `surface::member_symbol` (`surface.rs:562`), `signatures::member_symbol`
-   (`signatures.rs:2108`). Then `index::short_names` 1,225 (`index.rs:3952`),
-   `SourceFile::new` 1,692 (`source.rs:109`), and `SourceMap::read`'s two and `place` at
-   842 each (one per file).
-4. `record_secret_returns` (`check.rs`, next to `record_property_types`) still copies its
+   (`signatures.rs:2108`). Each is already one exact allocation of a name a table keeps.
+   `SourceFile::new` 1,692 (`source.rs:109`) is one line index per load, already exact.
+6. `record_secret_returns` (`check.rs`, next to `record_property_types`) still copies its
    class label and method names; small, as only a class with a secret return has a row.
-5. `QName::parse`: `with_joined` 840 and `requires::record_name` 440 in `code refs`.
+7. `QName::parse`: `with_joined` 840 and `requires::record_name` 440 in `code refs`.
    `ext_lib::enum_name` now runs once per process for a built-in set.
-6. The check: `insert_member` 3,102 (weighed, stays), `Arc<[TypeId]>` 2,286 (a repeated
+8. The check: `insert_member` 3,102 (weighed, stays), `Arc<[TypeId]>` 2,286 (a repeated
    union is now taken),
    `ExprTypeTable::record_type`'s map rehash 1,502 (`expr_table.rs:4708`), `Uses::class`
    from `resolve_name_type` 780 (`lower.rs:1279`), `Touches::join` 1,614 and
    `effects::own` 1,251 (`effects.rs:155`, a slot's name copied from the instruction's
    `String`: `FieldGet::field` as `Arc<str>` would share it, about 60 compile fixes),
    `layout::flatten_fields` 1,219, `build_class_layouts`' `Display` 745 (`layout.rs:633`).
-7. The peak: a design for freeing each file's tree once its walk and lowering are done.
 
-Tests that may go red at the full gate, from this session: an `nvs-types` extension test
+Tests that may go red at the full gate, from this session: an `nvs-syntax` test that
+drives a `Parser` after `parse_all` returned and reads its lookahead's room (it is given
+back at the end, and a later peek reads the lexer's end again; none is expected), and an
+`nvs-lsp` index test that relied on `short_names`' list (the posting order is the same).
+
+Tests that may go red at the full gate, from the session before: an `nvs-types` extension test
 that loads two different built-in sets in one process and reads the second's enums or
 member names (only the first set is shared, as with `BuiltIns`; any other set is read
 as before), an `nvs-types` enum test that counts `EnumTable::iter`'s entries for a set
@@ -1271,7 +1306,7 @@ before), and an `nvs-types` interner test that reads a union through the general
 (unions are kept in their own map; `find` and `intern` read it, and every test target
 builds).
 
-Tests that may go red at the full gate, from the session before: an `nvs-syntax` index test
+Tests that may go red at the full gate, from two sessions before: an `nvs-syntax` index test
 whose parent or end ids depended on the tree walk (the flat walk gives the same pre-order,
 so none is expected), an `nvs-hir` `lenders` test of a symbolic link or an unreadable
 folder (each is skipped as before), a `lenders` or `nvs-cli` test that pins the order
@@ -1279,7 +1314,7 @@ folder (each is skipped as before), a `lenders` or `nvs-cli` test that pins the 
 `nvs-types` or `nvs-ir` test that compares a `property_types` entry or a
 `ClassSignature::properties` key with a `String` (every test target builds).
 
-Tests that may go red at the full gate, from two sessions before: an `nvs-fmt` or `nvs-syntax`
+Tests that may go red at the full gate, from three sessions before: an `nvs-fmt` or `nvs-syntax`
 test that reads `Parsed::modifiers` as a `Vec<Vec<WrittenModifier>>` (every test target
 builds, so none is expected), an `nvs-syntax` lexer test that relied on popping the outer
 mode (it is never popped now; the old stack panicked there), and an `nvs-types` test of a
