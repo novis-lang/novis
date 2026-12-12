@@ -2073,9 +2073,23 @@ fn collect_members(
         if let (Some(symbol), Some(file_uses)) = (reads, file_uses) {
             let own = std::mem::replace(env.uses, file_uses);
             env.uses.absorb_from(&own);
-            table.member_reads.insert(symbol, Arc::new(own));
+            let own = if own.is_empty() {
+                no_reads()
+            } else {
+                Arc::new(own)
+            };
+            table.member_reads.insert(symbol, own);
         }
     }
+}
+
+/// The reads of a member that reads nothing: one empty recording set for the
+/// process, which every such member shares. **Cost:** one empty set, kept for
+/// the life of the process.
+fn no_reads() -> Arc<nvs_hir::Uses> {
+    static EMPTY: std::sync::LazyLock<Arc<nvs_hir::Uses>> =
+        std::sync::LazyLock::new(|| Arc::new(nvs_hir::Uses::recording()));
+    Arc::clone(&EMPTY)
 }
 
 /// The symbol `member` is written as in a uses set (`nvs_hir::uses`), or

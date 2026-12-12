@@ -63,6 +63,12 @@ impl Uses {
         }
     }
 
+    /// Whether the set has no name, found or missed.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.used.is_empty() && self.missed.is_empty()
+    }
+
     /// Whether this set records.
     #[must_use]
     pub const fn is_on(&self) -> bool {
