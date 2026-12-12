@@ -4703,11 +4703,19 @@ impl<'a> Lowering<'a> {
         let frame = match &self.frame_part {
             Some(frame) => std::sync::Arc::clone(frame),
             None => {
-                // The text at its exact length, so only the shared copy follows it.
-                let frame: std::sync::Arc<str> =
-                    [self.fn_label.as_str(), "() at ", self.src.name()]
-                        .concat()
-                        .into();
+                // Joined in the thread's reused buffer, so the shared copy is the one allocation.
+                // Cost: per lowering thread, the longest frame text it built, for its life.
+                thread_local! {
+                    static FRAME_TEXT: std::cell::RefCell<String> =
+                        const { std::cell::RefCell::new(String::new()) };
+                }
+                let frame: std::sync::Arc<str> = FRAME_TEXT.with_borrow_mut(|text| {
+                    text.clear();
+                    text.push_str(&self.fn_label);
+                    text.push_str("() at ");
+                    text.push_str(self.src.name());
+                    std::sync::Arc::from(text.as_str())
+                });
                 self.frame_part = Some(std::sync::Arc::clone(&frame));
                 frame
             }
