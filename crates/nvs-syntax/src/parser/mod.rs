@@ -61,10 +61,10 @@ use crate::ast::{
     ConstMember, DestructureElement, DestructureTarget, DocComment, DocTag, DocTagKind, EnumCase,
     EnumDecl, Expr, ExprKind, ExtendDecl, FnBody, FnExpr, ForInit, ForeachBinding,
     ForeachBindingTy, IfArm, ImplementsClause, IncDecOp, InterfaceDecl, MatchArm, MemberName,
-    MethodMember, Modifier, Modifiers, Name, NamespaceDecl, NewTarget, Param, PropertyHook,
-    PropertyHookBody, PropertyHookKind, PropertyMember, Receiver, ShapeField, SpawnOption,
-    SpawnOptionKey, StaticVar, Stmt, StmtKind, StringPart, SwitchCase, TestOperand, Type,
-    TypeAliasDecl, TypeAtom, TypeKind, UnaryOp, UseDecl, Visibility, WrittenModifier,
+    MethodMember, Modifier, ModifierRuns, Modifiers, Name, NamespaceDecl, NewTarget, Param,
+    PropertyHook, PropertyHookBody, PropertyHookKind, PropertyMember, Receiver, ShapeField,
+    SpawnOption, SpawnOptionKey, StaticVar, Stmt, StmtKind, StringPart, SwitchCase, TestOperand,
+    Type, TypeAliasDecl, TypeAtom, TypeKind, UnaryOp, UseDecl, Visibility, WrittenModifier,
 };
 use crate::index::SyntaxIndex;
 use crate::lexer::{Lexer, LexerMark};
@@ -167,7 +167,7 @@ pub struct Parser<'src, 'd> {
     /// holding. [`None`] on a compile path, which reads
     /// [`Modifier`](crate::ast::Modifier) alone and would otherwise pay an
     /// allocation per declaration for positions it never asks about.
-    modifiers: Option<Vec<Vec<WrittenModifier>>>,
+    modifiers: Option<ModifierRuns>,
     /// Whether the modifier list just read had a `covariant` in front of one
     /// of its modifiers, which [`Self::eat_covariant`] takes and clears.
     covariant_before_modifier: bool,
@@ -344,7 +344,7 @@ impl<'src, 'd> Parser<'src, 'd> {
     pub fn with_trivia(file: &'src SourceFile, diags: &'d mut Diagnostics) -> Self {
         Self {
             lexer: Lexer::with_trivia(file),
-            modifiers: Some(Vec::new()),
+            modifiers: Some(ModifierRuns::default()),
             ..Self::new(file, diags)
         }
     }
@@ -357,7 +357,7 @@ impl<'src, 'd> Parser<'src, 'd> {
 
     /// Takes the modifier lists collected so far, leaving this parser able to
     /// collect more. Empty unless this parser came from [`Self::with_trivia`].
-    pub fn take_modifiers(&mut self) -> Vec<Vec<WrittenModifier>> {
+    pub fn take_modifiers(&mut self) -> ModifierRuns {
         self.modifiers
             .as_mut()
             .map(std::mem::take)
@@ -821,7 +821,7 @@ impl<'src, 'd> Parser<'src, 'd> {
             last_span: self.last_span,
             diags_len: self.diags.len(),
             trivia_len,
-            modifiers_len: self.modifiers.as_ref().map_or(0, Vec::len),
+            modifiers_len: self.modifiers.as_ref().map_or(0, ModifierRuns::len),
         }
     }
 
@@ -1276,7 +1276,7 @@ pub struct Parsed {
     /// written at. A [`Modifier`](crate::ast::Modifier) says what a
     /// declaration is; this says where the word is, which is what a formatter
     /// ordering a list needs and what a compile path never asks for.
-    pub modifiers: Vec<Vec<WrittenModifier>>,
+    pub modifiers: ModifierRuns,
     /// Which node a byte offset is inside, and what that node is inside
     /// (`rule:ide/the-index-answers-the-cursor`). Built here rather than on
     /// demand because it is rebuilt per analysis either way, and a `Parsed`

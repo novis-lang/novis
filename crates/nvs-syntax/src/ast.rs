@@ -775,6 +775,53 @@ pub struct WrittenModifier {
     pub span: Span,
 }
 
+/// Every modifier list a file wrote, in source order, kept in one list with
+/// the end of each run beside it. A file's lists take two allocations, not one
+/// per declaration.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ModifierRuns {
+    all: Vec<WrittenModifier>,
+    ends: Vec<u32>,
+}
+
+impl ModifierRuns {
+    /// Adds `run` as the next list.
+    pub fn push(&mut self, run: &[WrittenModifier]) {
+        self.all.extend_from_slice(run);
+        self.ends
+            .push(u32::try_from(self.all.len()).expect("a file has under 4 GiB of modifiers"));
+    }
+
+    /// How many lists there are.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.ends.len()
+    }
+
+    /// Whether there is no list.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.ends.is_empty()
+    }
+
+    /// Keeps the first `runs` lists.
+    pub fn truncate(&mut self, runs: usize) {
+        self.ends.truncate(runs);
+        self.all
+            .truncate(self.ends.last().map_or(0, |&end| end as usize));
+    }
+
+    /// Each list, in source order.
+    pub fn iter(&self) -> impl Iterator<Item = &[WrittenModifier]> {
+        let mut start = 0;
+        self.ends.iter().map(move |&end| {
+            let run = &self.all[start..end as usize];
+            start = end as usize;
+            run
+        })
+    }
+}
+
 /// One parameter of a function, method or anonymous function.
 ///
 /// A declaration's parameter names its type (`rule:types/declaration`), and one

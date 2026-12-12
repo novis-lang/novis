@@ -38,7 +38,7 @@ use crate::print::{self, Rewrite};
 /// `text` must be `parsed`'s own file: every span is an offset into it.
 pub(crate) fn rewrites<'t>(parsed: &Parsed, text: &'t str) -> Vec<Rewrite<'t>> {
     let mut out = Vec::new();
-    for list in &parsed.modifiers {
+    for list in parsed.modifiers.iter() {
         push_list(&mut out, list, &parsed.trivia, text);
     }
     out

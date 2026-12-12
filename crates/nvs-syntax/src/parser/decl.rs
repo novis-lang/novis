@@ -359,7 +359,7 @@ impl<'src, 'd> Parser<'src, 'd> {
         if let Some(runs) = self.modifiers.as_mut()
             && !written.is_empty()
         {
-            runs.push(written.to_vec());
+            runs.push(&written);
         }
         written
     }
