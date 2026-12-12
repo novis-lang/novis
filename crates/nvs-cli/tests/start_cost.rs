@@ -428,7 +428,7 @@ struct Ratios {
     loads_per_file: f64,
 }
 
-/// A cold `nvs code refs` at one worker measured 71.03 bytes per source byte, 10.94
+/// A cold `nvs code refs` at one worker measured 71.03 bytes per source byte, 10.74
 /// allocations per token, 1 parse and 1 load per file. A parse's syntax index and trivia take
 /// exactly their room, and an index row is 40 bytes. Every use a file's record lists shares
 /// the file's path and its method's name. The check cache keeps each file's output in a box of
@@ -443,10 +443,10 @@ struct Ratios {
 /// files it lends its map to. `refs` builds the whole index, and `outline` reads one parse of one
 /// file, so these cases drive `refs`. A typed expression's entry boxes a route link's facts, and
 /// the index file's save writes its body as it was built, with no copy after the header. A
-/// syntax walk's node keeps its scalars in itself.
+/// syntax walk's node keeps its scalars in itself, and a file's uses are found in one walk of it.
 const CODE_ONE_WORKER: Ratios = Ratios {
     peak_per_byte: 78.2,
-    allocations_per_token: 12.1,
+    allocations_per_token: 11.9,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };

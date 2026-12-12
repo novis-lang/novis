@@ -331,10 +331,20 @@ pub(crate) fn written_keys<'a>(
     file: SourceId,
     stmts: &[Stmt],
 ) -> Vec<FieldName<'a>> {
+    written_keys_in(analysed, file, &walk::of_stmts(stmts))
+}
+
+/// [`written_keys`] over `roots`, the walk of the file's statements a caller
+/// already built, so the file is not walked a second time.
+pub(crate) fn written_keys_in<'a>(
+    analysed: &'a Analysed,
+    file: SourceId,
+    roots: &[walk::Node],
+) -> Vec<FieldName<'a>> {
     let source = analysed.map.file(file);
     let mut found = Vec::new();
-    for root in walk::of_stmts(stmts) {
-        for node in std::iter::once(&root).chain(root.descendants()) {
+    for root in roots {
+        for node in std::iter::once(root).chain(root.descendants()) {
             if node.kind != "Attribute" || node.children.is_empty() {
                 continue;
             }

@@ -5294,8 +5294,9 @@ fn occurrences<'a>(
     let file = analysed.map.file(loaded.id);
     let mut table = None;
 
-    for root in walk::of_stmts(&loaded.stmts) {
-        for node in std::iter::once(&root).chain(root.descendants()) {
+    let roots = walk::of_stmts(&loaded.stmts);
+    for root in &roots {
+        for node in std::iter::once(root).chain(root.descendants()) {
             found.extend(
                 class_qualifier(analysed, scope, node, path).map(|used| Occurrence {
                     caller: caller(node.span),
@@ -5418,7 +5419,7 @@ fn occurrences<'a>(
         });
     }
     // Every key a payload writes is a use of the field it names.
-    for key in crate::attribute_decls::written_keys(analysed, loaded.id, &loaded.stmts) {
+    for key in crate::attribute_decls::written_keys_in(analysed, loaded.id, &roots) {
         found.push(Occurrence {
             symbol: key.symbol(),
             site: site(path, key.span),
