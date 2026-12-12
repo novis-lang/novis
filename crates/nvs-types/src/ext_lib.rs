@@ -66,7 +66,7 @@
 use std::sync::Arc;
 
 use nvs_config::Cap;
-use nvs_ext::manifest::{Const, Enum, Manifest, Method};
+use nvs_ext::manifest::{Enum, Manifest, Method};
 use nvs_ext::types::{Field, NovisType};
 use nvs_hir::{ExtensionClass, ExtensionFile, QName};
 use nvs_stdlib::registry::{ParamText, Qual};
@@ -82,16 +82,48 @@ use crate::ty::{ShapeField, Ty, TypeId, TypeInterner};
 /// extension carries.
 #[must_use]
 pub fn hir_classes(manifests: &[Arc<Manifest>]) -> Vec<ExtensionClass> {
+    let built = BuiltIns::built(manifests);
+    let prefix = built_in_prefix(manifests).map_or(0, <[_]>::len);
+    let mut read = Vec::new();
     let mut classes = Vec::new();
-    for manifest in manifests {
+    for (at, manifest) in manifests.iter().enumerate() {
+        let name = QName::parse(&manifest.class);
+        let built_class = built.and_then(|built| built.class(&name));
+        let (methods, consts) = if let Some(sig) = built_class {
+            let methods = manifest
+                .methods
+                .iter()
+                .filter(|method| sig.methods.contains_key(method.name.as_str()))
+                .map(|method| method.name.clone())
+                .collect();
+            let consts = manifest
+                .consts
+                .iter()
+                .filter(|constant| sig.constants.contains_key(constant.name.as_str()))
+                .map(|constant| constant.name.clone())
+                .collect();
+            (methods, consts)
+        } else {
+            let accepted = Accepted::of(manifest);
+            let methods = accepted
+                .methods
+                .iter()
+                .map(|(at, _)| manifest.methods[*at].name.clone())
+                .collect();
+            let consts = accepted
+                .consts
+                .iter()
+                .map(|(at, ..)| manifest.consts[*at].name.clone())
+                .collect();
+            if at < prefix {
+                read.push(accepted);
+            }
+            (methods, consts)
+        };
         classes.push(ExtensionClass {
-            name: QName::parse(&manifest.class),
-            methods: methods(manifest)
-                .map(|(method, _)| method.name.clone())
-                .collect(),
-            consts: consts(manifest)
-                .map(|(constant, ..)| constant.name.clone())
-                .collect(),
+            name,
+            methods,
+            consts,
             source: manifest
                 .source
                 .iter()
@@ -116,6 +148,9 @@ pub fn hir_classes(manifests: &[Arc<Manifest>]) -> Vec<ExtensionClass> {
             source: Vec::new(),
             component: manifest.builtin.clone(),
         }));
+    }
+    if built.is_none() && read.len() == prefix && prefix > 0 {
+        Accepted::hand_over(&manifests[..prefix], read);
     }
     classes
 }
@@ -199,20 +234,26 @@ impl BuiltIns {
     /// The process's built-in classes, when `extensions` starts with the manifests they were
     /// built from. `None` for a set with no built-in manifest first.
     pub(crate) fn of(extensions: &[Arc<Manifest>]) -> Option<&'static Self> {
-        static BUILT_INS: std::sync::OnceLock<BuiltIns> = std::sync::OnceLock::new();
-        let count = extensions
-            .iter()
-            .take_while(|manifest| manifest.builtin.is_some())
-            .count();
-        let set = extensions.get(..count).filter(|set| !set.is_empty())?;
+        let set = built_in_prefix(extensions)?;
         let built = BUILT_INS.get_or_init(|| Self::build(set));
-        let same = built.manifests.len() == set.len()
-            && built
-                .manifests
-                .iter()
-                .zip(set)
-                .all(|(kept, given)| Arc::ptr_eq(kept, given) || kept == given);
-        same.then_some(built)
+        same_set(&built.manifests, set).then_some(built)
+    }
+
+    /// The process's built-in classes when they are built already and `extensions` starts with
+    /// their manifests. It builds nothing, so name resolution can read the classes without
+    /// building the `Core` base first.
+    fn built(extensions: &[Arc<Manifest>]) -> Option<&'static Self> {
+        let set = built_in_prefix(extensions)?;
+        let built = BUILT_INS.get()?;
+        same_set(&built.manifests, set).then_some(built)
+    }
+
+    /// The class named `name`, when it is one of the built-in classes.
+    fn class(&self, name: &QName) -> Option<&crate::signatures::ClassSignature> {
+        self.classes
+            .iter()
+            .find(|(qname, _)| qname == name)
+            .map(|(_, sig)| &**sig)
     }
 
     fn build(set: &[Arc<Manifest>]) -> Self {
@@ -220,7 +261,8 @@ impl BuiltIns {
         let mut interner = TypeInterner::new();
         interner.layer_over(&crate::core_lib::base().interner);
         let mut table = SignatureTable::new();
-        seed(&mut table, &mut interner, set);
+        let read = Accepted::take_over(set);
+        seed_read(&mut table, &mut interner, set, read);
         Self {
             manifests: set.to_vec(),
             interner,
@@ -238,27 +280,143 @@ impl BuiltIns {
     }
 }
 
+/// The process's built-in classes, once the first check that loads them builds them.
+static BUILT_INS: std::sync::OnceLock<BuiltIns> = std::sync::OnceLock::new();
+
+/// What the first [`hir_classes`] call read from the built-in manifests, until [`BuiltIns`]
+/// takes it.
+///
+/// Reading a member's types from its text allocates. Name resolution and the built-in classes
+/// both need what the built-in manifests' types admit, and name resolution runs first, before
+/// the `Core` base exists. So it hands what it read to the build, which reads none of it again.
+///
+/// **What it spends:** the built-in methods' parsed types, from the first name resolution
+/// until the first check builds the classes. A process that never checks keeps them, once.
+static HANDED_OVER: std::sync::Mutex<Option<HandedOver>> = std::sync::Mutex::new(None);
+
+/// The built-in manifests [`hir_classes`] read, with each one's members in the same order.
+type HandedOver = (Vec<Arc<Manifest>>, Vec<Accepted>);
+
+/// The built-in manifests `extensions` starts with, or `None` when it starts with none.
+fn built_in_prefix(extensions: &[Arc<Manifest>]) -> Option<&[Arc<Manifest>]> {
+    let count = extensions
+        .iter()
+        .take_while(|manifest| manifest.builtin.is_some())
+        .count();
+    extensions.get(..count).filter(|set| !set.is_empty())
+}
+
+/// Whether `kept` and `given` are the same manifests in the same order.
+fn same_set(kept: &[Arc<Manifest>], given: &[Arc<Manifest>]) -> bool {
+    kept.len() == given.len()
+        && kept
+            .iter()
+            .zip(given)
+            .all(|(kept, given)| Arc::ptr_eq(kept, given) || kept == given)
+}
+
+/// The members of one manifest that [`seed`] gives a signature: each method's and each
+/// constant's position in the manifest, with the types its text gives.
+struct Accepted {
+    /// Every method whose types are all in the table, with those types.
+    methods: Vec<(usize, Types)>,
+    /// Every constant whose type is in the table and whose value is of that type.
+    consts: Vec<(usize, NovisType, ConstArg)>,
+}
+
+impl Accepted {
+    /// What `manifest` declares that its types admit.
+    fn of(manifest: &Manifest) -> Self {
+        let methods = manifest
+            .methods
+            .iter()
+            .enumerate()
+            .filter_map(|(at, method)| {
+                if method.secret {
+                    return None;
+                }
+                let params = method
+                    .params
+                    .iter()
+                    .map(|param| typed(manifest, &param.ty))
+                    .collect::<Option<Vec<_>>>()?;
+                let returns = match method.returns.as_str() {
+                    "void" => None,
+                    text => Some(typed(manifest, text)?),
+                };
+                Some((at, Types { params, returns }))
+            })
+            .collect();
+        let consts = manifest
+            .consts
+            .iter()
+            .enumerate()
+            .filter_map(|(at, constant)| {
+                let ty = typed(manifest, &constant.ty)?;
+                let value = const_value(&ty, &constant.value)?;
+                Some((at, ty, value))
+            })
+            .collect();
+        Self { methods, consts }
+    }
+
+    /// Keeps what was read from the built-in manifests `set` for [`Self::take_over`], unless
+    /// something was handed over already.
+    fn hand_over(set: &[Arc<Manifest>], read: Vec<Self>) {
+        if let Ok(mut slot) = HANDED_OVER.lock()
+            && slot.is_none()
+        {
+            *slot = Some((set.to_vec(), read));
+        }
+    }
+
+    /// What [`Self::hand_over`] kept, when it was read from `set`. The slot is emptied either
+    /// way, so the parsed types live no longer than the build that needs them.
+    fn take_over(set: &[Arc<Manifest>]) -> Option<Vec<Self>> {
+        let (kept, read) = HANDED_OVER.lock().ok()?.take()?;
+        same_set(&kept, set).then_some(read)
+    }
+}
+
 /// Adds the class of every manifest in `manifests` to `table`.
 pub(crate) fn seed(
     table: &mut SignatureTable,
     interner: &mut TypeInterner,
     manifests: &[Arc<Manifest>],
 ) {
+    seed_read(table, interner, manifests, None);
+}
+
+/// [`seed`], with `read` holding each manifest's members when they were read already.
+fn seed_read(
+    table: &mut SignatureTable,
+    interner: &mut TypeInterner,
+    manifests: &[Arc<Manifest>],
+    read: Option<Vec<Accepted>>,
+) {
+    let mut read = read.map(Vec::into_iter);
     for manifest in manifests {
+        let accepted = read
+            .as_mut()
+            .and_then(Iterator::next)
+            .unwrap_or_else(|| Accepted::of(manifest));
         let qname = QName::parse(&manifest.class);
         let mut sigs = FxHashMap::default();
-        for (method, types) in methods(manifest) {
+        for (at, types) in &accepted.methods {
+            let method = &manifest.methods[*at];
             sigs.insert(
                 method.name.clone(),
-                method_sig(manifest, method, &types, interner),
+                method_sig(manifest, method, types, interner),
             );
         }
         table.seed_class(qname.clone(), FxHashMap::default(), sigs);
-        let constants = consts(manifest)
-            .map(|(constant, ty, value)| {
+        let constants = accepted
+            .consts
+            .into_iter()
+            .map(|(at, ty, value)| {
                 let ty = lower(manifest, &ty, interner);
                 (
-                    constant.name.clone(),
+                    manifest.consts[at].name.clone(),
                     ConstSig {
                         ty,
                         value: Some(value),
@@ -315,35 +473,6 @@ pub fn implied_capabilities(manifest: &Manifest) -> Vec<Cap> {
 struct Types {
     params: Vec<NovisType>,
     returns: Option<NovisType>,
-}
-
-/// Every method of `manifest` whose types are all in the table, with those types.
-fn methods(manifest: &Manifest) -> impl Iterator<Item = (&Method, Types)> {
-    manifest.methods.iter().filter_map(|method| {
-        if method.secret {
-            return None;
-        }
-        let params = method
-            .params
-            .iter()
-            .map(|param| typed(manifest, &param.ty))
-            .collect::<Option<Vec<_>>>()?;
-        let returns = match method.returns.as_str() {
-            "void" => None,
-            text => Some(typed(manifest, text)?),
-        };
-        Some((method, Types { params, returns }))
-    })
-}
-
-/// Every constant of `manifest` whose type is in the table and whose value is of that type, with
-/// the type and the value.
-fn consts(manifest: &Manifest) -> impl Iterator<Item = (&Const, NovisType, ConstArg)> {
-    manifest.consts.iter().filter_map(|constant| {
-        let ty = typed(manifest, &constant.ty)?;
-        let value = const_value(&ty, &constant.value)?;
-        Some((constant, ty, value))
-    })
 }
 
 /// The type `text` writes in `manifest`, or `None` when it is outside the table.
