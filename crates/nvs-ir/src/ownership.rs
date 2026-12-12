@@ -650,11 +650,7 @@ fn lend_local(
         .into_iter()
         .map(|(at, _)| at)
         .collect();
-    let avoid = walk.reachable_avoiding(entry, true);
-    if gone
-        .iter()
-        .any(|&(rb, ri)| !(rb == b && ri > c) && avoid.contains(&rb))
-    {
+    if walk.reached_avoiding_call(entry, true, gone.iter().copied()) {
         return None;
     }
     gone.push((b, retain));
@@ -801,15 +797,13 @@ fn run_function(
                     call: (b, c),
                     scratch: &scratch,
                 };
-                let releases = walk
-                    .releases_after(error_edge_owned, 1)
-                    .map(|found| found.into_iter().map(|(at, _)| at).collect::<Vec<_>>())
-                    .filter(|releases| {
-                        let avoid = walk.reachable_avoiding(entry, !error_edge_owned);
-                        !releases
-                            .iter()
-                            .any(|&(rb, ri)| !(rb == b && ri > c) && avoid.contains(&rb))
-                    });
+                let releases = walk.releases_after(error_edge_owned, 1).filter(|found| {
+                    !walk.reached_avoiding_call(
+                        entry,
+                        !error_edge_owned,
+                        found.iter().map(|&(at, _)| at),
+                    )
+                });
                 let Some(releases) = releases else {
                     if !lent_calls.contains(&(b, c))
                         && let Some((copy, count)) = refusal(f, (b, c), value, &tys, &defs)
@@ -818,7 +812,7 @@ fn run_function(
                     }
                     continue;
                 };
-                removed.extend(releases);
+                removed.extend(releases.into_iter().map(|(at, _)| at));
                 match how {
                     Move::Novis { retain, landings } => {
                         removed.insert(retain);
@@ -1176,11 +1170,7 @@ fn drop_loop_reference(
     let Some(firsts) = walk.first_releases() else {
         return;
     };
-    let avoid = walk.reachable_avoiding(entry, false);
-    if firsts
-        .iter()
-        .any(|&(rb, ri)| !(rb == header && ri > phi_at) && avoid.contains(&rb))
-    {
+    if walk.reached_avoiding_call(entry, false, firsts.iter().copied()) {
         return;
     }
     removed.extend(firsts);
@@ -2253,6 +2243,10 @@ struct Scratch {
     seen: FxHashSet<(usize, u8)>,
     /// Each path left: its block, its first instruction and its releases so far.
     work: Vec<Path>,
+    /// Whether each block, by its index, is reached by [`Walk::reached_avoiding_call`].
+    reached: Vec<bool>,
+    /// The blocks [`Walk::reached_avoiding_call`] has still to leave.
+    blocks: Vec<usize>,
 }
 
 /// A path a [`Walk`] has left: its block, its first instruction and its releases so far.
@@ -2353,29 +2347,20 @@ impl Walk<'_> {
     /// first on one path and later on another, or when a path from the entry
     /// that avoids the call reaches one.
     fn excess_releases(&self, entry: usize) -> Option<Vec<At>> {
-        let (cb, ci) = self.call;
-        let found = self.releases_after(true, 2)?;
-        let firsts: FxHashSet<At> = found
-            .iter()
-            .filter(|(_, before)| *before == 0)
-            .map(|(at, _)| *at)
-            .collect();
+        let mut found = self.releases_after(true, 2)?;
+        // `found` is sorted and has no repeat, so a release found both first and later on
+        // two paths is two neighbours with the same place.
         if found
-            .iter()
-            .any(|(at, before)| *before > 0 && firsts.contains(at))
+            .windows(2)
+            .any(|pair| pair[0].0 == pair[1].0 && pair[0].1 == 0)
         {
             return None;
         }
-        let avoid = self.reachable_avoiding(entry, false);
-        if firsts
-            .iter()
-            .any(|&(rb, ri)| !(rb == cb && ri > ci) && avoid.contains(&rb))
-        {
+        found.retain(|&(_, before)| before == 0);
+        if self.reached_avoiding_call(entry, false, found.iter().map(|&(at, _)| at)) {
             return None;
         }
-        let mut firsts: Vec<At> = firsts.into_iter().collect();
-        firsts.sort_unstable();
-        Some(firsts)
+        Some(found.into_iter().map(|(at, _)| at).collect())
     }
 
     /// The first release of the value on every path from `call`, or `None`
@@ -2455,16 +2440,33 @@ impl Walk<'_> {
         Some(())
     }
 
-    /// Every block reachable from `entry` without passing the call. With
-    /// `through_error_edge`, the call's own error edge is one such path, as
-    /// it is for an owning `Core` member, which leaves the value with the
-    /// caller when it fails.
-    fn reachable_avoiding(&self, entry: usize, through_error_edge: bool) -> FxHashSet<usize> {
+    /// Whether a path from `entry` that does not pass the call reaches one of `releases`.
+    /// A release after the call in the call's own block is never on such a path. With
+    /// `through_error_edge`, the call's own error edge is one such path, as it is for an
+    /// owning `Core` member, which leaves the value with the caller when it fails. The walk
+    /// reuses the function's [`Scratch`] lists, so it allocates only when it reaches more
+    /// blocks than any walk before it.
+    fn reached_avoiding_call(
+        &self,
+        entry: usize,
+        through_error_edge: bool,
+        releases: impl Iterator<Item = At>,
+    ) -> bool {
         let (cb, ci) = self.call;
-        let mut reached = FxHashSet::default();
-        let mut work = vec![entry];
-        reached.insert(entry);
-        while let Some(b) = work.pop() {
+        let mut releases = releases.filter(|&(rb, ri)| !(rb == cb && ri > ci)).peekable();
+        if releases.peek().is_none() {
+            return false;
+        }
+        let mut scratch = self.scratch.borrow_mut();
+        let Scratch {
+            reached, blocks, ..
+        } = &mut *scratch;
+        reached.clear();
+        reached.resize(self.f.blocks.len(), false);
+        blocks.clear();
+        blocks.push(entry);
+        reached[entry] = true;
+        while let Some(b) = blocks.pop() {
             let block = &self.f.blocks[b];
             // The call's block leaves only through the error edges before the call.
             let (insts, term) = if b == cb {
@@ -2479,12 +2481,13 @@ impl Walk<'_> {
                 .chain(term.into_iter().flat_map(terminator_targets));
             for target in next {
                 let at = self.index[&target.index()];
-                if reached.insert(at) {
-                    work.push(at);
+                if !reached[at] {
+                    reached[at] = true;
+                    blocks.push(at);
                 }
             }
         }
-        reached
+        releases.any(|(rb, _)| reached[rb])
     }
 }
 
