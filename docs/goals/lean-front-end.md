@@ -1153,6 +1153,16 @@ builds, and the session builds once they all end.
                       the next one (`give_back_part`, `920cb5d226`, `f1b8cf4ceb`): 177,034,
                       4.42, bound 4.9; `code refs` 4.97 and 5.79, bounds 5.5 and 6.4
                       (`0f8dc5b482`).
+                    - [x] A checked body names its member by a source slice
+                      (`deprecated::BodyOf`, `32ec449989`), a member that reads nothing
+                      shares one empty set (`fb3cf561f6`), a class property read borrows its
+                      name (`40ae780496`), and a freed function's parameter type list serves
+                      the next method (`PARAM_LISTS`, `c66c8acdf8`): the check 171,693.
+                    - [x] A lexer keeps its outer mode inline (`lexer::Modes`, `191fbd9eba`),
+                      and a file's modifier lists are one list (`ast::ModifierRuns`,
+                      `67edd2b66d`): the check 170,673, 4.26, bound 4.7; `code refs`
+                      194,268, 4.85, bound 5.4, and 5.68 at every core, bound 6.3
+                      (`f137d9e7c4`).
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -1176,27 +1186,70 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9's first three items are done. Two runs of the whole
-`start_cost` file at the end of this session, all 10 green: the check at 56.88 bytes per
-source byte (bound 62.6) and 177,069 allocations, 4.42 per token (bound 4.9). A cold
-`code refs` at one worker at 54.34 (bound 59.8) and 198,883, 4.97 (bound 5.5). At every
-core 68.14 (bound 75.0) and 231,968, 5.79 (bound 6.4). The workers test measured 1.18 and
-1.25 against its bound of 1.25. It passed both times, but with no room: run it three times
-before a slice that touches the index.
+Stages 1 to 8 are done. Stage 9's first three items are done. One run of the whole
+`start_cost` file at the end of this session, all 10 green: the check at 56.53 bytes per
+source byte (bound 62.6) and 170,673 allocations, 4.26 per token (bound 4.7). A cold
+`code refs` at one worker at 53.97 (bound 59.8) and 194,268, 4.85 (bound 5.4). At every
+core 64.90 (bound 75.0) and 227,341, 5.68 (bound 6.3). The workers test measured 1.12.
 
-This session's slices (`0193cf03b6` to `c83d803b60`) are recorded under stage 9. Three
-per-thread pools are new, each with its cost in its doc: a freed function's lists
-(`lower::FUNCTION_LISTS`, about 1.5 MB per thread at most), its span tables
-(`ids::FREED_SPANS`) and a file part's function lists (`lower::PART_LISTS`). Only the
-check's per-file passes (`by_file::warnings_by_file`) give lists back. Clippy over every
-target is clean, and `cargo fmt --all` was run.
+This session's slices (`32ec449989` to `f137d9e7c4`) are recorded under stage 9. One
+per-thread pool is new, with its cost in its doc: a freed function's parameter type list
+(`lower::PARAM_LISTS`, a few KB per thread). Clippy over every target is clean, and
+`cargo fmt --all` was run.
 
-The nightly failures: `origin/main` is still `e3a5a4e8ea` (fetched this session), and
-nightly 48852666865 ran on that commit. Local `main` fixes each (`fefd14707b`,
+The nightly failures of 48852666865: `origin/main` is still `e3a5a4e8ea` (fetched this
+session), and that nightly ran on it. Local `main` fixes each (`fefd14707b`,
 `ea5665beec`, `7ff4351194`, `e990155cb3`, `08b317b2c7`). Only a push and the next nightly
 confirm them; a session does not push.
 
+**How far the final bounds are.** The allocations are near: the check needs about 10,500
+fewer (160,116 is 4 per token), and `code refs` about 34,000 at one worker and 67,000 at
+every core. The peaks are not near: 56.53 against 14 and 53.97 against 24. The check's
+peak holds every file's tree (the `Stmt`, `ClassMember`, `Param` and `Arg` lists are about
+15% of it, 8.5 bytes per source byte alone), the class signatures and the expression
+table. Small sites will not close that gap. The lever is to stop holding every file's
+tree across the check, as stage 8 did for the IR; that is a stage-sized design of its own.
+
 ### Next
+
+**The final bounds** (`crates/nvs-cli/tests/start_cost.rs`, `CODE_ONE_WORKER`,
+`CODE_EVERY_CORE`, `CHECK`): 24 bytes per source byte for `code refs` at one worker and at
+every core, 14 for the check, and 4 allocations per token for both.
+
+**This session's profiles**: `.agent-tmp/profile-large-check9.txt` at `772df63c15`, and
+`.agent-tmp/profile-large-code5.txt` at `13fe65d019`
+(its DHAT file kept as `.agent-tmp/dhat-code5.json`; `start-cost/dhat.json` is the code
+one too). Rank callers with `bun .agent-tmp/callers.ts <dhat> "<frame>" ""`.
+
+**Next, in order, by blocks:**
+1. `code refs`: the `ignore` walk in `lenders::sources` 10,806 (6%, about 25 per file).
+   It stays unless the walk is replaced by a `read_dir` walk that hands each folder with a
+   `.gitignore` or `.ignore` to the `ignore` crate's matcher; weigh that against
+   simplicity first.
+2. `code refs`: `walk::close` 7,806 (`walk.rs:566`, the exact child lists of the walks
+   that still build a tree), `Surfaces::record` 4,210 (`file_key.rs:352`, once per file per
+   check), `index::add_shared`'s `add_keyed` 2,867 (`index.rs:4498`).
+3. `record_property_types` (`check.rs:958`): 2,635 in `code refs`, one `String` per
+   property per class per check. `SignatureTable`'s `properties` keyed on `Arc<str>` would
+   share it; the expression table writes the list into a record.
+4. `QName::parse`: `with_joined` 840 and `requires::record_name` 440 in `code refs`,
+   `ext_lib::enum_name` 349 (`ext_lib.rs:156`).
+5. The check: `insert_member` 3,102 (weighed, stays), `Arc<[TypeId]>` 2,286,
+   `ExprTypeTable::record_type`'s map rehash 1,502 (`expr_table.rs:4708`), `Uses::class`
+   from `resolve_name_type` 780 (`lower.rs:1279`), `Touches::join` 1,614 and
+   `effects::own` 1,251 (`effects.rs:155`, a slot's name copied from the instruction's
+   `String`: `FieldGet::field` as `Arc<str>` would share it, about 60 compile fixes),
+   `layout::flatten_fields` 1,219, `build_class_layouts`' `Display` 745 (`layout.rs:633`).
+6. The peak: a design for freeing each file's tree once its walk and lowering are done.
+
+Tests that may go red at the full gate, from this session: an `nvs-fmt` or `nvs-syntax`
+test that reads `Parsed::modifiers` as a `Vec<Vec<WrittenModifier>>` (every test target
+builds, so none is expected), an `nvs-syntax` lexer test that relied on popping the outer
+mode (it is never popped now; the old stack panicked there), and an `nvs-types` test of a
+deprecated, test-only or restricted member that relied on `window` copying its name (the
+same tables are read with the same keys).
+
+### The earlier sessions' notes
 
 **The final bounds** (`crates/nvs-cli/tests/start_cost.rs`, `CODE_ONE_WORKER`,
 `CODE_EVERY_CORE`, `CHECK`): 24 bytes per source byte for `code refs` at one worker and at
