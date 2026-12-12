@@ -1761,7 +1761,9 @@ const SCHEMA_FROM_ARRAY_DOC: MethodDoc = MethodDoc {
     errors: &[ErrorDoc {
         error: "LogicError",
         desc: "A key is missing or has the wrong type of value, a type name is not supported, or \
-               an identifier is not a plain identifier. It is also thrown when the schema is not \
+               an identifier is not a plain identifier. It is also thrown for a key that a schema, \
+               a table, a column, a key or a default does not have. The message names that key, \
+               its table and the keys that are allowed. It is also thrown when the schema is not \
                consistent. Examples are a table with no columns, a second identity column, an \
                identity column outside the primary key, or an index on a missing column.",
     }],

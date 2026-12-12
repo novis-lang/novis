@@ -3460,6 +3460,14 @@ it. A float default is finite: `NaN` and the infinities have no literal every ba
 Each refusal names the column, and a program catches it as `LogicError`. What it spends is one scan
 of the digits when a schema is read, and nothing on the request path.
 
+**The array form throws on a key it does not read.** The schema, a table, a column, a unique key, an
+index and a default each read a fixed set of keys, and any other key is a `LogicError` naming the
+key, its table (and its column, for a column's key) and the keys that node takes. A misspelled
+`primary_key` would otherwise read as a table with no key, and a collation as one accepted and then
+dropped. A type outside the vocabulary names its table and column the same way, whether a program
+wrote it or a server's catalog stated it. What it spends is one pass over a node's keys when a schema
+is read, and nothing on the request path.
+
 **There is no raw escape hatch** — no opaque fragment anywhere inside a schema value. Two things
 follow and both are the point: the diff is total, so "this tool does not understand part of your
 schema" is not a state that exists; and a vendor shipping a new feature costs this project nothing,

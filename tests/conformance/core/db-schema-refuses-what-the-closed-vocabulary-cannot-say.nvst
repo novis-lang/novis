@@ -40,6 +40,15 @@ try {
     echo $name->message, "\n";
 }
 
+// A key the form does not read is refused by name. A misspelled key would
+// otherwise read as a table with no primary key.
+try {
+    Core\Db\Schema::fromArray(["tables" => [["name" => "notes", "columns" => [["name" => "id", "type" => "int64"]], "primary_keys" => ["id"]]]]);
+    echo "an unknown key was accepted\n";
+} catch (LogicError $key) {
+    echo $key->message, "\n";
+}
+
 // And the refusals are the array's own coherence too, not just its leaves: an
 // identity column must be in the primary key, which is SQLite's requirement and
 // the other four backends' assumption.
@@ -60,8 +69,9 @@ array<mixed> $accepted = [
 ];
 echo Core\Json::encode(Core\Db\Schema::fromArray($accepted)->toArray()), "\n";
 --EXPECT--
-Core\Db\Schema::fromArray(): `serial` is not one of the column types the vocabulary contains
+Core\Db\Schema::fromArray(): column `id` of table `notes` has the type `serial`. That is not a column type a schema can contain
 Core\Db\Schema::fromArray(): the array["tables"][0]["columns"][0]["default"] holds `null`, where a key a schema does not set is left out instead. A schema array can contain only strings, integers, floats, booleans and arrays of those
 Core\Db\Schema::fromArray(): `notes; drop table users` is not a bare identifier — a letter or `_`, then letters, digits or `_`
+Core\Db\Schema::fromArray(): table `notes` has the key `primary_keys`, which a table does not have. The keys a table can have are `name`, `columns`, `primary_key`, `unique` and `indexes`
 Core\Db\Schema::fromArray(): identity column `id` is not in its table's primary key, which SQLite requires and the other four assume
 {"tables":[{"name":"notes","columns":[{"name":"id","type":"int64","null":false,"identity":true}],"primary_key":["id"],"unique":[],"indexes":[]}]}

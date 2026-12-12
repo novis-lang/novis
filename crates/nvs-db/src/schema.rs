@@ -935,6 +935,73 @@ impl Node {
             }),
         }
     }
+
+    /// Refuses the first key of this map that is not in `takes`.
+    ///
+    /// A node that is not a map passes, because the reader that wants a key
+    /// from it says what it wanted. The table and the column are filled in by
+    /// the readers above this one, which know them.
+    fn only_keys(
+        &self,
+        node: &'static str,
+        takes: &'static [&'static str],
+    ) -> Result<(), SchemaError> {
+        let Node::Map(pairs) = self else {
+            return Ok(());
+        };
+        match pairs.iter().find(|(key, _)| !takes.contains(&key.as_str())) {
+            Some((key, _)) => Err(SchemaError::UnknownKey {
+                key: key.clone(),
+                node,
+                table: None,
+                column: None,
+                takes,
+            }),
+            None => Ok(()),
+        }
+    }
+}
+
+/// The keys the schema node reads.
+const SCHEMA_KEYS: &[&str] = &["tables"];
+
+/// The keys a table node reads.
+const TABLE_KEYS: &[&str] = &["name", "columns", "primary_key", "unique", "indexes"];
+
+/// The keys a column node reads.
+const COLUMN_KEYS: &[&str] = &["name", "type", "null", "identity", "default"];
+
+/// The keys a unique key and an index read.
+const KEY_KEYS: &[&str] = &["name", "columns"];
+
+/// The keys a default reads, one of which it has. `opaque` is not among them:
+/// it is what a server said, never what a program may ask for.
+const DEFAULT_KEYS: &[&str] = &["int", "uint", "float", "decimal", "text", "bool", "now"];
+
+impl SchemaError {
+    /// This refusal with its table filled in, where it names one and does not
+    /// know it yet. Every other refusal comes back unchanged.
+    #[must_use]
+    pub fn in_table(mut self, name: &str) -> SchemaError {
+        if let SchemaError::UnknownKey { table, .. } | SchemaError::UnknownType { table, .. } =
+            &mut self
+        {
+            table.get_or_insert_with(|| name.to_owned());
+        }
+        self
+    }
+
+    /// This refusal with its column filled in, as [`SchemaError::in_table`]
+    /// fills the table.
+    #[must_use]
+    pub fn in_column(mut self, name: &str) -> SchemaError {
+        if let SchemaError::UnknownKey { column, .. } | SchemaError::UnknownType { column, .. } =
+            &mut self
+        {
+            column.get_or_insert_with(|| name.to_owned());
+        }
+        self
+    }
 }
 
 fn pair(key: &str, node: Node) -> (String, Node) {
@@ -991,7 +1058,11 @@ impl ScalarType {
     /// that is a number no backend accepts.
     pub fn from_spelling(text: &str) -> Result<ScalarType, SchemaError> {
         fn unknown(text: &str) -> SchemaError {
-            SchemaError::UnknownType(text.to_string())
+            SchemaError::UnknownType {
+                spelling: text.to_string(),
+                table: None,
+                column: None,
+            }
         }
         let (head, args) = match (text.find('('), text.strip_suffix(')')) {
             (Some(open), Some(body)) => (&text[..open], Some(body[open + 1..].trim())),
@@ -1074,6 +1145,8 @@ impl ColumnDefault {
         let [(key, value)] = &pairs[..] else {
             return Err(bad);
         };
+        node.only_keys("default", DEFAULT_KEYS)
+            .map_err(|why| why.in_column(column.as_str()))?;
         Ok(match (key.as_str(), value) {
             ("int", Node::Int(value)) => ColumnDefault::Int(*value),
             ("uint", Node::Uint(value)) => ColumnDefault::Uint(*value),
@@ -1110,11 +1183,15 @@ impl Column {
         Node::Map(pairs)
     }
 
+    /// The column a node describes. A refusal that names a column names this
+    /// one, and the table's reader fills in the table.
     fn from_node(node: &Node) -> Result<Column, SchemaError> {
-        let mut column = Column::new(
-            node.text("name")?,
-            ScalarType::from_spelling(node.text("type")?)?,
-        )?;
+        let name = node.text("name")?;
+        node.only_keys("column", COLUMN_KEYS)
+            .map_err(|why| why.in_column(name))?;
+        let ty =
+            ScalarType::from_spelling(node.text("type")?).map_err(|why| why.in_column(name))?;
+        let mut column = Column::new(name, ty)?;
         if node.flag("null")? {
             column = column.null();
         }
@@ -1167,21 +1244,31 @@ impl Table {
         ])
     }
 
+    /// The table a node describes. Every refusal from inside it that names a
+    /// table names this one.
     fn from_node(node: &Node) -> Result<Table, SchemaError> {
+        let name = node.text("name")?;
+        Table::from_named_node(node, name).map_err(|why| why.in_table(name))
+    }
+
+    fn from_named_node(node: &Node, name: &str) -> Result<Table, SchemaError> {
+        node.only_keys("table", TABLE_KEYS)?;
         let columns = node
             .list("columns")?
             .iter()
             .map(Column::from_node)
             .collect::<Result<Vec<Column>, SchemaError>>()?;
-        let mut table = Table::new(node.text("name")?, columns)?;
+        let mut table = Table::new(name, columns)?;
         let key = node.names("primary_key")?;
         if !key.is_empty() {
             table = table.primary_key(&key)?;
         }
         for unique in node.list("unique")? {
+            unique.only_keys("unique key", KEY_KEYS)?;
             table = table.unique(unique.text("name")?, &unique.names("columns")?)?;
         }
         for index in node.list("indexes")? {
+            index.only_keys("index", KEY_KEYS)?;
             table = table.index(index.text("name")?, &index.names("columns")?)?;
         }
         Ok(table)
@@ -1212,10 +1299,12 @@ impl Schema {
     /// # Errors
     ///
     /// [`SchemaError::BadArray`] for a key that is missing or holds the wrong
-    /// kind of value, [`SchemaError::UnknownType`] for a type spelling outside
+    /// kind of value, [`SchemaError::UnknownKey`] for a key the node it is on
+    /// does not read, [`SchemaError::UnknownType`] for a type spelling outside
     /// the vocabulary, and every refusal the builders state for a schema that
     /// reads but is not coherent.
     pub fn from_array(node: &Node) -> Result<Schema, SchemaError> {
+        node.only_keys("schema", SCHEMA_KEYS)?;
         let tables = node
             .list("tables")?
             .iter()
@@ -1288,8 +1377,34 @@ pub enum SchemaError {
     NotADecimal(Ident),
     /// A float default that is `NaN` or an infinity.
     NotFinite(Ident),
-    /// A type spelling the closed vocabulary does not contain.
-    UnknownType(String),
+    /// A type spelling the closed vocabulary does not contain, whether a
+    /// program wrote it or a server's catalog stated it.
+    UnknownType {
+        /// The spelling as it was written or stated.
+        spelling: String,
+        /// The table of the column, once the reading knows it.
+        table: Option<String>,
+        /// The column that has the type, once the reading knows it.
+        column: Option<String>,
+    },
+    /// A key of the array form that the node it is on does not read.
+    ///
+    /// Without this a misspelled `primary_key` would read as a table with no
+    /// key, and a collation or an index kind would read as accepted when it
+    /// was dropped.
+    UnknownKey {
+        /// The key as it was written.
+        key: String,
+        /// Which node it is on: `schema`, `table`, `column`, `unique key`,
+        /// `index` or `default`.
+        node: &'static str,
+        /// The table the node belongs to, once the reading knows it.
+        table: Option<String>,
+        /// The column the node belongs to, for a column and its default.
+        column: Option<String>,
+        /// Every key that node reads.
+        takes: &'static [&'static str],
+    },
     /// A node of the array form that is missing, or is not the kind of value
     /// that place takes.
     BadArray {
@@ -1368,10 +1483,63 @@ impl fmt::Display for SchemaError {
                 "the default of column `{column}` is not a finite number. A float default \
                  cannot be NaN or infinite"
             ),
-            SchemaError::UnknownType(spelling) => write!(
-                f,
-                "`{spelling}` is not one of the column types the vocabulary contains"
-            ),
+            SchemaError::UnknownType {
+                spelling,
+                table,
+                column,
+            } => match (table, column) {
+                (Some(table), Some(column)) => write!(
+                    f,
+                    "column `{column}` of table `{table}` has the type `{spelling}`. That is not \
+                     a column type a schema can contain"
+                ),
+                (None, Some(column)) => write!(
+                    f,
+                    "column `{column}` has the type `{spelling}`. That is not a column type a \
+                     schema can contain"
+                ),
+                _ => write!(f, "`{spelling}` is not a column type a schema can contain"),
+            },
+            SchemaError::UnknownKey {
+                key,
+                node,
+                table,
+                column,
+                takes,
+            } => {
+                match (*node, table, column) {
+                    ("default", Some(table), Some(column)) => {
+                        write!(f, "the default of column `{column}` of table `{table}`")?;
+                    }
+                    ("default", None, Some(column)) => {
+                        write!(f, "the default of column `{column}`")?;
+                    }
+                    (_, Some(table), Some(column)) => {
+                        write!(f, "column `{column}` of table `{table}`")?;
+                    }
+                    (_, None, Some(column)) => write!(f, "column `{column}`")?,
+                    ("table", Some(table), None) => write!(f, "table `{table}`")?,
+                    ("index", Some(table), None) => write!(f, "an index on table `{table}`")?,
+                    (node, Some(table), None) => write!(f, "a {node} on table `{table}`")?,
+                    (node, None, None) => write!(f, "the {node}")?,
+                }
+                write!(f, " has the key `{key}`, which a {node} does not have. ")?;
+                match takes {
+                    [only] => write!(f, "The only key a {node} can have is `{only}`"),
+                    _ => {
+                        write!(f, "The keys a {node} can have are ")?;
+                        for (at, name) in takes.iter().enumerate() {
+                            let joint = match at {
+                                0 => "",
+                                at if at + 1 == takes.len() => " and ",
+                                _ => ", ",
+                            };
+                            write!(f, "{joint}`{name}`")?;
+                        }
+                        Ok(())
+                    }
+                }
+            }
             SchemaError::BadArray { key, wanted } => {
                 write!(f, "the array form's `{key}` wants {wanted}")
             }
@@ -1624,7 +1792,10 @@ mod tests {
                 )]),
                 &Ident::new("name").unwrap()
             ),
-            Err(SchemaError::BadArray { .. })
+            Err(SchemaError::UnknownKey {
+                node: "default",
+                ..
+            })
         ));
     }
 
@@ -1647,7 +1818,10 @@ mod tests {
         );
         assert!(matches!(
             ColumnDefault::from_node(&node, &Ident::new("id").unwrap()),
-            Err(SchemaError::BadArray { .. })
+            Err(SchemaError::UnknownKey {
+                node: "default",
+                ..
+            })
         ));
         assert!(
             Column::new("id", ScalarType::Int(IntWidth::Big))
@@ -1686,6 +1860,110 @@ mod tests {
                 pair("columns", Node::List(vec![column])),
             ])]),
         )])
+    }
+
+    /// `rule:core-classes/schema-vocabulary-is-closed`: a key a table does not
+    /// read is refused by name, with the table it is on and every key a table
+    /// reads. A misspelled `primary_key` is not a table with no key.
+    #[test]
+    fn from_array_refuses_an_unknown_table_key_naming_it() {
+        let Node::Map(mut root) = schema_with_decimal_default("1.50") else {
+            unreachable!("the fixture is a map");
+        };
+        let Node::List(tables) = &mut root[0].1 else {
+            unreachable!("`tables` is a list");
+        };
+        let Node::Map(table) = &mut tables[0] else {
+            unreachable!("a table is a map");
+        };
+        table.push(pair("primary_keys", Node::List(vec![])));
+        let why = Schema::from_array(&Node::Map(root)).unwrap_err();
+        assert_eq!(
+            why,
+            SchemaError::UnknownKey {
+                key: "primary_keys".to_owned(),
+                node: "table",
+                table: Some("prices".to_owned()),
+                column: None,
+                takes: TABLE_KEYS,
+            }
+        );
+        assert_eq!(
+            why.to_string(),
+            "table `prices` has the key `primary_keys`, which a table does not have. The keys a \
+             table can have are `name`, `columns`, `primary_key`, `unique` and `indexes`"
+        );
+
+        let root = Node::Map(vec![
+            pair("tables", Node::List(vec![])),
+            pair("collation", Node::Text("C".to_owned())),
+        ]);
+        assert_eq!(
+            Schema::from_array(&root).unwrap_err().to_string(),
+            "the schema has the key `collation`, which a schema does not have. The only key a \
+             schema can have is `tables`"
+        );
+    }
+
+    /// The same refusal one level down: a column's key, and its default's,
+    /// name the column and its table.
+    #[test]
+    fn from_array_refuses_an_unknown_column_key_naming_its_table() {
+        let with_column_key = |key: &str, value: Node| {
+            let Node::Map(mut root) = schema_with_decimal_default("1.50") else {
+                unreachable!("the fixture is a map");
+            };
+            let Node::List(tables) = &mut root[0].1 else {
+                unreachable!("`tables` is a list");
+            };
+            let Node::Map(table) = &mut tables[0] else {
+                unreachable!("a table is a map");
+            };
+            let Node::List(columns) = &mut table[1].1 else {
+                unreachable!("`columns` is a list");
+            };
+            let Node::Map(column) = &mut columns[0] else {
+                unreachable!("a column is a map");
+            };
+            column.retain(|(at, _)| at != key);
+            column.push(pair(key, value));
+            Node::Map(root)
+        };
+        let why = Schema::from_array(&with_column_key("collation", Node::Text("C".to_owned())))
+            .unwrap_err();
+        assert_eq!(
+            why,
+            SchemaError::UnknownKey {
+                key: "collation".to_owned(),
+                node: "column",
+                table: Some("prices".to_owned()),
+                column: Some("amount".to_owned()),
+                takes: COLUMN_KEYS,
+            }
+        );
+        assert_eq!(
+            why.to_string(),
+            "column `amount` of table `prices` has the key `collation`, which a column does not \
+             have. The keys a column can have are `name`, `type`, `null`, `identity` and `default`"
+        );
+
+        let default = Node::Map(vec![pair("expression", Node::Text("now()".to_owned()))]);
+        assert!(
+            Schema::from_array(&with_column_key("default", default))
+                .unwrap_err()
+                .to_string()
+                .starts_with(
+                    "the default of column `amount` of table `prices` has the key `expression`"
+                )
+        );
+
+        let why = Schema::from_array(&with_column_key("type", Node::Text("serial".to_owned())))
+            .unwrap_err();
+        assert_eq!(
+            why.to_string(),
+            "column `amount` of table `prices` has the type `serial`. That is not a column type \
+             a schema can contain"
+        );
     }
 
     /// `rule:core-classes/schema-vocabulary-is-closed`: a decimal default is
@@ -2063,7 +2341,7 @@ mod tests {
             assert!(
                 matches!(
                     ScalarType::from_spelling(outside),
-                    Err(SchemaError::UnknownType(_))
+                    Err(SchemaError::UnknownType { .. })
                 ),
                 "`{outside}` is not a spelling this vocabulary has"
             );

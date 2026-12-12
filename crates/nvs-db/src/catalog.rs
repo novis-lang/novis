@@ -959,7 +959,8 @@ pub struct IndexRow {
 /// and the direction of the error is what separates them:
 ///
 /// - **A type spelling outside the vocabulary fails the whole read**, as
-///   [`SchemaError::UnknownType`]. Dropping the column instead would
+///   [`SchemaError::UnknownType`], which names the table, the column and the
+///   server's spelling of the type. Dropping the column instead would
 ///   *under*-report: the diff would not propose removing a column the server
 ///   has, so `applySafe` would report convergence over a table that has not
 ///   converged — the plan saying nothing needs doing when it does, which is the
@@ -1134,8 +1135,11 @@ fn first_seen<'a>(names: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
 /// server supplies the value — so an identity column takes neither step, and
 /// the sequence expression a server prints as its default is never read at all.
 fn column_of(row: &ColumnRow, dialect: Dialect) -> Result<Column, SchemaError> {
-    let ty =
-        scalar_type(&row.ty, dialect).ok_or_else(|| SchemaError::UnknownType(row.ty.clone()))?;
+    let ty = scalar_type(&row.ty, dialect).ok_or_else(|| SchemaError::UnknownType {
+        spelling: row.ty.clone(),
+        table: Some(row.table.clone()),
+        column: Some(row.column.clone()),
+    })?;
     let mut column = Column::new(&row.column, ty.clone())?;
     if row.nullable {
         column = column.null();
@@ -2368,7 +2372,11 @@ mod tests {
         columns[at].ty = "citext".to_owned();
         assert_eq!(
             assemble(&columns, &indexes, Dialect::PostgreSql),
-            Err(SchemaError::UnknownType("citext".to_owned())),
+            Err(SchemaError::UnknownType {
+                spelling: "citext".to_owned(),
+                table: Some("wide".to_owned()),
+                column: Some("label".to_owned()),
+            }),
             "a type outside the vocabulary assembled into something"
         );
         columns[at].ty = spelling;
@@ -2697,6 +2705,36 @@ mod tests {
             plan.is_empty(),
             "the schema this server was given is not the schema it answers:\n{plan}"
         );
+    }
+
+    /// A server type outside the vocabulary fails the read, and the refusal
+    /// names the table, the column and the server's own spelling, so an
+    /// operator can find the column in a catalog of many tables.
+    #[test]
+    fn an_unknown_server_type_names_its_table_and_column() {
+        let row = ColumnRow {
+            table: "notes".to_owned(),
+            column: "body".to_owned(),
+            ordinal: 1,
+            ty: "tsvector".to_owned(),
+            nullable: false,
+            default: None,
+            identity: false,
+        };
+        for dialect in [
+            Dialect::PostgreSql,
+            Dialect::MySql,
+            Dialect::SqlServer,
+            Dialect::Sqlite,
+        ] {
+            let why = assemble(std::slice::from_ref(&row), &[], dialect).unwrap_err();
+            assert_eq!(
+                why.to_string(),
+                "column `body` of table `notes` has the type `tsvector`. That is not a column \
+                 type a schema can contain",
+                "{dialect:?}"
+            );
+        }
     }
 
     /// [`introspects_back_to_an_empty_plan`] on PostgreSQL.

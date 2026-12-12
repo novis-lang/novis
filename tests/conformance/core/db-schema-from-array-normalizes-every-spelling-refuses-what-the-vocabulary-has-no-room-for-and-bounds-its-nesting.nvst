@@ -121,7 +121,7 @@ try {
 agree: 1 of 1
 {"tables":[{"name":"notes","columns":[{"name":"id","type":"int64","null":false,"identity":true},{"name":"title","type":"text(200)","null":true,"identity":false}],"primary_key":["id"],"unique":[],"indexes":[]},{"name":"tags","columns":[{"name":"note_id","type":"int64","null":false,"identity":false},{"name":"tag","type":"text(40)","null":false,"identity":false}],"primary_key":["note_id","tag"],"unique":[],"indexes":[]}]}
 Core\Db\Schema::fromArray(): table `notes` declares no columns
-Core\Db\Schema::fromArray(): `int65` is not one of the column types the vocabulary contains
+Core\Db\Schema::fromArray(): column `id` of table `notes` has the type `int65`. That is not a column type a schema can contain
 Core\Db\Schema::fromArray(): the array form's `tables` wants a list
 Core\Db\Schema::fromArray(): `notes` is declared twice as a table
 refused: 4 of 4

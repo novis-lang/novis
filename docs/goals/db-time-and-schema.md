@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-stdlib/src/db/row.rs, crates/nvs-stdlib/src/db/column.rs, crates/nvs-stdlib/src/db/execute.rs, crates/nvs-types/src/derive.rs]
   - id: 3
     title: "Schema::fromArray throws on an unknown key, and an unknown server type names its table and column"
-    status: open
+    status: done
     context: [crates/nvs-db/src/schema.rs, crates/nvs-db/src/catalog.rs]
   - id: 4
     title: "datetime(n) and instant(n) round-trip on all five backends, an instant is a UTC DATETIME on MySQL, and MySQL's TEXT family reads back with its length"
@@ -291,14 +291,14 @@ goal runs after `derive-gaps`.
 
 ### 3. Schema::fromArray throws on an unknown key, and an unknown server type names its table and column
 
-- [ ] `crates/nvs-db/src/schema.rs:1234`: `SchemaError::UnknownKey`, and `UnknownType` (`:1292`) with
+- [x] `crates/nvs-db/src/schema.rs:1234`: `SchemaError::UnknownKey`, and `UnknownType` (`:1292`) with
   its table and column, and their messages at `:1371`.
-- [ ] `crates/nvs-db/src/schema.rs:1066`, `:1113`, `:1170` and `:1218`: every node reader checks its
+- [x] `crates/nvs-db/src/schema.rs:1066`, `:1113`, `:1170` and `:1218`: every node reader checks its
   keys. `from_array_refuses_an_unknown_table_key_naming_it` and
   `from_array_refuses_an_unknown_column_key_naming_its_table`.
-- [ ] `crates/nvs-db/src/catalog.rs:1138`: the catalog fills the table and the column, with
+- [x] `crates/nvs-db/src/catalog.rs:1138`: the catalog fills the table and the column, with
   `an_unknown_server_type_names_its_table_and_column`. Run the three tests once by name.
-- [ ] `crates/nvs-stdlib/src/db/schema.rs:1`: the reference card of `Schema::fromArray` names the new
+- [x] `crates/nvs-stdlib/src/db/schema.rs:1`: the reference card of `Schema::fromArray` names the new
   error.
 
 ### 4. datetime(n) and instant(n) round-trip on all five backends, an instant is a UTC DATETIME on MySQL, and MySQL's TEXT family reads back with its length
@@ -358,33 +358,31 @@ are disjoint. None of them builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 and 2 are done. Stage 1 (`7c69d87e73`): an `Instant` binds on all five drivers, and a
-non-UTC connection throws `LogicError` naming its block. Its server legs other than SQLite first run
-in CI's matrix, because Docker is not running here. If one is red, look first at the server's cast
-of the bound text in `instant_read_back` (`crates/nvs-stdlib/tests/db_stream.rs`).
+Stages 1, 2 and 3 are done. Stage 1's server legs other than SQLite first run in CI's matrix,
+because Docker is not running here. If one is red, look first at the server's cast of the bound text
+in `instant_read_back` (`crates/nvs-stdlib/tests/db_stream.rs`). Stage 2 converts a scalar `Instant`
+property only: a list element (`array<Instant>` over a PostgreSQL `timestamp[]`) is not converted.
 
-Stage 2: `crate::time::instant_of_datetime` (`crates/nvs-stdlib/src/time.rs`) turns a zone-less
-column's `DateTime` into an `Instant`. `nvs_core_db_row_instant` calls it, and `hydrate`
-(`crates/nvs-stdlib/src/db/row.rs`) calls it through `zone_less_instant` for a scalar `Instant`
-property, before the borrowing `hydrated`, so the fresh object takes no second reference. A list
-element (`array<Instant>` over a PostgreSQL `timestamp[]`) is not converted. `db_reachable` needed
-no change. The reference card, `about.md` and the rule say every timestamp column reads.
-`db-row-instant-refuses-every-column-that-carries-no-zone.nvst` is now
-`db-row-instant-reads-every-column-that-names-a-moment.nvst`, with `time_zone = "+02:00"`. The
-existing lib test is now `instant_answers_the_moment_a_row_holds_and_refuses_a_date`, and
-`db-query-as-hydrates-a-decimal-an-instant-and-bytes.nvst` reads its `Instant` field and pins the
-class refusal with a `Date` field. Both cases and the stage's `zone-less-reads` check ran green.
+Stage 3: `Node::only_keys` (`crates/nvs-db/src/schema.rs`) refuses the first key a node does not
+read, against `SCHEMA_KEYS`, `TABLE_KEYS`, `COLUMN_KEYS`, `KEY_KEYS` and `DEFAULT_KEYS`. A default's
+unknown key, `opaque` among them, is now `UnknownKey`. `UnknownType` carries `spelling`, `table` and
+`column`, and `SchemaError::in_table` and `in_column` fill them on the way up. `column_of`
+(`catalog.rs`) fills both from the row. The card `SCHEMA_FROM_ARRAY_DOC` (`db/registry.rs`) and the
+rule `schema-vocabulary-is-closed` name the refusal. The three named tests and the two conformance
+cases that pin the messages ran green.
 
-The nightly failures the sweep listed (run 48852666865, sha `e3a5a4e8ea`) were fixed by later
-commits before stage 1's session: `fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95` and
-`6db3e2779e`. No test is expected to go red.
+The nightly run the sweep listed (48852666865, sha `e3a5a4e8ea`) was fixed by later commits before
+stage 1: `fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95` and `6db3e2779e`. No test is
+expected to go red.
 
 ### Next
 
-Stage 3: `SchemaError::UnknownKey` and the table and column on `UnknownType`
-(`crates/nvs-db/src/schema.rs:1234`, `:1292`, `:1371`), every node reader checking its keys
-(`:1066`, `:1113`, `:1170`, `:1218`), and the catalog filling both (`crates/nvs-db/src/catalog.rs:1138`).
-Stage 5 (`span.rs`, `ctx/`) is disjoint and may run beside it.
+Stage 4: stage 3 moved `schema.rs`'s lines. The spelling is now at
+`crates/nvs-db/src/schema.rs:1036` (`Display for ScalarType`) and the parse at `:1059`
+(`from_spelling`). `catalog.rs:443` (*The map is not injective*) and `column_of` (`:1137`) did not
+move. The rule's unknown-key paragraph is written, so stage 4's rule item owes only precision,
+MySQL's `instant` and `TEXT` family, and the Declined bullet. Stage 5 (`span.rs`, `ctx/`) is
+disjoint and may run beside it.
 
 Stage 6 owes, for `Core\Db\Row::instant`: `data/proofs/skip/core/Db-Row/instant.json` says SQLite
 has no column the member reads. That is no longer true, so the skip file is deleted and the member
