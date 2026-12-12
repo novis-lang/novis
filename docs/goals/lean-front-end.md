@@ -899,6 +899,14 @@ builds, and the session builds once they all end.
           332,908; the hand-cut scan visits an `if` condition's operands with no list
           (`f4f2db1062`): 332,800, 8.31, bound 9.2; `code refs` 12.99, bound 14.3.
         - [ ] The sites that profile ranks next (### Next).
+          - [x] A function's effect parts keep their callee names in one exact string
+            (`effects::Callees`, `db902c62b9`): 331,637, 8.28.
+          - [x] A method's parameter check builds its label only for a test it emits
+            (`0a4762afac`): 330,766.
+          - [x] `uses::insert_member`: weighed. It makes one allocation per distinct name and
+            none for a repeat, so nothing is left to take.
+          - [x] The workers' peak measured: each extra worker adds about one part's facts
+            (### Next).
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -923,29 +931,75 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first two items are done. The profile item stays open
-until the final bounds hold. The check is at 332,800 allocations over 40,029 tokens (8.31
-per token, bound 9.2) and 70.52 bytes per source byte (bound 77.7). A cold `code refs` at
+until the final bounds hold. The check is at 330,766 allocations over 40,029 tokens (8.26
+per token, bound 9.2) and 70.20 bytes per source byte (bound 77.7). A cold `code refs` at
 one worker is at 83.84 bytes per source byte (bound 92.3) and 12.99 allocations per token
-(bound 14.3). At every core it measured 176.9 to 183.4 and 22.24; its bounds stay at 228
+(bound 14.3). At every core it measured 185.3 to 185.9 and 22.24; its bounds stay at 228
 and 30 until the workers item, because that figure moves with timing.
 
-This session took three slices, each counted on `large_program`. The lowering's environment
-pool is per thread (`ENV_MAPS`, `61960f4ec7`), as the instruction and block lists are; it
-lived one function, so each function's first fork allocated. A join keeps the map it
-replaces (`Lowering::merge_into`), and a loop's exit moves its header's map where it copied
-it twice. On the 100-copy tree, 70% of forks then reuse a map, against 15%. A method's
-return check builds its label only for a diagnostic (`8e57d92077`, 3.3k), and the hand-cut
-scan visits an `if` condition's operands with no list (`f4f2db1062`). `656ec0f991` is
-rustfmt over four files earlier slices left unformatted. `cook_str_literal` was weighed and
-declined for now (§ *Standing decisions*).
+This session took two slices, each counted on `large_program`. A function's effect parts
+keep their callee names in one exact string (`effects::Callees`, `db902c62b9`). The record
+writes them as the `Vec<String>` did (`record::Writer::texts`), so its bytes are unchanged. A
+method's parameter check builds its label only for a test it emits (`0a4762afac`):
+`emit_type_check` takes its label as a `Display`. `uses::insert_member` was weighed: one
+allocation per distinct name, none for a repeat, so nothing is left there. Then the
+workers' peak was measured, below.
 
-Nightly 48852666865 ran on `origin/main`, `e3a5a4e8ea`, which is still unchanged. Local
-`main` has a fix for each job it failed: `fefd14707b` (`supply chain`), `ea5665beec` (the
-cost guards' `nvs_host::counts`), `7ff4351194` (the parked-gate test), `e459bcad95`
-(`a_cores_first_request_grows_nothing`), and `e990155cb3` and the commits after it
-(`a_disk_change_grows_nothing` on linux-aarch64). The next nightly after a push confirms them.
+Nightly 48852666865 ran on `origin/main`, `e3a5a4e8ea`, which is still unchanged, and the
+acceptance sweep named its seven failed jobs again. Local `main` has a fix for each:
+`fefd14707b` (`supply chain`), `ea5665beec` (the cost guards' `nvs_host::counts`),
+`7ff4351194` (the parked-gate test), `e459bcad95` (`a_cores_first_request_grows_nothing`),
+and `e990155cb3` and the commits after it (`a_disk_change_grows_nothing` on linux-aarch64).
+Only a push and the next nightly confirm them. A session cannot push, so until then the
+sweep keeps naming this run, and the next session checks `git rev-parse origin/main` first.
 
 ### Next
+
+**The workers' peak: a part holds every one of its files' facts until it ends.** A cold
+`code refs` on the 100-copy tree (`.agent-tmp/start-cost/large`, `Shop3\Book`, a fresh
+`--data` per run) peaks at 74.3 MB at 1 worker, 79.3 at 2, 89.7 at 4, 113.5 at 8 and 147.2
+at 16. Allocations stay at 3.79M to 3.83M. So each worker in flight adds about 4.9 MB, one
+part of 128 files (`index::PART_FILES`). `index::analyse_part` checks all of a part's files
+first (`document::check_resolved`), and then `build_analysis` builds each file's `Indexed`
+record (`index::record`, `occurrences`, `FileScope::of`) from the whole part's facts. At one
+worker the parts run one after another. At every core they all run at once, so every file's
+facts are live together. On `large_program`, 421 files at 16 workers is 16 parts of about 27
+files, the whole tree at once.
+
+The fix, in order: 1. A part builds each file's `Indexed` record as that file's walk ends,
+and frees the file's expression facts, as a one-shot check writes its record
+(`nvs_types::partial::RecordSink`, `CheckCache::keep_walked`). Read first what `record`'s
+callees read beyond one file: `occurrences` and `FileScope::of` read `Analysed`, and the
+program's expression table may be needed whole. Find that with a read-only subagent. 2.
+Then remove the `ignore` on `a_cold_index_peak_does_not_grow_with_its_workers` and lower
+`CODE_EVERY_CORE`. Smaller parts were declined: parts of 32 made 1.2M allocations against
+794k, because each part copies its plan's interner and the entry's trivia. That spends CPU
+to buy memory, against the ordering. A cap on the workers is declined by § *Standing
+decisions*.
+
+**The profile of `code refs` after `0a4762afac`** (`bun nv start-cost --profile code`, the
+registry tree, every core; `.agent-tmp/profile-code.txt`), by bytes live at the peak:
+`nvs_syntax::index::Entry`'s `grow_one` 14.4%, the `Stmt` lists 5.5%, the `Arg` lists 5.3%,
+the `ExprInfo` table's `grow_one` 5.1%, `Trivia`'s `grow_one` 4.4%, `Box<ResolvedCall>`
+4.3%, `index::Occurrence`'s `grow_one` 3.5% and its `reserve` 1.8%, `ParseCache::entry`
+3.0%, `SourceMap::read` 3.0%, `index::site` 2.5%, the `MethodSig` map's rehash 2.2%,
+`Operands` 2.1%, `index::caller_at` 1.8%.
+
+**The rest, in order:** 1. The syntax index's entries and the trivia list
+(`crates/nvs-syntax/src/index.rs`, the lexer's trivia): both grow by doubling and keep that
+room for as long as the parse cache keeps the parse. Each could take exactly its room when
+the parse ends, as the parser's lists do (`take_exact`), at one copy per file. Weigh that
+copy, two allocations per file, against the bytes: 14.4% and 4.4% of the peak hold up to
+half their room spare. 2. `index::Occurrence`'s list, the same way. 3.
+`QName::member_text`'s callers left: each is an IR call target
+(`InstKind::Call::target`, a `String` read in 24 files across `nvs-ir` and `nvs-codegen`),
+so a shared label is one slice across both crates. 2. The older lists' items.
+
+Tests that may go red at the full gate, from this session: an `nvs-ir` test that builds an
+`effects::Own` with a `Vec<String>` of callees (every test target builds, so none is
+expected).
+
+**The list before `db902c62b9`.**
 
 **The profile after `656ec0f991`** (`.agent-tmp/start-cost/dhat.json`, the registry tree),
 by blocks: `Box<ResolvedCall>` 2.3%, the `Arg` lists 1.9%, `cook_single_quoted` 1.8%,
