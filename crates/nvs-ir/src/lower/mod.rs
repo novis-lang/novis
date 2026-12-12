@@ -161,6 +161,16 @@ use self::{anon_fn::*, call::delegation_forward, exception::*, generator::*};
 /// thread binds, in place of none.
 type Env = FxHashMap<Rc<str>, (ValueId, Ty)>;
 
+thread_local! {
+    /// The refcounted locals [`Lowering::release_all_locals`] releases, sorted by name. It
+    /// is empty between calls and keeps its room, so a thread allocates it once.
+    ///
+    /// **What it spends:** per thread that lowers, one pointer and one id per refcounted
+    /// local of the largest exit it lowered.
+    static RELEASE_ORDER: std::cell::RefCell<Vec<(Rc<str>, ValueId)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
 /// How many freed environments [`Lowering::fork_env`] may reuse at once.
 const ENV_POOL: usize = 8;
 /// The most locals a kept environment may have room for.
@@ -2384,7 +2394,7 @@ pub(crate) fn lower_method_of(
     let mut cur = entry;
     // Room for the receiver and every parameter, so binding them grows nothing.
     let bound = m.params.len() + 1;
-    let mut env = Env::with_capacity_and_hasher(bound, Default::default());
+    let mut env = low.fresh_env(bound);
     let mut param_tys = Vec::with_capacity(bound);
 
     // The implicit receiver, always parameter index 0 — seeded
@@ -2548,6 +2558,7 @@ pub(crate) fn lower_method_of(
         low.release_all_locals(cur, &env, None);
         low.seal(cur, Terminator::Return(None));
     }
+    low.recycle_env(env);
     low.into_lowered(name, param_tys, entry)
 }
 
@@ -3221,11 +3232,6 @@ pub(crate) struct Lowering<'a> {
     /// `BlockId::index`. One list per function, not one per part of a block,
     /// so a function's blocks grow one list.
     blocks: Vec<Building>,
-    /// The refcounted locals [`Self::release_all_locals`] releases, sorted by
-    /// name. It is empty between calls and keeps its room, so a frame with
-    /// many exits allocates this list once. **Cost:** one pointer and one id
-    /// per refcounted local of the frame's largest exit.
-    release_order: Vec<(Rc<str>, ValueId)>,
     /// The stack of enclosing `while` loops currently being lowered,
     /// innermost last — see [`LoopFrame`]'s own doc comment for how
     /// [`Self::lower_while`]/[`Self::lower_break`]/[`Self::lower_continue`]
@@ -3772,7 +3778,6 @@ impl<'a> Lowering<'a> {
             src,
             ret_ty,
             blocks: pooled_blocks(),
-            release_order: Vec::new(),
             loop_stack: Vec::new(),
             try_stack: Vec::new(),
             owned_temporaries: Vec::new(),
@@ -4577,6 +4582,22 @@ impl<'a> Lowering<'a> {
             fork.extend(env.iter().map(|(name, value)| (Rc::clone(name), *value)));
         }
         fork
+    }
+
+    /// An empty environment with room for `room` locals: the smallest map an earlier
+    /// function or join freed that has the room, else a new one.
+    pub(crate) fn fresh_env(&mut self, room: usize) -> Env {
+        let pick = self
+            .env_pool
+            .iter()
+            .enumerate()
+            .filter(|(_, kept)| kept.capacity() >= room)
+            .min_by_key(|(_, kept)| kept.capacity())
+            .map(|(at, _)| at);
+        match pick {
+            Some(at) => self.env_pool.swap_remove(at),
+            None => Env::with_capacity_and_hasher(room, Default::default()),
+        }
     }
 
     /// Keeps `env`'s room for a later [`Self::fork_env`], once nothing reads it.
@@ -5709,7 +5730,7 @@ impl<'a> Lowering<'a> {
     /// [`Ty::ClassDesc`], which is not refcounted and never enters `env` at
     /// all (see [`lower_method`]).
     pub(crate) fn release_all_locals(&mut self, cur: BlockId, env: &Env, except: Option<&str>) {
-        let mut order = std::mem::take(&mut self.release_order);
+        let mut order = RELEASE_ORDER.with_borrow_mut(std::mem::take);
         order.extend(
             env.iter()
                 .filter(|(name, (_, ty))| ty.is_refcounted() && Some(&***name) != except)
@@ -5721,7 +5742,7 @@ impl<'a> Lowering<'a> {
         for (_, v) in order.drain(..) {
             self.emit_release(cur, v);
         }
-        self.release_order = order;
+        RELEASE_ORDER.with_borrow_mut(|kept| *kept = order);
     }
     /// Consumes the builder of a method, a hook or a script frame whose blocks
     /// are all sealed, and lowers the anonymous functions, callables and shapes
