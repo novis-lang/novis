@@ -1182,13 +1182,12 @@ fn flatten_methods<'a>(
     if !seen.classes.insert(qname) {
         return;
     }
-    let label = qname.to_string();
     if let Some(names) = own.get(qname) {
         for (name, public, protected, params, param_types) in names {
             if seen.names.insert((name.as_str(), false)) {
                 methods.push((
                     name.clone(),
-                    label.clone(),
+                    qname.to_string(),
                     *public,
                     *protected,
                     params.clone(),

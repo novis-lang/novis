@@ -2810,11 +2810,11 @@ pub(crate) fn written_class_of(
         Ty::Array(element, _) => (*element, true),
         _ => (first, false),
     };
-    let owner_name = owner.to_string();
+    let owner_name = owner.as_str();
     // A row is outside text as well: `rule:security/tainted-sources` makes a
     // value read back from a database `tainted`, which closes stored injection.
-    let row = crate::derive::hydrates_a_row(&owner_name);
-    let outside = subject_outside || row || crate::derive::reads_a_peers_octets(&owner_name);
+    let row = crate::derive::hydrates_a_row(owner_name);
+    let outside = subject_outside || row || crate::derive::reads_a_peers_octets(owner_name);
     if let Ty::Class(qname, _) = env.interner.get(element) {
         let qname = qname.clone();
         // Two questions about the whole program, so both are only *recorded*
@@ -2835,7 +2835,7 @@ pub(crate) fn written_class_of(
         // fields being filled, so every question the three rosters below defer
         // is a question about a hydration that is not happening —
         // `crate::derive::stands_in_for_a_class` owns the reading.
-        if crate::derive::stands_in_for_a_class(&owner_name) {
+        if crate::derive::stands_in_for_a_class(owner_name) {
             return Some((class_target(qname), list));
         }
         if outside {
@@ -2912,7 +2912,7 @@ pub(crate) fn written_class_of(
         // (`rule:security/derived-codec-qualifiers`). A row has no column for
         // a class, and that is refused by the column map, so only a document
         // decoder records them.
-        if !row && !crate::derive::stands_in_for_a_class(&owner_name) {
+        if !row && !crate::derive::stands_in_for_a_class(owner_name) {
             let mut reached = Vec::new();
             crate::derive::classes_reached(element, env.interner, &mut reached);
             let member = format!("{owner}::{method}");
@@ -2942,7 +2942,7 @@ pub(crate) fn written_class_of(
     // element is a plain decoded value, tainted as `Core\Json::decode`'s are.
     if !list
         && matches!(env.interner.get(element), Ty::Mixed)
-        && (owner_name.as_str(), method) == MIXED_MEMBER
+        && (owner_name, method) == MIXED_MEMBER
     {
         return Some((WrittenTarget::Mixed, false));
     }

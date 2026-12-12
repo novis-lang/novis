@@ -910,9 +910,8 @@ fn slot_check(id: TypeId, scope: &SlotScope<'_>) -> SlotCheck {
     let checked_types = scope.checked_types;
     match checked_types.get(id) {
         CheckedTy::Class(name, _) => {
-            let label = name.to_string();
-            if scope.layouts.get(&label).is_some() {
-                SlotCheck::Class(label)
+            if scope.layouts.get(name.as_str()).is_some() {
+                SlotCheck::Class(name.to_string())
             } else if let Some(implementors) = nvs_types::core_interface_implementors(name) {
                 SlotCheck::AnyOf(
                     implementors
@@ -921,7 +920,7 @@ fn slot_check(id: TypeId, scope: &SlotScope<'_>) -> SlotCheck {
                         .collect(),
                 )
             } else if nvs_types::expr::testable_core_class(name) {
-                SlotCheck::Class(label)
+                SlotCheck::Class(name.to_string())
             } else {
                 SlotCheck::Repr(Ty::Object)
             }
@@ -1011,19 +1010,27 @@ fn admitted_classes(
         CheckedTy::Union(members) => &**members,
         _ => std::slice::from_ref(&id),
     };
-    let mut labels = Vec::new();
+    let mut admitted = 0;
     for &member in members {
         match checked_types.get(member) {
             CheckedTy::Null => {}
             CheckedTy::Class(name, _) => {
-                let label = name.to_string();
-                layouts.get(&label)?;
-                labels.push(label);
+                layouts.get(name.as_str())?;
+                admitted += 1;
             }
             _ => return None,
         }
     }
-    (!labels.is_empty()).then_some(labels)
+    if admitted == 0 {
+        return None;
+    }
+    let mut labels = Vec::with_capacity(admitted);
+    for &member in members {
+        if let CheckedTy::Class(name, _) = checked_types.get(member) {
+            labels.push(name.to_string());
+        }
+    }
+    Some(labels)
 }
 
 /// The name of the **entry** script frame: the top-level statements the

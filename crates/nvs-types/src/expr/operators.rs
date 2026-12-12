@@ -722,14 +722,14 @@ pub(crate) fn may_hold_a_value_object(ty: TypeId, env: &Env<'_>) -> bool {
     match env.interner.get(ty) {
         Ty::Object => true,
         Ty::Class(qname, _) => {
-            let name = qname.to_string();
-            nvs_stdlib::registry::compares_by_value(&name)
+            let name = qname.as_str();
+            nvs_stdlib::registry::compares_by_value(name)
                 || [
                     nvs_hir::interfaces::COMPARABLE,
                     nvs_hir::interfaces::STRINGABLE,
                     nvs_hir::interfaces::PARSES,
                 ]
-                .contains(&name.as_str())
+                .contains(&name)
         }
         Ty::Union(members) | Ty::Intersection(members) => members
             .iter()
@@ -1542,10 +1542,9 @@ fn carrier_of(ty: TypeId, env: &Env<'_>) -> Option<&'static str> {
     let Ty::Class(qname, _) = env.interner.get(ty) else {
         return None;
     };
-    let name = qname.to_string();
     [crate::CORE_HTML_MARKUP_CLASS, crate::CORE_CLI_TEXT_CLASS]
         .into_iter()
-        .find(|carrier| *carrier == name)
+        .find(|carrier| *carrier == qname.as_str())
 }
 
 /// `rule:types/arithmetic` names no enum among its operands: a case is not a
