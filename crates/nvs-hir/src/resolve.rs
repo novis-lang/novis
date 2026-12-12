@@ -236,10 +236,13 @@ impl Resolver {
         src: &SourceFile,
         diags: &mut Diagnostics,
     ) {
-        let owner = QName::join(namespace, name_text(src, owner));
+        // Most classes declare no enum, so the owner's name is built at the first one.
+        let mut owned: Option<QName> = None;
         for member in members {
             if let ClassMemberKind::Enum(decl) = &member.kind {
-                let qname = QName::member(&owner, name_text(src, &decl.name));
+                let owner =
+                    owned.get_or_insert_with(|| QName::join(namespace, name_text(src, owner)));
+                let qname = QName::member(owner, name_text(src, &decl.name));
                 self.declare_qname(SymbolKind::Enum, qname, &decl.name, diags);
             }
         }

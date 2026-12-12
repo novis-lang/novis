@@ -388,6 +388,19 @@ impl AliasResolver {
         namespace: &[String],
         imports: &Imports,
     ) {
+        // A body with no alias, attribute or enum records nothing and has no collision to
+        // report, so most classes build no owner name here.
+        let records = members.iter().any(|member| {
+            matches!(
+                member.kind,
+                ClassMemberKind::TypeAlias(_)
+                    | ClassMemberKind::Attribute(_)
+                    | ClassMemberKind::Enum(_)
+            )
+        });
+        if !records {
+            return;
+        }
         let owner = QName::join(namespace, name_text(src, &owner_name));
         self.record_owned(members, cases, &owner, src, namespace, imports);
     }
