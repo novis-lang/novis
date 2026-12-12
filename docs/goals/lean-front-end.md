@@ -1035,8 +1035,13 @@ builds, and the session builds once they all end.
                 (`index::Posted`, `de1882c7ce`): `code refs` 280,676.
               - [x] An index record walks a file into one flat list of its nodes
                 (`walk::flat_of_stmts`, `c420e7978e`): `code refs` 269,659, 6.74.
-              - [ ] `requires::record_name`'s names, shared per class.
-              - [ ] `Surfaces::record` and `each_read`.
+              - [x] `requires::record_name`'s names, shared per class
+                (`Harvest::built`, `6b9747773f`): `code refs` 269,108, the check 292,248.
+              - [x] `Surfaces::record` and `each_read`: a file's names sort in its thread's
+                list (`file_key::Sorted`, `580ae27bd5`): `code refs` 265,270, 6.63, bound
+                7.3; the check 291,346, 7.28, bound 8.0 (`06c7777c09`).
+              - [ ] A new `large_program` profile of `code refs` and of `check`, and their
+                largest sites (### Next).
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -1061,19 +1066,19 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first three items are done. On `large_program` the check
-is at 61.02 bytes per source byte (bound 66.9) and 7.31 allocations per token, 292,752
-(bound 8.2). A cold `code refs` at one worker is at 61.22 (bound 67.3) and 6.74, 269,659
-(bound 8.0). At every core it measured 74.14 run alone (bound 79.3) and 7.77 allocations
-per token, 310,952 (bound 9.2). The workers test measured 1.19, 1.21 and 1.22 in three
-runs (bound 1.25), against 1.16 in one run the session before. The postings live once in
-the server, so no slice of this session should move the ratio. Run it three times before
-the next index slice, and take the per-part fixed tables below first if it reaches 1.25.
+is at 61.02 bytes per source byte (bound 66.9) and 7.28 allocations per token, 291,346
+(bound 8.0). A cold `code refs` at one worker is at 61.22 (bound 67.3) and 6.63, 265,270
+(bound 7.3). At every core it measured 72.25 run alone (bound 79.3) and 7.45 allocations
+per token, 298,230 (bound 9.2, left as it was: its bound is set from a run of the whole
+file, and this session ran only the three large-program cases). The workers test was not
+run this session. The session before measured 1.19, 1.21 and 1.22 (bound 1.25). Run it
+three times before the next index slice, and take the per-part fixed tables below first if
+it reaches 1.25.
 
-This session: a new `large_program` profile of `code refs`
-(`.agent-tmp/profile-large-code2.txt`), and three slices from it. An autoload probe builds
-its path in one allocation (`8959c7a255`). A name posted once keeps its posting in the
-map's slot (`index::Posted`, `de1882c7ce`). An index record walks a file into one flat
-list of its nodes (`walk::flat_of_stmts`, `walk::Flat`, `c420e7978e`).
+This session took the two sites the profile after `2d97f53480` named next. The `require`
+walk builds an undeclared class's name once per walk (`Harvest::built`, `6b9747773f`). A
+file's read hashes sort its names in its thread's list (`file_key::Sorted`, `580ae27bd5`,
+pinned by `a_sorted_list_reuses_its_threads_room`). The bounds are lowered (`06c7777c09`).
 
 `origin/main` is still `e3a5a4e8ea` (checked with `git fetch` this session), and nightly
 48852666865 ran on it, so its seven failed jobs (the acceptance sweep's list) ran on that
@@ -1086,7 +1091,22 @@ session does not push.
 **The final bounds** (`crates/nvs-cli/tests/start_cost.rs`, `CODE_ONE_WORKER`,
 `CODE_EVERY_CORE`, `CHECK`): 24 bytes per source byte for `code refs` at one worker and at
 every core, 14 for the check, and 4 allocations per token for both. The figures are 61.22,
-74.14, 61.02, 6.74 and 7.31, so each needs structural work.
+72.25, 61.02, 6.63 and 7.28, so each needs structural work.
+
+**First, in order:** 1. The workers test three times
+(`a_cold_index_peak_does_not_grow_with_its_workers -- --nocapture`). 2. A new
+`large_program` profile of `code refs` and of `check` (`bun nv start-cost --profile code
+--large` and `--profile check`, in the background), since the list below is nearly taken.
+3. What is left of it: `autoload::scan_shape`'s `QName::parse` (`autoload.rs:2276`) and
+`hierarchy::Fresh::classes` (`hierarchy.rs:934`). `Resolver::declare`'s join
+(`resolve.rs:256`) is the declared name itself, one per class. It could take the name the
+`require` walk already built (`Harvest::built`, `requires.rs`), if that set moved into the
+`Resolver`: about one allocation per autoloaded class. `qname_segments`' callers
+(`resolve.rs:157`, `members.rs:592`, `link_targets.rs:231`) split one `namespace` line each,
+with no `use` maps in reach.
+
+Tests that may go red at the full gate, from this session: an `nvs-hir` `requires` test that
+counts the names a walk built (one per distinct undeclared class now, so none is expected).
 
 **The profile after `2d97f53480`** (`.agent-tmp/profile-large-code2.txt`, `code refs` on
 `large_program`), by blocks: `walk::Node`'s exact lists 5.7% and the `descendants` list
@@ -1109,10 +1129,9 @@ text, would share one per class; first check how long a `Harvest` lives, since a
 file saves nothing. Then `autoload::scan_shape` (`autoload.rs:2276`) 16% and
 `hierarchy::Fresh::classes` (`hierarchy.rs:934`) 8%.
 
-In order: 1. `record_name`'s names, above. 2. `Surfaces::record` and `each_read`
-(`file_key.rs:352`, `:420`). 3. The rest of the old list below.
+That list's first two items, `record_name` and `Surfaces`, are now taken.
 
-Tests that may go red at the full gate, from this session: an `nvs-lsp` index test that
+Tests that may go red at the full gate, from the session before: an `nvs-lsp` index test that
 reads a postings map's value as a `Vec` (every test target builds, so none is expected),
 and an `nvs-lsp` references or attribute-key test whose answer relied on the record walk's
 tree (the flat list gives the same nodes in the same order, as
