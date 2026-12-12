@@ -78,15 +78,16 @@ pub struct HandCut {
 #[must_use]
 pub fn find(files: &[nvs_types::ProgramFile<'_>], exprs: &ExprTypeTable) -> Vec<HandCut> {
     let mut out = Vec::new();
+    // One list of statement lists, emptied for each file.
+    let mut blocks = Vec::new();
     for file in files {
         let cx = Cx {
             exprs,
             src: file.src,
         };
-        let mut blocks = Vec::new();
         blocks_of(file.stmts, &mut blocks);
         let start = out.len();
-        for block in blocks {
+        for block in blocks.drain(..) {
             cx.scan(block, &mut out);
         }
         let found = &mut out[start..];

@@ -133,16 +133,17 @@ pub fn find(
     types: &nvs_types::TypeInterner,
 ) -> Vec<Reread> {
     let mut out = Vec::new();
+    // One list of statement lists, emptied for each file.
+    let mut blocks = Vec::new();
     for file in files {
         let cx = Cx {
             exprs,
             types,
             src: file.src,
         };
-        let mut blocks = Vec::new();
         blocks_of(file.stmts, &mut blocks);
         let start = out.len();
-        for block in blocks {
+        for block in blocks.drain(..) {
             cx.scan(block, &mut out);
         }
         out[start..].sort_by_key(|reread| reread.second.start);
