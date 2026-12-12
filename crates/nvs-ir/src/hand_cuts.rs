@@ -310,11 +310,9 @@ impl<'a> Cx<'a> {
             let Some(first) = arms.first() else {
                 continue;
             };
-            let mut tests = Vec::new();
-            operands(&first.cond, BinaryOp::And, &mut tests);
-            for operand in tests {
+            each_operand(&first.cond, BinaryOp::And, &mut |operand| {
                 let Some(test) = self.test_of(operand) else {
-                    continue;
+                    return;
                 };
                 let guarded: &[Stmt] = match &first.then.kind {
                     StmtKind::Block(block) => &block.stmts,
@@ -329,24 +327,22 @@ impl<'a> Cx<'a> {
                 if exact && let Some(cut) = out.get_mut(start) {
                     cut.fix = self.fix(stmt, &first.then, cut.cut, &test);
                 }
-            }
+            });
             if arms.len() != 1 || else_.is_some() || !exits(&first.then) {
                 continue;
             }
-            let mut negated = Vec::new();
-            operands(&first.cond, BinaryOp::Or, &mut negated);
-            for operand in negated {
+            each_operand(&first.cond, BinaryOp::Or, &mut |operand| {
                 let ExprKind::Unary {
                     op: UnaryOp::Not,
                     expr,
                 } = &unparen(operand).kind
                 else {
-                    continue;
+                    return;
                 };
                 if let Some(test) = self.test_of(expr) {
                     self.cuts_in(&stmts[i + 1..], &test, out);
                 }
-            }
+            });
         }
     }
 
@@ -565,18 +561,18 @@ fn int_value(text: &str) -> Option<u64> {
     text.replace('_', "").parse().ok()
 }
 
-/// Pushes each operand of a chain of `op` in `e`: `a && b && c` gives `a`,
-/// `b` and `c`, and any other expression gives itself.
-fn operands<'a>(e: &'a Expr, op: BinaryOp, out: &mut Vec<&'a Expr>) {
+/// Calls `visit` on each operand of a chain of `op` in `e`, in order: `a && b && c` gives `a`,
+/// `b` and `c`, and any other expression gives itself. It builds no list.
+fn each_operand<'a>(e: &'a Expr, op: BinaryOp, visit: &mut impl FnMut(&'a Expr)) {
     match &unparen(e).kind {
         ExprKind::Binary {
             op: found,
             operands: pair,
         } if *found == op => {
-            operands(&pair.lhs, op, out);
-            operands(&pair.rhs, op, out);
+            each_operand(&pair.lhs, op, visit);
+            each_operand(&pair.rhs, op, visit);
         }
-        _ => out.push(e),
+        _ => visit(e),
     }
 }
 
