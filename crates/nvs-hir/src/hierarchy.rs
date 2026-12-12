@@ -476,7 +476,11 @@ impl<'a> HierarchyResolver<'a> {
                 }
                 StmtKind::ClassDecl(decl) => {
                     let mut pending = PendingLinks::new(
-                        SymbolTable::declared_name(symbols, &current_ns, name_text(src, &decl.name)),
+                        SymbolTable::declared_name(
+                            symbols,
+                            &current_ns,
+                            name_text(src, &decl.name),
+                        ),
                         SymbolKind::Class,
                         !decl.modifiers.contains(&Modifier::Abstract),
                         current_ns.to_vec(),
@@ -493,7 +497,11 @@ impl<'a> HierarchyResolver<'a> {
                 }
                 StmtKind::InterfaceDecl(decl) => {
                     let mut pending = PendingLinks::new(
-                        SymbolTable::declared_name(symbols, &current_ns, name_text(src, &decl.name)),
+                        SymbolTable::declared_name(
+                            symbols,
+                            &current_ns,
+                            name_text(src, &decl.name),
+                        ),
                         SymbolKind::Interface,
                         false,
                         current_ns.to_vec(),
@@ -507,7 +515,11 @@ impl<'a> HierarchyResolver<'a> {
                 }
                 StmtKind::ExtendDecl(decl) => {
                     let mut pending = PendingLinks::new(
-                        SymbolTable::declared_name(symbols, &current_ns, name_text(src, &decl.name)),
+                        SymbolTable::declared_name(
+                            symbols,
+                            &current_ns,
+                            name_text(src, &decl.name),
+                        ),
                         SymbolKind::Extend,
                         false,
                         current_ns.to_vec(),

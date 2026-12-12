@@ -506,7 +506,10 @@ impl Names {
 
 /// The name table of `decls` ([`Names`]).
 pub(crate) fn names_of(decls: &[Declaration]) -> Names {
-    let room = decls.iter().map(|declared| own_name(&declared.symbol).len()).sum();
+    let room = decls
+        .iter()
+        .map(|declared| own_name(&declared.symbol).len())
+        .sum();
     let mut text = String::with_capacity(room);
     let mut rows: Vec<(u32, u32, u32)> = Vec::with_capacity(decls.len());
     for (at, declared) in decls.iter().enumerate() {

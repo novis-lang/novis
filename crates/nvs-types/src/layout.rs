@@ -621,25 +621,13 @@ pub fn build_class_layouts(
         collect_conforms(qname, graph, &mut conforms, &mut visited);
 
         let mut methods = Vec::new();
-        flatten_methods(
-            qname,
-            graph,
-            &own_methods,
-            &mut methods,
-            seen.cleared(),
-        );
+        flatten_methods(qname, graph, &own_methods, &mut methods, seen.cleared());
 
         let mut hooks = Vec::new();
         flatten_hooks(qname, graph, &own_hooks, &mut hooks, seen.cleared());
 
         let mut constants = Vec::new();
-        flatten_constants(
-            qname,
-            graph,
-            &own_constants,
-            &mut constants,
-            seen.cleared(),
-        );
+        flatten_constants(qname, graph, &own_constants, &mut constants, seen.cleared());
 
         table.by_label.insert(
             qname.to_string(),

@@ -337,17 +337,29 @@ impl<'a> MemberResolver<'a> {
                     }
                 }
                 StmtKind::ClassDecl(decl) => {
-                    let qname = SymbolTable::declared_name(symbols, &current_ns, name_text(src, &decl.name));
+                    let qname = SymbolTable::declared_name(
+                        symbols,
+                        &current_ns,
+                        name_text(src, &decl.name),
+                    );
                     self.collect_owned_enums(&decl.members, src, &qname);
                     self.collect_class_members(&decl.members, src, qname);
                 }
                 StmtKind::InterfaceDecl(decl) => {
-                    let qname = SymbolTable::declared_name(symbols, &current_ns, name_text(src, &decl.name));
+                    let qname = SymbolTable::declared_name(
+                        symbols,
+                        &current_ns,
+                        name_text(src, &decl.name),
+                    );
                     self.collect_owned_enums(&decl.members, src, &qname);
                     self.collect_class_members(&decl.members, src, qname);
                 }
                 StmtKind::EnumDecl(decl) => {
-                    let qname = SymbolTable::declared_name(symbols, &current_ns, name_text(src, &decl.name));
+                    let qname = SymbolTable::declared_name(
+                        symbols,
+                        &current_ns,
+                        name_text(src, &decl.name),
+                    );
                     {
                         let members = self.table.entry(qname.clone());
                         for case in &decl.cases {
@@ -359,7 +371,11 @@ impl<'a> MemberResolver<'a> {
                 // An `extend` block's members, under the block's own name. Its
                 // nested enums are the extended type's, `<Type>::<Enum>`.
                 StmtKind::ExtendDecl(decl) => {
-                    let qname = SymbolTable::declared_name(symbols, &current_ns, name_text(src, &decl.name));
+                    let qname = SymbolTable::declared_name(
+                        symbols,
+                        &current_ns,
+                        name_text(src, &decl.name),
+                    );
                     let target = crate::resolve_ref(
                         name_text(src, &decl.target),
                         &current_ns,
@@ -627,7 +643,9 @@ fn check_stmts(
             }
             StmtKind::UseDecl(_) => imported = true,
             StmtKind::ClassDecl(decl) => {
-                let qname = env.symbols.joined_name(&current_ns, name_text(src, &decl.name));
+                let qname = env
+                    .symbols
+                    .joined_name(&current_ns, name_text(src, &decl.name));
                 let ctx = Ctx {
                     current_class: Some(&qname),
                     namespace: &current_ns,
@@ -643,7 +661,9 @@ fn check_stmts(
                 check_members(&decl.members, src, &ctx, env);
             }
             StmtKind::InterfaceDecl(decl) => {
-                let qname = env.symbols.joined_name(&current_ns, name_text(src, &decl.name));
+                let qname = env
+                    .symbols
+                    .joined_name(&current_ns, name_text(src, &decl.name));
                 let ctx = Ctx {
                     current_class: Some(&qname),
                     namespace: &current_ns,
@@ -659,7 +679,9 @@ fn check_stmts(
                 check_members(&decl.members, src, &ctx, env);
             }
             StmtKind::EnumDecl(decl) => {
-                let qname = env.symbols.joined_name(&current_ns, name_text(src, &decl.name));
+                let qname = env
+                    .symbols
+                    .joined_name(&current_ns, name_text(src, &decl.name));
                 let ctx = Ctx {
                     current_class: Some(&qname),
                     namespace: &current_ns,
@@ -689,7 +711,9 @@ fn check_stmts(
             // An `extend` block's body sees the extended type as `self` and
             // `$this`, and its own members without a `use`.
             StmtKind::ExtendDecl(decl) => {
-                let block = env.symbols.joined_name(&current_ns, name_text(src, &decl.name));
+                let block = env
+                    .symbols
+                    .joined_name(&current_ns, name_text(src, &decl.name));
                 let Some(target) = env.graph.block_target(&block).cloned() else {
                     continue;
                 };

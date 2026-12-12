@@ -3419,7 +3419,14 @@ pub(crate) fn check_method_visibility(
     {
         return;
     }
-    check_member_visibility(span, owner, &format!("{name}()"), sig.visibility, ctx, env);
+    check_member_visibility(
+        span,
+        owner,
+        format_args!("{name}()"),
+        sig.visibility,
+        ctx,
+        env,
+    );
 }
 
 /// `rule:classes/interface-private-methods`: a `private` interface method is an internal helper, never

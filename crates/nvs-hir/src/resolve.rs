@@ -248,7 +248,12 @@ impl Resolver {
                     let imports = &self.module.imports;
                     let scope: FxHashMap<String, QName> = scope
                         .iter()
-                        .map(|&at| (imports[at].short_name().to_owned(), imports[at].target.clone()))
+                        .map(|&at| {
+                            (
+                                imports[at].short_name().to_owned(),
+                                imports[at].target.clone(),
+                            )
+                        })
                         .collect();
                     let target =
                         crate::resolve_ref(name_text(src, &decl.target), current_ns, &scope);
