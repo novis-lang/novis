@@ -4122,9 +4122,11 @@ fn watch_program_tests(
         // rest does not depend on which files the last pass checked.
         nvs_lsp::free_thread_spares();
         // A test reads the live heap after each pass. `nvs test --watch` has no reload
-        // endpoint, so this line is the only reading, and only a test sets the variable.
+        // endpoint, so this line is the only reading, and only a test sets the variable. It is
+        // read between two passes of the change check, because a pass allocates while it runs.
         if std::env::var_os("NVS_TEST_HEAP").is_some() {
-            eprintln!("heap {}", nvs_runtime::budget::process_live_bytes());
+            let live = rerun.between_passes(nvs_runtime::budget::process_live_bytes);
+            eprintln!("heap {live}");
         }
         if !rerun.wait() {
             return code;

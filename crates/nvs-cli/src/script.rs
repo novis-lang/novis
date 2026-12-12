@@ -3783,6 +3783,9 @@ struct Wake {
     /// The running thread. Written under this lock by whoever starts it, and
     /// taken under it by [`Watch`]'s drop, so a start and a stop never race.
     thread: Option<std::thread::JoinHandle<()>>,
+    /// The thread is in a pass, from its wake to the end of the pass's last
+    /// step. [`Watch::between_passes`] waits until this is clear.
+    passing: bool,
 }
 
 /// [`Wake`] and the condition variable its thread waits on.
@@ -3793,6 +3796,21 @@ type Signal = (Mutex<Wake>, Condvar);
 #[derive(Debug)]
 pub(crate) struct Watch {
     stop: Arc<Signal>,
+}
+
+impl Watch {
+    /// Runs `read` while the thread is between two passes, and keeps the next
+    /// pass from starting until `read` returns. A pass allocates while it
+    /// checks the disk, so a reading of the live heap taken during one counts
+    /// bytes the pass frees before it ends.
+    pub(crate) fn between_passes<R>(&self, read: impl FnOnce() -> R) -> R {
+        let (state, wakes) = &*self.stop;
+        let guard = state.lock().unwrap_or_else(PoisonError::into_inner);
+        let _between = wakes
+            .wait_while(guard, |wake| wake.passing)
+            .unwrap_or_else(PoisonError::into_inner);
+        read()
+    }
 }
 
 impl Drop for Watch {
@@ -3957,10 +3975,11 @@ fn start(
                 }
                 guard.retimed = false;
                 guard.evented = false;
-                drop(guard);
                 let Some(compiler) = weak.upgrade() else {
                     return;
                 };
+                guard.passing = true;
+                drop(guard);
                 let held = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     compiler.revalidate()
                 }));
@@ -3992,6 +4011,7 @@ fn start(
                 // Read again each pass, so a reload's interval is the one this
                 // thread waits next.
                 let tick = compiler.revalidation().freq.max(FLOOR);
+                drop(compiler);
                 next = held
                     .ok()
                     .flatten()
@@ -4000,6 +4020,8 @@ fn start(
                     .min()
                     .map_or(tick, |wait| wait.min(tick))
                     .max(FLOOR);
+                state.lock().unwrap_or_else(PoisonError::into_inner).passing = false;
+                wakes.notify_all();
             }
         });
     match spawned {
@@ -4227,7 +4249,7 @@ pub(crate) struct Rerun {
     /// Set when the armed trace moved, and cleared by [`arm`](Self::arm).
     stop: Arc<std::sync::atomic::AtomicBool>,
     changed: mpsc::Receiver<()>,
-    _watch: Watch,
+    watch: Watch,
     _compiler: Arc<Compiler>,
 }
 
@@ -4273,7 +4295,7 @@ impl Rerun {
             armed,
             stop,
             changed,
-            _watch: watch,
+            watch,
             _compiler: compiler,
         }
     }
@@ -4291,6 +4313,11 @@ impl Rerun {
     /// so no change will ever be reported.
     pub(crate) fn wait(&self) -> bool {
         self.changed.recv().is_ok()
+    }
+
+    /// Runs `read` between two passes of the check ([`Watch::between_passes`]).
+    pub(crate) fn between_passes<R>(&self, read: impl FnOnce() -> R) -> R {
+        self.watch.between_passes(read)
     }
 }
 
