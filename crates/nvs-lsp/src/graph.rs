@@ -1204,6 +1204,22 @@ impl Graph {
         self.keep_records = keep;
     }
 
+    /// On a worker, once a part's records are built: deletes the output the part's check kept
+    /// of each file in `ids` without its facts ([`CheckCache::set_drop_walked`]). Such an output
+    /// keeps only counts, stamps and reads, the part's records already took what they read, and
+    /// a later check of the file walks it again whether or not the output is kept. Without
+    /// this a worker kept one per file of every part it ran, until its next plan.
+    ///
+    /// **Cost:** none. It frees one boxed output and its reads per file of the part.
+    pub(crate) fn forget_walked_stubs(&mut self, ids: impl Iterator<Item = SourceId>) {
+        for id in ids {
+            if self.checks.kept_without_facts(id) {
+                self.checks.remove(id);
+                self.stamps.remove(&id);
+            }
+        }
+    }
+
     /// Frees every record the last check kept ([`kept_record`](Self::kept_record)) with the
     /// output it belongs to, once the caller has prepared the records. Such an output has no
     /// expression facts, so the next request checks that file again or seeds it from the store.

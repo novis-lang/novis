@@ -428,9 +428,10 @@ struct Ratios {
     loads_per_file: f64,
 }
 
-/// A cold `nvs code refs` at one worker measured 79.75 bytes per source byte, 11.19
+/// A cold `nvs code refs` at one worker measured 76.41 bytes per source byte, 11.20
 /// allocations per token, 1 parse and 1 load per file. Every use a file's record lists shares
-/// the file's path and its method's name. The attribute table keeps an entry only
+/// the file's path and its method's name. The check cache keeps each file's output in a box of
+/// its own, and a worker forgets a part's outputs once their records are built. The attribute table keeps an entry only
 /// for a class, member or parameter that carries an attribute. A check finds what its files read in
 /// sorted lists of the graph's rows, and a worker's part keeps no second copy of an output it
 /// walked. A declaration surface's rows are written
@@ -441,27 +442,29 @@ struct Ratios {
 /// files it lends its map to. `refs` builds the whole index, and `outline` reads one parse of one
 /// file, so these cases drive `refs`.
 const CODE_ONE_WORKER: Ratios = Ratios {
-    peak_per_byte: 87.8,
+    peak_per_byte: 84.1,
     allocations_per_token: 12.4,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
 
-/// The same call at every core measured, at 15 workers, 99.24 bytes per source byte, 17.34
-/// allocations per token, 1 parse and 1 load per file. A part checks
+/// The same call at every core measured, at 15 workers, 81.82 bytes per source byte alone and
+/// 91.43 to 93.35 beside the file's other cases, 17.30 allocations per token, 1 parse and 1
+/// load per file. The bound is the higher figure's. A part checks
 /// against its plan's resolution and starts from its plan's signatures, and interns its own
 /// types over its plan's interner, so neither the loads, the signatures nor the interner grow
-/// with the workers. The parts of a plan share one list of the files the plan read. The peak
-/// is 1.26 to 1.28 times the peak at one worker, which
+/// with the workers. The parts of a plan share one list of the files the plan read. A
+/// worker keeps no output of a part it ran, and an empty bucket of its cache's map is 16
+/// bytes. The peak is 1.22 to 1.24 times the peak at one worker, which
 /// [`a_cold_index_peak_does_not_grow_with_its_workers`] bounds.
 const CODE_EVERY_CORE: Ratios = Ratios {
-    peak_per_byte: 109.2,
+    peak_per_byte: 102.7,
     allocations_per_token: 19.1,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
 
-/// A cold whole-program `nvs check` measured 70.20 bytes per source byte, 8.06 allocations per
+/// A cold whole-program `nvs check` measured 63.23 bytes per source byte, 8.04 allocations per
 /// token, 1 parse and 1 load per file, in a run without `--count`. Its warnings lower one file
 /// at a time, which costs one more lowering of most files and holds no more than one file's IR.
 /// Each walked file's expression facts are live once: the session writes the file's record to
@@ -501,9 +504,10 @@ const CODE_EVERY_CORE: Ratios = Ratios {
 /// map an earlier function freed, and a method's return check builds its label only for a
 /// diagnostic. A function's effect parts keep their callee names in one string, and the check
 /// finds what each file read in sorted lists of the graph's rows. The attribute table keeps no
-/// entry for a declaration with no attribute.
+/// entry for a declaration with no attribute. The check cache keeps each file's output in a box
+/// of its own, so its map holds no 2.8 KB per bucket.
 const CHECK: Ratios = Ratios {
-    peak_per_byte: 77.2,
+    peak_per_byte: 69.6,
     allocations_per_token: 8.9,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
@@ -708,10 +712,10 @@ fn a_cold_index_loads_each_file_once() {
 /// what the workers hold together is the graphs of the jobs in flight, never a copy of the
 /// tree each. It measured 4.44 times at 15 workers when each part resolved its entry's whole
 /// graph again, 4.09 times once a part checks against its plan's resolution, 1.72 times
-/// once a part also starts from its plan's signatures, and 1.24 to 1.26 times once the parts of
-/// a plan share their interner and their list of the files the plan read.
+/// once a part also starts from its plan's signatures, 1.24 to 1.28 times once the parts of
+/// a plan share their interner and their list of the files the plan read, and 1.22 to 1.24
+/// times once the check cache boxes each output and a worker forgets a part's outputs.
 #[test]
-#[ignore = "red at up to 1.26 times until what each part's check holds is cut (docs/goals/lean-front-end.md stage 9)"]
 #[allow(
     clippy::print_stderr,
     reason = "a run prints its ratio, so a session judges a change by three runs"

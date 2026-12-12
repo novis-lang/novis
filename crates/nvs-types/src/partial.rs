@@ -279,7 +279,11 @@ impl FileOutput {
 /// (`nvs_lsp`'s `session` module gives the figure and how it was taken).
 #[derive(Clone, Debug, Default)]
 pub struct CheckCache {
-    pub(crate) outputs: FxHashMap<SourceId, FileOutput>,
+    /// Each file's output, boxed. A `FileOutput` is about 2.8 KB inline, so a map of them
+    /// kept that much per bucket, full or empty: an index worker's map grew to 256 buckets
+    /// for a part of 128 files and held 0.71 MB for as long as the worker lived. A box costs
+    /// one allocation per kept output, and an empty bucket 16 bytes.
+    pub(crate) outputs: FxHashMap<SourceId, Box<FileOutput>>,
     /// Each file's part of the signatures, by the file's id, shared with every
     /// cache that adopted it ([`adopt`](Self::adopt)).
     parts: FxHashMap<SourceId, Arc<SignaturePart>>,
@@ -431,7 +435,7 @@ impl CheckCache {
                 return (output, None);
             }
             let program = output.clone();
-            self.outputs.insert(id, output);
+            self.outputs.insert(id, Box::new(output));
             return (program, None);
         };
         let facts = output.exprs.take_facts_out();
@@ -442,7 +446,7 @@ impl CheckCache {
         }
         let parts = Some(parts);
         let program = output.clone();
-        self.outputs.insert(id, output);
+        self.outputs.insert(id, Box::new(output));
         self.records.insert(id, KeptRecord { parts, named });
         (program, Some(facts))
     }
@@ -456,7 +460,7 @@ impl CheckCache {
         kept.end_seq = output.end_seq;
         kept.stamps = output.stamps;
         kept.uses = std::mem::replace(&mut output.uses, nvs_hir::Uses::off());
-        self.outputs.insert(id, kept);
+        self.outputs.insert(id, Box::new(kept));
         self.records.insert(id, KeptRecord { parts: None, named });
     }
 
@@ -486,7 +490,7 @@ impl CheckCache {
                 }
             }
         }
-        self.outputs.get(&id).cloned()
+        self.outputs.get(&id).map(|output| FileOutput::clone(output))
     }
     /// An empty cache.
     #[must_use]
@@ -525,13 +529,13 @@ impl CheckCache {
     /// The output of the file `id`, if it has one.
     #[must_use]
     pub fn get(&self, id: SourceId) -> Option<&FileOutput> {
-        self.outputs.get(&id)
+        self.outputs.get(&id).map(|output| &**output)
     }
 
     /// The output of the file `id` to change in place, if it has one. Its table stamps stay,
     /// so a caller changes only what no table pass reads, such as the expression facts.
     pub fn get_mut(&mut self, id: SourceId) -> Option<&mut FileOutput> {
-        self.outputs.get_mut(&id)
+        self.outputs.get_mut(&id).map(|output| &mut **output)
     }
 
     /// Keeps `output` as the output of the file `id`, in place of any it had.
@@ -545,7 +549,7 @@ impl CheckCache {
             *stamp = self.tables.next;
         }
         self.records.remove(&id);
-        self.outputs.insert(id, output);
+        self.outputs.insert(id, Box::new(output));
     }
 
     /// Deletes the output of the file `id`, and returns it. Its part of the
@@ -553,7 +557,7 @@ impl CheckCache {
     /// ([`retain_parts`](Self::retain_parts)).
     pub fn remove(&mut self, id: SourceId) -> Option<FileOutput> {
         self.records.remove(&id);
-        self.outputs.remove(&id)
+        self.outputs.remove(&id).map(|output| *output)
     }
 
     /// Deletes the output and the signature part of the file `id`, which has

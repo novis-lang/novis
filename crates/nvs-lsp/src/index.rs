@@ -4232,14 +4232,18 @@ pub(crate) fn analyse_part(
             checks_carried,
         );
     }
-    Some(build_analysis(
+    let built = build_analysis(
         reads,
         session,
         entry,
         &indexed,
         (analysed, shared),
         (before, started),
-    ))
+    );
+    // The records took what each walked file's output kept, and no later
+    // part reads it.
+    session.forget_walked_stubs(built.0.loaded.iter().map(|loaded| loaded.id));
+    Some(built)
 }
 
 /// The record of one file `analysed` loaded, under `key`, with its surface
