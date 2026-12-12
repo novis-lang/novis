@@ -608,9 +608,10 @@ impl Drop for Detached {
 /// [`crate::Ctx`]'s constructor calls this, so it is installed before any program runs, and `nvs`
 /// calls it first thing, so it covers the front end too.
 ///
-/// A write also gives back what it added to [`allocations`] and [`allocated_bytes`]. Those count the
-/// work this thread did, and the log's lines are the recording's work. A counted run then prints the
-/// same figures with a log as without one, as `rule:testing/bench-counters` needs.
+/// A write also gives back what it added to [`allocations`] and [`allocated_bytes`], and in a debug
+/// build it moves none of [`process_heap`]'s counts. Those count the work this thread and the
+/// process did, and the log's lines are the recording's work. A counted run then prints the same
+/// figures with a log as without one, as `rule:testing/bench-counters` needs.
 ///
 /// **Cost:** one atomic load per call. Without a log, a write is never reached.
 pub fn keep_footprint_outside() {
@@ -620,6 +621,9 @@ pub fn keep_footprint_outside() {
             let before = with_counters(|c| (c.requests.get(), c.total.get()));
             {
                 let _process = Detached::begin();
+                #[cfg(debug_assertions)]
+                process::while_recording(write);
+                #[cfg(not(debug_assertions))]
                 write();
             }
             with_counters(|c| {
@@ -2358,7 +2362,9 @@ pub(crate) fn add(bytes: isize) {
 #[inline]
 fn add_to(counters: &Counters, bytes: isize) {
     #[cfg(debug_assertions)]
-    process::add(bytes);
+    if !process::recording() {
+        process::add(bytes);
+    }
     if bytes > 0 {
         record(counters, bytes);
     }
@@ -2410,6 +2416,28 @@ mod process {
     static LIVE: AtomicIsize = AtomicIsize::new(0);
     static PEAK: AtomicIsize = AtomicIsize::new(0);
     static ALLOCATIONS: AtomicU64 = AtomicU64::new(0);
+
+    std::thread_local! {
+        /// Whether this thread is writing the footprint log, inside
+        /// [`super::keep_footprint_outside`]'s bracket.
+        static RECORDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    /// Whether this thread is writing the footprint log. The log's allocations and frees then
+    /// stay out of the process's counts, so a counted run prints the same figures with a log as
+    /// without one. A line's text is made and freed inside the write, and the log's set of lines
+    /// is only grown inside one, so the balance stays exact.
+    #[inline]
+    pub(super) fn recording() -> bool {
+        RECORDING.with(std::cell::Cell::get)
+    }
+
+    /// Runs `write` with [`recording`] true on this thread.
+    pub(super) fn while_recording(write: &mut dyn FnMut()) {
+        let outer = RECORDING.with(|on| on.replace(true));
+        write();
+        RECORDING.with(|on| on.set(outer));
+    }
 
     /// Charges `bytes` to the process, negative for a free. Every update of [`LIVE`] is one
     /// atomic add, so each value it returns is the balance at one moment, and the peak is the
