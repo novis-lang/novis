@@ -42,7 +42,7 @@ stages:
     context: [crates/nvs-types/src/expr_table.rs, crates/nvs-syntax/src/ast.rs]
   - id: 10
     title: "the changed commands have their feature proofs, and the website says what changed"
-    status: open
+    status: done
   - id: 11
     title: "the goal is verified once, and every failure is fixed"
     status: open
@@ -1241,7 +1241,7 @@ builds, and the session builds once they all end.
 - [x] `website/src/data/changes.json:1`: `fixed` `nvs code` (the index is kept where the data folder
   cannot be written, and a cold call's memory), `changed` `nvs code outline` (reads one file), `fixed`
   `nvs check` (a whole-program check's memory). `rule:testing/every-change-reaches-the-website`.
-- [ ] `bun nv proofs --owed --goal lean-front-end`, and every proof it names is written.
+- [x] `bun nv proofs --owed --goal lean-front-end`, and every proof it names is written.
 
 ### 11. the goal is verified once, and every failure is fixed
 
@@ -1255,45 +1255,41 @@ builds, and the session builds once they all end.
 Stages 1 to 9 are done, and the final bounds hold (`e6845c00d2`: the check at 3.82 allocations
 per token and 56.47 peak bytes per source byte, `code refs` at 3.96 and 54.53 with one worker
 and 4.51 and 65.86 at every core; 1.00 parses and loads per file; the workers ratio 1.20).
-Stage 10 is done but for one owed proof (`d09eb2a292`, `6bf13779c7`): the texts, stamps, reviews
-and `changes.json` entries are in, and `site --check stale`, `review` and `changes` are green.
-`bun nv proofs --owed --goal lean-front-end` names one feature, the `implementingWith`
-attribute bench (`benches/members/lang/attributes/core-program-implementingwith-*.scale.nvs`).
-Its instructions grow with slope 1.25 against `complexity linear`: 422M to 1198M at 4 to 64
-classes. `implementing<I>`'s bench has the same shape and passed as `unclear`.
-
-A probe (`.agent-tmp/scale/probe.py`, debug `nvs check --count`) gave the shape. At 16, 32, 64
-and 128 classes the allocations are 21,785, 24,692, 30,499 and 42,080, linear, and each
-phase's bytes are linear. `peak_heap` is 1.47, 2.13, 4.10 and 10.35 MB, close to quadratic.
-So a site after the type check holds bytes in proportion to the classes squared. The check's
-lowering for warnings (stage 8) and `implementingWith`'s table are the first suspects.
+Stage 10 is done (`d09eb2a292`, `6bf13779c7`, `b5972d144b`), and `bun nv proofs --gate --goal
+lean-front-end` is green with nothing owed. The last owed proof was the `implementingWith`
+size bench, whose instructions grew with slope 1.25. The cause predates this goal:
+`Core\Program::implementing`, `implementingWith` and `constructors` staged every row until one
+`ArrayNew`, so the nth constructor's landing block released the n - 1 rows before it. Each now
+writes its row into a staged array as it is built (`open_enumerated_array`,
+`crates/nvs-ir/src/lower/expr.rs`). The script's releases went from 483, 1,675 and 6,363 to 171,
+283 and 507 at 16, 32 and 64 classes. The check's `peak_heap` at 16 to 128 classes went from
+1.47 to 10.35 MB to 1.37 to 3.49 MB. The recorded ramp is flat, at 420M to 967M instructions
+from 4 to 64 classes. `an_enumeration_of_the_programs_classes_releases_in_proportion_to_its_classes`
+(`crates/nvs-ir/src/lower/tests.rs`) pins it.
 
 ### Next
 
-1. Stage 10's last item: the `implementingWith` bench's growth. Run
-   `python -I .agent-tmp/scale/probe.py check` (it writes `gen<n>.nvs` and `p<n>.nvs` beside
-   it) and profile `p128.nvs`'s check with `bun nv start-cost --profile` or DHAT by bytes live
-   at the peak. That names the site holding the quadratic bytes. Then check whether it is from this
-   goal: build `a786f45b5d` or an earlier commit in a worktree and run the probe
-   there. Fix the site, then `bun nv proofs --record-perf --group 'lang:attributes'` and
-   `bun nv proofs --owed --goal lean-front-end`, which must list nothing. Delete
-   `.agent-tmp/scale/` once done. A `// proof: gap` marker is the fallback only for growth that
-   predates the goal, and needs a gap id with an owner goal.
+1. Stage 11: the goal's close, `bun nv close --goal lean-front-end`, with a build and this
+   goal's tests by name. The full gate runs at a later goal of the chain.
 2. The nightly 48852666865 (at `e3a5a4e8ea`) was read: each of its seven red jobs was fixed by a
    later commit. The yanked `owned_ttf_parser` by `fefd14707b`, the cost guards' release compile
    error by `ea5665beec`, the request-gate test by `7ff4351194`, macOS `zero_growth` by
    `e459bcad95`, and aarch64 `a_disk_change_grows_nothing` most likely by `6db3e2779e`. The
-   next nightly confirms the last one.
-3. Stage 11: the goal's close, `bun nv close --goal lean-front-end`, with a build and this
-   goal's tests by name.
-4. Push run 48973092234 (at `a786f45b5d`) was read: every failure it names was fixed by a
+   next nightly confirms the last one. No nightly has run since, so the acceptance sweep
+   lists this run again.
+3. Push run 48973092234 (at `a786f45b5d`) was read: every failure it names was fixed by a
    later commit (`e702ede9ac`, `6f322cb87d`, `080b06f0f3`, `79a8ba6243`, `05e85f441c`,
    `b9964b4c58`, `4ae61b79d7`, `9d20a59bd6`, `6db3e2779e`, `79d1b5c4c1`). Its asan job and
    Linux conformance 2/2 stopped in the `nvs-runtime` unit tests with no failure line. The
    next nightly or push run settles that; read it before work on it, and if it stops again,
    run that binary's tests alone under WSL.
 
-Tests that may go red at the full gate, from this session: an `nvs-hir` member test that
+Tests that may go red at the full gate, from this session: an `nvs-ir` or `nvs-codegen`
+test that pins the IR of `Core\Program::implementing`, `implementingWith` or `constructors` as
+one `ArrayNew` with entries (each is now an empty `ArrayNew` and one `ArraySet` per row at an
+integer key; no `nvs-ir` lower test named these calls before this session's).
+
+Tests that may go red at the full gate, from the session before: an `nvs-hir` member test that
 pins the order of "did you mean" candidates from one class (a class's names are now listed in
 sorted order, not a hash set's order), and a test that reads a `ClassMembers` set as a
 `FxHashSet<String>` (every test target builds, so none is expected).
