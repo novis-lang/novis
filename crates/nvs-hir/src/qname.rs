@@ -234,7 +234,16 @@ impl QName {
     /// [`crate::CoreRoster`] the caller passes.
     #[must_use]
     pub fn is_core(&self) -> bool {
-        self.root().eq_ignore_ascii_case("Core")
+        Self::text_is_core(&self.text)
+    }
+
+    /// [`Self::is_core`] of a name's text, so a caller that would drop a
+    /// `Core` name builds none.
+    #[must_use]
+    pub fn text_is_core(text: &str) -> bool {
+        text.split('\\')
+            .next()
+            .is_some_and(|root| root.eq_ignore_ascii_case("Core"))
     }
 
     /// Whether this name is one of the handful of global, reserved

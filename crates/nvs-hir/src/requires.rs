@@ -1180,13 +1180,23 @@ struct Harvest<'s> {
 /// exactly as [`crate::hierarchy::resolve_ref`] resolves an
 /// `extends`/`implements` reference — the same answer, reached the same way,
 /// so an autoload lookup can never disagree with the resolver that will
-/// later look the name up in the symbol table.
+/// later look the name up in the symbol table. A `Core` name is judged on
+/// its text, so no name is built for one.
 fn record_name(name: &Name, src: &SourceFile, out: &mut Harvest<'_>) {
     let Some(text) = src.span_text(name.span) else {
         return;
     };
     let qname = match out.symbols {
         Some(symbols) => {
+            let in_core = crate::hierarchy::with_resolved(
+                text,
+                &out.namespace,
+                &out.imports,
+                QName::text_is_core,
+            );
+            if in_core {
+                return;
+            }
             crate::hierarchy::resolve_ref_in(text, &out.namespace, &out.imports, symbols)
         }
         None => crate::hierarchy::resolve_ref(text, &out.namespace, &out.imports),
