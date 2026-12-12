@@ -819,8 +819,9 @@ pub(crate) fn check_method_overrides(
         .collect();
     let interfaces = links.implements.clone();
     let superclass = links.extends.first().cloned();
-    let own_sigs = env.signatures.get(qname).map(|sig| sig.methods.clone());
-    let Some(own_sigs) = own_sigs else {
+    // The table outlives `env`'s borrow, so the class's methods are read in place.
+    let signatures = env.signatures;
+    let Some(own_sigs) = signatures.get(qname).map(|sig| &sig.methods) else {
         return;
     };
 
@@ -1136,7 +1137,8 @@ pub(crate) fn check_covariant_params(members: &[ClassMember], qname: &QName, env
             .cloned()
             .collect()
     });
-    let own_sigs = env.signatures.get(qname).map(|sig| sig.methods.clone());
+    let signatures = env.signatures;
+    let own_sigs = signatures.get(qname).map(|sig| &sig.methods);
     for member in members {
         let ClassMemberKind::Method(m) = &member.kind else {
             continue;
