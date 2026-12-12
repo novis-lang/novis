@@ -772,14 +772,24 @@ pub(crate) fn resolved_where(
                 let owner = resolve_property_owned(class, name, env.signatures, env.graph)
                     .map_or_else(|| class.clone(), |(owner, _)| owner);
                 let level = property_visibility(&owner, name, env.signatures);
-                add(&mut out, &owner, &|| Member::Property(name.clone()), level);
+                add(
+                    &mut out,
+                    &owner,
+                    &|| Member::Property(name.to_string()),
+                    level,
+                );
             }
             ExprInfo::Property { class, name, .. }
             | ExprInfo::HookedProperty { class, name, .. } => {
                 let owner = resolve_property_owned(class, name, env.signatures, env.graph)
                     .map_or_else(|| class.clone(), |(owner, _)| owner);
                 let level = property_visibility(&owner, name, env.signatures);
-                add(&mut out, &owner, &|| Member::Property(name.clone()), level);
+                add(
+                    &mut out,
+                    &owner,
+                    &|| Member::Property(name.to_string()),
+                    level,
+                );
             }
             ExprInfo::ClassConst { class, name, .. } => {
                 add(&mut out, class, &|| Member::Type, Visibility::Public);

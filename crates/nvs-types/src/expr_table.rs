@@ -802,8 +802,9 @@ pub struct PropertyRead {
     /// The class whose body the call runs, and the class the body's `$this`
     /// read names.
     pub class: QName,
-    /// The property's own name, `$`-sigil not included.
-    pub name: String,
+    /// The property's own name, `$`-sigil not included, shared as
+    /// [`ExprInfo::Property`]'s is.
+    pub name: Arc<str>,
     /// The property's declared type, which is the method's return type.
     pub ty: TypeId,
     /// The observer the body's own read runs, as in [`ExprInfo::Property`].
@@ -1133,8 +1134,10 @@ pub enum ExprInfo {
         /// The class that actually declares the property — the receiver's
         /// own class, or an ancestor it inherited the property from.
         class: QName,
-        /// The property's own name, `$`-sigil not included.
-        name: String,
+        /// The property's own name, `$`-sigil not included. It is the
+        /// signature's own shared name, so the lowering's field instructions
+        /// share it and copy no text.
+        name: Arc<str>,
         /// The property's declared type.
         ty: TypeId,
         /// `rule:classes/property-observer-pipeline`'s second step, or `None` when the receiver's class
@@ -1185,7 +1188,7 @@ pub enum ExprInfo {
         /// The class that declares the property.
         class: QName,
         /// The property's own name, `$`-sigil not included.
-        name: String,
+        name: Arc<str>,
         /// The property's declared type.
         ty: TypeId,
     },
@@ -1213,7 +1216,7 @@ pub enum ExprInfo {
         /// slot is named by the receiver's own class.
         class: QName,
         /// The property's own name, `$`-sigil not included.
-        name: String,
+        name: Arc<str>,
         /// The property's declared type — a `get` hook's return type and a
         /// `set` hook's parameter type both.
         ty: TypeId,
@@ -2273,7 +2276,7 @@ struct RareRows {
     inline_snapshots: Vec<crate::testing::InlineSnapshot>,
     property_defaults: FxHashMap<String, Vec<(String, crate::defaults::ConstArg)>>,
     property_types: FxHashMap<Arc<str>, Vec<(Arc<str>, TypeId)>>,
-    secret_returns: FxHashMap<String, Vec<String>>,
+    secret_returns: FxHashMap<Arc<str>, Arc<[String]>>,
     property_keys: FxHashMap<String, Vec<(String, TypeId)>>,
     lateinit_properties: FxHashMap<String, Vec<String>>,
     pipeline_armed: FxHashMap<String, Vec<String>>,
@@ -4615,8 +4618,9 @@ impl ExprTypeTable {
     /// Every class's declared property types, in no particular order:
     /// [`Self::property_types`] over every class at once.
     /// Records the class labelled `label`'s **own** methods whose declared
-    /// return type carries `secret`, sorted by name.
-    pub(crate) fn record_secret_returns(&mut self, label: String, names: Vec<String>) {
+    /// return type carries `secret`, sorted by name. Both are shared, so a
+    /// `Core` class's row, which every check records, allocates nothing.
+    pub(crate) fn record_secret_returns(&mut self, label: Arc<str>, names: Arc<[String]>) {
         self.rare_rows.secret_returns.insert(label, names);
     }
 
@@ -4632,7 +4636,7 @@ impl ExprTypeTable {
         self.rare_rows
             .secret_returns
             .get(label)
-            .map_or(&[], Vec::as_slice)
+            .map_or(&[], |names| &**names)
     }
 
     pub(crate) fn all_property_types(&self) -> impl Iterator<Item = TypeId> + '_ {
@@ -5348,7 +5352,7 @@ mod tests {
             panic!("expected a recorded `Property` entry");
         };
         assert_eq!(class.to_string(), "T");
-        assert_eq!(name, "count");
+        assert_eq!(&**name, "count");
     }
 
     /// `rule:classes/property-hooks`: a property that declares a hook records
@@ -5376,7 +5380,7 @@ mod tests {
             panic!("expected a recorded `HookedProperty` entry");
         };
         assert_eq!(class.to_string(), "T");
-        assert_eq!(name, "doubled");
+        assert_eq!(&**name, "doubled");
         assert_eq!(get.as_deref(), Some("T::$doubled::get"));
         assert_eq!(set.as_deref(), Some("T::$doubled::set"));
     }
@@ -5400,7 +5404,7 @@ mod tests {
             .count();
         let plain = exprs
             .infos()
-            .filter(|e| matches!(e, ExprInfo::Property { name, .. } if name == "n"))
+            .filter(|e| matches!(e, ExprInfo::Property { name, .. } if &**name == "n"))
             .count();
         assert_eq!((hooked, plain), (1, 1));
     }
@@ -5433,7 +5437,7 @@ mod tests {
         assert_eq!(classes, ["Box", "Circle"]);
         for (class, arm) in arms {
             assert!(
-                matches!(arm, ExprInfo::Property { class: owner, name, .. } if owner == class && name == "name"),
+                matches!(arm, ExprInfo::Property { class: owner, name, .. } if owner == class && &**name == "name"),
                 "{arm:?}"
             );
         }

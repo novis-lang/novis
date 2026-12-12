@@ -1962,7 +1962,7 @@ pub enum InstKind {
         /// other field and static-property instructions share it the same way.
         class: std::sync::Arc<str>,
         /// The field's own name, `$`-sigil not included.
-        field: String,
+        field: std::sync::Arc<str>,
     },
     /// Takes a compile-time-known field's value out of its object and leaves
     /// `null` in the slot, the value [`InstKind::New`] put there. The result
@@ -1982,7 +1982,7 @@ pub enum InstKind {
         /// The class that declares the field.
         class: std::sync::Arc<str>,
         /// The field's own name, `$`-sigil not included.
-        field: String,
+        field: std::sync::Arc<str>,
     },
     /// Writes the poison tag into a lent property's tag byte, or writes the
     /// slot's own tag back (`rule:types/a-replaced-value-is-changed-in-place`).
@@ -2000,7 +2000,7 @@ pub enum InstKind {
         /// The class that declares the property.
         class: std::sync::Arc<str>,
         /// The property's own name, `$`-sigil not included.
-        name: String,
+        name: std::sync::Arc<str>,
         /// The representation the slot has, whose tag `on: false` writes back.
         ty: Ty,
         /// `true` writes the poison tag, `false` the slot's own tag.
@@ -2046,7 +2046,7 @@ pub enum InstKind {
         /// The class that declares the field.
         class: std::sync::Arc<str>,
         /// The field's own name, `$`-sigil not included.
-        field: String,
+        field: std::sync::Arc<str>,
     },
     /// The slot index `nvs-codegen` gives the field `field` of `class`, as a
     /// [`crate::ty::Ty::Int`] constant. A subclass's slots follow its
@@ -2058,7 +2058,7 @@ pub enum InstKind {
         /// The class that declares the field.
         class: std::sync::Arc<str>,
         /// The field's own name, `$`-sigil not included.
-        field: String,
+        field: std::sync::Arc<str>,
     },
     /// Writes a compile-time-known field on an object — `$obj->prop = expr;`
     /// whose receiver's static type resolved to a known declaring class,
@@ -2079,7 +2079,7 @@ pub enum InstKind {
         /// `FieldGet::class` is.
         class: std::sync::Arc<str>,
         /// The field's own name, `$`-sigil not included.
-        field: String,
+        field: std::sync::Arc<str>,
         /// The new value, already lowered.
         value: ValueId,
     },
@@ -2106,7 +2106,7 @@ pub enum InstKind {
         /// The declaring class's label.
         class: std::sync::Arc<str>,
         /// The property's own name, `$`-sigil not included.
-        name: String,
+        name: std::sync::Arc<str>,
     },
     /// Writes a `static` property — [`InstKind::StaticGet`]'s counterpart, and
     /// [`InstKind::FieldSet`]'s refcounting policy unchanged: the lowering
@@ -2117,7 +2117,7 @@ pub enum InstKind {
         /// The declaring class's label.
         class: std::sync::Arc<str>,
         /// The property's own name, `$`-sigil not included.
-        name: String,
+        name: std::sync::Arc<str>,
         /// The new value, already lowered.
         value: ValueId,
     },
@@ -5008,15 +5008,15 @@ pub enum Slot<'a> {
         /// The declaring class's label, the instruction's shared one, so a set
         /// that keeps the slot shares it.
         class: &'a std::sync::Arc<str>,
-        /// The property's own name.
-        field: &'a str,
+        /// The property's own name, the instruction's shared one.
+        field: &'a std::sync::Arc<str>,
     },
     /// `Class::$name` of the declaring class `class`.
     Static {
         /// The declaring class's label, shared as `Field`'s is.
         class: &'a std::sync::Arc<str>,
-        /// The property's own name.
-        name: &'a str,
+        /// The property's own name, shared as `field` is.
+        name: &'a std::sync::Arc<str>,
     },
 }
 

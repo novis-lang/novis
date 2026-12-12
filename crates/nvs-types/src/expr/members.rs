@@ -2808,7 +2808,7 @@ fn added_property_access(
         span,
         ExprInfo::HookedProperty {
             class: qname.clone(),
-            name: name.to_owned(),
+            name: name.into(),
             ty,
             get,
             set,
@@ -2851,11 +2851,21 @@ pub(crate) fn property_record(
         .then(|| guard_calls(qname, env))
         .flatten();
     let hooks = crate::signatures::hooks_of(owner, name, env.signatures);
+    // The declaring signature's own name, so the record and every field
+    // instruction lowered from it share one string.
+    let shared = env
+        .signatures
+        .get(owner)
+        .and_then(|sig| sig.properties.get_key_value(name))
+        .map_or_else(
+            || std::sync::Arc::from(name),
+            |(key, _)| std::sync::Arc::clone(key),
+        );
     if hooks != crate::signatures::PropertyHooks::default() && !inside_own_hook {
         let label = |kind| crate::signatures::hook_label(owner, name, kind);
         return ExprInfo::HookedProperty {
             class: qname.clone(),
-            name: name.to_owned(),
+            name: shared,
             ty,
             get: hooks
                 .get
@@ -2869,7 +2879,7 @@ pub(crate) fn property_record(
     }
     ExprInfo::Property {
         class: qname.clone(),
-        name: name.to_owned(),
+        name: shared,
         ty,
         observer,
         guard,

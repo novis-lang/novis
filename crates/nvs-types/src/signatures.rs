@@ -1105,7 +1105,7 @@ impl SignatureTable {
     /// Each `Core` class's methods whose return type is `secret`, by the
     /// class's label. Empty for a table with no frozen base, whose `Core`
     /// classes [`Self::iter`] gives.
-    pub(crate) fn core_secret_returns(&self) -> &[(String, Vec<String>)] {
+    pub(crate) fn core_secret_returns(&self) -> &[(Arc<str>, Arc<[String]>)] {
         self.base
             .map_or(&[], crate::core_lib::Natives::secret_returns)
     }

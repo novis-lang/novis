@@ -1591,7 +1591,7 @@ impl<'a> Lowering<'a> {
             Ty::Int,
             InstKind::FieldSlot {
                 class: class.into(),
-                field: name.to_owned(),
+                field: name.into(),
             },
         );
         self.emit_fallible(
@@ -2617,7 +2617,7 @@ impl<'a> Lowering<'a> {
         root: &'e Expr,
     ) -> Option<(
         std::borrow::Cow<'e, Expr>,
-        &'a String,
+        &'a std::sync::Arc<str>,
         &'a nvs_types::expr_table::GuardCalls,
     )> {
         let ExprKind::PropertyAccess { object, .. } = &root.kind else {

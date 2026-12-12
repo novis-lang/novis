@@ -1636,7 +1636,7 @@ fn record_covariant_write(root: &Expr, env: &mut Env<'_>) {
         } => Some((class.clone(), name.clone(), *ty)),
         _ => None,
     };
-    let writes: Vec<(QName, String, TypeId)> = match env.exprs.lookup(root.span) {
+    let writes: Vec<(QName, std::sync::Arc<str>, TypeId)> = match env.exprs.lookup(root.span) {
         Some(ExprInfo::UnionMember { arms }) => {
             arms.iter().filter_map(|(_, arm)| resolved(arm)).collect()
         }

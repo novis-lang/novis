@@ -989,7 +989,7 @@ fn record_secret_returns(
             continue;
         }
         names.sort();
-        exprs.record_secret_returns(qname.to_string(), names);
+        exprs.record_secret_returns(qname.shared(), names.into());
     }
 }
 

@@ -751,8 +751,11 @@ impl TypeInterner {
         flat.types.extend(self.types.iter().cloned());
         flat.index
             .extend(self.index.iter().map(|(ty, id)| (ty.clone(), *id)));
-        flat.unions
-            .extend(self.unions.iter().map(|(members, id)| (Arc::clone(members), *id)));
+        flat.unions.extend(
+            self.unions
+                .iter()
+                .map(|(members, id)| (Arc::clone(members), *id)),
+        );
         flat.aliases.extend(self.aliases.iter().copied());
         flat.core_names
             .extend(self.core_names.iter().map(|(name, id)| (*name, *id)));

@@ -2986,7 +2986,7 @@ fn promoted_stores(
             low.emit_retain(entry, v);
         }
         let shared = std::sync::Arc::clone(shared_class.get_or_insert_with(|| class.into()));
-        low.emit_field_set(entry, this, shared, field.to_owned(), v);
+        low.emit_field_set(entry, this, shared, field.into(), v);
         if let Some(calls) = pipeline.as_ref().and_then(|p| p.observer.as_ref()) {
             low.emit_observer_call(
                 entry,
@@ -3135,12 +3135,12 @@ pub fn lower_property_hook(
                     InstKind::FieldGet {
                         object: this_v,
                         class: class.clone(),
-                        field: field.clone(),
+                        field: field.as_str().into(),
                     },
                 )
                 .0
             });
-            low.emit_field_set(cur, this_v, class, field, v);
+            low.emit_field_set(cur, this_v, class, field.into(), v);
             if let Some(old_v) = old_v {
                 low.emit_release(cur, old_v);
             }
@@ -3702,8 +3702,8 @@ pub(crate) enum RefHolder {
         object: ValueId,
         /// The declaring class's label.
         class: std::sync::Arc<str>,
-        /// The property's own name.
-        field: String,
+        /// The property's own name, the record's shared one.
+        field: std::sync::Arc<str>,
     },
     /// A property read through a union of classes that all declare it
     /// (`rule:types/a-member-every-class-of-a-union-declares`), with its
@@ -3715,8 +3715,8 @@ pub(crate) enum RefHolder {
         /// Per class of the union, in its order: the class tested, and the
         /// label of the class that declares the property.
         arms: Vec<(String, String)>,
-        /// The property's own name.
-        field: String,
+        /// The property's own name, the record's shared one.
+        field: std::sync::Arc<str>,
         /// The argument's span, for the branches' edges.
         span: Span,
     },
@@ -4237,7 +4237,7 @@ impl<'a> Lowering<'a> {
                     InstKind::FieldGet {
                         object: gen_v,
                         class,
-                        field: generator::GEN_CLASS.to_owned(),
+                        field: generator::GEN_CLASS.into(),
                     },
                 )
             } else {
@@ -4249,7 +4249,7 @@ impl<'a> Lowering<'a> {
                     InstKind::FieldGet {
                         object: gen_v,
                         class,
-                        field: "this".to_owned(),
+                        field: "this".into(),
                     },
                 );
                 self.emit_after(this, Ty::ClassDesc, InstKind::ClassDescOf { object: this })
@@ -5268,7 +5268,7 @@ impl<'a> Lowering<'a> {
         b: BlockId,
         object: ValueId,
         class: std::sync::Arc<str>,
-        field: String,
+        field: std::sync::Arc<str>,
         value: ValueId,
     ) {
         self.blocks[b.index() as usize].insts.push(Inst {
@@ -5292,7 +5292,7 @@ impl<'a> Lowering<'a> {
         &mut self,
         b: BlockId,
         class: std::sync::Arc<str>,
-        name: String,
+        name: std::sync::Arc<str>,
         value: ValueId,
     ) {
         self.blocks[b.index() as usize].insts.push(Inst {
@@ -5871,12 +5871,12 @@ impl<'a> Lowering<'a> {
                 InstKind::FieldGet {
                     object,
                     class: class.into(),
-                    field: field.to_owned(),
+                    field: field.into(),
                 },
             )
             .0
         });
-        self.emit_field_set(cur, object, class.into(), field.to_owned(), written);
+        self.emit_field_set(cur, object, class.into(), field.into(), written);
         if let Some(old_v) = old_v {
             self.emit_release(cur, old_v);
         }

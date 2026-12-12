@@ -765,7 +765,7 @@ impl<'a> Lowering<'a> {
             InstKind::FieldGet {
                 object: raised,
                 class: THROWABLE_ROOT.into(),
-                field: PREVIOUS_FIELD.to_owned(),
+                field: PREVIOUS_FIELD.into(),
             },
         );
         let (unset, _) = self.emit(chain, Ty::Bool, InstKind::IsNull { operand: previous });
@@ -791,7 +791,7 @@ impl<'a> Lowering<'a> {
             adopt,
             raised,
             THROWABLE_ROOT.into(),
-            PREVIOUS_FIELD.to_owned(),
+            PREVIOUS_FIELD.into(),
             tagged,
         );
         self.seal(adopt, Terminator::Jump(onward));
@@ -1356,7 +1356,7 @@ fn exception_constructor(class: &str, extra: &[(&str, ExtraInit)]) -> Function {
         plain(InstKind::FieldSet {
             object: this,
             class: class.into(),
-            field: field.to_owned(),
+            field: field.into(),
             value,
         })
     };

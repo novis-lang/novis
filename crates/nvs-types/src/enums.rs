@@ -184,10 +184,7 @@ impl EnumTable {
 
     /// Reads the built-in components' enums from `built_in`, which every table
     /// of the process shares, under the entries this table adds.
-    pub(crate) const fn share_built_ins(
-        &mut self,
-        built_in: &'static FxHashMap<QName, EnumInfo>,
-    ) {
+    pub(crate) const fn share_built_ins(&mut self, built_in: &'static FxHashMap<QName, EnumInfo>) {
         self.built_in = Some(built_in);
     }
 }

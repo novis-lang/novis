@@ -207,7 +207,7 @@ pub(crate) fn lower_anon_fn(
             InstKind::FieldGet {
                 object: self_v,
                 class: class.as_str().into(),
-                field: name.clone(),
+                field: name.as_str().into(),
             },
         );
         if ty.is_refcounted() {
@@ -775,7 +775,7 @@ pub(crate) fn lower_callable(
             InstKind::FieldGet {
                 object: self_v,
                 class: class.as_str().into(),
-                field: FCC_RECV.to_owned(),
+                field: FCC_RECV.into(),
             },
         );
         // A case is an integer: nothing to retain, and nothing to revoke.
@@ -1046,7 +1046,7 @@ pub(crate) fn lower_callable(
                     InstKind::FieldGet {
                         object: self_v,
                         class: class.as_str().into(),
-                        field: FCC_DESC.to_owned(),
+                        field: FCC_DESC.into(),
                     },
                 );
                 InstKind::CallVirtual {

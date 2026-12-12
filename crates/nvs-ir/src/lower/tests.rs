@@ -2792,13 +2792,14 @@ fn recursive_callees_reach_one_summary() {
     let b = summaries.get("T::b").expect("T::b");
     assert_eq!(a, b);
     let class: std::sync::Arc<str> = "T".into();
+    let (x_name, y_name): (std::sync::Arc<str>, std::sync::Arc<str>) = ("x".into(), "y".into());
     let x = crate::ir::Slot::Static {
         class: &class,
-        name: "x",
+        name: &x_name,
     };
     let y = crate::ir::Slot::Static {
         class: &class,
-        name: "y",
+        name: &y_name,
     };
     assert!(a.writes.reaches(x) && !a.writes.reaches(y), "{a:?}");
     // `b`'s read of `y` reaches `a` through the call. A store reads the old
@@ -7905,7 +7906,7 @@ fn a_method_that_returns_one_property_is_the_property_read() {
                public static function shown(User $u): string { return $u->getShown(); }\n}\n";
     let getter_call = |kind: &InstKind| matches!(kind, InstKind::Call { target, .. } if &**target == "User::getName");
     let hooked_call = |kind: &InstKind| matches!(kind, InstKind::Call { target, .. } if &**target == "User::getShown");
-    let name_read = |kind: &InstKind| matches!(kind, InstKind::FieldGet { class, field, .. } if &**class == "User" && field == "name");
+    let name_read = |kind: &InstKind| matches!(kind, InstKind::FieldGet { class, field, .. } if &**class == "User" && &**field == "name");
     let on = lower_whole_file_with_src(src).0;
     let off = crate::lower::without_cheaper_forms(|| lower_whole_file_with_src(src).0);
     assert_eq!(insts_where(&on, getter_call), 0);

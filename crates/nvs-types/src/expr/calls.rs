@@ -2106,10 +2106,10 @@ fn direct_body(
                 return None;
             }
             match super::members::property_record(body, &holder, property, ty, false, env) {
-                ExprInfo::Property { observer, .. } => {
+                ExprInfo::Property { name, observer, .. } => {
                     Some(Box::new(crate::expr_table::PropertyRead {
                         class: body.clone(),
-                        name: property.to_owned(),
+                        name,
                         ty,
                         observer,
                     }))

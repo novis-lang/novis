@@ -814,7 +814,7 @@ fn infer_kind(
                         expr.span,
                         ExprInfo::StaticProperty {
                             class: owner,
-                            name: prop_name,
+                            name: prop_name.into(),
                             ty,
                         },
                     );

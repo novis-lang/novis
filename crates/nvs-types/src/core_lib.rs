@@ -27,7 +27,7 @@
 use nvs_hir::QName;
 use nvs_hir::interfaces::{COMPARABLE, ITERABLE, ITERATOR, KEYED_ITERABLE, PARSES};
 use nvs_stdlib::registry::{CLASSES, Const, CoreTy, OPTIONS_NAME, Qual};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use rustc_hash::FxHashMap;
 
@@ -60,8 +60,9 @@ pub(crate) struct Natives {
     /// Each `Core` class's index in `CLASSES`, and its signatures once built.
     core: FxHashMap<QName, (usize, OnceLock<ClassSignature>)>,
     /// Each `Core` class's methods whose return type is `secret`, by the class's
-    /// label, sorted by name. Only classes with one are here.
-    secret_returns: Vec<(String, Vec<String>)>,
+    /// label, sorted by name. Only classes with one are here. Each is shared,
+    /// so a check's table records it with no copy.
+    secret_returns: Vec<(Arc<str>, Arc<[String]>)>,
 }
 
 impl std::fmt::Debug for Natives {
@@ -93,7 +94,7 @@ impl Natives {
 
     /// Each `Core` class's methods whose return type is `secret`, by the
     /// class's label.
-    pub(crate) fn secret_returns(&self) -> &[(String, Vec<String>)] {
+    pub(crate) fn secret_returns(&self) -> &[(Arc<str>, Arc<[String]>)] {
         &self.secret_returns
     }
 }
@@ -167,7 +168,7 @@ pub fn resolve_ref_in(
 /// Interns every type a `Core` class's signatures name, in the order
 /// [`seed_class`] lowers them, and returns each class's methods whose return
 /// type is `secret`.
-fn intern_core_types(interner: &mut TypeInterner) -> Vec<(String, Vec<String>)> {
+fn intern_core_types(interner: &mut TypeInterner) -> Vec<(Arc<str>, Arc<[String]>)> {
     let _quiet = nvs_footprint::Quiet::new();
     let mut secret_returns = Vec::new();
     for class in CLASSES {
@@ -206,7 +207,7 @@ fn intern_core_types(interner: &mut TypeInterner) -> Vec<(String, Vec<String>)> 
         if !secret.is_empty() {
             secret.sort();
             secret.dedup();
-            secret_returns.push((QName::parse(class.name).to_string(), secret));
+            secret_returns.push((QName::parse(class.name).shared(), secret.into()));
         }
     }
     secret_returns
@@ -1548,7 +1549,7 @@ mod tests {
                 .collect();
             if !names.is_empty() {
                 names.sort();
-                secret.push((qname.to_string(), names));
+                secret.push((qname.shared(), Arc::<[String]>::from(names)));
             }
         }
         assert_eq!(base.classes.secret_returns(), secret.as_slice());

@@ -928,7 +928,7 @@ impl<'a> Lowering<'a> {
         for (name, value) in fields {
             let (value, ty) = self.emit_const_arg(value, None, env, cur);
             reprs.insert(name.as_str(), ty);
-            self.emit_field_set(cur, obj, class.as_str().into(), name.clone(), value);
+            self.emit_field_set(cur, obj, class.as_str().into(), name.as_str().into(), value);
         }
         let reprs = sorted
             .iter()
@@ -1496,7 +1496,7 @@ impl<'a> Lowering<'a> {
                 let Some(ExprInfo::UnionMember { arms }) = self.exprs.lookup(arg.span) else {
                     unreachable!("the guard above matched a union member");
                 };
-                let mut field = String::new();
+                let mut field = std::sync::Arc::<str>::default();
                 let arms: Vec<(String, String)> = arms
                     .iter()
                     .map(|(tested, record)| {
@@ -1743,7 +1743,7 @@ pub(crate) fn delegation_forward(
             InstKind::FieldIsInit {
                 object: this,
                 class: delegation.class.as_str().into(),
-                field: delegation.field.clone(),
+                field: delegation.field.as_str().into(),
             },
         ));
         let entry_insts = std::mem::take(&mut insts);
@@ -1797,7 +1797,7 @@ pub(crate) fn delegation_forward(
         InstKind::FieldGet {
             object: this,
             class: delegation.class.as_str().into(),
-            field: delegation.field.clone(),
+            field: delegation.field.as_str().into(),
         },
     ));
     // `rule:classes/revocable-objects`: a revoked delegate throws before the

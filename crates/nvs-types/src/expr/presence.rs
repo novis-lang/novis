@@ -97,7 +97,7 @@ pub(crate) fn check_isinit_operand(
             let lateinit =
                 crate::signatures::resolve_property_owned(&class, &name, env.signatures, env.graph)
                     .and_then(|(owner, _)| env.signatures.get(&owner))
-                    .is_some_and(|sig| sig.lateinit_properties.contains(&name));
+                    .is_some_and(|sig| sig.lateinit_properties.contains(&*name));
             if !lateinit {
                 report_isinit_not_lateinit(operand, &format!("`${name}` always has a value"), env);
             }
