@@ -816,6 +816,10 @@ builds, and the session builds once they all end.
         - [x] Each pass reads a `namespace` line's segments from the file's `use` maps
           (`UseMaps::namespace_of`): the large check 396,908 to 391,193, 9.77, bound 10.8;
           `code refs` 13.47, bound 14.9.
+        - [x] A class or interface looked up or compared by name reads the `QName`'s text:
+          the slot checks, the admitted classes, the carrier and value-object tests, a written
+          class's owner rosters, the method flattening, and three interface tests (`e3da6c410a`,
+          `89ce1ed0e1`): 388,379, 9.70, bound 10.7; `code refs` 13.43, bound 14.8.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -840,21 +844,21 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first two items are done. The profile item stays open
-until the final bounds hold. The check is at 391,193 allocations over 40,029 tokens (9.77
-per token, bound 10.8) and 71.72 bytes per source byte (bound 78.6). A cold `code refs` at
-one worker is at 83.87 bytes per source byte (bound 92.4) and 13.47 allocations per token
-(bound 14.9). At every core it measured 173.10 and 22.72; its bounds stay at 228 and 30
+until the final bounds hold. The check is at 388,379 allocations over 40,029 tokens (9.70
+per token, bound 10.7) and 71.74 bytes per source byte (bound 78.6). A cold `code refs` at
+one worker is at 83.93 bytes per source byte (bound 92.4) and 13.43 allocations per token
+(bound 14.8). At every core it measured 183.98 and 22.69; its bounds stay at 228 and 30
 until the workers item, because that figure moves with timing.
 
-This session found `main` red: `73b061adc0` had raised a cold `code refs` at every core to
-283.69 bytes per source byte (bound 228) and at one worker to 87.68. Two of its reservations
-did it. The method map's went through `SignatureTable::entry`, which copies a class signature
-a folded table shares, so each worker held a copy (54 MB against 35 MB). The check cache's
-`reserve_walk` gave each index part room for the whole program's outputs, though a part
-walks at most 128 files (715 KB at one worker). Both saved about 300 allocations, and both
-were taken out (`3439edebaf`). Then each pass reads a `namespace` line's segments from
-`UseMaps::namespace_of` (`a2041ed8ec`): 5,700 allocations fewer in the check. The peak rose
-by 0.32 bytes per source byte, the kept segment lists.
+This session took the `QName` `Display` and `parse` callers that build a name only to look
+it up or compare it (`e3da6c410a`, `89ce1ed0e1`): 391,193 to 388,379 in the check. What
+those two rankings still name keeps the string it builds: an IR label (`caught_class_label`,
+`declared_class`, `lower_union_member`'s `TestedClass`), a layout's key and conformance list
+(`build_class_layouts`), a route's handler text, `record_property_types`' key, a decode
+site's member label, and an interned class type (`interner.class(QName::parse(..))` in
+`infer_html_template`, `carrier_help`, `core_lib`). `SymbolTable::name_of` and
+`resolve_ref_in`'s fallback (60% of `parse`'s blocks) build a name nothing declares, which
+the result keeps.
 
 `shrink_to_fit` on the span-to-`ExprId` map at `trim` moved no figure and was dropped: the
 map is over half full when the walk ends, so it keeps its bucket count.
@@ -880,9 +884,8 @@ each (`QName::split_segments`, 0.8%, is now mostly taken). By bytes live at the 
 7.9%, `SourceMap::read` 4.5%, the `MethodSig` map 3.3%, `Operands` 3.1%, `FileOutput`'s map
 2.7%, the span-to-`ExprId` map 2.1%, `Uses`' map 1.6%, `effects::Summary`'s map 1.4%.
 
-**Next, in order.** 1. `QName`'s `Display` callers (`start-cost --callers "QName as
-core::fmt::Display"`), each a name built to be thrown away, and `QName::parse`'s callers
-left. The split left in `nvs-hir` (`resolve.rs:157`, the resolver's own collect, and
+**Next, in order.** 1. A new profile (`bun nv start-cost --profile check`, in the
+background), since the last one predates four slices. The split left in `nvs-hir` (`resolve.rs:157`, the resolver's own collect, and
 `link_targets.rs:231`, `requires.rs:1612` and `:2222`, `autoload.rs:2249`) and in
 `consts.rs:246` and `layout.rs:695` has no `UseMaps` in reach; each is one split per
 `namespace` line. 2. `Uses`' map (1.6%, `nvs_hir::uses::FileUses::at`, `uses.rs:240`) and
