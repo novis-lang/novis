@@ -248,6 +248,8 @@ pub fn rows(stmts: &[Stmt], trivia: &[Trivia], text: &str) -> Rows {
         out: Vec::new(),
         rows: BTreeMap::new(),
         graph: Vec::new(),
+        cuts: Vec::new(),
+        inside: Vec::new(),
     };
     surface.file_scope(stmts, &mut String::new());
     surface.out = mem::take(&mut surface.graph);
@@ -405,6 +407,19 @@ struct Surface<'a> {
     rows: BTreeMap<(String, Kind), Buf>,
     /// The graph row's text.
     graph: Vec<u8>,
+    /// The spans a member's row leaves out, reused from one member to the next.
+    cuts: Vec<Span>,
+    /// The cuts inside one span, sorted, reused by every [`Self::write_without`].
+    inside: Vec<Span>,
+}
+
+/// `owner::name`, in one allocation of exactly its length.
+fn member_symbol(owner: &str, name: &str) -> String {
+    let mut symbol = String::with_capacity(owner.len() + 2 + name.len());
+    symbol.push_str(owner);
+    symbol.push_str("::");
+    symbol.push_str(name);
+    symbol
 }
 
 impl<'a> Surface<'a> {
@@ -421,7 +436,11 @@ impl<'a> Surface<'a> {
         if namespace.is_empty() {
             name.to_owned()
         } else {
-            format!("{namespace}\\{name}")
+            let mut qualified = String::with_capacity(namespace.len() + 1 + name.len());
+            qualified.push_str(namespace);
+            qualified.push('\\');
+            qualified.push_str(name);
+            qualified
         }
     }
 
@@ -524,15 +543,17 @@ impl<'a> Surface<'a> {
     /// piece between two cuts that is only `;` and `,` is left out too: it is
     /// the end of a member or a case that was cut.
     fn write_without(&mut self, span: Span, cuts: &[Span], separators: bool) {
-        let mut inside: Vec<Span> = cuts
-            .iter()
-            .filter(|cut| cut.start >= span.start && cut.end <= span.end && cut.start < cut.end)
-            .copied()
-            .collect();
+        let mut inside = mem::take(&mut self.inside);
+        inside.clear();
+        inside.extend(
+            cuts.iter()
+                .filter(|cut| cut.start >= span.start && cut.end <= span.end && cut.start < cut.end)
+                .copied(),
+        );
         inside.sort_by_key(|cut| (cut.start, cut.end));
         let base = self.out.len();
         let mut at = span.start;
-        for cut in inside {
+        for &cut in &inside {
             if cut.end <= at {
                 continue;
             }
@@ -541,6 +562,7 @@ impl<'a> Surface<'a> {
         }
         self.write_piece_after_cut(at, span.end, base, !separators);
         self.out.push(0);
+        self.inside = inside;
     }
 
     /// Writes the text from `start` to `end`, after a [`GAP`] when text was
@@ -659,7 +681,7 @@ impl<'a> Surface<'a> {
         members: &[ClassMember],
     ) {
         let attrs = self.groups(attributes);
-        let mut cuts: Vec<Span> = attributes.iter().map(|group| group.span).collect();
+        let mut cuts = self.take_cuts(attributes);
         cuts.extend(
             members
                 .iter()
@@ -668,6 +690,7 @@ impl<'a> Surface<'a> {
         );
         self.doc(doc);
         self.write_without(span, &cuts, false);
+        self.cuts = cuts;
         self.row(name.to_owned(), Kind::Header, Visibility::Public, attrs);
         let mut properties = Vec::new();
         self.members(name, members, &mut properties);
@@ -684,7 +707,7 @@ impl<'a> Surface<'a> {
     /// members' rows.
     fn enumeration(&mut self, name: &str, decl: &EnumDecl, doc: Option<&DocComment>) {
         let attrs = self.groups(&decl.attributes);
-        let mut cuts: Vec<Span> = decl.attributes.iter().map(|group| group.span).collect();
+        let mut cuts = self.take_cuts(&decl.attributes);
         cuts.extend(
             decl.cases
                 .iter()
@@ -698,6 +721,7 @@ impl<'a> Surface<'a> {
         );
         self.doc(doc);
         self.write_without(decl.span, &cuts, false);
+        self.cuts = cuts;
         self.row(name.to_owned(), Kind::Header, Visibility::Public, attrs);
 
         for case in &decl.cases {
@@ -711,11 +735,12 @@ impl<'a> Surface<'a> {
         let mut written: Option<Span> = None;
         let mut distance: u32 = 0;
         for case in &decl.cases {
-            let symbol = format!("{name}::{}", self.slice(case.name.span));
+            let symbol = member_symbol(name, self.slice(case.name.span));
             let attrs = self.groups(&case.attributes);
-            let cuts: Vec<Span> = case.attributes.iter().map(|group| group.span).collect();
+            let cuts = self.take_cuts(&case.attributes);
             self.doc(case.doc.as_ref());
             self.write_cut(case.span, &cuts);
+            self.cuts = cuts;
             if let Some(value) = &case.value {
                 written = Some(value.span);
                 distance = 0;
@@ -745,7 +770,7 @@ impl<'a> Surface<'a> {
                         .attributes
                         .iter()
                         .chain(method.params.iter().flat_map(|param| &param.attributes));
-                    let mut cuts: Vec<Span> = groups.clone().map(|group| group.span).collect();
+                    let mut cuts = self.take_cuts(groups.clone());
                     let attrs = self.groups(groups);
                     self.doc(doc);
                     if let Some(body) = &method.body {
@@ -759,7 +784,8 @@ impl<'a> Surface<'a> {
                         Kind::AbstractMethod
                     };
                     self.write_cut(member.span, &cuts);
-                    let symbol = format!("{owner}::{}", self.slice(method.name));
+                    self.cuts = cuts;
+                    let symbol = member_symbol(owner, self.slice(method.name));
                     self.row(symbol, kind, visibility(&method.modifiers), attrs);
                 }
                 ClassMemberKind::Property(property) => {
@@ -775,7 +801,7 @@ impl<'a> Surface<'a> {
                                 .iter()
                                 .chain(hook.param.iter().flat_map(|param| &param.attributes))
                         }));
-                    let mut cuts: Vec<Span> = groups.clone().map(|group| group.span).collect();
+                    let mut cuts = self.take_cuts(groups.clone());
                     let attrs = self.groups(groups);
                     for hook in hooks {
                         match &hook.body {
@@ -790,20 +816,21 @@ impl<'a> Surface<'a> {
                     }
                     self.doc(doc);
                     self.write_cut(member.span, &cuts);
+                    self.cuts = cuts;
                     self.row(
-                        format!("{owner}::{name}"),
+                        member_symbol(owner, name),
                         Kind::Property,
                         visibility(&property.modifiers),
                         attrs,
                     );
                 }
                 ClassMemberKind::Const(constant) => {
-                    let cuts: Vec<Span> =
-                        constant.attributes.iter().map(|group| group.span).collect();
+                    let cuts = self.take_cuts(&constant.attributes);
                     let attrs = self.groups(&constant.attributes);
                     self.doc(doc);
                     self.write_cut(member.span, &cuts);
-                    let symbol = format!("{owner}::{}", self.slice(constant.name));
+                    self.cuts = cuts;
+                    let symbol = member_symbol(owner, self.slice(constant.name));
                     self.row(
                         symbol,
                         Kind::Constant,
@@ -814,17 +841,17 @@ impl<'a> Surface<'a> {
                 ClassMemberKind::TypeAlias(alias) => {
                     self.doc(doc);
                     self.write_cut(member.span, &[]);
-                    let symbol = format!("{owner}::{}", self.slice(alias.name.span));
+                    let symbol = member_symbol(owner, self.slice(alias.name.span));
                     self.row(symbol, Kind::Header, Visibility::Public, Vec::new());
                 }
                 ClassMemberKind::Attribute(decl) => {
                     self.doc(doc);
                     self.write_cut(member.span, &[]);
-                    let symbol = format!("{owner}::{}", self.slice(decl.name.span));
+                    let symbol = member_symbol(owner, self.slice(decl.name.span));
                     self.row(symbol, Kind::Header, Visibility::Public, Vec::new());
                 }
                 ClassMemberKind::Enum(decl) => {
-                    let symbol = format!("{owner}::{}", self.slice(decl.name.span));
+                    let symbol = member_symbol(owner, self.slice(decl.name.span));
                     self.enumeration(&symbol, decl, doc);
                 }
                 // A member the parser recovered from, and every member kind
@@ -839,11 +866,12 @@ impl<'a> Surface<'a> {
         let name = self.slice(param.name);
         properties.extend_from_slice(name.as_bytes());
         properties.push(0);
-        let cuts: Vec<Span> = param.attributes.iter().map(|group| group.span).collect();
+        let cuts = self.take_cuts(&param.attributes);
         let attrs = self.groups(&param.attributes);
         self.write_cut(param.span, &cuts);
+        self.cuts = cuts;
         self.row(
-            format!("{owner}::{name}"),
+            member_symbol(owner, name),
             Kind::Property,
             visibility(&param.modifiers),
             attrs,
@@ -852,6 +880,15 @@ impl<'a> Surface<'a> {
 
     /// Cuts a function or hook body out of its member's row. A body whose
     /// text has the word `require` is written into the graph row.
+    /// The reused cut list, emptied, with the span of each of `groups` in it. The caller gives
+    /// it back to [`Self::cuts`] once its row is written.
+    fn take_cuts<'g>(&mut self, groups: impl IntoIterator<Item = &'g AttributeGroup>) -> Vec<Span> {
+        let mut cuts = mem::take(&mut self.cuts);
+        cuts.clear();
+        cuts.extend(groups.into_iter().map(|group| group.span));
+        cuts
+    }
+
     fn cut_body(&mut self, body: Span, cuts: &mut Vec<Span>) {
         if self.slice(body).contains("require") {
             self.graph(body, &[]);
