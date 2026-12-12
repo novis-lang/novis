@@ -16,11 +16,8 @@ use crate::symbol::{ExtensionClass, Symbol, SymbolKind, SymbolTable};
 /// holds no declarations for the built-in stdlib to check it against.
 #[derive(Clone, Debug)]
 pub struct Import {
-    /// The name this import binds — always the target's own last segment,
-    /// since `rule:statements/nothing-gets-a-second-name` makes
-    /// `use … as …` a diagnostic rather than a second spelling.
-    pub short_name: String,
-    /// What it resolves to.
+    /// What it resolves to. The name the import binds is its last segment
+    /// ([`Import::short_name`]).
     pub target: QName,
     /// Where the imported path was written.
     pub span: Span,
@@ -30,6 +27,17 @@ pub struct Import {
     /// answers `true` for `target`, so no use of the short name reports it again
     /// (`rule:types/one-mistake-reports-once`).
     pub resolved: bool,
+}
+
+impl Import {
+    /// The name this import binds — always the target's own last segment,
+    /// since `rule:statements/nothing-gets-a-second-name` makes
+    /// `use … as …` a diagnostic rather than a second spelling. It is a slice of
+    /// [`Self::target`], so an import keeps no second copy of it.
+    #[must_use]
+    pub fn short_name(&self) -> &str {
+        self.target.short_name()
+    }
 }
 
 /// Everything `nvs-hir` resolves out of one or more parsed files: every
@@ -210,7 +218,6 @@ impl Resolver {
                         scope.push(self.module.imports.len());
                     }
                     self.module.imports.push(Import {
-                        short_name: target.short_name().to_owned(),
                         target,
                         span: use_decl.path.span,
                         resolved: false,
@@ -241,7 +248,7 @@ impl Resolver {
                     let imports = &self.module.imports;
                     let scope: FxHashMap<String, QName> = scope
                         .iter()
-                        .map(|&at| (imports[at].short_name.clone(), imports[at].target.clone()))
+                        .map(|&at| (imports[at].short_name().to_owned(), imports[at].target.clone()))
                         .collect();
                     let target =
                         crate::resolve_ref(name_text(src, &decl.target), current_ns, &scope);
@@ -732,7 +739,7 @@ mod tests {
         assert!(!diags.has_errors());
         let import = &module.imports[0];
         assert!(import.resolved);
-        assert_eq!(import.short_name, "User");
+        assert_eq!(import.short_name(), "User");
     }
 
     #[test]

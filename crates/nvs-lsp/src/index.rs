@@ -6270,7 +6270,7 @@ fn reads_in<'a>(
                     return false;
                 }
                 let text = text_of(file, token.span);
-                let named = text == import.short_name
+                let named = text == import.short_name()
                     && !statements
                         .iter()
                         .any(|used| covers(*used, token.span.start))

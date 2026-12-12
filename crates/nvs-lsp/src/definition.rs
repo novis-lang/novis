@@ -1863,7 +1863,7 @@ fn imports_in(analysed: &Analysed, file: SourceId) -> FxHashMap<String, QName> {
         .imports
         .iter()
         .filter(|import| import.span.file == file)
-        .map(|import| (import.short_name.clone(), import.target.clone()))
+        .map(|import| (import.short_name().to_owned(), import.target.clone()))
         .collect()
 }
 
