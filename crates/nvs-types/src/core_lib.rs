@@ -130,6 +130,40 @@ pub(crate) fn base() -> &'static Base {
     })
 }
 
+/// [`nvs_hir::resolve_ref_in`]'s name. A `Core` class nothing in the program
+/// declares shares the name this process's table of `Core` classes keeps, so
+/// a written `Core\Arr` builds no name.
+#[must_use]
+pub fn resolve_ref_in(
+    text: &str,
+    namespace: &[String],
+    imports: &FxHashMap<String, QName>,
+    symbols: &nvs_hir::SymbolTable,
+) -> QName {
+    if !text.contains('\\')
+        && let Some(target) = imports.get(text)
+    {
+        return target.clone();
+    }
+    nvs_hir::with_resolved(text, namespace, imports, |name| {
+        if let Some(symbol) = symbols.get_text(name) {
+            return symbol.qname.clone();
+        }
+        if QName::text_is_core(name) {
+            let natives = &base().classes;
+            let shared = natives
+                .core
+                .get_key_value(name)
+                .map(|(qname, _)| qname)
+                .or_else(|| natives.eager.get_key_value(name).map(|(qname, _)| qname));
+            if let Some(qname) = shared {
+                return qname.clone();
+            }
+        }
+        QName::parse(name)
+    })
+}
+
 /// Interns every type a `Core` class's signatures name, in the order
 /// [`seed_class`] lowers them, and returns each class's methods whose return
 /// type is `secret`.

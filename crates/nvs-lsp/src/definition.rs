@@ -1995,7 +1995,7 @@ impl<'a> FileScope<'a> {
         if text.is_empty() {
             return None;
         }
-        Some(nvs_hir::resolve_ref_in(
+        Some(nvs_types::core_lib::resolve_ref_in(
             text,
             self.namespace_at(at),
             &self.imports,

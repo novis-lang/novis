@@ -1758,7 +1758,7 @@ pub(crate) fn resolve_class_expr(class_expr: &Expr, ctx: &Ctx<'_>, env: &Env<'_>
                     ctx.imports,
                 )
                 .unwrap_or_else(|| {
-                    nvs_hir::resolve_ref_in(text, ctx.namespace, ctx.imports, env.symbols)
+                    crate::core_lib::resolve_ref_in(text, ctx.namespace, ctx.imports, env.symbols)
                 }),
             )
         }
