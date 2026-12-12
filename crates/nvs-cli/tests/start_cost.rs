@@ -428,14 +428,14 @@ struct Ratios {
     loads_per_file: f64,
 }
 
-/// A cold `nvs code refs` at one worker measured 83.87 bytes per source byte, 13.47
+/// A cold `nvs code refs` at one worker measured 83.93 bytes per source byte, 13.43
 /// allocations per token, 1 parse and 1 load per file. The survey's walk of the program loads
 /// only its `require` chain, and the program's own analysis loads the rest, before the class
 /// files it lends its map to. `refs` builds the whole index, and `outline` reads one parse of one
 /// file, so these cases drive `refs`.
 const CODE_ONE_WORKER: Ratios = Ratios {
     peak_per_byte: 92.4,
-    allocations_per_token: 14.9,
+    allocations_per_token: 14.8,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
@@ -453,7 +453,7 @@ const CODE_EVERY_CORE: Ratios = Ratios {
     loads_per_file: 1.1,
 };
 
-/// A cold whole-program `nvs check` measured 71.72 bytes per source byte, 9.77 allocations per
+/// A cold whole-program `nvs check` measured 71.74 bytes per source byte, 9.70 allocations per
 /// token, 1 parse and 1 load per file, in a run without `--count`. Its warnings lower one file
 /// at a time, which costs one more lowering of most files and holds no more than one file's IR.
 /// Each walked file's expression facts are live once: the session writes the file's record to
@@ -483,10 +483,11 @@ const CODE_EVERY_CORE: Ratios = Ratios {
 /// set, and an override check in a program with nothing deprecated walks no ancestors. A
 /// written class on the left of `::` is kept in its node with no box of its own, and so is
 /// a variable receiver. A binary expression, an assignment and a ternary box their operands
-/// together. Each pass reads a `namespace` line's segments from the file's `use` maps.
+/// together. Each pass reads a `namespace` line's segments from the file's `use` maps, and a
+/// class or interface looked up by name is compared as text, with no name built for it.
 const CHECK: Ratios = Ratios {
     peak_per_byte: 78.6,
-    allocations_per_token: 10.8,
+    allocations_per_token: 10.7,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
