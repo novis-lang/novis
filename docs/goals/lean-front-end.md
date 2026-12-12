@@ -1141,6 +1141,18 @@ builds, and the session builds once they all end.
                       the process's, and a property access borrows its name (`b8779d7dc0`,
                       `ad7d78ea6b`): 193,778, 4.84, bound 5.4; `code refs` 5.08 and 5.90,
                       bounds 5.6 and 6.5 (`d7989858bd`).
+                    - [x] A signature fold shares each part's member reads and file uses
+                      in an `Arc` (`0193cf03b6`), a found member's use shares its declared
+                      symbol (`aa6b077d98`), a store's temp path is one allocation
+                      (`8d2307cfab`), and a method's label shares its reads' key
+                      (`41e3282828`): the check 188,081.
+                    - [x] A method call on its resolved class shares the call's label
+                      (`face21243b`): 187,679.
+                    - [x] A function the check's per-file passes free gives its
+                      instruction, block and span lists, and its file's function lists, to
+                      the next one (`give_back_part`, `920cb5d226`, `f1b8cf4ceb`): 177,034,
+                      4.42, bound 4.9; `code refs` 4.97 and 5.79, bounds 5.5 and 6.4
+                      (`0f8dc5b482`).
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -1164,17 +1176,20 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9's first three items are done. One run of the whole
-`start_cost` file at the end of this session: the check at 59.08 bytes per source byte
-(bound lowered to 65.0) and 193,762 allocations, 4.84 per token (bound 5.4). A cold
-`code refs` at one worker at 56.87 (bound 63.2) and 203,219, 5.08 (bound 5.6). At every
-core 69.78 (bound 78.0) and 236,304, 5.90 (bound 6.5). The workers test measured 1.15
-(bound 1.25). The `code refs` peak bounds stayed: one run only, and the trap says two.
+Stages 1 to 8 are done. Stage 9's first three items are done. Two runs of the whole
+`start_cost` file at the end of this session, all 10 green: the check at 56.88 bytes per
+source byte (bound 62.6) and 177,069 allocations, 4.42 per token (bound 4.9). A cold
+`code refs` at one worker at 54.34 (bound 59.8) and 198,883, 4.97 (bound 5.5). At every
+core 68.14 (bound 75.0) and 231,968, 5.79 (bound 6.4). The workers test measured 1.18 and
+1.25 against its bound of 1.25. It passed both times, but with no room: run it three times
+before a slice that touches the index.
 
-This session's slices (`ec76432bdd` to `d7989858bd`) are recorded under stage 9. Two
-per-thread pools are new, each with its cost in its doc: `Live`'s emptied set and log
-(`nvs-types` `live.rs`) and a body's name map (`locals::give_back_names`). Clippy over
-every target is clean, and `cargo fmt --all --check` is clean.
+This session's slices (`0193cf03b6` to `c83d803b60`) are recorded under stage 9. Three
+per-thread pools are new, each with its cost in its doc: a freed function's lists
+(`lower::FUNCTION_LISTS`, about 1.5 MB per thread at most), its span tables
+(`ids::FREED_SPANS`) and a file part's function lists (`lower::PART_LISTS`). Only the
+check's per-file passes (`by_file::warnings_by_file`) give lists back. Clippy over every
+target is clean, and `cargo fmt --all` was run.
 
 The nightly failures: `origin/main` is still `e3a5a4e8ea` (fetched this session), and
 nightly 48852666865 ran on that commit. Local `main` fixes each (`fefd14707b`,
@@ -1185,8 +1200,36 @@ confirm them; a session does not push.
 
 **The final bounds** (`crates/nvs-cli/tests/start_cost.rs`, `CODE_ONE_WORKER`,
 `CODE_EVERY_CORE`, `CHECK`): 24 bytes per source byte for `code refs` at one worker and at
-every core, 14 for the check, and 4 allocations per token for both. The figures are 56.87,
-69.78, 59.08, 5.08 and 4.84. The allocations are near; the peaks need structural work.
+every core, 14 for the check, and 4 allocations per token for both. The figures are 54.34,
+68.14, 56.88, 4.97 and 5.79 for `code refs`, and 4.42 for the check. The allocations are
+near; the peaks need structural work.
+
+**This session's profile** (`.agent-tmp/profile-large-check8.txt`, taken at `d7989858bd`).
+Its blocks by phase (`bun .agent-tmp/phase.ts .agent-tmp/start-cost/dhat.json "<frame>"
+...`, which sums the blocks under each frame and ranks the first frame's own sites):
+`check_files` 37%, `nvs_hir::` 34%, the lowering (`nvs_ir::`) 26.5%, the parser 6.6%,
+`nvs_ext::` 6.1%. `bun .agent-tmp/callers.ts <dhat> "<frame>" "<skip,...>"` ranks the
+first `nvs_` caller under a frame that is not in the skip list. Taken since: `absorb`,
+`member_symbol`, most of `insert_member` through `note_lookup`, `check_method`'s label,
+`Cache::replace`'s temp path, and `Lowering::finish`'s three lists and `exact_spans` on the
+check's per-file passes. **Next, in order:** 1. A new profile (`bun nv start-cost
+--profile check --large`, about 5 minutes, in the background). 2. `check_members`'
+`Member::Method(name.to_owned())` (`check.rs:1476`, 1181, once per method): `deprecated::Member`
+owns a `String`, used at 112 sites, so a borrowed member is a slice of its own. 3.
+`lower_method_of`'s `param_tys` (1682), `lower_class_property_read` (`expr.rs:6929`, 1360)
+and `lower_property_access` (1200). 4. `Touches::join` (1614) and `effects::own` (1311). 5.
+`resolve_name_type`'s missed member (`lower.rs:1261`, 1020): a name per file per bare type
+in a class body; sharing it across files needs a check-wide table. 6. `lower_method_call`
+with a direct body on another class still builds its label (`expr.rs:5208`); a second label
+cache on `ResolvedCall` grows a 208-byte value the size test pins. 7. The `code refs`
+profile (`--profile code --large`), since its count is now the higher one.
+
+Tests that may go red at the full gate, from this session: an `nvs-types` test that reads
+`SignatureTable::uses` or `member_reads` values as `Uses` (they are `Arc<Uses>`; every
+test target builds, so none is expected), an `nvs-ir` test that pins a lowered function's
+instruction, block or span list at its exact capacity after the check's passes ran on the
+same thread (none was found), and an `nvs-cli` test that reads a temp file's name as
+`format!`'s output (the name is the same text).
 
 **How this session found its sites:** `.agent-tmp/rank.ts` (`bun .agent-tmp/rank.ts
 .agent-tmp/start-cost/dhat.json 80 [filter]`) ranks the kept profile by each stack's own
