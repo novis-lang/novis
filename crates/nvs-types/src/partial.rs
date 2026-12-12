@@ -452,14 +452,25 @@ impl CheckCache {
     }
 
     /// Keeps only what a reader of this run needs of the walked `output` of the file `id`:
-    /// its place in the anonymous-function count, its stamps and its reads, which it takes
-    /// from `output`. [`current`](Self::current) never serves it, because its record has no
-    /// parts.
+    /// its place in the anonymous-function count, its stamps, its reads, which it takes
+    /// from `output`, and a copy of each error its walk reported. [`current`](Self::current)
+    /// never serves it, because its record has no parts.
+    ///
+    /// **Cost:** one copy of each error diagnostic of the file, and nothing for a file with
+    /// none.
     fn keep_stub(&mut self, id: SourceId, output: &mut FileOutput, named: Vec<SourceId>) {
         let mut kept = FileOutput::empty(output.start_seq, ExprTypeTable::default());
         kept.end_seq = output.end_seq;
         kept.stamps = output.stamps;
         kept.uses = std::mem::replace(&mut output.uses, nvs_hir::Uses::off());
+        // Whether the file's own bodies erred is read from its output after the check
+        // (`nvs_lsp`'s `erring`), and the program's list takes the diagnostics themselves.
+        kept.diags = output
+            .diags
+            .iter()
+            .filter(|diag| diag.is_error())
+            .cloned()
+            .collect();
         self.outputs.insert(id, Box::new(kept));
         self.records.insert(id, KeptRecord { parts: None, named });
     }
