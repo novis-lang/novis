@@ -494,6 +494,14 @@ A shared block turns those rewrites off, so compiled code would keep refcount op
 drops today. That spends request-path latency to save compile-time allocations, against the
 ordering. **Cost:** none; the IR keeps one landing block per fallible instruction.
 
+**A string literal is cooked once per lowering.** Keeping the cooked text across a file's two or
+three lowerings was weighed and declined for now. It needs `InstKind::ConstStr` to hold a shared
+string, read at 105 sites in 28 files across `nvs-ir` and `nvs-codegen`, and a per-file table
+of cooked literals that lives across the passes. It saves at most one allocation per literal per
+extra lowering. `large_program` has one or two literals per file, so its count would move by a
+few hundred of 332k. The registry tree ranks `cook_single_quoted` at 1.8% of blocks, so a profile
+that ranks it first reopens this. **Cost:** none; each lowering keeps its own exact `String`.
+
 **What stops it.** One attempt per item and two sessions per stage. An item that cannot land in one
 attempt goes to `### Backlog` with what blocked it.
 
@@ -880,6 +888,16 @@ builds, and the session builds once they all end.
           (`MethodEntry`, `a0e6144b9b`): 338,287, 8.45.
         - [x] A slot or parameter check shares the resolved class name (`SlotCheck::Class`,
           `field_classes`, `ParamChecks::classes`, `8553e54053`): 337,096, 8.42.
+        - [x] A branch's environment is copied into a map an earlier function freed (the
+          thread's `ENV_MAPS`), a join keeps the map it replaces (`merge_into`), and a loop's
+          exit moves its header's map (`61960f4ec7`): 336,248.
+        - [x] `cook_str_literal`: weighed and declined for now (§ *Standing decisions*, *A
+          string literal is cooked once per lowering*).
+        - [x] A new profile after `656ec0f991`: `Box<ResolvedCall>` 2.3% of blocks, the `Arg`
+          lists 1.9%, `cook_single_quoted` 1.8%.
+        - [x] A method's return check builds its label only for a diagnostic (`8e57d92077`):
+          332,908; the hand-cut scan visits an `if` condition's operands with no list
+          (`f4f2db1062`): 332,800, 8.31, bound 9.2; `code refs` 12.99, bound 14.3.
         - [ ] The sites that profile ranks next (### Next).
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
@@ -905,19 +923,21 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first two items are done. The profile item stays open
-until the final bounds hold. The check is at 337,096 allocations over 40,029 tokens (8.42
-per token, bound 9.5) and 70.52 bytes per source byte (bound 77.7). A cold `code refs` at
-one worker is at 83.84 bytes per source byte (bound 92.3) and 13.07 allocations per token
-(bound 14.4). At every core it measured 179.10 to 180.27 and 22.32; its bounds stay at 228
+until the final bounds hold. The check is at 332,800 allocations over 40,029 tokens (8.31
+per token, bound 9.2) and 70.52 bytes per source byte (bound 77.7). A cold `code refs` at
+one worker is at 83.84 bytes per source byte (bound 92.3) and 12.99 allocations per token
+(bound 14.3). At every core it measured 176.9 to 183.4 and 22.24; its bounds stay at 228
 and 30 until the workers item, because that figure moves with timing.
 
-This session took two slices from the list below, each counted on `large_program`: an
-inherited method row shares its strings (`MethodEntry` is `(Arc<str>, Arc<str>, bool, bool,
-Arc<[String]>, Arc<[String]>)`, `a0e6144b9b`, 3.1k), and a slot or parameter check shares
-the resolved class name (`8553e54053`, 1.2k). The stored codec writes both as a `String`
-and a `Vec`, so a stored unit's bytes are unchanged. Code generation copies each into the
-runtime's `MethodRow` and `SlotCheck` strings once per compiled unit, as the lowering did.
-`code refs` did not move: it builds no class layouts.
+This session took three slices, each counted on `large_program`. The lowering's environment
+pool is per thread (`ENV_MAPS`, `61960f4ec7`), as the instruction and block lists are; it
+lived one function, so each function's first fork allocated. A join keeps the map it
+replaces (`Lowering::merge_into`), and a loop's exit moves its header's map where it copied
+it twice. On the 100-copy tree, 70% of forks then reuse a map, against 15%. A method's
+return check builds its label only for a diagnostic (`8e57d92077`, 3.3k), and the hand-cut
+scan visits an `if` condition's operands with no list (`f4f2db1062`). `656ec0f991` is
+rustfmt over four files earlier slices left unformatted. `cook_str_literal` was weighed and
+declined for now (§ *Standing decisions*).
 
 Nightly 48852666865 ran on `origin/main`, `e3a5a4e8ea`, which is still unchanged. Local
 `main` has a fix for each job it failed: `fefd14707b` (`supply chain`), `ea5665beec` (the
@@ -927,7 +947,31 @@ cost guards' `nvs_host::counts`), `7ff4351194` (the parked-gate test), `e459bcad
 
 ### Next
 
-In order: 1. `fork_env`'s clones (`lower/mod.rs:4489`, `:4498`, 58% of all clones'
+**The profile after `656ec0f991`** (`.agent-tmp/start-cost/dhat.json`, the registry tree),
+by blocks: `Box<ResolvedCall>` 2.3%, the `Arg` lists 1.9%, `cook_single_quoted` 1.8%,
+`uses::insert_member` 1.6%, `QName::member_text` 1.4%, `QName::parse` 1.3%,
+`cook_double_quoted_chars` 1.0%, `Surface::write_piece` 0.9%, the `TypeId` lists 0.9%,
+`Operands` 0.9%, `Box<Expr>` 0.9%, `lower_method_of` 0.8% (`mod.rs:2458`, a
+`format!("parameter ...")` label per checked parameter, which the IR's entry check keeps),
+`declare_binding` 0.7%, `check_every_path_returns` 0.6% (now taken), `effects::Own::of`'s
+callee names 0.6% (`effects.rs:503`, a `String` per callee per function), the lowering's
+`(ValueId, Ty)` map 0.6%, `flatten_concat`'s operand list 0.3% (one `Vec<&Expr>` per
+concatenation; `nvs-ir` has no inline vector). By bytes live at the peak:
+`Box<ResolvedCall>` 10.4%, the `ExprInfo` table 8.5%, the `Stmt` lists 8.0%, the `Arg` lists
+7.8%, `SourceMap::read` 4.4%, `with_capacity_in<Inst>` 4.4%, the `MethodSig` map 3.3%.
+
+In order: 1. `effects::Own::of`'s callee names (`effects.rs:503`): positions or shared
+names in place of a `String` per callee, as the older lists below say for `forms::Body`
+too. 2. `lower_method_of`'s parameter labels: a label the entry check builds from the
+parameter's name only when it fails. 3. `uses::insert_member` and `QName::member_text`'s
+callers left. 4. The workers item (`a_cold_index_peak_does_not_grow_with_its_workers`).
+5. The older lists' items.
+
+Tests that may go red at the full gate, from this session: an `nvs-ir` lower test that
+pins a phi's or a release's order where a reused environment map iterates in another order
+(every join sorts its names, and the warnings comparison test passed, so none is expected).
+
+**The list before `656ec0f991`.** In order: 1. `fork_env`'s clones (now taken) (`lower/mod.rs:4489`, `:4498`, 58% of all clones'
 blocks): weigh a map that shares its unchanged entries, against the count of arms that
 write (§ the older lists below record why copy-on-write was declined once). 2.
 `cook_str_literal`, as item 3 below says: weigh keeping the cooked text across a file's
