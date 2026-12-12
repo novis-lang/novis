@@ -2618,7 +2618,7 @@ pub(crate) fn check_property_member(
                 check_member_visibility(
                     object.span.to(*name_span),
                     &owner,
-                    &format!("${name}"),
+                    format_args!("${name}"),
                     crate::signatures::property_visibility(&owner, &name, env.signatures),
                     ctx,
                     env,
@@ -2778,7 +2778,7 @@ fn added_property_access(
     check_member_visibility(
         span,
         &block,
-        &format!("${name}"),
+        format_args!("${name}"),
         crate::signatures::property_visibility(&block, name, env.signatures),
         ctx,
         env,
@@ -3194,11 +3194,12 @@ pub(crate) fn report_unset_on_property(span: Span, qname: &QName, name: &str, en
 /// that distinction is the whole rule. `member` is the reference as it should
 /// read in the message (`$count` for a property, `m()` for a method), so the
 /// one diagnostic serves both halves of the pass without a kind flag to
-/// branch on.
+/// branch on. It is written only into a report, so a caller passes
+/// `format_args!` and a visible member builds no text.
 pub(crate) fn check_member_visibility(
     span: Span,
     owner: &QName,
-    member: &str,
+    member: impl std::fmt::Display,
     level: nvs_syntax::ast::Visibility,
     ctx: &Ctx<'_>,
     env: &mut Env<'_>,

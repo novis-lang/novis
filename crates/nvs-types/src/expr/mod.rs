@@ -800,7 +800,7 @@ fn infer_kind(
                     check_member_visibility(
                         expr.span,
                         &owner,
-                        &format!("${prop_name}"),
+                        format_args!("${prop_name}"),
                         crate::signatures::property_visibility(&owner, &prop_name, env.signatures),
                         ctx,
                         env,
