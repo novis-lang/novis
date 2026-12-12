@@ -233,7 +233,7 @@ impl<'a> Cx<'a> {
                 args: CallArgs::List(args),
                 ..
             } => {
-                let var = self.variable(object)?;
+                let var = self.variable(&object.expr())?;
                 let call = self.resolved(e)?;
                 let class = call.class.as_str();
                 if class == Row::Cache.class() && &*call.method == "get" {
@@ -346,11 +346,13 @@ impl<'a> Cx<'a> {
                     walk(value);
                 }
             }
-            ExprKind::MethodCall { object, .. } | ExprKind::PropertyAccess { object, .. }
-                if short_circuits(e) =>
-            {
-                walk(object);
+            // A variable receiver makes no read of a row, so only a boxed one is walked.
+            ExprKind::MethodCall { object, .. } if short_circuits(e) => {
+                if let nvs_syntax::ast::Receiver::Expr(object) = object {
+                    walk(object);
+                }
             }
+            ExprKind::PropertyAccess { object, .. } if short_circuits(e) => walk(object),
             ExprKind::Index { base, .. } if short_circuits(e) => walk(base),
             ExprKind::Fn(_)
             | ExprKind::New {
@@ -601,8 +603,8 @@ fn short_circuits(e: &Expr) -> bool {
     match &e.kind {
         ExprKind::MethodCall {
             object, nullsafe, ..
-        }
-        | ExprKind::PropertyAccess {
+        } => *nullsafe || short_circuits(&object.expr()),
+        ExprKind::PropertyAccess {
             object, nullsafe, ..
         } => *nullsafe || short_circuits(object),
         ExprKind::Index { base, .. } => short_circuits(base),
@@ -878,7 +880,11 @@ pub(crate) fn children<'a>(e: &'a Expr, out: &mut impl Kids<'a>) -> bool {
             args,
             ..
         } => {
-            out.push(object);
+            // A variable receiver is kept in the call as a span, so it is not pushed. A
+            // variable holds no read, write, cut or block any caller of this walk looks for.
+            if let nvs_syntax::ast::Receiver::Expr(object) = object {
+                out.push(object);
+            }
             member_name(method, out);
             call_args(args, out);
         }

@@ -2023,7 +2023,7 @@ fn walk_expr(expr: &Expr, src: &SourceFile, out: &mut Harvest<'_>) {
             args,
             ..
         } => {
-            e!(object);
+            e!(&object.expr());
             walk_member_name(method, src, out);
             walk_types(type_args, src, out);
             walk_args(args, src, out);

@@ -689,7 +689,17 @@ fn infer_kind(
             type_args,
             args,
         } => infer_method_call(
-            expr, expected, object, method, *nullsafe, type_args, args, live, scope, ctx, env,
+            expr,
+            expected,
+            &object.expr(),
+            method,
+            *nullsafe,
+            type_args,
+            args,
+            live,
+            scope,
+            ctx,
+            env,
         ),
         ExprKind::StaticCall {
             class,

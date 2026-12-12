@@ -43,11 +43,12 @@
 //! of those two questions and quietly mislead the other.
 //!
 //! **What it spends:** nothing. The callback is handed borrowed nodes in
-//! source order and the walk allocates nothing at all.
+//! source order, and a method call's variable receiver as a node on the stack,
+//! so the walk allocates nothing at all.
 
 use crate::ast::{
     CallArgs, ClassTarget, DestructureElement, DestructureTarget, Expr, ExprKind, MemberName,
-    NewTarget, Stmt, StmtKind, StringPart, TestOperand,
+    NewTarget, Receiver, Stmt, StmtKind, StringPart, TestOperand,
 };
 
 /// Calls `f` on every expression `e` evaluates as part of evaluating itself,
@@ -57,7 +58,28 @@ use crate::ast::{
 /// See the module docs for what a child is: an anonymous function's body and an anonymous
 /// class's members are not children of the expression that writes them, and a
 /// branch that may not run is.
-pub fn each_child_expr<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
+///
+/// A method call's variable receiver is kept in the call as a span ([`Receiver::Variable`]),
+/// so `f` gets a `Variable` built on the stack for it, which lives as long as the call to `f`.
+/// A caller that keeps a reference into the tree uses [`each_stored_child_expr`].
+pub fn each_child_expr(e: &Expr, f: &mut dyn FnMut(&Expr)) {
+    if let ExprKind::MethodCall {
+        object: Receiver::Variable(span),
+        ..
+    } = &e.kind
+    {
+        f(&Expr {
+            span: *span,
+            kind: ExprKind::Variable(*span),
+        });
+    }
+    each_stored_child_expr(e, &mut |child| f(child));
+}
+
+/// [`each_child_expr`] for a caller that keeps a reference into the tree: every child the tree
+/// stores, in source order. A method call's variable receiver is not stored as an [`Expr`], so
+/// this skips it. A variable contains no other expression, type or call.
+pub fn each_stored_child_expr<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
     match &e.kind {
         ExprKind::Null
         | ExprKind::Bool(_)
@@ -131,7 +153,10 @@ pub fn each_child_expr<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
             args,
             ..
         } => {
-            f(object);
+            // A variable receiver is yielded by `each_child_expr` alone.
+            if let Receiver::Expr(object) = object {
+                f(object);
+            }
             each_member_name_expr(method, f);
             each_arg(args, f);
         }

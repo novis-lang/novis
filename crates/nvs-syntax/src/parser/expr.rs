@@ -983,10 +983,10 @@ impl<'src, 'd> Parser<'src, 'd> {
                         Expr {
                             span,
                             kind: ExprKind::MethodCall {
-                                object: Box::new(e),
+                                object: Receiver::of(e),
                                 nullsafe,
                                 method: member,
-                                type_args,
+                                type_args: type_args.into_boxed_slice(),
                                 args,
                             },
                         }

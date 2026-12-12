@@ -769,7 +769,7 @@ fn check_expr(expr: &Expr, src: &SourceFile, diags: &mut Diagnostics) {
             args,
             ..
         } => {
-            check_expr(object, src, diags);
+            check_expr(&object.expr(), src, diags);
             check_member_name_expr(method, src, diags);
             check_call_args(args, src, diags);
         }

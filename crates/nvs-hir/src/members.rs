@@ -2206,7 +2206,7 @@ fn walk_expr(expr: &Expr, src: &SourceFile, ctx: &Ctx<'_>, env: &mut Env<'_>) {
             args,
             ..
         } => {
-            e!(object);
+            e!(&object.expr());
             walk_member_name(method, src, ctx, env);
             walk_args(args, src, ctx, env);
         }

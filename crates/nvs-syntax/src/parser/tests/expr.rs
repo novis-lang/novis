@@ -294,6 +294,28 @@ fn method_call_index_and_property_chain() {
 }
 
 #[test]
+fn a_variable_receiver_is_kept_in_the_call_and_any_other_is_boxed() {
+    let e = parse_ok("$obj->foo()");
+    let ExprKind::MethodCall { object, .. } = &e.kind else {
+        panic!("expected a method call: {e:?}");
+    };
+    let crate::ast::Receiver::Variable(span) = object else {
+        panic!("expected a variable receiver: {object:?}");
+    };
+    assert_eq!(object.span(), *span);
+    assert!(matches!(object.expr().kind, ExprKind::Variable(at) if at == *span));
+
+    let e = parse_ok("$obj->foo()->bar()");
+    let ExprKind::MethodCall { object, .. } = &e.kind else {
+        panic!("expected a method call: {e:?}");
+    };
+    let crate::ast::Receiver::Expr(inner) = object else {
+        panic!("expected a boxed receiver: {object:?}");
+    };
+    assert!(matches!(inner.kind, ExprKind::MethodCall { .. }));
+}
+
+#[test]
 fn nullsafe_method_call() {
     let e = parse_ok("$obj?->foo()");
     assert!(matches!(

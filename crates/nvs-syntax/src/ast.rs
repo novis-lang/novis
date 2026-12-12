@@ -832,6 +832,54 @@ impl ExprKind {
     }
 }
 
+/// The receiver on the left of `->` or `?->`: the `$order` in `$order->total()`.
+///
+/// A variable, `$this` included, is kept in place, and any other receiver is boxed. Most
+/// method calls are made on a variable, so this saves one allocation per such call.
+/// **Cost:** 16 bytes inline per call, against 8 for a box and the box's own 96.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Receiver {
+    /// `$name->`, at the variable's span.
+    Variable(Span),
+    /// `f()->`, `$a[0]->`, `$a->b->`: any other expression.
+    Expr(Box<Expr>),
+}
+
+impl Receiver {
+    /// The receiver for an expression the parser read before `->`. A variable is kept
+    /// unboxed; anything else is boxed.
+    pub fn of(expr: Expr) -> Self {
+        match expr.kind {
+            ExprKind::Variable(span) if span == expr.span => Self::Variable(span),
+            kind => Self::Expr(Box::new(Expr {
+                span: expr.span,
+                kind,
+            })),
+        }
+    }
+
+    /// The span of the receiver as written.
+    pub fn span(&self) -> Span {
+        match self {
+            Self::Variable(span) => *span,
+            Self::Expr(expr) => expr.span,
+        }
+    }
+
+    /// The receiver as the expression the parser read: a `Variable` built on the stack, or
+    /// the boxed expression itself. Building one allocates nothing.
+    pub fn expr(&self) -> std::borrow::Cow<'_, Expr> {
+        use std::borrow::Cow;
+        match self {
+            Self::Variable(span) => Cow::Owned(Expr {
+                span: *span,
+                kind: ExprKind::Variable(*span),
+            }),
+            Self::Expr(expr) => Cow::Borrowed(expr),
+        }
+    }
+}
+
 /// The class on the left of `::`: in `Foo::bar()`, `self::X`, `static::$p` and `$c::class`.
 ///
 /// A name or a keyword is kept in place, and only a computed class is boxed. Nearly every
@@ -1142,14 +1190,16 @@ pub enum ExprKind {
     /// `object->method(...)` / `object?->method(...)`
     MethodCall {
         /// The receiver.
-        object: Box<Expr>,
+        object: Receiver,
         /// Whether this is the nullsafe form (`?->`).
         nullsafe: bool,
         /// The method being called.
         method: MemberName,
         /// The type arguments written between the name and the `(`, empty
-        /// when none were — see [`ExprKind::StaticCall::type_args`].
-        type_args: Vec<Type>,
+        /// when none were — see [`ExprKind::StaticCall::type_args`]. A boxed
+        /// slice keeps a method call within an [`Expr`]'s 96 bytes beside its
+        /// [`Receiver`].
+        type_args: Box<[Type]>,
         /// The call's arguments.
         args: CallArgs,
     },

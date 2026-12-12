@@ -361,7 +361,7 @@ impl<'a> Lowering<'a> {
             } => mutate::in_call(
                 self,
                 |_| false,
-                |this| this.lower_method_call(object, *nullsafe, args, expr, env, cur),
+                |this| this.lower_method_call(&object.expr(), *nullsafe, args, expr, env, cur),
             ),
             // `rule:attributes/retrieval-folds-while-checking`'s retrieval is resolved in `nvs check` and recorded
             // here as an ordinary compile-time constant, so what is lowered is

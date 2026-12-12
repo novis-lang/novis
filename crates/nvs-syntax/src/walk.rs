@@ -774,7 +774,7 @@ fn expr(e: &Expr) -> Node {
             fields.push(("nullsafe", Field::Flag(*nullsafe)));
             fields.push(("member", Field::Word(member_form(method))));
             name = member_span(method);
-            kids.push(expr(object));
+            kids.push(expr(&object.expr()));
             push_member_name(&mut kids, method);
             type_args.iter().for_each(|ty| push_type(&mut kids, ty));
             push_args(&mut kids, args);

@@ -131,7 +131,7 @@ use nvs_hir::QName;
 use nvs_syntax::ast::{
     CallArgs, ClassMember, ClassMemberKind, Expr, ExprKind, FnBody, MemberName, Stmt, StmtKind,
 };
-use nvs_syntax::visit::{StmtChild, each_child_expr, each_child_of_stmt};
+use nvs_syntax::visit::{StmtChild, each_child_of_stmt, each_stored_child_expr};
 use nvs_syntax::{Token, TokenKind, parse_file, tokenize};
 use nvs_types::LocalBinding;
 
@@ -2483,7 +2483,8 @@ fn call_in_expr(expr: &Expr, start: BytePos, end: BytePos) -> Option<&CallArgs> 
         _ => {}
     }
     let mut found = None;
-    each_child_expr(expr, &mut |child| {
+    // A variable receiver holds no call, so the walk over stored children is enough.
+    each_stored_child_expr(expr, &mut |child| {
         if found.is_none() {
             found = call_in_expr(child, start, end);
         }

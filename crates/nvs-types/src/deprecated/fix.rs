@@ -527,7 +527,7 @@ impl Holes<'_> {
                 args,
                 ..
             } if type_args.is_empty() => {
-                self.walk(object, ATOM)?;
+                self.walk(&object.expr(), ATOM)?;
                 self.args(args)?;
             }
             ExprKind::StaticCall {
@@ -602,7 +602,7 @@ impl Holes<'_> {
 /// What a use supplies to its template: the receiver `$this` becomes, the
 /// class `self` becomes, and the arguments.
 struct Site<'u> {
-    receiver: Option<&'u Expr>,
+    receiver: Option<std::borrow::Cow<'u, Expr>>,
     class: Option<String>,
     args: &'u [Arg],
 }
@@ -616,7 +616,7 @@ impl<'u> Site<'u> {
                 args: CallArgs::List(args),
                 ..
             } => Some(Self {
-                receiver: Some(object),
+                receiver: Some(object.expr()),
                 class: None,
                 args,
             }),
@@ -649,7 +649,7 @@ impl<'u> Site<'u> {
                 nullsafe: false,
                 ..
             } => Some(Self {
-                receiver: Some(object),
+                receiver: Some(std::borrow::Cow::Borrowed(object)),
                 class: None,
                 args: &[],
             }),
@@ -678,7 +678,7 @@ impl<'u> Site<'u> {
     /// `None` when an argument matches no parameter.
     fn values(&self, params: &[Param], owner: &QName, env: &Env<'_>) -> Option<Vec<Value>> {
         let mut values = Vec::new();
-        if let Some(receiver) = self.receiver {
+        if let Some(receiver) = &self.receiver {
             let mut base = owner.short_name().to_owned();
             if let Some(first) = base.get(..1) {
                 base.replace_range(..1, &first.to_lowercase());

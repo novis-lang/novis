@@ -2652,7 +2652,7 @@ impl<'a> Lowering<'a> {
                 }
             }
             ExprKind::MethodCall { object, args, .. } => {
-                self.collect_reassigned_in_expr(object, seen, out);
+                self.collect_reassigned_in_expr(&object.expr(), seen, out);
                 if let CallArgs::List(list) = args {
                     for arg in list {
                         self.collect_reassigned_in_expr(&arg.value, seen, out);

@@ -262,12 +262,12 @@ pub(crate) fn expr_children<W: Walk + ?Sized>(walk: &mut W, expr: &Expr) {
             walk.opt_expr(then.as_deref());
             walk.expr(else_);
         }
-        ExprKind::Call {
-            callee: object,
-            args,
+        ExprKind::Call { callee, args } => {
+            walk.expr(callee);
+            arg_values(walk, args);
         }
-        | ExprKind::MethodCall { object, args, .. } => {
-            walk.expr(object);
+        ExprKind::MethodCall { object, args, .. } => {
+            walk.expr(&object.expr());
             arg_values(walk, args);
         }
         ExprKind::StaticCall { args, .. } | ExprKind::New { args, .. } => arg_values(walk, args),

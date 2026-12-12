@@ -2055,7 +2055,7 @@ pub(crate) fn yields_the_called_class(
             object,
             method: MemberName::Ident(name),
             ..
-        } if crate::expr::is_this_receiver(object, env.src)
+        } if crate::expr::is_this_receiver(&object.expr(), env.src)
             && forwards_the_called_class(span_text(env.src, *name), ctx, env) =>
         {
             true

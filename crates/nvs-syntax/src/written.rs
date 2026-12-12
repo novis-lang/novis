@@ -22,7 +22,7 @@ use crate::ast::{
     ClassMember, ClassMemberKind, Expr, ExprKind, FnBody, ForInit, MethodMember, NewTarget, Param,
     PropertyHook, PropertyHookBody, ShapeField, Stmt, StmtKind, TestOperand, Type,
 };
-use crate::visit::each_child_expr;
+use crate::visit::each_stored_child_expr;
 
 /// Every type written in `stmts` whose span meets `[start, end]`, in source
 /// order, each as the whole type written at that position.
@@ -175,7 +175,7 @@ fn exprs_types<'a>(exprs: &'a [Expr], start: BytePos, end: BytePos, found: &mut 
 /// The five places an expression writes a type — an `as` conversion's target,
 /// an `is` test's, an anonymous function's signature, a `catch` arm's class and
 /// the `<Type>` arguments of a call or a `new` — and then every expression
-/// this one evaluates ([`each_child_expr`]). That walk stops at an anonymous
+/// this one evaluates ([`each_stored_child_expr`]). That walk stops at an anonymous
 /// function's body and at an anonymous class's members on purpose, so both
 /// are stepped into here: the body is a statement sequence or an expression,
 /// and the members are a class body like any other.
@@ -226,7 +226,7 @@ fn expr_types<'a>(expr: &'a Expr, start: BytePos, end: BytePos, found: &mut Vec<
         }
         _ => {}
     }
-    each_child_expr(expr, &mut |child| expr_types(child, start, end, found));
+    each_stored_child_expr(expr, &mut |child| expr_types(child, start, end, found));
 }
 
 /// One annotation, kept where the range meets it.
