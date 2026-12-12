@@ -604,8 +604,8 @@ impl CheckCache {
     /// thread to start from ([`adopt`](Self::adopt)). Their types are in the
     /// interner this cache's checks ran with.
     ///
-    /// **Cost:** one map of the files' ids, each with a reference count, and
-    /// a copy of the class graph the fold was made over. No table is copied.
+    /// **Cost:** one map of the files' ids, each with a reference count. No
+    /// table and no class graph is copied.
     #[must_use]
     pub fn signatures(&self) -> Signatures {
         Signatures {
@@ -864,10 +864,18 @@ struct SignaturePart {
 /// besides them: the files in order, the class graph and the extension set.
 #[derive(Clone, Debug)]
 pub(crate) struct Folded {
+    /// What the fold read, shared by every cache that adopts it, so a copy of a
+    /// fold copies no class graph.
+    inputs: Arc<FoldInputs>,
+    pub(crate) table: Arc<SignatureTable>,
+}
+
+/// What a fold read besides the parts.
+#[derive(Debug)]
+struct FoldInputs {
     files: Vec<SourceId>,
     graph: nvs_hir::ClassGraph,
     extensions: Vec<Arc<nvs_ext::manifest::Manifest>>,
-    pub(crate) table: Arc<SignatureTable>,
 }
 
 /// A cache's signature parts and its last fold, shared
@@ -894,19 +902,20 @@ impl Folded {
         graph: &nvs_hir::ClassGraph,
         extensions: &[Arc<nvs_ext::manifest::Manifest>],
     ) -> bool {
-        self.files.len() == files.len()
-            && self
+        let inputs = &*self.inputs;
+        inputs.files.len() == files.len()
+            && inputs
                 .files
                 .iter()
                 .zip(files)
                 .all(|(id, file)| *id == file.src.id())
-            && self.extensions.len() == extensions.len()
-            && self
+            && inputs.extensions.len() == extensions.len()
+            && inputs
                 .extensions
                 .iter()
                 .zip(extensions)
                 .all(|(a, b)| Arc::ptr_eq(a, b))
-            && self.graph == *graph
+            && inputs.graph == *graph
     }
 }
 
@@ -985,7 +994,11 @@ pub(crate) fn fold_signatures(
         for id in replaced {
             Arc::make_mut(&mut folded.table).replace(id, &cache.parts[&id].table);
         }
-        return (folded.table, true);
+        // The cache keeps the fold with the inputs it was made over, so
+        // `keep_fold` copies none of them again.
+        let table = Arc::clone(&folded.table);
+        cache.folded = Some(folded);
+        return (table, true);
     }
     let mut table = seed;
     let mut declared: FxHashSet<&nvs_hir::QName> = FxHashSet::default();
@@ -1030,10 +1043,20 @@ pub(crate) fn keep_fold(
     extensions: &[Arc<nvs_ext::manifest::Manifest>],
     table: Arc<SignatureTable>,
 ) {
+    // A fold made from the cache's last one is already kept, with its inputs.
+    if cache
+        .folded
+        .as_ref()
+        .is_some_and(|folded| Arc::ptr_eq(&folded.table, &table))
+    {
+        return;
+    }
     cache.folded = Some(Folded {
-        files: files.iter().map(|file| file.src.id()).collect(),
-        graph: module.graph.clone(),
-        extensions: extensions.to_vec(),
+        inputs: Arc::new(FoldInputs {
+            files: files.iter().map(|file| file.src.id()).collect(),
+            graph: module.graph.clone(),
+            extensions: extensions.to_vec(),
+        }),
         table,
     });
 }
