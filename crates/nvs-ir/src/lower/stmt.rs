@@ -656,11 +656,11 @@ impl<'a> Lowering<'a> {
                     return false;
                 }
                 let mark = self.temporaries_mark();
-                let (object_v, receiver_ty) = self.lower_expr(object, None, env, cur);
+                let (object_v, receiver_ty) = self.lower_expr(&object.expr(), None, env, cur);
                 let (object_v, receiver_ty) = self.untag_receiver(object_v, receiver_ty, *cur);
                 let owner = self.borrowed_operand(
                     OperandSite::StoreReceiver,
-                    object,
+                    &object.expr(),
                     (object_v, receiver_ty),
                     Later::exprs(&[value]),
                     *cur,
@@ -1322,7 +1322,7 @@ impl<'a> Lowering<'a> {
     /// edge as much as the normal one.
     fn stage_target_address(&mut self, target: &Expr, env: &mut Env, cur: &mut BlockId) {
         match &target.kind {
-            ExprKind::PropertyAccess { object, .. } => self.stage_address_of(object, env, cur),
+            ExprKind::PropertyAccess { object, .. } => self.stage_address_of(&object.expr(), env, cur),
             ExprKind::Index { base, index } => {
                 self.stage_address_of(base, env, cur);
                 if let Some(index) = index
@@ -1773,7 +1773,7 @@ impl<'a> Lowering<'a> {
                         span: target.span,
                     };
                     return self.lower_shape_property_assign(
-                        object,
+                        &object.expr(),
                         &field,
                         stored,
                         extra_owner,
@@ -1790,7 +1790,7 @@ impl<'a> Lowering<'a> {
                 if let Some(ExprInfo::KeyedProperty { ty, .. }) = self.exprs.lookup(target.span) {
                     let ty = *ty;
                     return self.lower_keyed_property_assign(
-                        object,
+                        &object.expr(),
                         property,
                         ty,
                         stored,
@@ -1803,7 +1803,7 @@ impl<'a> Lowering<'a> {
                 // branch per class, each the write that class alone makes.
                 if let Some(ExprInfo::UnionMember { arms }) = self.member_record(target.span) {
                     return self.lower_union_member(
-                        object,
+                        &object.expr(),
                         false,
                         arms,
                         false,
@@ -1853,7 +1853,7 @@ impl<'a> Lowering<'a> {
                 let field_name = name.clone();
                 let observed_name = name.clone();
                 if let Some(label) = set {
-                    let (object_v, receiver_ty) = self.lower_expr(object, None, env, cur);
+                    let (object_v, receiver_ty) = self.lower_expr(&object.expr(), None, env, cur);
                     // A narrowed `?T` receiver arrives tagged — see
                     // `Lowering::untag_receiver`, which the read side reaches
                     // through `open_nullsafe`.
@@ -1862,7 +1862,7 @@ impl<'a> Lowering<'a> {
                     // retained here belongs to this frame until the hook is
                     // called, and a throw before that releases it.
                     let receiver_mark = self.temporaries_mark();
-                    if receiver_ty.is_refcounted() && self.sole_operand_borrowed(object) {
+                    if receiver_ty.is_refcounted() && self.sole_operand_borrowed(&object.expr()) {
                         self.emit_retain(*cur, object_v);
                         self.own_temporary(object_v);
                     }
@@ -1990,7 +1990,7 @@ impl<'a> Lowering<'a> {
                     }
                     (v, field_ty)
                 } else {
-                    let (object_v, receiver_ty) = self.lower_expr(object, None, env, cur);
+                    let (object_v, receiver_ty) = self.lower_expr(&object.expr(), None, env, cur);
                     let (object_v, receiver_ty) = self.untag_receiver(object_v, receiver_ty, *cur);
                     // A receiver that is a fresh producer — `Box::make()->name = v`
                     // — has no other owner, so this frame releases it after the
@@ -2000,7 +2000,7 @@ impl<'a> Lowering<'a> {
                     let receiver_mark = self.temporaries_mark();
                     let owner = self.borrowed_operand(
                         OperandSite::StoreReceiver,
-                        object,
+                        &object.expr(),
                         (object_v, receiver_ty),
                         Later::exprs(stored.later()),
                         *cur,
@@ -2535,7 +2535,7 @@ impl<'a> Lowering<'a> {
         } else {
             calls.unset.clone()
         };
-        let (object_v, receiver_ty) = self.lower_expr(object, None, env, cur);
+        let (object_v, receiver_ty) = self.lower_expr(&object, None, env, cur);
         let (object_v, receiver_ty) = self.untag_receiver(object_v, receiver_ty, *cur);
         // `ArrayNew` takes over one reference per entry, and each key is
         // still needed by the write itself.
@@ -2612,7 +2612,11 @@ impl<'a> Lowering<'a> {
     fn element_guard_of<'e>(
         &self,
         root: &'e Expr,
-    ) -> Option<(&'e Expr, &'a String, &'a nvs_types::expr_table::GuardCalls)> {
+    ) -> Option<(
+        std::borrow::Cow<'e, Expr>,
+        &'a String,
+        &'a nvs_types::expr_table::GuardCalls,
+    )> {
         let ExprKind::PropertyAccess { object, .. } = &root.kind else {
             return None;
         };
@@ -2624,7 +2628,7 @@ impl<'a> Lowering<'a> {
         else {
             return None;
         };
-        Some((object, name, calls))
+        Some((object.expr(), name, calls))
     }
 
     /// Takes this frame's own reference to a borrowed value a store is about
@@ -3111,7 +3115,7 @@ impl<'a> Lowering<'a> {
                 object,
                 nullsafe: false,
                 ..
-            } => self.reevaluable_target(object),
+            } => self.reevaluable_target(&object.expr()),
             ExprKind::Index { base, index } => {
                 self.reevaluable_target(base) && index.as_ref().is_none_or(|i| self.pure_key(i))
             }

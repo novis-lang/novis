@@ -190,10 +190,10 @@ fn in_nullsafe_chain(expr: &Expr) -> bool {
     match &expr.kind {
         ExprKind::MethodCall {
             object, nullsafe, ..
-        } => *nullsafe || in_nullsafe_chain(&object.expr()),
-        ExprKind::PropertyAccess {
+        }
+        | ExprKind::PropertyAccess {
             object, nullsafe, ..
-        } => *nullsafe || in_nullsafe_chain(object),
+        } => *nullsafe || in_nullsafe_chain(&object.expr()),
         ExprKind::Index { base, .. } => in_nullsafe_chain(base),
         _ => false,
     }

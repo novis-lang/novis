@@ -418,8 +418,8 @@ fn pure(expr: &Expr) -> bool {
         ExprKind::Unary { expr, .. }
         | ExprKind::Paren(expr)
         | ExprKind::Conversion { expr, .. }
-        | ExprKind::TypeTest { expr, .. }
-        | ExprKind::PropertyAccess { object: expr, .. } => pure(expr),
+        | ExprKind::TypeTest { expr, .. } => pure(expr),
+        ExprKind::PropertyAccess { object, .. } => pure(&object.expr()),
         ExprKind::StaticPropertyAccess { class, .. }
         | ExprKind::ClassConstAccess { class, .. }
         | ExprKind::ClassNameConst { class } => pure(&class.expr()),
@@ -543,7 +543,7 @@ impl Holes<'_> {
                 object,
                 property: MemberName::Ident(_),
                 ..
-            } => self.walk(object, ATOM)?,
+            } => self.walk(&object.expr(), ATOM)?,
             ExprKind::StaticPropertyAccess { class, .. }
             | ExprKind::ClassConstAccess { class, .. }
             | ExprKind::ClassNameConst { class } => self.class(class)?,
@@ -649,7 +649,7 @@ impl<'u> Site<'u> {
                 nullsafe: false,
                 ..
             } => Some(Self {
-                receiver: Some(std::borrow::Cow::Borrowed(object)),
+                receiver: Some(object.expr()),
                 class: None,
                 args: &[],
             }),

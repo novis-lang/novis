@@ -404,7 +404,7 @@ fn push_part(
 fn reads_a_variable(expr: &Expr) -> bool {
     match &expr.kind {
         ExprKind::Variable(_) => true,
-        ExprKind::PropertyAccess { object, .. } => reads_a_variable(object),
+        ExprKind::PropertyAccess { object, .. } => reads_a_variable(&object.expr()),
         ExprKind::Index {
             base,
             index: Some(_),

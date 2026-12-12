@@ -302,7 +302,7 @@ impl Checker<'_> {
                 let MemberName::Ident(name) = property else {
                     return Err("A property in a condition must be written by its name.".to_owned());
                 };
-                let (object, _) = self.expr(object)?;
+                let (object, _) = self.expr(&object.expr())?;
                 let probe = Probe::Property {
                     object: Box::new(object),
                     name: self.text(*name).to_owned(),

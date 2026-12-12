@@ -1644,7 +1644,7 @@ fn returned_property(m: &nvs_syntax::ast::MethodMember, src: &SourceFile) -> Opt
     else {
         return None;
     };
-    let nvs_syntax::ast::ExprKind::Variable(var) = &object.kind else {
+    let nvs_syntax::ast::Receiver::Variable(var) = object else {
         return None;
     };
     (span_text(src, *var) == "$this").then(|| span_text(src, *name).to_owned())
@@ -2603,7 +2603,7 @@ fn hooks_read_own_slot(p: &PropertyMember, name: &str, src: &SourceFile) -> bool
                 object,
                 property: MemberName::Ident(span),
                 ..
-            } if crate::expr::is_this_receiver(object, src)
+            } if crate::expr::is_this_receiver(&object.expr(), src)
                 && strip_sigil(span_text(src, *span)) == name
         )
     }

@@ -786,7 +786,7 @@ fn check_expr(expr: &Expr, src: &SourceFile, diags: &mut Diagnostics) {
         ExprKind::PropertyAccess {
             object, property, ..
         } => {
-            check_expr(object, src, diags);
+            check_expr(&object.expr(), src, diags);
             check_member_name_expr(property, src, diags);
         }
         ExprKind::StaticPropertyAccess { class, .. } | ExprKind::ClassConstAccess { class, .. } => {

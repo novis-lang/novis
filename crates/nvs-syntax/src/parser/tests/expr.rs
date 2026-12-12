@@ -290,7 +290,7 @@ fn method_call_index_and_property_chain() {
     else {
         panic!("expected a property access: {base:?}");
     };
-    assert!(matches!(object.kind, ExprKind::MethodCall { .. }));
+    assert!(matches!(object.expr().kind, ExprKind::MethodCall { .. }));
 }
 
 #[test]
@@ -313,6 +313,12 @@ fn a_variable_receiver_is_kept_in_the_call_and_any_other_is_boxed() {
         panic!("expected a boxed receiver: {object:?}");
     };
     assert!(matches!(inner.kind, ExprKind::MethodCall { .. }));
+
+    let e = parse_ok("$this->id");
+    let ExprKind::PropertyAccess { object, .. } = &e.kind else {
+        panic!("expected a property access: {e:?}");
+    };
+    assert!(matches!(object, crate::ast::Receiver::Variable(_)));
 }
 
 #[test]
@@ -1217,7 +1223,7 @@ fn a_missing_member_name_is_explicit_not_an_empty_span() {
     else {
         panic!("expected a property access: {e:?}");
     };
-    assert!(matches!(object.kind, ExprKind::Variable(_)));
+    assert!(matches!(object, crate::ast::Receiver::Variable(_)));
     let MemberName::Missing(span) = property else {
         panic!("expected a missing member name: {property:?}");
     };

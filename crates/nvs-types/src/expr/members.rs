@@ -3070,7 +3070,7 @@ pub(crate) fn check_unset_target(
             nullsafe,
         } => {
             check_property_access(
-                expr.span, object, property, *nullsafe, true, live, scope, ctx, env,
+                expr.span, &object.expr(), property, *nullsafe, true, live, scope, ctx, env,
             );
         }
         ExprKind::StaticPropertyAccess { .. } => {

@@ -300,7 +300,7 @@ impl Lowering<'_> {
             return false;
         }
         match &e.kind {
-            ExprKind::PropertyAccess { object, .. } => self.aliasing_read(object),
+            ExprKind::PropertyAccess { object, .. } => self.aliasing_read(&object.expr()),
             ExprKind::Index { base, index } => {
                 self.aliasing_read(base)
                     && index
@@ -437,6 +437,8 @@ impl Lowering<'_> {
         else {
             return;
         };
+        let object = object.expr();
+        let object: &Expr = &object;
         if later.is_empty()
             || self.staged(object.span).is_some()
             || !self.aliasing_read(object)
@@ -631,7 +633,7 @@ impl Lowering<'_> {
             | ExprKind::Variable(_) => true,
             ExprKind::Paren(inner) => self.is_inert(inner),
             ExprKind::PropertyAccess { object, .. } => {
-                self.aliasing_read(x) && self.is_inert(object)
+                self.aliasing_read(x) && self.is_inert(&object.expr())
             }
             ExprKind::StaticPropertyAccess { .. } => self.aliasing_read(x),
             ExprKind::Index {

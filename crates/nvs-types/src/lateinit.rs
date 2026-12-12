@@ -354,7 +354,7 @@ fn scan_expr(
                     property: MemberName::Ident(name_span),
                     ..
                 } = &target.kind
-                && is_this_receiver(object, env.src)
+                && is_this_receiver(&object.expr(), env.src)
             {
                 // A pure `=` write: nothing is read here, so `target` is
                 // deliberately not scanned generically (mirrors
@@ -375,7 +375,7 @@ fn scan_expr(
                     property: MemberName::Ident(name_span),
                     ..
                 } = &target.kind
-                    && is_this_receiver(object, env.src)
+                    && is_this_receiver(&object.expr(), env.src)
                 {
                     written.insert(strip_sigil(span_text(env.src, *name_span)).to_owned());
                 }
@@ -386,7 +386,7 @@ fn scan_expr(
         // its receiver is a read.
         ExprKind::IsInit(operand) => {
             if let ExprKind::PropertyAccess { object, .. } = &operand.kind {
-                scan_expr(object, written, tracked, env);
+                scan_expr(&object.expr(), written, tracked, env);
             }
             return;
         }
@@ -395,8 +395,8 @@ fn scan_expr(
             property: MemberName::Ident(name_span),
             ..
         } => {
-            scan_expr(object, written, tracked, env);
-            if is_this_receiver(object, env.src) {
+            scan_expr(&object.expr(), written, tracked, env);
+            if is_this_receiver(&object.expr(), env.src) {
                 let name = strip_sigil(span_text(env.src, *name_span)).to_owned();
                 if tracked.contains(&name) && !written.contains(&name) {
                     env.diags.report(

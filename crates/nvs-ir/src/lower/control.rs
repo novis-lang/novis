@@ -2668,7 +2668,7 @@ impl<'a> Lowering<'a> {
                 }
             }
             ExprKind::PropertyAccess { object, .. } => {
-                self.collect_reassigned_in_expr(object, seen, out)
+                self.collect_reassigned_in_expr(&object.expr(), seen, out)
             }
             ExprKind::StaticPropertyAccess { class, .. }
             | ExprKind::ClassConstAccess { class, .. }

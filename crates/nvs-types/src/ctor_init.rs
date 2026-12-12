@@ -1229,7 +1229,7 @@ fn this_property<'s>(target: &Expr, env: &Env<'s>) -> Option<&'s str> {
             object,
             property: MemberName::Ident(name_span),
             ..
-        } if is_this_receiver(object, env.src) => Some(strip_sigil(span_text(env.src, *name_span))),
+        } if is_this_receiver(&object.expr(), env.src) => Some(strip_sigil(span_text(env.src, *name_span))),
         _ => None,
     }
 }

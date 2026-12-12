@@ -43,7 +43,7 @@
 //! of those two questions and quietly mislead the other.
 //!
 //! **What it spends:** nothing. The callback is handed borrowed nodes in
-//! source order, and a method call's variable receiver as a node on the stack,
+//! source order, and a `->` access's variable receiver as a node on the stack,
 //! so the walk allocates nothing at all.
 
 use crate::ast::{
@@ -59,11 +59,16 @@ use crate::ast::{
 /// class's members are not children of the expression that writes them, and a
 /// branch that may not run is.
 ///
-/// A method call's variable receiver is kept in the call as a span ([`Receiver::Variable`]),
+/// A method call's or a property access's variable receiver is kept in the node as a span
+/// ([`Receiver::Variable`]),
 /// so `f` gets a `Variable` built on the stack for it, which lives as long as the call to `f`.
 /// A caller that keeps a reference into the tree uses [`each_stored_child_expr`].
 pub fn each_child_expr(e: &Expr, f: &mut dyn FnMut(&Expr)) {
     if let ExprKind::MethodCall {
+        object: Receiver::Variable(span),
+        ..
+    }
+    | ExprKind::PropertyAccess {
         object: Receiver::Variable(span),
         ..
     } = &e.kind
@@ -77,7 +82,7 @@ pub fn each_child_expr(e: &Expr, f: &mut dyn FnMut(&Expr)) {
 }
 
 /// [`each_child_expr`] for a caller that keeps a reference into the tree: every child the tree
-/// stores, in source order. A method call's variable receiver is not stored as an [`Expr`], so
+/// stores, in source order. A `->` access's variable receiver is not stored as an [`Expr`], so
 /// this skips it. A variable contains no other expression, type or call.
 pub fn each_stored_child_expr<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
     match &e.kind {
@@ -173,7 +178,10 @@ pub fn each_stored_child_expr<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
         ExprKind::PropertyAccess {
             object, property, ..
         } => {
-            f(object);
+            // A variable receiver is yielded by `each_child_expr` alone.
+            if let Receiver::Expr(object) = object {
+                f(object);
+            }
             each_member_name_expr(property, f);
         }
         ExprKind::StaticPropertyAccess { class, .. }

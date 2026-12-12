@@ -1512,7 +1512,7 @@ impl<'a> Lowering<'a> {
                         (tested.to_string(), class.to_string())
                     })
                     .collect();
-                let (object_v, object_ty) = self.lower_expr(object, None, env, cur);
+                let (object_v, object_ty) = self.lower_expr(&object.expr(), None, env, cur);
                 // `rule:classes/revocable-objects`: checked once, before the
                 // read, when one arm's class may be revocable.
                 if let Some(tested) = arms
@@ -1568,7 +1568,7 @@ impl<'a> Lowering<'a> {
                 };
                 let class = class.shared();
                 let field = name.clone();
-                let (object_v, object_ty) = self.lower_expr(object, None, env, cur);
+                let (object_v, object_ty) = self.lower_expr(&object.expr(), None, env, cur);
                 // `rule:classes/revocable-objects`: an `inout` property is read
                 // here and written back after the call, and both check.
                 self.emit_revoked_check(*cur, object_v, object_ty, &class, env);

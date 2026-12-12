@@ -193,6 +193,10 @@ fn for_each_place_level(operand: &Expr, mut each: impl FnMut(Span)) {
             }
             ExprKind::PropertyAccess { object, .. } => {
                 each(level.span);
+                // A variable receiver is no subscript or property level.
+                let nvs_syntax::ast::Receiver::Expr(object) = object else {
+                    break;
+                };
                 level = object;
             }
             _ => break,

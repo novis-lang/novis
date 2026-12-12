@@ -722,7 +722,7 @@ fn infer_kind(
             property,
             nullsafe,
         } => check_property_access(
-            expr.span, object, property, *nullsafe, false, live, scope, ctx, env,
+            expr.span, &object.expr(), property, *nullsafe, false, live, scope, ctx, env,
         ),
         ExprKind::StaticPropertyAccess { class, name } => {
             let class = class.expr();

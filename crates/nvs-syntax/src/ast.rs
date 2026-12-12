@@ -832,11 +832,13 @@ impl ExprKind {
     }
 }
 
-/// The receiver on the left of `->` or `?->`: the `$order` in `$order->total()`.
+/// The receiver on the left of `->` or `?->`: the `$order` in `$order->total()` and
+/// `$order->id`.
 ///
 /// A variable, `$this` included, is kept in place, and any other receiver is boxed. Most
-/// method calls are made on a variable, so this saves one allocation per such call.
-/// **Cost:** 16 bytes inline per call, against 8 for a box and the box's own 96.
+/// method calls and property reads are made on a variable, so this saves one allocation per
+/// such access. **Cost:** 16 bytes inline per access, against 8 for a box and the box's own
+/// 96.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Receiver {
     /// `$name->`, at the variable's span.
@@ -1227,7 +1229,7 @@ pub enum ExprKind {
     /// `object->prop` / `object?->prop`
     PropertyAccess {
         /// The receiver.
-        object: Box<Expr>,
+        object: Receiver,
         /// Whether this is the nullsafe form (`?->`).
         nullsafe: bool,
         /// The property being accessed.

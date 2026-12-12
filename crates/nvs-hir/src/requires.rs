@@ -2045,7 +2045,7 @@ fn walk_expr(expr: &Expr, src: &SourceFile, out: &mut Harvest<'_>) {
         ExprKind::PropertyAccess {
             object, property, ..
         } => {
-            e!(object);
+            e!(&object.expr());
             walk_member_name(property, src, out);
         }
         ExprKind::StaticPropertyAccess { class, .. } => e!(&class.expr()),

@@ -802,7 +802,7 @@ fn expr(e: &Expr) -> Node {
             fields.push(("nullsafe", Field::Flag(*nullsafe)));
             fields.push(("member", Field::Word(member_form(property))));
             name = member_span(property);
-            kids.push(expr(object));
+            kids.push(expr(&object.expr()));
             push_member_name(&mut kids, property);
             "PropertyAccess"
         }

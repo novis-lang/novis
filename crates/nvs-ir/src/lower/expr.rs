@@ -467,7 +467,7 @@ impl<'a> Lowering<'a> {
                 object,
                 nullsafe,
                 property,
-            } => self.lower_property_access(object, property, *nullsafe, expr, env, cur),
+            } => self.lower_property_access(&object.expr(), property, *nullsafe, expr, env, cur),
             ExprKind::ArrayLiteral(items) => self.lower_array_literal(items, env, cur),
             ExprKind::AnonObject(fields) => self.lower_anon_object(fields, env, cur),
             ExprKind::Index { base, index } => {
@@ -7089,8 +7089,8 @@ impl<'a> Lowering<'a> {
         };
         let mark = self.temporaries_mark();
         let (object_v, receiver_ty, guard) =
-            self.open_nullsafe(object, false, ReceiverProof::Proven, env, cur);
-        if receiver_ty.is_refcounted() && !self.sole_operand_borrowed(object) {
+            self.open_nullsafe(&object.expr(), false, ReceiverProof::Proven, env, cur);
+        if receiver_ty.is_refcounted() && !self.sole_operand_borrowed(&object.expr()) {
             self.own_temporary(object_v);
         }
         // `rule:classes/revocable-objects`: `isinit` reads the object's slot,

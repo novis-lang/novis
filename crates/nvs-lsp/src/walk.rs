@@ -237,8 +237,8 @@ pub(crate) fn expr_children<W: Walk + ?Sized>(walk: &mut W, expr: &Expr) {
         ExprKind::Unary { expr, .. }
         | ExprKind::PreIncDec { expr, .. }
         | ExprKind::PostIncDec { expr, .. }
-        | ExprKind::Conversion { expr, .. }
-        | ExprKind::PropertyAccess { object: expr, .. } => walk.expr(expr),
+        | ExprKind::Conversion { expr, .. } => walk.expr(expr),
+        ExprKind::PropertyAccess { object, .. } => walk.expr(&object.expr()),
         ExprKind::TypeTest { expr, against } => {
             walk.expr(expr);
             if let TestOperand::Value(operand) = against {

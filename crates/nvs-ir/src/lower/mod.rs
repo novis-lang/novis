@@ -5192,7 +5192,7 @@ impl<'a> Lowering<'a> {
                 // receiver is, one branch per class.
                 if let Some(ExprInfo::UnionMember { arms }) = self.member_record(base.span) {
                     self.lower_union_member(
-                        object,
+                        &object.expr(),
                         false,
                         arms,
                         false,
@@ -5233,7 +5233,7 @@ impl<'a> Lowering<'a> {
                 let class_label = class.shared();
                 let field_name = name.clone();
                 let observer = observer.clone();
-                let (object_v, receiver_ty) = self.lower_expr(object, None, env, cur);
+                let (object_v, receiver_ty) = self.lower_expr(&object.expr(), None, env, cur);
                 // A narrowed `?T` receiver is still one tagged slot wide, so it
                 // arrives here as a `Ty::Tagged` — see
                 // `Lowering::untag_receiver`, which every other write through a

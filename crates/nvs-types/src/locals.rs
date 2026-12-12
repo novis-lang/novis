@@ -729,7 +729,7 @@ fn readonly_path(expr: &Expr, env: &Env<'_>) -> Option<(String, TypeId)> {
     };
     let (owner, _) =
         crate::signatures::resolve_property_owned(class, name, env.signatures, env.graph)?;
-    let root = path_root(object, env)?;
+    let root = path_root(&object.expr(), env)?;
     crate::signatures::property_is_readonly(&owner, name, env.signatures)
         .then(|| (format!("{root}->{name}"), *ty))
 }
@@ -758,7 +758,7 @@ pub(crate) fn written_path_key(expr: &Expr, env: &Env<'_>) -> Option<String> {
             ..
         } => Some(format!(
             "{}->{}",
-            written_path_key(object, env)?,
+            written_path_key(&object.expr(), env)?,
             span_text(env.src, *span)
         )),
         _ => None,

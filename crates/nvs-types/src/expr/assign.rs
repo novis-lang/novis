@@ -1830,7 +1830,7 @@ fn reject_readonly_write(root: &Expr, ctx: &Ctx<'_>, env: &mut Env<'_>) -> bool 
     let in_declaring_constructor = ctx.in_constructor && ctx.current_class == Some(&owner);
     let through_this = matches!(
         &root.kind,
-        ExprKind::PropertyAccess { object, .. } if is_this_receiver(object, env.src)
+        ExprKind::PropertyAccess { object, .. } if is_this_receiver(&object.expr(), env.src)
     );
     if in_declaring_constructor && through_this {
         return false;

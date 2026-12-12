@@ -2241,15 +2241,15 @@ fn walk_expr(expr: &Expr, src: &SourceFile, ctx: &Ctx<'_>, env: &mut Env<'_>) {
         ExprKind::PropertyAccess {
             object, property, ..
         } => {
-            e!(object);
+            e!(&object.expr());
             walk_member_name(property, src, ctx, env);
-            if let (ExprKind::Variable(var_span), MemberName::Ident(name_span)) =
-                (&object.kind, property)
+            if let (nvs_syntax::ast::Receiver::Variable(var_span), MemberName::Ident(name_span)) =
+                (object, property)
                 && src.span_text(*var_span) == Some("$this")
             {
                 check_property_ref(
                     src.span_text(*name_span).unwrap_or_default(),
-                    object.span,
+                    object.span(),
                     ctx,
                     env,
                 );

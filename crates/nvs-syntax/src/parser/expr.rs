@@ -995,7 +995,7 @@ impl<'src, 'd> Parser<'src, 'd> {
                         Expr {
                             span,
                             kind: ExprKind::PropertyAccess {
-                                object: Box::new(e),
+                                object: Receiver::of(e),
                                 nullsafe,
                                 property: member,
                             },
@@ -1938,7 +1938,7 @@ impl<'src, 'd> Parser<'src, 'd> {
                     e = Expr {
                         span,
                         kind: ExprKind::PropertyAccess {
-                            object: Box::new(e),
+                            object: Receiver::of(e),
                             nullsafe,
                             property: member,
                         },
@@ -2785,7 +2785,7 @@ impl<'src, 'd> Parser<'src, 'd> {
                 Expr {
                     span,
                     kind: ExprKind::PropertyAccess {
-                        object: Box::new(var_expr),
+                        object: Receiver::of(var_expr),
                         nullsafe: false,
                         property: MemberName::Ident(prop),
                     },

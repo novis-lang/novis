@@ -347,12 +347,13 @@ impl<'a> Cx<'a> {
                 }
             }
             // A variable receiver makes no read of a row, so only a boxed one is walked.
-            ExprKind::MethodCall { object, .. } if short_circuits(e) => {
+            ExprKind::MethodCall { object, .. } | ExprKind::PropertyAccess { object, .. }
+                if short_circuits(e) =>
+            {
                 if let nvs_syntax::ast::Receiver::Expr(object) = object {
                     walk(object);
                 }
             }
-            ExprKind::PropertyAccess { object, .. } if short_circuits(e) => walk(object),
             ExprKind::Index { base, .. } if short_circuits(e) => walk(base),
             ExprKind::Fn(_)
             | ExprKind::New {
@@ -603,10 +604,10 @@ fn short_circuits(e: &Expr) -> bool {
     match &e.kind {
         ExprKind::MethodCall {
             object, nullsafe, ..
-        } => *nullsafe || short_circuits(&object.expr()),
-        ExprKind::PropertyAccess {
+        }
+        | ExprKind::PropertyAccess {
             object, nullsafe, ..
-        } => *nullsafe || short_circuits(object),
+        } => *nullsafe || short_circuits(&object.expr()),
         ExprKind::Index { base, .. } => short_circuits(base),
         ExprKind::Paren(inner) => short_circuits(inner),
         _ => false,
@@ -903,7 +904,10 @@ pub(crate) fn children<'a>(e: &'a Expr, out: &mut impl Kids<'a>) -> bool {
         ExprKind::PropertyAccess {
             object, property, ..
         } => {
-            out.push(object);
+            // As a method call's: a variable receiver is not pushed.
+            if let nvs_syntax::ast::Receiver::Expr(object) = object {
+                out.push(object);
+            }
             member_name(property, out);
         }
         ExprKind::Index { base, index } => {
