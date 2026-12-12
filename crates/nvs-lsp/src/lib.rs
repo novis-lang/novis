@@ -169,6 +169,20 @@ mod walk;
 mod watcher;
 mod workers;
 
+/// Frees every list a parse, a check, a lowering or an index record keeps
+/// between files on this thread. Their room is whatever the last files needed,
+/// so a caller at rest frees them and its live heap depends on the tree alone:
+/// the server at its long idle, and `nvs test --watch` before it waits for a
+/// change. The next pass grows them again.
+pub fn free_thread_spares() {
+    nvs_syntax::free_thread_spares();
+    nvs_types::free_thread_spares();
+    nvs_ir::free_thread_spares();
+    index::free_spares();
+    file_key::free_spares();
+    surface::free_spares();
+}
+
 pub use capabilities::{
     CODE_ACTION_KINDS, SERVER_NAME, TOKEN_MODIFIERS, TOKEN_TYPES, declared_capabilities,
     initialize_result, negotiate_encoding, semantic_tokens_legend, server_capabilities,

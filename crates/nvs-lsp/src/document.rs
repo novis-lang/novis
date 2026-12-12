@@ -366,15 +366,7 @@ impl Documents {
         *self.tokens.borrow_mut() = HashMap::new();
         *self.entries.borrow_mut() = std::collections::BTreeMap::new();
         KEYS.with_borrow_mut(|keys| *keys = HashMap::new());
-        // Every list a parse, a check, a lowering or an index record keeps
-        // between files on this thread. Their room is whatever the last files
-        // needed, so they are freed and the rest depends on the tree alone.
-        nvs_syntax::free_thread_spares();
-        nvs_types::free_thread_spares();
-        nvs_ir::free_thread_spares();
-        crate::index::free_spares();
-        crate::file_key::free_spares();
-        crate::surface::free_spares();
+        crate::free_thread_spares();
     }
 
     /// Gives the server the store each file's record is kept in between

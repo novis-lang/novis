@@ -1282,6 +1282,9 @@ pub(crate) struct Looked {
     /// Where set, the run leaves its records in [`Self::records`] for the caller to write.
     /// A server writes them once the unit serves, so its swap waits on no disk write.
     pub(crate) defer_records: bool,
+    /// Where set, the caller checks again with the same session (`nvs test --watch`), so
+    /// the check keeps each walked output whole and the next pass checks only what changed.
+    pub(crate) reused: bool,
     /// The records a run with [`Self::defer_records`] set owes the store.
     pub(crate) records: Option<cache::record::Records>,
     /// Where set, the caller lowers only the files whose lowered part the store does not
@@ -1561,10 +1564,10 @@ fn front_end_in(
         // A run that writes its records as soon as its check ends keeps each walked file's
         // record from the walk, so no file's facts are live twice while the check walks. A
         // server defers its records and keeps the session for its next reload, so it keeps
-        // each output whole.
+        // each output whole, as a watched run does for its next pass.
         // A one-shot run with no store writes no record, and nothing reads its walked outputs
         // after the check, so the cache keeps no copy of them.
-        let one_shot = !looked.as_deref().is_some_and(|l| l.defer_records);
+        let one_shot = !looked.as_deref().is_some_and(|l| l.defer_records || l.reused);
         let keeps_records = store.is_some() && one_shot;
         let session = looked.as_deref_mut().and_then(|l| l.session.as_mut());
         let (enums, interner) = if let Some(session) = session {
@@ -4058,6 +4061,7 @@ fn watch_program_tests(
         };
         let started = std::time::SystemTime::now();
         let mut looked = Looked::with_session(session.take(), std::collections::HashSet::new());
+        looked.reused = true;
         let checked = program.front_end(
             setup.manifests.clone(),
             setup.backtracking,
@@ -4112,6 +4116,9 @@ fn watch_program_tests(
         // does one made before it. A test that writes a file after reading this line relies on
         // that order.
         println!("\nWaiting for a file to change. Press Ctrl+C to stop.");
+        // The lists the pass kept between files are freed while the run waits, so its heap at
+        // rest does not depend on which files the last pass checked.
+        nvs_lsp::free_thread_spares();
         // A test reads the live heap after each pass. `nvs test --watch` has no reload
         // endpoint, so this line is the only reading, and only a test sets the variable.
         if std::env::var_os("NVS_TEST_HEAP").is_some() {
