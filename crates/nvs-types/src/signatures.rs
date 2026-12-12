@@ -811,7 +811,7 @@ pub(crate) struct Marks {
     /// overwhelming majority of classes, which is the point — an
     /// instance call only pays for a name lookup where the language
     /// actually admits two answers (`nvs_ir::ir::InstKind::CallVirtual`).
-    pub overridden_methods: FxHashSet<String>,
+    pub overridden_methods: FxHashSet<Arc<str>>,
     /// This declaration's own constant names that some *subtype* declares
     /// again: the set that decides whether a `static::NAME` that resolves to
     /// this declaration is inlined as its value, or reads the called class's
@@ -1773,7 +1773,7 @@ fn returned_property(m: &nvs_syntax::ast::MethodMember, src: &SourceFile) -> Opt
 /// each ancestor. A constant counts whatever either value is, because the
 /// question is only whether two declarations can answer one read.
 fn mark_overridden_methods(table: &mut SignatureTable, graph: &ClassGraph) {
-    let mut marks: Vec<(QName, String)> = Vec::new();
+    let mut marks: Vec<(QName, Arc<str>)> = Vec::new();
     let mut const_marks: Vec<(QName, String)> = Vec::new();
     for (qname, sig) in table.iter() {
         // Most entries are native classes with no supertype in the program's
@@ -1796,7 +1796,7 @@ fn mark_overridden_methods(table: &mut SignatureTable, graph: &ClassGraph) {
                     .get(name)
                     .is_some_and(|method| method.has_body)
                 {
-                    marks.push((ancestor.clone(), name.to_string()));
+                    marks.push((ancestor.clone(), Arc::clone(name)));
                 }
             }
             for name in sig.constants.keys() {
@@ -2252,7 +2252,7 @@ fn collect_member(
                 table
                     .marks_of(qname.clone())
                     .overridden_methods
-                    .insert(name.clone());
+                    .insert(Arc::from(name.as_str()));
             }
             if name == "constructor" {
                 for p in m.params.iter().filter(|p| p.covariant) {
