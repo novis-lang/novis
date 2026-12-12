@@ -876,6 +876,10 @@ builds, and the session builds once they all end.
           `code refs` 13.08, bounds 92.3 and 14.4.
         - [x] An integer literal with no `_` reads its digits from the source
           (`31ce23814f`): 341,402, 8.53.
+        - [x] An inherited method row shares its declaring class's name and parameter lists
+          (`MethodEntry`, `a0e6144b9b`): 338,287, 8.45.
+        - [x] A slot or parameter check shares the resolved class name (`SlotCheck::Class`,
+          `field_classes`, `ParamChecks::classes`, `8553e54053`): 337,096, 8.42.
         - [ ] The sites that profile ranks next (### Next).
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
@@ -901,17 +905,19 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first two items are done. The profile item stays open
-until the final bounds hold. The check is at 341,402 allocations over 40,029 tokens (8.53
-per token, bound 9.5) and 70.59 bytes per source byte (bound 77.7). A cold `code refs` at
+until the final bounds hold. The check is at 337,096 allocations over 40,029 tokens (8.42
+per token, bound 9.5) and 70.52 bytes per source byte (bound 77.7). A cold `code refs` at
 one worker is at 83.84 bytes per source byte (bound 92.3) and 13.07 allocations per token
-(bound 14.4). At every core it measured 180.93 and 22.32; its bounds stay at 228 and 30
-until the workers item, because that figure moves with timing.
+(bound 14.4). At every core it measured 179.10 to 180.27 and 22.32; its bounds stay at 228
+and 30 until the workers item, because that figure moves with timing.
 
-This session took a new profile and three slices, each counted on the registry check: a
-surface member's cut lists and symbol (`20649a0a07`, 2.4k), a local's name shared by its
-scope, `Live` and `LocalBinding` (`ca45372793`, 5.2k, the largest), and an integer
-literal's digits borrowed from the source (`31ce23814f`, 2.9k). A record's bytes are
-unchanged: `LocalBinding::name` is an `Arc<str>`, written as a `String` is.
+This session took two slices from the list below, each counted on `large_program`: an
+inherited method row shares its strings (`MethodEntry` is `(Arc<str>, Arc<str>, bool, bool,
+Arc<[String]>, Arc<[String]>)`, `a0e6144b9b`, 3.1k), and a slot or parameter check shares
+the resolved class name (`8553e54053`, 1.2k). The stored codec writes both as a `String`
+and a `Vec`, so a stored unit's bytes are unchanged. Code generation copies each into the
+runtime's `MethodRow` and `SlotCheck` strings once per compiled unit, as the lowering did.
+`code refs` did not move: it builds no class layouts.
 
 Nightly 48852666865 ran on `origin/main`, `e3a5a4e8ea`, which is still unchanged. Local
 `main` has a fix for each job it failed: `fefd14707b` (`supply chain`), `ea5665beec` (the
@@ -920,6 +926,17 @@ cost guards' `nvs_host::counts`), `7ff4351194` (the parked-gate test), `e459bcad
 (`a_disk_change_grows_nothing` on linux-aarch64). The next nightly after a push confirms them.
 
 ### Next
+
+In order: 1. `fork_env`'s clones (`lower/mod.rs:4489`, `:4498`, 58% of all clones'
+blocks): weigh a map that shares its unchanged entries, against the count of arms that
+write (§ the older lists below record why copy-on-write was declined once). 2.
+`cook_str_literal`, as item 3 below says: weigh keeping the cooked text across a file's
+lowerings first. 3. A new profile (`bun nv start-cost --profile check`, in the background),
+since `QName`'s `Display` is now mostly taken. 4. The older lists' items.
+
+Tests that may go red at the full gate, from this session: an `nvs-ir` or `nvs-codegen`
+test that compares a `SlotCheck::Class`, a `field_classes` entry or a `MethodEntry` with
+`String`s (every test target builds, so none is expected).
 
 **The profile after `5b370d0270`** (`.agent-tmp/start-cost/dhat.json`), by blocks:
 `Box<ResolvedCall>` 2.2%, the `Arg` lists 1.7%, `cook_single_quoted` 1.7%,
@@ -941,7 +958,8 @@ three crates, and the stored codec must write them as today. Then `slot_check`
 (`lower/mod.rs:908`, `:917`) and `admitted_classes` (`:1024`), each a `String` an IR
 `SlotCheck` keeps.
 
-Then, in order: 1. `flatten_methods`' `MethodEntry`, above. 2. `fork_env`'s clones: weigh a
+Then, in order: 1. `flatten_methods`' `MethodEntry`, above (now taken, with `slot_check`
+and `admitted_classes`). 2. `fork_env`'s clones: weigh a
 map that shares its unchanged entries. 3. `cook_str_literal` (`lower/mod.rs`): one exact
 `String` per literal per lowering, which an IR `ConstStr(String)` keeps (105 sites read
 `ConstStr`). Each file is lowered two or three times, so a shared `Arc<str>` saves nothing
