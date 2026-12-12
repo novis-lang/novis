@@ -634,18 +634,18 @@ pub(crate) struct Indexed {
 /// The names one file's check found and failed to find (`nvs_hir::Uses`),
 /// each list sorted.
 ///
-/// They stay strings, written as a symbol is written everywhere in the index.
-/// Interning them would buy memory alone, the last item of the priority
-/// ordering, and would need a table beside the postings, which already keep
-/// one string per distinct name.
+/// Each name is the check's own `Arc<str>`, so a record copies no name. A
+/// table of every name the index knows was declined: it would buy memory
+/// alone, the last item of the priority ordering, beside the postings, which
+/// already keep one string per distinct name.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct LookedUp {
     /// Each declaration a lookup found: `App\User`, `App\User::greet`, and
     /// `App\User::$` for the class's property list, which a codec reads.
-    pub(crate) used: Vec<String>,
+    pub(crate) used: Vec<Arc<str>>,
     /// Each name a lookup did not find: `App\User`, `App\User::greet` on the
     /// class it was looked up on, and `::greet` on a value of unknown type.
-    pub(crate) missed: Vec<String>,
+    pub(crate) missed: Vec<Arc<str>>,
 }
 
 impl Indexed {
@@ -698,8 +698,8 @@ impl Indexed {
         self.error_counts.shrink_to_fit();
         self.rows.shrink_to_fit();
         if let Some(uses) = &mut self.uses {
-            shrink_strings(&mut uses.used);
-            shrink_strings(&mut uses.missed);
+            uses.used.shrink_to_fit();
+            uses.missed.shrink_to_fit();
         }
         self.entry.shrink_to_fit();
     }
@@ -721,13 +721,16 @@ fn shrink_occurrences(occurrences: &mut Vec<Occurrence>) {
 impl LookedUp {
     /// The names `uses` recorded, or `None` when it recorded nothing.
     fn of(uses: &nvs_hir::Uses) -> Option<Self> {
-        uses.is_on().then(|| Self {
-            used: uses.used_sorted().into_iter().map(str::to_owned).collect(),
-            missed: uses
-                .missed_sorted()
-                .into_iter()
-                .map(str::to_owned)
-                .collect(),
+        let (on, used, missed) = uses.parts();
+        // A set's iterator knows its length, so each list takes exactly its room.
+        let sorted = |names: &rustc_hash::FxHashSet<Arc<str>>| {
+            let mut out: Vec<Arc<str>> = names.iter().cloned().collect();
+            out.sort_unstable();
+            out
+        };
+        on.then(|| Self {
+            used: sorted(used),
+            missed: sorted(missed),
         })
     }
 }

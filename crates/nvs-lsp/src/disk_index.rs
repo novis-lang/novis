@@ -597,10 +597,10 @@ impl Writer {
         Some(())
     }
 
-    fn strs(&mut self, values: &[String]) -> Option<()> {
+    fn strs(&mut self, values: &[impl AsRef<str>]) -> Option<()> {
         self.len(values.len())?;
         for value in values {
-            self.str(value)?;
+            self.str(value.as_ref())?;
         }
         Some(())
     }
@@ -1080,6 +1080,16 @@ impl<'a> Reader<'a> {
         Some(values)
     }
 
+    /// A list of strings, each one allocation, as [`Self::strings`] reads it.
+    fn shared_strings(&mut self) -> Option<Vec<Arc<str>>> {
+        let n = self.count(least::STR)?;
+        let mut values = Vec::with_capacity(n);
+        for _ in 0..n {
+            values.push(Arc::from(self.str()?));
+        }
+        Some(values)
+    }
+
     /// The next path, shared with every other read of it.
     fn shared_path(&mut self) -> Option<Arc<Path>> {
         let at = usize::try_from(self.u32()?).ok()?;
@@ -1301,9 +1311,9 @@ impl<'a> Reader<'a> {
         }
         let rows = Rows::from_rows(rows)?;
         let uses = if self.present()? {
-            let used = self.strings()?;
-            let missed = self.strings()?;
-            let sorted = |names: &[String]| names.windows(2).all(|pair| pair[0] < pair[1]);
+            let used = self.shared_strings()?;
+            let missed = self.shared_strings()?;
+            let sorted = |names: &[Arc<str>]| names.windows(2).all(|pair| pair[0] < pair[1]);
             if !sorted(&used) || !sorted(&missed) {
                 return None;
             }

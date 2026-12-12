@@ -458,16 +458,17 @@ struct Ratios {
 /// them, with no list, and lexes a file again only for its `use` lines, into its thread's list.
 /// A read's hash walks a class's ancestors into its thread's list, and sorts a file's used and
 /// missed names in one list. An autoloaded file's path is compared with the class name in place.
-/// These cases measured 61.45 bytes per source byte and 7.60 allocations per token, 304,093.
+/// A record's used and missed names are the check's own shared names. These cases measured
+/// 61.53 bytes per source byte and 7.43 allocations per token, 297,271.
 const CODE_ONE_WORKER: Ratios = Ratios {
     peak_per_byte: 67.6,
-    allocations_per_token: 8.4,
+    allocations_per_token: 8.2,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
 
 /// The same call at every core measured, at 15 workers, 71.40 to 72.01 bytes per source byte
-/// beside the file's other cases, 8.63 allocations per token, 1 parse and 1
+/// beside the file's other cases, 8.46 allocations per token, 1 parse and 1
 /// load per file. The bound is the higher figure's. A part checks
 /// against its plan's resolution and starts from its plan's signatures, and interns its own
 /// types over its plan's interner, so neither the loads, the signatures nor the interner grow
@@ -480,7 +481,7 @@ const CODE_ONE_WORKER: Ratios = Ratios {
 /// the peak at one worker, which [`a_cold_index_peak_does_not_grow_with_its_workers`] bounds.
 const CODE_EVERY_CORE: Ratios = Ratios {
     peak_per_byte: 79.3,
-    allocations_per_token: 9.5,
+    allocations_per_token: 9.3,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
