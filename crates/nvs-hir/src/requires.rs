@@ -116,6 +116,7 @@
 //! Nothing here checks that the class exists or that the constant is visible
 //! from the `require`: the checker reports both, against the same expression.
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -548,11 +549,13 @@ fn walk(
                 collect_consts(&stmts, src, &uses, &mut consts);
             }
 
+            let uses = resolver.module().use_maps(map.file(id), &stmts);
             let mut harvest = Harvest {
                 symbols: Some(&resolver.module().symbols),
+                uses: Some(&uses),
                 ..Harvest::default()
             };
-            find_written_requires(&stmts, map.file(id), &mut harvest);
+            find_in_file(&stmts, map.file(id), &mut harvest);
             for (name, _) in &harvest.names {
                 record_component(name, &components);
             }
@@ -1169,11 +1172,25 @@ struct Harvest<'s> {
     /// by the time `nvs-types` reaches the call, the graph it expands
     /// against is already closed.
     scans: Vec<Span>,
+    /// The file's `use` maps, built once by the resolver. With them, a `use`
+    /// line builds no entry and a `namespace` line splits no name: the walk
+    /// borrows both from here.
+    uses: Option<&'s UseMaps>,
     /// The namespace in force at the statement being walked.
-    namespace: Vec<String>,
+    namespace: Cow<'s, [String]>,
+    /// The `use` map in force at the top-level statement being walked, taken
+    /// from `uses`.
+    shared: Option<&'s crate::use_maps::UseMap>,
     /// The `use` imports in force at the statement being walked, keyed by
-    /// the short name each binds.
+    /// the short name each binds, for a walk with no `uses`.
     imports: FxHashMap<String, QName>,
+}
+
+impl Harvest<'_> {
+    /// The `use` imports in force at the statement being walked.
+    fn imports(&self) -> &FxHashMap<String, QName> {
+        self.shared.unwrap_or(&self.imports)
+    }
 }
 
 /// Records one written name against the namespace and imports in force,
@@ -1191,15 +1208,15 @@ fn record_name(name: &Name, src: &SourceFile, out: &mut Harvest<'_>) {
             let in_core = crate::hierarchy::with_resolved(
                 text,
                 &out.namespace,
-                &out.imports,
+                out.imports(),
                 QName::text_is_core,
             );
             if in_core {
                 return;
             }
-            crate::hierarchy::resolve_ref_in(text, &out.namespace, &out.imports, symbols)
+            crate::hierarchy::resolve_ref_in(text, &out.namespace, out.imports(), symbols)
         }
-        None => crate::hierarchy::resolve_ref(text, &out.namespace, &out.imports),
+        None => crate::hierarchy::resolve_ref(text, &out.namespace, out.imports()),
     };
     if qname.is_core() {
         return;
@@ -1310,7 +1327,7 @@ fn is_program_scan(
     else {
         return false;
     };
-    let is = |want| crate::hierarchy::resolves_to(class_text, &out.namespace, &out.imports, want);
+    let is = |want| crate::hierarchy::resolves_to(class_text, &out.namespace, out.imports(), want);
     let members = if is(PROGRAM_CLASS) {
         PROGRAM_SCAN_MEMBERS
     } else if is(ROUTER_CLASS) {
@@ -1446,6 +1463,18 @@ fn record_implements(clauses: &[ImplementsClause], src: &SourceFile, out: &mut H
 /// whole AST would be a second walker to keep in step with the first.
 fn find_written_requires(stmts: &[Stmt], src: &SourceFile, out: &mut Harvest<'_>) {
     for stmt in stmts {
+        walk_stmt(stmt, src, out);
+    }
+}
+
+/// [`find_written_requires`] over a file's top-level statements, or a braced
+/// `namespace` block's: each statement reads the `use` map in force before it
+/// from the file's `use` maps, when the walk has them.
+fn find_in_file<'s>(stmts: &[Stmt], src: &SourceFile, out: &mut Harvest<'s>) {
+    for stmt in stmts {
+        if let Some(uses) = out.uses {
+            out.shared = Some(uses.before(stmt));
+        }
         walk_stmt(stmt, src, out);
     }
 }
@@ -1604,21 +1633,28 @@ fn walk_stmt(stmt: &Stmt, src: &SourceFile, out: &mut Harvest<'_>) {
             }
         }
         StmtKind::NamespaceDecl(NamespaceDecl { name, body, .. }) => {
-            let outer_ns = std::mem::take(&mut out.namespace);
+            let namespace = match out.uses {
+                Some(uses) => uses.namespace_of(stmt, src),
+                None => Cow::Owned(
+                    name.as_ref()
+                        .and_then(|n| src.span_text(n.span))
+                        .map(QName::split_segments)
+                        .unwrap_or_default(),
+                ),
+            };
+            let outer_ns = std::mem::replace(&mut out.namespace, namespace);
             let outer_imports = std::mem::take(&mut out.imports);
-            out.namespace = name
-                .as_ref()
-                .and_then(|n| src.span_text(n.span))
-                .map(QName::split_segments)
-                .unwrap_or_default();
+            let outer_shared = out.shared;
             // A `namespace Name { ... }` block scopes its own imports and
             // hands the enclosing sequence back what it had; a bare
             // `namespace Name;` changes both for the rest of the file, which
-            // is what *not* restoring them does.
+            // is what *not* restoring them does. With the file's `use` maps,
+            // the next statement reads its own map, so neither is kept here.
             if let Some(block) = body {
-                find_written_requires(&block.stmts, src, out);
+                find_in_file(&block.stmts, src, out);
                 out.namespace = outer_ns;
                 out.imports = outer_imports;
+                out.shared = outer_shared;
             }
         }
         StmtKind::UseDecl(use_decl) => {
@@ -1629,8 +1665,10 @@ fn walk_stmt(stmt: &Stmt, src: &SourceFile, out: &mut Harvest<'_>) {
                 Some(symbols) => symbols.name_of(text),
                 None => QName::parse(text),
             };
-            out.imports
-                .insert(target.short_name().to_owned(), target.clone());
+            if out.uses.is_none() {
+                out.imports
+                    .insert(target.short_name().to_owned(), target.clone());
+            }
             if !target.is_core() {
                 out.names.push((target, use_decl.path.span));
             }
@@ -1950,7 +1988,7 @@ fn walk_expr(expr: &Expr, src: &SourceFile, out: &mut Harvest<'_>) {
 
     match &expr.kind {
         ExprKind::Require { path } => {
-            if let Some(segments) = require_path_segments(path, src, &out.namespace, &out.imports) {
+            if let Some(segments) = require_path_segments(path, src, &out.namespace, out.imports()) {
                 out.requires.push((segments, path.span));
             } else {
                 out.dynamic.push(path.span);
@@ -2198,29 +2236,25 @@ type ConstTable = FxHashMap<QName, FxHashMap<String, String>>;
 /// not read, because `rule:enums/no-class-machinery` refuses a constant on one.
 /// The file's `use` maps are the ones the resolver built when it collected it.
 fn collect_consts(stmts: &[Stmt], src: &SourceFile, uses: &UseMaps, out: &mut ConstTable) {
-    let mut namespace: Vec<String> = Vec::new();
+    let mut namespace: Cow<'_, [String]> = Cow::Borrowed(&[]);
     collect_consts_in(stmts, src, &mut namespace, uses, out);
 }
 
 /// [`collect_consts`] over one statement sequence, carrying the namespace in
 /// force through it the way [`Harvest`] carries it for the name walk. The
-/// imports in force at each statement are `uses`' map before it.
-fn collect_consts_in(
+/// imports in force at each statement are `uses`' map before it, and a
+/// `namespace` line's segments are the ones `uses` split.
+fn collect_consts_in<'a>(
     stmts: &[Stmt],
     src: &SourceFile,
-    namespace: &mut Vec<String>,
-    uses: &UseMaps,
+    namespace: &mut Cow<'a, [String]>,
+    uses: &'a UseMaps,
     out: &mut ConstTable,
 ) {
     for stmt in stmts {
         match &stmt.kind {
-            StmtKind::NamespaceDecl(NamespaceDecl { name, body, .. }) => {
-                let outer_ns = std::mem::take(namespace);
-                *namespace = name
-                    .as_ref()
-                    .and_then(|n| src.span_text(n.span))
-                    .map(QName::split_segments)
-                    .unwrap_or_default();
+            StmtKind::NamespaceDecl(NamespaceDecl { body, .. }) => {
+                let outer_ns = std::mem::replace(namespace, uses.namespace_of(stmt, src));
                 // A `namespace Name { ... }` block hands the enclosing
                 // sequence back its namespace; a bare `namespace Name;`
                 // changes it for the rest of the file, which is what *not*
@@ -2265,7 +2299,9 @@ fn collect_class_consts(
     let Some(text) = src.span_text(declared.span) else {
         return;
     };
-    let class = QName::join(namespace, text);
+    // The class's name is built at its first foldable constant, so a class
+    // with none builds no name.
+    let mut class: Option<QName> = None;
     for member in members {
         let ClassMemberKind::Const(constant) = &member.kind else {
             continue;
@@ -2279,6 +2315,7 @@ fn collect_class_consts(
         let Some(value) = resolve_segments(&segments, out) else {
             continue;
         };
+        let class = class.get_or_insert_with(|| QName::join(namespace, text));
         out.entry(class.clone())
             .or_default()
             .insert(name.to_owned(), value);
