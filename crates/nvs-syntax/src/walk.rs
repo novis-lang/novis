@@ -154,6 +154,12 @@ pub struct Node {
     /// `"missing"`.
     pub name: Option<Span>,
     /// The nodes this one contains, in source order.
+    ///
+    /// The walk pushes every node onto its thread's open list and moves a
+    /// node's children into a list of exactly their number when the node ends,
+    /// as the parser's lists do. So a node with children makes one allocation
+    /// and keeps no spare room, and a leaf makes none. **Cost:** each node is
+    /// moved twice, and the open list is kept as [`with_open`] says.
     pub children: Vec<Node>,
     /// This production's own scalars, in a fixed order per production — the
     /// module doc's third decision says which scalars those are.
@@ -514,13 +520,15 @@ pub fn located_within(
             });
             return Err(format!("{where_}{}", first.message));
         }
-        let mut children = Vec::with_capacity(stmts.len());
-        for s in &stmts {
-            if !keep_going() {
-                return Err(STOPPED.to_owned());
+        let children = with_open(|open| {
+            for s in &stmts {
+                if !keep_going() {
+                    return Err(STOPPED.to_owned());
+                }
+                stmt(open, s);
             }
-            children.push(stmt(s));
-        }
+            Ok(close(open, 0))
+        })?;
         Node {
             kind: "File",
             span: stmts
@@ -544,46 +552,81 @@ pub fn located_within(
 /// them; `of_source` adds that root for `Core\Ast`, whose tree has to have one.
 #[must_use]
 pub fn of_stmts(stmts: &[Stmt]) -> Vec<Node> {
-    stmts.iter().map(stmt).collect()
+    with_open(|open| {
+        for s in stmts {
+            stmt(open, s);
+        }
+        close(open, 0)
+    })
+}
+
+/// The children of the node that opened at `start`: every node on `open`
+/// after it, moved into a list of exactly their number.
+fn close(open: &mut Vec<Node>, start: usize) -> Vec<Node> {
+    open.drain(start..).collect()
+}
+
+/// The most nodes of open list a thread keeps for its next walk.
+const OPEN_KEPT: usize = 4096;
+
+thread_local! {
+    /// The open list of [`Node::children`], kept emptied between walks.
+    static OPEN: std::cell::Cell<Vec<Node>> = const { std::cell::Cell::new(Vec::new()) };
+}
+
+/// Runs `walk` with this thread's open list, and keeps the list for the next
+/// walk when its room is at most [`OPEN_KEPT`] nodes. A walk inside `walk`
+/// finds no list kept and starts its own.
+///
+/// **What it spends:** per thread that walks a tree, up to [`OPEN_KEPT`]
+/// nodes of room (384 KiB), for as long as the thread lives.
+fn with_open<R>(walk: impl FnOnce(&mut Vec<Node>) -> R) -> R {
+    let mut open = OPEN.take();
+    let result = walk(&mut open);
+    open.clear();
+    if open.capacity() <= OPEN_KEPT {
+        OPEN.set(open);
+    }
+    result
 }
 
 /// One statement, and the nodes under it.
-fn stmt(s: &Stmt) -> Node {
-    let mut kids = Vec::new();
+fn stmt(kids: &mut Vec<Node>, s: &Stmt) {
+    let start = kids.len();
     let mut name = None;
     let kind = match &s.kind {
         StmtKind::Expr(e) => {
-            kids.push(expr(e));
+            expr(kids, e);
             "Expr"
         }
         StmtKind::Return(value) => {
-            push_opt(&mut kids, value.as_ref());
+            push_opt(kids, value.as_ref());
             "Return"
         }
         StmtKind::Block(b) => {
-            push_block(&mut kids, b);
+            push_block(kids, b);
             "Block"
         }
         StmtKind::Empty => "Empty",
         StmtKind::InlineHtml(_) => "InlineHtml",
         StmtKind::If { arms, else_ } => {
             for arm in arms {
-                kids.push(expr(&arm.cond));
-                kids.push(stmt(&arm.then));
+                expr(kids, &arm.cond);
+                stmt(kids, &arm.then);
             }
             if let Some(otherwise) = else_ {
-                kids.push(stmt(otherwise));
+                stmt(kids, otherwise);
             }
             "If"
         }
         StmtKind::While { cond, body } => {
-            kids.push(expr(cond));
-            kids.push(stmt(body));
+            expr(kids, cond);
+            stmt(kids, body);
             "While"
         }
         StmtKind::DoWhile { body, cond } => {
-            kids.push(stmt(body));
-            kids.push(expr(cond));
+            stmt(kids, body);
+            expr(kids, cond);
             "DoWhile"
         }
         StmtKind::For {
@@ -593,12 +636,12 @@ fn stmt(s: &Stmt) -> Node {
             body,
         } => {
             match init {
-                ForInit::Decl(decl) => kids.push(stmt(decl)),
-                ForInit::Exprs(exprs) => push_exprs(&mut kids, exprs),
+                ForInit::Decl(decl) => stmt(kids, decl),
+                ForInit::Exprs(exprs) => push_exprs(kids, exprs),
             }
-            push_exprs(&mut kids, cond);
-            push_exprs(&mut kids, step);
-            kids.push(stmt(body));
+            push_exprs(kids, cond);
+            push_exprs(kids, step);
+            stmt(kids, body);
             "For"
         }
         StmtKind::Foreach {
@@ -610,24 +653,26 @@ fn stmt(s: &Stmt) -> Node {
         } => {
             // The bindings are not nodes — the module doc's second decision —
             // but a shape type one of them writes is.
-            kids.push(expr(subject));
+            expr(kids, subject);
             for binding in key.iter().chain(std::iter::once(value)) {
-                push_binding(&mut kids, binding);
+                push_binding(kids, binding);
             }
-            kids.push(stmt(body));
+            stmt(kids, body);
             "Foreach"
         }
         StmtKind::Switch { subject, cases } => {
-            kids.push(expr(subject));
-            kids.extend(cases.iter().map(switch_case));
+            expr(kids, subject);
+            for item in cases.iter() {
+                switch_case(kids, item);
+            }
             "Switch"
         }
         StmtKind::Break(depth) => {
-            push_opt(&mut kids, depth.as_ref());
+            push_opt(kids, depth.as_ref());
             "Break"
         }
         StmtKind::Continue(depth) => {
-            push_opt(&mut kids, depth.as_ref());
+            push_opt(kids, depth.as_ref());
             "Continue"
         }
         StmtKind::Try {
@@ -635,22 +680,22 @@ fn stmt(s: &Stmt) -> Node {
             catches,
             finally,
         } => {
-            push_block(&mut kids, body);
+            push_block(kids, body);
             for catch in catches {
-                push_type(&mut kids, &catch.ty);
-                push_block(&mut kids, &catch.body);
+                push_type(kids, &catch.ty);
+                push_block(kids, &catch.body);
             }
             if let Some(finally) = finally {
-                push_block(&mut kids, finally);
+                push_block(kids, finally);
             }
             "Try"
         }
         StmtKind::Echo(values) => {
-            push_exprs(&mut kids, values);
+            push_exprs(kids, values);
             "Echo"
         }
         StmtKind::Unset(targets) => {
-            push_exprs(&mut kids, targets);
+            push_exprs(kids, targets);
             "Unset"
         }
         StmtKind::LocalDecl {
@@ -660,13 +705,13 @@ fn stmt(s: &Stmt) -> Node {
             ..
         } => {
             name = Some(*declared);
-            push_types(&mut kids, ty.as_ref());
-            push_opt(&mut kids, value.as_ref());
+            push_types(kids, ty.as_ref());
+            push_opt(kids, value.as_ref());
             "LocalDecl"
         }
         StmtKind::Destructure { target, value } => {
-            push_destructure(&mut kids, target);
-            kids.push(expr(value));
+            push_destructure(kids, target);
+            expr(kids, value);
             "Destructure"
         }
         StmtKind::Global(_) => "Global",
@@ -675,41 +720,51 @@ fn stmt(s: &Stmt) -> Node {
             "Goto"
         }
         StmtKind::StaticLocal { ty, vars } => {
-            push_types(&mut kids, ty.as_ref());
+            push_types(kids, ty.as_ref());
             for var in vars {
-                push_opt(&mut kids, var.default.as_ref());
+                push_opt(kids, var.default.as_ref());
             }
             "StaticLocal"
         }
         StmtKind::ClassDecl(decl) => {
             name = Some(decl.name.span);
-            push_attributes(&mut kids, &decl.attributes);
-            kids.extend(decl.members.iter().map(member));
+            push_attributes(kids, &decl.attributes);
+            for item in decl.members.iter() {
+                member(kids, item);
+            }
             "ClassDecl"
         }
         StmtKind::InterfaceDecl(decl) => {
             name = Some(decl.name.span);
-            push_attributes(&mut kids, &decl.attributes);
-            kids.extend(decl.members.iter().map(member));
+            push_attributes(kids, &decl.attributes);
+            for item in decl.members.iter() {
+                member(kids, item);
+            }
             "InterfaceDecl"
         }
         StmtKind::EnumDecl(decl) => {
             name = Some(decl.name.span);
-            push_attributes(&mut kids, &decl.attributes);
-            kids.extend(decl.cases.iter().map(enum_case));
-            kids.extend(decl.members.iter().map(member));
+            push_attributes(kids, &decl.attributes);
+            for item in decl.cases.iter() {
+                enum_case(kids, item);
+            }
+            for item in decl.members.iter() {
+                member(kids, item);
+            }
             "EnumDecl"
         }
         StmtKind::ExtendDecl(decl) => {
             name = Some(decl.name.span);
-            push_attributes(&mut kids, &decl.attributes);
-            kids.extend(decl.members.iter().map(member));
+            push_attributes(kids, &decl.attributes);
+            for item in decl.members.iter() {
+                member(kids, item);
+            }
             "ExtendDecl"
         }
         StmtKind::NamespaceDecl(decl) => {
             name = decl.name.as_ref().map(|written| written.span);
             if let Some(body) = &decl.body {
-                push_block(&mut kids, body);
+                push_block(kids, body);
             }
             "NamespaceDecl"
         }
@@ -717,40 +772,41 @@ fn stmt(s: &Stmt) -> Node {
         StmtKind::AutoloadDecl(_) => "AutoloadDecl",
         StmtKind::TypeAliasDecl(decl) => {
             name = Some(decl.name.span);
-            push_type(&mut kids, &decl.ty);
+            push_type(kids, &decl.ty);
             "TypeAliasDecl"
         }
         StmtKind::AttributeDecl(decl) => {
             name = Some(decl.name.span);
-            push_shape(&mut kids, decl.body, &decl.fields);
+            push_shape(kids, decl.body, &decl.fields);
             "AttributeDecl"
         }
         StmtKind::TopLevelFunction(f) => {
             name = Some(f.name);
-            push_method(&mut kids, f);
+            push_method(kids, f);
             "Function"
         }
         StmtKind::TopLevelConst(consts) => {
             for c in consts {
-                push_types(&mut kids, c.ty.as_ref());
-                kids.push(expr(&c.value));
+                push_types(kids, c.ty.as_ref());
+                expr(kids, &c.value);
             }
             "Const"
         }
         StmtKind::Error => "Error",
     };
-    Node {
+    let children = close(kids, start);
+    kids.push(Node {
         kind,
         span: s.span,
         name,
-        children: kids,
+        children,
         fields: Fields::default(),
-    }
+    });
 }
 
 /// One expression, and the nodes under it.
-fn expr(e: &Expr) -> Node {
-    let mut kids = Vec::new();
+fn expr(kids: &mut Vec<Node>, e: &Expr) {
+    let start = kids.len();
     let mut fields = Fields::default();
     let mut name = None;
     let kind = match &e.kind {
@@ -767,7 +823,7 @@ fn expr(e: &Expr) -> Node {
             for part in parts {
                 match part {
                     StringPart::Text(_) => {}
-                    StringPart::Expr(e) => kids.push(expr(e)),
+                    StringPart::Expr(e) => expr(kids, e),
                 }
             }
             "Interpolated"
@@ -776,7 +832,7 @@ fn expr(e: &Expr) -> Node {
             for part in parts {
                 match part {
                     StringPart::Text(_) => {}
-                    StringPart::Expr(e) => kids.push(expr(e)),
+                    StringPart::Expr(e) => expr(kids, e),
                 }
             }
             "HtmlTemplate"
@@ -794,46 +850,46 @@ fn expr(e: &Expr) -> Node {
         ExprKind::ParentExpr => "ParentExpr",
         ExprKind::ArrayLiteral(items) => {
             for item in items {
-                push_opt(&mut kids, item.key.as_ref());
-                kids.push(expr(&item.value));
+                push_opt(kids, item.key.as_ref());
+                expr(kids, &item.value);
             }
             "ArrayLiteral"
         }
         ExprKind::Unary { op, expr: operand } => {
             fields = Fields::of(Shape::Op, unary_op(*op), false);
-            kids.push(expr(operand));
+            expr(kids, operand);
             "Unary"
         }
         ExprKind::PreIncDec { op, expr: operand } => {
             fields = Fields::of(Shape::Op, inc_dec_op(*op), false);
-            kids.push(expr(operand));
+            expr(kids, operand);
             "PreIncDec"
         }
         ExprKind::PostIncDec { op, expr: operand } => {
             fields = Fields::of(Shape::Op, inc_dec_op(*op), false);
-            kids.push(expr(operand));
+            expr(kids, operand);
             "PostIncDec"
         }
         ExprKind::Binary { op, operands } => {
             fields = Fields::of(Shape::Op, binary_op(*op), false);
-            kids.push(expr(&operands.lhs));
-            kids.push(expr(&operands.rhs));
+            expr(kids, &operands.lhs);
+            expr(kids, &operands.rhs);
             "Binary"
         }
         ExprKind::Assign { op, by_ref, sides } => {
             let (target, value) = (&sides.target, &sides.value);
             fields = Fields::of(Shape::Assign, assign_op(*op), *by_ref);
-            kids.push(expr(target));
-            kids.push(expr(value));
+            expr(kids, target);
+            expr(kids, value);
             "Assign"
         }
         ExprKind::Ternary(parts) => {
             let (cond, then, else_) = (&parts.cond, &parts.then, &parts.else_);
-            kids.push(expr(cond));
+            expr(kids, cond);
             if let Some(then) = then {
-                kids.push(expr(then));
+                expr(kids, then);
             }
-            kids.push(expr(else_));
+            expr(kids, else_);
             "Ternary"
         }
         // PHP's `(T)expr` is refused by the parser, so it is the `Error` it
@@ -842,24 +898,24 @@ fn expr(e: &Expr) -> Node {
         ExprKind::Conversion {
             expr: operand, ty, ..
         } => {
-            kids.push(expr(operand));
-            push_type(&mut kids, ty);
+            expr(kids, operand);
+            push_type(kids, ty);
             "Conversion"
         }
         ExprKind::TypeTest {
             expr: operand,
             against,
         } => {
-            kids.push(expr(operand));
+            expr(kids, operand);
             match against {
-                TestOperand::Type(ty) => push_type(&mut kids, ty),
-                TestOperand::Value(value) => kids.push(expr(value)),
+                TestOperand::Type(ty) => push_type(kids, ty),
+                TestOperand::Value(value) => expr(kids, value),
             }
             "TypeTest"
         }
         ExprKind::Call { callee, args } => {
-            kids.push(expr(callee));
-            push_args(&mut kids, args);
+            expr(kids, callee);
+            push_args(kids, args);
             "Call"
         }
         ExprKind::MethodCall {
@@ -871,10 +927,10 @@ fn expr(e: &Expr) -> Node {
         } => {
             fields = Fields::of(Shape::NullsafeMember, member_form(method), *nullsafe);
             name = member_span(method);
-            kids.push(expr(&object.expr()));
-            push_member_name(&mut kids, method);
-            type_args.iter().for_each(|ty| push_type(&mut kids, ty));
-            push_args(&mut kids, args);
+            expr(kids, &object.expr());
+            push_member_name(kids, method);
+            type_args.iter().for_each(|ty| push_type(kids, ty));
+            push_args(kids, args);
             "MethodCall"
         }
         ExprKind::StaticCall {
@@ -885,10 +941,10 @@ fn expr(e: &Expr) -> Node {
         } => {
             fields = Fields::of(Shape::Member, member_form(method), false);
             name = member_span(method);
-            kids.push(expr(&class.expr()));
-            push_member_name(&mut kids, method);
-            type_args.iter().for_each(|ty| push_type(&mut kids, ty));
-            push_args(&mut kids, args);
+            expr(kids, &class.expr());
+            push_member_name(kids, method);
+            type_args.iter().for_each(|ty| push_type(kids, ty));
+            push_args(kids, args);
             "StaticCall"
         }
         ExprKind::PropertyAccess {
@@ -898,27 +954,27 @@ fn expr(e: &Expr) -> Node {
         } => {
             fields = Fields::of(Shape::NullsafeMember, member_form(property), *nullsafe);
             name = member_span(property);
-            kids.push(expr(&object.expr()));
-            push_member_name(&mut kids, property);
+            expr(kids, &object.expr());
+            push_member_name(kids, property);
             "PropertyAccess"
         }
         ExprKind::StaticPropertyAccess { class, name: read } => {
             name = Some(*read);
-            kids.push(expr(&class.expr()));
+            expr(kids, &class.expr());
             "StaticPropertyAccess"
         }
         ExprKind::ClassConstAccess { class, name: read } => {
             name = Some(*read);
-            kids.push(expr(&class.expr()));
+            expr(kids, &class.expr());
             "ClassConstAccess"
         }
         ExprKind::ClassNameConst { class } => {
-            kids.push(expr(&class.expr()));
+            expr(kids, &class.expr());
             "ClassNameConst"
         }
         ExprKind::Index { base, index } => {
-            kids.push(expr(base));
-            push_opt(&mut kids, index.as_deref());
+            expr(kids, base);
+            push_opt(kids, index.as_deref());
             "Index"
         }
         ExprKind::New {
@@ -930,106 +986,107 @@ fn expr(e: &Expr) -> Node {
             match target {
                 NewTarget::Name(written) => name = Some(written.span),
                 NewTarget::SelfTy | NewTarget::StaticTy | NewTarget::ParentTy => {}
-                NewTarget::Expr(e) => kids.push(expr(e)),
-                NewTarget::AnonClass(decl) => push_anon_class(&mut kids, decl),
+                NewTarget::Expr(e) => expr(kids, e),
+                NewTarget::AnonClass(decl) => push_anon_class(kids, decl),
             }
-            type_args.iter().for_each(|ty| push_type(&mut kids, ty));
-            push_args(&mut kids, args);
+            type_args.iter().for_each(|ty| push_type(kids, ty));
+            push_args(kids, args);
             "New"
         }
         ExprKind::Clone(operand) => {
-            kids.push(expr(operand));
+            expr(kids, operand);
             "Clone"
         }
         ExprKind::Fn(f) => {
-            push_fn(&mut kids, f);
+            push_fn(kids, f);
             "Fn"
         }
         ExprKind::Match { subject, arms } => {
-            kids.push(expr(subject));
+            expr(kids, subject);
             for arm in arms {
                 if let Some(conditions) = &arm.conditions {
-                    push_exprs(&mut kids, conditions);
+                    push_exprs(kids, conditions);
                 }
-                kids.push(expr(&arm.body));
+                expr(kids, &arm.body);
             }
             "Match"
         }
         ExprKind::Catch { guarded, arms } => {
-            kids.push(expr(guarded));
+            expr(kids, guarded);
             for arm in arms {
-                push_type(&mut kids, &arm.ty);
-                kids.push(expr(&arm.body));
+                push_type(kids, &arm.ty);
+                expr(kids, &arm.body);
             }
             "Catch"
         }
         ExprKind::Yield { key, value } => {
-            push_opt(&mut kids, key.as_deref());
-            push_opt(&mut kids, value.as_deref());
+            push_opt(kids, key.as_deref());
+            push_opt(kids, value.as_deref());
             "Yield"
         }
         ExprKind::YieldFrom(operand) => {
-            kids.push(expr(operand));
+            expr(kids, operand);
             "YieldFrom"
         }
         ExprKind::Print(operand) => {
-            kids.push(expr(operand));
+            expr(kids, operand);
             "Print"
         }
         ExprKind::Throw(operand) => {
-            kids.push(expr(operand));
+            expr(kids, operand);
             "Throw"
         }
         ExprKind::Isset(targets) => {
-            push_exprs(&mut kids, targets);
+            push_exprs(kids, targets);
             "Isset"
         }
         ExprKind::Empty(operand) => {
-            kids.push(expr(operand));
+            expr(kids, operand);
             "Empty"
         }
         ExprKind::IsInit(operand) => {
-            kids.push(expr(operand));
+            expr(kids, operand);
             "IsInit"
         }
         ExprKind::Exit(status) => {
-            push_opt(&mut kids, status.as_deref());
+            push_opt(kids, status.as_deref());
             "Exit"
         }
         ExprKind::SpawnScript { path, options } => {
-            kids.push(expr(path));
+            expr(kids, path);
             for option in options {
-                kids.push(expr(&option.value));
+                expr(kids, &option.value);
             }
             "SpawnScript"
         }
         ExprKind::Await(operand) => {
-            kids.push(expr(operand));
+            expr(kids, operand);
             "Await"
         }
         ExprKind::Require { path } => {
-            kids.push(expr(path));
+            expr(kids, path);
             "Require"
         }
         ExprKind::Paren(inner) => {
-            kids.push(expr(inner));
+            expr(kids, inner);
             "Paren"
         }
         ExprKind::AnonObject(fields) => {
             for field in fields {
-                kids.push(expr(&field.value));
+                expr(kids, &field.value);
             }
             "AnonObject"
         }
         ExprKind::Error(_) => "Error",
     };
-    Node {
+    let children = close(kids, start);
+    kids.push(Node {
         kind,
         span: e.span,
         name,
-        children: kids,
+        children,
         fields,
-    }
+    });
 }
 
 /// A unary operator's own spelling.
@@ -1132,73 +1189,81 @@ fn new_target(target: &NewTarget) -> &'static str {
 }
 
 /// One member of a class, interface or enum body.
-fn member(m: &ClassMember) -> Node {
-    let mut kids = Vec::new();
+fn member(kids: &mut Vec<Node>, m: &ClassMember) {
+    let start = kids.len();
     let mut name = None;
     let kind = match &m.kind {
         ClassMemberKind::Property(p) => {
             name = Some(p.name);
-            push_attributes(&mut kids, &p.attributes);
-            push_type(&mut kids, &p.ty);
-            push_opt(&mut kids, p.default.as_ref());
-            kids.extend(p.hooks.iter().flatten().map(hook));
+            push_attributes(kids, &p.attributes);
+            push_type(kids, &p.ty);
+            push_opt(kids, p.default.as_ref());
+            for item in p.hooks.iter().flatten() {
+                hook(kids, item);
+            }
             "Property"
         }
         ClassMemberKind::Const(c) => {
             name = Some(c.name);
-            push_attributes(&mut kids, &c.attributes);
-            push_types(&mut kids, c.ty.as_ref());
-            kids.push(expr(&c.value));
+            push_attributes(kids, &c.attributes);
+            push_types(kids, c.ty.as_ref());
+            expr(kids, &c.value);
             "Const"
         }
         ClassMemberKind::Method(f) => {
             name = Some(f.name);
-            push_method(&mut kids, f);
+            push_method(kids, f);
             "Method"
         }
         ClassMemberKind::TypeAlias(a) => {
             name = Some(a.name.span);
-            push_type(&mut kids, &a.ty);
+            push_type(kids, &a.ty);
             "TypeAliasDecl"
         }
         // The same node a file-scope declaration is.
         ClassMemberKind::Attribute(decl) => {
             name = Some(decl.name.span);
-            push_shape(&mut kids, decl.body, &decl.fields);
+            push_shape(kids, decl.body, &decl.fields);
             "AttributeDecl"
         }
         // The same node a file-scope enum is, so a tool reading the tree
         // treats the two alike (`rule:enums/class-scoped-enum`).
         ClassMemberKind::Enum(decl) => {
             name = Some(decl.name.span);
-            push_attributes(&mut kids, &decl.attributes);
-            kids.extend(decl.cases.iter().map(enum_case));
-            kids.extend(decl.members.iter().map(member));
+            push_attributes(kids, &decl.attributes);
+            for item in decl.cases.iter() {
+                enum_case(kids, item);
+            }
+            for item in decl.members.iter() {
+                member(kids, item);
+            }
             "EnumDecl"
         }
         ClassMemberKind::Error => "Error",
     };
-    Node {
+    let children = close(kids, start);
+    kids.push(Node {
         kind,
         span: m.span,
         name,
-        children: kids,
+        children,
         fields: Fields::default(),
-    }
+    });
 }
 
 /// One `case` of an enum declaration.
-fn enum_case(c: &EnumCase) -> Node {
-    let mut kids = Vec::new();
-    push_attributes(&mut kids, &c.attributes);
-    push_opt(&mut kids, c.value.as_ref());
-    Node {
+fn enum_case(kids: &mut Vec<Node>, c: &EnumCase) {
+    let start = kids.len();
+    push_attributes(kids, &c.attributes);
+    push_opt(kids, c.value.as_ref());
+    let children = close(kids, start);
+    kids.push(Node {
         kind: "EnumCase",
         span: c.span,
         name: Some(c.name.span),
-        children: kids,
+        children,
         fields: Fields::default(),
-    }
+    });
 }
 
 /// One `Attribute` node per attribute in `groups`, in source order, each
@@ -1206,15 +1271,16 @@ fn enum_case(c: &EnumCase) -> Node {
 /// attribute wrote, and a bare `#[{...}]` has none.
 fn push_attributes(kids: &mut Vec<Node>, groups: &[AttributeGroup]) {
     for attribute in groups.iter().flat_map(|group| &group.attributes) {
+        let start = kids.len();
+        for field in &attribute.fields {
+            expr(kids, &field.value);
+        }
+        let children = close(kids, start);
         kids.push(Node {
             kind: "Attribute",
             span: attribute.span,
             name: attribute.written_name(),
-            children: attribute
-                .fields
-                .iter()
-                .map(|field| expr(&field.value))
-                .collect(),
+            children,
             fields: Fields::default(),
         });
     }
@@ -1222,23 +1288,31 @@ fn push_attributes(kids: &mut Vec<Node>, groups: &[AttributeGroup]) {
 
 fn push_opt(kids: &mut Vec<Node>, value: Option<&Expr>) {
     if let Some(value) = value {
-        kids.push(expr(value));
+        expr(kids, value);
     }
 }
 
 fn push_exprs(kids: &mut Vec<Node>, values: &[Expr]) {
-    kids.extend(values.iter().map(expr));
+    for item in values.iter() {
+        expr(kids, item);
+    }
 }
 
 /// A block that is not itself a statement contributes its statements — a
 /// `try` body's braces are the `try`'s, not a node between them.
 fn push_block(kids: &mut Vec<Node>, block: &Block) {
-    kids.extend(block.stmts.iter().map(stmt));
+    for item in block.stmts.iter() {
+        stmt(kids, item);
+    }
 }
 
 fn push_args(kids: &mut Vec<Node>, args: &CallArgs) {
     match args {
-        CallArgs::List(list) => kids.extend(list.iter().map(|arg| expr(&arg.value))),
+        CallArgs::List(list) => {
+            for arg in list.iter() {
+                expr(kids, &arg.value);
+            }
+        }
         CallArgs::MethodRef => {}
     }
 }
@@ -1263,7 +1337,7 @@ fn member_span(name: &MemberName) -> Option<Span> {
 fn push_member_name(kids: &mut Vec<Node>, name: &MemberName) {
     match name {
         MemberName::Ident(_) | MemberName::Missing(_) => {}
-        MemberName::Variable(e) | MemberName::Expr(e) => kids.push(expr(e)),
+        MemberName::Variable(e) | MemberName::Expr(e) => expr(kids, e),
     }
 }
 
@@ -1312,15 +1386,16 @@ fn push_type(kids: &mut Vec<Node>, ty: &Type) {
 /// declaration's body is this node too, so the formatter lays the two out
 /// alike.
 fn push_shape(kids: &mut Vec<Node>, span: Span, fields: &[ShapeField]) {
-    let mut inner = Vec::new();
+    let start = kids.len();
     for field in fields {
-        push_type(&mut inner, &field.ty);
+        push_type(kids, &field.ty);
     }
+    let children = close(kids, start);
     kids.push(Node {
         kind: "ShapeType",
         span,
         name: None,
-        children: inner,
+        children,
         fields: Fields::default(),
     });
 }
@@ -1389,50 +1464,56 @@ fn push_fn(kids: &mut Vec<Node>, f: &FnExpr) {
     push_params(kids, &f.params);
     push_types(kids, f.return_type.as_ref());
     match &f.body {
-        FnBody::Expr(e) => kids.push(expr(e)),
+        FnBody::Expr(e) => expr(kids, e),
         FnBody::Block(b) => push_block(kids, b),
     }
 }
 
 /// One `Case` node for a `case` or the `default` of a `switch`, holding its
 /// value and then its statements.
-fn switch_case(case: &SwitchCase) -> Node {
-    let mut kids = Vec::new();
-    push_opt(&mut kids, case.cond.as_ref());
-    kids.extend(case.body.iter().map(stmt));
-    Node {
+fn switch_case(kids: &mut Vec<Node>, case: &SwitchCase) {
+    let start = kids.len();
+    push_opt(kids, case.cond.as_ref());
+    for item in case.body.iter() {
+        stmt(kids, item);
+    }
+    let children = close(kids, start);
+    kids.push(Node {
         kind: "Case",
         span: case.span,
         name: None,
-        children: kids,
+        children,
         fields: Fields::default(),
-    }
+    });
 }
 
 /// One `PropertyHook` node, holding the hook's attributes, its parameter's
 /// default and its body.
-fn hook(hook: &PropertyHook) -> Node {
-    let mut kids = Vec::new();
-    push_attributes(&mut kids, &hook.attributes);
+fn hook(kids: &mut Vec<Node>, hook: &PropertyHook) {
+    let start = kids.len();
+    push_attributes(kids, &hook.attributes);
     if let Some(param) = &hook.param {
-        push_param(&mut kids, param);
+        push_param(kids, param);
     }
     match &hook.body {
         None => {}
-        Some(PropertyHookBody::Expr(e)) => kids.push(expr(e)),
-        Some(PropertyHookBody::Block(b)) => push_block(&mut kids, b),
+        Some(PropertyHookBody::Expr(e)) => expr(kids, e),
+        Some(PropertyHookBody::Block(b)) => push_block(kids, b),
     }
-    Node {
+    let children = close(kids, start);
+    kids.push(Node {
         kind: "PropertyHook",
         span: hook.span,
         name: None,
-        children: kids,
+        children,
         fields: Fields::default(),
-    }
+    });
 }
 
 fn push_anon_class(kids: &mut Vec<Node>, decl: &AnonClassDecl) {
-    kids.extend(decl.members.iter().map(member));
+    for item in decl.members.iter() {
+        member(kids, item);
+    }
 }
 
 /// A destructuring target's *keys* are expressions; its leaves are names.
@@ -1539,13 +1620,46 @@ mod tests {
         assert_eq!(kinds, ["ClassDecl", "Method", "Echo", "Int"]);
     }
 
+    /// A node's children are a list of exactly their number, and so are the
+    /// roots of a file's statements.
+    #[test]
+    fn a_nodes_children_take_exactly_their_room() {
+        use super::of_stmts;
+        let source = "<?nvs class A {\n\
+                      public int $p { get => 1; }\n\
+                      const C = 2;\n\
+                      public function f(int $x = 1): int { if ($x > 1) { return $this->g($x, [1, 2]); } return 0; }\n\
+                      }\n\
+                      $x = 1;\n\
+                      switch ($x) { case 1: echo 'one'; break; default: echo 'x'; }";
+        let tree = of_source("<test>", source).expect("parses");
+        assert_eq!(tree.children.capacity(), tree.children.len());
+        for node in tree.descendants() {
+            assert_eq!(
+                node.children.capacity(),
+                node.children.len(),
+                "a `{}` node's children keep spare room",
+                node.kind
+            );
+        }
+        let mut map = nvs_diagnostics::SourceMap::new();
+        let id = map.add("<test>", source);
+        let parsed = crate::parse(map.file(id), &mut nvs_diagnostics::Diagnostics::new());
+        let roots = of_stmts(&parsed.stmts);
+        assert_eq!(roots.capacity(), roots.len());
+    }
+
     /// A node keeps its scalars in itself, in the production's order, and they
     /// take no more room than the list they replaced.
     #[test]
     fn a_nodes_scalars_are_kept_in_the_node_in_order() {
         use super::{Field, Fields, Node};
         assert!(size_of::<Fields>() <= size_of::<Vec<(&str, Field)>>());
-        assert!(size_of::<Node>() <= 96, "a node is {} bytes", size_of::<Node>());
+        assert!(
+            size_of::<Node>() <= 96,
+            "a node is {} bytes",
+            size_of::<Node>()
+        );
         let tree = of_source("<test>", "<?nvs $a = 1; $a?->b(); $a .= 'x'; true;").expect("parses");
         let scalars: Vec<Vec<(&str, Field)>> = tree
             .descendants()
@@ -1557,13 +1671,22 @@ mod tests {
             scalars,
             [
                 vec![("op", Field::Word("Assign")), ("byRef", Field::Flag(false))],
-                vec![("nullsafe", Field::Flag(true)), ("member", Field::Word("written"))],
-                vec![("op", Field::Word("ConcatAssign")), ("byRef", Field::Flag(false))],
+                vec![
+                    ("nullsafe", Field::Flag(true)),
+                    ("member", Field::Word("written"))
+                ],
+                vec![
+                    ("op", Field::Word("ConcatAssign")),
+                    ("byRef", Field::Flag(false))
+                ],
                 vec![("value", Field::Flag(true))],
             ]
         );
         let assign = tree.descendants()[1];
-        assert_eq!((assign.kind, assign.fields.word("op")), ("Assign", Some("Assign")));
+        assert_eq!(
+            (assign.kind, assign.fields.word("op")),
+            ("Assign", Some("Assign"))
+        );
         assert_eq!(assign.fields.word("byRef"), None);
         assert_eq!(assign.fields.len(), 2);
     }
