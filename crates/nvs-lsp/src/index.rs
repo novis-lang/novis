@@ -4030,15 +4030,29 @@ impl SymbolIndex {
                 remove(&mut self.by_supertype, above, &posting);
             }
             if declared.kind.is_type() {
-                remove(&mut self.types, &declared.symbol, &posting);
+                remove_shared(
+                    &mut self.types,
+                    &declared.symbol,
+                    &posting,
+                    &self.files,
+                    decl_name,
+                );
             }
-            remove(&mut self.by_symbol, &declared.symbol, &posting);
+            remove_shared(
+                &mut self.by_symbol,
+                &declared.symbol,
+                &posting,
+                &self.files,
+                decl_name,
+            );
         }
         for (at, used) in indexed.occurrences.iter().enumerate() {
-            remove(&mut self.by_use, &used.symbol, &(Arc::clone(&key), at));
+            let posting = (Arc::clone(&key), at);
+            remove_shared(&mut self.by_use, &used.symbol, &posting, &self.files, used_name);
         }
         for (at, sent) in indexed.requests.iter().enumerate() {
-            remove(&mut self.by_request, &sent.symbol, &(Arc::clone(&key), at));
+            let posting = (Arc::clone(&key), at);
+            remove_shared(&mut self.by_request, &sent.symbol, &posting, &self.files, sent_name);
         }
         for (at, named) in indexed.unfollowed.iter().enumerate() {
             remove(&mut self.by_unfollowed, named, &(Arc::clone(&key), at));
@@ -4048,7 +4062,7 @@ impl SymbolIndex {
         }
         for (at, name) in indexed.uses.iter().flat_map(|uses| &uses.used).enumerate() {
             let posting = (Arc::clone(&key), at);
-            remove(&mut self.by_used, name, &posting);
+            remove_shared(&mut self.by_used, name, &posting, &self.files, found_name);
             if let Some(owner) = owner_of(name) {
                 remove(&mut self.by_used_on, owner, &posting);
             }
@@ -4060,7 +4074,7 @@ impl SymbolIndex {
             .enumerate()
         {
             let posting = (Arc::clone(&key), at);
-            remove(&mut self.by_missed, name, &posting);
+            remove_shared(&mut self.by_missed, name, &posting, &self.files, missed_name);
             if let Some(owner) = owner_of(name) {
                 remove(&mut self.by_missed_on, owner, &posting);
             }
@@ -4684,6 +4698,71 @@ fn remove(postings: &mut Postings, symbol: &str, posting: &At) {
     if empty {
         postings.remove(symbol);
     }
+}
+
+/// [`remove`] for a name a record shares as `symbol`, where `name_at` reads
+/// the name a posting of the map points at in its record.
+///
+/// A name's key is the copy of the record that posted it first, and a later
+/// post keeps that key. So where the name stays posted and its key is
+/// `symbol` itself, the key becomes the copy of a record still posted, the
+/// first in the name's list that `files` holds. Without this, the key would
+/// keep the copy of a record that is gone, and whether it did depended on the
+/// order of the turns that posted the name. A disk change that one turn or two
+/// reported then rested with one more block or none
+/// (`rule:programs/memory-comes-back-to-its-baseline`). After this, every key
+/// shares the copy of a record the index holds. **Cost:** one pointer compare
+/// per removal, and a key moved only when it was the leaving record's.
+fn remove_shared(
+    postings: &mut Postings,
+    symbol: &Arc<str>,
+    posting: &At,
+    files: &BTreeMap<PathBuf, Indexed>,
+    name_at: fn(&Indexed, usize) -> Option<&Arc<str>>,
+) {
+    remove(postings, symbol, posting);
+    let Some((key, posted)) = postings.get_key_value(&**symbol) else {
+        return;
+    };
+    if !Arc::ptr_eq(key, symbol) {
+        return;
+    }
+    let Some(live) = posted.iter().find_map(|(path, at)| {
+        let path: &Path = path;
+        files.get(path).and_then(|indexed| name_at(indexed, *at))
+    }) else {
+        return;
+    };
+    let live = Arc::clone(live);
+    if let Some(posted) = postings.remove(&**symbol) {
+        postings.insert(live, posted);
+    }
+}
+
+/// The name of declaration `at` of `indexed`, which `types` and `by_symbol`
+/// post.
+fn decl_name(indexed: &Indexed, at: usize) -> Option<&Arc<str>> {
+    indexed.decls.get(at).map(|declared| &declared.symbol)
+}
+
+/// The name of occurrence `at` of `indexed`, which `by_use` posts.
+fn used_name(indexed: &Indexed, at: usize) -> Option<&Arc<str>> {
+    indexed.occurrences.get(at).map(|used| &used.symbol)
+}
+
+/// The name of request `at` of `indexed`, which `by_request` posts.
+fn sent_name(indexed: &Indexed, at: usize) -> Option<&Arc<str>> {
+    indexed.requests.get(at).map(|sent| &sent.symbol)
+}
+
+/// The name of lookup `at` that found a declaration, which `by_used` posts.
+fn found_name(indexed: &Indexed, at: usize) -> Option<&Arc<str>> {
+    indexed.uses.iter().flat_map(|uses| &uses.used).nth(at)
+}
+
+/// The name of lookup `at` that found nothing, which `by_missed` posts.
+fn missed_name(indexed: &Indexed, at: usize) -> Option<&Arc<str>> {
+    indexed.uses.iter().flat_map(|uses| &uses.missed).nth(at)
 }
 
 /// The symbol the cursor at `offset` names, or `None` for a cursor on nothing
@@ -6613,10 +6692,10 @@ fn site(path: &Arc<Path>, span: Span) -> Site {
 
 #[cfg(test)]
 mod postings_tests {
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::sync::Arc;
 
-    use super::{At, Posted, Postings, add, remove};
+    use super::{At, Indexed, Occurrence, Posted, Postings, Site, SymbolIndex, add, remove};
 
     /// A name's postings are sorted by path and then position, each once, and
     /// a name's first posting is kept in its slot with no list.
@@ -6650,5 +6729,65 @@ mod postings_tests {
             remove(&mut postings, "X", &at);
         }
         assert!(postings.is_empty());
+    }
+
+    /// A record of `path` with one use of `name`, sharing the caller's copy.
+    fn using(path: &Path, name: &Arc<str>) -> Indexed {
+        Indexed {
+            decls: Vec::new(),
+            places: Vec::new(),
+            names: super::Names::default(),
+            occurrences: vec![Occurrence {
+                symbol: Arc::clone(name),
+                site: Site {
+                    path: Arc::from(path),
+                    start: 0,
+                    end: 1,
+                },
+                caller: None,
+            }],
+            imports: Vec::new(),
+            mentions: Vec::new(),
+            linked: Vec::new(),
+            requests: Vec::new(),
+            unfollowed: Vec::new(),
+            written: Vec::new(),
+            queries: Vec::new(),
+            sole: None,
+            errors: false,
+            broken: false,
+            first_error: None,
+            error_counts: Vec::new(),
+            rows: crate::surface::rows_of_source(""),
+            uses: None,
+            content: nvs_config::cache::content_hash(b""),
+            stamp: None,
+            from_buffer: false,
+            entry: path.to_path_buf(),
+        }
+    }
+
+    /// A name three files use keeps the copy of a file still indexed as its
+    /// key, once the file that posted it first is unposted. The first file's
+    /// copy is then held by nothing but the test.
+    #[test]
+    fn a_shared_key_moves_to_a_record_still_posted() {
+        let name = "Framework\\Helper";
+        let copies: Vec<Arc<str>> = (0..3).map(|_| Arc::from(name)).collect();
+        let paths: Vec<PathBuf> = (0..3).map(|n| PathBuf::from(format!("Part{n}.nvs"))).collect();
+        let mut index = SymbolIndex::default();
+        for (path, copy) in paths.iter().zip(&copies) {
+            let indexed = using(path, copy);
+            index.post(path, &indexed);
+            index.files.insert(path.clone(), indexed);
+        }
+        let key = |index: &SymbolIndex| Arc::clone(index.by_use.get_key_value(name).unwrap().0);
+        assert!(Arc::ptr_eq(&key(&index), &copies[0]));
+        let first = index.files.remove(&paths[0]).unwrap();
+        index.unpost(&paths[0], &first);
+        drop(first);
+        assert!(Arc::ptr_eq(&key(&index), &copies[1]));
+        assert_eq!(Arc::strong_count(&copies[0]), 1);
+        assert_eq!(index.by_use[name].len(), 2);
     }
 }
