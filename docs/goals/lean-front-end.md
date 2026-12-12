@@ -1243,55 +1243,56 @@ green at `e2a261c625`: the check at 154,711 allocations, **3.86 per token**, pea
 per source byte; a cold `code refs` at one worker 160,412, 4.01, peak 54.18; at every
 core 181,763, 4.54, peak 61.12.
 
-**This session repaired push run 48973092234** (`a786f45b5d`, CI's first run over stages
-3 to 9), green build and clippy:
-- `e702ede9ac`: the walk table test (`walk.rs`, it read its own `SPANS` after the walk
-  functions became generic), the two closed `Core\Request` rosters (`core_lib.rs`,
-  `queryString` and `Mount::name`), a third conformance case each for those two, the
-  `json.rs:5932` declaration inside the coverage window, `bun nv nvs-fmt` on three
-  blocks, and the `rules --check` citation in `this-method.md`. Each passed by name.
-- `05e85f441c`: `whole_hit`'s test program loads every copy (passed), and
-  `Documents::long_idle` frees every crate's thread-local pools (`free_thread_spares` in
-  `nvs-syntax`, `nvs-types`, `nvs-ir`, and `index`, `file_key`, `surface` in `nvs-lsp`).
-- `79a8ba6243`: the 15 stale site stamps, reread; `nvs code`'s help card and CLI page
-  name the cache folder and `outline`'s one file.
+**This session took three of the push run's seven red items**, green build and clippy:
+- `6f21e4aa9a`: `bun nv site --check changes review` is green. `Core\Program::implementing`
+  and the router-target feature are recorded unseen, and the five texts are reviewed by a
+  newcomer, fixed (the mount name page says what a mount, a pattern and a capture are) and
+  stamped.
+- `b9964b4c58`: a watched run keeps each checked output for its next pass
+  (`Looked::reused`, set in `nvs test --watch`'s loop), and frees its thread's lists while it
+  waits (`nvs_lsp::free_thread_spares`, which `Documents::long_idle` now calls too).
+  `test_watch` (3 of 3) and `zero_growth::a_watched_test_run_grows_nothing` pass by name.
+
+Nightly 48852666865's supply chain and cost guards are fixed by `fefd14707b` and
+`ea5665beec`, which its commit lacked. Its test jobs each failed one timing or rest test
+(`a_caller_waiting_for_the_request_gate_parks_without_its_core`, `a_cores_first_request_grows_nothing`
+256 bytes, `a_disk_change_grows_nothing` 155 bytes): read the next nightly before chasing them.
 
 ### Next
 
 **First, the red items below, in order**, each run by name once fixed. They are CI's
 failures on the pushed tree, so they come before any slice. Then check push CI again
-(`gh run list --limit 3`). rustfmt is clean, and `lsp_zero_growth` passes locally.
-1. `bun nv site --check changes review`: `changes` wants a `changed` entry or an `unseen`
-   record for `Core\Program::implementing` and the router-target feature (their tests
-   moved; `bun nv site --changes --unseen --why ...` if nothing a user sees moved), and
-   `review` wants the five texts `79a8ba6243` changed reviewed and stamped
-   (`bun nv site --review --stamp <key>`, keys as the check prints them).
-2. `cold_memory` (all three): the rests now swing by 32 bytes between walks (was up to
-   2,800 before `05e85f441c`). Something of about 32 bytes on the server thread still
-   depends on the last walk. Probe with `nvs_runtime::budget::thread_live_bytes()` around
-   `Documents::long_idle`, or look for a thread-local or a cached `Arc<str>` not freed
-   there (`signatures.rs` `RECORDING`, `counting.rs`, `lower/mutate.rs` `PLAN`).
-3. `nvs-lsp` `incremental`: `a_cold_index_checks_each_body_once` (25 bodies, not 48),
+(`gh run list --limit 3`; push run 48973092234 was still running at this hand-off).
+1. `cold_memory` (`crates/nvs-cli/tests/cold_memory.rs`, three:
+   `after_the_long_idle_the_live_heap_is_the_baseline_to_the_byte` 224 bytes, and the two
+   `walks_of_*` tests). What this session found: block dumps at each test rest (the
+   `blocks` feature, `.agent-tmp/rest-probes.patch`, which adds a `PROBE_DUMP` dump to
+   `live_at_rest` and process-heap probes to the server's long idle) differ **only in the
+   count of 32-byte blocks**, one or two per rest. Every other size cancels. The swing stays
+   at `NOVIS_INDEX_WORKERS=1`, so it is not the workers. A build with the feature and no dump
+   folder alternated by the file walked (`Base.nvs` 32 above `Helper.nvs`). On Windows every
+   frame is `<unknown>`, so run the dump under WSL (`bun nv linux-test`, passing
+   `NVS_BLOCKS_TRACE=32` and `PROBE_DUMP` through `WSLENV`), then group the 32-byte blocks
+   by frames with `.agent-tmp/b32.py <rest-a> <rest-b>`. Apply the patch with
+   `git apply`, run `cargo test --features nvs-cli/blocks --test cold_memory walks_of_one_library
+   -- --nocapture`, and `git restore` both files before a commit.
+2. `nvs-lsp` `incremental`: `a_cold_index_checks_each_body_once` (25 bodies, not 48),
    `a_cold_settle_parses_each_file_once_on_any_number_of_workers` (32 parses, not 44),
    `a_keystroke_counts_the_files_it_parsed_and_the_bodies_it_checked` (`parsed: 0`, wants
    1), `a_cached_analysis_reports_what_a_fresh_one_does_after_every_kind_of_edit` (the
    index differs after the subclass edit). The counts fall short, so a parse or a check
    path no longer counts: suspect the lean parse (`parse_with_trivia`), the survey's
    parses through the cache (stage 5), and the stub outputs a worker forgets.
-4. `nvs-lsp` `index::never_stale` (three): a loaded index differs from a cold build after
-   an edit, and holds 41,416 bytes against a built one's 34,305 once compacted
-   (`index.rs:1489`): suspect the postings (`index::Posted`) or `Declaration::symbol`
-   sharing, which a load may not compact the same way.
-5. `nvs-lsp` `walk`: `references_check_only_the_files_that_name_the_symbol` and
+3. `nvs-lsp` `index::never_stale` (three, `crates/nvs-lsp/tests/index.rs`): a loaded index
+   differs from a cold build after an edit, and holds 41,416 bytes against a built one's
+   34,305 once compacted (`index.rs:1489`): suspect the postings (`index::Posted`) or
+   `Declaration::symbol` sharing, which a load may not compact the same way.
+4. `nvs-lsp` `walk`: `references_check_only_the_files_that_name_the_symbol` and
    `no_request_waits_for_the_whole_queue`: references check 157 bodies and load 317 files
    against 17 and 37. A lender's whole program is analysed for a references request
    (stage 7's turn order or `unlend_parts`).
-6. `nvs-cli` `test_watch` (two): a watched pass checks 3 of 3 files, not the one changed.
-   The handoffs before named this: a one-shot check keeps stub outputs, so a later check
-   walks the file again (`CheckCache::keep_walked`, `20f061e20c`). A watched run is not
-   one-shot; it must keep its outputs.
-7. `nvs-cli` `zero_growth::a_watched_test_run_grows_nothing` (2,880 bytes): likely the
-   same cause as 6, or the pools (rerun it after `05e85f441c`).
+
+Items 2 to 4 were not rerun this session; their figures are the push run's.
 
 Not reproduced on Windows here, from the CI log: the asan job's failures were the
 coverage ones fixed above; Windows' two nextest LEAK reports (`lsp_replace`, `nvs-test

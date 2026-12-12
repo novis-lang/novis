@@ -27,6 +27,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **Take a traced block dump under WSL, because a Windows test binary's frames do not
+  resolve.** In `lean-front-end`'s stage 9, a `cold_memory` dump at each rest named the
+  32-byte blocks that swing, and every frame of their traces read `<unknown>`. Run the test
+  with `bun nv linux-test`, passing `NVS_BLOCKS_TRACE` through `WSLENV`. See
+  `crates/nvs-runtime/src/blocks.rs`, `dump`.
 - **Read a profile run's own warnings before you trust its ranking, because a data folder it
   cannot use changes the path the run takes.** In `lean-front-end`'s stage 9, every
   `start-cost --profile` ran `nvs` with its data folder under `/mnt`, which it refuses, so the
