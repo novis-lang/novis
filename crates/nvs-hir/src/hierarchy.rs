@@ -132,9 +132,7 @@ impl CoreRoster<'_> {
             Self::Trusted => false,
             Self::Names { closed, .. } => {
                 let written = qname.as_str();
-                closed
-                    .iter()
-                    .any(|name| name.eq_ignore_ascii_case(written))
+                closed.iter().any(|name| name.eq_ignore_ascii_case(written))
             }
         }
     }

@@ -88,7 +88,12 @@ impl UseMaps {
         after.checked_sub(1).and_then(|i| self.at[i].1.as_ref())
     }
 
-    fn walk(&mut self, stmts: &[Stmt], src: &SourceFile, imports: &mut std::slice::Iter<'_, Import>) {
+    fn walk(
+        &mut self,
+        stmts: &[Stmt],
+        src: &SourceFile,
+        imports: &mut std::slice::Iter<'_, Import>,
+    ) {
         let mut current: Option<Arc<UseMap>> = None;
         for stmt in stmts {
             match &stmt.kind {

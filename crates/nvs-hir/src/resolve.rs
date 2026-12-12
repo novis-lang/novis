@@ -132,8 +132,7 @@ impl Resolver {
     ) {
         let first = self.module.imports.len();
         self.collect_in(stmts, src, &[], diags);
-        let maps =
-            crate::use_maps::UseMaps::of_imports(stmts, src, &self.module.imports[first..]);
+        let maps = crate::use_maps::UseMaps::of_imports(stmts, src, &self.module.imports[first..]);
         self.module.use_maps.insert(src.id(), maps);
     }
 

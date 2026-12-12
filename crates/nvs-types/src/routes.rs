@@ -2583,7 +2583,11 @@ fn reading_callee(table: &RouteTable, handler: &str) -> Option<String> {
             if seen.contains(callee.as_str()) {
                 continue;
             }
-            if table.calls.get(callee.as_str()).is_some_and(|calls| calls.reads) {
+            if table
+                .calls
+                .get(callee.as_str())
+                .is_some_and(|calls| calls.reads)
+            {
                 return Some(callee);
             }
             seen.insert(callee.clone());
