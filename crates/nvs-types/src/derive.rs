@@ -999,7 +999,7 @@ pub const QUERY: &str = r"Core\Query";
 /// `callable` parameter of a user method. It carries nothing. A call that
 /// writes a method reference at the marked parameter is checked against the
 /// route table as a `Core\Router::url` link is. [`crate::route_params`] owns
-/// where it may be written, and [`crate::signatures::MethodSig::route_slots`]
+/// where it may be written, and [`crate::signatures::RareSig::route_slots`]
 /// carries it to the call.
 pub const ROUTE_TARGET: &str = r"Core\Router\Target";
 

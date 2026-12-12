@@ -4,7 +4,7 @@
 //!
 //! The sibling of [`crate::paths`], which reads `#[Core\Path]` the same way.
 //! [`declared_slots`] reads the marks off a method's parameters into
-//! [`RouteSlots`], which [`crate::signatures::MethodSig::route_slots`] carries
+//! [`RouteSlots`], which [`crate::signatures::RareSig::route_slots`] carries
 //! to every call of the method. [`check_marker_sites`] holds each mark to the
 //! parameter it means something on.
 //!

@@ -270,9 +270,11 @@ fn seed_class(
             .chain(class.instance.iter().map(|method| (method, false)))
         {
             let mut sig = method_sig(method, is_static, interner);
-            sig.core_class = Some(class.name);
+            let return_ty = sig.return_ty;
+            let rare = sig.rare_mut();
+            rare.core_class = Some(class.name);
             if decodes_a_document(class.name, method.name) {
-                sig.contagious_return = Some(sig.return_ty);
+                rare.contagious_return = Some(return_ty);
             }
             methods.insert(method.name.to_owned(), sig);
         }
@@ -286,7 +288,7 @@ fn seed_class(
         // a static one.
         if let Some(new) = nvs_stdlib::registry::constructor_of(class.name) {
             let mut sig = method_sig(new, false, interner);
-            sig.core_class = Some(class.name);
+            sig.rare_mut().core_class = Some(class.name);
             methods.insert(new.name.to_owned(), sig);
         }
         // No properties, for either kind: a `Core` instance's slots are
@@ -461,7 +463,7 @@ fn build_importable() -> Vec<&'static str> {
 ///
 /// Such a member's contagious parameter admits a `tainted` argument, and the
 /// class it builds is what the call answers
-/// (`MethodSig::contagious_return`). The class carries the mark through its
+/// (`RareSig::contagious_return`). The class carries the mark through its
 /// fields: `crate::expr::quals::converts_outside_text` makes a tainted argument
 /// outside text, so the decode site asks every text field to be `tainted`. A
 /// row and a test double read no document, so neither is one.
@@ -620,7 +622,6 @@ fn method_sig(
         // spelling for it, and a `Core` class is never extended —
         // see `MethodSig::returns_static`.
         returns_static: false,
-        params_bind_static: Vec::new(),
         return_binds_static: false,
         // `rule:core-api/shape-rules` R2: every `Core` parameter is callable by the registry's
         // `$name`. The row carries one name per positional slot and none
@@ -648,19 +649,22 @@ fn method_sig(
         defaults: defaults_of(method).into(),
         // The registry's own first-appearance order, never
         // recomputed here — see `CoreMethod::written`.
-        type_params: method
-            .written()
-            .into_iter()
-            .map(std::sync::Arc::from)
-            .collect(),
-        type_bounds: method
-            .bounded()
-            .into_iter()
-            .map(|(name, bound)| (std::sync::Arc::from(name), lower(bound, interner)))
-            .chain(case_bounds)
-            .collect(),
+        rare: crate::signatures::RareSig {
+            type_params: method
+                .written()
+                .into_iter()
+                .map(std::sync::Arc::from)
+                .collect(),
+            type_bounds: method
+                .bounded()
+                .into_iter()
+                .map(|(name, bound)| (std::sync::Arc::from(name), lower(bound, interner)))
+                .chain(case_bounds)
+                .collect(),
+            ..crate::signatures::RareSig::default()
+        }
+        .boxed(),
         return_ty,
-        contagious_return: None,
         // A `Core` member is reachable exactly one way (`rule:core-api/shape-rules`
         // R20): a static one through its class name, an instance
         // one through a value. The registry states which by which
@@ -683,8 +687,6 @@ fn method_sig(
         param_text: (0..method.positional().len())
             .map(|index| method.param_text(index))
             .collect(),
-        route_slots: None,
-        core_class: None,
     }
 }
 
@@ -1129,7 +1131,7 @@ fn lower(ty: &CoreTy, interner: &mut TypeInterner) -> TypeId {
         // rather than interning anything.
         CoreTy::Variadic(elem) => lower(elem, interner),
         // Both variable kinds intern as the same `Ty::TypeVar`: they differ
-        // only in where the binding comes from, and `MethodSig::type_params`
+        // only in where the binding comes from, and `RareSig::type_params`
         // is where that difference is recorded.
         CoreTy::Var(name)
         | CoreTy::Bounded(name, _)
@@ -1467,7 +1469,7 @@ mod tests {
                     params.join(", "),
                     interner.describe(method.return_ty),
                     method.is_static,
-                    method.contagious_return.is_some(),
+                    method.rare().contagious_return.is_some(),
                 )
             })
             .collect();
@@ -3267,7 +3269,7 @@ mod tests {
 
     /// The two variable kinds part company here and nowhere else: both lower
     /// to the same `Ty::TypeVar`, and only a `CoreTy::Written` one reaches
-    /// `MethodSig::type_params`, which is what `crate::expr` reads to decide
+    /// `RareSig::type_params`, which is what `crate::expr` reads to decide
     /// whether a call site may write `<...>` at all.
     #[test]
     fn only_a_written_variable_becomes_a_call_site_type_parameter() {
@@ -3283,7 +3285,7 @@ mod tests {
         )
         .expect("count is registered");
         assert!(sig.is_generic(&interner), "`count` mentions `T`");
-        assert!(sig.type_params.is_empty(), "but infers it from the subject");
+        assert!(sig.rare().type_params.is_empty(), "but infers it from the subject");
 
         let written = lower(&CoreTy::Written("T"), &mut interner);
         let inferred = lower(&CoreTy::Var("T"), &mut interner);

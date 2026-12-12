@@ -354,7 +354,6 @@ fn constructor(name: &str, interner: &mut TypeInterner) -> FxHashMap<String, Met
             // A constructor declares no return type at all, so there is
             // no `static` to bind — see `MethodSig::returns_static`.
             returns_static: false,
-            params_bind_static: Vec::new(),
             return_binds_static: false,
             // `rule:core-api/shape-rules` R2 reaches a synthesized member too: the parameter
             // is `$message`, and the bag is every other trailing bag's
@@ -372,14 +371,10 @@ fn constructor(name: &str, interner: &mut TypeInterner) -> FxHashMap<String, Met
             // carry a classification — see `MethodSig::param_quals`.
             param_quals: Vec::new().into(),
             param_text: Vec::new().into(),
-            route_slots: None,
-            core_class: None,
+            rare: None,
             variadic: false,
             defaults: vec![None, Some(ConstArg::Options(bag_defaults))].into(),
-            type_params: Vec::new(),
-            type_bounds: Vec::new(),
             return_ty: void,
-            contagious_return: None,
             is_static: false,
             interface_private: false,
             visibility: nvs_syntax::ast::Visibility::Public,

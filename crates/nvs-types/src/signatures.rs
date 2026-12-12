@@ -148,58 +148,18 @@ pub struct MethodSig {
     /// `crate::paths` is the one reader: it resolves a relative string literal
     /// written at a [`ParamText::Path`] parameter.
     pub param_text: Arc<[ParamText]>,
-    /// The `Core` class whose row this is, and `None` for every other
-    /// signature. A `tainted` argument refused at a [`Qual::Sink`] parameter
-    /// reads it to name the launderers of that class
-    /// (`crate::core_lib::sink_launderers`), and only once it is refused, so
-    /// a call that checks costs nothing more.
-    pub core_class: Option<&'static str>,
-    /// Which parameters carry `#[Core\Router\Target]` and
-    /// `#[Core\Router\Params]` (`rule:routing/a-route-target-parameter-is-checked-like-a-link`),
-    /// read by [`crate::route_params::declared_slots`]. `None` for every
-    /// signature that marks no `Target`, which is every signature but some
-    /// user methods'. A `Core` row never carries either mark.
+    /// The facts only a `Core` row, an extension method or a few user methods
+    /// have, and `None` for every other signature. Read through
+    /// [`Self::rare`], which returns an empty [`RareSig`] for `None`, and
+    /// written through [`Self::rare_mut`].
     ///
-    /// It is read off the signature a call resolves to, as
-    /// [`Self::param_text`] is, so an override neither inherits nor needs it.
-    pub route_slots: Option<crate::route_params::RouteSlots>,
-    /// The type parameters a **call site** must write, in the order its
-    /// `<...>` list binds them — `["T"]` for `Core\Json::decodeAs<T>`, and
-    /// empty for everything else.
-    ///
-    /// Only a `Core` member registered through [`crate::core_lib`] can have
-    /// any: `rule:types/declaration` parks user-declared generics, so
-    /// [`build_signatures`] always writes an empty list here. It is *not* the
-    /// list of every variable the signature mentions — an inferred one
-    /// ([`nvs_stdlib::registry::CoreTy::Var`]) is bound from an argument's
-    /// type and is deliberately not writable, so the two kinds are separated
-    /// at the registry and stay separated here.
-    /// Each name is shared, so a call's bindings copy no text.
-    pub type_params: Vec<std::sync::Arc<str>>,
-    /// Each bounded inferred variable and the type it must fit — `("T",
-    /// int|float|decimal)` for `Core\Math::abs`, and empty for everything
-    /// else. `nvs_stdlib::registry::CoreTy::Bounded` owns the rule;
-    /// `crate::expr::args`' `check_generic_args` applies it after binding.
-    pub type_bounds: Vec<(std::sync::Arc<str>, TypeId)>,
+    /// They are boxed because a class's method map keeps a `MethodSig` in
+    /// every bucket, empty or full, and these six fields were half of one.
+    /// **Cost:** one allocation for each signature that has one of them, and
+    /// 120 bytes less for every signature, in every bucket.
+    pub rare: Option<Box<RareSig>>,
     /// The declared return type (`mixed` if omitted).
     pub return_ty: TypeId,
-    /// What a call answers when an argument at a [`Qual::Contagious`]
-    /// parameter carried `tainted`, when the signature says so itself; `None`
-    /// answers `crate::expr::quals::tainted_result` of [`Self::return_ty`].
-    ///
-    /// A `Core` member that decodes a document into its written class writes
-    /// that class (`crate::core_lib`'s `decodes_a_document`), and the decode
-    /// site carries the mark into the class's text fields.
-    ///
-    /// An extension method writes one too, a built-in component's engine
-    /// included (`rule:security/extension-contagion`): its declared return with
-    /// `tainted` on every `string` and `bytes`, the fields of a shape included,
-    /// which `tainted_result` does not reach into.
-    /// `crate::ext_lib` owns why a shape is reached there and nowhere else, and
-    /// leaves it `None` for a return with no `string` or `bytes` in it, which
-    /// refuses a `tainted` argument as every such signature does. A `Some`
-    /// admits one (`crate::expr::quals::admits_tainted_argument_at`).
-    pub contagious_return: Option<TypeId>,
     /// Whether the declaration writes `static` as its **return type** — late
     /// static binding (`rule:statements/static-is-a-member-modifier`), seen as
     /// a type rather than as a dispatch.
@@ -232,10 +192,6 @@ pub struct MethodSig {
     /// for a representation, and a class and its subclass erase to the same
     /// `Ty::Object`.
     pub returns_static: bool,
-    /// Which parameters bind `static` to the class a call names, positionally,
-    /// and **empty** when none does. [`static_use`] decides each one, and
-    /// [`Self::bound_to`] applies them at a call.
-    pub params_bind_static: Vec<bool>,
     /// Whether the return type binds `static` to the class a call names. True
     /// for every return [`Self::returns_static`] is true for, and also for a
     /// `?static`, a `static[]` or any other type [`static_use`] admits.
@@ -295,7 +251,97 @@ pub struct MethodSig {
     pub generator: bool,
 }
 
+/// A signature's rare facts, kept behind [`MethodSig::rare`]. Every field's
+/// empty value is what a signature without the box has.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RareSig {
+    /// The `Core` class whose row this is, and `None` for every other
+    /// signature. A `tainted` argument refused at a [`Qual::Sink`] parameter
+    /// reads it to name the launderers of that class
+    /// (`crate::core_lib::sink_launderers`), and only once it is refused, so
+    /// a call that checks costs nothing more.
+    pub core_class: Option<&'static str>,
+    /// Which parameters carry `#[Core\Router\Target]` and
+    /// `#[Core\Router\Params]` (`rule:routing/a-route-target-parameter-is-checked-like-a-link`),
+    /// read by [`crate::route_params::declared_slots`]. `None` for every
+    /// signature that marks no `Target`, which is every signature but some
+    /// user methods'. A `Core` row never carries either mark.
+    ///
+    /// It is read off the signature a call resolves to, as
+    /// [`MethodSig::param_text`] is, so an override neither inherits nor needs it.
+    pub route_slots: Option<crate::route_params::RouteSlots>,
+    /// The type parameters a **call site** must write, in the order its
+    /// `<...>` list binds them — `["T"]` for `Core\Json::decodeAs<T>`, and
+    /// empty for everything else.
+    ///
+    /// Only a `Core` member registered through [`crate::core_lib`] can have
+    /// any: `rule:types/declaration` parks user-declared generics, so
+    /// [`build_signatures`] always writes an empty list here. It is *not* the
+    /// list of every variable the signature mentions — an inferred one
+    /// ([`nvs_stdlib::registry::CoreTy::Var`]) is bound from an argument's
+    /// type and is deliberately not writable, so the two kinds are separated
+    /// at the registry and stay separated here.
+    /// Each name is shared, so a call's bindings copy no text.
+    pub type_params: Vec<std::sync::Arc<str>>,
+    /// Each bounded inferred variable and the type it must fit — `("T",
+    /// int|float|decimal)` for `Core\Math::abs`, and empty for everything
+    /// else. `nvs_stdlib::registry::CoreTy::Bounded` owns the rule;
+    /// `crate::expr::args`' `check_generic_args` applies it after binding.
+    pub type_bounds: Vec<(std::sync::Arc<str>, TypeId)>,
+    /// What a call answers when an argument at a [`Qual::Contagious`]
+    /// parameter carried `tainted`, when the signature says so itself; `None`
+    /// answers `crate::expr::quals::tainted_result` of [`MethodSig::return_ty`].
+    ///
+    /// A `Core` member that decodes a document into its written class writes
+    /// that class (`crate::core_lib`'s `decodes_a_document`), and the decode
+    /// site carries the mark into the class's text fields.
+    ///
+    /// An extension method writes one too, a built-in component's engine
+    /// included (`rule:security/extension-contagion`): its declared return with
+    /// `tainted` on every `string` and `bytes`, the fields of a shape included,
+    /// which `tainted_result` does not reach into.
+    /// `crate::ext_lib` owns why a shape is reached there and nowhere else, and
+    /// leaves it `None` for a return with no `string` or `bytes` in it, which
+    /// refuses a `tainted` argument as every such signature does. A `Some`
+    /// admits one (`crate::expr::quals::admits_tainted_argument_at`).
+    pub contagious_return: Option<TypeId>,
+    /// Which parameters bind `static` to the class a call names, positionally,
+    /// and **empty** when none does. [`static_use`] decides each one, and
+    /// [`MethodSig::bound_to`] applies them at a call.
+    pub params_bind_static: Vec<bool>,
+}
+
+/// What [`MethodSig::rare`] returns for a signature with no box.
+static NO_RARE: RareSig = RareSig {
+    core_class: None,
+    route_slots: None,
+    type_params: Vec::new(),
+    type_bounds: Vec::new(),
+    contagious_return: None,
+    params_bind_static: Vec::new(),
+};
+
+impl RareSig {
+    /// This set in a box, or `None` when every field is empty, so a
+    /// signature without a rare fact allocates nothing.
+    #[must_use]
+    pub fn boxed(self) -> Option<Box<Self>> {
+        (self != NO_RARE).then(|| Box::new(self))
+    }
+}
+
 impl MethodSig {
+    /// The signature's rare facts, empty when it has none.
+    #[must_use]
+    pub fn rare(&self) -> &RareSig {
+        self.rare.as_deref().unwrap_or(&NO_RARE)
+    }
+
+    /// The signature's rare facts to write, boxed on the first write.
+    pub fn rare_mut(&mut self) -> &mut RareSig {
+        self.rare.get_or_insert_with(Box::default)
+    }
+
     /// How many arguments a call must supply — the number of leading
     /// parameters with no [`Self::defaults`] entry.
     ///
@@ -405,7 +451,7 @@ impl MethodSig {
     /// inside it: a shape's field, an object's property or `mixed`
     /// (`rule:security/extension-contagion`). That is an extension method
     /// whose result has text in it, the one signature that writes its own
-    /// [`Self::contagious_return`] and is not a `Core` row. Its native code
+    /// [`RareSig::contagious_return`] and is not a `Core` row. Its native code
     /// builds the result from everything it was handed, so a contagious
     /// argument is read with the classifier's full answer
     /// (`crate::expr::args`' `carries_contagion`), and admitted with the same
@@ -413,7 +459,8 @@ impl MethodSig {
     /// an argument only as far as its own row says.
     #[must_use]
     pub fn reads_whole_arguments(&self) -> bool {
-        self.core_class.is_none() && self.contagious_return.is_some()
+        let rare = self.rare();
+        rare.core_class.is_none() && rare.contagious_return.is_some()
     }
 
     /// What the text of the parameter filled by argument position `index`
@@ -460,18 +507,21 @@ impl MethodSig {
         bindings: &crate::generics::Bindings,
         interner: &mut crate::ty::TypeInterner,
     ) -> Self {
-        Self {
+        let mut out = Self {
             params: self
                 .params
                 .iter()
                 .map(|id| crate::generics::substitute(*id, bindings, interner))
                 .collect(),
             return_ty: crate::generics::substitute(self.return_ty, bindings, interner),
-            contagious_return: self
-                .contagious_return
-                .map(|id| crate::generics::substitute(id, bindings, interner)),
             ..self
+        };
+        if let Some(rare) = out.rare.as_deref_mut()
+            && let Some(id) = rare.contagious_return
+        {
+            rare.contagious_return = Some(crate::generics::substitute(id, bindings, interner));
         }
+        out
     }
 
     /// This signature as a call on `called` sees it, when `declaring` declares
@@ -486,12 +536,13 @@ impl MethodSig {
         interner: &mut crate::ty::TypeInterner,
     ) -> Self {
         let mut out = self.clone();
-        if self.params_bind_static.iter().any(|binds| *binds) {
+        let binds_static = &self.rare().params_bind_static;
+        if binds_static.iter().any(|binds| *binds) {
             out.params = self
                 .params
                 .iter()
                 .zip(
-                    self.params_bind_static
+                    binds_static
                         .iter()
                         .chain(std::iter::repeat(&false)),
                 )
@@ -513,7 +564,7 @@ impl MethodSig {
     /// Whether any position of this signature binds `static` at a call.
     #[must_use]
     pub fn binds_static(&self) -> bool {
-        self.return_binds_static || self.params_bind_static.iter().any(|b| *b)
+        self.return_binds_static || self.rare().params_bind_static.iter().any(|b| *b)
     }
 }
 
@@ -2172,16 +2223,16 @@ fn collect_member(
                     // `MethodSig::param_quals`.
                     param_quals: Vec::new().into(),
                     param_text: param_text.into(),
-                    route_slots,
-                    core_class: None,
                     // `rule:types/declaration`: a user-declared method
                     // has no type parameters to write.
-                    type_params: Vec::new(),
-                    type_bounds: Vec::new(),
+                    rare: RareSig {
+                        route_slots,
+                        params_bind_static,
+                        ..RareSig::default()
+                    }
+                    .boxed(),
                     return_ty,
-                    contagious_return: None,
                     returns_static,
-                    params_bind_static,
                     return_binds_static,
                     is_static,
                     interface_private,

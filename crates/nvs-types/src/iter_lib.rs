@@ -377,20 +377,15 @@ pub(crate) fn bodiless(names: &[&str], params: Vec<TypeId>, return_ty: TypeId) -
         // row, so nothing classified it — see `MethodSig::param_quals`.
         param_quals: Vec::new().into(),
         param_text: Vec::new().into(),
-        route_slots: None,
-        core_class: None,
+        rare: None,
         defaults: vec![None; params.len()].into(),
         param_names: names.iter().map(|name| (*name).to_owned()).collect(),
         params: params.into(),
         variadic: false,
-        type_params: Vec::new(),
-        type_bounds: Vec::new(),
         return_ty,
-        contagious_return: None,
         // `rule:iteration/concrete-generic-implements`'s two interfaces answer `T` and `bool`, never the
         // called class — see `MethodSig::returns_static`.
         returns_static: false,
-        params_bind_static: Vec::new(),
         return_binds_static: false,
         // Overridden for `Parses`, whose pair is `public static`.
         is_static: false,

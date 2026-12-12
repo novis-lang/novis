@@ -507,9 +507,10 @@ const CODE_EVERY_CORE: Ratios = Ratios {
 /// finds what each file read in sorted lists of the graph's rows. The attribute table keeps no
 /// entry for a declaration with no attribute. The check cache keeps each file's output in a box
 /// of its own, so its map holds no 2.8 KB per bucket. A resolved call keeps the type an `extend`
-/// block adds its method to and its route slots in its box of rare facts.
+/// block adds its method to and its route slots in its box of rare facts. A method's signature
+/// keeps its rare facts in a box too, so a class's method map holds 136 bytes per bucket.
 const CHECK: Ratios = Ratios {
-    peak_per_byte: 69.3,
+    peak_per_byte: 67.8,
     allocations_per_token: 8.9,
     parses_per_file: 1.1,
     loads_per_file: 1.1,

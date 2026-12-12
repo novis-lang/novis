@@ -887,7 +887,7 @@ pub struct WrittenTypeArg {
     /// the case's integer of an enum, or `0` for a static method.
     /// [`ResolvedCall::added_to`] reads it.
     pub added_to: Option<QName>,
-    /// [`crate::signatures::MethodSig::route_slots`], kept with the call so an
+    /// [`crate::signatures::RareSig::route_slots`], kept with the call so an
     /// editor reads which argument is a route and which its values from the
     /// call it already holds. `None` for a call of a method that marks no
     /// route parameter. [`ResolvedCall::route_slots`] reads it.
@@ -4938,16 +4938,18 @@ mod tests {
 
     /// One entry is as wide as the widest variant, and the table holds one per recorded
     /// expression of every checked file. A call's resolution and a property's observer and
-    /// guard are boxed, so the common entries stay small. It was 448 bytes with the call inline.
-    /// A call's boxed resolution keeps its rare type-argument facts in a box of their own:
-    /// Its argument slots are a shared list, so the lowering copies none. The type an `extend`
-    /// block adds a method to and a route's slots are in that box too: 208 bytes, down from
-    /// about 380 with the rare facts inline.
+    /// guard are boxed, so the common entries stay small: 144 bytes, down from 448.
+    /// A call's resolution keeps its rare facts in a box of their own: its type-argument
+    /// facts, the type an `extend` block adds a method to and a route's slots. Its argument
+    /// slots are a shared list. It is 208 bytes, down from about 380.
+    /// A class's method map keeps a `MethodSig` in every bucket, empty or full, so its rare
+    /// facts are boxed the same way (`RareSig`): 136 bytes, down from 248.
     #[test]
     #[cfg(target_pointer_width = "64")]
     fn an_entry_costs_a_bounded_number_of_bytes() {
         assert_eq!(std::mem::size_of::<ExprInfo>(), 144);
         assert_eq!(std::mem::size_of::<ResolvedCall>(), 208);
+        assert_eq!(std::mem::size_of::<crate::signatures::MethodSig>(), 136);
     }
 
     #[test]

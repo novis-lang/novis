@@ -23,7 +23,7 @@
 //! - A parameter with `"sink": true` is [`Qual::Sink`], which refuses a `tainted` argument. Every
 //!   other parameter is [`Qual::Contagious`] (`rule:security/extension-contagion`): a `tainted`
 //!   argument is accepted, and every `string` and `bytes` in the result is `tainted`, the fields
-//!   of a shape included ([`MethodSig::contagious_return`]). A result with neither in it refuses
+//!   of a shape included ([`RareSig::contagious_return`]). A result with neither in it refuses
 //!   the argument, as a `Core` row's does. A built-in component's engine is no exception.
 //! - A method with `"source": true` returns its type made `tainted`, the fields of a shape
 //!   included, so its result is `tainted` whatever its arguments are.
@@ -72,7 +72,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::defaults::ConstArg;
 use crate::enums::{EnumBacking, EnumInfo, EnumTable, EnumValue};
-use crate::signatures::{ConstSig, MethodSig, SignatureTable};
+use crate::signatures::{ConstSig, MethodSig, RareSig, SignatureTable};
 use crate::ty::{ShapeField, Ty, TypeId, TypeInterner};
 
 /// The classes of `manifests` as name resolution reads them: each class's name, the methods and
@@ -322,7 +322,6 @@ fn method_sig(
             .map(|ty| lower(manifest, ty, interner))
             .collect(),
         returns_static: false,
-        params_bind_static: Vec::new(),
         return_binds_static: false,
         param_names: method
             .params
@@ -354,14 +353,16 @@ fn method_sig(
                     .and_then(|value| const_value(ty, value))
             })
             .collect(),
-        type_params: Vec::new(),
-        type_bounds: Vec::new(),
         return_ty: if manifest.is_source(method) {
             tainted
         } else {
             returns
         },
-        contagious_return: (tainted != returns).then_some(tainted),
+        rare: RareSig {
+            contagious_return: (tainted != returns).then_some(tainted),
+            ..RareSig::default()
+        }
+        .boxed(),
         // An extension declares one class of `static` methods and nothing else
         // (`rule:classes/no-free-functions-or-constants`).
         is_static: true,
@@ -371,8 +372,6 @@ fn method_sig(
         has_body: true,
         generator: false,
         param_text: vec![ParamText::Plain; count].into(),
-        route_slots: None,
-        core_class: None,
     }
 }
 
@@ -430,7 +429,7 @@ fn lower_shape(manifest: &Manifest, fields: &[Field], interner: &mut TypeInterne
 
 /// `returns` with `tainted` set on every `string` and `bytes` in it, the fields
 /// of a shape included: a `"source": true` method's return type, and the
-/// [`MethodSig::contagious_return`] of every loaded extension's method whose result has text in it.
+/// [`RareSig::contagious_return`] of every loaded extension's method whose result has text in it.
 ///
 /// [`crate::expr::quals::tainted_result`] stops at a shape's fields, because
 /// the fields of a value that already exists are qualified where they are

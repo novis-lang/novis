@@ -1081,7 +1081,7 @@ pub(crate) fn secret_result(ty: TypeId, interner: &mut TypeInterner) -> TypeId {
 /// the case [`admits_tainted_argument`] refuses the argument for rather than
 /// laundering it. An extension method's result is the one shape whose fields
 /// are all its call's output, and it writes its own
-/// [`MethodSig::contagious_return`] that reaches them ([`contagious_result`]).
+/// [`RareSig::contagious_return`](crate::signatures::RareSig::contagious_return) that reaches them ([`contagious_result`]).
 ///
 /// It also reaches each type argument of a `Core` class whose arguments are
 /// slices of what the member read, such as `Core\Csv\Rows<string>`
@@ -1220,7 +1220,7 @@ fn all_unchecked(ty: TypeId, interner: &TypeInterner) -> bool {
 
 /// [`admits_tainted_argument`] for the parameter at `index` of `sig`: a
 /// [`Qual::Contagious`] parameter of a signature that writes its own
-/// [`MethodSig::contagious_return`] admits a `tainted` argument, because that
+/// [`RareSig::contagious_return`](crate::signatures::RareSig::contagious_return) admits a `tainted` argument, because that
 /// return carries the qualifier wherever the answer has text. Every other
 /// parameter is asked [`admits_tainted_argument`]'s question unchanged.
 pub(crate) fn admits_tainted_argument_at(
@@ -1228,14 +1228,14 @@ pub(crate) fn admits_tainted_argument_at(
     index: usize,
     interner: &mut TypeInterner,
 ) -> bool {
-    match (sig.qual_at(index), sig.contagious_return) {
+    match (sig.qual_at(index), sig.rare().contagious_return) {
         (Some(Qual::Contagious), Some(_)) => true,
         (qual, _) => admits_tainted_argument(qual, sig.return_ty, interner),
     }
 }
 
 /// What a call to `sig` answers when one of its contagious arguments carried
-/// `tainted`: the signature's own [`MethodSig::contagious_return`] when it
+/// `tainted`: the signature's own [`RareSig::contagious_return`](crate::signatures::RareSig::contagious_return) when it
 /// writes one, and otherwise [`tainted_result`] of `returned`, the return
 /// type after the call site bound `static` and the type variables.
 pub(crate) fn contagious_result(
@@ -1243,7 +1243,7 @@ pub(crate) fn contagious_result(
     returned: TypeId,
     interner: &mut TypeInterner,
 ) -> TypeId {
-    match sig.and_then(|sig| sig.contagious_return) {
+    match sig.and_then(|sig| sig.rare().contagious_return) {
         Some(tainted) => tainted,
         None => tainted_result(returned, interner),
     }

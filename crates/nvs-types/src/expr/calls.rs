@@ -589,11 +589,11 @@ fn same_signature(a: &MethodSig, b: &MethodSig) -> bool {
         && a.inout == b.inout
         && a.variadic == b.variadic
         && a.defaults == b.defaults
-        && a.type_params == b.type_params
-        && a.type_bounds == b.type_bounds
+        && a.rare().type_params == b.rare().type_params
+        && a.rare().type_bounds == b.rare().type_bounds
         && a.return_ty == b.return_ty
         && a.returns_static == b.returns_static
-        && a.params_bind_static == b.params_bind_static
+        && a.rare().params_bind_static == b.rare().params_bind_static
         && a.return_binds_static == b.return_binds_static
         && a.is_static == b.is_static
         && a.generator == b.generator
@@ -1675,7 +1675,7 @@ fn constructor_accepts_everything(
 /// position that does hand it something. The refusal that costs is the safe
 /// direction, and bare `callable` is still the way to write "any callable".
 ///
-/// A bounded variable (`MethodSig::type_bounds`) is its bound here: no argument
+/// A bounded variable (`RareSig::type_bounds`) is its bound here: no argument
 /// binds it at a reference, so `Core\Math::abs` is
 /// `callable(int|float|decimal): int|float|decimal`.
 ///
@@ -1685,12 +1685,12 @@ fn constructor_accepts_everything(
 /// the thunk passes the bag's defaults ([`method_ref_arity`]).
 fn method_ref_type(sig: &MethodSig, env: &mut Env<'_>) -> TypeId {
     let arity = method_ref_arity(&sig.params, env.interner);
-    if sig.type_bounds.is_empty() {
+    if sig.rare().type_bounds.is_empty() {
         return env
             .interner
             .callable_sig(sig.params[..arity].to_vec(), sig.return_ty);
     }
-    let bindings: crate::generics::Bindings = sig.type_bounds.iter().cloned().collect();
+    let bindings: crate::generics::Bindings = sig.rare().type_bounds.iter().cloned().collect();
     let bounded = sig.clone().substituted(&bindings, env.interner);
     env.interner
         .callable_sig(bounded.params[..arity].to_vec(), bounded.return_ty)
@@ -2136,7 +2136,7 @@ pub(crate) fn resolved_call(
     let extension = signatures.is_extension(&qname);
     let class = signatures.get(&qname);
     let added_to = class.and_then(|class| class.added_to.clone());
-    let route_slots = sig.route_slots;
+    let route_slots = sig.rare().route_slots;
     // The declaring class's own key, shared. A signature no class declares, such as a
     // synthesized constructor, makes its name once.
     let method = class

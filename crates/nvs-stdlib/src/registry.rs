@@ -609,7 +609,7 @@ pub enum CoreTy {
     /// is written, with the same mismatch a parameter declared as the bound
     /// would report, and a variable the call leaves unbound is the bound
     /// rather than `mixed`. `nvs_types::core_lib` interns it as the plain
-    /// variable and records the bound in `MethodSig::type_bounds`, which
+    /// variable and records the bound in `RareSig::type_bounds`, which
     /// `nvs_types::expr::args`' `check_generic_args` reads after binding.
     ///
     /// Spelled as its name, as [`Self::Var`] is, so a signature reads

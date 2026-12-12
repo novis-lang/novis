@@ -370,7 +370,7 @@ pub(crate) fn record_site(
 /// route as a value
 /// (`rule:routing/a-route-target-parameter-is-checked-like-a-link`).
 ///
-/// A signature with no [`crate::signatures::MethodSig::route_slots`] records
+/// A signature with no [`crate::signatures::RareSig::route_slots`] records
 /// nothing, so the caller asks for every resolved call.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn record_target_site(
@@ -383,7 +383,7 @@ pub(crate) fn record_target_site(
     ctx: &Ctx<'_>,
     env: &mut Env<'_>,
 ) {
-    let Some(route) = sig.route_slots else {
+    let Some(route) = sig.rare().route_slots else {
         return;
     };
     let params = route

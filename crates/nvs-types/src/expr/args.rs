@@ -1185,7 +1185,7 @@ pub(crate) fn call_list(args: &CallArgs) -> &[Arg] {
 /// where the call's answer can carry it back, which is
 /// [`admits_tainted_argument_at`]'s rule for a parameter.
 fn option_admitted(qual: Option<Qual>, sig: &MethodSig, interner: &mut TypeInterner) -> Admitted {
-    let tainted = match (qual, sig.contagious_return) {
+    let tainted = match (qual, sig.rare().contagious_return) {
         (Some(Qual::Contagious), Some(_)) => true,
         (qual, _) => super::quals::admits_tainted_argument(qual, sig.return_ty, interner),
     };
@@ -1498,7 +1498,7 @@ fn sink_site(sig: &MethodSig, slot: ArgSlot) -> Option<SinkSite> {
     };
     matches!(sig.qual_at(index), Some(Qual::Sink)).then(|| SinkSite {
         text: sig.text_at(index),
-        class: sig.core_class,
+        class: sig.rare().core_class,
     })
 }
 
@@ -2406,7 +2406,7 @@ pub(crate) fn check_generic_args(
             // A variable that keeps only an enum is its bound in the
             // expectation, so the literal is placed as the row wrote it.
             let mut placed = bindings.clone();
-            for (name, bound) in &sig.type_bounds {
+            for (name, bound) in &sig.rare().type_bounds {
                 if crate::core_lib::binds_only_an_enum(name) {
                     placed.entry(name.clone()).or_insert(*bound);
                 }
@@ -2430,7 +2430,7 @@ pub(crate) fn check_generic_args(
     // reports an argument that does not fit with the ordinary mismatch. A
     // variable that keeps only an enum (`nvs_stdlib::arr::CASE_KEYS`) is its
     // bound for any other binding, an enum inside a union too.
-    for (name, bound) in &sig.type_bounds {
+    for (name, bound) in &sig.rare().type_bounds {
         let fits = bindings.get(name).is_some_and(|bound_to| {
             if crate::core_lib::binds_only_an_enum(name) {
                 matches!(env.interner.get(*bound_to), Ty::Enum(..))
@@ -2621,12 +2621,12 @@ pub(crate) fn check_written_type_args(
     else {
         // Nothing written. Only a member that *requires* one has anything to
         // say about that; every other call takes this path and is unchanged.
-        if !sig.type_params.is_empty() {
+        if !sig.rare().type_params.is_empty() {
             report_type_arg_count(&sig, &member(), call_span, env);
         }
         return (Some(sig), written);
     };
-    if sig.type_params.is_empty() {
+    if sig.rare().type_params.is_empty() {
         env.diags.report(
             Diagnostic::error(
                 code::E_TYPE_ARGS_NOT_GENERIC,
@@ -2640,10 +2640,11 @@ pub(crate) fn check_written_type_args(
         );
         return (Some(sig), written);
     }
-    if written.len() != sig.type_params.len() {
+    if written.len() != sig.rare().type_params.len() {
         report_type_arg_count(&sig, &member(), span, env);
     }
     let bindings: crate::generics::Bindings = sig
+        .rare()
         .type_params
         .iter()
         .cloned()
@@ -3012,8 +3013,8 @@ pub(crate) fn written_enum_of(
 /// `E_TYPE_ARG_COUNT` for a call site, from both places [`check_written_type_args`]
 /// reports it: a list of the wrong length, and no list at all.
 pub(crate) fn report_type_arg_count(sig: &MethodSig, member: &str, span: Span, env: &mut Env<'_>) {
-    let names = sig.type_params.join(", ");
-    let expected = sig.type_params.len();
+    let names = sig.rare().type_params.join(", ");
+    let expected = sig.rare().type_params.len();
     env.diags.report(
         Diagnostic::error(
             code::E_TYPE_ARG_COUNT,
@@ -3119,7 +3120,7 @@ pub(crate) fn help_function_for_a_subclass(
     let (CallArgs::List(list), Some(sig)) = (args, sig) else {
         return;
     };
-    if env.diags.len() == before || sig.core_class.is_some() || !sig.param_quals.is_empty() {
+    if env.diags.len() == before || sig.rare().core_class.is_some() || !sig.param_quals.is_empty() {
         return;
     }
     for ((arg, slot), &actual) in list.iter().zip(slots).zip(arg_types) {
@@ -3129,7 +3130,7 @@ pub(crate) fn help_function_for_a_subclass(
         let Some(&declared) = sig.params.get(index) else {
             continue;
         };
-        let binds = sig.params_bind_static.get(index).copied().unwrap_or(false);
+        let binds = sig.rare().params_bind_static.get(index).copied().unwrap_or(false);
         let Some((taken, narrower)) = narrower_class_param(declared, actual, env) else {
             continue;
         };
