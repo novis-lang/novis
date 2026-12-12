@@ -366,11 +366,11 @@ fn constructor(name: &str, interner: &mut TypeInterner) -> FxHashMap<String, Met
             ]
             .into(),
             inout: vec![false, false].into(),
-            covariant: Vec::new().into(),
+            covariant: std::sync::Arc::default(),
             // Synthesized here rather than registered, so there is no row to
             // carry a classification — see `MethodSig::param_quals`.
-            param_quals: Vec::new().into(),
-            param_text: Vec::new().into(),
+            param_quals: std::sync::Arc::default(),
+            param_text: std::sync::Arc::default(),
             core_class: None,
             rare: None,
             variadic: false,

@@ -372,11 +372,11 @@ pub(crate) fn bodiless(names: &[&str], params: Vec<TypeId>, return_ty: TypeId) -
     );
     MethodSig {
         inout: vec![false; params.len()].into(),
-        covariant: Vec::new().into(),
+        covariant: std::sync::Arc::default(),
         // A reserved interface is declared by its own rule, not by a registry
         // row, so nothing classified it — see `MethodSig::param_quals`.
-        param_quals: Vec::new().into(),
-        param_text: Vec::new().into(),
+        param_quals: std::sync::Arc::default(),
+        param_text: std::sync::Arc::default(),
         core_class: None,
         rare: None,
         defaults: vec![None; params.len()].into(),

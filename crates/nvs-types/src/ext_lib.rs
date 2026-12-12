@@ -403,7 +403,7 @@ fn method_sig(
             })
             .collect(),
         inout: vec![false; count].into(),
-        covariant: Vec::new().into(),
+        covariant: std::sync::Arc::default(),
         variadic: false,
         defaults: method
             .params

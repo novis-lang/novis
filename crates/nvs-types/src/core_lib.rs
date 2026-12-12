@@ -671,7 +671,7 @@ fn method_sig(
         // no `Core` parameter is ever by-reference. Not a gap in
         // the registry — a property of the convention.
         inout: vec![false; method.params.len()].into(),
-        covariant: Vec::new().into(),
+        covariant: std::sync::Arc::default(),
         // The last parameter's own shape says it — a
         // `CoreTy::Variadic` there and nowhere else, which that
         // variant's docs hold. `MethodSig::params` keeps the
