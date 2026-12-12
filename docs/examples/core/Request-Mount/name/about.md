@@ -5,7 +5,8 @@ You give a mount its name in the server configuration. Write `name = "admin"` in
 
 One program can then serve two addresses and act differently at each one. A mount with a pattern
 can put its captures into the name, such as `name = "shop_{1:lower}"`. A name has only ASCII letters,
-digits and `_`, and it does not start with a digit. Two mounts cannot have the same name.
+digits and `_`, and it does not start with a digit. Two mounts cannot have the same name. The name
+is returned exactly as it is written, with its case, so `Shop` and `shop` are two different names.
 
 The string is not tainted. The person who runs the server wrote it, so you can use it like any other
 string in your program.

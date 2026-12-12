@@ -89,7 +89,9 @@ use crate::agent::{SCHEMA_VERSION, pretty};
 /// index lists every name in the project and every place it is used. A call
 /// first compares the size and the change time of every file with the
 /// index. It reads only the files that changed, and it checks only those
-/// files and the files that use a changed declaration.
+/// files and the files that use a changed declaration. When the data folder
+/// cannot be written, the index file is saved in your cache folder, and the
+/// call prints one line on standard error that names both folders.
 ///
 /// Write a name in full, with its namespace, as `'Shop\Cart::addItem'`.
 /// Put it in single quotes, so that the shell keeps the backslashes. A
@@ -144,7 +146,8 @@ enum Command {
         json: bool,
     },
     /// Print what a file declares, one line each. The constants, properties
-    /// and methods of a class are indented under it.
+    /// and methods of a class are indented under it. It reads only this file
+    /// and does not use the index.
     Outline {
         /// The file, as `src/Cart.nvs`.
         file: String,

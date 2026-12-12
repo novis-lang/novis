@@ -2367,7 +2367,7 @@
     "Core\\Program::id": "1968df2b1f5082bc"
   },
   "docs/examples/core/Program/implementing/about.md": {
-    "Core\\Program::implementing": "cd66b43563d857d6"
+    "Core\\Program::implementing": "324cc7d32043fc18"
   },
   "docs/examples/core/Program/implementingWith/about.md": {
     "Core\\Program::implementingWith": "4a93db638b621f5d"
@@ -2745,7 +2745,7 @@
     "Core\\Request::queryParametersAs": "57e47769b0c93736"
   },
   "docs/examples/core/Request/queryString/about.md": {
-    "Core\\Request::queryString": "234514834c18a1ea"
+    "Core\\Request::queryString": "4566bc45ae61e789"
   },
   "docs/examples/core/Request/route/about.md": {
     "Core\\Request::route": "3dcf72af55aa5919"
@@ -2760,7 +2760,7 @@
     "Core\\Request\\Mount::captures": "bcbd04da00d8d1b7"
   },
   "docs/examples/core/Request-Mount/name/about.md": {
-    "Core\\Request\\Mount::name": "298fb42bc522d328"
+    "Core\\Request\\Mount::name": "d19be463db01707a"
   },
   "docs/examples/core/Request-Mount/prefix/about.md": {
     "Core\\Request\\Mount::prefix": "d12d870f504fda8c"
@@ -3987,7 +3987,7 @@
     "lang:attributes/core-command-and-core-option-the-command-table": "d268dbada7bd507d"
   },
   "docs/examples/lang/attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec/about.md": {
-    "lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec": "ee9eaff3e3c24290"
+    "lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec": "0136c3d70460942d"
   },
   "docs/examples/lang/attributes/core-program-implementing-i-every-class-that-is-an-i/about.md": {
     "lang:attributes/core-program-implementing-i-every-class-that-is-an-i": "d786b7945c4b17e8"
@@ -3999,7 +3999,7 @@
     "lang:attributes/core-route-and-core-access-the-route-table": "92edb152fe5cea7e"
   },
   "docs/examples/lang/attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route/about.md": {
-    "lang:attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route": "14e454a91b29446c"
+    "lang:attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route": "deccab82c52da3e8"
   },
   "docs/examples/lang/attributes/reading-attributes-back-core-attributes-get-and-all/about.md": {
     "lang:attributes/reading-attributes-back-core-attributes-get-and-all": "fe9a160f84e7b5a4"
@@ -4893,7 +4893,7 @@
     "tools:cli/nvs-check": "ed4550a5394b9ac4"
   },
   "docs/examples/tools/cli/nvs-code/about.md": {
-    "tools:cli/nvs-code": "8c578f9bcf30af73"
+    "tools:cli/nvs-code": "e33e59595bd3fa73"
   },
   "docs/examples/tools/cli/nvs-config-check-and-nvs-config-dump/about.md": {
     "tools:cli/nvs-config-check-and-nvs-config-dump": "f7bd9653f13ddf1b"
@@ -5097,7 +5097,7 @@
     "tools:server/nvs-reload": "d0052a47ec42a750"
   },
   "docs/examples/tools/server/nvs-serve/about.md": {
-    "tools:server/nvs-serve": "5d1c4d5c42b354f3"
+    "tools:server/nvs-serve": "92eaa7020b22cf35"
   },
   "docs/examples/tools/server/nvs-service/about.md": {
     "tools:server/nvs-service": "7674a95f0e34941f"
@@ -7808,7 +7808,7 @@
     "Core\\Program::id": "894ae9e6618b1ae6"
   },
   "help:Core\\Program::implementing": {
-    "Core\\Program::implementing": "94a56b0b1155076e"
+    "Core\\Program::implementing": "437acc7dbfb535d8"
   },
   "help:Core\\Program::implementingWith": {
     "Core\\Program::implementingWith": "e18398cf84029588"
@@ -8198,7 +8198,7 @@
     "Core\\Request::queryParametersAs": "9c537c9ab30e66ae"
   },
   "help:Core\\Request::queryString": {
-    "Core\\Request::queryString": "3fc6432c6f5d0f02"
+    "Core\\Request::queryString": "ef109db4c118e400"
   },
   "help:Core\\Request::route": {
     "Core\\Request::route": "2221ca70885aba9d"
@@ -8213,7 +8213,7 @@
     "Core\\Request\\Mount::captures": "eec9eba88e1e8616"
   },
   "help:Core\\Request\\Mount::name": {
-    "Core\\Request\\Mount::name": "3ddfe341b550d028"
+    "Core\\Request\\Mount::name": "83b3d77712f0c120"
   },
   "help:Core\\Request\\Mount::prefix": {
     "Core\\Request\\Mount::prefix": "d033b6753dd956ea"
@@ -10322,7 +10322,7 @@
     "tools:cli/nvs-check": "2d6cce09764d6f08"
   },
   "help:tools:cli/nvs-code": {
-    "tools:cli/nvs-code": "24124c255461a600"
+    "tools:cli/nvs-code": "eb7045a2dee22cc9"
   },
   "help:tools:cli/nvs-config-check-and-nvs-config-dump": {
     "tools:cli/nvs-config-check-and-nvs-config-dump": "22faed874f4a87f9"
@@ -10526,7 +10526,7 @@
     "tools:server/nvs-reload": "0409befa28c36d00"
   },
   "help:tools:server/nvs-serve": {
-    "tools:server/nvs-serve": "5395c66218a8d703"
+    "tools:server/nvs-serve": "3fd8e28c39f57f2f"
   },
   "help:tools:server/nvs-service": {
     "tools:server/nvs-service": "66911d4ea0361d59"
@@ -10552,7 +10552,7 @@
     "lang:attributes/core-program-implementingwith-i-t-member-every-implementor-with-one-attribute": "e4c9ab67937b5dbe"
   },
   "syntax/attributes/json.mdx": {
-    "lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec": "ff583e555cfd580a"
+    "lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec": "a065ad6e467fd341"
   },
   "syntax/attributes/routes.mdx": {
     "Core\\Router::dispatch": "b49c07bd7c088da9",
@@ -10561,7 +10561,7 @@
     "Core\\Router\\Responder": "655a5264b89d1db2",
     "lang:attributes/core-api-and-the-openapi-document": "dbc34a0f7cc95e98",
     "lang:attributes/core-route-and-core-access-the-route-table": "fcd298de7d6100fc",
-    "lang:attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route": "cd964e524d6a941d"
+    "lang:attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route": "85297b73c9bd13a0"
   },
   "syntax/attributes/writing-and-reading.mdx": {
     "lang:attributes/an-attribute-is-declared-with-the-places-it-may-be-used": "ce4bd8cfb011f986",
@@ -10935,7 +10935,7 @@
   "tools/cli/index.mdx": {
     "tools:cli/nvs-cache": "f0f067f57a14eac6",
     "tools:cli/nvs-check": "c0a8cac2a84ab908",
-    "tools:cli/nvs-code": "e8138383f6b1630f",
+    "tools:cli/nvs-code": "9e536220d8a228d8",
     "tools:cli/nvs-update-check": "971af16ea694d7c2",
     "tools:cli/one-binary": "0df39375b753ae9c",
     "tools:cli/the-compile-cache": "6596006c076a024a"

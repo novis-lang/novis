@@ -132,6 +132,11 @@ names that file. Run the command again.
 When files of the project have errors, `nvs code` prints a warning that names the first five of them.
 A use inside such a file may be missing from the result.
 
+`nvs code` saves an index of your project in a file, so the next call reads only the files that
+changed. The file is in the Novis data folder. When that folder cannot be written, the file is in
+your cache folder, and `nvs code` prints one line that names both folders. `nvs code outline` reads
+only the file you name and does not use the index.
+
 [Reference: nvs code](/reference/cli/nvs-code/) has every command and its options.
 
 ## The compile cache

@@ -2,8 +2,9 @@
 
 `nvs serve app.nvs` serves one file at `/`. Without a file, it serves what the `[[server.mount]]`
 blocks of `nvs.toml` name. The server listens on `127.0.0.1:8000`, or on the address that
-`--listen`, `--port` or `[server] listen` sets. It compiles every file at the start, so a program
-with a compile error never answers a request. Development and production use the same command.
+`--listen`, `--port` or `[server] listen` sets. It compiles every file at the start. A file with a
+compile error never runs, and its requests get the status `500` until you fix it. When no file
+compiles, the server does not start. Development and production use the same command.
 
 The server shares new connections between all CPU cores. It does the same with the `[queue]`
 workers, which run background jobs.

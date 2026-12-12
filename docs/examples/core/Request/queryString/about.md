@@ -4,7 +4,7 @@ the client, so Novis does not allow it in an SQL query or in HTML until you esca
 
 The text is returned exactly as it arrived. It is not decoded, so `+` stays a `+` and `%20` stays
 `%20`. An address with no `?` gives the empty string `""`. An address that ends with `?` gives `""`
-too.
+too. The body of a `POST` request is not part of the query string, even when it is a form.
 
 To read one decoded value, use `Core\Request::queryParameter`. When a name is sent twice, such as
 `tag=red&tag=new`, `queryParameter` returns only the last value. `queryString` contains both.
