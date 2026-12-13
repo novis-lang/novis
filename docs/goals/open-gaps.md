@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-ssh/src/kex.rs, crates/nvs-db/src/sqlite.rs, crates/nvs-host/src/worker.rs, crates/nvs-stdlib/src/mail/mod.rs]
   - id: 2
     title: "the compiler, the queue and Retry-After give the right result"
-    status: open
+    status: done
     context: [crates/nvs-hir/src/autoload.rs, crates/nvs-types/src/case_options.rs, crates/nvs-stdlib/src/queue.rs, crates/nvs-stdlib/src/http.rs]
   - id: 3
     title: "every unproven path has a test that runs it"
@@ -136,8 +136,14 @@ column, as `status` does. `queue-jobs-throws-for-a-row-it-cannot-read.nvst` pins
   - [x] `jobs` and an unreadable row: the whole list throws, struck as a stated bound in
     `queue.rs`'s module doc, pinned by `queue-jobs-throws-for-a-row-it-cannot-read.nvst`; that
     record is deleted.
-- [ ] `data/gaps/nvs-stdlib/retry-after-reads-two-date-forms-and-the-real-clock.json`: all three date
+- [x] `data/gaps/nvs-stdlib/retry-after-reads-two-date-forms-and-the-real-clock.json`: all three date
   forms, against the test's clock. Then `Core\Http`'s perf is recorded.
+  - [x] `transport::http_date` reads the RFC 850 and asctime forms; the two-digit year is read
+    against `now`; `retry_after_reads_all_three_date_forms_at_a_fixed_now` pins it.
+  - [x] `retryAfter` counts from `time::wall_clock`;
+    `http-response-retry-after-reads-three-date-forms-at-the-test-clock.nvst` pins it, and the
+    record is deleted.
+  - [x] `bun nv proofs --goal open-gaps --record-perf` recorded the stale figures.
 
 ### 3. every unproven path has a test that runs it
 
@@ -159,12 +165,11 @@ column, as `status` does. `queue-jobs-throws-for-a-row-it-cannot-read.nvst` pins
 
 ### State
 
-Stage 1 is done. Stage 2 has four of its five records deleted, one commit each:
-`autoload.rs`'s `without_core` (`E0327` for a `Core` folder a no-prefix glob matches),
-`case_options.rs`'s `written_text` (`W1040` reads a class constant through
-`reasons::folded_str`), `Core\Queue\Id` value equality (`registry::value_slots`,
-`queue::ID_VALUE_SLOTS`), and `jobs` on an unreadable row (the whole list throws, struck as a
-stated bound in `queue.rs`'s module doc). Six records name this goal.
+Stages 1 and 2 are done. Stage 2's last two records left this session, one commit each: `jobs`
+on an unreadable row (the whole list throws, struck as a stated bound in `queue.rs`'s module
+doc), and `Retry-After` (`transport::http_date` reads all three date forms, and `retryAfter`
+counts from `time::wall_clock`). Perf is recorded and nothing is owed; `identity.rs`'s
+`value_slots_identical` no longer allocates per `==`. Five records name this goal, in stage 3.
 
 **CI is not green on macOS.** The sweep's nightly reds (run 49004866603, `a786f45`) are gone at
 `16f76a36ba` (push run 49065972455) but for `test / macos-aarch64 (tests)`: five live-heap
@@ -183,19 +188,23 @@ as commit `28545d66c2` did. This is CI work for `release-green`'s loop, not a ga
 
 ### Next
 
-The last item of stage 2, in `Core\Http`:
+Stage 3, one record a slice:
 
-1. `data/gaps/nvs-stdlib/retry-after-reads-two-date-forms-and-the-real-clock.json`
-   (`crates/nvs-stdlib/src/http.rs`, `retryAfter`'s date reader): add the RFC 850 and asctime
-   date forms, and count a date against `crate::time::wall_clock(ctx)` (the test's
-   `#[Test(at:)]` clock), as `queue.rs`'s `retry` does. Then `Core\Http`'s perf is recorded,
-   and stage 2's status is set to done.
-
-Then stage 3, starting with the queue's own record,
-`data/gaps/nvs-stdlib/the-sql-server-requeue-is-unproven.json`, since `queue.rs` is loaded.
+1. `data/gaps/nvs-stdlib/the-sql-server-requeue-is-unproven.json` (`queue.rs`,
+   `REQUEUE_SQLSERVER`): a case in `crates/nvs-stdlib/tests/queue.rs` beside the MySQL ones,
+   run by `bun nv db-matrix`'s SQL Server leg in CI (standing decision: never struck for the
+   host alone).
+2. `data/gaps/nvs-stdlib/the-vendored-regex-tests-run-nowhere.json`: dev-dependencies in
+   `vendor/fancy-regex/Cargo.toml`, then a `test-vendored` step in `tools/nv/cmd/deep.ts`.
+3. `data/gaps/nvs-stdlib/a-test-cannot-read-the-commands-a-program-ran.json`
+   (`process.rs`, `crates/nvs-runtime/src/ctx/answers.rs`): likely large; moving it to a goal
+   of its own is allowed by its item.
+4. The DAP and LSP records, which need `bun nv copies` to reproduce.
 
 Tests that may go red at the gate: a `Core\Queue\Id` layout or slot-count test, since `Id` lost
-its added slot, and any test that expected two `Id`s of one job to differ under `==`. The five
-macOS tests above stay red on CI until their cause is found.
+its added slot, and any test that expected two `Id`s of one job to differ under `==`. Any test
+that read `job_status`'s old "has a `attempts`" message, or expected `retryAfter` of an RFC 850
+or asctime date to be `null`. The five macOS tests above stay red on CI until their cause is
+found.
 
 ### Backlog
