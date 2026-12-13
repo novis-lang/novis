@@ -116,8 +116,16 @@ impl Share {
     /// A share for a process that serves on `cores` cores.
     #[must_use]
     pub fn for_cores(cores: usize) -> Self {
+        let slots: Box<[Slot]> = (0..cores).map(|_| Slot::default()).collect();
+        // On macOS `std` allocates a mutex's pthread lock at its first lock, 64 bytes. Left to a
+        // core's first park over its share, that lock exists at one reading at rest and not at
+        // another (`rule:programs/memory-comes-back-to-its-baseline`). Locking each slot here
+        // makes it with the share, at boot. Cost: one uncontended lock per core, once.
+        for slot in &slots {
+            drop(slot.wakes.lock().unwrap_or_else(PoisonError::into_inner));
+        }
         Self {
-            slots: (0..cores).map(|_| Slot::default()).collect(),
+            slots,
             claimed: AtomicUsize::new(0),
             followed: OnceLock::new(),
         }
