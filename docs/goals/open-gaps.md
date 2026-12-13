@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-cli/src/dap/mod.rs, crates/nvs-lsp/src/server.rs, crates/nvs-stdlib/src/regex.rs, crates/nvs-stdlib/src/queue.rs, crates/nvs-stdlib/src/process.rs]
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: owners
@@ -194,50 +194,32 @@ and the record moved to `process-answers`, whose gate reads that run.
 
 ### 4. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 3 are done, and no gap record names this goal (`bun nv owners --closes open-gaps`).
-Stage 3 fixed the LSP record in `crates/nvs-lsp/src/index.rs` (`unchanged_on_disk`), pinned by
-`walk.rs`'s `a_watch_event_for_files_nobody_wrote_queues_no_index_work`, and deleted it. It moved
-the `sentCli` record and the DAP hang record to the new goal `process-answers`, next on the
-chain, and added that goal to the public roadmap (`website/src/data/roadmap.json`, `README.md`).
+Every stage is done. Stage 4 closed the goal: `cargo build` and `cargo clippy --all-targets -- -D
+warnings` are green. This goal's tests pass by name: `walk.rs`'s
+`a_watch_event_for_files_nobody_wrote_queues_no_index_work`, `queue.rs`'s two
+`a_retried_dead_job_*_on_sql_server` (skipped here with no server), `transport`'s
+`retry_after_reads_all_three_date_forms_at_a_fixed_now`, and the three `.nvst` cases stage 2 wrote.
 
-The two SQL Server cases in `crates/nvs-stdlib/tests/queue.rs`
-(`a_retried_dead_job_*_on_sql_server`) **have run against no server yet**. CI's `five-driver
-matrix` job is their first run.
-
-The acceptance sweep's nightly reds (run 49004866603, on `a786f45b5d`) are stale. The newer
-push run 49065972455 is red on macOS alone.
-
-**CI is not green on macOS** (push run 49065972455 on `16f76a36ba`; the sweep's other nightly
-reds are gone). Five live-heap tests are red there alone: `zero_growth.rs:542` (256 bytes),
-`zero_growth.rs:409`'s two, `cold_memory.rs:1170` and `lsp_zero_growth.rs:388`. The lead,
-unconfirmed, is a std `Mutex` or `Condvar` that macOS boxes on first lock (64 bytes each),
-first locked by a request, likely in the accept-share commits (`crates/nvs-server/src/share.rs`).
-`reactor.rs:524` and `cpuclock.rs:227-237` name the class. A CI run with the `blocks` feature
-and `NVS_BLOCKS_DIR` finds it, as `28545d66c2` did. This is `release-green`'s CI work.
+The acceptance sweep's nightly reds (run 49004866603, on `a786f45b5d`) are stale. The newer push
+run 49065972455 is red on macOS alone, in five live-heap tests. That lead moved to
+`release-green`'s Backlog, so it outlives this file.
 
 ### Next
 
-Stage 4, the gate. This goal is not the chain's last, so it only closes: `cargo build`,
-`cargo clippy --all-targets -- -D warnings`, this goal's tests by name, and
-`bun nv close --goal open-gaps`, each red fixed. The tests it wrote:
-`walk.rs`'s `a_watch_event_for_files_nobody_wrote_queues_no_index_work`, `queue.rs`'s two
-`a_retried_dead_job_*_on_sql_server` (they skip without a server), `transport`'s
-`retry_after_reads_all_three_date_forms_at_a_fixed_now`, and the two `.nvst` cases under stage 2.
+The goal's DONE runs `owners` and `close`. A red one comes back to a retry session, which reruns
+it alone with `looper check --name <id>`. Then `process-answers` is live.
 
-Tests that may go red at the gate: any LSP test that touches a file without changing its text
-and expects its owner to be checked again, since such an event now queues nothing, and any
-that counts the reads of `revalidate`. a `Core\Queue\Id` layout or slot-count test, since `Id` lost
-its added slot, and any test that expected two `Id`s of one job to differ under `==`. Any test
-that read `job_status`'s old "has a `attempts`" message, or expected `retryAfter` of an RFC 850
-or asctime date to be `null`. The two new SQL Server queue cases on the `five-driver matrix`
-job, which have run against no server yet. The five macOS tests above stay red on CI until
-their cause is found.
+Tests that may go red at the next full gate: any LSP test that touches a file without changing
+its text and expects its owner to be checked again, or counts the reads of `revalidate`. Any
+`Core\Queue\Id` layout or slot-count test, and any that expected two `Id`s of one job to differ
+under `==`. Any that expected `retryAfter` of an RFC 850 or asctime date to be `null`. The two
+SQL Server queue cases on the `five-driver matrix` job, which have run against no server yet.
 
 ### Backlog

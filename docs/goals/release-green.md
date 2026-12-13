@@ -288,6 +288,12 @@ test case*). Give it `watchdog_margin = "30s"` as `efade84c36` did.
 
 ### Backlog
 
+- **Five live-heap tests are red on macOS alone** (push run 49065972455 on `16f76a36ba`):
+  `zero_growth.rs:542` (256 bytes), `zero_growth.rs:409`'s two, `cold_memory.rs:1170` and
+  `lsp_zero_growth.rs:388`. The lead, unconfirmed, is a std `Mutex` or `Condvar` that macOS boxes on
+  first lock (64 bytes each), first locked by a request, likely in the accept-share commits
+  (`crates/nvs-server/src/share.rs`). `reactor.rs:524` and `cpuclock.rs:227-237` name the class. A CI
+  run with the `blocks` feature and `NVS_BLOCKS_DIR` finds it, as `28545d66c2` did.
 - **A waiting request's host stack is over its bound on Linux.**
   `serve::tests::a_waiting_request_holds_its_connection_and_its_isolate_on_the_heap`
   (`crates/nvs-cli/src/serve.rs:5555`) failed on `linux-x86_64` (CI run 45749655184: 358 host pages
