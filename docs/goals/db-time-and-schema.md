@@ -393,45 +393,38 @@ ee18227114, e84dec0967, e186d680c8, and a243114dff (`nvs test --watch` reads its
 passes of the change check, `Watch::between_passes` in `crates/nvs-cli/src/script.rs`).
 
 The fourth `looper verify` (at a243114dff) named one red: `a_disk_change_grows_nothing`, 64
-bytes. It reproduces on Windows with six copies of the test binary at once, and needs no WSL.
+bytes. Its cause is fixed in three commits:
 
-The two blocks are named. Each is a `QName::join` name of up to 16 bytes, such as
-`Framework\Helper`, made by `Resolver::declare` under `resolve_lent` when `SymbolIndex::absorb`
-re-analyses the open `Part1.nvs` on the server's thread. At a normal rest that stack has 8 live
-blocks, and at a flipped rest 6. Every other moved 32-byte block has a twin that moved the other
-way (a `CheckCache` clone, a `Lender` clone, a `Parameter` vector).
+- 2f5a997f30: a postings key whose first poster is unposted moves to a record still posted
+  (`remove_shared`, `crates/nvs-lsp/src/index.rs`), tested by
+  `a_shared_key_moves_to_a_record_still_posted`.
+- e3adaf2a6e: a watcher event over a closed source whose text the event before found starts no
+  turn (`SourceTexts`, `crates/nvs-lsp/src/server.rs`), tested by
+  `a_second_event_over_the_same_text_starts_no_turn`.
+- 2ed22b10cc: such an event also returns before `documents.raise()`
+  (`names_only_closed_sources`). The raise had made the open document's kept analysis stale, and
+  `republish_dimming` analysed `Part1` again with its own copies of every name.
 
-Prints of each turn (`resolve_lent`'s `Helper.nvs` length, `reanalyse`'s change, `merge`'s owner)
-tied the flip to the watcher's events. When Windows reports the write back as two events, `Part1`
-is resolved twice at the final text (119 bytes), and the rest holds 113 blocks. When it reports
-one event, `Part1` is resolved once, and the rest holds 111. Every turn read the final text, so
-no stale text is filed. Each `merge` files only `Part1.nvs` under `Part1`, so record ownership
-does not move either. Something on the server's thread keeps a resolution from one `Part1` turn
-before the last one.
+Six copies at once: about one in nine failed before the fixes, and 60 of 60 passed after them.
+Whole rounds failed together once, while other sessions loaded the machine.
 
-Nightly 49004866603 ran at a786f45b5d, 65 commits back. Its reds have later fixes on their files
-or did not reproduce at HEAD (rules, rustfmt, Linux lib tests and ASAN were green).
+The fifth verify (at 2ed22b10cc) named two reds, both from these fixes, and both are fixed:
+`cold_memory` (a46cdf413f: the long idle frees `SourceTexts`) and the index's one construction
+site check (8be3e49bfb: the shared-key test builds through `SymbolIndex::build`). Each passes by
+name. Nightly 49004866603's reds were all fixed or not reproduced at HEAD.
 
 ### Next
 
-Stage 7, at a full gate. One red is left: `lsp_zero_growth`, `a_disk_change_grows_nothing`
-(`crates/nvs-lsp/tests/lsp_zero_growth.rs:570`).
-- Name what keeps an older `Part1` resolution. Its candidates hold an `Analysed` or a `Resolution`
-  across turns: `Documents`' kept analyses, the `siblings` table (`analyse_through_kept`,
-  `crates/nvs-lsp/src/document.rs:1749`), and `publish`'s use of `refresh`'s `analysed`
-  (`crates/nvs-lsp/src/server.rs:1688`). Print, at each rest, how many of those live on the server's
-  thread, with the text length each was resolved at.
-- Reproduce on Windows: `NVS_TEST_PDB=1 cargo test --features nvs-lsp/blocks --test
-  lsp_zero_growth --no-run`. Then run `.agent-tmp/six.sh <exe> <rounds>`, which starts six copies
-  per round with `NVS_BLOCKS_DIR`, `NVS_BLOCKS_TRACE=32` and `NVS_TURN_TRACE=1`. The prints that read
-  `NVS_TURN_TRACE` were scratch and are gone, so add the ones you need behind it again. Run
-  `.agent-tmp/t32.py <folders>` to see thread 3's count at each rest. Run `.agent-tmp/b32.py <a>
-  <b>` to group two dumps' 32-byte blocks by stack. Delete the three scripts once the fix lands.
-  A traced copy that fails sometimes never exits, and `timeout` does not end it on Windows. Stop
-  it with `taskkill //F //IM <exe>`.
-- Fix the cause, so one event or two leave the same state at rest. Then run `looper verify` once
-  more, then `bun nv verify --doc` and `bun nv ci --check`, then `bun nv close --goal
-  db-time-and-schema`.
+Stage 7, at a full gate.
+- Run `looper verify` once more: the sixth, at 8be3e49bfb. If it is green, run `bun nv verify
+  --doc` and `bun nv ci --check`, then `bun nv close --goal db-time-and-schema`, and fix each red.
+- If `a_disk_change_grows_nothing` is red again, reproduce with six copies of its test binary at
+  once (`cargo test --test lsp_zero_growth --no-run`), on a machine no other session loads.
+  The scratch scripts are deleted. Use a copy runner that kills a copy past a bound, because a
+  copy can hang and `timeout` does not end it on Windows.
+- Tests that may go red from this session's change: a test that writes a closed `.nvs` file back
+  with its same text and waits for a publish. This session did not search for one, and verify
+  names it if it exists.
 
 - Any edit to `crates/nvs-stdlib/src/db/registry.rs` makes every `Core\Db` figure stale again. Then
   rerun `bun nv proofs --record-perf --group <class>` for each class `--owed` names, on an idle
