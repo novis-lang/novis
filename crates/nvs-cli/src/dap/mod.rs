@@ -64,6 +64,13 @@
 //! one for the stops, one frame in flight at a time, and one id per breakpoint the client set.
 //! A stop holds what [`stopped`] says until its resume. Nothing grows with the length of the
 //! session.
+//!
+//! **A launch that never ends fails its test, never its job.** One nightly Windows run once held
+//! the launch of a program that does not compile for 55 minutes, waiting for `terminated`. It
+//! never reproduced: 150 runs of that test and 90 of the whole binary were green on Windows, and
+//! so was every Windows leg of the push runs since. Every wait of `tests/dap.rs`'s client is
+//! bounded at 120 s, so a lost event, a pump that never drains or an adapter that outlives its
+//! stdin fails with a `HANG:` line and every frame the adapter wrote.
 
 mod condition;
 mod paths;
