@@ -3,13 +3,5 @@
   "internal": [
     "macos-heap-at-rest"
   ],
-  "themes": [
-    {
-      "title": "Fake commands in a test",
-      "text": "`Core\\Test::answerProcess()` gives a command a fake output and exit code, so a test does not start the real program. `Core\\Test::sentCli()` returns every command the program ran during the test.",
-      "goals": [
-        "process-answers"
-      ]
-    }
-  ]
+  "themes": []
 }
