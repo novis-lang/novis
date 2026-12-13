@@ -194,6 +194,17 @@ threads that ever parked, and keeps the old one. After the sweep, `cold_memory`'
 the first. The patch sizes the first table for 256 threads: 1024 buckets, 64 KiB once per process,
 spent on purpose (memory footprint is last). It grows only past 256 threads parked at once.
 
+**A channel's waker makes its lists when the channel is made, and the thread's context stays
+cached** (dispatch run 49159160864). macOS read `a body edit: 96 bytes`, and the traced diff named
+`register_with_packet` on `nvs-reload-check`: upstream crossbeam makes a waker's `selectors` list at
+the first blocking operation, 4 entries of 24 bytes. `vendor/crossbeam-channel`'s `Waker::new` now
+makes both lists with room for 4. That costs two allocations of 96 bytes per waker when the channel
+is made (priority: security and request isolation, since the bound stays zero). The same diff
+named the thread's cached `Context`, 48 bytes, made at the thread's first wait. Making one per
+wait was tried and declined: on Windows it turned the LSP cases red at ±48, because a context then
+lives only while its thread blocks, and a reading at rest does not find every thread blocked. A
+cached context is stable once each thread has waited once.
+
 **The round trip is a dispatch, not a push** (the user, in session). `.github/workflows/heap-at-rest.yml`
 builds and runs only `zero_growth`, `cold_memory` and `lsp_zero_growth`, the default pass and the
 `blocks` pass, on macos-aarch64, linux-x86_64 and linux-aarch64. It is pushed once with
@@ -238,10 +249,12 @@ and the live heap by allocation site, so one macOS CI run names the cause.
   - [x] Every `std` lock and channel in `crates/` and `benches/` is converted, and each first-lock trick is gone.
   - [x] `vendor/parking_lot_core` makes its table of parked threads for 256 threads at once.
   - [x] `cargo build` and `cargo clippy --all-targets -- -D warnings` are green, and the three tests on Windows.
+  - [x] Each channel's waker makes its two lists when the channel is made (`vendor/crossbeam-channel` `waker.rs`, dispatch 49159160864).
+  - [x] `vendor/parking_lot_core` passes each futex argument with the type Miri checks (push run 49159147153's Miri reds).
   - [ ] A dispatch of `heap-at-rest.yml` is green on macos-aarch64's default pass.
 - [ ] `zero_growth`'s `a_cancelled_or_limited_request_grows_nothing` grows nothing on Linux.
-  - [ ] A dispatch's traced pass names the sites of `a cancelled request`'s 906 to 914 bytes.
-  - [ ] The cause is fixed where it is made, never a tolerance.
+  - [x] Green on both Linux legs after the lock sweep, in dispatch 49159160864 and push run 49159147153.
+  - [ ] The next dispatch is green on it too, so the sweep fixed its cause and no site needs naming.
 - [ ] `.github/workflows/heap-at-rest.yml` is deleted.
 - [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
 - [ ] A push run is green on `test / macos-aarch64`, and the gap record is deleted.
@@ -252,50 +265,53 @@ and the live heap by allocation site, so one macOS CI run names the cause.
 
 ### State
 
-Push run 49138737728 (`3d471cea23`): macOS's server growth tests are all green, so the
-`enroll` and share-slot locks were the server's reds. Only the four LSP cases stay red, at `+64`
-each and `+340` for a disk change. linux-aarch64 read `a cancelled request: 914 bytes` in
-`zero_growth`'s `a_cancelled_or_limited_request_grows_nothing`. linux-x86_64 read 906 in run
-49108409115. The diagnostic step's hang, a panic under `RUST_BACKTRACE=1`, is fixed (`739bc73ac7`).
-This session landed:
-- The lock sweep: every `std` lock and channel in `crates/` and `benches/` is `parking_lot`'s or
-  `crossbeam-channel`'s, `clippy.toml` bans `std`'s, and every first-lock trick is deleted.
-  `vendor/crossbeam-channel` puts the channel waker on `parking_lot`, and
-  `vendor/parking_lot_core` makes its parked-thread table at full size (see the standing decisions).
-- `.github/workflows/heap-at-rest.yml`, a dispatch-only run of the three tests' default and
-  `blocks` passes on macos-aarch64, linux-x86_64 and linux-aarch64. The step is out of `ci.yml`.
+The lock sweep worked. Dispatch run 49159160864 and push run 49159147153 ran `ade43047ef`:
+- macOS's `+64` LSP cases (a close, an edit, `textDocument/hover`) are green, and so is
+  `a_cores_first_request_grows_nothing`. linux-aarch64's default pass is fully green.
+  `a cancelled request` is green on both Linux legs in both runs.
+- Still red on macOS: `zero_growth`'s `a body edit: 96 bytes` and `a scheduled job: 288 bytes`.
+  The traced pass named the 96: a crossbeam waker's `selectors` list, made at the first blocking
+  `recv` of `nvs-reload-check`'s job channel. `e0b8c46069` makes each waker's lists when the
+  channel is made (standing decision above). 288 is three of the same size, so it is likely the
+  same cause. Unconfirmed.
+- `lsp_zero_growth`'s `a_disk_change_grows_nothing` is flaky on every platform: macOS `+96`,
+  linux-x86_64 `-64`, linux-aarch64 red in the push run, and Windows `-80` once in three local
+  runs, with or without the waker change. Its traced pass on macOS nets zero, so the traced run
+  does not reproduce it. It is a separate cause, likely the file watcher's thread.
+- Push run 49159147153's 14 Miri reds were nightly Miri rejecting `parking_lot_core`'s futex
+  `syscall` arguments. `37ba108ab6` fixes them. A scratch Miri run on a Linux target reproduced the
+  error before the fix and passed after it. Its other reds are in Next item 2.
 
-Build, clippy (also with `nvs-lsp/blocks,nvs-cli/blocks`) and the three tests on Windows are
-green. `main` reached GitHub at `ade43047ef` after the pre-push checks asked for the component
-locks under an `expect`, the fuzz workspace's patch rows, new perf figures (every growth flat), 23
-`unseen` records and 50 stamps. Dispatch run 49159160864 and push run 49159147153 run that commit.
-
-Expected in that dispatch: macOS's four LSP cases are green if their `+64` was a channel waker or a
-`std` lock. `a cancelled request` may repeat on Linux, with its sites. The push run's whole suite
-may go red where a test depended on lock timing or on a poisoned lock.
+`main` is 3 commits ahead of `origin/main` and not pushed. Build and clippy are green, and so are
+the three tests on Windows, apart from the flaky disk change.
 
 ### Next
 
-1. Read dispatch run 49159160864 once it ends (`gh run view 49159160864 --json jobs`). A later
-   dispatch starts with `gh workflow run heap-at-rest.yml --ref main` after a push. Fetch each job's raw log with
-   `gh api --allow-escape-sequences repos/novis-lang/novis/actions/jobs/<id>/logs` into
-   `.agent-tmp/ci/`, and grep for `allocation sites whose`, ` grew `, `... FAILED` and `test result`.
-2. Read push run 49159147153 for the whole suite: the sweep changed the locks in about
-   175 files. Fix every red it names in one pass.
-3. A LSP case still red on macOS: read its traced sites (48 and 64 bytes) in the dispatch's
-   `blocks` step. A `std` lock left inside a dependency is the likely owner. Fix it where its owner
-   is made, as the patched `crossbeam-channel` does, and dispatch again.
-4. `a cancelled request`: read its sites in a Linux leg's traced pass, fix the owner, and dispatch
-   again. Never a tolerance.
-5. Once a dispatch is green on all three legs and a push run on `test / macos-aarch64`: delete
+1. Push with `bun nv ci --push`, confirm with `git ls-remote`, then start a dispatch with
+   `gh workflow run heap-at-rest.yml --ref main`. Read it as before: fetch raw logs into
+   `.agent-tmp/ci/` and grep for `... FAILED`, ` bytes$` and `allocation sites whose`. Expected:
+   macOS's `a body edit` is green, `a scheduled job` is likely green, and the disk change stays flaky.
+2. Read the push run of that commit. Miri should be green. Push run 49159147153's other reds,
+   each to fix in one pass (raw logs in `.agent-tmp/ci/push-<job id>.log`, unread past FAIL):
+   - macOS `incremental_reload` `a_saved_file_is_compiled_without_waiting_for_the_interval`.
+   - linux-x86_64 `cold_memory` `after_the_long_idle_the_live_heap_is_the_baseline_to_the_byte`.
+   - `extension / macos-aarch64`: the headless case `removes the earlier build's copy once the
+     new one is made`.
+   - linux-x86_64 LSP `incremental`
+     `changes_during_a_run_check_no_more_than_the_same_changes_settled_one_by_one`, a repeat. It
+     gets a gap record for `open-gaps` (playbook: never give it to the live goal).
+   The first three are new since the sweep, so look for a lock-timing cause first.
+3. `a_disk_change_grows_nothing`: read `lsp_zero_growth.rs`'s disk change case and the LSP
+   watcher (`crates/nvs-lsp/src/watcher.rs`) for state that a reading can catch half-made. Windows
+   reproduces it about once in three runs (`cargo test --test lsp_zero_growth`), so a fix is
+   checked locally first. Never a tolerance.
+4. Once a dispatch is green on all three legs and a push run on `test / macos-aarch64`: delete
    `heap-at-rest.yml` and the gap record, then the gate: `looper verify`, `bun nv verify --doc`,
    `bun nv ci --check` and `bun nv close --goal macos-heap-at-rest`.
 
 ### Backlog
 
-- The LSP `incremental` test
-  `changes_during_a_run_check_no_more_than_the_same_changes_settled_one_by_one` was red once on
-  linux-x86_64 (run 49118324087), and green in runs 49127450586 and 49138737728. If it repeats, it
-  gets a gap record for `open-gaps`.
-- `crates/nvs-codegen/src/lib.rs`'s `JitPages` doc says each `Mutex` is never locked, and
-  `SharedPages` locks the provider. The doc was wrong before the sweep.
+- The LSP `incremental` test red in runs 49118324087 and 49159147153: Next item 2 gives it its
+  gap record.
+- `nextest` printed `LEAK` for `lsp_front` `a_planned_replace_waits_for_open_requests` and two
+  `lsp_replace` cases on Linux. They passed, and a LEAK result does not fail the run.

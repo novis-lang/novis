@@ -26,6 +26,11 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **A CI-only Miri error in Linux code reproduces on Windows with `cargo +nightly miri test
+  --target x86_64-unknown-linux-gnu`** in a scratch crate under `.agent-tmp/` with its own
+  `[workspace]` and a `[patch]` row to the vendored crate. In `macos-heap-at-rest`'s stage 2, 14
+  Miri jobs failed on `parking_lot_core`'s futex arguments, and a 20-line test proved the fix in a
+  minute. See `vendor/parking_lot_core/src/thread_parker/linux.rs`.
 - **A CI step that runs several test binaries for their output passes `--no-fail-fast`, and
   builds each package it names on its own first.** In `macos-heap-at-rest`'s stage 1, a push run's
   diagnostic step printed nothing: `cold_memory` failed first, so `cargo test` never ran
