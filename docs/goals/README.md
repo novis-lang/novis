@@ -1,6 +1,6 @@
 ---
 looper: 1
-chain: [open-gaps]
+chain: [open-gaps, process-answers]
 floor:
   - id: ci-check
     name: "every check the full gate's push runs is green"
@@ -60,11 +60,12 @@ ungated: [this-method]
 
 # Goals
 
-The chain holds 1 goal(s). `open-gaps` is live.
+The chain holds 2 goal(s). `open-gaps` is live.
 
 | # | Goal | Reached when | Stages |
 |---|---|---|---|
-| 1 | [`open-gaps`](open-gaps.md) **live** | Reached when each of the fourteen gap records this goal owns is built and its record deleted, or struck as a stated bound in its module's prose, and bun nv owners --closes open-gaps is green. | 1 ✓ the secret, the memory ceiling and the mail limits hold · 2 ✓ the compiler, the queue and Retry-After give the right result · **3 every unproven path has a test that runs it** · 4 the goal is verified once, and every failure is fixed |
+| 1 | [`open-gaps`](open-gaps.md) **live** | Reached when each of the fourteen gap records this goal owns is built and its record deleted, or struck as a stated bound in its module's prose, and bun nv owners --closes open-gaps is green. | 1 ✓ the secret, the memory ceiling and the mail limits hold · 2 ✓ the compiler, the queue and Retry-After give the right result · 3 ✓ every unproven path has a test that runs it · **4 the goal is verified once, and every failure is fixed** |
+| 2 | [`process-answers`](process-answers.md) | Reached when Core\Process reads a scripted-process table under a test, Core\Test::answerProcess and Core\Test::sentCli ship with their feature proofs, and the gap record they close is deleted. | **1 a test answers a command, and reads the commands the program ran** · 2 the two members have their feature proofs and reach the website · 3 the goal is verified once, and every failure is fixed |
 
 Off the chain (side goals): [`left-out-routes`](left-out-routes.md), [`property-changes`](property-changes.md), [`release-green`](release-green.md), [`zip-writer`](zip-writer.md).
 

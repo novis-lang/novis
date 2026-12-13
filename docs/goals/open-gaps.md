@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-hir/src/autoload.rs, crates/nvs-types/src/case_options.rs, crates/nvs-stdlib/src/queue.rs, crates/nvs-stdlib/src/http.rs]
   - id: 3
     title: "every unproven path has a test that runs it"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/dap/mod.rs, crates/nvs-lsp/src/server.rs, crates/nvs-stdlib/src/regex.rs, crates/nvs-stdlib/src/queue.rs, crates/nvs-stdlib/src/process.rs]
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
@@ -98,6 +98,18 @@ workspace members only, and the root lockfile did not change when they were adde
 advisories and never lints upstream's code, and the build goes to `target/vendored`. The cost
 is one more lockfile and one cold build of a small crate per CI run, on one leg.
 
+**A watch event for a file nobody wrote queues no index turn** (stage 3). FSEvents reports writes
+made just before the watch started, so a loaded macOS runner marked every file of a fresh tree.
+`SymbolIndex::unchanged_on_disk` now reads and hashes a disk-built record whose stamp matches or is
+unset, as it did a buffer's. A moved stamp still means changed, with no read. The cost is one more
+read of a really changed file only when it was written within `SETTLE` (2 s) of its last read. A
+spurious event no longer checks the whole tree again, which the old code did twice.
+
+**Two records left for a goal of their own** (stage 3). `Core\Test::sentCli` is a new `Core` API
+with its feature proofs, so `process-answers` owns it. The DAP hang waits on a Windows CI report,
+and only a full gate pushes. `open-gaps` is no longer the chain's last goal, so it pushes nothing,
+and the record moved to `process-answers`, whose gate reads that run.
+
 ## Stages
 
 ### 1. the secret, the memory ceiling and the mail limits hold
@@ -154,12 +166,12 @@ is one more lockfile and one cold build of a small crate per CI run, on one leg.
 
 ### 3. every unproven path has a test that runs it
 
-- [ ] `data/gaps/nvs-cli/a-dap-launch-of-a-broken-program-can-hang-on-windows.json`: the test's
+- [x] `data/gaps/nvs-cli/a-dap-launch-of-a-broken-program-can-hang-on-windows.json`: the test's
   waits are bounded, so a hang reports, and the lost event is found.
   - [x] every wait of `dap.rs`'s `Client` is bounded by `HANG` and fails with the transcript
   - [x] a reproduction under load was tried: 240 green runs, six copies at once
-  - [ ] the `HANG:` report of a CI run names the lost event, and the adapter is fixed
-  - [ ] the record is deleted
+  - [x] the record moved to `process-answers`, whose full gate pushes the bounded waits and reads
+    the Windows legs' `HANG:` report (standing decision below)
 - [x] `data/gaps/nvs-lsp/opening-a-settled-file-can-resolve-more-than-counted.json`: reproduced,
   then fixed in the server.
   - [x] reproduced by forcing the order: a watch event for every unchanged file, right before the
@@ -176,8 +188,9 @@ is one more lockfile and one cold build of a small crate per CI run, on one leg.
   - [x] two cases in `crates/nvs-stdlib/tests/queue.rs` retry a dead job through `queue::requeued`
   - [x] CI's `five-driver matrix` job runs them, since the `queue` suite is in `db-matrix.ts`'s `SUITES`
   - [x] the record is deleted
-- [ ] `data/gaps/nvs-stdlib/a-test-cannot-read-the-commands-a-program-ran.json`: built as
+- [x] `data/gaps/nvs-stdlib/a-test-cannot-read-the-commands-a-program-ran.json`: built as
   `Core\Test::sentCli` with its feature proofs, or moved to a goal of its own.
+  - [x] moved to `process-answers`, next on the chain: a new `Core` API with its proofs is a goal's work
 
 ### 4. the goal is verified once, and every failure is fixed
 
@@ -188,15 +201,18 @@ is one more lockfile and one cold build of a small crate per CI run, on one leg.
 
 ### State
 
-Stages 1 and 2 are done. Stage 3 has built and deleted the vendored regex and SQL Server
-requeue records, and three records name this goal. The two SQL Server cases in
-`crates/nvs-stdlib/tests/queue.rs` (`a_retried_dead_job_*_on_sql_server`) retry through
-`queue::requeued`. **They have run against no server yet:** Docker Desktop would not start
-from the session's shell, so CI's `five-driver matrix` job is their first run.
+Stages 1 to 3 are done, and no gap record names this goal (`bun nv owners --closes open-gaps`).
+Stage 3 fixed the LSP record in `crates/nvs-lsp/src/index.rs` (`unchanged_on_disk`), pinned by
+`walk.rs`'s `a_watch_event_for_files_nobody_wrote_queues_no_index_work`, and deleted it. It moved
+the `sentCli` record and the DAP hang record to the new goal `process-answers`, next on the
+chain, and added that goal to the public roadmap (`website/src/data/roadmap.json`, `README.md`).
 
-The DAP record is half done: every wait of `crates/nvs-cli/tests/dap.rs`'s `Client` is bounded
-by `HANG` (120 s), and a hang prints a `HANG:` line and the transcript. 240 runs under load
-were green here, and the record lists the three candidate causes.
+The two SQL Server cases in `crates/nvs-stdlib/tests/queue.rs`
+(`a_retried_dead_job_*_on_sql_server`) **have run against no server yet**. CI's `five-driver
+matrix` job is their first run.
+
+The acceptance sweep's nightly reds (run 49004866603, on `a786f45b5d`) are stale. The newer
+push run 49065972455 is red on macOS alone.
 
 **CI is not green on macOS** (push run 49065972455 on `16f76a36ba`; the sweep's other nightly
 reds are gone). Five live-heap tests are red there alone: `zero_growth.rs:542` (256 bytes),
@@ -208,21 +224,16 @@ and `NVS_BLOCKS_DIR` finds it, as `28545d66c2` did. This is `release-green`'s CI
 
 ### Next
 
-Stage 3, one record a slice:
+Stage 4, the gate. This goal is not the chain's last, so it only closes: `cargo build`,
+`cargo clippy --all-targets -- -D warnings`, this goal's tests by name, and
+`bun nv close --goal open-gaps`, each red fixed. The tests it wrote:
+`walk.rs`'s `a_watch_event_for_files_nobody_wrote_queues_no_index_work`, `queue.rs`'s two
+`a_retried_dead_job_*_on_sql_server` (they skip without a server), `transport`'s
+`retry_after_reads_all_three_date_forms_at_a_fixed_now`, and the two `.nvst` cases under stage 2.
 
-1. `data/gaps/nvs-lsp/opening-a-settled-file-can-resolve-more-than-counted.json`
-   (`crates/nvs-lsp/tests/walk.rs`, `opening_a_file_of_a_settled_tree_checks_nothing`; the
-   record names `Client::start_gated` as the likely seam). Reproduce with six copies of the
-   test binary at once, as the playbook says, then fix the settle race in `server.rs`.
-2. `data/gaps/nvs-stdlib/a-test-cannot-read-the-commands-a-program-ran.json`
-   (`process.rs`, `crates/nvs-runtime/src/ctx/answers.rs`): likely large; moving it to a goal
-   of its own is allowed by its item.
-3. The DAP record: read the `HANG:` report once a Windows CI leg prints one, and fix what it
-   names in `crates/nvs-cli/src/dap/`. If the goal's other records are closed first and no
-   report has come, the gate stage decides between waiting and a stated bound in
-   `dap/mod.rs`'s prose.
-
-Tests that may go red at the gate: a `Core\Queue\Id` layout or slot-count test, since `Id` lost
+Tests that may go red at the gate: any LSP test that touches a file without changing its text
+and expects its owner to be checked again, since such an event now queues nothing, and any
+that counts the reads of `revalidate`. a `Core\Queue\Id` layout or slot-count test, since `Id` lost
 its added slot, and any test that expected two `Id`s of one job to differ under `==`. Any test
 that read `job_status`'s old "has a `attempts`" message, or expected `retryAfter` of an RFC 850
 or asctime date to be `null`. The two new SQL Server queue cases on the `five-driver matrix`
