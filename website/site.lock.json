@@ -2532,7 +2532,7 @@
     "Core\\Reflect::steps": "c9354ab9281fac1a"
   },
   "docs/examples/core/Reflect/thisMethod/about.md": {
-    "Core\\Reflect::thisMethod": "f1bcbbf780f223b6"
+    "Core\\Reflect::thisMethod": "4ccfc4b23931e666"
   },
   "docs/examples/core/Reflect/typeOf/about.md": {
     "Core\\Reflect::typeOf": "b4d8257e49e2d855"
@@ -3363,10 +3363,10 @@
     "Core\\Test\\RunResult::stdout": "aadba4a3429ec9eb"
   },
   "docs/examples/core/Test-SentCommand/argv/about.md": {
-    "Core\\Test\\SentCommand::argv": "43c639054c638286"
+    "Core\\Test\\SentCommand::argv": "ccf1f3b250f27e05"
   },
   "docs/examples/core/Test-SentCommand/path/about.md": {
-    "Core\\Test\\SentCommand::path": "447cb1ff4059aa7d"
+    "Core\\Test\\SentCommand::path": "5880bed2cff9166c"
   },
   "docs/examples/core/Test-SentMail/attachments/about.md": {
     "Core\\Test\\SentMail::attachments": "007e79d403772e76"
@@ -8000,7 +8000,7 @@
     "Core\\Reflect::steps": "1773ad69a8389f9a"
   },
   "help:Core\\Reflect::thisMethod": {
-    "Core\\Reflect::thisMethod": "9b81f0bce7ba3f44"
+    "Core\\Reflect::thisMethod": "843e2e602799b48b"
   },
   "help:Core\\Reflect::TypeKind": {
     "Core\\Reflect::TypeKind": "423c5ce7ef17bb12"
@@ -8864,10 +8864,10 @@
     "Core\\Test\\RunResult::stdout": "82fcb42cea4ce387"
   },
   "help:Core\\Test\\SentCommand::argv": {
-    "Core\\Test\\SentCommand::argv": "9debce8d4257c414"
+    "Core\\Test\\SentCommand::argv": "a388e7f3f004c46b"
   },
   "help:Core\\Test\\SentCommand::path": {
-    "Core\\Test\\SentCommand::path": "9d8d0e5f5f7a1ebe"
+    "Core\\Test\\SentCommand::path": "a85c7d70d6dce6cb"
   },
   "help:Core\\Test\\SentMail::attachments": {
     "Core\\Test\\SentMail::attachments": "7c0b4fc02812d843"
