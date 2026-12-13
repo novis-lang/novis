@@ -207,6 +207,11 @@ warnings` are green. This goal's tests pass by name: `walk.rs`'s
 `a_retried_dead_job_*_on_sql_server` (skipped here with no server), `transport`'s
 `retry_after_reads_all_three_date_forms_at_a_fixed_now`, and the three `.nvst` cases stage 2 wrote.
 
+The refused DONE's `close` is green now (`bun nv close --goal open-gaps`). `518b106405` made five
+files rustfmt-clean and named RFC 9110 at a bare `§`. `38b427bbf3` reread and stamped every page,
+about and card the goal moved. `jobs`'s card and about now name its unreadable-row `IOError`. A `*`
+that matches a `Core` folder is E0327 on the namespaces page. The `lang:programs` perf is recorded again.
+
 The acceptance sweep's nightly reds (run 49004866603, on `a786f45b5d`) are stale. The newer push
 run 49065972455 is red on macOS alone, in five live-heap tests. That lead moved to
 `release-green`'s Backlog, so it outlives this file.
