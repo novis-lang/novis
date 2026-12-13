@@ -130,8 +130,7 @@ This section shows what comes next for Novis. There are no dates. The
 <!-- roadmap:start (bun nv site --roadmap writes this list from website/src/data/roadmap.json) -->
 The work is in the order it is planned. The order can change.
 
-1. **Time values and schemas in Core\Db.** *Working on it now.* A query can take a `Core\Time\Instant` as a parameter. A schema can give a time column a precision, such as `datetime(6)`, and `Schema::fromArray` throws an error for a key it does not know. `Core\Db::statementCount()` returns how many statements the request ran.
-2. **The name of the current method.** `Core\Reflect::thisMethod()` returns the name of the method that contains the call. The name is known when the program compiles. In an anonymous function, it is the name of the method around the function.
+1. **The name of the current method.** *Working on it now.* `Core\Reflect::thisMethod()` returns the name of the method that contains the call. The name is known when the program compiles. In an anonymous function, it is the name of the method around the function.
 <!-- roadmap:end -->
 
 ## Contributing

@@ -1,14 +1,9 @@
 {
   "comment": "The public roadmap. `bun nv site --check roadmap` keeps it in step with the goal chain, and `bun nv site --roadmap` copies it into README.md. `internal` lists the goals that are not public work.",
-  "internal": ["open-gaps"],
+  "internal": [
+    "open-gaps"
+  ],
   "themes": [
-    {
-      "title": "Time values and schemas in Core\\Db",
-      "text": "A query can take a `Core\\Time\\Instant` as a parameter. A schema can give a time column a precision, such as `datetime(6)`, and `Schema::fromArray` throws an error for a key it does not know. `Core\\Db::statementCount()` returns how many statements the request ran.",
-      "goals": [
-        "db-time-and-schema"
-      ]
-    },
     {
       "title": "The name of the current method",
       "text": "`Core\\Reflect::thisMethod()` returns the name of the method that contains the call. The name is known when the program compiles. In an anonymous function, it is the name of the method around the function.",
