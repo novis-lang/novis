@@ -8631,6 +8631,24 @@
           "slug": "quoteidentifier",
           "url": "/reference/core/db/quoteidentifier/",
           "examples": "core/Db/quoteIdentifier"
+        },
+        {
+          "id": "Db.statementCount",
+          "name": "statementCount",
+          "static": true,
+          "receiver": null,
+          "generics": null,
+          "signature": "statementCount(): int",
+          "params": [],
+          "options": [],
+          "returnType": "int",
+          "doc": {
+            "shortHtml": "Returns how many database statements the current request has run so far. Each <code>query</code>, <code>execute</code> and <code>executeMany</code> call counts as one statement. A transaction also counts its <code>BEGIN</code> and its <code>COMMIT</code> or <code>ROLLBACK</code>. A statement that throws an error is not counted. A <code>Core\\Task</code> is a function that runs at the same time as the rest of the request. Its statements are added when the task ends. In a command, the count is for the whole program. Each test case starts at <code>0</code>.",
+            "returnHtml": "The number of statements, as an <code>int</code>. It is <code>0</code> before the first statement."
+          },
+          "slug": "statementcount",
+          "url": "/reference/core/db/statementcount/",
+          "examples": "core/Db/statementCount"
         }
       ],
       "slug": "db",
@@ -8767,7 +8785,7 @@
           ],
           "returnType": "Core\\Db\\Rows<Core\\Db\\Row>",
           "doc": {
-            "shortHtml": "Runs one statement with its values bound, and reads every row it returns into memory. Every statement is prepared, so there is no separate prepare step. The connection is free again as soon as this returns. <code>queryEach</code> keeps the connection while you read.",
+            "shortHtml": "Runs one statement with its values bound, and reads every row it returns into memory. Every statement is prepared, so there is no separate prepare step. The next statement can run while you still read these rows. For a result too large to keep in memory, use <code>queryEach</code>, which reads one row at a time.",
             "params": [
               {
                 "name": "sql",
@@ -8775,18 +8793,18 @@
               },
               {
                 "name": "params",
-                "descHtml": "The values to bind. Use list keys for <code>?</code> and string keys for <code>:name</code>, and never both in one array. A <code>Core\\Db::inList</code> element expands into several placeholders at its position. Nothing else expands."
+                "descHtml": "The values to bind. Use list keys for <code>?</code> and string keys for <code>:name</code>, and never both in one array. A <code>Core\\Db::inList</code> value is a list of values for one <code>IN ?</code>, and it fills one placeholder for each of its values. Every other value fills exactly one placeholder. A <code>Core\\Time\\Instant</code> is sent as UTC, with microseconds."
               },
               {
                 "name": "timeout",
-                "descHtml": "How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an <code>IOError</code>. The connection cannot be used again, because it stopped in the middle of a message. Without it, the statement waits as long as the server takes."
+                "descHtml": "How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an <code>IOError</code>. After that, the connection cannot be used again. Without it, the statement waits as long as the server takes."
               }
             ],
             "returnHtml": "A <code>Core\\Db\\Rows&lt;Core\\Db\\Row&gt;</code> with every row the statement returned, in the server's order. A statement that returns no rows, such as an <code>update</code> or a <code>create table</code>, gives an empty result. It is not an error.",
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "The call is wrong, not the database. The placeholders and the array use different styles or different counts, or a <code>:name</code> has no element. It is also thrown for an element that cannot be bound, such as an array or an object that is not an <code>inList</code>. A statement already streaming on this connection throws it too."
+                "descHtml": "The call is wrong, not the database. The placeholders and the array use different styles or different counts, or a <code>:name</code> has no element. It is also thrown for an element that cannot be bound, such as an array or an object that is not an <code>inList</code>. A statement already streaming on this connection throws it too. A <code>Core\\Time\\Instant</code> throws it when the connection's <code>time_zone</code> is not <code>UTC</code>."
               },
               {
                 "error": "Core\\Db\\DbError",
@@ -8847,18 +8865,18 @@
               },
               {
                 "name": "timeout",
-                "descHtml": "How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an <code>IOError</code>. The connection cannot be used again, because it stopped in the middle of a message. Without it, the statement waits as long as the server takes."
+                "descHtml": "How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an <code>IOError</code>. After that, the connection cannot be used again. Without it, the statement waits as long as the server takes."
               }
             ],
             "returnHtml": "A <code>Core\\Db\\Rows&lt;T&gt;</code> with one <code>T</code> per row, in the server's order. Each object is created when you read its row with <code>all</code>, <code>first</code> or a <code>foreach</code>. If you only count the rows, no object is created.",
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "The type argument is an <code>array&lt;...&gt;</code>. A result is already a list of arrays, one per row. It is also thrown when <code>T</code> has no <code>#[Db\\Derive]</code>, so there is no column mapping to create it from. Both errors come from the call itself, but they are found when the program runs."
+                "descHtml": "The type argument is an <code>array&lt;...&gt;</code>. A result is already a list of arrays, one per row. It is also thrown when <code>T</code> has no <code>#[Db\\Derive]</code>, so there is no column mapping to create it from. The compiler does not find either mistake. The error is thrown when the call runs."
               },
               {
                 "error": "ParseError",
-                "descHtml": "A row did not match <code>T</code>. A column is missing, or has a different type than the property. A SQL NULL is in a property that is not <code>?T</code>, or a property's type has no column mapping. Every bad column of the row is reported at once in <code>issues</code>, and each <code>path</code> is the column's name."
+                "descHtml": "A row did not match <code>T</code>. A column is missing, or has a different type than the property. A column is SQL NULL, but its property cannot be <code>null</code>. Or a property has a type that no column can be read into. Every bad column of the row is reported at once in <code>issues</code>, and each <code>path</code> is the column's name."
               }
             ]
           },
@@ -8903,22 +8921,22 @@
             "params": [
               {
                 "name": "sql",
-                "descHtml": "The statement, with a <code>?</code> or a <code>:name</code> for each value. Never write a value into the text. A <code>tainted</code> string does not compile here, and no escape function can make one allowed."
+                "descHtml": "The statement, with a <code>?</code> or a <code>:name</code> for each value. Never write a value into the text. A <code>tainted</code> string is text that came from outside the program, such as a request. It does not compile here, and no escape function changes that."
               },
               {
                 "name": "params",
-                "descHtml": "The values to bind. Use list keys for <code>?</code> and string keys for <code>:name</code>, and never both in one array. This is the same rule as in <code>query</code>."
+                "descHtml": "The values to bind. Use list keys for <code>?</code> and string keys for <code>:name</code>, and never both in one array. This is the same rule as in <code>query</code>. A <code>Core\\Time\\Instant</code> is sent as UTC, with microseconds."
               },
               {
                 "name": "timeout",
-                "descHtml": "How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an <code>IOError</code>. The connection cannot be used again, because it stopped in the middle of a message. Without it, the statement waits as long as the server takes."
+                "descHtml": "How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an <code>IOError</code>. After that, the connection cannot be used again. Without it, the statement waits as long as the server takes."
               }
             ],
             "returnHtml": "A <code>Core\\Db\\Write</code> with the number of affected rows as the server reported it, and the id that a <code>RETURNING</code> clause returned. Any rows the statement returned are read and discarded, so the connection is free again. Use <code>query</code> to keep rows.",
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "The call is wrong, not the database. The placeholders and the array use different styles or different counts, or a <code>:name</code> has no element. It is also thrown for an element that cannot be bound, such as an array or an object that is not an <code>inList</code>. A statement already streaming on this connection throws it too."
+                "descHtml": "The call is wrong, not the database. The placeholders and the array use different styles or different counts, or a <code>:name</code> has no element. It is also thrown for a value that cannot be bound. An array cannot be bound. An object can be bound only if it is a <code>Core\\Db::inList</code> list or a <code>Core\\Time\\Instant</code>. A statement already streaming on this connection throws it too. A <code>Core\\Time\\Instant</code> throws it when the connection's <code>time_zone</code> is not <code>UTC</code>."
               },
               {
                 "error": "Core\\Db\\DbError",
@@ -8975,11 +8993,11 @@
               },
               {
                 "name": "sets",
-                "descHtml": "One <code>$params</code> array for each run, each with keys as <code>execute</code> needs them. All sets must bind the same number of values. A set whose <code>inList</code> has a different length is a different statement."
+                "descHtml": "One <code>$params</code> array for each run, each with keys as <code>execute</code> needs them. All sets must bind the same number of values. So an <code>inList</code> value must have the same length in every set."
               },
               {
                 "name": "timeout",
-                "descHtml": "How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an <code>IOError</code>. The connection cannot be used again, because it stopped in the middle of a message. Without it, the statement waits as long as the server takes."
+                "descHtml": "How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an <code>IOError</code>. After that, the connection cannot be used again. Without it, the statement waits as long as the server takes."
               }
             ],
             "returnHtml": "The sum of the counts each run reported. A command that reports no count adds nothing. An empty <code>$sets</code> writes nothing and returns <code>0</code>. Rows from a <code>RETURNING</code> clause are discarded. There is no <code>lastId</code>, because no single run owns it.",
@@ -8990,7 +9008,7 @@
               },
               {
                 "error": "Core\\Db\\DbError",
-                "descHtml": "The server rejected one run, for example for a syntax error, a constraint or a permission. Each run is its own transaction, so the writes before the failed run stay. Use <code>runTransaction</code> to save all or nothing."
+                "descHtml": "The server rejected one run, for example for a syntax error, a constraint or a permission. The batch is not a transaction, so the writes before the failed run stay saved. Use <code>runTransaction</code> to save all or nothing."
               },
               {
                 "error": "IOError",
@@ -9887,7 +9905,7 @@
           "options": [],
           "returnType": "?Core\\Time\\Instant",
           "doc": {
-            "shortHtml": "Returns one column as a <code>Core\\Time\\Instant</code>. It reads <code>TIMESTAMPTZ</code> and <code>datetimeoffset</code>, the two types that store their own time zone.",
+            "shortHtml": "Returns one column as a <code>Core\\Time\\Instant</code>. It reads every timestamp column. A <code>TIMESTAMPTZ</code> or <code>datetimeoffset</code> column stores its own time zone. A <code>DATETIME</code>, <code>TIMESTAMP</code> or <code>datetime2</code> column is read in the <code>time_zone</code> set for the connection.",
             "params": [
               {
                 "name": "name",
@@ -9898,7 +9916,7 @@
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "The row has no column with that name, or the column is not a timestamp with a time zone. A timestamp without a time zone is a <code>Core\\Time\\DateTime</code> in the time zone set for the connection."
+                "descHtml": "The row has no column with that name, or the column is not a timestamp. A <code>DATE</code> or a <code>TIME</code> column is not a timestamp."
               }
             ]
           },
@@ -10231,14 +10249,14 @@
             "params": [
               {
                 "name": "array",
-                "descHtml": "The schema, as <code>[&quot;tables&quot; =&gt; [...]]</code>. A table has <code>name</code>, <code>columns</code>, and optionally <code>primary_key</code>, <code>unique</code> and <code>indexes</code>. A column has <code>name</code> and <code>type</code>, and optionally <code>null</code>, <code>identity</code> and a one-key <code>default</code>. A missing key means the empty list or <code>false</code>."
+                "descHtml": "The schema, as <code>[&quot;tables&quot; =&gt; [...]]</code>. A table has <code>name</code>, <code>columns</code>, and optionally <code>primary_key</code>, <code>unique</code> and <code>indexes</code>. A column has <code>name</code> and <code>type</code>, and optionally <code>null</code>, <code>identity</code> and <code>default</code>. <code>identity</code> is <code>true</code> for the column that the database fills with the next number. A <code>default</code> has one key, such as <code>[&quot;int&quot; =&gt; 1]</code> or <code>[&quot;now&quot; =&gt; true]</code>. A missing key means the empty list or <code>false</code>. A time type may state its digits of a second, from 0 to 6: <code>datetime(3)</code> or <code>instant(6)</code>."
               }
             ],
             "returnHtml": "A <code>Core\\Db\\Schema</code> in <strong>normalized</strong> form: tables in name order, columns in declaration order, and every optional key filled in. So <code>toArray</code> returns the same array for every way to write one schema. This is what makes two schemas comparable.",
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "A key is missing or has the wrong type of value, a type name is not supported, or an identifier is not a plain identifier. It is also thrown when the schema is not consistent. Examples are a table with no columns, a second identity column, an identity column outside the primary key, or an index on a missing column."
+                "descHtml": "A key is missing or has the wrong type of value, a type name is not supported, or an identifier is not a plain identifier. It is also thrown for a key that a schema, a table, a column, a key or a default does not have. The message names that key, its table and the keys that are allowed. A time precision above 6, such as <code>datetime(7)</code>, throws it too. A schema whose parts do not agree also throws it, for example a table with no columns, a second identity column, an identity column outside the primary key, or an index on a missing column."
               }
             ]
           },
@@ -10484,7 +10502,7 @@
           ],
           "returnType": "Core\\Db\\Rows<Core\\Db\\Row>",
           "doc": {
-            "shortHtml": "Runs one statement with its values bound, and reads every row it returns into memory. Every statement is prepared, so there is no separate prepare step. The connection is free again as soon as this returns. <code>queryEach</code> keeps the connection while you read.",
+            "shortHtml": "Runs one statement with its values bound, and reads every row it returns into memory. Every statement is prepared, so there is no separate prepare step. The next statement can run while you still read these rows. For a result too large to keep in memory, use <code>queryEach</code>, which reads one row at a time.",
             "params": [
               {
                 "name": "sql",
@@ -10492,18 +10510,18 @@
               },
               {
                 "name": "params",
-                "descHtml": "The values to bind. Use list keys for <code>?</code> and string keys for <code>:name</code>, and never both in one array. A <code>Core\\Db::inList</code> element expands into several placeholders at its position. Nothing else expands."
+                "descHtml": "The values to bind. Use list keys for <code>?</code> and string keys for <code>:name</code>, and never both in one array. A <code>Core\\Db::inList</code> value is a list of values for one <code>IN ?</code>, and it fills one placeholder for each of its values. Every other value fills exactly one placeholder. A <code>Core\\Time\\Instant</code> is sent as UTC, with microseconds."
               },
               {
                 "name": "timeout",
-                "descHtml": "How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an <code>IOError</code>. The connection cannot be used again, because it stopped in the middle of a message. Without it, the statement waits as long as the server takes."
+                "descHtml": "How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an <code>IOError</code>. After that, the connection cannot be used again. Without it, the statement waits as long as the server takes."
               }
             ],
             "returnHtml": "A <code>Core\\Db\\Rows&lt;Core\\Db\\Row&gt;</code> with every row the statement returned, in the server's order. A statement that returns no rows, such as an <code>update</code> or a <code>create table</code>, gives an empty result. It is not an error.",
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "The call is wrong, not the database. The placeholders and the array use different styles or different counts, or a <code>:name</code> has no element. It is also thrown for an element that cannot be bound, such as an array or an object that is not an <code>inList</code>. A statement already streaming on this connection throws it too."
+                "descHtml": "The call is wrong, not the database. The placeholders and the array use different styles or different counts, or a <code>:name</code> has no element. It is also thrown for an element that cannot be bound, such as an array or an object that is not an <code>inList</code>. A statement already streaming on this connection throws it too. A <code>Core\\Time\\Instant</code> throws it when the connection's <code>time_zone</code> is not <code>UTC</code>."
               },
               {
                 "error": "Core\\Db\\DbError",
@@ -10564,18 +10582,18 @@
               },
               {
                 "name": "timeout",
-                "descHtml": "How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an <code>IOError</code>. The connection cannot be used again, because it stopped in the middle of a message. Without it, the statement waits as long as the server takes."
+                "descHtml": "How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an <code>IOError</code>. After that, the connection cannot be used again. Without it, the statement waits as long as the server takes."
               }
             ],
             "returnHtml": "A <code>Core\\Db\\Rows&lt;T&gt;</code> with one <code>T</code> per row, in the server's order. Each object is created when you read its row with <code>all</code>, <code>first</code> or a <code>foreach</code>. If you only count the rows, no object is created.",
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "The type argument is an <code>array&lt;...&gt;</code>. A result is already a list of arrays, one per row. It is also thrown when <code>T</code> has no <code>#[Db\\Derive]</code>, so there is no column mapping to create it from. Both errors come from the call itself, but they are found when the program runs."
+                "descHtml": "The type argument is an <code>array&lt;...&gt;</code>. A result is already a list of arrays, one per row. It is also thrown when <code>T</code> has no <code>#[Db\\Derive]</code>, so there is no column mapping to create it from. The compiler does not find either mistake. The error is thrown when the call runs."
               },
               {
                 "error": "ParseError",
-                "descHtml": "A row did not match <code>T</code>. A column is missing, or has a different type than the property. A SQL NULL is in a property that is not <code>?T</code>, or a property's type has no column mapping. Every bad column of the row is reported at once in <code>issues</code>, and each <code>path</code> is the column's name."
+                "descHtml": "A row did not match <code>T</code>. A column is missing, or has a different type than the property. A column is SQL NULL, but its property cannot be <code>null</code>. Or a property has a type that no column can be read into. Every bad column of the row is reported at once in <code>issues</code>, and each <code>path</code> is the column's name."
               }
             ]
           },
@@ -10620,22 +10638,22 @@
             "params": [
               {
                 "name": "sql",
-                "descHtml": "The statement, with a <code>?</code> or a <code>:name</code> for each value. Never write a value into the text. A <code>tainted</code> string does not compile here, and no escape function can make one allowed."
+                "descHtml": "The statement, with a <code>?</code> or a <code>:name</code> for each value. Never write a value into the text. A <code>tainted</code> string is text that came from outside the program, such as a request. It does not compile here, and no escape function changes that."
               },
               {
                 "name": "params",
-                "descHtml": "The values to bind. Use list keys for <code>?</code> and string keys for <code>:name</code>, and never both in one array. This is the same rule as in <code>query</code>."
+                "descHtml": "The values to bind. Use list keys for <code>?</code> and string keys for <code>:name</code>, and never both in one array. This is the same rule as in <code>query</code>. A <code>Core\\Time\\Instant</code> is sent as UTC, with microseconds."
               },
               {
                 "name": "timeout",
-                "descHtml": "How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an <code>IOError</code>. The connection cannot be used again, because it stopped in the middle of a message. Without it, the statement waits as long as the server takes."
+                "descHtml": "How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an <code>IOError</code>. After that, the connection cannot be used again. Without it, the statement waits as long as the server takes."
               }
             ],
             "returnHtml": "A <code>Core\\Db\\Write</code> with the number of affected rows as the server reported it, and the id that a <code>RETURNING</code> clause returned. Any rows the statement returned are read and discarded, so the connection is free again. Use <code>query</code> to keep rows.",
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "The call is wrong, not the database. The placeholders and the array use different styles or different counts, or a <code>:name</code> has no element. It is also thrown for an element that cannot be bound, such as an array or an object that is not an <code>inList</code>. A statement already streaming on this connection throws it too."
+                "descHtml": "The call is wrong, not the database. The placeholders and the array use different styles or different counts, or a <code>:name</code> has no element. It is also thrown for a value that cannot be bound. An array cannot be bound. An object can be bound only if it is a <code>Core\\Db::inList</code> list or a <code>Core\\Time\\Instant</code>. A statement already streaming on this connection throws it too. A <code>Core\\Time\\Instant</code> throws it when the connection's <code>time_zone</code> is not <code>UTC</code>."
               },
               {
                 "error": "Core\\Db\\DbError",
@@ -10692,11 +10710,11 @@
               },
               {
                 "name": "sets",
-                "descHtml": "One <code>$params</code> array for each run, each with keys as <code>execute</code> needs them. All sets must bind the same number of values. A set whose <code>inList</code> has a different length is a different statement."
+                "descHtml": "One <code>$params</code> array for each run, each with keys as <code>execute</code> needs them. All sets must bind the same number of values. So an <code>inList</code> value must have the same length in every set."
               },
               {
                 "name": "timeout",
-                "descHtml": "How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an <code>IOError</code>. The connection cannot be used again, because it stopped in the middle of a message. Without it, the statement waits as long as the server takes."
+                "descHtml": "How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an <code>IOError</code>. After that, the connection cannot be used again. Without it, the statement waits as long as the server takes."
               }
             ],
             "returnHtml": "The sum of the counts each run reported. A command that reports no count adds nothing. An empty <code>$sets</code> writes nothing and returns <code>0</code>. Rows from a <code>RETURNING</code> clause are discarded. There is no <code>lastId</code>, because no single run owns it.",
@@ -10707,7 +10725,7 @@
               },
               {
                 "error": "Core\\Db\\DbError",
-                "descHtml": "The server rejected one run, for example for a syntax error, a constraint or a permission. Each run is its own transaction, so the writes before the failed run stay. Use <code>runTransaction</code> to save all or nothing."
+                "descHtml": "The server rejected one run, for example for a syntax error, a constraint or a permission. If your transaction function does not catch the error, the whole transaction is rolled back. No set of the batch is saved."
               },
               {
                 "error": "IOError",

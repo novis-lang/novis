@@ -57142,7 +57142,7 @@ Returns the byte offset where this node starts, from the beginning of the parsed
 <a id="core-core-db"></a>
 ### `Core\Db`
 
-Keywords: connect, open, inList, quoteIdentifier
+Keywords: connect, open, inList, quoteIdentifier, statementCount
 
 | Member | Signature |
 |---|---|
@@ -57150,6 +57150,7 @@ Keywords: connect, open, inList, quoteIdentifier
 | [`Core\Db::open`](#core-core-db-open) | `open({ driver: Core\Db\Driver::MySql\|Core\Db\Driver::MariaDb\|Core\Db\Driver::Postgres\|Core\Db\Driver::SqlServer, host: string, port?: uint, database: tainted string, user: tainted string, password: secret tainted string, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, timeZone?: Core\Time\Zone, timeout?: Core\Time\Duration, statementCache?: uint }\|{ driver: Core\Db\Driver::Sqlite, path: string, timeZone?: Core\Time\Zone, timeout?: Core\Time\Duration } $settings, { shared?: bool }): Core\Db\Connection` |
 | [`Core\Db::inList`](#core-core-db-inlist) | `inList(array<mixed> $values): Core\Db\InList` |
 | [`Core\Db::quoteIdentifier`](#core-core-db-quoteidentifier) | `quoteIdentifier(string $name): string` |
+| [`Core\Db::statementCount`](#core-core-db-statementcount) | `statementCount(): int` |
 
 <a id="core-core-db-connect"></a>
 #### `Core\Db::connect`
@@ -57222,6 +57223,17 @@ Checks that `$name` is a plain SQL identifier: a letter or `_`, then letters, di
 
 **Throws** `LogicError` — `$name` is empty, starts with a digit, or contains a character that is not a letter, a digit or `_`. This includes a name that is valid only inside quotes. It is also thrown when the database reads `$name` as a value without quotes, such as `current_user`, `user` or `current_timestamp`, in upper or lower case.
 
+<a id="core-core-db-statementcount"></a>
+#### `Core\Db::statementCount`
+
+```nvs skip
+Core\Db::statementCount(): int
+```
+
+Returns how many database statements the current request has run so far. Each `query`, `execute` and `executeMany` call counts as one statement. A transaction also counts its `BEGIN` and its `COMMIT` or `ROLLBACK`. A statement that throws an error is not counted. A `Core\Task` is a function that runs at the same time as the rest of the request. Its statements are added when the task ends. In a command, the count is for the whole program. Each test case starts at `0`.
+
+**Returns** `int` — The number of statements, as an `int`. It is `0` before the first statement.
+
 <a id="core-core-db-connection"></a>
 ### `Core\Db\Connection`
 
@@ -57248,17 +57260,17 @@ Keywords: query, queryAs, execute, executeMany, queryEach, queryEachAs, runTrans
 $connection->query(string $sql, array<mixed> $params, { timeout?: Core\Time\Duration }): Core\Db\Rows<Core\Db\Row>
 ```
 
-Runs one statement with its values bound, and reads every row it returns into memory. Every statement is prepared, so there is no separate prepare step. The connection is free again as soon as this returns. `queryEach` keeps the connection while you read.
+Runs one statement with its values bound, and reads every row it returns into memory. Every statement is prepared, so there is no separate prepare step. The next statement can run while you still read these rows. For a result too large to keep in memory, use `queryEach`, which reads one row at a time.
 
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$sql` | `string` (sink) | The statement, with a `?` or a `:name` for each value. Never write a value into the text. A `tainted` string does not compile here, and no escape function can make one allowed. |
-| `$params` | `array<mixed>` | The values to bind. Use list keys for `?` and string keys for `:name`, and never both in one array. A `Core\Db::inList` element expands into several placeholders at its position. Nothing else expands. |
-| `{ timeout: … }` | `Core\Time\Duration` (default `null`) | How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an `IOError`. The connection cannot be used again, because it stopped in the middle of a message. Without it, the statement waits as long as the server takes. |
+| `$params` | `array<mixed>` | The values to bind. Use list keys for `?` and string keys for `:name`, and never both in one array. A `Core\Db::inList` value is a list of values for one `IN ?`, and it fills one placeholder for each of its values. Every other value fills exactly one placeholder. A `Core\Time\Instant` is sent as UTC, with microseconds. |
+| `{ timeout: … }` | `Core\Time\Duration` (default `null`) | How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an `IOError`. After that, the connection cannot be used again. Without it, the statement waits as long as the server takes. |
 
 **Returns** `Core\Db\Rows<Core\Db\Row>` — A `Core\Db\Rows<Core\Db\Row>` with every row the statement returned, in the server's order. A statement that returns no rows, such as an `update` or a `create table`, gives an empty result. It is not an error.
 
-**Throws** `LogicError` — The call is wrong, not the database. The placeholders and the array use different styles or different counts, or a `:name` has no element. It is also thrown for an element that cannot be bound, such as an array or an object that is not an `inList`. A statement already streaming on this connection throws it too.; `Core\Db\DbError` — The server rejected the statement, for example for a syntax error, a constraint or a permission. The error has the server's `SQLSTATE` and message. It is also thrown for a column type this driver cannot read yet.; `IOError` — The connection failed while the statement was running, or `timeout` passed before it finished. The connection cannot be used for the rest of the request.
+**Throws** `LogicError` — The call is wrong, not the database. The placeholders and the array use different styles or different counts, or a `:name` has no element. It is also thrown for an element that cannot be bound, such as an array or an object that is not an `inList`. A statement already streaming on this connection throws it too. A `Core\Time\Instant` throws it when the connection's `time_zone` is not `UTC`.; `Core\Db\DbError` — The server rejected the statement, for example for a syntax error, a constraint or a permission. The error has the server's `SQLSTATE` and message. It is also thrown for a column type this driver cannot read yet.; `IOError` — The connection failed while the statement was running, or `timeout` passed before it finished. The connection cannot be used for the rest of the request.
 
 <a id="core-core-db-connection-queryas"></a>
 #### `Core\Db\Connection->queryAs`
@@ -57273,11 +57285,11 @@ Runs one statement as `query` does and returns each row as an object of the clas
 |---|---|---|
 | `$sql` | `string` (sink) | The statement, bound the same way as in `query`. Use a `?` or a `:name` for each value, and never write a value into the text. A `tainted` string does not compile here. |
 | `$params` | `array<mixed>` | The values to bind, with the same rule as `query`: one array, with list keys for `?` and string keys for `:name`. |
-| `{ timeout: … }` | `Core\Time\Duration` (default `null`) | How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an `IOError`. The connection cannot be used again, because it stopped in the middle of a message. Without it, the statement waits as long as the server takes. |
+| `{ timeout: … }` | `Core\Time\Duration` (default `null`) | How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an `IOError`. After that, the connection cannot be used again. Without it, the statement waits as long as the server takes. |
 
 **Returns** `Core\Db\Rows<T>` — A `Core\Db\Rows<T>` with one `T` per row, in the server's order. Each object is created when you read its row with `all`, `first` or a `foreach`. If you only count the rows, no object is created.
 
-**Throws** `LogicError` — The type argument is an `array<...>`. A result is already a list of arrays, one per row. It is also thrown when `T` has no `#[Db\Derive]`, so there is no column mapping to create it from. Both errors come from the call itself, but they are found when the program runs.; `ParseError` — A row did not match `T`. A column is missing, or has a different type than the property. A SQL NULL is in a property that is not `?T`, or a property's type has no column mapping. Every bad column of the row is reported at once in `issues`, and each `path` is the column's name.
+**Throws** `LogicError` — The type argument is an `array<...>`. A result is already a list of arrays, one per row. It is also thrown when `T` has no `#[Db\Derive]`, so there is no column mapping to create it from. The compiler does not find either mistake. The error is thrown when the call runs.; `ParseError` — A row did not match `T`. A column is missing, or has a different type than the property. A column is SQL NULL, but its property cannot be `null`. Or a property has a type that no column can be read into. Every bad column of the row is reported at once in `issues`, and each `path` is the column's name.
 
 <a id="core-core-db-connection-execute"></a>
 #### `Core\Db\Connection->execute`
@@ -57290,13 +57302,13 @@ Runs one statement that changes data, such as an `insert`, an `update`, a `delet
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$sql` | `string` (sink) | The statement, with a `?` or a `:name` for each value. Never write a value into the text. A `tainted` string does not compile here, and no escape function can make one allowed. |
-| `$params` | `array<mixed>` | The values to bind. Use list keys for `?` and string keys for `:name`, and never both in one array. This is the same rule as in `query`. |
-| `{ timeout: … }` | `Core\Time\Duration` (default `null`) | How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an `IOError`. The connection cannot be used again, because it stopped in the middle of a message. Without it, the statement waits as long as the server takes. |
+| `$sql` | `string` (sink) | The statement, with a `?` or a `:name` for each value. Never write a value into the text. A `tainted` string is text that came from outside the program, such as a request. It does not compile here, and no escape function changes that. |
+| `$params` | `array<mixed>` | The values to bind. Use list keys for `?` and string keys for `:name`, and never both in one array. This is the same rule as in `query`. A `Core\Time\Instant` is sent as UTC, with microseconds. |
+| `{ timeout: … }` | `Core\Time\Duration` (default `null`) | How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an `IOError`. After that, the connection cannot be used again. Without it, the statement waits as long as the server takes. |
 
 **Returns** `Core\Db\Write` — A `Core\Db\Write` with the number of affected rows as the server reported it, and the id that a `RETURNING` clause returned. Any rows the statement returned are read and discarded, so the connection is free again. Use `query` to keep rows.
 
-**Throws** `LogicError` — The call is wrong, not the database. The placeholders and the array use different styles or different counts, or a `:name` has no element. It is also thrown for an element that cannot be bound, such as an array or an object that is not an `inList`. A statement already streaming on this connection throws it too.; `Core\Db\DbError` — The server rejected the statement, for example for a syntax error, a constraint or a permission. The error has the server's `SQLSTATE` and message.; `IOError` — The connection failed while the statement was running, or `timeout` passed before it finished. The connection cannot be used for the rest of the request.
+**Throws** `LogicError` — The call is wrong, not the database. The placeholders and the array use different styles or different counts, or a `:name` has no element. It is also thrown for a value that cannot be bound. An array cannot be bound. An object can be bound only if it is a `Core\Db::inList` list or a `Core\Time\Instant`. A statement already streaming on this connection throws it too. A `Core\Time\Instant` throws it when the connection's `time_zone` is not `UTC`.; `Core\Db\DbError` — The server rejected the statement, for example for a syntax error, a constraint or a permission. The error has the server's `SQLSTATE` and message.; `IOError` — The connection failed while the statement was running, or `timeout` passed before it finished. The connection cannot be used for the rest of the request.
 
 <a id="core-core-db-connection-executemany"></a>
 #### `Core\Db\Connection->executeMany`
@@ -57310,12 +57322,12 @@ Runs one statement once for each set of values and returns how many rows the who
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$sql` | `string` (sink) | The statement, written once and bound once for each set. A `tainted` string does not compile here, as in `execute`. All sets use this one text. |
-| `$sets` | `array<array<mixed>>` | One `$params` array for each run, each with keys as `execute` needs them. All sets must bind the same number of values. A set whose `inList` has a different length is a different statement. |
-| `{ timeout: … }` | `Core\Time\Duration` (default `null`) | How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an `IOError`. The connection cannot be used again, because it stopped in the middle of a message. Without it, the statement waits as long as the server takes. |
+| `$sets` | `array<array<mixed>>` | One `$params` array for each run, each with keys as `execute` needs them. All sets must bind the same number of values. So an `inList` value must have the same length in every set. |
+| `{ timeout: … }` | `Core\Time\Duration` (default `null`) | How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an `IOError`. After that, the connection cannot be used again. Without it, the statement waits as long as the server takes. |
 
 **Returns** `uint` — The sum of the counts each run reported. A command that reports no count adds nothing. An empty `$sets` writes nothing and returns `0`. Rows from a `RETURNING` clause are discarded. There is no `lastId`, because no single run owns it.
 
-**Throws** `LogicError` — The call is wrong, not the database. A set uses both list keys and string keys, two sets bind different numbers of values, or an element cannot be bound. A statement already streaming on this connection throws it too.; `Core\Db\DbError` — The server rejected one run, for example for a syntax error, a constraint or a permission. Each run is its own transaction, so the writes before the failed run stay. Use `runTransaction` to save all or nothing.; `IOError` — The connection failed while the batch was running, or `timeout` passed before it finished. The connection cannot be used for the rest of the request.
+**Throws** `LogicError` — The call is wrong, not the database. A set uses both list keys and string keys, two sets bind different numbers of values, or an element cannot be bound. A statement already streaming on this connection throws it too.; `Core\Db\DbError` — The server rejected one run, for example for a syntax error, a constraint or a permission. The batch is not a transaction, so the writes before the failed run stay saved. Use `runTransaction` to save all or nothing.; `IOError` — The connection failed while the batch was running, or `timeout` passed before it finished. The connection cannot be used for the rest of the request.
 
 <a id="core-core-db-connection-queryeach"></a>
 #### `Core\Db\Connection->queryEach`
@@ -57446,17 +57458,17 @@ Keywords: query, queryAs, execute, executeMany, queryEach, queryEachAs, runTrans
 $transaction->query(string $sql, array<mixed> $params, { timeout?: Core\Time\Duration }): Core\Db\Rows<Core\Db\Row>
 ```
 
-Runs one statement with its values bound, and reads every row it returns into memory. Every statement is prepared, so there is no separate prepare step. The connection is free again as soon as this returns. `queryEach` keeps the connection while you read.
+Runs one statement with its values bound, and reads every row it returns into memory. Every statement is prepared, so there is no separate prepare step. The next statement can run while you still read these rows. For a result too large to keep in memory, use `queryEach`, which reads one row at a time.
 
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$sql` | `string` (sink) | The statement, with a `?` or a `:name` for each value. Never write a value into the text. A `tainted` string does not compile here, and no escape function can make one allowed. |
-| `$params` | `array<mixed>` | The values to bind. Use list keys for `?` and string keys for `:name`, and never both in one array. A `Core\Db::inList` element expands into several placeholders at its position. Nothing else expands. |
-| `{ timeout: … }` | `Core\Time\Duration` (default `null`) | How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an `IOError`. The connection cannot be used again, because it stopped in the middle of a message. Without it, the statement waits as long as the server takes. |
+| `$params` | `array<mixed>` | The values to bind. Use list keys for `?` and string keys for `:name`, and never both in one array. A `Core\Db::inList` value is a list of values for one `IN ?`, and it fills one placeholder for each of its values. Every other value fills exactly one placeholder. A `Core\Time\Instant` is sent as UTC, with microseconds. |
+| `{ timeout: … }` | `Core\Time\Duration` (default `null`) | How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an `IOError`. After that, the connection cannot be used again. Without it, the statement waits as long as the server takes. |
 
 **Returns** `Core\Db\Rows<Core\Db\Row>` — A `Core\Db\Rows<Core\Db\Row>` with every row the statement returned, in the server's order. A statement that returns no rows, such as an `update` or a `create table`, gives an empty result. It is not an error.
 
-**Throws** `LogicError` — The call is wrong, not the database. The placeholders and the array use different styles or different counts, or a `:name` has no element. It is also thrown for an element that cannot be bound, such as an array or an object that is not an `inList`. A statement already streaming on this connection throws it too.; `Core\Db\DbError` — The server rejected the statement, for example for a syntax error, a constraint or a permission. The error has the server's `SQLSTATE` and message. It is also thrown for a column type this driver cannot read yet.; `IOError` — The connection failed while the statement was running, or `timeout` passed before it finished. The connection cannot be used for the rest of the request.
+**Throws** `LogicError` — The call is wrong, not the database. The placeholders and the array use different styles or different counts, or a `:name` has no element. It is also thrown for an element that cannot be bound, such as an array or an object that is not an `inList`. A statement already streaming on this connection throws it too. A `Core\Time\Instant` throws it when the connection's `time_zone` is not `UTC`.; `Core\Db\DbError` — The server rejected the statement, for example for a syntax error, a constraint or a permission. The error has the server's `SQLSTATE` and message. It is also thrown for a column type this driver cannot read yet.; `IOError` — The connection failed while the statement was running, or `timeout` passed before it finished. The connection cannot be used for the rest of the request.
 
 <a id="core-core-db-transaction-queryas"></a>
 #### `Core\Db\Transaction->queryAs`
@@ -57471,11 +57483,11 @@ Runs one statement as `query` does and returns each row as an object of the clas
 |---|---|---|
 | `$sql` | `string` (sink) | The statement, bound the same way as in `query`. Use a `?` or a `:name` for each value, and never write a value into the text. A `tainted` string does not compile here. |
 | `$params` | `array<mixed>` | The values to bind, with the same rule as `query`: one array, with list keys for `?` and string keys for `:name`. |
-| `{ timeout: … }` | `Core\Time\Duration` (default `null`) | How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an `IOError`. The connection cannot be used again, because it stopped in the middle of a message. Without it, the statement waits as long as the server takes. |
+| `{ timeout: … }` | `Core\Time\Duration` (default `null`) | How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an `IOError`. After that, the connection cannot be used again. Without it, the statement waits as long as the server takes. |
 
 **Returns** `Core\Db\Rows<T>` — A `Core\Db\Rows<T>` with one `T` per row, in the server's order. Each object is created when you read its row with `all`, `first` or a `foreach`. If you only count the rows, no object is created.
 
-**Throws** `LogicError` — The type argument is an `array<...>`. A result is already a list of arrays, one per row. It is also thrown when `T` has no `#[Db\Derive]`, so there is no column mapping to create it from. Both errors come from the call itself, but they are found when the program runs.; `ParseError` — A row did not match `T`. A column is missing, or has a different type than the property. A SQL NULL is in a property that is not `?T`, or a property's type has no column mapping. Every bad column of the row is reported at once in `issues`, and each `path` is the column's name.
+**Throws** `LogicError` — The type argument is an `array<...>`. A result is already a list of arrays, one per row. It is also thrown when `T` has no `#[Db\Derive]`, so there is no column mapping to create it from. The compiler does not find either mistake. The error is thrown when the call runs.; `ParseError` — A row did not match `T`. A column is missing, or has a different type than the property. A column is SQL NULL, but its property cannot be `null`. Or a property has a type that no column can be read into. Every bad column of the row is reported at once in `issues`, and each `path` is the column's name.
 
 <a id="core-core-db-transaction-execute"></a>
 #### `Core\Db\Transaction->execute`
@@ -57488,13 +57500,13 @@ Runs one statement that changes data, such as an `insert`, an `update`, a `delet
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$sql` | `string` (sink) | The statement, with a `?` or a `:name` for each value. Never write a value into the text. A `tainted` string does not compile here, and no escape function can make one allowed. |
-| `$params` | `array<mixed>` | The values to bind. Use list keys for `?` and string keys for `:name`, and never both in one array. This is the same rule as in `query`. |
-| `{ timeout: … }` | `Core\Time\Duration` (default `null`) | How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an `IOError`. The connection cannot be used again, because it stopped in the middle of a message. Without it, the statement waits as long as the server takes. |
+| `$sql` | `string` (sink) | The statement, with a `?` or a `:name` for each value. Never write a value into the text. A `tainted` string is text that came from outside the program, such as a request. It does not compile here, and no escape function changes that. |
+| `$params` | `array<mixed>` | The values to bind. Use list keys for `?` and string keys for `:name`, and never both in one array. This is the same rule as in `query`. A `Core\Time\Instant` is sent as UTC, with microseconds. |
+| `{ timeout: … }` | `Core\Time\Duration` (default `null`) | How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an `IOError`. After that, the connection cannot be used again. Without it, the statement waits as long as the server takes. |
 
 **Returns** `Core\Db\Write` — A `Core\Db\Write` with the number of affected rows as the server reported it, and the id that a `RETURNING` clause returned. Any rows the statement returned are read and discarded, so the connection is free again. Use `query` to keep rows.
 
-**Throws** `LogicError` — The call is wrong, not the database. The placeholders and the array use different styles or different counts, or a `:name` has no element. It is also thrown for an element that cannot be bound, such as an array or an object that is not an `inList`. A statement already streaming on this connection throws it too.; `Core\Db\DbError` — The server rejected the statement, for example for a syntax error, a constraint or a permission. The error has the server's `SQLSTATE` and message.; `IOError` — The connection failed while the statement was running, or `timeout` passed before it finished. The connection cannot be used for the rest of the request.
+**Throws** `LogicError` — The call is wrong, not the database. The placeholders and the array use different styles or different counts, or a `:name` has no element. It is also thrown for a value that cannot be bound. An array cannot be bound. An object can be bound only if it is a `Core\Db::inList` list or a `Core\Time\Instant`. A statement already streaming on this connection throws it too. A `Core\Time\Instant` throws it when the connection's `time_zone` is not `UTC`.; `Core\Db\DbError` — The server rejected the statement, for example for a syntax error, a constraint or a permission. The error has the server's `SQLSTATE` and message.; `IOError` — The connection failed while the statement was running, or `timeout` passed before it finished. The connection cannot be used for the rest of the request.
 
 <a id="core-core-db-transaction-executemany"></a>
 #### `Core\Db\Transaction->executeMany`
@@ -57508,12 +57520,12 @@ Runs one statement once for each set of values and returns how many rows the who
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$sql` | `string` (sink) | The statement, written once and bound once for each set. A `tainted` string does not compile here, as in `execute`. All sets use this one text. |
-| `$sets` | `array<array<mixed>>` | One `$params` array for each run, each with keys as `execute` needs them. All sets must bind the same number of values. A set whose `inList` has a different length is a different statement. |
-| `{ timeout: … }` | `Core\Time\Duration` (default `null`) | How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an `IOError`. The connection cannot be used again, because it stopped in the middle of a message. Without it, the statement waits as long as the server takes. |
+| `$sets` | `array<array<mixed>>` | One `$params` array for each run, each with keys as `execute` needs them. All sets must bind the same number of values. So an `inList` value must have the same length in every set. |
+| `{ timeout: … }` | `Core\Time\Duration` (default `null`) | How long this statement may take. The limit covers the whole statement: the prepare, the execution and every row of the result. When the time passes, the statement stops with an `IOError`. After that, the connection cannot be used again. Without it, the statement waits as long as the server takes. |
 
 **Returns** `uint` — The sum of the counts each run reported. A command that reports no count adds nothing. An empty `$sets` writes nothing and returns `0`. Rows from a `RETURNING` clause are discarded. There is no `lastId`, because no single run owns it.
 
-**Throws** `LogicError` — The call is wrong, not the database. A set uses both list keys and string keys, two sets bind different numbers of values, or an element cannot be bound. A statement already streaming on this connection throws it too.; `Core\Db\DbError` — The server rejected one run, for example for a syntax error, a constraint or a permission. Each run is its own transaction, so the writes before the failed run stay. Use `runTransaction` to save all or nothing.; `IOError` — The connection failed while the batch was running, or `timeout` passed before it finished. The connection cannot be used for the rest of the request.
+**Throws** `LogicError` — The call is wrong, not the database. A set uses both list keys and string keys, two sets bind different numbers of values, or an element cannot be bound. A statement already streaming on this connection throws it too.; `Core\Db\DbError` — The server rejected one run, for example for a syntax error, a constraint or a permission. If your transaction function does not catch the error, the whole transaction is rolled back. No set of the batch is saved.; `IOError` — The connection failed while the batch was running, or `timeout` passed before it finished. The connection cannot be used for the rest of the request.
 
 <a id="core-core-db-transaction-queryeach"></a>
 #### `Core\Db\Transaction->queryEach`
@@ -57946,7 +57958,7 @@ Returns one column as an exact `decimal`. It reads `DECIMAL`, `NUMERIC` and `MON
 $row->instant(string $name): ?Core\Time\Instant
 ```
 
-Returns one column as a `Core\Time\Instant`. It reads `TIMESTAMPTZ` and `datetimeoffset`, the two types that store their own time zone.
+Returns one column as a `Core\Time\Instant`. It reads every timestamp column. A `TIMESTAMPTZ` or `datetimeoffset` column stores its own time zone. A `DATETIME`, `TIMESTAMP` or `datetime2` column is read in the `time_zone` set for the connection.
 
 | Parameter | Type | Meaning |
 |---|---|---|
@@ -57954,7 +57966,7 @@ Returns one column as a `Core\Time\Instant`. It reads `TIMESTAMPTZ` and `datetim
 
 **Returns** `?Core\Time\Instant` — The instant, or `null` for a NULL column.
 
-**Throws** `LogicError` — The row has no column with that name, or the column is not a timestamp with a time zone. A timestamp without a time zone is a `Core\Time\DateTime` in the time zone set for the connection.
+**Throws** `LogicError` — The row has no column with that name, or the column is not a timestamp. A `DATE` or a `TIME` column is not a timestamp.
 
 <a id="core-core-db-row-date"></a>
 #### `Core\Db\Row->date`
@@ -58178,11 +58190,11 @@ Creates a schema from its standard array form. This is the form that `toArray` r
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$array` | `array<mixed>` | The schema, as `["tables" => [...]]`. A table has `name`, `columns`, and optionally `primary_key`, `unique` and `indexes`. A column has `name` and `type`, and optionally `null`, `identity` and a one-key `default`. A missing key means the empty list or `false`. |
+| `$array` | `array<mixed>` | The schema, as `["tables" => [...]]`. A table has `name`, `columns`, and optionally `primary_key`, `unique` and `indexes`. A column has `name` and `type`, and optionally `null`, `identity` and `default`. `identity` is `true` for the column that the database fills with the next number. A `default` has one key, such as `["int" => 1]` or `["now" => true]`. A missing key means the empty list or `false`. A time type may state its digits of a second, from 0 to 6: `datetime(3)` or `instant(6)`. |
 
 **Returns** `Core\Db\Schema` — A `Core\Db\Schema` in **normalized** form: tables in name order, columns in declaration order, and every optional key filled in. So `toArray` returns the same array for every way to write one schema. This is what makes two schemas comparable.
 
-**Throws** `LogicError` — A key is missing or has the wrong type of value, a type name is not supported, or an identifier is not a plain identifier. It is also thrown when the schema is not consistent. Examples are a table with no columns, a second identity column, an identity column outside the primary key, or an index on a missing column.
+**Throws** `LogicError` — A key is missing or has the wrong type of value, a type name is not supported, or an identifier is not a plain identifier. It is also thrown for a key that a schema, a table, a column, a key or a default does not have. The message names that key, its table and the keys that are allowed. A time precision above 6, such as `datetime(7)`, throws it too. A schema whose parts do not agree also throws it, for example a table with no columns, a second identity column, an identity column outside the primary key, or an index on a missing column.
 
 <a id="core-core-db-schema-toarray"></a>
 #### `Core\Db\Schema->toArray`
