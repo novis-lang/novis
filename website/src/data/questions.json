@@ -13511,13 +13511,14 @@
   },
   "/reference/core/reflect/": {
     "feature": "Core\\Reflect",
-    "hash": "4637ce0994b6ee65",
+    "hash": "2e19100d3ed8dfef",
     "questions": [
       "How do I inspect a class or value at runtime?",
       "Reflection in Novis",
       "Find out the type and class of a value while the program runs",
       "Look at properties and methods of a class from code",
-      "Runtime type information"
+      "Runtime type information",
+      "Get the name of a class or method from code"
     ]
   },
   "/reference/core/reflect/forclass/": {
@@ -13550,6 +13551,17 @@
       "How do I see if a step of a path goes through an array?",
       "Which type does each name in a property path have?",
       "What does Core\\Reflect::steps return for @key and @value?"
+    ]
+  },
+  "/reference/core/reflect/thismethod/": {
+    "feature": "Core\\Reflect::thisMethod",
+    "hash": "1e3ad3c2a6527f07",
+    "questions": [
+      "How do I get the name of the current method?",
+      "Write the method name in a log line without typing it",
+      "Is there a magic constant for the method name?",
+      "Get the full Class::method name of the running code",
+      "Which method name does an anonymous function give?"
     ]
   },
   "/reference/core/reflect/typeof/": {

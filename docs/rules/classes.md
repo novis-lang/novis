@@ -3,8 +3,6 @@
 
 # Classes
 
-*1 of 57 rules below are **designed** rather than shipped, and are marked where they appear.*
-
 <a id="classes-no-free-functions-or-constants"></a>
 
 ## No `function` and no `const` may be declared outside a class body
@@ -92,7 +90,7 @@ count, and builds nothing.
 
 <a id="classes-this-method-names-the-method-that-contains-it"></a>
 
-## `Core\Reflect::thisMethod()` is replaced while compiling by the name of the method whose body contains it, an anonymous function gives its method's name, and every place outside a method body does not compile  *(designed — owned by goal this-method)*
+## `Core\Reflect::thisMethod()` is replaced while compiling by the name of the method whose body contains it, an anonymous function gives its method's name, and every place outside a method body does not compile
 
 `rule:classes/this-method-names-the-method-that-contains-it`
 
@@ -110,14 +108,15 @@ program pays nothing for it.
 - A method an `extend` block adds gives its own name
   ([`classes/an-extend-block-adds-members-to-a-type`](classes.md#classes-an-extend-block-adds-members-to-a-type)), and so does an interface method with a body
   ([`classes/interface-default-methods`](classes.md#classes-interface-default-methods)).
-- Every other place does not compile, with one error code: a script's top-level code, a property's
+- Every other place does not compile, with one error code, `E1026`: a script's top-level code, a property's
   default value, a constant's value, an attribute argument and a property hook's body. A hook is not a
   method, and a made-up name such as `get` would be a name no method has. The help says to write the
   name as a string there. A method parameter's default value follows
   [`classes/a-constant-value-is-folded-when-the-program-compiles`](classes.md#classes-a-constant-value-is-folded-when-the-program-compiles): a call that does not fold there
   does not compile.
-- The callable form `Core\Reflect::thisMethod(...)` does not compile, with the same code, because the
-  name exists only while compiling. The member's run-time symbol throws a `RuntimeError`, as `Core\Path::thisFile`'s does, so nothing
+- The method reference `Core\Reflect::thisMethod`, written with no `()`, does not compile, with the
+  same code, because the name exists only while compiling. At a constant's value, a property's default
+  value and an attribute argument, `E1026` comes ahead of the error those places give any other call. The member's run-time symbol throws a `RuntimeError`, as `Core\Path::thisFile`'s does, so nothing
   reaches it with a wrong answer.
 
 A place that does not compile can be allowed later without breaking a program, and a wrong name

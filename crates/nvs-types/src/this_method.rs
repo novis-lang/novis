@@ -9,6 +9,12 @@
 //! `extend` block adds and an interface method with a body pass through
 //! `check_method` too, so each gives its own name.
 //!
+//! The name is an `Env` field and not a `Ctx` field because `Ctx` is built
+//! by hand at about twenty-five sites, and an anonymous function's body
+//! inherits an `Env` field with no extra code. If a body is ever checked where
+//! the `Env` field is wrong, the fallback is a `Ctx` field set everywhere
+//! `in_constructor` is.
+//!
 //! Every other place sees `None` and reports `E1026`: a script's own code, a
 //! property's default value and hook, a constant's value and an attribute
 //! argument. A hook is not a method, and a name such as `get` would be a name
