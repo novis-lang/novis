@@ -1874,6 +1874,13 @@ const LONG_IDLE: std::time::Duration = std::time::Duration::from_secs(600);
 /// block to the next `blocks-<n>.txt` there, from 0, at each long idle and
 /// before its rest line. `bun nv lsp-start --blocks` diffs two of them, to name
 /// the owner of a step between two rests. Otherwise nothing.
+#[cfg_attr(
+    feature = "blocks",
+    expect(
+        clippy::print_stderr,
+        reason = "a diagnostic build's dump that fails says so where its reader looks"
+    )
+)]
 pub(crate) fn dump_blocks() {
     #[cfg(feature = "blocks")]
     if let Some(dir) = std::env::var_os("NVS_BLOCKS_DIR") {

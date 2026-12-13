@@ -11,7 +11,18 @@
 //! A block whose size `NVS_BLOCKS_TRACE` names (sizes in bytes, comma-separated, at most
 //! [`TRACED`]) also keeps the backtrace of its allocation. The variable is read at the first
 //! [`dump`], so tracing starts after the first rest. A backtrace on every allocation is too slow
-//! to run a probe, which is why only named sizes take one.
+//! to run a probe, which is why only named sizes take one. `NVS_BLOCKS_TRACE=all` traces every
+//! size, for a growth test that runs a few operations after its first rest and has one CI run to
+//! name the sites. A dump resolves each traced block's backtrace once and keeps the text.
+//!
+//! **Each thread is named in the dump.** A thread's first recorded block also takes the backtrace
+//! of where that thread is, and a thread-local drops that record when the thread's storage goes,
+//! so a thread that ended leaves nothing in the live heap. The dump writes one `thread` line per
+//! live thread, labelled by the outermost frame of a Novis crate in that backtrace. A block keeps
+//! the number of the thread that allocated it after that thread ended, and such a thread has no
+//! line. [`diff`] reads two dumps and names the threads alive at each and
+//! the allocation sites whose live bytes differ, which is what a growth test prints when it fails.
+//! `tools/nv/lib/blocks.ts` reads the same format for `bun nv serve-mem --blocks`.
 //!
 //! The table's slots come from the platform heap ([`System`]), and the table never records a block
 //! it allocates for itself, so the live heap it is read beside is the one a default build has.
@@ -23,16 +34,17 @@
 //! line at each rest and prints the difference between each two dumps.
 //!
 //! **What it spends:** 512 MiB of address space for the table, a global lock on every allocation,
-//! free and resize, and one backtrace capture per traced allocation. That is why it is a feature.
+//! free and resize, one backtrace capture per traced allocation and one per thread. That is why
+//! it is a feature.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::backtrace::Backtrace;
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::Path;
-use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// The table's slots, a power of two. A table more than three quarters full records no more
 /// blocks and counts each one it missed. A compile of the 16-copy tree holds more than six
@@ -75,17 +87,132 @@ static TABLE: Mutex<Table> = Mutex::new(Table {
 /// The traced sizes, 0 for an unused entry.
 static TRACE_SIZES: [AtomicUsize; TRACED] = [const { AtomicUsize::new(0) }; TRACED];
 
+/// Set by `NVS_BLOCKS_TRACE=all`: every size is traced.
+static TRACE_ALL: AtomicBool = AtomicBool::new(false);
+
+/// A traced block's backtrace: as captured, or once a dump resolved it, its text.
+enum Traced {
+    Raw(Backtrace),
+    Text(Arc<str>),
+}
+
 /// The backtrace of each live traced block, by address.
-static TRACES: Mutex<Option<HashMap<usize, Backtrace>>> = Mutex::new(None);
+static TRACES: Mutex<Option<HashMap<usize, Traced>>> = Mutex::new(None);
+
+/// Each resolved backtrace's text once, shared by every block that has it.
+static TEXTS: Mutex<Option<HashSet<Arc<str>>>> = Mutex::new(None);
+
+/// A live thread that recorded a block: where it was at its first record, and on Unix its
+/// `pthread_t`, kept as a `usize`, whose name the dump reads.
+struct Record {
+    start: Backtrace,
+    #[cfg(unix)]
+    handle: usize,
+}
+
+/// Each live thread that recorded a block, by its number.
+static THREADS: Mutex<BTreeMap<u32, Record>> = Mutex::new(BTreeMap::new());
 
 /// The next thread number.
 static NEXT_THREAD: AtomicU32 = AtomicU32::new(1);
+
+/// Drops its thread's record from [`THREADS`] when the thread's storage goes.
+struct Ends(Cell<u32>);
+
+impl Drop for Ends {
+    fn drop(&mut self) {
+        let number = self.0.get();
+        let gone = THREADS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&number);
+        drop(gone);
+    }
+}
 
 thread_local! {
     /// Set while this thread records or dumps, so the table's own allocations are not recorded.
     static BUSY: Cell<bool> = const { Cell::new(false) };
     /// This thread's number in the dump, 0 before its first record.
     static THREAD: Cell<u32> = const { Cell::new(0) };
+    /// This thread's [`Ends`], registered at its first record.
+    static ENDS: Ends = const { Ends(Cell::new(0)) };
+}
+
+/// This thread's number, given and recorded in [`THREADS`] at its first record. A thread whose
+/// first record comes after its storage went gets a number and no record.
+fn this_thread() -> u32 {
+    let number = THREAD.with(Cell::get);
+    if number != 0 {
+        return number;
+    }
+    let number = NEXT_THREAD.fetch_add(1, Ordering::Relaxed);
+    THREAD.with(|thread| thread.set(number));
+    if ENDS.try_with(|ends| ends.0.set(number)).is_ok() {
+        let record = Record {
+            start: Backtrace::force_capture(),
+            #[cfg(unix)]
+            handle: own_handle(),
+        };
+        THREADS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(number, record);
+    }
+    number
+}
+
+/// The calling thread's `pthread_t`, as a `usize`.
+#[cfg(unix)]
+fn own_handle() -> usize {
+    #[expect(
+        unsafe_code,
+        reason = "`pthread_self` reads the calling thread's handle and cannot fail"
+    )]
+    // SAFETY: `pthread_self` has no precondition.
+    let handle = unsafe { libc::pthread_self() };
+    #[expect(
+        clippy::as_conversions,
+        clippy::useless_conversion,
+        reason = "`pthread_t` is an integer on Linux and a pointer on macOS, and both fit a `usize`"
+    )]
+    let handle = handle as usize;
+    handle
+}
+
+/// The name the operating system has for the live thread `handle`, where it has one.
+#[cfg(unix)]
+fn os_name(handle: usize) -> Option<String> {
+    let mut name = [0_u8; 64];
+    #[expect(
+        clippy::as_conversions,
+        reason = "the `usize` was a `pthread_t`, an integer on Linux and a pointer on macOS"
+    )]
+    let handle = handle as libc::pthread_t;
+    #[expect(
+        unsafe_code,
+        reason = "the handle is a live thread's: its record leaves `THREADS`, whose lock the \
+                  caller holds, before the thread ends; the name is at most `name.len()` bytes"
+    )]
+    // SAFETY: the caller holds `THREADS`' lock, and the thread removes its record under that
+    // lock before it ends, so `handle` names a running thread. The buffer is `name.len()` bytes.
+    let status = unsafe { libc::pthread_getname_np(handle, name.as_mut_ptr().cast(), name.len()) };
+    let end = name
+        .iter()
+        .position(|&byte| byte == 0)
+        .unwrap_or(name.len());
+    let name = String::from_utf8_lossy(name.get(..end).unwrap_or(&[])).into_owned();
+    (status == 0 && !name.is_empty()).then_some(name)
+}
+
+/// A thread's label: its name where the operating system has one, or else [`label_of`] its
+/// first record's backtrace. The caller holds `THREADS`' lock.
+fn label_of_record(record: &Record) -> String {
+    #[cfg(unix)]
+    if let Some(name) = os_name(record.handle) {
+        return name;
+    }
+    label_of(&record.start.to_string())
 }
 
 /// Runs `body` unless this thread already records, with recording off for its own allocations.
@@ -129,20 +256,16 @@ fn slots(table: &mut Table) -> Option<&mut [Slot]> {
 
 /// The traced sizes include `size`.
 fn traced(size: usize) -> bool {
-    TRACE_SIZES
-        .iter()
-        .any(|traced| traced.load(Ordering::Relaxed) == size)
+    TRACE_ALL.load(Ordering::Relaxed)
+        || TRACE_SIZES
+            .iter()
+            .any(|traced| traced.load(Ordering::Relaxed) == size)
 }
 
 /// Records a block [`Accounting`](crate::budget) allocated.
 pub(crate) fn allocated(ptr: *mut u8, size: usize) {
     guarded(|| {
-        let thread = THREAD.with(|thread| {
-            if thread.get() == 0 {
-                thread.set(NEXT_THREAD.fetch_add(1, Ordering::Relaxed));
-            }
-            thread.get()
-        });
+        let thread = this_thread();
         let ptr = ptr as usize;
         {
             let mut table = TABLE.lock().unwrap_or_else(PoisonError::into_inner);
@@ -168,12 +291,13 @@ pub(crate) fn allocated(ptr: *mut u8, size: usize) {
             }
         }
         if traced(size) {
-            let trace = Backtrace::force_capture();
-            TRACES
+            let trace = Traced::Raw(Backtrace::force_capture());
+            let replaced = TRACES
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .get_or_insert_with(HashMap::new)
                 .insert(ptr, trace);
+            drop(replaced);
         }
     });
 }
@@ -234,6 +358,10 @@ fn arm() {
     static ARMED: std::sync::Once = std::sync::Once::new();
     ARMED.call_once(|| {
         let sizes = std::env::var("NVS_BLOCKS_TRACE").unwrap_or_default();
+        if sizes.trim() == "all" {
+            TRACE_ALL.store(true, Ordering::Relaxed);
+            return;
+        }
         let parsed = sizes
             .split(',')
             .filter_map(|size| size.trim().parse::<usize>().ok());
@@ -243,10 +371,79 @@ fn arm() {
     });
 }
 
+/// The text of `trace`, resolved once: a raw backtrace is resolved, kept as text in [`TEXTS`]
+/// and replaced by it.
+fn text_of(trace: &mut Traced) -> Arc<str> {
+    match trace {
+        Traced::Text(text) => Arc::clone(text),
+        Traced::Raw(raw) => {
+            let resolved: Arc<str> = Arc::from(raw.to_string());
+            let mut texts = TEXTS.lock().unwrap_or_else(PoisonError::into_inner);
+            let texts = texts.get_or_insert_with(HashSet::new);
+            let text = match texts.get(&resolved) {
+                Some(kept) => Arc::clone(kept),
+                None => {
+                    texts.insert(Arc::clone(&resolved));
+                    resolved
+                }
+            };
+            *trace = Traced::Text(Arc::clone(&text));
+            text
+        }
+    }
+}
+
+/// A frame of the capture, the allocator or the standard collections, which every backtrace
+/// starts with and which names no owner.
+fn allocator_frame(name: &str) -> bool {
+    let name = name.trim_start_matches('<');
+    [
+        "std::",
+        "alloc::",
+        "core::",
+        "hashbrown::",
+        "nvs_runtime::blocks",
+        "nvs_runtime::budget",
+        "nvs_runtime::_::",
+        "__rust",
+    ]
+    .iter()
+    .any(|prefix| name.starts_with(prefix))
+}
+
+/// The function names of a backtrace's text, from the first frame past the allocator.
+fn own_frames(trace: &str) -> Vec<&str> {
+    let names: Vec<&str> = trace
+        .lines()
+        .filter_map(|line| {
+            let (number, name) = line.trim_start().split_once(": ")?;
+            number.parse::<usize>().ok().map(|_| name.trim())
+        })
+        .collect();
+    let first = names
+        .iter()
+        .position(|name| !allocator_frame(name))
+        .unwrap_or(0);
+    names[first..].to_vec()
+}
+
+/// A thread's label: the outermost frame of a Novis crate where it was at its first record, or
+/// the outermost frame where none is.
+fn label_of(start: &str) -> String {
+    let frames = own_frames(start);
+    frames
+        .iter()
+        .rev()
+        .find(|name| name.trim_start_matches('<').starts_with("nvs"))
+        .or_else(|| frames.last())
+        .map_or_else(|| "?".to_owned(), |name| (*name).to_owned())
+}
+
 /// Writes every live block to `path` and returns how many there are. Each line is
-/// `<address hex> <size> <thread>`, and a traced block's line ends with ` #<n>`. After the
-/// blocks, a `missed <n>` line counts the blocks a full table did not record, and each distinct
-/// backtrace follows under its `#<n>` line. The first call also starts tracing the sizes
+/// `<address hex> <size> <thread>`, and a traced block's line ends with ` #<n>`. A
+/// `thread <n> <label>` line follows for each live thread that recorded a block. Then a
+/// `missed <n>` line counts the blocks a full table did not record, and each distinct backtrace
+/// follows under its `#<n>` line. The first call also starts tracing the sizes
 /// `NVS_BLOCKS_TRACE` names.
 ///
 /// # Errors
@@ -265,22 +462,28 @@ pub fn dump(path: &Path) -> std::io::Result<usize> {
             .unwrap_or_default();
         (live, missed)
     };
-    let mut named: HashMap<String, usize> = HashMap::new();
+    let mut named: HashMap<Arc<str>, usize> = HashMap::new();
     let mut text = String::new();
     {
-        let traces = TRACES.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut traces = TRACES.lock().unwrap_or_else(PoisonError::into_inner);
         for slot in &live {
             let _ = write!(text, "{:x} {} {}", slot.ptr, slot.size, slot.thread);
-            if let Some(trace) = traces.as_ref().and_then(|traces| traces.get(&slot.ptr)) {
+            if let Some(trace) = traces.as_mut().and_then(|traces| traces.get_mut(&slot.ptr)) {
                 let next = named.len();
-                let id = *named.entry(trace.to_string()).or_insert(next);
+                let id = *named.entry(text_of(trace)).or_insert(next);
                 let _ = write!(text, " #{id}");
             }
             text.push('\n');
         }
     }
+    {
+        let threads = THREADS.lock().unwrap_or_else(PoisonError::into_inner);
+        for (number, record) in threads.iter() {
+            let _ = writeln!(text, "thread {number} {}", label_of_record(record));
+        }
+    }
     let _ = writeln!(text, "missed {missed}");
-    let mut traces: Vec<(usize, String)> = named.into_iter().map(|(t, id)| (id, t)).collect();
+    let mut traces: Vec<(usize, Arc<str>)> = named.into_iter().map(|(t, id)| (id, t)).collect();
     traces.sort_unstable_by_key(|(id, _)| *id);
     for (id, trace) in traces {
         let _ = writeln!(text, "#{id}\n{trace}");
@@ -288,4 +491,125 @@ pub fn dump(path: &Path) -> std::io::Result<usize> {
     let written = std::fs::write(path, text).map(|()| live.len());
     BUSY.with(|busy| busy.set(false));
     written
+}
+
+/// One dump read back: each live block by `address size thread` with its backtrace's text, and
+/// each live thread's label.
+struct Read {
+    blocks: HashMap<String, (i64, u32, Option<String>)>,
+    threads: BTreeMap<u32, String>,
+}
+
+/// Reads the dump at `path`, or an empty one where it cannot be read.
+fn read(path: &Path) -> Read {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let mut lines = text.lines();
+    let mut blocks = Vec::new();
+    let mut threads = BTreeMap::new();
+    for line in lines.by_ref() {
+        if line.starts_with("missed ") {
+            break;
+        }
+        if let Some(rest) = line.strip_prefix("thread ") {
+            let (number, label) = rest.split_once(' ').unwrap_or((rest, "?"));
+            if let Ok(number) = number.parse() {
+                threads.insert(number, label.to_owned());
+            }
+            continue;
+        }
+        let parts: Vec<&str> = line.split(' ').collect();
+        if let [address, size, thread, rest @ ..] = parts.as_slice()
+            && let (Ok(size), Ok(thread)) = (size.parse::<i64>(), thread.parse::<u32>())
+        {
+            let id = rest.first().map(|id| (*id).to_owned());
+            blocks.push((format!("{address} {size} {thread}"), size, thread, id));
+        }
+    }
+    let mut traces: HashMap<String, String> = HashMap::new();
+    let mut id = String::new();
+    for line in lines {
+        if line.starts_with('#') && line[1..].parse::<usize>().is_ok() {
+            id = line.to_owned();
+            traces.insert(id.clone(), String::new());
+        } else if let Some(body) = traces.get_mut(&id) {
+            body.push_str(line);
+            body.push('\n');
+        }
+    }
+    let blocks = blocks
+        .into_iter()
+        .map(|(key, size, thread, id)| {
+            let trace = id.and_then(|id| traces.get(&id).cloned());
+            (key, (size, thread, trace))
+        })
+        .collect();
+    Read { blocks, threads }
+}
+
+/// How many frames of a site [`diff`] prints.
+const SITE_FRAMES: usize = 8;
+
+/// How many sites [`diff`] prints.
+const SITES: usize = 12;
+
+/// The difference between the dumps at `before` and `after`, as lines to print beside a growth
+/// test's failure: the threads alive at each dump, then the allocation sites whose live bytes
+/// differ, the largest change first. A site is the first [`SITE_FRAMES`] frames past the
+/// allocator of a traced block, or the size and thread of an untraced one.
+#[must_use]
+pub fn diff(before: &Path, after: &Path) -> String {
+    let before = read(before);
+    let after = read(after);
+    let mut out = String::new();
+    for (when, dump) in [("first", &before), ("second", &after)] {
+        let alive: Vec<String> = dump
+            .threads
+            .iter()
+            .map(|(number, label)| format!("{number} {label}"))
+            .collect();
+        let _ = writeln!(
+            out,
+            "threads alive at the {when} reading ({}):\n  {}",
+            alive.len(),
+            alive.join("\n  ")
+        );
+    }
+    let mut sites: HashMap<String, (i64, i64)> = HashMap::new();
+    let mut count = |dump: &Read, other: &Read, sign: i64| {
+        for (key, (size, thread, trace)) in &dump.blocks {
+            if other.blocks.contains_key(key) {
+                continue;
+            }
+            let site = trace.as_deref().map_or_else(
+                || {
+                    let label = dump.threads.get(thread).map_or("ended", String::as_str);
+                    format!("untraced {size} B on thread {thread} {label}")
+                },
+                |trace| {
+                    let frames = own_frames(trace);
+                    frames[..frames.len().min(SITE_FRAMES)].join("\n    ")
+                },
+            );
+            let entry = sites.entry(site).or_default();
+            entry.0 += sign * size;
+            entry.1 += sign;
+        }
+    };
+    count(&after, &before, 1);
+    count(&before, &after, -1);
+    let mut sites: Vec<(String, (i64, i64))> = sites
+        .into_iter()
+        .filter(|(_, (bytes, _))| *bytes != 0)
+        .collect();
+    sites.sort_by_key(|(site, (bytes, _))| (std::cmp::Reverse(bytes.abs()), site.clone()));
+    let net: i64 = sites.iter().map(|(_, (bytes, _))| bytes).sum();
+    let _ = writeln!(
+        out,
+        "allocation sites whose live bytes differ ({} sites, {net:+} bytes):",
+        sites.len()
+    );
+    for (site, (bytes, blocks)) in sites.iter().take(SITES) {
+        let _ = writeln!(out, "  {bytes:+} bytes in {blocks:+} blocks at\n    {site}");
+    }
+    out
 }

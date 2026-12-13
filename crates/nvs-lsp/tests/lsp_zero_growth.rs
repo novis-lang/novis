@@ -350,32 +350,67 @@ fn at_rest(client: &mut Client) -> isize {
     panic!("the live heap changed at each of {REREADS} rests, last {last}");
 }
 
+/// The path of the last dump [`dump_blocks`] wrote.
+static LAST_DUMP: Mutex<Option<PathBuf>> = Mutex::new(None);
+
 /// Under the `blocks` feature with `NVS_BLOCKS_DIR` set, writes every live block to the next
-/// `blocks-<n>.txt` there, to name the owner of a step between two rests. The first dump is
-/// before the server starts, so `NVS_BLOCKS_TRACE` traces from then on, and [`growth`] rests
-/// after every run. Otherwise nothing.
+/// `test-blocks-<n>.txt` there, to name the owner of a step between two rests. The server's own
+/// dumps there are `blocks-<n>.txt`. The first dump is before the server starts, so
+/// `NVS_BLOCKS_TRACE` traces from then on, and [`growth`] rests after every run. Otherwise
+/// nothing.
 fn dump_blocks() {
     #[cfg(feature = "blocks")]
     if let Some(dir) = std::env::var_os("NVS_BLOCKS_DIR") {
         static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let path = PathBuf::from(dir).join(format!("blocks-{n}.txt"));
+        let path = PathBuf::from(dir).join(format!("test-blocks-{n}.txt"));
         nvs_runtime::blocks::dump(&path).expect("the dump folder is writable");
+        *LAST_DUMP.lock().unwrap_or_else(PoisonError::into_inner) = Some(path);
     }
 }
 
+/// The path of the last dump, `None` where nothing dumps.
+fn last_dump() -> Option<PathBuf> {
+    LAST_DUMP
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+}
+
 /// Runs `kind` [`RUNS`] times and returns how many bytes the tenth run left beyond the second.
+/// Where both readings dumped, growth prints the threads alive at each and the allocation sites
+/// whose live bytes differ ([`nvs_runtime::blocks::diff`]).
+#[cfg_attr(
+    feature = "blocks",
+    expect(
+        clippy::print_stderr,
+        reason = "the sites print beside the failure that names the kind"
+    )
+)]
 fn growth(client: &mut Client, mut kind: impl FnMut(&mut Client)) -> isize {
     kind(client);
     kind(client);
     let second = at_rest(client);
+    let before = last_dump();
     for _ in 2..RUNS {
         kind(client);
         if cfg!(feature = "blocks") && std::env::var_os("NVS_BLOCKS_DIR").is_some() {
             at_rest(client);
         }
     }
-    at_rest(client) - second
+    let grown = at_rest(client) - second;
+    #[cfg(feature = "blocks")]
+    if grown != 0
+        && let (Some(before), Some(after)) = (before, last_dump())
+    {
+        eprintln!(
+            "a kind grew {grown} bytes:\n{}",
+            nvs_runtime::blocks::diff(&before, &after)
+        );
+    }
+    #[cfg(not(feature = "blocks"))]
+    let _ = before;
+    grown
 }
 
 /// Fails with every kind in `grown` whose growth is not zero, and its bytes.

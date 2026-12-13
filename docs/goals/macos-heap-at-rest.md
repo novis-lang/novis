@@ -45,6 +45,19 @@ memory must stay attributable to a request).
 **The first stage is a diagnostic, because nothing reproduces off macOS.** The loop has no macOS
 machine, so the cause is read from a CI run on `macos-aarch64`, never guessed from Windows.
 
+**The diagnostic is the `blocks` build, in a CI step of its own on the macOS tests leg.** A default
+build has no allocation sites, and a backtrace per allocation is too slow and too large to keep in
+it (priority: latency and throughput on the request path). So `nvs-runtime`'s `blocks` feature
+gained `NVS_BLOCKS_TRACE=all`, a `thread <n> <name>` line per live thread in each dump, and
+`blocks::diff`, and the growth tests print that diff beside a kind that grew. The step
+`Where the bytes at rest come from (macOS)` in `.github/workflows/ci.yml` reruns `zero_growth`,
+`cold_memory` and `lsp_zero_growth` under it with `continue-on-error`, because under the feature the
+live heap counts the backtraces and the cases fail by design. Stage 2 removes the step.
+
+**A session never pushes, so stage 1's run waits on a push.** `main` reaches GitHub only through
+`bun nv ci --push` at a full gate, and this goal's full gate is its last stage. A push before the
+cause is known is the user's to make, and it is parked as a decision.
+
 **The DAP hang record is this goal's to read at its gate** (moved from `process-answers`, because
 this goal is now the chain's last and its full gate pushes).
 `data/gaps/nvs-cli/a-dap-launch-of-a-broken-program-can-hang-on-windows.json` waits for a Windows CI
@@ -60,9 +73,17 @@ If every Windows leg is green, the waits stay bounded, and the record is struck 
 **Does:** a failing growth test prints, beside its figure, which threads were alive at each reading
 and the live heap by allocation site, so one macOS CI run names the cause.
 
-- [ ] The failing assertion's message names the threads alive at both readings.
-- [ ] It names the allocation sites whose bytes differ between the two readings.
+- [x] The failing assertion's message names the threads alive at both readings.
+  - [x] Each dump of a `blocks` build has a `thread <n> <name>` line per live thread.
+  - [x] `Served::report` and the LSP case's `growth` print the diff beside a kind that grew.
+- [x] It names the allocation sites whose bytes differ between the two readings.
+  - [x] `NVS_BLOCKS_TRACE=all` traces every size, and a dump resolves each backtrace once.
+  - [x] `nvs_runtime::blocks::diff` sums the live bytes by site, largest first.
+  - [x] The macOS tests leg runs the three tests under the feature, in a step that never fails.
 - [ ] A push run's `macos-aarch64` log is read, and the cause is written under `## Standing decisions`.
+  - [ ] A push of `main` with the diagnostic step (parked: a session never pushes).
+  - [ ] The step's output is read: `gh run view <id> --job <macos tests job> --log | grep -A40 " grew "`.
+  - [ ] The cause is written under `## Standing decisions`.
 
 ### 2. the cause is fixed, and the goal is verified once
 
@@ -76,11 +97,21 @@ and the live heap by allocation site, so one macOS CI run names the cause.
 
 ### State
 
-Written by `process-answers`' first session, which found the red in the nightly sweep. Nothing is built.
+The diagnostic is built and committed: `crates/nvs-runtime/src/blocks.rs` (`NVS_BLOCKS_TRACE=all`,
+the `thread` lines, `diff`), `crates/nvs-cli/tests/zero_growth.rs` (`Served::dump`,
+`Served::report`), `crates/nvs-lsp/tests/lsp_zero_growth.rs` (`growth`) and the macOS step in
+`.github/workflows/ci.yml`. A run on Windows of `a_cores_first_request_grows_nothing` under the
+feature printed both thread lists and the sites, net `+0` bytes, so the Windows reading is clean.
+The newest push run, 49065972455, has one red job, `test / macos-aarch64 (tests)`: this goal's
+tests. The nightly sweep's other reds are from an older run and are already green in that push.
+
+Stage 1 waits on a push of `main`, which is parked for the user. No test is expected to go red on
+Linux or Windows, and the default build is unchanged.
 
 ### Next
 
-Stage 1, from `crates/nvs-cli/tests/zero_growth.rs:392` (`growth`) and
-`crates/nvs-cli/src/reload_endpoint.rs:552` (the `heap 1` reply).
+Once a push run of a commit with the macOS step has ended: read that step's output in the
+`test / macos-aarch64 (tests)` job, write the cause under `## Standing decisions`, and tick stage 1.
+Then stage 2: fix the cause, remove the macOS step from `.github/workflows/ci.yml`.
 
 ### Backlog

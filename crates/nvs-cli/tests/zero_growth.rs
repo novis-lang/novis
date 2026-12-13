@@ -18,6 +18,13 @@
 //! read once every serving core rests. The endpoint's `idle 1` line moves the server's idle clock
 //! and replies once every core read it, with how many of them rest. A core that runs a request
 //! does not rest, so a request that runs to its wall-time limit has ended before the reading.
+//!
+//! **A build with the `blocks` feature names where growth comes from.** Each server then dumps
+//! its live blocks into the case's `blocks/` folder at every reading at rest. A kind that grew
+//! prints, to standard error, the threads alive at both readings and the allocation sites whose
+//! live bytes differ ([`nvs_runtime::blocks::diff`]). With `NVS_BLOCKS_TRACE=all` every block
+//! allocated after the first reading has its site. Under the feature the live heap also counts
+//! the backtraces, so the cases fail, and the printed sites are what the run is for.
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
@@ -137,6 +144,8 @@ struct Served {
     data: nvs_repo::Scratch,
     addr: SocketAddr,
     stderr: Arc<Mutex<String>>,
+    /// The path of the block dump at the last reading at rest, in a `blocks` build.
+    dumped: Mutex<Option<PathBuf>>,
 }
 
 impl Served {
@@ -162,11 +171,14 @@ impl Served {
                 .expect("the file's folder is created");
             std::fs::write(path, text).expect("the file is written");
         }
+        let blocks = dir.join("blocks");
+        std::fs::create_dir_all(&blocks).expect("the dump folder is created");
         let mut child = Command::new(env!("CARGO_BIN_EXE_nvs"))
             .arg("--data")
             .arg(data.path())
             // `--probe` makes the endpoint answer the `idle 1` line [`Served::rested_heap`] sends.
             .args(["serve", "app.nvs", "--listen", "127.0.0.1:0", "--probe"])
+            .env("NVS_BLOCKS_DIR", &blocks)
             .current_dir(&dir)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -203,7 +215,47 @@ impl Served {
             data,
             addr: addr.parse().expect("the printed address"),
             stderr,
+            dumped: Mutex::new(None),
         }
+    }
+
+    /// The path of the block dump at the last reading at rest, `None` outside a `blocks` build.
+    fn dumped(&self) -> Option<PathBuf> {
+        self.dumped.lock().expect("no reader panicked").clone()
+    }
+
+    /// In a `blocks` build, dumps the server's live blocks and keeps the dump's path.
+    fn dump(&self) {
+        if cfg!(feature = "blocks") {
+            let reply = self.line("blocks 1");
+            let path = reply["path"]
+                .as_str()
+                .unwrap_or_else(|| panic!("the dump is written: {reply}"));
+            *self.dumped.lock().expect("no reader panicked") = Some(PathBuf::from(path));
+        }
+    }
+
+    /// Prints what the dumps at `before` and at the last reading say about `grown` bytes, in a
+    /// `blocks` build where both exist. Otherwise nothing.
+    #[cfg_attr(
+        feature = "blocks",
+        expect(
+            clippy::print_stderr,
+            reason = "the sites print beside the failure that names the kind"
+        )
+    )]
+    fn report(&self, kind: &str, grown: i64, before: Option<PathBuf>) {
+        #[cfg(feature = "blocks")]
+        if grown != 0
+            && let (Some(before), Some(after)) = (before, self.dumped())
+        {
+            eprintln!(
+                "{kind} grew {grown} bytes:\n{}",
+                nvs_runtime::blocks::diff(&before, &after)
+            );
+        }
+        #[cfg(not(feature = "blocks"))]
+        let _ = (kind, grown, before);
     }
 
     fn said(&self) -> String {
@@ -270,6 +322,7 @@ impl Served {
         for _ in 0..REREADS {
             let now = self.rested_heap();
             if now == last {
+                self.dump();
                 return now;
             }
             last = now;
@@ -389,14 +442,18 @@ impl Drop for Served {
 }
 
 /// Runs `kind` [`RUNS`] times and returns how many bytes the tenth run left beyond the second.
+/// In a `blocks` build, growth prints its threads and sites ([`Served::report`]).
 fn growth(served: &Served, mut kind: impl FnMut(&Served)) -> i64 {
     kind(served);
     kind(served);
     let second = served.at_rest();
+    let before = served.dumped();
     for _ in 2..RUNS {
         kind(served);
     }
-    served.at_rest() - second
+    let grown = served.at_rest() - second;
+    served.report("a kind", grown, before);
+    grown
 }
 
 /// Fails with every kind in `grown` whose growth is not zero, and its bytes.
@@ -526,6 +583,7 @@ const AT_ONCE: usize = 8;
 fn a_cores_first_request_grows_nothing() {
     let served = Served::start_on("cores", 2, "", &[]);
     let before = served.at_rest();
+    let first = served.dumped();
     for _ in 0..3 {
         assert_eq!(served.get("/"), 200, "a plain page: {}", served.said());
     }
@@ -539,6 +597,7 @@ fn a_cores_first_request_grows_nothing() {
         });
     }
     let after = served.at_rest();
+    served.report("the requests", after - before, first);
     assert_eq!(
         after - before,
         0,
