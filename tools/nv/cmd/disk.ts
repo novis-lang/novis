@@ -57,6 +57,7 @@ import { OLD, ROOT } from "../lib/paths.ts";
 import { pyInt } from "../lib/py.ts";
 import { DISTRO } from "../lib/wsl.ts";
 import { COVMAP_DIR, staleMaps } from "../select/extract.ts";
+import { VENDORED_LOCKFILE_DIRS } from "./ci.ts";
 
 export const summary = "what the tree costs on disk, and the sweep: nv disk [--clean [-n]] [--deep]";
 
@@ -70,9 +71,10 @@ const EXTENSIONS = join(ROOT, "extensions");
 /**
  * The cargo target directories under `target/` that are judged as graphs of their own, and `doc`, which
  * holds no build. `covws` is the pipeline's (`lib/covws.ts`), and `ext` is where `crates/nvs-ext/build.rs`
- * builds every built-in extension's component.
+ * builds every built-in extension's component. `vendored` is where the unit tests of a patched crate under
+ * `vendor/` build, from that crate's own lockfile (`VENDORED_LOCKFILE_DIRS`).
  */
-const NESTED_TARGETS = ["covws", "ext"];
+const NESTED_TARGETS = ["covws", "ext", "vendored"];
 const NOT_BUILDS = [...NESTED_TARGETS, "doc"];
 
 // The retention policy has exactly one home, and this is it.
@@ -597,8 +599,8 @@ function buildDirs(target: string, skip: string[] = [], depth = 3): string[] {
 
 /**
  * Every cargo target directory under `root`'s `target/`, with the packages that build there from a path:
- * `target/` itself and `target/covws` by the workspace's `Cargo.lock`, and `target/ext` by every
- * built-in extension's.
+ * `target/` itself and `target/covws` by the workspace's `Cargo.lock`, `target/ext` by every
+ * built-in extension's, and `target/vendored` by every `VENDORED_LOCKFILE_DIRS` crate's.
  */
 function ownTargets(root: string): { target: string; local: Set<string> | null; skip: string[] }[] {
   const target = join(root, "target");
@@ -608,10 +610,16 @@ function ownTargets(root: string): { target: string; local: Set<string> | null; 
     const own = localPackages(join(dirname(at), "Cargo.lock"));
     if (own !== null) ext = new Set([...(ext ?? []), ...own]);
   }
+  let vendored: Set<string> | null = null;
+  for (const dir of VENDORED_LOCKFILE_DIRS) {
+    const own = localPackages(join(root, dir, "Cargo.lock"));
+    if (own !== null) vendored = new Set([...(vendored ?? []), ...own]);
+  }
   return [
     { target, local: workspace, skip: NOT_BUILDS },
     { target: join(target, "covws"), local: workspace, skip: [] },
     { target: join(target, "ext"), local: ext, skip: [] },
+    { target: join(target, "vendored"), local: vendored, skip: [] },
   ];
 }
 

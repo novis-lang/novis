@@ -298,6 +298,11 @@ export const LOCKFILE_DIRS = [
   "fuzz", "tools/covwrap", "tools/nv-scan", "website/guides/highlight-extension",
 ];
 
+/** Each patched third-party crate under `vendor/` with a lockfile of its own, which only its upstream unit
+ * tests read: the root workspace does not resolve a path crate's dev-dependencies. Each is audited as
+ * `LOCKFILE_DIRS` are, and never linted, because its code is upstream's. */
+export const VENDORED_LOCKFILE_DIRS = ["vendor/fancy-regex"];
+
 /** The `LOCKFILE_DIRS` that build as `wasm32-wasip2` components, whose WIT glue only that target compiles. */
 export const WASM_COMPONENT_DIRS = LOCKFILE_DIRS.filter((d) => d.startsWith("extensions/"));
 
@@ -336,7 +341,7 @@ export const PRE_PUSH: PrePush[] = [
   { name: "repository layout", argv: ["bun", "nv", "layout", "--check"], atom: "step:layout" },
   { name: "third-party attribution", argv: ["bun", "nv", "gen-attribution", "--check"] },
   { name: "advisories", argv: ["cargo", "deny", "check", "advisories"] },
-  ...LOCKFILE_DIRS.map((d): PrePush => ({
+  ...[...LOCKFILE_DIRS, ...VENDORED_LOCKFILE_DIRS].map((d): PrePush => ({
     name: `advisories (${d})`,
     argv: ["cargo", "deny", "--all-features", "--manifest-path", `${d}/Cargo.toml`, "--config", "deny.toml", "check", "advisories"],
   })),

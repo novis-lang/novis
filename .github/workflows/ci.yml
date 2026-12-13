@@ -379,6 +379,15 @@ jobs:
       # library this API-heavy.
       - if: (matrix.part == 'tests' && (matrix.shard || 2) == 2 && matrix.name != 'linux-x86_64') || (matrix.name == 'linux-x86_64' && matrix.half == 2)
         run: cargo test --workspace --doc
+      # The patched `fancy-regex` copy's own unit tests, the patched VM among them. The root
+      # workspace does not resolve a path crate's dev-dependencies, so the copy has a lockfile of
+      # its own, and its build goes to a target directory of its own. Once, on the leg the doc tests
+      # end sooner on, since the crate holds no platform code.
+      - name: The vendored fancy-regex tests
+        if: matrix.name == 'linux-x86_64' && matrix.half == 2
+        env:
+          CARGO_TARGET_DIR: target/vendored
+        run: cargo test --locked --manifest-path vendor/fancy-regex/Cargo.toml --lib
 
       # The `.nvst` conformance suite, on every platform for the reason the
       # `cost-guards` job is: each case runs generated machine code, and code
@@ -1346,7 +1355,7 @@ jobs:
       # alone, under the root's `deny.toml`. What the binary ships is the
       # root lock's, so licences, bans and sources stay the step above's
       # (`rule:packaging/a-dependency-move-proves-two-things`). `bun nv ci
-      # --check` runs the same nine legs.
+      # --check` runs the same ten legs.
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
         with:
           manifest-path: extensions/image/Cargo.toml
@@ -1399,6 +1408,13 @@ jobs:
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
         with:
           manifest-path: website/guides/highlight-extension/Cargo.toml
+          arguments: --all-features --config deny.toml
+          command: check
+          command-arguments: advisories
+          rust-version: ${{ steps.toolchain.outputs.channel }}
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
+        with:
+          manifest-path: vendor/fancy-regex/Cargo.toml
           arguments: --all-features --config deny.toml
           command: check
           command-arguments: advisories

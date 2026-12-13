@@ -91,6 +91,13 @@ leaves a job out, a wrong answer to a program that counts, cancels or retries wh
 correctness outranks one listing's availability. The `IOError` names the queue, the table and the
 column, as `status` does. `queue-jobs-throws-for-a-row-it-cannot-read.nvst` pins it.
 
+**The vendored `fancy-regex` tests run from a lockfile of their own** (stage 3). The record's plan,
+dev-dependencies resolved from the root, cannot work: cargo resolves dev-dependencies for
+workspace members only, and the root lockfile did not change when they were added. So
+`vendor/fancy-regex/Cargo.lock` pins them, `ci.ts`'s `VENDORED_LOCKFILE_DIRS` audits it for
+advisories and never lints upstream's code, and the build goes to `target/vendored`. The cost
+is one more lockfile and one cold build of a small crate per CI run, on one leg.
+
 ## Stages
 
 ### 1. the secret, the memory ceiling and the mail limits hold
@@ -151,7 +158,11 @@ column, as `status` does. `queue-jobs-throws-for-a-row-it-cannot-read.nvst` pins
   waits are bounded, so a hang reports, and the lost event is found.
 - [ ] `data/gaps/nvs-lsp/opening-a-settled-file-can-resolve-more-than-counted.json`: reproduced with
   `bun nv copies`, then fixed in the server.
-- [ ] `data/gaps/nvs-stdlib/the-vendored-regex-tests-run-nowhere.json`: the vendored tests run in CI.
+- [x] `data/gaps/nvs-stdlib/the-vendored-regex-tests-run-nowhere.json`: the vendored tests run in CI.
+  - [x] the dev-dependencies resolve, and the 377 tests pass over the patched copy
+  - [x] `ci.yml`'s `test` job and `bun nv deep`'s `test-vendored` step run them
+  - [x] the new lockfile is audited, and `bun nv disk` judges its target directory
+  - [x] the record is deleted
 - [ ] `data/gaps/nvs-stdlib/the-sql-server-requeue-is-unproven.json`: the SQL Server leg runs it.
 - [ ] `data/gaps/nvs-stdlib/a-test-cannot-read-the-commands-a-program-ran.json`: built as
   `Core\Test::sentCli` with its feature proofs, or moved to a goal of its own.
@@ -165,11 +176,12 @@ column, as `status` does. `queue-jobs-throws-for-a-row-it-cannot-read.nvst` pins
 
 ### State
 
-Stages 1 and 2 are done. Stage 2's last two records left this session, one commit each: `jobs`
-on an unreadable row (the whole list throws, struck as a stated bound in `queue.rs`'s module
-doc), and `Retry-After` (`transport::http_date` reads all three date forms, and `retryAfter`
-counts from `time::wall_clock`). Perf is recorded and nothing is owed; `identity.rs`'s
-`value_slots_identical` no longer allocates per `==`. Five records name this goal, in stage 3.
+Stages 1 and 2 are done. In stage 3, the vendored regex record is built and deleted: upstream's
+377 unit tests pass over the patched `vendor/fancy-regex`, from its own `Cargo.lock` (standing
+decision). `ci.yml`'s `test` job runs them on the `linux-x86_64` `conformance 2/2` leg, and
+`bun nv deep --only test-vendored` runs them here. The `supply-chain` job and `PRE_PUSH` audit
+the lockfile (`ci.ts`, `VENDORED_LOCKFILE_DIRS`), and `bun nv disk` judges `target/vendored`
+by it. Four records name this goal.
 
 **CI is not green on macOS.** The sweep's nightly reds (run 49004866603, `a786f45`) are gone at
 `16f76a36ba` (push run 49065972455) but for `test / macos-aarch64 (tests)`: five live-heap
@@ -194,12 +206,10 @@ Stage 3, one record a slice:
    `REQUEUE_SQLSERVER`): a case in `crates/nvs-stdlib/tests/queue.rs` beside the MySQL ones,
    run by `bun nv db-matrix`'s SQL Server leg in CI (standing decision: never struck for the
    host alone).
-2. `data/gaps/nvs-stdlib/the-vendored-regex-tests-run-nowhere.json`: dev-dependencies in
-   `vendor/fancy-regex/Cargo.toml`, then a `test-vendored` step in `tools/nv/cmd/deep.ts`.
-3. `data/gaps/nvs-stdlib/a-test-cannot-read-the-commands-a-program-ran.json`
+2. `data/gaps/nvs-stdlib/a-test-cannot-read-the-commands-a-program-ran.json`
    (`process.rs`, `crates/nvs-runtime/src/ctx/answers.rs`): likely large; moving it to a goal
    of its own is allowed by its item.
-4. The DAP and LSP records, which need `bun nv copies` to reproduce.
+3. The DAP and LSP records, which need `bun nv copies` to reproduce.
 
 Tests that may go red at the gate: a `Core\Queue\Id` layout or slot-count test, since `Id` lost
 its added slot, and any test that expected two `Id`s of one job to differ under `==`. Any test

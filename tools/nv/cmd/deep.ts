@@ -463,6 +463,17 @@ export function steps(root: string = ROOT): Step[] {
       note:
         "the conformance runs use the built binary, not `cargo run -p`; the services stay up, since WSL and Windows share one Docker daemon and the job's `down --volumes` would stop them under every other session and delete the CA their copies of `tests/db/ca.crt` name",
     },
+    {
+      id: "test-vendored",
+      job: "test",
+      cmds: [
+        {
+          argv: ["cargo", "test", "--locked", "--manifest-path", "vendor/fancy-regex/Cargo.toml", "--lib"],
+          env: { CARGO_TARGET_DIR: "target/vendored" },
+        },
+      ],
+      note: "on Windows, where the job runs it on its `linux-x86_64` `conformance 2/2` leg; the crate has no platform code",
+    },
     { id: "flood", job: "flood", tools: ["docker"], cmds: [{ argv: ["bun", "nv", "bench-compare", "--scenarios", "--smoke", "--row", "flood"] }] },
     {
       id: "valgrind",

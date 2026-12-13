@@ -1505,5 +1505,9 @@ pulldown-cmark = { path = "vendor/pulldown-cmark" }
 # it to read the request's deadline, so a backtracking search stops at the CPU
 # limit. No release has it. The version stays 0.20.2, so the `fancy-regex` row above and
 # `jsonschema`'s own resolve to this copy unchanged, and upgrading means
-# carrying the patch onto the new release.
+# carrying the patch onto the new release. Upstream's unit tests run over the
+# patched copy in CI's `test` job. This workspace does not resolve a path
+# crate's dev-dependencies, so the copy's `Cargo.toml` names them and its own
+# `Cargo.lock` pins them, at the versions this lockfile holds for the crates both
+# share. Nothing it adds reaches the binary.
 fancy-regex = { path = "vendor/fancy-regex" }

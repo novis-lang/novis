@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { LOCKFILE_DIRS, PRE_PUSH, workspaceClippy } from "../cmd/ci.ts";
+import { LOCKFILE_DIRS, PRE_PUSH, VENDORED_LOCKFILE_DIRS, workspaceClippy } from "../cmd/ci.ts";
 import { ROOT } from "../lib/paths.ts";
 
 /** One step of a workflow, as far as this reads it. */
@@ -39,8 +39,8 @@ function lockDirs(): string[] {
 }
 
 describe("every separate workspace is linted", () => {
-  test("LOCKFILE_DIRS names every tracked Cargo.lock but the root's", () => {
-    expect([...LOCKFILE_DIRS].sort()).toEqual(lockDirs().sort());
+  test("LOCKFILE_DIRS and VENDORED_LOCKFILE_DIRS name every tracked Cargo.lock but the root's", () => {
+    expect([...LOCKFILE_DIRS, ...VENDORED_LOCKFILE_DIRS].sort()).toEqual(lockDirs().sort());
   });
 
   test("ci.yml's clippy-workspaces job runs workspaceClippy's commands, each as a step of its name", () => {

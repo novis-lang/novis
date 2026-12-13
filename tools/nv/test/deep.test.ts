@@ -50,7 +50,7 @@ describe("bun nv deep", () => {
   test("--only picks a job's steps or one step, and names a job it does not know", () => {
     const all = steps();
     const picked = selected(all, { failed: false, only: "test" }, []);
-    expect(Array.isArray(picked) && picked.map((s) => s.id)).toEqual(["test-windows", "test-linux"]);
+    expect(Array.isArray(picked) && picked.map((s) => s.id)).toEqual(["test-windows", "test-linux", "test-vendored"]);
     const one = selected(all, { failed: false, only: "proofs-linux" }, []);
     expect(Array.isArray(one) && one.map((s) => s.id)).toEqual(["proofs-linux"]);
     expect(typeof selected(all, { failed: false, only: "nope" }, [])).toBe("string");
