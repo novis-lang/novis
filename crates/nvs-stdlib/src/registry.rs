@@ -4818,15 +4818,22 @@ pub fn implements_comparable(class: &str) -> bool {
         .is_some_and(comparable)
 }
 
-/// Whether `==` compares an instance of `class` by value: one of the six
-/// `Core\Time` value classes, whose slots `crate::time::VALUE_SLOTS` lists.
-/// Every other class, user or `Core`, compares by identity
-/// (`rule:expressions/object-identity-equality`).
+/// Whether `==` compares an instance of `class` by value: one of the classes
+/// [`value_slots`] lists. Every other class, user or `Core`, compares by
+/// identity (`rule:expressions/object-identity-equality`).
 #[must_use]
 pub fn compares_by_value(class: &str) -> bool {
+    value_slots().any(|(name, _)| name == class)
+}
+
+/// Every class `==` compares by value, with the slots it compares: the six
+/// `Core\Time` value classes of `crate::time::VALUE_SLOTS`, and
+/// `Core\Queue\Id`. `crate::instance` puts each list on the class's
+/// descriptor, and [`compares_by_value`] tells the checker.
+pub(crate) fn value_slots() -> impl Iterator<Item = (&'static str, &'static [usize])> {
     crate::time::VALUE_SLOTS
-        .iter()
-        .any(|(name, _)| *name == class)
+        .into_iter()
+        .chain([crate::queue::ID_VALUE_SLOTS])
 }
 
 /// [`implements_comparable`] for a class already in hand.

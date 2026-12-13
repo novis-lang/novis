@@ -809,7 +809,8 @@ pub struct ClassDesc {
     is_core: bool,
     /// The field slots `==` compares on an instance of this class, in place of
     /// the object's address, and the hash that agrees with it reads. Empty for
-    /// every class but the six `Core\Time` value classes, which
+    /// every class but the value classes, the six `Core\Time` ones and
+    /// `Core\Queue\Id`, which
     /// `nvs_stdlib::instance` gives theirs through
     /// [`ClassTable::set_value_slots`]; [`crate::identity`] owns what it means.
     /// **Cost:** one slice (two words) per class, once per process.

@@ -78,7 +78,7 @@
 //! * **An instance of a value class is identical to an instance of the same
 //!   class whose value slots are identical.** The six `Core\Time` value
 //!   classes (`Date`, `TimeOfDay`, `Instant`, `Duration`, `Zone` and
-//!   `DateTime`) carry their slots on their descriptor
+//!   `DateTime`) and `Core\Queue\Id` carry their slots on their descriptor
 //!   ([`crate::ClassDesc::value_slots`]), and every other class carries none.
 //!   A `DateTime`'s slots are its moment and not its zone, so one moment in
 //!   two zones is one value. This is not the property walk the row above

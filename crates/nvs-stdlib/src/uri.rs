@@ -111,8 +111,8 @@
 //! a caller who wants that reading can write it in one `with` call.
 //!
 //! **`==` is identity.** `rule:expressions/object-identity-equality` makes `$a == $b` on two
-//! objects ask whether they are the same object, and only the six `Core\Time` value classes
-//! of [`crate::time`] compare by value. A `Uri` is not among them, so `compareTo` is the
+//! objects ask whether they are the same object, and only the value classes
+//! `crate::registry::value_slots` lists compare by value. A `Uri` is not among them, so `compareTo` is the
 //! way that rule points at for content equality: two references are the same URI when
 //! `$a->compareTo($b) == 0`.
 //!

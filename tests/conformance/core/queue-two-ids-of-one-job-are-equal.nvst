@@ -1,0 +1,34 @@
+--TEST--
+two `Core\Queue\Id` values of one job are `==`, and ids that differ in the row, the queue or the token are not — `rule:expressions/object-identity-equality`
+--FILE--
+<?nvs
+// `==` compares two job ids by their row, queue and token. Each `parse` call
+// gives a new object, and two ids of one job are still equal.
+var $token = 'ABEiM0RVZneImaq7zN3u_w';
+var $receipts = 'cmVjZWlwdHM';
+var $text = '7.' . $token . '.' . $receipts;
+var $first = Core\Queue\Id::parse($text);
+
+echo $first == Core\Queue\Id::parse($text) ? 'equal' : 'different', "\n";
+echo $first != Core\Queue\Id::parse($text) ? 'different' : 'equal', "\n";
+
+// The same comparison works through `mixed`, in an array and as a set member.
+var $loose = [Core\Queue\Id::parse($text)];
+echo Core\Arr::contains($loose, $first) ? 'found' : 'missing', "\n";
+var $set = new Core\ObjectSet<Core\Queue\Id>();
+$set->add($first);
+$set->add(Core\Queue\Id::parse($text));
+echo $set->count(), "\n";
+
+// Each id below differs from `$first` in one part.
+foreach (['8.' . $token . '.' . $receipts, '7.AAAAAAAAAAAAAAAAAAAAAA.' . $receipts, '7.' . $token . '.bXkgcXVldWU'] as var $other) {
+    echo $first == Core\Queue\Id::parse($other) ? 'equal' : 'different', "\n";
+}
+--EXPECT--
+equal
+equal
+found
+1
+different
+different
+different

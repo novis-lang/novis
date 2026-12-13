@@ -77,6 +77,13 @@ more such cores than `connections` pays one handshake per send. A block with no 
 place and always keeps. A thread with no runtime host sleeps through a mail wait, as
 `nvs_host::timer::park_until` does off a core; the wait is bounded by `acquire` and `until`.
 
+**`Core\Queue\Id` compares by value** (stage 2). It joins the six `Core\Time` classes on
+`nvs_stdlib::registry::value_slots`, over its row, queue and token, and so takes no added slot.
+An `Id` is immutable and exact, and every `parse` and `jobs` row gives a fresh object for one job,
+so identity told a program nothing and `$listed->id() == $pushed` was a trap. A `Uri` stays off
+the list because its value has more than one normal form. The cost is one integer and two short
+strings per `==` of two different `Id`s. `rule:expressions/object-identity-equality` states it.
+
 ## Stages
 
 ### 1. the secret, the memory ceiling and the mail limits hold
@@ -117,6 +124,9 @@ place and always keeps. A thread with no runtime host sleeps through a mail wait
   - [x] `w1040_reads_a_class_constants_folded_value` pins `==` and `contains`; the record is deleted.
 - [ ] `data/gaps/nvs-stdlib/two-queue-ids-for-one-job-are-not-equal.json` and
   `data/gaps/nvs-stdlib/one-unreadable-row-fails-the-whole-job-list.json`: decide each, then build it.
+  - [x] `Id` equality decided and built: `registry::value_slots`, `queue::ID_VALUE_SLOTS`, the rule,
+    `queue-two-ids-of-one-job-are-equal.nvst`; that record is deleted.
+  - [ ] `jobs` and an unreadable row: decide, record, build.
 - [ ] `data/gaps/nvs-stdlib/retry-after-reads-two-date-forms-and-the-real-clock.json`: all three date
   forms, against the test's clock. Then `Core\Http`'s perf is recorded.
 

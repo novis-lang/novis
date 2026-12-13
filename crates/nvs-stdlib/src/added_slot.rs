@@ -11,8 +11,9 @@
 //! A class goes without the slot for one of two reasons, each a constant
 //! below:
 //!
-//! - [`VALUE`]: a `Core\Time` value compares by value, and every operation
-//!   returns a new value. An added value would be lost on the first operation.
+//! - [`VALUE`]: a value class compares by value (`crate::registry::value_slots`),
+//!   and every operation returns a new value. An added value would be lost on
+//!   the first operation, and two equal values could differ in it.
 //! - [`IMMORTAL`]: an instance may be an immortal constant or a unit's
 //!   description, which lives in read-only memory and is shared by every
 //!   request. An added value there would be written to memory no request owns.
@@ -36,9 +37,8 @@ pub enum AddedSlot {
     None(&'static str),
 }
 
-/// The reason for a `Core\Time` value class.
-pub const VALUE: &str = "a `Core\\Time` value compares by value, and every operation returns a new \
-                         value";
+/// The reason for a class `==` compares by value.
+pub const VALUE: &str = "the class compares by value, and every operation returns a new value";
 
 /// The reason for a class whose instances can be immortal.
 pub const IMMORTAL: &str = "an instance can be immortal and shared by every request";
@@ -51,6 +51,7 @@ const NO_SLOT: &[(&str, &str)] = &[
     (r"Core\Time\DateTime", VALUE),
     (r"Core\Time\Duration", VALUE),
     (r"Core\Time\Zone", VALUE),
+    (r"Core\Queue\Id", VALUE),
     (r"Core\Html\Markup", IMMORTAL),
     (r"Core\Reflect\ClassInfo", IMMORTAL),
     (r"Core\Reflect\MethodInfo", IMMORTAL),
@@ -166,7 +167,6 @@ const RESERVED: &[&str] = &[
     r"Core\Ldap\Sid",
     r"Core\Ldap\Ad\AccountFlags",
     r"Core\Ldap\Ad\GroupType",
-    r"Core\Queue\Id",
     r"Core\Queue\Stats",
     r"Core\Queue\JobStatus",
     r"Core\Queue\AttemptError",

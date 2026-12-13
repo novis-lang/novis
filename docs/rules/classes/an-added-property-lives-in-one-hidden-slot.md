@@ -16,7 +16,7 @@ values. The precedent is the hidden slot 0 of a revocable class (`rule:classes/r
   `rule:config/the-extension-set-is-in-every-unit-key` covers the extension set.
 - **On a `Core` class**, the registry records whether the class reserves the slot, after its declared
   slots, so no `Core` member's slot index moves. Every `Core` class with instances reserves it,
-  except the value classes `Core\Time` compares by value, a class whose instances can be immortal
+  except the value classes `==` compares by value, a class whose instances can be immortal
   constants, such as `Core\Html\Markup` and the seven `Core\Reflect` descriptions, and a namespace class with no instances. A test enumerates the
   registry and fails on a class with instances and no recorded decision. A `Core` class whose layout a
   `Core` subclass extends records "no slot" with its reason, and this fragment lists it.
@@ -57,7 +57,7 @@ recursion limit stops it at run time with the ordinary recursion error.
 **Declined:**
 - **Side storage keyed by object address.** Every object free in every program would gain a check, a
   read would be a hash lookup, and a reused address would need its entry cleared first.
-- **Stored properties on the value classes.** A `Core\Time` value is immutable and compares by value,
+- **Stored properties on the value classes.** A `Core\Time` value or a `Core\Queue\Id` is immutable and compares by value,
   every operation returns a new value, and `Core` cannot copy a value it does not know. A wrapper class
   is the design for data that belongs to such a value.
 - **Copying added values with `clone`.** `clone` copies what the class declares, and a block is not

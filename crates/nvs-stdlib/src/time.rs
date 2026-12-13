@@ -4213,8 +4213,8 @@ const CLOCK_NANOS_SLOT: usize = 3;
 /// The six value classes, and the slots `==` compares on each in place of the
 /// object's address (`nvs_runtime::identity` owns what that means). A
 /// `DateTime` compares its moment and skips its zone slot, so one moment in two
-/// zones is one value. `crate::instance` puts each list on the class's
-/// descriptor, and [`crate::registry::compares_by_value`] tells the checker.
+/// zones is one value. [`crate::registry::value_slots`] lists these beside the
+/// other value classes.
 pub(crate) const VALUE_SLOTS: [(&str, &[usize]); 6] = [
     (DATE.name, &[DATE_YEAR_SLOT, DATE_MONTH_SLOT, DATE_DAY_SLOT]),
     (

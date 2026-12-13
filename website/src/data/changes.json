@@ -1,6 +1,15 @@
 {
   "entries": [
     {
+      "kind": "changed",
+      "breaking": true,
+      "features": [
+        "Core\\Queue::push"
+      ],
+      "text": "`==` now compares two `Core\\Queue\\Id` values by the job they name. The `Id` that `push` returns is equal to the `id()` of that job in `jobs`, and to the result of `Core\\Queue\\Id::parse` on its string. You can no longer add a property to an `Id`.",
+      "instead": "Compare two ids with `==`. To keep more data with an id, write a class of your own that has the `Id` as a property."
+    },
+    {
       "kind": "new",
       "breaking": false,
       "features": [

@@ -2468,6 +2468,13 @@ const ID_TOKEN_SLOT: &str = "token";
 /// [`ID_TOKEN_SLOT`]'s.
 const ID_TOKEN_AT: usize = 2;
 
+/// The slots `==` compares on two [`ID`]s: all three, so two values for one job are equal however
+/// each was got, from `push`, `jobs`, `parse` or `tryParse`
+/// (`rule:expressions/object-identity-equality`). `crate::registry::value_slots` lists it beside
+/// the `Core\Time` classes. **What it spends:** one integer and two short strings compared per `==`
+/// of two different `Id` objects, in place of one pointer compare.
+pub(crate) const ID_VALUE_SLOTS: (&str, &[usize]) = (ID_NAME, &[ID_AT, ID_QUEUE_AT, ID_TOKEN_AT]);
+
 /// A [`STATS`]'s first slot: how many of the queue's jobs are waiting for a worker.
 ///
 /// Every slot name is its member's name, which is not decoration:

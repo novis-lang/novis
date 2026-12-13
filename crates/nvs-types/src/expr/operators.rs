@@ -701,7 +701,7 @@ pub(crate) fn reject_disjoint_equality(lhs: TypeId, rhs: TypeId, span: Span, env
 
 /// `rule:expressions/equality-semantics`' value-class row: records the
 /// equality at `span` for `nvs-ir` when either operand may hold an instance of
-/// a `Core\Time` value class, so two objects there compare by their value
+/// a value class, so two objects there compare by their value
 /// slots. Called from a written `==`/`!=`, a `match` arm and a `switch` label,
 /// the three places [`reject_disjoint_equality`] is. An equality of two other
 /// objects keeps its inline address compare and pays nothing.
@@ -711,8 +711,8 @@ pub(crate) fn record_value_equality(lhs: TypeId, rhs: TypeId, span: Span, env: &
     }
 }
 
-/// Whether a value of static type `ty` may be an instance of one of the six
-/// `Core\Time` value classes (`nvs_stdlib::registry::compares_by_value`): the
+/// Whether a value of static type `ty` may be an instance of a value class
+/// (`nvs_stdlib::registry::compares_by_value`): the
 /// class itself, `object`, or one of the reserved interfaces a `Core` class
 /// satisfies by its members, `Comparable`, `Stringable` and `Parses`. A union
 /// or an intersection may when one of its members may. `mixed` is not
