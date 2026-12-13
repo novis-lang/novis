@@ -30,7 +30,14 @@ session the bullets it ranks highest for the live goal, and names how many more 
   builds each package it names on its own first.** In `macos-heap-at-rest`'s stage 1, a push run's
   diagnostic step printed nothing: `cold_memory` failed first, so `cargo test` never ran
   `zero_growth`, and `-p nvs-lsp` did not compile without `nvs-ext`'s `engine`. See
-  `.github/workflows/ci.yml`, step `Where the bytes at rest come from (macOS)`.
+  `.github/workflows/ci.yml`, step `Where the bytes at rest come from (macOS and Linux)`.
+- **Read a CI job's failure from its raw log, never from `gh run view --log` alone.** In
+  `macos-heap-at-rest`'s stage 1, `gh run view --job <id> --log` ended mid-listing in three jobs,
+  and a reader called it a silent process death. The raw log named the one failing test. Fetch it
+  with `gh api --allow-escape-sequences repos/<owner>/<repo>/actions/jobs/<id>/logs`.
+- **A blocks site on macOS has no module paths.** In `macos-heap-at-rest`'s stage 1, every site a
+  push run printed was the allocator's own frames, because the filter skipped frames by path. See
+  `crates/nvs-runtime/src/blocks.rs`, `own_frames`.
 - **Run `bun nv close --goal <slug>` yourself before you write `DONE`.** In `process-answers`'
   stage 3, the session closed with a build, clippy and its tests, and `DONE` was refused. The
   close check had four reds: rustfmt, two stale renders, and the website's questions and roadmap.

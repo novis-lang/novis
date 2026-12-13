@@ -373,14 +373,14 @@ jobs:
         run: >-
           cargo nextest run --profile ci --workspace --lib --bins --tests --examples
           ${{ matrix.shard && format('--partition slice:{0}/3', matrix.shard) || '' }}
-      # The goal `macos-heap-at-rest`'s diagnostic: on macOS alone the growth tests read bytes at
-      # rest that Linux and Windows do not. This reruns them in a build with the `blocks` feature
-      # and every size traced, so each kind that grew prints the threads alive at both readings
-      # and the allocation sites whose live bytes differ (`crates/nvs-runtime/src/blocks.rs`).
-      # Under the feature the cases fail by design, so the step never fails the job. The goal's
-      # last stage removes it.
-      - name: Where the bytes at rest come from (macOS)
-        if: always() && matrix.name == 'macos-aarch64' && matrix.part == 'tests'
+      # The goal `macos-heap-at-rest`'s diagnostic: the growth tests read bytes at rest on macOS,
+      # and on linux-x86_64 in some runs, that Windows does not. This reruns them in a build with
+      # the `blocks` feature and every size traced, so each kind that grew prints the threads
+      # alive at both readings and the allocation sites whose live bytes differ
+      # (`crates/nvs-runtime/src/blocks.rs`). Under the feature the cases fail by design, so the
+      # step never fails the job. The goal's last stage removes it.
+      - name: Where the bytes at rest come from (macOS and Linux)
+        if: always() && (matrix.name == 'macos-aarch64' || matrix.name == 'linux-x86_64') && matrix.part == 'tests'
         continue-on-error: true
         timeout-minutes: 40
         env:
