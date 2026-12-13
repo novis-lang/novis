@@ -18,7 +18,7 @@ stages:
     context: [docs/agent/testing.md, docs/agent/prose.md, docs/examples/core/Reflect/forClass/about.md, benches/members/core/Reflect/forClass.nvs, docs/reference/tools/30-php-differences.md, website/src/data/changes.json]
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: names-the-method
@@ -218,15 +218,20 @@ They share no file, so they run side by side, and none of them builds.
 
 - [x] The newcomer review ([prose.md](../agent/prose.md) § *A newcomer reads it*) of every page,
   `about.md`, help card and diagnostic this goal wrote, so `bun nv site --check review` is green.
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 3 are done, and stage 4's newcomer review is too: nine texts read by a `reader`, fixed
-and stamped. Stage 3 wrote `about.md`, three examples, the bench, the attack
+Every stage is done. Stage 4's close: build, clippy and the three acceptance checks
+(`names-the-method`, `outside-a-method`, `lowers-to-a-constant`) are green, and `bun nv close --goal
+this-method` is green after two fixes: `docs/rules/classes.md` and `docs/ground-rules.md` rendered
+again (the rule is shipped, no longer designed), and search questions written and stamped for
+`/reference/core/reflect/thismethod/` and `/reference/core/reflect/`. The `Env`-not-`Ctx` decision,
+the one this file alone held, is now in `crates/nvs-types/src/this_method.rs`'s module doc; the rule
+fragment holds every other one. Stage 3 wrote `about.md`, three examples, the bench, the attack
 (`tests/hostile/core/Reflect/thisMethod/01-the-method-reference-gives-no-name.nvs`, an
 `expect-refusal`), the PHP-name table in `docs/reference/tools/30-php-differences.md` and the
 `changes.json` entry. All 43 `Core\Reflect` perf records were measured again on the release binary
@@ -238,20 +243,14 @@ The member: `crates/nvs-stdlib/src/reflect.rs` (`THIS_METHOD_DOC`), the fold
 `ConstStr` in `crates/nvs-ir/src/lower/expr.rs`, and the code `E1026` in `types_e10.rs`. A constant,
 a property default and an attribute argument report `E1026` through `this_method::refuse_written`.
 
-Nightly run `49004866603` (at `a786f45b5d`): rustfmt, Miri's `walk.rs` test, `test_watch`, the site
-checks and the missing rule are fixed by later commits. `cold_memory.rs`'s heap tests are probably
-fixed by `05e85f441c` and `e68608d7ff`. `asan` and `linux-x86_64 (conformance 2/2)` failed in
-`cargo test` with no failing test in a log cut short; the next nightly settles them. No test is
-expected to go red.
+Nightly run `49004866603` (at `a786f45b5d`) is settled: push CI run `49065972455` at `16f76a36ba`
+passed every job that nightly failed (asan, miri (syntax), lint, docs, every proofs job, the tests
+and `linux-x86_64 (conformance 2/2)`); `test / macos-aarch64 (tests)` and the Windows cost guards
+were still running when this was written. No test is expected to go red.
 
 ### Next
 
-Stage 4 is a close, not the full gate: `open-gaps` comes after this goal. Run `cargo build`, clippy,
-the three acceptance checks by name (`looper check --name names-the-method`, `outside-a-method`,
-`lowers-to-a-constant`), then `bun nv close --goal this-method` and fix each red it names. A source
-edit to `crates/nvs-stdlib/src/reflect.rs` makes the 43 perf records stale again: record them again
-with `bun nv proofs --record-perf --nvs target/release/nvs.exe --group 'Core\Reflect' ...`, as the
-playbook says. Before the goal file is deleted, move any decision that only this file holds into the
-rule `docs/rules/classes/this-method-names-the-method-that-contains-it.md`.
+The goal is reached; its `DONE` runs its checks, and then `open-gaps` is live. If a check comes back
+red, rerun it alone with `looper check --name <its id>`.
 
 ### Backlog
