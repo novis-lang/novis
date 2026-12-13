@@ -160,8 +160,13 @@ is one more lockfile and one cold build of a small crate per CI run, on one leg.
   - [x] a reproduction under load was tried: 240 green runs, six copies at once
   - [ ] the `HANG:` report of a CI run names the lost event, and the adapter is fixed
   - [ ] the record is deleted
-- [ ] `data/gaps/nvs-lsp/opening-a-settled-file-can-resolve-more-than-counted.json`: reproduced with
-  `bun nv copies`, then fixed in the server.
+- [x] `data/gaps/nvs-lsp/opening-a-settled-file-can-resolve-more-than-counted.json`: reproduced,
+  then fixed in the server.
+  - [x] reproduced by forcing the order: a watch event for every unchanged file, right before the
+    open, gives the CI figure `resolved=9` against 6
+  - [x] `SymbolIndex::unchanged_on_disk` hashes a disk-built record whose stamp matches or is unset
+  - [x] `a_watch_event_for_files_nobody_wrote_queues_no_index_work` pins it, red before the fix
+  - [x] the record is deleted
 - [x] `data/gaps/nvs-stdlib/the-vendored-regex-tests-run-nowhere.json`: the vendored tests run in CI.
   - [x] the dev-dependencies resolve, and the 377 tests pass over the patched copy
   - [x] `ci.yml`'s `test` job and `bun nv deep`'s `test-vendored` step run them

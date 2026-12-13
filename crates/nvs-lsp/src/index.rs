@@ -1794,9 +1794,10 @@ impl SymbolIndex {
     ///
     /// The server calls it on an idle turn and before a request that lists
     /// uses across files, and every settle calls it first. Returns whether an entry
-    /// waits. A file an open buffer indexed whose text on disk is the buffer's
-    /// queues nothing ([`unchanged_on_disk`](Self::unchanged_on_disk)), and
-    /// costs one read and one hash. Any other mark costs one `metadata` call.
+    /// waits. A marked file whose text on disk is the text its record was built
+    /// from queues nothing ([`unchanged_on_disk`](Self::unchanged_on_disk)),
+    /// and costs one read and one hash. A file whose stamp moved costs one
+    /// `metadata` call.
     pub fn revalidate(&mut self, documents: &Documents) -> bool {
         let marked = std::mem::take(&mut self.marked);
         let took_marks = !marked.is_empty();
@@ -1871,16 +1872,30 @@ impl SymbolIndex {
     /// mark that changed nothing, such as the close of a document that was
     /// never edited, queues no turn and starts no progress run.
     ///
-    /// Only a record an open buffer built is compared. Its file is read and
-    /// hashed once, counted in [`work`](Self::work), and the owner's turn it
-    /// saves would read it too. A record built from the disk is taken to be
-    /// changed: its file's watcher reported a change, and a read here would be
-    /// a second read of every file that changed. An unchanged file's mark is
-    /// taken back and the text it read is kept, so no later analysis reads it.
+    /// A record an open buffer built is always compared. A record built from
+    /// the disk is compared when its stamp still matches the file, or when it
+    /// has none because the file was written within `SETTLE` of the read. A
+    /// watcher may report such a write after the index read it: FSEvents
+    /// reports writes made just before the watch started. A record whose stamp
+    /// moved is taken to be changed with no read, since a read here would be a
+    /// second read of every file that changed.
+    ///
+    /// A compared file is read and hashed once, counted in
+    /// [`work`](Self::work), and the owner's turn it saves would read it too.
+    /// An unchanged file's mark is taken back and the text it read is kept, so
+    /// no later analysis reads it. **Cost:** one `metadata` call per mark of a
+    /// record built from the disk. One more read of a changed file, only when
+    /// it was written within `SETTLE` of its last read.
     fn unchanged_on_disk(&mut self, documents: &Documents, key: &Path) -> bool {
-        let Some(indexed) = self.files.get(key).filter(|indexed| indexed.from_buffer) else {
+        let Some(indexed) = self.files.get(key) else {
             return false;
         };
+        if !indexed.from_buffer
+            && let Some(stamp) = indexed.stamp
+            && !std::fs::metadata(key).is_ok_and(|metadata| stamp.matches(&metadata))
+        {
+            return false;
+        }
         let content = indexed.content;
         let before = nvs_diagnostics::work::so_far();
         nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Read);

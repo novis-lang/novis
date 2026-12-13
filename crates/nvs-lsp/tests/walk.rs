@@ -548,6 +548,48 @@ fn opening_a_file_of_a_settled_tree_checks_nothing() {
     );
 }
 
+/// A watcher may report a write made before the index read the file: FSEvents
+/// reports writes made just before the watch started. The event is sent here
+/// for every file of a settled tree, right before an open, as a loaded macOS
+/// runner delivered it. No file changed, so no index work is queued, and the
+/// open does the work it does with no event before it.
+// covers: tools:editor/nvs-lsp
+#[test]
+fn a_watch_event_for_files_nobody_wrote_queues_no_index_work() {
+    const FILES: usize = 20;
+    let path_in = |dir: &TempDir| dir.root().join("src/Part1.nvs");
+    let plain = {
+        let dir = tree(FILES);
+        let mut client = Client::start(dir.root());
+        client.open(&path_in(&dir), &part(1))
+    };
+    let dir = tree(FILES);
+    let mut client = Client::start(dir.root());
+    let begun = client.seen.len();
+    let names = ["public/index.nvs", "src/Base.nvs", "src/Helper.nvs"]
+        .map(str::to_owned)
+        .into_iter()
+        .chain((0..FILES - 3).map(|n| format!("src/Part{n}.nvs")));
+    let changes: Vec<Value> = names
+        .map(|name| json!({ "uri": uri(&dir.root().join(name)), "type": 2 }))
+        .collect();
+    client.notify(
+        "workspace/didChangeWatchedFiles",
+        json!({ "changes": changes }),
+    );
+    let after_event = client.open(&path_in(&dir), &part(1));
+    assert!(
+        !client.seen[begun..]
+            .iter()
+            .any(|message| progress(message) == Some("begin")),
+        "a watch event for files nobody wrote queues no index work"
+    );
+    assert_eq!(
+        after_event, plain,
+        "an open after a watch event for unchanged files does the work of a plain open"
+    );
+}
+
 /// The error code a response carries, and `None` for a result.
 fn error_code(response: &Response) -> Option<i32> {
     response
