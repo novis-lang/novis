@@ -59,8 +59,11 @@ in CI's `db-matrix` leg, never struck for that reason alone.
 
 ### 1. the secret, the memory ceiling and the mail limits hold
 
-- [ ] `data/gaps/nvs-ssh/the-ssh-shared-secret-is-not-cleared-on-drop.json`: `Secret` clears its
+- [x] `data/gaps/nvs-ssh/the-ssh-shared-secret-is-not-cleared-on-drop.json`: `Secret` clears its
   buffer on drop as `ClearedKey` does, with a test.
+  - [x] `Cleared` wipes the whole capacity on drop; `K`, the raw agreed secret and the exchange
+    hash's input are each one, written at their final size.
+  - [x] `kex::tests` pins the wipe and the no-growth writes; the record is deleted.
 - [ ] `data/gaps/nvs-db/sqlite-memory-is-outside-a-request-ceiling.json`: SQLite's allocations are
   charged to the request, or the module states the bound `cap_length` gives.
 - [ ] `data/gaps/nvs-host/queue-workers-that-send-mail-are-not-counted.json`: the mail connection

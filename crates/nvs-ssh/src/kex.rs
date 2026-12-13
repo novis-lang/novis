@@ -105,8 +105,38 @@ impl Drop for ClearedKey {
 }
 
 /// The shared secret `K`, encoded as the exchange hash and the key derivation read it: an `mpint`
-/// for an elliptic-curve exchange and a `string` for the hybrid.
-pub(crate) struct Secret(Vec<u8>);
+/// for an elliptic-curve exchange and a `string` for the hybrid. Its buffer is a [`Cleared`].
+pub(crate) struct Secret(Cleared);
+
+/// Secret bytes on the heap that are overwritten with zeros when they are dropped, as
+/// [`ClearedKey`] is: the shared secret `K`, the raw agreed secret it is encoded from, and the
+/// exchange hash's input, which contains `K`.
+///
+/// The drop writes zeros over the whole capacity, so bytes a shorter value left past its end are
+/// cleared too, and passes the buffer to [`std::hint::black_box`] so the stores are kept. Every
+/// buffer here is allocated at its final size, so no growth leaves a copy in freed memory. A copy
+/// on the stack is not cleared: the hybrid's two 32-byte secrets and the SHA-256 output that
+/// becomes `K`, as `ring` and `libcrux-ml-kem` return them.
+///
+/// **What it spends:** one write of each buffer's capacity when it is dropped, under 300 bytes
+/// for `K` and about 1.5 KB for the hybrid's exchange hash input, per key exchange.
+pub(crate) struct Cleared(Vec<u8>);
+
+impl Cleared {
+    /// Writes zeros over every byte of the buffer's capacity. The length becomes the capacity.
+    fn wipe(&mut self) {
+        let capacity = self.0.capacity();
+        self.0.fill(0);
+        self.0.resize(capacity, 0);
+        std::hint::black_box(&self.0);
+    }
+}
+
+impl Drop for Cleared {
+    fn drop(&mut self) {
+        self.wipe();
+    }
+}
 
 fn invalid_value() -> Error {
     Error::Protocol("the peer's key-exchange value is not a valid key".into())
@@ -143,11 +173,11 @@ fn agree(
     algorithm: &'static agreement::Algorithm,
     private: EphemeralPrivateKey,
     peer: &[u8],
-) -> Result<Vec<u8>, Error> {
+) -> Result<Cleared, Error> {
     agreement::agree_ephemeral(
         private,
         &UnparsedPublicKey::new(algorithm, peer),
-        |secret| secret.to_vec(),
+        |secret| Cleared(secret.to_vec()),
     )
     .map_err(|_| invalid_value())
 }
@@ -157,16 +187,18 @@ fn hybrid_secret(ml_kem: &[u8], x25519: &[u8]) -> Secret {
     let mut ctx = digest::Context::new(&digest::SHA256);
     ctx.update(ml_kem);
     ctx.update(x25519);
-    let mut w = Writer::new();
-    w.string(ctx.finish().as_ref());
-    Secret(w.0)
+    let digest = ctx.finish();
+    let mut w = Writer(Vec::with_capacity(4 + digest.as_ref().len()));
+    w.string(digest.as_ref());
+    Secret(Cleared(w.0))
 }
 
 /// An elliptic-curve exchange's `K`: the agreed secret's big-endian digits, as an `mpint`.
-fn ecdh_secret(secret: &[u8]) -> Secret {
-    let mut w = Writer::new();
-    w.mpint(secret);
-    Secret(w.0)
+fn ecdh_secret(secret: &Cleared) -> Secret {
+    // Room for the length, a possible leading zero byte and every digit.
+    let mut w = Writer(Vec::with_capacity(5 + secret.0.len()));
+    w.mpint(&secret.0);
+    Secret(Cleared(w.0))
 }
 
 impl Exchange {
@@ -223,7 +255,7 @@ impl Exchange {
                     MlKem768Ciphertext::try_from(ciphertext).map_err(|_| invalid_value())?;
                 let classical = agree(&agreement::X25519, x25519, q_s)?;
                 let shared = mlkem768::decapsulate(&ml_kem.0, &ciphertext);
-                Ok(hybrid_secret(&shared, &classical))
+                Ok(hybrid_secret(&shared, &classical.0))
             }
         }
     }
@@ -250,7 +282,7 @@ impl Exchange {
         let seed = random::<{ libcrux_ml_kem::ENCAPS_SEED_SIZE }>(rng)?;
         let (ciphertext, shared) = mlkem768::encapsulate(&public, seed);
         let reply = [ciphertext.as_slice().as_slice(), &q_s].concat();
-        Ok((reply, hybrid_secret(&shared, &classical)))
+        Ok((reply, hybrid_secret(&shared, &classical.0)))
     }
 }
 
@@ -400,11 +432,22 @@ pub(crate) fn exchange_hash(
     q_s: &[u8],
     secret: &Secret,
 ) -> Vec<u8> {
-    let mut w = Writer::new();
+    let fields = [
+        client_version,
+        server_version,
+        client_init,
+        server_init,
+        host_key,
+        q_c,
+        q_s,
+    ];
+    let len = fields.iter().map(|f| 4 + f.len()).sum::<usize>() + secret.0.0.len();
+    let mut w = Writer(Vec::with_capacity(len));
     w.string(client_version).string(server_version);
     w.string(client_init).string(server_init).string(host_key);
-    w.string(q_c).string(q_s).raw(&secret.0);
-    digest::digest(exchange.hash(), &w.0).as_ref().to_vec()
+    w.string(q_c).string(q_s).raw(&secret.0.0);
+    let input = Cleared(std::mem::take(&mut w.0));
+    digest::digest(exchange.hash(), &input.0).as_ref().to_vec()
 }
 
 /// The six values of RFC 4253 § 7.2, for one direction.
@@ -424,14 +467,14 @@ fn derive(
     len: usize,
 ) -> Vec<u8> {
     let mut ctx = digest::Context::new(exchange.hash());
-    ctx.update(&secret.0);
+    ctx.update(&secret.0.0);
     ctx.update(hash);
     ctx.update(&[letter]);
     ctx.update(session_id);
     let mut out = ctx.finish().as_ref().to_vec();
     while out.len() < len {
         let mut ctx = digest::Context::new(exchange.hash());
-        ctx.update(&secret.0);
+        ctx.update(&secret.0.0);
         ctx.update(hash);
         ctx.update(&out);
         out.extend_from_slice(ctx.finish().as_ref());
@@ -460,4 +503,50 @@ pub(crate) fn keys(
         side(algorithms.cipher_out, b'A', b'C')?,
         side(algorithms.cipher_in, b'B', b'D')?,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_wipe_writes_zeros_over_the_whole_capacity() {
+        let mut bytes = Vec::with_capacity(64);
+        bytes.extend_from_slice(&[0xA5; 48]);
+        bytes.truncate(16);
+        let mut secret = Cleared(bytes);
+        let capacity = secret.0.capacity();
+        secret.wipe();
+        assert_eq!(
+            secret.0.len(),
+            capacity,
+            "the wipe reaches the spare capacity"
+        );
+        assert!(secret.0.iter().all(|&b| b == 0), "every byte is zero");
+        assert_eq!(
+            secret.0.capacity(),
+            capacity,
+            "the wipe does not reallocate"
+        );
+    }
+
+    /// A buffer that grew while `K` was written would leave a copy in the freed allocation,
+    /// so every `K` is written into a buffer of its final size.
+    #[test]
+    fn every_shared_secret_is_written_without_growing_its_buffer() {
+        let raws: [&[u8]; 4] = [&[0x7F; 32], &[0x80; 32], &[0, 0, 0x91, 2], &[0; 32]];
+        for raw in raws {
+            let secret = ecdh_secret(&Cleared(raw.to_vec()));
+            let k = &secret.0.0;
+            assert!(
+                k.capacity() <= 5 + raw.len(),
+                "{raw:?}: capacity {}",
+                k.capacity()
+            );
+            assert_eq!(&k[..4], &u32::try_from(k.len() - 4).unwrap().to_be_bytes());
+        }
+        let secret = hybrid_secret(&[1; 32], &[2; 32]);
+        assert_eq!(secret.0.0.len(), 36);
+        assert_eq!(secret.0.0.capacity(), 36);
+    }
 }
