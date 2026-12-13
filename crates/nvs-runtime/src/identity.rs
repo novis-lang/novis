@@ -270,8 +270,13 @@ fn shallow_identical(left: Value, right: Value, worklist: &mut Vec<(Value, Value
 }
 
 /// Whether two distinct objects are one value: both are instances of one value
-/// class ([`crate::ClassDesc::value_slots`]), queueing each value-slot pair
-/// rather than comparing it here. Two objects of any other class are not.
+/// class ([`crate::ClassDesc::value_slots`]), and each value-slot pair is
+/// identical. Two objects of any other class are not.
+///
+/// **A scalar slot is compared here, and only an array or an object slot is
+/// queued.** Every value class's slots are integers and strings, so an `==` of
+/// two different `Core\Queue\Id`s or `Core\Time` values never grows the
+/// worklist and allocates nothing.
 fn value_slots_identical(left: Value, right: Value, worklist: &mut Vec<(Value, Value)>) -> bool {
     let (Some(left), Some(right)) = (borrowed_object(left), borrowed_object(right)) else {
         return false;
@@ -281,7 +286,13 @@ fn value_slots_identical(left: Value, right: Value, worklist: &mut Vec<(Value, V
         return false;
     }
     for &slot in slots {
-        worklist.push((left.field(slot), right.field(slot)));
+        let pair = (left.field(slot), right.field(slot));
+        let nested = |value: Value| matches!(value.tag(), Some(Tag::Array | Tag::Object));
+        if nested(pair.0) && nested(pair.1) {
+            worklist.push(pair);
+        } else if !shallow_identical(pair.0, pair.1, worklist) {
+            return false;
+        }
     }
     true
 }
