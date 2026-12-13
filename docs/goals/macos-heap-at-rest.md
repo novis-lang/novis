@@ -154,6 +154,18 @@ were green in the default pass; its one red was the LSP `incremental` test
 `changes_during_a_run_check_no_more_than_the_same_changes_settled_one_by_one`, which is not this
 goal's.
 
+**Run 49127450586 named the second lock: each core's share slot.** With `enroll`'s lock fixed,
+macOS read `a_cores_first_request_grows_nothing` `+128`, and its traced diff nets exactly that:
+the answer, reload and deadline threads balance, and each worker keeps one 64-byte pthread lock
+made by `nvs_server::share::Seat::ready_to_park` on its first park over the share. Commit
+`62313b8a33` locks each slot once in `Share::for_cores`, at boot. The same site is in
+`cold_memory`'s unload rounds, beside a `notify-rs fsevents loop` thread that each rest makes
+anew and the compile check's `watcher` renewal, whose blocks the diff only partly printed. The
+step's language server half named nothing again: under `all` its two short cases outlasted the
+40-minute limit on both legs. It now runs first and traces only 48, 64, 80, 96 and 144 bytes,
+which is the size of every lock and condvar and the figures it reads (priority: simplicity, one
+step, no new mode).
+
 ## Stages
 
 ### 1. a macOS run says where the bytes at rest come from
@@ -181,6 +193,8 @@ and the live heap by allocation site, so one macOS CI run names the cause.
 - [ ] The cause stage 1 named is fixed in the code that makes it.
   - [x] `enroll` locks its publication list once, so its lock is made with the registration.
   - [x] `blocks::diff` prints 48 sites, so a run names every lock that moved.
+  - [x] Each core's share slot locks its wake list at boot (`share.rs` `for_cores`, run 49127450586).
+  - [x] The step's language server half runs first and traces five sizes, so it ends in its limit.
   - [ ] A push run's step names the other locks made at a first use, and each is made with its owner.
   - [ ] The step is removed from `.github/workflows/ci.yml`.
 - [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
@@ -192,37 +206,39 @@ and the live heap by allocation site, so one macOS CI run names the cause.
 
 ### State
 
-Push run 49118324087 (`be6ba778a7`) ended red on two jobs alone: `test / macos-aarch64 (tests)`
-and `test / linux-x86_64 (tests)`. Linux's growth tests were green in the default pass; its red
-is the LSP `incremental` test named in the standing decision. Stage 1 is done: the decision
-*The cause on macOS is `std`'s lazily made pthread locks* names the cause. macOS's default pass
-read `a_cores_first_request_grows_nothing` `+192`, `cold_memory`'s
-`a_long_idle_after_many_programs_leaves_the_rest_of_a_few`, and four LSP cases. This session
-landed, in one commit:
-- `crates/nvs-host/src/watchdog.rs` `enroll` locks its publication list once, so on macOS its
-  64-byte lock is made with the registration and never by the watchdog's next sweep.
-- `crates/nvs-runtime/src/blocks.rs` `SITES` is 48, so the step prints every site that moved.
+Push run 49127450586 (`683af853c5`) ended red on the same two jobs alone. The nightly reds the
+sweep named are run 49004866603, 154 commits behind, and stale. macOS's default pass read
+`a_cores_first_request_grows_nothing` `+128` (was `+192`), `cold_memory`'s
+`a_first_request_after_an_unload_grows_nothing_on_any_core` `-160`, and the LSP cases
+`a_disk_change_grows_nothing` `+144`, `open_and_close_grow_nothing`, `every_edit_kind_grows_nothing`
+and `every_request_kind_grows_nothing` `+64` each. linux-x86_64's one default red was the LSP
+`a_disk_change_grows_nothing` `-11`. This session landed two commits:
+- `62313b8a33`: `crates/nvs-server/src/share.rs` `Share::for_cores` locks each core's slot once,
+  so the `+128` site (each worker's `ready_to_park` lock) is made at boot.
+- `cf2061e7a1`: the step in `.github/workflows/ci.yml` runs the LSP half first, under
+  `NVS_BLOCKS_TRACE=48,64,80,96,144`, because under `all` it outlasted the step on both legs.
 
-Build and clippy are green; no test ran (no Mac). The session pushed `main` with
+Build and clippy are green; no test ran (no Mac). The session pushes `main` with
 `bun nv ci --push`, so the push run of this handoff's commit runs the step again.
 
-Expected red in that run, on macOS: whichever growth tests other first-use locks still move
-(`a_cores_first_request_grows_nothing`, `cold_memory`'s three server cases, the LSP
-`a_disk_change_grows_nothing`, `open_and_close_grow_nothing`, `every_edit_kind_grows_nothing`,
-`every_request_kind_grows_nothing`), and the LSP `incremental` case on Linux if it repeats.
+Expected red in that run, on macOS: the four LSP cases above until their locks are named, and
+`cold_memory`'s unload rounds if its `notify-rs fsevents loop` or `watcher` blocks are no lock.
+`a_cores_first_request_grows_nothing` should be green. On Linux, the LSP
+`a_disk_change_grows_nothing` if it repeats.
 
 ### Next
 
 1. `git ls-remote origin refs/heads/main` must name this handoff's commit; `gh run list --limit 4`
-   gives the CI push run. Once it ends, fetch the macOS tests job's raw log with
+   gives the CI push run. Once it ends, fetch the macOS and linux-x86_64 tests jobs' raw logs with
    `gh api --allow-escape-sequences repos/novis-lang/novis/actions/jobs/<id>/logs` into
-   `.agent-tmp/ci/`, and `grep -n " grew "`.
-2. In each traced diff, look for sites of 64 bytes (`std::sys::pal::unix::sync::mutex::Mutex`)
-   and 48 bytes (condvar) under `get_or_init`. Each names a `Mutex` or `Condvar` whose first lock
-   races a reading. Lock it once where its owner is made, as `watchdog.rs` `enroll` does now, with
-   the same comment shape. The LSP cases' locks are in `crates/nvs-lsp/`.
-3. A site that is no lock is read on its own merits. A per-run block on a worker
-   (`nvs::serve::mounts` `read`'s 80- and 64-byte entries) netted zero in run 49118324087.
+   `.agent-tmp/ci/`, and `grep -n "allocation sites whose\| grew \|\.\.\. FAILED"`.
+2. The LSP half now prints first in the step. Look for 64-byte
+   (`std::sys::pal::unix::sync::mutex::Mutex`) and 48-byte (condvar) sites under `get_or_init`,
+   and lock each once where its owner is made, as `share.rs` `for_cores` does, with the same
+   comment shape. The LSP cases' locks are in `crates/nvs-lsp/`.
+3. `cold_memory`'s unload rounds: the diff ran past its 48 printed sites in run 49127450586. Read
+   the `notify-rs fsevents loop` thread (made anew at each rest on macOS) and the compile check's
+   `nvs::watcher` `renew` blocks on their own merits. A site that is no lock is never a tolerance.
 4. Once macOS's default pass is green, remove the step `Where the bytes at rest come from (macOS
    and Linux)` from `.github/workflows/ci.yml`, and close the goal at its gate.
 
@@ -230,4 +246,5 @@ Expected red in that run, on macOS: whichever growth tests other first-use locks
 
 - The LSP `incremental` test
   `changes_during_a_run_check_no_more_than_the_same_changes_settled_one_by_one` was red once on
-  linux-x86_64 (run 49118324087). If it repeats, it gets a gap record for `open-gaps`.
+  linux-x86_64 (run 49118324087), and green in run 49127450586. If it repeats, it gets a gap
+  record for `open-gaps`.
