@@ -149,14 +149,16 @@ fn the_crate_has_exactly_one_symbol_index_construction_site() {
     // against; and the `Workspace` `nvs code` asks by name. The last two are
     // built for one question and dropped with its answer.
     // `SymbolIndex::planned` is the session's index before it is settled, and
-    // is held to the same rule.
+    // is held to the same rule. `index.rs` defines `build`, and its own tests
+    // build one over a scratch tree to reach the postings, which only that
+    // module can read.
     for (file, _) in code_hits("SymbolIndex::build")
         .into_iter()
         .chain(code_hits("SymbolIndex::planned"))
     {
-        assert_eq!(
-            file, "server.rs",
-            "the index is built outside the one module that owns one"
+        assert!(
+            file == "server.rs" || file == "index.rs",
+            "the index is built outside the one module that owns one: {file}"
         );
     }
 

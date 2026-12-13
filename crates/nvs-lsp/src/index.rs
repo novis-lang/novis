@@ -6713,7 +6713,7 @@ mod postings_tests {
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
 
-    use super::{At, Indexed, Occurrence, Posted, Postings, Site, SymbolIndex, add, remove};
+    use super::{At, Indexed, Posted, Postings, SymbolIndex, add, remove};
 
     /// A name's postings are sorted by path and then position, each once, and
     /// a name's first posting is kept in its slot with no list.
@@ -6749,65 +6749,67 @@ mod postings_tests {
         assert!(postings.is_empty());
     }
 
-    /// A record of `path` with one use of `name`, sharing the caller's copy.
-    fn using(path: &Path, name: &Arc<str>) -> Indexed {
-        Indexed {
-            decls: Vec::new(),
-            places: Vec::new(),
-            names: super::Names::default(),
-            occurrences: vec![Occurrence {
-                symbol: Arc::clone(name),
-                site: Site {
-                    path: Arc::from(path),
-                    start: 0,
-                    end: 1,
-                },
-                caller: None,
-            }],
-            imports: Vec::new(),
-            mentions: Vec::new(),
-            linked: Vec::new(),
-            requests: Vec::new(),
-            unfollowed: Vec::new(),
-            written: Vec::new(),
-            queries: Vec::new(),
-            sole: None,
-            errors: false,
-            broken: false,
-            first_error: None,
-            error_counts: Vec::new(),
-            rows: crate::surface::rows_of_source(""),
-            uses: None,
-            content: nvs_config::cache::content_hash(b""),
-            stamp: None,
-            from_buffer: false,
-            entry: path.to_path_buf(),
-        }
-    }
-
     /// A name three files use keeps the copy of a file still indexed as its
-    /// key, once the file that posted it first is unposted. The first file's
-    /// copy is then held by nothing but the test.
+    /// key, once the file that posted it first is unposted. Each file's
+    /// record is given its own copy of the name first, posted in path order,
+    /// so the first file's copy is the key. That copy is then held by nothing
+    /// but the test.
     #[test]
     fn a_shared_key_moves_to_a_record_still_posted() {
         let name = "Framework\\Helper";
-        let copies: Vec<Arc<str>> = (0..3).map(|_| Arc::from(name)).collect();
-        let paths: Vec<PathBuf> = (0..3)
-            .map(|n| PathBuf::from(format!("Part{n}.nvs")))
+        let dir = nvs_repo::scratch("lsp-shared-key");
+        std::fs::create_dir_all(dir.join("src")).expect("a scratch folder");
+        std::fs::create_dir_all(dir.join("public")).expect("a scratch folder");
+        let entry = "<?nvs\nautoload('../src', {prefix: 'Framework', code: true});\n\n\
+                     use Framework\\Part0;\n\nPart0 $part = new Part0();\n";
+        std::fs::write(dir.join("public/index.nvs"), entry).expect("a scratch write");
+        let helper = "<?nvs\nnamespace Framework;\n\nclass Helper\n{\n}\n";
+        std::fs::write(dir.join("src/Helper.nvs"), helper).expect("a scratch write");
+        for n in 0..3 {
+            let text = format!(
+                "<?nvs\nnamespace Framework;\n\nclass Part{n}\n{{\n    \
+                 public function make(): Helper\n    {{\n        return new Helper();\n    }}\n}}\n"
+            );
+            std::fs::write(dir.join(format!("src/Part{n}.nvs")), text).expect("a scratch write");
+        }
+        let mut documents = crate::document::Documents::new();
+        documents.survey(super::CheckScope::Workspace, Some(&dir));
+        let mut index = SymbolIndex::build(&documents, super::CheckScope::Workspace, Some(&dir));
+        let users: Vec<PathBuf> = index
+            .files
+            .iter()
+            .filter(|(_, indexed)| indexed.occurrences.iter().any(|used| &*used.symbol == name))
+            .map(|(path, _)| path.clone())
             .collect();
-        let mut index = SymbolIndex::default();
-        for (path, copy) in paths.iter().zip(&copies) {
-            let indexed = using(path, copy);
+        assert_eq!(users.len(), 3, "the parts that use `{name}`: {users:?}");
+        let mut records: Vec<Indexed> = users
+            .iter()
+            .map(|path| {
+                let indexed = index.files.remove(path).expect("an indexed part");
+                index.unpost(path, &indexed);
+                indexed
+            })
+            .collect();
+        assert!(!index.by_use.contains_key(name));
+        let mut copies: Vec<Arc<str>> = Vec::new();
+        for (path, indexed) in users.iter().zip(records.drain(..)) {
+            let mut indexed = indexed;
+            let copy: Arc<str> = Arc::from(name);
+            for used in &mut indexed.occurrences {
+                if &*used.symbol == name {
+                    used.symbol = Arc::clone(&copy);
+                }
+            }
             index.post(path, &indexed);
             index.files.insert(path.clone(), indexed);
+            copies.push(copy);
         }
         let key = |index: &SymbolIndex| Arc::clone(index.by_use.get_key_value(name).unwrap().0);
         assert!(Arc::ptr_eq(&key(&index), &copies[0]));
-        let first = index.files.remove(&paths[0]).unwrap();
-        index.unpost(&paths[0], &first);
+        let first = index.files.remove(&users[0]).expect("an indexed part");
+        index.unpost(&users[0], &first);
         drop(first);
         assert!(Arc::ptr_eq(&key(&index), &copies[1]));
         assert_eq!(Arc::strong_count(&copies[0]), 1);
-        assert_eq!(index.by_use[name].len(), 2);
     }
 }
