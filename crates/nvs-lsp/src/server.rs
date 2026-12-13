@@ -1230,16 +1230,19 @@ fn document_of(params: &serde_json::Value) -> Option<&str> {
 /// Answers `request` and waits for `exit` when `request` is `shutdown`, and
 /// returns whether it was.
 ///
-/// This is `Connection::handle_shutdown`, with two changes. `exit` is read from
-/// `backlog` before the channel: [`cancelled`] can move `exit` into `backlog`
-/// while it looks for a cancel, and a wait on the channel alone would then never
-/// see it. A response before `exit` is skipped: it answers a request this server
-/// sent, such as the progress token's creation, and the client may send it
-/// after its `shutdown`.
+/// This is `Connection::handle_shutdown`, with three changes. `exit` is read
+/// from `backlog` before the channel: [`cancelled`] can move `exit` into
+/// `backlog` while it looks for a cancel, and a wait on the channel alone would
+/// then never see it. A response before `exit` is skipped: it answers a request
+/// this server sent, such as the progress token's creation, and the client may
+/// send it after its `shutdown`. A notification before `exit` is skipped too:
+/// the server's own watcher ([`crate::watcher`]) forwards each burst of disk
+/// events into the same channel, so a burst can arrive after the client's
+/// `shutdown`, and nothing a notification asks for is done after it.
 ///
 /// # Errors
 ///
-/// When the message after `shutdown` is not `exit`, or none arrives within 30
+/// When a request arrives before `exit`, or no `exit` arrives within 30
 /// seconds.
 fn shut_down(
     connection: &Connection,
@@ -1267,6 +1270,7 @@ fn shut_down(
             {
                 return Ok(true);
             }
+            Message::Notification(_) => {}
             other => {
                 return Err(format!("unexpected message after `shutdown`: {other:?}").into());
             }
@@ -5565,5 +5569,28 @@ mod work {
         std::fs::remove_file(&path).expect("a scratch delete");
         assert_eq!(texts.moved(named()), named());
         assert_eq!(texts.moved(named()), named());
+    }
+
+    /// A watcher burst forwarded after the client's `shutdown` is skipped, and
+    /// the server still ends at `exit` (`walk.rs` read it as a protocol error).
+    #[test]
+    fn a_watcher_event_after_shutdown_is_skipped() {
+        use lsp_server::{Connection, Message, Notification, Request, RequestId};
+        let (server, client) = Connection::memory();
+        let request = Request::new(RequestId::from(1), "shutdown".to_owned(), ());
+        let late = Notification::new(
+            "workspace/didChangeWatchedFiles".to_owned(),
+            serde_json::json!({ "changes": [] }),
+        );
+        let exit = Notification::new("exit".to_owned(), ());
+        client.sender.send(late.into()).expect("the server reads");
+        client.sender.send(exit.into()).expect("the server reads");
+        let mut backlog = std::collections::VecDeque::new();
+        let ended = super::shut_down(&server, &mut backlog, &request);
+        assert!(matches!(ended, Ok(true)), "the server ends at `exit`");
+        assert!(matches!(
+            client.receiver.try_recv(),
+            Ok(Message::Response(answer)) if answer.id == RequestId::from(1)
+        ));
     }
 }
