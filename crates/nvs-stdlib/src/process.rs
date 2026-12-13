@@ -81,10 +81,10 @@
 //! charged to the request that asked, and two OS threads for as long as the
 //! child's pipes are open, which [`drain`] explains.
 //!
-//! # Decision: a test answers `run` from a table, and nothing starts
+//! # Decision: a test answers `run` and `spawn` from a table, and nothing starts
 //!
 //! `rule:testing/an-outbound-call-is-answered-from-a-table`. Once a test has
-//! called `Core\Test::answerProcess`, `run` reads the context's
+//! called `Core\Test::answerProcess`, `run` and `spawn` read the context's
 //! [`nvs_runtime::AnswerTable`] before the door starts anything
 //! ([`crate::test::commands::answered`]). The grant, the refused shell targets,
 //! the folder and the environment are judged first by
@@ -93,13 +93,15 @@
 //! command need not be installed on the runner. A path with no row throws, so a
 //! test never starts a real child by accident.
 //!
-//! `spawn` throws while the rows are armed, because a [`HANDLE`]'s members read
-//! a real child's pipes and a row has none. The gap record
-//! `data/gaps/nvs-stdlib/a-test-cannot-read-the-commands-a-program-ran.json`
-//! names that half.
+//! An answered `spawn` files a [`nvs_runtime::HeldChild::from_answer`]: no
+//! process and no pipes, the row's two outputs and its exit code. Each
+//! [`HANDLE`] member reads that before it reaches a pipe. The reads take the
+//! row's output in [`CHUNK`]-sized pieces, `writeStdin` discards its bytes, and
+//! `wait` returns the exit code and what no read took. An answered child has no
+//! deadline and opens no trace event, since nothing runs.
 //!
 //! **What it spends:** one check of an empty vector per `run` and `spawn` call
-//! outside a test.
+//! outside a test, and one check of an empty option per `Handle` member call.
 //!
 //! # Decision: a `spawn` files a trace event and a `run` does not
 //!
@@ -1464,29 +1466,27 @@ nvs_runtime::nvs_helper! {
         let program = text(&args[0], "its path")?;
         let argv = argv_of(&args[1])?;
         let options = Options::of(args, SPAWN_MEMBER)?;
-        if ctx.faked_http().is_process_armed() {
-            return Err(Fault::thrown_as(
-                nvs_runtime::ThrownClass::Logic,
-                format!(
-                    "{SPAWN_MEMBER}(): this test gave results with `Core\\Test::answerProcess`, \
-                     and `spawn` does not read them. So `{program}` does not start.\nhelp: use \
-                     `Core\\Process::run` in the code this test runs"
-                ),
-            ));
-        }
-        let borrowed: Vec<&str> = argv.iter().map(String::as_str).collect();
-        let path = Path::new(program);
-        let child = nvs_runtime::capability::exec_with(
-            ctx,
-            path,
-            &borrowed,
-            &options.launch(),
-            SPAWN_MEMBER,
-        )?;
-        let mut held = HeldChild::new(child);
-        held.deadline = options.until(ctx);
-        program.clone_into(&mut held.program);
-        held.spawn_event = ctx.open_spawn(nvs_runtime::SpawnForm::Process);
+        let held = if let Some(row) =
+            crate::test::commands::answered(ctx, program, &argv, &options.launch(), SPAWN_MEMBER)?
+        {
+            // Nothing started, so no timeout bounds it and no trace event opens,
+            // as an answered `run` files none.
+            HeldChild::from_answer(row)
+        } else {
+            let borrowed: Vec<&str> = argv.iter().map(String::as_str).collect();
+            let child = nvs_runtime::capability::exec_with(
+                ctx,
+                Path::new(program),
+                &borrowed,
+                &options.launch(),
+                SPAWN_MEMBER,
+            )?;
+            let mut held = HeldChild::new(child);
+            held.deadline = options.until(ctx);
+            program.clone_into(&mut held.program);
+            held.spawn_event = ctx.open_spawn(nvs_runtime::SpawnForm::Process);
+            held
+        };
         let key = ctx.hold_spawned_child(held);
         #[expect(
             unsafe_code,
@@ -1636,6 +1636,15 @@ fn chunk_of<R: Read>(mut pipe: R) -> (R, std::io::Result<Vec<u8>>) {
     (pipe, read)
 }
 
+/// What an answered child's stream has left after the reads before it, taken
+/// whole: a second `wait` reads the stream as ended.
+fn rest_of(stream: &mut std::io::Cursor<Vec<u8>>) -> Vec<u8> {
+    let at = usize::try_from(stream.position()).unwrap_or(usize::MAX);
+    let rest = stream.get_ref().get(at..).unwrap_or_default().to_vec();
+    stream.set_position(u64::try_from(stream.get_ref().len()).unwrap_or(u64::MAX));
+    rest
+}
+
 /// One `bytes` written to a child's pipe, where [`off_core`] runs it.
 fn written_to<W: Write>(mut pipe: W, data: &[u8]) -> (W, std::io::Result<()>) {
     let written = pipe.write_all(data).and_then(|()| pipe.flush());
@@ -1647,6 +1656,11 @@ nvs_runtime::nvs_helper! {
     /// `null` at the end of the stream.
     fn nvs_core_process_handle_read_stdout(ctx, args: [1]) {
         let (key, path) = handle_of(args[0], "readStdout")?;
+        if let Some(answer) = live_child(ctx, key, "readStdout")?.answered.as_mut() {
+            let (_, read) = chunk_of(&mut answer.stdout);
+            let octets = read.map_err(|err| failed("readStdout", &path, &err))?;
+            return Ok(ended_or(&octets));
+        }
         let Some(pipe) = live_child(ctx, key, "readStdout")?.stdout.take() else {
             return Ok(Value::null());
         };
@@ -1666,6 +1680,11 @@ nvs_runtime::nvs_helper! {
     /// on the other stream.
     fn nvs_core_process_handle_read_stderr(ctx, args: [1]) {
         let (key, path) = handle_of(args[0], "readStderr")?;
+        if let Some(answer) = live_child(ctx, key, "readStderr")?.answered.as_mut() {
+            let (_, read) = chunk_of(&mut answer.stderr);
+            let octets = read.map_err(|err| failed("readStderr", &path, &err))?;
+            return Ok(ended_or(&octets));
+        }
         let Some(pipe) = live_child(ctx, key, "readStderr")?.stderr.take() else {
             return Ok(Value::null());
         };
@@ -1706,7 +1725,12 @@ nvs_runtime::nvs_helper! {
                 ))
             })?
             .to_vec();
-        let Some(pipe) = live_child(ctx, key, "writeStdin")?.stdin.take() else {
+        let child = live_child(ctx, key, "writeStdin")?;
+        if child.answered.is_some() {
+            // An answered child reads nothing, so the octets are discarded.
+            return Ok(Value::null());
+        }
+        let Some(pipe) = child.stdin.take() else {
             return Err(failed(
                 "writeStdin",
                 &path,
@@ -1739,7 +1763,21 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_process_handle_wait(ctx, args: [1]) {
         let (key, path) = handle_of(args[0], "wait")?;
         let capture = Capture::of(ctx);
-        live_child(ctx, key, "wait")?;
+        let child = live_child(ctx, key, "wait")?;
+        if let Some(answer) = child.answered.as_mut() {
+            child.settled = true;
+            let stdout = rest_of(&mut answer.stdout);
+            let stderr = rest_of(&mut answer.stderr);
+            let exit_code = answer.exit_code;
+            return Ok(crate::instance::build(
+                &RESULT,
+                [
+                    Value::int(exit_code),
+                    Value::bytes(NvsStr::new(&stdout)),
+                    Value::bytes(NvsStr::new(&stderr)),
+                ],
+            ));
+        }
         let Some(mut held) = ctx.take_spawned_child(key) else {
             return Err(not_this_tasks("wait"));
         };

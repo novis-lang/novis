@@ -311,7 +311,7 @@ pub use callable::{
     callable_target, native_callable,
 };
 pub use ctx::{
-    AnswerTable, AnsweredTls, AssertionOutcome, BodyNeed, BodySource, CALLS_OFFSET,
+    AnswerTable, AnsweredChild, AnsweredTls, AssertionOutcome, BodyNeed, BodySource, CALLS_OFFSET,
     CARRIER_CLI_TEXT, CARRIER_HTML_MARKUP, CARRIER_TEXT_SLOT, ClosedSink, Compared, CopySites,
     CoreClasses, Counted, CpuLowered, CpuSpent, Ctx, CurrentStack, DEADLINE_OFFSET,
     DEBUG_FLAGS_OFFSET, DEBUG_FRAMES_OFFSET, DEBUG_STEP_OFFSET, DEPRECATED_OFFSET, DebugFlags,

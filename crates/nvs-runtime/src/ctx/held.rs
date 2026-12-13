@@ -253,9 +253,55 @@ pub struct HeldChild {
     /// The path the child was started on, which that error names. Empty for a
     /// child started by something other than `Core\Process::spawn`.
     pub program: String,
+    /// The row a test answered this child from, or `None` for a real child.
+    /// An answered child has no process and no pipes: each `Handle` member
+    /// reads this instead (`rule:testing/an-outbound-call-is-answered-from-a-table`).
+    pub answered: Option<AnsweredChild>,
+}
+
+/// A child a test answered with `Core\Test::answerProcess`: its two outputs,
+/// read from the front as a real child's pipes are, and its exit code.
+///
+/// The exit code is kept as a number beside the streams, because an
+/// [`std::process::ExitStatus`] cannot be built from one on every platform.
+/// What the program writes to its standard input is discarded.
+///
+/// **What it spends:** one copy of the row's two outputs per answered child,
+/// freed with the task, as a real child's captured output is.
+#[derive(Debug)]
+pub struct AnsweredChild {
+    /// What the child writes to its standard output, with the position a read
+    /// has reached.
+    pub stdout: std::io::Cursor<Vec<u8>>,
+    /// What the child writes to its standard error, on `stdout`'s terms.
+    pub stderr: std::io::Cursor<Vec<u8>>,
+    /// The code the child exits with.
+    pub exit_code: i64,
 }
 
 impl HeldChild {
+    /// A child answered from a test's row. Nothing is started: the child is
+    /// already ended, so a task that never waits for it reports nothing.
+    #[must_use]
+    pub fn from_answer(answer: crate::ProcessAnswer) -> Self {
+        Self {
+            child: None,
+            exited: None,
+            stdin: None,
+            stdout: None,
+            stderr: None,
+            spawn_event: None,
+            deadline: None,
+            settled: false,
+            program: answer.path,
+            answered: Some(AnsweredChild {
+                stdout: std::io::Cursor::new(answer.stdout),
+                stderr: std::io::Cursor::new(answer.stderr),
+                exit_code: answer.exit_code,
+            }),
+        }
+    }
+
     /// Takes the three pipes out of a freshly started child and holds both
     /// halves together.
     #[must_use]
@@ -269,6 +315,7 @@ impl HeldChild {
             deadline: None,
             settled: false,
             program: String::new(),
+            answered: None,
             child: Some(child),
         }
     }

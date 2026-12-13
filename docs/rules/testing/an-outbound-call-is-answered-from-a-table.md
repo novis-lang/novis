@@ -48,7 +48,10 @@ The `process.exec` grant, the refused shell targets, the folder and the environm
 first, so a test reaches no program its code could not start. A bare name is not looked up on `PATH`.
 `Core\Test::sentCli(): array<Core\Test\SentCommand>` returns each command run since the first row,
 oldest first, with `path()` and `argv()`. A command that threw is recorded too. `Core\Process::spawn`
-throws while the rows are armed. The two switches are separate: an HTTP row does not stop a real
+reads the same rows and starts nothing either. Its handle's `readStdout` and `readStderr` return the
+row's output in chunks, `writeStdin` discards what it is given, `wait` returns the row's exit code and
+what no read took, and `kill` ends it. An answered child has no `timeout` and files no trace event,
+because nothing ran. The two switches are separate: an HTTP row does not stop a real
 command, and a process row does not take the test off the network, so a row of one kind never changes
 a call of the other.
 
@@ -61,7 +64,8 @@ and answers itself from this table.
 - **Memory:** one copy of a described chain, about 1 KB, per registered answer that names a session,
   for the life of the test's context, and a fresh `Core\Http\TlsInfo` per reply that answer serves,
   released with the reply. A process row is its path and its two outputs, and a sent command its
-  path and arguments, both for the life of the test's context. A program outside a test pays nothing
+  path and arguments, both for the life of the test's context. An answered `spawn` copies its row's
+two outputs once, for the life of the task that holds the handle. A program outside a test pays nothing
   beyond one check of an empty list per `Core\Process` call.
 
 **Declined:**

@@ -1,5 +1,5 @@
 --TEST--
-`Core\Test::answerProcess` gives `Core\Process::run` its result with no child started, a later row for one path replaces the earlier one, and once any row exists an unanswered path and a `spawn` throw — `rule:testing/an-outbound-call-is-answered-from-a-table`
+`Core\Test::answerProcess` gives `Core\Process::run` and `spawn` their result with no child started, a later row for one path replaces the earlier one, and once any row exists an unanswered path throws — `rule:testing/an-outbound-call-is-answered-from-a-table`
 --FILE--
 <?nvs
 // No program at these paths exists on any runner, so a line below that started
@@ -21,9 +21,17 @@ try {
     echo $why->message, "\n";
 }
 
+// `spawn` reads the same rows. The handle reads the row's output, and `wait`
+// returns what no read took. Text written to the child is discarded.
+var $handle = Core\Process::spawn("/opt/none/tool", []);
+$handle->writeStdin("ignored" as bytes);
+echo $handle->readStdout() as string;
+var $waited = $handle->wait();
+echo $waited->exitCode(), " ", Core\Bytes::length($waited->stdout()), " ", $waited->stderr() as string;
+
 try {
-    var $handle = Core\Process::spawn("/opt/none/tool", []);
-    $handle->kill();
+    var $other = Core\Process::spawn("/opt/none/other", []);
+    $other->kill();
 } catch (LogicError $why) {
     echo "spawn: LogicError\n";
 }
@@ -33,4 +41,6 @@ warn
 0 0 0
 Core\Process::run(): this test gave no result for `tool`. After the first `Core\Test::answerProcess`, every command needs a result.
 help: call `Core\Test::answerProcess('tool')` before the command runs
+v2
+3 0 warn
 spawn: LogicError
