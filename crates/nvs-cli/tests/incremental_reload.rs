@@ -1400,7 +1400,25 @@ fn a_saved_file_is_compiled_without_waiting_for_the_interval() {
     assert_eq!(served.get(), sum_with(7));
     let before = served.records().len();
     write_file(&served.dir.join("c7.nvs"), &generated_class(7, 9));
-    let record = served.record_after(before);
+    // An event is a hint, so a late one, such as FSEvents' for the temporary file, may start a
+    // check before the rename. That check finds nothing new and reuses every function. The
+    // save's own check is the first record that compiles anything.
+    let mut seen = before;
+    let record = 'found: loop {
+        served.record_after(seen);
+        let records = served.records();
+        for record in &records[seen..] {
+            if count(record, "compiled") > 0 {
+                break 'found record.clone();
+            }
+            assert_eq!(
+                count(record, "checked") + count(record, "lowered") + count(record, "emitted"),
+                0,
+                "a check before the save's own did work: {record}"
+            );
+        }
+        seen = records.len();
+    };
     assert_eq!(count(&record, "compiled"), 1, "the record: {record}");
     assert_eq!(served.get(), sum_with(9));
 }
