@@ -62,6 +62,12 @@ cause is known is the user's to make, and it is parked as a decision.
 by hand, outside a full gate, so a push run has the macOS step. A session still never pushes: it
 waits for that run, then reads the step's output in `test / macos-aarch64 (tests)`.
 
+**A push is read from GitHub, never from an answer** (decision d37). The user answered "Pushed",
+but `git ls-remote origin refs/heads/main` still gave `16f76a36ba`, 44 commits behind `main`, and
+`.agent-tmp/ci/pre-push-green.json`'s last green pre-push is that same commit. So the push did not
+reach GitHub, most likely because `bun nv ci --push`'s pre-push checks stopped it. A session checks
+`git ls-remote` before it reads any run, and re-parks the wait while the remote lacks `38c888146d`.
+
 **The DAP hang record is this goal's to read at its gate** (moved from `process-answers`, because
 this goal is now the chain's last and its full gate pushes).
 `data/gaps/nvs-cli/a-dap-launch-of-a-broken-program-can-hang-on-windows.json` waits for a Windows CI
@@ -110,13 +116,15 @@ The newest push run, 49065972455, has one red job, `test / macos-aarch64 (tests)
 tests. The nightly sweep's reds (run 49004866603) are from an older commit and are all green in
 that push, checked with `gh run view 49065972455 --json jobs`.
 
-Decision d36 is answered and closed: the user runs `bun nv ci --push`. At this handoff `origin/main`
-is still `16f76a36ba`, 43 commits behind, so no push run has the macOS step yet. No test is expected
-to go red on Linux or Windows, and the default build is unchanged.
+Decisions d36 and d37 are answered and closed. d37 said "Pushed", but at this handoff
+`git ls-remote origin refs/heads/main` still gives `16f76a36ba`, 44 commits behind `main`, and no
+CI run exists for a newer commit. The wait is parked again as decision d38: the user reruns
+`bun nv ci --push` and reads why it stopped if it does. No test is expected to go red on Linux or
+Windows, and the default build is unchanged.
 
 ### Next
 
-Check `git rev-list --count origin/main..main` and `gh run list --limit 4` for a CI push run of a
+Check `git ls-remote origin refs/heads/main` and `gh run list --limit 4` for a CI push run of a
 commit at or after `38c888146d`. Once it has ended: read the macOS step's output in the
 `test / macos-aarch64 (tests)` job, write the cause under `## Standing decisions`, and tick stage 1.
 Then stage 2: fix the cause, remove the macOS step from `.github/workflows/ci.yml`.
