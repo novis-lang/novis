@@ -6,7 +6,7 @@ context: [tools/nv/cmd/owners.ts, docs/agent/conventions.md]
 stages:
   - id: 1
     title: "the secret, the memory ceiling and the mail limits hold"
-    status: open
+    status: done
     context: [crates/nvs-ssh/src/kex.rs, crates/nvs-db/src/sqlite.rs, crates/nvs-host/src/worker.rs, crates/nvs-stdlib/src/mail/mod.rs]
   - id: 2
     title: "the compiler, the queue and Retry-After give the right result"
@@ -69,6 +69,14 @@ with every insert, and the next session closes it. `cap_pages` sets that databas
 target only. The cap is on the total, not page count plus headroom: the pages are never charged,
 so the headroom does not shrink as they grow, and a moving cap bounded nothing.
 
+**The mail pool counts the cores that may send, not the cores started so far** (stage 1). Worker
+cores start lazily, so a count of started cores would let a session kept early hold the only place
+a later core's send waits for. `task_cores_bound` is therefore an upper bound: a server's serving
+cores, or the program's thread plus every placement set's bound. A limited block in a process with
+more such cores than `connections` pays one handshake per send. A block with no limit takes no
+place and always keeps. A thread with no runtime host sleeps through a mail wait, as
+`nvs_host::timer::park_until` does off a core; the wait is bounded by `acquire` and `until`.
+
 ## Stages
 
 ### 1. the secret, the memory ceiling and the mail limits hold
@@ -86,10 +94,16 @@ so the headroom does not shrink as they grow, and a moving cap bounded nothing.
     to the headroom's pages, with a test that an insert past the headroom fails as an overrun.
   - [x] A `# What SQLite allocates` section in `sqlite.rs`'s module doc states the bound and
     names the test; the record is deleted.
-- [ ] `data/gaps/nvs-host/queue-workers-that-send-mail-are-not-counted.json`: the mail connection
+- [x] `data/gaps/nvs-host/queue-workers-that-send-mail-are-not-counted.json`: the mail connection
   limit counts queue worker cores that send mail.
-- [ ] `data/gaps/nvs-stdlib/a-send-with-no-host-does-not-wait.json`: a send with no runtime host
+  - [x] `worker::task_cores_bound` counts every core that may run a task, before any starts,
+    pinned by `worker::tests::a_process_that_serves_nothing_counts_every_core_it_may_start`.
+  - [x] The send's `keep` reads it, and a send with no limit always keeps; the record is deleted.
+- [x] `data/gaps/nvs-stdlib/a-send-with-no-host-does-not-wait.json`: a send with no runtime host
   waits, or every path that sends has a host, with a test for each.
+  - [x] `wait_until` sleeps a thread with no host, in `take_slots` and `connection_for`.
+  - [x] `mail::tests` pins the window wait, the connection wait and a pause with no
+    `[cache.shared]`; the record is deleted.
 
 ### 2. the compiler, the queue and Retry-After give the right result
 
@@ -122,16 +136,14 @@ so the headroom does not shrink as they grow, and a moving cap bounded nothing.
 
 ### State
 
-Stage 1's SSH secret and SQLite's memory are done and their records deleted. SQLite's bound is
-`sqlite.rs`'s module doc § *What SQLite allocates*, and a private database's pages are capped by
-`cap_pages` (`crates/nvs-db/src/sqlite.rs:2582`), pinned by
-`sqlite::tests::a_private_database_stops_growing_at_the_requests_headroom`. The authorizer allows
-`max_page_count` only while `cap_pages` sets the thread's `OWN_PAGE_CAP`. Twelve records name
-this goal.
+Stage 1 is done: its four records are deleted. The mail pool's `keep` reads
+`nvs_host::worker::task_cores_bound` (`crates/nvs-host/src/worker.rs`, beside
+`serving_cores_expected`), and `crates/nvs-stdlib/src/mail/mod.rs`'s `wait_until` sleeps a thread
+with no host. Ten records name this goal, all in stages 2 and 3.
 
-**CI is not green on macOS.** Nightly run 49004866603 tested `a786f45`, and its other reds are
-gone at `16f76a36ba` (push run 49065972455). That run's one red job is `test / macos-aarch64
-(tests)`: five live-heap tests, all macOS only. `zero_growth.rs:542`
+**CI is not green on macOS.** The sweep's nightly reds (run 49004866603, `a786f45`) are gone at
+`16f76a36ba` (push run 49065972455) but for `test / macos-aarch64 (tests)`: five live-heap
+tests, all macOS only. `zero_growth.rs:542`
 `a_cores_first_request_grows_nothing` (256 bytes, red on macOS since nightly 48852666865 on
 `e3a5a4e8`), `zero_growth.rs:409` `a_cancelled_or_limited_request_grows_nothing` (1526) and
 `every_reload_kind_grows_nothing` (738), `cold_memory.rs:1170`
@@ -146,10 +158,16 @@ as commit `28545d66c2` did. This is CI work for `release-green`'s loop, not a ga
 
 ### Next
 
-1. The mail limit for queue workers (`crates/nvs-host/src/worker.rs`, the mail connection limit),
-   `data/gaps/nvs-host/queue-workers-that-send-mail-are-not-counted.json`.
-2. A send with no runtime host (`crates/nvs-stdlib/src/mail/mod.rs`),
-   `data/gaps/nvs-stdlib/a-send-with-no-host-does-not-wait.json`.
+Stage 2, as one group in the compiler, then one in `Core\Queue` and `Core\Http`:
+
+1. `data/gaps/nvs-hir/a-glob-folder-named-core-gets-the-core-prefix.json`
+   (`crates/nvs-hir/src/autoload.rs`): a `Core` folder under a glob with no `prefix` gives `E0327`.
+2. `data/gaps/nvs-types/w1040-does-not-warn-for-a-constant.json`
+   (`crates/nvs-types/src/case_options.rs`): `W1040` reads a constant's folded value.
+3. The two queue records (`crates/nvs-stdlib/src/queue.rs`): decide `Core\Queue\Id` equality and
+   whether `jobs` skips an unreadable row, record both under *Standing decisions*, then build.
+4. `data/gaps/nvs-stdlib/retry-after-reads-two-date-forms-and-the-real-clock.json`
+   (`crates/nvs-stdlib/src/http.rs`).
 
 No test is expected to go red here. The five macOS tests above stay red on CI until their cause
 is found.
