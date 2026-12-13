@@ -567,6 +567,13 @@ fn a_disk_change_grows_nothing() {
     // the empty file, can come between the two. The empty file has no `Helper`, so its
     // diagnostics do not name `twice` either, and the wait after the write back takes only a
     // publish with no error. Only the text written back has none.
+    //
+    // The first analysis of the tree with `Helper` missing leaves the server's kept analyses, its
+    // check cache and its type interner in another shape, and every later change keeps that
+    // shape: one more block here, one less there. Whether a write is reported as one event or two depends on timing, so a
+    // run's write may or may not reach that state. The warm-up writes the empty file itself, so
+    // the second reading is taken in the state every order of events reaches.
+    through_empty(&mut client, &dir, &open, &renamed);
     let bytes = growth(&mut client, |client| {
         dir.write("src/Helper.nvs", &renamed);
         client.wait_for(|message| misses_twice(message, &open));
@@ -574,4 +581,29 @@ fn a_disk_change_grows_nothing() {
         client.wait_for(|message| has_no_error(message, &open));
     });
     assert_none_grew(&[("a change on disk", bytes)]);
+}
+
+/// Whether `message` publishes diagnostics of `open` with an error, and none of them says
+/// `Helper` has no `twice`: the diagnostics of an empty `Helper.nvs`.
+fn misses_helper(message: &Message, open: &Uri) -> bool {
+    let error = json!(lsp_types::DiagnosticSeverity::ERROR);
+    diagnostics(message, open).is_some_and(|diagnostics| {
+        diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic["severity"] == error)
+    }) && !misses_twice(message, open)
+}
+
+/// Writes `Helper.nvs` empty, then as `renamed`, empty again and back as it was, waiting for the
+/// diagnostics of each text. A disk change whose write is reported as a truncate and a write
+/// passes through these texts.
+fn through_empty(client: &mut Client, dir: &TempDir, open: &Uri, renamed: &str) {
+    dir.write("src/Helper.nvs", "");
+    client.wait_for(|message| misses_helper(message, open));
+    dir.write("src/Helper.nvs", renamed);
+    client.wait_for(|message| misses_twice(message, open));
+    dir.write("src/Helper.nvs", "");
+    client.wait_for(|message| misses_helper(message, open));
+    dir.write("src/Helper.nvs", HELPER);
+    client.wait_for(|message| has_no_error(message, open));
 }
