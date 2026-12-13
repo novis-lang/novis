@@ -13557,13 +13557,14 @@
   },
   "/reference/core/reflect/thismethod/": {
     "feature": "Core\\Reflect::thisMethod",
-    "hash": "1e3ad3c2a6527f07",
+    "hash": "dd6d0964da34272f",
     "questions": [
       "How do I get the name of the current method?",
       "Write the method name in a log line without typing it",
       "Is there a magic constant for the method name?",
       "Get the full Class::method name of the running code",
-      "Which method name does an anonymous function give?"
+      "Which method name does an anonymous function give?",
+      "Why does thisMethod not compile outside a method?"
     ]
   },
   "/reference/core/reflect/typeof/": {
