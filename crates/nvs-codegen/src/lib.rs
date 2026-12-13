@@ -524,9 +524,12 @@ fn extension_classes(program: &Program) -> Box<[String]> {
 /// 5.9 MB per unit. A finished unit keeps only its pages, so every unit the
 /// compile cache and the cores' mount slots keep alive costs that much less.
 ///
-/// Each `Mutex` is never locked. It is there because a `JITModule` and the
-/// provider are `Send` and not `Sync`, and the table's owner must be both. The
-/// builder and `Drop` reach both through `get_mut`, which takes no lock.
+/// Each `Mutex` is there because a `JITModule` and the provider are `Send` and
+/// not `Sync`, and the table's owner must be both. The module's lock is never
+/// taken: the builder and `Drop` reach it through `get_mut`. The provider's is
+/// shared with the module's [`SharedPages`], which locks it at each page
+/// request, free and finalize, and `Drop` locks it once to unmap the pages.
+/// Only the owner of the unit reaches either side, so the lock never waits.
 ///
 /// **What it spends:** one atomic increment per compile and one decrement per
 /// free, for [`mapped_jit_units`], one atomic add per allocation the module
