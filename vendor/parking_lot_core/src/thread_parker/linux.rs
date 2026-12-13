@@ -108,12 +108,15 @@ impl ThreadParker {
             .as_ref()
             .map(|ts_ref| ts_ref as *const _)
             .unwrap_or(ptr::null());
+        // Novis patch: each argument has the type the kernel reads, as `std`'s own futex calls
+        // pass them. Upstream passes the address as a reference and the value as an `i32`, and
+        // Miri rejects a variadic argument of the wrong type as undefined behaviour.
         let r = unsafe {
             libc::syscall(
                 libc::SYS_futex,
-                &self.futex,
+                self.futex.as_ptr().cast::<u32>(),
                 libc::FUTEX_WAIT | libc::FUTEX_PRIVATE_FLAG,
-                1,
+                1u32,
                 ts_ptr,
             )
         };
@@ -137,9 +140,10 @@ impl super::UnparkHandleT for UnparkHandle {
     unsafe fn unpark(self) {
         // The thread data may have been freed at this point, but it doesn't
         // matter since the syscall will just return EFAULT in that case.
+        // Novis patch: the address is a `*mut u32`, as in `futex_wait` above.
         let r = libc::syscall(
             libc::SYS_futex,
-            self.futex,
+            self.futex.cast::<u32>().cast_mut(),
             libc::FUTEX_WAKE | libc::FUTEX_PRIVATE_FLAG,
             1,
         );
