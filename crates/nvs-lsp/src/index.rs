@@ -1881,11 +1881,11 @@ impl SymbolIndex {
     /// second read of every file that changed.
     ///
     /// A compared file is read and hashed once, counted in
-    /// [`work`](Self::work), and the owner's turn it saves would read it too.
-    /// An unchanged file's mark is taken back and the text it read is kept, so
-    /// no later analysis reads it. **Cost:** one `metadata` call per mark of a
-    /// record built from the disk. One more read of a changed file, only when
-    /// it was written within `SETTLE` of its last read.
+    /// [`work`](Self::work). Its mark is taken back and the text it read is
+    /// kept, changed or not, so the owner's turn and every later analysis take
+    /// that text and read no file for it. **Cost:** one `metadata` call per
+    /// mark of a record built from the disk, and the kept text of a compared
+    /// file until it is marked again.
     fn unchanged_on_disk(&mut self, documents: &Documents, key: &Path) -> bool {
         let Some(indexed) = self.files.get(key) else {
             return false;
@@ -1902,13 +1902,13 @@ impl SymbolIndex {
         let stamp = nvs_diagnostics::Stamp::of(key);
         let text = std::fs::read_to_string(key).ok();
         self.work.files += nvs_diagnostics::work::so_far() - before;
-        let Some(text) = text.filter(|text| content_hash(text.as_bytes()) == content) else {
+        let Some(text) = text else {
             return false;
         };
         if let Some(stamp) = stamp {
             documents.unmark(key, &text, stamp);
         }
-        true
+        content_hash(text.as_bytes()) == content
     }
 
     /// For each marked file whose owner's turn is over, queues the readers
