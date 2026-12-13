@@ -309,6 +309,11 @@ and no filter, `looper check` with no `--name`, `bun nv benches`, `bun nv debt`,
 `--run` over every feature, and `bun nv verify --no-cache`. A person runs them by hand; looper's sweep
 and its hooks are not tool calls, so the guard never sees them. To look into one test, name it: `cargo test --test <name>` or `cargo test --lib <filter>`.
 
+**A red that shows only under load is reproduced with `bun nv copies --test <name>`,** never by hand. It
+builds the binary as verify's coverage build does (`--debug` for the plain one), runs `-n` copies at once
+for `-r` rounds, 8 and 8 by default, each with verify's own temporary folder, profile and footprint log,
+and keeps each red or killed copy's folder and output under `.agent-tmp/copies/`. Filters go after `--`.
+
 **A goal is verified once, in its gate stage, and two of those flags are for the fix pass after it.**
 Verification is most of a session's tool-execution time, and a change to code every test passes through
 selects nearly the whole tree. So a stage that is not the gate stage runs no verify: its checks are
