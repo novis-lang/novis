@@ -361,9 +361,8 @@ mod tests {
         let src = root.join("src");
         std::fs::create_dir(&src).expect("the scratch directory is writable");
         let counted = Counted::new(root.path());
-        let modified = |path: PathBuf| {
-            notify::Event::new(EventKind::Modify(ModifyKind::Any)).add_path(path)
-        };
+        let modified =
+            |path: PathBuf| notify::Event::new(EventKind::Modify(ModifyKind::Any)).add_path(path);
         assert!(file_events(&modified(src.clone()), &counted).is_empty());
         let file = src.join("Helper.nvs");
         assert_eq!(
