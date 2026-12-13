@@ -4060,3 +4060,196 @@ fn an_enqueue_commits_with_the_write_on_sql_server() {
         "the order the job was pushed for is the one that committed"
     );
 }
+
+/// [`queue::DEAD_LETTER_SQLSERVER`]'s move for one claimed job, inside one transaction, as a
+/// worker sends it: the copy binds `[failed, errors, id, lease]` and the delete `[id, lease]`.
+fn bury_on_sql_server(conn: &mut Conn, id: &str, lease: i64) {
+    let errors = queue::dead_errors(None, lease, "IOError", "the disk was full");
+    let (failed, lease) = (millis(lease + 5), millis(lease));
+    conn.begin(None, false)
+        .expect("the server opened the transaction");
+    let copied = apply(
+        conn,
+        queue::DEAD_LETTER_SQLSERVER.first,
+        &[
+            Some(failed.as_slice()),
+            Some(errors.as_bytes()),
+            Some(id.as_bytes()),
+            Some(lease.as_slice()),
+        ],
+    );
+    let removed = apply(
+        conn,
+        queue::DEAD_LETTER_SQLSERVER.then,
+        &[Some(id.as_bytes()), Some(lease.as_slice())],
+    );
+    conn.commit().expect("the server closed the transaction");
+    assert_eq!(
+        (copied, removed),
+        (1, 1),
+        "the job moved to the dead-letter table"
+    );
+}
+
+/// `nvs queue retry`'s move on SQL Server, which is `Core\Queue::retry`'s
+/// [`queue::REQUEUE_SQLSERVER`] after one read of the job's token. The connection goes into the
+/// shape the command holds it in and comes back out.
+fn retry_on_sql_server(conn: Conn, queue: &str, id: &str, now: i64) -> (Conn, bool) {
+    let Conn::SqlServer(tds) = conn else {
+        unreachable!("only the SQL Server cases retry through this helper")
+    };
+    let mut connection = nvs_db::Connection::SqlServer(tds);
+    let id: u64 = id.parse().expect("an id is a whole number");
+    let moved = queue::requeued(&mut connection, "main", queue, id, now)
+        .expect("the server ran the retry's statements");
+    let nvs_db::Connection::SqlServer(tds) = connection else {
+        unreachable!("the connection went in as SQL Server")
+    };
+    (Conn::SqlServer(tds), moved)
+}
+
+/// How many rows have `id` in the jobs table and in the dead-letter table, on SQL Server.
+fn in_both_on_sql_server(conn: &mut Conn, id: &str) -> (String, String) {
+    let count = |conn: &mut Conn, table: &str| {
+        one(
+            conn,
+            &format!("select count(*) from {table} where id = cast(@p1 as bigint)"),
+            &[Some(id.as_bytes())],
+        )
+    };
+    (count(conn, "nvs_jobs"), count(conn, "nvs_dead_jobs"))
+}
+
+/// `Core\Queue::retry` on SQL Server: a dead job comes back pending, with its id, its token and
+/// its errors, its attempts at zero and its `run_at` at the retry's time. The move's first half
+/// is a batch of three statements around `identity_insert`, sent through the prepared call, so
+/// this is the case that shows the server accepts that text. A second retry moves nothing.
+// covers: Core\Queue::retry
+#[test]
+fn a_retried_dead_job_runs_again_on_sql_server() {
+    const QUEUE: &str = "nvs-stdlib-tests-mssql-retry";
+
+    let Some(server) = sqlserver() else {
+        return;
+    };
+    schema(&server);
+    let mut conn = open(&server);
+    clear(&mut conn, QUEUE);
+
+    let now = queue::now_millis();
+    let id = push(&mut conn, QUEUE, now, "1");
+    set_state(&mut conn, &id, "1", Some(now));
+    bury_on_sql_server(&mut conn, &id, now);
+
+    let later = now + 60_000;
+    let (mut conn, moved) = retry_on_sql_server(conn, QUEUE, &id, later);
+    assert!(moved, "the dead job was found and moved");
+    assert_eq!(
+        in_both_on_sql_server(&mut conn, &id),
+        ("1".to_owned(), "0".to_owned()),
+        "the job is in the jobs table alone"
+    );
+    let back = rows(
+        &mut conn,
+        "select id, state, attempts, run_at, claimed_at, token, errors from nvs_jobs \
+         where id = cast(@p1 as bigint)",
+        &[Some(id.as_bytes())],
+    );
+    let back = &back[0];
+    assert_eq!(back[0].as_deref(), Some(id.as_str()), "the job keeps its id");
+    assert_eq!(back[1].as_deref(), Some("0"), "the job is pending");
+    assert_eq!(back[2].as_deref(), Some("0"), "its attempts start again");
+    assert_eq!(
+        back[3].as_deref(),
+        Some(later.to_string().as_str()),
+        "it can run at the time of the retry"
+    );
+    assert_eq!(back[4], None, "no worker holds it");
+    assert_eq!(
+        back[5].as_deref().map(str::as_bytes),
+        Some(TOKEN),
+        "the job keeps its token"
+    );
+    assert!(
+        back[6]
+            .as_deref()
+            .is_some_and(|errors| errors.contains("the disk was full")),
+        "the job keeps its errors"
+    );
+
+    let (mut conn, again) = retry_on_sql_server(conn, QUEUE, &id, later);
+    assert!(!again, "a second retry finds no dead job");
+    assert_eq!(
+        in_both_on_sql_server(&mut conn, &id),
+        ("1".to_owned(), "0".to_owned())
+    );
+
+    // `identity_insert` is off again, so the next push takes a new id from the column.
+    let next = push(&mut conn, QUEUE, later, "1");
+    assert_ne!(next, id, "a new push takes an id of its own");
+}
+
+/// On SQL Server, a retried job gets its dedupe key back while no pending job holds it. It comes
+/// back without one when another pending job took the key while it was dead.
+// covers: Core\Queue::retry
+#[test]
+fn a_retried_dead_job_gets_its_key_back_only_while_it_is_free_on_sql_server() {
+    const QUEUE: &str = "nvs-stdlib-tests-mssql-retry-key";
+
+    let Some(server) = sqlserver() else {
+        return;
+    };
+    schema(&server);
+    let mut conn = open(&server);
+    clear(&mut conn, QUEUE);
+
+    let now = queue::now_millis();
+    let keyed = |conn: &mut Conn, id: &str, key: &str| {
+        apply(
+            conn,
+            "update nvs_jobs set dedupe_key = @p1, dedupe_pending = @p1 \
+             where id = cast(@p2 as bigint)",
+            &[Some(key.as_bytes()), Some(id.as_bytes())],
+        );
+    };
+    let keys = |conn: &mut Conn, id: &str| {
+        rows(
+            conn,
+            "select dedupe_pending, dedupe_key from nvs_jobs where id = cast(@p1 as bigint)",
+            &[Some(id.as_bytes())],
+        )
+        .remove(0)
+    };
+    let bury = |conn: &mut Conn, key: &str| {
+        let id = push(conn, QUEUE, now, "1");
+        keyed(conn, &id, key);
+        set_state(conn, &id, "1", Some(now));
+        bury_on_sql_server(conn, &id, now);
+        id
+    };
+
+    let free = bury(&mut conn, "free");
+    let (mut conn, moved) = retry_on_sql_server(conn, QUEUE, &free, now);
+    assert!(moved);
+    assert_eq!(
+        keys(&mut conn, &free),
+        vec![Some("free".to_owned()), Some("free".to_owned())],
+        "no pending job held the key, so the job has it again"
+    );
+
+    let held = bury(&mut conn, "held");
+    let holder = push(&mut conn, QUEUE, now, "1");
+    keyed(&mut conn, &holder, "held");
+    let (mut conn, moved) = retry_on_sql_server(conn, QUEUE, &held, now);
+    assert!(moved, "the job is moved anyway");
+    assert_eq!(
+        keys(&mut conn, &held),
+        vec![None, Some("held".to_owned())],
+        "it has no pending key while another job holds it, and keeps the key it was pushed with"
+    );
+    assert_eq!(
+        keys(&mut conn, &holder)[0].as_deref(),
+        Some("held"),
+        "the job that took the key keeps it"
+    );
+}

@@ -163,7 +163,10 @@ is one more lockfile and one cold build of a small crate per CI run, on one leg.
   - [x] `ci.yml`'s `test` job and `bun nv deep`'s `test-vendored` step run them
   - [x] the new lockfile is audited, and `bun nv disk` judges its target directory
   - [x] the record is deleted
-- [ ] `data/gaps/nvs-stdlib/the-sql-server-requeue-is-unproven.json`: the SQL Server leg runs it.
+- [x] `data/gaps/nvs-stdlib/the-sql-server-requeue-is-unproven.json`: the SQL Server leg runs it.
+  - [x] two cases in `crates/nvs-stdlib/tests/queue.rs` retry a dead job through `queue::requeued`
+  - [x] CI's `five-driver matrix` job runs them, since the `queue` suite is in `db-matrix.ts`'s `SUITES`
+  - [x] the record is deleted
 - [ ] `data/gaps/nvs-stdlib/a-test-cannot-read-the-commands-a-program-ran.json`: built as
   `Core\Test::sentCli` with its feature proofs, or moved to a goal of its own.
 
