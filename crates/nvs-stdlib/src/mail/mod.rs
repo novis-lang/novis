@@ -1794,13 +1794,26 @@ fn take_slots(ctx: &mut Ctx, slots: &Slots<'_>, member: &str) -> Result<(), Faul
         };
         match account::plan(at, now, slots.acquire, slots.until) {
             account::Step::TryLater(wait) => return Err(full(wait)),
-            account::Step::Wait(at) => {
-                match nvs_runtime::host::with_current(|host| host.park(Some(at))) {
-                    Some(nvs_runtime::host::Woken::Cancelled) => return Err(ctx.cancel()),
-                    Some(_) => {}
-                    None => return Err(full(at.saturating_duration_since(now))),
-                }
-            }
+            account::Step::Wait(at) => wait_until(ctx, at)?,
+        }
+    }
+}
+
+/// Waits until `at`. On a core the running task parks, and a cancelled task ends the wait with
+/// its cancellation. A thread with no runtime host, such as a `#[test]`'s, has no core to give
+/// back, so it sleeps, as `nvs_host::timer::park_until` does off a core. Each caller bounds `at`
+/// by its `acquire` and its `until`, so the sleep is bounded too.
+///
+/// # Errors
+///
+/// [`Ctx::cancel`]'s status for a task cancelled while it waits.
+fn wait_until(ctx: &mut Ctx, at: Instant) -> Result<(), Fault> {
+    match nvs_runtime::host::with_current(|host| host.park(Some(at))) {
+        Some(nvs_runtime::host::Woken::Cancelled) => Err(ctx.cancel()),
+        Some(_) => Ok(()),
+        None => {
+            std::thread::sleep(at.saturating_duration_since(Instant::now()));
+            Ok(())
         }
     }
 }
@@ -1843,11 +1856,7 @@ fn connection_for(
             return Err(full());
         }
         let park = deadline.min(now + connection_poll(now.saturating_duration_since(started)));
-        match nvs_runtime::host::with_current(|host| host.park(Some(park))) {
-            Some(nvs_runtime::host::Woken::Cancelled) => return Err(ctx.cancel()),
-            Some(_) => {}
-            None => return Err(full()),
-        }
+        wait_until(ctx, park)?;
     }
 }
 
@@ -2613,5 +2622,108 @@ mod tests {
                 String::from_utf8_lossy(secret)
             );
         }
+    }
+
+    /// The places of a send on `account` under `limits`, counted in this process alone, with an
+    /// `acquire` of `acquire` and no other bound.
+    fn hostless_slots<'a>(
+        account: &'a str,
+        limits: &'a nvs_config::mail::Limits,
+        acquire: Duration,
+    ) -> Slots<'a> {
+        assert!(
+            nvs_runtime::host::with_current(|_| ()).is_none(),
+            "a test thread has no runtime host"
+        );
+        Slots {
+            endpoint: "office",
+            account,
+            limits,
+            recipients: 1,
+            acquire,
+            until: Instant::now() + Duration::from_secs(60),
+            store: None,
+            lease: Duration::from_secs(60),
+            unlimited: false,
+        }
+    }
+
+    /// With no runtime host, a send over a full `messages_per_second` waits for the next second
+    /// and is then counted. It does not throw `TryLater` at once.
+    #[test]
+    fn a_send_with_no_host_waits_for_a_full_window() {
+        let limits = nvs_config::mail::Limits {
+            windows: vec![nvs_config::mail::Limit {
+                counted: nvs_config::mail::Counted::Messages,
+                period: nvs_config::mail::Period::Second,
+                most: 1,
+                key: "messages_per_second",
+            }],
+            ..nvs_config::mail::Limits::default()
+        };
+        let slots = hostless_slots("hostless-window", &limits, Duration::from_secs(5));
+        let mut ctx = Ctx::buffered();
+        take_slots(&mut ctx, &slots, "Core\\Mail::send").expect("the first message");
+        let started = Instant::now();
+        take_slots(&mut ctx, &slots, "Core\\Mail::send")
+            .expect("the second message, in the next second");
+        assert!(
+            started.elapsed() <= Duration::from_secs(2),
+            "the wait was longer than one window"
+        );
+    }
+
+    /// With no runtime host, a send whose account has every connection open waits for its
+    /// `acquire`, and only then throws `TryLater`.
+    #[test]
+    fn a_send_with_no_host_waits_for_a_connection() {
+        let limits = nvs_config::mail::Limits {
+            connections: 1,
+            ..nvs_config::mail::Limits::default()
+        };
+        let acquire = Duration::from_millis(120);
+        let slots = hostless_slots("hostless-connection", &limits, acquire);
+        let held = account::process()
+            .connect("hostless-connection", 1)
+            .expect("the account's one connection");
+        let mut ctx = Ctx::buffered();
+        let started = Instant::now();
+        let fault = connection_for(&mut ctx, &slots, "Core\\Mail::send")
+            .expect_err("the one connection stays open");
+        assert!(
+            started.elapsed() >= acquire,
+            "the send threw before its acquire was over"
+        );
+        assert!(
+            fault.text().is_some_and(|text| text.contains("none closed in time")),
+            "{fault:?}"
+        );
+        drop(held);
+        connection_for(&mut ctx, &slots, "Core\\Mail::send")
+            .expect("the connection is free again");
+    }
+
+    /// With no `[cache.shared]`, a pause this process recorded holds: the next send of the
+    /// account throws `TryLater` with the time left.
+    #[test]
+    fn a_pause_holds_with_no_shared_cache() {
+        let limits = nvs_config::mail::Limits {
+            windows: vec![nvs_config::mail::Limit {
+                counted: nvs_config::mail::Counted::Messages,
+                period: nvs_config::mail::Period::Minute,
+                most: 100,
+                key: "messages_per_minute",
+            }],
+            ..nvs_config::mail::Limits::default()
+        };
+        let slots = hostless_slots("hostless-paused", &limits, Duration::from_secs(5));
+        account::process().pause("hostless-paused", Duration::from_secs(600), Instant::now());
+        let mut ctx = Ctx::buffered();
+        let fault = take_slots(&mut ctx, &slots, "Core\\Mail::send")
+            .expect_err("the account is paused");
+        assert!(
+            fault.text().is_some_and(|text| text.contains("asked the account")),
+            "{fault:?}"
+        );
     }
 }
