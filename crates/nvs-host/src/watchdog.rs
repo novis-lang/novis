@@ -1195,6 +1195,11 @@ fn enroll(shared: &Arc<Shared>, core: Option<(CpuId, DeadlineView)>) -> Registra
         0
     };
     let running: Publications = Arc::new(Mutex::new(Vec::with_capacity(room)));
+    // On macOS `std` allocates a mutex's pthread lock at its first lock, 64 bytes. Left to the
+    // watchdog's next sweep or the first publication, that lock exists at one reading at rest
+    // and not at another (`rule:programs/memory-comes-back-to-its-baseline`). Locking it here
+    // makes it with the registration. Cost: one uncontended lock per registration.
+    drop(lock(&running));
     state.watching.push(Watched {
         id,
         core,

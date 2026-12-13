@@ -6,7 +6,7 @@ context: [crates/nvs-cli/src/reload_endpoint.rs, crates/nvs-cli/tests/zero_growt
 stages:
   - id: 1
     title: "a macOS run says where the bytes at rest come from"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/reload_endpoint.rs, crates/nvs-cli/tests/zero_growth.rs]
   - id: 2
     title: "the cause is fixed, and the goal is verified once"
@@ -137,6 +137,23 @@ limit cut it, because every allocation captures a backtrace. `a_disk_change_grow
 bound in `crates/nvs-cli/src/dap/mod.rs`'s module doc: a hang fails its test in 120 s with the
 adapter's frames.
 
+**The cause on macOS is `std`'s lazily made pthread locks** (push run 49118324087, of
+`be6ba778a7`). On macOS `std::sync::Mutex` and `Condvar` allocate their pthread object at the
+first lock or wait, 64 and 48 bytes, through `OnceBox` (`std::sys::sync::mutex::pthread`). Linux
+uses futexes and Windows SRW locks, so neither allocates, and that is why only macOS reads
+small figures in multiples of 48 and 64 that go both ways. A primitive whose first lock can come
+before or after a reading at rest is counted at one reading and not at the other. The run's
+traced site names one: the watchdog's sweep made two 64-byte locks of `enroll`'s publication
+lists (`Mutex<Vec<RunningRequest>>`), which no thread had locked at the first reading. The other
+blocks that moved are the same kind on the reading's own answer thread (64- and 48-byte
+blocks) and per-run 80- and 64-byte mount entries on each worker, which net zero. The diff printed
+12 of its 37 sites, so the rest is unnamed. The fix makes each such lock at the moment its owner
+is made, never at a first use that races a reading (priority: security and request isolation,
+since the bound stays zero). It is never a tolerance on macOS. In the same run Linux's growth tests
+were green in the default pass; its one red was the LSP `incremental` test
+`changes_during_a_run_check_no_more_than_the_same_changes_settled_one_by_one`, which is not this
+goal's.
+
 ## Stages
 
 ### 1. a macOS run says where the bytes at rest come from
@@ -151,17 +168,21 @@ and the live heap by allocation site, so one macOS CI run names the cause.
   - [x] `NVS_BLOCKS_TRACE=all` traces every size, and a dump resolves each backtrace once.
   - [x] `nvs_runtime::blocks::diff` sums the live bytes by site, largest first.
   - [x] The macOS tests leg runs the three tests under the feature, in a step that never fails.
-- [ ] A push run's `macos-aarch64` log is read, and the cause is written under `## Standing decisions`.
+- [x] A push run's `macos-aarch64` log is read, and the cause is written under `## Standing decisions`.
   - [x] A push of `main` with the diagnostic step (the user runs `bun nv ci --push`, d36).
   - [x] A site starts past the allocator on macOS too (`blocks.rs` `own_frames`, `608f01f9f9`).
   - [x] The step runs on linux-x86_64 as well (`7f04bc6bcf`).
   - [x] The step's output is read from the raw job log, `grep -A60 " grew "` (run 49108409115).
   - [x] A site starts past the *first* allocator entry and names its thread (`e75a3d4a31`).
-  - [ ] The next push run's sites are read, and the cause is written under `## Standing decisions`.
+  - [x] The next push run's sites are read, and the cause is written under `## Standing decisions`.
 
 ### 2. the cause is fixed, and the goal is verified once
 
 - [ ] The cause stage 1 named is fixed in the code that makes it.
+  - [x] `enroll` locks its publication list once, so its lock is made with the registration.
+  - [x] `blocks::diff` prints 48 sites, so a run names every lock that moved.
+  - [ ] A push run's step names the other locks made at a first use, and each is made with its owner.
+  - [ ] The step is removed from `.github/workflows/ci.yml`.
 - [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
 - [ ] A push run is green on `test / macos-aarch64`, and the gap record is deleted.
 - [x] The DAP hang record leaves as the standing decision says: fixed from its `HANG:` report, or
@@ -171,33 +192,42 @@ and the live heap by allocation site, so one macOS CI run names the cause.
 
 ### State
 
-Push run 49108409115 (`bc2572f6a6`) ended with every job green except the three tests legs:
-macOS, linux-x86_64 and linux-aarch64, each red only on growth tests. Its step's sites stopped at
-each thread's entry closure; the standing decision *Run 49108409115's sites stopped* says why and
-what the threads showed. This session landed:
-- `e75a3d4a31`: `blocks.rs` `own_frames` starts past the first allocator entry, 16 frames, and a
-  traced site names its thread; the new unit test and the three old ones run once, green. The
-  step's LSP half runs `a_disk_change_grows_nothing` and `open_and_close_grow_nothing` alone.
-- `bfdc3b0ade`: the DAP hang record is struck into `dap/mod.rs`'s module doc.
+Push run 49118324087 (`be6ba778a7`) ended red on two jobs alone: `test / macos-aarch64 (tests)`
+and `test / linux-x86_64 (tests)`. Linux's growth tests were green in the default pass; its red
+is the LSP `incremental` test named in the standing decision. Stage 1 is done: the decision
+*The cause on macOS is `std`'s lazily made pthread locks* names the cause. macOS's default pass
+read `a_cores_first_request_grows_nothing` `+192`, `cold_memory`'s
+`a_long_idle_after_many_programs_leaves_the_rest_of_a_few`, and four LSP cases. This session
+landed, in one commit:
+- `crates/nvs-host/src/watchdog.rs` `enroll` locks its publication list once, so on macOS its
+  64-byte lock is made with the registration and never by the watchdog's next sweep.
+- `crates/nvs-runtime/src/blocks.rs` `SITES` is 48, so the step prints every site that moved.
 
-This session then pushes `main` with `bun nv ci --push`, so a CI push run of this handoff's commit
-runs the fixed step.
+Build and clippy are green; no test ran (no Mac). The session pushed `main` with
+`bun nv ci --push`, so the push run of this handoff's commit runs the step again.
 
-Expected red in that run: the growth tests on the three tests legs (`a_cores_first_request_grows_nothing`,
-`a_first_request_after_an_unload_grows_nothing_on_any_core`, `a_cancelled_or_limited_request_grows_nothing`,
-the LSP `a_disk_change_grows_nothing`, `open_and_close_grow_nothing`, `every_edit_kind_grows_nothing`,
-`every_request_kind_grows_nothing`).
+Expected red in that run, on macOS: whichever growth tests other first-use locks still move
+(`a_cores_first_request_grows_nothing`, `cold_memory`'s three server cases, the LSP
+`a_disk_change_grows_nothing`, `open_and_close_grow_nothing`, `every_edit_kind_grows_nothing`,
+`every_request_kind_grows_nothing`), and the LSP `incremental` case on Linux if it repeats.
 
 ### Next
 
 1. `git ls-remote origin refs/heads/main` must name this handoff's commit; `gh run list --limit 4`
-   gives the CI push run. Once it ends, fetch the macOS and linux-x86_64 tests jobs' raw logs with
-   `gh api --allow-escape-sequences repos/novis-lang/novis/actions/jobs/<id>/logs` redirected into
-   `.agent-tmp/`. Grep `-n " grew "` and read past each line.
-2. Read `a_cores_first_request_grows_nothing` first: is the difference on the `nvs-reload-answer`
-   thread the reply's own allocations (the reading's size varies, so fix the reading in
-   `crates/nvs-cli/src/reload_endpoint.rs` `heap`), or a worker body's per-run block (fix it in
-   `crates/nvs-host/`)? Write the cause under `## Standing decisions` and tick stage 1.
-3. Stage 2: fix the cause, and remove the step from `.github/workflows/ci.yml`.
+   gives the CI push run. Once it ends, fetch the macOS tests job's raw log with
+   `gh api --allow-escape-sequences repos/novis-lang/novis/actions/jobs/<id>/logs` into
+   `.agent-tmp/ci/`, and `grep -n " grew "`.
+2. In each traced diff, look for sites of 64 bytes (`std::sys::pal::unix::sync::mutex::Mutex`)
+   and 48 bytes (condvar) under `get_or_init`. Each names a `Mutex` or `Condvar` whose first lock
+   races a reading. Lock it once where its owner is made, as `watchdog.rs` `enroll` does now, with
+   the same comment shape. The LSP cases' locks are in `crates/nvs-lsp/`.
+3. A site that is no lock is read on its own merits. A per-run block on a worker
+   (`nvs::serve::mounts` `read`'s 80- and 64-byte entries) netted zero in run 49118324087.
+4. Once macOS's default pass is green, remove the step `Where the bytes at rest come from (macOS
+   and Linux)` from `.github/workflows/ci.yml`, and close the goal at its gate.
 
 ### Backlog
+
+- The LSP `incremental` test
+  `changes_during_a_run_check_no_more_than_the_same_changes_settled_one_by_one` was red once on
+  linux-x86_64 (run 49118324087). If it repeats, it gets a gap record for `open-gaps`.

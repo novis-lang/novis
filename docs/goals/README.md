@@ -64,7 +64,7 @@ The chain holds 1 goal(s). `macos-heap-at-rest` is live.
 
 | # | Goal | Reached when | Stages |
 |---|---|---|---|
-| 1 | [`macos-heap-at-rest`](macos-heap-at-rest.md) **live** | Reached when the zero-growth, cold-memory and LSP zero-growth tests are green on macos-aarch64 in a push run, from a fixed cause, and the gap record is deleted. | **1 a macOS run says where the bytes at rest come from** · 2 the cause is fixed, and the goal is verified once |
+| 1 | [`macos-heap-at-rest`](macos-heap-at-rest.md) **live** | Reached when the zero-growth, cold-memory and LSP zero-growth tests are green on macos-aarch64 in a push run, from a fixed cause, and the gap record is deleted. | 1 ✓ a macOS run says where the bytes at rest come from · **2 the cause is fixed, and the goal is verified once** |
 
 Off the chain (side goals): [`left-out-routes`](left-out-routes.md), [`property-changes`](property-changes.md), [`release-green`](release-green.md), [`zip-writer`](zip-writer.md).
 

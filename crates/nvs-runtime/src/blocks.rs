@@ -572,8 +572,9 @@ fn read(path: &Path) -> Read {
 /// no path, so it is not skipped, and a site needs more frames to reach its owner.
 const SITE_FRAMES: usize = 16;
 
-/// How many sites [`diff`] prints.
-const SITES: usize = 12;
+/// How many sites [`diff`] prints. A difference of a few hundred bytes on macOS spreads over
+/// about 40 sites of 48 and 64 bytes, and every one of them is needed to name its cause.
+const SITES: usize = 48;
 
 /// The difference between the dumps at `before` and `after`, as lines to print beside a growth
 /// test's failure: the threads alive at each dump, then the allocation sites whose live bytes
