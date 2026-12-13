@@ -3,13 +3,5 @@
   "internal": [
     "open-gaps"
   ],
-  "themes": [
-    {
-      "title": "The name of the current method",
-      "text": "`Core\\Reflect::thisMethod()` returns the name of the method that contains the call. The name is known when the program compiles. In an anonymous function, it is the name of the method around the function.",
-      "goals": [
-        "this-method"
-      ]
-    }
-  ]
+  "themes": []
 }

@@ -128,9 +128,7 @@ This section shows what comes next for Novis. There are no dates. The
 [roadmap page](https://novis-lang.org/in-depth/roadmap/) shows the same.
 
 <!-- roadmap:start (bun nv site --roadmap writes this list from website/src/data/roadmap.json) -->
-The work is in the order it is planned. The order can change.
-
-1. **The name of the current method.** *Working on it now.* `Core\Reflect::thisMethod()` returns the name of the method that contains the call. The name is known when the program compiles. In an anonymous function, it is the name of the method around the function.
+Nothing is planned after the current release yet.
 <!-- roadmap:end -->
 
 ## Contributing
