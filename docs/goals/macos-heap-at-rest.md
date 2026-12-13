@@ -109,13 +109,33 @@ job 6957. It is green on linux-aarch64 this time. Linux frames have their paths,
 names the site on two platforms. The step costs one `blocks` build on that leg until stage 2
 removes it.
 
-**The DAP hang record is this goal's to read at its gate** (moved from `process-answers`, because
-this goal is now the chain's last and its full gate pushes).
-`data/gaps/nvs-cli/a-dap-launch-of-a-broken-program-can-hang-on-windows.json` waits for a Windows CI
-run of `crates/nvs-cli/tests/dap.rs`, whose waits are bounded, so a hang prints a `HANG:` report.
-Once a push run ends: a `HANG:` report is read and the adapter fixed in `crates/nvs-cli/src/dap/`.
-If every Windows leg is green, the waits stay bounded, and the record is struck as a stated bound in
-`dap/mod.rs`'s prose: no hang reproduces, and a hang now fails in 120 s with the frames.
+**Run 49108409115's sites stopped at each thread's entry closure, so the frames are fixed again.**
+`own_frames` took the *last* frame starting with `__rust_`, which is
+`__rust_begin_short_backtrace` at the bottom of every thread's stack, and it missed Linux's
+`__rustc::__rust_alloc`. Commit `e75a3d4a31` starts a site past the *first* allocator entry,
+compared by its last path segment, prints 16 frames, and names the thread of a traced site. What
+the run did show, in `a_cores_first_request_grows_nothing` on both platforms: every byte that
+differs is on the endpoint's per-reading connection threads (`accept`'s `nvs-reload-answer`,
+`bind`'s `nvs-reload-deadline`) or in the bodies of the worker threads (`nvs_host::Worker::start`)
+and of a `watchdog::enroll` thread. On macOS the first reading's answer thread had 440 bytes in 6
+blocks and the second's 525 in 9; the workers freed 304 bytes in 4 blocks and their bodies
+allocated 368 in 5. On Linux std's per-thread `stack_overflow::thread_info` map also moves its
+nodes, netting zero. So the reading is not the same size at every reading, as `zero_growth.rs`
+assumes, or a worker keeps a per-run block: the next run tells the two apart with the real frames.
+The default runs' reds this time: macOS `a_cores_first_request_grows_nothing` `+256`,
+`cold_memory`'s `a_first_request_after_an_unload_grows_nothing_on_any_core` `-224` and four LSP
+cases; linux-x86_64 `a_cancelled_or_limited_request_grows_nothing`; linux-aarch64 the LSP
+`a_disk_change_grows_nothing`.
+
+**The step's language server half runs its two short cases alone.** Under
+`NVS_BLOCKS_TRACE=all` `lsp_zero_growth` ran 28 minutes without ending, and the 40-minute step
+limit cut it, because every allocation captures a backtrace. `a_disk_change_grows_nothing` and
+`open_and_close_grow_nothing` are red on macOS and short (priority: simplicity, one step).
+
+**The DAP hang record is struck** (`bfdc3b0ade`). Every Windows leg of push runs 49097439530 and
+49108409115 ran `crates/nvs-cli/tests/dap.rs` green with no `HANG:` line, so the record is a stated
+bound in `crates/nvs-cli/src/dap/mod.rs`'s module doc: a hang fails its test in 120 s with the
+adapter's frames.
 
 ## Stages
 
@@ -135,51 +155,49 @@ and the live heap by allocation site, so one macOS CI run names the cause.
   - [x] A push of `main` with the diagnostic step (the user runs `bun nv ci --push`, d36).
   - [x] A site starts past the allocator on macOS too (`blocks.rs` `own_frames`, `608f01f9f9`).
   - [x] The step runs on linux-x86_64 as well (`7f04bc6bcf`).
-  - [ ] The step's output is read from the raw job log, `grep -A60 " grew "`.
-  - [ ] The cause is written under `## Standing decisions`.
+  - [x] The step's output is read from the raw job log, `grep -A60 " grew "` (run 49108409115).
+  - [x] A site starts past the *first* allocator entry and names its thread (`e75a3d4a31`).
+  - [ ] The next push run's sites are read, and the cause is written under `## Standing decisions`.
 
 ### 2. the cause is fixed, and the goal is verified once
 
 - [ ] The cause stage 1 named is fixed in the code that makes it.
 - [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
 - [ ] A push run is green on `test / macos-aarch64`, and the gap record is deleted.
-- [ ] The DAP hang record leaves as the standing decision says: fixed from its `HANG:` report, or
+- [x] The DAP hang record leaves as the standing decision says: fixed from its `HANG:` report, or
   struck in `crates/nvs-cli/src/dap/mod.rs:1`'s prose, and deleted.
 
 ## Handoff
 
 ### State
 
-This session pushed `main` (the user allows it, see *A session pushes `main` itself*):
-`origin/main` is `bc2572f6a6`, and CI push run 49108409115 runs the fixed step on macOS and
-linux-x86_64.
+Push run 49108409115 (`bc2572f6a6`) ended with every job green except the three tests legs:
+macOS, linux-x86_64 and linux-aarch64, each red only on growth tests. Its step's sites stopped at
+each thread's entry closure; the standing decision *Run 49108409115's sites stopped* says why and
+what the threads showed. This session landed:
+- `e75a3d4a31`: `blocks.rs` `own_frames` starts past the first allocator entry, 16 frames, and a
+  traced site names its thread; the new unit test and the three old ones run once, green. The
+  step's LSP half runs `a_disk_change_grows_nothing` and `open_and_close_grow_nothing` alone.
+- `bfdc3b0ade`: the DAP hang record is struck into `dap/mod.rs`'s module doc.
 
-Run 49097439530 (`97ae38a6fb`) ran the step, and every site was the allocator's own frames. The
-standing decision *Run 49097439530's step ran* says why and what the threads showed. Its other
-reds are fixed here:
-- `608f01f9f9`: `blocks.rs` `own_frames` starts past `__rust_*`, 12 frames, three unit tests
-  (run once, green); `cold_memory.rs:535` in rustfmt's layout (the `lint` red).
-- `848061ba33`: `nvs-stdlib` `expect_failure_takes_one_callable_and_answers_nothing` counts 19
-  rows. This was the only cause of the `asan`, `miri`, `--benches` and tests reds on every leg
-  (run once by name, green).
-- `f2773c1e44`: the ten `Core\Process` perf figures re-measured; `proofs --gate --limit 0` green.
-- `bc2572f6a6`: the `thisMethod` page's questions stamped (the pre-push stale guard).
+This session then pushes `main` with `bun nv ci --push`, so a CI push run of this handoff's commit
+runs the fixed step.
 
-The DAP tests are green on both Windows legs of 49097439530, with no `HANG:` line.
-
-Expected red in run 49108409115: the growth tests on `test / macos-aarch64 (tests)` and on
-`test / linux-x86_64 (tests)` (`a_cancelled_or_limited_request_grows_nothing`,
-`every_reload_kind_grows_nothing`, `the_first_connection_and_job_leave_nothing_at_the_long_idle`).
+Expected red in that run: the growth tests on the three tests legs (`a_cores_first_request_grows_nothing`,
+`a_first_request_after_an_unload_grows_nothing_on_any_core`, `a_cancelled_or_limited_request_grows_nothing`,
+the LSP `a_disk_change_grows_nothing`, `open_and_close_grow_nothing`, `every_edit_kind_grows_nothing`,
+`every_request_kind_grows_nothing`).
 
 ### Next
 
-1. Once run 49108409115 ends (`gh run view 49108409115 --json jobs`), fetch the macOS and
-   linux-x86_64 tests jobs' raw logs with `gh api --allow-escape-sequences
-   repos/novis-lang/novis/actions/jobs/<id>/logs` into `.agent-tmp/`. `gh run view --log` cuts
-   them short. Grep `-A60 " grew "`. The `+256` of `a_cores_first_request_grows_nothing` is the
-   first to read: its traced blocks start on the endpoint's `nvs-reload-answer` thread.
-2. Write the cause under `## Standing decisions` and tick stage 1.
-3. Stage 2: fix the cause, and remove the step from `.github/workflows/ci.yml`. Strike the DAP
-   record as its standing decision says, if this run's Windows legs are green too.
+1. `git ls-remote origin refs/heads/main` must name this handoff's commit; `gh run list --limit 4`
+   gives the CI push run. Once it ends, fetch the macOS and linux-x86_64 tests jobs' raw logs with
+   `gh api --allow-escape-sequences repos/novis-lang/novis/actions/jobs/<id>/logs` redirected into
+   `.agent-tmp/`. Grep `-n " grew "` and read past each line.
+2. Read `a_cores_first_request_grows_nothing` first: is the difference on the `nvs-reload-answer`
+   thread the reply's own allocations (the reading's size varies, so fix the reading in
+   `crates/nvs-cli/src/reload_endpoint.rs` `heap`), or a worker body's per-run block (fix it in
+   `crates/nvs-host/`)? Write the cause under `## Standing decisions` and tick stage 1.
+3. Stage 2: fix the cause, and remove the step from `.github/workflows/ci.yml`.
 
 ### Backlog
