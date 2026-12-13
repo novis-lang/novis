@@ -68,6 +68,9 @@ but `git ls-remote origin refs/heads/main` still gave `16f76a36ba`, 44 commits b
 reach GitHub, most likely because `bun nv ci --push`'s pre-push checks stopped it. A session checks
 `git ls-remote` before it reads any run, and re-parks the wait while the remote lacks `38c888146d`.
 
+**The diagnostic push reached GitHub** (decision d38). `git ls-remote` gives `origin/main` at
+`70b5b9c680`, which contains `38c888146d`, and CI push run 49090684369 runs the macOS step.
+
 **The DAP hang record is this goal's to read at its gate** (moved from `process-answers`, because
 this goal is now the chain's last and its full gate pushes).
 `data/gaps/nvs-cli/a-dap-launch-of-a-broken-program-can-hang-on-windows.json` waits for a Windows CI
@@ -91,7 +94,7 @@ and the live heap by allocation site, so one macOS CI run names the cause.
   - [x] `nvs_runtime::blocks::diff` sums the live bytes by site, largest first.
   - [x] The macOS tests leg runs the three tests under the feature, in a step that never fails.
 - [ ] A push run's `macos-aarch64` log is read, and the cause is written under `## Standing decisions`.
-  - [ ] A push of `main` with the diagnostic step (the user runs `bun nv ci --push`, d36).
+  - [x] A push of `main` with the diagnostic step (the user runs `bun nv ci --push`, d36).
   - [ ] The step's output is read: `gh run view <id> --job <macos tests job> --log | grep -A40 " grew "`.
   - [ ] The cause is written under `## Standing decisions`.
 
