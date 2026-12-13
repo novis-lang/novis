@@ -412,15 +412,22 @@ fn allocator_frame(name: &str) -> bool {
 }
 
 /// The entry the compiler calls for every allocation: `__rust_alloc`, `__rust_realloc`,
-/// `__rust_alloc_zeroed` or `__rust_dealloc`. Its name has no path on any platform.
+/// `__rust_alloc_zeroed` or `__rust_dealloc`. Linux names it `__rustc::__rust_alloc`, and a
+/// Mach-O symbol may keep one more leading underscore, so the last path segment is compared with
+/// its underscores trimmed. `__rust_begin_short_backtrace` and `__rust_try` sit at the bottom of
+/// every thread's stack and are not entries.
 fn allocator_entry(name: &str) -> bool {
-    name.starts_with("__rust_")
+    let last = name.rsplit("::").next().unwrap_or(name);
+    matches!(
+        last.trim_start_matches('_'),
+        "rust_alloc" | "rust_realloc" | "rust_alloc_zeroed" | "rust_dealloc"
+    )
 }
 
 /// The function names of a backtrace's text, from the first frame past the allocator.
 ///
-/// The frames end at the allocator's entry ([`allocator_entry`]) where it is in the trace, and
-/// then at the first frame [`allocator_frame`] does not name. macOS resolves a frame to its
+/// The frames end at the first allocator entry ([`allocator_entry`]) where it is in the trace,
+/// and then at the first frame [`allocator_frame`] does not name. macOS resolves a frame to its
 /// name alone, `alloc` or `{closure#0}`, with no module path, so on macOS only the entry
 /// tells the capture's and the allocator's frames from the owner's.
 fn own_frames(trace: &str) -> Vec<&str> {
@@ -433,7 +440,7 @@ fn own_frames(trace: &str) -> Vec<&str> {
         .collect();
     let past_entry = names
         .iter()
-        .rposition(|name| allocator_entry(name))
+        .position(|name| allocator_entry(name))
         .map_or(0, |entry| entry + 1);
     let first = names[past_entry..]
         .iter()
@@ -563,15 +570,16 @@ fn read(path: &Path) -> Read {
 
 /// How many frames of a site [`diff`] prints. On macOS a frame of the standard collections has
 /// no path, so it is not skipped, and a site needs more frames to reach its owner.
-const SITE_FRAMES: usize = 12;
+const SITE_FRAMES: usize = 16;
 
 /// How many sites [`diff`] prints.
 const SITES: usize = 12;
 
 /// The difference between the dumps at `before` and `after`, as lines to print beside a growth
 /// test's failure: the threads alive at each dump, then the allocation sites whose live bytes
-/// differ, the largest change first. A site is the first [`SITE_FRAMES`] frames past the
-/// allocator of a traced block, or the size and thread of an untraced one.
+/// differ, the largest change first. A site is the thread that allocated a traced block and the
+/// first [`SITE_FRAMES`] frames past the allocator, or the size and thread of an untraced one.
+/// A thread that is not alive at the block's own reading is `ended`.
 #[must_use]
 pub fn diff(before: &Path, after: &Path) -> String {
     let before = read(before);
@@ -596,14 +604,15 @@ pub fn diff(before: &Path, after: &Path) -> String {
             if other.blocks.contains_key(key) {
                 continue;
             }
+            let label = dump.threads.get(thread).map_or("ended", String::as_str);
             let site = trace.as_deref().map_or_else(
-                || {
-                    let label = dump.threads.get(thread).map_or("ended", String::as_str);
-                    format!("untraced {size} B on thread {thread} {label}")
-                },
+                || format!("untraced {size} B on thread {thread} {label}"),
                 |trace| {
                     let frames = own_frames(trace);
-                    frames[..frames.len().min(SITE_FRAMES)].join("\n    ")
+                    format!(
+                        "on thread {thread} {label}\n    {}",
+                        frames[..frames.len().min(SITE_FRAMES)].join("\n    ")
+                    )
                 },
             );
             let entry = sites.entry(site).or_default();
@@ -646,6 +655,22 @@ mod tests {
     fn a_trace_with_paths_starts_at_the_first_owner_frame() {
         let trace = "   0: nvs_runtime::blocks::allocated\n   1: __rust_alloc\n   2: alloc::raw_vec::RawVec<T>::grow_one\n   3: nvs_cli::reload_endpoint::answer\n";
         assert_eq!(own_frames(trace), ["nvs_cli::reload_endpoint::answer"]);
+    }
+
+    /// A thread's own stack ends in `__rust_begin_short_backtrace`, which is not the allocator's
+    /// entry, and Linux names the entry with a path.
+    #[test]
+    fn a_site_starts_past_the_first_allocator_entry() {
+        let trace = "   0: try_with<nvs_runtime::budget::PerThread>\n   1: __rustc::__rust_alloc\n   2: alloc::alloc::alloc\n   3: nvs::reload_endpoint::answer\n   4: __rust_begin_short_backtrace<nvs::reload_endpoint::accept::{closure_env#0}, ()>\n   5: {closure#0}<nvs::reload_endpoint::accept::{closure_env#0}, ()>\n   6: ___rust_try\n";
+        assert_eq!(
+            own_frames(trace),
+            [
+                "nvs::reload_endpoint::answer",
+                "__rust_begin_short_backtrace<nvs::reload_endpoint::accept::{closure_env#0}, ()>",
+                "{closure#0}<nvs::reload_endpoint::accept::{closure_env#0}, ()>",
+                "___rust_try"
+            ]
+        );
     }
 
     /// A trace with no allocator frame keeps every frame.
