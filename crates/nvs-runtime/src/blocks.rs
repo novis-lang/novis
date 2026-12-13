@@ -411,7 +411,18 @@ fn allocator_frame(name: &str) -> bool {
     .any(|prefix| name.starts_with(prefix))
 }
 
+/// The entry the compiler calls for every allocation: `__rust_alloc`, `__rust_realloc`,
+/// `__rust_alloc_zeroed` or `__rust_dealloc`. Its name has no path on any platform.
+fn allocator_entry(name: &str) -> bool {
+    name.starts_with("__rust_")
+}
+
 /// The function names of a backtrace's text, from the first frame past the allocator.
+///
+/// The frames end at the allocator's entry ([`allocator_entry`]) where it is in the trace, and
+/// then at the first frame [`allocator_frame`] does not name. macOS resolves a frame to its
+/// name alone, `alloc` or `{closure#0}`, with no module path, so on macOS only the entry
+/// tells the capture's and the allocator's frames from the owner's.
 fn own_frames(trace: &str) -> Vec<&str> {
     let names: Vec<&str> = trace
         .lines()
@@ -420,10 +431,14 @@ fn own_frames(trace: &str) -> Vec<&str> {
             number.parse::<usize>().ok().map(|_| name.trim())
         })
         .collect();
-    let first = names
+    let past_entry = names
+        .iter()
+        .rposition(|name| allocator_entry(name))
+        .map_or(0, |entry| entry + 1);
+    let first = names[past_entry..]
         .iter()
         .position(|name| !allocator_frame(name))
-        .unwrap_or(0);
+        .map_or(past_entry, |offset| past_entry + offset);
     names[first..].to_vec()
 }
 
@@ -546,8 +561,9 @@ fn read(path: &Path) -> Read {
     Read { blocks, threads }
 }
 
-/// How many frames of a site [`diff`] prints.
-const SITE_FRAMES: usize = 8;
+/// How many frames of a site [`diff`] prints. On macOS a frame of the standard collections has
+/// no path, so it is not skipped, and a site needs more frames to reach its owner.
+const SITE_FRAMES: usize = 12;
 
 /// How many sites [`diff`] prints.
 const SITES: usize = 12;
@@ -612,4 +628,29 @@ pub fn diff(before: &Path, after: &Path) -> String {
         let _ = writeln!(out, "  {bytes:+} bytes in {blocks:+} blocks at\n    {site}");
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::own_frames;
+
+    /// A trace the way macOS resolves it: each frame by its name alone, with no module path.
+    #[test]
+    fn a_trace_without_paths_starts_past_the_allocator_entry() {
+        let trace = "   0: {closure#0}\n   1: guarded<nvs_runtime::blocks::allocated::{closure_env#0}>\n   2: allocated\n   3: alloc\n   4: __rust_alloc\n   5: grow_one<u8>\n   6: answer\n";
+        assert_eq!(own_frames(trace), ["grow_one<u8>", "answer"]);
+    }
+
+    /// A trace the way Linux and Windows resolve it: each frame by its full path.
+    #[test]
+    fn a_trace_with_paths_starts_at_the_first_owner_frame() {
+        let trace = "   0: nvs_runtime::blocks::allocated\n   1: __rust_alloc\n   2: alloc::raw_vec::RawVec<T>::grow_one\n   3: nvs_cli::reload_endpoint::answer\n";
+        assert_eq!(own_frames(trace), ["nvs_cli::reload_endpoint::answer"]);
+    }
+
+    /// A trace with no allocator frame keeps every frame.
+    #[test]
+    fn a_trace_without_the_allocator_keeps_every_frame() {
+        assert_eq!(own_frames("   0: main\n"), ["main"]);
+    }
 }

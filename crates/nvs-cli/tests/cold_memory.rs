@@ -535,8 +535,7 @@ impl Served {
             let path = reply["path"]
                 .as_str()
                 .unwrap_or_else(|| panic!("the dump is written: {reply}"));
-            *self.dumped.lock().unwrap_or_else(PoisonError::into_inner) =
-                Some(PathBuf::from(path));
+            *self.dumped.lock().unwrap_or_else(PoisonError::into_inner) = Some(PathBuf::from(path));
         }
     }
 
