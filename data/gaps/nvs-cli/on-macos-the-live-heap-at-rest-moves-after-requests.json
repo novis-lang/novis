@@ -1,0 +1,6 @@
+{
+  "module": "crates/nvs-cli/src/reload_endpoint.rs",
+  "title": "On macOS, the live heap at rest after repeated requests, reloads or LSP edits is a few hundred bytes off the earlier rest, so the zero-growth tests fail there alone.",
+  "text": "Push run 49065972455 (commit 16f76a36ba) was green on every Linux and Windows leg and red on `test / macos-aarch64` only: `zero_growth.rs` read 1526 bytes for a request stopped by its time limit, 738 for a failing edit and 256 for `a_cores_first_request_grows_nothing`; `cold_memory.rs:1170` read -160 for twelve programs against two; `lsp_zero_growth.rs:388` read -80 for a change on disk. Push run 48703480598 (commit e3a5a4e8ea) failed the same tests on macOS with other figures (2992 bytes for a cancelled request, 1528 for an upload). The figures change from run to run and two are negative, which points at the reading on macOS (a thread's state freed after the rest is read, or memory the system allocator frees late) rather than at a steady leak. Not reproduced: no macOS machine is reachable from the loop, so the first step is a CI-only diagnostic run on `macos-aarch64` that prints, at each reading, which threads are alive and the heap by allocation site.",
+  "goal": "macos-heap-at-rest"
+}
