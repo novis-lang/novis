@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-types/src/check.rs, crates/nvs-types/src/lib.rs, crates/nvs-types/src/expr/calls.rs, crates/nvs-types/src/expr_table.rs, crates/nvs-ir/src/lower/expr.rs, crates/nvs-diagnostics/src/code/types_e08.rs, crates/nvs-hir/src/members.rs, crates/nvs-diagnostics/src/code/names.rs, crates/nvs-ir/tests/path_constants.rs]
   - id: 3
     title: "the feature proofs, the help and the website for Core\\Reflect::thisMethod"
-    status: open
+    status: done
     context: [docs/agent/testing.md, docs/agent/prose.md, docs/examples/core/Reflect/forClass/about.md, benches/members/core/Reflect/forClass.nvs, docs/reference/tools/30-php-differences.md, website/src/data/changes.json]
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
@@ -197,26 +197,26 @@ writing subagents.
 the three examples, after `bun nv proofs --id 'Core\Reflect::thisMethod'` has printed their paths.
 They share no file, so they run side by side, and none of them builds.
 
-- [ ] `docs/examples/core/Reflect/thisMethod/about.md:1`: what the member returns, the anonymous
+- [x] `docs/examples/core/Reflect/thisMethod/about.md:1`: what the member returns, the anonymous
   function case, the places it does not compile, and the qualified form with `self::class`. Held to
   AGENTS.md § *Text an end user reads*.
-- [ ] Three examples under `docs/examples/core/Reflect/thisMethod/`, each with its `.out`: a log line
+- [x] Three examples under `docs/examples/core/Reflect/thisMethod/`, each with its `.out`: a log line
   that names its method; an anonymous function that gives its enclosing method's name; the qualified
   name built with `self::class`.
-- [ ] `benches/members/core/Reflect/thisMethod.nvs:1`: the call against a string literal, with its
+- [x] `benches/members/core/Reflect/thisMethod.nvs:1`: the call against a string literal, with its
   growth, which is flat.
-- [ ] The attack under `tests/hostile/`, at the path `bun nv proofs --id` names: code tries to get the
+- [x] The attack under `tests/hostile/`, at the path `bun nv proofs --id` names: code tries to get the
   name of a method at run time through the callable form, and it does not compile.
-- [ ] `docs/reference/tools/30-php-differences.md:86`: § *Porting a program* says what replaces
+- [x] `docs/reference/tools/30-php-differences.md:86`: § *Porting a program* says what replaces
   `__FILE__`, `__DIR__`, `__CLASS__`, `__METHOD__` and `__FUNCTION__`. Then `bun nv site --stamp` on
   the page.
-- [ ] `website/src/data/changes.json:1`: one entry, kind `new`, `Core\Reflect::thisMethod`.
-- [ ] `bun nv proofs --owed --goal this-method` names nothing, and `bun nv proofs --comments` passes
+- [x] `website/src/data/changes.json:1`: one entry, kind `new`, `Core\Reflect::thisMethod`.
+- [x] `bun nv proofs --owed --goal this-method` names nothing, and `bun nv proofs --comments` passes
   on every `.nvs` and `about.md` this stage wrote.
 
 ### 4. the goal is verified once, and every failure is fixed
 
-- [ ] The newcomer review ([prose.md](../agent/prose.md) § *A newcomer reads it*) of every page,
+- [x] The newcomer review ([prose.md](../agent/prose.md) § *A newcomer reads it*) of every page,
   `about.md`, help card and diagnostic this goal wrote, so `bun nv site --check review` is green.
 - [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
 - [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
@@ -225,39 +225,33 @@ They share no file, so they run side by side, and none of them builds.
 
 ### State
 
-Stages 1 and 2 are done. `Core\Reflect::thisMethod` is a `Core` member
-(`crates/nvs-stdlib/src/reflect.rs`, its card `THIS_METHOD_DOC`, its symbol registered in the
-module's `address` table and asserted to throw by `this_method_throws_when_it_is_called`). The
-fold is `crates/nvs-types/src/this_method.rs`, reached from `infer_static_call` in
-`crates/nvs-types/src/expr/calls.rs` before the method-reference branch. `Env::this_method` is set
-in `check_method` and put back at both exits. The table is `ExprTypeTable::this_method`
-(`rare_facts.this_methods`), lowered to `ConstStr` in `crates/nvs-ir/src/lower/expr.rs`. The new
-code is `E1026` in `crates/nvs-diagnostics/src/code/types_e10.rs`: `E08xx` is full.
+Stages 1 to 3 are done, and stage 4's newcomer review is too: nine texts read by a `reader`, fixed
+and stamped. Stage 3 wrote `about.md`, three examples, the bench, the attack
+(`tests/hostile/core/Reflect/thisMethod/01-the-method-reference-gives-no-name.nvs`, an
+`expect-refusal`), the PHP-name table in `docs/reference/tools/30-php-differences.md` and the
+`changes.json` entry. All 43 `Core\Reflect` perf records were measured again on the release binary
+(`thisMethod`: 0 ns, flat). `proofs --gate --goal this-method`, `site --check stale changes review`,
+build and clippy are green.
 
-Two things the stage text did not say:
+The member: `crates/nvs-stdlib/src/reflect.rs` (`THIS_METHOD_DOC`), the fold
+`crates/nvs-types/src/this_method.rs`, `Env::this_method` set in `check_method`, lowered to
+`ConstStr` in `crates/nvs-ir/src/lower/expr.rs`, and the code `E1026` in `types_e10.rs`. A constant,
+a property default and an attribute argument report `E1026` through `this_method::refuse_written`.
 
-- The callable form is `Core\Reflect::thisMethod` with no `()`. Novis writes a static method
-  reference that way, and `(...)` is the parse error `E0136`. The reject case and the rule now use
-  the reference.
-- A constant's value, a property's default value and an attribute argument are never checked as
-  expressions. `this_method::refuse_written` is called at each (`check.rs`'s `Const` arm,
-  `defaults::eval_property_default`, `attributes::check_value`) and reports `E1026` in place of
-  `E0472` and `E0725`, for a call written as the whole value.
-
-The rule's record is `shipped`. Build, clippy, `rules --check`, both new Rust tests and the whole
-conformance suite (4464 cases, via the `names-the-method` check's command) are green. The nightly
-reds are still run `49004866603` at `a786f45b5d`, from before this goal. No test is expected to go
-red; a test that lists every `Core` member or code may need the new row, and `bun nv close` names it.
+Nightly run `49004866603` (at `a786f45b5d`): rustfmt, Miri's `walk.rs` test, `test_watch`, the site
+checks and the missing rule are fixed by later commits. `cold_memory.rs`'s heap tests are probably
+fixed by `05e85f441c` and `e68608d7ff`. `asan` and `linux-x86_64 (conformance 2/2)` failed in
+`cargo test` with no failing test in a log cut short; the next nightly settles them. No test is
+expected to go red.
 
 ### Next
 
-Stage 3, per its **Split:** line. Run `bun nv proofs --id 'Core\Reflect::thisMethod'` first for the
-paths. `about.md` at `docs/examples/core/Reflect/thisMethod/about.md:1` is the session's own; the three
-examples, the bench (`benches/members/core/Reflect/thisMethod.nvs:1`, model
-`benches/members/core/Reflect/forClass.nvs`) and the attack go to writing subagents. The attack uses
-`Core\Reflect::thisMethod` with no `()`, never `(...)`. Then
-`docs/reference/tools/30-php-differences.md:86`, `website/src/data/changes.json:1` and the help card's
-wording in `crates/nvs-stdlib/src/reflect.rs` (`THIS_METHOD_DOC`) and `E1026`'s card, both reread
-for the newcomer review.
+Stage 4 is a close, not the full gate: `open-gaps` comes after this goal. Run `cargo build`, clippy,
+the three acceptance checks by name (`looper check --name names-the-method`, `outside-a-method`,
+`lowers-to-a-constant`), then `bun nv close --goal this-method` and fix each red it names. A source
+edit to `crates/nvs-stdlib/src/reflect.rs` makes the 43 perf records stale again: record them again
+with `bun nv proofs --record-perf --nvs target/release/nvs.exe --group 'Core\Reflect' ...`, as the
+playbook says. Before the goal file is deleted, move any decision that only this file holds into the
+rule `docs/rules/classes/this-method-names-the-method-that-contains-it.md`.
 
 ### Backlog
