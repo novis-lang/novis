@@ -30,7 +30,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
   builds each package it names on its own first.** In `macos-heap-at-rest`'s stage 1, a push run's
   diagnostic step printed nothing: `cold_memory` failed first, so `cargo test` never ran
   `zero_growth`, and `-p nvs-lsp` did not compile without `nvs-ext`'s `engine`. See
-  `.github/workflows/ci.yml`, step `Where the bytes at rest come from (macOS and Linux)`.
+  `.github/workflows/heap-at-rest.yml`, step `Where the bytes at rest come from`.
+- **A `blocks` build under `RUST_BACKTRACE=1` hung at a failing test's own panic.** In
+  `macos-heap-at-rest`'s stage 2, two push runs' language server diagnostics printed `running 2
+  tests` and nothing for 38 minutes. The panic hook held `std`'s backtrace lock, and the tracer
+  captured inside it. Reproduce a CI-only hang under CI's environment (`RUST_BACKTRACE=1`) with
+  `bun nv linux-test` and `WSLENV`. See `crates/nvs-runtime/src/blocks.rs`, `allocated`.
 - **Read a CI job's failure from its raw log, never from `gh run view --log` alone.** In
   `macos-heap-at-rest`'s stage 1, `gh run view --job <id> --log` ended mid-listing in three jobs,
   and a reader called it a silent process death. The raw log named the one failing test. Fetch it
