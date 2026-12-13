@@ -156,6 +156,10 @@ is one more lockfile and one cold build of a small crate per CI run, on one leg.
 
 - [ ] `data/gaps/nvs-cli/a-dap-launch-of-a-broken-program-can-hang-on-windows.json`: the test's
   waits are bounded, so a hang reports, and the lost event is found.
+  - [x] every wait of `dap.rs`'s `Client` is bounded by `HANG` and fails with the transcript
+  - [x] a reproduction under load was tried: 240 green runs, six copies at once
+  - [ ] the `HANG:` report of a CI run names the lost event, and the adapter is fixed
+  - [ ] the record is deleted
 - [ ] `data/gaps/nvs-lsp/opening-a-settled-file-can-resolve-more-than-counted.json`: reproduced with
   `bun nv copies`, then fixed in the server.
 - [x] `data/gaps/nvs-stdlib/the-vendored-regex-tests-run-nowhere.json`: the vendored tests run in CI.
@@ -179,45 +183,45 @@ is one more lockfile and one cold build of a small crate per CI run, on one leg.
 
 ### State
 
-Stages 1 and 2 are done. In stage 3, the vendored regex record is built and deleted: upstream's
-377 unit tests pass over the patched `vendor/fancy-regex`, from its own `Cargo.lock` (standing
-decision). `ci.yml`'s `test` job runs them on the `linux-x86_64` `conformance 2/2` leg, and
-`bun nv deep --only test-vendored` runs them here. The `supply-chain` job and `PRE_PUSH` audit
-the lockfile (`ci.ts`, `VENDORED_LOCKFILE_DIRS`), and `bun nv disk` judges `target/vendored`
-by it. Four records name this goal.
+Stages 1 and 2 are done. Stage 3 has built and deleted the vendored regex and SQL Server
+requeue records, and three records name this goal. The two SQL Server cases in
+`crates/nvs-stdlib/tests/queue.rs` (`a_retried_dead_job_*_on_sql_server`) retry through
+`queue::requeued`. **They have run against no server yet:** Docker Desktop would not start
+from the session's shell, so CI's `five-driver matrix` job is their first run.
 
-**CI is not green on macOS.** The sweep's nightly reds (run 49004866603, `a786f45`) are gone at
-`16f76a36ba` (push run 49065972455) but for `test / macos-aarch64 (tests)`: five live-heap
-tests, all macOS only. `zero_growth.rs:542`
-`a_cores_first_request_grows_nothing` (256 bytes, red on macOS since nightly 48852666865 on
-`e3a5a4e8`), `zero_growth.rs:409` `a_cancelled_or_limited_request_grows_nothing` (1526) and
-`every_reload_kind_grows_nothing` (738), `cold_memory.rs:1170`
-`a_long_idle_after_many_programs_leaves_the_rest_of_a_few`, and `lsp_zero_growth.rs:388`
-`a_disk_change_grows_nothing` (-80). No fix was guessed: this host cannot run macOS. The best
-lead, unconfirmed, is a std `Mutex` or `Condvar` that macOS boxes on its first lock (64 bytes
-each, so 256 is four) and that is first locked by a request. `reactor.rs:524` and
-`cpuclock.rs:227-237` name the class and its earlier fix. The 12-10 and 12-11 accept-share
-commits (`f1d1f6d286`, `3bbcff4aab`, `1afccb9d7a`, `crates/nvs-server/src/share.rs`) are the
-likely new site. The way to find it is a CI run with the `blocks` feature and `NVS_BLOCKS_DIR`,
-as commit `28545d66c2` did. This is CI work for `release-green`'s loop, not a gap of this goal.
+The DAP record is half done: every wait of `crates/nvs-cli/tests/dap.rs`'s `Client` is bounded
+by `HANG` (120 s), and a hang prints a `HANG:` line and the transcript. 240 runs under load
+were green here, and the record lists the three candidate causes.
+
+**CI is not green on macOS** (push run 49065972455 on `16f76a36ba`; the sweep's other nightly
+reds are gone). Five live-heap tests are red there alone: `zero_growth.rs:542` (256 bytes),
+`zero_growth.rs:409`'s two, `cold_memory.rs:1170` and `lsp_zero_growth.rs:388`. The lead,
+unconfirmed, is a std `Mutex` or `Condvar` that macOS boxes on first lock (64 bytes each),
+first locked by a request, likely in the accept-share commits (`crates/nvs-server/src/share.rs`).
+`reactor.rs:524` and `cpuclock.rs:227-237` name the class. A CI run with the `blocks` feature
+and `NVS_BLOCKS_DIR` finds it, as `28545d66c2` did. This is `release-green`'s CI work.
 
 ### Next
 
 Stage 3, one record a slice:
 
-1. `data/gaps/nvs-stdlib/the-sql-server-requeue-is-unproven.json` (`queue.rs`,
-   `REQUEUE_SQLSERVER`): a case in `crates/nvs-stdlib/tests/queue.rs` beside the MySQL ones,
-   run by `bun nv db-matrix`'s SQL Server leg in CI (standing decision: never struck for the
-   host alone).
+1. `data/gaps/nvs-lsp/opening-a-settled-file-can-resolve-more-than-counted.json`
+   (`crates/nvs-lsp/tests/walk.rs`, `opening_a_file_of_a_settled_tree_checks_nothing`; the
+   record names `Client::start_gated` as the likely seam). Reproduce with six copies of the
+   test binary at once, as the playbook says, then fix the settle race in `server.rs`.
 2. `data/gaps/nvs-stdlib/a-test-cannot-read-the-commands-a-program-ran.json`
    (`process.rs`, `crates/nvs-runtime/src/ctx/answers.rs`): likely large; moving it to a goal
    of its own is allowed by its item.
-3. The DAP and LSP records, which need `bun nv copies` to reproduce.
+3. The DAP record: read the `HANG:` report once a Windows CI leg prints one, and fix what it
+   names in `crates/nvs-cli/src/dap/`. If the goal's other records are closed first and no
+   report has come, the gate stage decides between waiting and a stated bound in
+   `dap/mod.rs`'s prose.
 
 Tests that may go red at the gate: a `Core\Queue\Id` layout or slot-count test, since `Id` lost
 its added slot, and any test that expected two `Id`s of one job to differ under `==`. Any test
 that read `job_status`'s old "has a `attempts`" message, or expected `retryAfter` of an RFC 850
-or asctime date to be `null`. The five macOS tests above stay red on CI until their cause is
-found.
+or asctime date to be `null`. The two new SQL Server queue cases on the `five-driver matrix`
+job, which have run against no server yet. The five macOS tests above stay red on CI until
+their cause is found.
 
 ### Backlog

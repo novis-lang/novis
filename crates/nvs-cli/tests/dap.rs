@@ -12,12 +12,17 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
 use serde_json::{Value, json};
+
+/// How long the client waits for one frame, or for the adapter to end, before it reports a hang.
+/// Every wait here ends on an event, and this bound only turns a lost event into a failure that
+/// prints the transcript, where a cancelled CI leg prints nothing.
+const HANG: Duration = Duration::from_secs(120);
 
 /// A running `nvs dap` and the frames it has written so far.
 struct Client {
@@ -92,16 +97,57 @@ impl Client {
         stdin.flush().expect("the adapter reads stdin");
     }
 
+    /// The next frame off the wire, waiting at most [`HANG`]. Fails with the transcript when
+    /// stdout ends first or nothing arrives in time, and kills the adapter in the second case.
+    fn recv_frame(&mut self, waiting_for: &str) -> Value {
+        match self.frames.recv_timeout(HANG) {
+            Ok(frame) => frame,
+            Err(RecvTimeoutError::Disconnected) => {
+                panic!("stdout ended before {waiting_for}: {:#?}", self.written())
+            }
+            Err(RecvTimeoutError::Timeout) => self.hung(waiting_for),
+        }
+    }
+
+    /// The next frame [`Client::ask`] kept, or else the next one off the wire.
+    fn next_frame(&mut self, waiting_for: &str) -> Value {
+        match self.pending.pop_front() {
+            Some(frame) => frame,
+            None => self.recv_frame(waiting_for),
+        }
+    }
+
+    /// Every frame the adapter wrote so far, as JSON text.
+    fn written(&self) -> Vec<String> {
+        self.transcript
+            .lock()
+            .expect("the transcript is never poisoned")
+            .clone()
+    }
+
+    /// Kills an adapter that sent nothing for [`HANG`], and fails with every frame it wrote and
+    /// whether it had already ended.
+    fn hung(&mut self, waiting_for: &str) -> ! {
+        let ended = self.child.try_wait().ok().flatten();
+        let _ = self.child.kill();
+        panic!(
+            "HANG: nothing for {}s while waiting for {waiting_for}; the adapter had {}; every \
+             frame it wrote: {:#?}",
+            HANG.as_secs(),
+            ended.map_or_else(
+                || String::from("not ended"),
+                |status| format!("ended with {status}")
+            ),
+            self.written()
+        )
+    }
+
     /// Every message up to and including the first event named `event`, the ones
     /// [`Client::ask`] already read included.
     fn until_event(&mut self, event: &str) -> Vec<Value> {
         let mut seen = Vec::new();
         loop {
-            let frame = self.pending.pop_front().unwrap_or_else(|| {
-                self.frames
-                    .recv()
-                    .unwrap_or_else(|_| panic!("stdout ended before a `{event}` event: {seen:#?}"))
-            });
+            let frame = self.next_frame(&format!("a `{event}` event"));
             let done = frame["type"] == "event" && frame["event"] == event;
             seen.push(frame);
             if done {
@@ -115,11 +161,7 @@ impl Client {
     /// client after a `stopped` event the program wrote it before.
     fn until_output(&mut self, seen: &mut Vec<Value>, category: &str, text: &str) {
         while output(seen, category).len() < text.len() {
-            let frame = self.pending.pop_front().unwrap_or_else(|| {
-                self.frames
-                    .recv()
-                    .unwrap_or_else(|_| panic!("stdout ended before {text:?}: {seen:#?}"))
-            });
+            let frame = self.next_frame(&format!("{text:?} on {category}"));
             seen.push(frame);
         }
     }
@@ -129,12 +171,7 @@ impl Client {
     fn ask(&mut self, command: &str, arguments: Value) -> Value {
         self.request(command, arguments);
         loop {
-            let frame = self.frames.recv().unwrap_or_else(|_| {
-                panic!(
-                    "stdout ended before the `{command}` response: {:#?}",
-                    self.pending
-                )
-            });
+            let frame = self.recv_frame(&format!("the `{command}` response"));
             if frame["type"] == "response" && frame["command"] == command {
                 assert_eq!(frame["success"], true, "`{command}` failed: {frame:#?}");
                 return frame["body"].clone();
@@ -144,19 +181,24 @@ impl Client {
     }
 
     /// Closes stdin, waits for the adapter to end, and gives the frames it wrote after the last
-    /// read and its exit status. Fails if any byte on stdout was not part of a frame.
+    /// read and its exit status. Fails if any byte on stdout was not part of a frame, or if
+    /// stdout stays open for [`HANG`] with nothing on it.
     fn finish(mut self) -> (Vec<Value>, bool) {
         drop(self.stdin.take());
+        let mut rest: Vec<Value> = std::mem::take(&mut self.pending).into();
+        loop {
+            match self.frames.recv_timeout(HANG) {
+                Ok(frame) => rest.push(frame),
+                Err(RecvTimeoutError::Disconnected) => break,
+                Err(RecvTimeoutError::Timeout) => self.hung("the adapter's end"),
+            }
+        }
         let status = self.child.wait().expect("the adapter ends");
         let read = self.reader.join().expect("the reader thread ends");
         if let Err(stray) = read {
             panic!("stdout carried bytes outside a frame: {stray}");
         }
-        let pending = std::mem::take(&mut self.pending);
-        (
-            pending.into_iter().chain(self.frames.try_iter()).collect(),
-            status.success(),
-        )
+        (rest, status.success())
     }
 }
 
@@ -544,10 +586,7 @@ fn a_breakpoint_stops_one_served_request_while_another_is_answered() {
     let mut said = String::new();
     let mut seen = Vec::new();
     let addr = loop {
-        let frame = client
-            .frames
-            .recv()
-            .unwrap_or_else(|_| panic!("stdout ended before the server listened: {seen:#?}"));
+        let frame = client.recv_frame("the server's `listening on` line");
         assert!(
             frame["event"] != "terminated",
             "the server ended before it listened: {seen:#?}"
@@ -907,12 +946,7 @@ fn launch_with_filters(dir: &Path, filters: Value, launch: Value) -> (Client, Ve
 fn until_stop_or_end(client: &mut Client) -> Vec<Value> {
     let mut seen = Vec::new();
     loop {
-        let frame = client.pending.pop_front().unwrap_or_else(|| {
-            client
-                .frames
-                .recv()
-                .unwrap_or_else(|_| panic!("stdout ended before a stop or the end: {seen:#?}"))
-        });
+        let frame = client.next_frame("a stop or the end");
         let done = frame["type"] == "event"
             && (frame["event"] == "stopped" || frame["event"] == "terminated");
         seen.push(frame);
