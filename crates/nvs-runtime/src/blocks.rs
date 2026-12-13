@@ -15,6 +15,12 @@
 //! size, for a growth test that runs a few operations after its first rest and has one CI run to
 //! name the sites. A dump resolves each traced block's backtrace once and keeps the text.
 //!
+//! **A thread that panics takes no backtrace.** Under `RUST_BACKTRACE=1` the panic hook resolves
+//! the panic's backtrace while it holds `std`'s backtrace lock, and that lock is not reentrant. A
+//! capture for a block the hook allocates waited on it forever: a growth test that failed under
+//! this feature hung at its own assertion, past every line it printed. The block is still
+//! recorded, without a site.
+//!
 //! **Each thread is named in the dump.** A thread's first recorded block also takes the backtrace
 //! of where that thread is, and a thread-local drops that record when the thread's storage goes,
 //! so a thread that ended leaves nothing in the live heap. The dump writes one `thread` line per
@@ -150,7 +156,11 @@ fn this_thread() -> u32 {
     THREAD.with(|thread| thread.set(number));
     if ENDS.try_with(|ends| ends.0.set(number)).is_ok() {
         let record = Record {
-            start: Backtrace::force_capture(),
+            start: if std::thread::panicking() {
+                Backtrace::disabled()
+            } else {
+                Backtrace::force_capture()
+            },
             #[cfg(unix)]
             handle: own_handle(),
         };
@@ -290,7 +300,7 @@ pub(crate) fn allocated(ptr: *mut u8, size: usize) {
                 table.len += 1;
             }
         }
-        if traced(size) {
+        if traced(size) && !std::thread::panicking() {
             let trace = Traced::Raw(Backtrace::force_capture());
             let replaced = TRACES
                 .lock()
