@@ -388,7 +388,10 @@ are disjoint. None of them builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 6 are done. The seventh verify runs as this handoff is written.
+Stages 1 to 6 are done. **The seventh verify is green** (`bun nv verify`, 578 s, at 9e638392b1),
+and `bun nv verify --doc` is green. `bun nv ci --check` had two reds. The website render was
+stale (`core.json` and `llms-full.txt` lacked `statementCount`), and it is rerendered
+(42d2e1c205). `site questions` remains: 12 pages are stale.
 
 - **The last red of `a_disk_change_grows_nothing` is fixed** (e68608d7ff). A record kept each name
   as the `Arc<str>` of the check that made it. Two records made by two analyses (a worker's plan
@@ -402,19 +405,20 @@ Stages 1 to 6 are done. The seventh verify runs as this handoff is written.
   the `rules --check` citation in `lean-front-end.md`, the site stamps, the walk table, the request
   rosters, the coverage floor, the corpus layout, the LSP work counts and the growth tests.
   `cargo fmt --check` and `bun nv rules --check` are green at HEAD. Later commits fixed the others,
-  and this verify checks them. Two were not matched to a fix: `whole_hit`'s E0303 `Shop2\Book`
-  and `walk.rs`'s `references_check_only_the_files_that_name_the_symbol` (checked 157).
+  and the green verify confirms them, `whole_hit` and `walk.rs`'s reference counts among them.
 
 ### Next
 
-Stage 7, at a full gate.
-- Read the seventh verify's report. If it is green, run `bun nv verify --doc` and `bun nv ci
-  --check`, then `bun nv close --goal db-time-and-schema`, and fix each red. Then `DONE`.
-- If it is red, fix every failure it names in one pass, then run it once more. A growth red
-  under load is reproduced with `bun nv copies --test <name>` (`--debug` for the plain build).
-- Tests that may go red: `an_unchanged_test_build_and_server_start_parse_no_file`
-  (`crates/nvs-cli/tests/whole_hit.rs:105`) and `references_check_only_the_files_that_name_the_symbol`
-  (`crates/nvs-lsp/tests/walk.rs:736`), both red in the nightly with no matching fix found.
+Stage 7, at a full gate. Verify is green, so it does not run again.
+- **Rewrite the questions of the 12 stale `Core\Db` pages, then stamp each** with `bun nv site
+  --questions --stamp <page>`. The pages: `/reference/core/db/`, `db-connection/` `query`,
+  `queryas`, `execute`, `executemany`, `db-row/instant/`, `db-schema/` `fromarray` and
+  `planagainst`, and `db-transaction/` `query`, `queryas`, `execute`, `executemany`. Reread each
+  page first. They are a batch of similar files, so give them to writing subagents, about four
+  pages each. The prose rules are AGENTS.md § *Text an end user reads*.
+- Then `bun nv ci --check` again (Docker is down on this host, so its postgres snippets skip),
+  then `bun nv close --goal db-time-and-schema`, fix each red, and `DONE`.
+- Tests that may go red: none known.
 - Any edit to `crates/nvs-stdlib/src/db/registry.rs` makes every `Core\Db` figure stale again. Then
   rerun `bun nv proofs --record-perf --group <class>` for each class `--owed` names, on an idle
   machine. The ten groups took about an hour.
