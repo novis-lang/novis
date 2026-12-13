@@ -6563,12 +6563,13 @@ mod tests {
         // `double` and `partial`, which build a subject rather than claiming
         // anything about one, and `rule:testing/a-test-runs-a-command`'s `run`
         // and `rule:testing/a-test-reads-its-logs-and-mail`'s `logs`,
-        // `sentMail` and `pushedJobs`, which read what a test caused — and [`asserting_members`]
+        // `sentMail` and `pushedJobs`, and `answerProcess` and `sentCli`, which
+        // answer a command and read the commands a test ran — and [`asserting_members`]
         // names each of them by hand. This count is what makes adding a member
         // to this class have to answer "is it an assertion?": a new row joins
         // `rule:testing/assertions-are-typed`'s shape sweep unless it is listed
         // there, and listing it moves this number.
-        assert_eq!(asserting_members().count(), CLASS.methods.len() - 17);
+        assert_eq!(asserting_members().count(), CLASS.methods.len() - 19);
         assert_eq!(equality_members().count(), 3);
     }
 
