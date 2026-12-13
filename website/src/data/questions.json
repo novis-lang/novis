@@ -4241,12 +4241,13 @@
   },
   "/reference/core/db/": {
     "feature": "Core\\Db",
-    "hash": "8cef9f558c1bc1c6",
+    "hash": "54488096e83044ea",
     "questions": [
       "How do I connect to a database?",
       "Work with MySQL, PostgreSQL or SQLite",
       "Database access and safe queries",
-      "Open a database connection from my program"
+      "Open a database connection from my program",
+      "Count the SQL queries one page runs"
     ]
   },
   "/reference/core/db/connect/": {
@@ -4292,6 +4293,16 @@
       "Put a dynamic column name in an ORDER BY",
       "Check a sort column from a visitor against allowed names",
       "Prevent SQL injection in identifiers"
+    ]
+  },
+  "/reference/core/db/statementcount/": {
+    "feature": "Core\\Db::statementCount",
+    "hash": "f5fe58299e21fcaf",
+    "questions": [
+      "How many database queries did this request run?",
+      "Find an N+1 query problem in a test",
+      "Write a test that fails when a page runs too many queries",
+      "Count the SQL statements of a request so far"
     ]
   },
   "/reference/core/db-column/": {
@@ -4369,25 +4380,26 @@
   },
   "/reference/core/db-connection/execute/": {
     "feature": "Core\\Db\\Connection::execute",
-    "hash": "08974de7927f4282",
+    "hash": "72999bcd93a55802",
     "questions": [
       "How do I insert a row into a database table?",
       "Run an update or delete statement and get the number of changed rows",
       "Get the id of the row I just inserted",
       "How do I create a table with SQL?",
-      "Run a SQL statement with placeholder values safely",
+      "Save a timestamp in a database column as UTC",
       "How many rows did my update change?"
     ]
   },
   "/reference/core/db-connection/executemany/": {
     "feature": "Core\\Db\\Connection::executeMany",
-    "hash": "dac0d6731893d03d",
+    "hash": "25bc5c8ed518623c",
     "questions": [
       "How do I insert many rows with one call?",
       "Run the same statement once for each set of values",
       "Bulk insert a list of records into a table",
       "Batch write rows to a database",
-      "How do I import a list of records into a table quickly?"
+      "How do I import a list of records into a table quickly?",
+      "Insert many rows that each have a timestamp"
     ]
   },
   "/reference/core/db-connection/isopen/": {
@@ -4403,26 +4415,26 @@
   },
   "/reference/core/db-connection/query/": {
     "feature": "Core\\Db\\Connection::query",
-    "hash": "e45ec6c27c84d9a5",
+    "hash": "f7ec7f6f94bbbdd0",
     "questions": [
       "How do I run a select query and get the rows?",
       "Read rows from a database table",
       "Run a SQL query with parameters",
       "How do I fetch all results of a query into memory?",
       "Prevent SQL injection when reading data",
-      "Loop over the results of a database query"
+      "Use a date and time as a query parameter"
     ]
   },
   "/reference/core/db-connection/queryas/": {
     "feature": "Core\\Db\\Connection::queryAs",
-    "hash": "960d0600370e8474",
+    "hash": "c243418c48dda5a5",
     "questions": [
       "How do I map query rows to objects of my class?",
       "Read database rows straight into typed objects",
       "Turn each result row into an instance of a class",
       "Map table columns to class properties automatically",
       "How do I get typed results from a select query?",
-      "Read a PostgreSQL array column with NULL elements into a class"
+      "Fill an Instant property of my class from a DATETIME column"
     ]
   },
   "/reference/core/db-connection/queryeach/": {
@@ -4637,12 +4649,13 @@
   },
   "/reference/core/db-row/instant/": {
     "feature": "Core\\Db\\Row::instant",
-    "hash": "9ed1fe8e96ce402c",
+    "hash": "7711cc8b39149b36",
     "questions": [
       "How do I read a TIMESTAMPTZ column?",
       "Read a timestamp with time zone from the database",
       "Get the moment an order was paid from a row",
-      "Read a datetimeoffset column"
+      "Read a datetimeoffset column",
+      "Read a MySQL DATETIME column as a point in time"
     ]
   },
   "/reference/core/db-row/int/": {
@@ -4808,23 +4821,26 @@
   },
   "/reference/core/db-schema/fromarray/": {
     "feature": "Core\\Db\\Schema::fromArray",
-    "hash": "40cff0d62d337129",
+    "hash": "8c91a934986150bc",
     "questions": [
       "How do I define a database schema as an array?",
       "Load a schema description from JSON",
       "Declare tables, columns and indexes in code",
-      "Validate a schema definition before using it"
+      "Validate a schema definition before using it",
+      "Store timestamps with milliseconds or microseconds in a column",
+      "Why does my schema throw an error for an unknown key?"
     ]
   },
   "/reference/core/db-schema/planagainst/": {
     "feature": "Core\\Db\\Schema::planAgainst",
-    "hash": "2b2918ea1720c307",
+    "hash": "5a3c6d2e23c3370c",
     "questions": [
       "How do I see what a migration would change without running it?",
       "Compare a schema to a live database",
       "Check on startup whether the database matches the schema",
       "Dry run a database migration",
-      "Find the differences between my tables and the database"
+      "Find the differences between my tables and the database",
+      "Which column type does a text or timestamp get on MySQL?"
     ]
   },
   "/reference/core/db-schema/toarray/": {
@@ -4860,45 +4876,48 @@
   },
   "/reference/core/db-transaction/execute/": {
     "feature": "Core\\Db\\Transaction::execute",
-    "hash": "8dfe994c052e5247",
+    "hash": "29baa5a963794991",
     "questions": [
       "How do I insert a row inside a transaction?",
       "Update or delete rows as part of a transaction",
       "Get the new row id while a transaction is still open",
       "Save an order and its lines together",
-      "Run a write statement that is only kept if the whole job succeeds"
+      "Run a write statement that is only kept if the whole job succeeds",
+      "Write the current time into a row inside a transaction"
     ]
   },
   "/reference/core/db-transaction/executemany/": {
     "feature": "Core\\Db\\Transaction::executeMany",
-    "hash": "dbdeb1d085985550",
+    "hash": "b7ced1c6240b448e",
     "questions": [
       "How do I insert many rows inside a transaction?",
       "Batch insert that is undone completely if one row fails",
       "Import a list of records so all or none are saved",
       "Write a group of rows in one call inside a transaction",
-      "Count the rows a batch wrote in a transaction"
+      "Count the rows a batch wrote in a transaction",
+      "Insert rows with timestamps so all or none are saved"
     ]
   },
   "/reference/core/db-transaction/query/": {
     "feature": "Core\\Db\\Transaction::query",
-    "hash": "1e0090b3c5659d5c",
+    "hash": "abe0bcc1d5aceaae",
     "questions": [
       "How do I select rows inside a transaction?",
       "Read the rows I just wrote before the transaction ends",
       "Check a value in the database before deciding to save",
       "Can other requests see my rows before the commit?",
-      "Write to the database while looping over query results"
+      "Find rows older than a point in time inside a transaction"
     ]
   },
   "/reference/core/db-transaction/queryas/": {
     "feature": "Core\\Db\\Transaction::queryAs",
-    "hash": "1953b2fbdb2c481e",
+    "hash": "5337070887f76f21",
     "questions": [
       "How do I read rows as objects inside a transaction?",
       "Load typed objects from a query in a transaction",
       "Claim a batch of jobs from a queue table safely",
-      "Build one object from several columns inside a transaction"
+      "Build one object from several columns inside a transaction",
+      "Load objects with a timestamp property inside a transaction"
     ]
   },
   "/reference/core/db-transaction/queryeach/": {
