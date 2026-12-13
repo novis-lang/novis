@@ -58,6 +58,10 @@ live heap counts the backtraces and the cases fail by design. Stage 2 removes th
 `bun nv ci --push` at a full gate, and this goal's full gate is its last stage. A push before the
 cause is known is the user's to make, and it is parked as a decision.
 
+**The user pushes `main` once for the diagnostic** (decision d36). The user runs `bun nv ci --push`
+by hand, outside a full gate, so a push run has the macOS step. A session still never pushes: it
+waits for that run, then reads the step's output in `test / macos-aarch64 (tests)`.
+
 **The DAP hang record is this goal's to read at its gate** (moved from `process-answers`, because
 this goal is now the chain's last and its full gate pushes).
 `data/gaps/nvs-cli/a-dap-launch-of-a-broken-program-can-hang-on-windows.json` waits for a Windows CI
@@ -81,7 +85,7 @@ and the live heap by allocation site, so one macOS CI run names the cause.
   - [x] `nvs_runtime::blocks::diff` sums the live bytes by site, largest first.
   - [x] The macOS tests leg runs the three tests under the feature, in a step that never fails.
 - [ ] A push run's `macos-aarch64` log is read, and the cause is written under `## Standing decisions`.
-  - [ ] A push of `main` with the diagnostic step (parked: a session never pushes).
+  - [ ] A push of `main` with the diagnostic step (the user runs `bun nv ci --push`, d36).
   - [ ] The step's output is read: `gh run view <id> --job <macos tests job> --log | grep -A40 " grew "`.
   - [ ] The cause is written under `## Standing decisions`.
 
@@ -103,14 +107,17 @@ the `thread` lines, `diff`), `crates/nvs-cli/tests/zero_growth.rs` (`Served::dum
 `.github/workflows/ci.yml`. A run on Windows of `a_cores_first_request_grows_nothing` under the
 feature printed both thread lists and the sites, net `+0` bytes, so the Windows reading is clean.
 The newest push run, 49065972455, has one red job, `test / macos-aarch64 (tests)`: this goal's
-tests. The nightly sweep's other reds are from an older run and are already green in that push.
+tests. The nightly sweep's reds (run 49004866603) are from an older commit and are all green in
+that push, checked with `gh run view 49065972455 --json jobs`.
 
-Stage 1 waits on a push of `main`, which is parked for the user. No test is expected to go red on
-Linux or Windows, and the default build is unchanged.
+Decision d36 is answered and closed: the user runs `bun nv ci --push`. At this handoff `origin/main`
+is still `16f76a36ba`, 43 commits behind, so no push run has the macOS step yet. No test is expected
+to go red on Linux or Windows, and the default build is unchanged.
 
 ### Next
 
-Once a push run of a commit with the macOS step has ended: read that step's output in the
+Check `git rev-list --count origin/main..main` and `gh run list --limit 4` for a CI push run of a
+commit at or after `38c888146d`. Once it has ended: read the macOS step's output in the
 `test / macos-aarch64 (tests)` job, write the cause under `## Standing decisions`, and tick stage 1.
 Then stage 2: fix the cause, remove the macOS step from `.github/workflows/ci.yml`.
 
