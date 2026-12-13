@@ -1,6 +1,6 @@
 ---
 looper: 1
-chain: [macos-heap-at-rest]
+chain: [macos-heap-at-rest, open-gaps]
 floor:
   - id: ci-check
     name: "every check the full gate's push runs is green"
@@ -60,11 +60,12 @@ ungated: [this-method, open-gaps, process-answers]
 
 # Goals
 
-The chain holds 1 goal(s). `macos-heap-at-rest` is live.
+The chain holds 2 goal(s). `macos-heap-at-rest` is live.
 
 | # | Goal | Reached when | Stages |
 |---|---|---|---|
 | 1 | [`macos-heap-at-rest`](macos-heap-at-rest.md) **live** | Reached when the zero-growth, cold-memory and LSP zero-growth tests are green on macos-aarch64 in a push run, from a fixed cause, and the gap record is deleted. | 1 ✓ a macOS run says where the bytes at rest come from · **2 the cause is fixed, and the goal is verified once** |
+| 2 | [`open-gaps`](open-gaps.md) | Reached when each gap record this goal owns is built and its record deleted, or struck as a stated bound in its module's prose, and bun nv owners --closes open-gaps is green. | **1 a burst of language server changes parses no more than the same changes one by one** · 2 the goal is verified once, and every failure is fixed |
 
 Off the chain (side goals): [`left-out-routes`](left-out-routes.md), [`property-changes`](property-changes.md), [`release-green`](release-green.md), [`zip-writer`](zip-writer.md).
 
