@@ -670,7 +670,8 @@ pub(crate) struct Indexed {
 /// The names one file's check found and failed to find (`nvs_hir::Uses`),
 /// each list sorted.
 ///
-/// Each name is the check's own `Arc<str>`, so a record copies no name. A
+/// Each name is the `Arc<str>` the index posts under its text, or the check's
+/// own where none is posted yet ([`SymbolIndex::post`]), so a record copies no name. A
 /// table of every name the index knows was declined: it would buy memory
 /// alone, the last item of the priority ordering, beside the postings, which
 /// already keep one string per distinct name.
@@ -1253,7 +1254,7 @@ impl SymbolIndex {
             if indexed.errors {
                 erring.insert(indexed.entry.clone());
             }
-            index.post(&key, &indexed);
+            index.post(&key, &mut indexed);
             index.files.insert(key, indexed);
         }
         for key in &gone {
@@ -3918,11 +3919,11 @@ impl SymbolIndex {
             return;
         }
         let mut owns_a_file = false;
-        for (key, indexed) in analysis.records {
+        for (key, mut indexed) in analysis.records {
             if self.files.contains_key(&key) {
                 continue;
             }
-            self.post(&key, &indexed);
+            self.post(&key, &mut indexed);
             self.files.insert(key, indexed);
             owns_a_file = true;
         }
@@ -3952,7 +3953,7 @@ impl SymbolIndex {
                 continue;
             }
             indexed.entry.clone_from(&lender);
-            self.post(&key, &indexed);
+            self.post(&key, &mut indexed);
             self.files.insert(key, indexed);
             filed = true;
         }
@@ -3972,24 +3973,50 @@ impl SymbolIndex {
     }
 
     /// Adds what `indexed` declares and uses to the three maps, under `key`.
-    fn post(&mut self, key: &Path, indexed: &Indexed) {
+    ///
+    /// Each name the record keeps as an `Arc<str>` first becomes the copy the
+    /// index already posts under the same text ([`share_posted`](Self::share_posted)).
+    /// So every record that keeps a name keeps one copy of it, whichever
+    /// analysis made the record. Without this, a record kept the copy of the
+    /// check that made it. Which worker checked which file depends on timing,
+    /// so a disk change rested with one more copy of a name or none
+    /// (`rule:programs/memory-comes-back-to-its-baseline`). **Cost:** one
+    /// lookup in each of up to six maps per name posted, on the indexing path
+    /// only. It frees a copy wherever two analyses made one record each.
+    fn post(&mut self, key: &Path, indexed: &mut Indexed) {
         self.generation += 1;
         let key: Arc<Path> = Arc::from(key);
-        for (at, declared) in indexed.decls.iter().enumerate() {
+        for (at, declared) in indexed.decls.iter_mut().enumerate() {
             let posting = (Arc::clone(&key), at);
             for above in &declared.supertypes {
                 add(&mut self.by_supertype, above, posting.clone());
             }
+            self.share_posted(&mut declared.symbol);
             if declared.kind.is_type() {
                 add_shared(&mut self.types, &declared.symbol, posting.clone());
             }
             add_shared(&mut self.by_symbol, &declared.symbol, posting);
         }
-        for (at, used) in indexed.occurrences.iter().enumerate() {
+        for (at, used) in indexed.occurrences.iter_mut().enumerate() {
+            self.share_posted(&mut used.symbol);
             add_shared(&mut self.by_use, &used.symbol, (Arc::clone(&key), at));
         }
-        for (at, sent) in indexed.requests.iter().enumerate() {
+        for (at, sent) in indexed.requests.iter_mut().enumerate() {
+            self.share_posted(&mut sent.symbol);
             add_shared(&mut self.by_request, &sent.symbol, (Arc::clone(&key), at));
+        }
+        for caller in indexed
+            .occurrences
+            .iter_mut()
+            .chain(&mut indexed.requests)
+            .filter_map(|occurrence| occurrence.caller.as_mut())
+        {
+            self.share_posted(caller);
+        }
+        if let Some(uses) = &mut indexed.uses {
+            for name in uses.used.iter_mut().chain(&mut uses.missed) {
+                self.share_posted(name);
+            }
         }
         for (at, named) in indexed.unfollowed.iter().enumerate() {
             add(&mut self.by_unfollowed, named, (Arc::clone(&key), at));
@@ -4019,6 +4046,26 @@ impl SymbolIndex {
         }
     }
 
+    /// Makes `name` the key a map of names already posts under its text, where
+    /// one does. Every key of one text is one copy in every map, because each
+    /// key is made from a name this shared first, so the first map that has
+    /// the text is enough.
+    fn share_posted(&self, name: &mut Arc<str>) {
+        let maps = [
+            &self.by_symbol,
+            &self.by_use,
+            &self.by_used,
+            &self.by_missed,
+            &self.by_request,
+            &self.types,
+        ];
+        if let Some((key, _)) = maps.iter().find_map(|map| map.get_key_value(&**name))
+            && !Arc::ptr_eq(key, name)
+        {
+            *name = Arc::clone(key);
+        }
+    }
+
     /// Removes from the three maps what [`SymbolIndex::post`] added for
     /// `indexed` under `key`.
     fn unpost(&mut self, key: &Path, indexed: &Indexed) {
@@ -4030,41 +4077,15 @@ impl SymbolIndex {
                 remove(&mut self.by_supertype, above, &posting);
             }
             if declared.kind.is_type() {
-                remove_shared(
-                    &mut self.types,
-                    &declared.symbol,
-                    &posting,
-                    &self.files,
-                    decl_name,
-                );
+                remove(&mut self.types, &declared.symbol, &posting);
             }
-            remove_shared(
-                &mut self.by_symbol,
-                &declared.symbol,
-                &posting,
-                &self.files,
-                decl_name,
-            );
+            remove(&mut self.by_symbol, &declared.symbol, &posting);
         }
         for (at, used) in indexed.occurrences.iter().enumerate() {
-            let posting = (Arc::clone(&key), at);
-            remove_shared(
-                &mut self.by_use,
-                &used.symbol,
-                &posting,
-                &self.files,
-                used_name,
-            );
+            remove(&mut self.by_use, &used.symbol, &(Arc::clone(&key), at));
         }
         for (at, sent) in indexed.requests.iter().enumerate() {
-            let posting = (Arc::clone(&key), at);
-            remove_shared(
-                &mut self.by_request,
-                &sent.symbol,
-                &posting,
-                &self.files,
-                sent_name,
-            );
+            remove(&mut self.by_request, &sent.symbol, &(Arc::clone(&key), at));
         }
         for (at, named) in indexed.unfollowed.iter().enumerate() {
             remove(&mut self.by_unfollowed, named, &(Arc::clone(&key), at));
@@ -4074,7 +4095,7 @@ impl SymbolIndex {
         }
         for (at, name) in indexed.uses.iter().flat_map(|uses| &uses.used).enumerate() {
             let posting = (Arc::clone(&key), at);
-            remove_shared(&mut self.by_used, name, &posting, &self.files, found_name);
+            remove(&mut self.by_used, name, &posting);
             if let Some(owner) = owner_of(name) {
                 remove(&mut self.by_used_on, owner, &posting);
             }
@@ -4086,13 +4107,7 @@ impl SymbolIndex {
             .enumerate()
         {
             let posting = (Arc::clone(&key), at);
-            remove_shared(
-                &mut self.by_missed,
-                name,
-                &posting,
-                &self.files,
-                missed_name,
-            );
+            remove(&mut self.by_missed, name, &posting);
             if let Some(owner) = owner_of(name) {
                 remove(&mut self.by_missed_on, owner, &posting);
             }
@@ -4716,71 +4731,6 @@ fn remove(postings: &mut Postings, symbol: &str, posting: &At) {
     if empty {
         postings.remove(symbol);
     }
-}
-
-/// [`remove`] for a name a record shares as `symbol`, where `name_at` reads
-/// the name a posting of the map points at in its record.
-///
-/// A name's key is the copy of the record that posted it first, and a later
-/// post keeps that key. So where the name stays posted and its key is
-/// `symbol` itself, the key becomes the copy of a record still posted, the
-/// first in the name's list that `files` holds. Without this, the key would
-/// keep the copy of a record that is gone, and whether it did depended on the
-/// order of the turns that posted the name. A disk change that one turn or two
-/// reported then rested with one more block or none
-/// (`rule:programs/memory-comes-back-to-its-baseline`). After this, every key
-/// shares the copy of a record the index holds. **Cost:** one pointer compare
-/// per removal, and a key moved only when it was the leaving record's.
-fn remove_shared(
-    postings: &mut Postings,
-    symbol: &Arc<str>,
-    posting: &At,
-    files: &BTreeMap<PathBuf, Indexed>,
-    name_at: fn(&Indexed, usize) -> Option<&Arc<str>>,
-) {
-    remove(postings, symbol, posting);
-    let Some((key, posted)) = postings.get_key_value(&**symbol) else {
-        return;
-    };
-    if !Arc::ptr_eq(key, symbol) {
-        return;
-    }
-    let Some(live) = posted.iter().find_map(|(path, at)| {
-        let path: &Path = path;
-        files.get(path).and_then(|indexed| name_at(indexed, *at))
-    }) else {
-        return;
-    };
-    let live = Arc::clone(live);
-    if let Some(posted) = postings.remove(&**symbol) {
-        postings.insert(live, posted);
-    }
-}
-
-/// The name of declaration `at` of `indexed`, which `types` and `by_symbol`
-/// post.
-fn decl_name(indexed: &Indexed, at: usize) -> Option<&Arc<str>> {
-    indexed.decls.get(at).map(|declared| &declared.symbol)
-}
-
-/// The name of occurrence `at` of `indexed`, which `by_use` posts.
-fn used_name(indexed: &Indexed, at: usize) -> Option<&Arc<str>> {
-    indexed.occurrences.get(at).map(|used| &used.symbol)
-}
-
-/// The name of request `at` of `indexed`, which `by_request` posts.
-fn sent_name(indexed: &Indexed, at: usize) -> Option<&Arc<str>> {
-    indexed.requests.get(at).map(|sent| &sent.symbol)
-}
-
-/// The name of lookup `at` that found a declaration, which `by_used` posts.
-fn found_name(indexed: &Indexed, at: usize) -> Option<&Arc<str>> {
-    indexed.uses.iter().flat_map(|uses| &uses.used).nth(at)
-}
-
-/// The name of lookup `at` that found nothing, which `by_missed` posts.
-fn missed_name(indexed: &Indexed, at: usize) -> Option<&Arc<str>> {
-    indexed.uses.iter().flat_map(|uses| &uses.missed).nth(at)
 }
 
 /// The symbol the cursor at `offset` names, or `None` for a cursor on nothing
@@ -6749,13 +6699,14 @@ mod postings_tests {
         assert!(postings.is_empty());
     }
 
-    /// A name three files use keeps the copy of a file still indexed as its
-    /// key, once the file that posted it first is unposted. Each file's
-    /// record is given its own copy of the name first, posted in path order,
-    /// so the first file's copy is the key. That copy is then held by nothing
-    /// but the test.
+    /// A name three files use is one copy in every record, whichever copy
+    /// each record was made with. Each file's record is given its own copy of
+    /// the name, as records an analysis each made have, and is posted again.
+    /// Every record then keeps the copy the index posts, and each copy the
+    /// test made is held by nothing but the test. That stays so once the file
+    /// that posted it first is unposted.
     #[test]
-    fn a_shared_key_moves_to_a_record_still_posted() {
+    fn every_record_keeps_the_posted_copy_of_a_name() {
         let name = "Framework\\Helper";
         let dir = nvs_repo::scratch("lsp-shared-key");
         std::fs::create_dir_all(dir.join("src")).expect("a scratch folder");
@@ -6800,16 +6751,38 @@ mod postings_tests {
                     used.symbol = Arc::clone(&copy);
                 }
             }
-            index.post(path, &indexed);
+            index.post(path, &mut indexed);
             index.files.insert(path.clone(), indexed);
             copies.push(copy);
         }
         let key = |index: &SymbolIndex| Arc::clone(index.by_use.get_key_value(name).unwrap().0);
-        assert!(Arc::ptr_eq(&key(&index), &copies[0]));
+        let one_copy = |index: &SymbolIndex, users: &[PathBuf]| {
+            let key = key(index);
+            assert!(Arc::ptr_eq(
+                &key,
+                index.by_symbol.get_key_value(name).unwrap().0
+            ));
+            for user in users {
+                let record = &index.files[user];
+                for used in record
+                    .occurrences
+                    .iter()
+                    .filter(|used| &*used.symbol == name)
+                {
+                    assert!(
+                        Arc::ptr_eq(&used.symbol, &key),
+                        "{user:?} keeps its own copy"
+                    );
+                }
+            }
+        };
+        one_copy(&index, &users);
+        for copy in &copies {
+            assert_eq!(Arc::strong_count(copy), 1);
+        }
         let first = index.files.remove(&users[0]).expect("an indexed part");
         index.unpost(&users[0], &first);
         drop(first);
-        assert!(Arc::ptr_eq(&key(&index), &copies[1]));
-        assert_eq!(Arc::strong_count(&copies[0]), 1);
+        one_copy(&index, &users[1..]);
     }
 }
