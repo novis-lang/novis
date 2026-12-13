@@ -21,6 +21,9 @@ pub(crate) struct Entry {
     pub(crate) cx: Context,
 }
 
+/// Novis patch: the entries each list of a [`Waker`] has room for when it is made.
+const ROOM: usize = 4;
+
 /// A queue of threads blocked on channel operations.
 ///
 /// This data structure is used by threads to register blocking operations and get woken up once
@@ -35,11 +38,20 @@ pub(crate) struct Waker {
 
 impl Waker {
     /// Creates a new `Waker`.
+    ///
+    /// Novis patch: both lists are made with room for [`ROOM`] entries when the channel is
+    /// made. Upstream makes each at its first blocking operation, so whether a channel's lists
+    /// were live depended on whether a thread had ever blocked on it, and a channel's first wait
+    /// moved the live heap of a process at rest. A list grows past `ROOM` only at a new peak of
+    /// threads blocked on the channel at once, and never shrinks.
+    ///
+    /// Cost: two allocations of `ROOM` entries (96 bytes each on a 64-bit target) per waker,
+    /// when the channel is made; one waker for a list channel, two for the others.
     #[inline]
     pub(crate) fn new() -> Self {
         Waker {
-            selectors: Vec::new(),
-            observers: Vec::new(),
+            selectors: Vec::with_capacity(ROOM),
+            observers: Vec::with_capacity(ROOM),
         }
     }
 
