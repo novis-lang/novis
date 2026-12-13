@@ -26,6 +26,10 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **Edit nothing while `bun nv ci --push` runs: its pre-push checks read the working tree.** In
+  `macos-heap-at-rest`'s stage 2, a push ran 20 minutes and then refused, because a test edited
+  meanwhile made a page stale and a new goal was missing from the roadmap. Commit first, then push.
+  See `tools/nv/cmd/ci.ts`.
 - **A CI-only Miri error in Linux code reproduces on Windows with `cargo +nightly miri test
   --target x86_64-unknown-linux-gnu`** in a scratch crate under `.agent-tmp/` with its own
   `[workspace]` and a `[patch]` row to the vendored crate. In `macos-heap-at-rest`'s stage 2, 14
