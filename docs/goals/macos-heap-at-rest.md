@@ -274,46 +274,51 @@ and the live heap by allocation site, so one macOS CI run names the cause.
 
 ### State
 
-`main` is pushed at `8dd7f023d5` (`git ls-remote` agrees). Dispatch run 49170600570 of
-`heap-at-rest.yml` and push run 49170587076 run it. Nothing of either is read yet. This session
-fixed push run 49159147153's reds, each in its own commit:
-- `c29d0f18b6`: linux-x86_64 `cold_memory` long idle read `65568` bytes, which is
-  `parking_lot_core`'s boxed first table. It now lives in static storage (standing decision).
-- `28bea28f93`: macOS `incremental_reload`'s watched-file case took a record with no work, from a
-  check a late FSEvents event started before the rename. The case now takes the first record that
-  compiles, and checks that every record before it did no work. Green on Windows.
-- `5625bfaa3c`: `extension / macos-aarch64`: macOS `copyFile` gives a copy its source's times, so a
-  sweep deleted the next copy's fresh `.part`. A `.part` whose process runs is kept. Headless suite
-  green, 427 cases, with a new case for it.
-- `8dd7f023d5`: the LSP `incremental` burst case has a gap record owned by a new goal, `open-gaps`,
-  next on the chain and `internal` on the roadmap.
+`origin/main` is at `8dd7f023d5` (`git ls-remote` agrees). `main` has one more commit, not pushed:
+`f57415045b`. Dispatch run 49170600570 of `heap-at-rest.yml` and push run 49170587076 run
+`8dd7f023d5`. At this session's end only `growth / linux-aarch64` of the dispatch had ended, green.
+The sweep's nightly reds (run 49137129601) are older than the fixes in `8dd7f023d5`.
 
-`a_disk_change_grows_nothing` is still flaky. Writing each text with a temporary file and a rename,
-instead of in place, made it worse on Windows: `+1312` and `+1319` bytes in two of four runs. So the
-server keeps state for a path it saw in an event, likely the temporary `Helper.part`, or for a
-rename event. The change was reverted.
+`f57415045b` fixes one cause of the flaky `a_disk_change_grows_nothing`. On Windows a write or
+rename in `src/` also reports the folder `src` as modified. The server's own watcher
+(`crates/nvs-lsp/src/watcher.rs`, `Counted::counts`) took any path with no extension as a folder
+that was created, renamed or deleted. That event re-read every file under `src/`. It also stopped
+`SourceTexts::moved` (`server.rs`) from skipping a repeated event, because a burst that names a
+folder is never "only closed sources". The number of such events per write varied with timing:
+31 to 44 bursts for 24 writes. A folder now counts only in an event that creates, removes or renames
+it (`moves_a_folder`), with the unit test `a_modified_folder_does_not_count`. With the rename version
+of the case (below), every run now starts exactly 24 turns, one per write. Before the fix, 4 of 6
+runs were red (`+1312`, `-870`, `+142`). After it, 1 of 5 was red with a probe in place (`+24`),
+and 3 of 8 without one (`+80`, `+176`). So a second cause remains, and it does not come from the
+number of events.
 
-The nightly reds the sweep named (run 49137129601) are older than push run 49159147153, and that
-run's reds are the ones fixed above. Website push run 49159147042's red was a GitHub Pages deploy
-error ("try again later"), not the tree.
+On Linux (WSL) the rename version is green in 6 of 6 runs, and traced it nets no bytes: analyses
+move between `workers::run_jobs` and `SymbolIndex::absorb` and balance. On Windows every traced
+frame is `<unknown>`.
 
 ### Next
 
 1. Read dispatch 49170600570 and push run 49170587076: raw logs into `.agent-tmp/ci/` with
    `gh api --allow-escape-sequences repos/novis-lang/novis/actions/jobs/<id>/logs`, grep for
    `... FAILED`, ` bytes$` and `allocation sites whose`. Expected: macOS's `a body edit` and
-   `a scheduled job` green, `cold_memory` green on linux-x86_64, Miri green, the extension green,
-   and the disk change still flaky. Tests that may stay red: `lsp_zero_growth`
-   `a_disk_change_grows_nothing` anywhere, and the LSP `incremental` burst case (open-gaps' record).
-2. `a_disk_change_grows_nothing`: find what the language server keeps per path seen in a file
-   event. Read `crates/nvs-lsp/src/watcher.rs` and where `didChangeWatchedFiles` and the watcher's
-   events reach the index, for a set or map keyed by path that an event for a file that is not
-   `.nvs` adds to. Reproduce on Windows with the rename version of the case (a `replace` helper
-   that writes `src/Helper.part`, then renames it over `src/Helper.nvs`), which fails about one run
-   in two. Never a tolerance.
-3. Once a dispatch is green on all three legs and a push run on `test / macos-aarch64`: delete
-   `heap-at-rest.yml` and the gap record, then the gate: `looper verify`, `bun nv verify --doc`,
-   `bun nv ci --check` and `bun nv close --goal macos-heap-at-rest`.
+   `a scheduled job` green, `cold_memory` green on linux-x86_64, Miri green, the extension green.
+   Tests that may stay red: `lsp_zero_growth` `a_disk_change_grows_nothing` (the residue above),
+   and the LSP `incremental` burst case (open-gaps' record).
+2. The second cause of `a_disk_change_grows_nothing` on Windows. Reproduce: in the case, replace
+   each `dir.write("src/Helper.nvs", …)` in the `growth` closure with a helper that writes
+   `src/Helper.part`, then `std::fs::rename`s it over `src/Helper.nvs`. Loop
+   `cargo test --test lsp_zero_growth a_disk_change_grows_nothing` 8 times. Turns are fixed now,
+   so look at what a turn's timing changes: whether `run_jobs` on a worker or `absorb` on the
+   server thread analyses an entry. Linux showed both, with different capacities (for example
+   `AutoloadMap::resolve_recording`'s `Vec<PathBuf>` extend, and `FileOutput::clone` in
+   `keep_walked`). To get names on Windows, check why `std::backtrace` gives `<unknown>` for the
+   test binary under `target\debug\build\nvs-lsp\…\out\`, whose `.pdb` may not be beside it.
+   Never a tolerance. Keep the in-place test as it is, unless the rename version becomes the case.
+3. Push `f57415045b` with `bun nv ci --push` (standing decision), confirm with `git ls-remote`,
+   and dispatch `gh workflow run heap-at-rest.yml --ref main`.
+4. Once a dispatch is green on all three legs and a push run on `test / macos-aarch64`: delete
+   `heap-at-rest.yml` and the gap record, then close: build, clippy, this goal's tests by name,
+   and `bun nv close --goal macos-heap-at-rest`.
 
 ### Backlog
 

@@ -30,6 +30,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
   `macos-heap-at-rest`'s stage 2, a push ran 20 minutes and then refused, because a test edited
   meanwhile made a page stale and a new goal was missing from the roadmap. Commit first, then push.
   See `tools/nv/cmd/ci.ts`.
+- **A Linux path passed to `bun nv linux-test` through `WSLENV` needs `MSYS_NO_PATHCONV=1
+  MSYS2_ENV_CONV_EXCL='*'`.** In `macos-heap-at-rest`'s stage 2, Git Bash rewrote
+  `NVS_BLOCKS_DIR=/var/tmp/x` to `C:/Program Files/Git/var/tmp/x`, and two traced runs failed with
+  "the dump folder is writable". A traced run on Linux names the frames that Windows gives as
+  `<unknown>`. See `tools/nv/cmd/linux-test.ts`.
 - **A CI-only Miri error in Linux code reproduces on Windows with `cargo +nightly miri test
   --target x86_64-unknown-linux-gnu`** in a scratch crate under `.agent-tmp/` with its own
   `[workspace]` and a `[patch]` row to the vendored crate. In `macos-heap-at-rest`'s stage 2, 14
