@@ -1,0 +1,62 @@
+<?nvs
+// Attack: a program runs very many commands, one command with a very long argument
+// list, and reads the list of commands many times. The program should not crash.
+
+use Core\Process;
+use Core\Test;
+use Core\Test\SentCommand;
+
+// Step 1: the list is read before the first `answerProcess` call. It is empty.
+echo Core\Arr::count(Test::sentCli()), "\n";
+
+Test::answerProcess('/opt/none/tool');
+
+// Step 2: the program runs twenty thousand small commands.
+uint $count = 0;
+while ($count < 20000) {
+    Process::run('/opt/none/tool', ['item-' . $count]);
+    $count = $count + 1;
+}
+echo Core\Arr::count(Test::sentCli()), "\n";
+
+// Step 3: one command has ten thousand arguments of one kilobyte each.
+array<string> $arguments = [];
+uint $index = 0;
+while ($index < 10000) {
+    $arguments[] = Core\Str::repeat('a', 1024);
+    $index = $index + 1;
+}
+try {
+    Process::run('/opt/none/tool', $arguments);
+    echo "ran a long argument list\n";
+} catch (Throwable $tooLong) {
+    echo "refused a long argument list\n";
+}
+echo Core\Arr::count(Test::sentCli()), "\n";
+
+// Step 4: commands with no row throw. Each one is caught, and each is still in the list.
+uint $missing = 0;
+uint $thrown = 0;
+while ($missing < 1000) {
+    try {
+        Process::run('/opt/none/missing-' . $missing, []);
+    } catch (LogicError $error) {
+        $thrown = $thrown + 1;
+    }
+    $missing = $missing + 1;
+}
+echo $thrown, ' ', Core\Arr::count(Test::sentCli()), "\n";
+
+// Step 5: the whole list is read ten times. Each read builds a new list.
+uint $reads = 0;
+uint $total = 0;
+while ($reads < 10) {
+    $total = $total + Core\Arr::count(Test::sentCli());
+    $reads = $reads + 1;
+}
+echo $total, "\n";
+
+// Step 6: an item of the list is changed. A new read returns the list as it was.
+array<SentCommand> $sent = Test::sentCli();
+$sent[0] = $sent[1];
+echo Test::sentCli()[0]->argv()[0], "\n";

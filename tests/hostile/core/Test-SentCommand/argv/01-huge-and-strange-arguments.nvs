@@ -1,0 +1,66 @@
+<?nvs
+// Attack: a program runs commands with very large and unusual arguments, then reads
+// and changes the argument lists many times. The program should not crash.
+
+use Core\Process;
+use Core\Test;
+use Core\Test\SentCommand;
+
+Test::answerProcess('/opt/none/tool');
+
+// Step 1: one argument of eight megabytes.
+try {
+    Process::run('/opt/none/tool', [Core\Str::repeat('a', 8388608)]);
+    echo "ran a large argument\n";
+} catch (Throwable $error) {
+    echo "refused a large argument\n";
+}
+
+// Step 2: arguments that are empty, have zero bytes or line breaks, or look like options.
+array<string> $odd = ['', "\0", "a\0b", "--x\n--y", '-', '--', '; rm -rf /', '$(id)', '`id`', 'ö'];
+try {
+    Process::run('/opt/none/tool', $odd);
+    echo "ran odd arguments\n";
+} catch (Throwable $error) {
+    echo "refused odd arguments\n";
+}
+
+// Step 3: two hundred thousand arguments of one byte.
+array<string> $many = [];
+uint $index = 0;
+while ($index < 200000) {
+    $many[] = 'x';
+    $index = $index + 1;
+}
+try {
+    Process::run('/opt/none/tool', $many);
+    echo "ran many arguments\n";
+} catch (Throwable $error) {
+    echo "refused many arguments\n";
+}
+
+// Step 4: every argument list is read, and its items are counted.
+array<SentCommand> $sent = Test::sentCli();
+uint $total = 0;
+foreach ($sent as SentCommand $command) {
+    $total = $total + Core\Arr::count($command->argv());
+}
+echo $total, "\n";
+
+// Step 5: a list returned by `argv()` is changed. A new read returns the list as it was.
+if (Core\Arr::count($sent) > 1) {
+    array<string> $copy = $sent[1]->argv();
+    $copy[0] = 'changed';
+    $copy[] = 'added';
+    echo Core\Arr::count($sent[1]->argv()), ' ', $sent[1]->argv()[0] == '' ? 'empty' : 'changed', "\n";
+}
+
+// Step 6: the last argument list is read one hundred thousand times.
+uint $reads = 0;
+uint $sum = 0;
+uint $last = Core\Arr::count($sent);
+while ($reads < 100000 && $last > 0) {
+    $sum = $sum + Core\Arr::count($sent[($last - 1) as int]->argv()) % 7;
+    $reads = $reads + 1;
+}
+echo $sum, "\n";

@@ -3194,6 +3194,9 @@
   "docs/examples/core/Test/answerMail/about.md": {
     "Core\\Test::answerMail": "f748cf0f74b0e573"
   },
+  "docs/examples/core/Test/answerProcess/about.md": {
+    "Core\\Test::answerProcess": "dbc211ccf0c84d51"
+  },
   "docs/examples/core/Test/answerSocket/about.md": {
     "Core\\Test::answerSocket": "f65cb439037211d8"
   },
@@ -3256,6 +3259,9 @@
   },
   "docs/examples/core/Test/run/about.md": {
     "Core\\Test::run": "478c363301018070"
+  },
+  "docs/examples/core/Test/sentCli/about.md": {
+    "Core\\Test::sentCli": "7c8b5efff5edc93a"
   },
   "docs/examples/core/Test/sentHttp/about.md": {
     "Core\\Test::sentHttp": "9ed3c203cc678e90"
@@ -3355,6 +3361,12 @@
   },
   "docs/examples/core/Test-RunResult/stdout/about.md": {
     "Core\\Test\\RunResult::stdout": "aadba4a3429ec9eb"
+  },
+  "docs/examples/core/Test-SentCommand/argv/about.md": {
+    "Core\\Test\\SentCommand::argv": "d717853d7fe8488a"
+  },
+  "docs/examples/core/Test-SentCommand/path/about.md": {
+    "Core\\Test\\SentCommand::path": "39a95d9b8fced31f"
   },
   "docs/examples/core/Test-SentMail/attachments/about.md": {
     "Core\\Test\\SentMail::attachments": "007e79d403772e76"
@@ -8680,6 +8692,9 @@
   "help:Core\\Test::answerMail": {
     "Core\\Test::answerMail": "55c463c7d3c46905"
   },
+  "help:Core\\Test::answerProcess": {
+    "Core\\Test::answerProcess": "aff554d57de166d4"
+  },
   "help:Core\\Test::answerSocket": {
     "Core\\Test::answerSocket": "3172d7fae60f43a1"
   },
@@ -8742,6 +8757,9 @@
   },
   "help:Core\\Test::run": {
     "Core\\Test::run": "0d96274e79359703"
+  },
+  "help:Core\\Test::sentCli": {
+    "Core\\Test::sentCli": "ba0db0643aae32f1"
   },
   "help:Core\\Test::sentHttp": {
     "Core\\Test::sentHttp": "bf7b56c93d5214cd"
@@ -8844,6 +8862,12 @@
   },
   "help:Core\\Test\\RunResult::stdout": {
     "Core\\Test\\RunResult::stdout": "82fcb42cea4ce387"
+  },
+  "help:Core\\Test\\SentCommand::argv": {
+    "Core\\Test\\SentCommand::argv": "3414c798a6c0de71"
+  },
+  "help:Core\\Test\\SentCommand::path": {
+    "Core\\Test\\SentCommand::path": "14c617b654845398"
   },
   "help:Core\\Test\\SentMail::attachments": {
     "Core\\Test\\SentMail::attachments": "7c0b4fc02812d843"

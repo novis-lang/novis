@@ -1,0 +1,4 @@
+# The attack may run programs in the folder `/opt/none` only. No real program is there,
+# and `Core\Test::answerProcess` gives each command a fake result.
+[capabilities.process]
+exec = ["/opt/none"]

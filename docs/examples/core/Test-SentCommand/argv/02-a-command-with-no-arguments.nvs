@@ -1,0 +1,16 @@
+<?nvs
+// Shows that `argv()` returns an empty list for a command with no arguments.
+
+use Core\Process;
+use Core\Test;
+use Core\Test\SentCommand;
+
+Test::answerProcess('/usr/bin/uptime');
+
+Process::run('/usr/bin/uptime', []);
+Process::run('/usr/bin/uptime', ['--pretty']);
+
+// This prints `0` for the first command and `1` for the second.
+foreach (Test::sentCli() as SentCommand $command) {
+    echo Core\Arr::count($command->argv()), "\n";
+}

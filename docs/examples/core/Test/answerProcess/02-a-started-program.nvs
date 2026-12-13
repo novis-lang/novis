@@ -1,0 +1,27 @@
+<?nvs
+// Shows that `Core\Process::spawn` also returns the fake result.
+
+use Core\Process;
+use Core\Test;
+
+Test::answerProcess('/usr/bin/sort', {
+    stdout: "apple\nfig\npear\n",
+    stderr: "sorted 3 lines\n",
+    exitCode: 0,
+});
+
+// `spawn` starts no real program here. It returns a handle to the fake result.
+var $sort = Process::spawn('/usr/bin/sort', []);
+
+// Text you send to the program's input is not used.
+$sort->writeStdin("pear\napple\nfig\n" as bytes);
+
+// `readStdout()` returns the `stdout` of the result.
+// This prints apple, fig and pear.
+echo $sort->readStdout() as string;
+
+// `readStderr()` returns the `stderr` of the result. This prints `sorted 3 lines`.
+echo $sort->readStderr() as string;
+
+// `wait()` returns the exit code. This prints `0`.
+echo $sort->wait()->exitCode(), "\n";

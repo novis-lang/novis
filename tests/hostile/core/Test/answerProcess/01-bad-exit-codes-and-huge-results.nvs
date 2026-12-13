@@ -1,0 +1,57 @@
+<?nvs
+// Attack: a program gives fake results with exit codes that do not fit, odd paths,
+// very large output and many thousands of rows. Every bad result should throw an error.
+// The program should not crash.
+
+use Core\Process;
+use Core\Test;
+
+// Step 1: exit codes at the edges of a 32-bit integer, and just outside them.
+array<int> $codes = [2147483647, -2147483648, 2147483648, -2147483649, 9223372036854775807];
+foreach ($codes as int $code) {
+    try {
+        Test::answerProcess('/opt/none/tool', { exitCode: $code });
+        echo 'accepted ', $code, "\n";
+    } catch (LogicError $error) {
+        echo 'refused ', $code, "\n";
+    }
+}
+
+// Step 2: an empty path, a path with a zero byte and a path with a line break.
+// Each run is caught, so the next step still runs.
+array<string> $paths = ['', "/opt/none/a\0b", "/opt/none/a\nb"];
+foreach ($paths as string $path) {
+    try {
+        Test::answerProcess($path, { stdout: 'odd' });
+        echo Core\Bytes::length(Process::run($path, [])->stdout()), "\n";
+    } catch (Throwable $odd) {
+        echo "refused an odd path\n";
+    }
+}
+
+// Step 3: a result with sixteen megabytes of output and bytes that are not valid text.
+Test::answerProcess('/opt/none/big', {
+    stdout: Core\Str::repeat('x', 16777216),
+    stderr: Core\Bytes::fill(1024, 255),
+});
+echo Core\Bytes::length(Process::run('/opt/none/big', [])->stdout()), "\n";
+var $handle = Process::spawn('/opt/none/big', []);
+$handle->writeStdin(Core\Str::repeat('y', 1048576) as bytes);
+echo Core\Bytes::length($handle->readStderr() ?? '' as bytes), "\n";
+echo $handle->wait()->exitCode(), "\n";
+
+// Step 4: fifty thousand rows for different paths, then a run of the last one.
+uint $row = 0;
+while ($row < 50000) {
+    Test::answerProcess('/opt/none/tool-' . $row, { exitCode: ($row % 256) as int });
+    $row = $row + 1;
+}
+echo Process::run('/opt/none/tool-49999', [])->exitCode(), "\n";
+
+// Step 5: a path with no row still throws after all those rows.
+try {
+    Process::run('/opt/none/missing', []);
+    echo "ran a path with no row\n";
+} catch (LogicError $error) {
+    echo "refused a path with no row\n";
+}

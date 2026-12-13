@@ -1,0 +1,27 @@
+<?nvs
+// Shows how to test a method for a tool that works and for a tool that fails.
+
+use Core\Process;
+use Core\Test;
+
+class Branch
+{
+    // Returns the name of the current git branch, or `unknown` when git fails.
+    public static function current(): tainted string
+    {
+        var $result = Process::run('git', ['branch', '--show-current']);
+        if ($result->exitCode() != 0) {
+            return 'unknown';
+        }
+        return Core\Str::trim($result->stdout() as string);
+    }
+}
+
+// First, git prints a branch name. This prints `main`.
+Test::answerProcess('git', { stdout: "main\n" });
+echo Branch::current(), "\n";
+
+// A second call for the same path replaces the first result.
+// Now git fails with exit code `128`, so this prints `unknown`.
+Test::answerProcess('git', { stderr: "fatal: not a git repository\n", exitCode: 128 });
+echo Branch::current(), "\n";

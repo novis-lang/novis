@@ -1,0 +1,24 @@
+<?nvs
+// Shows that the list also has a command that threw because it had no result.
+
+use Core\Process;
+use Core\Test;
+use Core\Test\SentCommand;
+
+// Before the first `answerProcess` call, the list is empty. This prints `0`.
+echo Core\Arr::count(Test::sentCli()), "\n";
+
+Test::answerProcess('git');
+Process::run('git', ['pull']);
+
+// No result was given for `make`, so this call throws a `LogicError`.
+try {
+    Process::run('make', ['build']);
+} catch (LogicError $error) {
+    echo "LogicError\n";
+}
+
+// The list still has both commands. This prints `git` and then `make`.
+foreach (Test::sentCli() as SentCommand $command) {
+    echo $command->path(), "\n";
+}

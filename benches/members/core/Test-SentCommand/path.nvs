@@ -1,0 +1,28 @@
+<?nvs
+// Reads the path of a command a program ran, as a test does to check which program the code chose.
+// bench: iterations 512
+// bench: complexity constant
+
+use Core\Process;
+use Core\Test\SentCommand;
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        Core\Test::answerProcess('git');
+        Core\Test::answerProcess('/usr/bin/sort');
+        Process::run('git', ['status']);
+        Process::run('/usr/bin/sort', ['-r']);
+        array<SentCommand> $sent = Core\Test::sentCli();
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            $total = $total + Core\Str::length($sent[($total % 2) as int]->path());
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(512), "\n";

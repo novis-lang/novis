@@ -1,0 +1,33 @@
+<?nvs
+// Shows how to test that a class runs the program from the path you set.
+
+use Core\Process;
+use Core\Test;
+
+class Thumbnails
+{
+    public string $converter;
+
+    public function constructor(string $converter)
+    {
+        $this->converter = $converter;
+    }
+
+    // Makes a small copy of one image with the converter program.
+    public function make(string $file): bool
+    {
+        var $result = Process::run($this->converter, [$file, '-resize', '100x100', 'small-' . $file]);
+        return $result->exitCode() == 0;
+    }
+}
+
+Test::answerProcess('/opt/imagetools/convert');
+
+var $thumbnails = new Thumbnails('/opt/imagetools/convert');
+$thumbnails->make('cat.png');
+
+// The test checks that the class used the path it was given.
+Test::assertSame(Test::sentCli()[0]->path(), '/opt/imagetools/convert');
+
+// This prints `the converter from the setting was used`.
+echo "the converter from the setting was used\n";

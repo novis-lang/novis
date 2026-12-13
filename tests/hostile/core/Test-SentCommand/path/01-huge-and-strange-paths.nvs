@@ -1,0 +1,53 @@
+<?nvs
+// Attack: a program runs commands with a very long path and paths with unusual
+// characters, then reads each path many times. The program should not crash.
+
+use Core\Process;
+use Core\Test;
+use Core\Test\SentCommand;
+
+// Step 1: a path of four megabytes, with a fake result for it.
+string $long = '/opt/none/' . Core\Str::repeat('a', 4194304);
+Test::answerProcess($long);
+try {
+    Process::run($long, []);
+    echo "ran a long path\n";
+} catch (Throwable $error) {
+    echo "refused a long path\n";
+}
+
+// Step 2: paths with a zero byte, non-ASCII letters, spaces, line breaks and `..`.
+// None of them has a row. Each call is caught, so the next one still runs.
+array<string> $strange = [
+    "/opt/none/a\0b",
+    '/opt/none/café/ö',
+    '/opt/none/a b',
+    "/opt/none/a\r\nb",
+    '/opt/none/../../bin/sh',
+    '',
+];
+foreach ($strange as string $path) {
+    try {
+        Process::run($path, []);
+        echo "ran\n";
+    } catch (Throwable $error) {
+        echo "refused\n";
+    }
+}
+
+// Step 3: every path that was recorded is read, and its length is added up.
+array<SentCommand> $sent = Test::sentCli();
+uint $total = 0;
+foreach ($sent as SentCommand $command) {
+    $total = $total + Core\Str::length($command->path());
+}
+echo $total, "\n";
+
+// Step 4: the first path is read one hundred thousand times.
+uint $reads = 0;
+uint $sum = 0;
+while ($reads < 100000 && Core\Arr::count($sent) > 0) {
+    $sum = $sum + Core\Str::length($sent[0]->path()) % 7;
+    $reads = $reads + 1;
+}
+echo $sum, "\n";

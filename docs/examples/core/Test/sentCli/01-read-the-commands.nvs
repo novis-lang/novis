@@ -1,0 +1,20 @@
+<?nvs
+// Shows how to read the commands your program ran in a test.
+
+use Core\Process;
+use Core\Test;
+use Core\Test\SentCommand;
+
+Test::answerProcess('git');
+
+Process::run('git', ['fetch', 'origin']);
+Process::run('git', ['status', '--short']);
+
+// `sentCli()` returns a list with one item for each command. This prints `2`.
+echo Core\Arr::count(Test::sentCli()), "\n";
+
+// `path()` returns the path, and `argv()` returns the arguments.
+// This prints the two commands, the oldest first.
+foreach (Test::sentCli() as SentCommand $command) {
+    echo $command->path(), ' ', Core\Str::join($command->argv(), ' '), "\n";
+}

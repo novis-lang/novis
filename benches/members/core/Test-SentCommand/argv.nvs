@@ -1,0 +1,27 @@
+<?nvs
+// Reads the arguments of a command a program ran, as a test does to check what the code passed.
+// bench: iterations 512
+// bench: complexity constant
+
+use Core\Process;
+use Core\Test\SentCommand;
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        Core\Test::answerProcess('git');
+        Process::run('git', ['status']);
+        Process::run('git', ['log', '--oneline']);
+        array<SentCommand> $sent = Core\Test::sentCli();
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            $total = $total + Core\Arr::count($sent[($total % 2) as int]->argv());
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(512), "\n";

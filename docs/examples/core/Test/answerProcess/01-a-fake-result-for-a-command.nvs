@@ -1,0 +1,24 @@
+<?nvs
+// Shows how to give a command a fake result, so a test needs no real program.
+
+use Core\Process;
+use Core\Test;
+
+// After this call, `Core\Process::run` starts no real program.
+// It returns this result for the path `git`.
+Test::answerProcess('git', { stdout: "git version 2.43.0\n" });
+
+var $result = Process::run('git', ['--version']);
+
+// This prints `0`. The exit code is `0` when you do not give one.
+echo $result->exitCode(), "\n";
+
+// This prints `git version 2.43.0`.
+echo $result->stdout() as string;
+
+// No result was given for `npm`, so this call throws a `LogicError`.
+try {
+    Process::run('npm', ['install']);
+} catch (LogicError $error) {
+    echo "LogicError\n";
+}

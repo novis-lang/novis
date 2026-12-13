@@ -1,0 +1,18 @@
+<?nvs
+// Shows that `path()` returns the path exactly as the program wrote it.
+
+use Core\Process;
+use Core\Test;
+use Core\Test\SentCommand;
+
+// `git` and `/usr/bin/git` are two different paths, so each needs its own result.
+Test::answerProcess('git');
+Test::answerProcess('/usr/bin/git');
+
+Process::run('git', ['status']);
+Process::run('/usr/bin/git', ['status']);
+
+// This prints `git` and then `/usr/bin/git`.
+foreach (Test::sentCli() as SentCommand $command) {
+    echo $command->path(), "\n";
+}

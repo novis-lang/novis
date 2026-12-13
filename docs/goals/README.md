@@ -64,7 +64,7 @@ The chain holds 2 goal(s). `process-answers` is live.
 
 | # | Goal | Reached when | Stages |
 |---|---|---|---|
-| 1 | [`process-answers`](process-answers.md) **live** | Reached when Core\Process reads a scripted-process table under a test, Core\Test::answerProcess and Core\Test::sentCli ship with their feature proofs, and the gap record they close is deleted. | 1 ✓ a test answers a command, and reads the commands the program ran · **2 the two members have their feature proofs and reach the website** · 3 the goal is verified once, and every failure is fixed |
+| 1 | [`process-answers`](process-answers.md) **live** | Reached when Core\Process reads a scripted-process table under a test, Core\Test::answerProcess and Core\Test::sentCli ship with their feature proofs, and the gap record they close is deleted. | 1 ✓ a test answers a command, and reads the commands the program ran · 2 ✓ the two members have their feature proofs and reach the website · **3 the goal is verified once, and every failure is fixed** |
 | 2 | [`macos-heap-at-rest`](macos-heap-at-rest.md) | Reached when the zero-growth, cold-memory and LSP zero-growth tests are green on macos-aarch64 in a push run, from a fixed cause, and the gap record is deleted. | **1 a macOS run says where the bytes at rest come from** · 2 the cause is fixed, and the goal is verified once |
 
 Off the chain (side goals): [`left-out-routes`](left-out-routes.md), [`property-changes`](property-changes.md), [`release-green`](release-green.md), [`zip-writer`](zip-writer.md).

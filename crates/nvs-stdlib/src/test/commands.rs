@@ -94,13 +94,14 @@ pub(crate) const ANSWER_PROCESS: &[CoreOption] = &[
 
 /// `Core\Test::answerProcess`' reference card — `rule:core-api/reference-card`.
 pub(crate) const ANSWER_PROCESS_DOC: MethodDoc = MethodDoc {
-    short: "Gives a command a fake result. After the first call, `Core\\Process::run` starts no \
-            program in this test. It returns the result you gave for the path. A path with no \
-            result throws an error.",
+    short: "Gives a command a fake result. After the first call, `Core\\Process::run` and \
+            `Core\\Process::spawn` start no program in this test. They return the result you \
+            gave for the path. A path with no result throws an error.",
     params: &[
         ParamDoc {
             name: "path",
-            desc: "The path the program passes to `Core\\Process::run`, written the same way. \
+            desc: "The path the program passes to `Core\\Process::run` or \
+                   `Core\\Process::spawn`, written the same way. \
                    `git` and `/usr/bin/git` are two different paths. A second call with the \
                    same path replaces the first result.",
             shape: &[],
@@ -142,7 +143,8 @@ pub(crate) const SENT_CLI_DOC: MethodDoc = MethodDoc {
 /// `Core\Test\SentCommand`'s class card — `rule:core-api/reference-card`.
 const SENT_COMMAND_CARD: ClassDoc = ClassDoc {
     short: "One command the program ran in a test. `Core\\Test::sentCli` returns a list of them. \
-            `path()` and `argv()` return what the program passed to `Core\\Process::run`. You \
+            `path()` and `argv()` return what the program passed to `Core\\Process::run` or \
+            `Core\\Process::spawn`. You \
             cannot create one yourself.",
 };
 
@@ -294,4 +296,146 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
         "nvs_core_test_sent_command_argv" => (nvs_core_test_sent_command_argv as *const ()).cast(),
         _ => return None,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nvs_runtime::Ctx;
+
+    fn dropped(value: Value) {
+        #[expect(unsafe_code, reason = "the caller owns the reference it releases")]
+        // SAFETY: each value is one this test made or a member returned to it,
+        // and nothing reads it after this call.
+        unsafe {
+            value.release();
+        }
+    }
+
+    /// Calls `member` and returns the error's message, or `None` when it returned.
+    fn refused(ctx: &mut Ctx, member: nvs_runtime::Helper, args: &[Value]) -> Option<String> {
+        match nvs_runtime::call(member, ctx, args) {
+            Ok(value) => {
+                dropped(value);
+                None
+            }
+            Err(_) => Some(ctx.take_pending().expect("an error says why").into_owned()),
+        }
+    }
+
+    /// Each `answerProcess` call adds one row, matched on the path exactly, and a later row for
+    /// a path replaces the earlier one. An exit code past 32 bits throws, and a served request
+    /// throws and arms nothing.
+    // covers: Core\Test::answerProcess
+    #[test]
+    fn answer_process_adds_a_row_and_throws_in_a_served_request() {
+        let member = nvs_core_test_answer_process::HELPER;
+        let path = Value::text("/opt/none/git");
+        let first = Value::text("first\n");
+        let second = Value::text("main\n");
+        let warning = Value::text("warning\n");
+
+        let mut ctx = Ctx::buffered();
+        assert!(!ctx.faked_http().is_process_armed(), "no row yet");
+        assert_eq!(
+            refused(&mut ctx, member, &[path, first, Value::null(), Value::int(0)]),
+            None
+        );
+        assert_eq!(
+            refused(&mut ctx, member, &[path, second, warning, Value::int(3)]),
+            None
+        );
+        assert!(ctx.faked_http().is_process_armed());
+        let row = ctx
+            .faked_http()
+            .process_for("/opt/none/git")
+            .expect("the row for the path");
+        assert_eq!(row.stdout, b"main\n", "the later row replaces the earlier one");
+        assert_eq!(row.stderr, b"warning\n");
+        assert_eq!(row.exit_code, 3);
+        assert!(
+            ctx.faked_http().process_for("git").is_none(),
+            "a path matches only as it was written"
+        );
+
+        let too_big = Value::int(i64::from(i32::MAX) + 1);
+        let why = refused(&mut ctx, member, &[path, Value::null(), Value::null(), too_big])
+            .expect("an exit code past 32 bits throws");
+        assert!(why.contains("32-bit integer"), "{why}");
+
+        let mut served = Ctx::buffered();
+        served.set_inbound(nvs_runtime::Inbound::new("GET", "/", ""));
+        let why = refused(&mut served, member, &[path, first, Value::null(), Value::int(0)])
+            .expect("a served request throws");
+        assert!(why.contains("Core\\Test::answerProcess"), "{why}");
+        assert!(!served.faked_http().is_process_armed(), "a refused call arms nothing");
+
+        for value in [path, first, second, warning] {
+            dropped(value);
+        }
+    }
+
+    /// `sentCli` returns one `Core\Test\SentCommand` per recorded command, oldest first. Its
+    /// `path` and `argv` return what the program wrote, and reading the list twice returns the
+    /// same records. A receiver that is not a record throws from both members.
+    // covers: Core\Test::sentCli, Core\Test\SentCommand::path, Core\Test\SentCommand::argv
+    #[test]
+    fn sent_cli_returns_each_command_with_its_path_and_arguments() {
+        fn sent(ctx: &mut Ctx) -> Vec<String> {
+            let list = nvs_runtime::call(nvs_core_test_sent_cli::HELPER, ctx, &[] as &[Value])
+                .expect("reading the list cannot fail");
+            let mut seen = Vec::new();
+            let mut index = 0_i64;
+            while let Some(record) =
+                crate::arr::borrowed(list.array_ptr().expect("a list")).get_index(index)
+            {
+                let path = nvs_runtime::call(nvs_core_test_sent_command_path::HELPER, ctx, &[record])
+                    .expect("reading the path cannot fail");
+                let argv = nvs_runtime::call(nvs_core_test_sent_command_argv::HELPER, ctx, &[record])
+                    .expect("reading the arguments cannot fail");
+                let args = crate::arr::borrowed(argv.array_ptr().expect("a list of strings"));
+                let mut words = Vec::new();
+                let mut at = 0_i64;
+                while let Some(word) = args.get_index(at) {
+                    words.push(word.as_text().expect("an argument is a string").to_owned());
+                    at += 1;
+                }
+                seen.push(format!(
+                    "{} [{}]",
+                    path.as_text().expect("the path is a string"),
+                    words.join(",")
+                ));
+                dropped(path);
+                dropped(argv);
+                index += 1;
+            }
+            dropped(list);
+            seen
+        }
+
+        let mut ctx = Ctx::buffered();
+        assert!(sent(&mut ctx).is_empty(), "nothing ran yet");
+        ctx.faked_http_mut().record_process(nvs_runtime::ProcessSent {
+            path: "/opt/none/git".into(),
+            argv: vec!["status".into(), "--short".into()],
+        });
+        ctx.faked_http_mut().record_process(nvs_runtime::ProcessSent {
+            path: "hg".into(),
+            argv: Vec::new(),
+        });
+        let expected = ["/opt/none/git [status,--short]", "hg []"];
+        assert_eq!(sent(&mut ctx), expected, "each command keeps its place");
+        assert_eq!(sent(&mut ctx), expected, "reading the list does not consume it");
+
+        let stranger = Value::int(7);
+        for member in [
+            nvs_core_test_sent_command_path::HELPER,
+            nvs_core_test_sent_command_argv::HELPER,
+        ] {
+            assert!(
+                refused(&mut ctx, member, &[stranger]).is_some(),
+                "a receiver that is not a record throws"
+            );
+        }
+    }
 }

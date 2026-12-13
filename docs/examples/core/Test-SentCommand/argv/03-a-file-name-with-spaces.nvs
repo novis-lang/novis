@@ -1,0 +1,23 @@
+<?nvs
+// Shows how to test that a file name with spaces reaches a program as one argument.
+
+use Core\Process;
+use Core\Test;
+
+class Archive
+{
+    // Packs one folder into a `.tar.gz` file with the `tar` program.
+    public static function pack(string $folder): bool
+    {
+        return Process::run('tar', ['-czf', $folder . '.tar.gz', $folder])->exitCode() == 0;
+    }
+}
+
+Test::answerProcess('tar');
+Archive::pack('My Photos');
+
+// Each argument is one item, even when it has spaces.
+Test::assertSame(Test::sentCli()[0]->argv(), ['-czf', 'My Photos.tar.gz', 'My Photos']);
+
+// This prints `the folder name is one argument`.
+echo "the folder name is one argument\n";

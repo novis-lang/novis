@@ -1,6 +1,24 @@
 {
   "entries": [
     {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Test::answerProcess"
+      ],
+      "text": "`Core\\Test::answerProcess($path, {stdout, stderr, exitCode})` gives a command a fake result in a test. After the first call, `Core\\Process::run` and `Core\\Process::spawn` start no program in that test and return the result for the path. A command with no result throws a `LogicError`."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Test::sentCli",
+        "Core\\Test\\SentCommand::path",
+        "Core\\Test\\SentCommand::argv"
+      ],
+      "text": "`Core\\Test::sentCli()` returns each command the program ran after the first `Core\\Test::answerProcess` call, in order. Each `Core\\Test\\SentCommand` has `path()` and `argv()`, the path and the arguments the program passed."
+    },
+    {
       "kind": "changed",
       "breaking": false,
       "features": [

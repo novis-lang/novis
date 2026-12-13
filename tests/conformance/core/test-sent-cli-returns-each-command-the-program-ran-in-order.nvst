@@ -2,6 +2,7 @@
 `Core\Test::sentCli` returns one `Core\Test\SentCommand` per command run once a row exists, oldest first, with the path as written and the arguments without it, and a command no row answers is recorded too — `rule:testing/an-outbound-call-is-answered-from-a-table`
 --FILE--
 <?nvs
+// covers: Core\Test\SentCommand::path, Core\Test\SentCommand::argv
 // Before any row, nothing is recorded.
 echo Core\Arr::count(Core\Test::sentCli()), "\n";
 

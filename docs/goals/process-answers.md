@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-runtime/src/ctx/answers.rs, crates/nvs-stdlib/src/process.rs, crates/nvs-stdlib/src/test.rs]
   - id: 2
     title: "the two members have their feature proofs and reach the website"
-    status: open
+    status: done
     context: [docs/examples/core/Test-SentMail, docs/examples/core/Test-SentRequest]
   - id: 3
     title: "the goal is verified once, and every failure is fixed"
@@ -112,11 +112,16 @@ the push that record waits for.
 **Split:** the examples and `about.md` files go to one writing subagent once stage 1 has landed,
 modelled on `docs/examples/core/Test-SentMail/`.
 
-- [ ] The reference cards for both members (`crates/nvs-stdlib/src/test.rs:1721`).
-- [ ] `about.md`, three examples, one bench and one attack for each feature the tool names.
-- [ ] A `website/src/data/changes.json` entry: `new` `Core\Test::answerProcess` and `new`
+- [x] The reference cards for both members (`crates/nvs-stdlib/src/test/commands.rs`).
+- [x] `about.md`, three examples, one bench and one attack for each feature the tool names.
+  - [x] Rust tests with `covers:` markers in `commands.rs`, and the `SentCommand` marker in the
+    `sentCli` case.
+  - [x] Four features' examples, attacks, benches and `about.md`, reviewed and stamped.
+- [x] A `website/src/data/changes.json` entry: `new` `Core\Test::answerProcess` and `new`
   `Core\Test::sentCli`.
-- [ ] `bun nv proofs --owed --goal process-answers` names nothing.
+- [x] `bun nv proofs --owed --goal process-answers` names nothing.
+  - [x] `bun nv site --check stale changes review` is green.
+  - [x] Perf recorded with the release binary for every feature the goal reached.
 
 ### 3. the goal is verified once, and every failure is fixed
 
@@ -130,22 +135,24 @@ modelled on `docs/examples/core/Test-SentMail/`.
 The sweep's nightly reds (run 49004866603) are stale. The newest push run, 49065972455, has one red
 job, `test / macos-aarch64 (tests)`, which `macos-heap-at-rest` owns.
 
-Stage 1 is done. `Core\Process::run` and `spawn` both answer from the table. An answered `spawn`
-files `HeldChild::from_answer` (`crates/nvs-runtime/src/ctx/held.rs`), and every `Handle` member in
-`crates/nvs-stdlib/src/process.rs` reads its `answered` field before a pipe. The rule, the module doc
-and the conformance case say so, and the gap record is deleted. Build and clippy are green, and
-`tests/conformance/core/test-answer-process-answers-run-and-an-unanswered-path-throws.nvst` passed,
-run once by name with `target/debug/nvs test`.
+Stages 1 and 2 are done. The four features (`Core\Test::answerProcess`, `sentCli`,
+`Core\Test\SentCommand::path` and `argv`) have their cards, examples, attacks, benches, `about.md`,
+Rust tests (`crates/nvs-stdlib/src/test/commands.rs`, `mod tests`, both run once by name and green)
+and `changes.json` entries. `docs/reference/core/Test.md` names both members. Every text is reviewed
+and stamped, and `bun nv site --check stale changes review` is green. Each attack folder has an
+`nvs.toml` granting `exec = ["/opt/none"]`, because `tests/hostile`'s root grant is empty and the
+grant is judged before a fake result is used. Perf was recorded with `target/release/nvs.exe`.
 
 Expected red at the gate: none known. A test that lists `Core\Test`'s members or the class roster by
 count may need the two new members and `Core\Test\SentCommand`.
 
 ### Next
 
-Stage 2: `bun nv proofs --owed --goal process-answers` lists what is owed. The reference cards are
-written in `crates/nvs-stdlib/src/test/commands.rs`. The examples and `about.md` files go to one
-writing subagent, modelled on `docs/examples/core/Test-SentMail/`. Then the `changes.json` entries.
+Stage 3: `bun nv close --goal process-answers`, fix each red it names, and run the goal's own
+tests by name. Any edit of `crates/nvs-stdlib/src/test.rs`, `test/commands.rs` or `process.rs` makes
+their perf stale again: record it after the last edit with
+`bun nv proofs --record-perf --goal process-answers --nvs target/release/nvs.exe`.
 
 ### Backlog
 
-Stage 3's close: `bun nv close --goal process-answers`.
+None.

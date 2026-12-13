@@ -1,0 +1,23 @@
+<?nvs
+// Gives commands fake results, as a test does before it runs code that starts other programs.
+// bench: iterations 256
+// bench: complexity linear
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        array<string> $paths = ['git', '/usr/bin/sort', '/opt/none/tool'];
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            int $code = ($total % 251) as int;
+            Core\Test::answerProcess($paths[($total % 3) as int], { stdout: 'ok', exitCode: $code });
+            $total = $total + 1 + ($code as uint);
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(256), "\n";

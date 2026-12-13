@@ -1,0 +1,12 @@
+<?nvs
+// Shows how to read the path of a command your program ran.
+
+use Core\Process;
+use Core\Test;
+
+Test::answerProcess('/usr/bin/convert');
+Process::run('/usr/bin/convert', ['photo.png', 'photo.jpg']);
+
+// `path()` returns the path the program gave to `Core\Process::run`.
+// This prints `/usr/bin/convert`.
+echo Test::sentCli()[0]->path(), "\n";

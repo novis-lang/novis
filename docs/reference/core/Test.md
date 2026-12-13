@@ -20,6 +20,10 @@ returns the mail it sent. Under `nvs test`, `Core\Mail::send` keeps each message
 `451 4.7.1 Try again later`, so you can test how your code handles a failed send. Under `nvs test`,
 `Core\Queue::push` also stores nothing, and `pushedJobs` returns each job the test pushed.
 
+`answerProcess` gives a command a fake output and exit code. After the first call,
+`Core\Process::run` and `Core\Process::spawn` start no program in that test. A command with no
+fake result throws an error. `sentCli` returns each command the program ran, with its arguments.
+
 ```nvs test
 <?nvs
 final class Cart

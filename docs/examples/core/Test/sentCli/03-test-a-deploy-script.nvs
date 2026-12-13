@@ -1,0 +1,28 @@
+<?nvs
+// Shows how to test that a deploy method runs the right commands in the right order.
+
+use Core\Process;
+use Core\Test;
+
+class Deploy
+{
+    // Gets the newest code, then installs the packages. It stops when a step fails.
+    public static function run(string $branch): bool
+    {
+        if (Process::run('git', ['pull', 'origin', $branch])->exitCode() != 0) {
+            return false;
+        }
+        return Process::run('npm', ['ci'])->exitCode() == 0;
+    }
+}
+
+Test::answerProcess('git', { exitCode: 1 });
+Test::answerProcess('npm');
+
+// git fails, so the method must not run npm.
+Test::assertSame(Deploy::run('main'), false);
+Test::assertCount(Test::sentCli(), 1);
+Test::assertSame(Test::sentCli()[0]->argv(), ['pull', 'origin', 'main']);
+
+// This prints `npm did not run after git failed`.
+echo "npm did not run after git failed\n";

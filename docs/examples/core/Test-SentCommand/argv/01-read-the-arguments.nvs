@@ -1,0 +1,14 @@
+<?nvs
+// Shows how to read the arguments of a command your program ran.
+
+use Core\Process;
+use Core\Test;
+
+Test::answerProcess('git');
+Process::run('git', ['log', '--oneline', '-5']);
+
+// `argv()` returns the arguments in order. The path `git` is not in the list.
+// This prints `log`, `--oneline` and `-5`, one on each line.
+foreach (Test::sentCli()[0]->argv() as string $argument) {
+    echo $argument, "\n";
+}
