@@ -605,6 +605,9 @@ fn serve_generation(
                                         saved = index.generation();
                                     }
                                     backlog = VecDeque::new();
+                                    // Forgetting the last event's texts only
+                                    // lets a repeat of it start its turn.
+                                    source_texts = SourceTexts::default();
                                     nvs_runtime::long_idle::free_caches();
                                     nvs_runtime::budget::return_freed_memory();
                                     rest = Rest::LongIdle;
@@ -5066,7 +5069,7 @@ const EXTENSIONS: &str = "**/*.nvsx";
 ///
 /// **Cost:** one read and one hash of each closed source an event names, which
 /// the turn it starts reads anyway, and the paths of the last event, kept
-/// until the next one.
+/// until the next one or the long idle.
 #[derive(Default)]
 struct SourceTexts(Vec<(PathBuf, Option<nvs_config::cache::Digest>)>);
 
