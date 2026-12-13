@@ -759,7 +759,7 @@
     "Core\\Db::quoteIdentifier": "64cb4c3392d156f3"
   },
   "docs/examples/core/Db/statementCount/about.md": {
-    "Core\\Db::statementCount": "170f78d96bb01014"
+    "Core\\Db::statementCount": "a5bf3243b10e3e44"
   },
   "docs/examples/core/Db-Column/isNullable/about.md": {
     "Core\\Db\\Column::isNullable": "8983261c326c721e"
@@ -6122,7 +6122,7 @@
     "Core\\Db::quoteIdentifier": "595425ef88019cd4"
   },
   "help:Core\\Db::statementCount": {
-    "Core\\Db::statementCount": "1d92d8e7861bc0ae"
+    "Core\\Db::statementCount": "f59b2390e8803cf7"
   },
   "help:Core\\Db::Tls": {
     "Core\\Db::Tls": "8ff4bad2a4c16a5f"
@@ -6149,7 +6149,7 @@
     "Core\\Db\\Connection::execute": "e7b758284abc6483"
   },
   "help:Core\\Db\\Connection::executeMany": {
-    "Core\\Db\\Connection::executeMany": "e765b5f67bc2fb1c"
+    "Core\\Db\\Connection::executeMany": "943173c0a7099f13"
   },
   "help:Core\\Db\\Connection::isOpen": {
     "Core\\Db\\Connection::isOpen": "65906f61f229e8f9"
@@ -6284,13 +6284,13 @@
     "Core\\Db\\Transaction::execute": "b2db1ae4ac45b6b3"
   },
   "help:Core\\Db\\Transaction::executeMany": {
-    "Core\\Db\\Transaction::executeMany": "7ed5419b544fcb3b"
+    "Core\\Db\\Transaction::executeMany": "28adc5ba54459161"
   },
   "help:Core\\Db\\Transaction::query": {
     "Core\\Db\\Transaction::query": "1f8e64131091ed76"
   },
   "help:Core\\Db\\Transaction::queryAs": {
-    "Core\\Db\\Transaction::queryAs": "b78319115c07272a"
+    "Core\\Db\\Transaction::queryAs": "5d7bc9fa3a6ff38e"
   },
   "help:Core\\Db\\Transaction::queryEach": {
     "Core\\Db\\Transaction::queryEach": "1ab255ea798258ae"
