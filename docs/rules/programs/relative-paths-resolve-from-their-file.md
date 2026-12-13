@@ -48,7 +48,8 @@ folder, from the same folder a string literal is joined to, and the program runs
 `thisDirectory($join)` adds a relative string literal to the folder, lexically; any other `$join` does not
 compile (`E0837`), and `Core\Path::join(Core\Path::thisDirectory(), $part)` joins a path the program
 builds. There are no magic constants: `__FILE__` and `__DIR__` stay `E0319`, and that diagnostic's
-help names the two members. A program wants its folder as a value where no path parameter is: to
+help names the two members. The method's name has its own member,
+`Core\Reflect::thisMethod()` (`rule:classes/this-method-names-the-method-that-contains-it`). A program wants its folder as a value where no path parameter is: to
 build a path from parts it computes, to hand a folder to a library, to print where it runs from.
 Both members read the folder a string literal is joined to, so the two never disagree, and a file
 reached through `require` names itself and not the entry file. A literal `null` for `$join` is the

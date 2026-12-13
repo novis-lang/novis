@@ -1,0 +1,62 @@
+--TEST--
+`Core\Reflect::thisMethod()` returns the name of the method whose body contains the call: an ordinary method, a static method, a constructor, an anonymous function inside a method, a method an `extend` block adds and an interface method with a body — `rule:classes/this-method-names-the-method-that-contains-it`
+--FILE--
+<?nvs
+namespace Shop;
+
+use Core\Time\Weekday;
+use Shop\WeekdayTools;
+
+interface Described {
+    public function describe(): string { return Core\Reflect::thisMethod(); }
+}
+
+class Cart implements Described {
+    public string $made;
+
+    public function constructor() {
+        $this->made = Core\Reflect::thisMethod();
+    }
+
+    public function save(): string {
+        return Core\Reflect::thisMethod();
+    }
+
+    public static function open(): string {
+        return Core\Reflect::thisMethod();
+    }
+
+    // An anonymous function has no name, so it gives the name of the method around it.
+    public function later(): callable(): string {
+        return fn (): string => Core\Reflect::thisMethod();
+    }
+
+    // The qualified name is the class name, `::` and the method's name.
+    public function qualified(): string {
+        return self::class . '::' . Core\Reflect::thisMethod();
+    }
+}
+
+extend Weekday as WeekdayTools {
+    public function tag(): string {
+        return Core\Reflect::thisMethod();
+    }
+}
+
+var $cart = new Cart();
+echo $cart->made, "\n";
+echo $cart->save(), "\n";
+echo Cart::open(), "\n";
+var $later = $cart->later();
+echo $later(), "\n";
+echo $cart->qualified(), "\n";
+echo Weekday::Monday->tag(), "\n";
+echo $cart->describe(), "\n";
+--EXPECT--
+constructor
+save
+open
+later
+Shop\Cart::qualified
+tag
+describe

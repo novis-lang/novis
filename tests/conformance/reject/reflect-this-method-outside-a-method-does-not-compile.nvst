@@ -1,0 +1,41 @@
+--TEST--
+`Core\Reflect::thisMethod()` outside a method body does not compile: in a script's own code, a property's default value, a constant's value, an attribute argument and a property hook. Its callable form does not compile either — `rule:classes/this-method-names-the-method-that-contains-it`
+--FILE--
+<?nvs
+attribute Tag on method { name: string }
+
+class Cart {
+    public const string KIND = Core\Reflect::thisMethod();
+
+    public string $made = Core\Reflect::thisMethod();
+
+    // A hook is not a method, so it has no method name.
+    public string $label {
+        get => Core\Reflect::thisMethod();
+    }
+
+    #[Tag(name: Core\Reflect::thisMethod())]
+    public function save(): void {}
+}
+
+echo Core\Reflect::thisMethod(), "\n";
+
+// The name is known only while compiling, so the call cannot be stored as a value.
+var $name = Core\Reflect::thisMethod(...);
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E08XX]: %s
+%A
+error[E08XX]: %s
+%A
+error[E08XX]: %s
+%A
+error[E08XX]: %s
+%A
+error[E08XX]: %s
+%A
+error[E08XX]: %s
+%A
+error: aborting due to 6 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

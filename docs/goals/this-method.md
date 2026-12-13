@@ -6,7 +6,7 @@ context: [crates/nvs-types/src/paths.rs, crates/nvs-stdlib/src/reflect.rs, docs/
 stages:
   - id: 1
     title: "the rule says what Core\\Reflect::thisMethod returns and where it compiles, and its cases are written"
-    status: open
+    status: done
     context: [docs/agent/doc-style.md, docs/rules/classes/no-free-functions-or-constants.md, docs/rules/classes/a-constant-value-is-folded-when-the-program-compiles.md, tests/conformance/core/path-this-file-and-this-directory-name-the-file-that-wrote-them.nvst, tests/conformance/reject/path-this-directory-joins-only-a-written-relative-path.nvst]
   - id: 2
     title: the checker replaces every call with the method's name, and every other place does not compile
@@ -150,19 +150,19 @@ writing subagents.
 
 ### 1. the rule says what Core\Reflect::thisMethod returns and where it compiles, and its cases are written
 
-- [ ] `docs/rules/classes/this-method-names-the-method-that-contains-it.md:1`: the rule, written the
+- [x] `docs/rules/classes/this-method-names-the-method-that-contains-it.md:1`: the rule, written the
   way `docs/agent/doc-style.md` says, from this file's standing decisions: the member, its result,
   which method an anonymous function gives, every place that does not compile, the fold and what it
   costs. Its Declined list: `__METHOD__` and `__FUNCTION__`, a qualified-name member, a home on
   `Core\Debug`, a name inside a hook. Then `bun nv rules --render` and `bun nv rules --check`.
-- [ ] `docs/rules/programs/relative-paths-resolve-from-their-file.md:50`: the no-magic-constants
+- [x] `docs/rules/programs/relative-paths-resolve-from-their-file.md:50`: the no-magic-constants
   sentence links the new rule for the method's name. `bun nv rules --render` again.
-- [ ] `tests/conformance/core/reflect-this-method-names-the-method-that-contains-it.nvst:1`: one case
+- [x] `tests/conformance/core/reflect-this-method-names-the-method-that-contains-it.nvst:1`: one case
   that prints the name from an ordinary method, a static method, a constructor, an anonymous function
   inside a method, a method an `extend` block adds and an interface method with a body. Its expected
   output is written now and never edited to pass. It pins the rule this goal writes,
   `docs/rules/classes/this-method-names-the-method-that-contains-it.md`.
-- [ ] `tests/conformance/reject/reflect-this-method-outside-a-method-does-not-compile.nvst:1`: one
+- [x] `tests/conformance/reject/reflect-this-method-outside-a-method-does-not-compile.nvst:1`: one
   case per place in the standing decisions that does not compile, and the callable form, each
   expecting the new code. The code number is a placeholder until stage 2 takes it, and stage 2 writes
   the real number in.
@@ -225,15 +225,37 @@ They share no file, so they run side by side, and none of them builds.
 
 ### State
 
-No work has started.
+Stage 1 is done. The rule `rule:classes/this-method-names-the-method-that-contains-it` is written,
+with status `designed` and `goal: this-method` in its record
+(`data/rules/classes/this-method-names-the-method-that-contains-it.json`). Stage 2's last item sets
+the status to `shipped` and drops `goal`. `rule:programs/relative-paths-resolve-from-their-file`
+links it. `bun nv rules --check` is green.
+
+The acceptance sweep's nightly reds were from commit `a786f45b5d`, 92 commits behind this goal's
+start. `bun nv ci --check` is green at `16f76a36ba`, and `db-time-and-schema`'s last verify was
+green there, so this session changed nothing for them. The `asan` and `conformance 2/2` jobs stopped
+with no message; if the next nightly shows them again, a `reader` subagent reads that log.
+
+Both cases are red until stage 2, and so is every suite that runs them
+(`bun nv suite tests/conformance/` and the conformance runner in `cargo test`):
+
+- `tests/conformance/core/reflect-this-method-names-the-method-that-contains-it.nvst`: its
+  expected output is final. The anonymous function is the arrow form, the only one the corpus uses.
+- `tests/conformance/reject/reflect-this-method-outside-a-method-does-not-compile.nvst`: six errors,
+  each `error[E08XX]: %s` and `%A`. Stage 2 writes the real code in for `E08XX`. The six are in
+  source order: the constant, the property default, the hook, the attribute argument, the top-level
+  call and the callable form. If the checker reports them in another order, only the order of the
+  six blocks may change, never their number.
 
 ### Next
 
-Stage 1, all four items. They share the rule and the two case files, so one session takes them in
-order: the rule fragment `docs/rules/classes/this-method-names-the-method-that-contains-it.md:1`,
-then the link at `docs/rules/programs/relative-paths-resolve-from-their-file.md:50`, then the two
-cases `tests/conformance/core/reflect-this-method-names-the-method-that-contains-it.nvst:1` and
-`tests/conformance/reject/reflect-this-method-outside-a-method-does-not-compile.nvst:1`. Both cases
-stay red until stage 2.
+Stage 2, all eight items, in their order. One session: they share `nvs-types`. Anchors: the member
+at `crates/nvs-stdlib/src/reflect.rs:429`, the `Env` field at `crates/nvs-types/src/lib.rs:822`, the
+fold beside `crates/nvs-types/src/paths.rs:261`, called from `crates/nvs-types/src/expr/calls.rs:1066`,
+the table entry at `crates/nvs-types/src/expr_table.rs:4254`, the lowering at
+`crates/nvs-ir/src/lower/expr.rs:384`, the code beside `crates/nvs-diagnostics/src/code/types_e08.rs:647`,
+the help at `crates/nvs-hir/src/members.rs:2382`. The property default, the constant and the
+attribute argument may already fail with another code (`E0792` for a fold): the new code must come
+first at those three places.
 
 ### Backlog
