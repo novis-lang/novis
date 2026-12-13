@@ -9,8 +9,9 @@ use crate::util::UncheckedOptionExt;
 use crate::word_lock::WordLock;
 use core::{
     cell::{Cell, UnsafeCell},
+    mem::MaybeUninit,
     ptr,
-    sync::atomic::{AtomicPtr, AtomicUsize, Ordering},
+    sync::atomic::{AtomicBool, AtomicPtr, AtomicUsize, Ordering},
 };
 use smallvec::SmallVec;
 use std::time::{Duration, Instant};
@@ -61,9 +62,33 @@ const LOAD_FACTOR: usize = 3;
 /// at once.
 const INITIAL_THREADS: usize = 256;
 
+/// Novis patch: the buckets of the first table.
+const FIRST_BUCKETS: usize = (INITIAL_THREADS * LOAD_FACTOR).next_power_of_two();
+
+/// Novis patch: the first table lives in static storage, so making it at the first park allocates
+/// nothing on the heap. Upstream boxes it, and a process whose first park came after a reading at
+/// rest read 64 KiB more at the next one. Only a table grown past [`INITIAL_THREADS`] is on the
+/// heap. The storage is written once, by the thread that wins `making`, and then published
+/// through `HASHTABLE`.
+struct FirstTable {
+    making: AtomicBool,
+    buckets: UnsafeCell<MaybeUninit<[Bucket; FIRST_BUCKETS]>>,
+    table: UnsafeCell<MaybeUninit<HashTable>>,
+}
+
+// SAFETY: one thread writes the storage, once, before `HASHTABLE` publishes it with `Release`, and
+// every other thread reads it only through `HASHTABLE`, as it reads a boxed table.
+unsafe impl Sync for FirstTable {}
+
+static FIRST: FirstTable = FirstTable {
+    making: AtomicBool::new(false),
+    buckets: UnsafeCell::new(MaybeUninit::uninit()),
+    table: UnsafeCell::new(MaybeUninit::uninit()),
+};
+
 struct HashTable {
-    // Hash buckets for the table
-    entries: Box<[Bucket]>,
+    // Hash buckets for the table. They are never freed, as the table is not.
+    entries: &'static [Bucket],
 
     // Number of bits used for the hash function
     hash_bits: u32,
@@ -72,11 +97,16 @@ struct HashTable {
     _prev: *const HashTable,
 }
 
+/// The bits the hash function uses for a table of `size` buckets, a power of two.
+#[inline]
+fn hash_bits_of(size: usize) -> u32 {
+    0usize.leading_zeros() - size.leading_zeros() - 1
+}
+
 impl HashTable {
     #[inline]
     fn new(num_threads: usize, prev: *const HashTable) -> Box<HashTable> {
         let new_size = (num_threads * LOAD_FACTOR).next_power_of_two();
-        let hash_bits = 0usize.leading_zeros() - new_size.leading_zeros() - 1;
 
         let now = TimeoutInstant::now();
         let mut entries = Vec::with_capacity(new_size);
@@ -86,8 +116,8 @@ impl HashTable {
         }
 
         Box::new(HashTable {
-            entries: entries.into_boxed_slice(),
-            hash_bits,
+            entries: Box::leak(entries.into_boxed_slice()),
+            hash_bits: hash_bits_of(new_size),
             _prev: prev,
         })
     }
@@ -239,29 +269,48 @@ fn get_hashtable() -> &'static HashTable {
 /// Returns a reference to the latest hash table, creating one if it doesn't exist yet.
 /// The reference is valid forever. However, the `HashTable` it references might become stale
 /// at any point. Meaning it still exists, but it is not the instance in active use.
+///
+/// Novis patch: the table is written into [`FIRST`]'s static storage, never boxed. The thread that
+/// sets `making` writes it and publishes it, and any other thread yields until it is published.
 #[cold]
 fn create_hashtable() -> &'static HashTable {
-    let new_table = Box::into_raw(HashTable::new(INITIAL_THREADS, ptr::null()));
-
-    // If this fails then it means some other thread created the hash table first.
-    let table = match HASHTABLE.compare_exchange(
-        ptr::null_mut(),
-        new_table,
-        Ordering::AcqRel,
-        Ordering::Acquire,
-    ) {
-        Ok(_) => new_table,
-        Err(old_table) => {
-            // Free the table we created
-            // SAFETY: `new_table` is created from `Box::into_raw` above and only freed here.
-            unsafe {
-                let _ = Box::from_raw(new_table);
+    if FIRST
+        .making
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        loop {
+            let table = HASHTABLE.load(Ordering::Acquire);
+            if !table.is_null() {
+                // SAFETY: when not null, `HASHTABLE` always points to a `HashTable` that is never
+                // freed.
+                return unsafe { &*table };
             }
-            old_table
+            std::thread::yield_now();
         }
+    }
+
+    let now = TimeoutInstant::now();
+    let buckets = FIRST.buckets.get().cast::<Bucket>();
+    for i in 0..FIRST_BUCKETS {
+        // SAFETY: only this thread won `making`, so only it writes the storage, and `i` is within
+        // the array. We must ensure the seed is not zero.
+        unsafe { buckets.add(i).write(Bucket::new(now, i as u32 + 1)) };
+    }
+    // SAFETY: every bucket was written above, and the storage is static and never written again.
+    let entries: &'static [Bucket] = unsafe { core::slice::from_raw_parts(buckets, FIRST_BUCKETS) };
+    let table = FIRST.table.get().cast::<HashTable>();
+    // SAFETY: as for the buckets, only this thread writes the table, once.
+    unsafe {
+        table.write(HashTable {
+            entries,
+            hash_bits: hash_bits_of(FIRST_BUCKETS),
+            _prev: ptr::null(),
+        })
     };
-    // SAFETY: The `HashTable` behind `table` is never freed. It is either the table pointer we
-    // created here, or it is one loaded from `HASHTABLE`.
+    // No other thread stores to `HASHTABLE` while it is null: `grow_hashtable` reads a table first.
+    HASHTABLE.store(table, Ordering::Release);
+    // SAFETY: the table was written above and lives in static storage.
     unsafe { &*table }
 }
 
