@@ -388,43 +388,49 @@ are disjoint. None of them builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 6 are done. Stage 7 fixed six causes in four verifies: 8ff63080bd, 5cec70c5dc,
-ee18227114, e84dec0967, e186d680c8, and a243114dff (`nvs test --watch` reads its heap between two
-passes of the change check, `Watch::between_passes` in `crates/nvs-cli/src/script.rs`).
+Stages 1 to 6 are done. Stage 7 fixed nine causes over five verifies, the last in 8be3e49bfb,
+and nightly 49004866603's reds were all fixed or not reproduced at HEAD. The sixth verify (at
+c5f53c14ea) named one red, and every other step was green: `a_disk_change_grows_nothing`, 32
+bytes. That test was red at the fourth verify too, and three causes of it are fixed already
+(2f5a997f30, e3adaf2a6e, 2ed22b10cc). This session found where the rest of it reproduces, not
+its cause, and changed no code.
 
-The fourth `looper verify` (at a243114dff) named one red: `a_disk_change_grows_nothing`, 64
-bytes. Its cause is fixed in three commits:
-
-- 2f5a997f30: a postings key whose first poster is unposted moves to a record still posted
-  (`remove_shared`, `crates/nvs-lsp/src/index.rs`), tested by
-  `a_shared_key_moves_to_a_record_still_posted`.
-- e3adaf2a6e: a watcher event over a closed source whose text the event before found starts no
-  turn (`SourceTexts`, `crates/nvs-lsp/src/server.rs`), tested by
-  `a_second_event_over_the_same_text_starts_no_turn`.
-- 2ed22b10cc: such an event also returns before `documents.raise()`
-  (`names_only_closed_sources`). The raise had made the open document's kept analysis stale, and
-  `republish_dimming` analysed `Part1` again with its own copies of every name.
-
-Six copies at once: about one in nine failed before the fixes, and 60 of 60 passed after them.
-Whole rounds failed together once, while other sessions loaded the machine.
-
-The fifth verify (at 2ed22b10cc) named two reds, both from these fixes, and both are fixed:
-`cold_memory` (a46cdf413f: the long idle frees `SourceTexts`) and the index's one construction
-site check (8be3e49bfb: the shared-key test builds through `SymbolIndex::build`). Each passes by
-name. Nightly 49004866603's reds were all fixed or not reproduced at HEAD.
+- **Only verify's coverage build reproduces it, with all four tests in the process.** Eight
+  copies at once: 13 of 64 and 6 of 64 failed. The plain debug build failed 0 of 66, and the disk
+  test alone in the coverage build 0 of 36. How to build and run it is under *Next*.
+- **The growth is not one kept block.** It is -368 to +632 bytes, always a multiple of 8. The
+  block dumps at the two rests differ by about 500 blocks each way, at new addresses and with the
+  same sizes. Netted by size, blocks of 11 bytes fall by 9 to 12, and blocks of 16, 32 and 40 rise.
+  So the server keeps state of a different shape at the two rests: strings and small records,
+  probably a set of names or paths that depends on how the watcher's events fell.
+- **Tracing in the coverage build gives `<unknown>` frames**, so `NVS_BLOCKS_TRACE` cannot name
+  an owner there. One copy also hung once: `no awaited message within 60s`, with no publish read.
 
 ### Next
 
 Stage 7, at a full gate.
-- Run `looper verify` once more: the sixth, at 8be3e49bfb. If it is green, run `bun nv verify
-  --doc` and `bun nv ci --check`, then `bun nv close --goal db-time-and-schema`, and fix each red.
-- If `a_disk_change_grows_nothing` is red again, reproduce with six copies of its test binary at
-  once (`cargo test --test lsp_zero_growth --no-run`), on a machine no other session loads.
-  The scratch scripts are deleted. Use a copy runner that kills a copy past a bound, because a
-  copy can hang and `timeout` does not end it on Windows.
-- Tests that may go red from this session's change: a test that writes a closed `.nvs` file back
-  with its same text and waits for a publish. This session did not search for one, and verify
-  names it if it exists.
+- The coverage build: `CARGO_TARGET_DIR=target/covws`,
+  `RUSTC_WORKSPACE_WRAPPER=tools/covwrap/target/release/covwrap.exe`, `cargo test --target
+  <triple> --test lsp_zero_growth --no-run` (add `--features nvs-lsp/blocks` for dumps). Set
+  `LLVM_PROFILE_FILE`, `NVS_FOOTPRINT_LOG` and `TMP` per copy, as verify does.
+- The per-thread balances do not name the owner: one thread allocates a block and another frees
+  it, so each balance moves by up to 375 KB around a sum that moves by hundreds of bytes.
+- Tracing makes every test of the binary fail, because the backtraces are heap. Diff the dumps,
+  never the live heap, when a size is traced. The test and the server both write
+  `blocks-<n>.txt` from 0 into `NVS_BLOCKS_DIR` (`dump_blocks` in
+  `crates/nvs-lsp/tests/lsp_zero_growth.rs` and in `crates/nvs-lsp/src/server.rs`), so a later
+  dump can overwrite an earlier one. Check the files' times before you diff two.
+- Find the owner of `a_disk_change_grows_nothing`'s step. Make the coverage build symbolize, or
+  find a plain build that reproduces: try the debug build with `-C instrument-coverage` alone.
+  Then trace 11 and 40 bytes, diff the rest after the second run against the rest after the
+  tenth, net by backtrace, and read the frames. Build a copy runner first. It runs N copies at
+  once, kills a copy past a bound (`timeout` does not end one on Windows), gives each its own
+  `NVS_BLOCKS_DIR` and `TMP`, and keeps the folder of each failed copy. This session's runner
+  and diff scripts are deleted. A runner written for the third time is a `bun nv` command.
+- Once the cause is fixed, run `looper verify` again: the seventh. If it is green, run `bun nv
+  verify --doc` and `bun nv ci --check`, then `bun nv close --goal db-time-and-schema`, and fix
+  each red.
+- Tests that may go red: none from this session, which changed no code.
 
 - Any edit to `crates/nvs-stdlib/src/db/registry.rs` makes every `Core\Db` figure stale again. Then
   rerun `bun nv proofs --record-perf --group <class>` for each class `--owed` names, on an idle

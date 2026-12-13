@@ -31,6 +31,10 @@ session the bullets it ranks highest for the live goal, and names how many more 
   `cargo test` runs. Six copies at once turned it red about once in nine, and the block dumps of
   every copy showed the step in green runs too. See `crates/nvs-lsp/tests/lsp_zero_growth.rs`,
   `dump_blocks`.
+- **Reproduce a verify-only red with verify's own binary, every test of it in the process.** In
+  `db-time-and-schema`'s stage 7, the debug build of `lsp_zero_growth` was green 66 times in eight
+  copies at once. The disk test alone was green 36 times. The `target/covws` build with all four
+  tests failed 13 of 64. See `tools/nv/lib/covws.ts`, `covwsCargo`.
 - **Read a live-heap reading only between two passes of a background thread.** In
   `db-time-and-schema`'s stage 7, `nvs test --watch` read its heap while the revalidate thread
   hashed the watched files, and the watched-run test read -176 under load. See
