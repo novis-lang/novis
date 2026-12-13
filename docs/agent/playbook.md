@@ -26,6 +26,10 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **When one more block of a shared name rests, count that name's blocks by trace in every dump,
+  not only the one that grew.** In `db-time-and-schema`'s stage 7, the plan's copies of names
+  varied 8 or 9 from rest to rest while the total stayed 51. Only at 52 did two records hold two
+  copies of one name. See `crates/nvs-lsp/src/index.rs`, `share_posted`.
 - **Set `NVS_TEST_PDB=1` before you read a backtrace from an integration test on Windows.** In
   `db-time-and-schema`'s stage 7, two sessions read `<unknown>` or nonsense frames from
   `NVS_BLOCKS_TRACE` dumps. Integration tests link with `/DEBUG:NONE`, and a stale `.pdb` beside
