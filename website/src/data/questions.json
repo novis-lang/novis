@@ -16276,11 +16276,11 @@
   },
   "/reference/core/test/": {
     "feature": "Core\\Test",
-    "hash": "9aa643aa387aadcc",
+    "hash": "e2bb5432df7e5f2e",
     "questions": [
       "How do I write unit tests in Novis?",
       "Check results inside a test method",
-      "Fake web services and the clock in tests",
+      "Fake web services, commands and the clock in tests",
       "Run tests with nvs test",
       "Which checks can a test use?",
       "Test a command program and read its output"
@@ -16327,6 +16327,17 @@
       "Test what my code does when an email is rejected",
       "Fake a connection lost after the email was sent",
       "Check that a sign-up works when the welcome mail fails"
+    ]
+  },
+  "/reference/core/test/answerprocess/": {
+    "feature": "Core\\Test::answerProcess",
+    "hash": "61e251c8ca4569a3",
+    "questions": [
+      "How do I fake a command in a test?",
+      "Test code that runs git without running git",
+      "Give a fake output and exit code to Core\\Process::run",
+      "Test what my code does when a command fails",
+      "Why does my test throw for a command with no result?"
     ]
   },
   "/reference/core/test/answersocket/": {
@@ -16546,6 +16557,16 @@
       "Give a command input on stdin in a test",
       "Test the usage message when an argument is missing",
       "Why does a command run inside a request throw a LogicError?"
+    ]
+  },
+  "/reference/core/test/sentcli/": {
+    "feature": "Core\\Test::sentCli",
+    "hash": "e998ee18c2fe159b",
+    "questions": [
+      "How do I check which commands my program ran in a test?",
+      "List the commands my code tried to run",
+      "Test that a deploy stops after a failed step",
+      "Does sentCli include a command with no fake result?"
     ]
   },
   "/reference/core/test/senthttp/": {
@@ -16934,6 +16955,36 @@
       "Check the output of my CLI in a test",
       "Read standard output as a string after a test run",
       "Test the text a command prints for given arguments"
+    ]
+  },
+  "/reference/core/test-sentcommand/": {
+    "feature": "Core\\Test\\SentCommand",
+    "hash": "760340fc28f6662f",
+    "questions": [
+      "What does Core\\Test::sentCli return?",
+      "Read one command my program ran in a test",
+      "Which methods does a sent command have?",
+      "Can I create a SentCommand myself?"
+    ]
+  },
+  "/reference/core/test-sentcommand/argv/": {
+    "feature": "Core\\Test\\SentCommand::argv",
+    "hash": "e5ab4497f7f525fc",
+    "questions": [
+      "How do I check the arguments my code passed to a command?",
+      "Is the program path in the argument list?",
+      "Check that a folder name with spaces is one argument",
+      "What does argv return for a command with no arguments?"
+    ]
+  },
+  "/reference/core/test-sentcommand/path/": {
+    "feature": "Core\\Test\\SentCommand::path",
+    "hash": "315c9529e0b8ec74",
+    "questions": [
+      "How do I check which program my code ran?",
+      "Is the command path changed to a full path?",
+      "Test that a class runs the program from its setting",
+      "Read the path of a command in a test"
     ]
   },
   "/reference/core/test-sentmail/": {

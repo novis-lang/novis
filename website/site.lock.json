@@ -3195,7 +3195,7 @@
     "Core\\Test::answerMail": "f748cf0f74b0e573"
   },
   "docs/examples/core/Test/answerProcess/about.md": {
-    "Core\\Test::answerProcess": "dbc211ccf0c84d51"
+    "Core\\Test::answerProcess": "dcfb2e0d24e81ace"
   },
   "docs/examples/core/Test/answerSocket/about.md": {
     "Core\\Test::answerSocket": "f65cb439037211d8"
@@ -3261,7 +3261,7 @@
     "Core\\Test::run": "478c363301018070"
   },
   "docs/examples/core/Test/sentCli/about.md": {
-    "Core\\Test::sentCli": "7c8b5efff5edc93a"
+    "Core\\Test::sentCli": "4e64d880db9a08b1"
   },
   "docs/examples/core/Test/sentHttp/about.md": {
     "Core\\Test::sentHttp": "9ed3c203cc678e90"
@@ -3363,10 +3363,10 @@
     "Core\\Test\\RunResult::stdout": "aadba4a3429ec9eb"
   },
   "docs/examples/core/Test-SentCommand/argv/about.md": {
-    "Core\\Test\\SentCommand::argv": "d717853d7fe8488a"
+    "Core\\Test\\SentCommand::argv": "43c639054c638286"
   },
   "docs/examples/core/Test-SentCommand/path/about.md": {
-    "Core\\Test\\SentCommand::path": "39a95d9b8fced31f"
+    "Core\\Test\\SentCommand::path": "447cb1ff4059aa7d"
   },
   "docs/examples/core/Test-SentMail/attachments/about.md": {
     "Core\\Test\\SentMail::attachments": "007e79d403772e76"
@@ -8693,7 +8693,7 @@
     "Core\\Test::answerMail": "55c463c7d3c46905"
   },
   "help:Core\\Test::answerProcess": {
-    "Core\\Test::answerProcess": "aff554d57de166d4"
+    "Core\\Test::answerProcess": "572f14f433eb3451"
   },
   "help:Core\\Test::answerSocket": {
     "Core\\Test::answerSocket": "3172d7fae60f43a1"
@@ -8759,7 +8759,7 @@
     "Core\\Test::run": "0d96274e79359703"
   },
   "help:Core\\Test::sentCli": {
-    "Core\\Test::sentCli": "ba0db0643aae32f1"
+    "Core\\Test::sentCli": "e0cf36f3e030f089"
   },
   "help:Core\\Test::sentHttp": {
     "Core\\Test::sentHttp": "bf7b56c93d5214cd"
@@ -8864,10 +8864,10 @@
     "Core\\Test\\RunResult::stdout": "82fcb42cea4ce387"
   },
   "help:Core\\Test\\SentCommand::argv": {
-    "Core\\Test\\SentCommand::argv": "3414c798a6c0de71"
+    "Core\\Test\\SentCommand::argv": "9debce8d4257c414"
   },
   "help:Core\\Test\\SentCommand::path": {
-    "Core\\Test\\SentCommand::path": "14c617b654845398"
+    "Core\\Test\\SentCommand::path": "9d8d0e5f5f7a1ebe"
   },
   "help:Core\\Test\\SentMail::attachments": {
     "Core\\Test\\SentMail::attachments": "7c0b4fc02812d843"

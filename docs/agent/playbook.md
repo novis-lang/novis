@@ -26,6 +26,10 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **Run `bun nv close --goal <slug>` yourself before you write `DONE`.** In `process-answers`'
+  stage 3, the session closed with a build, clippy and its tests, and `DONE` was refused. The
+  close check had four reds: rustfmt, two stale renders, and the website's questions and roadmap.
+  See `tools/nv/cmd/close.ts`.
 - **Read the newest CI run's failed jobs before you read a sweep's nightly reds.** In
   `process-answers`' stage 1, the sweep named fourteen red jobs of a nightly run 125 commits behind
   HEAD. A newer push run had one red job, and the other thirteen were fixed already. See

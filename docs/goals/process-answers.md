@@ -135,9 +135,12 @@ modelled on `docs/examples/core/Test-SentMail/`.
 The sweep's nightly reds (run 49004866603) are stale. The newest push run, 49065972455, has one red
 job, `test / macos-aarch64 (tests)`, which `macos-heap-at-rest` owns.
 
-Every stage is done. Stage 3 closed with `cargo build`, `cargo clippy --all-targets -- -D warnings`
-and `cargo test --lib test::commands` (2 passed), all green, with no edit, so the recorded perf
-stays current. The goal's checks run at its `DONE`.
+Every stage is done, and `bun nv close --goal process-answers` exits 0. The refused `DONE` had four
+reds, all now fixed. `cargo fmt` reformatted `test/commands.rs`. The rulebook page and
+`core.json`/`llms-full.txt` were rendered again. The five new pages got their questions in
+`questions.json`, and `Core\Test`'s page was restamped with six. `macos-heap-at-rest` is in
+`roadmap.json`'s `internal`. The reformat made the eight texts stale, and they were restamped
+unchanged. The goal's proofs check stays green after the reformat.
 
 Stages 1 and 2 are done. The four features (`Core\Test::answerProcess`, `sentCli`,
 `Core\Test\SentCommand::path` and `argv`) have their cards, examples, attacks, benches, `about.md`,

@@ -1183,7 +1183,22 @@ certificates, leaf first, each over a fresh P-256 key, because a real server sen
 intermediate and a `peerChain()` example should show that order. A prefix row whose URL names no
 scheme is not checked for `http://`.
 
-`answerHttp`, `tlsSession`, `answerSocket` and `Core\Test::answerCli` throw a `LogicError` in work
+A command a program runs is answered the same way, with a switch of its own.
+`Core\Test::answerProcess(string $path, {stdout?, stderr?, exitCode?})` adds a row matched on the path
+exactly, and a later row for one path replaces the earlier one. From the first row on, `Core\Process::run`
+starts nothing: it returns the row's result, and a path with no row throws a `LogicError` naming it.
+The `process.exec` grant, the refused shell targets, the folder and the environment are still judged
+first, so a test reaches no program its code could not start. A bare name is not looked up on `PATH`.
+`Core\Test::sentCli(): array<Core\Test\SentCommand>` returns each command run since the first row,
+oldest first, with `path()` and `argv()`. A command that threw is recorded too. `Core\Process::spawn`
+reads the same rows and starts nothing either. Its handle's `readStdout` and `readStderr` return the
+row's output in chunks, `writeStdin` discards what it is given, `wait` returns the row's exit code and
+what no read took, and `kill` ends it. An answered child has no `timeout` and files no trace event,
+because nothing ran. The two switches are separate: an HTTP row does not stop a real
+command, and a process row does not take the test off the network, so a row of one kind never changes
+a call of the other.
+
+`answerHttp`, `tlsSession`, `answerSocket`, `answerProcess` and `Core\Test::answerCli` throw a `LogicError` in work
 a server runs: a request, a connection, a scheduled fire and a job, outside `nvs test`. A test left in a
 served program would otherwise give it replies no host sent. A test, a request or run a test makes, and
 a CLI program may call them, because every example and attack that calls a host runs under `nvs run`
@@ -1191,9 +1206,15 @@ and answers itself from this table.
 
 - **Memory:** one copy of a described chain, about 1 KB, per registered answer that names a session,
   for the life of the test's context, and a fresh `Core\Http\TlsInfo` per reply that answer serves,
-  released with the reply. A program outside a test pays nothing.
+  released with the reply. A process row is its path and its two outputs, and a sent command its
+  path and arguments, both for the life of the test's context. An answered `spawn` copies its row's
+two outputs once, for the life of the task that holds the handle. A program outside a test pays nothing
+  beyond one check of an empty list per `Core\Process` call.
 
 **Declined:**
+- **One switch for HTTP rows and process rows.** A test that answers one HTTP call would then fail
+  every real command it runs, such as a `git` its fixture needs. Each switch takes the test off the
+  one outside world its rows describe.
 - **Refusing the four members everywhere outside `nvs test`.** Every example, attack and bench that
   calls a host would need a test class around it, and a CLI program that fakes its own calls harms
   nobody but itself.

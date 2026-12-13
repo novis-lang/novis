@@ -338,7 +338,11 @@ mod tests {
         let mut ctx = Ctx::buffered();
         assert!(!ctx.faked_http().is_process_armed(), "no row yet");
         assert_eq!(
-            refused(&mut ctx, member, &[path, first, Value::null(), Value::int(0)]),
+            refused(
+                &mut ctx,
+                member,
+                &[path, first, Value::null(), Value::int(0)]
+            ),
             None
         );
         assert_eq!(
@@ -350,7 +354,10 @@ mod tests {
             .faked_http()
             .process_for("/opt/none/git")
             .expect("the row for the path");
-        assert_eq!(row.stdout, b"main\n", "the later row replaces the earlier one");
+        assert_eq!(
+            row.stdout, b"main\n",
+            "the later row replaces the earlier one"
+        );
         assert_eq!(row.stderr, b"warning\n");
         assert_eq!(row.exit_code, 3);
         assert!(
@@ -359,16 +366,27 @@ mod tests {
         );
 
         let too_big = Value::int(i64::from(i32::MAX) + 1);
-        let why = refused(&mut ctx, member, &[path, Value::null(), Value::null(), too_big])
-            .expect("an exit code past 32 bits throws");
+        let why = refused(
+            &mut ctx,
+            member,
+            &[path, Value::null(), Value::null(), too_big],
+        )
+        .expect("an exit code past 32 bits throws");
         assert!(why.contains("32-bit integer"), "{why}");
 
         let mut served = Ctx::buffered();
         served.set_inbound(nvs_runtime::Inbound::new("GET", "/", ""));
-        let why = refused(&mut served, member, &[path, first, Value::null(), Value::int(0)])
-            .expect("a served request throws");
+        let why = refused(
+            &mut served,
+            member,
+            &[path, first, Value::null(), Value::int(0)],
+        )
+        .expect("a served request throws");
         assert!(why.contains("Core\\Test::answerProcess"), "{why}");
-        assert!(!served.faked_http().is_process_armed(), "a refused call arms nothing");
+        assert!(
+            !served.faked_http().is_process_armed(),
+            "a refused call arms nothing"
+        );
 
         for value in [path, first, second, warning] {
             dropped(value);
@@ -389,10 +407,12 @@ mod tests {
             while let Some(record) =
                 crate::arr::borrowed(list.array_ptr().expect("a list")).get_index(index)
             {
-                let path = nvs_runtime::call(nvs_core_test_sent_command_path::HELPER, ctx, &[record])
-                    .expect("reading the path cannot fail");
-                let argv = nvs_runtime::call(nvs_core_test_sent_command_argv::HELPER, ctx, &[record])
-                    .expect("reading the arguments cannot fail");
+                let path =
+                    nvs_runtime::call(nvs_core_test_sent_command_path::HELPER, ctx, &[record])
+                        .expect("reading the path cannot fail");
+                let argv =
+                    nvs_runtime::call(nvs_core_test_sent_command_argv::HELPER, ctx, &[record])
+                        .expect("reading the arguments cannot fail");
                 let args = crate::arr::borrowed(argv.array_ptr().expect("a list of strings"));
                 let mut words = Vec::new();
                 let mut at = 0_i64;
@@ -415,17 +435,23 @@ mod tests {
 
         let mut ctx = Ctx::buffered();
         assert!(sent(&mut ctx).is_empty(), "nothing ran yet");
-        ctx.faked_http_mut().record_process(nvs_runtime::ProcessSent {
-            path: "/opt/none/git".into(),
-            argv: vec!["status".into(), "--short".into()],
-        });
-        ctx.faked_http_mut().record_process(nvs_runtime::ProcessSent {
-            path: "hg".into(),
-            argv: Vec::new(),
-        });
+        ctx.faked_http_mut()
+            .record_process(nvs_runtime::ProcessSent {
+                path: "/opt/none/git".into(),
+                argv: vec!["status".into(), "--short".into()],
+            });
+        ctx.faked_http_mut()
+            .record_process(nvs_runtime::ProcessSent {
+                path: "hg".into(),
+                argv: Vec::new(),
+            });
         let expected = ["/opt/none/git [status,--short]", "hg []"];
         assert_eq!(sent(&mut ctx), expected, "each command keeps its place");
-        assert_eq!(sent(&mut ctx), expected, "reading the list does not consume it");
+        assert_eq!(
+            sent(&mut ctx),
+            expected,
+            "reading the list does not consume it"
+        );
 
         let stranger = Value::int(7);
         for member in [

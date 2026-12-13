@@ -107,6 +107,7 @@ Conventions the whole file uses:
 | [`Core\Test\SentMail`](#core-core-test-sentmail) |  |
 | [`Core\Test\PushedJob`](#core-core-test-pushedjob) |  |
 | [`Core\Test\SentRequest`](#core-core-test-sentrequest) |  |
+| [`Core\Test\SentCommand`](#core-core-test-sentcommand) |  |
 | [`Core\Test\Outcome`](#core-core-test-outcome) |  |
 | [`Core\Test\Summary`](#core-core-test-summary) |  |
 | [`Core\Task`](#core-core-task) | structured concurrency — run a fixed set or a whole array of callables as child tasks and get every result back before the call returns |
@@ -45454,7 +45455,7 @@ Stops timing calls and closes the profile's file.
 <a id="core-core-test"></a>
 ### `Core\Test`
 
-Keywords: assertion, assertEquals, assertThrows, unit test, #[Test], #[Core\Test], Core\Test\Failure, nvs test, test failure, expected exception, ledger, fixed clock, assertSame, assertEquals, assertEqualsDeep, assertTrue, assertNull, assertCount, assertContains, assertMatchesInline, assertThrows, assertDoesNotThrow, expectFailure, advance, serverUrl, answerCli, request, run, logs, sentMail, pushedJobs, answerMail, answerHttp, tlsSession, sentHttp, answerSocket, sentSocket, double, partial, assertCalled, assertNeverCalled, assertCompletes
+Keywords: assertion, assertEquals, assertThrows, unit test, #[Test], #[Core\Test], Core\Test\Failure, nvs test, test failure, expected exception, ledger, fixed clock, assertSame, assertEquals, assertEqualsDeep, assertTrue, assertNull, assertCount, assertContains, assertMatchesInline, assertThrows, assertDoesNotThrow, expectFailure, advance, serverUrl, answerCli, request, run, logs, sentMail, pushedJobs, answerMail, answerHttp, tlsSession, sentHttp, answerSocket, sentSocket, answerProcess, sentCli, double, partial, assertCalled, assertNeverCalled, assertCompletes
 
 `Core\Test` is the assertion surface: every member is `static`, takes the subject **first**
 (`assertEquals($actual, $expected)`), and is generic, so comparing an
@@ -45472,6 +45473,10 @@ returns the mail it sent. Under `nvs test`, `Core\Mail::send` keeps each message
 `answerMail` makes the next send fail with a reply from the mail server, such as
 `451 4.7.1 Try again later`, so you can test how your code handles a failed send. Under `nvs test`,
 `Core\Queue::push` also stores nothing, and `pushedJobs` returns each job the test pushed.
+
+`answerProcess` gives a command a fake output and exit code. After the first call,
+`Core\Process::run` and `Core\Process::spawn` start no program in that test. A command with no
+fake result throws an error. `sentCli` returns each command the program ran, with its arguments.
 
 ```nvs test
 <?nvs
@@ -45553,6 +45558,8 @@ final class CartTest
 | [`Core\Test::sentHttp`](#core-core-test-senthttp) | `sentHttp(): array<Core\Test\SentRequest>` |
 | [`Core\Test::answerSocket`](#core-core-test-answersocket) | `answerSocket(string $url, array<string\|bytes> $frames, { protocol?: string }): void` |
 | [`Core\Test::sentSocket`](#core-core-test-sentsocket) | `sentSocket(): array<Core\Socket\Message>` |
+| [`Core\Test::answerProcess`](#core-core-test-answerprocess) | `answerProcess(string $path, { stdout?: string\|bytes, stderr?: string\|bytes, exitCode?: int }): void` |
+| [`Core\Test::sentCli`](#core-core-test-sentcli) | `sentCli(): array<Core\Test\SentCommand>` |
 | [`Core\Test::double`](#core-core-test-double) | `double<T>(object $answers): T` |
 | [`Core\Test::partial`](#core-core-test-partial) | `partial<T>(T $real, object $answers): T` |
 | [`Core\Test::assertCalled`](#core-core-test-assertcalled) | `assertCalled(object $double, method $method, { times?: uint, with?: array<mixed>, message?: string }): void` |
@@ -45991,6 +45998,37 @@ Core\Test::sentSocket(): array<Core\Socket\Message>
 Returns every frame the program sent over a fake socket, oldest first. These are the frames the program sent, not the frames it received.
 
 **Returns** `array<Core\Socket\Message>` — One `Core\Socket\Message` for each frame, in the order the program sent them. `text` is set for a `send`, and `bytes` for a `sendBytes`. When two sockets are open at once, their frames are mixed in the order they were written. To check them apart, a test uses one peer at a time.
+
+<a id="core-core-test-answerprocess"></a>
+#### `Core\Test::answerProcess`
+
+```nvs skip
+Core\Test::answerProcess(string $path, { stdout?: string|bytes, stderr?: string|bytes, exitCode?: int }): void
+```
+
+Gives a command a fake result. After the first call, `Core\Process::run` and `Core\Process::spawn` start no program in this test. They return the result you gave for the path. A path with no result throws an error.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$path` | `string` (sink) | The path the program passes to `Core\Process::run` or `Core\Process::spawn`, written the same way. `git` and `/usr/bin/git` are two different paths. A second call with the same path replaces the first result. |
+| `{ stdout: … }` | `string\|bytes` (default `null`, neutral) | What the command writes to its standard output. The default is empty. |
+| `{ stderr: … }` | `string\|bytes` (default `null`, neutral) | What the command writes to its standard error. The default is empty. |
+| `{ exitCode: … }` | `int` (default `0`) | The exit code the command returns. The default is `0`. |
+
+**Returns** `void` — Nothing. Each call adds one result.
+
+**Throws** `LogicError` — The call runs in a request, a job or a scheduled task of a server. Or `exitCode` is outside the range of a 32-bit integer.
+
+<a id="core-core-test-sentcli"></a>
+#### `Core\Test::sentCli`
+
+```nvs skip
+Core\Test::sentCli(): array<Core\Test\SentCommand>
+```
+
+Returns every command the program ran after the first `Core\Test::answerProcess` call. A command with no result is in the list too.
+
+**Returns** `array<Core\Test\SentCommand>` — One `Core\Test\SentCommand` for each command, in the order the program ran them. The list is empty when the program ran nothing.
 
 <a id="core-core-test-double"></a>
 #### `Core\Test::double`
@@ -46720,6 +46758,38 @@ $sentRequest->body(): bytes
 Returns the body of this request, such as the JSON document or the form the program sent.
 
 **Returns** `bytes` — The body as `bytes`. If the request has no body, the result is empty `bytes`. Use `as string` to read it as text.
+
+<a id="core-core-test-sentcommand"></a>
+### `Core\Test\SentCommand`
+
+Keywords: path, argv
+
+| Member | Signature |
+|---|---|
+| [`Core\Test\SentCommand->path`](#core-core-test-sentcommand-path) | `path(): string` |
+| [`Core\Test\SentCommand->argv`](#core-core-test-sentcommand-argv) | `argv(): array<string>` |
+
+<a id="core-core-test-sentcommand-path"></a>
+#### `Core\Test\SentCommand->path`
+
+```nvs skip
+$sentCommand->path(): string
+```
+
+Returns the path of the command, as the program wrote it.
+
+**Returns** `string` — The path, such as `/usr/bin/git`.
+
+<a id="core-core-test-sentcommand-argv"></a>
+#### `Core\Test\SentCommand->argv`
+
+```nvs skip
+$sentCommand->argv(): array<string>
+```
+
+Returns the arguments of the command, in order. The path is not in the list.
+
+**Returns** `array<string>` — A list of strings, such as `['status', '--short']`. The list is empty for a command with no arguments.
 
 <a id="core-core-test-outcome"></a>
 ### `Core\Test\Outcome`

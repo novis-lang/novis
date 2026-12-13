@@ -52610,6 +52610,88 @@
           "examples": "core/Test/sentSocket"
         },
         {
+          "id": "Test.answerProcess",
+          "name": "answerProcess",
+          "static": true,
+          "receiver": null,
+          "generics": null,
+          "signature": "answerProcess(string $path, { stdout?: string|bytes, stderr?: string|bytes, exitCode?: int }): void",
+          "params": [
+            {
+              "kind": "param",
+              "name": "path",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "name": "stdout",
+              "type": "string|bytes"
+            },
+            {
+              "name": "stderr",
+              "type": "string|bytes"
+            },
+            {
+              "name": "exitCode",
+              "type": "int"
+            }
+          ],
+          "returnType": "void",
+          "doc": {
+            "shortHtml": "Gives a command a fake result. After the first call, <code>Core\\Process::run</code> and <code>Core\\Process::spawn</code> start no program in this test. They return the result you gave for the path. A path with no result throws an error.",
+            "params": [
+              {
+                "name": "path",
+                "descHtml": "The path the program passes to <code>Core\\Process::run</code> or <code>Core\\Process::spawn</code>, written the same way. <code>git</code> and <code>/usr/bin/git</code> are two different paths. A second call with the same path replaces the first result."
+              },
+              {
+                "name": "stdout",
+                "descHtml": "What the command writes to its standard output. The default is empty."
+              },
+              {
+                "name": "stderr",
+                "descHtml": "What the command writes to its standard error. The default is empty."
+              },
+              {
+                "name": "exitCode",
+                "descHtml": "The exit code the command returns. The default is <code>0</code>."
+              }
+            ],
+            "returnHtml": "Nothing. Each call adds one result.",
+            "errors": [
+              {
+                "error": "LogicError",
+                "descHtml": "The call runs in a request, a job or a scheduled task of a server. Or <code>exitCode</code> is outside the range of a 32-bit integer."
+              }
+            ]
+          },
+          "slug": "answerprocess",
+          "url": "/reference/core/test/answerprocess/",
+          "examples": "core/Test/answerProcess"
+        },
+        {
+          "id": "Test.sentCli",
+          "name": "sentCli",
+          "static": true,
+          "receiver": null,
+          "generics": null,
+          "signature": "sentCli(): array<Core\\Test\\SentCommand>",
+          "params": [],
+          "options": [],
+          "returnType": "array<Core\\Test\\SentCommand>",
+          "doc": {
+            "shortHtml": "Returns every command the program ran after the first <code>Core\\Test::answerProcess</code> call. A command with no result is in the list too.",
+            "returnHtml": "One <code>Core\\Test\\SentCommand</code> for each command, in the order the program ran them. The list is empty when the program ran nothing."
+          },
+          "slug": "sentcli",
+          "url": "/reference/core/test/sentcli/",
+          "examples": "core/Test/sentCli"
+        },
+        {
           "id": "Test.double",
           "name": "double",
           "static": true,
@@ -52923,7 +53005,7 @@
       "url": "/reference/core/test/",
       "summaryBlocks": [
         {
-          "html": "<p>The methods you call inside a <code>#[Test]</code> method. They check a result, move the fixed clock and give fake replies to the web requests your code sends. <code>nvs test</code> runs the test and reports each check that fails.</p>\n<p><code>Core\\Test</code> is the assertion surface: every member is <code>static</code>, takes the subject <strong>first</strong> (<code>assertEquals($actual, $expected)</code>), and is generic, so comparing an <code>int</code> with a <code>string</code> is a compile error rather than a failed test. A failed assertion throws <code>Core\\Test\\Failure</code>, an ordinary <code>Throwable</code> a <code>catch</code> may take — but the runner keeps its own ledger of what held and what failed, and a <code>catch</code> does not erase an entry; <code>expectFailure</code> is the one member that discharges one. A test is a <code>public</code>, non-<code>static</code> method returning <code>void</code> and marked <code>#[Core\\Test]</code> (or <code>#[Test]</code> after <code>use Core\\Test;</code>), run by <code>nvs test</code>; a test that asserts nothing fails. Marking, fixtures, data rows and the runner's report belong to testing.</p>\n<p>A test can also run your whole program. <code>request</code> sends one HTTP request to it and returns the response. <code>run</code> runs it as a command and returns the exit code and the output. Both open no network connection and start no process. <code>logs</code> returns the log records the test wrote, and <code>sentMail</code> returns the mail it sent. Under <code>nvs test</code>, <code>Core\\Mail::send</code> keeps each message and sends nothing. <code>answerMail</code> makes the next send fail with a reply from the mail server, such as <code>451 4.7.1 Try again later</code>, so you can test how your code handles a failed send. Under <code>nvs test</code>, <code>Core\\Queue::push</code> also stores nothing, and <code>pushedJobs</code> returns each job the test pushed.</p>"
+          "html": "<p>The methods you call inside a <code>#[Test]</code> method. They check a result, move the fixed clock and give fake replies to the web requests your code sends. <code>nvs test</code> runs the test and reports each check that fails.</p>\n<p><code>Core\\Test</code> is the assertion surface: every member is <code>static</code>, takes the subject <strong>first</strong> (<code>assertEquals($actual, $expected)</code>), and is generic, so comparing an <code>int</code> with a <code>string</code> is a compile error rather than a failed test. A failed assertion throws <code>Core\\Test\\Failure</code>, an ordinary <code>Throwable</code> a <code>catch</code> may take — but the runner keeps its own ledger of what held and what failed, and a <code>catch</code> does not erase an entry; <code>expectFailure</code> is the one member that discharges one. A test is a <code>public</code>, non-<code>static</code> method returning <code>void</code> and marked <code>#[Core\\Test]</code> (or <code>#[Test]</code> after <code>use Core\\Test;</code>), run by <code>nvs test</code>; a test that asserts nothing fails. Marking, fixtures, data rows and the runner's report belong to testing.</p>\n<p>A test can also run your whole program. <code>request</code> sends one HTTP request to it and returns the response. <code>run</code> runs it as a command and returns the exit code and the output. Both open no network connection and start no process. <code>logs</code> returns the log records the test wrote, and <code>sentMail</code> returns the mail it sent. Under <code>nvs test</code>, <code>Core\\Mail::send</code> keeps each message and sends nothing. <code>answerMail</code> makes the next send fail with a reply from the mail server, such as <code>451 4.7.1 Try again later</code>, so you can test how your code handles a failed send. Under <code>nvs test</code>, <code>Core\\Queue::push</code> also stores nothing, and <code>pushedJobs</code> returns each job the test pushed.</p>\n<p><code>answerProcess</code> gives a command a fake output and exit code. After the first call, <code>Core\\Process::run</code> and <code>Core\\Process::spawn</code> start no program in that test. A command with no fake result throws an error. <code>sentCli</code> returns each command the program ran, with its arguments.</p>"
         },
         {
           "code": "<?nvs\nfinal class Cart\n{\n    private array<int> $prices = [];\n\n    public function add(int $price): void\n    {\n        if ($price < 0) {\n            throw new LogicError('a price is never negative');\n        }\n        $this->prices = Core\\Arr::append($this->prices, $price);\n    }\n\n    public function total(): int\n    {\n        return Core\\Arr::sum($this->prices) as int;\n    }\n\n    public function lines(): array<int>\n    {\n        return $this->prices;\n    }\n}\n\nfinal class CartTest\n{\n    #[Core\\Test]\n    public function sumsWhatWasAdded(): void\n    {\n        var $cart = new Cart();\n        $cart->add(3);\n        $cart->add(4);\n        Core\\Test::assertSame($cart->total(), 7);\n        Core\\Test::assertCount($cart->lines(), 2, { message: 'two lines were added' });\n    }\n\n    #[Core\\Test]\n    public function refusesANegativePrice(): void\n    {\n        var $cart = new Cart();\n        Core\\Test::assertThrows(fn(): void => { $cart->add(-1); }, LogicError::class);\n        Core\\Test::assertTrue($cart->total() == 0);\n    }\n}",
@@ -53644,6 +53726,61 @@
           "url": "/reference/core/test/run/"
         }
       ]
+    },
+    {
+      "id": "Test.SentCommand",
+      "name": "Core\\Test\\SentCommand",
+      "summary": "One command the program ran in a test. `Core\\Test::sentCli` returns a list of them. `path()` and `argv()` return what the program passed to `Core\\Process::run` or `Core\\Process::spawn`. You cannot create one yourself.",
+      "enums": [],
+      "types": [],
+      "constants": [],
+      "properties": [],
+      "members": [
+        {
+          "id": "Test.SentCommand.path",
+          "name": "path",
+          "static": false,
+          "receiver": "sentCommand",
+          "generics": null,
+          "signature": "path(): string",
+          "params": [],
+          "options": [],
+          "returnType": "string",
+          "doc": {
+            "shortHtml": "Returns the path of the command, as the program wrote it.",
+            "returnHtml": "The path, such as <code>/usr/bin/git</code>."
+          },
+          "slug": "path",
+          "url": "/reference/core/test-sentcommand/path/",
+          "examples": "core/Test-SentCommand/path"
+        },
+        {
+          "id": "Test.SentCommand.argv",
+          "name": "argv",
+          "static": false,
+          "receiver": "sentCommand",
+          "generics": null,
+          "signature": "argv(): array<string>",
+          "params": [],
+          "options": [],
+          "returnType": "array<string>",
+          "doc": {
+            "shortHtml": "Returns the arguments of the command, in order. The path is not in the list.",
+            "returnHtml": "A list of strings, such as <code>['status', '--short']</code>. The list is empty for a command with no arguments."
+          },
+          "slug": "argv",
+          "url": "/reference/core/test-sentcommand/argv/",
+          "examples": "core/Test-SentCommand/argv"
+        }
+      ],
+      "slug": "test-sentcommand",
+      "url": "/reference/core/test-sentcommand/",
+      "summaryBlocks": [
+        {
+          "html": "<p>One command the program ran in a test. <code>Core\\Test::sentCli</code> returns a list of them. <code>path()</code> and <code>argv()</code> return what the program passed to <code>Core\\Process::run</code> or <code>Core\\Process::spawn</code>. You cannot create one yourself.</p>"
+        }
+      ],
+      "returnedBy": []
     },
     {
       "id": "Test.SentMail",
