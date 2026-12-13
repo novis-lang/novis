@@ -26,6 +26,10 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **Read the newest CI run's failed jobs before you read a sweep's nightly reds.** In
+  `process-answers`' stage 1, the sweep named fourteen red jobs of a nightly run 125 commits behind
+  HEAD. A newer push run had one red job, and the other thirteen were fixed already. See
+  `gh run list --limit 8` and `gh run view <id> --json jobs`.
 - **A new `Core` symbol goes into its module's `address` match too, and one case run by
   `nvs test <file>` shows it before a suite does.** In `this-method`'s stage 2, a member whose
   symbol was only in its row built green, and then every program panicked at load: a seven-minute
