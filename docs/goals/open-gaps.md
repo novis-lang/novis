@@ -150,10 +150,13 @@ strings per `==` of two different `Id`s. `rule:expressions/object-identity-equal
 
 ### State
 
-Stage 1 is done: its four records are deleted. The mail pool's `keep` reads
-`nvs_host::worker::task_cores_bound` (`crates/nvs-host/src/worker.rs`, beside
-`serving_cores_expected`), and `crates/nvs-stdlib/src/mail/mod.rs`'s `wait_until` sleeps a thread
-with no host. Ten records name this goal, all in stages 2 and 3.
+Stage 1 is done. Stage 2 has three of its five records deleted, one commit each:
+`autoload.rs`'s `without_core` (`E0327` for a `Core` folder a no-prefix glob matches),
+`case_options.rs`'s `written_text` (`W1040` reads a class constant through
+`reasons::folded_str`), and `Core\Queue\Id` value equality (`registry::value_slots`,
+`queue::ID_VALUE_SLOTS`, recorded under *Standing decisions*). Seven records name this goal.
+
+`Id` also left `added_slot.rs`'s reserved list (`E1014`; a breaking `changes.json` entry).
 
 **CI is not green on macOS.** The sweep's nightly reds (run 49004866603, `a786f45`) are gone at
 `16f76a36ba` (push run 49065972455) but for `test / macos-aarch64 (tests)`: five live-heap
@@ -172,18 +175,18 @@ as commit `28545d66c2` did. This is CI work for `release-green`'s loop, not a ga
 
 ### Next
 
-Stage 2, as one group in the compiler, then one in `Core\Queue` and `Core\Http`:
+The rest of stage 2, in `Core\Queue` and then `Core\Http`:
 
-1. `data/gaps/nvs-hir/a-glob-folder-named-core-gets-the-core-prefix.json`
-   (`crates/nvs-hir/src/autoload.rs`): a `Core` folder under a glob with no `prefix` gives `E0327`.
-2. `data/gaps/nvs-types/w1040-does-not-warn-for-a-constant.json`
-   (`crates/nvs-types/src/case_options.rs`): `W1040` reads a constant's folded value.
-3. The two queue records (`crates/nvs-stdlib/src/queue.rs`): decide `Core\Queue\Id` equality and
-   whether `jobs` skips an unreadable row, record both under *Standing decisions*, then build.
-4. `data/gaps/nvs-stdlib/retry-after-reads-two-date-forms-and-the-real-clock.json`
-   (`crates/nvs-stdlib/src/http.rs`).
+1. `data/gaps/nvs-stdlib/one-unreadable-row-fails-the-whole-job-list.json`
+   (`crates/nvs-stdlib/src/queue.rs`, the `jobs` reader): decide whether a row with a text `id`
+   or a non-integer `attempts` throws for the whole list or is skipped, record it under
+   *Standing decisions*, then build it or strike it as a stated bound in the module doc.
+2. `data/gaps/nvs-stdlib/retry-after-reads-two-date-forms-and-the-real-clock.json`
+   (`crates/nvs-stdlib/src/http.rs`): all three date forms, against the test's clock. Then
+   `Core\Http`'s perf is recorded.
 
-No test is expected to go red here. The five macOS tests above stay red on CI until their cause
-is found.
+Tests that may go red at the gate: a `Core\Queue\Id` layout or slot-count test, since `Id` lost
+its added slot, and any test that expected two `Id`s of one job to differ under `==`. The five
+macOS tests above stay red on CI until their cause is found.
 
 ### Backlog
