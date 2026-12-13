@@ -1,0 +1,29 @@
+--TEST--
+a folder named `Core` that an `autoload` glob with no prefix matches does not compile — `rule:programs/autoload`
+--FILE--
+<?nvs
+// covers: lang:programs/autoload-find-a-class-by-its-namespace
+// The glob `./*` names each folder it matches after the folder. A folder named
+// `Core` would be the prefix `Core`, and `Core` belongs to Novis. So the line
+// does not compile, the same as a written prefix `Core`.
+autoload('./*', {code: true});
+echo "unreachable\n";
+--FILE Blog/Post.nvs--
+<?nvs
+namespace Blog;
+
+class Post {}
+--FILE Core/Thing.nvs--
+<?nvs
+namespace Core;
+
+class Thing {}
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0327]: `Core` is not a namespace prefix
+%A
+%sthe `*` matches a folder named `Core`
+%A
+error: aborting due to 1 error
+To read what a code means and how to fix it, run `nvs agent show <code>`.

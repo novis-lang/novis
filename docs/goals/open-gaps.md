@@ -107,8 +107,10 @@ place and always keeps. A thread with no runtime host sleeps through a mail wait
 
 ### 2. the compiler, the queue and Retry-After give the right result
 
-- [ ] `data/gaps/nvs-hir/a-glob-folder-named-core-gets-the-core-prefix.json`: a folder named `Core`
+- [x] `data/gaps/nvs-hir/a-glob-folder-named-core-gets-the-core-prefix.json`: a folder named `Core`
   under a glob with no `prefix` gives `E0327`.
+  - [x] `autoload.rs`'s `without_core` reports it at the build and drops it from `matched`.
+  - [x] `an-autoload-glob-matching-a-core-folder-does-not-compile.nvst` pins it; the record is deleted.
 - [ ] `data/gaps/nvs-types/w1040-does-not-warn-for-a-constant.json`: `W1040` reads a constant's
   folded value.
 - [ ] `data/gaps/nvs-stdlib/two-queue-ids-for-one-job-are-not-equal.json` and

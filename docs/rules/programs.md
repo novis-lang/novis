@@ -867,7 +867,8 @@ deployment configuration, and there is no configuration file under a document ro
 
 Every prefix segment is a `PascalCase` namespace segment, or the line is `E_AUTOLOAD_PREFIX_SHAPE`: a
 prefix that no name can match, such as the PSR-4 `'App\*'`, is reported where it is written. So is a
-prefix whose first segment is `Core`, since no file of a program can declare a name there. One segment
+prefix whose first segment is `Core`, since no file of a program can declare a name there, and so is a
+folder named `Core` that a glob with no `prefix` matches. One segment
 may instead be `{` + a path of `.` and `..` steps + `}`, which is replaced while compiling by the name of
 the directory those steps reach from the declaring file, as the disk spells it. `{ prefix: 'App\{..}' }`
 in `Blog/public/index.nvs` is `{ prefix: 'App\Blog' }`. That name is held to the same shape, and a prefix

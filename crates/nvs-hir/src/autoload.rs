@@ -24,7 +24,9 @@
 //!   matches, named by the folder, with `prefix` in front when there is one.
 //!   A matched folder whose name is not a namespace segment, such as `.git`,
 //!   is skipped and kept for the printout. A malformed glob, or one whose base
-//!   folder cannot be listed, is [`code::E_AUTOLOAD_GLOB_SHAPE`].
+//!   folder cannot be listed, is [`code::E_AUTOLOAD_GLOB_SHAPE`]. A matched
+//!   folder named `Core` on a line with no `prefix` is
+//!   [`code::E_AUTOLOAD_PREFIX_SHAPE`], as a written prefix `Core` is.
 //! - **Lines add up, and nothing removes.** Two lines of one prefix and the
 //!   same folders add their features. One prefix on two different sets of
 //!   folders is [`code::E_DUPLICATE_AUTOLOAD_PREFIX`], naming both lines.
@@ -524,8 +526,8 @@ impl Site {
             .base_dir
             .canonicalize()
             .unwrap_or_else(|_| self.base_dir.clone());
-        discover(&self.base_dir, glob, self.span, &mut ignored)
-            .found
+        let found = discover(&self.base_dir, glob, self.span, &mut ignored).found;
+        without_core(found, &fixed, self.span, &mut ignored)
             .into_iter()
             .map(|(name, root)| {
                 let mut segments = fixed.clone();
@@ -774,7 +776,8 @@ impl AutoloadMap {
                         }
                     },
                 };
-                let expanded = discover(&site.base_dir, glob, site.span, diags);
+                let mut expanded = discover(&site.base_dir, glob, site.span, diags);
+                expanded.found = without_core(expanded.found, &fixed, site.span, diags);
                 if !borrowed {
                     self.skipped.extend(expanded.skipped);
                     self.trace.probed.extend(expanded.candidates);
@@ -2015,6 +2018,41 @@ fn prefix_segments(base_dir: &Path, prefix: &str, span: Span) -> Result<Vec<Stri
         ));
     }
     Ok(segments)
+}
+
+/// The folders a glob matched, less a folder named `Core` when the line has
+/// no `prefix`, which is reported as [`code::E_AUTOLOAD_PREFIX_SHAPE`].
+///
+/// Such a folder would be the prefix `Core`, which [`prefix_segments`] does
+/// not allow in a written prefix. The folder name never passes through it, so
+/// it is held to the same test here. With a written prefix the folder name is
+/// not the first segment, and every folder is kept.
+fn without_core(
+    found: Vec<(String, PathBuf)>,
+    fixed: &[String],
+    span: Span,
+    diags: &mut Diagnostics,
+) -> Vec<(String, PathBuf)> {
+    if !fixed.is_empty() {
+        return found;
+    }
+    found
+        .into_iter()
+        .filter(|(name, _)| {
+            if name != "Core" {
+                return true;
+            }
+            diags.report(
+                Diagnostic::error(code::E_AUTOLOAD_PREFIX_SHAPE, "`Core` is not a namespace prefix")
+                    .with_primary(span, "the `*` matches a folder named `Core`")
+                    .with_note(
+                        "the `Core` namespace belongs to Novis, so a prefix cannot start with it. \
+                         Rename the folder, or give the line a `prefix`",
+                    ),
+            );
+            false
+        })
+        .collect()
 }
 
 /// `rule:core-api/identifier-casing`'s namespace-segment shape: `PascalCase`, ASCII alphanumeric, and
