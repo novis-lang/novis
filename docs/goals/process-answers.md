@@ -14,7 +14,7 @@ stages:
     context: [docs/examples/core/Test-SentMail, docs/examples/core/Test-SentRequest]
   - id: 3
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: owners
@@ -125,8 +125,8 @@ modelled on `docs/examples/core/Test-SentMail/`.
 
 ### 3. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
@@ -134,6 +134,10 @@ modelled on `docs/examples/core/Test-SentMail/`.
 
 The sweep's nightly reds (run 49004866603) are stale. The newest push run, 49065972455, has one red
 job, `test / macos-aarch64 (tests)`, which `macos-heap-at-rest` owns.
+
+Every stage is done. Stage 3 closed with `cargo build`, `cargo clippy --all-targets -- -D warnings`
+and `cargo test --lib test::commands` (2 passed), all green, with no edit, so the recorded perf
+stays current. The goal's checks run at its `DONE`.
 
 Stages 1 and 2 are done. The four features (`Core\Test::answerProcess`, `sentCli`,
 `Core\Test\SentCommand::path` and `argv`) have their cards, examples, attacks, benches, `about.md`,
@@ -148,8 +152,8 @@ count may need the two new members and `Core\Test\SentCommand`.
 
 ### Next
 
-Stage 3: `bun nv close --goal process-answers`, fix each red it names, and run the goal's own
-tests by name. Any edit of `crates/nvs-stdlib/src/test.rs`, `test/commands.rs` or `process.rs` makes
+None in this goal. A retry session after a red check reruns that check alone with
+`looper check --name <id>` and fixes what it names. Any edit of `crates/nvs-stdlib/src/test.rs`, `test/commands.rs` or `process.rs` makes
 their perf stale again: record it after the last edit with
 `bun nv proofs --record-perf --goal process-answers --nvs target/release/nvs.exe`.
 
