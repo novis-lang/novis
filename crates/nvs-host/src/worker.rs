@@ -930,6 +930,8 @@ pub fn cores_started() -> (usize, usize) {
 #[derive(Debug)]
 pub struct Cores {
     cores: Mutex<WorkerCores>,
+    /// How many cores this set may start, counted in [`task_cores_bound`] while it lives.
+    bound: usize,
 }
 
 impl Cores {
@@ -942,8 +944,10 @@ impl Cores {
     pub fn new(bound: usize, around: impl Fn(&mut dyn FnMut()) + Send + Sync + 'static) -> Self {
         let mut cores = WorkerCores::new(bound);
         cores.around = Some(Around(Arc::new(around)));
+        OWNED_BOUND.fetch_add(bound, Ordering::SeqCst);
         Self {
             cores: Mutex::new(cores),
+            bound,
         }
     }
 
@@ -962,6 +966,15 @@ impl Cores {
         post_on(&self.cores, f)
     }
 }
+
+impl Drop for Cores {
+    fn drop(&mut self) {
+        OWNED_BOUND.fetch_sub(self.bound, Ordering::SeqCst);
+    }
+}
+
+/// The sum of the bounds of every live [`Cores`] set: how many cores those sets may start.
+static OWNED_BOUND: AtomicUsize = AtomicUsize::new(0);
 
 /// A core this process offered as a placement destination, withdrawn when this
 /// is dropped.
@@ -1053,11 +1066,29 @@ pub fn expect_serving_cores(cores: usize) {
 }
 
 /// How many serving cores the process starts, or 0 for a process that serves nothing, such as
-/// `nvs run`. A pool that keeps one session per core reads it to know whether the cores together
-/// can hold more sessions than an account may open. Cost: one atomic load.
+/// `nvs run`. Cost: one atomic load.
 #[must_use]
 pub fn serving_cores_expected() -> usize {
     EXPECTED_SERVING.load(Ordering::Relaxed)
+}
+
+/// How many cores of this process may run a task, counted before any of them starts.
+///
+/// A serving process runs every task on its serving cores: its placement set reaches a
+/// registered core, so it starts none ([`WorkerCores::pick`]). Queue workers run there too.
+/// Any other process runs tasks on its own thread, on up to [`bound`] cores of the placement
+/// set, and on up to the bound of each live [`Cores`] set. Those cores start lazily, so this
+/// counts what they may become, never what has started. A pool that keeps one session per core
+/// reads it to know whether the cores together can hold more sessions than an account may open,
+/// and it reads it before the first worker core exists. Cost: two atomic loads, and the CPU list
+/// is read once per process.
+#[must_use]
+pub fn task_cores_bound() -> usize {
+    static PLACEMENT_BOUND: OnceLock<usize> = OnceLock::new();
+    match serving_cores_expected() {
+        0 => 1 + *PLACEMENT_BOUND.get_or_init(bound) + OWNED_BOUND.load(Ordering::SeqCst),
+        serving => serving,
+    }
 }
 
 /// How many serving cores are registered now.
@@ -1560,6 +1591,21 @@ mod tests {
     use std::sync::mpsc;
     use std::thread::ThreadId;
     use std::time::Duration;
+
+    /// A process that serves nothing counts its own thread, every core its placement set may
+    /// start, and every core a live caller-owned set may start, before any of them has started.
+    /// Other tests in this binary make sets of their own at the same time, so the count is read
+    /// as a lower bound.
+    #[test]
+    fn a_process_that_serves_nothing_counts_every_core_it_may_start() {
+        assert_eq!(serving_cores_expected(), 0, "this test binary serves nothing");
+        let owned = Cores::new(3, |core: &mut dyn FnMut()| core());
+        assert!(
+            task_cores_bound() >= 1 + bound() + 3,
+            "a set that started no core yet was not counted"
+        );
+        assert_eq!(owned.cores.lock().expect("the set").started(), 0);
+    }
 
     /// Where a task on this thread's core leaves what its placement answered,
     /// for the test that spawned it to read once the loop is over.

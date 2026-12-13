@@ -21,11 +21,14 @@
 //!
 //! **A core past the account's connection count keeps no session.** A kept session holds one of
 //! the account's `connections` while it waits, and a core cannot wake a send on another core. So
-//! with more serving cores than `connections`, idle sessions on some cores could hold every place
-//! while a send on another core waits for one. On such a server the caller passes `keep = false`
-//! to [`deliver`], and each send closes its session when it ends. That costs one handshake per
-//! send, and a send waits for a connection only while all of them are sending. With at most as
-//! many cores as connections, every core keeps its session.
+//! with more cores than `connections`, idle sessions on some cores could hold every place while a
+//! send on another core waits for one. The cores counted are every core that may run a task,
+//! [`nvs_host::worker::task_cores_bound`]: a server's serving cores, where its queue workers also
+//! run, and in any other process its own thread and every worker core it may start. In such a
+//! process the caller passes `keep = false` to [`deliver`], and each send closes its session when
+//! it ends. That costs one handshake per send, and a send waits for a connection only while all of
+//! them are sending. With at most as many cores as connections, every core keeps its session. A
+//! block with no limit takes no place, so its sessions are always kept.
 //!
 //! **What it spends:** at most `[mail.<name>.pool] idle` open sessions per block per core between
 //! sends, each a socket, a TLS session and its read buffer, and at most `max` while sending. Both
@@ -45,8 +48,8 @@ use super::smtp::{self, Envelope, Session};
 /// How long a kept session may wait unused before the next send closes it and opens a new one.
 pub(super) const IDLE_TIME: Duration = Duration::from_secs(30);
 
-/// Whether a core keeps its session after a send: true when the process has at most `cores`
-/// serving cores as the account has `connections`, or serves nothing (`cores` is 0).
+/// Whether a core keeps its session after a send: true when the process has at most as many
+/// `cores` that may send as the account has `connections`.
 pub(super) fn keeps(cores: usize, connections: u32) -> bool {
     cores <= usize::try_from(connections).unwrap_or(usize::MAX)
 }
@@ -306,15 +309,11 @@ mod tests {
         );
     }
 
-    /// On a server with more serving cores than the account has `connections`, a send closes
+    /// In a process with more cores that may send than the account has `connections`, a send closes
     /// its session when it ends. The account's place is free again, and the pool keeps nothing.
     // covers: [mail.<name>.limits]
     #[test]
     fn a_core_past_the_connection_count_closes_its_session_after_the_send() {
-        assert!(
-            keeps(0, 4),
-            "a process that serves nothing keeps its sessions"
-        );
         assert!(
             keeps(4, 4),
             "four cores with four connections keep their sessions"
