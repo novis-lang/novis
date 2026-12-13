@@ -10,7 +10,6 @@
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -176,7 +175,7 @@ fn waiting_reloads_leave_a_slot_for_another_line() {
         .expect("the reply is read");
     assert_eq!(reply, "{\"held\":true}\n");
 
-    let (sent, replies) = mpsc::channel();
+    let (sent, replies) = crossbeam_channel::unbounded();
     let reloads: Vec<_> = (0..2 * WAITING)
         .map(|_| {
             let endpoint = endpoint.clone();

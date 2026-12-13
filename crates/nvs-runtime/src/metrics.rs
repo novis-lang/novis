@@ -115,13 +115,14 @@
 //! cadence of its own. Those modules are the half a build without the
 //! `exporter` feature loses, and this one is in every build either way.
 
+use parking_lot::{Mutex, MutexGuard};
 use std::borrow::{Borrow, Cow};
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::atomic::{self, AtomicBool, AtomicU64};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
+use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
 
 use nvs_config::{Config, DEFAULT_MAX_SERIES, Exporter, Metering};
@@ -1016,14 +1017,11 @@ thread_local! {
     static CORE: RefCell<ThisCore> = const { RefCell::new(ThisCore(None)) };
 }
 
-/// A lock taken past a poisoning.
-///
-/// What a panic can leave behind here is a counter one increment out, which is
-/// a value and not a broken invariant, so a poisoning is recovered from rather
-/// than propagated: refusing every later count because one request panicked
-/// would turn a bug in an application into a process with no metrics at all.
+/// Locks `lock`. What a panic can leave behind here is a counter one increment
+/// out, which is a value and not a broken invariant, so every later count goes
+/// on after a request panicked while it held the lock.
 fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
-    lock.lock().unwrap_or_else(PoisonError::into_inner)
+    lock.lock()
 }
 
 /// Gives this core the registry `config` asks for, unless it already has one.

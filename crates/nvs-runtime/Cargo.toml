@@ -108,6 +108,13 @@ uuid.workspace = true
 # `serde_json`.
 serde.workspace = true
 serde_json.workspace = true
+# Every lock outside the global allocator: one atomic word that never allocates, so a lock first
+# taken after a reading of the live heap at rest does not move it. `src/blocks.rs` and
+# `src/budget/registry.rs` run inside the allocator and keep `std`'s lock.
+parking_lot.workspace = true
+# `src/terminal.rs`'s prompt waits on the asking thread through a channel that never allocates a
+# waker of its own.
+crossbeam-channel.workspace = true
 
 # The terminal profile (`rule:tooling/the-terminal-profile-resolves-once`): how wide the controlling terminal is has no
 # `std` spelling on either platform, and `rule:security/capability-check-at-the-door`

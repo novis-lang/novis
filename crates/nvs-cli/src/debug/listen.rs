@@ -79,8 +79,8 @@ use std::convert::Infallible;
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::pin::Pin;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex, PoisonError, mpsc};
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
@@ -90,6 +90,7 @@ use hyper::rt::ReadBufCursor;
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
+use parking_lot::{Condvar, Mutex};
 
 use super::api::Api;
 use super::captures::Captures;
@@ -172,7 +173,7 @@ pub(crate) fn start(
     snapshot: &nvs_config::Snapshot,
     folder: &nvs_config::data::Folder,
     watermark: Arc<Watermark>,
-    signal: mpsc::Sender<Signal>,
+    signal: crossbeam_channel::Sender<Signal>,
     target: Target,
 ) -> Result<String, String> {
     let wanted: SocketAddr = listen.addr.parse().map_err(|_| {
@@ -273,7 +274,7 @@ pub(crate) fn start_remote(
     remote: Remote,
     folder: &nvs_config::data::Folder,
     watermark: Arc<Watermark>,
-    signal: mpsc::Sender<Signal>,
+    signal: crossbeam_channel::Sender<Signal>,
     target: Target,
 ) -> Result<(SocketAddr, String), String> {
     let wanted: SocketAddr = remote.addr.parse().map_err(|_| {
@@ -1283,7 +1284,7 @@ impl Watermark {
     /// Publishes `batch` and wakes every stream when it changed. A new index starts again at `0`,
     /// so any change counts, not only a rise.
     pub(crate) fn publish(&self, batch: i64) {
-        let mut current = self.batch.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut current = self.batch.lock();
         if *current != batch {
             *current = batch;
             self.raised.notify_all();
@@ -1292,11 +1293,9 @@ impl Watermark {
 
     /// The batch once it is not `seen`, waiting at most `wait`. `None` when the wait ran out.
     fn after(&self, seen: Option<i64>, wait: Duration) -> Option<i64> {
-        let current = self.batch.lock().unwrap_or_else(PoisonError::into_inner);
-        let (current, _) = self
-            .raised
-            .wait_timeout_while(current, wait, |batch| Some(*batch) == seen)
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut current = self.batch.lock();
+        self.raised
+            .wait_while_for(&mut current, |batch| Some(*batch) == seen, wait);
         (Some(*current) != seen).then_some(*current)
     }
 }

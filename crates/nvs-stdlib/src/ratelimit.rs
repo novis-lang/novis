@@ -1365,9 +1365,7 @@ mod tests {
     // covers: Core\RateLimit::consumeLocally
     #[test]
     fn consume_locally_is_per_process_and_approximate_and_says_so() {
-        let _serial = crate::cache::tests::TIER
-            .lock()
-            .expect("the memory tier's cases run one at a time");
+        let _serial = crate::cache::tests::TIER.lock();
 
         let mut ctx = Ctx::buffered();
         let entry = crate::cache::scoped(&ctx, format!("{PREFIX}{SHED_KEY}").as_bytes());
@@ -1448,9 +1446,7 @@ mod tests {
     /// arrival made first neither refuses nor admits the fixed one.
     #[test]
     fn consume_locally_counts_on_a_tests_fixed_clock() {
-        let _serial = crate::cache::tests::TIER
-            .lock()
-            .expect("the memory tier's cases run one at a time");
+        let _serial = crate::cache::tests::TIER.lock();
 
         let mut ctx = Ctx::buffered();
         let monotonic = crate::cache::scoped(&ctx, format!("{PREFIX}{SHED_KEY}").as_bytes());

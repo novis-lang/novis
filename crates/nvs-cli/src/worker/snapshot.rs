@@ -19,10 +19,10 @@
 //! changed one [`nvs_stdlib::queue::SNAPSHOT_DEAD_POSTGRES`] read per queue with dead-letter jobs.
 
 use std::io;
-use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use nvs_runtime::spool::{self, DeadJob, Queue, QueueState, Record};
+use parking_lot::Mutex;
 
 use super::{Dialect, Framed, Wire, borrowed, millis};
 
@@ -52,10 +52,8 @@ fn free_watches() {
     drop(std::mem::take(&mut *watches()));
 }
 
-fn watches() -> std::sync::MutexGuard<'static, Vec<Watch>> {
-    WATCHES
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+fn watches() -> parking_lot::MutexGuard<'static, Vec<Watch>> {
+    WATCHES.lock()
 }
 
 /// Writes the snapshot of `connection`'s queues when its minute is over and a count changed.

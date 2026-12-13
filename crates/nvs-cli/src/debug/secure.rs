@@ -686,15 +686,15 @@ pub(crate) fn listed(remote: &nvs_config::tree::DebugRemote) -> Vec<Listed> {
 /// is never missed.
 #[derive(Debug, Default)]
 pub(crate) struct Gate {
-    keys: std::sync::RwLock<Arc<[Listed]>>,
-    open: std::sync::Mutex<Vec<(u64, [u8; 32], std::net::TcpStream)>>,
+    keys: parking_lot::RwLock<Arc<[Listed]>>,
+    open: parking_lot::Mutex<Vec<(u64, [u8; 32], std::net::TcpStream)>>,
     next: std::sync::atomic::AtomicU64,
 }
 
 impl Gate {
     pub(crate) fn new(keys: Vec<Listed>) -> Self {
         Self {
-            keys: std::sync::RwLock::new(keys.into()),
+            keys: parking_lot::RwLock::new(keys.into()),
             ..Self::default()
         }
     }
@@ -702,12 +702,7 @@ impl Gate {
     /// The name `key` is listed under. Every listed key is compared in full, in time that does not
     /// depend on which one matches or where a key differs.
     pub(crate) fn name_of(&self, key: &[u8; 32]) -> Option<String> {
-        let keys = Arc::clone(
-            &self
-                .keys
-                .read()
-                .unwrap_or_else(std::sync::PoisonError::into_inner),
-        );
+        let keys = Arc::clone(&self.keys.read());
         let mut found = None;
         for listed in keys.iter() {
             let differs = listed
@@ -724,14 +719,8 @@ impl Gate {
 
     /// Puts `keys` in, and ends every open connection whose key is not among them.
     pub(crate) fn replace(&self, keys: Vec<Listed>) {
-        *self
-            .keys
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = keys.into();
-        let open = self
-            .open
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *self.keys.write() = keys.into();
+        let open = self.open.lock();
         for (_, key, stream) in open.iter() {
             if self.name_of(key).is_none() {
                 let _ = stream.shutdown(std::net::Shutdown::Both);
@@ -746,10 +735,7 @@ impl Gate {
         key: [u8; 32],
         stream: std::net::TcpStream,
     ) -> Option<(Entered, String)> {
-        let mut open = self
-            .open
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut open = self.open.lock();
         let name = self.name_of(&key)?;
         let id = self.next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         open.push((id, key, stream));
@@ -765,10 +751,7 @@ impl Gate {
     /// How many connections are open.
     #[cfg(test)]
     fn open(&self) -> usize {
-        self.open
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .len()
+        self.open.lock().len()
     }
 }
 
@@ -780,11 +763,7 @@ pub(crate) struct Entered {
 
 impl Drop for Entered {
     fn drop(&mut self) {
-        self.gate
-            .open
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .retain(|(id, _, _)| *id != self.id);
+        self.gate.open.lock().retain(|(id, _, _)| *id != self.id);
     }
 }
 

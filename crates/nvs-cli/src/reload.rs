@@ -89,7 +89,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, SystemTime};
 
 use nvs_config::reload::Report;
@@ -101,6 +101,7 @@ use nvs_render::{Level, Node, Record, Rendered, Scalar};
 use nvs_runtime::LogWriter;
 use nvs_runtime::spool::LogSource;
 use nvs_server::{Admission, Ceiling, Draining, Generations};
+use parking_lot::{Condvar, Mutex};
 
 use crate::script::Compiler;
 use crate::server_log::say;
@@ -299,7 +300,7 @@ impl Process {
     #[must_use]
     pub(crate) fn holding_logs(self) -> Self {
         let held = nvs_runtime::logfile::held_for(&self.current.published_at().1);
-        *lock(&self.logs) = held;
+        *self.logs.lock() = held;
         self
     }
 
@@ -383,7 +384,7 @@ impl Process {
     /// into, where the last reload published that snapshot, and `None`
     /// otherwise.
     pub(crate) fn sources_of(&self, generation: u64) -> Option<Arc<SourceMap>> {
-        lock(&self.sources)
+        self.sources.lock()
             .as_ref()
             .filter(|(published, _)| *published == generation)
             .map(|(_, sources)| Arc::clone(sources))
@@ -515,11 +516,11 @@ impl Process {
         if moved != destination {
             say(LogSource::Reload, &moved);
         }
-        *lock(&self.sources) = Some((serving.generation, Arc::new(sources)));
+        *self.sources.lock() = Some((serving.generation, Arc::new(sources)));
         // The new set is opened before the old one is dropped, so a path both
         // name stays open.
         let held = nvs_runtime::logfile::held_for(&self.current.published_at().1);
-        drop(std::mem::replace(&mut *lock(&self.logs), held));
+        drop(std::mem::replace(&mut *self.logs.lock(), held));
         let pending: Vec<Pending> = report
             .ignored
             .iter()
@@ -534,7 +535,7 @@ impl Process {
             .collect();
         // Logged once for each written value: a key already pending with the
         // same written value was logged by the reload that first saw it.
-        let seen = std::mem::replace(&mut *lock(&self.pending), pending.clone());
+        let seen = std::mem::replace(&mut *self.pending.lock(), pending.clone());
         let config = nvs_config::Request::new(Arc::clone(&serving));
         // A reload that turns `[debug] store` on or off, or moves `spool_max`, is followed by the
         // server's own lines from here, the records below among them.
@@ -545,7 +546,7 @@ impl Process {
             drop(writer.write(&record));
             crate::server_log::recorded(LogSource::Reload, &record);
         }
-        *lock(&self.refused) = None;
+        *self.refused.lock() = None;
         self.compiler.rekey_to(&serving.config);
         if let Recache::Swap(cache) = recache {
             self.compiler.recache(cache);
@@ -583,7 +584,7 @@ impl Process {
     /// unless it is the same rendered diagnostic this check logged last, which
     /// is a file saved again with the same fault.
     pub(crate) fn noticed(&self, changed: &[PathBuf]) {
-        let _one = lock(&self.reloading);
+        let _one = self.reloading.lock();
         if self.draining.is_draining() {
             return;
         }
@@ -604,7 +605,7 @@ impl Process {
     /// reload lock, and then reads the files again. `None` is a process that
     /// is draining, which reloads nothing.
     pub(crate) fn reload_now(&self) -> Option<Configured> {
-        let _one = lock(&self.reloading);
+        let _one = self.reloading.lock();
         if self.draining.is_draining() {
             return None;
         }
@@ -666,7 +667,7 @@ impl Process {
     fn reread(&self) -> Option<Result<Report, String>> {
         match self.resolved() {
             Ok(tree) if same_tree(&tree.next, &self.current.load()) => {
-                lock(&self.pending).clear();
+                self.pending.lock().clear();
                 None
             }
             Ok(tree) => {
@@ -683,7 +684,7 @@ impl Process {
     /// as the one logged last, which is a file saved again with the same fault.
     fn reported(&self, outcome: &Result<Report, String>, changed: &[PathBuf]) -> bool {
         if let Err(refusal) = outcome {
-            let mut last = lock(&self.refused);
+            let mut last = self.refused.lock();
             if last.as_deref() == Some(refusal.as_str()) {
                 return false;
             }
@@ -829,17 +830,15 @@ static NUDGE: (Mutex<bool>, Condvar) = (Mutex::new(false), Condvar::new());
 /// does nothing.
 pub(crate) fn nudge() {
     let (nudged, wakes) = &NUDGE;
-    *nudged.lock().unwrap_or_else(PoisonError::into_inner) = true;
+    *nudged.lock() = true;
     wakes.notify_all();
 }
 
 /// Waits `wait`, or less when [`nudge`] runs first. Gives whether it did.
 fn rest(wait: Duration) -> bool {
     let (nudged, wakes) = &NUDGE;
-    let held = nudged.lock().unwrap_or_else(PoisonError::into_inner);
-    let (mut held, _) = wakes
-        .wait_timeout_while(held, wait, |nudged| !*nudged)
-        .unwrap_or_else(PoisonError::into_inner);
+    let mut held = nudged.lock();
+    wakes.wait_while_for(&mut held, |nudged| !*nudged, wait);
     std::mem::take(&mut *held)
 }
 
@@ -1038,12 +1037,6 @@ fn untrusted(reason: &str) -> Record {
 /// A value as TOML, or `not written`.
 fn shown(value: Option<&toml::Value>) -> String {
     value.map_or_else(|| "not written".to_string(), ToString::to_string)
-}
-
-/// `mutex`, taken whether or not a holder panicked: every value behind these
-/// locks is whole after each statement that writes it.
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// One restart key the files changed, as the record the reload that first saw

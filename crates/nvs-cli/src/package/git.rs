@@ -1078,7 +1078,7 @@ pub(crate) mod tests {
         let scratch = nvs_repo::scratch("git-silent");
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("the test listens");
         let port = listener.local_addr().expect("it has an address").port();
-        let (done, ended) = std::sync::mpsc::channel::<()>();
+        let (done, ended) = crossbeam_channel::unbounded::<()>();
         let host = std::thread::spawn(move || {
             // The connection is held open, and silent, until the test ends.
             let held = listener.accept();

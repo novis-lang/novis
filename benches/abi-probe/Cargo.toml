@@ -29,6 +29,7 @@ default = []
 # workspace entry leaves `wat` and `anyhow` off, so this feature turns them on.
 wasm-probe = [
     "dep:wasmtime",
+    "dep:parking_lot",
     "wasmtime/component-model",
     "wasmtime/async",
     "wasmtime/wat",
@@ -42,10 +43,12 @@ cranelift-jit.workspace = true
 cranelift-module.workspace = true
 cranelift-native.workspace = true
 corosensei.workspace = true
+parking_lot = { workspace = true, optional = true }
 wasmtime = { workspace = true, optional = true }
 
 [dev-dependencies]
 criterion.workspace = true
+parking_lot.workspace = true
 # How this crate's tests reach files outside the package.
 nvs-repo.workspace = true
 # The typed-arithmetic-loop guards in `tests/perf_guards.rs` compile

@@ -25,10 +25,11 @@
 
 use super::*;
 
+use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// The schema URL a speedscope file names, which is what the viewer checks.
@@ -142,8 +143,8 @@ impl Profiler {
         self.format
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, Shared> {
-        self.shared.lock().unwrap_or_else(PoisonError::into_inner)
+    fn lock(&self) -> parking_lot::MutexGuard<'_, Shared> {
+        self.shared.lock()
     }
 
     /// Opens a track named `name`, for one context. The first track writes straight into the file

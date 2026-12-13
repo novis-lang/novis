@@ -71,10 +71,11 @@
 //! sequentially consistent load. The end of a turn pays one store. Nothing is
 //! allocated per turn and no reference count changes.
 
+use parking_lot::Mutex;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, OnceLock};
 use std::thread::{JoinHandle, Thread};
 use std::time::Duration;
 
@@ -129,7 +130,7 @@ impl Clock {
         if clock.started.load(Ordering::Relaxed) {
             return;
         }
-        let mut handle = clock.handle.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut handle = clock.handle.lock();
         if clock.started.swap(true, Ordering::Relaxed) || !clock.running.load(Ordering::SeqCst) {
             return;
         }
@@ -159,7 +160,7 @@ impl Clock {
         let mut busy = false;
         let mut old = Vec::new();
         {
-            let slots = self.slots.lock().unwrap_or_else(PoisonError::into_inner);
+            let slots = self.slots.lock();
             for slot in slots.iter() {
                 let turn = slot.turn.load(Ordering::SeqCst);
                 if turn == 0 {
@@ -222,11 +223,6 @@ impl SliceClock {
             started: AtomicBool::new(false),
             handle: Mutex::new(None),
         });
-        // Locked once here, before the slice thread can see it. Where std's mutex
-        // is a pthread one (macOS), its first lock allocates it. A seat taken on
-        // this thread and the thread's first sweep race for that lock, so a
-        // counted run's allocations would depend on which got there first.
-        drop(clock.slots.lock().unwrap_or_else(PoisonError::into_inner));
         Self { clock }
     }
 
@@ -245,12 +241,7 @@ impl Drop for SliceClock {
     fn drop(&mut self) {
         self.clock.running.store(false, Ordering::SeqCst);
         self.clock.parked.store(false, Ordering::SeqCst);
-        let handle = self
-            .clock
-            .handle
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take();
+        let handle = self.clock.handle.lock().take();
         if let Some(handle) = handle {
             handle.thread().unpark();
             let _ = handle.join();
@@ -272,11 +263,7 @@ impl SliceHandle {
             turn: AtomicU64::new(0),
             raise,
         });
-        self.0
-            .slots
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(Arc::clone(&slot));
+        self.0.slots.lock().push(Arc::clone(&slot));
         let seated = Rc::new(Seated {
             clock: Arc::clone(&self.0),
             slot,
@@ -313,7 +300,6 @@ impl Drop for Seat {
             .clock
             .slots
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
             .retain(|slot| !Arc::ptr_eq(slot, &self.seated.slot));
         // `try_with`, because a seat a thread-local owns may be dropped after
         // this one is gone, and there is nothing left to put back then.
@@ -538,7 +524,7 @@ mod tests {
         let clock = SliceClock::start();
         let (_count, raise) = counting();
         let _seat = clock.handle().seat(raise);
-        let spawned = || clock.clock.handle.lock().unwrap().is_some();
+        let spawned = || clock.clock.handle.lock().is_some();
         assert!(!spawned(), "the thread started before a second task");
         second_task();
         assert!(spawned(), "a second task started no thread");
@@ -550,7 +536,7 @@ mod tests {
         let (_count, raise) = counting();
         let seat = clock.handle().seat(raise);
         drop(seat);
-        assert!(clock.clock.slots.lock().unwrap().is_empty());
+        assert!(clock.clock.slots.lock().is_empty());
         begin_turn();
         assert_eq!(current_turn(), 0);
     }

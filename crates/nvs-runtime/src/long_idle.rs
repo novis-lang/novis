@@ -43,7 +43,7 @@ pub fn free_caches() {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Mutex;
+    use parking_lot::Mutex;
     use std::sync::atomic::{AtomicU32, Ordering};
 
     static FREED: AtomicU32 = AtomicU32::new(0);
@@ -51,7 +51,7 @@ mod tests {
 
     fn free() {
         FREED.fetch_add(1, Ordering::Relaxed);
-        drop(std::mem::take(&mut *KEPT.lock().expect("not poisoned")));
+        drop(std::mem::take(&mut *KEPT.lock()));
     }
 
     /// A registered cache is empty after the long idle, and a cache registers once.
@@ -59,11 +59,11 @@ mod tests {
     fn the_long_idle_empties_every_registered_cache() {
         static ONCE: std::sync::Once = std::sync::Once::new();
         for name in ["a", "b"] {
-            KEPT.lock().expect("not poisoned").push(name.to_owned());
+            KEPT.lock().push(name.to_owned());
             ONCE.call_once(|| super::register(free));
         }
         super::free_caches();
-        assert!(KEPT.lock().expect("not poisoned").is_empty());
+        assert!(KEPT.lock().is_empty());
         assert!(FREED.load(Ordering::Relaxed) >= 1);
     }
 }

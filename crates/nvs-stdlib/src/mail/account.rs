@@ -47,9 +47,10 @@
 //! another server recorded in `[cache.shared]` reaches such a send only after a throttle of its
 //! own.
 
+use parking_lot::{Mutex, RwLock};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock, Mutex, PoisonError, RwLock};
+use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
 use nvs_config::mail::{Counted, Limit, Limits, Period};
@@ -349,7 +350,7 @@ impl Accounts {
     /// Notes that `account` has a pause that ends at `until`. A send with no limits reads the
     /// pause and the slow restart after it until [`RESTART_TIME`] after that.
     pub(super) fn flag(&self, account: &str, until: Instant) {
-        let mut flags = self.flags.write().unwrap_or_else(PoisonError::into_inner);
+        let mut flags = self.flags.write();
         let ends = until + RESTART_TIME;
         match flags.get_mut(account) {
             Some(at) => *at = (*at).max(ends),
@@ -367,16 +368,11 @@ impl Accounts {
         if !self.any_flag.load(Ordering::Acquire) {
             return false;
         }
-        let ends = self
-            .flags
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(account)
-            .copied();
+        let ends = self.flags.read().get(account).copied();
         match ends {
             Some(ends) if now < ends => true,
             Some(_) => {
-                let mut flags = self.flags.write().unwrap_or_else(PoisonError::into_inner);
+                let mut flags = self.flags.write();
                 flags.retain(|_, ends| now < *ends);
                 self.any_flag.store(!flags.is_empty(), Ordering::Release);
                 false
@@ -404,7 +400,7 @@ impl Accounts {
         now: Instant,
     ) -> Take {
         let t = self.since(now);
-        let mut table = self.table.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut table = self.table.lock();
         let entry = match table.get_mut(account) {
             Some(entry) => entry,
             None => table.entry(Arc::from(account)).or_default(),
@@ -481,7 +477,7 @@ impl Accounts {
     /// and at least one.
     pub(super) fn pause(&self, account: &str, wait: Duration, now: Instant) -> Paused {
         let t = self.since(now);
-        let mut table = self.table.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut table = self.table.lock();
         let entry = match table.get_mut(account) {
             Some(entry) => entry,
             None => table.entry(Arc::from(account)).or_default(),
@@ -506,7 +502,7 @@ impl Accounts {
 
     /// A place for one more open connection of `account`, or `None` when it has `cap` open.
     pub(super) fn connect(self: &Arc<Self>, account: &str, cap: u32) -> Option<Connection> {
-        let mut table = self.table.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut table = self.table.lock();
         let key: Arc<str> = match table.get_key_value(account) {
             Some((key, _)) => Arc::clone(key),
             None => Arc::from(account),
@@ -528,13 +524,13 @@ impl Accounts {
     /// [`Accounts::take`] does.
     #[cfg(test)]
     pub(super) fn counted(&self, account: &str) -> bool {
-        let table = self.table.lock().unwrap_or_else(PoisonError::into_inner);
+        let table = self.table.lock();
         table.get(account).is_some_and(|entry| entry.sent.is_some())
     }
 
     #[cfg(test)]
     pub(super) fn open(&self, account: &str) -> u32 {
-        let table = self.table.lock().unwrap_or_else(PoisonError::into_inner);
+        let table = self.table.lock();
         table.get(account).map_or(0, |entry| entry.open)
     }
 }
@@ -570,10 +566,7 @@ impl Drop for Connection {
     fn drop(&mut self) {
         match &mut self.place {
             Place::Process { accounts, account } => {
-                let mut table = accounts
-                    .table
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner);
+                let mut table = accounts.table.lock();
                 if let Some(entry) = table.get_mut(&**account) {
                     entry.open = entry.open.saturating_sub(1);
                 }

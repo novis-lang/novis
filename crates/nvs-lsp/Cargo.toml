@@ -32,6 +32,9 @@ lsp-types.workspace = true
 # selects on beside the client's (`crate::workers`). `lsp-server` already
 # links it.
 crossbeam-channel.workspace = true
+# The index's work count, the watcher's inputs and the test-folder tables are
+# behind its locks, which never allocate.
+parking_lot.workspace = true
 # The server's own file watcher, started only for a client that cannot
 # register watched files (`crate::watcher`). The same crate `nvs serve`'s
 # development watcher uses.

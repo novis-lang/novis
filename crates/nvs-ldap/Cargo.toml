@@ -35,6 +35,8 @@ nvs-runtime.workspace = true
 [dev-dependencies]
 # `tests/samba.rs` reads `tests/db/ca.crt`, the anchor of the compose servers.
 nvs-repo.workspace = true
+# `tests/samba.rs`'s loopback peer reports what it read through a channel.
+crossbeam-channel.workspace = true
 
 [lints]
 workspace = true

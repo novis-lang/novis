@@ -30,11 +30,12 @@ use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use nvs_test::serve::BOOT;
+use parking_lot::Mutex;
 
 /// How many times each operation kind runs. The heap is compared after the second and the last.
 const RUNS: usize = 10;
@@ -190,13 +191,13 @@ impl Served {
         let collected = Arc::clone(&stderr);
         thread::spawn(move || {
             for line in BufReader::new(err_pipe).lines().map_while(Result::ok) {
-                let mut all = collected.lock().expect("no reader panicked");
+                let mut all = collected.lock();
                 all.push_str(&line);
                 all.push('\n');
             }
         });
         let out_pipe = child.stdout.take().expect("standard output is piped");
-        let (sent, bound) = mpsc::channel();
+        let (sent, bound) = crossbeam_channel::unbounded();
         thread::spawn(move || {
             for line in BufReader::new(out_pipe).lines().map_while(Result::ok) {
                 if let Some(rest) = line.strip_prefix("listening on http://") {
@@ -206,7 +207,7 @@ impl Served {
         });
         let Ok(addr) = bound.recv_timeout(BOOT) else {
             let _ = child.kill();
-            let said = stderr.lock().expect("no reader panicked").clone();
+            let said = stderr.lock().clone();
             panic!("`nvs serve` did not listen within {BOOT:?}: {said}");
         };
         Self {
@@ -221,7 +222,7 @@ impl Served {
 
     /// The path of the block dump at the last reading at rest, `None` outside a `blocks` build.
     fn dumped(&self) -> Option<PathBuf> {
-        self.dumped.lock().expect("no reader panicked").clone()
+        self.dumped.lock().clone()
     }
 
     /// In a `blocks` build, dumps the server's live blocks and keeps the dump's path.
@@ -231,7 +232,7 @@ impl Served {
             let path = reply["path"]
                 .as_str()
                 .unwrap_or_else(|| panic!("the dump is written: {reply}"));
-            *self.dumped.lock().expect("no reader panicked") = Some(PathBuf::from(path));
+            *self.dumped.lock() = Some(PathBuf::from(path));
         }
     }
 
@@ -259,7 +260,7 @@ impl Served {
     }
 
     fn said(&self) -> String {
-        self.stderr.lock().expect("no reader panicked").clone()
+        self.stderr.lock().clone()
     }
 
     /// This server's reload endpoint in `run/`, once it is open.
@@ -835,7 +836,7 @@ fn a_watched_test_run_grows_nothing() {
         .stderr(Stdio::piped())
         .spawn()
         .expect("`nvs test --watch` starts");
-    let (sent, readings) = mpsc::channel();
+    let (sent, readings) = crossbeam_channel::unbounded();
     let err_pipe = child.stderr.take().expect("standard error is piped");
     let said = Arc::new(Mutex::new(String::new()));
     let collected = Arc::clone(&said);
@@ -844,7 +845,7 @@ fn a_watched_test_run_grows_nothing() {
             if let Some(bytes) = line.strip_prefix("heap ") {
                 let _ = sent.send(bytes.parse::<i64>().expect("the heap line is a number"));
             }
-            let mut all = collected.lock().expect("no reader panicked");
+            let mut all = collected.lock();
             all.push_str(&line);
             all.push('\n');
         }
@@ -853,7 +854,7 @@ fn a_watched_test_run_grows_nothing() {
         readings.recv_timeout(BOUND).unwrap_or_else(|_| {
             panic!(
                 "the run printed no heap line within {BOUND:?}: {}",
-                said.lock().expect("no reader panicked")
+                said.lock()
             )
         })
     };

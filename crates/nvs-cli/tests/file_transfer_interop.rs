@@ -358,12 +358,13 @@ mod inetd {
     //! A loopback listener that starts one server process per connection, with the socket as its
     //! standard input and output.
 
+    use parking_lot::Mutex;
     use std::fs::File;
     use std::net::{Ipv4Addr, TcpListener, TcpStream};
     use std::os::fd::OwnedFd;
     use std::process::{Child, Command, Stdio};
+    use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::{Arc, Mutex};
     use std::thread::JoinHandle;
 
     /// The listener, its accepting thread and every server it started.
@@ -411,7 +412,7 @@ mod inetd {
                             .stderr(Stdio::from(errors))
                             .spawn()
                             .expect("the server starts");
-                        children.lock().expect("the list of servers").push(child);
+                        children.lock().push(child);
                     }
                 })
             };
@@ -432,10 +433,7 @@ mod inetd {
             if let Some(thread) = self.thread.take() {
                 drop(thread.join());
             }
-            let mut children = self
-                .children
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut children = self.children.lock();
             for child in children.iter_mut() {
                 drop(child.kill());
                 drop(child.wait());

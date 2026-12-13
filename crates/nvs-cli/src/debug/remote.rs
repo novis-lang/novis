@@ -44,11 +44,12 @@
 use std::io::{self, Read as _, Write as _};
 use std::net::{TcpStream, ToSocketAddrs as _};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::Duration;
 
 use hyper::header::HeaderValue;
 use hyper::{Method, StatusCode};
+use parking_lot::Mutex;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
 use serde_json::{Map, Value};
 
@@ -397,7 +398,7 @@ impl Servers {
     /// The developer's identity, read once from their folder. Not cached while it is missing, so
     /// a key made after the service started is used at once.
     fn identity(&self) -> Result<Arc<Identity>, String> {
-        let mut held = self.identity.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut held = self.identity.lock();
         if let Some(identity) = held.as_ref() {
             return Ok(Arc::clone(identity));
         }
@@ -565,7 +566,7 @@ fn handshake_failed(
     identity: &Identity,
     err: &io::Error,
 ) -> String {
-    let seen = *seen.lock().unwrap_or_else(PoisonError::into_inner);
+    let seen = *seen.lock();
     if let (Some(pin), Some(seen)) = (pin, seen)
         && pin != seen
     {
@@ -621,7 +622,7 @@ impl rustls::client::danger::ServerCertVerifier for Pinned {
         _now: rustls::pki_types::UnixTime,
     ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
         let seen = super::secure::spki_sha256(end_entity).map_err(rustls::Error::General)?;
-        *self.seen.lock().unwrap_or_else(PoisonError::into_inner) = Some(seen);
+        *self.seen.lock() = Some(seen);
         if seen == self.pin {
             Ok(rustls::client::danger::ServerCertVerified::assertion())
         } else {

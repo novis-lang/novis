@@ -19,13 +19,13 @@
 //! server counts its work (`count.work`), because only then does it log that line.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use lsp_server::{Connection, Message, Notification, Request, RequestId, Response};
 use lsp_types::{InitializeParams, Uri, WorkspaceFolder};
 use nvs_test::temp::TempDir;
+use parking_lot::Mutex;
 use serde_json::{Value, json};
 
 /// The live heap is the process's, so only one case measures at a time.
@@ -365,16 +365,13 @@ fn dump_blocks() {
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let path = PathBuf::from(dir).join(format!("test-blocks-{n}.txt"));
         nvs_runtime::blocks::dump(&path).expect("the dump folder is writable");
-        *LAST_DUMP.lock().unwrap_or_else(PoisonError::into_inner) = Some(path);
+        *LAST_DUMP.lock() = Some(path);
     }
 }
 
 /// The path of the last dump, `None` where nothing dumps.
 fn last_dump() -> Option<PathBuf> {
-    LAST_DUMP
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .clone()
+    LAST_DUMP.lock().clone()
 }
 
 /// Runs `kind` [`RUNS`] times and returns how many bytes the tenth run left beyond the second.
@@ -526,7 +523,7 @@ fn requests(path: &Path, text: &str) -> Vec<(&'static str, Value)> {
 
 #[test]
 fn every_request_kind_grows_nothing() {
-    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    let _one = ONE_AT_A_TIME.lock();
     let (_dir, mut client, path, text) = settled("requests");
     let kinds = requests(&path, &text);
     let grown: Vec<(&str, isize)> = kinds
@@ -541,7 +538,7 @@ fn every_request_kind_grows_nothing() {
 
 #[test]
 fn every_edit_kind_grows_nothing() {
-    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    let _one = ONE_AT_A_TIME.lock();
     let (_dir, mut client, path, text) = settled("edits");
     let full = |text: &str| json!({ "text": text });
     // Each kind changes the open file and then changes it back, so every run starts from the
@@ -579,7 +576,7 @@ fn every_edit_kind_grows_nothing() {
 
 #[test]
 fn open_and_close_grow_nothing() {
-    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    let _one = ONE_AT_A_TIME.lock();
     let (dir, mut client, _path, _text) = settled("open");
     let other = dir.root().join("src/Part2.nvs");
     let text = part(2);
@@ -592,7 +589,7 @@ fn open_and_close_grow_nothing() {
 
 #[test]
 fn a_disk_change_grows_nothing() {
-    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    let _one = ONE_AT_A_TIME.lock();
     let (dir, mut client, path, _text) = settled("disk");
     let open = uri(&path);
     let renamed = HELPER.replace("twice", "thrice");

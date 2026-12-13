@@ -13,7 +13,7 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, mpsc};
+use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
@@ -138,7 +138,7 @@ fn spawn(data: &std::path::Path, listen: &str) -> Child {
 /// The link `child` prints on standard error, or `None` when it ends first.
 fn link_of(child: &mut Child) -> Option<String> {
     let err = child.stderr.take().expect("standard error is piped");
-    let (sent, link) = mpsc::channel();
+    let (sent, link) = crossbeam_channel::unbounded();
     thread::spawn(move || {
         for line in BufReader::new(err).lines().map_while(Result::ok) {
             if let Some(rest) = line.strip_prefix(LINK) {

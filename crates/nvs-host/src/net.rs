@@ -652,9 +652,7 @@ impl Accepting for mio::net::TcpListener {
     fn accept(&self) -> io::Result<(Self::Stream, Self::Peer)> {
         let accepted = {
             #[cfg(windows)]
-            let _one_at_a_time = ACCEPTING
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let _one_at_a_time = ACCEPTING.lock();
             mio::net::TcpListener::accept(self)?
         };
         send_at_once(&accepted.0);
@@ -688,7 +686,7 @@ impl Accepting for mio::net::TcpListener {
 /// while several cores answer the same wake, and there each loser takes the
 /// lock, gets `WouldBlock`, and parks — the turn it would have taken anyway.
 #[cfg(windows)]
-static ACCEPTING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+static ACCEPTING: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
 #[cfg(unix)]
 impl Accepting for mio::net::UnixListener {
@@ -2253,7 +2251,7 @@ mod tests {
         let mut sched = Scheduler::new();
         let _installed = install(Reactor::new().expect("the OS refused a poll"));
 
-        let (send, chunks) = std::sync::mpsc::channel::<&'static [u8]>();
+        let (send, chunks) = crossbeam_channel::unbounded::<&'static [u8]>();
         let writer = std::thread::spawn(move || {
             for chunk in chunks {
                 client.write_all(chunk).expect("the write failed");
@@ -2321,8 +2319,8 @@ mod tests {
         server.set_deadline(Some(deadline));
 
         // The peer reads nothing, so the server's writes fill the buffers.
-        let (armed, go) = std::sync::mpsc::channel::<()>();
-        let (finished, done) = std::sync::mpsc::channel::<()>();
+        let (armed, go) = crossbeam_channel::unbounded::<()>();
+        let (finished, done) = crossbeam_channel::unbounded::<()>();
         let peer = std::thread::spawn(move || {
             go.recv().expect("the task ended before it armed");
             client.write_all(b"hi").expect("the write failed");

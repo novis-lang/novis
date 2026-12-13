@@ -14,10 +14,14 @@ repository.workspace = true
 # not run rustdoc over it. A crate that gains one deletes this table.
 doctest = false
 
-# No dependencies on purpose. A test runner that fails is indistinguishable
-# from the thing it is testing failing, so this crate stays std-only and
-# hand-written rather than pulling a regex engine in for `--EXPECTF--`.
+# A test runner that fails is indistinguishable from the thing it is testing
+# failing, so this crate depends on no `nvs-*` crate and stays hand-written
+# rather than pulling a regex engine in for `--EXPECTF--`. Its two dependencies
+# are the workspace's lock and channel, which replace `std`'s everywhere in the
+# tree.
 [dependencies]
+crossbeam-channel.workspace = true
+parking_lot.workspace = true
 
 # Test-only: the runner's own cases write under `target/` through `nvs_repo::scratch`.
 [dev-dependencies]

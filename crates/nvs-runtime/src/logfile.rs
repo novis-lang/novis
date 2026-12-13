@@ -63,12 +63,13 @@
 //! live handle names, and nothing per record. A server holds one descriptor per
 //! configured log file for the life of its configuration.
 
+use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock, Mutex, PoisonError, Weak};
+use std::sync::{Arc, LazyLock, Weak};
 
 /// Every file a live [`LogFile`] names, by its path as written.
 static OPEN: LazyLock<Mutex<HashMap<PathBuf, Weak<Mutex<Rotating>>>>> =
@@ -102,13 +103,10 @@ impl LogFile {
     /// only for a path no live handle names.
     #[must_use]
     pub fn with_bounds(path: &Path, max_bytes: u64, keep: usize) -> Self {
-        let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut open = OPEN.lock();
         open.retain(|_, file| file.strong_count() > 0);
         if let Some(shared) = open.get(path).and_then(Weak::upgrade) {
-            shared
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .bound(max_bytes, keep);
+            shared.lock().bound(max_bytes, keep);
             return Self { shared };
         }
         let path = path.to_path_buf();
@@ -133,12 +131,7 @@ impl LogFile {
     #[must_use]
     pub fn held(path: &Path, max_bytes: u64, keep: usize) -> Self {
         let held = Self::with_bounds(path, max_bytes, keep);
-        drop(
-            held.shared
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .open(),
-        );
+        drop(held.shared.lock().open());
         held
     }
 
@@ -149,10 +142,7 @@ impl LogFile {
     /// Whatever opening or writing the file returns. A failed rotation is not
     /// an error here: the module doc says why the record is written anyway.
     pub fn write(&mut self, bytes: &[u8]) -> io::Result<()> {
-        self.shared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .write(bytes)
+        self.shared.lock().write(bytes)
     }
 }
 

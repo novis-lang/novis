@@ -64,6 +64,7 @@ rand.workspace = true
 # nodes. Not a new crate in the graph: `nvs-runtime`, `nvs-host` and `nvs-config` all already
 # rest on it.
 nvs-render.workspace = true
+parking_lot.workspace = true
 
 # `rule:observability/the-exporter-is-a-feature-and-core-metrics-is-not`'s split,
 # declared in the crate the encoder lives in. `exporter` gates `src/prometheus.rs`
@@ -94,6 +95,7 @@ base64.workspace = true
 # Test-only: the control and Unix-listener cases bind their sockets under `target/` through
 # `nvs_repo::socket`.
 nvs-repo.workspace = true
+crossbeam-channel.workspace = true
 
 # This crate inherits the workspace lint policy unchanged, `unsafe_code =
 # "forbid"` included. That is a decision and not an omission: the obvious way to

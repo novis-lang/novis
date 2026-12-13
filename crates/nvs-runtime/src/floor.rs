@@ -83,10 +83,10 @@
 //! and the request context's log output (`ctx/output.rs`) is what reads the
 //! directive.
 
+use parking_lot::Mutex;
 use std::cell::{Cell, RefCell};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
-use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use nvs_render::{Level, Node, Record, Rendered, Scalar};
@@ -319,7 +319,7 @@ static LADDER: Mutex<Option<Ladder>> = Mutex::new(None);
 /// program runs. A process that calls it never has [`escalate`] answer `false`
 /// for want of a hook, and one that does not still has the floor.
 pub fn install_ladder(ladder: Ladder) {
-    *LADDER.lock().unwrap_or_else(PoisonError::into_inner) = Some(ladder);
+    *LADDER.lock() = Some(ladder);
 }
 
 /// Swaps the installed tier 3 for `ladder`, answering what was there.
@@ -329,10 +329,7 @@ pub fn install_ladder(ladder: Ladder) {
 /// as it found it.
 #[cfg(test)]
 pub(crate) fn swap_ladder(ladder: Option<Ladder>) -> Option<Ladder> {
-    std::mem::replace(
-        &mut *LADDER.lock().unwrap_or_else(PoisonError::into_inner),
-        ladder,
-    )
+    std::mem::replace(&mut *LADDER.lock(), ladder)
 }
 
 /// Offers `record` to tier 3, answering whether it reported.
@@ -343,7 +340,7 @@ pub(crate) fn swap_ladder(ladder: Option<Ladder>) -> Option<Ladder> {
 /// nothing escalated is a record tier 4 writes rather than one that is dropped.
 #[must_use]
 pub fn escalate(ctx: &mut Ctx, record: &Record) -> bool {
-    let installed = *LADDER.lock().unwrap_or_else(PoisonError::into_inner);
+    let installed = *LADDER.lock();
     let Some(ladder) = installed else {
         return false;
     };
@@ -676,8 +673,9 @@ mod tests {
 
     use crate::throwable::{SLOT_COUNT, Thrown, ThrownClass};
     use crate::{Ctx, Inbound, OutputSink, TaskRoot, run_task};
+    use parking_lot::Mutex;
+    use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::{Arc, Mutex, PoisonError};
     use std::time::Instant;
 
     /// Serialises the tests that replace the process's panic hook, so that
@@ -895,7 +893,7 @@ mod tests {
     /// is the one that answers, and the request log stays empty.
     #[test]
     fn a_cli_scripts_panic_still_reaches_stderr_through_the_default_hook() {
-        let _serialised = HOOK.lock().unwrap_or_else(PoisonError::into_inner);
+        let _serialised = HOOK.lock();
 
         let mut ctx = Ctx::buffered();
         ctx.set_diagnostic_sink(OutputSink::Buffer(Vec::new()));
@@ -934,7 +932,7 @@ mod tests {
     /// fault it answered before rather than a value.
     #[test]
     fn the_hook_changes_presentation_and_never_lets_a_panic_be_recovered() {
-        let _serialised = HOOK.lock().unwrap_or_else(PoisonError::into_inner);
+        let _serialised = HOOK.lock();
 
         let mut ctx = Ctx::buffered();
         ctx.set_diagnostic_sink(OutputSink::Buffer(Vec::new()));

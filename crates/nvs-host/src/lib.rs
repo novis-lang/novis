@@ -281,7 +281,7 @@ impl<T: Send + 'static> Worker<T> {
     where
         F: FnOnce(&mut Scheduler) -> T + Send + 'static,
     {
-        let (tx, rx) = std::sync::mpsc::sync_channel::<bool>(1);
+        let (tx, rx) = crossbeam_channel::bounded::<bool>(1);
         let handle = std::thread::Builder::new()
             .name(format!("nvs-worker-{}", cpu.raw()))
             .spawn(move || {

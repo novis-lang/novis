@@ -23,11 +23,12 @@ use std::io::{self, BufRead, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+use parking_lot::Mutex;
 use serde_json::Value;
 
 /// The longest the host waits for a request it has accepted. A bound on a stuck client, never a
@@ -287,19 +288,13 @@ impl Host {
 
     /// What the host noted so far: failed requests and the backend's standard error.
     fn faults(&self) -> Vec<String> {
-        self.faults
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
+        self.faults.lock().clone()
     }
 }
 
 /// `fault` added to `faults`.
 fn note(faults: &Mutex<Vec<String>>, fault: String) {
-    faults
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .push(fault);
+    faults.lock().push(fault);
 }
 
 impl Drop for Host {
@@ -1182,9 +1177,7 @@ impl Registry {
         // once compile it five times from cold beside each other, and on a loaded machine each
         // took past `BOOT`. One after another, the first boot fills the artifact cache and the
         // others read most of the program from it.
-        let _booting = BOOTING
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _booting = BOOTING.lock();
         let mut child = nvs_repo::spawn(nvs, &[])
             .arg("--data")
             .arg(&serve_data)
@@ -1208,7 +1201,7 @@ impl Registry {
             }
         });
         let out_pipe = child.stdout.take().expect("standard output is piped");
-        let (sent, bound) = std::sync::mpsc::channel();
+        let (sent, bound) = crossbeam_channel::unbounded();
         let collected = Arc::clone(&said);
         thread::spawn(move || {
             for line in BufReader::new(out_pipe).lines().map_while(Result::ok) {
@@ -1226,9 +1219,7 @@ impl Registry {
         let Ok(addr) = bound.recv_timeout(BOOT) else {
             let _ = child.kill();
             let _ = child.wait();
-            let said = said
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let said = said.lock();
             panic!("`nvs serve` did not start listening within {BOOT:?}: {said}");
         };
         Self {
@@ -1246,10 +1237,7 @@ impl Registry {
 
     /// What the server wrote so far.
     fn said(&self) -> String {
-        self.said
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
+        self.said.lock().clone()
     }
 
     /// Gives `account` a verified webhook with the operator's `nvs run`, since the code of a
@@ -1272,9 +1260,7 @@ impl Drop for Registry {
 
 /// `line` added to `said`.
 fn note_line(said: &Mutex<String>, line: &str) {
-    let mut all = said
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut all = said.lock();
     all.push_str(line);
     all.push('\n');
 }

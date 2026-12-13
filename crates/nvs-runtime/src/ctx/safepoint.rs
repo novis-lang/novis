@@ -831,11 +831,7 @@ impl SafepointView {
     /// after this raise or with none to come, whichever thread reached the
     /// deadline first.
     pub fn stop_at_wall_time(&self) -> bool {
-        let mut claimed = self
-            .tree
-            .wall_stop
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut claimed = self.tree.wall_stop.lock();
         if *claimed {
             return false;
         }
@@ -852,11 +848,7 @@ impl SafepointView {
     /// [`Self::deadline_expired`] false, so a caller that reports the stop reads this.
     #[must_use]
     pub fn wall_time_stopped(&self) -> bool {
-        *self
-            .tree
-            .wall_stop
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        *self.tree.wall_stop.lock()
     }
 
     /// A handle on the same word that does not keep the tree alive.
@@ -1011,7 +1003,7 @@ pub struct TreeState {
     /// or by a sleep that ended at the deadline ([`Ctx::wall_time_breach`]).
     /// Locked only past the deadline, by the clocks and that sleep, so nothing
     /// on the request path takes it.
-    pub(super) wall_stop: std::sync::Mutex<bool>,
+    pub(super) wall_stop: parking_lot::Mutex<bool>,
     /// Where the wall-time slice of a running limit handler ends, in
     /// nanoseconds after [`Self::started`], or `0` while no handler runs for a
     /// wall-time stop. [`Ctx::run_limit_handler`] opens it at the handler's
@@ -1086,11 +1078,7 @@ impl TreeState {
         &self,
         make: impl FnOnce() -> Result<ExtensionHost, E>,
     ) -> Result<ExtensionHost, E> {
-        let mut slot = self
-            .extensions
-            .host
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut slot = self.extensions.host.lock();
         if let Some(host) = slot.as_ref() {
             return Ok(std::sync::Arc::clone(host));
         }
@@ -1111,11 +1099,7 @@ impl TreeState {
         {
             return None;
         }
-        let mut slot = self
-            .extensions
-            .host
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut slot = self.extensions.host.lock();
         self.extensions
             .kept
             .store(false, std::sync::atomic::Ordering::Release);
@@ -1128,9 +1112,8 @@ impl TreeState {
 ///
 /// [`TreeState::end_extensions`] reads `kept` first, so a request that called
 /// no extension is ended with one atomic load and takes no lock. That is the
-/// path of nearly every request, and the first lock of a `std::sync::Mutex`
-/// allocates its system mutex on macOS. A served request ends a fresh tree
-/// each time, so that lock would be one more allocation per request there.
+/// path of nearly every request, and a served request ends a fresh tree each
+/// time, so the load replaces a lock and an unlock per request.
 ///
 /// **What it spends:** one byte per tree.
 #[derive(Debug, Default)]
@@ -1138,7 +1121,7 @@ pub(super) struct Extensions {
     /// Whether `host` has a value. Written only while `host` is locked.
     kept: std::sync::atomic::AtomicBool,
     /// The host's state, set at the request's first call into an extension.
-    host: std::sync::Mutex<Option<ExtensionHost>>,
+    host: parking_lot::Mutex<Option<ExtensionHost>>,
 }
 
 /// [`TreeState::started`]: the instant the tree was made, which is what its
@@ -1202,10 +1185,7 @@ impl TreeState {
     pub(crate) fn stop_past_park_bound(&self) {
         if self.wall_slice_ends_at().is_none() {
             let first = {
-                let mut claimed = self
-                    .wall_stop
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                let mut claimed = self.wall_stop.lock();
                 !std::mem::replace(&mut *claimed, true)
             };
             if first {
@@ -1297,21 +1277,15 @@ impl TreeState {
 /// take it rarely: the connection once per wait of a detached request, and the
 /// request once per `Core\Config::set` that moves its `wall_time`.
 #[derive(Default)]
-pub(super) struct WallTimeWatch(std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>);
+pub(super) struct WallTimeWatch(parking_lot::Mutex<Option<Box<dyn FnOnce() + Send>>>);
 
 impl WallTimeWatch {
     fn put(&self, wake: Box<dyn FnOnce() + Send>) {
-        *self
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(wake);
+        *self.0.lock() = Some(wake);
     }
 
     fn take(&self) -> Option<Box<dyn FnOnce() + Send>> {
-        self.0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take()
+        self.0.lock().take()
     }
 }
 

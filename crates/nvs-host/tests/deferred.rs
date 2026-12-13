@@ -18,7 +18,7 @@
 //! `nvs-stdlib`'s `allocation_policy.rs` owns the hand-built callable's shape and why the
 //! table is leaked.
 
-use std::sync::Mutex;
+use parking_lot::Mutex;
 
 use nvs_host::{Isolate, Output, Program, Scheduler};
 use nvs_runtime::{Ctx, OutputSink, TaskRoot, Value};
@@ -31,10 +31,7 @@ use nvs_runtime::{Ctx, OutputSink, TaskRoot, Value};
 static ORDER: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
 
 fn note(what: &'static str) {
-    ORDER
-        .lock()
-        .expect("no test panics holding this")
-        .push(what);
+    ORDER.lock().push(what);
 }
 
 /// The registered callable, as the callee side of `call_callable`'s contract: it
@@ -146,7 +143,7 @@ fn an_after_response_tree_outlives_its_connection() {
     );
     sched.run();
 
-    let order = ORDER.lock().expect("no test panics holding this").clone();
+    let order = ORDER.lock().clone();
     assert_eq!(
         order,
         ["answered", "deferred"],
@@ -172,10 +169,7 @@ fn records_the_ending(
     outcome: Result<(), i32>,
     _thrown: Option<&nvs_runtime::Thrown>,
 ) {
-    DRAINED
-        .lock()
-        .expect("no test panics holding this")
-        .push((outcome, ctx.exit_code()));
+    DRAINED.lock().push((outcome, ctx.exit_code()));
 }
 
 /// `rule:observability/three-endings-fire-the-exit-queue` on the served path: an
@@ -214,7 +208,7 @@ fn an_exited_isolate_drains_its_exit_queue_as_an_exit() {
     );
     sched.run();
 
-    let drained = DRAINED.lock().expect("no test panics holding this").clone();
+    let drained = DRAINED.lock().clone();
     assert_eq!(
         drained,
         [(Err(nvs_runtime::EXITED), 3)],
@@ -289,10 +283,7 @@ unsafe extern "C" fn records_that_it_ran_after(
     args: *const Value,
     out: *mut Value,
 ) -> i32 {
-    AFTER_A_FINISH
-        .lock()
-        .expect("no test panics holding this")
-        .push("deferred");
+    AFTER_A_FINISH.lock().push("deferred");
     unsafe {
         (*args).release();
         *out = Value::null();
@@ -334,10 +325,7 @@ fn a_finished_request_runs_its_after_response_work() {
     );
     sched.run();
 
-    let ran = AFTER_A_FINISH
-        .lock()
-        .expect("no test panics holding this")
-        .clone();
+    let ran = AFTER_A_FINISH.lock().clone();
     assert_eq!(
         ran,
         ["deferred"],
@@ -361,10 +349,7 @@ unsafe extern "C" fn records_that_it_ran_after_an_exit(
     args: *const Value,
     out: *mut Value,
 ) -> i32 {
-    AFTER_AN_EXIT
-        .lock()
-        .expect("no test panics holding this")
-        .push("deferred");
+    AFTER_AN_EXIT.lock().push("deferred");
     unsafe {
         (*args).release();
         *out = Value::null();
@@ -406,10 +391,7 @@ fn an_exited_request_still_runs_no_after_response_work() {
     sched.run();
 
     assert!(
-        AFTER_AN_EXIT
-            .lock()
-            .expect("no test panics holding this")
-            .is_empty(),
+        AFTER_AN_EXIT.lock().is_empty(),
         "an `exit` ran after-response work, which is the ending's whole \
          difference from a finish"
     );
@@ -498,10 +480,7 @@ fn a_finished_request_is_not_answered_five_hundred() {
 static AT_THE_END_OF_A_SERVED_REQUEST: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
 
 fn note_at_the_end(what: &'static str) {
-    AT_THE_END_OF_A_SERVED_REQUEST
-        .lock()
-        .expect("no test panics holding this")
-        .push(what);
+    AT_THE_END_OF_A_SERVED_REQUEST.lock().push(what);
 }
 
 /// [`records_the_ending`]'s twin for the ordering half: what the ending was is
@@ -575,10 +554,7 @@ fn a_served_requests_exit_hooks_run_before_its_after_response_work() {
     );
     sched.run();
 
-    let order = AT_THE_END_OF_A_SERVED_REQUEST
-        .lock()
-        .expect("no test panics holding this")
-        .clone();
+    let order = AT_THE_END_OF_A_SERVED_REQUEST.lock().clone();
     assert_eq!(
         order,
         ["the exit queue", "the after-response work"],
@@ -604,10 +580,7 @@ unsafe extern "C" fn records_that_the_ladder_reported(
     args: *const Value,
     out: *mut Value,
 ) -> i32 {
-    AFTER_AN_UNCAUGHT_THROW
-        .lock()
-        .expect("no test panics holding this")
-        .push("the ladder's handler");
+    AFTER_AN_UNCAUGHT_THROW.lock().push("the ladder's handler");
     unsafe {
         (*args).release();
         *out = Value::null();
@@ -630,7 +603,6 @@ fn records_the_drain_after_a_throw(
 ) {
     AFTER_AN_UNCAUGHT_THROW
         .lock()
-        .expect("no test panics holding this")
         .push(match (outcome, thrown.is_some()) {
             (Err(nvs_runtime::THROWN), true) => "the exit queue, told it was a throw",
             _ => "the exit queue, told something else",
@@ -671,10 +643,7 @@ fn a_served_requests_exit_hooks_run_after_the_ladder_has_reported_a_throw() {
     );
     sched.run();
 
-    let order = AFTER_AN_UNCAUGHT_THROW
-        .lock()
-        .expect("no test panics holding this")
-        .clone();
+    let order = AFTER_AN_UNCAUGHT_THROW.lock().clone();
     assert_eq!(
         order,
         [
@@ -697,10 +666,7 @@ fn records_that_a_request_drained(
     _outcome: Result<(), i32>,
     _thrown: Option<&nvs_runtime::Thrown>,
 ) {
-    DRAINS_ON_ONE_CONNECTION
-        .lock()
-        .expect("no test panics holding this")
-        .push("a drain");
+    DRAINS_ON_ONE_CONNECTION.lock().push("a drain");
 }
 
 /// `rule:observability/script-on-exit`'s registration is request-local, and a
@@ -751,10 +717,7 @@ fn a_served_request_that_registered_no_hook_pays_no_drain() {
     );
     sched.run();
 
-    let drains = DRAINS_ON_ONE_CONNECTION
-        .lock()
-        .expect("no test panics holding this")
-        .clone();
+    let drains = DRAINS_ON_ONE_CONNECTION.lock().clone();
     assert_eq!(
         drains,
         ["a drain"],
@@ -773,10 +736,7 @@ fn records_the_fatal_ending(
     outcome: Result<(), i32>,
     _thrown: Option<&nvs_runtime::Thrown>,
 ) {
-    AT_A_FATAL
-        .lock()
-        .expect("no test panics holding this")
-        .push(outcome);
+    AT_A_FATAL.lock().push(outcome);
 }
 
 /// `rule:observability/a-fatal-and-a-cancellation-run-no-exit-hook`'s first
@@ -818,10 +778,7 @@ fn a_fatal_on_the_served_path_runs_no_exit_hook() {
     );
     sched.run();
 
-    let told = AT_A_FATAL
-        .lock()
-        .expect("no test panics holding this")
-        .clone();
+    let told = AT_A_FATAL.lock().clone();
     assert_eq!(
         told,
         [Err(nvs_runtime::FATAL)],
@@ -838,10 +795,7 @@ fn a_fatal_on_the_served_path_runs_no_exit_hook() {
 static AT_A_CANCELLATION: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
 
 fn note_at_a_cancellation(what: &'static str) {
-    AT_A_CANCELLATION
-        .lock()
-        .expect("no test panics holding this")
-        .push(what);
+    AT_A_CANCELLATION.lock().push(what);
 }
 
 /// [`records_the_fatal_ending`]'s twin for the cancelled path, writing to
@@ -896,10 +850,7 @@ fn a_cancelled_request_runs_no_exit_hook() {
     );
     sched.run();
 
-    let ran = AT_A_CANCELLATION
-        .lock()
-        .expect("no test panics holding this")
-        .clone();
+    let ran = AT_A_CANCELLATION.lock().clone();
     assert_eq!(
         ran,
         ["the request"],

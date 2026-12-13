@@ -7,7 +7,6 @@
 //! drives the [`Debugger`]. Every wait is on a channel; the bound on each one
 //! only turns a hang into a failure that names what did not arrive.
 
-use std::sync::mpsc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -84,18 +83,18 @@ fn functions(unit: &nvs_codegen::Unit) -> Vec<DebugFunction> {
 /// program waits for [`Session::run`] before its script starts.
 struct Session {
     debugger: Debugger,
-    stops: mpsc::Receiver<Stop>,
-    go: mpsc::Sender<()>,
-    output: mpsc::Receiver<String>,
+    stops: crossbeam_channel::Receiver<Stop>,
+    go: crossbeam_channel::Sender<()>,
+    output: crossbeam_channel::Receiver<String>,
     program: JoinHandle<()>,
 }
 
 impl Session {
     /// Compiles `source` on a new thread and returns the session over it.
     fn start(source: &'static str) -> Self {
-        let (setup, ready) = mpsc::channel();
-        let (go, start) = mpsc::channel();
-        let (done, output) = mpsc::channel();
+        let (setup, ready) = crossbeam_channel::unbounded();
+        let (go, start) = crossbeam_channel::unbounded();
+        let (done, output) = crossbeam_channel::unbounded();
         let program = std::thread::spawn(move || {
             let program = lower(source);
             let mut map = SourceMap::new();

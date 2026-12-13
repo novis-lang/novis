@@ -100,8 +100,8 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use nvs_config::mount::Mounted;
@@ -110,6 +110,7 @@ use nvs_config::tree::Mount;
 use nvs_diagnostics::{Diagnostic, Diagnostics, SourceMap};
 use nvs_server::Table;
 use nvs_server::mount::databases;
+use parking_lot::Mutex;
 
 use crate::config::LocalFiles;
 use crate::script::{Compiled, Compiler};
@@ -135,7 +136,7 @@ impl Mounts {
 
     /// The rows standing now, with their generation.
     fn rows(&self) -> (u64, Arc<[Mounted]>) {
-        let held = self.rows.lock().unwrap_or_else(PoisonError::into_inner);
+        let held = self.rows.lock();
         (held.0, Arc::clone(&held.1))
     }
 
@@ -148,7 +149,7 @@ impl Mounts {
     /// Replaces the rows. A request already running keeps the row it
     /// selected, and the next request on each core reads the new ones.
     fn publish(&self, rows: Vec<Mounted>) {
-        let mut held = self.rows.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut held = self.rows.lock();
         let generation = held.0 + 1;
         *held = (generation, rows.into());
         self.generation.store(generation, Ordering::Release);

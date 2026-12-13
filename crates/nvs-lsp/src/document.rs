@@ -214,7 +214,7 @@ pub struct Documents {
 
 /// The test-folder tables of [`Documents::siblings`], under each plain file's
 /// `canonical_key`.
-pub(crate) type Siblings = Arc<std::sync::Mutex<HashMap<PathBuf, Arc<nvs_hir::lenders::Lent>>>>;
+pub(crate) type Siblings = Arc<parking_lot::Mutex<HashMap<PathBuf, Arc<nvs_hir::lenders::Lent>>>>;
 
 /// A file whose record is not written yet: its canonical path, its text
 /// digest and the front-end key it was checked under.
@@ -873,10 +873,7 @@ impl Documents {
 
     /// Frees each test-folder table `stale` names.
     fn forget_siblings(&self, stale: impl Fn(&nvs_hir::lenders::Lent) -> bool) {
-        self.siblings
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .retain(|_, lent| !stale(lent));
+        self.siblings.lock().retain(|_, lent| !stale(lent));
     }
 
     /// The lenders the last survey found, sorted by entry.
@@ -1756,13 +1753,9 @@ pub(crate) fn analyse_through_kept(
     checks_carried: bool,
     mut keep: Option<&mut Option<Resolution>>,
 ) -> Option<Analysed> {
-    let kept = reads.siblings().and_then(|siblings| {
-        siblings
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .get(entry_at.key)
-            .cloned()
-    });
+    let kept = reads
+        .siblings()
+        .and_then(|siblings| siblings.lock().get(entry_at.key).cloned());
     let first = analyse_lent(
         reads,
         session,
@@ -1798,7 +1791,6 @@ pub(crate) fn analyse_through_kept(
     if let Some(siblings) = reads.siblings() {
         siblings
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .insert(entry_at.key.to_path_buf(), Arc::clone(&lent));
     }
     if lent.is_empty() {

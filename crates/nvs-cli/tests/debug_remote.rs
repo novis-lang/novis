@@ -11,7 +11,7 @@ use std::io::{BufRead as _, BufReader, Read, Write as _};
 use std::net::{SocketAddr, TcpStream};
 use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};
-use std::sync::{Arc, mpsc};
+use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine as _;
@@ -222,7 +222,7 @@ impl Remote {
             .spawn()
             .expect("the `nvs` binary this test was built beside starts");
         let err = child.stderr.take().expect("standard error is piped");
-        let (sent, bound) = mpsc::channel();
+        let (sent, bound) = crossbeam_channel::unbounded();
         std::thread::spawn(move || {
             for line in BufReader::new(err).lines().map_while(Result::ok) {
                 if let Some(rest) = line.strip_prefix(LISTENS) {
@@ -491,7 +491,7 @@ fn remote_debug_listed_keys_only_serve_writes_the_fingerprint_to_its_log_file() 
         .spawn()
         .expect("the `nvs` binary this test was built beside starts");
     let out = child.stdout.take().expect("standard output is piped");
-    let (sent, listening) = mpsc::channel();
+    let (sent, listening) = crossbeam_channel::unbounded();
     std::thread::spawn(move || {
         for line in BufReader::new(out).lines().map_while(Result::ok) {
             if line.starts_with("listening on http://") {

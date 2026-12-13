@@ -38,9 +38,11 @@
 //! request.
 
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
+
+use parking_lot::Mutex;
 
 use crate::service::hosted::{self, Progress};
 use crate::service::{State, Supervisor};
@@ -176,7 +178,7 @@ impl Machine {
     }
 
     fn send(&self, report: Report) {
-        *self.last.lock().unwrap_or_else(PoisonError::into_inner) = Some(report);
+        *self.last.lock() = Some(report);
         self.reporter.report(report);
     }
 
@@ -217,7 +219,7 @@ impl Machine {
 
     /// Say again what was last said, which is what an `INTERROGATE` is owed.
     pub(crate) fn interrogated(&self) {
-        let last = *self.last.lock().unwrap_or_else(PoisonError::into_inner);
+        let last = *self.last.lock();
         if let Some(report) = last {
             self.reporter.report(report);
         }
@@ -285,7 +287,9 @@ pub(crate) mod platform {
     //! event-log record. Everything that reasons is above this module.
 
     use std::process::ExitCode;
-    use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+    use std::sync::{Arc, OnceLock};
+
+    use parking_lot::Mutex;
     use std::time::Duration;
 
     use windows_sys::Win32::Foundation::{
@@ -421,7 +425,7 @@ pub(crate) mod platform {
     pub(crate) fn serving(
         run: Box<dyn FnOnce() -> ExitCode + Send>,
     ) -> Result<ExitCode, Box<dyn FnOnce() -> ExitCode + Send>> {
-        *RUN.lock().unwrap_or_else(PoisonError::into_inner) = Some(run);
+        *RUN.lock() = Some(run);
         // Ignored for a `SERVICE_WIN32_OWN_PROCESS` service, but may not be
         // null; `service_main` is handed the real name as its first argument.
         let empty: [u16; 1] = [0];
@@ -441,13 +445,9 @@ pub(crate) mod platform {
         let connected = unsafe { StartServiceCtrlDispatcherW(table.as_ptr()) };
         if connected == FALSE {
             let error = std::io::Error::last_os_error();
-            let run = RUN
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .take()
-                .expect(
-                    "the service's Rust closure is taken only by `service_main`, which did not run",
-                );
+            let run = RUN.lock().take().expect(
+                "the service's Rust closure is taken only by `service_main`, which did not run",
+            );
             if error.raw_os_error()
                 == Some(i32::try_from(ERROR_FAILED_SERVICE_CONTROLLER_CONNECT).unwrap_or(i32::MAX))
             {
@@ -456,11 +456,7 @@ pub(crate) mod platform {
             eprintln!("error: could not connect to the service control manager: {error}");
             return Ok(ExitCode::FAILURE);
         }
-        Ok(OUTCOME
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take()
-            .unwrap_or(ExitCode::FAILURE))
+        Ok(OUTCOME.lock().take().unwrap_or(ExitCode::FAILURE))
     }
 
     /// The service's entry point, on the dispatcher's thread: register the
@@ -485,13 +481,13 @@ pub(crate) mod platform {
         let handle = unsafe {
             RegisterServiceCtrlHandlerExW(name.as_ptr(), Some(handler), std::ptr::null())
         };
-        let run = RUN.lock().unwrap_or_else(PoisonError::into_inner).take();
+        let run = RUN.lock().take();
         if handle.is_null() {
             eprintln!(
                 "error: could not register the service's control handler: {}",
                 std::io::Error::last_os_error()
             );
-            *OUTCOME.lock().unwrap_or_else(PoisonError::into_inner) = Some(ExitCode::FAILURE);
+            *OUTCOME.lock() = Some(ExitCode::FAILURE);
             return;
         }
         // Before anything is written: from here the server's console is the
@@ -523,7 +519,7 @@ pub(crate) mod platform {
                 u32::from(code != ExitCode::SUCCESS)
             ),
         );
-        *OUTCOME.lock().unwrap_or_else(PoisonError::into_inner) = Some(code);
+        *OUTCOME.lock() = Some(code);
         machine.ended(code);
     }
 
@@ -724,10 +720,7 @@ mod tests {
 
     impl Reporter for Recording {
         fn report(&self, report: Report) {
-            self.0
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .push(report);
+            self.0.lock().push(report);
         }
     }
 
@@ -740,11 +733,7 @@ mod tests {
     }
 
     fn reported(recording: &Recording) -> Vec<Report> {
-        recording
-            .0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        recording.0.lock().clone()
     }
 
     /// `rule:packaging/a-service-answers-its-manager`, row 1, through both

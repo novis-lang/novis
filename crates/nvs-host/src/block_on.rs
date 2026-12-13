@@ -93,10 +93,11 @@
 //! and the waker unparks it. `net`'s module doc makes the same call for the
 //! same reason.
 
+use parking_lot::Mutex;
 use std::future::Future;
 use std::pin::pin;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::{Context, Poll, Waker};
 use std::time::Instant;
 
@@ -363,7 +364,7 @@ impl Signal {
                 // poll's own wake fired already is a second id in the same
                 // drain, and the drain counts one wake for both.
                 self.arm(permit);
-                if let Some(wake) = lock(permit).take() {
+                if let Some(wake) = permit.lock().take() {
                     // As in `wake_by_ref`: a failed poke loses promptness, not
                     // the wake.
                     let _ = wake.wake();
@@ -379,7 +380,7 @@ impl Signal {
     /// Makes sure this drive has a permission outstanding, issuing one only if
     /// the last one has been fired.
     fn arm(&self, permit: &Mutex<Option<RemoteWake>>) {
-        let mut held = lock(permit);
+        let mut held = permit.lock();
         if held.is_some() {
             // Still armed, so the last park ended in readiness on this task's
             // own reactor registration rather than in a waker. Re-issuing here
@@ -402,7 +403,7 @@ impl Signal {
     /// running, so the drop queues no wake — [`RemoteWake`]'s own doc.
     fn disarm(&self) {
         if let Route::Core { permit } = &self.route {
-            drop(lock(permit).take());
+            drop(permit.lock().take());
         }
     }
 }
@@ -420,7 +421,7 @@ impl std::task::Wake for Signal {
         self.woken.store(true, Ordering::SeqCst);
         match &self.route {
             Route::Core { permit } => {
-                let mut held = lock(permit);
+                let mut held = permit.lock();
                 // `rule:concurrency/one-permission-per-drive`: a wake from the
                 // drive's own task, on its own core, is a wake from a drive
                 // that is running. Its loop reads the flag before it parks, so
@@ -459,12 +460,6 @@ impl std::fmt::Debug for Signal {
             .field("route", &route)
             .finish()
     }
-}
-
-/// The same poison rule the rest of this crate uses: a slot whose writer
-/// panicked still holds a permission that has to be delivered.
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 #[cfg(test)]
@@ -568,7 +563,7 @@ mod tests {
             let answer = block_on(std::future::poll_fn(move |cx| {
                 polls += 1;
                 if polls == 1 {
-                    *lock(&slot) = Some(cx.waker().clone());
+                    *slot.lock() = Some(cx.waker().clone());
                     return Poll::Pending;
                 }
                 Poll::Ready(polls)
@@ -583,7 +578,7 @@ mod tests {
             // the flag — so this timing decides which path runs, not whether
             // the test passes.
             let waker = loop {
-                if let Some(waker) = lock(&far).take() {
+                if let Some(waker) = far.lock().take() {
                     break waker;
                 }
                 std::thread::sleep(Duration::from_millis(1));

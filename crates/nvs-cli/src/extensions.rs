@@ -113,7 +113,7 @@ use std::fs::File;
 use std::io;
 use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use nvs_config::cache::{Digest, artifact_key, content_hash, env_hash};
@@ -137,6 +137,7 @@ use nvs_runtime::{
     WeakSafepointView,
 };
 use nvs_stdlib::ext_record::Part;
+use parking_lot::Mutex;
 
 use crate::cache::Cache;
 
@@ -392,7 +393,7 @@ pub(crate) fn manifests(
 
 /// Makes `set` the live one, replacing the set the previous configuration loaded.
 pub(crate) fn install(set: Set) {
-    *LIVE.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(set));
+    *LIVE.lock() = Some(Arc::new(set));
 }
 
 /// The loader, made on the first call. `nvs ext build` checks what it packs with this one, so a
@@ -417,7 +418,7 @@ fn host() -> Result<&'static Host, String> {
 
 /// The set the configuration now serving loaded, or `None` before the first boot.
 fn live() -> Option<Arc<Set>> {
-    LIVE.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    LIVE.lock().clone()
 }
 
 /// The manifests of the live set, which `nvs serve` types a program against
@@ -529,7 +530,7 @@ impl Calls {
     /// a context of `ctx`'s request tree that has that narrowing, with that context's
     /// configuration.
     fn request(&self, ctx: &Ctx) -> Result<Arc<Held>, Fault> {
-        let mut requests = self.requests.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut requests = self.requests.lock();
         let narrowed = ctx.grant_filter();
         if let Some(request) = requests
             .iter()
@@ -558,11 +559,7 @@ impl Drop for Calls {
     /// gives. The drive stops at [`Spent::end_by`], and the instances are dropped there with
     /// whatever their destructors had not finished.
     fn drop(&mut self) {
-        let requests = std::mem::take(
-            self.requests
-                .get_mut()
-                .unwrap_or_else(PoisonError::into_inner),
-        );
+        let requests = std::mem::take(self.requests.get_mut());
         for request in requests {
             if let Ok((request, spent)) = Arc::try_unwrap(request) {
                 let at = spent.end_by(Instant::now());
@@ -655,10 +652,9 @@ impl Spent {
 
     /// Copies `ctx`'s fixed clock and seed in, and its wall deadline, before a call.
     fn enter(&self, ctx: &Ctx) {
-        *self.wall.lock().unwrap_or_else(PoisonError::into_inner) =
-            ctx.safepoint_view().wall_deadline();
-        *self.clock.lock().unwrap_or_else(PoisonError::into_inner) = ctx.fixed_clock();
-        *self.seed.lock().unwrap_or_else(PoisonError::into_inner) = ctx.random_state();
+        *self.wall.lock() = ctx.safepoint_view().wall_deadline();
+        *self.clock.lock() = ctx.fixed_clock();
+        *self.seed.lock() = ctx.random_state();
     }
 
     /// Writes the advanced seed back to `ctx`, and the lines the guest logged to its log, after a
@@ -667,10 +663,10 @@ impl Spent {
     /// A configured log target that fails to write is not reported: the line is the guest's, and
     /// the program did not ask for it.
     fn leave(&self, ctx: &mut Ctx) {
-        if let Some(state) = *self.seed.lock().unwrap_or_else(PoisonError::into_inner) {
+        if let Some(state) = *self.seed.lock() {
             ctx.set_random_state(state);
         }
-        let lines = std::mem::take(&mut *self.lines.lock().unwrap_or_else(PoisonError::into_inner));
+        let lines = std::mem::take(&mut *self.lines.lock());
         for (level, channel, message) in lines {
             let level = match level {
                 Level::Debug => nvs_render::Level::Debug,
@@ -693,7 +689,7 @@ impl Spent {
     fn end_by(&self, now: Instant) -> Instant {
         let wall = self.tree.wall_deadline().unwrap_or_else(|| {
             // The tree has ended, so the deadline is the one the last call found.
-            *self.wall.lock().unwrap_or_else(PoisonError::into_inner)
+            *self.wall.lock()
         });
         match wall {
             Some(deadline) => deadline.max(
@@ -725,17 +721,15 @@ impl Spent {
     /// refusal its `Answer` or `Lender` gives when dropped. Returns whether there was one, so the
     /// end drive polls again at once.
     fn refuse_queued(&self) -> bool {
-        let sends =
-            std::mem::take(&mut *self.outbound.lock().unwrap_or_else(PoisonError::into_inner));
-        let reads = std::mem::take(&mut *self.reads.lock().unwrap_or_else(PoisonError::into_inner));
+        let sends = std::mem::take(&mut *self.outbound.lock());
+        let reads = std::mem::take(&mut *self.reads.lock());
         !sends.is_empty() || !reads.is_empty()
     }
 
     /// Sends every outbound request a guest has made since the last poll, with `ctx`, and gives
     /// each its response. Returns whether there was one, so the call is polled again at once.
     fn sends(&self, ctx: &mut Ctx) -> bool {
-        let queued =
-            std::mem::take(&mut *self.outbound.lock().unwrap_or_else(PoisonError::into_inner));
+        let queued = std::mem::take(&mut *self.outbound.lock());
         let any = !queued.is_empty();
         for (request, answer) in queued {
             answer.fill(if self.memory_spent() {
@@ -750,8 +744,7 @@ impl Spent {
     /// Serves every read a guest has made of a source in `lent` since the last poll, with `ctx`.
     /// Returns whether there was one, so the call is polled again at once.
     fn reads(&self, ctx: &mut Ctx, lent: &[Value]) -> bool {
-        let queued =
-            std::mem::take(&mut *self.reads.lock().unwrap_or_else(PoisonError::into_inner));
+        let queued = std::mem::take(&mut *self.reads.lock());
         let any = !queued.is_empty();
         for (id, offset, length, lender) in queued {
             let source = usize::try_from(id)
@@ -847,12 +840,11 @@ impl Budget for Spent {
     fn log(&self, level: Level, channel: &str, message: &str) {
         self.lines
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
             .push((level, channel.to_owned(), message.to_owned()));
     }
 
     fn wall_clock(&self) -> Duration {
-        match *self.clock.lock().unwrap_or_else(PoisonError::into_inner) {
+        match *self.clock.lock() {
             Some(nanos) => u64::try_from(nanos).map_or(Duration::ZERO, Duration::from_nanos),
             None => SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -867,7 +859,7 @@ impl Budget for Spent {
     }
 
     fn random(&self, out: &mut [u8]) {
-        match &mut *self.seed.lock().unwrap_or_else(PoisonError::into_inner) {
+        match &mut *self.seed.lock() {
             Some(state) => nvs_stdlib::random::fill_seeded(state, out),
             None => rand::Rng::fill_bytes(&mut rand::rng(), out),
         }
@@ -876,20 +868,14 @@ impl Budget for Spent {
     /// Queued for [`Spent::sends`], which the call that runs the guest reaches at its next poll.
     fn send(&self, request: Outgoing) -> Outbound {
         let (outbound, answer) = Outbound::pair();
-        self.outbound
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push((request, answer));
+        self.outbound.lock().push((request, answer));
         outbound
     }
 
     /// Queues the read for [`Spent::reads`], which the call that runs the guest serves.
     fn read(&self, id: u64, offset: u64, length: u64) -> Lending {
         let (lending, lender) = Lending::pair();
-        self.reads
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push((id, offset, length, lender));
+        self.reads.lock().push((id, offset, length, lender));
         lending
     }
 

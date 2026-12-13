@@ -1538,7 +1538,7 @@ mod tests {
         parks: std::rc::Rc<std::cell::Cell<usize>>,
         /// Told each time the read is about to park, for a publisher on
         /// another thread that must not publish before then.
-        parking: Option<std::sync::mpsc::Sender<()>>,
+        parking: Option<crossbeam_channel::Sender<()>>,
     }
 
     /// How long a [`Parking`] read waits before it gives up. A case that
@@ -1660,7 +1660,7 @@ mod tests {
     )]
     #[test]
     fn a_delivery_from_another_core_wakes_a_parked_receive() {
-        let (parking, parked) = std::sync::mpsc::channel();
+        let (parking, parked) = crossbeam_channel::unbounded();
         let publisher = std::thread::spawn(move || {
             parked.recv().expect("the connection parked");
             let mut ctx = Ctx::buffered();

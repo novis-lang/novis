@@ -94,9 +94,10 @@
 //! common path — one core, or a topic nobody joined elsewhere — the hand-off
 //! costs a publish one read lock.
 
+use parking_lot::{Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use nvs_runtime::budget;
 
@@ -214,22 +215,21 @@ thread_local! {
 
 /// The registry, for reading.
 ///
-/// A poisoned lock is taken anyway: what it guards is a list of handles, and a
-/// panic on another core cannot have left it half-written — every mutation is
-/// one `push` or one `retain`. Refusing to publish because an unrelated core
-/// panicked would turn one connection's failure into the bus's.
+/// What it guards is a list of handles, and every change to it is one `push`
+/// or one `retain`. A panic on another core cannot leave it half-written, so
+/// a publish goes on after one.
 fn cores() -> RwLockReadGuard<'static, Vec<Arc<Mailbox>>> {
-    CORES.read().unwrap_or_else(PoisonError::into_inner)
+    CORES.read()
 }
 
 /// The registry, for adding or removing this core.
 fn cores_mut() -> RwLockWriteGuard<'static, Vec<Arc<Mailbox>>> {
-    CORES.write().unwrap_or_else(PoisonError::into_inner)
+    CORES.write()
 }
 
-/// One mailbox's queue, on the same terms [`cores`] is taken on.
+/// One mailbox's queue, locked.
 fn queue(mailbox: &Mailbox) -> MutexGuard<'_, VecDeque<Envelope>> {
-    mailbox.queue.lock().unwrap_or_else(PoisonError::into_inner)
+    mailbox.queue.lock()
 }
 
 /// Runs `use_it` with this core's mailbox, registering it if this is the first
@@ -244,10 +244,7 @@ fn with_mine<T>(use_it: impl FnOnce(&Arc<Mailbox>) -> T) -> Option<T> {
 
 /// How many live subscribers `mailbox`'s core last reported for `topic`.
 fn count_in(mailbox: &Mailbox, topic: &str) -> u64 {
-    let topics = mailbox
-        .topics
-        .read()
-        .unwrap_or_else(PoisonError::into_inner);
+    let topics = mailbox.topics.read();
     topics
         .get(topic)
         .map_or(0, |&live| u64::try_from(live).unwrap_or(u64::MAX))
@@ -270,7 +267,6 @@ pub(crate) fn note_subscribers(topic: &str, live: usize) {
         let unchanged = mine
             .topics
             .read()
-            .unwrap_or_else(PoisonError::into_inner)
             .get(topic)
             .map_or(live == 0, |&held| held == live);
         if unchanged {
@@ -279,7 +275,7 @@ pub(crate) fn note_subscribers(topic: &str, live: usize) {
         // The row's name is put there by one subscriber and dropped by
         // whichever one leaves last, so both ends of it are the process's.
         let _bracket = budget::Detached::begin();
-        let mut topics = mine.topics.write().unwrap_or_else(PoisonError::into_inner);
+        let mut topics = mine.topics.write();
         if live == 0 {
             topics.remove(topic);
         } else if let Some(held) = topics.get_mut(topic) {
@@ -363,7 +359,7 @@ pub(crate) fn hand_off(topic: &str, carrier: &Arc<[u8]>, limit: usize) -> u64 {
 /// own queue. Waking every parked wait would wake every idle connection on
 /// that core for each publish.
 fn one_parked(core: &Mailbox) -> Option<nvs_runtime::Interrupt> {
-    let mut parked = core.parked.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut parked = core.parked.lock();
     let ticket = *parked.held.keys().next()?;
     parked.held.remove(&ticket)
 }
@@ -382,13 +378,7 @@ impl Drop for ParkedOnBus {
         // The map's bytes are the process's: a publisher on another core may
         // be the one that removed the entry, and freed it.
         let _bracket = budget::Detached::begin();
-        let unfired = self
-            .mailbox
-            .parked
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .held
-            .remove(&self.ticket);
+        let unfired = self.mailbox.parked.lock().held.remove(&self.ticket);
         drop(unfired);
     }
 }
@@ -402,7 +392,7 @@ impl Drop for ParkedOnBus {
 pub(crate) fn park_on_hand_off(wake: nvs_runtime::Interrupt) -> Option<ParkedOnBus> {
     with_mine(|mine| {
         let _bracket = budget::Detached::begin();
-        let mut parked = mine.parked.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut parked = mine.parked.lock();
         let ticket = parked.next;
         parked.next += 1;
         parked.held.insert(ticket, wake);
@@ -505,8 +495,8 @@ mod tests {
     /// both sides of the cap.
     #[test]
     fn a_full_mailbox_refuses_the_next_envelope_and_counts_nobody_for_it() {
-        let (ready, listening) = std::sync::mpsc::channel();
-        let (done, stop) = std::sync::mpsc::channel::<()>();
+        let (ready, listening) = crossbeam_channel::unbounded();
+        let (done, stop) = crossbeam_channel::unbounded::<()>();
         let neighbour = std::thread::spawn(move || {
             note_subscribers("bus:flooded", 1);
             ready.send(()).expect("the publisher is waiting");
@@ -540,8 +530,8 @@ mod tests {
     #[test]
     fn a_mailbox_refuses_an_envelope_past_the_publishers_memory_limit() {
         const LIMIT: usize = 4096;
-        let (ready, listening) = std::sync::mpsc::channel();
-        let (done, stop) = std::sync::mpsc::channel::<()>();
+        let (ready, listening) = crossbeam_channel::unbounded();
+        let (done, stop) = crossbeam_channel::unbounded::<()>();
         let neighbour = std::thread::spawn(move || {
             note_subscribers("bus:heavy", 1);
             ready.send(()).expect("the publisher is waiting");
@@ -581,8 +571,8 @@ mod tests {
         /// The payload one envelope has to show through the noise.
         const ENTRY: usize = 256 * 1024;
 
-        let (ready, listening) = std::sync::mpsc::channel();
-        let (done, stop) = std::sync::mpsc::channel::<()>();
+        let (ready, listening) = crossbeam_channel::unbounded();
+        let (done, stop) = crossbeam_channel::unbounded::<()>();
         let neighbour = std::thread::spawn(move || {
             note_subscribers("bus:charged", 1);
             ready.send(()).expect("the publisher is waiting");

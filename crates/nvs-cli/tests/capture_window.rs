@@ -13,11 +13,12 @@ use std::io::{BufRead as _, BufReader, Read, Write as _};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use nvs_test::serve::{BOOT, POLL};
+use parking_lot::Mutex;
 use rustls::pki_types::pem::PemObject as _;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
 
@@ -99,7 +100,7 @@ impl Served {
             .spawn()
             .expect("the `nvs` binary this test was built beside starts");
         let stderr = Arc::new(Mutex::new(String::new()));
-        let (sent_remote, remote) = mpsc::channel();
+        let (sent_remote, remote) = crossbeam_channel::unbounded();
         let err_pipe = child.stderr.take().expect("standard error is piped");
         let collected = Arc::clone(&stderr);
         thread::spawn(move || {
@@ -107,13 +108,13 @@ impl Served {
                 if let Some(rest) = line.strip_prefix(LISTENS) {
                     let _ = sent_remote.send(rest.split('`').next().unwrap_or("").to_owned());
                 }
-                let mut all = collected.lock().expect("no reader panicked");
+                let mut all = collected.lock();
                 all.push_str(&line);
                 all.push('\n');
             }
         });
         let out_pipe = child.stdout.take().expect("standard output is piped");
-        let (sent, bound) = mpsc::channel();
+        let (sent, bound) = crossbeam_channel::unbounded();
         thread::spawn(move || {
             for line in BufReader::new(out_pipe).lines().map_while(Result::ok) {
                 if let Some(rest) = line.strip_prefix("listening on http://") {
@@ -121,7 +122,7 @@ impl Served {
                 }
             }
         });
-        let said = |stderr: &Arc<Mutex<String>>| stderr.lock().expect("no reader panicked").clone();
+        let said = |stderr: &Arc<Mutex<String>>| stderr.lock().clone();
         let Ok(addr) = bound.recv_timeout(BOOT) else {
             let _ = child.kill();
             panic!(
@@ -145,7 +146,7 @@ impl Served {
     }
 
     fn said(&self) -> String {
-        self.stderr.lock().expect("no reader panicked").clone()
+        self.stderr.lock().clone()
     }
 
     /// This server's reload endpoint in `run/`, once it is open.

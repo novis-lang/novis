@@ -80,6 +80,8 @@ rcgen.workspace = true
 # SipHash; that file's `TaskMap` owns why the key needs no seed. Already in
 # this binary through the compiler crates.
 rustc-hash.workspace = true
+parking_lot.workspace = true
+crossbeam-channel.workspace = true
 
 # `src/cpuclock.rs`: a thread's own CPU time, which `[limits] cpu_time` is
 # measured against and which `std` spells on neither platform.

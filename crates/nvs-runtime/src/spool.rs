@@ -2210,7 +2210,8 @@ pub const OUTPUT_MAX: usize = 64 << 10;
 static OUTPUT_ARMED: AtomicBool = AtomicBool::new(false);
 
 /// The newest [`OUTPUT_MAX`] bytes the process wrote to the terminal, and how many it wrote in all.
-static OUTPUT: std::sync::Mutex<(VecDeque<u8>, u64)> = std::sync::Mutex::new((VecDeque::new(), 0));
+static OUTPUT: parking_lot::Mutex<(VecDeque<u8>, u64)> =
+    parking_lot::Mutex::new((VecDeque::new(), 0));
 
 /// Keeps the newest [`OUTPUT_MAX`] bytes this process writes to its terminal, for `nvs run` and
 /// `nvs test`, when `ctx` runs in `development` with `[debug] store` on
@@ -2235,9 +2236,7 @@ pub(crate) fn kept(bytes: &[u8]) {
     if !OUTPUT_ARMED.load(Ordering::Relaxed) || bytes.is_empty() {
         return;
     }
-    let mut output = OUTPUT
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut output = OUTPUT.lock();
     let (tail, total) = &mut *output;
     *total = total.saturating_add(u64::try_from(bytes.len()).unwrap_or(u64::MAX));
     let bytes = &bytes[bytes.len().saturating_sub(OUTPUT_MAX)..];
@@ -2252,9 +2251,7 @@ fn take_output() -> Option<(Vec<u8>, u64)> {
     if !OUTPUT_ARMED.swap(false, Ordering::Relaxed) {
         return None;
     }
-    let mut output = OUTPUT
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut output = OUTPUT.lock();
     let (tail, total) = std::mem::take(&mut *output);
     let mut bytes = Vec::from(tail);
     if total > u64::try_from(bytes.len()).unwrap_or(u64::MAX) {
@@ -2525,15 +2522,13 @@ enum ServerLog {
     Off,
 }
 
-static SERVER_LOG: std::sync::Mutex<ServerLog> = std::sync::Mutex::new(ServerLog::Waiting {
+static SERVER_LOG: parking_lot::Mutex<ServerLog> = parking_lot::Mutex::new(ServerLog::Waiting {
     lines: VecDeque::new(),
     lost: 0,
 });
 
-fn server_state() -> std::sync::MutexGuard<'static, ServerLog> {
-    SERVER_LOG
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+fn server_state() -> parking_lot::MutexGuard<'static, ServerLog> {
+    SERVER_LOG.lock()
 }
 
 /// Writes one of the server's own log lines, from `source`, to the spool: a line with no trace id

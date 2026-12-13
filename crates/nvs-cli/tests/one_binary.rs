@@ -186,7 +186,6 @@ fn nvs_service_help_is_written_in_the_plain_voice() {
 fn a_server_stopped_with_a_request_still_parked_exits_cleanly() {
     use std::io::{BufRead, BufReader, Read, Write};
     use std::process::Stdio;
-    use std::sync::mpsc;
     use std::time::{Duration, Instant};
 
     /// The request writes one line, so the case knows it is running, and then
@@ -249,7 +248,7 @@ fn a_server_stopped_with_a_request_still_parked_exits_cleanly() {
         .stdout
         .take()
         .expect("standard output is piped");
-    let (sent, bound) = mpsc::channel();
+    let (sent, bound) = crossbeam_channel::unbounded();
     std::thread::spawn(move || {
         for line in BufReader::new(out).lines().map_while(Result::ok) {
             if let Some(rest) = line.strip_prefix("listening on http://") {

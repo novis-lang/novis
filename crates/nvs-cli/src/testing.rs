@@ -78,11 +78,9 @@ pub(crate) fn open_to_the_world(dir: &Path) {
 /// machine: `crate::cache`'s warm-start margin compiles on one busy thread, and beside it on a
 /// four-CPU runner one of `crate::serve`'s four pinned workers shares its CPU with the compiler,
 /// which roughly doubles the four-core arm and fails the scaling margin.
-pub(crate) fn measuring_alone() -> std::sync::MutexGuard<'static, ()> {
-    static MEASURING: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    MEASURING
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+pub(crate) fn measuring_alone() -> parking_lot::MutexGuard<'static, ()> {
+    static MEASURING: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+    MEASURING.lock()
 }
 
 /// How many times a margin guard measures before its hard bound fails it. A ratio under the hard

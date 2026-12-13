@@ -544,7 +544,7 @@ pub fn prompt(question: &str, echo: Echo) -> Answer {
         return Answer::Ended;
     }
     let question = question.to_owned();
-    let (answers, from_terminal) = std::sync::mpsc::channel();
+    let (answers, from_terminal) = crossbeam_channel::unbounded();
     let asking = std::thread::Builder::new()
         .name("nvs-prompt".to_owned())
         .spawn(move || {
@@ -574,13 +574,13 @@ pub fn prompt(question: &str, echo: Echo) -> Answer {
 /// rather than a timeout, because the asking thread died rather than the clock.
 #[must_use]
 pub fn answer_within(
-    from_terminal: &std::sync::mpsc::Receiver<Answer>,
+    from_terminal: &crossbeam_channel::Receiver<Answer>,
     within: std::time::Duration,
 ) -> Answer {
     match from_terminal.recv_timeout(within) {
         Ok(answer) => answer,
-        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Answer::TimedOut,
-        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Answer::Ended,
+        Err(crossbeam_channel::RecvTimeoutError::Timeout) => Answer::TimedOut,
+        Err(crossbeam_channel::RecvTimeoutError::Disconnected) => Answer::Ended,
     }
 }
 

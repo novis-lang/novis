@@ -128,11 +128,12 @@ use std::any::Any;
 use std::cell::Cell;
 use std::io;
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
 
 use nvs_config::tree::Database;
 use nvs_runtime::{Tag, Value};
+use parking_lot::{Mutex, MutexGuard};
 use rusqlite::types::{ToSqlOutput, ValueRef};
 
 use crate::conn::{
@@ -2687,18 +2688,15 @@ pub(crate) fn set_busy_timeout(
         .map_err(server_error)
 }
 
-/// The connection's handle, with a poisoned lock read through rather than
-/// panicked on.
+/// The connection's handle, locked.
 ///
-/// A poisoned mutex here means a pool thread unwound while holding the
-/// connection, and [`nvs_host::blocking::run`] has already carried that panic
-/// back to the task that owns it — where `rule:http-server/a-requests-blast-radius-is-bounded-at-four-tiers`'s containment boundary fails
-/// one request. Panicking a second time on the next acquire would fail an
-/// unrelated one.
-fn lock(handle: &Mutex<rusqlite::Connection>) -> std::sync::MutexGuard<'_, rusqlite::Connection> {
-    handle
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+/// A pool thread that unwinds while holding the connection releases the lock
+/// as it unwinds, and [`nvs_host::blocking::run`] carries that panic back to
+/// the task that owns it, where `rule:http-server/a-requests-blast-radius-is-bounded-at-four-tiers`'s
+/// containment boundary fails one request. The next acquire takes the
+/// connection as it was and fails no unrelated request.
+fn lock(handle: &Mutex<rusqlite::Connection>) -> MutexGuard<'_, rusqlite::Connection> {
+    handle.lock()
 }
 
 /// `rule:core-classes/db-statement-members`'s refusal, when a statement is asked for on a connection that is
@@ -2937,7 +2935,6 @@ mod tests {
         let asked: String = conn
             .handle
             .lock()
-            .expect("an uncontended connection")
             .query_row("SELECT sqlite_version()", [], |row| row.get(0))
             .expect("SQLite answers for itself");
 
@@ -4440,7 +4437,7 @@ mod tests {
         assert_eq!(described, 1);
         assert_eq!(conn.state.get(), State::Streaming);
         assert!(
-            conn.handle.try_lock().is_err(),
+            conn.handle.try_lock().is_none(),
             "the walk's thread is not holding the connection, so the rows were read into memory"
         );
 
@@ -4469,7 +4466,7 @@ mod tests {
             "a drained walk left the connection unpoolable"
         );
         assert!(
-            conn.handle.try_lock().is_ok(),
+            conn.handle.try_lock().is_some(),
             "the last step answered before its thread let go of the connection"
         );
         assert_eq!(
@@ -4509,7 +4506,7 @@ mod tests {
         conn.end_stream();
         assert_eq!(conn.state.get(), State::Idle);
         assert!(
-            conn.handle.try_lock().is_ok(),
+            conn.handle.try_lock().is_some(),
             "`end_stream` returned before its thread let go of the connection"
         );
         let rows = conn

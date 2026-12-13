@@ -34,10 +34,11 @@
 //! The schema itself is the one thing they do share, and [`schema`] says why
 //! that needs a `Once` rather than a call each.
 
+use parking_lot::{Mutex, MutexGuard};
 use std::io;
 use std::net::{SocketAddr, ToSocketAddrs};
 use std::ops::Deref;
-use std::sync::{Barrier, Mutex, MutexGuard, Once};
+use std::sync::{Barrier, Once};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -129,12 +130,9 @@ fn framed() -> Option<FramedLeg> {
     let leg = endpoint()?;
     matches!(leg.driver, Driver::MySql | Driver::MariaDb).then(|| FramedLeg {
         leg,
-        // Poisoning is ignored on purpose: a case that panicked while holding
-        // this has already reported, and cascading a `PoisonError` into every
-        // case after it would bury the one failure that matters.
-        _serial: FRAMED_WRITES
-            .lock()
-            .unwrap_or_else(|held| held.into_inner()),
+        // A case that panicked while holding this has already reported, and the
+        // cases after it still take the lock and run.
+        _serial: FRAMED_WRITES.lock(),
     })
 }
 
@@ -2737,11 +2735,8 @@ fn concurrent_pushes_of_a_new_key_return_one_job() {
         return;
     };
     // The framed cases' lock, for [`FRAMED_WRITES`]'s reason.
-    let _serial = matches!(leg.driver, Driver::MySql | Driver::MariaDb).then(|| {
-        FRAMED_WRITES
-            .lock()
-            .unwrap_or_else(|held| held.into_inner())
-    });
+    let _serial =
+        matches!(leg.driver, Driver::MySql | Driver::MariaDb).then(|| FRAMED_WRITES.lock());
     schema(&leg);
     let mut conn = open(&leg);
     clear(&mut conn, QUEUE);
@@ -2783,11 +2778,8 @@ fn concurrent_pushes_of_a_new_key_inside_transactions_throw_a_repeatable_error_o
     let Some(leg) = endpoint() else {
         return;
     };
-    let _serial = matches!(leg.driver, Driver::MySql | Driver::MariaDb).then(|| {
-        FRAMED_WRITES
-            .lock()
-            .unwrap_or_else(|held| held.into_inner())
-    });
+    let _serial =
+        matches!(leg.driver, Driver::MySql | Driver::MariaDb).then(|| FRAMED_WRITES.lock());
     schema(&leg);
     let mut conn = open(&leg);
     clear(&mut conn, QUEUE);

@@ -13,9 +13,10 @@
 //! `dkim_key_file` the configuration names, bounded by the configuration and never by traffic.
 //! Cost per message: one SHA-256 of the body, one of the signed headers, and one signature.
 
+use parking_lot::Mutex;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
@@ -127,9 +128,7 @@ static KEYS: Mutex<BTreeMap<PathBuf, Kept>> = Mutex::new(BTreeMap::new());
 
 /// Empties [`KEYS`]. A signer that holds a key keeps its own `Arc`.
 fn free_keys() {
-    drop(std::mem::take(
-        &mut *KEYS.lock().unwrap_or_else(PoisonError::into_inner),
-    ));
+    drop(std::mem::take(&mut *KEYS.lock()));
 }
 
 /// The signer of the block `endpoint`, whose `from` is `from`, or `None` when it has no
@@ -186,7 +185,7 @@ fn key_at(path: &Path) -> Result<Arc<Key>, (ThrownClass, String)> {
     let io = |error: std::io::Error| (ThrownClass::Io, format!("it cannot be read: {error}"));
     let (modified, len) = dkim_key_stamp(path).map_err(io)?;
     {
-        let keys = KEYS.lock().unwrap_or_else(PoisonError::into_inner);
+        let keys = KEYS.lock();
         if let Some(kept) = keys.get(path)
             && kept.modified == modified
             && kept.len == len
@@ -198,7 +197,7 @@ fn key_at(path: &Path) -> Result<Arc<Key>, (ThrownClass, String)> {
     let key = Arc::new(Key::of(&text).map_err(|why| (ThrownClass::Runtime, why))?);
     static REGISTERED: std::sync::Once = std::sync::Once::new();
     REGISTERED.call_once(|| nvs_runtime::long_idle::register(free_keys));
-    KEYS.lock().unwrap_or_else(PoisonError::into_inner).insert(
+    KEYS.lock().insert(
         path.to_owned(),
         Kept {
             modified,

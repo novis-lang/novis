@@ -29,12 +29,12 @@ use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::mpsc;
-use std::sync::{Arc, Barrier, Mutex};
+use std::sync::{Arc, Barrier};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use nvs_test::serve::BOOT;
+use parking_lot::Mutex;
 
 /// How long one answer has to arrive before the case fails.
 const BOUND: Duration = Duration::from_secs(30);
@@ -146,18 +146,18 @@ impl Server {
         let collected = Arc::clone(&stderr);
         thread::spawn(move || {
             for line in BufReader::new(err_pipe).lines().map_while(Result::ok) {
-                let mut all = collected.lock().expect("no reader panicked");
+                let mut all = collected.lock();
                 all.push_str(&line);
                 all.push('\n');
             }
         });
         let out_pipe = child.stdout.take().expect("standard output is piped");
-        let (sent, bound) = mpsc::channel();
+        let (sent, bound) = crossbeam_channel::unbounded();
         let collected = Arc::clone(&stderr);
         thread::spawn(move || {
             for line in BufReader::new(out_pipe).lines().map_while(Result::ok) {
                 {
-                    let mut all = collected.lock().expect("no reader panicked");
+                    let mut all = collected.lock();
                     all.push_str(&line);
                     all.push('\n');
                 }
@@ -175,7 +175,7 @@ impl Server {
         let Ok(addr) = bound.recv_timeout(BOOT) else {
             let _ = child.kill();
             let _ = child.wait();
-            let said = stderr.lock().expect("no reader panicked").clone();
+            let said = stderr.lock().clone();
             panic!("`nvs serve` did not start listening within {BOOT:?}: {said}");
         };
         let addr = addr
@@ -216,7 +216,7 @@ impl Server {
 
     /// What the server has written to standard error so far.
     fn said(&self) -> String {
-        self.stderr.lock().expect("no reader panicked").clone()
+        self.stderr.lock().clone()
     }
 }
 

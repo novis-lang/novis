@@ -220,12 +220,13 @@
 //! raised at the ceiling — and none of the half that answers a core, so such an
 //! entry takes no [`DeadlineView`] and is reported as wedged never.
 
+use parking_lot::{Condvar, Mutex};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io::Write;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -701,11 +702,11 @@ pub fn running_spent() -> Option<Duration> {
 pub fn tree_spent(tree: usize) -> Option<Duration> {
     let shared =
         METER.with_borrow(|local| local.as_ref().map(|local| Arc::clone(&local.shared)))?;
-    let state = lock(&shared.state);
+    let state = shared.state.lock();
     let mut total: Option<u64> = None;
     for watched in &state.watching {
         let mut clock: Option<Option<u64>> = None;
-        for running in lock(&watched.running).iter() {
+        for running in watched.running.lock().iter() {
             if running.view.tree_key() != tree {
                 continue;
             }
@@ -880,14 +881,6 @@ struct Sweep {
     stopped: Vec<u32>,
 }
 
-fn lock<T>(state: &Mutex<T>) -> MutexGuard<'_, T> {
-    // A poisoned lock means a sink panicked. The state behind it is a list of
-    // views and a flag — nothing a panic can leave half-written — and refusing
-    // to watch any core again because one report panicked is the wrong trade
-    // for a mechanism whose whole job is to notice silence.
-    state.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 /// One registered thread's publications: every request tree published on it
 /// and not yet withdrawn, one entry per tree.
 ///
@@ -910,7 +903,7 @@ pub struct Watchdog {
 
 impl std::fmt::Debug for Watchdog {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let state = lock(&self.shared.state);
+        let state = self.shared.state.lock();
         f.debug_struct("Watchdog")
             .field("watching", &state.watching.len())
             .field("margin", &self.shared.margin)
@@ -992,12 +985,6 @@ impl Watchdog {
             #[cfg(test)]
             wakes: AtomicUsize::new(0),
         });
-        // Notified once here, before the watchdog's thread can see it. Where
-        // std's condition variable is a pthread one (macOS), its first use
-        // allocates it. The thread's first wait and a notify on the thread that
-        // registers race for that use, so a counted run's allocations would
-        // depend on which got there first.
-        shared.change.notify_all();
         Self { shared }
     }
 
@@ -1053,7 +1040,7 @@ impl Watchdog {
     /// How many threads are registered.
     #[must_use]
     pub fn watching(&self) -> usize {
-        lock(&self.shared.state).watching.len()
+        self.shared.state.lock().watching.len()
     }
 
     /// Whether any watched core was answering its deadlines at the last sweep.
@@ -1081,7 +1068,7 @@ impl Watchdog {
     /// process whose every core had stopped.
     #[must_use]
     pub fn turning(&self) -> bool {
-        let state = lock(&self.shared.state);
+        let state = self.shared.state.lock();
         let mut cores = 0_usize;
         let mut wedged = 0_usize;
         for watched in &state.watching {
@@ -1103,12 +1090,16 @@ impl Watchdog {
     /// wedge a core registering beside it.
     #[must_use]
     pub fn running(&self) -> Vec<(Option<CpuId>, RunningRequest)> {
-        lock(&self.shared.state)
+        self.shared
+            .state
+            .lock()
             .watching
             .iter()
             .flat_map(|watched| {
                 let cpu = watched.core.as_ref().map(|&(cpu, _)| cpu);
-                lock(&watched.running)
+                watched
+                    .running
+                    .lock()
                     .iter()
                     .map(|running| (cpu, running.clone()))
                     .collect::<Vec<_>>()
@@ -1120,7 +1111,7 @@ impl Watchdog {
 impl Drop for Watchdog {
     fn drop(&mut self) {
         let thread = {
-            let mut state = lock(&self.shared.state);
+            let mut state = self.shared.state.lock();
             state.running = false;
             state.thread.take()
         };
@@ -1173,7 +1164,7 @@ fn enroll(shared: &Arc<Shared>, core: Option<(CpuId, DeadlineView)>) -> Registra
     // And a reroot moves the running task's charge to the fresh tree, which
     // matters only where a meter charges trees, so here too.
     nvs_runtime::install_tree_replaced(crate::scheduler::charge_rerooted_task);
-    let mut state = lock(&shared.state);
+    let mut state = shared.state.lock();
     let id = state.next_id;
     state.next_id += 1;
     let wedged = Arc::new(AtomicBool::new(false));
@@ -1195,11 +1186,6 @@ fn enroll(shared: &Arc<Shared>, core: Option<(CpuId, DeadlineView)>) -> Registra
         0
     };
     let running: Publications = Arc::new(Mutex::new(Vec::with_capacity(room)));
-    // On macOS `std` allocates a mutex's pthread lock at its first lock, 64 bytes. Left to the
-    // watchdog's next sweep or the first publication, that lock exists at one reading at rest
-    // and not at another (`rule:programs/memory-comes-back-to-its-baseline`). Locking it here
-    // makes it with the registration. Cost: one uncontended lock per registration.
-    drop(lock(&running));
     state.watching.push(Watched {
         id,
         core,
@@ -1221,7 +1207,6 @@ fn enroll(shared: &Arc<Shared>, core: Option<(CpuId, DeadlineView)>) -> Registra
             .stack_size(WATCHDOG_STACK)
             .spawn(move || {
                 wake_on_time();
-                crate::cpuclock::make_reader_state();
                 watch(&shared);
             })
             .ok();
@@ -1352,7 +1337,7 @@ impl Local {
         }
         let clock = meter.clock;
         drop(meter);
-        lock(&self.running).push(RunningRequest {
+        self.running.lock().push(RunningRequest {
             view,
             clock,
             charge,
@@ -1379,13 +1364,15 @@ impl Local {
             meter.switch(outer);
         }
         drop(meter);
-        lock(&self.running).retain(|running| !Arc::ptr_eq(&running.charge, &charging.charge));
+        self.running
+            .lock()
+            .retain(|running| !Arc::ptr_eq(&running.charge, &charging.charge));
     }
 
     /// [`Registration::clear`].
     fn clear(&self) {
         self.meter.borrow_mut().charges.clear();
-        lock(&self.running).clear();
+        self.running.lock().clear();
     }
 }
 
@@ -1399,7 +1386,7 @@ impl std::fmt::Debug for Registration {
 
 impl Drop for Registration {
     fn drop(&mut self) {
-        let mut state = lock(&self.shared.state);
+        let mut state = self.shared.state.lock();
         state.watching.retain(|watched| watched.id != self.id);
         state.recount(&self.shared.shed);
         drop(state);
@@ -1436,9 +1423,9 @@ impl Shared {
     /// (`crate::slice`). The running request is the one whose [`Charge`] is
     /// running, which is the tree [`switch_to`] named last.
     fn ask_to_yield(&self, id: u64) {
-        let state = lock(&self.state);
+        let state = self.state.lock();
         if let Some(watched) = state.watching.iter().find(|watched| watched.id == id) {
-            for running in lock(&watched.running).iter() {
+            for running in watched.running.lock().iter() {
                 if running.charge.is_running() {
                     running.view.request(SafepointFlags::YIELD);
                 }
@@ -1474,7 +1461,7 @@ impl Shared {
     /// ([`lateness`]), and returns the thread count of each tree it stopped, for
     /// the line [`nvs_runtime::write_sweep_line`] writes.
     fn sweep_and_wait(&self, now: Instant) -> Sweep {
-        let mut state = lock(&self.state);
+        let mut state = self.state.lock();
         state.late = lateness(state.last_sweep, now);
         let margin = self.margin;
         let mut stalls = Vec::new();
@@ -1489,7 +1476,7 @@ impl Shared {
             // before any charge is: the module doc's *Charging a request*
             // section owns why that order never reads high.
             let mut clock: Option<Option<u64>> = None;
-            for running in lock(&watched.running).iter() {
+            for running in watched.running.lock().iter() {
                 // The ceiling first, so a request under no cap costs this walk
                 // one load and no reading of its core's clock.
                 let Some(limit) = running.limit() else {
@@ -1511,7 +1498,7 @@ impl Shared {
         }
         let wait = next_wait(self.interval, spent.values().copied());
         for watched in &mut state.watching {
-            for running in lock(&watched.running).iter() {
+            for running in watched.running.lock().iter() {
                 stop_at_wall_time(running.view(), now, self.interval);
                 let Some(limit) = running.limit() else {
                     continue;
@@ -1802,14 +1789,11 @@ fn watch(shared: &Arc<Shared>) {
     let mut wait = shared.interval;
     loop {
         {
-            let state = lock(&shared.state);
+            let mut state = shared.state.lock();
             if !state.running {
                 return;
             }
-            let (state, _) = shared
-                .change
-                .wait_timeout(state, wait)
-                .unwrap_or_else(PoisonError::into_inner);
+            shared.change.wait_for(&mut state, wait);
             if !state.running {
                 return;
             }
@@ -1822,7 +1806,7 @@ fn watch(shared: &Arc<Shared>) {
             (shared.sink)(&stall);
         }
         if !sweep.stopped.is_empty() {
-            let late = lock(&shared.state).late;
+            let late = shared.state.lock().late;
             for threads in sweep.stopped {
                 nvs_runtime::write_sweep_line("cpu", late, shared.interval, threads);
             }
@@ -1839,7 +1823,6 @@ mod tests {
     use crate::scheduler::TaskId;
     use crate::timer::{Timers, sleep};
     use nvs_runtime::{Ctx, OutputSink, SafepointFlags, TaskRoot};
-    use std::sync::mpsc;
 
     fn a_cpu() -> CpuId {
         *cpus().first().expect("the platform reported no CPUs")
@@ -1862,7 +1845,7 @@ mod tests {
         request
     }
 
-    fn watchdog_of(margin: Duration, sink: mpsc::Sender<Stall>) -> Watchdog {
+    fn watchdog_of(margin: Duration, sink: crossbeam_channel::Sender<Stall>) -> Watchdog {
         Watchdog::with(margin, Duration::from_millis(1), move |stall| {
             let _ = sink.send(*stall);
         })
@@ -1872,7 +1855,7 @@ mod tests {
     /// stayed passed, because the core that filed it stopped turning.
     #[test]
     fn a_core_past_its_deadline_by_the_margin_is_reported() {
-        let (tx, _rx) = mpsc::channel();
+        let (tx, _rx) = crossbeam_channel::unbounded();
         let margin = Duration::from_secs(5);
         let dog = watchdog_of(margin, tx);
         let mut timers = Timers::default();
@@ -1937,7 +1920,7 @@ mod tests {
     /// its job is not reported however long its requests are allowed to take.
     #[test]
     fn a_busy_core_is_not_reported() {
-        let (tx, _rx) = mpsc::channel();
+        let (tx, _rx) = crossbeam_channel::unbounded();
         let margin = Duration::from_secs(5);
         let dog = watchdog_of(margin, tx);
         let mut timers = Timers::default();
@@ -1973,7 +1956,7 @@ mod tests {
     /// turns at all stops answering for the process.
     #[test]
     fn a_process_turns_until_every_core_it_watches_is_wedged_at_once() {
-        let (tx, _rx) = mpsc::channel();
+        let (tx, _rx) = crossbeam_channel::unbounded();
         let margin = Duration::from_secs(5);
         let dog = watchdog_of(margin, tx);
         assert!(
@@ -2019,7 +2002,7 @@ mod tests {
     /// deadline identifying it is a different one.
     #[test]
     fn a_second_wedge_on_a_later_deadline_reports_again() {
-        let (tx, _rx) = mpsc::channel();
+        let (tx, _rx) = crossbeam_channel::unbounded();
         let margin = Duration::from_secs(5);
         let dog = watchdog_of(margin, tx);
         let mut timers = Timers::default();
@@ -2057,7 +2040,7 @@ mod tests {
     #[test]
     fn the_watchdog_reports_a_wedged_worker_without_a_heartbeat() {
         let margin = Duration::from_millis(250);
-        let (tx, rx) = mpsc::channel();
+        let (tx, rx) = crossbeam_channel::unbounded();
         let dog = Arc::new(Watchdog::with(
             margin,
             Duration::from_millis(5),
@@ -2072,7 +2055,7 @@ mod tests {
         // wake measures how late it came: a loaded machine can keep this thread
         // off every CPU for longer than the margin, and then the core really
         // did stall and a report is the right answer.
-        let (late_tx, late_rx) = mpsc::channel();
+        let (late_tx, late_rx) = crossbeam_channel::unbounded();
         let busy = Arc::clone(&dog);
         let working = Worker::spawn(cpu, move |sched| {
             let _installed = install(Reactor::new().expect("the OS refused a poll"));
@@ -2110,7 +2093,7 @@ mod tests {
         // the test has its report, however long the watchdog thread waits for
         // a CPU; dropping `release` is what lets it go.
         let started = Instant::now();
-        let (release, held) = mpsc::channel::<()>();
+        let (release, held) = crossbeam_channel::unbounded::<()>();
         let stuck = Arc::clone(&dog);
         let wedged = Worker::spawn(cpu, move |_sched| {
             let _installed = install(Reactor::new().expect("the OS refused a poll"));
@@ -2149,7 +2132,7 @@ mod tests {
     /// deregistered core stops being watched.
     #[test]
     fn the_thread_reports_on_its_own_and_stops_when_told() {
-        let (tx, rx) = mpsc::channel();
+        let (tx, rx) = crossbeam_channel::unbounded();
         let dog = watchdog_of(Duration::from_millis(5), tx);
         let mut timers = Timers::default();
         // Armed at the instant the timers were created, so it is overdue by the
@@ -2174,7 +2157,7 @@ mod tests {
     /// store — `rule:security/isolate-shares-nothing`.
     #[test]
     fn a_published_handle_stops_the_whole_request_tree() {
-        let (tx, _rx) = mpsc::channel();
+        let (tx, _rx) = crossbeam_channel::unbounded();
         // A margin nothing reaches: this case is about the handle, and a stall
         // report would only add a second reason for the sink to fire.
         let dog = watchdog_of(Duration::from_secs(3600), tx);
@@ -2234,7 +2217,7 @@ mod tests {
     /// for no clock, so no caller can hand it one belonging to another thread.
     #[test]
     fn a_registration_publishes_against_the_clock_it_was_made_with() {
-        let (tx, _rx) = mpsc::channel();
+        let (tx, _rx) = crossbeam_channel::unbounded();
         let dog = watchdog_of(Duration::from_secs(3600), tx);
         let timers = Timers::default();
         let registered = dog.register(a_cpu(), timers.view());
@@ -2291,7 +2274,7 @@ mod tests {
     /// uncapped, `rule:errors/on-limit`.
     #[test]
     fn a_request_published_under_no_cap_is_stopped_at_a_ceiling_narrowed_later() {
-        let (tx, _rx) = mpsc::channel();
+        let (tx, _rx) = crossbeam_channel::unbounded();
         let dog = watchdog_of(Duration::from_secs(3600), tx);
         let registered = dog.register_requests();
         if ThreadClock::current().is_none() {
@@ -2345,7 +2328,7 @@ mod tests {
     /// makes — the stderr such a record would land on is the program's own.
     #[test]
     fn a_run_that_is_no_core_is_sampled_and_reported_never() {
-        let (tx, rx) = mpsc::channel();
+        let (tx, rx) = crossbeam_channel::unbounded();
         let dog = watchdog_of(Duration::from_secs(3600), tx);
         let registered = dog.register_requests();
 
@@ -2388,7 +2371,7 @@ mod tests {
     /// ceiling its tree states — `rule:errors/on-limit`.
     #[test]
     fn a_published_request_is_charged_what_its_core_spends_and_reads_its_trees_ceiling() {
-        let (tx, _rx) = mpsc::channel();
+        let (tx, _rx) = crossbeam_channel::unbounded();
         let dog = watchdog_of(Duration::from_secs(3600), tx);
         let timers = Timers::default();
         let registered = dog.register(a_cpu(), timers.view());
@@ -2426,7 +2409,7 @@ mod tests {
     /// `[limits] cpu_time` is the only one asked to stop — `rule:errors/on-limit`.
     #[test]
     fn the_walk_stops_a_request_past_its_cpu_ceiling_and_leaves_one_under_it() {
-        let (tx, _rx) = mpsc::channel();
+        let (tx, _rx) = crossbeam_channel::unbounded();
         // A margin nothing reaches: this case is about the clock, and a stall
         // report would only add a second reason for the sink to fire.
         let dog = watchdog_of(Duration::from_secs(3600), tx);
@@ -2494,7 +2477,7 @@ mod tests {
     #[test]
     fn the_walk_stops_a_request_at_its_wall_time_and_leaves_its_handler_an_interval() {
         const INTERVAL: Duration = Duration::from_millis(100);
-        let (tx, _rx) = mpsc::channel();
+        let (tx, _rx) = crossbeam_channel::unbounded();
         let dog = Watchdog::with(Duration::from_secs(3600), INTERVAL, move |stall| {
             let _ = tx.send(*stall);
         });
@@ -2606,13 +2589,13 @@ mod tests {
     /// exactly how far past. The instants are given, so no clock is read.
     #[test]
     fn a_sweep_records_how_late_it_woke_against_the_wait_it_computed() {
-        let (tx, _rx) = mpsc::channel();
+        let (tx, _rx) = crossbeam_channel::unbounded();
         let dog = watchdog_of(Duration::from_secs(5), tx);
         let first = Instant::now();
         let wait = dog.shared.sweep_and_wait(first).wait;
         let late = Duration::from_millis(7);
         dog.shared.sweep_and_wait(first + wait + late);
-        assert_eq!(lock(&dog.shared.state).late, late);
+        assert_eq!(dog.shared.state.lock().late, late);
         assert_eq!(
             lateness(
                 Some((first, Duration::from_millis(3))),
@@ -2627,26 +2610,26 @@ mod tests {
     /// it, records no lateness.
     #[test]
     fn a_sweep_that_wakes_on_time_records_no_lateness() {
-        let (tx, _rx) = mpsc::channel();
+        let (tx, _rx) = crossbeam_channel::unbounded();
         let dog = watchdog_of(Duration::from_secs(5), tx);
         let first = Instant::now();
-        assert_eq!(lock(&dog.shared.state).late, Duration::ZERO);
+        assert_eq!(dog.shared.state.lock().late, Duration::ZERO);
         let wait = dog.shared.sweep_and_wait(first).wait;
         assert_eq!(
-            lock(&dog.shared.state).late,
+            dog.shared.state.lock().late,
             Duration::ZERO,
             "a first sweep was late"
         );
         let second = first + wait;
         dog.shared.sweep_and_wait(second);
         assert_eq!(
-            lock(&dog.shared.state).late,
+            dog.shared.state.lock().late,
             Duration::ZERO,
             "an on-time sweep was late"
         );
         dog.shared.sweep_and_wait(second + wait / 2);
         assert_eq!(
-            lock(&dog.shared.state).late,
+            dog.shared.state.lock().late,
             Duration::ZERO,
             "an early sweep was late"
         );
@@ -2742,7 +2725,7 @@ mod tests {
     /// `wall_time` at all.
     #[test]
     fn a_core_parked_on_io_past_the_same_wall_time_is_not_flagged() {
-        let (tx, _rx) = mpsc::channel();
+        let (tx, _rx) = crossbeam_channel::unbounded();
         // A margin nothing reaches: a core parked on a socket answers its
         // deadlines, and a stall report would only add a second reason for the
         // sink to fire.
@@ -2785,7 +2768,7 @@ mod tests {
     /// and back, so a total is never lost to a wait.
     #[test]
     fn a_thread_charges_each_published_request_only_for_the_time_it_runs_it() {
-        let (tx, _rx) = mpsc::channel();
+        let (tx, _rx) = crossbeam_channel::unbounded();
         let dog = watchdog_of(Duration::from_secs(3600), tx);
         let registered = dog.register_requests();
         if ThreadClock::current().is_none() {
@@ -2861,7 +2844,7 @@ mod tests {
     #[test]
     fn a_thread_charges_each_request_for_its_own_time_with_slices_on() {
         use nvs_runtime::SafepointFlags;
-        let (tx, _rx) = mpsc::channel();
+        let (tx, _rx) = crossbeam_channel::unbounded();
         let dog = watchdog_of(Duration::from_secs(3600), tx);
         // Started now: this test runs no scheduler, so no second task starts it.
         let clock = crate::slice::SliceClock::ticking_every(crate::slice::TICK);
@@ -2945,9 +2928,11 @@ mod tests {
     /// What `view`'s tree has been charged on the thread it is published on,
     /// read the way the walk reads it.
     fn charged_on(shared: &Shared, view: &SafepointView) -> Option<Duration> {
-        let state = lock(&shared.state);
+        let state = shared.state.lock();
         let found = state.watching.iter().find_map(|watched| {
-            lock(&watched.running)
+            watched
+                .running
+                .lock()
                 .iter()
                 .find(|running| running.view().same_tree(view))
                 .cloned()
@@ -2961,7 +2946,7 @@ mod tests {
     /// `rule:security/isolate-budget-is-the-trees`.
     #[test]
     fn a_tree_charged_on_two_threads_is_stopped_at_the_sum_of_both() {
-        let (tx, _rx) = mpsc::channel();
+        let (tx, _rx) = crossbeam_channel::unbounded();
         let dog = watchdog_of(Duration::from_secs(3600), tx);
         let registered = dog.register_requests();
         if ThreadClock::current().is_none() {
@@ -3007,7 +2992,7 @@ mod tests {
     /// neither. Without the restart, the second sweep would stop the tree.
     #[test]
     fn a_connections_cpu_count_starts_again_at_each_turn() {
-        let (tx, _rx) = mpsc::channel();
+        let (tx, _rx) = crossbeam_channel::unbounded();
         let dog = watchdog_of(Duration::from_secs(3600), tx);
         let registered = dog.register_requests();
         if ThreadClock::current().is_none() {
@@ -3047,7 +3032,7 @@ mod tests {
     /// the ceiling in the form the overshoot scan parses.
     #[test]
     fn a_cpu_time_fatal_names_what_the_tree_spent_and_its_limit() {
-        let (tx, _rx) = mpsc::channel();
+        let (tx, _rx) = crossbeam_channel::unbounded();
         let dog = watchdog_of(Duration::from_secs(3600), tx);
         let registered = dog.register_requests();
         if ThreadClock::current().is_none() {
@@ -3097,7 +3082,7 @@ mod tests {
     /// the overshoot scan measures from that moment.
     #[test]
     fn a_cpu_limit_set_below_the_time_spent_names_when_it_was_set() {
-        let (tx, _rx) = mpsc::channel();
+        let (tx, _rx) = crossbeam_channel::unbounded();
         let dog = watchdog_of(Duration::from_secs(3600), tx);
         let registered = dog.register_requests();
         if ThreadClock::current().is_none() {
@@ -3133,7 +3118,7 @@ mod tests {
         };
         use std::cell::Cell;
 
-        let (tx, _rx) = mpsc::channel();
+        let (tx, _rx) = crossbeam_channel::unbounded();
         let dog = watchdog_of(Duration::from_secs(3600), tx);
         if ThreadClock::current().is_none() {
             return;
@@ -3216,7 +3201,7 @@ mod tests {
         use crate::scheduler::{Scheduler, Waiting, suspend_current};
         use std::cell::Cell;
 
-        let (tx, _rx) = mpsc::channel();
+        let (tx, _rx) = crossbeam_channel::unbounded();
         let dog = watchdog_of(Duration::from_secs(3600), tx);
         let clocked = ThreadClock::current().is_some();
         let shared = Arc::clone(&dog.shared);
@@ -3278,7 +3263,7 @@ mod tests {
         use crate::scheduler::Scheduler;
         use std::cell::Cell;
 
-        let (tx, _rx) = mpsc::channel();
+        let (tx, _rx) = crossbeam_channel::unbounded();
         let dog = watchdog_of(Duration::from_secs(3600), tx);
         if ThreadClock::current().is_none() {
             return;
@@ -3320,7 +3305,7 @@ mod tests {
         use crate::scheduler::Scheduler;
         use std::cell::Cell;
 
-        let (tx, _rx) = mpsc::channel();
+        let (tx, _rx) = crossbeam_channel::unbounded();
         let dog = watchdog_of(Duration::from_secs(3600), tx);
         if ThreadClock::current().is_none() {
             return;

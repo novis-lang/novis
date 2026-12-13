@@ -1197,7 +1197,7 @@ struct Core {
 /// state. **Cost:** one wait of [`CHANNEL_WAIT`] at each serving core's start, on every core at
 /// once, and 48 bytes per core, also on one that never compiles.
 fn make_channel_wait_state() {
-    let (_sender, receiver) = std::sync::mpsc::channel::<()>();
+    let (_sender, receiver) = crossbeam_channel::unbounded::<()>();
     let _ = receiver.recv_timeout(CHANNEL_WAIT);
 }
 
@@ -4181,7 +4181,7 @@ mod tests {
     /// script itself receives.
     #[derive(Debug, Default)]
     struct ReadsArgs {
-        read: Arc<std::sync::Mutex<Vec<String>>>,
+        read: Arc<parking_lot::Mutex<Vec<String>>>,
     }
 
     impl nvs_runtime::script::Resolver for ReadsArgs {
@@ -4195,7 +4195,7 @@ mod tests {
                         .unwrap_or_else(|| "<missing>".to_owned())
                 };
                 let line = format!("name={} on={}", field(b"name"), field(b"on"));
-                read.lock().expect("one case holds this").push(line);
+                read.lock().push(line);
                 Value::null()
             });
             Ok(program.into())
@@ -4266,7 +4266,7 @@ mod tests {
 
         assert_eq!(done.get(), 2, "both runs ended");
         assert_eq!(
-            reads.read.lock().expect("the runs have ended").as_slice(),
+            reads.read.lock().as_slice(),
             ["name=nightly on=cron", "name=warm-up on=start"],
             "each run reads its entry's name and what it ran for from one map"
         );
@@ -4873,7 +4873,7 @@ mod tests {
         }
         let started = nvs_host::worker::cores_started();
         let ending = nvs_runtime::Drain::detached();
-        let (up, arrived) = std::sync::mpsc::channel();
+        let (up, arrived) = crossbeam_channel::unbounded();
         let serving = nvs_host::Worker::spawn(cpus[0], move |sched| {
             let _installed = nvs_host::reactor::install(
                 nvs_host::Reactor::new().expect("the OS refused a poll"),
@@ -5988,7 +5988,7 @@ mod tests {
         // The handler says it has run, for a client that holds part of a body
         // back until the server has read the head. Made only for such a body.
         let (heard, hears) = if way.late > 0 {
-            let (heard, hears) = std::sync::mpsc::sync_channel::<()>(asked);
+            let (heard, hears) = crossbeam_channel::bounded::<()>(asked);
             (Some(heard), Some(hears))
         } else {
             (None, None)
@@ -7232,9 +7232,7 @@ mod tests {
     // covers: tools:server/stopping-and-reloading-the-drain
     #[test]
     fn a_terminating_signal_drains_serve_and_every_connection_closes_cleanly() {
-        let _in_turn = crate::stop::ONE_STOP_AT_A_TIME
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _in_turn = crate::stop::ONE_STOP_AT_A_TIME.lock();
         crate::stop::on_termination().expect("this process's terminating signals arm");
         let mut listener =
             nvs_host::NvsListener::bind(a_free_address()).expect("the loopback refused a listener");
@@ -7518,9 +7516,7 @@ mod tests {
     /// produces rather than two calls a case made in the right order.
     #[test]
     fn sd_notify_messages_are_ready_then_reloading_and_ready_then_stopping() {
-        let _in_turn = crate::stop::ONE_STOP_AT_A_TIME
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _in_turn = crate::stop::ONE_STOP_AT_A_TIME.lock();
         let (told, sent) = crate::service::recording();
         told.install();
 
@@ -7539,12 +7535,9 @@ mod tests {
         // here is the process's either way.
         crate::stop::deliver_to(&nvs_server::Draining::detached());
 
-        // A copy, so a failed assertion does not poison the sink every later
-        // stop in this binary reports to.
-        let sent = sent
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone();
+        // A copy, so the assertion runs without the lock on the sink every
+        // later stop in this binary reports to.
+        let sent = sent.lock().clone();
         assert_eq!(
             sent.as_slice(),
             ["READY=1", "RELOADING=1", "READY=1", "STOPPING=1"],

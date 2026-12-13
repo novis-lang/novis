@@ -34,11 +34,12 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
 use notify::{EventKindMask, RecursiveMode, Watcher as _};
+use parking_lot::{Mutex, RwLock};
 
 /// What an event that counts does: for a program's file, raises `wanted` and wakes the check's
 /// thread, and for a configuration file, wakes the configuration check. Called on the thread
@@ -175,7 +176,7 @@ impl Events {
     /// the forced collects after the renewal (`nvs_host::quiet::collect_everywhere`) purge it:
     /// the same run read a trend of 0.26 MB, from 2.4 MB.
     pub(crate) fn renew(&self, freq: Duration) {
-        let mut held = self.watching.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut held = self.watching.lock();
         if held.is_none() {
             return;
         }
@@ -235,7 +236,7 @@ impl Events {
             let woke = if event.need_rescan() {
                 Woke::BOTH
             } else {
-                let filter = reading.read().unwrap_or_else(PoisonError::into_inner);
+                let filter = reading.read();
                 event.paths.iter().fold(Woke::default(), |woke, path| {
                     let this = filter.wakes(path);
                     Woke {
@@ -273,7 +274,7 @@ impl Events {
             .filter_map(|file| file.parent().map(Path::to_path_buf))
             .collect();
         wanted.extend(listed.iter().cloned());
-        let mut held = self.watching.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut held = self.watching.lock();
         let Some(watching) = held.as_mut() else {
             return;
         };
@@ -315,7 +316,7 @@ impl Events {
                 }
             }
         }
-        *self.filter.write().unwrap_or_else(PoisonError::into_inner) = Filter {
+        *self.filter.write() = Filter {
             files,
             listed,
             config,

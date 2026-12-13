@@ -59,8 +59,8 @@
 //! A collect at the long idle costs each core one pass over its heap, and the caller of
 //! [`collect_everywhere`] waits until the other threads made theirs.
 
+use parking_lot::{Condvar, Mutex, MutexGuard};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 /// How many times a thread asked every core to collect ([`collect_everywhere`]).
@@ -95,8 +95,8 @@ pub fn collect_everywhere() {
 /// of them collected since it was set ([`collect_here`]).
 static DONE: (Mutex<(u64, usize)>, Condvar) = (Mutex::new((0, 0)), Condvar::new());
 
-fn lock_done() -> std::sync::MutexGuard<'static, (u64, usize)> {
-    DONE.0.lock().unwrap_or_else(PoisonError::into_inner)
+fn lock_done() -> MutexGuard<'static, (u64, usize)> {
+    DONE.0.lock()
 }
 
 /// Waits until `expected` threads collected for `collects`, for at most `within`.
@@ -108,11 +108,7 @@ fn wait_for_collects(collects: u64, expected: usize, within: Duration) {
         if now >= deadline {
             return;
         }
-        done = DONE
-            .1
-            .wait_timeout(done, deadline - now)
-            .unwrap_or_else(PoisonError::into_inner)
-            .0;
+        DONE.1.wait_for(&mut done, deadline - now);
     }
 }
 
@@ -138,8 +134,8 @@ static WATCHERS: Mutex<Vec<(u64, Wake)>> = Mutex::new(Vec::new());
 /// The number the next [`on_collect`] gives its watch.
 static NEXT_WATCH: AtomicU64 = AtomicU64::new(0);
 
-fn lock_watchers() -> std::sync::MutexGuard<'static, Vec<(u64, Wake)>> {
-    WATCHERS.lock().unwrap_or_else(PoisonError::into_inner)
+fn lock_watchers() -> MutexGuard<'static, Vec<(u64, Wake)>> {
+    WATCHERS.lock()
 }
 
 /// Calls `wake` at each [`collect_everywhere`] until the returned watch is dropped.
@@ -187,7 +183,7 @@ static COLLECTOR: (Mutex<()>, Condvar) = (Mutex::new(()), Condvar::new());
 static COLLECTORS: AtomicUsize = AtomicUsize::new(0);
 
 fn wake_collector() {
-    let _held = COLLECTOR.0.lock().unwrap_or_else(PoisonError::into_inner);
+    let _held = COLLECTOR.0.lock();
     COLLECTOR.1.notify_all();
 }
 
@@ -202,7 +198,7 @@ fn wake_collector() {
 pub fn collect_until(ended: &AtomicBool) {
     COLLECTORS.fetch_add(1, Ordering::SeqCst);
     let mut seen = COLLECTS.load(Ordering::SeqCst);
-    let mut held = COLLECTOR.0.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut held = COLLECTOR.0.lock();
     loop {
         if ended.load(Ordering::SeqCst) {
             COLLECTORS.fetch_sub(1, Ordering::SeqCst);
@@ -213,13 +209,10 @@ pub fn collect_until(ended: &AtomicBool) {
             seen = asked;
             drop(held);
             collect_here();
-            held = COLLECTOR.0.lock().unwrap_or_else(PoisonError::into_inner);
+            held = COLLECTOR.0.lock();
             continue;
         }
-        held = COLLECTOR
-            .1
-            .wait(held)
-            .unwrap_or_else(PoisonError::into_inner);
+        COLLECTOR.1.wait(&mut held);
     }
 }
 
@@ -242,7 +235,7 @@ pub const LONG_IDLE: Duration = Duration::from_secs(600);
 /// one that counts what a waiting core does. A core that waits reads the clock, so a move made
 /// by another test can make it rest in the middle of a count.
 #[cfg(test)]
-pub(crate) static IDLE_CLOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+pub(crate) static IDLE_CLOCK: Mutex<()> = Mutex::new(());
 
 /// One scheduler's quiet clock: the turns of work it ran, and since when it ran none.
 #[derive(Debug, Default)]
@@ -338,9 +331,7 @@ mod tests {
 
     #[test]
     fn a_core_rests_once_after_the_short_idle_and_again_only_after_work() {
-        let _clock = IDLE_CLOCK
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _clock = IDLE_CLOCK.lock();
         let mut quiet = Quiet::default();
         let first = quiet
             .wait()
@@ -370,9 +361,7 @@ mod tests {
         use nvs_runtime::ConstantArrays;
         use nvs_runtime::object::FieldDefault;
 
-        let _clock = IDLE_CLOCK
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _clock = IDLE_CLOCK.lock();
         let recipe = || FieldDefault::Array(vec![("0".to_owned(), FieldDefault::Int(1))]);
         let loaded: Arc<[FieldDefault]> = Arc::from(vec![recipe()]);
         let unloaded: Arc<[FieldDefault]> = Arc::from(vec![recipe()]);

@@ -12,11 +12,12 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use crossbeam_channel::{Receiver, RecvTimeoutError, unbounded};
+use parking_lot::Mutex;
 use serde_json::{Value, json};
 
 /// How long the client waits for one frame, or for the adapter to end, before it reports a hang.
@@ -55,7 +56,7 @@ impl Client {
             .expect("the `nvs` binary this test was built beside runs");
         let stdout = child.stdout.take().expect("stdout was piped");
         let stdin = child.stdin.take();
-        let (sender, frames) = channel();
+        let (sender, frames) = unbounded();
         let transcript = Arc::new(Mutex::new(Vec::new()));
         let written = Arc::clone(&transcript);
         let reader = std::thread::spawn(move || {
@@ -65,10 +66,7 @@ impl Client {
                 match strict_frame(&mut stdout)? {
                     Some(frame) => {
                         count += 1;
-                        written
-                            .lock()
-                            .expect("the transcript is never poisoned")
-                            .push(frame.to_string());
+                        written.lock().push(frame.to_string());
                         let _ = sender.send(frame);
                     }
                     None => return Ok(count),
@@ -119,10 +117,7 @@ impl Client {
 
     /// Every frame the adapter wrote so far, as JSON text.
     fn written(&self) -> Vec<String> {
-        self.transcript
-            .lock()
-            .expect("the transcript is never poisoned")
-            .clone()
+        self.transcript.lock().clone()
     }
 
     /// Kills an adapter that sent nothing for [`HANG`], and fails with every frame it wrote and
@@ -854,7 +849,7 @@ fn a_step_out_of_a_secret_method_shows_its_returned_value_redacted() {
 
     let transcript = Arc::clone(&client.transcript);
     assert_eq!(run_to_the_end(client), "done\n");
-    let written = transcript.lock().expect("the transcript is never poisoned");
+    let written = transcript.lock();
     assert!(
         written.iter().all(|frame| !frame.contains(KEY)),
         "a frame carries the secret: {written:#?}"
@@ -1143,7 +1138,7 @@ fn each_condition_form_stops_where_it_holds_and_a_logpoint_redacts_a_secret() {
         "price 10 key [redacted]\nprice 20 key [redacted]\nprice 30 key [redacted]\n",
         "{ran:#?}"
     );
-    let written = transcript.lock().expect("the transcript is never poisoned");
+    let written = transcript.lock();
     assert!(
         written.iter().all(|frame| !frame.contains(KEY)),
         "a frame carries the secret: {written:#?}"

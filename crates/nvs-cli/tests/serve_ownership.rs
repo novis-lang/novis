@@ -11,12 +11,12 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ExitStatus, Stdio};
-use std::sync::mpsc;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use nvs_test::serve::BOOT;
+use parking_lot::Mutex;
 
 /// How long a reload has to notice a saved file: the check runs every two seconds, and a stamp
 /// that moved must hold for one more check.
@@ -48,7 +48,7 @@ fn tree(case: &str, config: &str, files: &[(&str, &str)]) -> nvs_repo::Scratch {
 struct Started {
     child: Child,
     stderr: Arc<Mutex<String>>,
-    bound: mpsc::Receiver<String>,
+    bound: crossbeam_channel::Receiver<String>,
     _data: nvs_repo::Scratch,
 }
 
@@ -69,13 +69,13 @@ fn start(dir: &Path) -> Started {
     let collected = Arc::clone(&stderr);
     thread::spawn(move || {
         for line in BufReader::new(err_pipe).lines().map_while(Result::ok) {
-            let mut all = collected.lock().expect("no reader panicked");
+            let mut all = collected.lock();
             all.push_str(&line);
             all.push('\n');
         }
     });
     let out_pipe = child.stdout.take().expect("standard output is piped");
-    let (sent, bound) = mpsc::channel();
+    let (sent, bound) = crossbeam_channel::unbounded();
     thread::spawn(move || {
         for line in BufReader::new(out_pipe).lines().map_while(Result::ok) {
             if let Some(rest) = line.strip_prefix("listening on http://") {
@@ -94,7 +94,7 @@ fn start(dir: &Path) -> Started {
 
 impl Started {
     fn said(&self) -> String {
-        self.stderr.lock().expect("no reader panicked").clone()
+        self.stderr.lock().clone()
     }
 
     /// The exit status of a server that must refuse to start, and what it wrote.

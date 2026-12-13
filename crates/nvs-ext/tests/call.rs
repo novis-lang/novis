@@ -10,8 +10,8 @@ use std::collections::VecDeque;
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::task::{Context, Poll, Wake, Waker};
 use std::time::{Duration, Instant};
 
@@ -19,6 +19,7 @@ use nvs_ext::call::{Failure, Host, Limit, Meter, Request};
 use nvs_ext::load::{Extension, pin};
 use nvs_ext::manifest::Manifest;
 use nvs_ext::source::{FORMAT, Source};
+use parking_lot::{Condvar, Mutex};
 use wasmtime::component::{Component, Val};
 
 const PAGE: u64 = 65536;
@@ -102,11 +103,7 @@ struct Gate {
 impl Gate {
     fn open(&self) {
         self.open.store(true, Ordering::Release);
-        let waiter = self
-            .waiter
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take();
+        let waiter = self.waiter.lock().take();
         if let Some(waker) = waiter {
             waker.wake();
         }
@@ -122,7 +119,7 @@ impl Future for GateWait {
         if self.0.open.load(Ordering::Acquire) {
             return Poll::Ready(());
         }
-        *self.0.waiter.lock().unwrap_or_else(PoisonError::into_inner) = Some(cx.waker().clone());
+        *self.0.waiter.lock() = Some(cx.waker().clone());
         if self.0.open.load(Ordering::Acquire) {
             Poll::Ready(())
         } else {
@@ -205,11 +202,7 @@ impl Wake for TaskWake {
     }
 
     fn wake_by_ref(self: &Arc<Self>) {
-        self.queue
-            .ready
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push_back(self.id);
+        self.queue.ready.lock().push_back(self.id);
         self.queue.signal.notify_one();
     }
 }
@@ -226,27 +219,19 @@ fn run(tasks: Vec<Task<'_>>) {
             }))
         })
         .collect();
-    queue
-        .ready
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .extend(0..tasks.len());
+    queue.ready.lock().extend(0..tasks.len());
     while tasks.iter().any(Option::is_some) {
         let id = {
-            let mut ready = queue.ready.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut ready = queue.ready.lock();
             loop {
                 if let Some(id) = ready.pop_front() {
                     break id;
                 }
-                let (next, timeout) = queue
-                    .signal
-                    .wait_timeout(ready, Duration::from_secs(20))
-                    .unwrap_or_else(PoisonError::into_inner);
+                let timeout = queue.signal.wait_for(&mut ready, Duration::from_secs(20));
                 assert!(
                     !timeout.timed_out(),
                     "every task is parked and none was woken"
                 );
-                ready = next;
             }
         };
         let Some(task) = tasks[id].as_mut() else {

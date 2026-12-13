@@ -627,7 +627,6 @@ echo Maths::greet("there"), "\n";
 fn a_spawned_process_holds_none_of_nvs_s_handles_and_only_it_ends_when_nvs_is_killed() {
     use std::io::Read;
     use std::process::{Child, Stdio};
-    use std::sync::mpsc;
     use std::time::{Duration, Instant};
 
     /// Ends `nvs` and every process the case saw, however the case ends. The
@@ -682,7 +681,7 @@ fn a_spawned_process_holds_none_of_nvs_s_handles_and_only_it_ends_when_nvs_is_ki
 
     // Each chunk of `nvs`'s output, and `None` at its end.
     let mut stdout = left.nvs.stdout.take().expect("standard output is piped");
-    let (tell, heard) = mpsc::channel::<Option<Vec<u8>>>();
+    let (tell, heard) = crossbeam_channel::unbounded::<Option<Vec<u8>>>();
     std::thread::spawn(move || {
         let mut chunk = [0_u8; 256];
         loop {

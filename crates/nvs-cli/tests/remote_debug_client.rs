@@ -11,11 +11,12 @@ use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use nvs_test::serve::{BOOT, POLL};
+use parking_lot::Mutex;
 
 /// How long one change has to arrive before the case fails.
 const BOUND: Duration = Duration::from_secs(60);
@@ -114,7 +115,7 @@ impl Running {
             .spawn()
             .expect("the `nvs` binary this test was built beside starts");
         let stderr = Arc::new(Mutex::new(String::new()));
-        let (sent, found) = mpsc::channel();
+        let (sent, found) = crossbeam_channel::unbounded();
         let pipes: [Box<dyn std::io::Read + Send>; 2] = [
             Box::new(child.stderr.take().expect("standard error is piped")),
             Box::new(child.stdout.take().expect("standard output is piped")),
@@ -130,7 +131,7 @@ impl Running {
                             let _ = sent.send((at, rest.to_owned()));
                         }
                     }
-                    let mut all = collected.lock().expect("no reader panicked");
+                    let mut all = collected.lock();
                     all.push_str(&line);
                     all.push('\n');
                 }
@@ -153,7 +154,7 @@ impl Running {
     }
 
     fn said(&self) -> String {
-        self.stderr.lock().expect("no reader panicked").clone()
+        self.stderr.lock().clone()
     }
 }
 
@@ -604,7 +605,7 @@ impl Router {
                 Err(_) => return,
             }
         };
-        routed.lock().expect("no router panicked").push(to_debug);
+        routed.lock().push(to_debug);
         let Ok(mut target) = TcpStream::connect(if to_debug { debug } else { other }) else {
             return;
         };
@@ -624,7 +625,7 @@ impl Router {
     }
 
     fn routed(&self) -> Vec<bool> {
-        self.routed.lock().expect("no router panicked").clone()
+        self.routed.lock().clone()
     }
 }
 
@@ -637,7 +638,7 @@ fn other_side() -> (SocketAddr, Arc<Mutex<usize>>) {
     let count = Arc::clone(&taken);
     thread::spawn(move || {
         for stream in socket.incoming().map_while(Result::ok) {
-            *count.lock().expect("no counter panicked") += 1;
+            *count.lock() += 1;
             drop(stream);
         }
     });
@@ -694,7 +695,7 @@ fn debug_alpn_route_a_proxy_on_a_shared_port_reaches_the_service_only_with_a_lis
     assert_eq!(router.routed(), [true, true, false]);
     wait(
         "the other side's connection",
-        || *taken.lock().expect("no counter panicked") == 1,
+        || *taken.lock() == 1,
         || server.running.said(),
     );
 }

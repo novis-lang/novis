@@ -4057,18 +4057,16 @@ mod tests {
     // covers: Core\Cli\Progress::advance
     #[test]
     fn advance_paints_a_bar_that_stops_at_full_and_a_caption_nothing_can_run() {
+        use parking_lot::Mutex;
         use std::io::Write;
-        use std::sync::{Arc, Mutex};
+        use std::sync::Arc;
 
         /// A screen a test can read back.
         struct Screen(Arc<Mutex<Vec<u8>>>);
 
         impl Write for Screen {
             fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-                self.0
-                    .lock()
-                    .expect("this screen is never poisoned")
-                    .extend_from_slice(bytes);
+                self.0.lock().extend_from_slice(bytes);
                 Ok(bytes.len())
             }
 
@@ -4115,7 +4113,7 @@ mod tests {
         .expect("the innermost region painted");
         drop(open);
 
-        let written = String::from_utf8(screen.lock().expect("the screen").clone())
+        let written = String::from_utf8(screen.lock().clone())
             .expect("a region writes what it was handed, and that was text");
         assert!(
             written.contains("[######------------------]  25%"),
@@ -4574,18 +4572,16 @@ mod tests {
     // covers: Core\Cli::showLive
     #[test]
     fn a_live_region_is_scoped_and_restores_the_terminal_on_a_panic() {
+        use parking_lot::Mutex;
         use std::io::Write;
-        use std::sync::{Arc, Mutex};
+        use std::sync::Arc;
 
         /// A screen a test can read back.
         struct Screen(Arc<Mutex<Vec<u8>>>);
 
         impl Write for Screen {
             fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-                self.0
-                    .lock()
-                    .expect("this screen is never held across a panic")
-                    .extend_from_slice(bytes);
+                self.0.lock().extend_from_slice(bytes);
                 Ok(bytes.len())
             }
 
@@ -4598,15 +4594,15 @@ mod tests {
         let painted = Arc::clone(&screen);
         let told = std::panic::take_hook();
         std::panic::set_hook(Box::new(|_| {}));
-        let fell = std::panic::catch_unwind(move || {
+        let fell = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
             let mut region = nvs_runtime::terminal::Region::painting_on(Box::new(Screen(painted)));
             region.set(vec!["scanning one".to_owned()]);
             panic!("the body of a `Core\\Cli::showLive` broke an invariant");
-        });
+        }));
         std::panic::set_hook(told);
         assert!(fell.is_err(), "the region does not swallow the panic");
 
-        let written = String::from_utf8(screen.lock().expect("the screen").clone())
+        let written = String::from_utf8(screen.lock().clone())
             .expect("a region writes what it was handed, and that was text");
         assert!(
             written.starts_with("\u{1B}[?25l"),
@@ -4733,7 +4729,7 @@ mod tests {
         use nvs_runtime::terminal::{ANSWER_DEADLINE, answer_within};
         use std::time::{Duration, Instant};
 
-        let (nobody, from_terminal) = std::sync::mpsc::channel::<Answer>();
+        let (nobody, from_terminal) = crossbeam_channel::unbounded::<Answer>();
         let started = Instant::now();
         assert!(matches!(
             answer_within(&from_terminal, Duration::from_millis(20)),
@@ -5850,18 +5846,16 @@ mod tests {
     // covers: Core\Cli\Live::set
     #[test]
     fn a_frame_lands_as_the_carrier_wrote_it_and_the_last_one_lands_too() {
+        use parking_lot::Mutex;
         use std::io::Write;
-        use std::sync::{Arc, Mutex};
+        use std::sync::Arc;
 
         /// A screen a test can read back.
         struct Screen(Arc<Mutex<Vec<u8>>>);
 
         impl Write for Screen {
             fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-                self.0
-                    .lock()
-                    .expect("this screen is never poisoned")
-                    .extend_from_slice(bytes);
+                self.0.lock().extend_from_slice(bytes);
                 Ok(bytes.len())
             }
 
@@ -5932,7 +5926,7 @@ mod tests {
         drop(inner);
         drop(open);
 
-        let written = String::from_utf8(screen.lock().expect("the screen").clone())
+        let written = String::from_utf8(screen.lock().clone())
             .expect("a region writes what it was handed, and that was text");
         assert!(
             written.contains("scanning one"),

@@ -16,10 +16,12 @@ use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::pin::pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll, Waker};
 use std::thread;
 use std::time::Duration;
+
+use parking_lot::Mutex;
 
 use nvs_config::capability::{Authority, Run};
 use nvs_config::extension::Granted;
@@ -182,14 +184,11 @@ impl Sending {
 
     /// The lines logged so far, joined.
     fn logged(&self) -> String {
-        self.lines
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .join("\n")
+        self.lines.lock().join("\n")
     }
 
     fn take(&self) -> Vec<(Outgoing, Answer)> {
-        std::mem::take(&mut *self.queued.lock().unwrap_or_else(PoisonError::into_inner))
+        std::mem::take(&mut *self.queued.lock())
     }
 
     /// How many requests the guest has handed the host to send.
@@ -212,10 +211,7 @@ impl Budget for Sending {
     }
 
     fn log(&self, _level: Level, _channel: &str, message: &str) {
-        self.lines
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(message.to_owned());
+        self.lines.lock().push(message.to_owned());
     }
 
     fn wall_clock(&self) -> Duration {
@@ -247,10 +243,7 @@ impl Budget for Sending {
     fn send(&self, request: Outgoing) -> Outbound {
         self.sent.fetch_add(1, Ordering::Relaxed);
         let (outbound, answer) = Outbound::pair();
-        self.queued
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push((request, answer));
+        self.queued.lock().push((request, answer));
         outbound
     }
 }

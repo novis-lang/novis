@@ -7010,12 +7010,11 @@ mod tests {
     #[test]
     fn stream_answers_at_the_head_while_the_origin_still_holds_the_body() {
         use std::io::{Read, Write};
-        use std::sync::mpsc;
         use std::time::Duration;
 
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a loopback port");
         let at = listener.local_addr().expect("its own address");
-        let (release, released) = mpsc::channel::<()>();
+        let (release, released) = crossbeam_channel::unbounded::<()>();
         let served = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().expect("the client's connection");
             let mut head = Vec::new();

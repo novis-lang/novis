@@ -3336,7 +3336,7 @@ mod tests {
         // connect deadline instead lands well outside it.
         const TAIL: Duration = Duration::from_secs(2);
 
-        let (reached, arrived) = std::sync::mpsc::channel();
+        let (reached, arrived) = crossbeam_channel::unbounded();
         // Every value below is built inside this thread: a scheduler, a reactor and a connection
         // are one thread's, and what crosses back is the one duration this case is about.
         std::thread::spawn(move || {
@@ -3539,7 +3539,7 @@ mod tests {
     /// that asserts: the wait for its answer is what is bounded here, and a run past the bound
     /// fails naming the wake that never came.
     fn run_to_its_end<T: Send + 'static>(case: impl FnOnce() -> T + Send + 'static) -> T {
-        let (reached, arrived) = std::sync::mpsc::channel();
+        let (reached, arrived) = crossbeam_channel::unbounded();
         std::thread::spawn(move || {
             let _ = reached.send(case());
         });

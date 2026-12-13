@@ -72,9 +72,9 @@
 //!
 //! Request path, on macOS alone: each sampler read of a core under a CPU
 //! ceiling stops that core for the two context switches a suspend and a resume
-//! take, tens of microseconds, once per watchdog sweep. Memory: the 64 bytes
-//! of the lock that keeps those reads one at a time, made once per process as
-//! the watchdog starts ([`make_reader_state`]).
+//! take, tens of microseconds, once per watchdog sweep. Memory: the one word
+//! of the static lock that keeps those reads one at a time, which never
+//! allocates.
 //!
 //! Every other platform is the `None` arm, which is the case the section above
 //! describes.
@@ -221,28 +221,6 @@ pub fn no_ceiling_note() -> Option<&'static str> {
     )
 }
 
-/// Makes the state a read of another thread's clock needs, before the first
-/// such read. The watchdog's thread calls it as it starts.
-///
-/// On macOS, `std::sync::Mutex` allocates its `pthread_mutex_t`, 64 bytes, at
-/// its first lock, and a static one keeps them until the process ends. The
-/// first lock of `SUSPENDING` was the first sweep that found a request
-/// running, which can be any request, so the resting live heap rose by 64
-/// bytes at a request well after the server's start
-/// (`rule:programs/memory-comes-back-to-its-baseline`). Locking it here makes
-/// those bytes at the start, with the rest of the watchdog's state.
-///
-/// **What it spends:** one lock and the same 64 bytes once per process, on
-/// macOS alone. The first such sweep made them anyway. Elsewhere nothing.
-pub(crate) fn make_reader_state() {
-    #[cfg(target_os = "macos")]
-    drop(
-        SUSPENDING
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner),
-    );
-}
-
 #[cfg(target_os = "linux")]
 type Clock = libc::clockid_t;
 
@@ -383,16 +361,14 @@ unsafe extern "C" {
 /// Held across one suspended read, so no two threads suspend each other at
 /// once: each would wait for the other to resume it.
 #[cfg(target_os = "macos")]
-static SUSPENDING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+static SUSPENDING: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
 #[cfg(target_os = "macos")]
 fn burned(clock: Clock) -> Option<Duration> {
     if current() == Some(clock) {
         return own_burned();
     }
-    let _one_reader = SUSPENDING
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _one_reader = SUSPENDING.lock();
     #[expect(
         unsafe_code,
         reason = "`thread_suspend` on a port name of this task stops that thread and returns once \
@@ -550,9 +526,9 @@ mod tests {
         /// blocks cannot reach it.
         const BURNED: Duration = Duration::from_millis(50);
 
-        let (clocks, clock) = std::sync::mpsc::channel();
-        let (spins, spun) = std::sync::mpsc::channel();
-        let (release, released) = std::sync::mpsc::channel::<()>();
+        let (clocks, clock) = crossbeam_channel::unbounded();
+        let (spins, spun) = crossbeam_channel::unbounded();
+        let (release, released) = crossbeam_channel::unbounded::<()>();
         let busy = std::thread::spawn(move || {
             let mine = ThreadClock::current().expect("a second thread had no clock");
             clocks.send(mine).expect("the reader hung up");
@@ -657,7 +633,7 @@ mod tests {
         }
         let seen = std::sync::Arc::new(AtomicU64::new(0));
         let done = std::sync::Arc::new(AtomicBool::new(false));
-        let (clocks, clock) = std::sync::mpsc::channel();
+        let (clocks, clock) = crossbeam_channel::unbounded();
         let busy = std::thread::spawn({
             let seen = std::sync::Arc::clone(&seen);
             let done = std::sync::Arc::clone(&done);

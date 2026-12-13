@@ -76,10 +76,10 @@
 //! accounts for. In both cases the [`RemoteWake`](reactor::RemoteWake) fires from its own `Drop`, so
 //! a task is never left parked on an answer that has stopped coming.
 
+use parking_lot::{Condvar, Mutex};
 use std::collections::VecDeque;
 use std::panic::AssertUnwindSafe;
-use std::sync::mpsc;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -246,7 +246,7 @@ impl BlockingPool {
     where
         F: FnOnce(&Release<'_>) + Send + 'static,
     {
-        let mut queue = lock(&self.shared.queue);
+        let mut queue = self.shared.queue.lock();
         queue.jobs.push_back(Box::new(job));
         let free = self.threads.len().saturating_sub(queue.busy);
         let start_one = queue.jobs.len() > free && self.threads.len() < self.bound;
@@ -276,7 +276,7 @@ impl BlockingPool {
     /// How many jobs are waiting for a thread.
     #[must_use]
     pub fn queued(&self) -> usize {
-        lock(&self.shared.queue).jobs.len()
+        self.shared.queue.lock().jobs.len()
     }
 
     /// Starts one thread and adds it to the pool.
@@ -307,7 +307,7 @@ impl BlockingPool {
 impl Drop for BlockingPool {
     fn drop(&mut self) {
         {
-            let mut queue = lock(&self.shared.queue);
+            let mut queue = self.shared.queue.lock();
             queue.shutdown = true;
         }
         self.shared.work.notify_all();
@@ -344,7 +344,7 @@ impl Release<'_> {
     fn release(&self) {
         if !self.released.replace(true) {
             let ends = {
-                let mut queue = lock(&self.shared.queue);
+                let mut queue = self.shared.queue.lock();
                 queue.busy -= 1;
                 Shared::ends_now(&mut queue)
             };
@@ -362,13 +362,13 @@ fn run_jobs(shared: &Shared) {
     let mut owed = false;
     let mut collected = 0;
     loop {
-        let mut queue = lock(&shared.queue);
+        let mut queue = shared.queue.lock();
         if std::mem::take(&mut owed) {
             queue.busy -= 1;
             if Shared::ends_now(&mut queue) {
                 drop(queue);
                 shared.poke_core();
-                queue = lock(&shared.queue);
+                queue = shared.queue.lock();
             }
         }
         let job = loop {
@@ -382,13 +382,10 @@ fn run_jobs(shared: &Shared) {
                 collected = queue.collects;
                 drop(queue);
                 nvs_runtime::budget::release_pooled_blocks();
-                queue = lock(&shared.queue);
+                queue = shared.queue.lock();
                 continue;
             }
-            queue = shared
-                .work
-                .wait(queue)
-                .unwrap_or_else(PoisonError::into_inner);
+            shared.work.wait(&mut queue);
         };
         queue.busy += 1;
         drop(queue);
@@ -471,7 +468,7 @@ fn end_pool(collect: bool) -> bool {
             return false;
         };
         let idle = {
-            let mut queue = lock(&pool.shared.queue);
+            let mut queue = pool.shared.queue.lock();
             let idle = queue.busy == 0 && queue.jobs.is_empty();
             if !idle {
                 queue.end_when_idle = true;
@@ -716,16 +713,11 @@ where
     };
 
     let slot: Arc<Mutex<Slot<T>>> = Arc::new(Mutex::new(Slot::Waiting));
-    // Locked once here, before the pool thread can see it. Where std's mutex is
-    // a pthread one (macOS), its first lock allocates it, and that allocation
-    // is the task's: made on the pool thread, it is charged to that thread and
-    // freed on this one, and the task's count depends on which got there first.
-    drop(lock(&slot));
     let answer = Arc::clone(&slot);
     with_pool(|pool| {
         pool.submit_releasing(move |release: &Release<'_>| {
             let before = nvs_runtime::budget::live_bytes();
-            if matches!(*lock(&answer), Slot::Abandoned) {
+            if matches!(*answer.lock(), Slot::Abandoned) {
                 // The task stopped waiting while the job sat in the queue, so
                 // `f` never runs. The thread goes back to the pool, what `f`
                 // holds is freed here with its charge put back, and the wake
@@ -742,7 +734,7 @@ where
             let outcome = std::panic::catch_unwind(AssertUnwindSafe(f));
             JOB_STARTED.set(None);
             let spent = cpu_since(started);
-            let mut published = lock(&answer);
+            let mut published = answer.lock();
             if matches!(*published, Slot::Abandoned) {
                 drop(published);
                 release.release();
@@ -784,7 +776,7 @@ where
 
     loop {
         {
-            let mut published = lock(&slot);
+            let mut published = slot.lock();
             if matches!(*published, Slot::Done(_)) {
                 let Slot::Done((outcome, kept, spent)) =
                     std::mem::replace(&mut *published, Slot::Waiting)
@@ -858,7 +850,7 @@ pub struct Request<Q, A> {
     /// The pinned thread's CPU clock at the same moment, so the answer carries
     /// the CPU time the question cost, for [`run`]'s reason.
     cpu_at: Option<Duration>,
-    reply: mpsc::Sender<(A, isize, Duration)>,
+    reply: crossbeam_channel::Sender<(A, isize, Duration)>,
     #[expect(
         dead_code,
         reason = "held for its `Drop`, which is what ends the asker's park — \
@@ -911,7 +903,7 @@ impl<Q, A> Request<Q, A> {
 /// Held by the Rust closure [`pin`] handed to the pool, which owns everything the
 /// walk is made of and blocks here between steps.
 pub struct Asked<Q, A> {
-    asked: mpsc::Receiver<Request<Q, A>>,
+    asked: crossbeam_channel::Receiver<Request<Q, A>>,
 }
 
 impl<Q, A> std::fmt::Debug for Asked<Q, A> {
@@ -950,7 +942,7 @@ impl<Q, A> Asked<Q, A> {
 /// next [`Asked::next_question`] answers `None`, it returns, and the thread goes
 /// back to the pool. Nothing has to remember to release it.
 pub struct Pinned<Q, A> {
-    asking: mpsc::Sender<Request<Q, A>>,
+    asking: crossbeam_channel::Sender<Request<Q, A>>,
 }
 
 impl<Q, A> std::fmt::Debug for Pinned<Q, A> {
@@ -972,7 +964,7 @@ impl<Q, A> Pinned<Q, A> {
     /// returned, a panic the pool swallowed, or a pool shutting down. It is the
     /// caller's to turn into whatever a half-read walk means to it.
     pub fn ask(&self, question: Q) -> Option<A> {
-        let (reply, answer) = mpsc::channel();
+        let (reply, answer) = crossbeam_channel::unbounded();
         let wake = current_task().and_then(|me| reactor::with_current(|r| r.remote_wake(me)));
         let parked = wake.is_some();
         self.asking
@@ -998,10 +990,10 @@ impl<Q, A> Pinned<Q, A> {
         loop {
             match answer.try_recv() {
                 Ok(answered) => return Some(landed(answered)),
-                Err(mpsc::TryRecvError::Disconnected) => return None,
+                Err(crossbeam_channel::TryRecvError::Disconnected) => return None,
                 // A wake is always a hint, so the channel is what is read and
                 // the park is what is repeated — [`run`]'s loop exactly.
-                Err(mpsc::TryRecvError::Empty) => {}
+                Err(crossbeam_channel::TryRecvError::Empty) => {}
             }
             if !suspend_current(Waiting::ParkedPast(PastWallTime::BlockingJob)).suspended() {
                 std::thread::yield_now();
@@ -1036,20 +1028,9 @@ where
 {
     #[cfg(debug_assertions)]
     crate::counts::pinned_thread();
-    let (asking, asked) = mpsc::channel();
+    let (asking, asked) = crossbeam_channel::unbounded();
     with_pool(|pool| pool.submit(move || serve(Asked { asked })));
     Pinned { asking }
-}
-
-/// The lock, with a poisoned one taken anyway.
-///
-/// Nothing in this module panics while holding one, so poisoning can only be
-/// inherited from a job's unwind — and the queue behind the lock is a `VecDeque`
-/// of boxes that is no less consistent for it. Refusing the work instead would
-/// wedge every later blocking call on one panicking job, which is precisely the
-/// tier B failure `rule:http-server/a-requests-blast-radius-is-bounded-at-four-tiers` exists to prevent.
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 #[cfg(test)]
@@ -1061,7 +1042,6 @@ mod tests {
     use std::cell::Cell;
     use std::rc::Rc;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::mpsc;
     use std::time::Duration;
 
     fn ctx() -> Ctx {
@@ -1086,7 +1066,7 @@ mod tests {
         let mut pool = BlockingPool::new(4);
         assert_eq!(pool.threads(), 0);
 
-        let (done, ran) = mpsc::channel();
+        let (done, ran) = crossbeam_channel::unbounded();
         pool.submit(move || done.send(()).expect("the receiver went away"));
         ran.recv_timeout(Duration::from_secs(5))
             .expect("the job never ran");
@@ -1094,7 +1074,7 @@ mod tests {
     }
 
     /// Sends once its thread ends, from the thread-local destructors.
-    struct SaysItEnded(mpsc::Sender<()>);
+    struct SaysItEnded(crossbeam_channel::Sender<()>);
 
     impl Drop for SaysItEnded {
         fn drop(&mut self) {
@@ -1111,8 +1091,8 @@ mod tests {
     #[test]
     fn a_cores_rest_ends_an_idle_pool_and_its_threads() {
         POOL.with_borrow_mut(|slot| *slot = Some(BlockingPool::new(2)));
-        let (ended_tx, ended) = mpsc::channel();
-        let (done, ran) = mpsc::channel();
+        let (ended_tx, ended) = crossbeam_channel::unbounded();
+        let (done, ran) = crossbeam_channel::unbounded();
         with_pool(|pool| {
             pool.submit_releasing(move |release: &Release<'_>| {
                 ENDS.with_borrow_mut(|ends| *ends = Some(SaysItEnded(ended_tx)));
@@ -1132,8 +1112,8 @@ mod tests {
             .expect("the ended pool's thread did not end");
 
         // A pool whose thread runs a job is kept.
-        let (started, running) = mpsc::channel();
-        let (release, wait) = mpsc::channel::<()>();
+        let (started, running) = crossbeam_channel::unbounded();
+        let (release, wait) = crossbeam_channel::unbounded::<()>();
         with_pool(|pool| {
             pool.submit(move || {
                 started.send(()).expect("the receiver went away");
@@ -1156,9 +1136,9 @@ mod tests {
     fn a_pool_busy_at_the_rest_pokes_its_core_and_ends_once_its_job_ends() {
         let _reactor = install(Reactor::new().expect("no reactor"));
         POOL.with_borrow_mut(|slot| *slot = Some(BlockingPool::new(2)));
-        let (ended_tx, ended) = mpsc::channel();
-        let (started, running) = mpsc::channel();
-        let (release, wait) = mpsc::channel::<()>();
+        let (ended_tx, ended) = crossbeam_channel::unbounded();
+        let (started, running) = crossbeam_channel::unbounded();
+        let (release, wait) = crossbeam_channel::unbounded::<()>();
         with_pool(|pool| {
             pool.submit(move || {
                 ENDS.with_borrow_mut(|ends| *ends = Some(SaysItEnded(ended_tx)));
@@ -1187,7 +1167,12 @@ mod tests {
         .expect("no reactor installed");
         assert_eq!(ready, 0, "the poke woke a task");
         POOL.with_borrow(|slot| {
-            let queue = lock(&slot.as_ref().expect("the pool ended early").shared.queue);
+            let queue = slot
+                .as_ref()
+                .expect("the pool ended early")
+                .shared
+                .queue
+                .lock();
             assert_eq!(queue.busy, 0, "the poll ended before the job did");
             assert!(
                 !queue.end_when_idle,
@@ -1205,9 +1190,9 @@ mod tests {
     #[test]
     fn work_past_the_bound_waits_for_a_thread_rather_than_starting_one() {
         let mut pool = BlockingPool::new(1);
-        let (started, running) = mpsc::channel();
-        let (release, wait) = mpsc::channel::<()>();
-        let (done, ran) = mpsc::channel();
+        let (started, running) = crossbeam_channel::unbounded();
+        let (release, wait) = crossbeam_channel::unbounded::<()>();
+        let (done, ran) = crossbeam_channel::unbounded();
 
         // The one thread this pool may start is held inside the first job, and
         // the test waits until it genuinely is: asserting on the queue while
@@ -1246,7 +1231,7 @@ mod tests {
         let mut sched = Scheduler::new();
         let _installed = install(Reactor::new().expect("the OS refused a poll"));
         let ran = Arc::new(AtomicUsize::new(0));
-        let (go, wait) = mpsc::channel::<()>();
+        let (go, wait) = crossbeam_channel::unbounded::<()>();
         let answers = Rc::new(Cell::new((None, None)));
 
         let first = Rc::clone(&answers);
@@ -1280,7 +1265,7 @@ mod tests {
         // over a lost thread by starting another, which is the thing under
         // test.
         let mut pool = BlockingPool::new(1);
-        let (done, ran) = mpsc::channel();
+        let (done, ran) = crossbeam_channel::unbounded();
 
         pool.submit(|| panic!("a job went wrong"));
         pool.submit(move || done.send(()).expect("the receiver went away"));
@@ -1335,9 +1320,9 @@ mod tests {
         let seen = Rc::new(Cell::new((None, None)));
         let into = Rc::clone(&seen);
         sched.spawn(ctx(), TaskRoot::Worker, move |_ctx| {
-            let (go, wait) = mpsc::channel::<()>();
-            let (began, started) = mpsc::channel::<()>();
-            let (done, finished) = mpsc::channel::<()>();
+            let (go, wait) = crossbeam_channel::unbounded::<()>();
+            let (began, started) = crossbeam_channel::unbounded::<()>();
+            let (done, finished) = crossbeam_channel::unbounded::<()>();
             let late = run_until(Instant::now() + Duration::from_millis(20), move || {
                 began.send(()).ok();
                 wait.recv().ok();
@@ -1509,9 +1494,7 @@ mod tests {
     /// call is submitted while the pool thread is still on its way back to the
     /// queue. Counting that thread as busy started a second one, by timing
     /// alone, and the thread's own allocations landed in the task's counts
-    /// (`Queue::busy`). On macOS the answer slot's mutex is allocated by its
-    /// first lock, so [`run`] takes that lock on the core before it submits.
-    /// The warm-up parks the task once on a wake it sent itself, because the
+    /// (`Queue::busy`). The warm-up parks the task once on a wake it sent itself, because the
     /// warm-up call may return before it parks, and the scheduler's parked set
     /// allocates on its first park (one allocation, seen under TSAN). The test
     /// holds the idle clock: a skip made by another test of this binary made
@@ -1519,9 +1502,7 @@ mod tests {
     #[test]
     fn calls_one_after_another_use_one_thread_and_allocate_the_same() {
         const BATCH: usize = 500;
-        let _clock = crate::quiet::IDLE_CLOCK
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _clock = crate::quiet::IDLE_CLOCK.lock();
         let mut sched = Scheduler::new();
         let _installed = install(Reactor::new().expect("the OS refused a poll"));
 

@@ -281,7 +281,8 @@ pub use pool::{
     Stop, compile_thread_priorities, current_thread_priority, stopping, with_compile_threads,
 };
 
-use std::sync::{Arc, Mutex, PoisonError};
+use parking_lot::Mutex;
+use std::sync::Arc;
 
 use cranelift::prelude::*;
 use cranelift_jit::{JITBuilder, JITMemoryProvider, JITModule, SystemMemoryProvider};
@@ -582,8 +583,8 @@ impl Provider {
 struct SharedPages(Arc<Mutex<Provider>>);
 
 impl SharedPages {
-    fn provider(&mut self) -> std::sync::MutexGuard<'_, Provider> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    fn provider(&mut self) -> parking_lot::MutexGuard<'_, Provider> {
+        self.0.lock()
     }
 }
 
@@ -642,7 +643,6 @@ impl Backend for JitPages {
     fn module(&mut self) -> &mut JITModule {
         self.module
             .get_mut()
-            .unwrap_or_else(PoisonError::into_inner)
             .as_mut()
             .expect("only `shed` and `Drop` take the module out of its pages")
     }
@@ -694,12 +694,7 @@ impl JitPages {
     /// Frees the module and keeps its pages mapped. `finish` calls this once it
     /// has read every address, because the code never reads the module's heap.
     fn shed(&mut self) {
-        drop(
-            self.module
-                .get_mut()
-                .unwrap_or_else(PoisonError::into_inner)
-                .take(),
-        );
+        drop(self.module.get_mut().take());
     }
 }
 
@@ -767,10 +762,7 @@ impl Drop for JitPages {
         // address is called once the last handle drops. The module is gone,
         // so this is the last handle to the provider.
         unsafe {
-            self.pages
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .free();
+            self.pages.lock().free();
         }
         MAPPED_JIT_UNITS.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
         #[cfg(test)]
@@ -3370,7 +3362,7 @@ impl UnitBuilder<JitPages> {
         let desc_symbols: Arc<Mutex<FxHashMap<String, usize>>> = Arc::default();
         let published = Arc::clone(&desc_symbols);
         builder.symbol_lookup_fn(Box::new(move |name| {
-            let table = published.lock().unwrap_or_else(PoisonError::into_inner);
+            let table = published.lock();
             table
                 .get(name)
                 .map(|address| std::ptr::with_exposed_provenance(*address))
@@ -3615,10 +3607,7 @@ impl<M: Backend> UnitBuilder<M> {
         prior: &pieces::Records,
     ) -> Result<(), CodegenError> {
         self.declare_all(program)?;
-        self.desc_symbols
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .extend(base_symbols(program)?);
+        self.desc_symbols.lock().extend(base_symbols(program)?);
         let threads = pool::threads(program.functions.len());
         let stop = pool::current_stop();
         if threads == 1 {
@@ -3753,10 +3742,7 @@ impl<M: Backend> UnitBuilder<M> {
         // `expose_provenance` rather than `addr`, because this address is
         // about to be written into machine code and dereferenced there.
         {
-            let mut symbols = self
-                .desc_symbols
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
+            let mut symbols = self.desc_symbols.lock();
             for (label, desc) in self.classes.descriptors() {
                 symbols.insert(class_desc_symbol(label), desc.expose_provenance());
             }
@@ -3824,7 +3810,6 @@ impl<M: Backend> UnitBuilder<M> {
         let word = Arc::new(std::sync::atomic::AtomicU32::new(0));
         self.desc_symbols
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
             .insert(MUTANT_SWITCH_SYMBOL.to_owned(), Arc::as_ptr(&word).addr());
         self.mutant_switch = Some(word);
     }
@@ -3845,7 +3830,6 @@ impl<M: Backend> UnitBuilder<M> {
         let table = Arc::new(nvs_runtime::SiteTable::new(sites));
         self.desc_symbols
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
             .insert(DEBUG_SITES_SYMBOL.to_owned(), table.base());
         self.debug_sites = Some(table);
         self.debug_functions = program
@@ -5223,10 +5207,7 @@ echo Holder::take(\"a\");
             "`{name}` is defined by this unit, so its uses carry no relocation"
         );
 
-        let published = jit
-            .desc_symbols
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let published = jit.desc_symbols.lock();
         let expected = jit
             .classes
             .desc(label)

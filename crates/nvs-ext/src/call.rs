@@ -102,12 +102,13 @@ use std::fs::{self, File, Metadata, OpenOptions};
 use std::io;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, OnceLock};
 use std::task::{Poll, Waker};
 use std::thread::{JoinHandle, Thread};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{fmt, future};
 
+use parking_lot::Mutex;
 use rand::Rng;
 use wasmtime::component::{ComponentExportIndex, Instance, InstancePre, Linker, ResourceAny, Val};
 use wasmtime::{
@@ -417,7 +418,7 @@ impl Future for Outbound {
     type Output = Result<Incoming, Unsent>;
 
     fn poll(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> Poll<Self::Output> {
-        let mut slot = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut slot = self.0.lock();
         match slot.result.take() {
             Some(result) => Poll::Ready(result),
             None => {
@@ -439,7 +440,7 @@ impl Answer {
             return;
         };
         let waker = {
-            let mut slot = slot.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut slot = slot.lock();
             slot.result = Some(result);
             slot.waker.take()
         };
@@ -496,7 +497,7 @@ impl Future for Lending {
     type Output = Result<Vec<u8>, String>;
 
     fn poll(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> Poll<Self::Output> {
-        let mut slot = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut slot = self.0.lock();
         match slot.result.take() {
             Some(result) => Poll::Ready(result),
             None => {
@@ -518,7 +519,7 @@ impl Lender {
             return;
         };
         let waker = {
-            let mut slot = slot.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut slot = slot.lock();
             slot.result = Some(result);
             slot.waker.take()
         };
@@ -1380,8 +1381,8 @@ impl Request {
         ended
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, Vec<Slot>> {
-        self.slots.lock().unwrap_or_else(PoisonError::into_inner)
+    fn lock(&self) -> parking_lot::MutexGuard<'_, Vec<Slot>> {
+        self.slots.lock()
     }
 
     /// The extension `class`'s slot, marked busy, with its instance if it has one. Pending while

@@ -21,7 +21,6 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
@@ -93,7 +92,7 @@ impl Service {
             .spawn()
             .expect("the `nvs` binary this test was built beside starts");
         let err = child.stderr.take().expect("standard error is piped");
-        let (sent, link) = mpsc::channel();
+        let (sent, link) = crossbeam_channel::unbounded();
         thread::spawn(move || {
             for line in BufReader::new(err).lines().map_while(Result::ok) {
                 if let Some(rest) = line.strip_prefix(LINK) {

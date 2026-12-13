@@ -7,7 +7,9 @@
 //! thread that asks for it, so a test beside these adds nothing to it.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+
+use parking_lot::Mutex;
 
 use nvs_ext::builtin::{STORED, expanded, expansions};
 use nvs_ext::load::{CacheKey, Lent, Loader, ModuleCache, builtin_manifests, pin};
@@ -21,14 +23,13 @@ impl ModuleCache for Memory {
     fn get(&self, key: &CacheKey) -> Option<Lent> {
         self.0
             .lock()
-            .unwrap()
             .get(key)
             .cloned()
             .map(|bytes| Box::new(bytes) as Lent)
     }
 
     fn put(&self, key: &CacheKey, bytes: &[u8]) {
-        self.0.lock().unwrap().insert(key.clone(), bytes.to_vec());
+        self.0.lock().insert(key.clone(), bytes.to_vec());
     }
 }
 

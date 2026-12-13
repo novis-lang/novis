@@ -5,7 +5,6 @@
 
 use std::io::{BufRead, BufReader};
 use std::process::Stdio;
-use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
@@ -32,7 +31,7 @@ fn a_served_program_loads_the_built_in_components_it_calls_before_it_accepts() {
         .spawn()
         .expect("the `nvs` binary this test was built beside starts");
     let out = child.stdout.take().expect("standard output is piped");
-    let (sent, lines) = mpsc::channel();
+    let (sent, lines) = crossbeam_channel::unbounded();
     thread::spawn(move || {
         for line in BufReader::new(out).lines().map_while(Result::ok) {
             if sent.send(line).is_err() {

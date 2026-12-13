@@ -5,7 +5,9 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+
+use parking_lot::Mutex;
 
 use nvs_ext::load::{CacheKey, Entry, Lent, Loader, ModuleCache, pin};
 use nvs_ext::pack::append_section;
@@ -49,28 +51,24 @@ impl ModuleCache for Memory {
     fn get(&self, key: &CacheKey) -> Option<Lent> {
         self.entries
             .lock()
-            .unwrap()
             .get(key)
             .cloned()
             .map(|bytes| Box::new(bytes) as Lent)
     }
 
     fn put(&self, key: &CacheKey, bytes: &[u8]) {
-        *self.puts.lock().unwrap() += 1;
-        self.entries
-            .lock()
-            .unwrap()
-            .insert(key.clone(), bytes.to_vec());
+        *self.puts.lock() += 1;
+        self.entries.lock().insert(key.clone(), bytes.to_vec());
     }
 }
 
 impl Memory {
     fn puts(&self) -> usize {
-        *self.puts.lock().unwrap()
+        *self.puts.lock()
     }
 
     fn keys(&self) -> Vec<CacheKey> {
-        self.entries.lock().unwrap().keys().cloned().collect()
+        self.entries.lock().keys().cloned().collect()
     }
 }
 
@@ -168,7 +166,7 @@ fn a_corrupt_stored_compiled_component_is_a_miss_and_is_compiled_again() {
         |stored| stored.truncate(5),
     ];
     for (puts, corrupt) in (2..).zip(corruptions) {
-        corrupt(cache.entries.lock().unwrap().get_mut(&key).unwrap());
+        corrupt(cache.entries.lock().get_mut(&key).unwrap());
         load(&loader, &bytes);
         assert_eq!(cache.puts(), puts, "the corrupt entry was compiled again");
         load(&loader, &bytes);

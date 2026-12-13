@@ -15,13 +15,15 @@ repository.workspace = true
 doctest = false
 
 # A dev-dependency of the crates whose tests walk the repository, and of nothing
-# that ships: it depends on nothing outside `std` but `nvs-footprint`, which
-# depends on nothing at all, so adding it to a crate's tests adds no edge to that
-# crate's build.
+# that ships: it depends on `nvs-footprint` and `parking_lot` alone, and neither
+# depends on an `nvs-*` crate, so adding it to a crate's tests adds no edge to
+# that crate's build.
 [dependencies]
 # Each path a test asks for is also written to the log `NVS_FOOTPRINT_LOG` names,
 # so one log holds everything a recorded test binary used.
 nvs-footprint.workspace = true
+# The lock that keeps two threads' log lines whole. It never allocates.
+parking_lot.workspace = true
 
 [lints]
 workspace = true

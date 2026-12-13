@@ -11,11 +11,12 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use nvs_test::serve::{BOOT, POLL};
+use parking_lot::Mutex;
 
 /// How long one record has to arrive before the case fails.
 const BOUND: Duration = Duration::from_secs(60);
@@ -130,13 +131,13 @@ impl Served {
         let err_pipe = child.stderr.take().expect("standard error is piped");
         thread::spawn(move || {
             for line in BufReader::new(err_pipe).lines().map_while(Result::ok) {
-                let mut all = collected.lock().expect("no reader panicked");
+                let mut all = collected.lock();
                 all.push_str(&line);
                 all.push('\n');
             }
         });
         let out_pipe = child.stdout.take().expect("standard output is piped");
-        let (sent, listening) = mpsc::channel();
+        let (sent, listening) = crossbeam_channel::unbounded();
         thread::spawn(move || {
             for line in BufReader::new(out_pipe).lines().map_while(Result::ok) {
                 if let Some(rest) = line.strip_prefix("listening on http://") {
@@ -233,7 +234,7 @@ impl Served {
 
     /// What the server has written to standard error so far.
     fn said(&self) -> String {
-        self.stderr.lock().expect("no reader panicked").clone()
+        self.stderr.lock().clone()
     }
 
     /// Replaces `name` in the served directory with `text`, runs `nvs reload`, and returns the

@@ -2602,8 +2602,9 @@ mod tests {
     /// still parked.
     #[test]
     fn a_parked_task_runs_between_the_slices_of_a_task_that_never_waits() {
+        use parking_lot::Mutex;
+        use std::sync::Arc;
         use std::sync::atomic::{AtomicBool, Ordering};
-        use std::sync::{Arc, Mutex};
         use std::task::{Poll, Waker};
         use std::time::{Duration, Instant};
 
@@ -2623,7 +2624,7 @@ mod tests {
             let _ = crate::block_on::block_on(std::future::poll_fn(move |cx| {
                 polls += 1;
                 if polls == 1 {
-                    *slot.lock().expect("no holder panics") = Some(cx.waker().clone());
+                    *slot.lock() = Some(cx.waker().clone());
                     return Poll::Pending;
                 }
                 Poll::Ready(())
@@ -2653,7 +2654,7 @@ mod tests {
         let far_side = std::thread::spawn(move || {
             let waker = loop {
                 if spinning.load(Ordering::Acquire)
-                    && let Some(waker) = far.lock().expect("no holder panics").take()
+                    && let Some(waker) = far.lock().take()
                 {
                     break waker;
                 }

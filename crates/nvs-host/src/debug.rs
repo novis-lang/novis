@@ -89,7 +89,8 @@
 //! every variable of every frame until the session drops it. A program that
 //! is not debugged spends nothing.
 
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak, mpsc};
+use parking_lot::{Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Weak};
 
 use nvs_render::Node;
 use nvs_runtime::{
@@ -382,7 +383,7 @@ impl DebugUnit {
     /// Answers one [`Breakpoint`] per breakpoint, in order. A breakpoint
     /// whose test does not bind to a function on its line arms no site.
     fn arm(&self, file: &str, breakpoints: &[BreakpointSpec], on: bool) -> Vec<Breakpoint> {
-        let mut tests = self.tests.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut tests = self.tests.lock();
         breakpoints
             .iter()
             .map(|breakpoint| {
@@ -465,12 +466,7 @@ impl DebugUnit {
     /// Whether a task at the armed `site` stops: its breakpoint has no test,
     /// or the test says so over `slots`.
     fn passes(&self, site: u32, slots: &[nvs_runtime::Value]) -> bool {
-        let test = self
-            .tests
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&site)
-            .cloned();
+        let test = self.tests.lock().get(&site).cloned();
         // Outside the lock: a test may write an `output` event.
         test.is_none_or(|test| test.stops(slots))
     }
@@ -489,7 +485,7 @@ struct Shared {
     state: Mutex<State>,
     /// Signalled by every resume, for a stopped context with no reactor.
     resumed: Condvar,
-    stops: mpsc::Sender<Stop>,
+    stops: crossbeam_channel::Sender<Stop>,
 }
 
 #[derive(Debug, Default)]
@@ -560,8 +556,8 @@ impl Debugger {
     /// A session with no unit and no breakpoint yet. The receiver gets every
     /// [`Stop`].
     #[must_use]
-    pub fn new() -> (Self, mpsc::Receiver<Stop>) {
-        let (stops, receiver) = mpsc::channel();
+    pub fn new() -> (Self, crossbeam_channel::Receiver<Stop>) {
+        let (stops, receiver) = crossbeam_channel::unbounded();
         let shared = Shared {
             state: Mutex::default(),
             resumed: Condvar::new(),
@@ -732,7 +728,7 @@ impl Debugger {
 
 impl Shared {
     fn lock(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+        self.state.lock()
     }
 
     /// The stop handler: stops the whole tree at a breakpoint or at the end
@@ -825,10 +821,7 @@ impl Shared {
                 }
                 state = self.lock();
             } else {
-                state = self
-                    .resumed
-                    .wait(state)
-                    .unwrap_or_else(PoisonError::into_inner);
+                self.resumed.wait(&mut state);
             }
         }
         if let Some((_, kind)) = state.step.take_if(|(stop, _)| *stop == id) {
@@ -963,7 +956,7 @@ mod tests {
     }
 
     /// A session over three sites: two on line 2 of `a.nvs`, one on line 4.
-    fn session() -> (Debugger, mpsc::Receiver<Stop>, Arc<DebugUnit>) {
+    fn session() -> (Debugger, crossbeam_channel::Receiver<Stop>, Arc<DebugUnit>) {
         let unit = unit(&[2, 2, 4]);
         let (debugger, stops) = Debugger::new();
         debugger.load(&unit);
@@ -1108,7 +1101,7 @@ mod tests {
     #[test]
     fn a_stopped_task_gives_its_core_to_the_others_and_a_resume_continues_it() {
         let (debugger, stops, unit) = session();
-        let (ran, after) = mpsc::channel();
+        let (ran, after) = crossbeam_channel::unbounded();
         let controller = debugger.clone();
         let core = std::thread::spawn(move || {
             let mut sched = Scheduler::new();
@@ -1138,8 +1131,8 @@ mod tests {
     fn a_pause_stops_an_attached_request_at_its_next_poll() {
         let (debugger, stops, unit) = session();
         let controller = debugger.clone();
-        let (attached, ready) = mpsc::channel();
-        let (paused, go) = mpsc::channel();
+        let (attached, ready) = crossbeam_channel::unbounded();
+        let (paused, go) = crossbeam_channel::unbounded();
         let program = std::thread::spawn(move || {
             let mut ctx = Ctx::buffered();
             controller.attach(&mut ctx, &unit);
@@ -1189,8 +1182,8 @@ mod tests {
     fn a_stop_past_the_wall_time_does_not_end_the_request_and_moves_its_deadline() {
         let (debugger, stops, unit) = session();
         let controller = debugger.clone();
-        let (attached, views) = mpsc::channel();
-        let (start, go) = mpsc::channel();
+        let (attached, views) = crossbeam_channel::unbounded();
+        let (start, go) = crossbeam_channel::unbounded();
         let program = std::thread::spawn(move || {
             let mut ctx = configured("[limits]\nwall_time = \"50ms\"\n");
             controller.attach(&mut ctx, &unit);
@@ -1208,7 +1201,7 @@ mod tests {
             .expect("a request with a `wall_time` has a deadline");
         // The clock that times a request waits on this wake, and reads the
         // deadline again each time it fires.
-        let (moved, deadline_moved) = mpsc::channel();
+        let (moved, deadline_moved) = crossbeam_channel::unbounded();
         let wake = moved.clone();
         view.watch_wall_time(Box::new(move || {
             let _ = wake.send("held");
@@ -1291,7 +1284,7 @@ mod tests {
     fn run_a_tree_of_two(
         controller: Debugger,
         unit: Arc<DebugUnit>,
-        ran: mpsc::Sender<&'static str>,
+        ran: crossbeam_channel::Sender<&'static str>,
     ) -> std::thread::JoinHandle<(Ended, Ended, usize)> {
         std::thread::spawn(move || {
             let mut sched = Scheduler::new();
@@ -1315,7 +1308,7 @@ mod tests {
     #[test]
     fn a_breakpoint_stops_every_task_of_its_tree_while_another_request_on_the_core_is_answered() {
         let (debugger, stops, unit) = session();
-        let (ran, other) = mpsc::channel();
+        let (ran, other) = crossbeam_channel::unbounded();
         let core = run_a_tree_of_two(debugger.clone(), unit, ran);
 
         let first = stops.recv().expect("the first task stopped");
@@ -1341,7 +1334,7 @@ mod tests {
     #[test]
     fn a_resumed_tree_finishes_with_all_of_its_output_in_order() {
         let (debugger, stops, unit) = session();
-        let (ran, other) = mpsc::channel();
+        let (ran, other) = crossbeam_channel::unbounded();
         let core = run_a_tree_of_two(debugger.clone(), unit, ran);
 
         for _ in 0..2 {
@@ -1366,7 +1359,7 @@ mod tests {
     fn a_context_of_the_tree_on_another_thread_stops_at_its_next_poll_and_resumes_with_it() {
         let (debugger, stops, unit) = session();
         let controller = debugger.clone();
-        let (handle, trees) = mpsc::channel();
+        let (handle, trees) = crossbeam_channel::unbounded();
         let program = std::thread::spawn(move || {
             let mut ctx = Ctx::buffered();
             controller.attach(&mut ctx, &unit);

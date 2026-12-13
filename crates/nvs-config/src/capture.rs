@@ -30,7 +30,9 @@
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock};
+
+use parking_lot::Mutex;
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
@@ -323,8 +325,8 @@ thread_local! {
 /// The captures armed at one generation, shared by every thread that read it.
 type ArmedList = Arc<[Arc<Armed>]>;
 
-fn table() -> std::sync::MutexGuard<'static, Table> {
-    TABLE.lock().unwrap_or_else(PoisonError::into_inner)
+fn table() -> parking_lot::MutexGuard<'static, Table> {
+    TABLE.lock()
 }
 
 /// Arms `arm` under `ceiling` from `now`, and returns its id.
@@ -589,7 +591,7 @@ mod tests {
 
     #[test]
     fn capture_window_an_arm_past_the_ceiling_names_the_key_that_limits_it() {
-        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+        let _one = ONE_AT_A_TIME.lock();
         end_all_for_test();
         let now = Instant::now();
         let limits = ceiling(&["requests", "queries"], 15);
@@ -628,7 +630,7 @@ mod tests {
 
     #[test]
     fn capture_window_a_capture_matches_its_scope_and_ends_at_its_window() {
-        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+        let _one = ONE_AT_A_TIME.lock();
         end_all_for_test();
         let now = Instant::now();
         let limits = ceiling(&["requests", "headers", "bodies"], 15);
@@ -665,7 +667,7 @@ mod tests {
 
     #[test]
     fn capture_window_a_capture_ends_at_its_count_and_at_a_disarm() {
-        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+        let _one = ONE_AT_A_TIME.lock();
         end_all_for_test();
         let now = Instant::now();
         let limits = ceiling(&["requests"], 15);
@@ -706,7 +708,7 @@ mod tests {
 
     #[test]
     fn capture_window_a_share_records_its_percent_and_a_removed_key_ends_it() {
-        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+        let _one = ONE_AT_A_TIME.lock();
         end_all_for_test();
         let now = Instant::now();
         let limits = ceiling(&["requests"], 15);

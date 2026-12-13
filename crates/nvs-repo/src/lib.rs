@@ -43,8 +43,9 @@ use std::io::Write;
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+
+use parking_lot::Mutex;
 
 /// The environment variable naming the file each recorded path is appended to.
 pub const LOG_ENV: &str = "NVS_READS_LOG";
@@ -69,9 +70,7 @@ fn record(rel: &str) {
         return;
     };
     let line = format!("{}\n", rel.replace('\\', "/"));
-    let _held = LOG
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _held = LOG.lock();
     let written = OpenOptions::new()
         .create(true)
         .append(true)

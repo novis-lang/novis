@@ -175,6 +175,10 @@ x509-parser.workspace = true
 # `GET /api/request` gives a recorded body that is not UTF-8 as base64
 # (`src/debug/api.rs`). `nvs-stdlib` already links it with the same features.
 base64.workspace = true
+# Every lock is `parking_lot`'s and every channel `crossbeam-channel`'s: neither allocates when
+# it is first locked or waited on, so a reading of the live heap at rest does not move.
+parking_lot.workspace = true
+crossbeam-channel.workspace = true
 
 [dev-dependencies]
 # How this crate's tests reach files outside the package.

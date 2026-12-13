@@ -688,7 +688,7 @@ mod tests {
     /// whether the handshake completed.
     fn self_signed_server() -> (
         std::net::SocketAddr,
-        std::sync::mpsc::Receiver<Result<(), String>>,
+        crossbeam_channel::Receiver<Result<(), String>>,
     ) {
         use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
         use std::sync::Arc;
@@ -712,7 +712,7 @@ mod tests {
         let addr = listener
             .local_addr()
             .expect("a bound socket has an address");
-        let (sender, outcome) = std::sync::mpsc::channel();
+        let (sender, outcome) = crossbeam_channel::unbounded();
         std::thread::spawn(move || {
             let served = (|| -> Result<(), String> {
                 let (mut stream, _) = listener.accept().map_err(|e| e.to_string())?;

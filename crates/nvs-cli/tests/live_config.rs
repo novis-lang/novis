@@ -17,11 +17,12 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use nvs_test::serve::{self, BOOT, POLL, Served};
+use parking_lot::Mutex;
 
 /// How long a reload has to reach a request before the case fails.
 const BOUND: Duration = Duration::from_secs(30);
@@ -1345,11 +1346,7 @@ impl Store {
 
     /// Whether a command named `name` has arrived.
     fn received(&self, name: &str) -> bool {
-        self.commands
-            .lock()
-            .expect("no reader panicked")
-            .iter()
-            .any(|arrived| arrived == name)
+        self.commands.lock().iter().any(|arrived| arrived == name)
     }
 }
 
@@ -1392,7 +1389,7 @@ fn answered(stream: TcpStream, kept: &Mutex<Vec<String>>) {
             "EVAL" => b"*1\r\n:1\r\n",
             _ => b"+OK\r\n",
         };
-        kept.lock().expect("no reader panicked").push(name);
+        kept.lock().push(name);
         if writer.write_all(reply).is_err() {
             return;
         }
@@ -1523,7 +1520,7 @@ impl Collector {
         thread::spawn(move || {
             for stream in listener.incoming().map_while(Result::ok) {
                 if let Some(target) = collected(stream) {
-                    kept.lock().expect("no reader panicked").push(target);
+                    kept.lock().push(target);
                 }
             }
         });
@@ -1537,11 +1534,7 @@ impl Collector {
 
     /// Whether a request to `target` has arrived.
     fn received(&self, target: &str) -> bool {
-        self.targets
-            .lock()
-            .expect("no reader panicked")
-            .iter()
-            .any(|arrived| arrived == target)
+        self.targets.lock().iter().any(|arrived| arrived == target)
     }
 }
 

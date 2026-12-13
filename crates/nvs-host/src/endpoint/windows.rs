@@ -21,13 +21,13 @@
 //! Cost: one pending pipe instance with 4 KiB buffers each way, one name file, a DACL built
 //! from SDDL once per accepted connection, and one more call per connect.
 
+use parking_lot::Mutex;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::Path;
-use std::sync::{Mutex, PoisonError};
 
 use ring::rand::{SecureRandom, SystemRandom};
 use windows_sys::Win32::Foundation::{
@@ -107,10 +107,7 @@ pub(super) fn bind(path: &Path, staged: &Path) -> io::Result<Listener> {
 /// Waits for the next client on the pending instance, creates the instance after it, and returns
 /// the connected one.
 pub(super) fn accept(listener: &Listener) -> io::Result<Stream> {
-    let mut pending = listener
-        .pending
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
+    let mut pending = listener.pending.lock();
     let instance = match pending.take() {
         Some(instance) => instance,
         None => create_instance(&listener.name, &listener.sddl, false)?,
@@ -535,7 +532,7 @@ mod tests {
         let mut stream = accept(&listener).unwrap();
         let _client = client.join().unwrap();
         let breaker = super::breaker(&stream).unwrap();
-        let (done, ended) = std::sync::mpsc::channel();
+        let (done, ended) = crossbeam_channel::unbounded();
         let reader = std::thread::spawn(move || {
             let read = stream.read(&mut [0_u8; 8]);
             done.send(()).unwrap();

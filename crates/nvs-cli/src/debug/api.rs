@@ -71,11 +71,11 @@
 //! while it is sent.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError, mpsc};
 use std::time::Duration;
 
 use hyper::StatusCode;
 use nvs_runtime::spool;
+use parking_lot::Mutex;
 use rusqlite::{Connection, OpenFlags, OptionalExtension as _, ToSql, params};
 use serde::Serialize;
 use serde_json::value::RawValue;
@@ -119,7 +119,7 @@ pub(crate) struct Api {
     path: PathBuf,
     /// `None` while the index is discarded, and until the next API request opens it again.
     db: Mutex<Option<Connection>>,
-    signal: mpsc::Sender<Signal>,
+    signal: crossbeam_channel::Sender<Signal>,
     /// The folder `GET /api/source` reads under ([`super::source::root`]).
     root: Option<PathBuf>,
 }
@@ -496,7 +496,10 @@ impl Api {
     /// # Errors
     ///
     /// When SQLite cannot open the file.
-    pub(crate) fn open(path: &Path, signal: mpsc::Sender<Signal>) -> rusqlite::Result<Self> {
+    pub(crate) fn open(
+        path: &Path,
+        signal: crossbeam_channel::Sender<Signal>,
+    ) -> rusqlite::Result<Self> {
         let db = connect(path)?;
         Ok(Self {
             path: path.to_owned(),
@@ -516,7 +519,7 @@ impl Api {
         &self,
         read: impl FnOnce(&mut Connection) -> rusqlite::Result<T>,
     ) -> rusqlite::Result<T> {
-        let mut db = self.db.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut db = self.db.lock();
         if db.is_none() {
             *db = Some(connect(&self.path)?);
         }
@@ -604,9 +607,9 @@ impl Api {
     /// `POST /api/index/discard`: the module doc's *Discarding the index closes this connection
     /// first*. The body is `{"watermark": <the new index's first batch>}`.
     pub(crate) fn discard(&self) -> (StatusCode, Vec<u8>) {
-        let mut db = self.db.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut db = self.db.lock();
         *db = None;
-        let (reply, done) = mpsc::channel();
+        let (reply, done) = crossbeam_channel::unbounded();
         if self.signal.send(Signal::Discard(reply)).is_err() {
             return error(
                 StatusCode::SERVICE_UNAVAILABLE,

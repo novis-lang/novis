@@ -25,12 +25,13 @@ use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard, mpsc};
+use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use lsp_server::{Connection, Message, Notification, Request, RequestId, Response};
 use nvs_test::temp::TempDir;
+use parking_lot::{Mutex, RwLock, RwLockReadGuard};
 use serde_json::{Value, json};
 
 /// The idle clock and the live heap are the process's. A language server case holds this
@@ -357,9 +358,7 @@ fn figure(line: &str, name: &str) -> usize {
 /// After the short idle, the language server keeps a full result only for each open document.
 #[test]
 fn an_idle_language_server_keeps_only_open_documents_full_results() {
-    let _one = ONE_AT_A_TIME
-        .write()
-        .unwrap_or_else(PoisonError::into_inner);
+    let _one = ONE_AT_A_TIME.write();
     let dir = editor_tree();
     let mut editor = Editor::start(dir.root());
     // The settled index read all 14 files. The program of `public/index.nvs` is its 4 files.
@@ -379,9 +378,7 @@ fn an_idle_language_server_keeps_only_open_documents_full_results() {
 /// After the short idle, the language server has stopped every worker thread.
 #[test]
 fn an_idle_language_server_has_no_worker_thread() {
-    let _one = ONE_AT_A_TIME
-        .write()
-        .unwrap_or_else(PoisonError::into_inner);
+    let _one = ONE_AT_A_TIME.write();
     let dir = editor_tree();
     let mut editor = Editor::start(dir.root());
     editor.open(&dir.root().join("public/index.nvs"));
@@ -447,7 +444,7 @@ impl Served {
     /// A server over `app.nvs` among `files`, each a name and its text, with `config` as its
     /// `nvs.toml` where there is one.
     fn start_with_files(case: &str, config: Option<&str>, files: &[(&str, &str)]) -> Self {
-        let beside = ONE_AT_A_TIME.read().unwrap_or_else(PoisonError::into_inner);
+        let beside = ONE_AT_A_TIME.read();
         // Named so the reload endpoint fits a socket path on every runner.
         let data = nvs_repo::scratch_private_for_socket("z", "run/serve-99999-1700000000000.new");
         let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
@@ -487,13 +484,13 @@ impl Served {
         let collected = Arc::clone(&stderr);
         std::thread::spawn(move || {
             for line in BufReader::new(err_pipe).lines().map_while(Result::ok) {
-                let mut all = collected.lock().unwrap_or_else(PoisonError::into_inner);
+                let mut all = collected.lock();
                 all.push_str(&line);
                 all.push('\n');
             }
         });
         let out_pipe = child.stdout.take().expect("standard output is piped");
-        let (sent, bound) = mpsc::channel();
+        let (sent, bound) = crossbeam_channel::unbounded();
         std::thread::spawn(move || {
             for line in BufReader::new(out_pipe).lines().map_while(Result::ok) {
                 if let Some(rest) = line.strip_prefix("listening on http://") {
@@ -503,10 +500,7 @@ impl Served {
         });
         let Ok(addr) = bound.recv_timeout(nvs_test::serve::BOOT) else {
             let _ = child.kill();
-            let said = stderr
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .clone();
+            let said = stderr.lock().clone();
             panic!("`nvs serve` did not listen: {said}");
         };
         Self {
@@ -522,10 +516,7 @@ impl Served {
 
     /// The path of the block dump at the last reading at rest, `None` outside a `blocks` build.
     fn dumped(&self) -> Option<PathBuf> {
-        self.dumped
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        self.dumped.lock().clone()
     }
 
     /// In a `blocks` build, dumps the server's live blocks and keeps the dump's path.
@@ -535,7 +526,7 @@ impl Served {
             let path = reply["path"]
                 .as_str()
                 .unwrap_or_else(|| panic!("the dump is written: {reply}"));
-            *self.dumped.lock().unwrap_or_else(PoisonError::into_inner) = Some(PathBuf::from(path));
+            *self.dumped.lock() = Some(PathBuf::from(path));
         }
     }
 
@@ -563,10 +554,7 @@ impl Served {
     }
 
     fn said(&self) -> String {
-        self.stderr
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        self.stderr.lock().clone()
     }
 
     /// The first line standard error wrote after its first `from` bytes that contains `what`,
@@ -735,9 +723,7 @@ fn a_heavy_request_leaves_no_cached_blocks_once_its_worker_is_idle() {
 /// at the first long idle, to the byte.
 #[test]
 fn after_the_long_idle_the_live_heap_is_the_baseline_to_the_byte() {
-    let _one = ONE_AT_A_TIME
-        .write()
-        .unwrap_or_else(PoisonError::into_inner);
+    let _one = ONE_AT_A_TIME.write();
     let dir = editor_tree();
     let mut editor = Editor::start(dir.root());
     let index = dir.root().join("public/index.nvs");
@@ -820,9 +806,7 @@ fn walks_of_one_library_file_and_then_another_leave_the_rest_where_it_was() {
 
 /// Walks `sets` in turn, eight rounds, each followed by the long idle, and returns each rest.
 fn walk_rests(sets: &[&[&str]]) -> Vec<isize> {
-    let _one = ONE_AT_A_TIME
-        .write()
-        .unwrap_or_else(PoisonError::into_inner);
+    let _one = ONE_AT_A_TIME.write();
     let dir = editor_tree();
     let mut editor = Editor::start(dir.root());
     let mut version = 1;
@@ -875,9 +859,7 @@ fn walk_rests(sets: &[&[&str]]) -> Vec<isize> {
 /// The first change after the long idle checks the same files a change in a warm process does.
 #[test]
 fn the_change_after_a_long_idle_does_the_work_a_warm_one_does() {
-    let _one = ONE_AT_A_TIME
-        .write()
-        .unwrap_or_else(PoisonError::into_inner);
+    let _one = ONE_AT_A_TIME.write();
     let dir = editor_tree();
     let mut editor = Editor::start(dir.root());
     let index = dir.root().join("public/index.nvs");
@@ -1309,15 +1291,19 @@ fn an_edit_after_an_unload_lowers_only_the_edited_file() {
 /// returns once the client closed the connection.
 fn peer(
     talk: fn(&mut BufReader<TcpStream>, &mut TcpStream) -> std::io::Result<()>,
-) -> (u16, mpsc::Receiver<Result<(), String>>, Arc<Mutex<usize>>) {
+) -> (
+    u16,
+    crossbeam_channel::Receiver<Result<(), String>>,
+    Arc<Mutex<usize>>,
+) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("the peer binds a port");
     let port = listener.local_addr().expect("the peer's address").port();
-    let (sent, ended) = mpsc::channel();
+    let (sent, ended) = crossbeam_channel::unbounded();
     let accepted = Arc::new(Mutex::new(0));
     let counted = Arc::clone(&accepted);
     std::thread::spawn(move || {
         for stream in listener.incoming().map_while(Result::ok) {
-            *counted.lock().unwrap_or_else(PoisonError::into_inner) += 1;
+            *counted.lock() += 1;
             let sent = sent.clone();
             std::thread::spawn(move || {
                 let ended = stream
@@ -1399,8 +1385,7 @@ fn every_pool_closes_a_connection_idle_past_its_idle_time() {
     );
     let served = Served::start_with("pools", Some(&config), &program);
     assert_eq!(served.get("/"), "200 200 sent", "{}", served.said());
-    let accepted =
-        |count: &Arc<Mutex<usize>>| *count.lock().unwrap_or_else(PoisonError::into_inner);
+    let accepted = |count: &Arc<Mutex<usize>>| *count.lock();
     assert_eq!(
         accepted(&http_accepted),
         1,

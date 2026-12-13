@@ -29,9 +29,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
+use crossbeam_channel::{Receiver, Sender, unbounded};
 use nvs_config::Capacity;
 use nvs_host::{Shed, Watchdog, Worker};
 use nvs_runtime::{Ctx, OutputSink, TaskRoot};
@@ -141,7 +141,7 @@ impl Fleet {
         )
         .sharing(CORES);
         let draining = Draining::detached();
-        let (wedged, wedges) = channel();
+        let (wedged, wedges) = unbounded();
         let cores = (0..CORES)
             .map(|core| {
                 let cpu = cpus[core % cpus.len()];
@@ -277,7 +277,7 @@ fn wedge_this_core(core: usize, wedged: &Sender<(usize, Sender<()>)>) {
     let task = nvs_host::current_task().expect("a handler always runs in a task");
     nvs_host::reactor::with_current(|reactor| reactor.timers().arm(task, Instant::now()))
         .expect("every core installs a reactor");
-    let (release, released) = channel();
+    let (release, released) = unbounded();
     wedged
         .send((core, release))
         .expect("the test stopped waiting for the wedge");

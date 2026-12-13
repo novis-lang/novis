@@ -7,10 +7,11 @@
 //! `require_reuse`, it refuses a data connection whose TLS session is not resumed, as vsftpd's
 //! `require_ssl_reuse` does.
 
+use parking_lot::{Mutex, MutexGuard};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use nvs_config::file_transfer::FtpsTls;
@@ -92,8 +93,8 @@ const MODERN: &[&str] = &[
 /// The features vsftpd offers: no `MLST` and no `MFMT`.
 const CLASSIC: &[&str] = &["SIZE", "MDTM", "UTF8"];
 
-pub(in crate::file_transfer) fn locked(state: &Mutex<State>) -> std::sync::MutexGuard<'_, State> {
-    state.lock().unwrap_or_else(PoisonError::into_inner)
+pub(in crate::file_transfer) fn locked(state: &Mutex<State>) -> MutexGuard<'_, State> {
+    state.lock()
 }
 
 /// Serves `fake` on a loopback port: its address, its state and the thread.

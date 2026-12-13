@@ -21,11 +21,11 @@
 //! configuration and never by traffic. The long idle empties the cache (`nvs_runtime::long_idle`),
 //! so a block a reload renamed keeps nothing, at the cost of one fetch after a quiet spell.
 
+use parking_lot::Mutex;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::io::{Read, Write};
 use std::net::SocketAddr;
-use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use nvs_config::mail::TokenUrl;
@@ -139,17 +139,12 @@ pub(crate) fn token(
 /// Empties [`CACHE`] at the long idle, so a block a reload renamed keeps no token and a quiet
 /// process holds no bearer token. The next send fetches a new one.
 fn free_tokens() {
-    drop(std::mem::take(
-        &mut *CACHE.lock().unwrap_or_else(PoisonError::into_inner),
-    ));
+    drop(std::mem::take(&mut *CACHE.lock()));
 }
 
 /// Drops `block`'s kept token, after the server refused it.
 pub(crate) fn forget(block: &str) {
-    CACHE
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .remove(block);
+    CACHE.lock().remove(block);
 }
 
 /// [`token`] over `cache`, as of `now`.
@@ -164,14 +159,13 @@ fn token_at(
     let print = fingerprint(grant);
     if let Some(kept) = cache
         .lock()
-        .unwrap_or_else(PoisonError::into_inner)
         .get(block)
         .filter(|kept| kept.print == print && now < kept.renew_at)
     {
         return Ok(kept.token.clone());
     }
     let (token, lasts) = fetch(grant, block, until, member)?;
-    let mut kept = cache.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut kept = cache.lock();
     match lasts
         .and_then(|lasts| lasts.checked_sub(MARGIN))
         .and_then(|fresh| now.checked_add(fresh))

@@ -20,7 +20,6 @@ use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
-use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -286,7 +285,7 @@ fn a_warm_run_reports_what_a_cold_one_does_after_every_kind_of_edit() {
 /// `nvs serve app.nvs` in `dir` over `data`, killed when dropped.
 struct Served {
     child: Child,
-    lines: mpsc::Receiver<String>,
+    lines: crossbeam_channel::Receiver<String>,
 }
 
 impl Served {
@@ -302,7 +301,7 @@ impl Served {
             .spawn()
             .expect("the `nvs` binary this test was built beside starts");
         let pipe = child.stderr.take().expect("standard error is piped");
-        let (sent, lines) = mpsc::channel();
+        let (sent, lines) = crossbeam_channel::unbounded();
         thread::spawn(move || {
             for line in BufReader::new(pipe).lines().map_while(Result::ok) {
                 if sent.send(line).is_err() {

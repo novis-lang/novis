@@ -16,7 +16,7 @@ use std::io::Read;
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::Path;
 use std::process::Command;
-use std::sync::{Arc, mpsc};
+use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
@@ -77,7 +77,7 @@ enum Opening {
 /// handshake that completed, and the server's error for one that did not.
 struct Peer {
     addr: SocketAddr,
-    outcome: mpsc::Receiver<Result<(), String>>,
+    outcome: crossbeam_channel::Receiver<Result<(), String>>,
 }
 
 impl Peer {
@@ -97,7 +97,7 @@ impl Peer {
         let addr = listener
             .local_addr()
             .expect("a bound socket has an address");
-        let (sender, outcome) = mpsc::channel();
+        let (sender, outcome) = crossbeam_channel::unbounded();
         thread::spawn(move || {
             for stream in listener.incoming().map_while(Result::ok) {
                 let config = Arc::clone(&config);

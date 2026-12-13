@@ -5683,31 +5683,28 @@ fn retained(given: Vec<Given>) -> Vec<Given> {
 /// The process's double classes, written once per call site and read on every
 /// double built from one.
 ///
-/// A [`Mutex`](std::sync::Mutex) rather than [`crate::instance`]'s
+/// A [`Mutex`](parking_lot::Mutex) rather than [`crate::instance`]'s
 /// `OnceLock<&'static ClassTable>`, because unlike that table this one is not
 /// complete before it is first read: a call site becomes known the first time
 /// it runs. Handing addresses out of a table that still grows is safe because
 /// [`nvs_runtime::ClassTable`] boxes every descriptor it holds, so a later
 /// class leaves an earlier one's address exactly where it was, and a `static`
 /// is never dropped.
-static DOUBLES: std::sync::OnceLock<std::sync::Mutex<Doubles>> = std::sync::OnceLock::new();
+static DOUBLES: std::sync::OnceLock<parking_lot::Mutex<Doubles>> = std::sync::OnceLock::new();
 
 /// [`DOUBLES`], locked.
 ///
-/// A lock an earlier panic poisoned is taken anyway: what it guards is only
-/// ever pushed to, so the worst an interrupted build left behind is a class no
-/// key names, and refusing every later double over it would end a whole run
-/// for one test's bug.
-fn doubles() -> std::sync::MutexGuard<'static, Doubles> {
+/// What it guards is only ever pushed to, so the worst a panic during a build
+/// leaves behind is a class no key names, and every later double goes on.
+fn doubles() -> parking_lot::MutexGuard<'static, Doubles> {
     DOUBLES
         .get_or_init(|| {
-            std::sync::Mutex::new(Doubles {
+            parking_lot::Mutex::new(Doubles {
                 table: nvs_runtime::ClassTable::new(),
                 keys: Vec::new(),
             })
         })
         .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// [`DOUBLES`]'s contents: the classes, and what each one was keyed by.

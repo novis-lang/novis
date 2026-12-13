@@ -63,8 +63,10 @@
 //! except [`create_private_dir`], which is the one create a temporary directory always cost.
 
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, OnceLock};
+
+use parking_lot::Mutex;
 
 use crate::trust;
 
@@ -543,10 +545,7 @@ pub fn config_file() -> Option<PathBuf> {
     let folder = current()?;
     REFRESHED.call_once(|| {
         if let (_, Some(text)) = folder.refresh_reading() {
-            *READ
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) =
-                Some((folder.config_file(), text));
+            *READ.lock() = Some((folder.config_file(), text));
         }
     });
     Some(folder.config_file())
@@ -559,10 +558,7 @@ static READ: Mutex<Option<(PathBuf, String)>> = Mutex::new(None);
 /// whatever `path` is, so the text is read at most once and never outlives the start's first
 /// configuration read.
 pub(crate) fn take_read(path: &Path) -> Option<String> {
-    let kept = READ
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .take()?;
+    let kept = READ.lock().take()?;
     (kept.0 == path).then_some(kept.1)
 }
 

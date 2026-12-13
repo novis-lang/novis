@@ -16,9 +16,10 @@
 //! `extern "C"` function are a whole one. `nvs-stdlib`'s `allocation_policy.rs`
 //! owns that shape and the reason the table is leaked.
 
+use parking_lot::Mutex;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
 
 use nvs_config::Snapshot;
 use nvs_config::capability::{Cap, Scope};
@@ -160,8 +161,7 @@ unsafe extern "C" fn records_the_report(
             .as_array()
             .expect("the limit's report reaches the handler as one array")
             .get(b"limit");
-        *SEEN_LIMIT.lock().expect("no test panics holding this") =
-            named.and_then(|named| named.as_text().map(str::to_owned));
+        *SEEN_LIMIT.lock() = named.and_then(|named| named.as_text().map(str::to_owned));
 
         (*args).release();
         report.release();
@@ -195,10 +195,7 @@ unsafe extern "C" fn records_the_spawn_report(
             .as_array()
             .expect("the limit's report reaches the handler as one array")
             .get(b"limit");
-        *SEEN_SPAWN_LIMIT
-            .lock()
-            .expect("no test panics holding this") =
-            named.and_then(|named| named.as_text().map(str::to_owned));
+        *SEEN_SPAWN_LIMIT.lock() = named.and_then(|named| named.as_text().map(str::to_owned));
 
         (*args).release();
         report.release();
@@ -229,8 +226,7 @@ unsafe extern "C" fn records_the_task_report(
             .as_array()
             .expect("the limit's report reaches the handler as one array")
             .get(b"limit");
-        *SEEN_TASK_LIMIT.lock().expect("no test panics holding this") =
-            named.and_then(|named| named.as_text().map(str::to_owned));
+        *SEEN_TASK_LIMIT.lock() = named.and_then(|named| named.as_text().map(str::to_owned));
 
         (*args).release();
         report.release();
@@ -261,9 +257,7 @@ unsafe extern "C" fn records_the_child_memory_report(
             .as_array()
             .expect("the limit's report reaches the handler as one array")
             .get(b"limit");
-        *SEEN_CHILD_MEMORY_LIMIT
-            .lock()
-            .expect("no test panics holding this") =
+        *SEEN_CHILD_MEMORY_LIMIT.lock() =
             named.and_then(|named| named.as_text().map(str::to_owned));
 
         (*args).release();
@@ -295,10 +289,7 @@ unsafe extern "C" fn records_the_child_cpu_report(
             .as_array()
             .expect("the limit's report reaches the handler as one array")
             .get(b"limit");
-        *SEEN_CHILD_CPU_LIMIT
-            .lock()
-            .expect("no test panics holding this") =
-            named.and_then(|named| named.as_text().map(str::to_owned));
+        *SEEN_CHILD_CPU_LIMIT.lock() = named.and_then(|named| named.as_text().map(str::to_owned));
 
         (*args).release();
         report.release();
@@ -470,12 +461,7 @@ fn a_cpu_cap_terminates_a_runaway_script_as_a_fatal() {
 /// request stopped for CPU time and look right against either half alone.
 #[test]
 fn a_limit_handler_is_handed_a_report_naming_the_limit() {
-    let seen = || {
-        SEEN_LIMIT
-            .lock()
-            .expect("no test panics holding this")
-            .take()
-    };
+    let seen = || SEEN_LIMIT.lock().take();
 
     let (mut ctx, hog) = breached();
     ctx.set_limit_handler(callable_taking_the_report(records_the_report));
@@ -886,8 +872,7 @@ fn reports_from_inside_the_reserve(ctx: &mut Ctx, args: Value) -> Value {
     let mut named = Value::null();
     unsafe {
         nvs_runtime::nvs_array_get(array, key, &raw mut named);
-        *HANDLER_SAW.lock().expect("no test panics holding this") =
-            named.as_text().map(str::to_owned);
+        *HANDLER_SAW.lock() = named.as_text().map(str::to_owned);
         drop(NvsStr::from_raw(key));
     }
 
@@ -914,7 +899,7 @@ struct ResolvesToTheProbe;
 
 impl nvs_runtime::script::Resolver for ResolvesToTheProbe {
     fn resolve(&self, path: &str) -> Result<nvs_runtime::script::Prepared, String> {
-        *RESOLVED_PATH.lock().expect("no test panics holding this") = Some(path.to_owned());
+        *RESOLVED_PATH.lock() = Some(path.to_owned());
         let program: nvs_runtime::script::Program = Box::new(reports_from_inside_the_reserve);
         Ok(program.into())
     }
@@ -973,11 +958,7 @@ fn the_handler_still_fires_when_the_reporting_request_is_at_its_memory_ceiling()
         "and ran once — the handler is never retried, with nothing attempted twice",
     );
     assert_eq!(
-        RESOLVED_PATH
-            .lock()
-            .expect("no test panics holding this")
-            .take()
-            .as_deref(),
+        RESOLVED_PATH.lock().take().as_deref(),
         Some("/srv/report.nvs"),
         "resolved from `[log] handler`, through the spawn door the grant above opens",
     );
@@ -997,11 +978,7 @@ fn the_handler_still_fires_when_the_reporting_request_is_at_its_memory_ceiling()
          it reports would fail: a `FATAL` here is a report that stops before it is written",
     );
     assert_eq!(
-        HANDLER_SAW
-            .lock()
-            .expect("no test panics holding this")
-            .take()
-            .as_deref(),
+        HANDLER_SAW.lock().take().as_deref(),
         Some("the request ran out of memory"),
         "the record reaches the handler as its argument rather than as a sentence printed \
          after it",
@@ -1132,11 +1109,7 @@ fn a_recursive_spawn_is_reported_as_max_script_depth_and_not_as_memory() {
     .expect("a depth refusal is the tree's, not the argument's `GraphError`");
 
     assert_eq!(
-        SEEN_SPAWN_LIMIT
-            .lock()
-            .expect("no test panics holding this")
-            .take()
-            .as_deref(),
+        SEEN_SPAWN_LIMIT.lock().take().as_deref(),
         Some("max_script_depth"),
         "and not `memory`, which is what the heap filling up would have reported",
     );
@@ -1194,14 +1167,7 @@ fn a_spawn_past_max_tasks_is_refused_and_reported_as_max_tasks() {
     )
     .start(&mut closed)
     .expect("a task refusal is the tree's, not the argument's `GraphError`");
-    assert_eq!(
-        SEEN_TASK_LIMIT
-            .lock()
-            .expect("no test panics holding this")
-            .take()
-            .as_deref(),
-        Some("max_tasks"),
-    );
+    assert_eq!(SEEN_TASK_LIMIT.lock().take().as_deref(), Some("max_tasks"),);
     assert!(
         closed.pending().is_some(),
         "the request is failing from the refusal onwards",
@@ -1273,11 +1239,7 @@ fn a_childs_memory_breach_arrives_as_ok_false_and_the_parent_keeps_running() {
         "carrying the breach the child was stopped on: {failure:?}",
     );
     assert_eq!(
-        SEEN_CHILD_MEMORY_LIMIT
-            .lock()
-            .expect("no test panics holding this")
-            .take()
-            .as_deref(),
+        SEEN_CHILD_MEMORY_LIMIT.lock().take().as_deref(),
         Some("memory"),
         "and the handler inside the child was handed the same limit by name",
     );
@@ -1350,11 +1312,7 @@ fn a_childs_cpu_breach_arrives_as_ok_false_and_the_parent_keeps_running() {
         "carrying the limit the child was stopped on: {failure:?}",
     );
     assert_eq!(
-        SEEN_CHILD_CPU_LIMIT
-            .lock()
-            .expect("no test panics holding this")
-            .take()
-            .as_deref(),
+        SEEN_CHILD_CPU_LIMIT.lock().take().as_deref(),
         Some("cpu_time"),
         "and not `memory`, which is the branch above the one that stopped it",
     );

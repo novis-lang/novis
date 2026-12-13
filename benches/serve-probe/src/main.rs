@@ -73,10 +73,11 @@ use std::io::{ErrorKind, Read, Write};
 use std::net::TcpStream;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Barrier, Mutex};
+use std::sync::{Arc, Barrier};
 use std::time::{Duration, Instant};
 
 use clap::{Parser, ValueEnum};
+use parking_lot::Mutex;
 
 /// Past this, one thread per connection is measuring the scheduler rather than
 /// the server, so [`Mode::ClosedLoop`] refuses instead of reporting it.
@@ -335,7 +336,7 @@ impl Counts {
     }
 
     fn note(&self, line: String) {
-        let mut notes = self.notes.lock().expect("the notes lock is never poisoned");
+        let mut notes = self.notes.lock();
         if notes.len() < NOTES {
             notes.push(line);
         }
@@ -367,7 +368,7 @@ fn closed_loop(args: &Args) -> Outcome {
             let mut sock = match open(&target, timeout, false) {
                 Ok(sock) => sock,
                 Err(err) => {
-                    let mut opening = opening.lock().expect("the opening lock is never poisoned");
+                    let mut opening = opening.lock();
                     if opening.refused_at.is_none_or(|at| conn < at) {
                         opening.refused_at = Some(conn);
                         opening.reason = Some(err.to_string());
@@ -469,7 +470,7 @@ fn closed_loop(args: &Args) -> Outcome {
         .map(|slot| slot.load(Ordering::Relaxed))
         .collect();
     let opened = usize::try_from(opened_count.load(Ordering::Relaxed)).unwrap_or(usize::MAX);
-    let opening = opening.lock().expect("the opening lock is never poisoned");
+    let opening = opening.lock();
     let mean_us = if answered == 0 {
         0.0
     } else {
@@ -495,12 +496,7 @@ fn closed_loop(args: &Args) -> Outcome {
         p99 = percentile(&hist, answered, 99, 100),
         p999 = percentile(&hist, answered, 999, 1000),
         max_us = counts.max_ns.load(Ordering::Relaxed) as f64 / 1000.0,
-        notes = json_strings(
-            &counts
-                .notes
-                .lock()
-                .expect("the notes lock is never poisoned")
-        ),
+        notes = json_strings(&counts.notes.lock()),
     );
     Outcome {
         record,

@@ -10,11 +10,12 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use nvs_test::serve::POLL;
+use parking_lot::Mutex;
 
 /// How long one line has to arrive before the case fails.
 const BOUND: Duration = Duration::from_secs(60);
@@ -86,7 +87,6 @@ impl Watching {
                 }
                 filled
                     .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .push_str(&String::from_utf8_lossy(&chunk[..read]));
             }
         });
@@ -100,10 +100,7 @@ impl Watching {
 
     /// Everything the run printed so far.
     fn said(&self) -> String {
-        self.out
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
+        self.out.lock().clone()
     }
 
     /// Waits until the output has `text` at least `times` times, and returns the output.

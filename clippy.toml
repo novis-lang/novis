@@ -6,7 +6,25 @@
 # `rcgen::KeyPair::generate` takes its curve from `rcgen`'s default, and 0.14.11 moved that default
 # from P-256 to P-384, which `ring` generates and signs with several times slower. A key names its
 # algorithm with `KeyPair::generate_for`, so a lockfile bump never changes it.
+#
+# A lock, condvar or channel is `parking_lot`'s or `crossbeam-channel`'s, never `std`'s.
+# On macOS `std` allocates each one's pthread object at its first lock or wait, so a lock first used
+# after a reading at rest moves the live heap (`rule:programs/memory-comes-back-to-its-baseline`). The
+# workspace `Cargo.toml`'s `parking_lot` row is the home of that reasoning. The one exception is
+# the global allocator's own bookkeeping, which may not park on a lock whose first park allocates,
+# and each such site writes `#[expect(clippy::disallowed_types, reason = "...")]`.
+disallowed-types = [
+    { path = "std::sync::Mutex", reason = "on macOS it allocates at its first lock: use parking_lot::Mutex" },
+    { path = "std::sync::RwLock", reason = "use parking_lot::RwLock, as every lock in the workspace is parking_lot's" },
+    { path = "std::sync::Condvar", reason = "on macOS it allocates at its first wait: use parking_lot::Condvar" },
+    { path = "std::sync::mpsc::Sender", reason = "its waker allocates a pthread lock on macOS: use crossbeam_channel" },
+    { path = "std::sync::mpsc::SyncSender", reason = "its waker allocates a pthread lock on macOS: use crossbeam_channel" },
+    { path = "std::sync::mpsc::Receiver", reason = "its waker allocates a pthread lock on macOS: use crossbeam_channel" },
+]
+
 disallowed-methods = [
+    { path = "std::sync::mpsc::channel", reason = "its waker allocates a pthread lock on macOS: use crossbeam_channel::unbounded" },
+    { path = "std::sync::mpsc::sync_channel", reason = "its waker allocates a pthread lock on macOS: use crossbeam_channel::bounded" },
     { path = "std::str::from_utf8_unchecked", reason = "bytes become text only after a UTF-8 check (rule:types/string-is-utf8)" },
     { path = "std::str::from_utf8_unchecked_mut", reason = "bytes become text only after a UTF-8 check (rule:types/string-is-utf8)" },
     { path = "std::string::String::from_utf8_unchecked", reason = "bytes become text only after a UTF-8 check (rule:types/string-is-utf8)" },

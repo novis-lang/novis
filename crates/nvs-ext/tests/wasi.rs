@@ -14,9 +14,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::pin;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 use std::time::Duration;
+
+use parking_lot::Mutex;
 
 use nvs_ext::call::{Budget, Class, Failure, Host, Level, Outcome, Request};
 use nvs_ext::load::{Extension, pin as pin_of};
@@ -333,10 +335,7 @@ impl Recorder {
     }
 
     fn records(&self) -> Vec<Record> {
-        self.records
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        self.records.lock().clone()
     }
 }
 
@@ -360,7 +359,6 @@ impl Budget for Recorder {
     fn log(&self, level: Level, channel: &str, message: &str) {
         self.records
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
             .push((level, channel.to_owned(), message.to_owned()));
     }
 
@@ -373,12 +371,9 @@ impl Budget for Recorder {
     }
 
     fn random(&self, out: &mut [u8]) {
-        let mut drawn = self.drawn.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut drawn = self.drawn.lock();
         *drawn = (*drawn).max(out.len());
-        let mut generator = self
-            .generator
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut generator = self.generator.lock();
         for chunk in out.chunks_mut(8) {
             let bytes = generator.next().to_le_bytes();
             chunk.copy_from_slice(&bytes[..chunk.len()]);
@@ -486,10 +481,7 @@ fn a_guest_asking_for_more_random_bytes_than_its_request_has_left_reaches_the_me
         matches!(failure, Failure::Limit(nvs_ext::call::Limit::Memory)),
         "the guest reaches the memory limit: {failure:?}"
     );
-    let drawn = *recorder
-        .drawn
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
+    let drawn = *recorder.drawn.lock();
     assert_eq!(drawn, 0, "the host made none of the bytes");
 }
 

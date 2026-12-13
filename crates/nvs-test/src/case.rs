@@ -44,7 +44,7 @@ pub enum Body {
 /// names and `Core\Request::scheme` answers.
 ///
 /// `nvs_runtime::Scheme` is these same two cases, and this crate cannot name it
-/// — it has no dependencies, for the reason its manifest gives — so the two
+/// — it depends on no `nvs-*` crate, for the reason its manifest gives — so the two
 /// meet in one `match` at `nvs run --request`'s door. Nothing here decides
 /// which scheme a request had: `rule:http-server/trusted-proxies-is-empty-and-empty-reads-nothing`'s
 /// walk does that for a served request, and a case states its answer.

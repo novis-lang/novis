@@ -156,11 +156,12 @@
 //! to that socket, which is what `Core\Http\Client` holds per connection today,
 //! and still nothing per entry.
 
+use parking_lot::{Mutex, RwLock};
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::net::SocketAddr;
-use std::sync::{Arc, LazyLock, Mutex, RwLock};
+use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
 use nvs_config::capability::{Cap, Scope};
@@ -1211,9 +1212,7 @@ fn held_by_memory() -> u64 {
     MEMORY
         .iter()
         .map(|shard| {
-            let entries = shard
-                .read()
-                .expect("a cache shard's lock is never poisoned");
+            let entries = shard.read();
             u64::try_from(entries.held).unwrap_or(u64::MAX)
         })
         .sum()
@@ -1329,9 +1328,7 @@ fn memory_put_at(
 ) {
     {
         let _bracket = budget::Detached::begin();
-        let mut shard = shard_of(key)
-            .write()
-            .expect("a cache shard's lock is never poisoned");
+        let mut shard = shard_of(key).write();
         shard.put_at(key, &payload, lifetime, shard_cap(cap), at);
     }
     // Where it was allocated: the caller's `Vec` is the request's, and what the
@@ -1359,9 +1356,7 @@ fn memory_put_at(
 /// The memory `FATAL`, from [`nvs_runtime::affordable`], for an entry the
 /// request cannot afford to hold.
 fn memory_get(key: &[u8], member: &str, at: Option<i128>) -> Result<Option<Vec<u8>>, Fault> {
-    let shard = shard_of(key)
-        .read()
-        .expect("a cache shard's lock is never poisoned");
+    let shard = shard_of(key).read();
     let Some(entry) = shard.get_at(key, at) else {
         return Ok(None);
     };
@@ -1379,10 +1374,7 @@ fn memory_get(key: &[u8], member: &str, at: Option<i128>) -> Result<Option<Vec<u
 /// bracket owes against, arriving from the other direction.
 fn memory_forget(key: &[u8]) {
     let _bracket = budget::Detached::begin();
-    shard_of(key)
-        .write()
-        .expect("a cache shard's lock is never poisoned")
-        .forget(key);
+    shard_of(key).write().forget(key);
 }
 
 /// Reads `key`'s payload and writes what `step` makes of it, as one operation
@@ -1410,9 +1402,7 @@ pub(crate) fn memory_update<T>(
     step: impl FnOnce(Option<&[u8]>) -> (T, Option<Vec<u8>>),
 ) -> T {
     let _bracket = budget::Detached::begin();
-    let mut shard = shard_of(key)
-        .write()
-        .expect("a cache shard's lock is never poisoned");
+    let mut shard = shard_of(key).write();
     let (answer, stored) = step(shard.get_at(key, None));
     if let Some(payload) = stored {
         shard.put_at(key, &payload, lifetime, shard_cap(cap), None);
@@ -1517,10 +1507,7 @@ impl Drop for Filling {
         // own copy of the key is freed after the bracket, where it was
         // allocated.
         let _bracket = budget::Detached::begin();
-        FILLS
-            .lock()
-            .expect("the fill table's lock is never poisoned")
-            .remove(&self.key);
+        FILLS.lock().remove(&self.key);
     }
 }
 
@@ -1534,9 +1521,7 @@ impl Drop for Filling {
 /// so it is said here rather than discovered when the bound runs out.
 fn elected(ctx: &Ctx, key: &[u8], who: &str) -> Result<Option<Filling>, Fault> {
     let mine = std::ptr::from_ref(ctx).addr();
-    let mut fills = FILLS
-        .lock()
-        .expect("the fill table's lock is never poisoned");
+    let mut fills = FILLS.lock();
     match fills.get(key) {
         Some(&owner) if owner == mine => Err(Fault::thrown_as(
             ThrownClass::Logic,
@@ -1584,10 +1569,7 @@ fn waited<T>(
 ) -> Result<T, Fault> {
     let until = Instant::now() + wait;
     loop {
-        let filling = FILLS
-            .lock()
-            .expect("the fill table's lock is never poisoned")
-            .contains_key(key);
+        let filling = FILLS.lock().contains_key(key);
         if !filling {
             return look(ctx);
         }
@@ -3196,9 +3178,10 @@ nvs_runtime::nvs_helper! {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use parking_lot::Mutex;
     use std::net::TcpListener;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-    use std::sync::{Arc, Barrier, Mutex, mpsc};
+    use std::sync::{Arc, Barrier};
     use std::time::{Duration, Instant};
 
     use nvs_runtime::budget;
@@ -3322,7 +3305,7 @@ pub(crate) mod tests {
     /// the copy happens first and the tier only decides where the bytes go.
     #[test]
     fn a_cache_put_and_get_use_the_same_graph_copy_as_the_isolate_boundary() {
-        let _serial = TIER.lock().expect("the tier's cases run one at a time");
+        let _serial = TIER.lock();
 
         let payload = nvs_runtime::encode(Value::int(7)).expect("an `int` crosses any boundary");
         memory_put(b"the-same-walk", payload.clone(), Lifetime::Forever, None);
@@ -3404,7 +3387,7 @@ pub(crate) mod tests {
     /// every caller will assume away.
     #[test]
     fn an_entry_may_be_absent_at_any_time_and_the_contract_says_so() {
-        let _serial = TIER.lock().expect("the tier's cases run one at a time");
+        let _serial = TIER.lock();
 
         assert_eq!(memory_held(b"absent-by-construction"), None);
 
@@ -3432,7 +3415,7 @@ pub(crate) mod tests {
     fn a_memory_entry_larger_than_the_memory_left_is_refused_before_it_is_copied() {
         const LIMIT: usize = 256 << 10;
         const KEY: &[u8] = b"larger-than-the-limit";
-        let _serial = TIER.lock().expect("the tier's cases run one at a time");
+        let _serial = TIER.lock();
         memory_put(KEY, vec![1_u8; 8 * LIMIT], Lifetime::Forever, None);
 
         let mut ctx = Ctx::buffered();
@@ -3517,7 +3500,7 @@ pub(crate) mod tests {
             "the forgotten entry is still charged to the cap"
         );
 
-        let _serial = TIER.lock().expect("the tier's cases run one at a time");
+        let _serial = TIER.lock();
         memory_put(KEY, b"gone".to_vec(), Lifetime::Forever, None);
         memory_forget(KEY);
         assert_eq!(memory_held(KEY), None);
@@ -3720,7 +3703,7 @@ pub(crate) mod tests {
         /// enough that a wrong lock is a failure rather than a wedged run.
         const WAIT: Duration = Duration::from_secs(5);
 
-        let _serial = TIER.lock().expect("the tier's cases run one at a time");
+        let _serial = TIER.lock();
 
         let mine = nvs_runtime::encode(Value::int(11)).expect("an `int` crosses any boundary");
         memory_put(b"one-map-mine", mine.clone(), Lifetime::Forever, None);
@@ -3743,10 +3726,8 @@ pub(crate) mod tests {
             "this core read nothing the second wrote, and one store answers both ways"
         );
 
-        let held = shard_of(b"one-map-mine")
-            .read()
-            .expect("a cache shard's lock is never poisoned");
-        let (tx, rx) = mpsc::channel();
+        let held = shard_of(b"one-map-mine").read();
+        let (tx, rx) = crossbeam_channel::unbounded();
         std::thread::spawn(move || {
             let _ = tx.send(memory_held(b"one-map-mine").is_some());
         });
@@ -3771,7 +3752,7 @@ pub(crate) mod tests {
         use nvs_config::{Config, Setting};
         use nvs_runtime::metrics::{every_core, meter_this_core};
 
-        let _serial = TIER.lock().expect("the tier's cases run one at a time");
+        let _serial = TIER.lock();
         memory_put(b"gathered-entry", vec![0; 64], Lifetime::Forever, None);
         meter_this_core(&Config {
             metrics: Some(Metrics {
@@ -3808,7 +3789,7 @@ pub(crate) mod tests {
         const STEPS: usize = if cfg!(miri) { 100 } else { 500 };
         const KEY: &[u8] = b"counted-by-every-core";
 
-        let _serial = TIER.lock().expect("the tier's cases run one at a time");
+        let _serial = TIER.lock();
         memory_forget(KEY);
 
         let start = Arc::new(Barrier::new(THREADS));
@@ -3857,7 +3838,7 @@ pub(crate) mod tests {
     /// ignored them.
     #[test]
     fn memory_tier_keys_are_scoped_per_app_and_per_generation() {
-        let _serial = TIER.lock().expect("the tier's cases run one at a time");
+        let _serial = TIER.lock();
 
         let mut ctx = Ctx::buffered();
         ctx.set_config(served("/srv/one", 1));
@@ -3914,7 +3895,7 @@ pub(crate) mod tests {
         /// How many times the one key is written.
         const REWRITES: usize = 16;
 
-        let _serial = TIER.lock().expect("the tier's cases run one at a time");
+        let _serial = TIER.lock();
 
         let ctx = Ctx::buffered();
         let used = ctx.memory_used();
@@ -3991,7 +3972,7 @@ pub(crate) mod tests {
         /// sweep writes more than twice the cap, the most `held` may grow by.
         const WRITES: usize = 8 * SHARDS;
 
-        let _serial = TIER.lock().expect("the tier's cases run one at a time");
+        let _serial = TIER.lock();
 
         let mut ctx = Ctx::buffered();
         assert_eq!(memory_cap(&ctx), Some(DEFAULT_MAX_SIZE));
@@ -4034,13 +4015,7 @@ pub(crate) mod tests {
         );
         let over = MEMORY
             .iter()
-            .filter(|shard| {
-                shard
-                    .read()
-                    .expect("a cache shard's lock is never poisoned")
-                    .held
-                    > 3 * CHUNK
-            })
+            .filter(|shard| shard.read().held > 3 * CHUNK)
             .count();
         assert_eq!(
             over, 0,
@@ -4048,12 +4023,7 @@ pub(crate) mod tests {
         );
 
         let key: &[u8] = b"counted-against-the-cap";
-        let held_of = || {
-            shard_of(key)
-                .read()
-                .expect("a cache shard's lock is never poisoned")
-                .held
-        };
+        let held_of = || shard_of(key).read().held;
         memory_forget(key);
         let empty = held_of();
         memory_put(key, vec![b'c'; CHUNK], Lifetime::Forever, None);
@@ -4369,7 +4339,7 @@ pub(crate) mod tests {
         /// The entry an earlier request wrote.
         const KEY: &[u8] = b"inherited-from-an-earlier-request";
 
-        let _serial = TIER.lock().expect("the tier's cases run one at a time");
+        let _serial = TIER.lock();
 
         // Room in each shard for one of them and no more, and a second key in
         // the first one's shard, so that writing it has to evict.
@@ -4837,7 +4807,7 @@ pub(crate) mod tests {
         const KEY: &[u8] = b"past-its-seal";
         let plain = sealed_plaintext(1_000, 1_000, b"hunter2");
 
-        let _serial = TIER.lock().expect("the tier's cases run one at a time");
+        let _serial = TIER.lock();
         memory_put(&sealed_key(KEY), plain, Lifetime::Forever, None);
         let held =
             memory_held(&sealed_key(KEY)).expect("the tier was given no lifetime to run out");
@@ -4992,7 +4962,7 @@ pub(crate) mod tests {
     /// A `get` in a recorded request files one `cache` event under the member's name.
     #[test]
     fn a_recorded_cache_read_files_one_cache_event() {
-        let _serial = TIER.lock().expect("the tier's cases run one at a time");
+        let _serial = TIER.lock();
         let mut ctx = Ctx::buffered();
         ctx.set_debug_flags(nvs_runtime::DebugFlags::TRACE);
         let mut sites = nvs_runtime::QuerySites::new();

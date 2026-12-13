@@ -981,7 +981,7 @@ pub struct SymbolIndex {
     /// to [`work`](Self::work) when that is read. A mutex and not a cell,
     /// so the index stays `Sync`; it is taken once per such analysis, never
     /// while one runs.
-    counted: std::sync::Mutex<Work>,
+    counted: parking_lot::Mutex<Work>,
     /// How many times `files` gained or lost an entry or an entry's stamp
     /// moved. The server writes the index to disk when this differs from
     /// what it was at the last write ([`generation`](Self::generation)).
@@ -2724,31 +2724,21 @@ impl SymbolIndex {
     #[must_use]
     pub fn work(&self) -> Work {
         let mut work = self.work;
-        work += *self
-            .counted
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        work += *self.counted.lock();
         work
     }
 
     /// [`work`](Self::work), and the count starts again from zero.
     pub fn take_work(&mut self) -> Work {
         let mut work = std::mem::take(&mut self.work);
-        work += std::mem::take(
-            self.counted
-                .get_mut()
-                .unwrap_or_else(std::sync::PoisonError::into_inner),
-        );
+        work += std::mem::take(self.counted.get_mut());
         work
     }
 
     /// Adds `work` to [`work`](Self::work), for an analysis a reader of this
     /// index ran over its files without changing it.
     pub(crate) fn count(&self, work: Work) {
-        *self
-            .counted
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) += work;
+        *self.counted.lock() += work;
     }
 
     /// How many errors the indexed file at the key `path` has under `kind`, a

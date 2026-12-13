@@ -67,14 +67,15 @@
 //! `rule:programs/memory-priority`'s per-process reading of what an exporter
 //! costs.
 
+use parking_lot::Mutex;
 use std::collections::VecDeque;
 use std::fmt;
 use std::future::Future;
 use std::io;
 use std::net::{SocketAddr, ToSocketAddrs};
 use std::pin::{Pin, pin};
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, OnceLock};
 use std::task::{Context, Poll};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -245,16 +246,7 @@ impl Pending {
             return;
         }
         let arriving = spans.len();
-        let mut waiting = match self.waiting.lock() {
-            Ok(waiting) => waiting,
-            // A poisoned lock is a panic in a drain that will not run again,
-            // and a request is not the place to raise it: the trace is dropped
-            // exactly as a full queue's would be.
-            Err(_) => {
-                self.count_dropped(arriving);
-                return;
-            }
-        };
+        let mut waiting = self.waiting.lock();
         // A single trace larger than the whole bound cannot be held, so it is
         // dropped whole rather than emptying the queue to not fit.
         if arriving > self.ceiling {
@@ -281,9 +273,7 @@ impl Pending {
     #[must_use]
     pub fn take(&self, most: usize) -> Vec<Recorded> {
         let mut batch = Vec::new();
-        let Ok(mut waiting) = self.waiting.lock() else {
-            return batch;
-        };
+        let mut waiting = self.waiting.lock();
         let mut spans = 0;
         while let Some(front) = waiting.traces.front() {
             if !batch.is_empty() && spans + front.spans.len() > most {
@@ -314,7 +304,7 @@ impl Pending {
     /// Spans waiting to be pushed.
     #[must_use]
     pub fn waiting(&self) -> usize {
-        self.waiting.lock().map_or(0, |waiting| waiting.spans)
+        self.waiting.lock().spans
     }
 
     /// Adds to the count, which saturates rather than wrapping: a number that
@@ -1063,7 +1053,6 @@ fn varint(out: &mut Vec<u8>, mut value: u64) {
 mod tests {
     use std::io::{BufRead, BufReader, Read, Write};
     use std::net::{TcpListener, TcpStream};
-    use std::sync::mpsc;
     use std::task::{Context, Poll, Waker};
     use std::time::{Duration, Instant};
 
@@ -1254,13 +1243,13 @@ mod tests {
     /// The whole request head and body come back over the channel, because what
     /// the cases are pinning is what went on the wire — the target, the media
     /// type and the message — and not what this crate thinks it sent.
-    fn collector() -> (String, mpsc::Receiver<(String, Vec<u8>)>) {
+    fn collector() -> (String, crossbeam_channel::Receiver<(String, Vec<u8>)>) {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a loopback port");
         let address = listener
             .local_addr()
             .expect("the bound address")
             .to_string();
-        let (sent, received) = mpsc::channel();
+        let (sent, received) = crossbeam_channel::unbounded();
         std::thread::spawn(move || {
             let (stream, _) = listener.accept().expect("the push");
             let mut reading = BufReader::new(stream);

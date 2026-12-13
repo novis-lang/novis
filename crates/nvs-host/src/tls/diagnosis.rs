@@ -1041,7 +1041,7 @@ mod tests {
         let addr = listener
             .local_addr()
             .expect("a bound listener has an address");
-        let (done, wait) = std::sync::mpsc::channel::<()>();
+        let (done, wait) = crossbeam_channel::unbounded::<()>();
         let server = std::thread::spawn(move || {
             let (sock, _) = listener.accept().expect("the accept failed");
             let _ = wait.recv();

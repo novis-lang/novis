@@ -141,13 +141,13 @@ fn tracked(_child: &std::process::Child) -> Option<String> {
 /// and its main loop. [`platform`] is what differs.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod unix {
+    use parking_lot::Mutex;
     use std::io;
     use std::os::fd::{AsFd, OwnedFd};
     use std::os::unix::fs::FileTypeExt;
     use std::os::unix::net::UnixStream;
     use std::path::PathBuf;
     use std::process::{Child, Command, ExitCode, Stdio};
-    use std::sync::{Mutex, PoisonError};
     use std::time::Duration;
 
     #[cfg(target_os = "linux")]
@@ -172,7 +172,7 @@ mod unix {
             .map_err(io::Error::other)
             .and_then(platform::note)
             .map_err(|err| unwatched(&err))?;
-        let mut link = LINK.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut link = LINK.lock();
         let mut restarted = false;
         loop {
             if link.is_none() {

@@ -125,12 +125,12 @@
 //! held child; a flag test and a predicted-not-taken branch when both bits are
 //! off.
 
+use crossbeam_channel::{RecvTimeoutError, Sender};
 use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Child, ChildStderr, ChildStdout, ExitStatus, Output};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::mpsc::{RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
 use nvs_runtime::capability::Launch;
@@ -1284,7 +1284,7 @@ fn drain<C: Reapable>(
         room: capture.room,
         abandoned: AtomicBool::new(false),
     });
-    let (tell, heard) = std::sync::mpsc::channel::<Heard>();
+    let (tell, heard) = crossbeam_channel::unbounded::<Heard>();
     let mut stdout = read_apart(out, Stream::Out, bound, &shared, &tell);
     let mut stderr = read_apart(err, Stream::Err, bound, &shared, &tell);
     drop(tell);
@@ -1653,7 +1653,7 @@ fn off_core<T: Send + 'static>(
     };
     let (held, done) = nvs_host::blocking::run(move || {
         let mut held = held;
-        let (tell, heard) = std::sync::mpsc::channel();
+        let (tell, heard) = crossbeam_channel::unbounded();
         std::thread::spawn(move || {
             let _ = tell.send(job());
         });
@@ -2659,7 +2659,7 @@ mod tests {
             handle.release();
         }
 
-        let (done, ended) = std::sync::mpsc::channel();
+        let (done, ended) = crossbeam_channel::unbounded();
         std::thread::spawn(move || {
             let mut sink = Vec::new();
             let mut pipe = pipe;
@@ -2679,7 +2679,7 @@ mod tests {
     /// The child's output pipe, taken out of the table so its end can be watched, and a channel
     /// that is told when that end is reached — the observation
     /// [`a_spawned_child_is_killed_when_its_task_ends`] makes, for a child still in the table.
-    fn watch_stdout(ctx: &mut Ctx, handle: Value) -> std::sync::mpsc::Receiver<()> {
+    fn watch_stdout(ctx: &mut Ctx, handle: Value) -> crossbeam_channel::Receiver<()> {
         let (key, _path) = super::handle_of(handle, "test").expect("`spawn` answered a handle");
         let pipe = ctx
             .spawned_child_mut(key)
@@ -2687,7 +2687,7 @@ mod tests {
             .stdout
             .take()
             .expect("the door pipes all three of a child's streams");
-        let (done, ended) = std::sync::mpsc::channel();
+        let (done, ended) = crossbeam_channel::unbounded();
         std::thread::spawn(move || {
             let mut sink = Vec::new();
             let mut pipe = pipe;

@@ -10171,7 +10171,7 @@ mod tests {
 
     /// Held for the whole of one walk, so that the count read afterwards is
     /// that walk's own.
-    static PREDICATE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    static PREDICATE_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
     /// A one-parameter predicate answering whether its entry is below ten, and
     /// counting the entry it was shown.
@@ -10339,9 +10339,7 @@ mod tests {
     /// What `member` answered over `entries` against [`below_ten`], and how
     /// many entries that predicate was shown.
     fn walked(member: nvs_runtime::Helper, entries: &[i64]) -> (Option<bool>, usize) {
-        let guard = PREDICATE_LOCK
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let guard = PREDICATE_LOCK.lock();
         let mut ctx = Ctx::buffered();
         let subject = list_of(entries);
         let predicate = callable_of(1, below_ten);
@@ -10413,9 +10411,7 @@ mod tests {
     /// The answer comes back as it was given, because the two members reading
     /// this walk answer in different types, and the caller owes its release.
     fn first_match(member: nvs_runtime::Helper, entries: &[i64]) -> (Value, usize) {
-        let guard = PREDICATE_LOCK
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let guard = PREDICATE_LOCK.lock();
         let mut ctx = Ctx::buffered();
         let subject = list_of(entries);
         let predicate = callable_of(1, below_ten);
@@ -11355,9 +11351,7 @@ mod tests {
     // covers: Core\Arr::groupBy
     #[test]
     fn group_by_shows_each_entry_to_its_callback_once_and_keeps_the_keys() {
-        let guard = PREDICATE_LOCK
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let guard = PREDICATE_LOCK.lock();
         let mut ctx = Ctx::buffered();
         let mut array = NvsArray::new();
         for (key, value) in [

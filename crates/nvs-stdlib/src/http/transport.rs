@@ -3345,17 +3345,19 @@ pub(crate) mod tests {
         send, send_streamed, upgrade,
     };
     use crate::compress::{Bound, Codec, compress_to};
+    use crossbeam_channel::{Sender, TryRecvError, unbounded};
     use nvs_host::reactor::{Reactor, install, run_until_idle, with_current};
     use nvs_host::scheduler::Scheduler;
     use nvs_host::tls::CallPolicy;
     use nvs_runtime::{Ctx, Fault, OutputSink, TaskRoot, Value};
+    use parking_lot::Mutex;
     use rustls::pki_types::CertificateDer;
     use std::cell::RefCell;
     use std::io::{ErrorKind, Read, Write};
     use std::net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, TcpListener};
     use std::rc::Rc;
+    use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-    use std::sync::{Arc, Mutex, PoisonError, mpsc};
     use std::time::{Duration, Instant};
 
     /// How long [`origin_raw`] waits for the requests it was told to expect,
@@ -3416,11 +3418,11 @@ pub(crate) mod tests {
                     continue;
                 };
                 let answering = Arc::clone(&state);
-                answering.lock().expect("the origin's count").connections += 1;
+                answering.lock().connections += 1;
                 let replies = replies.clone();
                 std::thread::spawn(move || answer(stream, replies, answering));
             }
-            let held = mine.lock().expect("the origin's count");
+            let held = mine.lock();
             Served {
                 asked: held.asked.clone(),
                 connections: held.connections,
@@ -3431,7 +3433,7 @@ pub(crate) mod tests {
 
     /// How many requests this origin has answered.
     fn asked_so_far(state: &Mutex<Served>) -> usize {
-        state.lock().expect("the origin's count").asked.len()
+        state.lock().asked.len()
     }
 
     /// One connection's worth of requests, answered from the shared queue until
@@ -3459,7 +3461,7 @@ pub(crate) mod tests {
             if read == 0 {
                 return;
             }
-            let mut held = state.lock().expect("the origin's count");
+            let mut held = state.lock();
             let Some(reply) = replies.get(held.asked.len()) else {
                 return;
             };
@@ -3860,7 +3862,7 @@ pub(crate) mod tests {
         let accepting = std::thread::spawn(move || {
             let ends = Instant::now() + Duration::from_secs(20);
             while !proxied.done.load(Ordering::SeqCst)
-                && proxied.asked.lock().expect("the proxy's record").len() < expects
+                && proxied.asked.lock().len() < expects
                 && Instant::now() < ends
             {
                 let Ok((stream, _)) = listener.accept() else {
@@ -3896,10 +3898,7 @@ pub(crate) mod tests {
         /// A socket kept after that close is closed here instead.
         fn keep(&self, socket: &std::net::TcpStream) {
             if let Ok(copy) = socket.try_clone() {
-                self.open
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .push(copy);
+                self.open.lock().push(copy);
             }
             if self.done.load(Ordering::SeqCst) {
                 drop(socket.shutdown(Shutdown::Both));
@@ -3909,10 +3908,7 @@ pub(crate) mod tests {
         /// Starts `work` on a thread that dropping the [`Tunnels`] joins.
         fn spawn(&self, work: impl FnOnce() + Send + 'static) {
             let thread = std::thread::spawn(work);
-            self.threads
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .push(thread);
+            self.threads.lock().push(thread);
         }
     }
 
@@ -3931,12 +3927,7 @@ pub(crate) mod tests {
             if let Some(accepting) = self.accepting.take() {
                 accepting.join()?;
             }
-            Ok(self
-                .shared
-                .asked
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .clone())
+            Ok(self.shared.asked.lock().clone())
         }
     }
 
@@ -3946,25 +3937,13 @@ pub(crate) mod tests {
             if let Some(accepting) = self.accepting.take() {
                 drop(accepting.join());
             }
-            for socket in self
-                .shared
-                .open
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .iter()
-            {
+            for socket in self.shared.open.lock().iter() {
                 drop(socket.shutdown(Shutdown::Both));
             }
             // A tunnel's thread starts its second copy before it ends, so the
             // list is taken again until a pass finds it empty.
             loop {
-                let threads = std::mem::take(
-                    &mut *self
-                        .shared
-                        .threads
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner),
-                );
+                let threads = std::mem::take(&mut *self.shared.threads.lock());
                 if threads.is_empty() {
                     break;
                 }
@@ -4002,7 +3981,7 @@ pub(crate) mod tests {
         }
         let asked = String::from_utf8_lossy(&head).into_owned();
         let target = asked.split(' ').nth(1).unwrap_or_default().to_owned();
-        state.asked.lock().expect("the proxy's record").push(asked);
+        state.asked.lock().push(asked);
         if let Some(refusal) = refusal {
             drop(stream.write_all(refusal.as_bytes()));
             drop(stream.flush());
@@ -5366,10 +5345,10 @@ pub(crate) mod tests {
         head: String,
         first: Vec<u8>,
         rest: Vec<u8>,
-    ) -> (SocketAddr, mpsc::Sender<()>, std::thread::JoinHandle<()>) {
+    ) -> (SocketAddr, Sender<()>, std::thread::JoinHandle<()>) {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a loopback port");
         let at = listener.local_addr().expect("its own address");
-        let (tell, told) = mpsc::channel::<()>();
+        let (tell, told) = unbounded::<()>();
         let served = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().expect("the client's connection");
             let mut request = [0_u8; 4096];
@@ -5410,8 +5389,8 @@ pub(crate) mod tests {
     fn a_socket_read_runs_on_the_reactor_and_parks_its_coroutine() {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a loopback port");
         let at = listener.local_addr().expect("its own address");
-        let (asked, has_request) = mpsc::channel();
-        let (release, permitted) = mpsc::channel();
+        let (asked, has_request) = unbounded();
+        let (release, permitted) = unbounded();
         let served = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().expect("a connection");
             let mut request = [0_u8; 4096];
@@ -5604,16 +5583,14 @@ pub(crate) mod tests {
 
     /// A listener that answers with `head` and then holds the connection open
     /// saying nothing, until the channel tells it to let go.
-    fn quiet(head: &'static str) -> (SocketAddr, mpsc::Sender<()>, std::thread::JoinHandle<()>) {
+    fn quiet(head: &'static str) -> (SocketAddr, Sender<()>, std::thread::JoinHandle<()>) {
         listening(head, false)
     }
 
     /// The same, dribbling a byte every few milliseconds instead of going
     /// quiet — every read lands inside any `idle` worth naming, which is the
     /// case only a lifetime ends.
-    fn dribbling(
-        head: &'static str,
-    ) -> (SocketAddr, mpsc::Sender<()>, std::thread::JoinHandle<()>) {
+    fn dribbling(head: &'static str) -> (SocketAddr, Sender<()>, std::thread::JoinHandle<()>) {
         listening(head, true)
     }
 
@@ -5622,17 +5599,17 @@ pub(crate) mod tests {
     fn listening(
         head: &'static str,
         dribble: bool,
-    ) -> (SocketAddr, mpsc::Sender<()>, std::thread::JoinHandle<()>) {
+    ) -> (SocketAddr, Sender<()>, std::thread::JoinHandle<()>) {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a loopback port");
         let at = listener.local_addr().expect("its own address");
-        let (done, told) = mpsc::channel();
+        let (done, told) = unbounded();
         let served = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().expect("a connection");
             let mut request = [0_u8; 4096];
             let _ = stream.read(&mut request);
             let _ = stream.write_all(head.as_bytes());
             let _ = stream.flush();
-            while matches!(told.try_recv(), Err(mpsc::TryRecvError::Empty)) {
+            while matches!(told.try_recv(), Err(TryRecvError::Empty)) {
                 if dribble && (stream.write_all(b".").is_err() || stream.flush().is_err()) {
                     break;
                 }

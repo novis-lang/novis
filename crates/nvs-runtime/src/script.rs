@@ -132,8 +132,9 @@
 //! dropped at all, which is the stricter end of the rule the paragraph above
 //! states. O(1), whatever the core count and whatever a program places.
 
+use parking_lot::{Mutex, MutexGuard};
 use std::cell::Cell;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::Arc;
 
 use nvs_config::capability::{Cap, Scope};
 
@@ -431,13 +432,10 @@ pub fn published() -> Option<SharedResolver> {
     published_slot().clone()
 }
 
-/// The slot, with a poisoned lock read through rather than around.
-///
-/// Nothing here can leave a broken invariant behind a panic: the value is one
-/// `Option` that is replaced whole, so the state a poisoned lock guards is
-/// exactly as valid as an unpoisoned one's.
+/// The slot, locked. The value is one `Option` that is replaced whole, so a
+/// panic while the lock is held leaves it valid.
 fn published_slot() -> MutexGuard<'static, Option<SharedResolver>> {
-    PUBLISHED.lock().unwrap_or_else(PoisonError::into_inner)
+    PUBLISHED.lock()
 }
 
 /// Turns `path` into a [`Prepared`] program through this thread's resolver,

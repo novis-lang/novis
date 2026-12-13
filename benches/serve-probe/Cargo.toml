@@ -10,10 +10,12 @@ authors.workspace = true
 repository.workspace = true
 
 [dependencies]
-# `clap` and nothing else. A generator that needed the workspace's own crates
-# would be measuring a server it was linked into; this one speaks HTTP over a
-# socket like any other client, so a run says nothing about which tree built it.
+# `clap`, and `parking_lot` for its two locks. A generator that needed the
+# workspace's own crates would be measuring a server it was linked into; this
+# one speaks HTTP over a socket like any other client, so a run says nothing
+# about which tree built it.
 clap.workspace = true
+parking_lot.workspace = true
 
 [lints]
 workspace = true

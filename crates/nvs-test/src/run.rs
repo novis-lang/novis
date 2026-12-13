@@ -22,9 +22,11 @@ use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
-use std::sync::{Arc, mpsc};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
+
+use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
 
 use crate::case::{Case, CopiedFile, ExtensionFixture, Subcommand};
 use crate::expect::{matches, normalize, shown};
@@ -699,7 +701,7 @@ fn wait_within(child: &mut Child, limit: Duration, program: &Path) -> io::Result
     // Each reader reports through the channel as well as through its join
     // handle: the handle is how the bytes come back, and the channel is the
     // only one of the two that can be waited on with a deadline.
-    let (report, reported) = mpsc::channel::<()>();
+    let (report, reported) = crossbeam_channel::unbounded::<()>();
     let reading_out = drain(out, report.clone());
     let reading_err = drain(err, report);
 
@@ -747,7 +749,7 @@ const KILLED_GRACE: Duration = Duration::from_secs(2);
 /// [`wait_within`] may return while the read is still blocked.
 fn drain(
     mut pipe: impl Read + Send + 'static,
-    report: mpsc::Sender<()>,
+    report: Sender<()>,
 ) -> thread::JoinHandle<io::Result<Vec<u8>>> {
     thread::spawn(move || {
         let mut bytes = Vec::new();
@@ -761,11 +763,11 @@ fn drain(
 ///
 /// `RecvTimeoutError` either way — a timeout, or a disconnect once the last
 /// sender goes — so what separates them is which came first.
-fn closed_by(reported: &mpsc::Receiver<()>, by: Instant) -> bool {
+fn closed_by(reported: &Receiver<()>, by: Instant) -> bool {
     loop {
         match reported.recv_timeout(by.saturating_duration_since(Instant::now())) {
-            Err(mpsc::RecvTimeoutError::Disconnected) => return true,
-            Err(mpsc::RecvTimeoutError::Timeout) => return false,
+            Err(RecvTimeoutError::Disconnected) => return true,
+            Err(RecvTimeoutError::Timeout) => return false,
             Ok(()) => {}
         }
     }

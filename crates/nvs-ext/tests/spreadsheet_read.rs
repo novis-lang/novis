@@ -10,9 +10,11 @@ mod module_cache;
 use std::future::Future;
 use std::io::Write as _;
 use std::pin::pin;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 use std::time::Duration;
+
+use parking_lot::Mutex;
 
 use nvs_ext::builtin::SPREADSHEET_CLASS;
 use nvs_ext::call::{Budget, Host, Lending, Level, Meter, Request};
@@ -560,7 +562,7 @@ impl Budget for Lends {
 
     fn read(&self, id: u64, offset: u64, length: u64) -> Lending {
         assert_eq!(id, 0, "the guest reads the one source it was lent");
-        self.reads.lock().unwrap().push((offset, length));
+        self.reads.lock().push((offset, length));
         let start = usize::try_from(offset).unwrap().min(self.source.len());
         let end = start
             .saturating_add(usize::try_from(length).unwrap())
@@ -621,7 +623,7 @@ fn a_lent_source_is_read_through_the_budget_a_block_at_a_time() {
         }
     }
     assert_eq!(count, 20_000);
-    let reads = lends.reads.lock().unwrap().clone();
+    let reads = lends.reads.lock().clone();
     assert!(reads.len() > 2, "the guest read {} ranges", reads.len());
     assert!(
         reads.iter().all(|(_, length)| *length <= RANGE_MOST as u64),
@@ -4168,12 +4170,12 @@ fn sheets_reads_each_sheet_once_per_reader() {
             .unwrap_or_else(|err| panic!("`readerOpen` answers: {err}"))
             .unwrap();
     let sheets = || {
-        let before = lends.reads.lock().unwrap().len();
+        let before = lends.reads.lock().len();
         let args = vec![reader.clone(), source.clone()];
         let sheets = block_on(request.call_values(&extension, "readerSheets", args))
             .unwrap_or_else(|err| panic!("`readerSheets` answers: {err}"))
             .unwrap();
-        let reads = lends.reads.lock().unwrap()[before..].to_vec();
+        let reads = lends.reads.lock()[before..].to_vec();
         (sheets, reads)
     };
     let (first, reads) = sheets();

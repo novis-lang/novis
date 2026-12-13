@@ -173,6 +173,12 @@ brainsort.workspace = true
 # sans-I/O, so this crate drives it over `nvs-host`'s parking stream and no
 # second event loop is linked.
 nvs-ssh.workspace = true
+# Every lock in this crate: one atomic word that never allocates, so a lock
+# first taken after a reading of the live heap at rest does not move it.
+parking_lot.workspace = true
+# `process.rs` hears a child's output and a blocking job's end over a channel
+# that never allocates a waker of its own.
+crossbeam-channel.workspace = true
 
 # `tests/conformance_coverage.rs` reads the `.nvst` suite's `--FILE--`
 # sections, and the format's parser already exists. `nvs-test` depends on

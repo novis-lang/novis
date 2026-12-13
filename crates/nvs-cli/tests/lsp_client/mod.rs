@@ -15,9 +15,9 @@
 use std::io::{BufReader, Read as _, Write as _};
 use std::path::Path;
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
-use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::Duration;
 
+use crossbeam_channel::{Receiver, RecvTimeoutError};
 use serde_json::{Value, json};
 
 /// How long a wait reads before it fails the test. Only a broken server
@@ -80,7 +80,7 @@ impl Client {
             .expect("the `nvs` binary this test was built beside runs");
         let stdin = process.stdin.take();
         let stdout = process.stdout.take().expect("stdout is piped");
-        let (sender, messages) = std::sync::mpsc::channel();
+        let (sender, messages) = crossbeam_channel::unbounded();
         std::thread::spawn(move || {
             let mut input = BufReader::new(stdout);
             while let Some(bytes) = read(&mut input) {
@@ -91,7 +91,7 @@ impl Client {
             }
         });
         let stderr = process.stderr.take().map(|mut stderr| {
-            let (ended, waits) = std::sync::mpsc::channel();
+            let (ended, waits) = crossbeam_channel::unbounded();
             std::thread::spawn(move || {
                 let mut sink = Vec::new();
                 let _ = stderr.read_to_end(&mut sink);

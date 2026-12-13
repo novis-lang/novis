@@ -18,7 +18,7 @@
 //! `nvs-host` adds on top is a scheduler on the far side, not a different
 //! question about the counters.
 
-use std::sync::mpsc;
+use crossbeam_channel::{Sender, unbounded};
 
 use nvs_config::capability::Cap;
 use nvs_runtime::Ctx;
@@ -43,10 +43,10 @@ const ROOT_LIMIT: usize = 4 * HELD;
 /// It hands back the channel that releases it and the join handle, so a case can
 /// read the root's counters while the member is still alive — which is the
 /// interval the whole arrangement exists for.
-fn member_on_another_thread(root: &Ctx) -> (mpsc::Sender<()>, std::thread::JoinHandle<usize>) {
+fn member_on_another_thread(root: &Ctx) -> (Sender<()>, std::thread::JoinHandle<usize>) {
     let handle = root.tree_handle();
-    let (published, ready) = mpsc::channel();
-    let (release, released) = mpsc::channel();
+    let (published, ready) = unbounded();
+    let (release, released) = unbounded();
     let thread = std::thread::spawn(move || {
         let mut member = Ctx::buffered();
         member.join_tree(handle);
@@ -194,8 +194,8 @@ fn a_placed_seed_builds_a_member_of_its_tree_under_what_remained_of_its_budget()
     let used = root.memory_used();
 
     let seed = root.placed_isolate();
-    let (published, ready) = mpsc::channel();
-    let (release, released) = mpsc::channel();
+    let (published, ready) = unbounded();
+    let (release, released) = unbounded();
     let thread = std::thread::spawn(move || {
         let child = seed.build(nvs_runtime::OutputSink::Buffer(Vec::new()));
         let held = vec![5_u8; HELD];
@@ -268,7 +268,7 @@ fn a_narrowed_seed_holds_its_child_to_the_sub_cap_and_the_grants_it_crossed_with
     });
     let wide = root.placed_isolate();
 
-    let (published, ready) = mpsc::channel();
+    let (published, ready) = unbounded();
     std::thread::spawn(move || {
         let child = narrowed.build(nvs_runtime::OutputSink::Sink);
         published
@@ -375,7 +375,7 @@ fn a_placed_child_that_refreshes_keeps_what_remained_when_it_was_placed() {
     let spent = vec![3_u8; HELD];
     let seed = root.placed_isolate();
 
-    let (published, ready) = mpsc::channel();
+    let (published, ready) = unbounded();
     std::thread::spawn(move || {
         let mut child = seed.build(nvs_runtime::OutputSink::Sink);
         let placed = child.memory_limit();

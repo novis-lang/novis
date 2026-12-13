@@ -49,8 +49,13 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::Path;
+#[expect(
+    clippy::disallowed_types,
+    reason = "inside the global allocator, which a lock whose first park allocates would re-enter"
+)]
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, PoisonError};
 
 /// The table's slots, a power of two. A table more than three quarters full records no more
 /// blocks and counts each one it missed. A compile of the 16-copy tree holds more than six
@@ -84,6 +89,10 @@ struct Table {
 // holds the lock around the table.
 unsafe impl Send for Table {}
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "inside the global allocator, which a lock whose first park allocates would re-enter"
+)]
 static TABLE: Mutex<Table> = Mutex::new(Table {
     slots: std::ptr::null_mut(),
     len: 0,
@@ -103,9 +112,17 @@ enum Traced {
 }
 
 /// The backtrace of each live traced block, by address.
+#[expect(
+    clippy::disallowed_types,
+    reason = "inside the global allocator, which a lock whose first park allocates would re-enter"
+)]
 static TRACES: Mutex<Option<HashMap<usize, Traced>>> = Mutex::new(None);
 
 /// Each resolved backtrace's text once, shared by every block that has it.
+#[expect(
+    clippy::disallowed_types,
+    reason = "inside the global allocator, which a lock whose first park allocates would re-enter"
+)]
 static TEXTS: Mutex<Option<HashSet<Arc<str>>>> = Mutex::new(None);
 
 /// A live thread that recorded a block: where it was at its first record, and on Unix its
@@ -117,6 +134,10 @@ struct Record {
 }
 
 /// Each live thread that recorded a block, by its number.
+#[expect(
+    clippy::disallowed_types,
+    reason = "inside the global allocator, which a lock whose first park allocates would re-enter"
+)]
 static THREADS: Mutex<BTreeMap<u32, Record>> = Mutex::new(BTreeMap::new());
 
 /// The next thread number.

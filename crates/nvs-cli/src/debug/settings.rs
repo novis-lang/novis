@@ -33,9 +33,9 @@
 //! and [`SERVERS_MAX`] servers.
 
 use std::path::PathBuf;
-use std::sync::{Mutex, PoisonError};
 
 use hyper::StatusCode;
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 
 use super::api::error;
@@ -379,7 +379,7 @@ impl Store {
         if let Some(problem) = settings.problem() {
             return error(StatusCode::BAD_REQUEST, &problem);
         }
-        let _writing = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
+        let _writing = self.writing.lock();
         match self.store(&settings) {
             Ok(()) => self.get(),
             Err(err) => error(

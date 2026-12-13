@@ -184,11 +184,12 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, OnceLock};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
 use nvs_diagnostics::{Diagnostic, Diagnostics, SourceMap, code};
+use parking_lot::{Condvar, Mutex};
 
 use crate::render_diagnostics;
 
@@ -1404,20 +1405,17 @@ impl Notify {
 /// What it records is the line each state would have sent, so a case asserts
 /// the protocol rather than the spelling of an enum.
 #[cfg(test)]
-pub(crate) fn recording() -> (Notify, Arc<std::sync::Mutex<Vec<&'static str>>>) {
+pub(crate) fn recording() -> (Notify, Arc<Mutex<Vec<&'static str>>>) {
     #[derive(Debug)]
-    struct Recorder(Arc<std::sync::Mutex<Vec<&'static str>>>);
+    struct Recorder(Arc<Mutex<Vec<&'static str>>>);
 
     impl Supervisor for Recorder {
         fn told(&self, state: State) {
-            self.0
-                .lock()
-                .expect("the recorded states are only taken here")
-                .push(state.line());
+            self.0.lock().push(state.line());
         }
     }
 
-    let log = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let log = Arc::new(Mutex::new(Vec::new()));
     (Notify::to(Arc::new(Recorder(Arc::clone(&log)))), log)
 }
 
@@ -1650,14 +1648,8 @@ impl Heartbeat {
             .spawn(move || {
                 loop {
                     {
-                        let beating = ticking
-                            .beating
-                            .lock()
-                            .unwrap_or_else(PoisonError::into_inner);
-                        let (beating, _) = ticking
-                            .change
-                            .wait_timeout(beating, interval)
-                            .unwrap_or_else(PoisonError::into_inner);
+                        let mut beating = ticking.beating.lock();
+                        ticking.change.wait_for(&mut beating, interval);
                         if !*beating {
                             return;
                         }
@@ -1688,11 +1680,7 @@ impl Heartbeat {
 
 impl Drop for Heartbeat {
     fn drop(&mut self) {
-        *self
-            .shared
-            .beating
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = false;
+        *self.shared.beating.lock() = false;
         self.shared.change.notify_all();
         if let Some(thread) = self.thread.take() {
             // Joined rather than left, so a fleet that has finished cannot be
@@ -4565,20 +4553,14 @@ pub(crate) mod registration {
 
         /// Everything applied through it, in order.
         pub(crate) fn applied(&self) -> Vec<Action> {
-            self.applied
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .clone()
+            self.applied.lock().clone()
         }
     }
 
     #[cfg(test)]
     impl Manager for Recording {
         fn apply(&self, action: &Action) -> std::io::Result<Option<String>> {
-            self.applied
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .push(action.clone());
+            self.applied.lock().push(action.clone());
             let status = matches!(
                 action,
                 Action::Scm {
@@ -6153,7 +6135,6 @@ mod tests {
         .expect("the thread that answers `WatchdogSec`");
         let pings = || {
             sent.lock()
-                .unwrap_or_else(PoisonError::into_inner)
                 .iter()
                 .filter(|line| **line == "WATCHDOG=1")
                 .count()
@@ -7996,7 +7977,7 @@ mod tests {
 
     impl hosted::Running for Hosted {
         fn in_flight(&self) -> usize {
-            let mut falling = self.falling.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut falling = self.falling.lock();
             if falling.is_empty() {
                 0
             } else {
@@ -8011,20 +7992,14 @@ mod tests {
 
     impl hosted::Reporting for Watching {
         fn told(&self, progress: hosted::Progress) {
-            self.0
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .push(progress);
+            self.0.lock().push(progress);
         }
     }
 
     impl Watching {
         /// Everything the manager was told, in order.
         fn reported(&self) -> Vec<hosted::Progress> {
-            self.0
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .clone()
+            self.0.lock().clone()
         }
     }
 
@@ -8057,9 +8032,7 @@ mod tests {
         // `STOPPING=1` to the manager this process installed — a sink another
         // case owns and reads — so this case takes its turn with the others
         // that stop this process.
-        let _in_turn = crate::stop::ONE_STOP_AT_A_TIME
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let _in_turn = crate::stop::ONE_STOP_AT_A_TIME.lock();
 
         // The numbers are matched on both platforms and defined by one, so on
         // the one that defines them they are held to it.

@@ -50,8 +50,9 @@
 //! null pointer, three flags and one empty step per context, and one empty
 //! lock per request tree.
 
+use parking_lot::{Mutex, MutexGuard};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use super::Ctx;
@@ -243,7 +244,7 @@ struct TreeDebugState {
 
 impl TreeDebug {
     fn lock(&self) -> MutexGuard<'_, TreeDebugState> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.0.lock()
     }
 
     fn stop(&self) -> Option<DebugStop> {

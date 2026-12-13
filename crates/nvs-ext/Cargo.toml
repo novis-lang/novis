@@ -44,6 +44,7 @@ brotli = { workspace = true, optional = true }
 nvs-config = { workspace = true, optional = true }
 # Records which built-in component a run used, for observed selection.
 nvs-footprint.workspace = true
+parking_lot.workspace = true
 rand ={ workspace = true, optional = true }
 # `rc` deserializes a source file's text into the `Arc<str>` every compile shares.
 serde = { workspace = true, features = ["rc"] }

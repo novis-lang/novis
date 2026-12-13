@@ -508,6 +508,17 @@ lsp-types = "0.97"
 # `select!` (`crates/nvs-lsp/src/workers.rs`). It is in the lock file through
 # `lsp-server`, so naming it adds no crate.
 crossbeam-channel = "0.5"
+# Every lock and condition variable in the workspace, and the waker lock of the
+# patched `crossbeam-channel` below. `clippy.toml` bans `std`'s. On macOS a
+# `std` mutex, condvar or barrier allocates its pthread object at its first lock
+# or wait, so a lock first used after a reading at rest moved the live heap by
+# 48 or 64 bytes (`rule:programs/memory-comes-back-to-its-baseline`). A
+# `parking_lot` lock is one atomic word on every platform and never allocates;
+# its `new` is `const`, and it has no poisoning. Its parked threads share one
+# process-wide table, which grows with the most threads ever alive and never
+# with requests. Already in the lock file through `string_cache` and
+# `gix-transport`, so naming it adds no crate. Pure Rust, MIT OR Apache-2.0.
+parking_lot = "0.12"
 
 # --- core utilities ---
 anyhow = "1"
@@ -1511,3 +1522,21 @@ pulldown-cmark = { path = "vendor/pulldown-cmark" }
 # `Cargo.lock` pins them, at the versions this lockfile holds for the crates both
 # share. Nothing it adds reaches the binary.
 fancy-regex = { path = "vendor/fancy-regex" }
+# The published 0.5.17 with one patch: the lock in each channel's waker is a
+# `parking_lot` mutex. Upstream's is `std`'s, which on macOS allocates its
+# pthread object at the first blocking receive, so a channel's first wait after
+# a reading at rest moved the live heap
+# (`rule:programs/memory-comes-back-to-its-baseline`). Every channel in the
+# workspace is this crate's, `lsp-server`'s among them, and `clippy.toml` bans
+# `std`'s. The version stays 0.5.17, so every row that names the crate resolves
+# to this copy unchanged, and upgrading means carrying the patch onto the new
+# release. Upstream's tests, benches and examples are not copied.
+crossbeam-channel = { path = "vendor/crossbeam-channel" }
+# The published 0.9.12, which `parking_lot` 0.12 parks its threads through, with
+# one patch: its table of parked threads is made at the first park sized for 256
+# threads, 64 KiB once per process. Upstream sizes it for 3 and makes a larger
+# table at each new peak of threads that ever parked, keeping the old one, so a
+# server whose peak rose by one thread after a reading at rest kept 4 KiB more
+# at the next (`rule:programs/memory-comes-back-to-its-baseline`). The version
+# stays 0.9.12, and upgrading means carrying the patch onto the new release.
+parking_lot_core = { path = "vendor/parking_lot_core" }

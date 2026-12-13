@@ -33,8 +33,9 @@
 //! [`tests::every_part_reads_as_the_whole_parse_does`] fails when the writer's
 //! layout changes.
 
+use parking_lot::Mutex;
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::OnceLock;
 
 use serde_json::Value;
 
@@ -63,10 +64,7 @@ fn member(within: &'static str, indent: usize, key: &str) -> Option<&'static str
 /// the process.
 fn part(section: &str, kind: &str) -> Option<&'static Value> {
     static PARTS: OnceLock<Mutex<HashMap<(String, String), &'static Value>>> = OnceLock::new();
-    let mut parts = PARTS
-        .get_or_init(Mutex::default)
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut parts = PARTS.get_or_init(Mutex::default).lock();
     let at = (section.to_owned(), kind.to_owned());
     if let Some(&value) = parts.get(&at) {
         return Some(value);

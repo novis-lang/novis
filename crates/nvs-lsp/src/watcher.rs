@@ -45,7 +45,7 @@
 
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 use std::time::Duration;
 
 use crossbeam_channel::{Receiver, Sender};
@@ -54,6 +54,7 @@ use lsp_types::notification::{DidChangeWatchedFiles, Notification as _};
 use lsp_types::{DidChangeWatchedFilesParams, FileChangeType, FileEvent};
 use notify::event::{ModifyKind, RenameMode};
 use notify::{EventKind, EventKindMask, RecursiveMode, Watcher as _};
+use parking_lot::RwLock;
 
 use crate::document::uri_of;
 
@@ -102,10 +103,7 @@ impl Counted {
         }
         let inside = path.strip_prefix(&self.root).ok();
         let key = inside.map_or_else(|| path.to_path_buf(), |rest| self.canonical.join(rest));
-        let inputs = self
-            .inputs
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let inputs = self.inputs.read();
         if inputs.contains(&key) || key.parent().is_some_and(|dir| inputs.contains(dir)) {
             return true;
         }
@@ -125,11 +123,7 @@ impl Watched {
     /// Replaces the configuration inputs whose events count with `inputs`.
     pub(crate) fn watch_inputs<'a>(&self, inputs: impl Iterator<Item = &'a Path>) {
         let now: BTreeSet<PathBuf> = inputs.map(Path::to_path_buf).collect();
-        *self
-            .counted
-            .inputs
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = now;
+        *self.counted.inputs.write() = now;
     }
 
     /// Watches `root` and forwards `client`'s messages and the watcher's
@@ -348,7 +342,7 @@ mod tests {
         assert!(!counted.counts(&included), "not an input yet");
         let key = nvs_diagnostics::canonical_key(&included);
         let folder = nvs_diagnostics::canonical_key(root.path()).join("conf.d");
-        *counted.inputs.write().expect("no writer panicked") = [key, folder].into_iter().collect();
+        *counted.inputs.write() = [key, folder].into_iter().collect();
         assert!(counted.counts(&included));
         assert!(counted.counts(&root.join("conf.d").join("mail.cfg")));
     }

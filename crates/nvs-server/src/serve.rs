@@ -94,6 +94,7 @@
 //! `nvs_diagnostics::shared` and bounded by `nvs-cli`'s keep-alive test: 16 in
 //! a debug build, for one keep-alive request to a mount's compiled entry.
 
+use parking_lot::Mutex;
 use std::cell::{Cell, RefCell};
 use std::convert::Infallible;
 use std::io;
@@ -102,8 +103,8 @@ use std::ops::ControlFlow;
 use std::path::Path;
 use std::pin::Pin;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
@@ -1151,10 +1152,9 @@ impl Generations {
         drop(self.drain_for(generation));
     }
 
-    /// The held drain, taking a poisoned lock as the pair it holds: nothing
-    /// done under it can leave the pair half written.
-    fn held(&self) -> std::sync::MutexGuard<'_, (u64, Drain)> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    /// The held drain, locked.
+    fn held(&self) -> parking_lot::MutexGuard<'_, (u64, Drain)> {
+        self.0.lock()
     }
 }
 
@@ -8056,10 +8056,10 @@ pub(crate) mod tests {
     #[test]
     fn a_client_disconnect_leaves_no_isolate_behind() {
         /// What happened, in the order it happened.
-        type Log = Arc<std::sync::Mutex<Vec<&'static str>>>;
+        type Log = Arc<parking_lot::Mutex<Vec<&'static str>>>;
 
         fn note(log: &Log, what: &'static str) {
-            log.lock().expect("a poisoned log").push(what);
+            log.lock().push(what);
         }
 
         /// Files the isolate's release, which is the drop of everything its
@@ -8073,7 +8073,7 @@ pub(crate) mod tests {
             }
         }
 
-        let log: Log = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let log: Log = Arc::new(parking_lot::Mutex::new(Vec::new()));
         let handler = {
             let log = Arc::clone(&log);
             Rc::new(
@@ -8167,7 +8167,7 @@ pub(crate) mod tests {
         nvs_host::run_until_idle(&mut sched).expect("the loop failed");
         client.join().expect("the client thread panicked");
 
-        let events = log.lock().expect("a poisoned log").clone();
+        let events = log.lock().clone();
         assert!(
             events.contains(&"the isolate started"),
             "the isolate never ran, so there was nothing to leave behind: {events:?}"
@@ -8212,12 +8212,10 @@ pub(crate) mod tests {
     #[test]
     fn a_disconnected_clients_isolates_are_left_behind_on_no_core() {
         /// What happened, on which core, in the order it happened.
-        type Log = Arc<std::sync::Mutex<Vec<String>>>;
+        type Log = Arc<parking_lot::Mutex<Vec<String>>>;
 
         fn note(log: &Log, core: &str, what: &str) {
-            log.lock()
-                .expect("a poisoned log")
-                .push(format!("{core}: {what}"));
+            log.lock().push(format!("{core}: {what}"));
         }
 
         /// Files the isolate's release, which is the drop of everything its
@@ -8325,7 +8323,7 @@ pub(crate) mod tests {
         };
         let second_cpu = cpus.get(1).copied().unwrap_or(first_cpu);
 
-        let log: Log = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let log: Log = Arc::new(parking_lot::Mutex::new(Vec::new()));
         let leaving = std::net::TcpListener::bind("127.0.0.1:0").expect("the OS refused a port");
         let leaving_addr = leaving
             .local_addr()
@@ -8385,7 +8383,7 @@ pub(crate) mod tests {
         left.join().expect("the served core panicked");
         kept.join().expect("the neighbouring core panicked");
 
-        let events = log.lock().expect("a poisoned log").clone();
+        let events = log.lock().clone();
         let at = |what: &str| events.iter().position(|event| event == what);
         assert!(
             at("the served core: the isolate started").is_some(),
@@ -8428,10 +8426,10 @@ pub(crate) mod tests {
     }
 
     /// What one served request did after its client went away, in order.
-    type Notes = Arc<std::sync::Mutex<Vec<String>>>;
+    type Notes = Arc<parking_lot::Mutex<Vec<String>>>;
 
     fn noted(notes: &Notes, what: impl Into<String>) {
-        notes.lock().expect("a poisoned log").push(what.into());
+        notes.lock().push(what.into());
     }
 
     /// The note the client files once it has read the server's close, which is
@@ -8474,10 +8472,10 @@ pub(crate) mod tests {
         let serving = booted_on(written);
         let chosen = program.map(tree_of);
         let admission = Arc::clone(&serving.admission);
-        let notes: Notes = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let notes: Notes = Arc::new(parking_lot::Mutex::new(Vec::new()));
         type Then = Box<dyn FnOnce(&mut Ctx, &Notes, &Admission)>;
         let then: RefCell<Option<Then>> = RefCell::new(Some(Box::new(then)));
-        let (started, may_leave) = std::sync::mpsc::channel::<()>();
+        let (started, may_leave) = crossbeam_channel::unbounded::<()>();
         // Taken by the one request, so the sender ends with its program and a
         // program that never runs still lets the client go.
         let started = RefCell::new(Some(started));
@@ -8575,7 +8573,7 @@ pub(crate) mod tests {
         });
         nvs_host::run_until_idle(&mut sched).expect("the loop failed");
         client.join().expect("the client thread panicked");
-        notes.lock().expect("a poisoned log").clone()
+        notes.lock().clone()
     }
 
     /// Two writes with a wait between them, the shape of a script that saves
@@ -8586,13 +8584,7 @@ pub(crate) mod tests {
     fn two_writes(_ctx: &mut Ctx, notes: &Notes, _admission: &Admission) {
         noted(notes, "the first write");
         let bound = Instant::now() + Duration::from_secs(10);
-        let closed = || {
-            notes
-                .lock()
-                .expect("a poisoned log")
-                .iter()
-                .any(|note| note == CLOSED)
-        };
+        let closed = || notes.lock().iter().any(|note| note == CLOSED);
         while !closed() && Instant::now() < bound {
             if matches!(nvs_host::sleep(Duration::from_millis(5)), Woken::Cancelled) {
                 noted(notes, "cancelled");
@@ -8792,7 +8784,7 @@ pub(crate) mod tests {
         );
         let watched = Rc::new(watchdog.register_requests());
         let serving = booted_on("[limits]\nwall_time = \"100ms\"\n");
-        let (told, flagged) = std::sync::mpsc::channel::<bool>();
+        let (told, flagged) = crossbeam_channel::unbounded::<bool>();
         let handler = Rc::new(
             move |request: Request<Incoming>, _origin: Origin, _: &Record| {
                 let (inbound, supply) = carrying(request);
@@ -9950,7 +9942,7 @@ pub(crate) mod tests {
         let addr = listener
             .local_addr()
             .expect("a bound listener had no address");
-        let (armed, parked) = std::sync::mpsc::channel::<()>();
+        let (armed, parked) = crossbeam_channel::unbounded::<()>();
 
         let client = std::thread::spawn(move || {
             let mut tight = TcpStream::connect(addr).expect("the loopback refused a connection");
@@ -12753,8 +12745,8 @@ pub(crate) mod tests {
         /// moments apart from the outside.
         fn one_core(
             listener: std::net::TcpListener,
-            accepted: std::sync::mpsc::Sender<()>,
-            returned: std::sync::mpsc::Sender<()>,
+            accepted: crossbeam_channel::Sender<()>,
+            returned: crossbeam_channel::Sender<()>,
         ) -> impl FnOnce(&mut nvs_host::Scheduler) + Send + 'static {
             move |sched| {
                 // The socket is bound before any worker exists and each core
@@ -12815,10 +12807,10 @@ pub(crate) mod tests {
             .local_addr()
             .expect("a bound listener had no address");
 
-        let (first_handed_over, _first_accepted) = std::sync::mpsc::channel();
-        let (first_at_zero, first_returned) = std::sync::mpsc::channel();
-        let (second_handed_over, second_accepted) = std::sync::mpsc::channel();
-        let (second_at_zero, second_returned) = std::sync::mpsc::channel();
+        let (first_handed_over, _first_accepted) = crossbeam_channel::unbounded();
+        let (first_at_zero, first_returned) = crossbeam_channel::unbounded();
+        let (second_handed_over, second_accepted) = crossbeam_channel::unbounded();
+        let (second_at_zero, second_returned) = crossbeam_channel::unbounded();
 
         let first_worker = nvs_host::Worker::spawn(
             first_cpu,
@@ -12867,7 +12859,7 @@ pub(crate) mod tests {
         assert!(
             matches!(
                 second_returned.try_recv(),
-                Err(std::sync::mpsc::TryRecvError::Empty)
+                Err(crossbeam_channel::TryRecvError::Empty)
             ),
             "a core returned with a connection still in flight, so the process would exit on the \
              first core's tally rather than on the last one's"
@@ -13814,7 +13806,7 @@ pub(crate) mod tests {
         listener: std::net::TcpListener,
         serving: Serving,
         connections: usize,
-        admitted: std::sync::mpsc::Sender<()>,
+        admitted: crossbeam_channel::Sender<()>,
     ) -> impl FnOnce(&mut nvs_host::Scheduler) + Send + 'static {
         move |sched| {
             let mut listener =
@@ -13931,8 +13923,8 @@ pub(crate) mod tests {
             .local_addr()
             .expect("a bound listener had no address");
 
-        let (hot_asked, hot_admitted) = std::sync::mpsc::channel();
-        let (idle_asked, idle_admitted) = std::sync::mpsc::channel();
+        let (hot_asked, hot_admitted) = crossbeam_channel::unbounded();
+        let (idle_asked, idle_admitted) = crossbeam_channel::unbounded();
 
         let hot_worker = nvs_host::Worker::spawn(
             first_cpu,
@@ -14041,7 +14033,7 @@ pub(crate) mod tests {
         let addr = socket
             .local_addr()
             .expect("a bound listener had no address");
-        let (asked, admitted) = std::sync::mpsc::channel();
+        let (asked, admitted) = crossbeam_channel::unbounded();
         let worker =
             nvs_host::Worker::spawn(cpu, one_admitting_core(socket, serving, WAITING, asked))
                 .expect("the OS refused a worker thread");
@@ -14159,8 +14151,8 @@ pub(crate) mod tests {
     fn one_wedged_core(
         watchdog: Arc<nvs_host::Watchdog>,
         cpu: nvs_host::CpuId,
-        wedged: std::sync::mpsc::Sender<()>,
-        released: std::sync::mpsc::Receiver<()>,
+        wedged: crossbeam_channel::Sender<()>,
+        released: crossbeam_channel::Receiver<()>,
     ) -> impl FnOnce(&mut nvs_host::Scheduler) + Send + 'static {
         move |sched| {
             let _installed = nvs_host::reactor::install(
@@ -14234,7 +14226,7 @@ pub(crate) mod tests {
             return;
         };
 
-        let (reported, stalls) = std::sync::mpsc::channel();
+        let (reported, stalls) = crossbeam_channel::unbounded();
         // A sink of its own rather than `Watchdog::new`'s floor, because what
         // is under test is which core is reported and how long it took, and
         // both of those are the record's fields rather than its wording.
@@ -14246,8 +14238,8 @@ pub(crate) mod tests {
         let addr = socket
             .local_addr()
             .expect("a bound listener had no address");
-        let (wedged, is_wedged) = std::sync::mpsc::channel();
-        let (release, released) = std::sync::mpsc::channel();
+        let (wedged, is_wedged) = crossbeam_channel::unbounded();
+        let (release, released) = crossbeam_channel::unbounded();
 
         let serving_worker = nvs_host::Worker::spawn(
             serving_cpu,
@@ -14291,7 +14283,7 @@ pub(crate) mod tests {
         assert!(
             matches!(
                 stalls.recv_timeout(MARGIN * 3),
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+                Err(crossbeam_channel::RecvTimeoutError::Timeout)
             ),
             "a second report arrived: either the turning core was reported as wedged, or one \
              episode was reported once per sweep"

@@ -1292,11 +1292,7 @@ impl Ctx {
         // Claimed before the handler lowers the flag, so the clock's own raise
         // has either landed already or will not come
         // ([`crate::SafepointView::stop_at_wall_time`]).
-        *self
-            .tree
-            .wall_stop
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = true;
+        *self.tree.wall_stop.lock() = true;
         super::safepoint::write_wall_sweep_line(self.tree.wall_deadline());
         self.run_limit_handler(crate::Limit::WallTime);
         crate::Fault::fatal(self.wall_time_message())

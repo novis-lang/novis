@@ -24,9 +24,10 @@
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
-use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
+
+use crossbeam_channel::Receiver;
 
 use nvs_ldap::ber::{self, Writer, tag};
 use nvs_ldap::{Connection, Endpoint, Filter, Kind, Scope, SearchRequest, Tls, Url};
@@ -102,10 +103,10 @@ fn admin(ca: &std::path::Path) -> Connection {
 
 /// A peer on loopback that records every byte it receives and answers each
 /// whole message with what `reply` returns for its message ID.
-fn peer(reply: fn(i64) -> Option<Vec<u8>>) -> (u16, mpsc::Receiver<Vec<u8>>) {
+fn peer(reply: fn(i64) -> Option<Vec<u8>>) -> (u16, Receiver<Vec<u8>>) {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a loopback port");
     let port = listener.local_addr().expect("its address").port();
-    let (tx, rx) = mpsc::channel();
+    let (tx, rx) = crossbeam_channel::unbounded();
     thread::spawn(move || {
         let Ok((mut stream, _)) = listener.accept() else {
             return;

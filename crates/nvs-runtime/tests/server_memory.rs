@@ -9,20 +9,20 @@
 //! at a time under [`SERIAL`], each on threads of its own, and this file is a
 //! binary of its own so no other suite's threads publish into the same sum.
 
-use std::sync::{Arc, Barrier, Mutex, mpsc};
+use std::sync::{Arc, Barrier};
 
+use crossbeam_channel::unbounded;
 use nvs_config::Snapshot;
 use nvs_runtime::{Ctx, Fault, OutputSink, SafepointFlags, budget};
+use parking_lot::{Mutex, MutexGuard};
 
 /// One case at a time: every case reads the process's sum.
 static SERIAL: Mutex<()> = Mutex::new(());
 
 const MIB: usize = 1 << 20;
 
-fn serial() -> std::sync::MutexGuard<'static, ()> {
-    SERIAL
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+fn serial() -> MutexGuard<'static, ()> {
+    SERIAL.lock()
 }
 
 /// A context reading `written` as its configuration, output discarded.
@@ -137,9 +137,9 @@ fn the_sum_counts_every_core_and_no_other_thread() {
 #[test]
 fn a_crossing_stops_the_request_that_grew_and_no_other() {
     let _serial = serial();
-    let (ready_tx, ready_rx) = mpsc::channel::<()>();
-    let (crossed_tx, crossed_rx) = mpsc::channel::<()>();
-    let (checked_tx, checked_rx) = mpsc::channel::<(bool, bool)>();
+    let (ready_tx, ready_rx) = unbounded::<()>();
+    let (crossed_tx, crossed_rx) = unbounded::<()>();
+    let (checked_tx, checked_rx) = unbounded::<(bool, bool)>();
 
     // A capped request on another core, idle while the first one grows.
     let other = std::thread::spawn(move || {

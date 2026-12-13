@@ -39,8 +39,10 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, RwLock};
+
+use parking_lot::RwLock;
 
 #[cfg(debug_assertions)]
 use nvs_diagnostics::shared;
@@ -647,33 +649,16 @@ impl Published {
     /// `nvs serve` calls it, so the folders of a job or a program that ran once are not kept
     /// past it (`rule:programs/memory-comes-back-to-its-baseline`). The next call for a path works
     /// its folder out again, with one `canonical` of the path.
-    ///
-    /// # Panics
-    ///
-    /// As [`folder`](Published::folder).
     pub fn forget_folders(&self) {
-        let forgotten = std::mem::take(
-            &mut self
-                .resolved
-                .write()
-                .expect("the publish's resolutions are never poisoned")
-                .folders,
-        );
+        let forgotten = std::mem::take(&mut self.resolved.write().folders);
         drop(forgotten);
     }
 
     /// Frees the app folder kept for `entry`, and the map's room once it is empty. A core that
     /// kept a folder for a program unloaded in the meantime calls it, so the rest does not depend
     /// on which of the two ran first.
-    ///
-    /// # Panics
-    ///
-    /// As [`folder`](Published::folder).
     pub fn forget_folder(&self, entry: &Path) {
-        let mut resolved = self
-            .resolved
-            .write()
-            .expect("the publish's resolutions are never poisoned");
+        let mut resolved = self.resolved.write();
         let forgotten = resolved.folders.remove(entry);
         if resolved.folders.is_empty() {
             resolved.folders = HashMap::new();
@@ -684,16 +669,9 @@ impl Published {
 
     /// Every distinct snapshot this publish has folded so far, the host's among them: what a
     /// process-wide sum over the entries, such as admission's per-request cap, is taken across.
-    ///
-    /// # Panics
-    ///
-    /// As [`entry`](Published::entry).
     #[must_use]
     pub fn snapshots(&self) -> Vec<Arc<Snapshot>> {
-        let resolved = self
-            .resolved
-            .read()
-            .expect("the publish's resolutions are never poisoned");
+        let resolved = self.resolved.read();
         std::iter::once(Arc::clone(&self.host))
             .chain(resolved.chains.values().cloned())
             .collect()
@@ -705,15 +683,10 @@ impl Published {
     /// Worked out once per path and kept, so a request whose entry is known pays one map lookup.
     /// An entry that cannot be examined has the folder its path names: the run that starts from
     /// it fails at its own read of the file.
-    ///
-    /// # Panics
-    ///
-    /// If a thread panicked while holding the lock, which nothing under it can do.
     pub fn folder(&self, entry: &Path, files: &dyn Files) -> Arc<Path> {
-        let lock = "the publish's resolutions are never poisoned";
         #[cfg(debug_assertions)]
         shared::wrote(shared::Line::PublishLock, 2);
-        if let Some(found) = self.resolved.read().expect(lock).folders.get(entry) {
+        if let Some(found) = self.resolved.read().folders.get(entry) {
             #[cfg(debug_assertions)]
             shared::wrote(shared::Line::Folder, 2);
             return Arc::clone(found);
@@ -727,7 +700,7 @@ impl Published {
         let canonical = resolved.unwrap_or_else(|| entry.to_path_buf());
         let keys = app::keys(&self.blocks.apps, &matched);
         let folder: Arc<Path> = app::folder(&canonical, &keys).into();
-        let mut resolved = self.resolved.write().expect(lock);
+        let mut resolved = self.resolved.write();
         Arc::clone(
             resolved
                 .folders
@@ -745,20 +718,15 @@ impl Published {
     /// # Errors
     ///
     /// `E0605` when `entry` cannot be examined, and `E0601` if its chain does not fold.
-    ///
-    /// # Panics
-    ///
-    /// If a thread panicked while holding the lock, which nothing under it can do.
     pub fn entry(&self, entry: &Path, files: &dyn Files) -> Result<Arc<Snapshot>, Diagnostic> {
         if self.blocks.apps.is_empty() {
             #[cfg(debug_assertions)]
             shared::wrote(shared::Line::Snapshot, 2);
             return Ok(Arc::clone(&self.host));
         }
-        let lock = "the publish's resolutions are never poisoned";
         #[cfg(debug_assertions)]
         shared::wrote(shared::Line::PublishLock, 2);
-        if let Some(found) = self.resolved.read().expect(lock).entries.get(entry) {
+        if let Some(found) = self.resolved.read().entries.get(entry) {
             #[cfg(debug_assertions)]
             shared::wrote(shared::Line::Snapshot, 2);
             return Ok(Arc::clone(found));
@@ -768,7 +736,7 @@ impl Published {
         })?;
         #[cfg(debug_assertions)]
         shared::wrote(shared::Line::PublishLock, 2);
-        if let Some(found) = self.resolved.read().expect(lock).entries.get(&canonical) {
+        if let Some(found) = self.resolved.read().entries.get(&canonical) {
             #[cfg(debug_assertions)]
             shared::wrote(shared::Line::Snapshot, 2);
             return Ok(Arc::clone(found));
@@ -777,12 +745,7 @@ impl Published {
         let known = if chain.is_empty() {
             Some(Arc::clone(&self.host))
         } else {
-            self.resolved
-                .read()
-                .expect(lock)
-                .chains
-                .get(&chain)
-                .cloned()
+            self.resolved.read().chains.get(&chain).cloned()
         };
         let snapshot = match known {
             Some(snapshot) => snapshot,
@@ -791,13 +754,12 @@ impl Published {
                 folded.fold(&self.blocks, &chain, files)?;
                 let folded = Arc::new(folded);
                 crate::limits::resolved(&folded);
-                let mut resolved = self.resolved.write().expect(lock);
+                let mut resolved = self.resolved.write();
                 Arc::clone(resolved.chains.entry(chain).or_insert(folded))
             }
         };
         self.resolved
             .write()
-            .expect(lock)
             .entries
             .insert(canonical, Arc::clone(&snapshot));
         Ok(snapshot)
@@ -850,10 +812,6 @@ impl Current {
 
     /// The published set serving now and its [`generation`](Current::generation), read under one
     /// lock so the two always agree.
-    ///
-    /// # Panics
-    ///
-    /// As [`load`](Current::load).
     #[must_use]
     pub fn published_at(&self) -> (u64, Arc<Published>) {
         #[cfg(debug_assertions)]
@@ -861,29 +819,19 @@ impl Current {
             shared::wrote(shared::Line::CurrentLock, 2);
             shared::wrote(shared::Line::Publish, 2);
         }
-        let set = self
-            .set
-            .read()
-            .expect("the snapshot lock is never poisoned");
+        let set = self.set.read();
         (self.generation(), Arc::clone(&set))
     }
 
     /// Stores `set` and moves the generation, both under the write lock: the one way a set is
     /// published.
     fn swap(&self, set: Published) {
-        let mut held = self
-            .set
-            .write()
-            .expect("the snapshot lock is never poisoned");
+        let mut held = self.set.write();
         *held = Arc::new(set);
         self.generation.fetch_add(1, Ordering::Release);
     }
 
     /// The published set serving now, for a request to take its entry's snapshot from.
-    ///
-    /// # Panics
-    ///
-    /// As [`load`](Current::load).
     #[must_use]
     pub fn published(&self) -> Arc<Published> {
         #[cfg(debug_assertions)]
@@ -891,21 +839,10 @@ impl Current {
             shared::wrote(shared::Line::CurrentLock, 2);
             shared::wrote(shared::Line::Publish, 2);
         }
-        Arc::clone(
-            &self
-                .set
-                .read()
-                .expect("the snapshot lock is never poisoned"),
-        )
+        Arc::clone(&self.set.read())
     }
 
     /// The host's snapshot serving now, for a request to hold for its whole life.
-    ///
-    /// # Panics
-    ///
-    /// If a thread panicked while holding the lock. Nothing this module does under that lock can
-    /// panic — an `Arc` clone and an `Arc` store — so a poisoned lock here would mean the process
-    /// is already unwinding through something else.
     #[must_use]
     pub fn load(&self) -> Arc<Snapshot> {
         #[cfg(debug_assertions)]
@@ -913,13 +850,7 @@ impl Current {
             shared::wrote(shared::Line::CurrentLock, 2);
             shared::wrote(shared::Line::Snapshot, 2);
         }
-        Arc::clone(
-            &self
-                .set
-                .read()
-                .expect("the snapshot lock is never poisoned")
-                .host,
-        )
+        Arc::clone(&self.set.read().host)
     }
 
     /// Publishes `next`, after carrying the running snapshot's `Boot` values into it.
@@ -933,10 +864,6 @@ impl Current {
     /// # Errors
     ///
     /// `E0601` if carrying a `Boot` value produces a tree that does not deserialize.
-    ///
-    /// # Panics
-    ///
-    /// If a thread panicked while holding the lock — see [`load`](Current::load).
     pub fn publish(&self, next: Snapshot) -> Result<Reload, Diagnostic> {
         self.publish_keeping(next, &[])
     }
@@ -950,10 +877,6 @@ impl Current {
     /// does not hold back an unrelated change.
     ///
     /// # Errors
-    ///
-    /// As [`publish`](Current::publish).
-    ///
-    /// # Panics
     ///
     /// As [`publish`](Current::publish).
     pub fn publish_keeping(&self, next: Snapshot, keep: &[&str]) -> Result<Reload, Diagnostic> {
@@ -974,10 +897,6 @@ impl Current {
     ///
     /// As [`publish`](Current::publish), and as [`Published::new`]. Either leaves the previous set
     /// serving.
-    ///
-    /// # Panics
-    ///
-    /// As [`publish`](Current::publish).
     pub fn publish_set(
         &self,
         next: Snapshot,

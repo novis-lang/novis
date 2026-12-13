@@ -129,10 +129,11 @@
 //! home of what each form needs, and nothing about either is a question for the
 //! transport here.
 
+use parking_lot::{Condvar, Mutex};
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use nvs_runtime::{Ctx, Drain, OutputSink, TaskPanic, TaskRoot};
@@ -277,7 +278,7 @@ impl std::fmt::Debug for Inbox {
         // printed is the state a reader of one of these actually asks about —
         // how much work is here and whether the core is still taking any.
         f.debug_struct("Inbox")
-            .field("queued", &lock(&self.queue).len())
+            .field("queued", &self.queue.lock().len())
             .field("live", &self.live())
             .field("closed", &self.is_closed())
             .finish_non_exhaustive()
@@ -315,7 +316,7 @@ impl Inbox {
     /// [`Answer::Stopped`] through [`Answering`]'s `Drop`, which is what the
     /// parent is parked to read.
     fn post(&self, start: Start) -> Option<Start> {
-        let mut queue = lock(&self.queue);
+        let mut queue = self.queue.lock();
         if self.is_closed() {
             return Some(start);
         }
@@ -335,7 +336,7 @@ impl Inbox {
 
     /// Everything written since the last drain.
     fn take(&self) -> Vec<Start> {
-        lock(&self.queue).drain(..).collect()
+        self.queue.lock().drain(..).collect()
     }
 
     /// Stops this core receiving and answers everything still queued.
@@ -384,14 +385,14 @@ impl<T> Answering<T> {
     /// once, whether or not this was ever called, so the two endings have one
     /// path and a child that never answered cannot leave a parent parked.
     fn answered(&mut self, answer: Answer<T>) {
-        *lock(&self.slot) = Some(answer);
+        *self.slot.lock() = Some(answer);
     }
 }
 
 impl<T> Drop for Answering<T> {
     fn drop(&mut self) {
         {
-            let mut slot = lock(&self.slot);
+            let mut slot = self.slot.lock();
             if slot.is_none() {
                 // Nothing was ever written, so this child was torn down — the
                 // cancellation the parent sent, or the core closing under it.
@@ -498,7 +499,7 @@ impl<T> Posted<T> {
     /// park would otherwise wait out.
     pub fn collect(self) -> Answer<T> {
         loop {
-            if let Some(answer) = lock(&self.slot).take() {
+            if let Some(answer) = self.slot.lock().take() {
                 return answer;
             }
             let resumed = suspend_current(Waiting::ParkedPast(PastWallTime::Join));
@@ -899,7 +900,7 @@ where
 /// answer shape, as [`crate::blocking::pool_size`].
 #[must_use]
 pub fn cores_started() -> (usize, usize) {
-    let cores = lock(cores());
+    let cores = cores().lock();
     (cores.started(), cores.bound)
 }
 
@@ -1003,7 +1004,7 @@ impl Drop for Registered {
                 *mine = None;
             }
         });
-        lock(cores()).deregister(&self.inbox);
+        cores().lock().deregister(&self.inbox);
     }
 }
 
@@ -1029,7 +1030,7 @@ impl Drop for Registered {
 /// what the receptionist here is told by, and the module doc's *Such a core ends
 /// with the process's drain* owns what it does when it is.
 pub fn register_this_core(sched: &mut Scheduler, draining: &Drain) -> Registered {
-    let inbox = lock(cores()).register();
+    let inbox = cores().lock().register();
     // This thread's own core, so that a placement written here tries every
     // sibling before this inbox — [`WorkerCores::pick`]'s `mine`.
     MINE.with(|mine| *mine.borrow_mut() = Some(Arc::clone(&inbox)));
@@ -1044,7 +1045,7 @@ pub fn register_this_core(sched: &mut Scheduler, draining: &Drain) -> Registered
     // A skip that waits for every serving core to register reads the set under this lock.
     {
         let (lock_, changed) = &QUIET_CHANGED;
-        let _held = lock(lock_);
+        let _held = lock_.lock();
         changed.notify_all();
     }
     Registered { inbox }
@@ -1093,7 +1094,8 @@ pub fn task_cores_bound() -> usize {
 
 /// How many serving cores are registered now.
 fn serving_cores() -> usize {
-    lock(cores())
+    cores()
+        .lock()
         .cores
         .iter()
         .filter(|core| core.worker.is_none())
@@ -1138,7 +1140,7 @@ pub(crate) fn publish_quiet(skipped: u64, rested: bool, collects: u64) {
         inbox.collects.store(collects, Ordering::SeqCst);
         if WAITING.load(Ordering::SeqCst) > 0 {
             let (lock_, changed) = &QUIET_CHANGED;
-            let _held = lock(lock_);
+            let _held = lock_.lock();
             changed.notify_all();
         }
     });
@@ -1152,7 +1154,7 @@ pub(crate) fn publish_quiet(skipped: u64, rested: bool, collects: u64) {
 /// also dropped what those tasks let go of, such as the units the long idle unloaded.
 pub(crate) fn ring_every_core_and_wait(collects: u64, within: Duration) {
     let (rung, serving): (Vec<_>, Vec<_>) = {
-        let set = lock(cores());
+        let set = cores().lock();
         let rung = set
             .cores
             .iter()
@@ -1172,7 +1174,7 @@ pub(crate) fn ring_every_core_and_wait(collects: u64, within: Duration) {
     }
     let deadline = Instant::now() + within;
     let (lock_, changed) = &QUIET_CHANGED;
-    let mut held = lock(lock_);
+    let mut held = lock_.lock();
     while !serving
         .iter()
         .all(|inbox: &Arc<Inbox>| inbox.collects.load(Ordering::SeqCst) >= collects)
@@ -1181,10 +1183,7 @@ pub(crate) fn ring_every_core_and_wait(collects: u64, within: Duration) {
         if now >= deadline {
             break;
         }
-        held = changed
-            .wait_timeout(held, deadline - now)
-            .unwrap_or_else(PoisonError::into_inner)
-            .0;
+        changed.wait_for(&mut held, deadline - now);
     }
     drop(held);
     WAITING.fetch_sub(1, Ordering::SeqCst);
@@ -1221,23 +1220,20 @@ pub fn skip_idle(by: Duration, within: Duration) -> Rested {
     {
         let expected = EXPECTED_SERVING.load(Ordering::SeqCst);
         let (lock_, changed) = &QUIET_CHANGED;
-        let mut held = lock(lock_);
+        let mut held = lock_.lock();
         while serving_cores() < expected {
             let now = Instant::now();
             if now >= deadline {
                 break;
             }
-            held = changed
-                .wait_timeout(held, deadline - now)
-                .unwrap_or_else(PoisonError::into_inner)
-                .0;
+            changed.wait_for(&mut held, deadline - now);
         }
     }
     nvs_runtime::budget::skip_idle_time(by);
     // After the move, so a core that reads this count also reads the moved clock.
     let target = SKIPS.fetch_add(1, Ordering::SeqCst) + 1;
     let (rung, serving): (Vec<_>, Vec<_>) = {
-        let set = lock(cores());
+        let set = cores().lock();
         let rung = set
             .cores
             .iter()
@@ -1257,7 +1253,7 @@ pub fn skip_idle(by: Duration, within: Duration) -> Rested {
         inbox.ring();
     }
     let (lock_, changed) = &QUIET_CHANGED;
-    let mut held = lock(lock_);
+    let mut held = lock_.lock();
     loop {
         if serving.iter().all(|inbox| read(inbox) >> 1 >= target) {
             break;
@@ -1266,10 +1262,7 @@ pub fn skip_idle(by: Duration, within: Duration) -> Rested {
         if now >= deadline {
             break;
         }
-        held = changed
-            .wait_timeout(held, deadline - now)
-            .unwrap_or_else(PoisonError::into_inner)
-            .0;
+        changed.wait_for(&mut held, deadline - now);
     }
     drop(held);
     WAITING.fetch_sub(1, Ordering::SeqCst);
@@ -1366,7 +1359,7 @@ pub fn destination() -> Option<Destination> {
 fn destination_on(cores: &Mutex<WorkerCores>) -> Option<Destination> {
     let me = current_task()?;
     let mine = MINE.with(|mine| mine.borrow().clone());
-    let inbox = lock(cores).pick(mine.as_ref())?;
+    let inbox = cores.lock().pick(mine.as_ref())?;
     // Rule 1's ordering, and the reason the core is picked first: the handle
     // exists before anything can be written to the inbox that would fire it.
     let wake = reactor::with_current(|reactor| reactor.remote_wake(me))?;
@@ -1508,7 +1501,7 @@ fn receive(inbox: &Arc<Inbox>, ending: Option<&Drain>) {
             let started = spawn_child(Ctx::new(OutputSink::Sink), TaskRoot::Request, move |_| {
                 job()
             });
-            *lock(&placed.child) = started;
+            *placed.child.lock() = started;
             live.push(placed);
         }
         live.retain(|placed| {
@@ -1518,7 +1511,7 @@ fn receive(inbox: &Arc<Inbox>, ending: Option<&Drain>) {
             if placed.is_cancelled() {
                 // Marks and returns; the child dies on this core's own teardown
                 // path, and its `Answering` is what tells the parent so.
-                if let Some(id) = *lock(&placed.child) {
+                if let Some(id) = *placed.child.lock() {
                     cancel_task(id);
                 }
             }
@@ -1549,7 +1542,7 @@ fn receive(inbox: &Arc<Inbox>, ending: Option<&Drain>) {
 /// [`RemoteWake::wake`]'s own account of it — and a bell that is already in
 /// flight needs no second one, which is what taking the handle out answers.
 fn ring(bell: &Mutex<Option<RemoteWake>>) {
-    if let Some(wake) = lock(bell).take() {
+    if let Some(wake) = bell.lock().take() {
         let _ = wake.wake();
     }
 }
@@ -1563,23 +1556,10 @@ fn arm(inbox: &Inbox) {
     let Some(me) = current_task() else {
         return;
     };
-    let mut bell = lock(&inbox.bell);
+    let mut bell = inbox.bell.lock();
     if bell.is_none() {
         *bell = reactor::with_current(|reactor| reactor.remote_wake(me));
     }
-}
-
-/// The lock, with a poisoned one taken anyway.
-///
-/// Nothing in this module panics while holding one, so poisoning can only be
-/// inherited from a job's unwind — and what is behind these locks is a queue of
-/// boxes, an `Option` and an answer slot, none of which is less consistent for
-/// it. Refusing instead would wedge every later placement on one panicking
-/// child, which is precisely the tier B failure
-/// `rule:http-server/a-requests-blast-radius-is-bounded-at-four-tiers` exists to
-/// prevent.
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 #[cfg(test)]
@@ -1588,7 +1568,6 @@ mod tests {
     use nvs_runtime::HelperFrame;
     use std::cell::Cell;
     use std::rc::Rc;
-    use std::sync::mpsc;
     use std::thread::ThreadId;
     use std::time::Duration;
 
@@ -1608,7 +1587,7 @@ mod tests {
             task_cores_bound() >= 1 + bound() + 3,
             "a set that started no core yet was not counted"
         );
-        assert_eq!(owned.cores.lock().expect("the set").started(), 0);
+        assert_eq!(owned.cores.lock().started(), 0);
     }
 
     /// Where a task on this thread's core leaves what its placement answered,
@@ -1700,8 +1679,8 @@ mod tests {
     #[test]
     fn a_cancelled_parent_cancels_its_worker_child_across_cores() {
         let (mut sched, _installed) = core();
-        let (stopped, child_stopped) = mpsc::channel();
-        let (running, child_running) = mpsc::channel();
+        let (stopped, child_stopped) = crossbeam_channel::unbounded();
+        let (running, child_running) = crossbeam_channel::unbounded();
 
         let answer: Collected<()> = Rc::new(Cell::new(None));
         let collected = Rc::clone(&answer);
@@ -1745,7 +1724,7 @@ mod tests {
 
     /// Reports that the far side's task has ended, from the teardown that ends
     /// it — the one place a force-unwound stack can still say anything.
-    struct Stopping(mpsc::Sender<()>);
+    struct Stopping(crossbeam_channel::Sender<()>);
 
     impl Drop for Stopping {
         fn drop(&mut self) {
@@ -1757,13 +1736,13 @@ mod tests {
     fn worker_cores_are_started_lazily_and_bounded_by_the_core_count() {
         let cores = Arc::new(Mutex::new(WorkerCores::new(2)));
         assert_eq!(
-            lock(&cores).started(),
+            cores.lock().started(),
             0,
             "a set started a core before anything was placed on it"
         );
 
-        let (up, arrived) = mpsc::channel();
-        let (release, go) = mpsc::channel::<()>();
+        let (up, arrived) = crossbeam_channel::unbounded();
+        let (release, go) = crossbeam_channel::unbounded::<()>();
         let go = Arc::new(Mutex::new(go));
 
         // The placing side is a core of its own, so the assertions below can be
@@ -1780,7 +1759,7 @@ mod tests {
                 sched.spawn(ctx(), TaskRoot::Worker, move |_| {
                     let answer = place_on(&cores, move || {
                         up.send(()).expect("the test went away");
-                        lock(&go).recv().expect("the test went away");
+                        go.lock().recv().expect("the test went away");
                     });
                     assert!(matches!(answer, Answer::Value(())));
                     counted.set(counted.get() + 1);
@@ -1798,7 +1777,7 @@ mod tests {
                 .expect("a placement never reached a core");
         }
         assert_eq!(
-            lock(&cores).started(),
+            cores.lock().started(),
             2,
             "the bound was exceeded, or a core was not started for work that was waiting"
         );
@@ -1812,7 +1791,7 @@ mod tests {
         }
         assert_eq!(placer.join().expect("the placing core panicked"), 3);
         assert_eq!(
-            lock(&cores).started(),
+            cores.lock().started(),
             2,
             "the set grew while it was draining"
         );
@@ -1829,15 +1808,15 @@ mod tests {
     #[test]
     fn a_registered_core_runs_placements_on_a_scheduler_this_set_never_started() {
         let cores = Arc::new(Mutex::new(WorkerCores::new(2)));
-        let inbox = lock(&cores).register();
+        let inbox = cores.lock().register();
         assert_eq!(
-            lock(&cores).started(),
+            cores.lock().started(),
             0,
             "registering a core started a thread for it"
         );
 
         let mine = Arc::clone(&inbox);
-        let (up, arrived) = mpsc::channel();
+        let (up, arrived) = crossbeam_channel::unbounded();
         let registered = std::thread::spawn(move || {
             let (mut sched, _installed) = core();
             let drained = Arc::clone(&mine);
@@ -1873,12 +1852,12 @@ mod tests {
             "the placement ran somewhere other than the core it was handed"
         );
         assert_eq!(
-            lock(&cores).started(),
+            cores.lock().started(),
             0,
             "a set that could reach a core started one of its own anyway"
         );
 
-        lock(&cores).deregister(&inbox);
+        cores.lock().deregister(&inbox);
         registered.join().expect("the registered core panicked");
         assert!(
             inbox.is_closed(),
@@ -1900,7 +1879,7 @@ mod tests {
     fn a_draining_core_answers_what_it_holds_and_then_its_receptionist_goes() {
         let draining = Drain::detached();
         let cores = Arc::new(Mutex::new(WorkerCores::new(2)));
-        let inbox = lock(&cores).register();
+        let inbox = cores.lock().register();
 
         let mine = Arc::clone(&inbox);
         let ending = draining.clone();
@@ -1919,8 +1898,8 @@ mod tests {
             }
         });
 
-        let (running, started) = mpsc::channel();
-        let (release, held) = mpsc::channel();
+        let (running, started) = crossbeam_channel::unbounded();
+        let (release, held) = crossbeam_channel::unbounded();
         let placing = Arc::clone(&cores);
         let placer = std::thread::spawn(move || {
             let (mut sched, _installed) = core();
@@ -2060,8 +2039,8 @@ mod tests {
         let cores = Mutex::new(WorkerCores::new(2));
         let (mut sched, _installed) = core();
 
-        let (first_up, first_arrived) = mpsc::channel();
-        let (second_up, second_arrived) = mpsc::channel();
+        let (first_up, first_arrived) = crossbeam_channel::unbounded();
+        let (second_up, second_arrived) = crossbeam_channel::unbounded();
 
         let answers: Rc<Cell<Option<(ThreadId, ThreadId)>>> = Rc::new(Cell::new(None));
         let collected = Rc::clone(&answers);
@@ -2197,7 +2176,7 @@ mod tests {
             "what came back was not the function that was handed in"
         );
         assert_eq!(
-            lock(&cores).started(),
+            cores.lock().started(),
             0,
             "a core was started for a placement that was never made"
         );

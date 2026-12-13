@@ -1351,8 +1351,8 @@ mod tests {
     /// both subscribers on this one are queued it.
     #[test]
     fn a_message_one_subscriber_cannot_read_still_reaches_the_others_through_the_drain() {
-        let (joined, listening) = std::sync::mpsc::channel();
-        let (published, sent) = std::sync::mpsc::channel::<()>();
+        let (joined, listening) = crossbeam_channel::unbounded();
+        let (published, sent) = crossbeam_channel::unbounded::<()>();
         let subscribers = std::thread::spawn(move || {
             let reads = declaring("Note");
             let lacks = declaring("Other");
@@ -1467,8 +1467,8 @@ mod tests {
     /// be one core reading another's map.
     #[test]
     fn a_publish_reaches_a_subscriber_on_another_core() {
-        let (joined, listening) = std::sync::mpsc::channel();
-        let (published, sent) = std::sync::mpsc::channel::<()>();
+        let (joined, listening) = crossbeam_channel::unbounded();
+        let (published, sent) = crossbeam_channel::unbounded::<()>();
         let subscriber = std::thread::spawn(move || {
             let mut ctx = connected();
             call(nvs_core_topic_subscribe::HELPER, &mut ctx, "room:crosscore").expect("it joins");
@@ -1885,8 +1885,8 @@ mod tests {
     /// the subscriber of another application there.
     #[test]
     fn a_value_published_on_another_core_reaches_only_its_application() {
-        let (joined, listening) = std::sync::mpsc::channel();
-        let (published, sent) = std::sync::mpsc::channel::<()>();
+        let (joined, listening) = crossbeam_channel::unbounded();
+        let (published, sent) = crossbeam_channel::unbounded::<()>();
         let subscribers = std::thread::spawn(move || {
             let mut shop = connected_in("/srv/shop");
             let mut blog = connected_in("/srv/blog");

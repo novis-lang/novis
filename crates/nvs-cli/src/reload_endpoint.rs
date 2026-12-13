@@ -105,12 +105,13 @@
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex, PoisonError, mpsc};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use nvs_host::endpoint::{self, Breaker, Connection, Endpoint};
+use parking_lot::{Condvar, Mutex};
 
 use crate::reload::{Configured, Process};
 use crate::script::Rechecked;
@@ -297,10 +298,7 @@ fn accept(endpoint: &Endpoint, server: &Arc<Server>) {
             });
         match spawned {
             Ok(handle) => {
-                let mut answering = server
-                    .answering
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner);
+                let mut answering = server.answering.lock();
                 answering.retain(|thread| !thread.is_finished());
                 answering.push(handle);
             }
@@ -413,10 +411,7 @@ fn others_ended(server: &Server) {
     let me = std::thread::current().id();
     loop {
         let other = {
-            let mut answering = server
-                .answering
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
+            let mut answering = server.answering.lock();
             let found = answering
                 .iter()
                 .position(|thread| thread.thread().id() != me);
@@ -463,9 +458,9 @@ impl Deadline {
             })
             .ok()?;
         let (state, changed) = &*shared;
-        let mut watch = state.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut watch = state.lock();
         while matches!(*watch, Watch::Starting) {
-            watch = changed.wait(watch).unwrap_or_else(PoisonError::into_inner);
+            changed.wait(&mut watch);
         }
         drop(watch);
         Some(Self {
@@ -477,8 +472,7 @@ impl Deadline {
     /// Cuts the connection at `at`, or never with `None`.
     fn set(&self, at: Option<Instant>) {
         let (state, changed) = &*self.shared;
-        *state.lock().unwrap_or_else(PoisonError::into_inner) =
-            at.map_or(Watch::Paused, Watch::Until);
+        *state.lock() = at.map_or(Watch::Paused, Watch::Until);
         changed.notify_one();
     }
 }
@@ -486,7 +480,7 @@ impl Deadline {
 impl Drop for Deadline {
     fn drop(&mut self) {
         let (state, changed) = &*self.shared;
-        *state.lock().unwrap_or_else(PoisonError::into_inner) = Watch::Done;
+        *state.lock() = Watch::Done;
         changed.notify_one();
         // The answer's thread ends after this one, so joining the answer's thread waits for
         // both.
@@ -500,7 +494,7 @@ impl Drop for Deadline {
 /// passed, until the answer ends.
 fn watch(shared: &(Mutex<Watch>, Condvar), breaker: &Breaker) {
     let (state, changed) = shared;
-    let mut watch = state.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut watch = state.lock();
     if matches!(*watch, Watch::Starting) {
         *watch = Watch::Paused;
         changed.notify_all();
@@ -519,15 +513,12 @@ fn watch(shared: &(Mutex<Watch>, Condvar), breaker: &Breaker) {
                 }
             }
         };
-        watch = match wait {
-            None => changed.wait(watch).unwrap_or_else(PoisonError::into_inner),
+        match wait {
+            None => changed.wait(&mut watch),
             Some(wait) => {
-                changed
-                    .wait_timeout(watch, wait)
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .0
+                changed.wait_for(&mut watch, wait);
             }
-        };
+        }
     }
 }
 
@@ -716,7 +707,7 @@ fn refused(limit: Option<&str>, message: &str) -> serde_json::Value {
 /// its heap per long idle.
 struct Checker {
     /// Each check sends the sender of its reply.
-    jobs: mpsc::Sender<Job>,
+    jobs: crossbeam_channel::Sender<Job>,
     /// Sends [`Job::Collect`] while the checker lives.
     _collects: nvs_host::quiet::CollectWatch,
 }
@@ -724,17 +715,20 @@ struct Checker {
 /// One message to the check thread.
 enum Job {
     /// Check the process, and send what was found to this sender.
-    Check(mpsc::Sender<Checked>),
+    Check(crossbeam_channel::Sender<Checked>),
     /// Give back the pages frees on other threads left empty on this thread's heap.
     Collect,
     /// Say so on the first sender, then wait until the second one is dropped ([`HOLD`]).
-    Hold(mpsc::Sender<()>, mpsc::Receiver<()>),
+    Hold(
+        crossbeam_channel::Sender<()>,
+        crossbeam_channel::Receiver<()>,
+    ),
 }
 
 impl Checker {
     /// Starts the thread, which checks `process` once per check it is sent.
     fn start(process: Arc<Process>) -> std::io::Result<Self> {
-        let (jobs, received) = mpsc::channel::<Job>();
+        let (jobs, received) = crossbeam_channel::unbounded::<Job>();
         std::thread::Builder::new()
             .name("nvs-reload-check".to_owned())
             .spawn(move || {
@@ -770,7 +764,7 @@ impl Checker {
     /// Runs one check on the thread and returns what it found. A thread that is gone replies
     /// [`PANICKED`].
     fn check(&self) -> Checked {
-        let (reply, received) = mpsc::channel();
+        let (reply, received) = crossbeam_channel::unbounded();
         if self.jobs.send(Job::Check(reply)).is_err() {
             return Checked::Line(PANICKED);
         }
@@ -779,9 +773,9 @@ impl Checker {
 
     /// Holds the thread until the sender returned is dropped, or `None` where the thread is gone.
     /// It returns once the thread is held, so every check sent after it waits.
-    fn hold(&self) -> Option<mpsc::Sender<()>> {
-        let (held, is_held) = mpsc::channel();
-        let (release, until) = mpsc::channel();
+    fn hold(&self) -> Option<crossbeam_channel::Sender<()>> {
+        let (held, is_held) = crossbeam_channel::unbounded();
+        let (release, until) = crossbeam_channel::unbounded();
         self.jobs.send(Job::Hold(held, until)).ok()?;
         is_held.recv().ok()?;
         Some(release)
@@ -991,7 +985,7 @@ impl Rounds {
     /// next did not report again ([`Carried::after`]): a stopped check may have swapped a program
     /// already, and the next check then finds nothing new there.
     fn shared<T: Carried>(&self, run: impl Fn() -> T) -> Arc<str> {
-        let mut round = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut round = self.state.lock();
         round.arrived += 1;
         let mine = round.started + 1;
         loop {
@@ -1014,7 +1008,7 @@ impl Rounds {
                         Some(stopped) => checked.after(stopped),
                         None => checked,
                     };
-                    round = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+                    round = self.state.lock();
                     if round.arrived != seen {
                         // Every reload that arrived meanwhile waits for a number above this
                         // check's, and the next check takes it.
@@ -1032,10 +1026,7 @@ impl Rounds {
                 }
             }
             round.waiting += 1;
-            round = self
-                .finished
-                .wait(round)
-                .unwrap_or_else(PoisonError::into_inner);
+            self.finished.wait(&mut round);
             round.waiting -= 1;
         }
     }
@@ -1044,7 +1035,6 @@ impl Rounds {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::mpsc;
 
     /// A test's check replies a line, and a stopped check's line reaches nobody.
     impl Carried for String {
@@ -1136,8 +1126,8 @@ mod tests {
     #[test]
     fn reloads_that_arrive_during_a_check_stop_it_and_share_the_next_one() {
         let rounds = Arc::new(Rounds::default());
-        let (began, first_running) = mpsc::channel();
-        let (release, hold) = mpsc::channel::<()>();
+        let (began, first_running) = crossbeam_channel::unbounded();
+        let (release, hold) = crossbeam_channel::unbounded::<()>();
         let checks = Arc::new(AtomicUsize::new(0));
         let first = {
             let rounds = Arc::clone(&rounds);
@@ -1169,7 +1159,7 @@ mod tests {
             .collect();
         // The test waits on the round's state, not on time, until all three wait behind the
         // running check.
-        while rounds.state.lock().expect("no check panicked").waiting < 3 {
+        while rounds.state.lock().waiting < 3 {
             std::thread::yield_now();
         }
         release.send(()).expect("the first check waits");

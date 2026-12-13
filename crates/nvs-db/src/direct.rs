@@ -328,7 +328,9 @@ fn short(read: catalog::Read, index: usize) -> ReadError {
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
-    use std::sync::{Arc, Mutex};
+    use std::sync::Arc;
+
+    use parking_lot::Mutex;
 
     use super::{Connection, Dialect, run, schema_of};
     use crate::conn::{SqliteConn, State};

@@ -559,15 +559,13 @@ const WARNED_FOR: std::time::Duration = std::time::Duration::from_secs(60);
 /// Each host the guard refused, with when its `Warn` line was written.
 /// Process-wide, because the guard's line is about the setup, not about one
 /// connection. At most [`WARNED_HOSTS`] entries, so a few kilobytes at most.
-static WARNED: std::sync::Mutex<Vec<(Box<str>, std::time::Instant)>> =
-    std::sync::Mutex::new(Vec::new());
+static WARNED: parking_lot::Mutex<Vec<(Box<str>, std::time::Instant)>> =
+    parking_lot::Mutex::new(Vec::new());
 
 /// Whether a refused `host` gets its `Warn` line at `now`: true when no line
 /// for it was written in the last minute, and then it is remembered.
 fn first_this_minute(host: &str, now: std::time::Instant) -> bool {
-    let mut warned = WARNED
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut warned = WARNED.lock();
     warned.retain(|(_, at)| now.saturating_duration_since(*at) < WARNED_FOR);
     if warned.iter().any(|(seen, _)| &**seen == host) {
         return false;

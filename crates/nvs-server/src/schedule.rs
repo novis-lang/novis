@@ -115,13 +115,14 @@
 //! running renews in the store it took its key from, because its renewal holds
 //! that store's [`Rc`].
 
+use parking_lot::Mutex;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use std::io;
 use std::ops::ControlFlow;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use jiff::tz::TimeZone;
@@ -352,14 +353,14 @@ pub struct Events {
 impl Events {
     /// Records a reload's outcome. Called once per outcome the reload logs.
     pub fn reloaded(&self, outcome: Reloaded) {
-        let mut newest = locked(&self.reloaded);
+        let mut newest = self.reloaded.lock();
         // Under the lock, so two reloads never write the same generation.
         let generation = self.generation.load(Ordering::Relaxed).wrapping_add(1);
         *newest = Some((generation, outcome));
         self.generation.store(generation, Ordering::Release);
         drop(newest);
         // After the store, so a ticker that registers after this reads the new generation.
-        if let Some(wake) = locked(&self.waiting).take() {
+        if let Some(wake) = self.waiting.lock().take() {
             drop(wake.wake());
         }
     }
@@ -374,7 +375,7 @@ impl Events {
             return true;
         };
         {
-            let mut waiting = locked(&self.waiting);
+            let mut waiting = self.waiting.lock();
             if self.generation() != heard {
                 return true;
             }
@@ -383,13 +384,13 @@ impl Events {
         let _drained = nvs_host::wake_at_drain(drain);
         let resumed = suspend_current(Waiting::ParkedPast(PastWallTime::ServerTask));
         // A resume by the drain leaves the wake here, and it is let go undelivered.
-        locked(&self.waiting).take();
+        self.waiting.lock().take();
         !resumed.cancelled()
     }
 
     /// Records that the run of the entry `name` failed.
     pub fn failed(&self, name: &str) {
-        let mut failures = locked(&self.failures);
+        let mut failures = self.failures.lock();
         if !failures.schedule.contains(name) {
             failures.schedule.insert(name.to_owned());
         }
@@ -398,7 +399,7 @@ impl Events {
 
     /// Records one job moved to the dead-letter table.
     pub fn dead_lettered(&self) {
-        let mut failures = locked(&self.failures);
+        let mut failures = self.failures.lock();
         failures.dead_letter = failures.dead_letter.saturating_add(1);
         self.failing.store(true, Ordering::Release);
     }
@@ -413,7 +414,7 @@ impl Events {
         if self.generation() == seen {
             return None;
         }
-        locked(&self.reloaded).clone()
+        self.reloaded.lock().clone()
     }
 
     /// Every failure recorded since the last call, which leaves the tally empty, or [`None`] when
@@ -422,16 +423,10 @@ impl Events {
         if !self.failing.load(Ordering::Acquire) {
             return None;
         }
-        let mut failures = locked(&self.failures);
+        let mut failures = self.failures.lock();
         self.failing.store(false, Ordering::Release);
         Some(std::mem::take(&mut *failures)).filter(|taken| !taken.is_empty())
     }
-}
-
-/// `mutex`, taken whether or not a holder panicked: every value behind these locks is whole after
-/// each statement that writes it.
-fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// The entry's `overlap` (`rule:config/overlap-is-skip-queue-or-kill`): what a fire does when the

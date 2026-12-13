@@ -14,11 +14,12 @@ use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+use parking_lot::Mutex;
 use serde_json::Value;
 
 /// The longest the host waits for a request it has accepted. A bound on a stuck client, never a
@@ -82,7 +83,7 @@ impl Host {
 
     /// Every request but `/api/whoami` the host has answered, in order.
     fn seen(&self) -> Vec<Seen> {
-        self.seen.lock().expect("no test thread panicked").clone()
+        self.seen.lock().clone()
     }
 }
 
@@ -140,9 +141,7 @@ fn serve(mut stream: TcpStream, seen: &Mutex<Vec<Seen>>) -> std::io::Result<()> 
         )
     } else {
         let json = serde_json::from_slice(&body).unwrap_or(Value::Null);
-        seen.lock()
-            .expect("no test thread panicked")
-            .push((path.clone(), json));
+        seen.lock().push((path.clone(), json));
         match path.as_str() {
             "/api/packages/acme/http/retract" => (
                 "200 OK",

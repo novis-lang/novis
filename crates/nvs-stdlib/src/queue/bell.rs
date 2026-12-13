@@ -28,7 +28,8 @@
 //! ring fires it. That is O(idle workers), which `[queue] workers` bounds. A ring with nobody
 //! waiting takes one uncontended lock and allocates nothing.
 
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use parking_lot::{Mutex, MutexGuard};
+use std::sync::{Arc, OnceLock};
 
 /// What a bell has counted, and the wakes owed at its next ring.
 struct Waiting {
@@ -128,13 +129,12 @@ impl Bell {
         })
     }
 
-    /// The bell's state, taking a poisoned lock as the state it holds.
+    /// The bell's state, locked.
     ///
-    /// A panic on the far side of it happened while a `Vec` was being pushed to or taken, neither
-    /// of which leaves a half-written entry, and a bell that stopped ringing because another
-    /// thread panicked would leave every job to the idle wait.
+    /// Every change to it pushes to a `Vec` or takes it whole, and neither leaves a half-written
+    /// entry, so the bell goes on ringing after another thread panicked while it held the lock.
     fn waiting(&self) -> MutexGuard<'_, Waiting> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.0.lock()
     }
 }
 
@@ -152,7 +152,7 @@ pub struct BellWake {
 
 impl Drop for BellWake {
     fn drop(&mut self) {
-        let mut waiting = self.bell.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut waiting = self.bell.lock();
         // Nothing to remove once a ring has fired: it took the whole list, and this ticket is not
         // in it.
         waiting.held.retain(|(ticket, _)| *ticket != self.ticket);
@@ -161,8 +161,9 @@ impl Drop for BellWake {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use parking_lot::{Mutex, MutexGuard};
+    use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
     use super::Bell;
 
@@ -173,7 +174,7 @@ pub(crate) mod tests {
     /// rings it.
     pub(crate) fn process_bell_alone() -> MutexGuard<'static, ()> {
         static ALONE: Mutex<()> = Mutex::new(());
-        ALONE.lock().unwrap_or_else(PoisonError::into_inner)
+        ALONE.lock()
     }
 
     /// A counter a wake can be built over, so a case asserts how many times it fired.

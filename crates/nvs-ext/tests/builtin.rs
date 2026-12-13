@@ -7,9 +7,11 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::pin;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 use std::time::Duration;
+
+use parking_lot::Mutex;
 
 use nvs_ext::builtin::{
     IMAGE_CLASS, IMAGE_SHA256, INTL_CLASS, PDF_CLASS, PDF_SHA256, SPREADSHEET_CLASS,
@@ -32,27 +34,23 @@ struct Memory {
 
 impl ModuleCache for Memory {
     fn get(&self, key: &CacheKey) -> Option<Lent> {
-        *self.gets.lock().unwrap() += 1;
+        *self.gets.lock() += 1;
         self.entries
             .lock()
-            .unwrap()
             .get(key)
             .cloned()
             .map(|bytes| Box::new(bytes) as Lent)
     }
 
     fn put(&self, key: &CacheKey, bytes: &[u8]) {
-        *self.puts.lock().unwrap() += 1;
-        self.entries
-            .lock()
-            .unwrap()
-            .insert(key.clone(), bytes.to_vec());
+        *self.puts.lock() += 1;
+        self.entries.lock().insert(key.clone(), bytes.to_vec());
     }
 }
 
 impl Memory {
     fn touched(&self) -> (usize, usize) {
-        (*self.gets.lock().unwrap(), *self.puts.lock().unwrap())
+        (*self.gets.lock(), *self.puts.lock())
     }
 }
 
@@ -439,7 +437,7 @@ fn a_built_in_component_is_compiled_on_first_use_and_not_before() {
         pin: image.sha256().to_owned(),
         environment: Loader::new(&Engine::default()).environment().to_owned(),
     };
-    assert!(cache.entries.lock().unwrap().contains_key(&key));
+    assert!(cache.entries.lock().contains_key(&key));
 }
 
 #[test]

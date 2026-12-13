@@ -61,7 +61,9 @@ use std::ffi::OsString;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::OnceLock;
+
+use parking_lot::Mutex;
 
 /// The environment variable naming the file every line is appended to.
 pub const LOG_ENV: &str = "NVS_FOOTPRINT_LOG";
@@ -292,7 +294,7 @@ fn write_here(kind: Kind, value: &str) {
         return;
     }
     let Some(log) = log() else { return };
-    let mut log = log.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut log = log.lock();
     if let Err(error) = log.record(kind, value) {
         let path = log.path.display().to_string();
         stop(&format!("could not write to {path}: {error}"));

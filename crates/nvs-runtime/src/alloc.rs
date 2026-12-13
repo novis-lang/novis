@@ -228,9 +228,7 @@ pub(crate) fn return_freed_memory() {
                   state, which every thread may collect at any time"
     )]
     {
-        let _one_at_a_time = COLLECT
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _one_at_a_time = COLLECT.lock();
         unsafe {
             libmimalloc_sys::mi_collect(true);
             libmimalloc_sys::mi_collect(true);
@@ -241,7 +239,7 @@ pub(crate) fn return_freed_memory() {
 /// Held for each forced collect, so no forced purge finds another one running
 /// and is skipped. [`return_freed_memory`] says why.
 #[cfg(all(not(debug_assertions), not(feature = "sanitizer"), not(miri)))]
-static COLLECT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+static COLLECT: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
 /// The bytes mimalloc holds from the system for the whole process, freed
 /// pages it keeps included, or `None` on the platform heap.

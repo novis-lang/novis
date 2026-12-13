@@ -33,6 +33,10 @@
 
 use std::cell::Cell;
 use std::ptr;
+#[expect(
+    clippy::disallowed_types,
+    reason = "inside the global allocator, which a lock whose first park allocates would re-enter"
+)]
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicIsize, AtomicPtr, Ordering};
 
@@ -114,7 +118,12 @@ struct Head(*mut PerThread);
 // SAFETY: only read or written under `LIST`'s lock, and every pointee stays valid while linked.
 unsafe impl Send for Head {}
 
-/// Every thread that allocated and has not ended.
+/// Every thread that allocated and has not ended. A thread's first allocation links it here from
+/// inside the global allocator, so this is `std`'s lock.
+#[expect(
+    clippy::disallowed_types,
+    reason = "inside the global allocator, which a lock whose first park allocates would re-enter"
+)]
 static LIST: Mutex<Head> = Mutex::new(Head(ptr::null_mut()));
 
 /// What the threads that ended held when they ended, and every change they made after.

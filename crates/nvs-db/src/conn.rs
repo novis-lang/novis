@@ -33,9 +33,10 @@
 
 use std::cell::Cell;
 use std::net::SocketAddr;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use mysql_common::constants::CapabilityFlags;
+use parking_lot::Mutex;
 
 use crate::mysql::Wire as MyWire;
 use crate::pg::{CancelKey, Peer, Wire};
@@ -1436,12 +1437,13 @@ impl nvs_runtime::HeldConnection for Connection {
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
-    use std::sync::{Arc, Mutex};
+    use std::sync::Arc;
     use std::time::Instant;
 
     use nvs_config::db::PoolBounds;
     use nvs_config::snapshot::Snapshot;
     use nvs_runtime::pool::{Lease, Ticket, admit, release, take};
+    use parking_lot::Mutex;
 
     use super::{Connection, DbErrorKind, Driver, ServerError, SqliteConn, State};
 

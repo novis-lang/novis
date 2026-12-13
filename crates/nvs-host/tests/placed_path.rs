@@ -17,10 +17,11 @@
 //! publishes before it places anything, and the lock they share is what keeps a
 //! publication from being withdrawn under a placement in flight.
 
+use parking_lot::{Mutex, MutexGuard};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::Arc;
 use std::thread::ThreadId;
 
 use nvs_runtime::host::{Completion, Entry, Narrowing, Output, Placement};
@@ -72,10 +73,7 @@ impl Resolver for Scripts {
             let program: Program = Box::new(|ctx: &mut Ctx, _args: Value| {
                 ran_on().push(std::thread::current().id());
                 ctx.record_stmt_hit(1);
-                let at = TRACE_AT
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .clone();
+                let at = TRACE_AT.lock().clone();
                 if let Some(at) = at {
                     let sink = TraceSink::create(&at).expect("the scratch folder takes a file");
                     ctx.set_trace_sink(Some(sink));
@@ -97,16 +95,15 @@ impl Resolver for Scripts {
     }
 }
 
-/// The lock above, taken with a poisoned one taken anyway: a test that panicked
-/// holding it has left a `()` behind, and the next one is no worse for it.
+/// The lock above, held for one test's whole run.
 fn serially() -> MutexGuard<'static, ()> {
-    ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner)
+    ONE_AT_A_TIME.lock()
 }
 
-/// [`RAN_ON`], on the same terms, and never held across a placement — the child
+/// [`RAN_ON`], locked. It is never held across a placement, because the child
 /// takes this lock on its own core.
 fn ran_on() -> MutexGuard<'static, Vec<ThreadId>> {
-    RAN_ON.lock().unwrap_or_else(PoisonError::into_inner)
+    RAN_ON.lock()
 }
 
 /// A context a `spawn script` can be written on: the `script.spawn` door open,
@@ -307,7 +304,7 @@ fn a_placed_childs_coverage_and_trace_come_back_on_its_result() {
     ran_on().clear();
     let dir = nvs_repo::scratch("placed-probes");
     let trace = dir.join("child.jsonl");
-    *TRACE_AT.lock().unwrap_or_else(PoisonError::into_inner) = Some(trace.clone());
+    *TRACE_AT.lock() = Some(trace.clone());
     let own = Arc::new(StmtHits::new(2));
     let run = Arc::new(StmtHits::new(2));
     let mut parent = spawning();
@@ -321,10 +318,7 @@ fn a_placed_childs_coverage_and_trace_come_back_on_its_result() {
         Placement::Worker,
         0,
     );
-    TRACE_AT
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .take();
+    TRACE_AT.lock().take();
 
     assert!(completion.ok, "the child failed: {:?}", completion.error);
     let ran = std::mem::take(&mut *ran_on());

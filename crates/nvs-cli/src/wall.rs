@@ -24,11 +24,12 @@
 //! until the deadline, the number moving or the handler's slice ending, and nothing for a
 //! run that never has one.
 
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::thread::JoinHandle;
 
+use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
 use nvs_runtime::{SafepointFlags, SafepointView};
+use parking_lot::Mutex;
 
 /// What the clock's thread is told.
 enum Event {
@@ -48,7 +49,7 @@ pub(crate) struct WallClock {
 /// Starts the clock for the run `view` is a view of: at once for a run with a
 /// `wall_time`, and otherwise the first time one is set.
 pub(crate) fn start(view: SafepointView) -> WallClock {
-    let (stop, events) = std::sync::mpsc::channel();
+    let (stop, events) = crossbeam_channel::unbounded();
     let thread = Arc::new(Mutex::new(None));
     let begin = {
         let view = view.clone();
@@ -62,7 +63,7 @@ pub(crate) fn start(view: SafepointView) -> WallClock {
             // wall-time limit, as a platform with no CPU clock leaves it under no
             // CPU limit.
             if let Ok(handle) = spawned {
-                *thread.lock().unwrap_or_else(PoisonError::into_inner) = Some(handle);
+                *thread.lock() = Some(handle);
             }
         }
     };
@@ -142,11 +143,7 @@ impl Drop for WallClock {
         // `wall_time` it is the closure that would have started the thread.
         drop(self.view.unwatch_wall_time());
         let _ = self.stop.send(Event::Stop);
-        let handle = self
-            .thread
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take();
+        let handle = self.thread.lock().take();
         if let Some(handle) = handle {
             let _ = handle.join();
         }

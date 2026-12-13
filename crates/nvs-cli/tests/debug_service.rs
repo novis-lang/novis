@@ -18,7 +18,6 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -43,9 +42,9 @@ struct Served {
     dir: PathBuf,
     data: nvs_repo::Scratch,
     /// Everything the server and its child write to standard error, once both have closed it.
-    stderr: mpsc::Receiver<String>,
+    stderr: crossbeam_channel::Receiver<String>,
     /// Each link the service prints to its viewer.
-    viewer: mpsc::Receiver<String>,
+    viewer: crossbeam_channel::Receiver<String>,
 }
 
 impl Served {
@@ -73,7 +72,7 @@ impl Served {
             .spawn()
             .expect("the `nvs` binary this test was built beside starts");
         let out = child.stdout.take().expect("standard output is piped");
-        let (sent, bound) = mpsc::channel();
+        let (sent, bound) = crossbeam_channel::unbounded();
         thread::spawn(move || {
             for line in BufReader::new(out).lines().map_while(Result::ok) {
                 if let Some(rest) = line.strip_prefix("listening on http://") {
@@ -83,8 +82,8 @@ impl Served {
             }
         });
         let err = child.stderr.take().expect("standard error is piped");
-        let (said, stderr) = mpsc::channel();
-        let (linked, viewer) = mpsc::channel();
+        let (said, stderr) = crossbeam_channel::unbounded();
+        let (linked, viewer) = crossbeam_channel::unbounded();
         thread::spawn(move || {
             let mut text = String::new();
             for line in BufReader::new(err).lines().map_while(Result::ok) {

@@ -52,11 +52,12 @@ use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Barrier, Mutex, PoisonError, mpsc};
+use std::sync::{Arc, Barrier};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use nvs_test::case::{Body, Case, Subcommand};
+use parking_lot::Mutex;
 use serde_json::Value;
 
 /// The serving cores.
@@ -293,7 +294,7 @@ impl Server {
         let collected = Arc::clone(&said);
         let reader = thread::spawn(move || {
             for line in BufReader::new(err_pipe).lines().map_while(Result::ok) {
-                let mut said = collected.lock().unwrap_or_else(PoisonError::into_inner);
+                let mut said = collected.lock();
                 if line.contains("heap corruption") {
                     said.corrupted.push(line.clone());
                 }
@@ -309,7 +310,7 @@ impl Server {
             }
         });
         let out_pipe = child.stdout.take().expect("standard output is piped");
-        let (sent, bound) = mpsc::channel();
+        let (sent, bound) = crossbeam_channel::unbounded();
         thread::spawn(move || {
             for line in BufReader::new(out_pipe).lines().map_while(Result::ok) {
                 if let Some(rest) = line.strip_prefix("listening on http://") {
@@ -332,10 +333,7 @@ impl Server {
     }
 
     fn said(&self) -> String {
-        self.said
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .show()
+        self.said.lock().show()
     }
 
     /// This server's reload endpoint in `run/`, once it is open.
@@ -753,7 +751,7 @@ fn the_release_allocator_serves_the_corpus_while_cores_rest() {
     // the middle rest runs while every connection still has work.
     let start = Arc::new(Barrier::new(CONNECTIONS + 1));
     let end = Arc::new(Barrier::new(CONNECTIONS + 1));
-    let (halfway, halves) = mpsc::channel::<()>();
+    let (halfway, halves) = crossbeam_channel::unbounded::<()>();
     let found = Arc::new(Mutex::new(Found::default()));
     // The slowest request of the round, so a slow round names what it waited on.
     let slowest = Arc::new(Mutex::new((Duration::ZERO, 0)));
@@ -786,8 +784,7 @@ fn the_release_allocator_serves_the_corpus_while_cores_rest() {
                         let got = client.send(&corpus, *i);
                         let took = sent.elapsed();
                         {
-                            let mut slowest =
-                                slowest.lock().unwrap_or_else(PoisonError::into_inner);
+                            let mut slowest = slowest.lock();
                             if took > slowest.0 {
                                 *slowest = (took, *i);
                             }
@@ -798,13 +795,10 @@ fn the_release_allocator_serves_the_corpus_while_cores_rest() {
                             Ok(got) => format!("{} now {}", want.show(), got.show()),
                             Err(error) => format!("no answer: {error}"),
                         };
-                        found
-                            .lock()
-                            .unwrap_or_else(PoisonError::into_inner)
-                            .add(format!(
-                                "round {round}, connection {k}, `{}`: {what}",
-                                corpus[*i].case.display()
-                            ));
+                        found.lock().add(format!(
+                            "round {round}, connection {k}, `{}`: {what}",
+                            corpus[*i].case.display()
+                        ));
                     }
                     end.wait();
                 }
@@ -827,8 +821,7 @@ fn the_release_allocator_serves_the_corpus_while_cores_rest() {
         let rested = Instant::now();
         rests += server.rest();
         let rested = rested.elapsed();
-        let (took, i) =
-            std::mem::take(&mut *slowest.lock().unwrap_or_else(PoisonError::into_inner));
+        let (took, i) = std::mem::take(&mut *slowest.lock());
         eprintln!(
             "round {round} ended after {:?}, {rests} rests so far; the middle rest took {middle:?}, \
              the end rest {rested:?}, and the slowest request {took:?}, `{}`",
@@ -841,8 +834,8 @@ fn the_release_allocator_serves_the_corpus_while_cores_rest() {
     }
     let status = server.stop();
 
-    let found = found.lock().unwrap_or_else(PoisonError::into_inner);
-    let said = server.said.lock().unwrap_or_else(PoisonError::into_inner);
+    let found = found.lock();
+    let said = server.said.lock();
     assert!(
         said.corrupted.is_empty(),
         "the server wrote {} heap corruption lines: {:?}",

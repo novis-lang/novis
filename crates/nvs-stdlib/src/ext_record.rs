@@ -17,7 +17,7 @@
 //! the first time one crosses back. Its one slot is the number its request keeps the resource
 //! under, and [`resource_of`] reads it back when the program passes the object to a guest.
 
-use std::sync::{Mutex, PoisonError};
+use parking_lot::Mutex;
 
 use nvs_runtime::{ClassDesc, ClassTable, NvsObj, Value};
 
@@ -129,7 +129,7 @@ pub const RESOURCES_MAX: usize = 1024;
 /// Where `class` is new and the process already made a class for [`RESOURCES_MAX`] names.
 pub fn resource(class: &str, id: u64) -> Result<Value, String> {
     let desc = {
-        let mut known = RESOURCES.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut known = RESOURCES.lock();
         if let Some((_, desc)) = known.iter().find(|(name, _)| name == class) {
             *desc
         } else if known.len() >= RESOURCES_MAX {
@@ -166,7 +166,7 @@ pub fn resource_of(value: Value) -> Option<(String, u64)> {
         reason = "the value argument owns a reference to a live allocation for the length of this call"
     )]
     let found = unsafe { NvsObj::class_of(object) } as usize;
-    let known = RESOURCES.lock().unwrap_or_else(PoisonError::into_inner);
+    let known = RESOURCES.lock();
     let (class, _) = known.iter().find(|(_, desc)| *desc == found)?;
     #[expect(
         unsafe_code,
@@ -202,7 +202,6 @@ mod tests {
         let made = if cfg!(miri) { 8 } else { RESOURCES_MAX };
         RESOURCES
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
             .extend((made..RESOURCES_MAX).map(|index| (format!("Shop\\Taken{index}"), 0)));
         for index in 0..made {
             let made = resource(&format!("Shop\\Thing{index}"), 7).expect("under the bound");
@@ -214,10 +213,7 @@ mod tests {
         let again = resource("Shop\\Thing0", 9).expect("a class already made");
         assert_eq!(resource_of(again), Some(("Shop\\Thing0".to_owned(), 9)));
         released(again);
-        let count = RESOURCES
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .len();
+        let count = RESOURCES.lock().len();
         assert_eq!(count, RESOURCES_MAX);
     }
 }

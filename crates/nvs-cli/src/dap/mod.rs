@@ -82,11 +82,12 @@ use std::fs::File;
 use std::io::{self, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::Arc;
 use std::thread::JoinHandle;
 
 use nvs_host::debug::{Breakpoint, BreakpointSpec, BreakpointTest, Debugger};
 use nvs_runtime::StepKind;
+use parking_lot::Mutex;
 use rustc_hash::FxHashMap;
 use serde_json::{Value, json};
 
@@ -106,11 +107,6 @@ pub(crate) fn file_key(path: &str) -> String {
     nvs_diagnostics::canonical_key(Path::new(path))
         .to_string_lossy()
         .into_owned()
-}
-
-/// Locks `mutex`, reading through a poison: every value behind one here is whole between writes.
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// The id the client knows each breakpoint by, and its line, per file key.
@@ -161,7 +157,7 @@ impl Args {
             let stopped = Arc::clone(&stopped);
             move || {
                 for stop in stops {
-                    let event = lock(&stopped).file(stop);
+                    let event = stopped.lock().file(stop);
                     if let Some(body) = event {
                         writer.event("stopped", Some(body));
                     }
@@ -201,10 +197,7 @@ impl Writer {
     /// Writes one message, numbered under the lock. A write that fails is a client that has gone,
     /// and the read loop sees that on its own side.
     fn send<'a>(&self, message: impl FnOnce(i64) -> Outgoing<'a>) {
-        let mut output = self
-            .output
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut output = self.output.lock();
         let seq = output.1;
         output.1 += 1;
         let Ok(body) = serde_json::to_vec(&message(seq)) else {
@@ -226,7 +219,7 @@ fn loaded(
     breakpoints: &Mutex<Breakpoints>,
     resolved: &[(String, Vec<Breakpoint>)],
 ) {
-    let breakpoints = lock(breakpoints);
+    let breakpoints = breakpoints.lock();
     for (file, lines) in resolved {
         let Some(known) = breakpoints.files.get(file) else {
             continue;
@@ -363,31 +356,31 @@ impl Session {
                 self.succeed(request, None);
             }
             "exceptionInfo" => {
-                let body = lock(&self.stopped).exception_info(&request.arguments);
+                let body = self.stopped.lock().exception_info(&request.arguments);
                 self.reply(request, body);
             }
             "threads" => {
-                let body = lock(&self.stopped).threads();
+                let body = self.stopped.lock().threads();
                 self.succeed(request, Some(body));
             }
             "nvsTaskTree" => {
-                let body = lock(&self.stopped).task_tree();
+                let body = self.stopped.lock().task_tree();
                 self.succeed(request, Some(body));
             }
             "stackTrace" => {
-                let body = lock(&self.stopped).stack_trace(&request.arguments);
+                let body = self.stopped.lock().stack_trace(&request.arguments);
                 self.reply(request, body);
             }
             "scopes" => {
-                let body = lock(&self.stopped).scopes(&request.arguments);
+                let body = self.stopped.lock().scopes(&request.arguments);
                 self.reply(request, body);
             }
             "variables" => {
-                let body = lock(&self.stopped).variables(&request.arguments);
+                let body = self.stopped.lock().variables(&request.arguments);
                 self.reply(request, body);
             }
             "continue" => {
-                lock(&self.stopped).clear();
+                self.stopped.lock().clear();
                 // The response goes out before the program runs on, so it is
                 // written before the `stopped` or `terminated` event the run
                 // sends next.
@@ -404,7 +397,7 @@ impl Session {
                     "stepIn" => StepKind::In,
                     _ => StepKind::Out,
                 };
-                let mut stopped = lock(&self.stopped);
+                let mut stopped = self.stopped.lock();
                 match stopped.stop_id(&request.arguments) {
                     Ok(stop) => {
                         stopped.clear();
@@ -486,7 +479,7 @@ impl Session {
             }
         };
         // Held across the set, so a load that follows it reads this set's ids.
-        let mut breakpoints = lock(&self.breakpoints);
+        let mut breakpoints = self.breakpoints.lock();
         let answer = self.debugger.set_breakpoints(&file, &specs);
         let first = breakpoints.next + 1;
         breakpoints.next += i64::try_from(specs.len()).unwrap_or(i64::MAX);
@@ -526,7 +519,7 @@ impl Session {
             .cwd
             .map(|cwd| map.to_adapter(&cwd.to_string_lossy()).into());
         self.remap_early(&map);
-        lock(&self.stopped).paths = map.clone();
+        self.stopped.lock().paths = map.clone();
         self.paths = Some(map);
         if arguments.stop_on_entry {
             self.debugger.stop_on_entry();
@@ -538,7 +531,7 @@ impl Session {
     /// Sets each breakpoint set before `launch` again under the file `map` gives its path, and
     /// moves its ids there, so the client's ids still name it.
     fn remap_early(&mut self, map: &PathMap) {
-        let mut breakpoints = lock(&self.breakpoints);
+        let mut breakpoints = self.breakpoints.lock();
         for (path, specs) in std::mem::take(&mut self.early) {
             let (before, after) = (file_key(&path), file_key(&map.to_adapter(&path)));
             if before == after {

@@ -59,9 +59,10 @@
 //! accepted connection: one sum over the cores and one compare. No memory per
 //! request, so the cost is O(cores) and never O(requests served).
 
+use parking_lot::Mutex;
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
+use std::sync::{Arc, OnceLock, Weak};
 
 use nvs_host::RemoteWake;
 
@@ -103,7 +104,7 @@ impl Slot {
         if !self.parked.swap(false, Ordering::AcqRel) {
             return;
         }
-        let wakes = std::mem::take(&mut *self.wakes.lock().unwrap_or_else(PoisonError::into_inner));
+        let wakes = std::mem::take(&mut *self.wakes.lock());
         for wake in wakes {
             // A wake is a hint, and a failed one is read again by the loop's
             // next pass for any other reason.
@@ -117,13 +118,6 @@ impl Share {
     #[must_use]
     pub fn for_cores(cores: usize) -> Self {
         let slots: Box<[Slot]> = (0..cores).map(|_| Slot::default()).collect();
-        // On macOS `std` allocates a mutex's pthread lock at its first lock, 64 bytes. Left to a
-        // core's first park over its share, that lock exists at one reading at rest and not at
-        // another (`rule:programs/memory-comes-back-to-its-baseline`). Locking each slot here
-        // makes it with the share, at boot. Cost: one uncontended lock per core, once.
-        for slot in &slots {
-            drop(slot.wakes.lock().unwrap_or_else(PoisonError::into_inner));
-        }
         Self {
             slots,
             claimed: AtomicUsize::new(0),
@@ -259,10 +253,7 @@ impl Seat {
     #[must_use]
     pub fn ready_to_park(&self, wake: RemoteWake, admission: &Admission) -> bool {
         let slot = self.slot();
-        slot.wakes
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(wake);
+        slot.wakes.lock().push(wake);
         slot.parked.store(true, Ordering::Release);
         let share = self.share.share(admission);
         if self.load() <= share {

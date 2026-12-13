@@ -26,6 +26,7 @@ nvs-runtime.workspace = true
 # A lookup of a `Core` class's seeded signatures or enum cases is recorded when
 # `NVS_FOOTPRINT_LOG` names a log.
 nvs-footprint.workspace = true
+parking_lot.workspace = true
 rustc-hash.workspace = true
 # The capability enum and the grant walk live in `nvs-config`, and
 # `rule:core-classes/db-compile-time-query-checking` has `nvs check` ask one of its questions: `Env::grants` carries

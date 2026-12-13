@@ -89,7 +89,7 @@ use std::io::{BufRead as _, Write as _};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::{ExitCode, Stdio};
-use std::sync::{Arc, OnceLock, mpsc};
+use std::sync::{Arc, OnceLock};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use nvs_config::{Quantity, Reading, Unit};
@@ -106,7 +106,7 @@ pub(crate) enum Signal {
     Gone,
     /// The viewer asks for the index to be discarded. The new watermark, or why it failed, goes
     /// back on the channel.
-    Discard(mpsc::Sender<Result<i64, String>>),
+    Discard(crossbeam_channel::Sender<Result<i64, String>>),
 }
 
 /// Run the debug service: read recorded requests into one SQLite database, and serve the debug viewer.
@@ -240,7 +240,7 @@ impl Args {
                 return ExitCode::FAILURE;
             }
         };
-        let (signal, signals) = mpsc::channel();
+        let (signal, signals) = crossbeam_channel::unbounded();
         let target = Target::default();
         if !self.once {
             match listen::start(
@@ -304,7 +304,7 @@ pub(crate) type Target = Arc<OnceLock<SocketAddr>>;
 
 /// Keeps the parent's first line as `target`, then sends [`Signal::Gone`] once standard input
 /// reaches its end, which is the parent closing the pipe or ending.
-fn parent_gone(signal: mpsc::Sender<Signal>, target: Target) {
+fn parent_gone(signal: crossbeam_channel::Sender<Signal>, target: Target) {
     std::thread::spawn(move || {
         let mut stdin = std::io::stdin().lock();
         let mut line = String::new();
@@ -397,9 +397,9 @@ struct Service {
     /// What the viewer's event streams are sent.
     watermark: Arc<Watermark>,
     /// What wakes the wait between two passes.
-    signals: mpsc::Receiver<Signal>,
+    signals: crossbeam_channel::Receiver<Signal>,
     /// Keeps `signals` connected when nothing else sends on it.
-    _signal: mpsc::Sender<Signal>,
+    _signal: crossbeam_channel::Sender<Signal>,
 }
 
 impl Service {
@@ -429,14 +429,14 @@ impl Service {
             }
             let wait = ingest::wait(last_arrival, Instant::now());
             match self.signals.recv_timeout(wait) {
-                Ok(Signal::Gone) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+                Ok(Signal::Gone) | Err(crossbeam_channel::RecvTimeoutError::Disconnected) => {
                     return ExitCode::SUCCESS;
                 }
                 Ok(Signal::Discard(reply)) => {
                     let _ = reply.send(self.rebuild());
                     last_arrival = Instant::now();
                 }
-                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(crossbeam_channel::RecvTimeoutError::Timeout) => {}
             }
         }
     }

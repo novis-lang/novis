@@ -1338,18 +1338,15 @@ mod tests {
     /// is process-wide, so one test's handler would otherwise answer the
     /// other's escalation — and the pair exist precisely to tell an answered
     /// escalation from an unanswered one.
-    static LADDER_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    static LADDER_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
     /// Every record [`claims`] was handed, rendered.
-    static ESCALATED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+    static ESCALATED: parking_lot::Mutex<Vec<String>> = parking_lot::Mutex::new(Vec::new());
 
     /// A tier 3 that reports everything, which is the answer that leaves the
     /// floor nothing to write.
     fn claims(_ctx: &mut Ctx, record: &nvs_render::Record) -> bool {
-        ESCALATED
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .push(nvs_render::json::render(record));
+        ESCALATED.lock().push(nvs_render::json::render(record));
         true
     }
 
@@ -1381,23 +1378,15 @@ mod tests {
     /// flight is still the pending one afterwards.
     #[test]
     fn a_throw_escaping_a_set_aside_region_reaches_the_ladder_and_replaces_nothing() {
-        let _serialised = LADDER_LOCK
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        ESCALATED
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clear();
+        let _serialised = LADDER_LOCK.lock();
+        ESCALATED.lock().clear();
         let _installed = Installed(crate::floor::swap_ladder(Some(claims)));
 
         let mut ctx = reporting_ctx();
         ctx.set_pending("the exception the release is unwinding under");
         ctx.with_pending_set_aside(|ctx| ctx.set_pending("thrown out of an abandoned finally"));
 
-        let escalated = ESCALATED
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone();
+        let escalated = ESCALATED.lock().clone();
         assert_eq!(escalated.len(), 1, "one escalation, and no retry of it");
         assert!(
             escalated[0].contains("thrown out of an abandoned finally"),
@@ -1421,9 +1410,7 @@ mod tests {
     /// line — which is also every process that installed no handler at all.
     #[test]
     fn a_throw_escaping_a_set_aside_region_falls_to_the_floor_when_no_tier_3_answers() {
-        let _serialised = LADDER_LOCK
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _serialised = LADDER_LOCK.lock();
         let _installed = Installed(crate::floor::swap_ladder(None));
 
         let mut ctx = reporting_ctx();

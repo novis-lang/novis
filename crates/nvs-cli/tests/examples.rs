@@ -16,9 +16,10 @@ use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Mutex;
 use std::thread;
 use std::time::Duration;
+
+use parking_lot::Mutex;
 
 /// The examples that end with a status other than 0, and the status: an uncaught throw and a
 /// memory limit each end the program with 1, which is what each of them is there to show.
@@ -217,15 +218,15 @@ fn every_example_ends_with_the_status_it_is_written_to_end_with() {
         for _ in 0..width() {
             scope.spawn(|| {
                 loop {
-                    let next = queue.lock().unwrap().pop();
+                    let next = queue.lock().pop();
                     let Some(name) = next else { break };
                     let turn = SERVERS
                         .iter()
                         .find(|(file, _)| *file == name)
                         .and_then(|(_, address)| turns.iter().find(|(held, _)| held == address))
-                        .map(|(_, turn)| turn.lock().unwrap());
+                        .map(|(_, turn)| turn.lock());
                     if let Some(failure) = run(&dir, &config, &name) {
-                        failures.lock().unwrap().push(failure);
+                        failures.lock().push(failure);
                     }
                     drop(turn);
                 }
@@ -239,6 +240,6 @@ fn every_example_ends_with_the_status_it_is_written_to_end_with() {
             left_out.join(", ")
         );
     }
-    let failures = failures.into_inner().unwrap();
+    let failures = failures.into_inner();
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }

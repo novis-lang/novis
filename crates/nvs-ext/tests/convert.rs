@@ -14,9 +14,11 @@
 
 use std::future::Future;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::task::{Context, Poll, Wake, Waker};
 use std::time::Duration;
+
+use parking_lot::Mutex;
 
 use nvs_ext::call::{Budget, Failure, Host, Level, Meter, Request};
 use nvs_ext::convert::{Key, Value, from_wit, to_wit};
@@ -928,10 +930,7 @@ impl Budget for Logged {
     }
 
     fn log(&self, _level: Level, _channel: &str, message: &str) {
-        self.log
-            .lock()
-            .expect("the log locks")
-            .push(message.to_owned());
+        self.log.lock().push(message.to_owned());
     }
 
     fn wall_clock(&self) -> Duration {
@@ -1009,13 +1008,13 @@ fn an_extension_resource_is_dropped_when_its_request_ends() {
         "a number the request does not keep is invalid"
     );
     assert!(
-        log.lock().expect("the log locks").is_empty(),
+        log.lock().is_empty(),
         "no resource is dropped while its request runs"
     );
 
     block_on(request.end()).expect("the request ends");
     assert_eq!(
-        *log.lock().expect("the log locks"),
+        *log.lock(),
         ["dropped 3", "dropped 5"],
         "each resource's destructor ran when the request ended"
     );
@@ -1112,7 +1111,7 @@ impl Budget for Lends {
     }
 
     fn read(&self, _id: u64, _offset: u64, length: u64) -> nvs_ext::call::Lending {
-        self.reads.lock().expect("the reads lock").push(length);
+        self.reads.lock().push(length);
         let length = usize::try_from(length).expect("the length fits");
         nvs_ext::call::Lending::ready(Ok(vec![0; length]))
     }
@@ -1150,7 +1149,7 @@ fn a_whole_lent_source_larger_than_the_memory_left_is_refused_before_it_is_read(
         "the guest reaches the memory limit: {failure:?}"
     );
     assert_eq!(
-        *budget.reads.lock().expect("the reads lock"),
+        *budget.reads.lock(),
         Vec::<u64>::new(),
         "the host read none of the source"
     );

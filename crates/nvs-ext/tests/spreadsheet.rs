@@ -24,9 +24,11 @@ use std::future::Future;
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 use std::pin::pin;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 use std::time::Duration;
+
+use parking_lot::Mutex;
 
 use nvs_ext::builtin::SPREADSHEET_CLASS;
 use nvs_ext::call::{Budget, Host, Lending, Level, Meter, Request};
@@ -66,10 +68,7 @@ impl Budget for Logged {
     }
 
     fn log(&self, level: Level, _channel: &str, message: &str) {
-        self.log
-            .lock()
-            .expect("the log locks")
-            .push((level, message.to_owned()));
+        self.log.lock().push((level, message.to_owned()));
     }
 
     fn wall_clock(&self) -> Duration {
@@ -490,7 +489,7 @@ fn a_workbook_never_finished_is_logged_naming_it() {
         vec![writer, sheet("Shop"), list(vec![])],
     );
     block_on(request.end()).expect("the request ends");
-    let log = budget.log.lock().expect("the log locks");
+    let log = budget.log.lock();
     assert_eq!(
         *log,
         [(
@@ -819,7 +818,7 @@ impl Budget for Opened {
 
     fn read(&self, id: u64, offset: u64, length: u64) -> Lending {
         assert_eq!(id, 0, "the guest reads the one file it was lent");
-        let mut file = self.file.lock().expect("the file locks");
+        let mut file = self.file.lock();
         let mut out = Vec::new();
         file.seek(SeekFrom::Start(offset)).expect("the file seeks");
         (&mut *file)

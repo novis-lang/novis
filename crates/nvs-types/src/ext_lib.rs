@@ -337,7 +337,7 @@ static BUILT_INS: std::sync::OnceLock<BuiltIns> = std::sync::OnceLock::new();
 ///
 /// **What it spends:** the built-in methods' parsed types, from the first name resolution
 /// until the first check builds the classes. A process that never checks keeps them, once.
-static HANDED_OVER: std::sync::Mutex<Option<HandedOver>> = std::sync::Mutex::new(None);
+static HANDED_OVER: parking_lot::Mutex<Option<HandedOver>> = parking_lot::Mutex::new(None);
 
 /// The built-in manifests [`hir_classes`] read, with each one's members in the same order.
 type HandedOver = (Vec<Arc<Manifest>>, Vec<Accepted>);
@@ -408,9 +408,8 @@ impl Accepted {
     /// Keeps what was read from the built-in manifests `set` for [`Self::take_over`], unless
     /// something was handed over already.
     fn hand_over(set: &[Arc<Manifest>], read: Vec<Self>) {
-        if let Ok(mut slot) = HANDED_OVER.lock()
-            && slot.is_none()
-        {
+        let mut slot = HANDED_OVER.lock();
+        if slot.is_none() {
             *slot = Some((set.to_vec(), read));
         }
     }
@@ -418,7 +417,7 @@ impl Accepted {
     /// What [`Self::hand_over`] kept, when it was read from `set`. The slot is emptied either
     /// way, so the parsed types live no longer than the build that needs them.
     fn take_over(set: &[Arc<Manifest>]) -> Option<Vec<Self>> {
-        let (kept, read) = HANDED_OVER.lock().ok()?.take()?;
+        let (kept, read) = HANDED_OVER.lock().take()?;
         same_set(&kept, set).then_some(read)
     }
 }

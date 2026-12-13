@@ -20,8 +20,8 @@
 use std::collections::VecDeque;
 use std::future::Future;
 use std::pin::{Pin, pin};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::task::{Context, Poll, Wake, Waker};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -29,6 +29,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Result, bail};
 use corosensei::stack::DefaultStack;
 use corosensei::{Coroutine, CoroutineResult, Yielder};
+use parking_lot::{Condvar, Mutex};
 use wasmtime::component::{Component, Instance as ComponentInstance, Linker as ComponentLinker};
 use wasmtime::{
     Caller, Config, Engine, Instance, InstanceAllocationStrategy, Linker, Module,
@@ -258,11 +259,7 @@ impl Gate {
     /// Opens the gate and wakes the import waiting on it, if there is one.
     pub fn open(&self) {
         self.open.store(true, Ordering::Release);
-        let waiter = self
-            .waiter
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take();
+        let waiter = self.waiter.lock().take();
         if let Some(waker) = waiter {
             waker.wake();
         }
@@ -285,7 +282,7 @@ impl Future for GateWait {
         if self.0.is_open() {
             return Poll::Ready(());
         }
-        *self.0.waiter.lock().unwrap_or_else(PoisonError::into_inner) = Some(cx.waker().clone());
+        *self.0.waiter.lock() = Some(cx.waker().clone());
         // Checked again under the stored waker, so an `open` that ran between
         // the first check and the store is not lost.
         if self.0.is_open() {
@@ -482,19 +479,14 @@ struct RunQueue {
 
 impl RunQueue {
     fn push(&self, id: usize) {
-        self.ready
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push_back(id);
+        self.ready.lock().push_back(id);
         self.wakeup.notify_one();
     }
 
     fn pop(&self, wait: Duration) -> Option<usize> {
-        let ready = self.ready.lock().unwrap_or_else(PoisonError::into_inner);
-        let (mut ready, _) = self
-            .wakeup
-            .wait_timeout_while(ready, wait, |ready| ready.is_empty())
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut ready = self.ready.lock();
+        self.wakeup
+            .wait_while_for(&mut ready, |ready| ready.is_empty(), wait);
         ready.pop_front()
     }
 }

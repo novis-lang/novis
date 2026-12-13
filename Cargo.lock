@@ -1372,10 +1372,9 @@ dependencies = [
 [[package]]
 name = "crossbeam-channel"
 version = "0.5.17"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "98b0cc327b5bc766e7fda9c9260cc0fa81b43a8e240440422dff70788e3f9ef1"
 dependencies = [
  "crossbeam-utils",
+ "parking_lot 0.12.5",
 ]
 
 [[package]]
@@ -4877,6 +4876,7 @@ dependencies = [
  "nvs-stdlib",
  "nvs-syntax",
  "nvs-types",
+ "parking_lot 0.12.5",
  "wasmtime",
 ]
 
@@ -4887,6 +4887,7 @@ dependencies = [
  "base64 0.23.1",
  "blake3",
  "clap",
+ "crossbeam-channel",
  "gix",
  "gix-transport",
  "globset",
@@ -4920,6 +4921,7 @@ dependencies = [
  "nvs-test",
  "nvs-types",
  "object",
+ "parking_lot 0.12.5",
  "rand 0.10.4",
  "rcgen",
  "region",
@@ -4951,6 +4953,7 @@ dependencies = [
  "cranelift-module",
  "cranelift-native",
  "cranelift-object",
+ "crossbeam-channel",
  "libc",
  "memmap2",
  "nvs-diagnostics",
@@ -4962,6 +4965,7 @@ dependencies = [
  "nvs-syntax",
  "nvs-types",
  "object",
+ "parking_lot 0.12.5",
  "region",
  "rustc-hash",
  "thiserror 2.0.21",
@@ -4982,6 +4986,7 @@ dependencies = [
  "nvs-footprint",
  "nvs-render",
  "nvs-repo",
+ "parking_lot 0.12.5",
  "rand 0.10.4",
  "serde",
  "sha1",
@@ -4995,6 +5000,7 @@ version = "0.0.7"
 dependencies = [
  "base64 0.23.1",
  "bytes",
+ "crossbeam-channel",
  "fallible-iterator 0.2.0",
  "flate2",
  "hmac",
@@ -5003,6 +5009,7 @@ dependencies = [
  "nvs-host",
  "nvs-repo",
  "nvs-runtime",
+ "parking_lot 0.12.5",
  "postgres-protocol",
  "rcgen",
  "rusqlite",
@@ -5040,6 +5047,7 @@ dependencies = [
  "nvs-repo",
  "nvs-runtime",
  "nvs-stdlib",
+ "parking_lot 0.12.5",
  "rand 0.10.4",
  "rcgen",
  "rqrr",
@@ -5070,6 +5078,7 @@ name = "nvs-footprint"
 version = "0.0.7"
 dependencies = [
  "nvs-repo",
+ "parking_lot 0.12.5",
 ]
 
 [[package]]
@@ -5110,6 +5119,7 @@ dependencies = [
  "base64 0.23.1",
  "core_affinity",
  "corosensei",
+ "crossbeam-channel",
  "libc",
  "libcrux-ml-kem",
  "mio",
@@ -5117,6 +5127,7 @@ dependencies = [
  "nvs-render",
  "nvs-repo",
  "nvs-runtime",
+ "parking_lot 0.12.5",
  "rcgen",
  "ring",
  "rustc-hash",
@@ -5176,6 +5187,7 @@ dependencies = [
 name = "nvs-ldap"
 version = "0.0.7"
 dependencies = [
+ "crossbeam-channel",
  "nvs-host",
  "nvs-repo",
  "nvs-runtime",
@@ -5203,6 +5215,7 @@ dependencies = [
  "nvs-syntax",
  "nvs-test",
  "nvs-types",
+ "parking_lot 0.12.5",
  "rusqlite",
  "rustc-hash",
  "serde",
@@ -5223,6 +5236,7 @@ name = "nvs-repo"
 version = "0.0.7"
 dependencies = [
  "nvs-footprint",
+ "parking_lot 0.12.5",
 ]
 
 [[package]]
@@ -5232,6 +5246,7 @@ dependencies = [
  "base64 0.23.1",
  "bitflags 2.13.2",
  "chacha20poly1305",
+ "crossbeam-channel",
  "jiff",
  "libc",
  "libmimalloc-sys",
@@ -5240,6 +5255,7 @@ dependencies = [
  "nvs-footprint",
  "nvs-render",
  "nvs-repo",
+ "parking_lot 0.12.5",
  "rand 0.10.4",
  "serde",
  "serde_json",
@@ -5256,6 +5272,7 @@ name = "nvs-serve-probe"
 version = "0.0.7"
 dependencies = [
  "clap",
+ "parking_lot 0.12.5",
 ]
 
 [[package]]
@@ -5263,6 +5280,7 @@ name = "nvs-server"
 version = "0.0.7"
 dependencies = [
  "base64 0.23.1",
+ "crossbeam-channel",
  "hyper",
  "jiff",
  "nvs-config",
@@ -5272,6 +5290,7 @@ dependencies = [
  "nvs-render",
  "nvs-repo",
  "nvs-runtime",
+ "parking_lot 0.12.5",
  "rand 0.10.4",
  "sha2 0.11.3",
  "toml",
@@ -5310,6 +5329,7 @@ dependencies = [
  "coset",
  "crc32c",
  "crc32fast",
+ "crossbeam-channel",
  "css-inline",
  "csv-core",
  "data-encoding",
@@ -5342,6 +5362,7 @@ dependencies = [
  "nvs-syntax",
  "nvs-test",
  "p256",
+ "parking_lot 0.12.5",
  "pbkdf2",
  "pulldown-cmark",
  "rand 0.10.4",
@@ -5382,7 +5403,9 @@ dependencies = [
 name = "nvs-test"
 version = "0.0.7"
 dependencies = [
+ "crossbeam-channel",
  "nvs-repo",
+ "parking_lot 0.12.5",
 ]
 
 [[package]]
@@ -5399,6 +5422,7 @@ dependencies = [
  "nvs-stdlib",
  "nvs-syntax",
  "nvs-test",
+ "parking_lot 0.12.5",
  "rustc-hash",
  "serde_json",
 ]
@@ -5521,8 +5545,6 @@ dependencies = [
 [[package]]
 name = "parking_lot_core"
 version = "0.9.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2621685985a2ebf1c516881c026032ac7deafcda1a2c9b7850dc81e3dfcb64c1"
 dependencies = [
  "cfg-if",
  "libc",

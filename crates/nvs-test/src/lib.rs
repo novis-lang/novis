@@ -191,7 +191,6 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc;
 use std::thread;
 
 pub use case::{Case, Expectation, ParseError, Subcommand};
@@ -417,7 +416,7 @@ pub fn run(paths: &[PathBuf], opts: &Options, out: &mut dyn Write) -> io::Result
     // threads and not sixteen.
     let jobs = opts.jobs.clamp(1, parsed.len().max(1));
     let next = AtomicUsize::new(0);
-    let (tx, rx) = mpsc::channel::<(usize, Outcome)>();
+    let (tx, rx) = crossbeam_channel::unbounded::<(usize, Outcome)>();
     thread::scope(|scope| {
         for _ in 0..jobs {
             let tx = tx.clone();

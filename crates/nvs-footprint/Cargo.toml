@@ -14,9 +14,11 @@ repository.workspace = true
 # not run rustdoc over it. A crate that gains one deletes this table.
 doctest = false
 
-# Depends on no `nvs-*` crate and on nothing outside `std`, so every crate that
-# reads a file or resolves a class can call it without adding an edge upward.
+# Depends on no `nvs-*` crate, so every crate that reads a file or resolves a
+# class can call it without adding an edge upward. `parking_lot` is the log's
+# lock, which never allocates.
 [dependencies]
+parking_lot.workspace = true
 
 # Test-only: the log cases write under `target/` through `nvs_repo::scratch`. `nvs-repo` depends
 # on this crate, and cargo builds a dev-dependency cycle as a second copy of this one for the test.

@@ -190,10 +190,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{
-    Arc, Condvar, Mutex, OnceLock, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard, Weak,
-    mpsc,
-};
+use std::sync::{Arc, OnceLock, Weak};
 use std::time::{Duration, SystemTime};
 
 use nvs_config::cache::{
@@ -205,6 +202,7 @@ use nvs_host::debug::{DebugFunction, DebugUnit, DebugVariable, Debugger, SiteLin
 use nvs_host::{PastWallTime, RemoteWake, Waiting};
 use nvs_runtime::script::{Prepared, Program, Resolver};
 use nvs_runtime::{Ctx, Value};
+use parking_lot::{Condvar, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 /// One compiled unit, and the one compile product a *caller* of this cache
 /// still needs beside it.
@@ -679,7 +677,7 @@ impl Gate {
     /// Waits for a place and takes it. [`InGate`] gives it back with
     /// [`Self::leave`] when it is dropped. On a core the caller parks.
     fn acquire(&self) {
-        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut state = self.state.lock();
         state.waiting += 1;
         let mut ticket: Option<u64> = None;
         while state.running >= REQUEST_COMPILES {
@@ -696,12 +694,9 @@ impl Gate {
             if ticket.is_some() {
                 drop(state);
                 park_on_core();
-                state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+                state = self.state.lock();
             } else {
-                state = self
-                    .frees
-                    .wait(state)
-                    .unwrap_or_else(PoisonError::into_inner);
+                self.frees.wait(&mut state);
             }
         }
         // A caller that found a place while still queued leaves the queue, so
@@ -717,7 +712,7 @@ impl Gate {
     /// caller waiting off a core. The one that does not get the place waits
     /// again.
     fn leave(&self) {
-        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut state = self.state.lock();
         state.running -= 1;
         let next = state.parked.pop_front();
         drop(state);
@@ -731,10 +726,7 @@ impl Gate {
     /// How many compiles wait for a place now.
     #[cfg(test)]
     fn waiting(&self) -> usize {
-        self.state
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .waiting
+        self.state.lock().waiting
     }
 }
 
@@ -969,16 +961,11 @@ impl Flight {
     /// Blocks until the compile behind this flight has finished, whatever it
     /// finished as.
     ///
-    /// Poison is stepped over for [`shared`]'s reason: the only thing under
-    /// this mutex is a `bool` that goes one way, so a thread that panicked
-    /// elsewhere has not made it untrue — and refusing to read it would wedge
-    /// every later resolve of this content on a compile that already ended.
-    ///
     /// On a core the caller parks. Only [`Self::land`] takes a wake out of the
     /// list, and it sets the flag first, so a caller woken early by anything
     /// else is still in the list and does not register again.
     fn wait(&self) {
-        let mut landed = self.landed.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut landed = self.landed.lock();
         let mut parked = false;
         while !landed.done {
             if !parked && let Some(wake) = own_wake() {
@@ -988,12 +975,9 @@ impl Flight {
             if parked {
                 drop(landed);
                 park_on_core();
-                landed = self.landed.lock().unwrap_or_else(PoisonError::into_inner);
+                landed = self.landed.lock();
             } else {
-                landed = self
-                    .lands
-                    .wait(landed)
-                    .unwrap_or_else(PoisonError::into_inner);
+                self.lands.wait(&mut landed);
             }
         }
     }
@@ -1001,17 +985,14 @@ impl Flight {
     /// Whether the compile behind this flight has finished. A placeholder whose
     /// flight has landed holds nothing anyone may wait on.
     fn has_landed(&self) -> bool {
-        self.landed
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .done
+        self.landed.lock().done
     }
 
     /// Releases everyone waiting. Set under the mutex and signalled after it,
     /// so a caller between its read of the flag and its `wait` cannot miss this.
     fn land(&self) {
         let parked = {
-            let mut landed = self.landed.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut landed = self.landed.lock();
             landed.done = true;
             std::mem::take(&mut landed.parked)
         };
@@ -1595,11 +1576,7 @@ impl Compiler {
     /// The function code kept for `written` by its last compile, under
     /// `[opcache] incremental`.
     fn kept_for(&self, written: &Path) -> Option<Arc<crate::cache::Kept>> {
-        self.kept
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(written)
-            .cloned()
+        self.kept.lock().get(written).cloned()
     }
 
     /// Lends the process's front-end graph to a compile of `written`, or a new
@@ -1615,16 +1592,13 @@ impl Compiler {
         if !self.revalidation().incremental {
             return None;
         }
-        let mut fronts = self.fronts.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut fronts = self.fronts.lock();
         let session = loop {
             match fronts.graph.replace(Front::Lent) {
                 Some(Front::Lent) => {
                     #[cfg(test)]
                     stop_point::at(written, stop_point::Point::Waits);
-                    fronts = self
-                        .fronts_back
-                        .wait(fronts)
-                        .unwrap_or_else(PoisonError::into_inner);
+                    self.fronts_back.wait(&mut fronts);
                 }
                 Some(Front::Kept(session)) => break *session,
                 None => break nvs_lsp::Session::lean(),
@@ -1649,12 +1623,7 @@ impl Compiler {
     /// its files keep their trivia and syntax index. All four are `0` where
     /// no graph is kept, as without `incremental`.
     fn front_counts(&self) -> (usize, usize, usize, usize) {
-        match &self
-            .fronts
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .graph
-        {
+        match &self.fronts.lock().graph {
             Some(Front::Kept(session)) => (
                 session.interner_len(),
                 session.settled_interner_len(),
@@ -1676,7 +1645,7 @@ impl Compiler {
         session: Option<nvs_lsp::Session>,
         program: Option<HashSet<PathBuf>>,
     ) {
-        let mut fronts = self.fronts.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut fronts = self.fronts.lock();
         match session.filter(|_| self.revalidation().incremental) {
             Some(session) => {
                 fronts.graph = Some(Front::Kept(Box::new(session)));
@@ -1696,7 +1665,7 @@ impl Compiler {
     /// Holds `kept` for `written` in place of what was held, or frees what was
     /// held where there is nothing to keep.
     fn keep(&self, written: &Path, kept: Option<crate::cache::Kept>) {
-        let mut held = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut held = self.kept.lock();
         match kept {
             Some(kept) => {
                 held.insert(written.to_path_buf(), Arc::new(kept));
@@ -1729,21 +1698,9 @@ impl Compiler {
         let key = self.key_of(written, now.unit);
         let (pending, records, manifest) = match shared(&self.units).get(&key) {
             Some(CompileState::Ready(compiled)) => (
-                compiled
-                    .pending
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .take(),
-                compiled
-                    .records
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .take(),
-                compiled
-                    .manifest
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .take(),
+                compiled.pending.lock().take(),
+                compiled.records.lock().take(),
+                compiled.manifest.lock().take(),
             ),
             _ => (None, None, None),
         };
@@ -1867,27 +1824,17 @@ impl Compiler {
     /// its compile frees it on its return. The next compile of each path reads what it needs
     /// from the store, as a first compile does.
     fn drop_analysis(&self) {
-        self.kept
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clear();
-        self.fronts
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .free_kept();
+        self.kept.lock().clear();
+        self.fronts.lock().free_kept();
     }
 
     /// Wakes [`watch`]'s thread, which runs a pass now and then waits its interval again. A
     /// compiler with no running thread does nothing.
     pub(crate) fn wake_watch(&self) {
-        let watcher = self
-            .watcher
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .upgrade();
+        let watcher = self.watcher.lock().upgrade();
         if let Some(signal) = watcher {
             let (state, wakes) = &*signal;
-            state.lock().unwrap_or_else(PoisonError::into_inner).retimed = true;
+            state.lock().retimed = true;
             wakes.notify_all();
         }
     }
@@ -1972,15 +1919,8 @@ impl Compiler {
         self.exclusive(&self.paths).shrink_to_fit();
         self.exclusive(&self.units).shrink_to_fit();
         self.exclusive(&self.traces).shrink_to_fit();
-        self.kept
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .shrink_to_fit();
-        self.fronts
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .read
-            .shrink_to_fit();
+        self.kept.lock().shrink_to_fit();
+        self.fronts.lock().read.shrink_to_fit();
         used.shrink_to_fit();
     }
 
@@ -2000,15 +1940,8 @@ impl Compiler {
             .retain(|key, state| key.path() != path || matches!(state, CompileState::Compiling(_)));
         self.exclusive(&self.traces)
             .retain(|(traced, _), _| traced != path);
-        self.kept
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(path);
-        self.fronts
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .read
-            .remove(path);
+        self.kept.lock().remove(path);
+        self.fronts.lock().read.remove(path);
         self.swapped.ring();
         if let Some(reports) = self.reports.get() {
             let (interner, ..) = self.front_counts();
@@ -2107,16 +2040,10 @@ impl Compiler {
         self.exclusive(&self.paths).clear();
         // Kept code and checked outputs were made against the old
         // environment's extension set.
-        self.kept
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clear();
+        self.kept.lock().clear();
         // A lent graph stays lent, so a compile waiting for it still wakes
         // when its compile gives it back.
-        self.fronts
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .free_kept();
+        self.fronts.lock().free_kept();
         drop(units);
         self.swapped.ring();
         dropped
@@ -2708,7 +2635,7 @@ impl Compiler {
                 .collect()
         };
         let now = SystemTime::now();
-        let evented = *self.evented.lock().unwrap_or_else(PoisonError::into_inner);
+        let evented = *self.evented.lock();
         let newest = watched
             .iter()
             .filter_map(|path| stamp_of(path))
@@ -3009,13 +2936,9 @@ impl Compiler {
     /// which is the first path it has something to check for. Only a path's
     /// first pointer calls this, so a request with a pointer never reaches it.
     fn first_pointer(&self) {
-        let watcher = self
-            .watcher
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .upgrade();
+        let watcher = self.watcher.lock().upgrade();
         if let Some(signal) = watcher {
-            let mut wake = signal.0.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut wake = signal.0.lock();
             if let Some(weak) = wake.waiting.take() {
                 let next = self.revalidation().freq.max(FLOOR);
                 start(&signal, &mut wake, weak, None, next);
@@ -3805,10 +3728,8 @@ impl Watch {
     /// bytes the pass frees before it ends.
     pub(crate) fn between_passes<R>(&self, read: impl FnOnce() -> R) -> R {
         let (state, wakes) = &*self.stop;
-        let guard = state.lock().unwrap_or_else(PoisonError::into_inner);
-        let _between = wakes
-            .wait_while(guard, |wake| wake.passing)
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut between = state.lock();
+        wakes.wait_while(&mut between, |wake| wake.passing);
         read()
     }
 }
@@ -3817,7 +3738,7 @@ impl Drop for Watch {
     fn drop(&mut self) {
         let (state, wakes) = &*self.stop;
         let thread = {
-            let mut wake = state.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut wake = state.lock();
             wake.stopped = true;
             wake.waiting = None;
             wake.thread.take()
@@ -3874,12 +3795,9 @@ pub(crate) type Also = Box<dyn FnMut(&Compiler) -> Option<Duration> + Send>;
 /// the first compiled path on where there is no `also`.
 pub(crate) fn watch(compiler: &Arc<Compiler>, also: Option<Also>) -> Watch {
     let stop: Arc<Signal> = Arc::new((Mutex::new(Wake::default()), Condvar::new()));
-    *compiler
-        .watcher
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner) = Arc::downgrade(&stop);
+    *compiler.watcher.lock() = Arc::downgrade(&stop);
     let weak = Arc::downgrade(compiler);
-    let mut wake = stop.0.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut wake = stop.0.lock();
     let loaded = !shared(&compiler.paths).is_empty();
     if also.is_some() || loaded {
         // A program the boot compiled gets its first pass at once, as a program loaded later
@@ -3928,11 +3846,11 @@ pub(crate) fn watch_with_events(compiler: &Arc<Compiler>, also: Option<Also>) ->
         if !woke.programs {
             return;
         }
-        *evented.lock().unwrap_or_else(PoisonError::into_inner) = Some(SystemTime::now());
+        *evented.lock() = Some(SystemTime::now());
         wanted.fetch_add(1, Ordering::Relaxed);
         if let Some(signal) = signal.upgrade() {
             let (state, wakes) = &*signal;
-            state.lock().unwrap_or_else(PoisonError::into_inner).evented = true;
+            state.lock().evented = true;
             wakes.notify_all();
         }
     });
@@ -3964,12 +3882,12 @@ fn start(
         .spawn(move || {
             let (state, wakes) = &*stopping;
             loop {
-                let guard = state.lock().unwrap_or_else(PoisonError::into_inner);
-                let (mut guard, _) = wakes
-                    .wait_timeout_while(guard, next, |wake| {
-                        !wake.stopped && !wake.retimed && !wake.evented
-                    })
-                    .unwrap_or_else(PoisonError::into_inner);
+                let mut guard = state.lock();
+                wakes.wait_while_for(
+                    &mut guard,
+                    |wake| !wake.stopped && !wake.retimed && !wake.evented,
+                    next,
+                );
                 if guard.stopped {
                     return;
                 }
@@ -4020,7 +3938,7 @@ fn start(
                     .min()
                     .map_or(tick, |wait| wait.min(tick))
                     .max(FLOOR);
-                state.lock().unwrap_or_else(PoisonError::into_inner).passing = false;
+                state.lock().passing = false;
                 wakes.notify_all();
             }
         });
@@ -4248,7 +4166,7 @@ pub(crate) struct Rerun {
     armed: Arc<Mutex<Option<Watched>>>,
     /// Set when the armed trace moved, and cleared by [`arm`](Self::arm).
     stop: Arc<std::sync::atomic::AtomicBool>,
-    changed: mpsc::Receiver<()>,
+    changed: crossbeam_channel::Receiver<()>,
     watch: Watch,
     _compiler: Arc<Compiler>,
 }
@@ -4259,12 +4177,12 @@ impl Rerun {
     pub(crate) fn start(config: &Config) -> Self {
         let compiler = Compiler::new(config).into_shared();
         let armed: Arc<Mutex<Option<Watched>>> = Arc::new(Mutex::new(None));
-        let (sender, changed) = mpsc::channel();
+        let (sender, changed) = crossbeam_channel::unbounded();
         let checked = Arc::clone(&armed);
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let stopping = Arc::clone(&stop);
         let also: Also = Box::new(move |compiler: &Compiler| {
-            let mut armed = checked.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut armed = checked.lock();
             let watched = armed.as_mut()?;
             let policy = compiler.revalidation();
             let now = SystemTime::now();
@@ -4303,7 +4221,7 @@ impl Rerun {
     /// Checks `watched` from now on, in place of what was armed before, and
     /// returns the flag the check sets when `watched` moves.
     pub(crate) fn arm(&self, watched: Watched) -> Arc<std::sync::atomic::AtomicBool> {
-        let mut armed = self.armed.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut armed = self.armed.lock();
         self.stop.store(false, Ordering::Release);
         *armed = Some(watched);
         Arc::clone(&self.stop)
@@ -4479,16 +4397,10 @@ fn describes_the_disk(
 
 /// A read guard on one of [`Compiler`]'s two maps: the hit path, and the one
 /// every resolve after the first takes.
-///
-/// Poison is stepped over rather than reported, which is `nvs_host`'s rule for
-/// the same reason it is this cache's: nothing under either guard can leave a
-/// map half-written — a `get`, an `insert`, a `retain` and an [`Arc`] clone —
-/// so a thread that panicked elsewhere has not made anything in here untrue,
-/// and refusing to read it would cost a working process its whole cache.
 fn shared<T>(lock: &RwLock<T>) -> RwLockReadGuard<'_, T> {
     #[cfg(debug_assertions)]
     nvs_diagnostics::shared::wrote(nvs_diagnostics::shared::Line::UnitsLock, 2);
-    lock.read().unwrap_or_else(PoisonError::into_inner)
+    lock.read()
 }
 
 impl Compiler {
@@ -4502,7 +4414,7 @@ impl Compiler {
     fn exclusive<'a, T>(&self, lock: &'a RwLock<T>) -> RwLockWriteGuard<'a, T> {
         #[cfg(debug_assertions)]
         nvs_diagnostics::shared::wrote(nvs_diagnostics::shared::Line::UnitsLock, 2);
-        let guard = lock.write().unwrap_or_else(PoisonError::into_inner);
+        let guard = lock.write();
         self.epoch.fetch_add(1, Ordering::AcqRel);
         guard
     }
@@ -4824,16 +4736,13 @@ pub(crate) fn granting_snapshot() -> nvs_config::Snapshot {
 /// registered for the whole process, so each test registers one of its own.
 #[cfg(test)]
 mod panic_failpoint {
-    use std::sync::{Mutex, PoisonError};
+    use parking_lot::Mutex;
 
     static MARKERS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
     /// Makes every later compile of a file with `marker` in its text panic.
     pub(crate) fn arm(marker: &str) {
-        MARKERS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(marker.to_owned());
+        MARKERS.lock().push(marker.to_owned());
     }
 
     pub(crate) fn hit(written: &std::path::Path) {
@@ -4842,7 +4751,6 @@ mod panic_failpoint {
         };
         let armed = MARKERS
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
             .iter()
             .any(|marker| text.contains(marker.as_str()));
         assert!(!armed, "the test failpoint stopped this compile");
@@ -4859,9 +4767,10 @@ mod panic_failpoint {
 #[cfg(test)]
 pub(crate) mod stop_point {
     use std::cell::RefCell;
-    use std::sync::mpsc::{self, Receiver, Sender};
-    use std::sync::{Condvar, Mutex, PoisonError};
     use std::thread::ThreadId;
+
+    use crossbeam_channel::{Receiver, Sender};
+    use parking_lot::{Condvar, Mutex};
 
     /// Where a compile can be held. A compile that ran to its end passes all three, and
     /// [`Point::Swap`] last.
@@ -4933,7 +4842,7 @@ pub(crate) mod stop_point {
 
     /// Counts the stop points every compile marked `marker` passes.
     pub(crate) fn count(marker: &str) {
-        let mut counted = COUNTED.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut counted = COUNTED.lock();
         if !counted.iter().any(|known| known == marker) {
             counted.push(marker.to_owned());
         }
@@ -4942,17 +4851,14 @@ pub(crate) mod stop_point {
     /// Holds the next compile marked `marker` at `point`, and counts it.
     pub(crate) fn hold(marker: &str, point: Point) -> Held {
         count(marker);
-        let (reached_to, reached) = mpsc::channel();
-        let (release, release_from) = mpsc::channel();
-        HOLDS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(Hold {
-                marker: marker.to_owned(),
-                point,
-                reached: reached_to,
-                release: release_from,
-            });
+        let (reached_to, reached) = crossbeam_channel::unbounded();
+        let (release, release_from) = crossbeam_channel::unbounded();
+        HOLDS.lock().push(Hold {
+            marker: marker.to_owned(),
+            point,
+            reached: reached_to,
+            release: release_from,
+        });
         Held { reached, release }
     }
 
@@ -4960,7 +4866,6 @@ pub(crate) mod stop_point {
     pub(crate) fn passed(marker: &str, point: Point) -> usize {
         PASSES
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
             .iter()
             .filter(|(known, at, _)| known == marker && *at == point)
             .count()
@@ -4970,7 +4875,6 @@ pub(crate) mod stop_point {
     pub(crate) fn passed_on(marker: &str, point: Point) -> Vec<ThreadId> {
         PASSES
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
             .iter()
             .filter(|(known, at, _)| known == marker && *at == point)
             .map(|(_, _, thread)| *thread)
@@ -4986,16 +4890,18 @@ pub(crate) mod stop_point {
         times: usize,
         bound: std::time::Duration,
     ) -> bool {
-        let passes = PASSES.lock().unwrap_or_else(PoisonError::into_inner);
-        let (passes, _) = PASSED
-            .wait_timeout_while(passes, bound, |passes| {
+        let mut passes = PASSES.lock();
+        PASSED.wait_while_for(
+            &mut passes,
+            |passes| {
                 passes
                     .iter()
                     .filter(|(known, at, _)| known == marker && *at == point)
                     .count()
                     < times
-            })
-            .unwrap_or_else(PoisonError::into_inner);
+            },
+            bound,
+        );
         passes
             .iter()
             .filter(|(known, at, _)| known == marker && *at == point)
@@ -5006,10 +4912,7 @@ pub(crate) mod stop_point {
     /// The compile of `written` on this thread is at `point`.
     pub(crate) fn at(written: &std::path::Path, point: Point) {
         if matches!(point, Point::Check | Point::Behind) {
-            let counted = COUNTED
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .clone();
+            let counted = COUNTED.lock().clone();
             let text = if counted.is_empty() {
                 String::new()
             } else {
@@ -5028,17 +4931,14 @@ pub(crate) mod stop_point {
         if marked.is_empty() {
             return;
         }
-        PASSES
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .extend(
-                marked
-                    .iter()
-                    .map(|marker| (marker.clone(), point, std::thread::current().id())),
-            );
+        PASSES.lock().extend(
+            marked
+                .iter()
+                .map(|marker| (marker.clone(), point, std::thread::current().id())),
+        );
         PASSED.notify_all();
         let hold = {
-            let mut holds = HOLDS.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut holds = HOLDS.lock();
             holds
                 .iter()
                 .position(|hold| hold.point == point && marked.contains(&hold.marker))
@@ -5643,10 +5543,7 @@ mod tests {
         let (first, _routes) = compiler.compiled(&written).expect("the entry compiles");
         assert_eq!(said(first), "1");
         let evented = |at: Option<SystemTime>| {
-            *compiler
-                .evented
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = at;
+            *compiler.evented.lock() = at;
         };
 
         write_aged(&entry, "<?nvs\necho 2;\n", Duration::ZERO);
@@ -5994,14 +5891,13 @@ mod tests {
         use std::cell::RefCell;
         use std::rc::Rc;
         use std::sync::atomic::AtomicBool;
-        use std::sync::mpsc;
         const MARKER: &str = "off-core-free-1";
         let (_dir, written) = marked_entry("off-core-free", MARKER);
         let compiler = Compiler::default().into_shared();
         let held = stop_point::hold(MARKER, Point::Check);
-        let (wake_to, wake_from) = mpsc::channel::<nvs_host::RemoteWake>();
+        let (wake_to, wake_from) = crossbeam_channel::unbounded::<nvs_host::RemoteWake>();
         let checking = Arc::new(AtomicBool::new(false));
-        let (other_ended_to, other_ended) = mpsc::channel::<()>();
+        let (other_ended_to, other_ended) = crossbeam_channel::unbounded::<()>();
         // Lets the held compile go on once the other task has ended. Where the compile holds the
         // core, the other task cannot run, so the bound lets the compile go and the case fails.
         // The other task is woken on every way out, so its wait always ends.
@@ -6219,7 +6115,6 @@ mod tests {
         use std::cell::RefCell;
         use std::rc::Rc;
         use std::sync::atomic::AtomicBool;
-        use std::sync::mpsc;
         let markers = ["parked-gate-1", "parked-gate-2", "parked-gate-3"];
         let entries: Vec<(nvs_repo::Scratch, String)> = markers
             .iter()
@@ -6229,9 +6124,9 @@ mod tests {
         let first = stop_point::hold(markers[0], Point::Check);
         let second = stop_point::hold(markers[1], Point::Check);
         stop_point::count(markers[2]);
-        let (wake_to, wake_from) = mpsc::channel::<nvs_host::RemoteWake>();
-        let (admit_to, admit_from) = mpsc::channel::<nvs_host::RemoteWake>();
-        let (ran_to, ran) = mpsc::channel::<()>();
+        let (wake_to, wake_from) = crossbeam_channel::unbounded::<nvs_host::RemoteWake>();
+        let (admit_to, admit_from) = crossbeam_channel::unbounded::<nvs_host::RemoteWake>();
+        let (ran_to, ran) = crossbeam_channel::unbounded::<()>();
         let go = Arc::new(AtomicBool::new(false));
         let admitted = Arc::new(AtomicBool::new(false));
         let bound = std::time::Duration::from_secs(60);
@@ -7479,7 +7374,7 @@ mod tests {
 
         // A guard against a hang, never a wait for something to happen.
         const HANG: std::time::Duration = std::time::Duration::from_secs(60);
-        let next = |stops: &std::sync::mpsc::Receiver<Stop>| {
+        let next = |stops: &crossbeam_channel::Receiver<Stop>| {
             stops
                 .recv_timeout(HANG)
                 .expect("the request did not stop at its breakpoint")
@@ -7630,15 +7525,7 @@ mod tests {
         let path = a_file_saying("first-pointer", "one");
         let compiler = Arc::new(revalidating());
         let watching = super::watch(&compiler, None);
-        let started = |watching: &super::Watch| {
-            watching
-                .stop
-                .0
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .thread
-                .is_some()
-        };
+        let started = |watching: &super::Watch| watching.stop.0.lock().thread.is_some();
         let before = started(&watching);
         let _unit = compiler
             .compiled(&path.to_string_lossy())

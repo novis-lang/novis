@@ -133,11 +133,12 @@
 //! woken by, that request's own core. Nothing crosses, which is what keeps the
 //! refcounts in `nvs-runtime` non-atomic.
 
+use parking_lot::Mutex;
 use std::cell::RefCell;
 use std::io;
 use std::marker::PhantomData;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use mio::{Events, Poll, Token, Waker};
@@ -380,11 +381,7 @@ impl RemoteWake {
         // poke still goes out for a merged wake, so a failed earlier poke is
         // retried here as it is for any other wake.
         {
-            let mut pending = self
-                .remote
-                .pending
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
+            let mut pending = self.remote.pending.lock();
             if pending.ids.last() == Some(&self.id) {
                 pending.merged += 1;
             } else {
@@ -520,16 +517,6 @@ impl Reactor {
             }),
             outstanding: AtomicUsize::new(0),
         });
-        // Locked once here so the lock's own allocation is the core's too. On
-        // macOS a std `Mutex` is a pthread mutex boxed on its first lock, which
-        // a slice yield would otherwise charge to the request it ran in. What
-        // it spends: 64 bytes per core, on macOS alone.
-        drop(
-            remote
-                .pending
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner),
-        );
         Ok(Self {
             poll,
             events: Events::with_capacity(EVENT_CAPACITY),
@@ -725,11 +712,7 @@ impl Reactor {
     /// exactly what was taken, here on the core, which is the invariant
     /// [`Remote::outstanding`] documents.
     fn drain_remote(&mut self) {
-        let mut pending = self
-            .remote
-            .pending
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut pending = self.remote.pending.lock();
         let taken = pending.ids.len() + std::mem::take(&mut pending.merged);
         self.ready.append(&mut pending.ids);
         drop(pending);
@@ -1583,12 +1566,8 @@ mod tests {
         assert_eq!(sched.run().finished, 1);
     }
 
-    fn lock_pending(reactor: &Reactor) -> std::sync::MutexGuard<'_, Queued> {
-        reactor
-            .remote
-            .pending
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+    fn lock_pending(reactor: &Reactor) -> parking_lot::MutexGuard<'_, Queued> {
+        reactor.remote.pending.lock()
     }
 
     /// The other drop: the task a handle names lets it go while it is running.

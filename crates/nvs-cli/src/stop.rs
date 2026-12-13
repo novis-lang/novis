@@ -95,7 +95,7 @@ pub(crate) fn deliver_to(draining: &nvs_server::Draining) {
 /// reaching [`deliver_to`] are spread over three modules, and one of them
 /// arrives through [`crate::service`]'s SCM controls rather than by calling it.
 #[cfg(test)]
-pub(crate) static ONE_STOP_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+pub(crate) static ONE_STOP_AT_A_TIME: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
 #[cfg(unix)]
 mod platform {

@@ -30,16 +30,15 @@
 //! test run's cost, and no served process holds it.
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
-use std::sync::mpsc;
 
 use nvs_runtime::script::Resolver as _;
+use parking_lot::Mutex;
 
 use crate::config;
 use crate::script::Compiler;
 
 /// One case's program sent to the worker, and where its answer goes.
-type Job = (PathBuf, mpsc::Sender<Result<String, String>>);
+type Job = (PathBuf, crossbeam_channel::Sender<Result<String, String>>);
 
 /// The handle `nvs_test` calls from its own threads. Every call queues behind
 /// the ones before it, because one thread runs them all.
@@ -47,7 +46,7 @@ type Job = (PathBuf, mpsc::Sender<Result<String, String>>);
 pub(crate) struct Worker {
     /// The worker thread's queue. Behind a lock so that the handle is `Sync`
     /// on every toolchain, and the lock is held only for the send.
-    jobs: Mutex<mpsc::Sender<Job>>,
+    jobs: Mutex<crossbeam_channel::Sender<Job>>,
 }
 
 impl Worker {
@@ -61,7 +60,7 @@ impl Worker {
     ///
     /// The message to print when the thread cannot be started.
     pub(crate) fn start(init: config::Init) -> Result<Self, String> {
-        let (jobs, queue) = mpsc::channel::<Job>();
+        let (jobs, queue) = crossbeam_channel::unbounded::<Job>();
         std::thread::Builder::new()
             .name("nvs-shared-worker".to_owned())
             .spawn(move || serve(&queue, init))
@@ -74,20 +73,19 @@ impl Worker {
 
 impl nvs_test::SharedWorker for Worker {
     fn run(&self, path: &Path) -> Result<String, String> {
-        let (reply, answer) = mpsc::channel();
+        let (reply, answer) = crossbeam_channel::unbounded();
         self.jobs
             .lock()
-            .map_err(|_| "the shared worker's queue is poisoned".to_owned())?
             .send((path.to_path_buf(), reply))
             .map_err(|_| "the shared worker has stopped".to_owned())?;
         answer
             .recv_timeout(nvs_test::run::CASE_TIMEOUT)
             .map_err(|error| match error {
-                mpsc::RecvTimeoutError::Timeout => format!(
+                crossbeam_channel::RecvTimeoutError::Timeout => format!(
                     "did not finish within {} s on the shared worker",
                     nvs_test::run::CASE_TIMEOUT.as_secs()
                 ),
-                mpsc::RecvTimeoutError::Disconnected => {
+                crossbeam_channel::RecvTimeoutError::Disconnected => {
                     "the shared worker stopped while running this case".to_owned()
                 }
             })?
@@ -106,7 +104,7 @@ struct Serving {
 }
 
 /// Answers every case the queue delivers, in order.
-fn serve(queue: &mpsc::Receiver<Job>, init: config::Init) {
+fn serve(queue: &crossbeam_channel::Receiver<Job>, init: config::Init) {
     let mut serving: Option<Result<Serving, String>> = None;
     for (path, reply) in queue {
         let answer = match serving.get_or_insert_with(|| Serving::boot(&path, init)) {

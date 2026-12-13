@@ -116,11 +116,12 @@
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 
 use crossbeam_channel::{Receiver, Sender};
+use parking_lot::Mutex;
 use rustc_hash::FxHashSet;
 
 use crate::document::{Entry, Resolution, Snapshot, Work};
@@ -747,7 +748,7 @@ static PANIC_ON: Mutex<Option<PathBuf>> = Mutex::new(None);
 /// stops that with `None`. For `tests/worker_panic.rs`; no server sets it.
 #[doc(hidden)]
 pub fn panic_on_worker(name: Option<PathBuf>) {
-    let mut held = PANIC_ON.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut held = PANIC_ON.lock();
     PANIC_ARMED.store(name.is_some(), Ordering::Release);
     *held = name;
 }
@@ -759,7 +760,6 @@ fn panics_on(entry: &Path) -> bool {
     }
     PANIC_ON
         .lock()
-        .unwrap_or_else(PoisonError::into_inner)
         .as_deref()
         .is_some_and(|name| entry.ends_with(name))
 }

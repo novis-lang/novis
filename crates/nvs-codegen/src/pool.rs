@@ -37,8 +37,9 @@
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::panic::{self, AssertUnwindSafe};
-use std::sync::mpsc;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
+
+use crossbeam_channel::{Receiver, Sender};
 
 /// The test a compile asks before each function whether a newer change
 /// outdated it. `true` means stop.
@@ -106,8 +107,8 @@ pub(crate) fn threads(jobs: usize) -> usize {
 /// The jobs one [`run`] has started and not yet returned, and the results that
 /// came back before the ones in front of them.
 pub(crate) struct Lanes<J, R> {
-    jobs: Option<mpsc::SyncSender<(usize, J)>>,
-    results: mpsc::Receiver<(usize, std::thread::Result<R>)>,
+    jobs: Option<Sender<(usize, J)>>,
+    results: Receiver<(usize, std::thread::Result<R>)>,
     in_flight: usize,
     cap: usize,
     early: BTreeMap<usize, R>,
@@ -218,9 +219,9 @@ where
 {
     let threads = threads.max(1);
     let cap = threads * 2;
-    let (job_tx, job_rx) = mpsc::sync_channel::<(usize, J)>(cap);
-    let job_rx = Mutex::new(job_rx);
-    let (result_tx, result_rx) = mpsc::channel();
+    // Every thread takes its next job from the one receiver.
+    let (job_tx, job_rx) = crossbeam_channel::bounded::<(usize, J)>(cap);
+    let (result_tx, result_rx) = crossbeam_channel::unbounded();
     std::thread::scope(|scope| {
         let mut started = Vec::with_capacity(threads);
         for _ in 0..threads {
@@ -231,7 +232,7 @@ where
                 nvs_runtime::budget::run_then_release_pooled_blocks(|| {
                     lower_current_thread_priority();
                     loop {
-                        let next = job_rx.lock().unwrap_or_else(PoisonError::into_inner).recv();
+                        let next = job_rx.recv();
                         let Ok((index, job)) = next else {
                             return;
                         };

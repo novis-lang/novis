@@ -1130,7 +1130,7 @@ fn account_flags_keep_the_bits_they_do_not_name() {
 
 /// A peer on loopback that answers the n-th whole message it reads with
 /// `answers[n]`, and returns its port and every byte it read.
-fn scripted(answers: Vec<Vec<u8>>) -> (u16, Arc<std::sync::Mutex<Vec<u8>>>) {
+fn scripted(answers: Vec<Vec<u8>>) -> (u16, Arc<parking_lot::Mutex<Vec<u8>>>) {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a loopback port");
     scripted_on(listener, answers)
 }
@@ -1139,9 +1139,9 @@ fn scripted(answers: Vec<Vec<u8>>) -> (u16, Arc<std::sync::Mutex<Vec<u8>>>) {
 fn scripted_on(
     listener: TcpListener,
     answers: Vec<Vec<u8>>,
-) -> (u16, Arc<std::sync::Mutex<Vec<u8>>>) {
+) -> (u16, Arc<parking_lot::Mutex<Vec<u8>>>) {
     let port = listener.local_addr().expect("its address").port();
-    let read = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let read = Arc::new(parking_lot::Mutex::new(Vec::new()));
     let kept = Arc::clone(&read);
     thread::spawn(move || {
         let Ok((mut stream, _)) = listener.accept() else {
@@ -1166,9 +1166,7 @@ fn scripted_on(
                 Ok(0) | Err(_) => return,
                 Ok(count) => {
                     received.extend_from_slice(&chunk[..count]);
-                    kept.lock()
-                        .expect("unpoisoned")
-                        .extend_from_slice(&chunk[..count]);
+                    kept.lock().extend_from_slice(&chunk[..count]);
                 }
             }
         }
@@ -1270,7 +1268,7 @@ fn a_ranged_member_list_is_merged_to_its_end() {
     assert_eq!(members, ["CN=A", "CN=B", "CN=C", "CN=D", "CN=E"]);
     assert!(entries.next(&mut ctx).expect("the search ends").is_none());
 
-    let sent = read.lock().expect("unpoisoned").clone();
+    let sent = read.lock().clone();
     let asked = |text: &str| {
         sent.windows(text.len())
             .any(|window| window == text.as_bytes())
@@ -1407,7 +1405,7 @@ fn modify_applies_its_changes_in_one_request() {
     let mut ctx = ctx_over(&cleartext_corp(port));
     let key = ldap::connect(&mut ctx, "corp").expect("the peer accepts");
     ldap::modify(&mut ctx, key, dn, &changes).expect("the peer says success");
-    let sent = read.lock().expect("unpoisoned").clone();
+    let sent = read.lock().clone();
     assert_eq!(
         sent,
         proto::message(1, &proto::modify_request(dn, &changes), &[]),
@@ -1678,10 +1676,7 @@ fn a_password_write_on_an_unencrypted_connection_is_refused() {
             refused.message()
         );
     }
-    assert!(
-        read.lock().expect("unpoisoned").is_empty(),
-        "nothing reached the peer"
-    );
+    assert!(read.lock().is_empty(), "nothing reached the peer");
 }
 
 #[test]
@@ -1716,10 +1711,7 @@ fn a_write_to_a_global_catalog_block_throws_before_it_is_sent() {
         let message = result.expect_err("a Global Catalog only reads").message();
         assert!(message.contains("ReadOnly"), "{message}");
     }
-    assert!(
-        read.lock().expect("unpoisoned").is_empty(),
-        "nothing reached the peer"
-    );
+    assert!(read.lock().is_empty(), "nothing reached the peer");
 }
 
 #[test]
@@ -1768,7 +1760,7 @@ fn compare_returns_a_bool_and_throws_on_error() {
     assert_eq!(compare(&mut ctx, key, b"two"), Ok(false));
     let missing = compare(&mut ctx, key, b"one").expect_err("the peer says there is no such entry");
     assert!(missing.contains("NoSuchObject"), "{missing}");
-    let sent = read.lock().expect("unpoisoned").clone();
+    let sent = read.lock().clone();
     let first = proto::message(1, &proto::compare_request(dn, "description", b"one"), &[]);
     assert_eq!(
         &sent[..first.len()],
@@ -1827,10 +1819,10 @@ type Login = (Vec<u8>, bool);
 /// later connection is one login: the peer answers its first message with
 /// the next of `answers`, reads until the client closes it, and sends what
 /// it read.
-fn login_peer(answers: Vec<Vec<u8>>) -> (u16, std::sync::mpsc::Receiver<Login>) {
+fn login_peer(answers: Vec<Vec<u8>>) -> (u16, crossbeam_channel::Receiver<Login>) {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a loopback port");
     let port = listener.local_addr().expect("its address").port();
-    let (send, logins) = std::sync::mpsc::channel();
+    let (send, logins) = crossbeam_channel::unbounded();
     thread::spawn(move || {
         let Ok((block, _)) = listener.accept() else {
             return;

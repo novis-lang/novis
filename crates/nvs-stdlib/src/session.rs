@@ -2975,11 +2975,12 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
 
 #[cfg(test)]
 mod tests {
+    use parking_lot::Mutex;
     use std::collections::{BTreeMap, HashMap, HashSet};
     use std::io::{BufRead, BufReader, Read, Write};
     use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+    use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-    use std::sync::{Arc, Mutex};
     use std::thread;
     use std::time::Duration;
 
@@ -3228,9 +3229,9 @@ mod tests {
                 let mut reading = BufReader::new(stream);
                 while let Some(parts) = command(&mut reading) {
                     commands.fetch_add(1, Ordering::SeqCst);
-                    let mut store = held.lock().expect("the store");
+                    let mut store = held.lock();
                     {
-                        let mut expired = lapsed.lock().expect("the lapsed keys");
+                        let mut expired = lapsed.lock();
                         for part in &parts[1..] {
                             if expired.remove(part) {
                                 store.remove(part);
@@ -3488,10 +3489,7 @@ mod tests {
         );
 
         assert_eq!(
-            held.lock()
-                .expect("the store")
-                .get(&key_of(NO_APP, ID))
-                .cloned(),
+            held.lock().get(&key_of(NO_APP, ID)).cloned(),
             Some(hash_of(&written)),
             "the session is in the shared store, with its counted size"
         );
@@ -3831,7 +3829,7 @@ mod tests {
         /// How many rows the store holds, expired or not.
         fn rows(&self) -> usize {
             match self {
-                Self::Shared(_, held) => held.lock().expect("the store").len(),
+                Self::Shared(_, held) => held.lock().len(),
                 Self::Db { path, .. } => usize::try_from(sqlite::rows(path)).expect("a count"),
             }
         }
@@ -3840,11 +3838,7 @@ mod tests {
         fn lapse(&self, id: &str) {
             match self {
                 Self::Shared(serving, _) => {
-                    serving
-                        .lapsed
-                        .lock()
-                        .expect("the lapsed keys")
-                        .insert(key_of(NO_APP, id));
+                    serving.lapsed.lock().insert(key_of(NO_APP, id));
                 }
                 Self::Db { path, .. } => sqlite::lapse(path, NO_APP, id),
             }
@@ -4494,7 +4488,6 @@ mod tests {
         for changes in [false, true] {
             let (mut ctx, serving, held) = tokened();
             held.lock()
-                .expect("the store")
                 .insert(key_of(NO_APP, ID), hash_of(&Entries::new()));
             ctx.open_session(loaded(Entries::new()));
             token(&mut ctx);
@@ -4564,9 +4557,7 @@ mod tests {
                 "a token creates no row, and a set creates one (set called: {changes})"
             );
             assert_eq!(
-                held.lock()
-                    .expect("the store")
-                    .contains_key(&key_of(NO_APP, &id)),
+                held.lock().contains_key(&key_of(NO_APP, &id)),
                 changes,
                 "a row exists only after a set, under the identifier the cookie carries"
             );
@@ -4736,9 +4727,7 @@ mod tests {
 
         let (listener, address) = listening();
         let held: Rows = Arc::new(Mutex::new(HashMap::new()));
-        held.lock()
-            .expect("the store")
-            .insert(key_of(NO_APP, ID), hash_of(&record()));
+        held.lock().insert(key_of(NO_APP, ID), hash_of(&record()));
         let store = Arc::clone(&held);
         let _serving = Serving::start(listener, store);
         ctx.set_config(crate::tests::granting(&format!(
@@ -4749,10 +4738,7 @@ mod tests {
         nvs_runtime::call(super::nvs_core_session_clear_all::HELPER, &mut ctx, &[])
             .expect("a configured store forgets the record");
         assert!(
-            !held
-                .lock()
-                .expect("the store")
-                .contains_key(&key_of(NO_APP, ID)),
+            !held.lock().contains_key(&key_of(NO_APP, ID)),
             "the entry is gone from the store"
         );
         let left = ctx.session().expect("the request keeps a fresh session");
@@ -4804,9 +4790,7 @@ mod tests {
 
         let (listener, address) = listening();
         let held: Rows = Arc::new(Mutex::new(HashMap::new()));
-        held.lock()
-            .expect("the store")
-            .insert(key_of(NO_APP, ID), hash_of(&record()));
+        held.lock().insert(key_of(NO_APP, ID), hash_of(&record()));
         let store = Arc::clone(&held);
         let _serving = Serving::start(listener, store);
         ctx.set_config(crate::tests::granting(&format!(
@@ -4824,7 +4808,7 @@ mod tests {
             "the move changed no key, so nothing is left to write"
         );
 
-        let entries = held.lock().expect("the store");
+        let entries = held.lock();
         assert!(
             !entries.contains_key(&key_of(NO_APP, ID)),
             "the old entry is gone from the store"
@@ -4881,9 +4865,7 @@ mod tests {
         hash.insert(b"t".to_vec(), TOKEN.as_bytes().to_vec());
         let short_until = crate::queue::now_millis() + 7_200_000;
         hash.insert(b"x".to_vec(), short_until.to_string().into_bytes());
-        held.lock()
-            .expect("the store")
-            .insert(key_of(NO_APP, HELD), hash);
+        held.lock().insert(key_of(NO_APP, HELD), hash);
         let store = Arc::clone(&held);
         let _serving = Serving::start(listener, store);
         let config = crate::tests::granting(&format!(
@@ -4949,7 +4931,7 @@ mod tests {
             "no cookie is sent for a session nobody wrote"
         );
 
-        let entries = held.lock().expect("the store");
+        let entries = held.lock();
         assert_eq!(entries.len(), 1, "nothing is written for the fresh session");
         assert!(
             !entries.contains_key(&key_of(NO_APP, FORGED)),
@@ -4992,10 +4974,7 @@ mod tests {
                 "a session nobody wrote sent a cookie"
             );
         }
-        assert!(
-            held.lock().expect("the store").is_empty(),
-            "a session nobody wrote left a row"
-        );
+        assert!(held.lock().is_empty(), "a session nobody wrote left a row");
 
         let mut ctx = request();
         let write = [Value::text("user"), Value::text("ada"), Value::int(0)];
@@ -5026,7 +5005,7 @@ mod tests {
             "{headers:?} carries the short token"
         );
         ctx.end_session();
-        let entries = held.lock().expect("the store");
+        let entries = held.lock();
         assert_eq!(
             entries.len(),
             1,
@@ -6103,7 +6082,6 @@ mod tests {
             if let Kept::Shared(_, held) = &kept {
                 let size = held
                     .lock()
-                    .expect("the store")
                     .get(&key_of(NO_APP, ID))
                     .and_then(|hash| hash.get(b"m".as_slice()).cloned());
                 assert_eq!(
@@ -6184,7 +6162,6 @@ mod tests {
             if let Kept::Shared(_, held) = &kept {
                 let fields: Vec<Vec<u8>> = held
                     .lock()
-                    .expect("the store")
                     .get(&key_of(NO_APP, LIVE))
                     .expect("the hash")
                     .keys()

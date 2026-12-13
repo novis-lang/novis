@@ -696,7 +696,6 @@ pub(crate) fn lapse(path: &Path, app: &[u8], id: &str) {
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
-    use std::sync::mpsc;
     use std::thread;
     use std::time::Duration;
 
@@ -779,8 +778,8 @@ mod tests {
         let start = entries(&[(b"cart", b"empty")]);
         assert!(issued(&path, ID, &start, Duration::from_secs(60)));
 
-        let (loaded, first_loaded) = mpsc::channel();
-        let (go_on, second_done) = mpsc::channel::<()>();
+        let (loaded, first_loaded) = crossbeam_channel::unbounded();
+        let (go_on, second_done) = crossbeam_channel::unbounded::<()>();
         let first = {
             let path = path.clone();
             thread::spawn(move || {

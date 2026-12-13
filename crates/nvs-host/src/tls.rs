@@ -155,11 +155,12 @@
 //! HelloRetryRequest. A server picks the hybrid whenever the client offers it.
 //! A TLS 1.2 session never offers the hybrid. There is no setting to turn it off.
 
+use parking_lot::{Mutex, RwLock, RwLockReadGuard};
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
@@ -1111,8 +1112,8 @@ struct Installed {
 
 /// [`INSTALLED`], read whether or not a writer panicked: every write is one
 /// assignment, so no holder can leave it half written.
-fn installed() -> std::sync::RwLockReadGuard<'static, Option<Installed>> {
-    INSTALLED.read().unwrap_or_else(PoisonError::into_inner)
+fn installed() -> RwLockReadGuard<'static, Option<Installed>> {
+    INSTALLED.read()
 }
 
 /// The process-wide client configuration.
@@ -1430,7 +1431,7 @@ impl Client {
 /// in one process is a caller bug.
 pub fn configure(policy: &ClientPolicy) -> io::Result<()> {
     let client = Client::build(policy)?;
-    let mut held = INSTALLED.write().unwrap_or_else(PoisonError::into_inner);
+    let mut held = INSTALLED.write();
     // Under the write lock, so no handshake can build the fallback between
     // this check and the assignment: [`anchors`] builds it under the read lock.
     if held.is_some() || FALLBACK.get().is_some() {
@@ -1454,7 +1455,7 @@ pub fn configure(policy: &ClientPolicy) -> io::Result<()> {
 /// dropped and the running one stays, with its generation, so a reload that
 /// did not touch `[tls.client]` leaves every pooled connection usable.
 pub fn install(client: Client) -> bool {
-    let mut held = INSTALLED.write().unwrap_or_else(PoisonError::into_inner);
+    let mut held = INSTALLED.write();
     let generation = match held.as_ref() {
         Some(running) if running.client.same_as(&client) => return false,
         Some(running) => running.generation + 1,
@@ -1595,10 +1596,7 @@ impl rustls::KeyLog for KeyLogTo {
         line.push(' ');
         hex_into(&mut line, secret);
         line.push('\n');
-        let Ok(mut file) = self.file.lock() else {
-            return;
-        };
-        drop(file.write_all(line.as_bytes()));
+        drop(self.file.lock().write_all(line.as_bytes()));
     }
 }
 
@@ -1658,22 +1656,14 @@ fn anchors_from(path: &Path) -> io::Result<Bundle> {
     let cache = BUNDLES.get_or_init(|| {
         nvs_runtime::long_idle::register(|| {
             if let Some(cache) = BUNDLES.get() {
-                let emptied = std::mem::take(
-                    &mut *cache
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner),
-                );
+                let emptied = std::mem::take(&mut *cache.lock());
                 drop(emptied);
             }
         });
         Mutex::new(HashMap::new())
     });
 
-    if let Some(hit) = cache
-        .lock()
-        .expect("the anchor bundle cache was poisoned")
-        .get(path)
-    {
+    if let Some(hit) = cache.lock().get(path) {
         return Ok(hit.clone());
     }
 
@@ -1685,10 +1675,7 @@ fn anchors_from(path: &Path) -> io::Result<Bundle> {
         config: Arc::new(config_over(Arc::clone(&roots))),
         roots,
     };
-    cache
-        .lock()
-        .expect("the anchor bundle cache was poisoned")
-        .insert(path.to_path_buf(), bundle.clone());
+    cache.lock().insert(path.to_path_buf(), bundle.clone());
     Ok(bundle)
 }
 
@@ -2335,7 +2322,7 @@ mod tests {
     #[test]
     fn a_tls_session_over_the_parking_stream_survives_a_park() {
         let (cert, key, config) = issued();
-        let (go, gate) = std::sync::mpsc::channel::<()>();
+        let (go, gate) = crossbeam_channel::unbounded::<()>();
         let (addr, joined) = peer_after(cert, key, rustls::ALL_VERSIONS, move || {
             gate.recv()
                 .expect("the session task never let the peer answer");

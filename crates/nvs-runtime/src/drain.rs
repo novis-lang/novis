@@ -79,8 +79,9 @@
 //! dropped with it, and the parent's wake reaches the joined drain through a
 //! weak pointer, so a parent never keeps a joined drain alive.
 
+use parking_lot::{Mutex, MutexGuard};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
+use std::sync::{Arc, OnceLock, Weak};
 
 /// One drain: the bit, the wakes owed the moment it is set, and the
 /// registrations that begin it when a drain it follows begins.
@@ -250,14 +251,9 @@ impl Drain {
         self.parked().held.reserve(waits);
     }
 
-    /// The wake list, taking a poisoned lock as the list it holds.
-    ///
-    /// A panic on the far side of it happened while a `Vec` was being pushed to
-    /// or drained, neither of which can leave a half-written entry, and
-    /// refusing to wake a connection because some other thread panicked is the
-    /// direction that hangs a shutdown.
-    fn parked(&self) -> std::sync::MutexGuard<'_, Parked> {
-        self.0.parked.lock().unwrap_or_else(PoisonError::into_inner)
+    /// The wake list, locked.
+    fn parked(&self) -> MutexGuard<'_, Parked> {
+        self.0.parked.lock()
     }
 }
 
@@ -286,11 +282,7 @@ pub struct DrainWake {
 
 impl Drop for DrainWake {
     fn drop(&mut self) {
-        let mut parked = self
-            .drain
-            .parked
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut parked = self.drain.parked.lock();
         // Nothing to remove once the drain has fired: `begin` took the whole
         // list, and this ticket is simply not in it.
         parked.held.retain(|(ticket, _)| *ticket != self.ticket);

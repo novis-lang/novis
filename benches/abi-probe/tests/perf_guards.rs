@@ -48,11 +48,12 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::hint::black_box;
 use std::rc::Rc;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use nvs_abi_probe::{Ctx, Helper, Probe, Value, call};
+use parking_lot::{Condvar, Mutex, MutexGuard};
 
 // The same source `benches/isolation.rs` compiles for its `isolate/` arm, so the
 // guard below and the bench cannot drift apart; that file's own doc owns why it
@@ -76,12 +77,12 @@ mod routes;
 /// the process, and this is what keeps the run they are compared against the
 /// same kind of run they came from.
 ///
-/// The lock is poison-tolerant on purpose: a guard that fails panics while
-/// holding it, and a poisoned lock would turn one honest red into a spurious
-/// one in every guard after it, hiding the one that matters.
+/// A guard that fails panics while holding the lock. The lock is released as
+/// the panic unwinds, so every guard after it still runs and the one red is
+/// the one that matters.
 fn serialised() -> MutexGuard<'static, ()> {
     static QUIET: Mutex<()> = Mutex::new(());
-    QUIET.lock().unwrap_or_else(PoisonError::into_inner)
+    QUIET.lock()
 }
 
 /// Every guard in this file takes [`serialised`] before it measures anything.
@@ -1268,11 +1269,9 @@ fn concurrent_spawns_leave_the_scheduler_serving_other_tasks() {
                     .spawn()
                     .expect("the host must be able to start a do-nothing process");
                 let (open, opened) = &*gate;
-                let open = open.lock().unwrap_or_else(PoisonError::into_inner);
+                let mut open = open.lock();
                 let wait = deadline.saturating_duration_since(Instant::now());
-                let (open, _) = opened
-                    .wait_timeout_while(open, wait, |open| !*open)
-                    .unwrap_or_else(PoisonError::into_inner);
+                opened.wait_while_for(&mut open, |open| !*open, wait);
                 let neighbour_ran = *open;
                 drop(open);
                 let status = child.wait().expect("a started child is one to be reaped");
@@ -1293,7 +1292,7 @@ fn concurrent_spawns_leave_the_scheduler_serving_other_tasks() {
         move |_ctx| {
             neighbour.set(Some(started.elapsed()));
             let (open, opened) = &*opens;
-            *open.lock().unwrap_or_else(PoisonError::into_inner) = true;
+            *open.lock() = true;
             opened.notify_all();
         },
     );
@@ -1412,12 +1411,14 @@ fn overlapping_fan_out(patience: Duration) -> Vec<(thread::ThreadId, bool)> {
                 let running = Arc::clone(&running);
                 nvs_host::worker::post(move || {
                     let (started, changed) = &*running;
-                    let mut started = started.lock().unwrap_or_else(PoisonError::into_inner);
+                    let mut started = started.lock();
                     *started += 1;
                     changed.notify_all();
-                    let (started, _) = changed
-                        .wait_timeout_while(started, patience, |started| *started < isolate::WIDTH)
-                        .unwrap_or_else(PoisonError::into_inner);
+                    changed.wait_while_for(
+                        &mut started,
+                        |started| *started < isolate::WIDTH,
+                        patience,
+                    );
                     (thread::current().id(), *started >= isolate::WIDTH)
                 })
                 .unwrap_or_else(|_| panic!("a core takes child {child}"))
