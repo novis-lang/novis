@@ -309,4 +309,20 @@ codes! {
          `ignoreCaseByLetter: true` compares it as `Core\\Str::lower` changes it, so `ß` and \
          `SS` are different. Delete one of the two options.",
     );
+
+    /// `Core\Reflect::thisMethod()` written where no method body contains it
+    /// — a script's own code, a property's default value or hook, a constant's
+    /// value or an attribute argument — or its method reference
+    /// `Core\Reflect::thisMethod`
+    /// (`rule:classes/this-method-names-the-method-that-contains-it`). The
+    /// compiler replaces the call with the method's name, so a place with no
+    /// method has no name to write, and a callable would be called somewhere
+    /// else.
+    pub const E_THIS_METHOD_OUTSIDE_A_METHOD: Code = Code::new("E1026").card(
+        "`Core\\Reflect::thisMethod()` returns the name of the method that contains the call. \
+         This call is not inside a method body, so there is no name to return. A property \
+         hook, a property's default value, a constant and an attribute are not methods. Write \
+         the name as a string in quotes there. A method reference, `Core\\Reflect::thisMethod` \
+         with no `()`, is not allowed either. Call the method, and store the string it returns.",
+    );
 }

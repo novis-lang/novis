@@ -10,7 +10,7 @@ stages:
     context: [docs/agent/doc-style.md, docs/rules/classes/no-free-functions-or-constants.md, docs/rules/classes/a-constant-value-is-folded-when-the-program-compiles.md, tests/conformance/core/path-this-file-and-this-directory-name-the-file-that-wrote-them.nvst, tests/conformance/reject/path-this-directory-joins-only-a-written-relative-path.nvst]
   - id: 2
     title: the checker replaces every call with the method's name, and every other place does not compile
-    status: open
+    status: done
     context: [crates/nvs-types/src/check.rs, crates/nvs-types/src/lib.rs, crates/nvs-types/src/expr/calls.rs, crates/nvs-types/src/expr_table.rs, crates/nvs-ir/src/lower/expr.rs, crates/nvs-diagnostics/src/code/types_e08.rs, crates/nvs-hir/src/members.rs, crates/nvs-diagnostics/src/code/names.rs, crates/nvs-ir/tests/path_constants.rs]
   - id: 3
     title: "the feature proofs, the help and the website for Core\\Reflect::thisMethod"
@@ -118,7 +118,7 @@ namespace to add.
   with no extra code. Hook bodies and top-level code are checked outside `check_method`, so they see
   `None`. The fallback, if a body is checked where the `Env` field is wrong: a `Ctx` field set
   everywhere `in_constructor` is.
-- The callable form `Core\Reflect::thisMethod(...)` does not compile, with the same new code, so the
+- The method reference `Core\Reflect::thisMethod`, written with no `()`, does not compile, with the same new code, so the
   helper is never reached. `CoreMethod` needs a symbol, so `nvs_core_reflect_this_method` exists and
   throws, exactly as `nvs_core_path_this_file` does (`crates/nvs-stdlib/src/path.rs:1311`), and a
   Rust unit test asserts that it throws, as `this_file_and_this_dir_throw_without_a_file` does
@@ -169,27 +169,27 @@ writing subagents.
 
 ### 2. the checker replaces every call with the method's name, and every other place does not compile
 
-- [ ] `crates/nvs-stdlib/src/reflect.rs:429`: `thisMethod` added to `Core\Reflect`'s methods, no
+- [x] `crates/nvs-stdlib/src/reflect.rs:429`: `thisMethod` added to `Core\Reflect`'s methods, no
   parameters, `CoreTy::Str`, `TextOrigin::Clean`, symbol `nvs_core_reflect_this_method`, and its
   reference card `THIS_METHOD_DOC` beside `FOR_CLASS_DOC` (`reflect.rs:443`). The helper throws, and
   a unit test in `reflect.rs`'s test module asserts it, as `path.rs:1830` does.
-- [ ] `crates/nvs-types/src/lib.rs:822`: the `Env` field for the method's name, set in `check_method`
+- [x] `crates/nvs-types/src/lib.rs:822`: the `Env` field for the method's name, set in `check_method`
   (`crates/nvs-types/src/check.rs:1651`) for the body and restored after it.
-- [ ] `crates/nvs-types/src/paths.rs:261`: `is_this` and `fold_this` get a sibling for
+- [x] `crates/nvs-types/src/paths.rs:261`: `is_this` and `fold_this` get a sibling for
   `Core\Reflect::thisMethod`, in a new module `crates/nvs-types/src/this_method.rs:1` if `paths.rs`
   would mix two topics, called from `crates/nvs-types/src/expr/calls.rs:1066`. With no method it
   reports the new code.
-- [ ] `crates/nvs-types/src/expr_table.rs:4254`: the entry that records the name under the call's
+- [x] `crates/nvs-types/src/expr_table.rs:4254`: the entry that records the name under the call's
   span, and `crates/nvs-ir/src/lower/expr.rs:384` lowers it to `ConstStr`.
-- [ ] `crates/nvs-diagnostics/src/code/types_e08.rs:647`: the new code with its card. The callable
+- [x] `crates/nvs-diagnostics/src/code/types_e08.rs:647`: the new code with its card. The callable
   form reports it too: find where `Core\Path::thisFile(...)` is checked and do the same for this
   member. The reject case's placeholder becomes the real number.
-- [ ] `crates/nvs-hir/src/members.rs:2382` and `crates/nvs-diagnostics/src/code/names.rs:146`: the
+- [x] `crates/nvs-hir/src/members.rs:2382` and `crates/nvs-diagnostics/src/code/names.rs:146`: the
   `__METHOD__`, `__FUNCTION__` and `__CLASS__` help.
-- [ ] `crates/nvs-ir/tests/this_method_constant.rs:1`: `this_method_lowers_to_a_string_constant`,
+- [x] `crates/nvs-ir/tests/this_method_constant.rs:1`: `this_method_lowers_to_a_string_constant`,
   shaped like `crates/nvs-ir/tests/path_constants.rs:64`: a method and an anonymous function in it,
   each call a `ConstStr` and no call instruction. Run it once by name.
-- [ ] The two `.nvst` cases from stage 1 run once each, by the check's command, and pass.
+- [x] The two `.nvst` cases from stage 1 run once each, by the check's command, and pass.
 
 ### 3. the feature proofs, the help and the website for Core\Reflect::thisMethod
 
@@ -225,37 +225,39 @@ They share no file, so they run side by side, and none of them builds.
 
 ### State
 
-Stage 1 is done. The rule `rule:classes/this-method-names-the-method-that-contains-it` is written,
-with status `designed` and `goal: this-method` in its record
-(`data/rules/classes/this-method-names-the-method-that-contains-it.json`). Stage 2's last item sets
-the status to `shipped` and drops `goal`. `rule:programs/relative-paths-resolve-from-their-file`
-links it. `bun nv rules --check` is green.
+Stages 1 and 2 are done. `Core\Reflect::thisMethod` is a `Core` member
+(`crates/nvs-stdlib/src/reflect.rs`, its card `THIS_METHOD_DOC`, its symbol registered in the
+module's `address` table and asserted to throw by `this_method_throws_when_it_is_called`). The
+fold is `crates/nvs-types/src/this_method.rs`, reached from `infer_static_call` in
+`crates/nvs-types/src/expr/calls.rs` before the method-reference branch. `Env::this_method` is set
+in `check_method` and put back at both exits. The table is `ExprTypeTable::this_method`
+(`rare_facts.this_methods`), lowered to `ConstStr` in `crates/nvs-ir/src/lower/expr.rs`. The new
+code is `E1026` in `crates/nvs-diagnostics/src/code/types_e10.rs`: `E08xx` is full.
 
-The acceptance sweep's nightly reds were from commit `a786f45b5d`, 92 commits behind this goal's
-start. `bun nv ci --check` is green at `16f76a36ba`, and `db-time-and-schema`'s last verify was
-green there, so this session changed nothing for them. The `asan` and `conformance 2/2` jobs stopped
-with no message; if the next nightly shows them again, a `reader` subagent reads that log.
+Two things the stage text did not say:
 
-Both cases are red until stage 2, and so is every suite that runs them
-(`bun nv suite tests/conformance/` and the conformance runner in `cargo test`):
+- The callable form is `Core\Reflect::thisMethod` with no `()`. Novis writes a static method
+  reference that way, and `(...)` is the parse error `E0136`. The reject case and the rule now use
+  the reference.
+- A constant's value, a property's default value and an attribute argument are never checked as
+  expressions. `this_method::refuse_written` is called at each (`check.rs`'s `Const` arm,
+  `defaults::eval_property_default`, `attributes::check_value`) and reports `E1026` in place of
+  `E0472` and `E0725`, for a call written as the whole value.
 
-- `tests/conformance/core/reflect-this-method-names-the-method-that-contains-it.nvst`: its
-  expected output is final. The anonymous function is the arrow form, the only one the corpus uses.
-- `tests/conformance/reject/reflect-this-method-outside-a-method-does-not-compile.nvst`: six errors,
-  each `error[E08XX]: %s` and `%A`. Stage 2 writes the real code in for `E08XX`. The six are in
-  source order: the constant, the property default, the hook, the attribute argument, the top-level
-  call and the callable form. If the checker reports them in another order, only the order of the
-  six blocks may change, never their number.
+The rule's record is `shipped`. Build, clippy, `rules --check`, both new Rust tests and the whole
+conformance suite (4464 cases, via the `names-the-method` check's command) are green. The nightly
+reds are still run `49004866603` at `a786f45b5d`, from before this goal. No test is expected to go
+red; a test that lists every `Core` member or code may need the new row, and `bun nv close` names it.
 
 ### Next
 
-Stage 2, all eight items, in their order. One session: they share `nvs-types`. Anchors: the member
-at `crates/nvs-stdlib/src/reflect.rs:429`, the `Env` field at `crates/nvs-types/src/lib.rs:822`, the
-fold beside `crates/nvs-types/src/paths.rs:261`, called from `crates/nvs-types/src/expr/calls.rs:1066`,
-the table entry at `crates/nvs-types/src/expr_table.rs:4254`, the lowering at
-`crates/nvs-ir/src/lower/expr.rs:384`, the code beside `crates/nvs-diagnostics/src/code/types_e08.rs:647`,
-the help at `crates/nvs-hir/src/members.rs:2382`. The property default, the constant and the
-attribute argument may already fail with another code (`E0792` for a fold): the new code must come
-first at those three places.
+Stage 3, per its **Split:** line. Run `bun nv proofs --id 'Core\Reflect::thisMethod'` first for the
+paths. `about.md` at `docs/examples/core/Reflect/thisMethod/about.md:1` is the session's own; the three
+examples, the bench (`benches/members/core/Reflect/thisMethod.nvs:1`, model
+`benches/members/core/Reflect/forClass.nvs`) and the attack go to writing subagents. The attack uses
+`Core\Reflect::thisMethod` with no `()`, never `(...)`. Then
+`docs/reference/tools/30-php-differences.md:86`, `website/src/data/changes.json:1` and the help card's
+wording in `crates/nvs-stdlib/src/reflect.rs` (`THIS_METHOD_DOC`) and `E1026`'s card, both reread
+for the newcomer review.
 
 ### Backlog

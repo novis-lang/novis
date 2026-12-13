@@ -1,6 +1,6 @@
 {
   "title": "`Core\\Reflect::thisMethod()` is replaced while compiling by the name of the method whose body contains it, an anonymous function gives its method's name, and every place outside a method body does not compile",
-  "status": "designed",
+  "status": "shipped",
   "seeAlso": [
     "programs/relative-paths-resolve-from-their-file",
     "classes/no-free-functions-or-constants",
@@ -9,7 +9,7 @@
   ],
   "guardedBy": [
     "tests/conformance/core/reflect-this-method-names-the-method-that-contains-it.nvst",
-    "tests/conformance/reject/reflect-this-method-outside-a-method-does-not-compile.nvst"
-  ],
-  "goal": "this-method"
+    "tests/conformance/reject/reflect-this-method-outside-a-method-does-not-compile.nvst",
+    "crates/nvs-ir/tests/this_method_constant.rs"
+  ]
 }

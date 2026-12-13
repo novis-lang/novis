@@ -2439,6 +2439,15 @@ fn walk_expr(expr: &Expr, src: &SourceFile, ctx: &Ctx<'_>, env: &mut Env<'_>) {
                     "there are no magic constants. `Core\\Path::thisFile()` returns the path of \
                      this file, and `Core\\Path::thisDirectory()` returns its folder"
                         .to_owned()
+                } else if matches!(text, "__METHOD__" | "__FUNCTION__") {
+                    // `rule:classes/this-method-names-the-method-that-contains-it`.
+                    "there are no magic constants. `Core\\Reflect::thisMethod()` returns the name \
+                     of the method that contains it, and `self::class` returns the class name"
+                        .to_owned()
+                } else if text == "__CLASS__" {
+                    "there are no magic constants. `self::class` returns the name of the class \
+                     that contains it"
+                        .to_owned()
                 } else {
                     "every constant belongs to a class, so write `Class::NAME`. A built-in \
                      constant is on its `Core` class, such as `Core\\Math::PI`"

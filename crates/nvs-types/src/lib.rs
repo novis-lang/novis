@@ -227,6 +227,7 @@ mod test_code;
 pub mod test_hooks;
 mod test_inherit;
 pub mod testing;
+pub(crate) mod this_method;
 pub mod ty;
 pub(crate) mod zones;
 
@@ -843,6 +844,14 @@ pub(crate) struct Env<'a> {
     /// checked. Each lowers to a type variable, and a call of the member
     /// substitutes the receiver's type arguments for them.
     pub extend_type_params: Vec<String>,
+    /// The name of the method whose body is being checked, as its declaration
+    /// writes it, or `None` outside every method body: a script's own code, a
+    /// property's default value and hook, a constant's value and an attribute
+    /// argument. `check::check_method` sets it for the body and puts the outer
+    /// value back after it, and an anonymous function's body inherits it with
+    /// no code of its own. `crate::this_method` reads it
+    /// (`rule:classes/this-method-names-the-method-that-contains-it`).
+    pub this_method: Option<std::sync::Arc<str>>,
 }
 
 pub(crate) use nvs_diagnostics::span_text;

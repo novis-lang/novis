@@ -1029,6 +1029,18 @@ pub(crate) fn infer_static_call(
             owner, args, &arg_types, &slots, sig, scope, env,
         );
     }
+    // `rule:classes/this-method-names-the-method-that-contains-it`'s
+    // `Core\Reflect::thisMethod`, replaced by the name of the method that
+    // contains it. Before the method reference below, because its callable
+    // form does not compile. See [`crate::this_method`].
+    if let Some((qname, name, _)) = &resolved
+        && crate::this_method::is_this_method(qname, name)
+    {
+        crate::this_method::fold(expr, args, env);
+        if matches!(args, CallArgs::MethodRef) {
+            return env.interner.callable();
+        }
+    }
     // See [`infer_method_call`]: a method reference names a callable,
     // not the resolved method's return type, and records `CallableRef` rather
     // than `Call` for the same span. `static_class` is set here exactly as it

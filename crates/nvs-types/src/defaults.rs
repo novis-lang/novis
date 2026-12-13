@@ -478,6 +478,11 @@ pub(crate) fn eval_property_default(
     if env.interner.is_error(declared) {
         return Some(ConstArg::Null);
     }
+    // `rule:classes/this-method-names-the-method-that-contains-it`: a default
+    // value is not inside a method, so this call has its own error.
+    if crate::this_method::refuse_written(expr, ctx, env) {
+        return None;
+    }
     let empty_array = matches!(&expr.kind, ExprKind::ArrayLiteral(items) if items.is_empty())
         && matches!(env.interner.get(declared), Ty::Array(..));
     let mut reported = false;

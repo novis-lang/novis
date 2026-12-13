@@ -26,6 +26,10 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **A new `Core` symbol goes into its module's `address` match too, and one case run by
+  `nvs test <file>` shows it before a suite does.** In `this-method`'s stage 2, a member whose
+  symbol was only in its row built green, and then every program panicked at load: a seven-minute
+  `bun nv suite` named 3618 red cases. See `crates/nvs-stdlib/src/lib.rs`, `entry_of`.
 - **Give a gap record that no feature goal fits to `open-gaps`, never to the live goal.** In
   `db-time-and-schema`'s stage 7, fourteen parked records turned its close red on work outside it,
   and a goal for them had to be written then. See `docs/goals/open-gaps.md`.

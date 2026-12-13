@@ -2321,6 +2321,7 @@ struct RareFacts {
     require_targets: FxHashMap<Span, nvs_diagnostics::SourceId>,
     written_paths: FxHashMap<Span, String>,
     written_zones: FxHashMap<Span, String>,
+    this_methods: FxHashMap<Span, String>,
     prepared: FxHashMap<Span, Prepared>,
     plain_binds: FxHashSet<Span>,
     restricted_acts: FxHashMap<Span, std::sync::Arc<[u8]>>,
@@ -2524,6 +2525,7 @@ impl crate::record::Codec for RareFacts {
             require_targets,
             written_paths,
             written_zones,
+            this_methods,
             prepared,
             plain_binds,
             restricted_acts,
@@ -2556,6 +2558,7 @@ impl crate::record::Codec for RareFacts {
         crate::record::Codec::put(require_targets, w);
         crate::record::Codec::put(written_paths, w);
         crate::record::Codec::put(written_zones, w);
+        crate::record::Codec::put(this_methods, w);
         crate::record::Codec::put(prepared, w);
         crate::record::Codec::put(plain_binds, w);
         crate::record::Codec::put(restricted_acts, w);
@@ -2591,6 +2594,7 @@ impl crate::record::Codec for RareFacts {
             require_targets: crate::record::Codec::take(r)?,
             written_paths: crate::record::Codec::take(r)?,
             written_zones: crate::record::Codec::take(r)?,
+            this_methods: crate::record::Codec::take(r)?,
             prepared: crate::record::Codec::take(r)?,
             plain_binds: crate::record::Codec::take(r)?,
             restricted_acts: crate::record::Codec::take(r)?,
@@ -2935,6 +2939,7 @@ impl ExprTypeTable {
             require_targets,
             written_paths,
             written_zones,
+            this_methods,
             prepared,
             plain_binds,
             restricted_acts,
@@ -2967,6 +2972,7 @@ impl ExprTypeTable {
         own.require_targets.extend(require_targets);
         own.written_paths.extend(written_paths);
         own.written_zones.extend(written_zones);
+        own.this_methods.extend(this_methods);
         own.prepared.extend(prepared);
         own.plain_binds.extend(plain_binds);
         own.restricted_acts.extend(restricted_acts);
@@ -3149,6 +3155,7 @@ impl ExprTypeTable {
         section("require_targets", sorted(&self.rare_facts.require_targets));
         section("written_paths", sorted(&self.rare_facts.written_paths));
         section("written_zones", sorted(&self.rare_facts.written_zones));
+        section("this_methods", sorted(&self.rare_facts.this_methods));
         section(
             "setting_names",
             vec![format!("{:?}", self.rare_rows.setting_names)],
@@ -4418,6 +4425,25 @@ impl ExprTypeTable {
     #[must_use]
     pub fn written_zone(&self, span: Span) -> Option<&str> {
         self.rare_facts.written_zones.get(&span).map(String::as_str)
+    }
+
+    /// Records the method name a `Core\Reflect::thisMethod()` call at `span`
+    /// is replaced with (`rule:classes/this-method-names-the-method-that-contains-it`).
+    /// Decided by [`crate::this_method`]. A table of its own, because a
+    /// `ClassConst` entry is read as a class constant by the language server,
+    /// and the written-path table is read by the path checks.
+    ///
+    /// **Cost:** one `String` per call site while compiling, freed with the
+    /// table. Nothing at run time.
+    pub(crate) fn record_this_method(&mut self, span: Span, name: String) {
+        self.rare_facts.this_methods.insert(span, name);
+    }
+
+    /// The method name `nvs-ir` lowers the `Core\Reflect::thisMethod()` call
+    /// at `span` to, as a string constant, or `None` for every other expression.
+    #[must_use]
+    pub fn this_method(&self, span: Span) -> Option<&str> {
+        self.rare_facts.this_methods.get(&span).map(String::as_str)
     }
 
     /// The names the program passes to `Core\Config::setting` and `secret`, which

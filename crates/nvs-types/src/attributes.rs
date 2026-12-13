@@ -1481,6 +1481,14 @@ fn check_value(expr: &Expr, ctx: &Ctx<'_>, env: &mut Env<'_>) -> Payload {
         }
         return found;
     }
+    // `rule:classes/this-method-names-the-method-that-contains-it`: an
+    // attribute is not a method, so this call has its own error.
+    if crate::this_method::refuse_written(expr, ctx, env) {
+        return Payload {
+            constant: false,
+            clean: true,
+        };
+    }
     env.diags.report(
         Diagnostic::error(
             code::E_ATTRIBUTE_VALUE_NOT_CONSTANT,

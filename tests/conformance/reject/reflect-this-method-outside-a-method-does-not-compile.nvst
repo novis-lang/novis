@@ -20,22 +20,22 @@ class Cart {
 
 echo Core\Reflect::thisMethod(), "\n";
 
-// The name is known only while compiling, so the call cannot be stored as a value.
-var $name = Core\Reflect::thisMethod(...);
+// A method reference is a value. The name is known only while compiling, so this is not allowed.
+var $name = Core\Reflect::thisMethod;
 --EXPECT--
 
 --EXPECTF-ERROR--
-error[E08XX]: %s
+error[E1026]: %s
 %A
-error[E08XX]: %s
+error[E1026]: %s
 %A
-error[E08XX]: %s
+error[E1026]: %s
 %A
-error[E08XX]: %s
+error[E1026]: %s
 %A
-error[E08XX]: %s
+error[E1026]: %s
 %A
-error[E08XX]: %s
+error[E1026]: %s
 %A
 error: aborting due to 6 errors
 To read what a code means and how to fix it, run `nvs agent show <code>`.

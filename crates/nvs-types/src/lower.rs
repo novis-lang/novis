@@ -1431,6 +1431,7 @@ mod tests {
             spawn_entry_args: rustc_hash::FxHashSet::default(),
             extend_block: None,
             extend_type_params: Vec::new(),
+            this_method: None,
             body_writers: crate::response::BodyWriters::default(),
             in_call_argument: false,
             secret_in_arguments: false,

@@ -723,6 +723,7 @@ fn file_env<'a>(
         spawn_entry_args: FxHashSet::default(),
         extend_block: None,
         extend_type_params: Vec::new(),
+        this_method: None,
         body_writers: crate::response::BodyWriters::default(),
         in_call_argument: false,
         secret_in_arguments: false,
@@ -1517,6 +1518,9 @@ fn check_members(members: &[ClassMember], ctx: &Ctx<'_>, env: &mut Env<'_>) {
                     env,
                     |env| crate::defaults::record_default_use(&c.value, ctx, env),
                 );
+                // `rule:classes/this-method-names-the-method-that-contains-it`:
+                // a constant's value is not inside a method.
+                crate::this_method::refuse_written(&c.value, ctx, env);
                 crate::consts::record_reflected_value(c, ctx, env);
             }
             _ => {}
@@ -1792,6 +1796,11 @@ fn check_method(m: &MethodMember, ctx: &Ctx<'_>, env: &mut Env<'_>) {
     // module doc owns which bodies it arms and why a method's is the reach.
     let entering = crate::response::entering_body(m, ctx, env);
     let outer_writers = std::mem::replace(&mut env.body_writers, entering);
+    // `rule:classes/this-method-names-the-method-that-contains-it`: the name
+    // `Core\Reflect::thisMethod()` is replaced with, put back at every exit below.
+    let outer_method = env
+        .this_method
+        .replace(std::sync::Arc::from(span_text(env.src, m.name)));
 
     // `rule:testing/inline-snapshots`: every inline snapshot the walk below records belongs to
     // *this* method, and stamping the rows afterwards is how they learn it —
@@ -1811,6 +1820,7 @@ fn check_method(m: &MethodMember, ctx: &Ctx<'_>, env: &mut Env<'_>) {
         reject_static_return_of_another_class(m, body, &scope, ctx, env);
         keep_body_reads(label.as_deref(), env);
         env.body_writers = outer_writers;
+        env.this_method = outer_method;
         if let Some(label) = label {
             env.exprs.own_inline_snapshots(snapshots, &label);
         }
@@ -1837,6 +1847,7 @@ fn check_method(m: &MethodMember, ctx: &Ctx<'_>, env: &mut Env<'_>) {
     record_locals(body.span, &mut scope, env);
     keep_body_reads(label.as_deref(), env);
     env.body_writers = outer_writers;
+    env.this_method = outer_method;
     if let Some(label) = label {
         env.exprs.own_inline_snapshots(snapshots, &label);
     }

@@ -1651,6 +1651,7 @@ pub(crate) fn collect_file(
         spawn_entry_args: FxHashSet::default(),
         extend_block: None,
         extend_type_params: Vec::new(),
+        this_method: None,
         body_writers: crate::response::BodyWriters::default(),
         in_call_argument: false,
         secret_in_arguments: false,

@@ -427,6 +427,18 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             symbol: "nvs_core_reflect_steps",
             doc: Some(&STEPS_DOC),
         },
+        CoreMethod {
+            name: "thisMethod",
+            names: &[],
+            // `nvs_types::this_method` replaces every call with the name of the
+            // method whose body contains it, so this row is what types the call.
+            params: &[],
+            defaults: &[],
+            return_ty: CoreTy::Str,
+            text: TextOrigin::Clean("The name is a method of the program itself."),
+            symbol: "nvs_core_reflect_this_method",
+            doc: Some(&THIS_METHOD_DOC),
+        },
     ],
     instance: &[],
     slots: &[],
@@ -452,6 +464,18 @@ const FOR_CLASS_DOC: MethodDoc = MethodDoc {
     }],
     ret: "A description of that class. The result is `null` if the running program declares no \
           class with that name. This is not an error.",
+    errors: &[],
+};
+
+/// `Core\Reflect::thisMethod`'s reference card — `rule:core-api/reference-card`.
+const THIS_METHOD_DOC: MethodDoc = MethodDoc {
+    short: "Returns the name of the method that contains this call. The compiler writes the \
+            name in place of the call, so the call costs nothing when the program runs.",
+    params: &[],
+    ret: "The method's name as its declaration writes it, such as `save` or `constructor`. \
+          Inside an anonymous function, it is the name of the method that contains the \
+          function. For the class name too, write `self::class . '::' . \
+          Core\\Reflect::thisMethod()`.",
     errors: &[],
 };
 
@@ -2561,6 +2585,7 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
         "nvs_core_reflect_for_object" => (nvs_core_reflect_for_object as *const ()).cast(),
         "nvs_core_reflect_type_of" => (nvs_core_reflect_type_of as *const ()).cast(),
         "nvs_core_reflect_steps" => (nvs_core_reflect_steps as *const ()).cast(),
+        "nvs_core_reflect_this_method" => (nvs_core_reflect_this_method as *const ()).cast(),
         "nvs_core_reflect_class_info_name" => {
             (nvs_core_reflect_class_info_name as *const ()).cast()
         }
@@ -2971,6 +2996,21 @@ nvs_runtime::nvs_helper! {
             ))
         })?;
         Ok(Value::int(kind))
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Reflect::thisMethod(): string` — `__FUNCTION__`, as a member the
+    /// checker folds. `nvs_types::this_method` replaces every call with the
+    /// name of the method that contains it, and a call it cannot name does
+    /// not compile, nor does the callable form. The symbol exists because a
+    /// `Core` row needs one, and its body only throws.
+    fn nvs_core_reflect_this_method(_ctx, _args: [0]) {
+        // no case can reach this: the checker folds every call or refuses
+        // it. `this_method_throws_when_it_is_called` is what asserts it instead.
+        Err(Fault::thrown(
+            r"Core\Reflect::thisMethod has no method to name: the compiler replaces every call",
+        ))
     }
 }
 
@@ -8224,5 +8264,17 @@ mod tests {
         unsafe {
             copy.release();
         }
+    }
+
+    /// The symbol behind the member the checker folds. No program reaches it,
+    /// and if one did, it throws and says why.
+    // covers: Core\Reflect::thisMethod
+    #[test]
+    fn this_method_throws_when_it_is_called() {
+        let mut ctx = Ctx::new(OutputSink::Sink);
+        let result = call(super::nvs_core_reflect_this_method::HELPER, &mut ctx, &[]);
+        assert!(result.is_err(), "no method to name");
+        let message = ctx.pending().expect("the throw is pending").into_owned();
+        assert!(message.contains("has no method to name"), "{message}");
     }
 }

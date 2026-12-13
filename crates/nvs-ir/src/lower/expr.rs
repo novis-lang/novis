@@ -389,6 +389,12 @@ impl<'a> Lowering<'a> {
                 if let Some(path) = self.exprs.written_path(expr.span) {
                     return self.emit(*cur, Ty::Str, InstKind::ConstStr(path.to_owned()));
                 }
+                // `Core\Reflect::thisMethod`, which the checker replaced with
+                // the name of the method that contains it
+                // (`rule:classes/this-method-names-the-method-that-contains-it`).
+                if let Some(name) = self.exprs.this_method(expr.span) {
+                    return self.emit(*cur, Ty::Str, InstKind::ConstStr(name.to_owned()));
+                }
                 // `Zone::of` or `Zone::fixed` with a written argument, which
                 // the checker resolved to the zone's id.
                 if let Some(id) = self.exprs.written_zone(expr.span) {
