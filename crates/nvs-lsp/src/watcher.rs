@@ -23,8 +23,13 @@
 //! index records ([`Watched::watch_inputs`]), such as an included settings
 //! file, or a file in an included folder. A path with no extension that is a
 //! folder or is gone counts too, outside `target`, `vendor` and a
-//! dot-folder: a renamed folder is one event, and the server finds the files
-//! under it ([`crate::SymbolIndex::under`]). A rescan, or an error of the watch, sends a
+//! dot-folder, when the event creates, removes or renames it: a renamed
+//! folder is one event, and the server finds the files under it
+//! ([`crate::SymbolIndex::under`]). A folder whose contents changed does not
+//! count. Windows reports a folder as modified when a file in it is created,
+//! renamed or written, and the file's own event already names that file. So
+//! a save never reads every file of its folder again, and a save the system
+//! splits into more events does the same work. A rescan, or an error of the watch, sends a
 //! notification with no changes, which still raises the store's revision, so
 //! no kept analysis outlives a lost event. Events already queued when one is
 //! forwarded go into the same notification, so a save that the system
@@ -91,13 +96,14 @@ impl Counted {
         }
     }
 
-    /// Whether `path` counts: it matches one of the globs a client is asked
-    /// to watch ([`globbed`]), it is a configuration input of the index or a
-    /// file in an included folder, or it is a folder that was created,
-    /// renamed or deleted. A folder is a path with no extension that is a
-    /// folder or is gone, outside `target`, `vendor` and a dot-folder. So a
-    /// folder whose name has a dot, such as `v1.2`, is not taken as a folder.
-    fn counts(&self, path: &Path) -> bool {
+    /// Whether `path` counts in an event of `kind`: it matches one of the
+    /// globs a client is asked to watch ([`globbed`]), it is a configuration
+    /// input of the index or a file in an included folder, or it is a folder
+    /// and `kind` creates, removes or renames it ([`moves_a_folder`]). A
+    /// folder is a path with no extension that is a folder or is gone,
+    /// outside `target`, `vendor` and a dot-folder. So a folder whose name has
+    /// a dot, such as `v1.2`, is not taken as a folder.
+    fn counts(&self, path: &Path, kind: EventKind) -> bool {
         if globbed(path) {
             return true;
         }
@@ -108,6 +114,9 @@ impl Counted {
             return true;
         }
         drop(inputs);
+        if !moves_a_folder(kind) {
+            return false;
+        }
         let skipped = inside.is_some_and(|rest| {
             rest.components().any(|part| {
                 part.as_os_str().to_str().is_some_and(|name| {
@@ -117,6 +126,18 @@ impl Counted {
         });
         path.extension().is_none() && !skipped && (path.is_dir() || !path.exists())
     }
+}
+
+/// Whether an event of `kind` can create, remove or rename a folder. A change
+/// of a folder's contents or of its metadata cannot. An event of a kind the
+/// system did not name can, so nothing is missed.
+fn moves_a_folder(kind: EventKind) -> bool {
+    !matches!(
+        kind,
+        EventKind::Modify(
+            ModifyKind::Any | ModifyKind::Data(_) | ModifyKind::Metadata(_) | ModifyKind::Other
+        ) | EventKind::Access(_)
+    )
 }
 
 impl Watched {
@@ -250,7 +271,7 @@ fn file_events(event: &notify::Event, counted: &Counted) -> Vec<FileEvent> {
         .paths
         .iter()
         .enumerate()
-        .filter(|(_, path)| counted.counts(path))
+        .filter(|(_, path)| counted.counts(path, event.kind))
         .filter_map(|(at, path)| {
             let typ = *kinds.get(at).or(kinds.last())?;
             Some(FileEvent {
@@ -331,6 +352,32 @@ mod tests {
         assert!(file_events(&create, &counted).is_empty());
     }
 
+    /// Windows reports a folder as modified when a file in it is written or
+    /// renamed. That event does not count, so a save does not read the whole
+    /// folder again. A file's own modify event still counts.
+    #[test]
+    fn a_modified_folder_does_not_count() {
+        let root = nvs_repo::scratch("lsp-watch-folder-modified");
+        let src = root.join("src");
+        std::fs::create_dir(&src).expect("the scratch directory is writable");
+        let counted = Counted::new(root.path());
+        let modified = |path: PathBuf| {
+            notify::Event::new(EventKind::Modify(ModifyKind::Any)).add_path(path)
+        };
+        assert!(file_events(&modified(src.clone()), &counted).is_empty());
+        let file = src.join("Helper.nvs");
+        assert_eq!(
+            file_events(&modified(file.clone()), &counted),
+            [FileEvent {
+                uri: uri_of(&file).expect("a scratch path is UTF-8"),
+                typ: FileChangeType::CHANGED,
+            }]
+        );
+        let removed = notify::Event::new(EventKind::Remove(notify::event::RemoveKind::Folder))
+            .add_path(root.join("gone"));
+        assert_eq!(file_events(&removed, &counted).len(), 1);
+    }
+
     /// A file the index reads as configuration counts once the server names
     /// it, whatever its name, and so does a file in an included folder.
     #[test]
@@ -339,11 +386,12 @@ mod tests {
         let included = root.join("settings.local");
         std::fs::write(&included, "").expect("the scratch directory is writable");
         let counted = Counted::new(root.path());
-        assert!(!counted.counts(&included), "not an input yet");
+        let changed = EventKind::Modify(ModifyKind::Any);
+        assert!(!counted.counts(&included, changed), "not an input yet");
         let key = nvs_diagnostics::canonical_key(&included);
         let folder = nvs_diagnostics::canonical_key(root.path()).join("conf.d");
         *counted.inputs.write() = [key, folder].into_iter().collect();
-        assert!(counted.counts(&included));
-        assert!(counted.counts(&root.join("conf.d").join("mail.cfg")));
+        assert!(counted.counts(&included, changed));
+        assert!(counted.counts(&root.join("conf.d").join("mail.cfg"), changed));
     }
 }
