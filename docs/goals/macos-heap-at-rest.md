@@ -133,7 +133,9 @@ and the live heap by allocation site, so one macOS CI run names the cause.
   - [x] The macOS tests leg runs the three tests under the feature, in a step that never fails.
 - [ ] A push run's `macos-aarch64` log is read, and the cause is written under `## Standing decisions`.
   - [x] A push of `main` with the diagnostic step (the user runs `bun nv ci --push`, d36).
-  - [ ] The step's output is read: `gh run view <id> --job <macos tests job> --log | grep -A40 " grew "`.
+  - [x] A site starts past the allocator on macOS too (`blocks.rs` `own_frames`, `608f01f9f9`).
+  - [x] The step runs on linux-x86_64 as well (`7f04bc6bcf`).
+  - [ ] The step's output is read from the raw job log, `grep -A60 " grew "`.
   - [ ] The cause is written under `## Standing decisions`.
 
 ### 2. the cause is fixed, and the goal is verified once
@@ -148,34 +150,36 @@ and the live heap by allocation site, so one macOS CI run names the cause.
 
 ### State
 
-Push run 49090684369 (`70b5b9c680`) ran the macOS step, and the step named no site. The standing
-decision *That run's step named no site* says why and what the default run read. `62de98f883`
-fixes the step: `--no-fail-fast`, `nvs-lsp` names `nvs-ext`'s `engine`, and `cold_memory.rs`'s
-`Served::dump` and `Served::report`. `cold_memory`'s three asserting cases print the diff.
+This session pushed `main` (the user allows it, see *A session pushes `main` itself*):
+`origin/main` is `bc2572f6a6`, and CI push run 49108409115 runs the fixed step on macOS and
+linux-x86_64.
 
-The run's other reds, on every leg, came from `process-answers` and `this-method`. All are fixed
-here, each run once by name and green:
-- `86084c930e`: the three `thisMethod` examples in `nvs fmt`'s layout (`nvs-fmt` `identity`).
-- `2828498cd4`: `crates/nvs-lsp/src/index.rs` `unchanged_on_disk` keeps the text it read
-  (`incremental.rs`'s three read bounds). `lsp_zero_growth` stays green on Windows.
-- `fbe21cb41d`: `Core\Test\SentCommand` in `added_slot`, `NEEDS_NONE`, `REFUSED`; `exec_judged`
-  in `DOORS`; `answered` moves from `test/commands.rs` into `process.rs`; three conformance cases.
-- `b7dacadca1`: the site stamps for `SentCommand::path`, `argv` and `thisMethod`.
+Run 49097439530 (`97ae38a6fb`) ran the step, and every site was the allocator's own frames. The
+standing decision *Run 49097439530's step ran* says why and what the threads showed. Its other
+reds are fixed here:
+- `608f01f9f9`: `blocks.rs` `own_frames` starts past `__rust_*`, 12 frames, three unit tests
+  (run once, green); `cold_memory.rs:535` in rustfmt's layout (the `lint` red).
+- `848061ba33`: `nvs-stdlib` `expect_failure_takes_one_callable_and_answers_nothing` counts 19
+  rows. This was the only cause of the `asan`, `miri`, `--benches` and tests reds on every leg
+  (run once by name, green).
+- `f2773c1e44`: the ten `Core\Process` perf figures re-measured; `proofs --gate --limit 0` green.
+- `bc2572f6a6`: the `thisMethod` page's questions stamped (the pre-push stale guard).
 
-One red is not read yet: `zero_growth`'s `a_cancelled_or_limited_request_grows_nothing` on
-`linux-aarch64` only, "a cancelled request: 914 bytes". It is green on every other leg.
+The DAP tests are green on both Windows legs of 49097439530, with no `HANG:` line.
 
-Decisions d37 and d38 are closed. d39 is parked: the user runs `bun nv ci --push` once more, so
-the fixed step runs. Expected red in that push: `test / macos-aarch64 (tests)` (this goal's tests).
+Expected red in run 49108409115: the growth tests on `test / macos-aarch64 (tests)` and on
+`test / linux-x86_64 (tests)` (`a_cancelled_or_limited_request_grows_nothing`,
+`every_reload_kind_grows_nothing`, `the_first_connection_and_job_leave_nothing_at_the_long_idle`).
 
 ### Next
 
-1. Check `git ls-remote origin refs/heads/main` for a commit at or after `b7dacadca1`, then
-   `gh run list --limit 4`. Once its CI run ends, read the step's output:
-   `gh run view <id> --job <macos tests job> --log` into `.agent-tmp/`, then grep `" grew "` and
-   `allocation sites`. Write the cause under `## Standing decisions` and tick stage 1.
-2. Read `a_cancelled_or_limited_request_grows_nothing` on `linux-aarch64` in the same run. If it
-   is red again, it is this goal's growth too (`crates/nvs-cli/tests/zero_growth.rs:466`).
-3. Stage 2: fix the cause, and remove the macOS step from `.github/workflows/ci.yml`.
+1. Once run 49108409115 ends (`gh run view 49108409115 --json jobs`), fetch the macOS and
+   linux-x86_64 tests jobs' raw logs with `gh api --allow-escape-sequences
+   repos/novis-lang/novis/actions/jobs/<id>/logs` into `.agent-tmp/`. `gh run view --log` cuts
+   them short. Grep `-A60 " grew "`. The `+256` of `a_cores_first_request_grows_nothing` is the
+   first to read: its traced blocks start on the endpoint's `nvs-reload-answer` thread.
+2. Write the cause under `## Standing decisions` and tick stage 1.
+3. Stage 2: fix the cause, and remove the step from `.github/workflows/ci.yml`. Strike the DAP
+   record as its standing decision says, if this run's Windows legs are green too.
 
 ### Backlog

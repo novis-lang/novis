@@ -34,7 +34,8 @@ session the bullets it ranks highest for the live goal, and names how many more 
 - **Read a CI job's failure from its raw log, never from `gh run view --log` alone.** In
   `macos-heap-at-rest`'s stage 1, `gh run view --job <id> --log` ended mid-listing in three jobs,
   and a reader called it a silent process death. The raw log named the one failing test. Fetch it
-  with `gh api --allow-escape-sequences repos/<owner>/<repo>/actions/jobs/<id>/logs`.
+  with `gh api --allow-escape-sequences repos/<owner>/<repo>/actions/jobs/<id>/logs`. See
+  `.github/workflows/ci.yml`.
 - **A blocks site on macOS has no module paths.** In `macos-heap-at-rest`'s stage 1, every site a
   push run printed was the allocator's own frames, because the filter skipped frames by path. See
   `crates/nvs-runtime/src/blocks.rs`, `own_frames`.
