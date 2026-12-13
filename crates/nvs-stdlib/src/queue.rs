@@ -65,6 +65,15 @@
 //! owns how. A deployment
 //! that never ran `nvs queue migrate` is the one case the key is absent in, and
 //! [`schema_shortfall`] is what a boot asks before it serves such a queue at all.
+//!
+//! **One unreadable row makes the whole `jobs` list throw, and no row is returned.** A row this
+//! module wrote always reads: every integer column is a `bigint` it bound itself. A row with a text
+//! `id` or an `attempts` of `'many'` was written by something else, and on most backends only
+//! SQLite's loose column types can hold one at all. [`listed_receipt`] and [`job_status`] throw an
+//! `IOError` that names the queue and the table, as `status` does for the same row. Skipping it was
+//! declined: a list that leaves a job out is a wrong answer to a program that counts, cancels or
+//! retries what it lists, and nothing would tell it so. The cost is that one hand-edited row stops
+//! the listing of its queue and state until an operator fixes or deletes it.
 
 use std::cell::Cell;
 use std::collections::BTreeMap;
@@ -6549,8 +6558,8 @@ fn job_status(
             Fault::thrown_as(
                 ThrownClass::Io,
                 format!(
-                    "{member}: job {id} has a `{}` in `{JOBS_TABLE}` or `{DEAD_TABLE}` that is \
-                     not a whole number — the table was changed by something other than \
+                    "{member}: the `{}` of job {id} in `{JOBS_TABLE}` or `{DEAD_TABLE}` is not \
+                     a whole number — the table was changed by something other than \
                      `nvs queue migrate` and the workers",
                     STATUS_COLUMN_NAMES[at]
                 ),

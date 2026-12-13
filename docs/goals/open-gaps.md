@@ -84,6 +84,13 @@ so identity told a program nothing and `$listed->id() == $pushed` was a trap. A 
 the list because its value has more than one normal form. The cost is one integer and two short
 strings per `==` of two different `Id`s. `rule:expressions/object-identity-equality` states it.
 
+**`Core\Queue::jobs` throws for the whole list on one unreadable row** (stage 2). It is struck as
+a stated bound in `queue.rs`'s module doc. Every row the runtime writes reads, so a text `id` or a
+non-integer `attempts` is a table changed by hand. Skipping the row would return a list that
+leaves a job out, a wrong answer to a program that counts, cancels or retries what it lists, and
+correctness outranks one listing's availability. The `IOError` names the queue, the table and the
+column, as `status` does. `queue-jobs-throws-for-a-row-it-cannot-read.nvst` pins it.
+
 ## Stages
 
 ### 1. the secret, the memory ceiling and the mail limits hold
@@ -122,11 +129,13 @@ strings per `==` of two different `Id`s. `rule:expressions/object-identity-equal
   folded value.
   - [x] `case_options.rs`'s `written_text` reads a class constant through `reasons::folded_str`.
   - [x] `w1040_reads_a_class_constants_folded_value` pins `==` and `contains`; the record is deleted.
-- [ ] `data/gaps/nvs-stdlib/two-queue-ids-for-one-job-are-not-equal.json` and
+- [x] `data/gaps/nvs-stdlib/two-queue-ids-for-one-job-are-not-equal.json` and
   `data/gaps/nvs-stdlib/one-unreadable-row-fails-the-whole-job-list.json`: decide each, then build it.
   - [x] `Id` equality decided and built: `registry::value_slots`, `queue::ID_VALUE_SLOTS`, the rule,
     `queue-two-ids-of-one-job-are-equal.nvst`; that record is deleted.
-  - [ ] `jobs` and an unreadable row: decide, record, build.
+  - [x] `jobs` and an unreadable row: the whole list throws, struck as a stated bound in
+    `queue.rs`'s module doc, pinned by `queue-jobs-throws-for-a-row-it-cannot-read.nvst`; that
+    record is deleted.
 - [ ] `data/gaps/nvs-stdlib/retry-after-reads-two-date-forms-and-the-real-clock.json`: all three date
   forms, against the test's clock. Then `Core\Http`'s perf is recorded.
 
@@ -150,13 +159,12 @@ strings per `==` of two different `Id`s. `rule:expressions/object-identity-equal
 
 ### State
 
-Stage 1 is done. Stage 2 has three of its five records deleted, one commit each:
+Stage 1 is done. Stage 2 has four of its five records deleted, one commit each:
 `autoload.rs`'s `without_core` (`E0327` for a `Core` folder a no-prefix glob matches),
 `case_options.rs`'s `written_text` (`W1040` reads a class constant through
-`reasons::folded_str`), and `Core\Queue\Id` value equality (`registry::value_slots`,
-`queue::ID_VALUE_SLOTS`, recorded under *Standing decisions*). Seven records name this goal.
-
-`Id` also left `added_slot.rs`'s reserved list (`E1014`; a breaking `changes.json` entry).
+`reasons::folded_str`), `Core\Queue\Id` value equality (`registry::value_slots`,
+`queue::ID_VALUE_SLOTS`), and `jobs` on an unreadable row (the whole list throws, struck as a
+stated bound in `queue.rs`'s module doc). Six records name this goal.
 
 **CI is not green on macOS.** The sweep's nightly reds (run 49004866603, `a786f45`) are gone at
 `16f76a36ba` (push run 49065972455) but for `test / macos-aarch64 (tests)`: five live-heap
@@ -175,15 +183,16 @@ as commit `28545d66c2` did. This is CI work for `release-green`'s loop, not a ga
 
 ### Next
 
-The rest of stage 2, in `Core\Queue` and then `Core\Http`:
+The last item of stage 2, in `Core\Http`:
 
-1. `data/gaps/nvs-stdlib/one-unreadable-row-fails-the-whole-job-list.json`
-   (`crates/nvs-stdlib/src/queue.rs`, the `jobs` reader): decide whether a row with a text `id`
-   or a non-integer `attempts` throws for the whole list or is skipped, record it under
-   *Standing decisions*, then build it or strike it as a stated bound in the module doc.
-2. `data/gaps/nvs-stdlib/retry-after-reads-two-date-forms-and-the-real-clock.json`
-   (`crates/nvs-stdlib/src/http.rs`): all three date forms, against the test's clock. Then
-   `Core\Http`'s perf is recorded.
+1. `data/gaps/nvs-stdlib/retry-after-reads-two-date-forms-and-the-real-clock.json`
+   (`crates/nvs-stdlib/src/http.rs`, `retryAfter`'s date reader): add the RFC 850 and asctime
+   date forms, and count a date against `crate::time::wall_clock(ctx)` (the test's
+   `#[Test(at:)]` clock), as `queue.rs`'s `retry` does. Then `Core\Http`'s perf is recorded,
+   and stage 2's status is set to done.
+
+Then stage 3, starting with the queue's own record,
+`data/gaps/nvs-stdlib/the-sql-server-requeue-is-unproven.json`, since `queue.rs` is loaded.
 
 Tests that may go red at the gate: a `Core\Queue\Id` layout or slot-count test, since `Id` lost
 its added slot, and any test that expected two `Id`s of one job to differ under `==`. The five

@@ -1,0 +1,99 @@
+--TEST--
+`Core\Queue::jobs` throws an `IOError` for the whole list when one row has an `attempts` or an `id` that is not a whole number, returns no row, and lists every row again once the row is fixed — `rule:concurrency/queue-members`
+--FILE--
+<?nvs
+// covers: Core\Queue::jobs
+use Core\Queue;
+use Core\Queue\State;
+
+// The two tables, as `nvs queue migrate --dry-run` prints them for SQLite.
+var $db = Core\Db::connect("jobs");
+$db->execute(<<<'SQL'
+create table nvs_jobs (
+    id integer primary key autoincrement,
+    queue varchar(255) not null,
+    script text not null,
+    args text,
+    state smallint not null,
+    attempts integer not null,
+    max_attempts integer not null,
+    backoff_ms bigint not null,
+    run_at bigint not null,
+    tag varchar(255),
+    dedupe_key varchar(255),
+    dedupe_pending varchar(255),
+    created_at bigint not null,
+    claimed_at bigint,
+    errors text,
+    grants text,
+    limits text,
+    non_transactional smallint, token text,
+    constraint nvs_jobs_dedupe unique (dedupe_pending)
+)
+SQL, []);
+$db->execute(<<<'SQL'
+create table nvs_dead_jobs (
+    id bigint not null,
+    queue varchar(255) not null,
+    script text not null,
+    args text,
+    attempts integer not null,
+    max_attempts integer not null,
+    backoff_ms bigint not null,
+    run_at bigint not null,
+    tag varchar(255),
+    dedupe_key varchar(255),
+    created_at bigint not null,
+    failed_at bigint not null,
+    errors text not null, token text, grants text, limits text,
+    primary key (id)
+)
+SQL, []);
+
+// Three pending jobs. The second one gets an `attempts` of `'many'`.
+Queue::push("jobs/send.nvs", {queue: "mail"});
+Queue::push("jobs/send.nvs", {queue: "mail"});
+Queue::push("jobs/send.nvs", {queue: "mail"});
+$db->execute("update nvs_jobs set attempts = 'many' where id = 2", []);
+
+// One bad row makes the whole list throw. No row is returned.
+try {
+    var $listed = Queue::jobs("mail", State::Pending, 10);
+    echo "listed: ", Core\Arr::count($listed), "\n";
+} catch (IOError $error) {
+    echo $error->message, "\n";
+}
+
+// Once the row is fixed, all three jobs are listed again.
+$db->execute("update nvs_jobs set attempts = 0 where id = 2", []);
+echo "fixed: ", Core\Arr::count(Queue::jobs("mail", State::Pending, 10)), "\n";
+
+// A dead job with a text `id` makes the `Dead` list throw the same way.
+$db->execute(<<<'SQL'
+insert into nvs_dead_jobs
+    (id, queue, script, attempts, max_attempts, backoff_ms, run_at, created_at, failed_at, errors)
+values ('seven', 'mail', 'jobs/send.nvs', 1, 1, 0, 0, 0, 0, '[]')
+SQL, []);
+try {
+    Queue::jobs("mail", State::Dead, 10);
+} catch (IOError $error) {
+    echo $error->message, "\n";
+}
+--FILE nvs.toml--
+[capabilities.queue]
+purge = ["mail"]
+
+[capabilities.db]
+connect = ["jobs"]
+
+[db.jobs]
+driver = "sqlite"
+path = "jobs.db"
+
+[queue]
+connection = "jobs"
+workers = 0
+--EXPECT--
+Core\Queue::jobs: the `attempts` of job 2 in `nvs_jobs` or `nvs_dead_jobs` is not a whole number — the table was changed by something other than `nvs queue migrate` and the workers
+fixed: 3
+Core\Queue::jobs: a row of the `mail` queue in `nvs_dead_jobs` has an `id` that is not a whole number
