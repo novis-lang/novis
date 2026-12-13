@@ -26,6 +26,14 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **Set `NVS_TEST_PDB=1` before you read a backtrace from an integration test on Windows.** In
+  `db-time-and-schema`'s stage 7, two sessions read `<unknown>` or nonsense frames from
+  `NVS_BLOCKS_TRACE` dumps. Integration tests link with `/DEBUG:NONE`, and a stale `.pdb` beside
+  the exe gave wrong frames. See `tools/build/tests_without_pdb.rs`.
+- **Force the rare event order in a test before you load the machine to find it.** In
+  `db-time-and-schema`'s stage 7, a red seen in 13 of 64 coverage copies reproduced every time in
+  the plain debug build once the test wrote the empty file a split write passes through. See
+  `crates/nvs-lsp/tests/lsp_zero_growth.rs`, `through_empty`.
 - **Reproduce a red that only load shows with six copies of its test binary at once.** In
   `db-time-and-schema`'s stage 7, `a_disk_change_grows_nothing` was green 14 times beside other
   `cargo test` runs. Six copies at once turned it red about once in nine, and the block dumps of

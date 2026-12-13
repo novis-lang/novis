@@ -388,23 +388,27 @@ are disjoint. None of them builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 6 are done. Stage 7 fixed nine causes over five verifies, the last in 8be3e49bfb,
-and nightly 49004866603's reds were all fixed or not reproduced at HEAD. The sixth verify (at
-c5f53c14ea) named one red, and every other step was green: `a_disk_change_grows_nothing`, 32
-bytes. That test was red at the fourth verify too, and three causes of it are fixed already
-(2f5a997f30, e3adaf2a6e, 2ed22b10cc). This session found where the rest of it reproduces, not
-its cause, and changed no code.
+Stages 1 to 6 are done. The sixth verify's one red was `a_disk_change_grows_nothing`; nightly
+49004866603 was handled before. Its main cause is fixed (c3d5db9313), and a smaller one stays.
 
-- **Only verify's coverage build reproduces it, with all four tests in the process.** Eight
-  copies at once: 13 of 64 and 6 of 64 failed. The plain debug build failed 0 of 66, and the disk
-  test alone in the coverage build 0 of 36. How to build and run it is under *Next*.
-- **The growth is not one kept block.** It is -368 to +632 bytes, always a multiple of 8. The
-  block dumps at the two rests differ by about 500 blocks each way, at new addresses and with the
-  same sizes. Netted by size, blocks of 11 bytes fall by 9 to 12, and blocks of 16, 32 and 40 rise.
-  So the server keeps state of a different shape at the two rests: strings and small records,
-  probably a set of names or paths that depends on how the watcher's events fell.
-- **Tracing in the coverage build gives `<unknown>` frames**, so `NVS_BLOCKS_TRACE` cannot name
-  an owner there. One copy also hung once: `no awaited message within 60s`, with no publish read.
+- **The main cause: the first analysis with `Helper` missing.** It leaves the kept analyses
+  (`analyse_through_kept`), the check cache (`CheckCache::keep_walked`) and the type interner in
+  another shape, about 176 bytes larger in the debug build, and every later change keeps that
+  shape. A write that Windows reports as a truncate and a write passes through the empty file. So
+  whether a measured run first reached that state decided the figure. It is a one-time warm-up
+  state, not growth: a long mix of both write orders rests at one figure from the first empty pass
+  on. The warm-up now passes through the empty file itself (`through_empty`), and the bound stays
+  zero. The plain debug build reproduces this when a test writes the empty file on purpose.
+- **The coverage build went from 13 of 64 red to 1 of 64**, eight copies at once, all four tests.
+  The one red was -32 bytes.
+- **The second cause: one extra `Arc<str>` copy of a declared name, 32 bytes.** After a run that
+  passed through the empty file, a rest sometimes keeps one more block, allocated by
+  `QName::join` in `Resolver::declare` (`crates/nvs-hir/src/qname.rs:61`). It came through
+  `resolve_lent` and `analyse_lent` from `analyse_through_kept`
+  (`crates/nvs-lsp/src/document.rs:1749`), under `SymbolIndex::refresh` and `absorb`. The next
+  plain write frees it. So a second kept analysis, or a kept `Resolution` (`keep`, the worker plan
+  and the siblings table), outlives the run that made it. Debug build, 40 runs alternating both
+  orders: 3 of 40 rests had it.
 
 ### Next
 
@@ -413,24 +417,31 @@ Stage 7, at a full gate.
   `RUSTC_WORKSPACE_WRAPPER=tools/covwrap/target/release/covwrap.exe`, `cargo test --target
   <triple> --test lsp_zero_growth --no-run` (add `--features nvs-lsp/blocks` for dumps). Set
   `LLVM_PROFILE_FILE`, `NVS_FOOTPRINT_LOG` and `TMP` per copy, as verify does.
-- The per-thread balances do not name the owner: one thread allocates a block and another frees
-  it, so each balance moves by up to 375 KB around a sum that moves by hundreds of bytes.
-- Tracing makes every test of the binary fail, because the backtraces are heap. Diff the dumps,
-  never the live heap, when a size is traced. The test and the server both write
-  `blocks-<n>.txt` from 0 into `NVS_BLOCKS_DIR` (`dump_blocks` in
-  `crates/nvs-lsp/tests/lsp_zero_growth.rs` and in `crates/nvs-lsp/src/server.rs`), so a later
-  dump can overwrite an earlier one. Check the files' times before you diff two.
-- Find the owner of `a_disk_change_grows_nothing`'s step. Make the coverage build symbolize, or
-  find a plain build that reproduces: try the debug build with `-C instrument-coverage` alone.
-  Then trace 11 and 40 bytes, diff the rest after the second run against the rest after the
-  tenth, net by backtrace, and read the frames. Build a copy runner first. It runs N copies at
-  once, kills a copy past a bound (`timeout` does not end one on Windows), gives each its own
-  `NVS_BLOCKS_DIR` and `TMP`, and keeps the folder of each failed copy. This session's runner
-  and diff scripts are deleted. A runner written for the third time is a `bun nv` command.
-- Once the cause is fixed, run `looper verify` again: the seventh. If it is green, run `bun nv
-  verify --doc` and `bun nv ci --check`, then `bun nv close --goal db-time-and-schema`, and fix
-  each red.
-- Tests that may go red: none from this session, which changed no code.
+- **Symbolized frames need `NVS_TEST_PDB=1`.** Every integration test links with `/DEBUG:NONE`
+  without it (`tools/build/tests_without_pdb.rs`). That is why earlier traces read `<unknown>`. A
+  stale `.pdb` beside the exe gives wrong frames instead, so delete it first.
+- **Reproduce in the plain debug build, not the coverage build.** Add a scratch test to
+  `lsp_zero_growth.rs` that starts with `through_empty` and then, for 40 runs, alternates
+  `through_empty` with the plain renamed and back write. Call `at_rest` after each run. Run it with
+  `--features nvs-lsp/blocks`, `NVS_TEST_PDB=1`, `NVS_BLOCKS_TRACE=32` and `NVS_BLOCKS_DIR`. Count
+  the 32-byte blocks in each `blocks-<n>.txt`, and diff a dump that has one more against its
+  neighbour, netted by backtrace text (trace ids differ per file). Keep scratch results out of a
+  `Vec` in the test: its own growth shows in the dumps.
+- **Find who holds the second copy of the name**, then fix the server so a rest after either
+  write order keeps the same copies. Start at `analyse_through_kept`'s `keep` and the `siblings`
+  table, and at what `SymbolIndex::absorb` keeps between events. A fix is in `nvs-lsp`, never a
+  looser bound.
+- **The copy runner is now written twice, so make it a `bun nv` command first.** It runs a test
+  binary in N copies at once for R rounds. Each copy gets its own `TMP`, `LLVM_PROFILE_FILE` and
+  `NVS_FOOTPRINT_LOG`. It kills a copy after 300 s and keeps the folder and output of each failed
+  copy. The coverage binary: `CARGO_TARGET_DIR=target/covws`,
+  `RUSTC_WORKSPACE_WRAPPER=tools/covwrap/target/release/covwrap.exe`, `cargo test --target
+  x86_64-pc-windows-msvc --test lsp_zero_growth --no-run`. The check: 8 copies, 8 rounds, 0 red.
+- Once the coverage build has 0 red in 64, run `looper verify` again: the seventh. If it is green,
+  run `bun nv verify --doc` and `bun nv ci --check`, then `bun nv close --goal
+  db-time-and-schema`, and fix each red.
+- Tests that may go red: `a_disk_change_grows_nothing`, by ±32 bytes, about once in 64 copies
+  under load.
 
 - Any edit to `crates/nvs-stdlib/src/db/registry.rs` makes every `Core\Db` figure stale again. Then
   rerun `bun nv proofs --record-perf --group <class>` for each class `--owed` names, on an idle
