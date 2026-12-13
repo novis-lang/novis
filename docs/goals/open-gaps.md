@@ -111,8 +111,10 @@ place and always keeps. A thread with no runtime host sleeps through a mail wait
   under a glob with no `prefix` gives `E0327`.
   - [x] `autoload.rs`'s `without_core` reports it at the build and drops it from `matched`.
   - [x] `an-autoload-glob-matching-a-core-folder-does-not-compile.nvst` pins it; the record is deleted.
-- [ ] `data/gaps/nvs-types/w1040-does-not-warn-for-a-constant.json`: `W1040` reads a constant's
+- [x] `data/gaps/nvs-types/w1040-does-not-warn-for-a-constant.json`: `W1040` reads a constant's
   folded value.
+  - [x] `case_options.rs`'s `written_text` reads a class constant through `reasons::folded_str`.
+  - [x] `w1040_reads_a_class_constants_folded_value` pins `==` and `contains`; the record is deleted.
 - [ ] `data/gaps/nvs-stdlib/two-queue-ids-for-one-job-are-not-equal.json` and
   `data/gaps/nvs-stdlib/one-unreadable-row-fails-the-whole-job-list.json`: decide each, then build it.
 - [ ] `data/gaps/nvs-stdlib/retry-after-reads-two-date-forms-and-the-real-clock.json`: all three date

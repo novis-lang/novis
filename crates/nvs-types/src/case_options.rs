@@ -12,7 +12,8 @@ use nvs_hir::QName;
 use nvs_syntax::ast::{CallArgs, Expr, ExprKind};
 
 use crate::expr_table::ExprInfo;
-use crate::{Env, span_text};
+use crate::defaults::ConstArg;
+use crate::{Ctx, Env, span_text};
 
 /// The declaring class.
 const OWNER: &str = r"Core\Str";
@@ -58,25 +59,30 @@ pub(crate) fn check_call(owner: &QName, args: &CallArgs, env: &mut Env<'_>) {
 }
 
 /// `W1040` at a `==` or `!=` between a `Core\Str::lower`, `upper` or `fold`
-/// call and a string literal that the same member changes: `lower($x) ==
+/// call and a string that the same member changes: `lower($x) ==
 /// "Admin"` is never `true`, and `lower($x) != "Admin"` is always `true`.
-/// Each mapping returns its own result unchanged, so a literal that is not
-/// its own mapping is never the call's result. The message names the result
-/// of the operator written, which `not_equal` says. The warning has no fix,
-/// because the intended literal is not known.
+/// The string is a literal or a class constant that folds to one
+/// ([`written_text`]). Each mapping returns its own result unchanged, so a
+/// string that is not its own mapping is never the call's result. The message
+/// names the result of the operator written, which `not_equal` says. The
+/// warning has no fix, because the intended string is not known.
 ///
-/// **What it spends:** checking time only, one mapping of the literal per
-/// matched comparison.
-pub(crate) fn check_mapped_literal(lhs: &Expr, rhs: &Expr, not_equal: bool, env: &mut Env<'_>) {
+/// **What it spends:** checking time only, one mapping of the string per
+/// matched comparison, and one constant lookup where the other side is a
+/// class constant.
+pub(crate) fn check_mapped_literal(
+    lhs: &Expr,
+    rhs: &Expr,
+    not_equal: bool,
+    ctx: &Ctx<'_>,
+    env: &mut Env<'_>,
+) {
     let result = if not_equal {
         "always true"
     } else {
         "never true"
     };
     for (call, literal) in [(lhs, rhs), (rhs, lhs)] {
-        let ExprKind::Str(span) = literal.unparenthesized().kind else {
-            continue;
-        };
         let Some(ExprInfo::Call(resolved)) = env.exprs.lookup(call.unparenthesized().span) else {
             continue;
         };
@@ -86,7 +92,9 @@ pub(crate) fn check_mapped_literal(lhs: &Expr, rhs: &Expr, not_equal: bool, env:
             continue;
         }
         let member = resolved.method.clone();
-        let text = crate::string_lit::cook_string_literal(env.src, span);
+        let Some(text) = written_text(literal, ctx, env) else {
+            continue;
+        };
         let Some(mapped) = nvs_stdlib::str::case_mapped_text(&member, &text) else {
             continue;
         };
@@ -107,6 +115,23 @@ pub(crate) fn check_mapped_literal(lhs: &Expr, rhs: &Expr, not_equal: bool, env:
     }
 }
 
+/// The text of a string literal, or of a class constant that folds to a
+/// `string` with [`crate::reasons::folded_str`], which is the value a read of
+/// it inlines. `None` for any other expression.
+fn written_text(expr: &Expr, ctx: &Ctx<'_>, env: &mut Env<'_>) -> Option<String> {
+    let expr = expr.unparenthesized();
+    if let ExprKind::Str(span) = expr.kind {
+        return Some(crate::string_lit::cook_string_literal(env.src, span));
+    }
+    if !matches!(expr.kind, ExprKind::ClassConstAccess { .. }) {
+        return None;
+    }
+    match crate::reasons::folded_str(expr, ctx, env)? {
+        ConstArg::Str(text) => Some(text),
+        _ => None,
+    }
+}
+
 /// How a mapping's result is described: "lower case", "upper case", "folded".
 fn mapped_what(member: &str) -> &'static str {
     match member {
@@ -121,8 +146,9 @@ fn mapped_what(member: &str) -> &'static str {
 const SEARCHES: [&str; 3] = ["contains", "startsWith", "endsWith"];
 
 /// `W1040` at `Core\Str::contains`, `startsWith` or `endsWith` whose subject
-/// is a `lower`, `upper` or `fold` call and whose needle is a string literal
-/// that the same member changes, with no option bag: `contains(lower($x),
+/// is a `lower`, `upper` or `fold` call and whose needle is a string literal,
+/// or a class constant that folds to one, that the same member changes, with
+/// no option bag: `contains(lower($x),
 /// "Admin")` is always `false`. Each mapping returns a string that it keeps
 /// unchanged, and keeps every part of it, so a literal that is not its own
 /// mapping is never part of the call's result. A call with an option bag is
@@ -135,7 +161,13 @@ const SEARCHES: [&str; 3] = ["contains", "startsWith", "endsWith"];
 ///
 /// **What it spends:** checking time only, one mapping of the literal per
 /// matched call.
-pub(crate) fn check_mapped_search(owner: &QName, name: &str, args: &CallArgs, env: &mut Env<'_>) {
+pub(crate) fn check_mapped_search(
+    owner: &QName,
+    name: &str,
+    args: &CallArgs,
+    ctx: &Ctx<'_>,
+    env: &mut Env<'_>,
+) {
     let CallArgs::List(list) = args else {
         return;
     };
@@ -152,9 +184,6 @@ pub(crate) fn check_mapped_search(owner: &QName, name: &str, args: &CallArgs, en
         return;
     }
     let call = subject.value.unparenthesized();
-    let ExprKind::Str(span) = needle.value.unparenthesized().kind else {
-        return;
-    };
     let Some(ExprInfo::Call(resolved)) = env.exprs.lookup(call.span) else {
         return;
     };
@@ -162,7 +191,9 @@ pub(crate) fn check_mapped_search(owner: &QName, name: &str, args: &CallArgs, en
         return;
     }
     let member = resolved.method.clone();
-    let text = crate::string_lit::cook_string_literal(env.src, span);
+    let Some(text) = written_text(&needle.value, ctx, env) else {
+        return;
+    };
     let Some(mapped) = nvs_stdlib::str::case_mapped_text(&member, &text) else {
         return;
     };
@@ -255,5 +286,31 @@ mod tests {
             not_equal[0].ends_with("the comparison is always true"),
             "{not_equal:?}"
         );
+    }
+
+    /// A class constant is read for the value it folds to, the same as the
+    /// literal it is written with. A constant already in lower case is not
+    /// reported.
+    // covers: tools:cli/nvs-check
+    #[test]
+    fn w1040_reads_a_class_constants_folded_value() {
+        let diags = check_src(
+            "<?nvs\nfinal class T {\n    const ROLE = \"Admin\";\n    const LOW = \"admin\";\n    \
+             public static function m(string $x): bool {\n        \
+             return Core\\Str::lower($x) == self::ROLE\n            \
+             || Core\\Str::lower($x) == T::LOW\n            \
+             || Core\\Str::contains(Core\\Str::lower($x), T::ROLE);\n    }\n}\n",
+        );
+        let messages: Vec<String> = diags
+            .iter()
+            .filter(|d| d.code == Some(code::W_MAPPED_NEVER_EQUALS_LITERAL))
+            .map(|d| d.message.clone())
+            .collect();
+        assert_eq!(messages.len(), 2, "{messages:?}");
+        assert!(
+            messages[0].ends_with("the comparison is never true"),
+            "{messages:?}"
+        );
+        assert!(messages[1].ends_with("is always false"), "{messages:?}");
     }
 }

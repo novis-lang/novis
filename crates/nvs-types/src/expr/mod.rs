@@ -532,6 +532,7 @@ fn infer_kind(
                     lhs,
                     rhs,
                     matches!(op, BinaryOp::NotEq),
+                    ctx,
                     env,
                 );
             }

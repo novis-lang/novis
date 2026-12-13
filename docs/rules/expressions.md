@@ -338,7 +338,8 @@ and its cell says "none". Under `--no-cheaper-forms` no row applies, so no info 
 **A case-mapped side compared with a literal it can never equal warns.** `Core\Str::lower($x) ==
 "Admin"` is never `true`, because `lower` never gives an upper-case letter. That is `W1040`, raised from
 the written tree for `==` and `!=`, where one side is a call of `lower`, `upper` or `fold` and the
-other is a string literal that the same mapping changes. Its span is the literal. It carries no fix,
+other is a string literal that the same mapping changes. A class constant counts as the literal it
+folds to, so `lower($x) == self::ROLE` with `const ROLE = "Admin"` warns too. Its span is the literal. It carries no fix,
 because the literal the author meant is not known. A literal the mapping leaves as it is raises
 nothing, and is the literal row of the table above. `Core\Str::contains`, `startsWith` and `endsWith`
 with a mapped first argument, a literal second argument the mapping changes and no option bag raise

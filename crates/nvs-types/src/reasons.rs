@@ -208,7 +208,7 @@ pub(crate) fn refuse_method_ref(
 /// constant is in hand with the value a *read* of it would inline, which is
 /// what makes the reason a reader greps for and the reason that compiles the
 /// same text.
-fn folded_str(expr: &Expr, ctx: &Ctx<'_>, env: &mut Env<'_>) -> Option<ConstArg> {
+pub(crate) fn folded_str(expr: &Expr, ctx: &Ctx<'_>, env: &mut Env<'_>) -> Option<ConstArg> {
     let declared = env.interner.intern(crate::ty::Ty::String);
     crate::defaults::literal_default(expr, declared, env)
         .or_else(|| crate::defaults::fold_const_reference(expr, ctx, env))
