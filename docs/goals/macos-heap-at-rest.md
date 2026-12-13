@@ -279,9 +279,9 @@ and the live heap by allocation site, so one macOS CI run names the cause.
 
 ### State
 
-`origin/main` is at `8dd7f023d5` unless `git ls-remote` shows the push this session started:
-`f57415045b` (no folder rescan), the goal doc, and `d1f2ef8ad5` (`server.rs` `shut_down` skips a
-notification before `exit`, so a watcher burst after `shutdown` no longer fails macOS `walk.rs`).
+`origin/main` is at `9d4a6eb0d1` (`git ls-remote` agrees), with `f57415045b` (no folder rescan)
+and `d1f2ef8ad5` (`shut_down` skips a notification before `exit`, so a watcher burst after
+`shutdown` no longer fails macOS `walk.rs`). Its push run is 49178966326, its dispatch 49179008628.
 
 Dispatch 49170600570 is green on all three legs: the lock sweep fixed every reading the three
 binaries make alone. The nightly reds (run 49137129601, of `683af853c5`) predate the sweep.
@@ -302,8 +302,7 @@ dump (`LAST_DUMP`), which grows by one byte at `test-blocks-10.txt`. Ignore that
 
 ### Next
 
-1. Read the push run of `d1f2ef8ad5` (if pushed) and dispatch `gh workflow run heap-at-rest.yml
-   --ref main`. Raw logs into `.agent-tmp/ci/` with `gh api --allow-escape-sequences
+1. Read push run 49178966326 and dispatch 49179008628 (both of `9d4a6eb0d1`). Raw logs into `.agent-tmp/ci/` with `gh api --allow-escape-sequences
    repos/novis-lang/novis/actions/jobs/<id>/logs`. Grep `... FAILED`, ` bytes$`, `panicked at`.
 2. The Windows `+24`. Count the records the index keeps at each rest. One way: a test-only counter of
    live `Names` (or of `files` entries and kept `Analysed` values) printed beside `at_rest`. Then loop
@@ -315,7 +314,7 @@ dump (`LAST_DUMP`), which grows by one byte at `test-blocks-10.txt`. Ignore that
    links integration tests without a PDB). `NVS_BLOCKS_TRACE=all` is so slow the case never goes
    red, and the `+41` on thread 2 under `blocks` is the test's own `LAST_DUMP` path.
 3. macOS `-1526` and `-402` under load: a negative figure means the second rest held something the
-   tenth did not. Read whether the push run of `d1f2ef8ad5` repeats them. `zero_growth`'s cancelled
+   tenth did not. Read whether push run 49178966326 repeats them. `zero_growth`'s cancelled
    request case runs the server out of process, so its rest reading is `idle 1` + `heap 1`.
 4. Once a push run is green on `test / macos-aarch64` and a dispatch on all three legs: delete
    `heap-at-rest.yml` and the gap record, then close: build, clippy, this goal's tests by name, and
