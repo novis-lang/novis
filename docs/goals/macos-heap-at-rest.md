@@ -251,7 +251,7 @@ and the live heap by allocation site, so one macOS CI run names the cause.
   - [x] The step's language server half runs first and traces five sizes, so it ends in its limit.
   - [x] A `blocks` build takes no backtrace on a thread that panics, so the LSP half ends (`739bc73ac7`).
   - [x] The step is removed from `.github/workflows/ci.yml`, and `heap-at-rest.yml` runs it on dispatch.
-- [ ] No lock or channel in the workspace allocates at its first use, and `clippy.toml` keeps it so.
+- [x] No lock or channel in the workspace allocates at its first use, and `clippy.toml` keeps it so.
   - [x] `parking_lot` is a workspace dependency, and `clippy.toml` bans `std`'s locks and channels.
   - [x] `vendor/crossbeam-channel` puts each channel's waker lock on `parking_lot`.
   - [x] Every `std` lock and channel in `crates/` and `benches/` is converted, and each first-lock trick is gone.
@@ -260,10 +260,15 @@ and the live heap by allocation site, so one macOS CI run names the cause.
   - [x] Each channel's waker makes its two lists when the channel is made (`vendor/crossbeam-channel` `waker.rs`, dispatch 49159160864).
   - [x] `vendor/parking_lot_core` passes each futex argument with the type Miri checks (push run 49159147153's Miri reds).
   - [x] `vendor/parking_lot_core`'s first table is static, so a first park allocates nothing (`c29d0f18b6`).
-  - [ ] A dispatch of `heap-at-rest.yml` is green on macos-aarch64's default pass.
-- [ ] `zero_growth`'s `a_cancelled_or_limited_request_grows_nothing` grows nothing on Linux.
+  - [x] A dispatch of `heap-at-rest.yml` is green on macos-aarch64's default pass (dispatch 49170600570).
+- [x] `zero_growth`'s `a_cancelled_or_limited_request_grows_nothing` grows nothing on Linux.
   - [x] Green on both Linux legs after the lock sweep, in dispatch 49159160864 and push run 49159147153.
-  - [ ] The next dispatch is green on it too, so the sweep fixed its cause and no site needs naming.
+  - [x] Green on both Linux legs again, in dispatch 49170600570 and push run 49170587076.
+- [ ] Under a push run's load, the growth tests are green on macOS and Windows.
+  - [x] A watcher burst after `shutdown` is skipped, so `walk.rs` ends cleanly (`d1f2ef8ad5`).
+  - [ ] `zero_growth` `a_cancelled_or_limited_request_grows_nothing` on macOS (`-1526`, push run 49170587076).
+  - [ ] `lsp_zero_growth` `a_disk_change_grows_nothing` on macOS (`-402`) and Windows (`+24`, 2 of 24 local runs).
+  - [ ] `lsp_zero_growth` `every_edit_kind_grows_nothing`'s body edit and `cold_memory` `walks_of_other_files_leave_the_rest_where_it_was` on Windows.
 - [ ] `.github/workflows/heap-at-rest.yml` is deleted.
 - [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
 - [ ] A push run is green on `test / macos-aarch64`, and the gap record is deleted.
@@ -274,53 +279,51 @@ and the live heap by allocation site, so one macOS CI run names the cause.
 
 ### State
 
-`origin/main` is at `8dd7f023d5` (`git ls-remote` agrees). `main` has one more commit, not pushed:
-`f57415045b`. Dispatch run 49170600570 of `heap-at-rest.yml` and push run 49170587076 run
-`8dd7f023d5`. At this session's end only `growth / linux-aarch64` of the dispatch had ended, green.
-The sweep's nightly reds (run 49137129601) are older than the fixes in `8dd7f023d5`.
+`origin/main` is at `8dd7f023d5` unless `git ls-remote` shows the push this session started:
+`f57415045b` (no folder rescan), the goal doc, and `d1f2ef8ad5` (`server.rs` `shut_down` skips a
+notification before `exit`, so a watcher burst after `shutdown` no longer fails macOS `walk.rs`).
 
-`f57415045b` fixes one cause of the flaky `a_disk_change_grows_nothing`. On Windows a write or
-rename in `src/` also reports the folder `src` as modified. The server's own watcher
-(`crates/nvs-lsp/src/watcher.rs`, `Counted::counts`) took any path with no extension as a folder
-that was created, renamed or deleted. That event re-read every file under `src/`. It also stopped
-`SourceTexts::moved` (`server.rs`) from skipping a repeated event, because a burst that names a
-folder is never "only closed sources". The number of such events per write varied with timing:
-31 to 44 bursts for 24 writes. A folder now counts only in an event that creates, removes or renames
-it (`moves_a_folder`), with the unit test `a_modified_folder_does_not_count`. With the rename version
-of the case (below), every run now starts exactly 24 turns, one per write. Before the fix, 4 of 6
-runs were red (`+1312`, `-870`, `+142`). After it, 1 of 5 was red with a probe in place (`+24`),
-and 3 of 8 without one (`+80`, `+176`). So a second cause remains, and it does not come from the
-number of events.
+Dispatch 49170600570 is green on all three legs: the lock sweep fixed every reading the three
+binaries make alone. The nightly reds (run 49137129601, of `683af853c5`) predate the sweep.
 
-On Linux (WSL) the rename version is green in 6 of 6 runs, and traced it nets no bytes: analyses
-move between `workers::run_jobs` and `SymbolIndex::absorb` and balance. On Windows every traced
-frame is `<unknown>`.
+Push run 49170587076 runs every test at once, and is red where load changes timing:
+- macOS: `zero_growth` `a_cancelled_or_limited_request_grows_nothing` `-1526`, `lsp_zero_growth`
+  `a_disk_change_grows_nothing` `-402`.
+- Windows: `every_edit_kind_grows_nothing` `a body edit: 24 bytes`, `cold_memory`
+  `walks_of_other_files_leave_the_rest_where_it_was` `[0,0,0,0,0,24,24,24]`, and the LSP
+  `incremental` burst case (open-gaps' record). Both Linux test legs are green.
+
+Every Windows red is `+24`; locally `a_disk_change_grows_nothing` is `+24` in 2 of 24 runs. A
+`blocks` build traced at size 24 never went red in 27 runs, but names the only 24-byte blocks that
+move between rests: `index::names_of`'s `Names` (`index.rs:508`), from `record` under
+`analyse_part` or `analyse_entry` in `workers::run_jobs`. Green runs go from 48+0 to 24+24 bytes.
+A red is likely one more record kept than at the second rest.
+dump (`LAST_DUMP`), which grows by one byte at `test-blocks-10.txt`. Ignore that `+41` on thread 2.
 
 ### Next
 
-1. Read dispatch 49170600570 and push run 49170587076: raw logs into `.agent-tmp/ci/` with
-   `gh api --allow-escape-sequences repos/novis-lang/novis/actions/jobs/<id>/logs`, grep for
-   `... FAILED`, ` bytes$` and `allocation sites whose`. Expected: macOS's `a body edit` and
-   `a scheduled job` green, `cold_memory` green on linux-x86_64, Miri green, the extension green.
-   Tests that may stay red: `lsp_zero_growth` `a_disk_change_grows_nothing` (the residue above),
-   and the LSP `incremental` burst case (open-gaps' record).
-2. The second cause of `a_disk_change_grows_nothing` on Windows. Reproduce: in the case, replace
-   each `dir.write("src/Helper.nvs", …)` in the `growth` closure with a helper that writes
-   `src/Helper.part`, then `std::fs::rename`s it over `src/Helper.nvs`. Loop
-   `cargo test --test lsp_zero_growth a_disk_change_grows_nothing` 8 times. Turns are fixed now,
-   so look at what a turn's timing changes: whether `run_jobs` on a worker or `absorb` on the
-   server thread analyses an entry. Linux showed both, with different capacities (for example
-   `AutoloadMap::resolve_recording`'s `Vec<PathBuf>` extend, and `FileOutput::clone` in
-   `keep_walked`). To get names on Windows, check why `std::backtrace` gives `<unknown>` for the
-   test binary under `target\debug\build\nvs-lsp\…\out\`, whose `.pdb` may not be beside it.
-   Never a tolerance. Keep the in-place test as it is, unless the rename version becomes the case.
-3. Push `f57415045b` with `bun nv ci --push` (standing decision), confirm with `git ls-remote`,
-   and dispatch `gh workflow run heap-at-rest.yml --ref main`.
-4. Once a dispatch is green on all three legs and a push run on `test / macos-aarch64`: delete
-   `heap-at-rest.yml` and the gap record, then close: build, clippy, this goal's tests by name,
-   and `bun nv close --goal macos-heap-at-rest`.
+1. Read the push run of `d1f2ef8ad5` (if pushed) and dispatch `gh workflow run heap-at-rest.yml
+   --ref main`. Raw logs into `.agent-tmp/ci/` with `gh api --allow-escape-sequences
+   repos/novis-lang/novis/actions/jobs/<id>/logs`. Grep `... FAILED`, ` bytes$`, `panicked at`.
+2. The Windows `+24`. Count the records the index keeps at each rest. One way: a test-only counter of
+   live `Names` (or of `files` entries and kept `Analysed` values) printed beside `at_rest`. Then loop
+   `cargo test --test lsp_zero_growth a_disk_change_grows_nothing` until red (about 1 in 12) and
+   compare. Where a worker's record is kept or dropped: `SymbolIndex::merge` (skips a file already
+   indexed), `absorb` (`index.rs:3880`) and `requeue_moved` (`index.rs:2702`). The fix makes which
+   records are kept depend on the tree, not on which worker or turn analysed a file. It is never a
+   tolerance. For frames on Windows, set `NVS_TEST_PDB=1` (`tools/build/tests_without_pdb.rs`
+   links integration tests without a PDB). `NVS_BLOCKS_TRACE=all` is so slow the case never goes
+   red, and the `+41` on thread 2 under `blocks` is the test's own `LAST_DUMP` path.
+3. macOS `-1526` and `-402` under load: a negative figure means the second rest held something the
+   tenth did not. Read whether the push run of `d1f2ef8ad5` repeats them. `zero_growth`'s cancelled
+   request case runs the server out of process, so its rest reading is `idle 1` + `heap 1`.
+4. Once a push run is green on `test / macos-aarch64` and a dispatch on all three legs: delete
+   `heap-at-rest.yml` and the gap record, then close: build, clippy, this goal's tests by name, and
+   `bun nv close --goal macos-heap-at-rest`.
 
 ### Backlog
 
 - `nextest` printed `LEAK` for `lsp_front` `a_planned_replace_waits_for_open_requests` and two
   `lsp_replace` cases on Linux. They passed, and a LEAK result does not fail the run.
+- `extension / macos-aarch64` timed out once in `editors/vscode` `shadow.test.js` (push run
+  49170587076). Rerun it before reading it as a bug.

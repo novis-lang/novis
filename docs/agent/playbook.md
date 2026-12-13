@@ -58,6 +58,9 @@ session the bullets it ranks highest for the live goal, and names how many more 
 - **A blocks site on macOS has no module paths.** In `macos-heap-at-rest`'s stage 1, every site a
   push run printed was the allocator's own frames, because the filter skipped frames by path. See
   `crates/nvs-runtime/src/blocks.rs`, `own_frames`.
+- **An integration test on Windows has no PDB, so its backtraces are `<unknown>`.** In
+  `macos-heap-at-rest`'s stage 2, a traced `blocks` run named no frame on Windows until the test
+  was rebuilt with `NVS_TEST_PDB=1`. See `tools/build/tests_without_pdb.rs`.
 - **Run `bun nv close --goal <slug>` yourself before you write `DONE`.** In `process-answers`'
   stage 3, the session closed with a build, clippy and its tests, and `DONE` was refused. The
   close check had four reds: rustfmt, two stale renders, and the website's questions and roadmap.
