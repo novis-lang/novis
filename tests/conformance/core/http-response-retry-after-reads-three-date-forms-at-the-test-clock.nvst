@@ -1,0 +1,49 @@
+--TEST--
+`Core\Http\Response::retryAfter` reads all three HTTP date forms and counts the wait from the test's fixed clock, and an RFC 850 two-digit year is at most 50 years after that clock — `rule:testing/determinism-declared-on-the-test`
+--RUN--
+test
+--FILE--
+<?nvs
+// covers: Core\Http\Response::retryAfter
+use Core\Test;
+
+final class RetryAfterDatesTest {
+    // Returns the wait in seconds that one `Retry-After` value gives.
+    // Each call uses its own URL, so each call gets its own reply.
+    private static function waitFor(string $path, string $value): string {
+        string $url = "https://api.example.com/" . $path;
+        Core\Test::answerHttp($url, 503, {headers: ["Retry-After" => $value]});
+        ?Core\Time\Duration $wait = Core\Http\Client::get($url)->retryAfter();
+        return $wait == null ? "null" : "" . $wait->toSeconds();
+    }
+
+    #[Test(at: "2026-05-04T08:30:00Z")]
+    public function eachDateFormGivesTheSameWait(): void {
+        // The three forms of 08:31 on that day are each one minute away.
+        Test::assertSame(self::waitFor("imf", "Mon, 04 May 2026 08:31:00 GMT"), "60");
+        Test::assertSame(self::waitFor("rfc850", "Monday, 04-May-26 08:31:00 GMT"), "60");
+        Test::assertSame(self::waitFor("asctime", "Mon May  4 08:31:00 2026"), "60");
+        Test::assertSame(self::waitFor("ten-days", "Thu May 14 08:30:00 2026"), "864000");
+    }
+
+    #[Test(at: "2026-05-04T08:30:00Z")]
+    public function aTwoDigitYearIsAtMostFiftyYearsAhead(): void {
+        // `76` is 2076. `77` would be more than 50 years ahead, so it is 1977.
+        Test::assertSame(self::waitFor("year-76", "Monday, 04-May-76 08:30:00 GMT"), "1577923200");
+        Test::assertSame(self::waitFor("year-77", "Wednesday, 04-May-77 08:30:00 GMT"), "0");
+    }
+
+    #[Test(at: "2026-05-04T08:30:00Z")]
+    public function anotherShapeIsNull(): void {
+        Test::assertSame(self::waitFor("one-digit-day", "Mon, 4 May 2026 08:31:00 GMT"), "null");
+        Test::assertSame(self::waitFor("utc", "Monday, 04-May-26 08:31:00 UTC"), "null");
+        Test::assertSame(self::waitFor("one-space", "Mon May 4 08:31:00 2026"), "null");
+    }
+}
+--EXPECTF--
+  RetryAfterDatesTest
+    ✓ eachDateFormGivesTheSameWait     %f ms
+    ✓ aTwoDigitYearIsAtMostFiftyYearsAhead %f ms
+    ✓ anotherShapeIsNull               %f ms
+
+  0 failed, 3 passed, 0 skipped, 0 flaky in %d ms

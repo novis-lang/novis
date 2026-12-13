@@ -2099,10 +2099,12 @@ const RETRY_AFTER_DOC: MethodDoc = MethodDoc {
             reply's `Retry-After` header. A server usually sends it with a `429` or a `503`.",
     params: &[],
     ret: "The wait, as a `Core\\Time\\Duration`. The header can be a number of seconds, such as \
-          `120`, or a date, such as `Wed, 21 Oct 2026 07:28:00 GMT`. For a date, the result is \
-          the time from now until that date. A date in the past gives a duration of zero. The \
-          result is `null` if the reply has no `Retry-After` header. It is also `null` if the \
-          header is sent twice or is not one of the two forms. In a queued job, write `throw new \
+          `120`, or a date, such as `Wed, 21 Oct 2026 07:28:00 GMT`. Two older date forms also \
+          work: `Wednesday, 21-Oct-26 07:28:00 GMT` and `Wed Oct 21 07:28:00 2026`. For a date, \
+          the result is the time from `Core\\Time::now()` until that date. In a test with \
+          `#[Test(at: ...)]`, that is the test's fixed time. A date in the past gives a duration \
+          of zero. The result is `null` if the reply has no `Retry-After` header. It is also \
+          `null` if the header is sent twice or has another form. In a queued job, write `throw new \
           Core\\Queue\\TryLater('busy', {after: $response->retryAfter() ?? \
           Core\\Time\\Duration::minutes(1)})`.",
     errors: &[],
@@ -5633,14 +5635,32 @@ nvs_runtime::nvs_helper! {
     /// that disagree have no wait both of them mean (`rule:errors/ambiguous-input-refused`). A
     /// wait past what a `Duration` holds is `null` too, which is about 292 years.
     ///
-    /// **What it spends:** one walk of the reply's header list and one `Duration` instance.
+    /// **A date is counted from `Core\Time::now`'s clock**, which is a test's `#[Test(at:)]`
+    /// instant when one is armed (`rule:testing/determinism-declared-on-the-test`). So a test
+    /// pins a date's wait exactly. The transport's own retry sleeps for real, so it reads the
+    /// host's clock.
+    ///
+    /// **What it spends:** one walk of the reply's header list, one clock read and one
+    /// `Duration` instance.
     ///
     /// # Errors
     ///
     /// [`nvs_core_http_response_status`]'s fatal for a receiver that is not a
     /// `Core\Http\Response`, unreachable from source for that member's reason.
-    fn nvs_core_http_response_retry_after(_ctx, args: [1]) {
+    fn nvs_core_http_response_retry_after(ctx, args: [1]) {
         let object = crate::instance::receiver(args[0], &RESPONSE, "retryAfter")?;
+        // The test's fixed clock when one is armed, so a date's wait is the same on every run.
+        let now = crate::time::wall_clock(ctx)
+            .and_then(|at| {
+                let nanos = at.as_nanosecond();
+                let span = std::time::Duration::from_nanos(u64::try_from(nanos.unsigned_abs()).ok()?);
+                if nanos < 0 {
+                    std::time::UNIX_EPOCH.checked_sub(span)
+                } else {
+                    std::time::UNIX_EPOCH.checked_add(span)
+                }
+            })
+            .unwrap_or_else(std::time::SystemTime::now);
         let Some(values) = field_lines(object, HEADERS_SLOT, "retry-after") else {
             return Ok(Value::null());
         };
@@ -5650,7 +5670,7 @@ nvs_runtime::nvs_helper! {
         let line = each_line(&values).next().expect("a list of one has a line");
         let wait = line
             .as_text()
-            .and_then(|text| transport::retry_after_wait(text, std::time::SystemTime::now()))
+            .and_then(|text| transport::retry_after_wait(text, now))
             .and_then(|wait| i64::try_from(wait.as_nanos()).ok());
         Ok(wait.map_or_else(Value::null, crate::time::duration_of))
     }

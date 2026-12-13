@@ -2,6 +2,14 @@
   "entries": [
     {
       "kind": "changed",
+      "breaking": false,
+      "features": [
+        "Core\\Http\\Response::retryAfter"
+      ],
+      "text": "`retryAfter` now reads the two older HTTP date forms too: `Wednesday, 21-Oct-26 07:28:00 GMT` and `Wed Oct 21 07:28:00 2026`. A date is counted from `Core\\Time::now()`. In a test with `#[Test(at: ...)]`, that is the test's fixed time."
+    },
+    {
+      "kind": "changed",
       "breaking": true,
       "features": [
         "Core\\Queue::push"

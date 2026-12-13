@@ -2974,7 +2974,7 @@ fn retry_after(reply: &Streamed) -> Option<Duration> {
 }
 
 /// The wait one `Retry-After` value gives at `now`, in either of RFC 9110 § 10.2.3's forms: a
-/// count of seconds, or an IMF-fixdate ([`http_date`]).
+/// count of seconds, or an HTTP date in any of its three forms ([`http_date`]).
 ///
 /// A date already past gives a zero wait, and a value neither form spells gives `None`.
 /// [`retry_after`] reads a past date as no wait at all, for the reason its doc gives, and
@@ -2985,44 +2985,76 @@ pub fn retry_after_wait(value: &str, now: std::time::SystemTime) -> Option<Durat
     if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
         return value.parse::<u64>().ok().map(Duration::from_secs);
     }
-    let at = http_date(value)?;
+    let at = http_date(value, now)?;
     Some(at.duration_since(now).unwrap_or(Duration::ZERO))
 }
 
-/// The instant an IMF-fixdate names — `Sun, 06 Nov 1994 08:49:37 GMT`,
-/// RFC 9110 § 5.6.7's preferred form and the one every origin writing a date sends.
+/// The instant an HTTP date names, in any of RFC 9110 § 5.6.7's three forms, which a recipient
+/// must all accept:
 ///
-/// The two obsolete forms that section still lists are not read. Each is a
-/// two-digit year a reader has to guess a century for, and the guess is the
-/// whole of what they add here: a header this cannot parse leaves the jittered
-/// backoff in place, so the cost of not reading them is one retry at the base
-/// delay rather than a wrong answer.
+/// - the IMF-fixdate, `Sun, 06 Nov 1994 08:49:37 GMT`, the form every current origin sends;
+/// - the obsolete RFC 850 form, `Sunday, 06-Nov-94 08:49:37 GMT`, with a two-digit year;
+/// - the obsolete asctime form, `Sun Nov  6 08:49:37 1994`, with no zone, read as GMT.
 ///
-/// `None` for anything that is not that shape, including a date before the
-/// epoch — a `Retry-After` in 1969 is not a wait, whatever else it is.
-fn http_date(value: &str) -> Option<std::time::SystemTime> {
-    /// The month names, in the order that gives each its number.
-    const MONTHS: [&str; 12] = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
-
-    // The day name is checked for being there and not for agreeing with the
-    // date: a sender that names the wrong weekday still named a day, and
-    // refusing over it would spend a real wait on a field nothing reads.
-    let (_day_name, rest) = value.split_once(", ")?;
-    let mut fields = rest.split(' ');
-    let day: i64 = fields.next()?.parse().ok()?;
-    let name = fields.next()?;
-    let month = i64::try_from(MONTHS.iter().position(|held| *held == name)?).ok()? + 1;
-    let year: i64 = fields.next()?.parse().ok()?;
-    let clock = fields.next()?;
-    if fields.next()? != "GMT" || fields.next().is_some() {
-        return None;
-    }
+/// **The two-digit year is read against `now`**, as § 5.6.7 says: the year in `now`'s century
+/// with those digits, or the one a century before when that is more than 50 years after `now`.
+/// A test's fixed clock therefore reads the same year on every day it runs.
+///
+/// The day name is checked for being there and not for agreeing with the date: a sender that
+/// names the wrong weekday still named a day, and refusing over it would spend a real wait on a
+/// field nothing reads.
+///
+/// `None` for anything that is not one of the three shapes, including a date before the epoch —
+/// a `Retry-After` in 1969 is not a wait, whatever else it is.
+fn http_date(value: &str, now: std::time::SystemTime) -> Option<std::time::SystemTime> {
+    let (day, month, year, clock) = match value.split_once(", ") {
+        Some((_day_name, rest)) => {
+            let fields: Vec<&str> = rest.split(' ').collect();
+            match fields.as_slice() {
+                [date, clock, "GMT"] => {
+                    // RFC 850: `06-Nov-94`.
+                    let mut parts = date.split('-');
+                    let day = two_digits(parts.next()?)?;
+                    let month = month_number(parts.next()?)?;
+                    let short = two_digits(parts.next()?)?;
+                    if parts.next().is_some() {
+                        return None;
+                    }
+                    (day, month, full_year(short, now)?, *clock)
+                }
+                [day, name, year, clock, "GMT"] => (
+                    two_digits(day)?,
+                    month_number(name)?,
+                    four_digits(year)?,
+                    *clock,
+                ),
+                _ => return None,
+            }
+        }
+        None => {
+            // asctime: `Sun Nov  6 08:49:37 1994`, where a day under 10 is a space and a digit.
+            let (_day_name, rest) = value.split_once(' ')?;
+            let (name, rest) = rest.split_once(' ')?;
+            let (day, rest) = match rest.strip_prefix(' ') {
+                Some(padded) => padded.split_at_checked(1)?,
+                None => rest.split_at_checked(2)?,
+            };
+            let (clock, year) = rest.strip_prefix(' ')?.split_once(' ')?;
+            if !day.bytes().all(|byte| byte.is_ascii_digit()) {
+                return None;
+            }
+            (
+                day.parse().ok()?,
+                month_number(name)?,
+                four_digits(year)?,
+                clock,
+            )
+        }
+    };
     let mut parts = clock.split(':');
-    let hour: u64 = parts.next()?.parse().ok()?;
-    let minute: u64 = parts.next()?.parse().ok()?;
-    let second: u64 = parts.next()?.parse().ok()?;
+    let hour = two_digits(parts.next()?)?;
+    let minute = two_digits(parts.next()?)?;
+    let second = two_digits(parts.next()?)?;
     if parts.next().is_some() || !(1..=31).contains(&day) || hour > 23 || minute > 59 || second > 60
     {
         return None;
@@ -3030,8 +3062,69 @@ fn http_date(value: &str) -> Option<std::time::SystemTime> {
     let days = days_from_civil(year, month, day);
     let seconds = days
         .checked_mul(86_400)?
-        .checked_add(i64::try_from(hour * 3_600 + minute * 60 + second).ok()?)?;
+        .checked_add(hour * 3_600 + minute * 60 + second)?;
     std::time::UNIX_EPOCH.checked_add(Duration::from_secs(u64::try_from(seconds).ok()?))
+}
+
+/// A field of exactly two ASCII digits, as every day, hour, minute, second and short year of an
+/// HTTP date is written. A sign, a space or a third digit is `None`.
+fn two_digits(field: &str) -> Option<i64> {
+    exact_digits(field, 2)
+}
+
+/// A field of exactly four ASCII digits: the year of an IMF-fixdate and of an asctime date.
+fn four_digits(field: &str) -> Option<i64> {
+    exact_digits(field, 4)
+}
+
+/// `field` as a number when it is exactly `width` ASCII digits.
+fn exact_digits(field: &str, width: usize) -> Option<i64> {
+    (field.len() == width && field.bytes().all(|byte| byte.is_ascii_digit()))
+        .then(|| field.parse().ok())
+        .flatten()
+}
+
+/// The number of a month's three-letter name, `Jan` being 1. The name is case-sensitive, as
+/// RFC 9110 § 5.6.7 writes it.
+fn month_number(name: &str) -> Option<i64> {
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let at = MONTHS.iter().position(|held| *held == name)?;
+    i64::try_from(at).ok().map(|at| at + 1)
+}
+
+/// The full year an RFC 850 date's two digits name at `now`: the year in `now`'s century, or
+/// the one a century before when that year is more than 50 years after `now`'s year
+/// (RFC 9110 § 5.6.7). `None` for a `now` before the epoch.
+fn full_year(short: i64, now: std::time::SystemTime) -> Option<i64> {
+    let since = now.duration_since(std::time::UNIX_EPOCH).ok()?;
+    let days = i64::try_from(since.as_secs() / 86_400).ok()?;
+    let this_year = year_from_days(days);
+    let year = this_year.div_euclid(100) * 100 + short;
+    Some(if year > this_year + 50 {
+        year - 100
+    } else {
+        year
+    })
+}
+
+/// The proleptic Gregorian year of the day `days` after `1970-01-01`: the year half of
+/// Hinnant's civil-from-days, [`days_from_civil`]'s inverse.
+fn year_from_days(days: i64) -> i64 {
+    let shifted = days + 719_468;
+    let era = if shifted >= 0 {
+        shifted
+    } else {
+        shifted - 146_096
+    } / 146_097;
+    let day_of_era = shifted - era * 146_097;
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    // The year starts in March here, so January and February belong to the next year.
+    let march_based = (5 * day_of_year + 2) / 153;
+    era * 400 + year_of_era + i64::from(march_based >= 10)
 }
 
 /// Days from `1970-01-01` to a proleptic Gregorian `y-m-d`, negative before it.
@@ -4714,6 +4807,50 @@ pub(crate) mod tests {
             super::retry_after(&told(503, "Mon, 32 Xxx 2026 00:00:00 GMT")),
             None
         );
+    }
+
+    /// RFC 9110 § 5.6.7's three date forms name one instant, read at a fixed `now`, and the
+    /// RFC 850 form's two-digit year is the one at most 50 years after `now`.
+    #[test]
+    fn retry_after_reads_all_three_date_forms_at_a_fixed_now() {
+        // 2026-05-04T08:30:00Z.
+        let now = std::time::UNIX_EPOCH + Duration::from_secs(1_777_883_400);
+        let wait = |value: &str| super::retry_after_wait(value, now);
+        let minute = Some(Duration::from_secs(60));
+        assert_eq!(wait("Mon, 04 May 2026 08:31:00 GMT"), minute);
+        assert_eq!(wait("Monday, 04-May-26 08:31:00 GMT"), minute);
+        assert_eq!(wait("Mon May  4 08:31:00 2026"), minute);
+        assert_eq!(
+            wait("Mon May 14 08:30:00 2026"),
+            Some(Duration::from_secs(10 * 86_400))
+        );
+
+        // `76` is 2076, fifty years ahead, and `77` is 1977, a date long past.
+        let to_2076 = super::retry_after_wait("Monday, 04-May-76 08:30:00 GMT", now)
+            .expect("a date fifty years ahead is a wait");
+        assert!(
+            to_2076 > Duration::from_secs(49 * 365 * 86_400),
+            "{to_2076:?}"
+        );
+        assert_eq!(
+            wait("Wednesday, 04-May-77 08:30:00 GMT"),
+            Some(Duration::ZERO)
+        );
+
+        // A shape none of the three forms writes is no date.
+        for bad in [
+            "Mon, 4 May 2026 08:31:00 GMT",
+            "Mon, 04 May 26 08:31:00 GMT",
+            "Monday, 04-May-2026 08:31:00 GMT",
+            "Monday, 04-May-26 08:31:00 UTC",
+            "Mon May 4 08:31:00 2026",
+            "Mon May  4 08:31:00 26",
+            "Mon may  4 08:31:00 2026",
+            "Mon, 04 May 2026 8:31:00 GMT",
+            "Mon, 04 May 2026 08:31:+0 GMT",
+        ] {
+            assert_eq!(wait(bad), None, "{bad}");
+        }
     }
 
     /// `rule:http-server/one-deadline-covers-the-whole-call`: a `Retry-After`
