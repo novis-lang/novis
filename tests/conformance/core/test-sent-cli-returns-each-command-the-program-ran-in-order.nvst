@@ -1,0 +1,25 @@
+--TEST--
+`Core\Test::sentCli` returns one `Core\Test\SentCommand` per command run once a row exists, oldest first, with the path as written and the arguments without it, and a command no row answers is recorded too — `rule:testing/an-outbound-call-is-answered-from-a-table`
+--FILE--
+<?nvs
+// Before any row, nothing is recorded.
+echo Core\Arr::count(Core\Test::sentCli()), "\n";
+
+Core\Test::answerProcess("/opt/none/git");
+Core\Process::run("/opt/none/git", ["status", "--short"]);
+Core\Process::run("/opt/none/git", []);
+try {
+    Core\Process::run("/opt/none/hg", ["log"]);
+} catch (LogicError $why) {
+    echo "hg: LogicError\n";
+}
+
+foreach (Core\Test::sentCli() as Core\Test\SentCommand $command) {
+    echo $command->path(), " [", Core\Str::join($command->argv(), ","), "]\n";
+}
+--EXPECT--
+0
+hg: LogicError
+/opt/none/git [status,--short]
+/opt/none/git []
+/opt/none/hg [log]

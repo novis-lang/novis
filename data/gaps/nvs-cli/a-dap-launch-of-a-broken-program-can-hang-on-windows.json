@@ -2,5 +2,5 @@
   "module": "crates/nvs-cli/src/dap/mod.rs",
   "title": "On Windows, a debug launch of a program that does not compile can wait forever for its `terminated` event.",
   "text": "A nightly run hung `a_program_that_does_not_compile_reports_on_stderr_and_exits_1` (`crates/nvs-cli/tests/dap.rs`) on `windows-x86_64` for 55 minutes, until the job was cancelled; the push run on the same commit passed it. A lost `exited` or `terminated` event, a stderr pump that never reaches the end of its pipe (`stdio::Pipes::close`), or an adapter that does not end at the end of stdin each holds the test. Not reproduced: 150 runs of the test and 90 of the whole binary, six copies at once, were green on Windows. Every wait of the test's client is now bounded by `HANG`, so the next hang fails with a `HANG:` line, says whether the adapter had ended, and prints every frame it wrote. That report names which of the three it is.",
-  "goal": "process-answers"
+  "goal": "macos-heap-at-rest"
 }

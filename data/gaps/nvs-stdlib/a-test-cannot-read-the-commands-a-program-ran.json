@@ -1,6 +1,6 @@
 {
   "module": "crates/nvs-stdlib/src/process.rs",
-  "title": "A test cannot read the commands a program ran, so `Core\\Test::sentCli` does not exist.",
-  "text": "`Core\\Process` spawns for real under a test, and `AnswerTable` (`crates/nvs-runtime/src/ctx/answers.rs`) records HTTP and socket traffic only. A `sentCli` member needs a scripted-process table first: an `answerProcess` that gives a command its output and exit code, and `Core\\Process` reading it under a test before it spawns. Then `sentCli` returns the recorded commands in the shape `sentHttp` gives.",
+  "title": "A test cannot answer `Core\\Process::spawn`, so a program that spawns cannot be tested without starting a real child.",
+  "text": "`Core\\Test::answerProcess` answers `Core\\Process::run`, and `Core\\Test::sentCli` reads the commands run. `spawn` throws a `LogicError` while the rows are armed, because `nvs_runtime::HeldChild` holds a real `std::process::Child` and its typed pipes, and every `Core\\Process\\Handle` member reads them. An answered spawn needs `HeldChild` to hold an answered child: `readStdout` and `readStderr` read the row's bytes, `writeStdin` takes its bytes and keeps nothing, `wait` returns the row's exit code, and `kill` settles it. The spawn is recorded for `sentCli` as a `run` is.",
   "goal": "process-answers"
 }

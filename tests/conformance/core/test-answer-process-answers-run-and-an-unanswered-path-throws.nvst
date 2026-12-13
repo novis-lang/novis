@@ -1,0 +1,36 @@
+--TEST--
+`Core\Test::answerProcess` gives `Core\Process::run` its result with no child started, a later row for one path replaces the earlier one, and once any row exists an unanswered path and a `spawn` throw — `rule:testing/an-outbound-call-is-answered-from-a-table`
+--FILE--
+<?nvs
+// No program at these paths exists on any runner, so a line below that started
+// a real child would throw an `IOError` instead of printing.
+Core\Test::answerProcess("/opt/none/tool", {stdout: "v1\n"});
+Core\Test::answerProcess("/opt/none/tool", {stdout: "v2\n", stderr: "warn\n", exitCode: 3});
+Core\Test::answerProcess("/opt/none/quiet");
+
+var $result = Core\Process::run("/opt/none/tool", ["--version"]);
+echo $result->exitCode(), " ", $result->stdout() as string, $result->stderr() as string;
+
+var $quiet = Core\Process::run("/opt/none/quiet", []);
+echo $quiet->exitCode(), " ", Core\Bytes::length($quiet->stdout()), " ", Core\Bytes::length($quiet->stderr()), "\n";
+
+// The path matches exactly, so a bare name is a different row.
+try {
+    Core\Process::run("tool", []);
+} catch (LogicError $why) {
+    echo $why->message, "\n";
+}
+
+try {
+    var $handle = Core\Process::spawn("/opt/none/tool", []);
+    $handle->kill();
+} catch (LogicError $why) {
+    echo "spawn: LogicError\n";
+}
+--EXPECT--
+3 v2
+warn
+0 0 0
+Core\Process::run(): this test gave no result for `tool`. After the first `Core\Test::answerProcess`, every command needs a result.
+help: call `Core\Test::answerProcess('tool')` before the command runs
+spawn: LogicError

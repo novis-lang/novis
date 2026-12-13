@@ -290,6 +290,7 @@
 
 use nvs_runtime::{Ctx, Fault, Tag, ThrownClass, Value, identity};
 
+pub(crate) mod commands;
 pub(crate) mod hooks;
 pub(crate) mod records;
 pub(crate) mod run;
@@ -991,6 +992,31 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             text: TextOrigin::Unmarked,
             symbol: "nvs_core_test_sent_socket",
             doc: Some(&SENT_SOCKET_DOC),
+        },
+        CoreMethod {
+            name: "answerProcess",
+            names: &["path"],
+            // `Qual::Sink` for `answerHttp`'s reason: this text decides which of
+            // the program's commands are answered, so it is the test's own.
+            params: &[
+                CoreTy::Text(Qual::Sink),
+                CoreTy::Options(commands::ANSWER_PROCESS),
+            ],
+            defaults: &[],
+            return_ty: CoreTy::Void,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_test_answer_process",
+            doc: Some(&commands::ANSWER_PROCESS_DOC),
+        },
+        CoreMethod {
+            name: "sentCli",
+            names: &[],
+            params: &[],
+            defaults: &[],
+            return_ty: CoreTy::Array(&CoreTy::Instance(commands::SENT_COMMAND_NAME)),
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_test_sent_cli",
+            doc: Some(&commands::SENT_CLI_DOC),
         },
         CoreMethod {
             name: "double",
@@ -6158,6 +6184,7 @@ mod tests {
                 address(symbol)
                     .or_else(|| run::address(symbol))
                     .or_else(|| records::address(symbol))
+                    .or_else(|| commands::address(symbol))
                     .is_some(),
                 "`{}` names `{}`, which this module does not claim",
                 method.name,

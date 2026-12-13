@@ -93,14 +93,45 @@ pub struct SocketAnswer {
     pub frames: Vec<SocketFrame>,
 }
 
+/// One answered command — what `Core\Process::run` returns for a matching path.
+#[derive(Clone, Debug)]
+pub struct ProcessAnswer {
+    /// The path this row answers, matched exactly.
+    pub path: String,
+    /// What the command writes to its standard output.
+    pub stdout: Vec<u8>,
+    /// What the command writes to its standard error.
+    pub stderr: Vec<u8>,
+    /// The code the command exits with.
+    pub exit_code: i64,
+}
+
+/// One command the program ran while the process rows were armed.
+#[derive(Clone, Debug)]
+pub struct ProcessSent {
+    /// The path as the program wrote it.
+    pub path: String,
+    /// The arguments, in order, without the path.
+    pub argv: Vec<String>,
+}
+
 /// `rule:testing/an-outbound-call-is-answered-from-a-table`'s two halves and
 /// `rule:testing/an-outbound-socket-is-answered-by-a-scripted-peer`'s: the rows
-/// a test registered, and the calls and frames it has taken since.
+/// a test registered, and the calls and frames it has taken since. The
+/// commands `Core\Test::answerProcess` answers are a third pair of the same
+/// shape, with a switch of their own ([`Self::is_process_armed`]).
 ///
-/// **What it spends:** eight words per request for the four empty vectors, and
-/// nothing else anywhere a test did not register a row — every context outside
-/// a test has all four empty for its whole life, and neither sent list grows
-/// until [`Self::is_armed`] holds, which no request or `nvs run` can make true.
+/// **The process switch is separate from the network one.** A test that
+/// answers an HTTP call and runs a real command keeps running it, and a test
+/// that answers a command still reaches the network. Each switch takes the
+/// test off one outside world, the one its rows describe, so a row of one kind
+/// never changes what a call of the other kind does.
+///
+/// **What it spends:** twelve words per context for the six empty vectors,
+/// and nothing else anywhere a test did not register a row — every context
+/// outside a test has all six empty for its whole life, and no sent list grows
+/// until its switch holds, which no request or `nvs run` makes true unless the
+/// program calls a `Core\Test` member itself.
 #[derive(Debug, Default)]
 pub struct AnswerTable {
     /// The rows, in registration order.
@@ -113,9 +144,47 @@ pub struct AnswerTable {
     /// Every frame the program sent over a scripted socket, oldest first — the
     /// order `Core\Test::sentSocket` hands back.
     sent_frames: Vec<SocketFrame>,
+    /// The answered commands, in registration order.
+    processes: Vec<ProcessAnswer>,
+    /// Every command the program ran while [`Self::is_process_armed`] held,
+    /// oldest first — the order `Core\Test::sentCli` returns.
+    sent_processes: Vec<ProcessSent>,
 }
 
 impl AnswerTable {
+    /// Registers an answered command, which takes this context's
+    /// `Core\Process` calls off the operating system.
+    pub fn answer_process(&mut self, answer: ProcessAnswer) {
+        self.processes.push(answer);
+    }
+
+    /// Whether any command has been answered: from the first row on, every
+    /// `Core\Process` call this context makes is answered from here or throws.
+    #[must_use]
+    pub fn is_process_armed(&self) -> bool {
+        !self.processes.is_empty()
+    }
+
+    /// The row answering `path`, or `None` for a path no row names. A path
+    /// matches only exactly, and a later row for the same path replaces an
+    /// earlier one, as a second `answerHttp` for one URL does.
+    #[must_use]
+    pub fn process_for(&self, path: &str) -> Option<&ProcessAnswer> {
+        self.processes.iter().rev().find(|row| row.path == path)
+    }
+
+    /// Writes down one command the program ran.
+    pub fn record_process(&mut self, sent: ProcessSent) {
+        self.sent_processes.push(sent);
+    }
+
+    /// Every command the program has run while the process rows were armed,
+    /// oldest first.
+    #[must_use]
+    pub fn sent_processes(&self) -> &[ProcessSent] {
+        &self.sent_processes
+    }
+
     /// Registers `answer`, taking this context off the network.
     pub fn answer(&mut self, answer: HttpAnswer) {
         self.answers.push(answer);
@@ -202,7 +271,7 @@ fn selected<'a, T>(rows: &'a [T], url: &str, url_of: fn(&T) -> &str) -> Option<&
 
 #[cfg(test)]
 mod tests {
-    use super::{AnswerTable, HttpAnswer};
+    use super::{AnswerTable, HttpAnswer, ProcessAnswer, ProcessSent};
 
     /// A row with no body, at `url`.
     fn row(url: &str, status: u16) -> HttpAnswer {
@@ -260,5 +329,61 @@ mod tests {
                 .is_none()
         );
         assert!(table.answer_for("https://api.example.com/users").is_none());
+    }
+
+    /// A process row with `exit_code` at `path`.
+    fn command(path: &str, exit_code: i64) -> ProcessAnswer {
+        ProcessAnswer {
+            path: path.to_owned(),
+            stdout: Vec::new(),
+            stderr: Vec::new(),
+            exit_code,
+        }
+    }
+
+    #[test]
+    fn a_process_row_matches_its_path_exactly_and_a_later_row_replaces_it() {
+        let mut table = AnswerTable::default();
+        assert!(!table.is_process_armed());
+        table.answer_process(command("/usr/bin/git", 0));
+        table.answer_process(command("/usr/bin/git", 3));
+        assert!(table.is_process_armed());
+        assert_eq!(
+            table.process_for("/usr/bin/git").map(|row| row.exit_code),
+            Some(3)
+        );
+        assert!(table.process_for("/usr/bin/gi").is_none());
+        assert!(table.process_for("/usr/bin/git2").is_none());
+        assert!(table.process_for("git").is_none());
+    }
+
+    #[test]
+    fn the_two_switches_are_separate() {
+        let mut http = AnswerTable::default();
+        http.answer(row("https://api.example.com/one", 200));
+        assert!(http.is_armed());
+        assert!(!http.is_process_armed());
+
+        let mut process = AnswerTable::default();
+        process.answer_process(command("/bin/true", 0));
+        assert!(process.is_process_armed());
+        assert!(!process.is_armed());
+    }
+
+    #[test]
+    fn the_sent_commands_are_kept_oldest_first() {
+        let mut table = AnswerTable::default();
+        for argv in [["status"], ["log"]] {
+            table.record_process(ProcessSent {
+                path: "/usr/bin/git".to_owned(),
+                argv: argv.iter().map(|arg| (*arg).to_owned()).collect(),
+            });
+        }
+        let sent: Vec<&str> = table
+            .sent_processes()
+            .iter()
+            .map(|sent| sent.argv[0].as_str())
+            .collect();
+        assert_eq!(sent, ["status", "log"]);
     }
 }

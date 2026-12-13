@@ -45,6 +45,14 @@ memory must stay attributable to a request).
 **The first stage is a diagnostic, because nothing reproduces off macOS.** The loop has no macOS
 machine, so the cause is read from a CI run on `macos-aarch64`, never guessed from Windows.
 
+**The DAP hang record is this goal's to read at its gate** (moved from `process-answers`, because
+this goal is now the chain's last and its full gate pushes).
+`data/gaps/nvs-cli/a-dap-launch-of-a-broken-program-can-hang-on-windows.json` waits for a Windows CI
+run of `crates/nvs-cli/tests/dap.rs`, whose waits are bounded, so a hang prints a `HANG:` report.
+Once a push run ends: a `HANG:` report is read and the adapter fixed in `crates/nvs-cli/src/dap/`.
+If every Windows leg is green, the waits stay bounded, and the record is struck as a stated bound in
+`dap/mod.rs`'s prose: no hang reproduces, and a hang now fails in 120 s with the frames.
+
 ## Stages
 
 ### 1. a macOS run says where the bytes at rest come from
@@ -61,6 +69,8 @@ and the live heap by allocation site, so one macOS CI run names the cause.
 - [ ] The cause stage 1 named is fixed in the code that makes it.
 - [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
 - [ ] A push run is green on `test / macos-aarch64`, and the gap record is deleted.
+- [ ] The DAP hang record leaves as the standing decision says: fixed from its `HANG:` report, or
+  struck in `crates/nvs-cli/src/dap/mod.rs:1`'s prose, and deleted.
 
 ## Handoff
 

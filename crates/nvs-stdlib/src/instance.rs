@@ -466,6 +466,10 @@ const SLOT_TYPES: &[(&CoreClass, Slots)] = &[
         ]),
     ),
     (
+        &crate::test::commands::SENT_COMMAND,
+        Slots::Typed(&[CoreTy::Str, CoreTy::Array(&CoreTy::Str)]),
+    ),
+    (
         &crate::test::hooks::OUTCOME,
         Slots::Typed(&[
             CoreTy::Str,

@@ -1894,6 +1894,45 @@ pub fn exec_with(
         None => program,
     };
     require(ctx, Cap::ProcessExec, Scope::Path(program), member)?;
+    launch_refusal(program, launch, member)?;
+    start(ctx, program, argv, launch, member)
+}
+
+/// [`exec_with`]'s checks, and nothing started: the call `Core\Process` makes for a command a
+/// test answered (`rule:testing/an-outbound-call-is-answered-from-a-table`).
+///
+/// The grant is asked first, as [`exec_with`] asks it, so a test cannot reach a program its own
+/// code could not start. A bare name is not looked up on `PATH`, because the answered command
+/// does not need to be installed. It is judged by whether the grant allows any program at all,
+/// which is the question [`exec_with`] asks of a bare name before its lookup. The refused shell
+/// targets, the folder and the environment are judged exactly as a real start judges them.
+///
+/// # Errors
+///
+/// [`exec_with`]'s, except the `IOError`s of the lookup and of the start.
+pub fn exec_judged(
+    ctx: &mut Ctx,
+    program: &Path,
+    launch: &Launch<'_>,
+    member: &str,
+) -> Result<(), Fault> {
+    if nvs_config::capability::bare_program(program).is_some() {
+        if !granted(ctx, Cap::ProcessExec, Scope::Unscoped) {
+            return Err(Fault::thrown(denial(
+                Cap::ProcessExec,
+                Scope::Path(program),
+                member,
+            )));
+        }
+    } else {
+        require(ctx, Cap::ProcessExec, Scope::Path(program), member)?;
+    }
+    launch_refusal(program, launch, member)
+}
+
+/// The refusals [`exec_with`] and [`exec_judged`] share once the grant has allowed `program`: a
+/// shell target, a relative folder, and an environment variable the operating system cannot pass.
+fn launch_refusal(program: &Path, launch: &Launch<'_>, member: &str) -> Result<(), Fault> {
     if let Some(extension) = shell_target(program) {
         return Err(Fault::thrown(format!(
             "{member} will not run {}: a `.{extension}` target is started by handing a command line \
@@ -1916,6 +1955,17 @@ pub fn exec_with(
             }
         }
     }
+    Ok(())
+}
+
+/// Starts `program`, which [`exec_with`] has judged, with its three streams piped.
+fn start(
+    ctx: &mut Ctx,
+    program: &Path,
+    argv: &[&str],
+    launch: &Launch<'_>,
+    member: &str,
+) -> Result<Child, Fault> {
     let mut command = match launch.dir {
         Some(dir) => {
             let absolute =

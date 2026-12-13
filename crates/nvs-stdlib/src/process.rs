@@ -81,6 +81,26 @@
 //! charged to the request that asked, and two OS threads for as long as the
 //! child's pipes are open, which [`drain`] explains.
 //!
+//! # Decision: a test answers `run` from a table, and nothing starts
+//!
+//! `rule:testing/an-outbound-call-is-answered-from-a-table`. Once a test has
+//! called `Core\Test::answerProcess`, `run` reads the context's
+//! [`nvs_runtime::AnswerTable`] before the door starts anything
+//! ([`crate::test::commands::answered`]). The grant, the refused shell targets,
+//! the folder and the environment are judged first by
+//! [`nvs_runtime::capability::exec_judged`], so a test reaches no program its
+//! code could not start. A bare name is not looked up on `PATH`, so an answered
+//! command need not be installed on the runner. A path with no row throws, so a
+//! test never starts a real child by accident.
+//!
+//! `spawn` throws while the rows are armed, because a [`HANDLE`]'s members read
+//! a real child's pipes and a row has none. The gap record
+//! `data/gaps/nvs-stdlib/a-test-cannot-read-the-commands-a-program-ran.json`
+//! names that half.
+//!
+//! **What it spends:** one check of an empty vector per `run` and `spawn` call
+//! outside a test.
+//!
 //! # Decision: a `spawn` files a trace event and a `run` does not
 //!
 //! A child process is a unit of work in the request's causal graph, which is
@@ -926,6 +946,18 @@ nvs_runtime::nvs_helper! {
         let program = text(&args[0], "its path")?;
         let argv = argv_of(&args[1])?;
         let options = Options::of(args, RUN_MEMBER)?;
+        if let Some(row) =
+            crate::test::commands::answered(ctx, program, &argv, &options.launch(), RUN_MEMBER)?
+        {
+            return Ok(crate::instance::build(
+                &RESULT,
+                [
+                    Value::int(row.exit_code),
+                    Value::bytes(NvsStr::new(&row.stdout)),
+                    Value::bytes(NvsStr::new(&row.stderr)),
+                ],
+            ));
+        }
         let borrowed: Vec<&str> = argv.iter().map(String::as_str).collect();
         let path = Path::new(program);
         let capture = Capture::of(ctx);
@@ -1432,6 +1464,16 @@ nvs_runtime::nvs_helper! {
         let program = text(&args[0], "its path")?;
         let argv = argv_of(&args[1])?;
         let options = Options::of(args, SPAWN_MEMBER)?;
+        if ctx.faked_http().is_process_armed() {
+            return Err(Fault::thrown_as(
+                nvs_runtime::ThrownClass::Logic,
+                format!(
+                    "{SPAWN_MEMBER}(): this test gave results with `Core\\Test::answerProcess`, \
+                     and `spawn` does not read them. So `{program}` does not start.\nhelp: use \
+                     `Core\\Process::run` in the code this test runs"
+                ),
+            ));
+        }
         let borrowed: Vec<&str> = argv.iter().map(String::as_str).collect();
         let path = Path::new(program);
         let child = nvs_runtime::capability::exec_with(
