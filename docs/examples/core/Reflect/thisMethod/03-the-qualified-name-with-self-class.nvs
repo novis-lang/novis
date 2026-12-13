@@ -2,14 +2,17 @@
 // Shows how to write the full name of a method, with its class and namespace.
 namespace Shop;
 
-class Cart {
-    public function save(): string {
+class Cart
+{
+    public function save(): string
+    {
         // `self::class` gives `Shop\Cart`, and `thisMethod` gives `save`.
         // The method returns the joined text, `Shop\Cart::save`.
         return self::class . '::' . Core\Reflect::thisMethod();
     }
 
-    public static function open(): string {
+    public static function open(): string
+    {
         // A static method works the same way. This returns `Shop\Cart::open`.
         return self::class . '::' . Core\Reflect::thisMethod();
     }

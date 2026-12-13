@@ -2,11 +2,13 @@
 // Shows that an anonymous function gives the name of the method it is written in.
 namespace Blog;
 
-class Post {
-    public function publish(): callable(): string {
+class Post
+{
+    public function publish(): callable(): string
+    {
         // An anonymous function has no name of its own.
         // So `thisMethod` gives `publish`, the name of the method that contains the function.
-        return fn (): string => Core\Reflect::thisMethod();
+        return fn(): string => Core\Reflect::thisMethod();
     }
 }
 
