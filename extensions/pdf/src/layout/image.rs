@@ -459,6 +459,10 @@ fn decode(assets: &Assets<'_>, reference: &str) -> Result<(Picture, String), Err
 /// The SVG document `data` parsed. An `<image>` in it loads through the asset map, and one
 /// the map does not have returns the error the map gives. A document that does not parse
 /// returns `Parse` naming `name`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "a component lock is in the guest's own linear memory, which no reading of the host's live heap counts"
+)]
 fn svg(assets: &Assets<'_>, data: &[u8], name: &str) -> Result<Picture, Error> {
     let refused: Mutex<Option<Error>> = Mutex::new(None);
     let options = usvg::Options {

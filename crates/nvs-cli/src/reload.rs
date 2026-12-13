@@ -384,7 +384,8 @@ impl Process {
     /// into, where the last reload published that snapshot, and `None`
     /// otherwise.
     pub(crate) fn sources_of(&self, generation: u64) -> Option<Arc<SourceMap>> {
-        self.sources.lock()
+        self.sources
+            .lock()
             .as_ref()
             .filter(|(published, _)| *published == generation)
             .map(|(_, sources)| Arc::clone(sources))

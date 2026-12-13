@@ -250,7 +250,7 @@ dependencies = [
  "regex",
  "rustc-hash",
  "shlex",
- "syn 2.0.119",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -868,6 +868,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "crossbeam-channel"
+version = "0.5.17"
+dependencies = [
+ "crossbeam-utils",
+ "parking_lot",
+]
+
+[[package]]
 name = "crossbeam-deque"
 version = "0.8.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -960,7 +968,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 2.0.119",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -2342,12 +2350,14 @@ dependencies = [
  "cranelift-module",
  "cranelift-native",
  "cranelift-object",
+ "crossbeam-channel",
  "libc",
  "memmap2",
  "nvs-diagnostics",
  "nvs-ir",
  "nvs-runtime",
  "nvs-stdlib",
+ "parking_lot",
  "rustc-hash",
  "thiserror 2.0.21",
  "wasmtime-internal-jit-icache-coherence",
@@ -2366,6 +2376,7 @@ dependencies = [
  "nvs-diagnostics",
  "nvs-footprint",
  "nvs-render",
+ "parking_lot",
  "rand",
  "serde",
  "sha1",
@@ -2384,6 +2395,7 @@ dependencies = [
  "nvs-config",
  "nvs-host",
  "nvs-runtime",
+ "parking_lot",
  "postgres-protocol",
  "rusqlite",
 ]
@@ -2404,6 +2416,7 @@ version = "0.0.7"
 dependencies = [
  "brotli",
  "nvs-footprint",
+ "parking_lot",
  "serde",
  "serde_json",
  "sha2",
@@ -2415,6 +2428,9 @@ dependencies = [
 [[package]]
 name = "nvs-footprint"
 version = "0.0.7"
+dependencies = [
+ "parking_lot",
+]
 
 [[package]]
 name = "nvs-fuzz"
@@ -2461,11 +2477,13 @@ dependencies = [
  "base64 0.23.1",
  "core_affinity",
  "corosensei",
+ "crossbeam-channel",
  "libc",
  "libcrux-ml-kem",
  "mio",
  "nvs-render",
  "nvs-runtime",
+ "parking_lot",
  "rcgen",
  "ring",
  "rustc-hash",
@@ -2512,6 +2530,7 @@ dependencies = [
  "base64 0.23.1",
  "bitflags 2.13.2",
  "chacha20poly1305",
+ "crossbeam-channel",
  "jiff",
  "libc",
  "libmimalloc-sys",
@@ -2519,6 +2538,7 @@ dependencies = [
  "nvs-config",
  "nvs-footprint",
  "nvs-render",
+ "parking_lot",
  "rand",
  "serde",
  "serde_json",
@@ -2541,6 +2561,7 @@ dependencies = [
  "nvs-host",
  "nvs-render",
  "nvs-runtime",
+ "parking_lot",
  "rand",
  "tungstenite",
 ]
@@ -2575,6 +2596,7 @@ dependencies = [
  "coset",
  "crc32c",
  "crc32fast",
+ "crossbeam-channel",
  "css-inline",
  "csv-core",
  "data-encoding",
@@ -2602,6 +2624,7 @@ dependencies = [
  "nvs-ssh",
  "nvs-syntax",
  "p256",
+ "parking_lot",
  "pbkdf2",
  "pulldown-cmark",
  "rand",
@@ -2645,6 +2668,7 @@ dependencies = [
  "nvs-runtime",
  "nvs-stdlib",
  "nvs-syntax",
+ "parking_lot",
  "rustc-hash",
  "serde_json",
 ]
@@ -2701,8 +2725,6 @@ dependencies = [
 [[package]]
 name = "parking_lot_core"
 version = "0.9.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2621685985a2ebf1c516881c026032ac7deafcda1a2c9b7850dc81e3dfcb64c1"
 dependencies = [
  "cfg-if",
  "libc",

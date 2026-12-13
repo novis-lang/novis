@@ -59,6 +59,10 @@ fn database() -> Arc<Database> {
 
 /// The parsed document. An external `href` returns `Runtime` naming it, and a document that does
 /// not parse returns `Parse`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "a component lock is in the guest's own linear memory, which no reading of the host's live heap counts"
+)]
 fn parse(data: &[u8]) -> Result<Tree, Error> {
     let external: Arc<Mutex<Option<String>>> = Arc::default();
     let seen = Arc::clone(&external);

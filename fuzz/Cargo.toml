@@ -218,3 +218,5 @@ debug = 1
 html5ever = { path = "../vendor/html5ever" }
 pulldown-cmark = { path = "../vendor/pulldown-cmark" }
 fancy-regex = { path = "../vendor/fancy-regex" }
+crossbeam-channel = { path = "../vendor/crossbeam-channel" }
+parking_lot_core = { path = "../vendor/parking_lot_core" }

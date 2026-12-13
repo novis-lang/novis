@@ -792,9 +792,69 @@
     }
   ],
   "unseen": {
+    "Core\\Arr::groupBy": {
+      "hash": "b55b4223c0e9c1a0",
+      "why": "Its tests changed only because every lock and channel became parking_lot's or crossbeam's; no behaviour a user sees moved."
+    },
+    "Core\\Cache::memory": {
+      "hash": "2e67cad0c54053c5",
+      "why": "Its tests changed only because every lock and channel became parking_lot's or crossbeam's; no behaviour a user sees moved."
+    },
+    "Core\\Cache\\Store::forget": {
+      "hash": "bebcad028acfb23a",
+      "why": "Its tests changed only because every lock and channel became parking_lot's or crossbeam's; no behaviour a user sees moved."
+    },
+    "Core\\Cache\\Store::getSecret": {
+      "hash": "db28fc04e8132ddd",
+      "why": "Its tests changed only because every lock and channel became parking_lot's or crossbeam's; no behaviour a user sees moved."
+    },
+    "Core\\Cli::showLive": {
+      "hash": "633ff77440380e77",
+      "why": "Its tests changed only because every lock and channel became parking_lot's or crossbeam's; no behaviour a user sees moved."
+    },
+    "Core\\Cli\\Live::set": {
+      "hash": "ef24acaf6d775b1a",
+      "why": "Its tests changed only because every lock and channel became parking_lot's or crossbeam's; no behaviour a user sees moved."
+    },
+    "Core\\Cli\\Progress::advance": {
+      "hash": "ec4bb6e13f10dc55",
+      "why": "Its tests changed only because every lock and channel became parking_lot's or crossbeam's; no behaviour a user sees moved."
+    },
     "Core\\Db\\Connection::execute": {
       "hash": "5b140d5e4d8b7ebb",
       "why": "Only the tests changed. They now read the tree as it is, and no behaviour moved."
+    },
+    "Core\\Http\\Client::openStream": {
+      "hash": "de9c7363e3ea6969",
+      "why": "Its tests changed only because every lock and channel became parking_lot's or crossbeam's; no behaviour a user sees moved."
+    },
+    "Core\\Ldap\\Change::add": {
+      "hash": "4f9c8cab8edc3852",
+      "why": "Its tests changed only because every lock and channel became parking_lot's or crossbeam's; no behaviour a user sees moved."
+    },
+    "Core\\Ldap\\Change::remove": {
+      "hash": "4f9c8cab8edc3852",
+      "why": "Its tests changed only because every lock and channel became parking_lot's or crossbeam's; no behaviour a user sees moved."
+    },
+    "Core\\Ldap\\Change::removeAll": {
+      "hash": "6551aef34464ba21",
+      "why": "Its tests changed only because every lock and channel became parking_lot's or crossbeam's; no behaviour a user sees moved."
+    },
+    "Core\\Ldap\\Change::replace": {
+      "hash": "6551aef34464ba21",
+      "why": "Its tests changed only because every lock and channel became parking_lot's or crossbeam's; no behaviour a user sees moved."
+    },
+    "Core\\Ldap\\Connection::hasValue": {
+      "hash": "e321246e7e48b702",
+      "why": "Its tests changed only because every lock and channel became parking_lot's or crossbeam's; no behaviour a user sees moved."
+    },
+    "Core\\Ldap\\Connection::modify": {
+      "hash": "a246173ab7770e09",
+      "why": "Its tests changed only because every lock and channel became parking_lot's or crossbeam's; no behaviour a user sees moved."
+    },
+    "Core\\Process::spawn": {
+      "hash": "e44d380966fee78e",
+      "why": "Its tests changed only because every lock and channel became parking_lot's or crossbeam's; no behaviour a user sees moved."
     },
     "Core\\Queue\\AttemptError::errorClass": {
       "hash": "f28ec6050341b4a8",
@@ -807,6 +867,10 @@
     "Core\\Queue\\AttemptError::startedAt": {
       "hash": "f28ec6050341b4a8",
       "why": "a reader's case now expects U+FFFD where a saved message had a line break; these three members return what they did"
+    },
+    "Core\\RateLimit::consumeLocally": {
+      "hash": "129ab47aad187025",
+      "why": "Its tests changed only because every lock and channel became parking_lot's or crossbeam's; no behaviour a user sees moved."
     },
     "Core\\Reflect\\AttributeInfo::name": {
       "hash": "384ff09b27383f72",
@@ -863,6 +927,22 @@
     "Core\\Response::SameSite": {
       "hash": "47c959c61c841d4b",
       "why": "its tests and examples were rewritten for an option renamed elsewhere, such as maximumDepth or maximumAge; what it does is unchanged"
+    },
+    "Core\\Session::clearAll": {
+      "hash": "8b22eb184aa367a1",
+      "why": "Its tests changed only because every lock and channel became parking_lot's or crossbeam's; no behaviour a user sees moved."
+    },
+    "Core\\Session::openWithIdentifier": {
+      "hash": "5d1f3192777cefc8",
+      "why": "Its tests changed only because every lock and channel became parking_lot's or crossbeam's; no behaviour a user sees moved."
+    },
+    "Core\\Session::regenerate": {
+      "hash": "7e7e9e8a940b45de",
+      "why": "Its tests changed only because every lock and channel became parking_lot's or crossbeam's; no behaviour a user sees moved."
+    },
+    "Core\\Socket::receive": {
+      "hash": "774f81b9f63dd9b6",
+      "why": "Its tests changed only because every lock and channel became parking_lot's or crossbeam's; no behaviour a user sees moved."
     },
     "Core\\Str::indexOf": {
       "hash": "58f1221299a2d3da",
@@ -940,6 +1020,14 @@
       "hash": "a076526e8328cfef",
       "why": "its tests and examples were rewritten for an option renamed elsewhere, such as maximumDepth or maximumAge; what it does is unchanged"
     },
+    "directive:debug.remote": {
+      "hash": "5103f10f208b9e34",
+      "why": "Its tests changed only because every lock and channel became parking_lot's or crossbeam's; no behaviour a user sees moved."
+    },
+    "directive:debug.server": {
+      "hash": "a1e10da5881e2e30",
+      "why": "Its tests changed only because every lock and channel became parking_lot's or crossbeam's; no behaviour a user sees moved."
+    },
     "directive:http.client.socket": {
       "hash": "e58699e3180ac84c",
       "why": "its tests and examples were rewritten for an option renamed elsewhere, such as maximumDepth or maximumAge; what it does is unchanged"
@@ -967,6 +1055,10 @@
     "tools:cli/profiling": {
       "hash": "b0deb177d6d13726",
       "why": "the profile test passes the suite through a new type; a profile prints what it did"
+    },
+    "tools:server/stopping-and-reloading-the-drain": {
+      "hash": "b0ec4cdca2af7273",
+      "why": "Its tests changed only because every lock and channel became parking_lot's or crossbeam's; no behaviour a user sees moved."
     }
   }
 }

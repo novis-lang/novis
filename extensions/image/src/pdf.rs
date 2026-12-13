@@ -151,6 +151,10 @@ pub(crate) fn sans() -> &'static [u8] {
 }
 
 /// The interpreter's settings: the Liberation fonts, no CMap, and every warning kept in `seen`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "a component lock is in the guest's own linear memory, which no reading of the host's live heap counts"
+)]
 fn settings(seen: &Arc<Mutex<Option<InterpreterWarning>>>) -> InterpreterSettings {
     let sink = Arc::clone(seen);
     InterpreterSettings {
