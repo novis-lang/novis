@@ -4156,7 +4156,11 @@ fn a_retried_dead_job_runs_again_on_sql_server() {
         &[Some(id.as_bytes())],
     );
     let back = &back[0];
-    assert_eq!(back[0].as_deref(), Some(id.as_str()), "the job keeps its id");
+    assert_eq!(
+        back[0].as_deref(),
+        Some(id.as_str()),
+        "the job keeps its id"
+    );
     assert_eq!(back[1].as_deref(), Some("0"), "the job is pending");
     assert_eq!(back[2].as_deref(), Some("0"), "its attempts start again");
     assert_eq!(

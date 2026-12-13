@@ -2996,7 +2996,7 @@ pub fn retry_after_wait(value: &str, now: std::time::SystemTime) -> Option<Durat
 /// - the obsolete RFC 850 form, `Sunday, 06-Nov-94 08:49:37 GMT`, with a two-digit year;
 /// - the obsolete asctime form, `Sun Nov  6 08:49:37 1994`, with no zone, read as GMT.
 ///
-/// **The two-digit year is read against `now`**, as § 5.6.7 says: the year in `now`'s century
+/// **The two-digit year is read against `now`**, as RFC 9110 § 5.6.7 says: the year in `now`'s century
 /// with those digits, or the one a century before when that is more than 50 years after `now`.
 /// A test's fixed clock therefore reads the same year on every day it runs.
 ///

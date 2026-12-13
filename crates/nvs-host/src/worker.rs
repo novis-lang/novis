@@ -1598,7 +1598,11 @@ mod tests {
     /// as a lower bound.
     #[test]
     fn a_process_that_serves_nothing_counts_every_core_it_may_start() {
-        assert_eq!(serving_cores_expected(), 0, "this test binary serves nothing");
+        assert_eq!(
+            serving_cores_expected(),
+            0,
+            "this test binary serves nothing"
+        );
         let owned = Cores::new(3, |core: &mut dyn FnMut()| core());
         assert!(
             task_cores_bound() >= 1 + bound() + 3,

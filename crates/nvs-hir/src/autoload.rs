@@ -2043,12 +2043,15 @@ fn without_core(
                 return true;
             }
             diags.report(
-                Diagnostic::error(code::E_AUTOLOAD_PREFIX_SHAPE, "`Core` is not a namespace prefix")
-                    .with_primary(span, "the `*` matches a folder named `Core`")
-                    .with_note(
-                        "the `Core` namespace belongs to Novis, so a prefix cannot start with it. \
+                Diagnostic::error(
+                    code::E_AUTOLOAD_PREFIX_SHAPE,
+                    "`Core` is not a namespace prefix",
+                )
+                .with_primary(span, "the `*` matches a folder named `Core`")
+                .with_note(
+                    "the `Core` namespace belongs to Novis, so a prefix cannot start with it. \
                          Rename the folder, or give the line a `prefix`",
-                    ),
+                ),
             );
             false
         })

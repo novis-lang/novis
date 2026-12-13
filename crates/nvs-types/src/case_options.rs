@@ -11,8 +11,8 @@ use nvs_diagnostics::{Diagnostic, code};
 use nvs_hir::QName;
 use nvs_syntax::ast::{CallArgs, Expr, ExprKind};
 
-use crate::expr_table::ExprInfo;
 use crate::defaults::ConstArg;
+use crate::expr_table::ExprInfo;
 use crate::{Ctx, Env, span_text};
 
 /// The declaring class.

@@ -2695,12 +2695,13 @@ mod tests {
             "the send threw before its acquire was over"
         );
         assert!(
-            fault.text().is_some_and(|text| text.contains("none closed in time")),
+            fault
+                .text()
+                .is_some_and(|text| text.contains("none closed in time")),
             "{fault:?}"
         );
         drop(held);
-        connection_for(&mut ctx, &slots, "Core\\Mail::send")
-            .expect("the connection is free again");
+        connection_for(&mut ctx, &slots, "Core\\Mail::send").expect("the connection is free again");
     }
 
     /// With no `[cache.shared]`, a pause this process recorded holds: the next send of the
@@ -2719,10 +2720,12 @@ mod tests {
         let slots = hostless_slots("hostless-paused", &limits, Duration::from_secs(5));
         account::process().pause("hostless-paused", Duration::from_secs(600), Instant::now());
         let mut ctx = Ctx::buffered();
-        let fault = take_slots(&mut ctx, &slots, "Core\\Mail::send")
-            .expect_err("the account is paused");
+        let fault =
+            take_slots(&mut ctx, &slots, "Core\\Mail::send").expect_err("the account is paused");
         assert!(
-            fault.text().is_some_and(|text| text.contains("asked the account")),
+            fault
+                .text()
+                .is_some_and(|text| text.contains("asked the account")),
             "{fault:?}"
         );
     }
