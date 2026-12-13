@@ -26,6 +26,11 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **A CI step that runs several test binaries for their output passes `--no-fail-fast`, and
+  builds each package it names on its own first.** In `macos-heap-at-rest`'s stage 1, a push run's
+  diagnostic step printed nothing: `cold_memory` failed first, so `cargo test` never ran
+  `zero_growth`, and `-p nvs-lsp` did not compile without `nvs-ext`'s `engine`. See
+  `.github/workflows/ci.yml`, step `Where the bytes at rest come from (macOS)`.
 - **Run `bun nv close --goal <slug>` yourself before you write `DONE`.** In `process-answers`'
   stage 3, the session closed with a build, clippy and its tests, and `DONE` was refused. The
   close check had four reds: rustfmt, two stale renders, and the website's questions and roadmap.
