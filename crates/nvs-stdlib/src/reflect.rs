@@ -472,7 +472,8 @@ const THIS_METHOD_DOC: MethodDoc = MethodDoc {
     short: "Returns the name of the method that contains this call. The compiler writes the \
             name in place of the call, so the call costs nothing when the program runs.",
     params: &[],
-    ret: "The method's name as its declaration writes it, such as `save` or `constructor`. \
+    ret: "The name of the method, such as `save`. In a constructor, the result is \
+          `constructor`. \
           Inside an anonymous function, it is the name of the method that contains the \
           function. For the class name too, write `self::class . '::' . \
           Core\\Reflect::thisMethod()`.",

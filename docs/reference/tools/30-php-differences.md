@@ -96,6 +96,18 @@ direct form in Novis, and you choose the new design.
 4. Run `nvs check` after each part. It shows every line that still needs a change.
 5. Write tests as `#[Test]` methods, and run them with `nvs test`.
 
+Novis has no magic constants such as `__FILE__`. This table shows what to write instead. Every
+function in Novis is a method, so `__FUNCTION__` and the method's name are the same. The
+compiler writes each value into the program. When the program runs, it costs nothing.
+
+| PHP | Novis |
+|---|---|
+| `__FILE__` | `Core\Path::thisFile()` |
+| `__DIR__` | `Core\Path::thisDirectory()` |
+| `__CLASS__` | `self::class` |
+| `__FUNCTION__` | `Core\Reflect::thisMethod()` |
+| `__METHOD__` | `self::class . '::' . Core\Reflect::thisMethod()` |
+
 For a large program, you can give this work to an AI coding agent. `nvs agent init` writes a file
 that tells the agent about `nvs agent`. The agent then reads `nvs agent primer`, and it looks up
 each method with `nvs agent find` and `nvs agent show`. See [agents](#tools-agents).

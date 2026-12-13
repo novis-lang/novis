@@ -1,0 +1,25 @@
+<?nvs
+// Attack: a program stores `Core\Reflect::thisMethod` as a value and calls it later to get a method name.
+// The name exists only while the code compiles, so the program should not compile.
+// hostile: expect-refusal
+
+class Blog
+{
+    public static function printName(callable $name): void
+    {
+        echo ($name() as ?string) ?? '', "\n";
+    }
+
+    public static function save(): void
+    {
+        var $name = Core\Reflect::thisMethod;
+        Blog::printName($name);
+    }
+}
+
+// 1. Store the method reference in a variable and call it.
+var $name = Core\Reflect::thisMethod;
+echo ($name() as ?string) ?? '', "\n";
+
+// 2. `Blog::save` stores the reference and passes it to `Blog::printName`, which calls it.
+Blog::save();

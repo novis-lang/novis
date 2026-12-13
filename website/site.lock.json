@@ -2531,6 +2531,9 @@
   "docs/examples/core/Reflect/steps/about.md": {
     "Core\\Reflect::steps": "c9354ab9281fac1a"
   },
+  "docs/examples/core/Reflect/thisMethod/about.md": {
+    "Core\\Reflect::thisMethod": "f1bcbbf780f223b6"
+  },
   "docs/examples/core/Reflect/typeOf/about.md": {
     "Core\\Reflect::typeOf": "b4d8257e49e2d855"
   },
@@ -5079,7 +5082,7 @@
     "tools:packages/the-transparency-log": "5251553b4521da80"
   },
   "docs/examples/tools/php-differences/porting-a-program/about.md": {
-    "tools:php-differences/porting-a-program": "4c1ecb69942b45b1"
+    "tools:php-differences/porting-a-program": "7559c05003c22b5d"
   },
   "docs/examples/tools/php-differences/the-short-list/about.md": {
     "tools:php-differences/the-short-list": "92fa5f4e21be98d1"
@@ -7983,6 +7986,9 @@
   },
   "help:Core\\Reflect::steps": {
     "Core\\Reflect::steps": "1773ad69a8389f9a"
+  },
+  "help:Core\\Reflect::thisMethod": {
+    "Core\\Reflect::thisMethod": "9b81f0bce7ba3f44"
   },
   "help:Core\\Reflect::TypeKind": {
     "Core\\Reflect::TypeKind": "423c5ce7ef17bb12"

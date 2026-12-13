@@ -1,0 +1,18 @@
+<?nvs
+// Shows that an anonymous function gives the name of the method it is written in.
+namespace Blog;
+
+class Post {
+    public function publish(): callable(): string {
+        // An anonymous function has no name of its own.
+        // So `thisMethod` gives `publish`, the name of the method that contains the function.
+        return fn (): string => Core\Reflect::thisMethod();
+    }
+}
+
+var $post = new Post();
+var $step = $post->publish();
+
+// The function runs after `publish` has returned. The compiler wrote the name
+// into the function, so this prints `publish`.
+echo $step(), "\n";

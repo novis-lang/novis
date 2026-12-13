@@ -4,6 +4,14 @@
       "kind": "new",
       "breaking": false,
       "features": [
+        "Core\\Reflect::thisMethod"
+      ],
+      "text": "`Core\\Reflect::thisMethod()` returns the name of the method that contains the call, such as `save`. In an anonymous function, it returns the name of the method that contains the function. For the class name too, write `self::class . '::' . Core\\Reflect::thisMethod()`."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
         "Core\\Db::statementCount"
       ],
       "text": "`Core\\Db::statementCount()` returns how many database statements the current request has run. A transaction also counts its `BEGIN` and its `COMMIT`, and a task's statements count when it ends. A test can use it to check that a page runs one query and not one per row."

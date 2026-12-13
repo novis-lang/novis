@@ -41603,6 +41603,24 @@
           "slug": "steps",
           "url": "/reference/core/reflect/steps/",
           "examples": "core/Reflect/steps"
+        },
+        {
+          "id": "Reflect.thisMethod",
+          "name": "thisMethod",
+          "static": true,
+          "receiver": null,
+          "generics": null,
+          "signature": "thisMethod(): string",
+          "params": [],
+          "options": [],
+          "returnType": "string",
+          "doc": {
+            "shortHtml": "Returns the name of the method that contains this call. The compiler writes the name in place of the call, so the call costs nothing when the program runs.",
+            "returnHtml": "The name of the method, such as <code>save</code>. In a constructor, the result is <code>constructor</code>. Inside an anonymous function, it is the name of the method that contains the function. For the class name too, write <code>self::class . '::' . Core\\Reflect::thisMethod()</code>."
+          },
+          "slug": "thismethod",
+          "url": "/reference/core/reflect/thismethod/",
+          "examples": "core/Reflect/thisMethod"
         }
       ],
       "slug": "reflect",

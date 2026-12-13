@@ -1,0 +1,21 @@
+<?nvs
+// Shows how a method starts each log line with its own name.
+namespace Shop;
+
+class Cart {
+    public function save(): void {
+        // `thisMethod` gives the name of the method that contains the call.
+        // This prints `save: the cart is stored`.
+        echo Core\Reflect::thisMethod(), ": the cart is stored\n";
+    }
+
+    public function empty(): void {
+        // The same line in another method gives that method's name.
+        // This prints `empty: the cart has no items`.
+        echo Core\Reflect::thisMethod(), ": the cart has no items\n";
+    }
+}
+
+var $cart = new Cart();
+$cart->save();
+$cart->empty();
