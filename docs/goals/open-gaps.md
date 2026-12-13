@@ -63,10 +63,11 @@ statement's working set is the caches plus the values `cap_length` bounds, whate
 count. `SQLITE_CONFIG_MALLOC` into the Rust allocator would add unsafe FFI to a safe crate. It
 would also charge only a pool job's net bytes, because the pool thread has no ceiling while a
 job runs. And a pooled connection's cache would be charged to whichever request first filled it.
-The one path the bound leaves open is a private `:memory:` main database: its own tables grow
-with every insert, and the next session closes it. `cap_length` also sets that database's
-`max_page_count` from the request's headroom, at a cost of one pragma per statement on a
-`:memory:` target only.
+The one path the bound left open is a private `:memory:` main database: its own tables grow
+with every insert, and the next session closes it. `cap_pages` sets that database's whole
+`max_page_count` to the request's headroom, at a cost of two pragmas per statement on a private
+target only. The cap is on the total, not page count plus headroom: the pages are never charged,
+so the headroom does not shrink as they grow, and a moving cap bounded nothing.
 
 ## Stages
 
@@ -77,14 +78,13 @@ with every insert, and the next session closes it. `cap_length` also sets that d
   - [x] `Cleared` wipes the whole capacity on drop; `K`, the raw agreed secret and the exchange
     hash's input are each one, written at their final size.
   - [x] `kex::tests` pins the wipe and the no-growth writes; the record is deleted.
-- [ ] `data/gaps/nvs-db/sqlite-memory-is-outside-a-request-ceiling.json`: SQLite's allocations are
+- [x] `data/gaps/nvs-db/sqlite-memory-is-outside-a-request-ceiling.json`: SQLite's allocations are
   charged to the request, or the module states the bound `cap_length` gives.
   - [x] Count first: `tests/sqlite_sort_memory.rs` shows a sort, a `GROUP BY` and a `DISTINCT`
     over three times an 8 MB `hard_heap_limit` complete under it; the decision is recorded.
-  - [ ] `cap_length` (`crates/nvs-db/src/sqlite.rs:2476`) sets a private `:memory:` main
-    database's `max_page_count` to its page count plus the headroom's pages, with a test that an
-    insert past the headroom fails as an overrun.
-  - [ ] A `# What SQLite allocates` section in `sqlite.rs`'s module doc states the bound and
+  - [x] `cap_length` calls `cap_pages`, which sets a private main database's `max_page_count`
+    to the headroom's pages, with a test that an insert past the headroom fails as an overrun.
+  - [x] A `# What SQLite allocates` section in `sqlite.rs`'s module doc states the bound and
     names the test; the record is deleted.
 - [ ] `data/gaps/nvs-host/queue-workers-that-send-mail-are-not-counted.json`: the mail connection
   limit counts queue worker cores that send mail.
@@ -122,21 +122,36 @@ with every insert, and the next session closes it. `cap_length` also sets that d
 
 ### State
 
-Stage 1's SSH secret is built and its record deleted (`kex::Cleared`, two `kex::tests`). SQLite's
-memory is measured and decided: see the standing decision. Thirteen records name this goal. The
-nightly CI reds of run 49004866603 were on `a786f45`. They were fixed before this goal began, and the
-push run on `16f76a36ba` is green on every one of those jobs.
+Stage 1's SSH secret and SQLite's memory are done and their records deleted. SQLite's bound is
+`sqlite.rs`'s module doc § *What SQLite allocates*, and a private database's pages are capped by
+`cap_pages` (`crates/nvs-db/src/sqlite.rs:2582`), pinned by
+`sqlite::tests::a_private_database_stops_growing_at_the_requests_headroom`. The authorizer allows
+`max_page_count` only while `cap_pages` sets the thread's `OWN_PAGE_CAP`. Twelve records name
+this goal.
+
+**CI is not green on macOS.** Nightly run 49004866603 tested `a786f45`, and its other reds are
+gone at `16f76a36ba` (push run 49065972455). That run's one red job is `test / macos-aarch64
+(tests)`: five live-heap tests, all macOS only. `zero_growth.rs:542`
+`a_cores_first_request_grows_nothing` (256 bytes, red on macOS since nightly 48852666865 on
+`e3a5a4e8`), `zero_growth.rs:409` `a_cancelled_or_limited_request_grows_nothing` (1526) and
+`every_reload_kind_grows_nothing` (738), `cold_memory.rs:1170`
+`a_long_idle_after_many_programs_leaves_the_rest_of_a_few`, and `lsp_zero_growth.rs:388`
+`a_disk_change_grows_nothing` (-80). No fix was guessed: this host cannot run macOS. The best
+lead, unconfirmed, is a std `Mutex` or `Condvar` that macOS boxes on its first lock (64 bytes
+each, so 256 is four) and that is first locked by a request. `reactor.rs:524` and
+`cpuclock.rs:227-237` name the class and its earlier fix. The 12-10 and 12-11 accept-share
+commits (`f1d1f6d286`, `3bbcff4aab`, `1afccb9d7a`, `crates/nvs-server/src/share.rs`) are the
+likely new site. The way to find it is a CI run with the `blocks` feature and `NVS_BLOCKS_DIR`,
+as commit `28545d66c2` did. This is CI work for `release-green`'s loop, not a gap of this goal.
 
 ### Next
 
-1. SQLite's two open checkpoints, in `crates/nvs-db/src/sqlite.rs`: `cap_length` (line 2476) and
-   its callers at 2007, 2251 and 2339. `SqliteConn::is_private` (line 1772) tells a
-   `:memory:` main database apart. Then the module doc section, and delete
-   `data/gaps/nvs-db/sqlite-memory-is-outside-a-request-ceiling.json`.
-2. The mail limit for queue workers (`crates/nvs-host/src/worker.rs`, the mail connection limit).
-3. A send with no runtime host (`crates/nvs-stdlib/src/mail/mod.rs`).
+1. The mail limit for queue workers (`crates/nvs-host/src/worker.rs`, the mail connection limit),
+   `data/gaps/nvs-host/queue-workers-that-send-mail-are-not-counted.json`.
+2. A send with no runtime host (`crates/nvs-stdlib/src/mail/mod.rs`),
+   `data/gaps/nvs-stdlib/a-send-with-no-host-does-not-wait.json`.
 
-No test is expected to go red. `sqlite_sort_memory` sets a process-wide SQLite limit, so it stays
-a test binary of its own.
+No test is expected to go red here. The five macOS tests above stay red on CI until their cause
+is found.
 
 ### Backlog

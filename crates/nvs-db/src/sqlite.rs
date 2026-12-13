@@ -53,6 +53,32 @@
 //! the same span, which is why filing a deadline mid-walk goes through the
 //! thread ([`set_busy_timeout`]) rather than taking it.
 //!
+//! # What SQLite allocates
+//!
+//! The bundled SQLite calls the C library's `malloc`, which the Rust global
+//! allocator never sees, so no request's `[limits] memory` ceiling is charged
+//! for it. That is a stated bound, and these four things hold it:
+//!
+//! - **One value.** [`cap_length`] sets `SQLITE_LIMIT_LENGTH` on every
+//!   statement to what the request may still hold, so no string or blob the
+//!   engine builds is larger.
+//! - **The caches.** Each connection keeps SQLite's default page cache of
+//!   about 2 MB. `cache_size` and the process-wide heap pragmas have no row in
+//!   [`PRAGMAS`], so no statement raises them, and the pool's connection count
+//!   bounds the caches together.
+//! - **A sort, a `GROUP BY`, a `DISTINCT` and every temporary b-tree.** Past
+//!   the caches, each spills to a temporary file. `tests/sqlite_sort_memory.rs`
+//!   runs all three over 25 MB of rows under an 8 MB `hard_heap_limit`, and
+//!   each finishes. So a statement's working set does not grow with its rows.
+//! - **A private database's own tables.** A `:memory:` or empty-path `main`
+//!   database grows with every insert. [`cap_pages`] caps its pages at the
+//!   request's headroom, and the pool closes it when its session ends.
+//!
+//! **Declined: `SQLITE_CONFIG_MALLOC` into the Rust allocator.** It would put
+//! unsafe FFI in a safe crate. It would charge only a pool job's net bytes,
+//! because a pool thread has no ceiling while a job runs. And a pooled
+//! connection's cache would be charged to whichever request first filled it.
+//!
 //! # What is still the busy-state rule and not the file's
 //!
 //! Materialized rows mean a second statement could physically run while a first
@@ -984,6 +1010,12 @@ std::thread_local! {
     /// first, so the name read is the statement's own.
     static REFUSED_PRAGMA: std::cell::RefCell<Option<String>> =
         const { std::cell::RefCell::new(None) };
+
+    /// Set while [`cap_pages`] writes `max_page_count`, the one pragma this
+    /// module writes that no statement of a program may. The authorizer runs
+    /// on the thread that prepares, so a flag on that thread reaches only that
+    /// one statement.
+    static OWN_PAGE_CAP: Cell<bool> = const { Cell::new(false) };
 }
 
 /// The connection's authorizer: a `PRAGMA` with no allowed row in [`PRAGMAS`],
@@ -1010,6 +1042,12 @@ std::thread_local! {
 fn authorize(context: rusqlite::hooks::AuthContext<'_>) -> rusqlite::hooks::Authorization {
     use rusqlite::hooks::{AuthAction, Authorization};
     let refused = match context.action {
+        AuthAction::Pragma { pragma_name, .. }
+            if pragma_name.eq_ignore_ascii_case("max_page_count")
+                && OWN_PAGE_CAP.with(Cell::get) =>
+        {
+            None
+        }
         AuthAction::Pragma {
             pragma_name,
             pragma_value,
@@ -2422,7 +2460,7 @@ fn describe(statement: &rusqlite::Statement<'_>) -> Vec<SqliteColumn> {
 /// **Each cell is measured before it is copied.** `room` is what the request
 /// may still hold, and a row whose text and blob cells add up past it stops
 /// with [`Overran`] before the cell that crosses it is copied, so a single huge
-/// value is never held on this thread. `capped` is the length limit
+/// value is never held on this thread. `capped` is the [`Cap`]
 /// [`cap_length`] set, which [`refused`] reads.
 ///
 /// # Errors
@@ -2434,7 +2472,7 @@ fn read_row(
     cursor: &mut rusqlite::Rows<'_>,
     width: usize,
     room: Option<usize>,
-    capped: Option<usize>,
+    capped: Cap,
 ) -> io::Result<Option<Vec<SqliteValue>>> {
     let Some(row) = cursor.next().map_err(|e| refused(e, capped))? else {
         return Ok(None);
@@ -2473,7 +2511,31 @@ const LENGTH_MAX: usize = 1_000_000_000;
 /// A limit taken from the whole memory limit was declined. A stored value
 /// between the headroom and that limit would be built by the engine first, and
 /// refused only when it is copied out.
+///
+/// It also calls [`cap_pages`], which bounds a private database's own tables.
 fn cap_length<'a>(
+    connection: &rusqlite::Connection,
+    headroom: Option<usize>,
+    params: impl Iterator<Item = &'a SqliteValue>,
+) -> Cap {
+    Cap {
+        length: cap_value_length(connection, headroom, params),
+        pages: cap_pages(connection, headroom),
+    }
+}
+
+/// The limits [`cap_length`] set from the request's headroom, which
+/// [`refused`] reads to tell the request's overrun from the statement's error.
+#[derive(Clone, Copy, Debug)]
+struct Cap {
+    /// The longest value a statement may build, where the request set it.
+    length: Option<usize>,
+    /// The headroom a private database's pages were capped by, where they were.
+    pages: Option<usize>,
+}
+
+/// The longest-value half of [`cap_length`].
+fn cap_value_length<'a>(
     connection: &rusqlite::Connection,
     headroom: Option<usize>,
     params: impl Iterator<Item = &'a SqliteValue>,
@@ -2496,15 +2558,65 @@ fn cap_length<'a>(
     (limit < LENGTH_MAX).then_some(limit)
 }
 
-/// [`server_error`], except that a `SQLITE_TOOBIG` under a limit
-/// [`cap_length`] set from the request's headroom is [`Overran`]: the value
-/// was larger than the request could hold, which is its memory limit and not
-/// the statement's fault.
-fn refused(error: rusqlite::Error, capped: Option<usize>) -> io::Error {
-    if let (Some(limit), rusqlite::Error::SqliteFailure(failure, _)) = (capped, &error)
-        && failure.code == rusqlite::ErrorCode::TooBig
-    {
-        return overran(limit.saturating_add(1));
+/// The largest `max_page_count` SQLite accepts, which a private database
+/// keeps while no ceiling holds the request.
+const PAGES_MAX: i64 = 4_294_967_294;
+
+/// Sets a private database's `max_page_count` to the pages the request's
+/// headroom has room for, and returns that headroom where it set one.
+///
+/// A private `main` database (`:memory:` or the empty path) keeps its tables
+/// in SQLite's memory, so each insert grows memory no request is charged for.
+/// With this cap, the whole database is no larger than what the request may
+/// still hold. A cap is on the total, not on one statement's growth: the
+/// pages are never charged, so the headroom does not shrink as they grow.
+/// SQLite keeps a database already past the cap at its size, and an insert
+/// that needs a page more stops with `SQLITE_FULL`, which [`refused`] makes
+/// an [`Overran`]. A file database is left alone: its pages are on disk, and
+/// SQLite's caches bound what it holds in memory.
+///
+/// **What it costs:** two pragmas per statement on a private database, the
+/// second prepared anew because its value is in its text. A shared database
+/// pays one path lookup. A pragma that fails leaves the previous cap in
+/// place, and the statement runs.
+fn cap_pages(connection: &rusqlite::Connection, headroom: Option<usize>) -> Option<usize> {
+    if !connection.path().is_none_or(str::is_empty) {
+        return None;
+    }
+    let read = |name: &str| {
+        connection
+            .pragma_query_value(Some("main"), name, |row| row.get::<_, i64>(0))
+            .ok()
+    };
+    let pages = match headroom {
+        Some(room) => {
+            let size = read("page_size")?.max(1);
+            (i64::try_from(room).unwrap_or(i64::MAX) / size).clamp(1, PAGES_MAX)
+        }
+        None => PAGES_MAX,
+    };
+    OWN_PAGE_CAP.with(|own| own.set(true));
+    let set = connection.pragma_update(Some("main"), "max_page_count", pages);
+    OWN_PAGE_CAP.with(|own| own.set(false));
+    set.ok()?;
+    headroom
+}
+
+/// [`server_error`], except where a limit [`cap_length`] set from the
+/// request's headroom stopped the statement. A `SQLITE_TOOBIG` under the
+/// length limit, or a `SQLITE_FULL` under a private database's page cap, is
+/// [`Overran`]: the statement needed more than the request could hold, which
+/// is its memory limit and not the statement's fault.
+fn refused(error: rusqlite::Error, capped: Cap) -> io::Error {
+    if let rusqlite::Error::SqliteFailure(failure, _) = &error {
+        let limit = match failure.code {
+            rusqlite::ErrorCode::TooBig => capped.length,
+            rusqlite::ErrorCode::DiskFull => capped.pages,
+            _ => None,
+        };
+        if let Some(limit) = limit {
+            return overran(limit.saturating_add(1));
+        }
     }
     server_error(error)
 }
@@ -3350,6 +3462,42 @@ mod tests {
 
         conn.roll_back().expect("the outermost rollback");
         assert_eq!(conn.depth(), 0);
+    }
+
+    /// A private database's own tables grow in memory, so `cap_pages` caps its
+    /// pages at the request's headroom. Inserts that would pass 64 KiB stop
+    /// with `Overran`. With no ceiling, the cap is lifted and more inserts run.
+    #[test]
+    fn a_private_database_stops_growing_at_the_requests_headroom() {
+        const ROOM: usize = 64 * 1024;
+        let insert = "insert into t values (zeroblob(4096))";
+        let conn = connect();
+        let guard = super::lock(&conn.handle);
+        let row = super::InsertedRow::default();
+        super::step(&guard, &row, "create table t (b blob)", &[], Some(ROOM))
+            .expect("the table is created");
+        let mut written = 0;
+        let stopped = loop {
+            match super::step(&guard, &row, insert, &[], Some(ROOM)) {
+                Ok(_) => written += 1,
+                Err(error) => break error,
+            }
+            assert!(
+                written < 64,
+                "64 inserts of 4 KiB ran under a 64 KiB headroom"
+            );
+        };
+        assert!(written > 0, "an insert under the headroom runs");
+        assert_eq!(stopped.kind(), std::io::ErrorKind::OutOfMemory, "{stopped}");
+        assert!(
+            stopped
+                .get_ref()
+                .is_some_and(|why| why.downcast_ref::<super::Overran>().is_some()),
+            "the stop is the request's overrun: {stopped}"
+        );
+        for _ in 0..64 {
+            super::step(&guard, &row, insert, &[], None).expect("no ceiling caps the pages");
+        }
     }
 
     /// A `:memory:` database belongs to its connection, so the pool never
