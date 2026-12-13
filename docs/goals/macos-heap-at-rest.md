@@ -256,12 +256,8 @@ Push run 49138737728 (`3d471cea23`): macOS's server growth tests are all green, 
 `enroll` and share-slot locks were the server's reds. Only the four LSP cases stay red, at `+64`
 each and `+340` for a disk change. linux-aarch64 read `a cancelled request: 914 bytes` in
 `zero_growth`'s `a_cancelled_or_limited_request_grows_nothing`. linux-x86_64 read 906 in run
-49108409115, and that run's traced pass did not repeat it. The diagnostic step hung on both legs:
-a failing LSP case's panic, under `RUST_BACKTRACE=1`, deadlocked the `blocks` tracer on `std`'s
-backtrace lock. It was reproduced in WSL and fixed in `739bc73ac7`.
-
-The user changed course: fix the class in one change, and shorten the round trip. This session
-landed:
+49108409115. The diagnostic step's hang, a panic under `RUST_BACKTRACE=1`, is fixed (`739bc73ac7`).
+This session landed:
 - The lock sweep: every `std` lock and channel in `crates/` and `benches/` is `parking_lot`'s or
   `crossbeam-channel`'s, `clippy.toml` bans `std`'s, and every first-lock trick is deleted.
   `vendor/crossbeam-channel` puts the channel waker on `parking_lot`, and
@@ -270,7 +266,9 @@ landed:
   `blocks` passes on macos-aarch64, linux-x86_64 and linux-aarch64. The step is out of `ci.yml`.
 
 Build, clippy (also with `nvs-lsp/blocks,nvs-cli/blocks`) and the three tests on Windows are
-green. The session pushes with `bun nv ci --push` and dispatches `heap-at-rest.yml` once.
+green. `main` reached GitHub at `ade43047ef` after the pre-push checks asked for the component
+locks under an `expect`, the fuzz workspace's patch rows, new perf figures (every growth flat), 23
+`unseen` records and 50 stamps. Dispatch run 49159160864 and push run 49159147153 run that commit.
 
 Expected in that dispatch: macOS's four LSP cases are green if their `+64` was a channel waker or a
 `std` lock. `a cancelled request` may repeat on Linux, with its sites. The push run's whole suite
@@ -278,12 +276,11 @@ may go red where a test depended on lock timing or on a poisoned lock.
 
 ### Next
 
-1. `git ls-remote origin refs/heads/main` names this handoff's commit. `gh run list --workflow
-   heap-at-rest.yml --limit 3` gives the dispatch. If none ran, start one with
-   `gh workflow run heap-at-rest.yml --ref main`. Fetch each job's raw log with
+1. Read dispatch run 49159160864 once it ends (`gh run view 49159160864 --json jobs`). A later
+   dispatch starts with `gh workflow run heap-at-rest.yml --ref main` after a push. Fetch each job's raw log with
    `gh api --allow-escape-sequences repos/novis-lang/novis/actions/jobs/<id>/logs` into
    `.agent-tmp/ci/`, and grep for `allocation sites whose`, ` grew `, `... FAILED` and `test result`.
-2. Read the push run of the same commit for the whole suite: the sweep changed the locks in about
+2. Read push run 49159147153 for the whole suite: the sweep changed the locks in about
    175 files. Fix every red it names in one pass.
 3. A LSP case still red on macOS: read its traced sites (48 and 64 bytes) in the dispatch's
    `blocks` step. A `std` lock left inside a dependency is the likely owner. Fix it where its owner
