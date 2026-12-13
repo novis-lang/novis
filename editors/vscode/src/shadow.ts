@@ -296,8 +296,8 @@ function pause(ms: number): Promise<void> {
  * Delete what `dir` no longer needs, given that `keep` is the copy of `source` about to be run.
  *
  * Earlier builds of the same source go at once. A copy of a different source goes only once it is
- * old, because a window on another workspace may be running it, and so does another process's
- * unfinished copy. Every failure is ignored: a file that cannot be deleted is one some window is
+ * old, because a window on another workspace may be running it. An unfinished copy stays while the
+ * process that writes it runs, and then goes once it is old (`writing`). Every failure is ignored: a file that cannot be deleted is one some window is
  * running, and the next sweep after that window closes takes it.
  */
 export async function sweep(dir: string, source: string, keep: string, now: number = Date.now()): Promise<void> {
@@ -312,7 +312,11 @@ export async function sweep(dir: string, source: string, keep: string, now: numb
     if (!name.startsWith(PREFIX) || path === keep) {
       continue;
     }
-    const grace = name.endsWith(".part") ? PARTIAL_GRACE_MS : name.startsWith(family(source)) ? 0 : FOREIGN_GRACE_MS;
+    const partial = name.endsWith(".part");
+    if (partial && writing(name)) {
+      continue;
+    }
+    const grace = partial ? PARTIAL_GRACE_MS : name.startsWith(family(source)) ? 0 : FOREIGN_GRACE_MS;
     try {
       // An earlier build of this source is kept for no time at all, so its age is never read: a
       // clock and a file system are two instruments, and a file written a moment ago can carry a
@@ -330,6 +334,28 @@ export async function sweep(dir: string, source: string, keep: string, now: numb
     } catch {
       // Running in another window, or gone already.
     }
+  }
+}
+
+/**
+ * Whether the process that names an unfinished copy, `<copy>.<pid>.part`, is still running, and so
+ * may still be writing it.
+ *
+ * Its age cannot tell: on macOS `copyFile` gives the copy its source's times, so a copy begun a
+ * moment ago can read as decades old. A process that ended leaves its file to the grace by age,
+ * and so does a process id that has been given to another process since.
+ */
+function writing(name: string): boolean {
+  const pid = Number(/\.(\d+)\.part$/.exec(name)?.[1]);
+  if (!Number.isSafeInteger(pid) || pid <= 0) {
+    return false;
+  }
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (cause) {
+    // EPERM: the process runs, under another account.
+    return (cause as NodeJS.ErrnoException).code === "EPERM";
   }
 }
 

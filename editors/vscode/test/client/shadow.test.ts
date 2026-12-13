@@ -297,6 +297,16 @@ describe("what a sweep of the storage deletes", function () {
     assert.equal(existsSync(partial), true);
   });
 
+  it("is not a copy a running process is writing, however old its times read", async () => {
+    // On macOS a copy takes its source's times, so a copy begun now can read as written in 1970.
+    const current = await shadow(source, storage);
+    const partial = `${current.path}.${process.pid}.part`;
+    writeFileSync(partial, "half of a build");
+    utimesSync(partial, 1_000, 1_000);
+    await sweep(storage, source, current.path, Date.now() + 365 * 24 * 60 * 60 * 1000);
+    assert.equal(existsSync(partial), true);
+  });
+
   it("is nothing this module did not write", async () => {
     const current = await shadow(source, storage);
     const installed = join(storage, EXE);
