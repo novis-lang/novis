@@ -6112,6 +6112,8 @@ mod tests {
                     | "sentMail"
                     | "pushedJobs"
                     | "answerMail"
+                    | "answerProcess"
+                    | "sentCli"
             )
         })
     }

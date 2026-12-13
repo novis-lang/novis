@@ -92,6 +92,7 @@ const RESERVED: &[&str] = &[
     r"Core\Test\SentMail",
     r"Core\Test\PushedJob",
     r"Core\Test\SentRequest",
+    r"Core\Test\SentCommand",
     r"Core\Test\Outcome",
     r"Core\Test\Summary",
     r"Core\Task\Channel",

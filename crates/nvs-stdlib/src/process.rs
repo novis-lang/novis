@@ -86,7 +86,7 @@
 //! `rule:testing/an-outbound-call-is-answered-from-a-table`. Once a test has
 //! called `Core\Test::answerProcess`, `run` and `spawn` read the context's
 //! [`nvs_runtime::AnswerTable`] before the door starts anything
-//! ([`crate::test::commands::answered`]). The grant, the refused shell targets,
+//! ([`answered`]). The grant, the refused shell targets,
 //! the folder and the environment are judged first by
 //! [`nvs_runtime::capability::exec_judged`], so a test reaches no program its
 //! code could not start. A bare name is not looked up on `PATH`, so an answered
@@ -906,6 +906,47 @@ fn timed_out(member: &str) -> Fault {
     )
 }
 
+/// The row a command is answered from, or `None` when no
+/// test answered a command in this context and the program starts a real one.
+///
+/// Under armed rows, the grant is judged first by [`nvs_runtime::capability::exec_judged`], so a
+/// test cannot reach a program its code could not start. Then the command is recorded, whether
+/// a row answers it or not, so `Core\Test::sentCli` also shows a call that threw. It lives here
+/// and not beside `Core\Test::answerProcess`, because its door call is `run`'s and `spawn`'s,
+/// and their `process.exec` rows are what the capability tests hold it to.
+///
+/// # Errors
+///
+/// The door's refusals, and a `LogicError` naming `path` when no row answers it.
+fn answered(
+    ctx: &mut Ctx,
+    path: &str,
+    argv: &[String],
+    launch: &Launch<'_>,
+    member: &str,
+) -> Result<Option<nvs_runtime::ProcessAnswer>, Fault> {
+    if !ctx.faked_http().is_process_armed() {
+        return Ok(None);
+    }
+    nvs_runtime::capability::exec_judged(ctx, Path::new(path), launch, member)?;
+    ctx.faked_http_mut()
+        .record_process(nvs_runtime::ProcessSent {
+            path: path.to_owned(),
+            argv: argv.to_vec(),
+        });
+    let Some(row) = ctx.faked_http().process_for(path) else {
+        return Err(Fault::thrown_as(
+            ThrownClass::Logic,
+            format!(
+                "{member}(): this test gave no result for `{path}`. After the first \
+                 `Core\\Test::answerProcess`, every command needs a result.\nhelp: call \
+                 `Core\\Test::answerProcess('{path}')` before the command runs"
+            ),
+        ));
+    };
+    Ok(Some(row.clone()))
+}
+
 /// The `env` argument, copied out as name and value pairs in the array's order.
 ///
 /// A key is read as text whatever it was, for the reason `Core\Str::replaceAll`'s
@@ -949,7 +990,7 @@ nvs_runtime::nvs_helper! {
         let argv = argv_of(&args[1])?;
         let options = Options::of(args, RUN_MEMBER)?;
         if let Some(row) =
-            crate::test::commands::answered(ctx, program, &argv, &options.launch(), RUN_MEMBER)?
+            answered(ctx, program, &argv, &options.launch(), RUN_MEMBER)?
         {
             return Ok(crate::instance::build(
                 &RESULT,
@@ -1467,7 +1508,7 @@ nvs_runtime::nvs_helper! {
         let argv = argv_of(&args[1])?;
         let options = Options::of(args, SPAWN_MEMBER)?;
         let held = if let Some(row) =
-            crate::test::commands::answered(ctx, program, &argv, &options.launch(), SPAWN_MEMBER)?
+            answered(ctx, program, &argv, &options.launch(), SPAWN_MEMBER)?
         {
             // Nothing started, so no timeout bounds it and no trace event opens,
             // as an answered `run` files none.

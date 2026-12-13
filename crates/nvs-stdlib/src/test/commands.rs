@@ -248,45 +248,6 @@ nvs_runtime::nvs_helper! {
     }
 }
 
-/// The row a command is answered from, or `None` when no
-/// test answered a command in this context and the program starts a real one.
-///
-/// Under armed rows, the grant is judged first by [`nvs_runtime::capability::exec_judged`], so a
-/// test cannot reach a program its code could not start. Then the command is recorded, whether
-/// a row answers it or not, so `sentCli` also shows a call that threw.
-///
-/// # Errors
-///
-/// The door's refusals, and a `LogicError` naming `path` when no row answers it.
-pub(crate) fn answered(
-    ctx: &mut nvs_runtime::Ctx,
-    path: &str,
-    argv: &[String],
-    launch: &nvs_runtime::capability::Launch<'_>,
-    member: &str,
-) -> Result<Option<nvs_runtime::ProcessAnswer>, Fault> {
-    if !ctx.faked_http().is_process_armed() {
-        return Ok(None);
-    }
-    nvs_runtime::capability::exec_judged(ctx, std::path::Path::new(path), launch, member)?;
-    ctx.faked_http_mut()
-        .record_process(nvs_runtime::ProcessSent {
-            path: path.to_owned(),
-            argv: argv.to_vec(),
-        });
-    let Some(row) = ctx.faked_http().process_for(path) else {
-        return Err(Fault::thrown_as(
-            ThrownClass::Logic,
-            format!(
-                "{member}(): this test gave no result for `{path}`. After the first \
-                 `Core\\Test::answerProcess`, every command needs a result.\nhelp: call \
-                 `Core\\Test::answerProcess('{path}')` before the command runs"
-            ),
-        ));
-    };
-    Ok(Some(row.clone()))
-}
-
 /// The address of one of this module's symbols, or `None` for a symbol of another module.
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {

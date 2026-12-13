@@ -1,0 +1,50 @@
+--TEST--
+`Core\Reflect::thisMethod()` names the method whose body contains the call, not the method that called it and not the class it was called on: a helper called from another method, an inherited method called on a subclass, an override that calls its parent, and an enum method — `rule:classes/this-method-names-the-method-that-contains-it`
+--FILE--
+<?nvs
+namespace Shop;
+
+class Base {
+    public function save(): string {
+        return Core\Reflect::thisMethod();
+    }
+
+    public function load(): string {
+        return Core\Reflect::thisMethod();
+    }
+}
+
+class Cart extends Base {
+    // An override gives its own name, and the parent's body gives the parent's name.
+    public function save(): string {
+        return Core\Reflect::thisMethod() . " " . parent::save();
+    }
+
+    // A helper gives its own name, not the name of the method that called it.
+    public function checkout(): string {
+        return Core\Reflect::thisMethod() . " " . $this->helper();
+    }
+
+    private function helper(): string {
+        return Core\Reflect::thisMethod();
+    }
+}
+
+enum Size {
+    Small,
+
+    public function label(): string {
+        return Core\Reflect::thisMethod();
+    }
+}
+
+var $cart = new Cart();
+echo $cart->save(), "\n";
+echo $cart->load(), "\n";
+echo $cart->checkout(), "\n";
+echo Size::Small->label(), "\n";
+--EXPECT--
+save save
+load
+checkout helper
+label

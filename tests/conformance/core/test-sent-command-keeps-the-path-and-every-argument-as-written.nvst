@@ -1,0 +1,25 @@
+--TEST--
+`Core\Test\SentCommand::path` is the path exactly as the program wrote it, with no lookup and no clean-up, and `argv` keeps every argument byte for byte, an empty one included; `spawn` is recorded beside `run` in one list — `rule:testing/an-outbound-call-is-answered-from-a-table`
+--FILE--
+<?nvs
+Core\Test::answerProcess("/opt/none/tool");
+Core\Test::answerProcess("/opt/none/../none/tool");
+Core\Test::answerProcess("tool");
+
+Core\Process::run("/opt/none/tool", ["", "a b", "--name=x y", "ü", "\"q\""]);
+Core\Process::run("/opt/none/../none/tool", []);
+var $handle = Core\Process::spawn("tool", ["-v"]);
+$handle->wait();
+
+// Each path is printed in brackets, and each argument with its length in bytes.
+foreach (Core\Test::sentCli() as Core\Test\SentCommand $command) {
+    echo "[", $command->path(), "]";
+    foreach ($command->argv() as string $arg) {
+        echo " <", $arg, ">", Core\Bytes::length($arg as bytes);
+    }
+    echo "\n";
+}
+--EXPECT--
+[/opt/none/tool] <>0 <a b>3 <--name=x y>10 <ü>2 <"q">3
+[/opt/none/../none/tool]
+[tool] <-v>2

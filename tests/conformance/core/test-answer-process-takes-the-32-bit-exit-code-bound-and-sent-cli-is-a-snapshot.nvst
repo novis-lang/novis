@@ -1,0 +1,39 @@
+--TEST--
+`Core\Test::answerProcess` takes an exit code on both sides of the 32-bit bound and output that is not valid text, records nothing itself, and `Core\Test::sentCli` returns a new list on each call that a later command does not change — `rule:testing/an-outbound-call-is-answered-from-a-table`
+--FILE--
+<?nvs
+// covers: Core\Test\SentCommand::path, Core\Test\SentCommand::argv
+// The last exit code on each side is taken, and the first one past it throws.
+array<int> $codes = [2147483647, 2147483648, -2147483648, -2147483649];
+foreach ($codes as int $code) {
+    try {
+        Core\Test::answerProcess("/opt/none/edge", {exitCode: $code});
+        echo "taken ", $code, "\n";
+    } catch (LogicError $why) {
+        echo "thrown ", $code, "\n";
+    }
+}
+echo Core\Process::run("/opt/none/edge", [])->exitCode(), "\n";
+
+// Output that is not valid UTF-8 arrives byte for byte.
+Core\Test::answerProcess("/opt/none/raw", {stdout: Core\Bytes::fill(3, 255), stderr: Core\Bytes::fill(2, 0)});
+
+// A row is not a command, so only the run above is recorded so far.
+var $before = Core\Test::sentCli();
+echo Core\Arr::count($before), " ", $before[0]->path(), " ", Core\Arr::count($before[0]->argv()), "\n";
+
+var $raw = Core\Process::run("/opt/none/raw", ["-x"]);
+echo Core\Bytes::length($raw->stdout()), " ", Core\Bytes::at($raw->stdout(), 0), " ", Core\Bytes::length($raw->stderr()), "\n";
+
+// The list read before the second run still has one entry.
+var $after = Core\Test::sentCli();
+echo Core\Arr::count($before), " ", Core\Arr::count($after), " ", $after[1]->path(), " ", $after[1]->argv()[0], "\n";
+--EXPECT--
+taken 2147483647
+thrown 2147483648
+taken -2147483648
+thrown -2147483649
+-2147483648
+1 /opt/none/edge 0
+3 255 2
+1 2 /opt/none/raw -x

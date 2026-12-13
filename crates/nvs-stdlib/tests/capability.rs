@@ -528,6 +528,7 @@ const DOORS: &[(&str, &[Cap])] = &[
     ("temp_dir", &[Cap::FsWrite]),
     ("exec", &[Cap::ProcessExec]),
     ("exec_with", &[Cap::ProcessExec]),
+    ("exec_judged", &[Cap::ProcessExec]),
     ("pin_host", &[Cap::NetConnect]),
     ("pin_host_addresses", &[Cap::NetConnect]),
     ("env_var", &[Cap::Env]),

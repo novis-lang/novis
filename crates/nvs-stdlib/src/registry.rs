@@ -3020,6 +3020,10 @@ pub const NEEDS_NONE: &[(&str, &str)] = &[
         r"Core\Test\SentRequest",
         "reads a request the test recorded",
     ),
+    (
+        r"Core\Test\SentCommand",
+        "reads a command the test recorded",
+    ),
     (r"Core\Test\Outcome", "reads a test's result"),
     (r"Core\Test\Summary", "reads a test run's results"),
     (r"Core\Task", "runs the request's own tasks"),
