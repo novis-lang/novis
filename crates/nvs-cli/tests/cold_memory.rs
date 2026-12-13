@@ -15,6 +15,11 @@
 //! clock is its own, and moves it with the reload endpoint's `idle 1 <seconds>` line. Its threads
 //! here read the server's output and allocate in this process, so a server case shares the lock
 //! with the other server cases and never runs beside a language server case.
+//!
+//! **A build with the `blocks` feature names where a server case's growth comes from**, as
+//! `zero_growth.rs` does. Each server dumps its live blocks into the case's `blocks/` folder at
+//! every reading at rest, and a case whose two readings differ prints the threads alive at both
+//! and the allocation sites whose live bytes differ ([`nvs_runtime::blocks::diff`]).
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpStream};
@@ -409,6 +414,8 @@ struct Served {
     data: nvs_repo::Scratch,
     addr: SocketAddr,
     stderr: Arc<Mutex<String>>,
+    /// The path of the block dump at the last reading at rest, in a `blocks` build.
+    dumped: Mutex<Option<PathBuf>>,
     /// [`ONE_AT_A_TIME`], shared, for as long as the server runs.
     _beside: RwLockReadGuard<'static, ()>,
 }
@@ -457,11 +464,14 @@ impl Served {
         if let Some(config) = config {
             std::fs::write(dir.join("nvs.toml"), config).expect("the configuration is written");
         }
+        let blocks = dir.join("blocks");
+        std::fs::create_dir_all(&blocks).expect("the dump folder is created");
         let mut child = Command::new(env!("CARGO_BIN_EXE_nvs"))
             .arg("--data")
             .arg(data.path())
             // `--probe` makes the endpoint answer the `idle 1` line.
             .args(["serve", "app.nvs", "--listen", "127.0.0.1:0", "--probe"])
+            .env("NVS_BLOCKS_DIR", &blocks)
             .current_dir(&dir)
             // A recorded run of this test binary sets the footprint log. The server's recorder
             // keeps each distinct line it wrote, so a run that reads more paths keeps more
@@ -505,8 +515,52 @@ impl Served {
             data,
             addr: addr.parse().expect("the printed address"),
             stderr,
+            dumped: Mutex::new(None),
             _beside: beside,
         }
+    }
+
+    /// The path of the block dump at the last reading at rest, `None` outside a `blocks` build.
+    fn dumped(&self) -> Option<PathBuf> {
+        self.dumped
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// In a `blocks` build, dumps the server's live blocks and keeps the dump's path.
+    fn dump(&self) {
+        if cfg!(feature = "blocks") {
+            let reply = self.line("blocks 1");
+            let path = reply["path"]
+                .as_str()
+                .unwrap_or_else(|| panic!("the dump is written: {reply}"));
+            *self.dumped.lock().unwrap_or_else(PoisonError::into_inner) =
+                Some(PathBuf::from(path));
+        }
+    }
+
+    /// Prints what the dumps at `before` and at the last reading say about `grown` bytes, in a
+    /// `blocks` build where both exist. Otherwise nothing.
+    #[cfg_attr(
+        feature = "blocks",
+        expect(
+            clippy::print_stderr,
+            reason = "the sites print beside the failure that names the case"
+        )
+    )]
+    fn report(&self, case: &str, grown: i64, before: Option<PathBuf>) {
+        #[cfg(feature = "blocks")]
+        if grown != 0
+            && let (Some(before), Some(after)) = (before, self.dumped())
+        {
+            eprintln!(
+                "{case} grew {grown} bytes:\n{}",
+                nvs_runtime::blocks::diff(&before, &after)
+            );
+        }
+        #[cfg(not(feature = "blocks"))]
+        let _ = (case, grown, before);
     }
 
     fn said(&self) -> String {
@@ -1034,6 +1088,7 @@ fn live_once_rested(served: &Served) -> i64 {
     for _ in 0..REREADS {
         let now = rested_reading(served);
         if now == last {
+            served.dump();
             return now;
         }
         last = now;
@@ -1105,10 +1160,12 @@ fn a_first_request_after_an_unload_grows_nothing_on_any_core() {
     // The first round makes what the process keeps once, such as the store's files.
     round();
     let before = live_once_rested(&served);
+    let first = served.dumped();
     for _ in 0..4 {
         round();
     }
     let after = live_once_rested(&served);
+    served.report("the rounds", after - before, first);
     assert_eq!(
         after - before,
         0,
@@ -1164,9 +1221,11 @@ fn a_long_idle_after_many_programs_leaves_the_rest_of_a_few() {
         unload(&served);
     }
     let few = live_once_rested(&served);
+    let first = served.dumped();
     assert_eq!(served.get("/many"), "12", "{}", served.said());
     unload(&served);
     let many = live_once_rested(&served);
+    served.report("twelve programs", many - few, first);
     assert_eq!(
         many - few,
         0,
@@ -1204,9 +1263,11 @@ fn the_first_connection_and_job_leave_nothing_at_the_long_idle() {
         unload(&served);
     }
     let before = live_once_rested(&served);
+    let first = served.dumped();
     assert_eq!(served.get("/db"), "ok", "{}", served.said());
     unload(&served);
     let after = live_once_rested(&served);
+    served.report("the first connection and job", after - before, first);
     assert_eq!(
         after - before,
         0,

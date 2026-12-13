@@ -387,7 +387,7 @@ jobs:
           NVS_BLOCKS_TRACE: all
         run: |
           mkdir -p "$RUNNER_TEMP/lsp-blocks"
-          cargo test -p nvs-cli --features blocks --test zero_growth --test cold_memory -- --test-threads 2 || true
+          cargo test -p nvs-cli --features blocks --no-fail-fast --test zero_growth --test cold_memory -- --test-threads 2 || true
           NVS_BLOCKS_DIR="$RUNNER_TEMP/lsp-blocks" cargo test -p nvs-lsp --features blocks --test lsp_zero_growth || true
       - if: (matrix.part == 'tests' && (matrix.shard || 2) == 2 && matrix.name != 'linux-x86_64') || (matrix.name == 'linux-x86_64' && matrix.half == 2)
         run: cargo test --workspace --benches

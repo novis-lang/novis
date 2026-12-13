@@ -16,9 +16,10 @@ doctest = false
 
 [features]
 default = ["engine", "pack"]
-# The wasmtime host. The checker and the language server read manifests and
-# never instantiate, so they take this crate with `default-features = false`
-# and do not link wasmtime. `component-model` for a component guest, `async`
+# The wasmtime host. The checker reads manifests and never instantiates, so it
+# takes this crate with `default-features = false` and does not link wasmtime.
+# The language server reads them through `load`, so it names `engine`.
+# `component-model` for a component guest, `async`
 # for a call the request's coroutine polls, `pooling-allocator` for one slot
 # per instance.
 engine = [

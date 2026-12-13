@@ -47,10 +47,13 @@ notify.workspace = true
 # reports and call it agreement. It also links `nvs-stdlib` and the runtime
 # beneath it into the server, which `tests/stdout_policy.rs` names.
 nvs-diagnostics.workspace = true
-# The manifests of the document's extension set, read with `read_manifests` and
-# never instantiated (`crate::document`). Already linked through `nvs-types`;
-# named here because this crate reads it directly.
-nvs-ext.workspace = true
+# The manifests of the document's extension set and of the built-in components,
+# read with `read_manifests` and `builtin_manifests` and never instantiated
+# (`crate::document`, `crate::tree_cache`). Both are in `nvs_ext::load`, which
+# `engine` gates, so this crate names the feature it reads. Every binary that runs
+# the language server is `nvs`, which links the engine already, so this costs
+# nothing at run time, and `cargo test -p nvs-lsp` builds on its own.
+nvs-ext = { workspace = true, features = ["engine"] }
 # The default `nvs.toml` the binary ships, which is the table `nvs/directives`
 # completes from (`crate::directives`). Already linked through `nvs-types`;
 # named here because this crate reads it directly.
