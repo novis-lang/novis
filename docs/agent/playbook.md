@@ -26,6 +26,9 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **Give a gap record that no feature goal fits to `open-gaps`, never to the live goal.** In
+  `db-time-and-schema`'s stage 7, fourteen parked records turned its close red on work outside it,
+  and a goal for them had to be written then. See `docs/goals/open-gaps.md`.
 - **When one more block of a shared name rests, count that name's blocks by trace in every dump,
   not only the one that grew.** In `db-time-and-schema`'s stage 7, the plan's copies of names
   varied 8 or 9 from rest to rest while the total stayed 51. Only at 52 did two records hold two

@@ -29,7 +29,7 @@ stages:
     status: done
   - id: 7
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: instant-bind
@@ -382,42 +382,29 @@ are disjoint. None of them builds, and the session builds once they all end.
 ### 7. the goal is verified once, and every failure is fixed
 
 - [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 6 are done. **The seventh verify is green** (`bun nv verify`, 578 s, at 9e638392b1),
-and `bun nv verify --doc` is green. `bun nv ci --check` had two reds. The website render was
-stale (`core.json` and `llms-full.txt` lacked `statementCount`), and it is rerendered
-(42d2e1c205). `site questions` remains: 12 pages are stale.
+Every stage is done, and the goal is reached. The seventh verify is green (`bun nv verify`, 578 s,
+at 9e638392b1), `bun nv verify --doc` is green, `bun nv ci --check` is green, and `bun nv close
+--goal db-time-and-schema` is green.
 
-- **The last red of `a_disk_change_grows_nothing` is fixed** (e68608d7ff). A record kept each name
-  as the `Arc<str>` of the check that made it. Two records made by two analyses (a worker's plan
-  and its parts, or an analysis on the server's thread) held two copies of a shared name, such as
-  `Framework\Helper`. Which worker checked which file depends on timing. `SymbolIndex::post` now
-  makes each name the key already posted under its text (`share_posted`), so `remove_shared` is
-  gone. Debug build, 40 alternating disk changes, three processes: every rest at one figure. The
-  coverage build with `bun nv copies --test lsp_zero_growth`: 0 of 64 red.
-- **`bun nv copies` is the copy runner** (3cf3519e98), named in `docs/agent/commands.md`.
-- **Nightly 49004866603 ran on a786f45b5d, 82 commits back.** Its causes were the rustfmt drift,
-  the `rules --check` citation in `lean-front-end.md`, the site stamps, the walk table, the request
-  rosters, the coverage floor, the corpus layout, the LSP work counts and the growth tests.
-  `cargo fmt --check` and `bun nv rules --check` are green at HEAD. Later commits fixed the others,
-  and the green verify confirms them, `whole_hit` and `walk.rs`'s reference counts among them.
+- **The last session's work.** The 13 `Core\Db` pages the goal moved have new search questions,
+  stamped (`website/src/data/questions.json`). `statementCount`'s `about.md` and four help cards
+  were reread and stamped, because the capability row moved their hashes. A second copy of the
+  stages and an old handoff that an earlier edit left in this file is gone.
+- **Fourteen gap records named this goal** as a parked owner. None is this goal's work, so they now
+  name a new goal, `open-gaps` (`docs/goals/open-gaps.md`), last on the chain and under `internal`
+  in `website/src/data/roadmap.json`.
+- **Nightly 49004866603 ran on a786f45b5d, 82 commits back.** Every cause it showed is fixed at
+  HEAD, and the green verify confirms them.
 
 ### Next
 
-Stage 7, at a full gate. Verify is green, so it does not run again.
-- **Rewrite the questions of the 12 stale `Core\Db` pages, then stamp each** with `bun nv site
-  --questions --stamp <page>`. The pages: `/reference/core/db/`, `db-connection/` `query`,
-  `queryas`, `execute`, `executemany`, `db-row/instant/`, `db-schema/` `fromarray` and
-  `planagainst`, and `db-transaction/` `query`, `queryas`, `execute`, `executemany`. Reread each
-  page first. They are a batch of similar files, so give them to writing subagents, about four
-  pages each. The prose rules are AGENTS.md § *Text an end user reads*.
-- Then `bun nv ci --check` again (Docker is down on this host, so its postgres snippets skip),
-  then `bun nv close --goal db-time-and-schema`, fix each red, and `DONE`.
+Nothing. The driver retires the goal, and `this-method` is next.
 - Tests that may go red: none known.
 - Any edit to `crates/nvs-stdlib/src/db/registry.rs` makes every `Core\Db` figure stale again. Then
   rerun `bun nv proofs --record-perf --group <class>` for each class `--owed` names, on an idle
