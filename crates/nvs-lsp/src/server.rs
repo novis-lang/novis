@@ -942,10 +942,7 @@ fn serve_generation(
                     continue;
                 }
                 if notification.method == DidChangeWatchedFiles::METHOD {
-                    // Every watched path may be one a kept analysis or a
-                    // resolved key read, so the store's revision rises.
-                    documents.raise();
-                    let manifests = changed_manifests(&notification.params);
+                    let only_sources = names_only_closed_sources(&notification.params, &documents);
                     let sources = source_texts.moved(changed_closed_sources(
                         &notification.params,
                         &documents,
@@ -953,6 +950,16 @@ fn serve_generation(
                         settings.scope,
                         settings.root.as_deref(),
                     ));
+                    // An event that names only closed sources, each with the
+                    // text the event before found, moves nothing. Every kept
+                    // analysis stays current ([`SourceTexts`]).
+                    if only_sources && sources.is_empty() {
+                        continue;
+                    }
+                    // Every watched path may be one a kept analysis or a
+                    // resolved key read, so the store's revision rises.
+                    documents.raise();
+                    let manifests = changed_manifests(&notification.params);
                     // An `nvs.toml`, an included settings file or a `.nvsx`
                     // queues again every entry whose configuration reads it.
                     // The watcher learns the inputs as they are now.
@@ -5045,11 +5052,6 @@ const SETTINGS: &str = "**/nvs.toml";
 /// ([`SymbolIndex::input_moved`]).
 const EXTENSIONS: &str = "**/*.nvsx";
 
-/// The path of each `.nvs` file a watcher event names that no document has
-/// open. An open file's buffer is what the index reads, so a change on disk
-/// under it is not a change the index sees. A path with no extension that is
-/// a folder, or is gone, is a folder that was created, renamed or deleted:
-/// it names every file under it that the index holds or the tree's walk
 /// Each closed source the last watcher event named, with the hash of its text
 /// then, or `None` for a file that could not be read.
 ///
@@ -5094,6 +5096,24 @@ impl SourceTexts {
         self.0 = texts;
         moved
     }
+}
+
+/// Whether every path a watcher event names is a `.nvs` file that no document
+/// has open. A payload that will not deserialize names something else.
+fn names_only_closed_sources(params: &serde_json::Value, documents: &Documents) -> bool {
+    let Ok(params) = serde_json::from_value::<DidChangeWatchedFilesParams>(params.clone()) else {
+        return false;
+    };
+    let open: Vec<PathBuf> = documents
+        .iter()
+        .filter_map(|document| document.path().map(canonical_key))
+        .collect();
+    params.changes.iter().all(|change| {
+        path_of(&change.uri).is_some_and(|path| {
+            path.extension().is_some_and(|ext| ext == "nvs")
+                && !open.contains(&canonical_key(&path))
+        })
+    })
 }
 
 /// The path of each `.nvs` file a watcher event names that no document has
