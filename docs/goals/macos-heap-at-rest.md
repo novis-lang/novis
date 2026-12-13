@@ -166,6 +166,41 @@ step's language server half named nothing again: under `all` its two short cases
 which is the size of every lock and condvar and the figures it reads (priority: simplicity, one
 step, no new mode).
 
+**Every lock and channel is `parking_lot`'s and the patched `crossbeam-channel`'s** (the user, in
+session, after six push runs found one lock each). On macOS `std`'s `Mutex`, `Condvar` and the
+waker of `std`'s and upstream crossbeam's channels allocate a pthread object at the first lock or
+wait. The class is fixed in one change. Two ways were weighed:
+- (a) `parking_lot`: one atomic word, never allocates, `const` `new`, no first-lock trick, and a
+  ban in `clippy.toml` that a new lock cannot slip past.
+- (b) keeping `std` and locking each lock where its owner is made. That needs a check no lint can
+  express, and an invariant every contributor must remember at each new lock.
+(a) is taken (priority: security and request isolation, since the bound stays zero; then
+simplicity, since one lint replaces a rule kept by hand). Poisoning goes with it. Nearly every
+site recovered a poisoned lock with `PoisonError::into_inner` already. Four did something else
+after a panic under the lock, and now go on as usual: `nvs-server` `otlp.rs` `Pending` dropped
+and counted a trace, `nvs-host` `tls.rs`'s key log and `nvs-types` `ext_lib.rs` `hand_over`
+skipped their write, and `nvs-stdlib` `cache.rs` panicked through an `expect`. A panic there
+already ends its request or thread, so carrying on with the data as it is risks nothing more
+(priority: simplicity). Channels are in the class too, so `std::sync::mpsc` is banned and
+`vendor/crossbeam-channel` puts its waker lock on `parking_lot`, which covers `lsp-server`'s
+channels as well. The global allocator's own bookkeeping (`blocks.rs`, `budget/registry.rs`)
+keeps `std`'s lock under an `expect`, because a lock whose first park allocates would re-enter
+the allocator. `Barrier` stays `std`'s: only tests use it. Every first-lock trick is deleted.
+
+**`parking_lot_core`'s table of parked threads is made at full size** (`vendor/parking_lot_core`).
+Upstream makes it at the first park, sized for 3 threads. It makes a larger one at each new peak of
+threads that ever parked, and keeps the old one. After the sweep, `cold_memory`'s unload rounds read
+`+4128` bytes on Windows: one 64-bucket table, because a later round had one more thread alive than
+the first. The patch sizes the first table for 256 threads: 1024 buckets, 64 KiB once per process,
+spent on purpose (memory footprint is last). It grows only past 256 threads parked at once.
+
+**The round trip is a dispatch, not a push** (the user, in session). `.github/workflows/heap-at-rest.yml`
+builds and runs only `zero_growth`, `cold_memory` and `lsp_zero_growth`, the default pass and the
+`blocks` pass, on macos-aarch64, linux-x86_64 and linux-aarch64. It is pushed once with
+`bun nv ci --push`, and each run after that starts with
+`gh workflow run heap-at-rest.yml --ref main`. A full push run waits for the final check. The
+workflow is deleted at the end of stage 2.
+
 ## Stages
 
 ### 1. a macOS run says where the bytes at rest come from
@@ -195,8 +230,19 @@ and the live heap by allocation site, so one macOS CI run names the cause.
   - [x] `blocks::diff` prints 48 sites, so a run names every lock that moved.
   - [x] Each core's share slot locks its wake list at boot (`share.rs` `for_cores`, run 49127450586).
   - [x] The step's language server half runs first and traces five sizes, so it ends in its limit.
-  - [ ] A push run's step names the other locks made at a first use, and each is made with its owner.
-  - [ ] The step is removed from `.github/workflows/ci.yml`.
+  - [x] A `blocks` build takes no backtrace on a thread that panics, so the LSP half ends (`739bc73ac7`).
+  - [x] The step is removed from `.github/workflows/ci.yml`, and `heap-at-rest.yml` runs it on dispatch.
+- [ ] No lock or channel in the workspace allocates at its first use, and `clippy.toml` keeps it so.
+  - [x] `parking_lot` is a workspace dependency, and `clippy.toml` bans `std`'s locks and channels.
+  - [x] `vendor/crossbeam-channel` puts each channel's waker lock on `parking_lot`.
+  - [x] Every `std` lock and channel in `crates/` and `benches/` is converted, and each first-lock trick is gone.
+  - [x] `vendor/parking_lot_core` makes its table of parked threads for 256 threads at once.
+  - [x] `cargo build` and `cargo clippy --all-targets -- -D warnings` are green, and the three tests on Windows.
+  - [ ] A dispatch of `heap-at-rest.yml` is green on macos-aarch64's default pass.
+- [ ] `zero_growth`'s `a_cancelled_or_limited_request_grows_nothing` grows nothing on Linux.
+  - [ ] A dispatch's traced pass names the sites of `a cancelled request`'s 906 to 914 bytes.
+  - [ ] The cause is fixed where it is made, never a tolerance.
+- [ ] `.github/workflows/heap-at-rest.yml` is deleted.
 - [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
 - [ ] A push run is green on `test / macos-aarch64`, and the gap record is deleted.
 - [x] The DAP hang record leaves as the standing decision says: fixed from its `HANG:` report, or
@@ -206,45 +252,53 @@ and the live heap by allocation site, so one macOS CI run names the cause.
 
 ### State
 
-Push run 49127450586 (`683af853c5`) ended red on the same two jobs alone. The nightly reds the
-sweep named are run 49004866603, 154 commits behind, and stale. macOS's default pass read
-`a_cores_first_request_grows_nothing` `+128` (was `+192`), `cold_memory`'s
-`a_first_request_after_an_unload_grows_nothing_on_any_core` `-160`, and the LSP cases
-`a_disk_change_grows_nothing` `+144`, `open_and_close_grow_nothing`, `every_edit_kind_grows_nothing`
-and `every_request_kind_grows_nothing` `+64` each. linux-x86_64's one default red was the LSP
-`a_disk_change_grows_nothing` `-11`. This session landed two commits:
-- `62313b8a33`: `crates/nvs-server/src/share.rs` `Share::for_cores` locks each core's slot once,
-  so the `+128` site (each worker's `ready_to_park` lock) is made at boot.
-- `cf2061e7a1`: the step in `.github/workflows/ci.yml` runs the LSP half first, under
-  `NVS_BLOCKS_TRACE=48,64,80,96,144`, because under `all` it outlasted the step on both legs.
+Push run 49138737728 (`3d471cea23`): macOS's server growth tests are all green, so the
+`enroll` and share-slot locks were the server's reds. Only the four LSP cases stay red, at `+64`
+each and `+340` for a disk change. linux-aarch64 read `a cancelled request: 914 bytes` in
+`zero_growth`'s `a_cancelled_or_limited_request_grows_nothing`. linux-x86_64 read 906 in run
+49108409115, and that run's traced pass did not repeat it. The diagnostic step hung on both legs:
+a failing LSP case's panic, under `RUST_BACKTRACE=1`, deadlocked the `blocks` tracer on `std`'s
+backtrace lock. It was reproduced in WSL and fixed in `739bc73ac7`.
 
-Build and clippy are green; no test ran (no Mac). The session pushes `main` with
-`bun nv ci --push`, so the push run of this handoff's commit runs the step again.
+The user changed course: fix the class in one change, and shorten the round trip. This session
+landed:
+- The lock sweep: every `std` lock and channel in `crates/` and `benches/` is `parking_lot`'s or
+  `crossbeam-channel`'s, `clippy.toml` bans `std`'s, and every first-lock trick is deleted.
+  `vendor/crossbeam-channel` puts the channel waker on `parking_lot`, and
+  `vendor/parking_lot_core` makes its parked-thread table at full size (see the standing decisions).
+- `.github/workflows/heap-at-rest.yml`, a dispatch-only run of the three tests' default and
+  `blocks` passes on macos-aarch64, linux-x86_64 and linux-aarch64. The step is out of `ci.yml`.
 
-Expected red in that run, on macOS: the four LSP cases above until their locks are named, and
-`cold_memory`'s unload rounds if its `notify-rs fsevents loop` or `watcher` blocks are no lock.
-`a_cores_first_request_grows_nothing` should be green. On Linux, the LSP
-`a_disk_change_grows_nothing` if it repeats.
+Build, clippy (also with `nvs-lsp/blocks,nvs-cli/blocks`) and the three tests on Windows are
+green. The session pushes with `bun nv ci --push` and dispatches `heap-at-rest.yml` once.
+
+Expected in that dispatch: macOS's four LSP cases are green if their `+64` was a channel waker or a
+`std` lock. `a cancelled request` may repeat on Linux, with its sites. The push run's whole suite
+may go red where a test depended on lock timing or on a poisoned lock.
 
 ### Next
 
-1. `git ls-remote origin refs/heads/main` must name this handoff's commit; `gh run list --limit 4`
-   gives the CI push run. Once it ends, fetch the macOS and linux-x86_64 tests jobs' raw logs with
+1. `git ls-remote origin refs/heads/main` names this handoff's commit. `gh run list --workflow
+   heap-at-rest.yml --limit 3` gives the dispatch. If none ran, start one with
+   `gh workflow run heap-at-rest.yml --ref main`. Fetch each job's raw log with
    `gh api --allow-escape-sequences repos/novis-lang/novis/actions/jobs/<id>/logs` into
-   `.agent-tmp/ci/`, and `grep -n "allocation sites whose\| grew \|\.\.\. FAILED"`.
-2. The LSP half now prints first in the step. Look for 64-byte
-   (`std::sys::pal::unix::sync::mutex::Mutex`) and 48-byte (condvar) sites under `get_or_init`,
-   and lock each once where its owner is made, as `share.rs` `for_cores` does, with the same
-   comment shape. The LSP cases' locks are in `crates/nvs-lsp/`.
-3. `cold_memory`'s unload rounds: the diff ran past its 48 printed sites in run 49127450586. Read
-   the `notify-rs fsevents loop` thread (made anew at each rest on macOS) and the compile check's
-   `nvs::watcher` `renew` blocks on their own merits. A site that is no lock is never a tolerance.
-4. Once macOS's default pass is green, remove the step `Where the bytes at rest come from (macOS
-   and Linux)` from `.github/workflows/ci.yml`, and close the goal at its gate.
+   `.agent-tmp/ci/`, and grep for `allocation sites whose`, ` grew `, `... FAILED` and `test result`.
+2. Read the push run of the same commit for the whole suite: the sweep changed the locks in about
+   175 files. Fix every red it names in one pass.
+3. A LSP case still red on macOS: read its traced sites (48 and 64 bytes) in the dispatch's
+   `blocks` step. A `std` lock left inside a dependency is the likely owner. Fix it where its owner
+   is made, as the patched `crossbeam-channel` does, and dispatch again.
+4. `a cancelled request`: read its sites in a Linux leg's traced pass, fix the owner, and dispatch
+   again. Never a tolerance.
+5. Once a dispatch is green on all three legs and a push run on `test / macos-aarch64`: delete
+   `heap-at-rest.yml` and the gap record, then the gate: `looper verify`, `bun nv verify --doc`,
+   `bun nv ci --check` and `bun nv close --goal macos-heap-at-rest`.
 
 ### Backlog
 
 - The LSP `incremental` test
   `changes_during_a_run_check_no_more_than_the_same_changes_settled_one_by_one` was red once on
-  linux-x86_64 (run 49118324087), and green in run 49127450586. If it repeats, it gets a gap
-  record for `open-gaps`.
+  linux-x86_64 (run 49118324087), and green in runs 49127450586 and 49138737728. If it repeats, it
+  gets a gap record for `open-gaps`.
+- `crates/nvs-codegen/src/lib.rs`'s `JitPages` doc says each `Mutex` is never locked, and
+  `SharedPages` locks the provider. The doc was wrong before the sweep.
