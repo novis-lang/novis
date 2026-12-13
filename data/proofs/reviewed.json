@@ -1151,7 +1151,7 @@
   "docs/examples/core/Queue/jobs/01-list-the-waiting-jobs.nvs": "eba15ef391497bb8",
   "docs/examples/core/Queue/jobs/02-why-the-dead-jobs-failed.nvs": "ce10070401bd203c",
   "docs/examples/core/Queue/jobs/03-cancel-every-waiting-job.nvs": "6b5ea1ce88c24dcc",
-  "docs/examples/core/Queue/jobs/about.md": "ab595331ac0e3767",
+  "docs/examples/core/Queue/jobs/about.md": "ee350c38de37b8bd",
   "docs/examples/core/Queue/purge/01-delete-cancelled-jobs.nvs": "6229616b97226adc",
   "docs/examples/core/Queue/purge/02-delete-the-waiting-jobs-of-one-tag.nvs": "dd9c94189237b44b",
   "docs/examples/core/Queue/purge/03-clean-up-a-queue-in-batches.nvs": "fdf159f7c1bf76d3",
@@ -1813,7 +1813,7 @@
   "docs/examples/lang/programs/autoload-find-a-class-by-its-namespace/06-one-module-adds-its-own-routes.nvs": "d92def8e97ca3167",
   "docs/examples/lang/programs/autoload-find-a-class-by-its-namespace/07-use-the-code-of-another-module.nvs": "197f27105d1762df",
   "docs/examples/lang/programs/autoload-find-a-class-by-its-namespace/08-serve-the-routes-of-a-package.nvs": "32acb3789ffd7805",
-  "docs/examples/lang/programs/autoload-find-a-class-by-its-namespace/about.md": "da454954b3253f18",
+  "docs/examples/lang/programs/autoload-find-a-class-by-its-namespace/about.md": "f87ce3c58663c137",
   "docs/examples/lang/programs/autoload-find-a-class-by-its-namespace/details.md": "9dc7b3edc5318bbe",
   "docs/examples/lang/programs/autoload-find-a-class-by-its-namespace/modules/Shop/public/start.nvs": "4cace4c56a98d1a0",
   "docs/examples/lang/programs/autoload-find-a-class-by-its-namespace/vendor/packages.nvs": "17ae70789d95caf9",
@@ -2403,7 +2403,7 @@
   "help:Core\\Process\\Handle::readStdout": "b21e8fbd2f48b9ad",
   "help:Core\\Process\\Result::stderr": "e47abab04b905864",
   "help:Core\\Process\\Result::stdout": "4f4fdf836163404b",
-  "help:Core\\Queue::jobs": "72e9dab45d735384",
+  "help:Core\\Queue::jobs": "9d5fff3b7e2b21db",
   "help:Core\\Queue::purge": "1b0b03e3a4624e74",
   "help:Core\\Queue::push": "cea80f04a124db8a",
   "help:Core\\Queue::retry": "3e6152c68c0579b3",
@@ -3373,7 +3373,7 @@
   "website/src/content/docs/syntax/operators/arithmetic.mdx": "53d83dba9f418c7e",
   "website/src/content/docs/syntax/operators/comparison.mdx": "3eeb7e6772452716",
   "website/src/content/docs/syntax/programs/file-paths-and-exit.mdx": "3afe528f1487266d",
-  "website/src/content/docs/syntax/programs/namespaces.mdx": "81cf3f055d2246ba",
+  "website/src/content/docs/syntax/programs/namespaces.mdx": "e3db9743d81bd7e5",
   "website/src/content/docs/syntax/testing/fixtures-and-assertions.mdx": "55816417bdff4773",
   "website/src/content/docs/syntax/testing/writing-tests.mdx": "663309b50d56941f",
   "website/src/content/docs/syntax/values/enums.mdx": "0d69a96c0e4a02ce",
@@ -3383,5 +3383,5 @@
   "website/src/content/docs/tools/editor/index.mdx": "47f05539a4ad668e",
   "website/src/content/docs/tools/profiler/index.mdx": "38959b30880db87b",
   "website/src/content/docs/tools/test-runner/index.mdx": "6f32f32c27da2ec7",
-  "website/src/data/changes.json": "295885bb414c8d24"
+  "website/src/data/changes.json": "89b7d240816fa479"
 }

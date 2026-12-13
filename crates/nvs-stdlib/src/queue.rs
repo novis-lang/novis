@@ -3234,7 +3234,10 @@ const JOBS_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "IOError",
             desc: "The connection to the database failed, or the database rejected the query. The \
-                   most common cause is that `nvs queue migrate` has not created the tables yet.",
+                   most common cause is that `nvs queue migrate` has not created the tables yet. \
+                   It is also thrown when one row of the list cannot be read, because somebody \
+                   changed the table by hand. The message names the queue, the table and the \
+                   column.",
         },
     ],
 };

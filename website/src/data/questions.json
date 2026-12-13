@@ -6355,13 +6355,14 @@
   },
   "/reference/core/http-response/retryafter/": {
     "feature": "Core\\Http\\Response::retryAfter",
-    "hash": "ae4f8841f8a2cc1e",
+    "hash": "4430a3fedcffa51b",
     "questions": [
       "How long does a server want me to wait before the next call?",
       "Read the Retry-After header of an HTTP reply",
       "Handle a 429 Too Many Requests reply from an API",
       "Make a queued job wait as long as a busy server says",
-      "What happens when Retry-After is a date in the past?"
+      "What happens when Retry-After is a date in the past?",
+      "Read a Retry-After date in the old RFC 850 or asctime form"
     ]
   },
   "/reference/core/http-response/status/": {
@@ -12942,13 +12943,14 @@
   },
   "/reference/core/queue/jobs/": {
     "feature": "Core\\Queue::jobs",
-    "hash": "474bdaf9c58d7221",
+    "hash": "28c9609fc8b25f91",
     "questions": [
       "How do I list the failed jobs of a queue?",
       "Show the waiting background jobs on an admin page",
       "Get every job of one queue that is in one state",
       "See why each dead job in a queue failed",
-      "Read a long list of queued jobs in batches"
+      "Read a long list of queued jobs in batches",
+      "Why does listing the jobs of a queue throw an IOError?"
     ]
   },
   "/reference/core/queue/purge/": {
@@ -21171,14 +21173,14 @@
   },
   "/syntax/programs/namespaces/": {
     "feature": "syntax/programs/namespaces.mdx",
-    "hash": "6b0b99749512837e",
+    "hash": "da8b2488b77ea9b7",
     "questions": [
       "How do I put a class in a namespace?",
       "How do I import a class from another file?",
       "Load classes from a folder without listing every file",
       "Load the classes of a folder without its routes or tests",
-      "How does Novis find the file for a class name?",
-      "Can I rename an imported class with use as?"
+      "Can I rename an imported class with use as?",
+      "Why does a folder named Core give error E0327?"
     ]
   },
   "/syntax/programs/require/": {

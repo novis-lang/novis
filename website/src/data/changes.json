@@ -6,7 +6,7 @@
       "features": [
         "Core\\Http\\Response::retryAfter"
       ],
-      "text": "`retryAfter` now reads the two older HTTP date forms too: `Wednesday, 21-Oct-26 07:28:00 GMT` and `Wed Oct 21 07:28:00 2026`. A date is counted from `Core\\Time::now()`. In a test with `#[Test(at: ...)]`, that is the test's fixed time."
+      "text": "`retryAfter` now reads the two older HTTP date forms too: `Wednesday, 21-Oct-26 07:28:00 GMT` and `Wed Oct 21 07:28:00 2026`. For a date, the wait is the time from `Core\\Time::now()` until that date. In a test with `#[Test(at: ...)]`, that is the test's fixed time."
     },
     {
       "kind": "changed",
@@ -14,7 +14,7 @@
       "features": [
         "Core\\Queue::push"
       ],
-      "text": "`==` now compares two `Core\\Queue\\Id` values by the job they name. The `Id` that `push` returns is equal to the `id()` of that job in `jobs`, and to the result of `Core\\Queue\\Id::parse` on its string. You can no longer add a property to an `Id`.",
+      "text": "`==` now compares two `Core\\Queue\\Id` values by the job they name. The `Id` that `push` returns is equal to the `id()` of that job in `jobs`, and to the result of `Core\\Queue\\Id::parse` on its string. An `Id` is a fixed value, and code cannot add a new property to it.",
       "instead": "Compare two ids with `==`. To keep more data with an id, write a class of your own that has the `Id` as a property."
     },
     {

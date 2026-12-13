@@ -17298,7 +17298,7 @@
           "returnType": "?Core\\Time\\Duration",
           "doc": {
             "shortHtml": "Returns how long the server asks you to wait before you call it again. It reads the reply's <code>Retry-After</code> header. A server usually sends it with a <code>429</code> or a <code>503</code>.",
-            "returnHtml": "The wait, as a <code>Core\\Time\\Duration</code>. The header can be a number of seconds, such as <code>120</code>, or a date, such as <code>Wed, 21 Oct 2026 07:28:00 GMT</code>. For a date, the result is the time from now until that date. A date in the past gives a duration of zero. The result is <code>null</code> if the reply has no <code>Retry-After</code> header. It is also <code>null</code> if the header is sent twice or is not one of the two forms. In a queued job, write <code>throw new Core\\Queue\\TryLater('busy', {after: $response-&gt;retryAfter() ?? Core\\Time\\Duration::minutes(1)})</code>."
+            "returnHtml": "The wait, as a <code>Core\\Time\\Duration</code>. The header can be a number of seconds, such as <code>120</code>, or a date, such as <code>Wed, 21 Oct 2026 07:28:00 GMT</code>. Two older date forms also work: <code>Wednesday, 21-Oct-26 07:28:00 GMT</code> and <code>Wed Oct 21 07:28:00 2026</code>. For a date, the result is the time from <code>Core\\Time::now()</code> until that date. In a test with <code>#[Test(at: ...)]</code>, that is the test's fixed time. A date in the past gives a duration of zero. The result is <code>null</code> if the reply has no <code>Retry-After</code> header. It is also <code>null</code> if the header is sent twice or has another form. In a queued job, write <code>throw new Core\\Queue\\TryLater('busy', {after: $response-&gt;retryAfter() ?? Core\\Time\\Duration::minutes(1)})</code>."
           },
           "slug": "retryafter",
           "url": "/reference/core/http-response/retryafter/",
@@ -39993,7 +39993,7 @@
               },
               {
                 "error": "IOError",
-                "descHtml": "The connection to the database failed, or the database rejected the query. The most common cause is that <code>nvs queue migrate</code> has not created the tables yet."
+                "descHtml": "The connection to the database failed, or the database rejected the query. The most common cause is that <code>nvs queue migrate</code> has not created the tables yet. It is also thrown when one row of the list cannot be read, because somebody changed the table by hand. The message names the queue, the table and the column."
               }
             ]
           },

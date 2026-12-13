@@ -1538,7 +1538,10 @@ The second argument lists the features that the line adds to the folder. `code` 
 by name. `routes`, `commands` and `tests` add its `#[Route]`, `#[Command]` and `#[Test]` methods to
 your program. With `discoverable`, `Core\Program::implementing<T>()` lists its classes. With
 `links`, `Core\Router::url` can link to its routes. An `autoload` line in a package can only use
-`code` and `links`, and a prefix cannot start with `Core`.
+`code` and `links`. No prefix can start with `Core`.
+
+A path such as `./*` matches many folders, and each folder name becomes the prefix of its classes.
+So a folder named `Core` does not compile there either.
 
 Two lines for the same folder add up. A folder has the features of every line for it. So your
 program can use the classes of another module and leave out its routes.
@@ -55039,7 +55042,7 @@ $response->retryAfter(): ?Core\Time\Duration
 
 Returns how long the server asks you to wait before you call it again. It reads the reply's `Retry-After` header. A server usually sends it with a `429` or a `503`.
 
-**Returns** `?Core\Time\Duration` — The wait, as a `Core\Time\Duration`. The header can be a number of seconds, such as `120`, or a date, such as `Wed, 21 Oct 2026 07:28:00 GMT`. For a date, the result is the time from now until that date. A date in the past gives a duration of zero. The result is `null` if the reply has no `Retry-After` header. It is also `null` if the header is sent twice or is not one of the two forms. In a queued job, write `throw new Core\Queue\TryLater('busy', {after: $response->retryAfter() ?? Core\Time\Duration::minutes(1)})`.
+**Returns** `?Core\Time\Duration` — The wait, as a `Core\Time\Duration`. The header can be a number of seconds, such as `120`, or a date, such as `Wed, 21 Oct 2026 07:28:00 GMT`. Two older date forms also work: `Wednesday, 21-Oct-26 07:28:00 GMT` and `Wed Oct 21 07:28:00 2026`. For a date, the result is the time from `Core\Time::now()` until that date. In a test with `#[Test(at: ...)]`, that is the test's fixed time. A date in the past gives a duration of zero. The result is `null` if the reply has no `Retry-After` header. It is also `null` if the header is sent twice or has another form. In a queued job, write `throw new Core\Queue\TryLater('busy', {after: $response->retryAfter() ?? Core\Time\Duration::minutes(1)})`.
 
 <a id="core-core-http-tlsinfo"></a>
 ### `Core\Http\TlsInfo`
@@ -60181,7 +60184,7 @@ Lists the jobs of one queue that are in one state, newest first. Each job is a `
 
 **Returns** `array<Core\Queue\JobStatus>` — An array of `Core\Queue\JobStatus`, newest job first. It is empty when no job matches. For a `Dead` job, `lastError()` says why it failed.
 
-**Throws** `LogicError` — `limit` is less than `1` or more than `1000`.; `RuntimeError` — The configuration grants no `queue.purge` for this queue. A server has no such grant until the person who runs it adds one. It is also thrown when there is no `[queue]` block, or the database driver cannot run statements yet.; `IOError` — The connection to the database failed, or the database rejected the query. The most common cause is that `nvs queue migrate` has not created the tables yet.
+**Throws** `LogicError` — `limit` is less than `1` or more than `1000`.; `RuntimeError` — The configuration grants no `queue.purge` for this queue. A server has no such grant until the person who runs it adds one. It is also thrown when there is no `[queue]` block, or the database driver cannot run statements yet.; `IOError` — The connection to the database failed, or the database rejected the query. The most common cause is that `nvs queue migrate` has not created the tables yet. It is also thrown when one row of the list cannot be read, because somebody changed the table by hand. The message names the queue, the table and the column.
 
 <a id="core-core-queue-retry"></a>
 #### `Core\Queue::retry`
