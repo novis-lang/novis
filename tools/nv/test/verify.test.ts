@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { CLEAN_LINE } from "../cmd/rules.ts";
-import { stepNames, summaries, testLimitMs } from "../cmd/verify.ts";
+import { nextTimes, stepNames, summaries, testLimitMs } from "../cmd/verify.ts";
 import { targetFilters } from "../keys/graph.ts";
 import { wayOut, wideWhy } from "../keys/escape.ts";
 
@@ -124,6 +124,13 @@ describe("the test build", () => {
     expect(testLimitMs(120)).toBe(20 * 60 * 1000);
     expect(testLimitMs(900)).toBe(60 * 60 * 1000);
     expect(testLimitMs(Infinity)).toBe(20 * 60 * 1000);
+  });
+
+  test("a binary killed for its time runs next under the unknown limit, and a finished one records its time", () => {
+    const last = { slow: 19.33, quick: 2, other: 5 };
+    const next = nextTimes(last, new Map([["slow", 300], ["quick", 2.346]]), new Set(["slow"]));
+    expect(next).toEqual({ quick: 2.35, other: 5 });
+    expect(testLimitMs(next.slow ?? Infinity)).toBe(20 * 60 * 1000);
   });
 });
 

@@ -164,6 +164,22 @@ export function testLimitMs(seconds: number): number {
   return Math.min(STEP_TIMEOUT_MS, Math.max(TEST_FLOOR_MS, seconds * 1000 * TEST_LIMIT_FACTOR));
 }
 
+/**
+ * The test times the next run reads: each binary's `seconds` in this run, rounded, over `last`. A
+ * binary in `killed` ran out of time and loses its time, so its next limit is `TEST_UNKNOWN_MS` and
+ * that run records what it takes now. Keeping its old time held a binary that a change made slower
+ * under the same limit, and it could never pass again. Recording the kill would grow the limit from
+ * it instead. A binary that hangs is killed at `TEST_UNKNOWN_MS` each run.
+ */
+export function nextTimes(last: Record<string, number>, seconds: Map<string, number>, killed: Set<string>): Record<string, number> {
+  const times: Record<string, number> = { ...last };
+  for (const [n, s] of seconds) {
+    if (killed.has(n)) delete times[n];
+    else times[n] = Math.round(s * 100) / 100;
+  }
+  return times;
+}
+
 /** The steps that use what `build` leaves on disk. */
 const NEEDS_BINARY = new Set(["nvs-fmt", "test", "conformance", "reference", "soundness", "extension"]);
 /** Whether step `name`, listed after `build`, uses what it leaves on disk: a script step is listed there
@@ -700,11 +716,9 @@ async function runTests(r: Run, s: Step): Promise<[number, string]> {
     wide = findings(scoped.map((n) => ({ name: n, owner: ownerOf(n), exe: exe.get(n) ?? "", reads: reads.get(n), known: r.graph!.has(ownerOf(n)) })));
   }
 
-  const times: Record<string, number> = { ...last };
-  // A binary killed for its time keeps its last time, so its next limit does not grow from the kill.
   const killed = new Set(failed.filter((j) => j.timedOut).map((j) => j.name));
-  for (const [n, res] of results) if (!killed.has(n)) times[n] = Math.round(res[0] * 100) / 100;
-  writeQuiet(TEST_TIMES, JSON.stringify(sorted(times), null, 1));
+  const seconds = new Map([...results].map(([n, res]) => [n, res[0]] as const));
+  writeQuiet(TEST_TIMES, JSON.stringify(sorted(nextTimes(last, seconds, killed)), null, 1));
 
   // Passing binaries first, by name, so the tail a red step prints is the failures.
   const names = new Set(failed.map((j) => j.name));
