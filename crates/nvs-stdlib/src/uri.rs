@@ -3625,7 +3625,7 @@ nvs_runtime::nvs_helper! {
 
 #[cfg(test)]
 mod tests {
-    use nvs_runtime::{Ctx, OutputSink, Value, call};
+    use nvs_runtime::{Ctx, OutputSink, OwnedValue, Value, call};
 
     use super::{Form, encode};
 
@@ -3633,30 +3633,21 @@ mod tests {
     /// at — [`crate::random`]'s own test helper, for its reasons.
     fn run(member: nvs_runtime::Helper, subject: &str) -> Result<String, i32> {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let argument = Value::text(subject);
-        let answer = call(member, &mut ctx, &[argument]);
+        let argument = OwnedValue::text(subject);
+        let answer = call(member, &mut ctx, &[argument.get()]);
         let out = answer.map(|value| {
-            let text = String::from_utf8(
+            #[expect(unsafe_code, reason = "this frame owns the reference the helper built")]
+            let value = unsafe { OwnedValue::from_raw(value) };
+            String::from_utf8(
                 value
+                    .get()
                     .as_str_bytes()
                     .expect("every member here answers with a `string`")
                     .to_vec(),
             )
-            .expect("`rule:types/bytes` guarantees a `string` is UTF-8");
-            #[expect(unsafe_code, reason = "this frame owns the reference the helper built")]
-            unsafe {
-                value.release();
-            }
-            text
+            .expect("`rule:types/bytes` guarantees a `string` is UTF-8")
         });
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns the argument it built, and every member \
-                      here borrows rather than consumes"
-        )]
-        unsafe {
-            argument.release();
-        }
+        drop(argument);
         out
     }
 
@@ -3667,22 +3658,17 @@ mod tests {
     /// accept octets.
     fn octets(member: nvs_runtime::Helper, subject: &str) -> Vec<u8> {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let argument = Value::text(subject);
-        let answer = call(member, &mut ctx, &[argument]).expect("a decoder refuses nothing");
+        let argument = OwnedValue::text(subject);
+        let answer = call(member, &mut ctx, &[argument.get()]).expect("a decoder refuses nothing");
+        #[expect(unsafe_code, reason = "this frame owns the answer the helper built")]
+        let answer = unsafe { OwnedValue::from_raw(answer) };
         let out = answer
+            .get()
             .as_bytes()
             .expect("a decoder answers `bytes`")
             .to_vec();
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns the answer the helper built and the \
-                      argument it passed in, and a decoder borrows rather \
-                      than consumes"
-        )]
-        unsafe {
-            answer.release();
-            argument.release();
-        }
+        drop(answer);
+        drop(argument);
         out
     }
 
@@ -3786,24 +3772,18 @@ mod tests {
     /// `Core\Uri::parseQuery(query)`, rendered by [`rendered`].
     fn parsed(query: &str) -> Result<String, i32> {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let argument = Value::text(query);
+        let argument = OwnedValue::text(query);
         let answer = call(
             super::nvs_core_uri_parse_query::HELPER,
             &mut ctx,
-            &[argument],
+            &[argument.get()],
         );
         let out = answer.map(|value| {
-            let text = rendered(value);
             #[expect(unsafe_code, reason = "this frame owns the array the helper built")]
-            unsafe {
-                value.release();
-            }
-            text
+            let value = unsafe { OwnedValue::from_raw(value) };
+            rendered(value.get())
         });
-        #[expect(unsafe_code, reason = "this frame owns the argument it built")]
-        unsafe {
-            argument.release();
-        }
+        drop(argument);
         out
     }
 
@@ -3873,34 +3853,32 @@ mod tests {
     /// both members are specified against, run through the same boundary.
     fn rebuilt(query: &str) -> Result<String, i32> {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let argument = Value::text(query);
+        let argument = OwnedValue::text(query);
         let parsed = call(
             super::nvs_core_uri_parse_query::HELPER,
             &mut ctx,
-            &[argument],
+            &[argument.get()],
         );
-        #[expect(unsafe_code, reason = "this frame owns the argument it built")]
-        unsafe {
-            argument.release();
-        }
-        let parsed = parsed?;
-        let built = call(super::nvs_core_uri_build_query::HELPER, &mut ctx, &[parsed]);
+        drop(argument);
         #[expect(unsafe_code, reason = "this frame owns the array `parseQuery` built")]
-        unsafe {
-            parsed.release();
-        }
-        let value = built?;
+        let parsed = unsafe { OwnedValue::from_raw(parsed?) };
+        let built = call(
+            super::nvs_core_uri_build_query::HELPER,
+            &mut ctx,
+            &[parsed.get()],
+        );
+        drop(parsed);
+        #[expect(unsafe_code, reason = "this frame owns the string the helper built")]
+        let value = unsafe { OwnedValue::from_raw(built?) };
         let text = String::from_utf8(
             value
+                .get()
                 .as_str_bytes()
                 .expect("`buildQuery` answers a `string`")
                 .to_vec(),
         )
         .expect("`rule:types/bytes` guarantees a `string` is UTF-8");
-        #[expect(unsafe_code, reason = "this frame owns the string the helper built")]
-        unsafe {
-            value.release();
-        }
+        drop(value);
         Ok(text)
     }
 
@@ -3965,18 +3943,18 @@ mod tests {
         for _ in 0..leaf_count {
             leaves.append(Value::int(1));
         }
-        let mut parameters = Value::array(leaves);
+        let mut parameters = OwnedValue::from(leaves);
         for _ in 0..depth {
             let mut level = nvs_runtime::NvsArray::new();
-            level.set(nvs_runtime::NvsStr::new(b"k"), parameters);
-            parameters = Value::array(level);
+            level.set(nvs_runtime::NvsStr::new(b"k"), parameters.into_raw());
+            parameters = OwnedValue::from(level);
         }
 
         assert!(
             call(
                 super::nvs_core_uri_build_query::HELPER,
                 &mut ctx,
-                &[parameters]
+                &[parameters.get()]
             )
             .is_err()
         );
@@ -3985,10 +3963,7 @@ mod tests {
             "{} bytes at the peak",
             ctx.memory_peak()
         );
-        #[expect(unsafe_code, reason = "this frame owns the array it built")]
-        unsafe {
-            parameters.release();
-        }
+        drop(parameters);
     }
 
     /// A name is the array key the pair is placed under and an array key is a
@@ -4352,37 +4327,36 @@ mod tests {
     /// `Core\Uri::parse($text)`, as the instance value the caller then owns.
     fn uri_of(text: &str) -> Value {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let argument = Value::text(text);
-        let uri = call(super::nvs_core_uri_parse::HELPER, &mut ctx, &[argument])
+        let argument = OwnedValue::text(text);
+        let uri = call(super::nvs_core_uri_parse::HELPER, &mut ctx, &[argument.get()])
             .expect("every subject here is a URI reference");
-        #[expect(unsafe_code, reason = "this frame owns the argument it built")]
-        unsafe {
-            argument.release();
-        }
+        drop(argument);
         uri
     }
 
     /// `Core\Uri::parse($left)->compareTo(Core\Uri::parse($right))`.
     fn compared(left: &str, right: &str) -> i64 {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let (left, right) = (uri_of(left), uri_of(right));
+        #[expect(
+            unsafe_code,
+            reason = "this frame owns both instances `uri_of` built"
+        )]
+        let (left, right) = unsafe {
+            (
+                OwnedValue::from_raw(uri_of(left)),
+                OwnedValue::from_raw(uri_of(right)),
+            )
+        };
         let answer = call(
             super::nvs_core_uri_compare_to::HELPER,
             &mut ctx,
-            &[left, right],
+            &[left.get(), right.get()],
         )
         .expect("comparing two `Uri`s never throws")
         .as_int()
         .expect("`compareTo` answers an `int`");
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns both instances, and `compareTo` borrows \
-                      rather than consumes"
-        )]
-        unsafe {
-            left.release();
-            right.release();
-        }
+        drop(left);
+        drop(right);
         answer
     }
 
@@ -4394,24 +4368,22 @@ mod tests {
     /// ask it is the same one.
     fn text_of(uri: Value) -> String {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let answer = call(super::nvs_core_uri_to_string::HELPER, &mut ctx, &[uri])
+        #[expect(unsafe_code, reason = "this frame owns the instance it was handed")]
+        let uri = unsafe { OwnedValue::from_raw(uri) };
+        let answer = call(super::nvs_core_uri_to_string::HELPER, &mut ctx, &[uri.get()])
             .expect("`toString` reads a slot and never throws");
+        #[expect(unsafe_code, reason = "this frame owns the reference `toString` returned")]
+        let answer = unsafe { OwnedValue::from_raw(answer) };
         let out = String::from_utf8(
             answer
+                .get()
                 .as_str_bytes()
                 .expect("`toString` answers a `string`")
                 .to_vec(),
         )
         .expect("`rule:types/bytes` guarantees a `string` is UTF-8");
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns the instance it was handed and the \
-                      reference `toString` handed back"
-        )]
-        unsafe {
-            answer.release();
-            uri.release();
-        }
+        drop(answer);
+        drop(uri);
         out
     }
 
@@ -4424,13 +4396,10 @@ mod tests {
     /// or `None` where the answer is `null`.
     fn tried(text: &str) -> Option<String> {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let argument = Value::text(text);
-        let answer = call(super::nvs_core_uri_try_parse::HELPER, &mut ctx, &[argument])
+        let argument = OwnedValue::text(text);
+        let answer = call(super::nvs_core_uri_try_parse::HELPER, &mut ctx, &[argument.get()])
             .expect("`tryParse` answers `null` where `parse` throws");
-        #[expect(unsafe_code, reason = "this frame owns the argument it built")]
-        unsafe {
-            argument.release();
-        }
+        drop(argument);
         (answer.tag() != Some(super::Tag::Null)).then(|| text_of(answer))
     }
 
@@ -4456,15 +4425,12 @@ mod tests {
             "/a\u{0}b",
         ] {
             let mut ctx = Ctx::new(OutputSink::Sink);
-            let argument = Value::text(subject);
+            let argument = OwnedValue::text(subject);
             assert!(
-                call(super::nvs_core_uri_parse::HELPER, &mut ctx, &[argument]).is_err(),
+                call(super::nvs_core_uri_parse::HELPER, &mut ctx, &[argument.get()]).is_err(),
                 "`parse` throws on {subject:?}"
             );
-            #[expect(unsafe_code, reason = "this frame owns the argument it built")]
-            unsafe {
-                argument.release();
-            }
+            drop(argument);
             assert_eq!(
                 tried(subject),
                 None,
@@ -4604,23 +4570,20 @@ mod tests {
     /// port comes back as its digits.
     fn reader(member: Reader, text: &str) -> Option<String> {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let uri = uri_of(text);
-        let answer = call(member, &mut ctx, &[uri]).expect("a reader never throws");
-        let out = answer.as_int().map(|port| port.to_string()).or_else(|| {
-            answer.as_str_bytes().map(|bytes| {
+        #[expect(unsafe_code, reason = "this frame owns the instance `uri_of` built")]
+        let uri = unsafe { OwnedValue::from_raw(uri_of(text)) };
+        let answer = call(member, &mut ctx, &[uri.get()]).expect("a reader never throws");
+        #[expect(unsafe_code, reason = "this frame owns the reference the reader returned")]
+        let answer = unsafe { OwnedValue::from_raw(answer) };
+        let value = answer.get();
+        let out = value.as_int().map(|port| port.to_string()).or_else(|| {
+            value.as_str_bytes().map(|bytes| {
                 String::from_utf8(bytes.to_vec())
                     .expect("`rule:types/bytes` guarantees a `string` is UTF-8")
             })
         });
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns the instance and the reference the reader \
-                      handed back, and a reader borrows its receiver"
-        )]
-        unsafe {
-            answer.release();
-            uri.release();
-        }
+        drop(answer);
+        drop(uri);
         out
     }
 
@@ -4729,24 +4692,23 @@ mod tests {
     /// `Core\Uri::parse($subject)->with({…})`, as the `Uri` the caller then
     /// owns — or the status a refusal returned.
     ///
-    /// The options are taken over. `with` borrows its arguments rather than
-    /// consuming them, so this frame owes every reference in the array a
-    /// release, and doing it here keeps the `unsafe` block out from under
-    /// every row of every case below.
+    /// The options are taken over. `with` borrows its arguments, so this frame
+    /// holds the receiver and every option in a handle, and drops them all once
+    /// the call returns.
     fn with_of(subject: &str, options: [Value; 6]) -> Result<Value, i32> {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let args: Vec<Value> = std::iter::once(uri_of(subject)).chain(options).collect();
-        let answer = call(super::nvs_core_uri_with::HELPER, &mut ctx, &args);
         #[expect(
             unsafe_code,
             reason = "this frame owns the receiver it parsed and every option \
-                      it was handed, and `with` borrows rather than consumes"
+                      it was handed"
         )]
-        unsafe {
-            for argument in args {
-                argument.release();
-            }
-        }
+        let owned: Vec<OwnedValue> = std::iter::once(uri_of(subject))
+            .chain(options)
+            .map(|argument| unsafe { OwnedValue::from_raw(argument) })
+            .collect();
+        let args: Vec<Value> = owned.iter().map(OwnedValue::get).collect();
+        let answer = call(super::nvs_core_uri_with::HELPER, &mut ctx, &args);
+        drop(owned);
         answer
     }
 
@@ -4765,20 +4727,17 @@ mod tests {
     /// apart, and a text with a `?` in it is not evidence about either one.
     fn nullable(uri: Value, member: nvs_runtime::Helper) -> Option<String> {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let answer = call(member, &mut ctx, &[uri]).expect("a component reader never throws");
-        let out = answer.as_str_bytes().map(|bytes| {
+        #[expect(unsafe_code, reason = "this frame owns the instance it was handed")]
+        let uri = unsafe { OwnedValue::from_raw(uri) };
+        let answer = call(member, &mut ctx, &[uri.get()]).expect("a component reader never throws");
+        #[expect(unsafe_code, reason = "this frame owns the answer the reader built")]
+        let answer = unsafe { OwnedValue::from_raw(answer) };
+        let out = answer.get().as_str_bytes().map(|bytes| {
             String::from_utf8(bytes.to_vec())
                 .expect("`rule:types/bytes` guarantees a `string` is UTF-8")
         });
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns the instance it was handed and the \
-                      answer the reader built"
-        )]
-        unsafe {
-            answer.release();
-            uri.release();
-        }
+        drop(answer);
+        drop(uri);
         out
     }
 
@@ -4941,28 +4900,24 @@ mod tests {
     /// `Uri` the caller then owns.
     ///
     /// The value is taken over, for [`with_of`]'s reason: the member borrows
-    /// its arguments, so this frame owes every reference in the array a
-    /// release and doing it here keeps the `unsafe` out from under each row.
+    /// its arguments, so this frame holds each one in a handle and drops them
+    /// all once the call returns.
     fn with_parameter_of(subject: &str, name: &str, value: Value) -> Value {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let args = [uri_of(subject), wrote(name), value];
-        let answer = call(
-            super::nvs_core_uri_with_query_parameter::HELPER,
-            &mut ctx,
-            &args,
-        )
-        .expect("every subject here recomposes into a URI reference");
         #[expect(
             unsafe_code,
             reason = "this frame owns the receiver it parsed, the name it \
-                      wrote and the value it was handed, and the member \
-                      borrows rather than consumes"
+                      wrote and the value it was handed"
         )]
-        unsafe {
-            for argument in args {
-                argument.release();
-            }
-        }
+        let owned = [uri_of(subject), wrote(name), value]
+            .map(|argument| unsafe { OwnedValue::from_raw(argument) });
+        let answer = call(
+            super::nvs_core_uri_with_query_parameter::HELPER,
+            &mut ctx,
+            &owned.each_ref().map(OwnedValue::get),
+        )
+        .expect("every subject here recomposes into a URI reference");
+        drop(owned);
         answer
     }
 
@@ -4975,51 +4930,42 @@ mod tests {
     /// a `Uri` this frame hands over.
     fn parameter_of(uri: Value, name: &str) -> Value {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let written = wrote(name);
+        #[expect(unsafe_code, reason = "this frame owns the instance it was handed")]
+        let uri = unsafe { OwnedValue::from_raw(uri) };
+        let written = OwnedValue::text(name);
         let answer = call(
             super::nvs_core_uri_query_parameter::HELPER,
             &mut ctx,
-            &[uri, written],
+            &[uri.get(), written.get()],
         )
         .expect("the receiver's own query parses, so the reader does not throw");
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns the instance it was handed and the name \
-                      it wrote, and the reader borrows rather than consumes"
-        )]
-        unsafe {
-            uri.release();
-            written.release();
-        }
+        drop(uri);
+        drop(written);
         answer
     }
 
     /// The `bytes` a reader's answer holds, as text — `None` where it answered
     /// a `null` or an array, which are the reader's other two shapes.
     fn octets_of(value: Value) -> Option<String> {
-        let out = value.as_bytes().map(<[u8]>::to_vec);
         #[expect(unsafe_code, reason = "this frame owns the answer the reader built")]
-        unsafe {
-            value.release();
-        }
+        let value = unsafe { OwnedValue::from_raw(value) };
+        let out = value.get().as_bytes().map(<[u8]>::to_vec);
+        drop(value);
         out.map(|bytes| String::from_utf8(bytes).expect("every case here writes text"))
     }
 
     /// [`octets_of`] of the value stored under `key` of an array answer —
-    /// what the bracket convention nested one level down.
+    /// what the bracket convention nested one level down. `get` borrows from
+    /// the array, so the bytes are copied out before the array is dropped.
     fn nested(value: Value, key: &[u8]) -> Option<String> {
+        #[expect(unsafe_code, reason = "this frame owns the array the reader built")]
+        let value = unsafe { OwnedValue::from_raw(value) };
         let out = value
+            .get()
             .array_ptr()
             .and_then(|root| crate::arr::borrowed(root).get(key))
             .and_then(|held| held.as_bytes().map(<[u8]>::to_vec));
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns the array the reader built, and `get` \
-                      borrows from it rather than retaining"
-        )]
-        unsafe {
-            value.release();
-        }
+        drop(value);
         out.map(|bytes| String::from_utf8(bytes).expect("every case here writes text"))
     }
 
@@ -5062,23 +5008,16 @@ mod tests {
         // written once the member has answered out of it.
         let receiver = uri_of(THREE);
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let (name, value) = (wrote("x"), wrote("9"));
+        // The receiver and the answer are handed to `text_of`, which takes them over.
+        let (name, value) = (OwnedValue::text("x"), OwnedValue::text("9"));
         let answer = call(
             super::nvs_core_uri_with_query_parameter::HELPER,
             &mut ctx,
-            &[receiver, name, value],
+            &[receiver, name.get(), value.get()],
         )
         .expect("no throw");
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns the name and the value it wrote; the \
-                      receiver and the answer are handed to `text_of`, which \
-                      takes them over"
-        )]
-        unsafe {
-            name.release();
-            value.release();
-        }
+        drop(name);
+        drop(value);
         assert_eq!(
             text_of(answer),
             "https://user@example.com:8443/a/b?x=9&y=2&z=3#top"
@@ -5202,19 +5141,20 @@ mod tests {
     /// answered, or the message the member threw.
     fn resolved(base: &str, reference: &str) -> Result<String, String> {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let args = [uri_of(base), wrote(reference)];
-        let answered = call(super::nvs_core_uri_resolved::HELPER, &mut ctx, &args);
-        let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
         #[expect(
             unsafe_code,
             reason = "this frame owns the receiver it parsed and the reference \
-                      it wrote, and `resolved` borrows rather than consumes"
+                      it wrote"
         )]
-        unsafe {
-            for arg in args {
-                arg.release();
-            }
-        }
+        let owned = [uri_of(base), wrote(reference)]
+            .map(|argument| unsafe { OwnedValue::from_raw(argument) });
+        let answered = call(
+            super::nvs_core_uri_resolved::HELPER,
+            &mut ctx,
+            &owned.each_ref().map(OwnedValue::get),
+        );
+        let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
+        drop(owned);
         answered
             .map(text_of)
             .map_err(|_| refusal.expect("a refusal leaves its message in the context"))
@@ -5334,9 +5274,7 @@ mod tests {
             unsafe_code,
             reason = "a test frame owns exactly the reference it built"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(value) });
     }
 
     /// `Core\Uri::parse($subject)->signed({ keys: $keys, until: null })->toString()`
@@ -5344,21 +5282,15 @@ mod tests {
     /// tampers with.
     fn signed_text(subject: &str, keys: Value) -> String {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let uri = uri_of(subject);
+        #[expect(unsafe_code, reason = "this frame owns the receiver `uri_of` built")]
+        let uri = unsafe { OwnedValue::from_raw(uri_of(subject)) };
         let signed = call(
             super::nvs_core_uri_signed::HELPER,
             &mut ctx,
-            &[uri, keys, Value::null()],
+            &[uri.get(), keys, Value::null()],
         )
         .expect("a ring of one 32-octet key signs");
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns the receiver it parsed, and `signed` \
-                      borrows rather than consumes"
-        )]
-        unsafe {
-            uri.release();
-        }
+        drop(uri);
         text_of(signed)
     }
 
@@ -5366,21 +5298,15 @@ mod tests {
     /// message it refused with.
     fn verify(subject: &str, keys: Value) -> Result<Value, String> {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let uri = uri_of(subject);
+        #[expect(unsafe_code, reason = "this frame owns the receiver `uri_of` built")]
+        let uri = unsafe { OwnedValue::from_raw(uri_of(subject)) };
         let answered = call(
             super::nvs_core_uri_verify_signature::HELPER,
             &mut ctx,
-            &[uri, keys],
+            &[uri.get(), keys],
         );
         let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns the receiver it parsed, and \
-                      `verifySignature` borrows rather than consumes"
-        )]
-        unsafe {
-            uri.release();
-        }
+        drop(uri);
         answered.map_err(|_| refusal.expect("a refusal leaves its message in the context"))
     }
 

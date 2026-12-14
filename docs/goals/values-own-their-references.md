@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-host/src/group.rs, crates/nvs-db/src/pg.rs]
   - id: 4
     title: the eleven largest stdlib test modules use OwnedValue
-    status: open
+    status: done
   - id: 5
     title: every other test outside nvs-runtime uses OwnedValue
     status: open
@@ -241,8 +241,8 @@ and the hand release goes. (a) `reflect.rs` (130). (b) `http.rs` (117). (c) `cli
 (23). (d) `io.rs` (47), `arr.rs` (44). (e) `html.rs` (44), `regex.rs` (36). (f) `uri.rs` (33),
 `request.rs` (31), `process.rs` (27). All under `crates/nvs-stdlib/src/`.
 
-- [ ] Groups (a) to (f): each named file's test module has no `.release()` call on a `Value`.
-- [ ] `cargo build` and `cargo clippy --all-targets -- -D warnings` are green. The converted test
+- [x] Groups (a) to (f): each named file's test module has no `.release()` call on a `Value`.
+- [x] `cargo build` and `cargo clippy --all-targets -- -D warnings` are green. The converted test
   modules run once, because this stage rewrote them: `bun nv verify --fast -p nvs-stdlib`.
 
 ### 5. every other test outside nvs-runtime uses OwnedValue
@@ -281,36 +281,44 @@ subagents on disjoint file sets of about ten files each.
 
 ### State
 
-Stages 1 to 3 are done. `OwnedValue` is in `crates/nvs-runtime/src/value.rs`, and its rule is
+Stages 1 to 4 are done. `OwnedValue` is in `crates/nvs-runtime/src/value.rs`, and its rule is
 `docs/rules/security/a-rust-caller-owns-a-value-through-its-handle.md`. No production code in
-`crates/nvs-stdlib/src` or `crates/nvs-host/src` calls `.release()` or `.retain()` on a `Value`, and
-none stayed hand-written. `blocking.rs`'s three `release.release()` calls are the pool's `Release`
-handle, not a `Value`. `nvs-db`'s `into_value` and `decode` return `Option<OwnedValue>` (standing
-decision), and `OwnedValue::decimal` is new. Build, clippy and `cargo test --test reference_steps`
-(20 rows, none changed) are green. Shapes stages 4 and 5 reuse:
+`crates/nvs-stdlib/src` or `crates/nvs-host/src` calls `.release()` or `.retain()` on a `Value`.
+The test modules of the eleven stage-4 files (`reflect`, `http`, `cli`, `ast`, `io`, `arr`, `html`,
+`regex`, `uri`, `request`, `process`) have none either. Build, clippy, `bun nv verify --fast -p
+nvs-stdlib`, the eleven modules' unit tests and `cargo test --test reference_steps` are green.
+
+`crates/nvs-stdlib/tests/conformance_coverage.rs`'s `head` now ends a `Fault::` call's message
+window at the call's closing parenthesis (`call_end`). Stage 3's `#[expect]` reason in `socket.rs`
+`method_program` had been read as the message of the `Fault::thrown_as` above it.
+
+Shapes stages 5 and 6 reuse:
 
 - A release before the scope's end is `drop(handle)` there. A lone release is
   `drop(unsafe { OwnedValue::from_raw(v) })` under its `#[expect]`.
-- A retain that hands a reference on is `unsafe { OwnedValue::retained(v) }.into_raw()`.
-- A value a fatal `?` leaked before is adopted only at its old release point, so that path leaks
-  as before (`command.rs` run, `uri.rs` `value_to_string`, `router.rs` `segment_text`).
-- A local RAII type holds an `OwnedValue` field instead of its own `Drop` (`arr.rs` `Held`,
-  `byte_source.rs` `Reader`, whose field is first so it drops before the source seeks back).
-- Baseline rows for the private modules `reflect.rs`, `objmap.rs` and `xml.rs` call by symbol
-  through `nvs_stdlib::symbols()`.
+- A test module with many adoptions has a local `fn owned(Value) -> OwnedValue` holding its one
+  `from_raw` (`html.rs`, `regex.rs`, `cli.rs`). An argument array is `[OwnedValue; N]`, passed as
+  `owned.each_ref().map(OwnedValue::get)` (`io.rs`, `uri.rs`).
+- A retain that hands a reference on is `unsafe { OwnedValue::retained(v) }.into_raw()`, or
+  `handle.clone().into_raw()`.
+- `reflect.rs`'s tests only adopt at the old release point: `drop(OwnedValue::from_raw(x))` in the
+  existing `unsafe` block. That is enough for stage 6, which needs only that no test calls
+  `Value::release`.
 
 ### Next
 
-Stage 4, split as its `**Split:**` line says: six writing subagents, groups (a) to (f), each on
-its own files' test modules below `#[cfg(test)]`, then the session builds once. A test value is an
-`OwnedValue` or a typed handle. A borrowed copy from `get()` lives only as long as its handle, so
-`let v = handle.get();` must not follow a temporary handle (`let v = f().get();` frees `v`).
+Stage 5, split as its `**Split:**` line says. First an `Explore` subagent lists every file outside
+`crates/nvs-runtime/src` with a `.release()` or `.retain()` on a `Value`, as `path:line` lines.
+Then writing subagents work on disjoint sets of about ten files each, and the session builds once.
+The brief this session gave its subagents worked: the handle's surface, the shapes above, drop
+before the `Ctx` or class table a value depends on, remove each `#[expect(unsafe_code)]` whose
+block went, Edit tool only, no cargo.
 
-- [ ] `crates/nvs-stdlib/src/reflect.rs:1` (a), `http.rs:1` (b), `cli.rs:1` and `ast.rs:1` (c),
-  `io.rs:1` and `arr.rs:1` (d), `html.rs:1` and `regex.rs:1` (e), `uri.rs:1`, `request.rs:1` and
-  `process.rs:1` (f): no `.release()` on a `Value` in the test module.
-- [ ] `crates/nvs-stdlib/tests/reference_steps.rs:1` stays green, and `cargo build`,
-  `cargo clippy --all-targets -- -D warnings`, then `bun nv verify --fast -p nvs-stdlib` once.
+- [ ] `crates/nvs-host/tests/limits.rs:1`: it and every other file the list names have no
+  `.release()` or `.retain()` on a `Value` (`deferred.rs`, `crates/nvs-cli/tests/accept_share.rs`
+  and `crates/nvs-codegen/tests/objects.rs` among them).
+- [ ] `crates/nvs-runtime/src/value.rs:1087`: nothing outside the runtime still calls this
+  `release`, and `cargo build` and `cargo clippy --all-targets -- -D warnings` are green.
 
 Expected red: none.
 

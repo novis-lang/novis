@@ -2709,10 +2709,21 @@ nvs_runtime::nvs_helper! {
 mod tests {
     use std::cell::Cell;
 
-    use nvs_runtime::{Ctx, NvsArray, OutputSink, call};
+    use nvs_runtime::{Ctx, NvsArray, OutputSink, OwnedValue, call};
 
     use super::*;
     use crate::registry::CLASSES;
+
+    /// The one fresh reference a helper call answered with, owned by the test.
+    fn owned(answer: Value) -> OwnedValue {
+        #[expect(
+            unsafe_code,
+            reason = "a helper call answers one fresh reference, which the test owns"
+        )]
+        unsafe {
+            OwnedValue::from_raw(answer)
+        }
+    }
 
     /// [`Sink`], counting the names the tree builder reads.
     ///
@@ -2844,35 +2855,30 @@ mod tests {
         list.append(markup("<li>one</li>"));
         list.append(markup("<li>two</li>"));
         list.append(markup("<li>three</li>"));
-        let parts = Value::array(list);
-        let separator = markup("<br>");
+        let parts = OwnedValue::from(list);
+        let separator = owned(markup("<br>"));
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let joined = call(
-            super::nvs_core_html_join::HELPER,
-            &mut ctx,
-            &[parts, separator],
-        )
-        .expect("joining carriers never fails");
+        let joined = owned(
+            call(
+                super::nvs_core_html_join::HELPER,
+                &mut ctx,
+                &[parts.get(), separator.get()],
+            )
+            .expect("joining carriers never fails"),
+        );
         assert_eq!(
-            carried(joined),
+            carried(joined.get()),
             "<li>one</li><br><li>two</li><br><li>three</li>"
         );
 
         // A `Markup` is a value type, so the composition left every operand
         // where it was — the same claim `Markup + Markup` makes of its pair.
-        assert_eq!(carried(separator), "<br>");
+        assert_eq!(carried(separator.get()), "<br>");
 
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the references it built above, and the \
-                      helper borrowed rather than consumed them"
-        )]
-        unsafe {
-            joined.release();
-            separator.release();
-            parts.release();
-        }
+        drop(joined);
+        drop(separator);
+        drop(parts);
     }
 
     /// Parts whose page is larger than the memory limit are refused before a
@@ -2884,68 +2890,62 @@ mod tests {
         let mut list = NvsArray::new();
         list.append(markup(&"<p>x</p>".repeat(LIMIT / 8)));
         list.append(markup(&"<p>y</p>".repeat(LIMIT / 8)));
-        let parts = Value::array(list);
-        let separator = markup("<br>");
+        let parts = OwnedValue::from(list);
+        let separator = owned(markup("<br>"));
         let mut ctx = Ctx::new(OutputSink::Sink);
         ctx.set_memory_limit(LIMIT);
 
         let answered = call(
             super::nvs_core_html_join::HELPER,
             &mut ctx,
-            &[parts, separator],
+            &[parts.get(), separator.get()],
         );
 
         assert!(answered.is_err(), "a page of twice the limit does not fit");
         assert!(nvs_runtime::budget::refused(), "the breach is recorded");
         assert!(ctx.memory_peak() < LIMIT, "no byte of the page was copied");
         drop(ctx);
-        #[expect(unsafe_code, reason = "this test owns the references it built")]
-        unsafe {
-            separator.release();
-            parts.release();
-        }
+        drop(separator);
+        drop(parts);
     }
 
     /// `$page = $page + $b` appends into `$page`'s own object where `$page` is
     /// its one owner, and copies where a second variable also holds it.
     #[test]
     fn markup_append_grows_a_sole_owner_in_place_and_copies_a_shared_one() {
-        let page = markup("<p>");
-        let row = markup("a & b");
+        let page = owned(markup("<p>"));
+        let row = owned(markup("a & b"));
         let mut ctx = Ctx::new(OutputSink::Sink);
 
-        let grown = call(
-            super::nvs_core_html_markup_append::HELPER,
-            &mut ctx,
-            &[page, row],
-        )
-        .expect("appending carriers never fails");
-        assert_eq!(grown.bits(), page.bits());
-        assert_eq!(carried(grown), "<p>a & b");
+        let grown = owned(
+            call(
+                super::nvs_core_html_markup_append::HELPER,
+                &mut ctx,
+                &[page.get(), row.get()],
+            )
+            .expect("appending carriers never fails"),
+        );
+        assert_eq!(grown.get().bits(), page.get().bits());
+        assert_eq!(carried(grown.get()), "<p>a & b");
 
         // A second owner makes the append a copy, and the first owner's text
         // stays as it was.
-        let copied = call(
-            super::nvs_core_html_markup_append::HELPER,
-            &mut ctx,
-            &[page, row],
-        )
-        .expect("appending carriers never fails");
-        assert_ne!(copied.bits(), page.bits());
-        assert_eq!(carried(copied), "<p>a & ba & b");
-        assert_eq!(carried(page), "<p>a & b");
+        let copied = owned(
+            call(
+                super::nvs_core_html_markup_append::HELPER,
+                &mut ctx,
+                &[page.get(), row.get()],
+            )
+            .expect("appending carriers never fails"),
+        );
+        assert_ne!(copied.get().bits(), page.get().bits());
+        assert_eq!(carried(copied.get()), "<p>a & ba & b");
+        assert_eq!(carried(page.get()), "<p>a & b");
 
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the references it built above and the two the \
-                      helper answered with"
-        )]
-        unsafe {
-            copied.release();
-            grown.release();
-            page.release();
-            row.release();
-        }
+        drop(copied);
+        drop(grown);
+        drop(page);
+        drop(row);
     }
 
     /// The boundary the walk has to get right on its own: with no part to
@@ -2953,30 +2953,25 @@ mod tests {
     /// is a carrier holding nothing rather than the separator by itself.
     #[test]
     fn html_join_over_an_empty_list_answers_an_empty_markup() {
-        let parts = Value::array(NvsArray::new());
-        let separator = markup("<br>");
+        let parts = OwnedValue::from(NvsArray::new());
+        let separator = owned(markup("<br>"));
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let joined = call(
-            super::nvs_core_html_join::HELPER,
-            &mut ctx,
-            &[parts, separator],
-        )
-        .expect("joining nothing never fails");
+        let joined = owned(
+            call(
+                super::nvs_core_html_join::HELPER,
+                &mut ctx,
+                &[parts.get(), separator.get()],
+            )
+            .expect("joining nothing never fails"),
+        );
         // [`carried`] is what asserts the answer is a `Markup` and not a
         // `null` standing in for "there was nothing to build".
-        assert_eq!(carried(joined), "");
+        assert_eq!(carried(joined.get()), "");
 
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the references it built above, and the \
-                      helper borrowed rather than consumed them"
-        )]
-        unsafe {
-            joined.release();
-            separator.release();
-            parts.release();
-        }
+        drop(joined);
+        drop(separator);
+        drop(parts);
     }
 
     /// `rule:core-classes/html-template`'s "it neither trusts nor escapes
@@ -2994,40 +2989,37 @@ mod tests {
         let mut list = NvsArray::new();
         list.append(markup("<b>a & b</b>"));
         list.append(markup("<i>'q' > \"p\"</i>"));
-        let parts = Value::array(list);
-        let separator = markup(" & ");
+        let parts = OwnedValue::from(list);
+        let separator = owned(markup(" & "));
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let joined = call(
-            super::nvs_core_html_join::HELPER,
-            &mut ctx,
-            &[parts, separator],
-        )
-        .expect("joining carriers never fails");
-        assert_eq!(carried(joined), "<b>a & b</b> & <i>'q' > \"p\"</i>");
+        let joined = owned(
+            call(
+                super::nvs_core_html_join::HELPER,
+                &mut ctx,
+                &[parts.get(), separator.get()],
+            )
+            .expect("joining carriers never fails"),
+        );
+        assert_eq!(carried(joined.get()), "<b>a & b</b> & <i>'q' > \"p\"</i>");
 
-        let text = Value::text("a & b");
-        let escaped = call(super::nvs_core_html_escape::HELPER, &mut ctx, &[text])
-            .expect("escaping text never fails");
+        let text = OwnedValue::text("a & b");
+        let escaped = owned(
+            call(super::nvs_core_html_escape::HELPER, &mut ctx, &[text.get()])
+                .expect("escaping text never fails"),
+        );
         assert_eq!(
-            carried(escaped),
+            carried(escaped.get()),
             "a &amp; b",
             "the member that does write the references is the launderer, and \
              it is the only one"
         );
 
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the references it built above, and the \
-                      helpers borrowed rather than consumed them"
-        )]
-        unsafe {
-            escaped.release();
-            text.release();
-            joined.release();
-            separator.release();
-            parts.release();
-        }
+        drop(escaped);
+        drop(text);
+        drop(joined);
+        drop(separator);
+        drop(parts);
     }
 
     /// `Core\Html::escape` end to end through the boundary compiled code
@@ -3038,30 +3030,27 @@ mod tests {
     #[test]
     fn html_escape_writes_five_references_and_replaces_an_open_control() {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let text = Value::text("<a title='x'>\"&\"</a>\u{202E}!");
-        let escaped = call(super::nvs_core_html_escape::HELPER, &mut ctx, &[text])
-            .expect("escaping text never fails");
+        let text = OwnedValue::text("<a title='x'>\"&\"</a>\u{202E}!");
+        let escaped = owned(
+            call(super::nvs_core_html_escape::HELPER, &mut ctx, &[text.get()])
+                .expect("escaping text never fails"),
+        );
         assert_eq!(
-            carried(escaped),
+            carried(escaped.get()),
             "&lt;a title=&#39;x&#39;&gt;&quot;&amp;&quot;&lt;/a&gt;\u{FFFD}!"
         );
 
-        let plain = Value::text("Ada Lovelace");
-        let unchanged = call(super::nvs_core_html_escape::HELPER, &mut ctx, &[plain])
-            .expect("escaping text never fails");
-        assert_eq!(carried(unchanged), "Ada Lovelace");
+        let plain = OwnedValue::text("Ada Lovelace");
+        let unchanged = owned(
+            call(super::nvs_core_html_escape::HELPER, &mut ctx, &[plain.get()])
+                .expect("escaping text never fails"),
+        );
+        assert_eq!(carried(unchanged.get()), "Ada Lovelace");
 
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the references it built above, and the \
-                      member borrowed rather than consumed them"
-        )]
-        unsafe {
-            unchanged.release();
-            plain.release();
-            escaped.release();
-            text.release();
-        }
+        drop(unchanged);
+        drop(plain);
+        drop(escaped);
+        drop(text);
     }
 
     /// `Core\Html::sanitize` end to end through the boundary compiled code
@@ -3075,34 +3064,35 @@ mod tests {
     #[test]
     fn html_sanitize_rebuilds_a_fragment_and_its_answer_is_a_fixed_point() {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let document = Value::text(
+        let document = OwnedValue::text(
             "<p onclick=x() class=c>Hi <b>there</b><script>alert(1)</script></p>\
               <font>kept</font> <a href=\" javascript:alert(1)\">a</a> <a href=/help>b</a>",
         );
-        let once = call(super::nvs_core_html_sanitize::HELPER, &mut ctx, &[document])
-            .expect("the rebuild has no failure mode");
-        let written = carried(once);
+        let once = owned(
+            call(
+                super::nvs_core_html_sanitize::HELPER,
+                &mut ctx,
+                &[document.get()],
+            )
+            .expect("the rebuild has no failure mode"),
+        );
+        let written = carried(once.get());
         assert_eq!(
             written,
             "<p>Hi <b>there</b></p>kept <a>a</a> <a href=\"/help\">b</a>"
         );
 
-        let again = Value::text(&written);
-        let twice = call(super::nvs_core_html_sanitize::HELPER, &mut ctx, &[again])
-            .expect("the rebuild has no failure mode");
-        assert_eq!(carried(twice), written);
+        let again = OwnedValue::text(&written);
+        let twice = owned(
+            call(super::nvs_core_html_sanitize::HELPER, &mut ctx, &[again.get()])
+                .expect("the rebuild has no failure mode"),
+        );
+        assert_eq!(carried(twice.get()), written);
 
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the references it built above, and the \
-                      member borrowed rather than consumed them"
-        )]
-        unsafe {
-            twice.release();
-            again.release();
-            once.release();
-            document.release();
-        }
+        drop(twice);
+        drop(again);
+        drop(once);
+        drop(document);
     }
 
     /// `Core\Html::toSource` end to end through the boundary compiled code
@@ -3115,27 +3105,29 @@ mod tests {
     #[test]
     fn html_to_source_answers_the_carried_bytes_and_refuses_a_reason_with_no_letter() {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let fragment = markup("<b>Tom &amp; Jerry</b>");
-        let reason = Value::text("storing the rendered card");
-        let source = call(
-            super::nvs_core_html_to_source::HELPER,
-            &mut ctx,
-            &[fragment, reason],
-        )
-        .expect("a written reason is accepted");
+        let fragment = owned(markup("<b>Tom &amp; Jerry</b>"));
+        let reason = OwnedValue::text("storing the rendered card");
+        let source = owned(
+            call(
+                super::nvs_core_html_to_source::HELPER,
+                &mut ctx,
+                &[fragment.get(), reason.get()],
+            )
+            .expect("a written reason is accepted"),
+        );
         assert_eq!(
-            crate::string_arg(&source, "the answer").expect("the answer is a string"),
+            crate::string_arg(&source.get(), "the answer").expect("the answer is a string"),
             "<b>Tom &amp; Jerry</b>"
         );
-        assert_eq!(carried(fragment), "<b>Tom &amp; Jerry</b>");
+        assert_eq!(carried(fragment.get()), "<b>Tom &amp; Jerry</b>");
 
         // Spaces and punctuation, which is no more a reason than an empty text.
-        let empty = Value::text(" .-");
+        let empty = OwnedValue::text(" .-");
         assert!(
             call(
                 super::nvs_core_html_to_source::HELPER,
                 &mut ctx,
-                &[fragment, empty]
+                &[fragment.get(), empty.get()]
             )
             .is_err()
         );
@@ -3147,17 +3139,10 @@ mod tests {
             "{refused}"
         );
 
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the references it built above, and the \
-                      member borrowed rather than consumed them"
-        )]
-        unsafe {
-            empty.release();
-            source.release();
-            reason.release();
-            fragment.release();
-        }
+        drop(empty);
+        drop(source);
+        drop(reason);
+        drop(fragment);
     }
 
     /// `rule:core-classes/html-auto-escape`'s carrier, in the two facts neither crate that acts on it
@@ -3538,31 +3523,35 @@ mod tests {
     #[test]
     fn html_from_source_carries_the_bytes_and_round_trips_through_to_source() {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let fragment = markup("<b>Tom &amp; Jerry</b>");
-        let out_reason = Value::text("storing the rendered card");
-        let source = call(
-            super::nvs_core_html_to_source::HELPER,
-            &mut ctx,
-            &[fragment, out_reason],
-        )
-        .expect("a written reason is accepted");
-        let in_reason = Value::text("the card this program rendered and stored");
-        let back = call(
-            super::nvs_core_html_from_source::HELPER,
-            &mut ctx,
-            &[source, in_reason],
-        )
-        .expect("a written reason is accepted");
-        assert_eq!(carried(back), "<b>Tom &amp; Jerry</b>");
-        assert_eq!(carried(back), carried(fragment));
+        let fragment = owned(markup("<b>Tom &amp; Jerry</b>"));
+        let out_reason = OwnedValue::text("storing the rendered card");
+        let source = owned(
+            call(
+                super::nvs_core_html_to_source::HELPER,
+                &mut ctx,
+                &[fragment.get(), out_reason.get()],
+            )
+            .expect("a written reason is accepted"),
+        );
+        let in_reason = OwnedValue::text("the card this program rendered and stored");
+        let back = owned(
+            call(
+                super::nvs_core_html_from_source::HELPER,
+                &mut ctx,
+                &[source.get(), in_reason.get()],
+            )
+            .expect("a written reason is accepted"),
+        );
+        assert_eq!(carried(back.get()), "<b>Tom &amp; Jerry</b>");
+        assert_eq!(carried(back.get()), carried(fragment.get()));
 
         // Spaces and punctuation, which is no more a reason than an empty text.
-        let empty = Value::text(" .-");
+        let empty = OwnedValue::text(" .-");
         assert!(
             call(
                 super::nvs_core_html_from_source::HELPER,
                 &mut ctx,
-                &[source, empty]
+                &[source.get(), empty.get()]
             )
             .is_err()
         );
@@ -3574,19 +3563,12 @@ mod tests {
             "{refused}"
         );
 
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the references it built above, and the \
-                      members borrowed rather than consumed them"
-        )]
-        unsafe {
-            empty.release();
-            back.release();
-            in_reason.release();
-            source.release();
-            out_reason.release();
-            fragment.release();
-        }
+        drop(empty);
+        drop(back);
+        drop(in_reason);
+        drop(source);
+        drop(out_reason);
+        drop(fragment);
     }
 
     /// Every node of `tree`, in document order, as `(depth, kind, name)`.
@@ -3661,26 +3643,20 @@ mod tests {
         ];
         let mut ctx = Ctx::new(OutputSink::Sink);
         for (document, expected) in cases {
-            let source = Value::text(document);
-            let tree = call(super::nvs_core_html_parse::HELPER, &mut ctx, &[source])
-                .expect("the parse has no failure mode");
-            let written = call(
-                crate::xml::nvs_core_xml_node_source::HELPER,
-                &mut ctx,
-                &[tree],
-            )
-            .expect("a parsed document writes back out");
-            assert_eq!(written.as_text(), Some(expected));
-            #[expect(
-                unsafe_code,
-                reason = "this test owns the three references it built or was handed, and \
-                          neither member consumed its argument"
-            )]
-            unsafe {
-                written.release();
-                tree.release();
-                source.release();
-            }
+            let source = OwnedValue::text(document);
+            let tree = owned(
+                call(super::nvs_core_html_parse::HELPER, &mut ctx, &[source.get()])
+                    .expect("the parse has no failure mode"),
+            );
+            let written = owned(
+                call(
+                    crate::xml::nvs_core_xml_node_source::HELPER,
+                    &mut ctx,
+                    &[tree.get()],
+                )
+                .expect("a parsed document writes back out"),
+            );
+            assert_eq!(written.get().as_text(), Some(expected));
         }
     }
 
@@ -4156,16 +4132,20 @@ mod tests {
             if expired {
                 ctx.expire_deadline();
             }
-            let text = Value::text(&document);
-            let parsed = call(nvs_core_html_parse::HELPER, &mut ctx, &[text]);
-            let sanitized = call(nvs_core_html_sanitize::HELPER, &mut ctx, &[text]);
+            let text = OwnedValue::text(&document);
+            let parsed = call(nvs_core_html_parse::HELPER, &mut ctx, &[text.get()]);
+            let sanitized = call(nvs_core_html_sanitize::HELPER, &mut ctx, &[text.get()]);
             let mut parts = NvsArray::new();
             for _ in 0..count {
                 parts.append(crate::instance::build(&MARKUP, [Value::text("x")]));
             }
-            let parts = Value::array(parts);
-            let separator = crate::instance::build(&MARKUP, [Value::text(",")]);
-            let joined = call(nvs_core_html_join::HELPER, &mut ctx, &[parts, separator]);
+            let parts = OwnedValue::from(parts);
+            let separator = owned(crate::instance::build(&MARKUP, [Value::text(",")]));
+            let joined = call(
+                nvs_core_html_join::HELPER,
+                &mut ctx,
+                &[parts.get(), separator.get()],
+            );
             for (result, member) in [(parsed, "parse"), (sanitized, "sanitize"), (joined, "join")] {
                 if expired {
                     assert_eq!(result.err(), Some(nvs_runtime::FATAL), "{member}");
@@ -4173,25 +4153,12 @@ mod tests {
                     assert!(result.is_ok(), "{member}");
                 }
                 if let Ok(answer) = result {
-                    #[expect(
-                        unsafe_code,
-                        reason = "this test owns the one reference the member answered with"
-                    )]
-                    unsafe {
-                        answer.release();
-                    }
+                    drop(owned(answer));
                 }
             }
-            #[expect(
-                unsafe_code,
-                reason = "this test owns the one reference it built of each, and no \
-                          member retains its arguments past the call"
-            )]
-            unsafe {
-                text.release();
-                parts.release();
-                separator.release();
-            }
+            drop(text);
+            drop(parts);
+            drop(separator);
         }
     }
 
@@ -4216,10 +4183,10 @@ mod tests {
             // is several times `limit`, past the peak held under twice `limit`.
             let limit: usize = if cfg!(miri) { 256 << 10 } else { 1 << 20 };
             let paragraphs = limit / 32;
-            let document = Value::text(&"<p>x".repeat(paragraphs));
+            let document = OwnedValue::text(&"<p>x".repeat(paragraphs));
             let mut ctx = Ctx::new(OutputSink::Sink);
             ctx.set_memory_limit(limit);
-            let answered = call(member, &mut ctx, &[document]);
+            let answered = call(member, &mut ctx, &[document.get()]);
             let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
             assert!(answered.is_err(), "{name} refuses a tree past the limit");
             let refusal = refusal.expect("a refusal leaves its message in the context");
@@ -4230,10 +4197,7 @@ mod tests {
                 ctx.memory_peak()
             );
             drop(ctx);
-            #[expect(unsafe_code, reason = "the case owns the document it made")]
-            unsafe {
-                document.release();
-            }
+            drop(document);
         }
     }
 
@@ -4254,11 +4218,11 @@ mod tests {
         } else {
             (500_000, 8 << 20)
         };
-        let document = Value::text(&"<br>".repeat(count));
+        let document = OwnedValue::text(&"<br>".repeat(count));
         let mut ctx = Ctx::new(OutputSink::Sink);
         ctx.set_memory_limit(limit);
         assert!(
-            call(nvs_core_html_parse::HELPER, &mut ctx, &[document]).is_err(),
+            call(nvs_core_html_parse::HELPER, &mut ctx, &[document.get()]).is_err(),
             "the parse refuses past the limit"
         );
         assert!(
@@ -4267,10 +4231,7 @@ mod tests {
             ctx.memory_peak()
         );
         drop(ctx);
-        #[expect(unsafe_code, reason = "the case owns the document it made")]
-        unsafe {
-            document.release();
-        }
+        drop(document);
     }
 
     /// `rule:core-classes/html-sanitize`'s *rebuild, never filter* half, in the

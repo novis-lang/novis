@@ -1900,7 +1900,8 @@ mod tests {
     use nvs_host::reactor::install;
     use nvs_host::{Reactor, Scheduler, run_until_idle};
     use nvs_runtime::{
-        Ctx, DebugFlags, Fault, NvsArray, NvsStr, TaskRoot, ThrownClass, TraceKind, Value,
+        Ctx, DebugFlags, Fault, NvsArray, NvsStr, OwnedValue, TaskRoot, ThrownClass, TraceKind,
+        Value,
     };
 
     use crate::tests::granting;
@@ -2126,20 +2127,24 @@ mod tests {
         for one in argv {
             array.append(Value::text(one));
         }
-        let [cwd, env, timeout] = options;
-        let args = [Value::text(program), Value::array(array), cwd, env, timeout];
-        let answered = nvs_runtime::call(super::nvs_core_process_spawn::HELPER, ctx, &args)
-            .map_err(|_| thrown(ctx));
-        for argument in args {
-            #[expect(
-                unsafe_code,
-                reason = "the list holds exactly the references it built, and the \
-                          handle carries a reference of its own to the path"
-            )]
-            unsafe {
-                argument.release();
-            }
-        }
+        #[expect(unsafe_code, reason = "the caller hands over the three options it built")]
+        let [cwd, env, timeout] = options.map(|option| unsafe { OwnedValue::from_raw(option) });
+        // The handle carries a reference of its own to the path, so every argument is dropped
+        // once the call returns.
+        let args = [
+            OwnedValue::text(program),
+            OwnedValue::from(array),
+            cwd,
+            env,
+            timeout,
+        ];
+        let answered = nvs_runtime::call(
+            super::nvs_core_process_spawn::HELPER,
+            ctx,
+            &args.each_ref().map(OwnedValue::get),
+        )
+        .map_err(|_| thrown(ctx));
+        drop(args);
         answered
     }
 
@@ -2199,39 +2204,43 @@ mod tests {
             if let Some(profile) = profile.as_deref() {
                 pairs.push(("LLVM_PROFILE_FILE", profile));
             }
-            let handle = spawn_with(
-                ctx,
-                GATED,
-                [Value::null(), env_value(&pairs), Value::null()],
-            )
-            .expect("`exec = true` admits this suite's own binary");
+            #[expect(unsafe_code, reason = "this scope owns the handle `spawn` built")]
+            let handle = unsafe {
+                OwnedValue::from_raw(
+                    spawn_with(
+                        ctx,
+                        GATED,
+                        [Value::null(), env_value(&pairs), Value::null()],
+                    )
+                    .expect("`exec = true` admits this suite's own binary"),
+                )
+            };
             // The child's runtime may write to standard error before its gate opens, so a first
             // chunk can end early. The read that ends with `gate-open` is the one that waited.
             let mut seen = Vec::new();
             while !seen.windows(10).any(|w| w == b"gate-open\n") {
-                let chunk = nvs_runtime::call(
-                    super::nvs_core_process_handle_read_stderr::HELPER,
-                    ctx,
-                    &[handle],
-                )
-                .expect("the child wrote once its gate existed");
-                let octets = chunk.as_bytes().map(<[u8]>::to_vec);
                 #[expect(
                     unsafe_code,
                     reason = "the member hands back a reference of its own for the chunk"
                 )]
-                unsafe {
-                    chunk.release();
-                }
+                let chunk = unsafe {
+                    OwnedValue::from_raw(
+                        nvs_runtime::call(
+                            super::nvs_core_process_handle_read_stderr::HELPER,
+                            ctx,
+                            &[handle.get()],
+                        )
+                        .expect("the child wrote once its gate existed"),
+                    )
+                };
+                let octets = chunk.get().as_bytes().map(<[u8]>::to_vec);
+                drop(chunk);
                 match octets {
                     Some(octets) if !octets.is_empty() => seen.extend_from_slice(&octets),
                     _ => break,
                 }
             }
-            #[expect(unsafe_code, reason = "this scope owns the handle it was read through")]
-            unsafe {
-                handle.release();
-            }
+            drop(handle);
             *stderr_text.borrow_mut() = String::from_utf8_lossy(&seen).into_owned();
             reader.borrow_mut().push("read");
         });
@@ -2301,23 +2310,27 @@ mod tests {
     fn a_spawned_childs_error_output_is_read_apart_from_its_output() {
         let mut ctx = Ctx::buffered();
         ctx.set_config(granting("[capabilities.process]\nexec = true\n"));
-        let handle = spawn_on(&mut ctx, &["--no-such-flag-for-this-case"]);
+        #[expect(unsafe_code, reason = "this scope owns the handle `spawn` built")]
+        let handle =
+            unsafe { OwnedValue::from_raw(spawn_on(&mut ctx, &["--no-such-flag-for-this-case"])) };
 
         let read_all = |ctx: &mut Ctx, member: nvs_runtime::Helper| -> Vec<u8> {
             let mut octets = Vec::new();
             loop {
-                let chunk = nvs_runtime::call(member, ctx, &[handle])
-                    .expect("a child's stream is readable");
-                let Some(part) = chunk.as_bytes().map(<[u8]>::to_vec) else {
-                    break;
-                };
                 #[expect(
                     unsafe_code,
                     reason = "the member hands back a reference of its own for each chunk"
                 )]
-                unsafe {
-                    chunk.release();
-                }
+                let chunk = unsafe {
+                    OwnedValue::from_raw(
+                        nvs_runtime::call(member, ctx, &[handle.get()])
+                            .expect("a child's stream is readable"),
+                    )
+                };
+                let Some(part) = chunk.get().as_bytes().map(<[u8]>::to_vec) else {
+                    break;
+                };
+                drop(chunk);
                 octets.extend(part);
             }
             octets
@@ -2337,7 +2350,7 @@ mod tests {
         let after = nvs_runtime::call(
             super::nvs_core_process_handle_read_stderr::HELPER,
             &mut ctx,
-            &[handle],
+            &[handle.get()],
         )
         .expect("a read after the end answers rather than throwing");
         assert!(
@@ -2345,25 +2358,24 @@ mod tests {
             "a read after the end answered a chunk"
         );
 
-        let result = nvs_runtime::call(
-            super::nvs_core_process_handle_wait::HELPER,
-            &mut ctx,
-            &[handle],
-        )
-        .expect("a child that ended is one to be waited for");
+        #[expect(unsafe_code, reason = "this scope owns the result `wait` answered with")]
+        let result = unsafe {
+            OwnedValue::from_raw(
+                nvs_runtime::call(
+                    super::nvs_core_process_handle_wait::HELPER,
+                    &mut ctx,
+                    &[handle.get()],
+                )
+                .expect("a child that ended is one to be waited for"),
+            )
+        };
         assert_ne!(
-            status_of(result),
+            status_of(result.get()),
             0,
             "the child accepted a flag it cannot know"
         );
-        #[expect(
-            unsafe_code,
-            reason = "this scope owns the handle `spawn` built and the result `wait` answered with"
-        )]
-        unsafe {
-            result.release();
-            handle.release();
-        }
+        drop(result);
+        drop(handle);
     }
 
     /// Not a case. It is the **child** [`ECHOER`] starts: it copies its standard input to its
@@ -2401,28 +2413,31 @@ mod tests {
     fn two_writes_reach_a_spawned_child_and_wait_closes_its_input() {
         let mut ctx = Ctx::buffered();
         ctx.set_config(granting("[capabilities.process]\nexec = true\n"));
-        let handle = spawn_on(&mut ctx, ECHOER);
+        #[expect(unsafe_code, reason = "this scope owns the handle `spawn` built")]
+        let handle = unsafe { OwnedValue::from_raw(spawn_on(&mut ctx, ECHOER)) };
 
         for word in ["first-word-of-this-case ", "second-word-of-this-case"] {
-            let data = Value::bytes(NvsStr::new(word.as_bytes()));
+            let data = OwnedValue::bytes(NvsStr::new(word.as_bytes()));
             nvs_runtime::call(
                 super::nvs_core_process_handle_write_stdin::HELPER,
                 &mut ctx,
-                &[handle, data],
+                &[handle.get(), data.get()],
             )
             .expect("a child reading its input takes a write");
-            #[expect(unsafe_code, reason = "this scope built the argument and owns it")]
-            unsafe {
-                data.release();
-            }
+            drop(data);
         }
-        let result = nvs_runtime::call(
-            super::nvs_core_process_handle_wait::HELPER,
-            &mut ctx,
-            &[handle],
-        )
-        .expect("a child whose input ended is one to be waited for");
-        let object = crate::instance::receiver(result, &RESULT, "stderr")
+        #[expect(unsafe_code, reason = "this scope owns the result `wait` answered with")]
+        let result = unsafe {
+            OwnedValue::from_raw(
+                nvs_runtime::call(
+                    super::nvs_core_process_handle_wait::HELPER,
+                    &mut ctx,
+                    &[handle.get()],
+                )
+                .expect("a child whose input ended is one to be waited for"),
+            )
+        };
+        let object = crate::instance::receiver(result.get(), &RESULT, "stderr")
             .expect("a `wait` answers a result and nothing else");
         let out = crate::instance::slot(object, STDERR_SLOT)
             .as_bytes()
@@ -2432,29 +2447,22 @@ mod tests {
             out.contains("first-word-of-this-case second-word-of-this-case"),
             "the child did not echo both writes, in order: {out:?}"
         );
-        assert_eq!(status_of(result), 0, "the echoing child failed");
+        assert_eq!(status_of(result.get()), 0, "the echoing child failed");
 
-        let late = Value::bytes(NvsStr::new(b"too late"));
+        let late = OwnedValue::bytes(NvsStr::new(b"too late"));
         let refused = nvs_runtime::call(
             super::nvs_core_process_handle_write_stdin::HELPER,
             &mut ctx,
-            &[handle, late],
+            &[handle.get(), late.get()],
         );
         assert!(
             refused.is_err(),
             "a write after `wait` answered as though a closed input took it"
         );
         let _ = ctx.take_pending();
-        #[expect(
-            unsafe_code,
-            reason = "this scope owns the argument, the handle `spawn` built and the result `wait` \
-                      answered with"
-        )]
-        unsafe {
-            late.release();
-            result.release();
-            handle.release();
-        }
+        drop(late);
+        drop(result);
+        drop(handle);
     }
 
     /// A result's three members read its three slots, and a second round reads the same values:
@@ -2466,14 +2474,17 @@ mod tests {
     #[test]
     fn a_results_members_read_its_slots_and_each_capture_outlives_a_released_answer() {
         let mut ctx = Ctx::buffered();
-        let result = crate::instance::build(
-            &RESULT,
-            [
-                Value::int(3),
-                Value::bytes(NvsStr::new(b"out\xff")),
-                Value::bytes(NvsStr::new(b"err")),
-            ],
-        );
+        #[expect(unsafe_code, reason = "this scope owns the result it built")]
+        let result = unsafe {
+            OwnedValue::from_raw(crate::instance::build(
+                &RESULT,
+                [
+                    Value::int(3),
+                    Value::bytes(NvsStr::new(b"out\xff")),
+                    Value::bytes(NvsStr::new(b"err")),
+                ],
+            ))
+        };
         let captures: [(nvs_runtime::Helper, &[u8]); 2] = [
             (super::nvs_core_process_result_stdout::HELPER, b"out\xff"),
             (super::nvs_core_process_result_stderr::HELPER, b"err"),
@@ -2482,31 +2493,30 @@ mod tests {
             let code = nvs_runtime::call(
                 super::nvs_core_process_result_exit_code::HELPER,
                 &mut ctx,
-                &[result],
+                &[result.get()],
             )
             .expect("a result's status is a slot read");
             assert_eq!(code.as_int(), Some(3), "`exitCode` answered another status");
             for (member, want) in captures {
-                let answered = nvs_runtime::call(member, &mut ctx, &[result])
-                    .expect("a result's capture is a slot read");
-                assert_eq!(
-                    answered.as_bytes(),
-                    Some(want),
-                    "a capture changed between reads"
-                );
                 #[expect(
                     unsafe_code,
                     reason = "`captured` retained the slot, so this scope owns the answer"
                 )]
-                unsafe {
-                    answered.release();
-                }
+                let answered = unsafe {
+                    OwnedValue::from_raw(
+                        nvs_runtime::call(member, &mut ctx, &[result.get()])
+                            .expect("a result's capture is a slot read"),
+                    )
+                };
+                assert_eq!(
+                    answered.get().as_bytes(),
+                    Some(want),
+                    "a capture changed between reads"
+                );
+                drop(answered);
             }
         }
-        #[expect(unsafe_code, reason = "this scope owns the result it built")]
-        unsafe {
-            result.release();
-        }
+        drop(result);
     }
 
     /// `rule:core-classes/process-spawn`'s `kill` and `wait`, asserted together because neither is
@@ -2523,40 +2533,39 @@ mod tests {
     fn killing_a_spawned_child_ends_it_and_wait_answers_its_status() {
         let mut ctx = Ctx::buffered();
         ctx.set_config(granting("[capabilities.process]\nexec = true\n"));
-        let handle = spawn_on(&mut ctx, SLEEPER);
+        #[expect(unsafe_code, reason = "this scope owns the handle `spawn` built")]
+        let handle = unsafe { OwnedValue::from_raw(spawn_on(&mut ctx, SLEEPER)) };
 
         nvs_runtime::call(
             super::nvs_core_process_handle_kill::HELPER,
             &mut ctx,
-            &[handle],
+            &[handle.get()],
         )
         .expect("a live child is one the operating system will end");
         assert!(
             ctx.take_pending().is_none(),
             "a `kill` of a child that is running refused"
         );
-        let result = nvs_runtime::call(
-            super::nvs_core_process_handle_wait::HELPER,
-            &mut ctx,
-            &[handle],
-        )
-        .expect("a killed child is still one to be waited for");
+        #[expect(unsafe_code, reason = "this scope owns the result `wait` answered with")]
+        let result = unsafe {
+            OwnedValue::from_raw(
+                nvs_runtime::call(
+                    super::nvs_core_process_handle_wait::HELPER,
+                    &mut ctx,
+                    &[handle.get()],
+                )
+                .expect("a killed child is still one to be waited for"),
+            )
+        };
         assert_ne!(
-            status_of(result),
+            status_of(result.get()),
             0,
             "the child answered the status of a program that ran to its own end, so either the \
              kill reached nothing or the wait reaped something else"
         );
 
-        #[expect(
-            unsafe_code,
-            reason = "this scope owns the handle `spawn` built and the result `wait` \
-                      answered with"
-        )]
-        unsafe {
-            result.release();
-            handle.release();
-        }
+        drop(result);
+        drop(handle);
     }
 
     /// `rule:observability/four-kinds-become-a-span`'s `spawn`, over the member that starts a child
@@ -2573,19 +2582,25 @@ mod tests {
         let mut ctx = Ctx::buffered();
         ctx.set_config(granting("[capabilities.process]\nexec = true\n"));
         ctx.set_debug_flags(DebugFlags::TRACE);
-        let handle = spawn_on(&mut ctx, SLEEPER);
+        #[expect(unsafe_code, reason = "this scope owns the handle `spawn` built")]
+        let handle = unsafe { OwnedValue::from_raw(spawn_on(&mut ctx, SLEEPER)) };
         nvs_runtime::call(
             super::nvs_core_process_handle_kill::HELPER,
             &mut ctx,
-            &[handle],
+            &[handle.get()],
         )
         .expect("a live child is one the operating system will end");
-        let result = nvs_runtime::call(
-            super::nvs_core_process_handle_wait::HELPER,
-            &mut ctx,
-            &[handle],
-        )
-        .expect("a killed child is still one to be waited for");
+        #[expect(unsafe_code, reason = "this scope owns the result `wait` answered with")]
+        let result = unsafe {
+            OwnedValue::from_raw(
+                nvs_runtime::call(
+                    super::nvs_core_process_handle_wait::HELPER,
+                    &mut ctx,
+                    &[handle.get()],
+                )
+                .expect("a killed child is still one to be waited for"),
+            )
+        };
 
         let spans: Vec<&str> = ctx
             .trace()
@@ -2609,15 +2624,8 @@ mod tests {
             spans[0]
         );
 
-        #[expect(
-            unsafe_code,
-            reason = "this scope owns the handle `spawn` built and the result `wait` \
-                      answered with"
-        )]
-        unsafe {
-            result.release();
-            handle.release();
-        }
+        drop(result);
+        drop(handle);
     }
 
     /// `rule:core-classes/process-spawn`'s "one still running then is killed and reaped",
@@ -2633,8 +2641,14 @@ mod tests {
     fn a_spawned_child_is_killed_when_its_task_ends() {
         let mut ctx = Ctx::buffered();
         ctx.set_config(granting("[capabilities.process]\nexec = true\n"));
-        let handle = spawn_on(&mut ctx, SLEEPER);
-        let (key, _path) = super::handle_of(handle, "test").expect("`spawn` answered a handle");
+        #[expect(
+            unsafe_code,
+            reason = "this scope owns the handle `spawn` built, and the child itself is \
+                      the context's rather than the handle's"
+        )]
+        let handle = unsafe { OwnedValue::from_raw(spawn_on(&mut ctx, SLEEPER)) };
+        let (key, _path) =
+            super::handle_of(handle.get(), "test").expect("`spawn` answered a handle");
         assert_eq!(
             ctx.spawned_children(),
             1,
@@ -2646,14 +2660,7 @@ mod tests {
             .stdout
             .take()
             .expect("the door pipes all three of a child's streams");
-        #[expect(
-            unsafe_code,
-            reason = "this scope owns the handle `spawn` built, and the child itself is \
-                      the context's rather than the handle's"
-        )]
-        unsafe {
-            handle.release();
-        }
+        drop(handle);
 
         let (done, ended) = crossbeam_channel::unbounded();
         std::thread::spawn(move || {
@@ -2705,16 +2712,14 @@ mod tests {
         ctx.set_diagnostic_sink(nvs_runtime::OutputSink::Buffer(Vec::new()));
         ctx.set_inbound(nvs_runtime::Inbound::new("GET", "/jobs", ""));
         let request = ctx.trace_context().trace_id_hex();
-        let handle = spawn_on(&mut ctx, SLEEPER);
-        let ended = watch_stdout(&mut ctx, handle);
         #[expect(
             unsafe_code,
             reason = "this scope owns the handle `spawn` built, and the child itself is \
                       the context's rather than the handle's"
         )]
-        unsafe {
-            handle.release();
-        }
+        let handle = unsafe { OwnedValue::from_raw(spawn_on(&mut ctx, SLEEPER)) };
+        let ended = watch_stdout(&mut ctx, handle.get());
+        drop(handle);
 
         assert!(
             ctx.end_abandoned_children(),
@@ -2762,22 +2767,30 @@ mod tests {
         ctx.set_diagnostic_sink(nvs_runtime::OutputSink::Buffer(Vec::new()));
         let quick = &["--exact", "process::tests::no_test_has_this_name"];
 
-        let killed = spawn_on(&mut ctx, SLEEPER);
+        #[expect(unsafe_code, reason = "this scope owns the handle `spawn` built")]
+        let killed = unsafe { OwnedValue::from_raw(spawn_on(&mut ctx, SLEEPER)) };
         nvs_runtime::call(
             super::nvs_core_process_handle_kill::HELPER,
             &mut ctx,
-            &[killed],
+            &[killed.get()],
         )
         .expect("a live child is one the operating system will end");
-        let waited = spawn_on(&mut ctx, quick);
-        let result = nvs_runtime::call(
-            super::nvs_core_process_handle_wait::HELPER,
-            &mut ctx,
-            &[waited],
-        )
-        .expect("a child that ends by itself is one to be waited for");
-        let finished = spawn_on(&mut ctx, quick);
-        let ended = watch_stdout(&mut ctx, finished);
+        #[expect(unsafe_code, reason = "this scope owns the handle `spawn` built")]
+        let waited = unsafe { OwnedValue::from_raw(spawn_on(&mut ctx, quick)) };
+        #[expect(unsafe_code, reason = "this scope owns the result `wait` answered with")]
+        let result = unsafe {
+            OwnedValue::from_raw(
+                nvs_runtime::call(
+                    super::nvs_core_process_handle_wait::HELPER,
+                    &mut ctx,
+                    &[waited.get()],
+                )
+                .expect("a child that ends by itself is one to be waited for"),
+            )
+        };
+        #[expect(unsafe_code, reason = "this scope owns the handle `spawn` built")]
+        let finished = unsafe { OwnedValue::from_raw(spawn_on(&mut ctx, quick)) };
+        let ended = watch_stdout(&mut ctx, finished.get());
         ended
             .recv_timeout(std::time::Duration::from_secs(10))
             .expect("a child that runs no test ends by itself");
@@ -2793,17 +2806,10 @@ mod tests {
             Some(&[][..]),
             "nothing was cut off, so nothing is written"
         );
-        #[expect(
-            unsafe_code,
-            reason = "this scope owns the three handles `spawn` built and the result `wait` \
-                      answered with"
-        )]
-        unsafe {
-            result.release();
-            killed.release();
-            waited.release();
-            finished.release();
-        }
+        drop(result);
+        drop(killed);
+        drop(waited);
+        drop(finished);
     }
 
     /// `rule:core-classes/process-refuses-a-shell-target`, driven through the door [`super::nvs_core_process_run`] calls, on a context
@@ -2874,24 +2880,25 @@ mod tests {
         let mut argv = NvsArray::new();
         argv.append(Value::text("--list"));
         let args = [
-            Value::text(program),
-            Value::array(argv),
-            Value::null(),
-            Value::null(),
-            Value::null(),
+            OwnedValue::text(program),
+            OwnedValue::from(argv),
+            OwnedValue::null(),
+            OwnedValue::null(),
+            OwnedValue::null(),
         ];
-        let answered = nvs_runtime::call(super::nvs_core_process_run::HELPER, &mut ctx, &args);
+        let answered = nvs_runtime::call(
+            super::nvs_core_process_run::HELPER,
+            &mut ctx,
+            &args.each_ref().map(OwnedValue::get),
+        );
         let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
-        for argument in args.into_iter().chain(answered) {
-            #[expect(
-                unsafe_code,
-                reason = "the list holds exactly the references it built, and the member \
-                          hands back a reference of its own on the path that succeeds"
-            )]
-            unsafe {
-                argument.release();
-            }
-        }
+        #[expect(
+            unsafe_code,
+            reason = "the member hands back a reference of its own on the path that succeeds"
+        )]
+        let answered = answered.map(|value| unsafe { OwnedValue::from_raw(value) });
+        drop(args);
+        drop(answered);
         refusal.map_or(Ok(()), Err)
     }
 
@@ -3054,28 +3061,36 @@ mod tests {
         for one in argv {
             array.append(Value::text(one));
         }
-        let [cwd, env, timeout] = options;
-        let args = [Value::text(program), Value::array(array), cwd, env, timeout];
-        let answered = nvs_runtime::call(super::nvs_core_process_run::HELPER, &mut ctx, &args);
-        let outcome = match answered {
+        #[expect(unsafe_code, reason = "the caller hands over the three options it built")]
+        let [cwd, env, timeout] = options.map(|option| unsafe { OwnedValue::from_raw(option) });
+        let args = [
+            OwnedValue::text(program),
+            OwnedValue::from(array),
+            cwd,
+            env,
+            timeout,
+        ];
+        let answered = nvs_runtime::call(
+            super::nvs_core_process_run::HELPER,
+            &mut ctx,
+            &args.each_ref().map(OwnedValue::get),
+        );
+        #[expect(
+            unsafe_code,
+            reason = "the member hands back a reference of its own on the path that succeeds"
+        )]
+        let answered = answered.map(|value| unsafe { OwnedValue::from_raw(value) });
+        let outcome = match &answered {
             Ok(result) => {
-                let object = crate::instance::receiver(result, &RESULT, "stderr")
+                let object = crate::instance::receiver(result.get(), &RESULT, "stderr")
                     .expect("a `run` answers a result and nothing else");
                 let stderr = crate::instance::slot(object, STDERR_SLOT);
                 Ok(String::from_utf8_lossy(stderr.as_bytes().unwrap_or_default()).into_owned())
             }
             Err(_) => Err(thrown(&mut ctx)),
         };
-        for argument in args.into_iter().chain(answered) {
-            #[expect(
-                unsafe_code,
-                reason = "the list holds exactly the references it built, and the member \
-                          hands back a reference of its own on the path that succeeds"
-            )]
-            unsafe {
-                argument.release();
-            }
-        }
+        drop(args);
+        drop(answered);
         outcome
     }
 
@@ -3257,14 +3272,18 @@ mod tests {
             array.append(Value::text(one));
         }
         let args = [
-            Value::text(program),
-            Value::array(array),
-            Value::null(),
-            Value::null(),
-            Value::null(),
+            OwnedValue::text(program),
+            OwnedValue::from(array),
+            OwnedValue::null(),
+            OwnedValue::null(),
+            OwnedValue::null(),
         ];
         let started = std::time::Instant::now();
-        let answered = nvs_runtime::call(super::nvs_core_process_run::HELPER, &mut ctx, &args);
+        let answered = nvs_runtime::call(
+            super::nvs_core_process_run::HELPER,
+            &mut ctx,
+            &args.each_ref().map(OwnedValue::get),
+        );
         assert_eq!(
             answered.err(),
             Some(nvs_runtime::FATAL),
@@ -3274,12 +3293,7 @@ mod tests {
             started.elapsed() < std::time::Duration::from_secs(20),
             "the wait lasted as long as the child, so the wall time stopped nothing"
         );
-        for argument in args {
-            #[expect(unsafe_code, reason = "the list holds exactly the references it built")]
-            unsafe {
-                argument.release();
-            }
-        }
+        drop(args);
     }
 
     /// `rule:core-classes/process-options` on `spawn`: the folder and the environment reach the
@@ -3302,23 +3316,33 @@ mod tests {
         let mut ctx = Ctx::buffered();
         ctx.set_config(granting("[capabilities.process]\nexec = true\n"));
 
-        let handle = spawn_with(
-            &mut ctx,
-            REPORTER,
-            [
-                Value::text(folder),
-                env_value(&[("NVS_PROBE", "spawned")]),
-                Value::null(),
-            ],
-        )
-        .expect("a child with a folder and an environment starts");
-        let result = nvs_runtime::call(
-            super::nvs_core_process_handle_wait::HELPER,
-            &mut ctx,
-            &[handle],
-        )
-        .expect("the reporter ends by itself");
-        let object = crate::instance::receiver(result, &RESULT, "stderr")
+        #[expect(unsafe_code, reason = "this case owns the handle `spawn` built")]
+        let handle = unsafe {
+            OwnedValue::from_raw(
+                spawn_with(
+                    &mut ctx,
+                    REPORTER,
+                    [
+                        Value::text(folder),
+                        env_value(&[("NVS_PROBE", "spawned")]),
+                        Value::null(),
+                    ],
+                )
+                .expect("a child with a folder and an environment starts"),
+            )
+        };
+        #[expect(unsafe_code, reason = "this case owns the result `wait` answered with")]
+        let result = unsafe {
+            OwnedValue::from_raw(
+                nvs_runtime::call(
+                    super::nvs_core_process_handle_wait::HELPER,
+                    &mut ctx,
+                    &[handle.get()],
+                )
+                .expect("the reporter ends by itself"),
+            )
+        };
+        let object = crate::instance::receiver(result.get(), &RESULT, "stderr")
             .expect("a `wait` answers a result");
         let stderr = crate::instance::slot(object, STDERR_SLOT);
         let seen = String::from_utf8_lossy(stderr.as_bytes().unwrap_or_default()).into_owned();
@@ -3328,32 +3352,36 @@ mod tests {
             "{seen}"
         );
 
-        let sleeper = spawn_with(
-            &mut ctx,
-            SLEEPER,
-            [
-                Value::null(),
-                Value::null(),
-                crate::time::duration_of(200_000_000),
-            ],
-        )
-        .expect("a child with a timeout starts");
+        #[expect(unsafe_code, reason = "this case owns the handle `spawn` built")]
+        let sleeper = unsafe {
+            OwnedValue::from_raw(
+                spawn_with(
+                    &mut ctx,
+                    SLEEPER,
+                    [
+                        Value::null(),
+                        Value::null(),
+                        crate::time::duration_of(200_000_000),
+                    ],
+                )
+                .expect("a child with a timeout starts"),
+            )
+        };
         let started = std::time::Instant::now();
         // The harness prints its header first, so the read that parks is the one after it.
-        let mut parked = Ok(Value::null());
+        let mut parked: Result<OwnedValue, i32> = Ok(OwnedValue::null());
         for _ in 0..16 {
-            // A read that returned gave this frame its own reference to the bytes.
-            if let Ok(read) = parked {
-                #[expect(unsafe_code, reason = "the case owns the bytes the read returned")]
-                unsafe {
-                    read.release();
-                }
-            }
-            parked = nvs_runtime::call(
+            // A read that returned gave this frame its own reference to the bytes, and it is
+            // dropped before the next read.
+            drop(parked);
+            #[expect(unsafe_code, reason = "the case owns the bytes the read returned")]
+            let read = nvs_runtime::call(
                 super::nvs_core_process_handle_read_stdout::HELPER,
                 &mut ctx,
-                &[sleeper],
-            );
+                &[sleeper.get()],
+            )
+            .map(|value| unsafe { OwnedValue::from_raw(value) });
+            parked = read;
             if parked.is_err() {
                 break;
             }
@@ -3372,7 +3400,7 @@ mod tests {
         let again = nvs_runtime::call(
             super::nvs_core_process_handle_wait::HELPER,
             &mut ctx,
-            &[sleeper],
+            &[sleeper.get()],
         );
         assert!(
             again.is_err(),
@@ -3383,18 +3411,12 @@ mod tests {
         nvs_runtime::call(
             super::nvs_core_process_handle_kill::HELPER,
             &mut ctx,
-            &[sleeper],
+            &[sleeper.get()],
         )
         .expect("`kill` still answers once the timeout has passed");
 
-        for value in [handle, result, sleeper] {
-            #[expect(
-                unsafe_code,
-                reason = "each is a reference this case was handed and has not released"
-            )]
-            unsafe {
-                value.release();
-            }
-        }
+        drop(handle);
+        drop(result);
+        drop(sleeper);
     }
 }

@@ -5169,7 +5169,7 @@ nvs_runtime::nvs_helper! {
 
 #[cfg(test)]
 mod tests {
-    use nvs_runtime::NvsStr;
+    use nvs_runtime::{NvsStr, OwnedValue};
 
     use super::*;
 
@@ -5219,9 +5219,7 @@ mod tests {
                       has handed it nowhere: `for_each` retains and releases \
                       each element around the sink"
         )]
-        unsafe {
-            src.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(src) });
     }
 
     /// A path in a scratch directory one case owns, and the guard that
@@ -5429,22 +5427,21 @@ mod tests {
         let written = path
             .to_str()
             .expect("a scratch path this suite spelled itself");
-        let args = [Value::int(0), Value::text(written), Value::int(0)];
+        let owned = [
+            OwnedValue::int(0),
+            OwnedValue::text(written),
+            OwnedValue::int(0),
+        ];
+        let args = owned.each_ref().map(OwnedValue::get);
         let answered = nvs_runtime::call(nvs_core_io_read::HELPER, ctx, &args);
         let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
-        for argument in args {
-            #[expect(unsafe_code, reason = "the list holds the one reference it built")]
-            unsafe {
-                argument.release();
-            }
-        }
+        drop(owned);
         match answered {
             Ok(value) => {
-                let read = value.as_text().expect("`read` answers a string").len();
                 #[expect(unsafe_code, reason = "the member handed back a reference of its own")]
-                unsafe {
-                    value.release();
-                }
+                let value = unsafe { OwnedValue::from_raw(value) };
+                let read = value.get().as_text().expect("`read` answers a string").len();
+                drop(value);
                 Ok(read)
             }
             Err(_) => Err(refusal.expect("a non-zero status leaves its message in the context")),
@@ -5613,9 +5610,7 @@ mod tests {
         let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
         for argument in args {
             #[expect(unsafe_code, reason = "the list holds the one reference it built")]
-            unsafe {
-                argument.release();
-            }
+            drop(unsafe { OwnedValue::from_raw(argument) });
         }
         answered.map_err(|_| refusal.expect("a non-zero status leaves its message in the context"))
     }
@@ -5798,14 +5793,13 @@ mod tests {
         let mut ctx = reading("1MiB");
         let mut resolve = |path: &str| -> Result<String, String> {
             let value = call_with(nvs_core_io_canonicalize::HELPER, &mut ctx, &[path])?;
+            #[expect(unsafe_code, reason = "the member handed back a reference of its own")]
+            let value = unsafe { OwnedValue::from_raw(value) };
             let text = value
+                .get()
                 .as_text()
                 .expect("`canonicalize` answers a string")
                 .to_owned();
-            #[expect(unsafe_code, reason = "the member handed back a reference of its own")]
-            unsafe {
-                value.release();
-            }
             Ok(text)
         };
         let once = resolve(spelled(&file)).expect("the file is there");
@@ -6033,19 +6027,17 @@ mod tests {
         let mut ctx = reading("1MiB");
         let stat_of = |ctx: &mut nvs_runtime::Ctx, path: &std::path::Path| {
             call_read(nvs_core_io_metadata::HELPER, ctx, &[spelled(path)]).map(|value| {
+                #[expect(unsafe_code, reason = "the member handed back a reference of its own")]
+                let value = unsafe { OwnedValue::from_raw(value) };
                 let slot = |index| {
-                    metadata_slot(&[value], index, "metadata").expect("a `Core\\IO\\Metadata`")
+                    metadata_slot(&[value.get()], index, "metadata")
+                        .expect("a `Core\\IO\\Metadata`")
                 };
-                let answered = (
+                (
                     slot(0).as_uint().expect("the size is a `uint`"),
                     slot(2).as_bool().expect("`isFile` is a `bool`"),
                     slot(3).as_bool().expect("`isDirectory` is a `bool`"),
-                );
-                #[expect(unsafe_code, reason = "the member handed back a reference of its own")]
-                unsafe {
-                    value.release();
-                }
-                answered
+                )
             })
         };
         assert_eq!(
@@ -6259,12 +6251,9 @@ mod tests {
         let mut ctx = reading("1MiB");
         let iso_of = |ctx: &mut nvs_runtime::Ctx, path: &std::path::Path| {
             call_read(nvs_core_io_modified_at::HELPER, ctx, &[spelled(path)]).map(|value| {
-                let iso = crate::time::instant_iso(value).expect("`modifiedAt` answers an Instant");
                 #[expect(unsafe_code, reason = "the member handed back a reference of its own")]
-                unsafe {
-                    value.release();
-                }
-                iso
+                let value = unsafe { OwnedValue::from_raw(value) };
+                crate::time::instant_iso(value.get()).expect("`modifiedAt` answers an Instant")
             })
         };
         assert_eq!(
@@ -6496,21 +6485,19 @@ mod tests {
     /// message the refusal left.
     fn listed(ctx: &mut nvs_runtime::Ctx, path: &std::path::Path) -> Result<Vec<String>, String> {
         let answer = call_with(nvs_core_io_list::HELPER, ctx, &[spelled(path)])?;
+        #[expect(
+            unsafe_code,
+            reason = "the case owns the one reference `list` returned"
+        )]
+        let answer = unsafe { OwnedValue::from_raw(answer) };
         let names: Vec<String> =
-            crate::str::Elements::of(answer.array_ptr().expect("`list` returns an array"))
+            crate::str::Elements::of(answer.get().array_ptr().expect("`list` returns an array"))
                 .map(|name| {
                     name.as_text()
                         .expect("an entry name is a string")
                         .to_owned()
                 })
                 .collect();
-        #[expect(
-            unsafe_code,
-            reason = "the case owns the one reference `list` returned"
-        )]
-        unsafe {
-            answer.release();
-        }
         Ok(names)
     }
 
@@ -6566,49 +6553,41 @@ mod tests {
             &[spelled(path)],
             &[skip],
         )?;
-        assert!(
-            crate::instance::is_instance(answer, &WALK),
-            "`walk` returns its own class"
-        );
-        let mut entries = Vec::new();
-        loop {
-            // The trio takes over one reference per call, as a virtual call does.
-            #[expect(unsafe_code, reason = "each call below takes over one reference")]
-            unsafe {
-                answer.retain();
-            }
-            let stepped = nvs_runtime::call(nvs_core_io_walk_advance::HELPER, ctx, &[answer])
-                .map_err(|_| ctx.take_pending().map(std::borrow::Cow::into_owned));
-            match stepped {
-                Ok(more) if more.as_bool() == Some(true) => {}
-                Ok(_) => break,
-                Err(message) => {
-                    #[expect(unsafe_code, reason = "the case owns the reference `walk` returned")]
-                    unsafe {
-                        answer.release();
-                    }
-                    return Err(message.unwrap_or_default());
-                }
-            }
-            #[expect(unsafe_code, reason = "`current` takes over one reference")]
-            unsafe {
-                answer.retain();
-            }
-            let entry = nvs_runtime::call(nvs_core_io_walk_current::HELPER, ctx, &[answer])
-                .expect("a step that gave `true` has an entry");
-            let relative = call_with_value(nvs_core_io_entry_relative_path::HELPER, ctx, entry);
-            entries.push(relative.replace(std::path::MAIN_SEPARATOR, "/"));
-            #[expect(unsafe_code, reason = "`current` returned a reference of its own")]
-            unsafe {
-                entry.release();
-            }
-        }
         #[expect(
             unsafe_code,
             reason = "the case owns the one reference `walk` returned"
         )]
-        unsafe {
-            answer.release();
+        let answer = unsafe { OwnedValue::from_raw(answer) };
+        assert!(
+            crate::instance::is_instance(answer.get(), &WALK),
+            "`walk` returns its own class"
+        );
+        let mut entries = Vec::new();
+        loop {
+            // The trio takes over one reference per call, as a virtual call does, so each call
+            // gets a clone of the handle.
+            let stepped = nvs_runtime::call(
+                nvs_core_io_walk_advance::HELPER,
+                ctx,
+                &[answer.clone().into_raw()],
+            )
+            .map_err(|_| ctx.take_pending().map(std::borrow::Cow::into_owned));
+            match stepped {
+                Ok(more) if more.as_bool() == Some(true) => {}
+                Ok(_) => break,
+                Err(message) => return Err(message.unwrap_or_default()),
+            }
+            let entry = nvs_runtime::call(
+                nvs_core_io_walk_current::HELPER,
+                ctx,
+                &[answer.clone().into_raw()],
+            )
+            .expect("a step that gave `true` has an entry");
+            #[expect(unsafe_code, reason = "`current` returned a reference of its own")]
+            let entry = unsafe { OwnedValue::from_raw(entry) };
+            let relative =
+                call_with_value(nvs_core_io_entry_relative_path::HELPER, ctx, entry.get());
+            entries.push(relative.replace(std::path::MAIN_SEPARATOR, "/"));
         }
         Ok(entries)
     }
@@ -6621,15 +6600,13 @@ mod tests {
     ) -> String {
         let answer =
             nvs_runtime::call(member, ctx, &[entry]).expect("an entry member never throws");
-        let text = answer
+        #[expect(unsafe_code, reason = "the member returned a reference of its own")]
+        let answer = unsafe { OwnedValue::from_raw(answer) };
+        answer
+            .get()
             .as_text()
             .expect("the member returns a string")
-            .to_owned();
-        #[expect(unsafe_code, reason = "the member returned a reference of its own")]
-        unsafe {
-            answer.release();
-        }
-        text
+            .to_owned()
     }
 
     /// `Core\IO::walk` gives every file and folder under the root as a path relative to it,
@@ -6703,12 +6680,9 @@ mod tests {
     fn core_io_temporary_dir_makes_a_new_empty_folder_each_call_and_needs_fs_write() {
         let made = |ctx: &mut nvs_runtime::Ctx| {
             call_with(nvs_core_io_create_temporary_directory::HELPER, ctx, &[]).map(|value| {
-                let path = std::path::PathBuf::from(value.as_text().expect("a path is a string"));
                 #[expect(unsafe_code, reason = "the member handed back a reference of its own")]
-                unsafe {
-                    value.release();
-                }
-                path
+                let value = unsafe { OwnedValue::from_raw(value) };
+                std::path::PathBuf::from(value.get().as_text().expect("a path is a string"))
             })
         };
         let mut ctx = writing();
@@ -6754,12 +6728,9 @@ mod tests {
         std::fs::write(root.join("sub").join("a.txt"), b"x").expect("a file inside the base");
         let within = |ctx: &mut nvs_runtime::Ctx, base: &std::path::Path, path: &str| {
             call_with(nvs_core_io_within::HELPER, ctx, &[spelled(base), path]).map(|value| {
-                let answer = value.as_text().expect("a path is a string").to_owned();
                 #[expect(unsafe_code, reason = "the member handed back a reference of its own")]
-                unsafe {
-                    value.release();
-                }
-                answer
+                let value = unsafe { OwnedValue::from_raw(value) };
+                value.get().as_text().expect("a path is a string").to_owned()
             })
         };
 
@@ -6836,9 +6807,7 @@ mod tests {
                 )
                 .map(|value| {
                     #[expect(unsafe_code, reason = "the member handed back a reference of its own")]
-                    unsafe {
-                        value.release();
-                    }
+                    drop(unsafe { OwnedValue::from_raw(value) });
                 });
                 assert_eq!(
                     plain.is_ok(),
@@ -6874,9 +6843,7 @@ mod tests {
             let refused = call_with(nvs_core_io_within::HELPER, ctx, &[spelled(root), alias])
                 .map(|value| {
                     #[expect(unsafe_code, reason = "the member handed back a reference of its own")]
-                    unsafe {
-                        value.release();
-                    }
+                    drop(unsafe { OwnedValue::from_raw(value) });
                 })
                 .expect_err(alias);
             assert!(refused.contains("on any platform"), "{alias}: {refused}");
@@ -6892,42 +6859,40 @@ mod tests {
     /// inside the loop.
     fn lined(ctx: &mut nvs_runtime::Ctx, path: &std::path::Path) -> Result<Vec<String>, String> {
         let answer = call_sited_read(nvs_core_io_lines::HELPER, ctx, &[spelled(path)])?;
+        #[expect(
+            unsafe_code,
+            reason = "the case owns the one reference `lines` returned"
+        )]
+        let answer = unsafe { OwnedValue::from_raw(answer) };
         assert!(
-            crate::instance::is_instance(answer, &LINES),
+            crate::instance::is_instance(answer.get(), &LINES),
             "`lines` returns its own class"
         );
         let mut lines = Vec::new();
         let ended = loop {
-            #[expect(unsafe_code, reason = "each call below takes over one reference")]
-            unsafe {
-                answer.retain();
-            }
-            let stepped = nvs_runtime::call(nvs_core_io_lines_advance::HELPER, ctx, &[answer])
-                .map_err(|_| ctx.take_pending().map(std::borrow::Cow::into_owned));
+            // Each call below takes over one reference, so each gets a clone of the handle.
+            let stepped = nvs_runtime::call(
+                nvs_core_io_lines_advance::HELPER,
+                ctx,
+                &[answer.clone().into_raw()],
+            )
+            .map_err(|_| ctx.take_pending().map(std::borrow::Cow::into_owned));
             match stepped {
                 Ok(more) if more.as_bool() == Some(true) => {}
                 Ok(_) => break Ok(()),
                 Err(message) => break Err(message.unwrap_or_default()),
             }
-            #[expect(unsafe_code, reason = "`current` takes over one reference")]
-            unsafe {
-                answer.retain();
-            }
-            let line = nvs_runtime::call(nvs_core_io_lines_current::HELPER, ctx, &[answer])
-                .expect("a step that gave `true` has a line");
-            lines.push(line.as_text().expect("a line is a string").to_owned());
+            let line = nvs_runtime::call(
+                nvs_core_io_lines_current::HELPER,
+                ctx,
+                &[answer.clone().into_raw()],
+            )
+            .expect("a step that gave `true` has a line");
             #[expect(unsafe_code, reason = "`current` returned a reference of its own")]
-            unsafe {
-                line.release();
-            }
+            let line = unsafe { OwnedValue::from_raw(line) };
+            lines.push(line.get().as_text().expect("a line is a string").to_owned());
         };
-        #[expect(
-            unsafe_code,
-            reason = "the case owns the one reference `lines` returned"
-        )]
-        unsafe {
-            answer.release();
-        }
+        drop(answer);
         ended.map(|()| lines)
     }
 
@@ -6985,15 +6950,12 @@ mod tests {
         let mut ctx = reading("1MiB");
         let read = |ctx: &mut nvs_runtime::Ctx, path: &std::path::Path| {
             call_sited_read(nvs_core_io_read::HELPER, ctx, &[spelled(path)]).map(|value| {
-                let text = value.as_text().expect("`read` returns a string").to_owned();
                 #[expect(
                     unsafe_code,
                     reason = "the case owns the one reference `read` returned"
                 )]
-                unsafe {
-                    value.release();
-                }
-                text
+                let value = unsafe { OwnedValue::from_raw(value) };
+                value.get().as_text().expect("`read` returns a string").to_owned()
             })
         };
 
@@ -7033,29 +6995,25 @@ mod tests {
         const LATIN1: i64 = 4;
         let (_dir, path) = scratch("read-text.txt");
         let read_text = |ctx: &mut nvs_runtime::Ctx, path: &std::path::Path, charset: i64| {
-            let args = [
-                Value::int(0),
-                Value::text(spelled(path)),
-                Value::int(charset),
-                Value::int(0),
+            let owned = [
+                OwnedValue::int(0),
+                OwnedValue::text(spelled(path)),
+                OwnedValue::int(charset),
+                OwnedValue::int(0),
             ];
+            let args = owned.each_ref().map(OwnedValue::get);
             let answered = nvs_runtime::call(nvs_core_io_read_text::HELPER, ctx, &args);
             let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
-            #[expect(unsafe_code, reason = "the list holds the one reference it built")]
-            unsafe {
-                args[1].release();
-            }
+            drop(owned);
             answered
                 .map(|value| {
-                    let text = value
+                    #[expect(unsafe_code, reason = "the case owns the one reference returned")]
+                    let value = unsafe { OwnedValue::from_raw(value) };
+                    value
+                        .get()
                         .as_text()
                         .expect("`readText` returns a string")
-                        .to_owned();
-                    #[expect(unsafe_code, reason = "the case owns the one reference returned")]
-                    unsafe {
-                        value.release();
-                    }
-                    text
+                        .to_owned()
                 })
                 .map_err(|_| refusal.expect("a non-zero status leaves its message in the context"))
         };
@@ -7097,32 +7055,33 @@ mod tests {
     /// index a call site passes, closing the handle it returned, or the message the refusal
     /// left in `ctx`.
     fn opened(ctx: &mut nvs_runtime::Ctx, path: &std::path::Path, mode: i64) -> Result<(), String> {
-        let args = [Value::text(spelled(path)), Value::int(mode), Value::int(0)];
+        let owned = [
+            OwnedValue::text(spelled(path)),
+            OwnedValue::int(mode),
+            OwnedValue::int(0),
+        ];
+        let args = owned.each_ref().map(OwnedValue::get);
         let answered = nvs_runtime::call(nvs_core_io_open::HELPER, ctx, &args);
         let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
         let outcome = match answered {
             Ok(handle) => {
-                assert!(
-                    crate::instance::is_instance(handle, &FILE),
-                    "`open` returns a `Core\\IO\\File`"
-                );
-                nvs_runtime::call(nvs_core_io_file_close::HELPER, ctx, &[handle])
-                    .expect("a handle `open` just returned closes");
                 #[expect(
                     unsafe_code,
                     reason = "the case owns the one reference `open` returned"
                 )]
-                unsafe {
-                    handle.release();
-                }
+                let handle = unsafe { OwnedValue::from_raw(handle) };
+                assert!(
+                    crate::instance::is_instance(handle.get(), &FILE),
+                    "`open` returns a `Core\\IO\\File`"
+                );
+                nvs_runtime::call(nvs_core_io_file_close::HELPER, ctx, &[handle.get()])
+                    .expect("a handle `open` just returned closes");
+                drop(handle);
                 Ok(())
             }
             Err(_) => Err(refusal.expect("a non-zero status leaves its message in the context")),
         };
-        #[expect(unsafe_code, reason = "the list holds the one reference it built")]
-        unsafe {
-            args[0].release();
-        }
+        drop(owned);
         outcome
     }
 
@@ -7208,12 +7167,13 @@ mod tests {
         let text_of_input = |input: &[u8]| {
             let value = read_to_text(&ctx, &mut std::io::Cursor::new(input.to_vec()))
                 .unwrap_or_else(|fault| panic!("{input:?} is text: {fault:?}"));
-            let answer = value.as_text().expect("the answer is a string").to_owned();
             #[expect(unsafe_code, reason = "the reader handed back a reference of its own")]
-            unsafe {
-                value.release();
-            }
-            answer
+            let value = unsafe { OwnedValue::from_raw(value) };
+            value
+                .get()
+                .as_text()
+                .expect("the answer is a string")
+                .to_owned()
         };
         assert_eq!(
             text_of_input(b"one\ntwo\nCaf\xc3\xa9\n"),
@@ -7223,14 +7183,15 @@ mod tests {
 
         let mut once = std::io::Cursor::new(b"only once".to_vec());
         let first = read_to_text(&ctx, &mut once).expect("the whole input");
+        #[expect(unsafe_code, reason = "the read handed back a reference of its own")]
+        let first = unsafe { OwnedValue::from_raw(first) };
         let second = read_to_text(&ctx, &mut once).expect("an input that has ended");
-        assert_eq!(first.as_text(), Some("only once"));
-        assert_eq!(second.as_text(), Some(""));
-        #[expect(unsafe_code, reason = "each read handed back a reference of its own")]
-        unsafe {
-            first.release();
-            second.release();
-        }
+        #[expect(unsafe_code, reason = "the read handed back a reference of its own")]
+        let second = unsafe { OwnedValue::from_raw(second) };
+        assert_eq!(first.get().as_text(), Some("only once"));
+        assert_eq!(second.get().as_text(), Some(""));
+        drop(first);
+        drop(second);
 
         let refused = read_to_text(&ctx, &mut std::io::Cursor::new(b"ok\0ok\xff".to_vec()))
             .expect_err("a byte that is never UTF-8 is not text");
@@ -7277,10 +7238,15 @@ mod tests {
         input.extend_from_slice(b"\x00\xff\xfe");
         let mut source = std::io::Cursor::new(input);
         let stream = crate::instance::build(&STDIN_STREAM, [Value::null()]);
+        #[expect(
+            unsafe_code,
+            reason = "the test built the stream and owns its reference"
+        )]
+        let stream = unsafe { OwnedValue::from_raw(stream) };
         let mut chunks: Vec<Vec<u8>> = Vec::new();
         loop {
-            let more = stdin_stream_step(stream, &mut source).expect("the read");
-            let chunk = stdin_stream_chunk(stream).expect("the slot");
+            let more = stdin_stream_step(stream.get(), &mut source).expect("the read");
+            let chunk = stdin_stream_chunk(stream.get()).expect("the slot");
             if more.as_bool() != Some(true) {
                 assert_eq!(
                     chunk.tag(),
@@ -7289,11 +7255,9 @@ mod tests {
                 );
                 break;
             }
-            chunks.push(chunk.as_bytes().expect("a chunk is bytes").to_vec());
             #[expect(unsafe_code, reason = "`current` handed back a reference of its own")]
-            unsafe {
-                chunk.release();
-            }
+            let chunk = unsafe { OwnedValue::from_raw(chunk) };
+            chunks.push(chunk.get().as_bytes().expect("a chunk is bytes").to_vec());
         }
         assert_eq!(chunks.len(), 2, "one full chunk and the rest");
         assert_eq!(chunks[0].len(), STDIN_CHUNK);
@@ -7305,7 +7269,7 @@ mod tests {
                 Err(std::io::Error::other("the writer went away"))
             }
         }
-        let failed = stdin_stream_step(stream, &mut Broken).expect_err("a failed read");
+        let failed = stdin_stream_step(stream.get(), &mut Broken).expect_err("a failed read");
         let Fault::Thrown(nvs_runtime::ThrownClass::Io, message) = failed else {
             panic!("a failed read is an `IOError`: {failed:?}");
         };
@@ -7313,13 +7277,7 @@ mod tests {
             message.contains("Core\\IO::stdinStream") && message.contains("the writer went away"),
             "{message}"
         );
-        #[expect(
-            unsafe_code,
-            reason = "the test built the stream and owns its reference"
-        )]
-        unsafe {
-            stream.release();
-        }
+        drop(stream);
     }
 
     /// `Core\IO::FileMode::ReadWrite`'s case index, as a call site passes it.
@@ -7338,17 +7296,15 @@ mod tests {
     /// `Core\IO::open(path, ReadWrite)` under `ctx`, as the handle a program holds. The caller
     /// owns the one reference returned.
     fn handle_on(ctx: &mut nvs_runtime::Ctx, path: &std::path::Path) -> Value {
-        let args = [
-            Value::text(spelled(path)),
-            Value::int(READ_WRITE),
-            Value::int(0),
+        let owned = [
+            OwnedValue::text(spelled(path)),
+            OwnedValue::int(READ_WRITE),
+            OwnedValue::int(0),
         ];
+        let args = owned.each_ref().map(OwnedValue::get);
         let handle =
             nvs_runtime::call(nvs_core_io_open::HELPER, ctx, &args).expect("a scratch file opens");
-        #[expect(unsafe_code, reason = "the list holds the one reference it built")]
-        unsafe {
-            args[0].release();
-        }
+        drop(owned);
         handle
     }
 
@@ -7375,9 +7331,7 @@ mod tests {
             unsafe_code,
             reason = "the case owns the one reference `open` returned"
         )]
-        unsafe {
-            handle.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(handle) });
     }
 
     /// `Core\IO\File::close` releases the descriptor with what was written already on disk,
@@ -7393,13 +7347,10 @@ mod tests {
         let (_dir, path) = scratch("file-close.txt");
         let mut ctx = handling();
         let file = handle_on(&mut ctx, &path);
-        let text = Value::text("kept");
-        on_handle(&mut ctx, nvs_core_io_file_write::HELPER, file, &[text])
+        let text = OwnedValue::text("kept");
+        on_handle(&mut ctx, nvs_core_io_file_write::HELPER, file, &[text.get()])
             .expect("an open handle writes");
-        #[expect(unsafe_code, reason = "the case owns the text it built")]
-        unsafe {
-            text.release();
-        }
+        drop(text);
         on_handle(&mut ctx, nvs_core_io_file_close::HELPER, file, &[])
             .expect("an open handle closes");
         assert_eq!(std::fs::read(&path).expect("the closed file"), b"kept");
@@ -7435,13 +7386,10 @@ mod tests {
         let file = handle_on(&mut ctx, &path);
         on_handle(&mut ctx, nvs_core_io_file_flush::HELPER, file, &[])
             .expect("nothing written flushes");
-        let text = Value::text("line one\n");
-        on_handle(&mut ctx, nvs_core_io_file_write::HELPER, file, &[text])
+        let text = OwnedValue::text("line one\n");
+        on_handle(&mut ctx, nvs_core_io_file_write::HELPER, file, &[text.get()])
             .expect("an open handle writes");
-        #[expect(unsafe_code, reason = "the case owns the text it built")]
-        unsafe {
-            text.release();
-        }
+        drop(text);
         assert_eq!(std::fs::read(&path).expect("the file"), b"line one\n");
         for _ in 0..2 {
             on_handle(&mut ctx, nvs_core_io_file_flush::HELPER, file, &[])
@@ -7520,12 +7468,9 @@ mod tests {
         let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
         match answered {
             Ok(text) => {
-                let owned = text.as_text().expect("`read` returns a string").to_owned();
                 #[expect(unsafe_code, reason = "the case owns the string `read` returned")]
-                unsafe {
-                    text.release();
-                }
-                Ok(owned)
+                let text = unsafe { OwnedValue::from_raw(text) };
+                Ok(text.get().as_text().expect("`read` returns a string").to_owned())
             }
             Err(_) => Err(refusal.expect("a non-zero status leaves its message in the context")),
         }
@@ -7614,15 +7559,14 @@ mod tests {
         match answered {
             Ok(line) if line.tag() == Some(Tag::Null) => Ok(None),
             Ok(line) => {
-                let owned = line
-                    .as_text()
-                    .expect("`readLine` returns a string")
-                    .to_owned();
                 #[expect(unsafe_code, reason = "the case owns the string `readLine` returned")]
-                unsafe {
-                    line.release();
-                }
-                Ok(Some(owned))
+                let line = unsafe { OwnedValue::from_raw(line) };
+                Ok(Some(
+                    line.get()
+                        .as_text()
+                        .expect("`readLine` returns a string")
+                        .to_owned(),
+                ))
             }
             Err(_) => Err(refusal.expect("a non-zero status leaves its message in the context")),
         }
@@ -7737,13 +7681,10 @@ mod tests {
         assert_eq!(read_on(&mut ctx, file, 3).as_deref(), Ok("two"));
         assert_eq!(read_line_on(&mut ctx, file), Ok(Some(String::new())));
         assert_eq!(read_line_on(&mut ctx, file), Ok(Some("three".to_owned())));
-        let four = Value::text("FOUR");
-        on_handle(&mut ctx, nvs_core_io_file_write::HELPER, file, &[four])
+        let four = OwnedValue::text("FOUR");
+        on_handle(&mut ctx, nvs_core_io_file_write::HELPER, file, &[four.get()])
             .expect("the handle writes");
-        #[expect(unsafe_code, reason = "the case owns the string it built")]
-        unsafe {
-            four.release();
-        }
+        drop(four);
         assert_eq!(read_line_on(&mut ctx, file), Ok(None));
         on_handle(
             &mut ctx,
@@ -7767,13 +7708,11 @@ mod tests {
     /// `Core\IO\File::write($data)` on `handle`: the count it returned, or the message its
     /// refusal left in `ctx`.
     fn write_on(ctx: &mut nvs_runtime::Ctx, handle: Value, data: &str) -> Result<u64, String> {
-        let text = Value::text(data);
-        let answered = nvs_runtime::call(nvs_core_io_file_write::HELPER, ctx, &[handle, text]);
+        let text = OwnedValue::text(data);
+        let answered =
+            nvs_runtime::call(nvs_core_io_file_write::HELPER, ctx, &[handle, text.get()]);
         let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
-        #[expect(unsafe_code, reason = "the case owns the string it built")]
-        unsafe {
-            text.release();
-        }
+        drop(text);
         match answered {
             Ok(count) => Ok(count.as_uint().expect("`write` returns a uint")),
             Err(_) => Err(refusal.expect("a non-zero status leaves its message in the context")),
@@ -7809,13 +7748,15 @@ mod tests {
             Some("café au lait")
         );
 
-        let args = [Value::text(spelled(&path)), Value::int(0), Value::int(0)];
+        let owned = [
+            OwnedValue::text(spelled(&path)),
+            OwnedValue::int(0),
+            OwnedValue::int(0),
+        ];
+        let args = owned.each_ref().map(OwnedValue::get);
         let reader =
             nvs_runtime::call(nvs_core_io_open::HELPER, &mut ctx, &args).expect("a file opens");
-        #[expect(unsafe_code, reason = "the list holds the one reference it built")]
-        unsafe {
-            args[0].release();
-        }
+        drop(owned);
         let refused = write_on(&mut ctx, reader, "lost").expect_err("a reader cannot write");
         assert!(refused.contains(r"Core\IO\File::write"), "{refused}");
         on_handle(&mut ctx, nvs_core_io_file_close::HELPER, reader, &[])
@@ -8011,13 +7952,15 @@ mod tests {
         let_go(file);
 
         std::fs::write(&path, "kept").expect("a scratch file");
-        let args = [Value::text(spelled(&path)), Value::int(0), Value::int(0)];
+        let owned = [
+            OwnedValue::text(spelled(&path)),
+            OwnedValue::int(0),
+            OwnedValue::int(0),
+        ];
+        let args = owned.each_ref().map(OwnedValue::get);
         let reader =
             nvs_runtime::call(nvs_core_io_open::HELPER, &mut ctx, &args).expect("a file opens");
-        #[expect(unsafe_code, reason = "the list holds the one reference it built")]
-        unsafe {
-            args[0].release();
-        }
+        drop(owned);
         let refused = on_handle(
             &mut ctx,
             nvs_core_io_file_truncate::HELPER,
@@ -8035,15 +7978,13 @@ mod tests {
 
     /// The octets a returned `bytes` value has, released.
     fn octets_of(value: Value) -> Vec<u8> {
-        let octets = value
+        #[expect(unsafe_code, reason = "the case owns the value the member returned")]
+        let value = unsafe { OwnedValue::from_raw(value) };
+        value
+            .get()
             .as_bytes()
             .expect("the member returns `bytes`")
-            .to_vec();
-        #[expect(unsafe_code, reason = "the case owns the value the member returned")]
-        unsafe {
-            value.release();
-        }
-        octets
+            .to_vec()
     }
 
     /// `Core\IO\File::readBytes(max)` on `handle`: the octets it returned.
@@ -8120,27 +8061,34 @@ mod tests {
     fn io_write_and_append_take_bytes() {
         let (_dir, path) = scratch("written.bin");
         let mut ctx = writing();
-        let target = Value::text(spelled(&path));
-        let first = Value::bytes(nvs_runtime::NvsStr::new(b"\x00\xff"));
+        let target = OwnedValue::text(spelled(&path));
+        let first = OwnedValue::bytes(nvs_runtime::NvsStr::new(b"\x00\xff"));
         let site = Value::int(0);
-        nvs_runtime::call(nvs_core_io_write::HELPER, &mut ctx, &[target, first, site])
-            .expect("`write` writes");
-        let more = Value::bytes(nvs_runtime::NvsStr::new(b"\x01"));
-        nvs_runtime::call(nvs_core_io_append::HELPER, &mut ctx, &[target, more, site])
-            .expect("`append` adds");
-        let text = Value::text("z");
-        nvs_runtime::call(nvs_core_io_append::HELPER, &mut ctx, &[target, text, site])
-            .expect("`append` adds");
+        nvs_runtime::call(
+            nvs_core_io_write::HELPER,
+            &mut ctx,
+            &[target.get(), first.get(), site],
+        )
+        .expect("`write` writes");
+        let more = OwnedValue::bytes(nvs_runtime::NvsStr::new(b"\x01"));
+        nvs_runtime::call(
+            nvs_core_io_append::HELPER,
+            &mut ctx,
+            &[target.get(), more.get(), site],
+        )
+        .expect("`append` adds");
+        let text = OwnedValue::text("z");
+        nvs_runtime::call(
+            nvs_core_io_append::HELPER,
+            &mut ctx,
+            &[target.get(), text.get(), site],
+        )
+        .expect("`append` adds");
         assert_eq!(
             std::fs::read(&path).expect("the file exists"),
             b"\x00\xff\x01z"
         );
-        #[expect(unsafe_code, reason = "the case owns the four values it built")]
-        unsafe {
-            for value in [target, first, more, text] {
-                value.release();
-            }
-        }
+        drop([target, first, more, text]);
     }
 
     /// A `write` in a recorded request files one `file` event under the member's name.
@@ -8156,13 +8104,13 @@ mod tests {
         let mut sites = nvs_runtime::QuerySites::new();
         sites.push("shop.nvs", 4, "aa");
         ctx.set_query_sites(std::sync::Arc::new(sites));
-        let target = Value::text(spelled(&path));
-        let content = Value::text("recorded");
+        let target = OwnedValue::text(spelled(&path));
+        let content = OwnedValue::text("recorded");
 
         nvs_runtime::call(
             nvs_core_io_write::HELPER,
             &mut ctx,
-            &[target, content, Value::int(1)],
+            &[target.get(), content.get(), Value::int(1)],
         )
         .expect("`fs.write` is granted everywhere");
 
@@ -8178,11 +8126,8 @@ mod tests {
             "the write files one `file` event named after the member"
         );
 
-        #[expect(unsafe_code, reason = "the case owns the two values it built")]
-        unsafe {
-            target.release();
-            content.release();
-        }
+        drop(target);
+        drop(content);
         let _ = std::fs::remove_file(&path);
     }
 
@@ -8225,7 +8170,12 @@ mod tests {
         let (_dir, path) = scratch("write-only.bin");
         let mut ctx = handling();
         for (mode, name) in [(1, "FileMode::Write"), (2, "FileMode::Append")] {
-            let args = [Value::text(spelled(&path)), Value::int(mode), Value::int(0)];
+            let owned = [
+                OwnedValue::text(spelled(&path)),
+                OwnedValue::int(mode),
+                OwnedValue::int(0),
+            ];
+            let args = owned.each_ref().map(OwnedValue::get);
             let handle = nvs_runtime::call(nvs_core_io_open::HELPER, &mut ctx, &args)
                 .expect("a scratch file opens");
             let made =
@@ -8238,10 +8188,7 @@ mod tests {
                 Ok(_) => panic!("a write-only handle became a source"),
             }
             let_go(handle);
-            #[expect(unsafe_code, reason = "the list holds the one reference it built")]
-            unsafe {
-                args[0].release();
-            }
+            drop(owned);
         }
     }
 }

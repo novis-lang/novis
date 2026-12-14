@@ -7003,7 +7003,7 @@ nvs_runtime::nvs_helper! {
 mod tests {
     use nvs_runtime::{
         ClassDesc, ClassTable, CodecField, CodecTy, Ctx, Fault, NvsArray, NvsObj, NvsStr,
-        OutputSink, ShapeCodec, Tag, ThrownClass, Value, call,
+        OutputSink, OwnedValue, ShapeCodec, Tag, ThrownClass, Value, call,
     };
 
     /// The two halves of an inline shape's contract: the class whose slots the
@@ -7177,9 +7177,7 @@ mod tests {
         reason = "each caller built or was handed the one reference it drops here"
     )]
     fn dropped(value: Value) {
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(value) });
     }
 
     /// Every issue on a `ParseError` as `(path, message)`, in the order the
@@ -7233,19 +7231,11 @@ mod tests {
         array.unset(b"a");
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let subject = Value::array(array);
-        let result = call(super::nvs_core_arr_count::HELPER, &mut ctx, &[subject])
+        let subject = OwnedValue::from(array);
+        let result = call(super::nvs_core_arr_count::HELPER, &mut ctx, &[subject.get()])
             .expect("counting an array never fails");
         assert_eq!(result.as_uint(), Some(1));
-
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the one reference it built above, and the \
-                      helper borrowed rather than consumed it"
-        )]
-        unsafe {
-            subject.release();
-        }
+        drop(subject);
     }
 
     /// Once the result is refused a growth, the walk stops at the next nested
@@ -7266,14 +7256,14 @@ mod tests {
             }
             rows.append(Value::array(row));
         }
-        let subject = Value::array(rows);
+        let subject = OwnedValue::from(rows);
         let mut ctx = Ctx::new(OutputSink::Sink);
         ctx.set_memory_limit(LIMIT);
 
         let answered = call(
             super::nvs_core_arr_flatten_deep::HELPER,
             &mut ctx,
-            &[subject],
+            &[subject.get()],
         );
 
         assert!(answered.is_err(), "16 rows of {width} values do not fit");
@@ -7284,10 +7274,7 @@ mod tests {
             ctx.memory_peak()
         );
         drop(ctx);
-        #[expect(unsafe_code, reason = "this test owns the one reference it built")]
-        unsafe {
-            subject.release();
-        }
+        drop(subject);
     }
 
     /// Both spellings of a key find the same entry, which is what `key_bytes`
@@ -7299,14 +7286,14 @@ mod tests {
         let mut array = NvsArray::new();
         array.set(NvsStr::new(b"5"), Value::int(1));
         array.set(NvsStr::new(b"name"), Value::int(2));
-        let subject = Value::array(array);
+        let subject = OwnedValue::from(array);
 
         let asked = |key: Value| {
             let mut ctx = Ctx::new(OutputSink::Sink);
             let found = call(
                 super::nvs_core_arr_has_key::HELPER,
                 &mut ctx,
-                &[subject, key],
+                &[subject.get(), key],
             )
             .expect("asking never fails")
             .as_bool()
@@ -7319,15 +7306,7 @@ mod tests {
         assert!(asked(Value::text("name")));
         assert!(!asked(Value::int(6)));
         assert!(!asked(Value::text("nope")));
-
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the one reference it built above, and the \
-                      helper borrowed rather than consumed it"
-        )]
-        unsafe {
-            subject.release();
-        }
+        drop(subject);
     }
 
     /// [`super::key_bytes`] renders an integer into a twenty-byte buffer on the
@@ -7336,7 +7315,7 @@ mod tests {
     fn key_bytes_renders_the_longest_integers_whole() {
         let lowest = Value::int(i64::MIN);
         let highest = Value::uint(u64::MAX);
-        let text = Value::text("name");
+        let text = OwnedValue::text("name");
         assert_eq!(
             &*super::key_bytes(&lowest, "test").unwrap(),
             b"-9223372036854775808"
@@ -7345,17 +7324,8 @@ mod tests {
             &*super::key_bytes(&highest, "test").unwrap(),
             b"18446744073709551615"
         );
-        assert_eq!(&*super::key_bytes(&text, "test").unwrap(), b"name");
+        assert_eq!(&*super::key_bytes(&text.get(), "test").unwrap(), b"name");
         assert!(super::key_bytes(&Value::bool(true), "test").is_err());
-
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the one reference it built above, and \
-                      `key_bytes` only borrowed it"
-        )]
-        unsafe {
-            text.release();
-        }
     }
 
     /// The borrowed handle `hasKey` reads through must not disturb the
@@ -7400,20 +7370,13 @@ mod tests {
             for key in keys {
                 array.set(NvsStr::new(key), Value::int(1));
             }
-            let subject = Value::array(array);
+            let subject = OwnedValue::from(array);
             let mut ctx = Ctx::new(OutputSink::Sink);
-            let answer = call(super::nvs_core_arr_is_list::HELPER, &mut ctx, &[subject])
+            let answer = call(super::nvs_core_arr_is_list::HELPER, &mut ctx, &[subject.get()])
                 .expect("asking never fails")
                 .as_bool()
                 .expect("isList returns a bool");
-            #[expect(
-                unsafe_code,
-                reason = "this test owns the one reference it built above, and \
-                          the helper borrowed rather than consumed it"
-            )]
-            unsafe {
-                subject.release();
-            }
+            drop(subject);
             answer
         };
         assert!(asked(&[]));
@@ -7428,22 +7391,15 @@ mod tests {
         array.set(NvsStr::new(b"0"), Value::int(1));
         array.set(NvsStr::new(b"1"), Value::int(2));
         array.unset(b"0");
-        let subject = Value::array(array);
+        let subject = OwnedValue::from(array);
         let mut ctx = Ctx::new(OutputSink::Sink);
         assert_eq!(
-            call(super::nvs_core_arr_is_list::HELPER, &mut ctx, &[subject])
+            call(super::nvs_core_arr_is_list::HELPER, &mut ctx, &[subject.get()])
                 .expect("asking never fails")
                 .as_bool(),
             Some(false)
         );
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the one reference it built above, and the \
-                      helper borrowed rather than consumed it"
-        )]
-        unsafe {
-            subject.release();
-        }
+        drop(subject);
     }
 
     /// `values` renumbers from zero and keeps insertion order, and takes a
@@ -7565,8 +7521,12 @@ mod tests {
                           drop, so reading a value leaves the result holding it"
             )]
             let held = unsafe {
-                held.retain();
-                NvsArray::from_raw(held.array_ptr().expect("every value here is an array"))
+                NvsArray::from_raw(
+                    OwnedValue::retained(held)
+                        .into_raw()
+                        .array_ptr()
+                        .expect("every value here is an array"),
+                )
             };
             let mut entries = Vec::new();
             let mut inner = 0usize;
@@ -7973,11 +7933,9 @@ mod tests {
             reason = "the reader below releases the reference it is handed, and \
                       this test still owns the subject afterwards"
         )]
-        unsafe {
-            subject.retain();
-        }
+        let handed = unsafe { OwnedValue::retained(subject) }.into_raw();
         assert_eq!(
-            references_of(subject),
+            references_of(handed),
             vec![(b"b".to_vec(), 1), (b"a".to_vec(), 1), (b"c".to_vec(), 1)]
         );
 
@@ -8204,13 +8162,13 @@ mod tests {
         for (key, value) in entries {
             array.set(NvsStr::new(key), *value);
         }
-        let subject = Value::array(array);
+        let subject = OwnedValue::from(array);
         let mut ctx = Ctx::new(OutputSink::Sink);
         let result = call(
             super::nvs_core_arr_sort::HELPER,
             &mut ctx,
             &[
-                subject,
+                subject.get(),
                 Value::null(),
                 Value::int(i64::from(descending)),
                 Value::null(),
@@ -8221,14 +8179,10 @@ mod tests {
         #[expect(
             unsafe_code,
             reason = "the helper returned one fresh reference, which the handle \
-                      takes over and releases on drop, and this test still owns \
-                      the subject it built"
+                      takes over and releases on drop"
         )]
-        let out = unsafe {
-            let out = NvsArray::from_raw(result.array_ptr().expect("sort returns an array"));
-            subject.release();
-            out
-        };
+        let out = unsafe { NvsArray::from_raw(result.array_ptr().expect("sort returns an array")) };
+        drop(subject);
         let mut rendered = Vec::new();
         let mut from = 0usize;
         while let Some(slot) = out.next_slot(from) {
@@ -8383,13 +8337,13 @@ mod tests {
         let mut array = NvsArray::new();
         array.set(NvsStr::new(b"0"), Value::int(1));
         array.set(NvsStr::new(b"1"), Value::array(NvsArray::new()));
-        let subject = Value::array(array);
+        let subject = OwnedValue::from(array);
         let mut ctx = Ctx::new(OutputSink::Sink);
         let status = call(
             super::nvs_core_arr_sort::HELPER,
             &mut ctx,
             &[
-                subject,
+                subject.get(),
                 Value::null(),
                 Value::int(0),
                 Value::null(),
@@ -8398,14 +8352,7 @@ mod tests {
         )
         .expect_err("an int and an array have no order");
         assert_eq!(status, nvs_runtime::THROWN);
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the one reference it built above, and the \
-                      helper borrowed rather than consumed it"
-        )]
-        unsafe {
-            subject.release();
-        }
+        drop(subject);
     }
 
     /// An `order` argument that is not one of `Core\Arr::Order`'s two cases is a
@@ -8415,13 +8362,13 @@ mod tests {
     // covers: Core\Arr::sort
     #[test]
     fn an_order_outside_the_enum_is_a_contained_fault() {
-        let subject = Value::array(NvsArray::new());
+        let subject = OwnedValue::from(NvsArray::new());
         let mut ctx = Ctx::new(OutputSink::Sink);
         let status = call(
             super::nvs_core_arr_sort::HELPER,
             &mut ctx,
             &[
-                subject,
+                subject.get(),
                 Value::null(),
                 Value::int(7),
                 Value::null(),
@@ -8430,14 +8377,7 @@ mod tests {
         )
         .expect_err("7 is not a Core\\Arr::Order case");
         assert_eq!(status, nvs_runtime::FATAL);
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the one reference it built above, and the \
-                      helper borrowed rather than consumed it"
-        )]
-        unsafe {
-            subject.release();
-        }
+        drop(subject);
     }
 
     /// The array half of `rule:iteration/foreach-subjects`'s three shapes: the argument's keys
@@ -8450,13 +8390,13 @@ mod tests {
         let mut entries = NvsArray::new();
         entries.set(NvsStr::new(b"named"), Value::text("a"));
         entries.append(Value::text("b"));
-        let subject = Value::array(entries);
+        let subject = OwnedValue::from(entries);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let result = call(
             super::nvs_core_arr_from::HELPER,
             &mut ctx,
-            &[subject, Value::null()],
+            &[subject.get(), Value::null()],
         )
         .expect("an array is one of the three shapes");
         assert_eq!(
@@ -8471,19 +8411,11 @@ mod tests {
         let limited = call(
             super::nvs_core_arr_from::HELPER,
             &mut ctx,
-            &[subject, Value::uint(1)],
+            &[subject.get(), Value::uint(1)],
         )
         .expect("a limit stops the drain");
         assert_eq!(entries_of(limited), vec![(b"0".to_vec(), b"a".to_vec())]);
-
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the one reference it built above, and the \
-                      helper borrowed rather than consumed it"
-        )]
-        unsafe {
-            subject.release();
-        }
+        drop(subject);
     }
 
     /// `rule:types/array-combination`'s right-wins combination from Rust: a key the base
@@ -8496,20 +8428,20 @@ mod tests {
         let mut entries = NvsArray::new();
         entries.set(NvsStr::new(b"host"), Value::text("localhost"));
         entries.set(NvsStr::new(b"port"), Value::text("5432"));
-        let base = Value::array(entries);
+        let base = OwnedValue::from(entries);
 
         let mut layer = NvsArray::new();
         layer.set(NvsStr::new(b"port"), Value::text("6543"));
         layer.set(NvsStr::new(b"user"), Value::text("ada"));
         let mut tail = NvsArray::new();
         tail.append(Value::array(layer));
-        let layers = Value::array(tail);
+        let layers = OwnedValue::from(tail);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let result = call(
             super::nvs_core_arr_overlay::HELPER,
             &mut ctx,
-            &[base, layers],
+            &[base.get(), layers.get()],
         )
         .expect("a base and one layer are what overlay takes");
         assert_eq!(
@@ -8526,26 +8458,18 @@ mod tests {
         // have, and the member contains it rather than panicking.
         let mut wrong = NvsArray::new();
         wrong.append(Value::int(7));
-        let wrong = Value::array(wrong);
+        let wrong = OwnedValue::from(wrong);
         let mut ctx = Ctx::new(OutputSink::Sink);
         let status = call(
             super::nvs_core_arr_overlay::HELPER,
             &mut ctx,
-            &[base, wrong],
+            &[base.get(), wrong.get()],
         )
         .expect_err("7 is not a layer");
         assert_eq!(status, nvs_runtime::FATAL);
-
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the three references it built above, and \
-                      the helper borrowed rather than consumed them"
-        )]
-        unsafe {
-            base.release();
-            layers.release();
-            wrong.release();
-        }
+        drop(base);
+        drop(layers);
+        drop(wrong);
     }
 
     /// `rule:types/array-combination`'s recursion rule, asked of both members over one
@@ -8564,7 +8488,7 @@ mod tests {
         let mut entries = NvsArray::new();
         entries.set(NvsStr::new(b"db"), Value::array(db));
         entries.set(NvsStr::new(b"log"), Value::array(log));
-        let base = Value::array(entries);
+        let base = OwnedValue::from(entries);
 
         let mut over = NvsArray::new();
         over.set(NvsStr::new(b"port"), Value::text("6543"));
@@ -8575,13 +8499,13 @@ mod tests {
         layer.set(NvsStr::new(b"cache"), Value::array(cache));
         let mut tail = NvsArray::new();
         tail.append(Value::array(layer));
-        let layers = Value::array(tail);
+        let layers = OwnedValue::from(tail);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let deep = call(
             super::nvs_core_arr_overlay_deep::HELPER,
             &mut ctx,
-            &[base, layers],
+            &[base.get(), layers.get()],
         )
         .expect("a base and one layer are what overlayDeep takes");
         assert_eq!(
@@ -8603,7 +8527,7 @@ mod tests {
         let shallow = call(
             super::nvs_core_arr_overlay::HELPER,
             &mut ctx,
-            &[base, layers],
+            &[base.get(), layers.get()],
         )
         .expect("the same two arrays are what overlay takes");
         assert_eq!(
@@ -8614,16 +8538,8 @@ mod tests {
                 (b"cache".to_vec(), vec![(b"ttl".to_vec(), b"60".to_vec())]),
             ]
         );
-
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the two references it built above, and the \
-                      helper borrowed rather than consumed them"
-        )]
-        unsafe {
-            base.release();
-            layers.release();
-        }
+        drop(base);
+        drop(layers);
     }
 
     /// `rule:types/array-combination`'s left-wins combination from Rust, over two layers
@@ -8637,7 +8553,7 @@ mod tests {
         let mut entries = NvsArray::new();
         entries.set(NvsStr::new(b"host"), Value::text("localhost"));
         entries.set(NvsStr::new(b"port"), Value::text("5432"));
-        let base = Value::array(entries);
+        let base = OwnedValue::from(entries);
 
         let mut first = NvsArray::new();
         first.set(NvsStr::new(b"port"), Value::text("6543"));
@@ -8648,13 +8564,13 @@ mod tests {
         let mut tail = NvsArray::new();
         tail.append(Value::array(first));
         tail.append(Value::array(second));
-        let layers = Value::array(tail);
+        let layers = OwnedValue::from(tail);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let result = call(
             super::nvs_core_arr_underlay::HELPER,
             &mut ctx,
-            &[base, layers],
+            &[base.get(), layers.get()],
         )
         .expect("a base and two layers are what underlay takes");
         assert_eq!(
@@ -8672,26 +8588,18 @@ mod tests {
         // have, and the member contains it rather than panicking.
         let mut wrong = NvsArray::new();
         wrong.append(Value::int(7));
-        let wrong = Value::array(wrong);
+        let wrong = OwnedValue::from(wrong);
         let mut ctx = Ctx::new(OutputSink::Sink);
         let status = call(
             super::nvs_core_arr_underlay::HELPER,
             &mut ctx,
-            &[base, wrong],
+            &[base.get(), wrong.get()],
         )
         .expect_err("7 is not a layer");
         assert_eq!(status, nvs_runtime::FATAL);
-
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the three references it built above, and \
-                      the helper borrowed rather than consumed them"
-        )]
-        unsafe {
-            base.release();
-            layers.release();
-            wrong.release();
-        }
+        drop(base);
+        drop(layers);
+        drop(wrong);
     }
 
     /// `rule:types/array-combination`'s other half from Rust: `appendAll` compares
@@ -8704,7 +8612,7 @@ mod tests {
         let mut entries = NvsArray::new();
         entries.set(NvsStr::new(b"host"), Value::text("localhost"));
         entries.set(NvsStr::new(b"port"), Value::text("5432"));
-        let base = Value::array(entries);
+        let base = OwnedValue::from(entries);
 
         let mut first = NvsArray::new();
         first.append(Value::text("5432"));
@@ -8715,13 +8623,13 @@ mod tests {
         tail.append(Value::array(first));
         tail.append(Value::array(empty));
         tail.append(Value::array(second));
-        let layers = Value::array(tail);
+        let layers = OwnedValue::from(tail);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let result = call(
             super::nvs_core_arr_append_all::HELPER,
             &mut ctx,
-            &[base, layers],
+            &[base.get(), layers.get()],
         )
         .expect("a first array and three more are what appendAll takes");
         assert_eq!(
@@ -8733,16 +8641,8 @@ mod tests {
                 (b"3".to_vec(), b"ada".to_vec()),
             ]
         );
-
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the two references it built above, and the \
-                      helper borrowed rather than consumed them"
-        )]
-        unsafe {
-            base.release();
-            layers.release();
-        }
+        drop(base);
+        drop(layers);
     }
 
     /// `rule:types/preserve-keys`'s identity rule from Rust: `difference` keeps `$a`'s own keys
@@ -8757,18 +8657,18 @@ mod tests {
         entries.set(NvsStr::new(b"one"), Value::text("1"));
         entries.set(NvsStr::new(b"two"), Value::text("2"));
         entries.set(NvsStr::new(b"three"), Value::text("3"));
-        let a = Value::array(entries);
+        let a = OwnedValue::from(entries);
 
         let mut other = NvsArray::new();
         other.append(Value::text("2"));
         other.append(Value::int(3));
-        let b = Value::array(other);
+        let b = OwnedValue::from(other);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let kept = call(
             super::nvs_core_arr_difference::HELPER,
             &mut ctx,
-            &[a, b, Value::int(0), Value::null(), Value::null()],
+            &[a.get(), b.get(), Value::int(0), Value::null(), Value::null()],
         )
         .expect("two arrays and the default options are what diff takes");
         assert_eq!(
@@ -8778,16 +8678,8 @@ mod tests {
                 (b"three".to_vec(), b"3".to_vec()),
             ]
         );
-
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the two references it built above, and the \
-                      helper borrowed rather than consumed them"
-        )]
-        unsafe {
-            a.release();
-            b.release();
-        }
+        drop(a);
+        drop(b);
     }
 
     /// The same question the test above asks, with the other answer kept:
@@ -8802,31 +8694,23 @@ mod tests {
         entries.set(NvsStr::new(b"one"), Value::text("1"));
         entries.set(NvsStr::new(b"two"), Value::text("2"));
         entries.set(NvsStr::new(b"three"), Value::text("3"));
-        let a = Value::array(entries);
+        let a = OwnedValue::from(entries);
 
         let mut other = NvsArray::new();
         other.append(Value::text("2"));
         other.append(Value::int(3));
-        let b = Value::array(other);
+        let b = OwnedValue::from(other);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let kept = call(
             super::nvs_core_arr_intersection::HELPER,
             &mut ctx,
-            &[a, b, Value::int(0), Value::null(), Value::null()],
+            &[a.get(), b.get(), Value::int(0), Value::null(), Value::null()],
         )
         .expect("two arrays and the default options are what intersect takes");
         assert_eq!(entries_of(kept), vec![(b"two".to_vec(), b"2".to_vec())]);
-
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the two references it built above, and the \
-                      helper borrowed rather than consumed them"
-        )]
-        unsafe {
-            a.release();
-            b.release();
-        }
+        drop(a);
+        drop(b);
     }
 
     /// `filter` with a test of `contains` and `difference` or `intersection` keep the
@@ -8884,10 +8768,7 @@ mod tests {
             reason = "each value is live: the lists below own one reference until the end"
         )]
         fn held(value: Value) -> Value {
-            unsafe {
-                value.retain();
-            }
-            value
+            unsafe { OwnedValue::retained(value) }.into_raw()
         }
         let (kept, other) = (instance(), instance());
         let values = [
@@ -8988,13 +8869,13 @@ mod tests {
         entries.set(NvsStr::new(b"one"), Value::text("a"));
         entries.set(NvsStr::new(b"two"), Value::text("b"));
         entries.set(NvsStr::new(b"three"), Value::text("a"));
-        let a = Value::array(entries);
+        let a = OwnedValue::from(entries);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let kept = call(
             super::nvs_core_arr_unique::HELPER,
             &mut ctx,
-            &[a, Value::null()],
+            &[a.get(), Value::null()],
         )
         .expect("an array and the default option are what unique takes");
         assert_eq!(
@@ -9008,26 +8889,18 @@ mod tests {
         let mut spellings = NvsArray::new();
         spellings.append(Value::int(1));
         spellings.append(Value::text("1"));
-        let b = Value::array(spellings);
+        let b = OwnedValue::from(spellings);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let both = call(
             super::nvs_core_arr_unique::HELPER,
             &mut ctx,
-            &[b, Value::null()],
+            &[b.get(), Value::null()],
         )
         .expect("an array and the default option are what unique takes");
         assert_eq!(length_of(both), 2);
-
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the two references it built above, and the \
-                      helper borrowed rather than consumed them"
-        )]
-        unsafe {
-            a.release();
-            b.release();
-        }
+        drop(a);
+        drop(b);
     }
 
     /// A wrong tag is a contained `FATAL`, not a panic that takes the process
@@ -9105,17 +8978,13 @@ mod tests {
             super::nvs_core_arr_without_first::HELPER,
             super::nvs_core_arr_without_last::HELPER,
         ] {
-            for subject in [Value::array(NvsArray::new()), Value::array(single.clone())] {
-                let result = call(member, &mut ctx, &[subject]).expect("dropping never fails");
+            for subject in [
+                OwnedValue::from(NvsArray::new()),
+                OwnedValue::from(single.clone()),
+            ] {
+                let result =
+                    call(member, &mut ctx, &[subject.get()]).expect("dropping never fails");
                 assert_eq!(entries_of(result), vec![]);
-                #[expect(
-                    unsafe_code,
-                    reason = "this test owns the one reference it built above, \
-                              and the helper borrowed rather than consumed it"
-                )]
-                unsafe {
-                    subject.release();
-                }
             }
         }
     }
@@ -9266,13 +9135,13 @@ mod tests {
         entries.append(Value::float(1.0));
         entries.append(Value::int(3));
         entries.append(Value::int(1));
-        let subject = Value::array(entries);
+        let subject = OwnedValue::from(entries);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let smallest = call(super::nvs_core_arr_min::HELPER, &mut ctx, &[subject])
+        let smallest = call(super::nvs_core_arr_min::HELPER, &mut ctx, &[subject.get()])
             .expect("three numbers have an order");
         assert_eq!(smallest.as_float(), Some(1.0));
-        let largest = call(super::nvs_core_arr_max::HELPER, &mut ctx, &[subject])
+        let largest = call(super::nvs_core_arr_max::HELPER, &mut ctx, &[subject.get()])
             .expect("three numbers have an order");
         assert_eq!(largest.as_int(), Some(3));
 
@@ -9285,15 +9154,7 @@ mod tests {
             assert_eq!(answer.tag_byte(), nvs_runtime::Tag::Null as u8);
             dropped(empty);
         }
-
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the one reference it built above, and the \
-                      member borrowed rather than consumed it"
-        )]
-        unsafe {
-            subject.release();
-        }
+        drop(subject);
     }
 
     /// Both halves of the divergence from PHP's `min`, which compares loosely.
@@ -9308,37 +9169,29 @@ mod tests {
         let mut mixed = NvsArray::new();
         mixed.append(Value::int(0));
         mixed.append(Value::text("a"));
-        let loose = Value::array(mixed);
+        let loose = OwnedValue::from(mixed);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let status = call(super::nvs_core_arr_min::HELPER, &mut ctx, &[loose])
+        let status = call(super::nvs_core_arr_min::HELPER, &mut ctx, &[loose.get()])
             .expect_err("a string and an int have no order between them");
         assert_eq!(status, nvs_runtime::THROWN);
 
         let mut numerals = NvsArray::new();
         numerals.append(Value::text("1e2"));
         numerals.append(Value::text("50"));
-        let texts = Value::array(numerals);
+        let texts = OwnedValue::from(numerals);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let smallest = call(super::nvs_core_arr_min::HELPER, &mut ctx, &[texts])
+        let smallest = call(super::nvs_core_arr_min::HELPER, &mut ctx, &[texts.get()])
             .expect("two strings have an order");
         assert_eq!(rendered_value(smallest), b"1e2");
         dropped(smallest);
-        let largest = call(super::nvs_core_arr_max::HELPER, &mut ctx, &[texts])
+        let largest = call(super::nvs_core_arr_max::HELPER, &mut ctx, &[texts.get()])
             .expect("two strings have an order");
         assert_eq!(rendered_value(largest), b"50");
         dropped(largest);
-
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the two references it built above, and the \
-                      member borrowed rather than consumed them"
-        )]
-        unsafe {
-            loose.release();
-            texts.release();
-        }
+        drop(loose);
+        drop(texts);
     }
 
     /// The promotion [`super::Total`] applies entry by entry: two `int`s stay
@@ -9351,37 +9204,29 @@ mod tests {
         let mut whole = NvsArray::new();
         whole.append(Value::int(2));
         whole.append(Value::int(40));
-        let ints = Value::array(whole);
+        let ints = OwnedValue::from(whole);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let total =
-            call(super::nvs_core_arr_sum::HELPER, &mut ctx, &[ints]).expect("two ints add up");
+        let total = call(super::nvs_core_arr_sum::HELPER, &mut ctx, &[ints.get()])
+            .expect("two ints add up");
         assert_eq!(total.as_int(), Some(42));
 
         let mut mixed = NvsArray::new();
         mixed.append(Value::int(2));
         mixed.append(Value::float(0.5));
-        let numbers = Value::array(mixed);
+        let numbers = OwnedValue::from(mixed);
 
-        let promoted = call(super::nvs_core_arr_sum::HELPER, &mut ctx, &[numbers])
+        let promoted = call(super::nvs_core_arr_sum::HELPER, &mut ctx, &[numbers.get()])
             .expect("an int and a float add up");
         assert_eq!(promoted.as_float(), Some(2.5));
 
-        let nothing = Value::array(NvsArray::new());
-        let empty = call(super::nvs_core_arr_sum::HELPER, &mut ctx, &[nothing])
+        let nothing = OwnedValue::from(NvsArray::new());
+        let empty = call(super::nvs_core_arr_sum::HELPER, &mut ctx, &[nothing.get()])
             .expect("the empty array is the identity");
         assert_eq!(empty.as_int(), Some(0));
-
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the three references it built above, and the \
-                      member borrowed rather than consumed them"
-        )]
-        unsafe {
-            ints.release();
-            numbers.release();
-            nothing.release();
-        }
+        drop(ints);
+        drop(numbers);
+        drop(nothing);
     }
 
     /// A total past `int`'s range throws rather than wrapping or becoming a
@@ -9423,28 +9268,20 @@ mod tests {
         let mut mixed = NvsArray::new();
         mixed.append(Value::int(3));
         mixed.append(Value::float(0.5));
-        let numbers = Value::array(mixed);
-        let promoted = call(super::nvs_core_arr_product::HELPER, &mut ctx, &[numbers])
+        let numbers = OwnedValue::from(mixed);
+        let promoted = call(super::nvs_core_arr_product::HELPER, &mut ctx, &[numbers.get()])
             .expect("an int and a float multiply");
         assert_eq!(promoted.as_float(), Some(1.5));
 
         let mut large = NvsArray::new();
         large.append(Value::int(i64::MAX));
         large.append(Value::int(2));
-        let doubled = Value::array(large);
-        let status = call(super::nvs_core_arr_product::HELPER, &mut ctx, &[doubled])
+        let doubled = OwnedValue::from(large);
+        let status = call(super::nvs_core_arr_product::HELPER, &mut ctx, &[doubled.get()])
             .expect_err("the product leaves `int`'s range");
         assert_eq!(status, nvs_runtime::THROWN);
-
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the two references it built above, and the \
-                      member borrowed rather than consumed them"
-        )]
-        unsafe {
-            numbers.release();
-            doubled.release();
-        }
+        drop(numbers);
+        drop(doubled);
     }
 
     /// What [`super::nvs_core_arr_average`] owes past the shared fold: the
@@ -9466,8 +9303,8 @@ mod tests {
         let mut whole = NvsArray::new();
         whole.append(Value::int(4));
         whole.append(Value::int(5));
-        let ints = Value::array(whole);
-        let mean = call(super::nvs_core_arr_average::HELPER, &mut ctx, &[ints])
+        let ints = OwnedValue::from(whole);
+        let mean = call(super::nvs_core_arr_average::HELPER, &mut ctx, &[ints.get()])
             .expect("two ints have a mean");
         assert_eq!(mean.as_float(), Some(4.5));
 
@@ -9475,24 +9312,16 @@ mod tests {
         for entry in [1, 0, 0] {
             thirds.append(Value::decimal(super::Decimal::from_i64(entry)));
         }
-        let exact = Value::array(thirds);
-        let third = call(super::nvs_core_arr_average::HELPER, &mut ctx, &[exact])
+        let exact = OwnedValue::from(thirds);
+        let third = call(super::nvs_core_arr_average::HELPER, &mut ctx, &[exact.get()])
             .expect("three decimals have a mean");
         assert_eq!(third.tag_byte(), Tag::Decimal as u8);
         assert_eq!(
             third.as_decimal(),
             super::Decimal::from_i64(1).checked_div(super::Decimal::from_i64(3))
         );
-
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the two references it built above, and the \
-                      member borrowed rather than consumed them"
-        )]
-        unsafe {
-            ints.release();
-            exact.release();
-        }
+        drop(ints);
+        drop(exact);
     }
 
     /// The deliberate divergence from `array_pad`, which renumbers the integer
@@ -9704,24 +9533,27 @@ mod tests {
             reason = "the test's byte literal is UTF-8"
         )]
         array.append(Value::str(held));
-        let subject = Value::array(array);
+        let subject = OwnedValue::from(array);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let answer = call(super::nvs_core_arr_first::HELPER, &mut ctx, &[subject])
+        let answer = call(super::nvs_core_arr_first::HELPER, &mut ctx, &[subject.get()])
             .expect("a one-entry array");
         #[expect(
             unsafe_code,
-            reason = "the answer is a fresh reference this test owns, and the \
-                      subject is the one reference it built above; the handle \
-                      below only reads a count, so it must not release one"
+            reason = "the answer is a fresh reference this test owns"
         )]
-        unsafe {
-            let handle =
-                std::mem::ManuallyDrop::new(NvsStr::from_raw(answer.str_ptr().expect("a string")));
-            assert_eq!(handle.refcount(), before + 1);
-            answer.release();
-            subject.release();
-        }
+        let answer = unsafe { OwnedValue::from_raw(answer) };
+        #[expect(
+            unsafe_code,
+            reason = "the answer is live while its handle is, and this handle \
+                      only reads a count, so it must not release one"
+        )]
+        let handle = std::mem::ManuallyDrop::new(unsafe {
+            NvsStr::from_raw(answer.get().str_ptr().expect("a string"))
+        });
+        assert_eq!(handle.refcount(), before + 1);
+        drop(answer);
+        drop(subject);
     }
 
     /// `find`/`findKey` answer from the *first* match, and `any`/`all` answer
@@ -11296,8 +11128,12 @@ mod tests {
                           drop, so walking a group leaves the result holding it"
             )]
             let group = unsafe {
-                held.retain();
-                NvsArray::from_raw(held.array_ptr().expect("every group is an array"))
+                NvsArray::from_raw(
+                    OwnedValue::retained(held)
+                        .into_raw()
+                        .array_ptr()
+                        .expect("every group is an array"),
+                )
             };
             let mut keys = Vec::new();
             let mut inner = 0usize;

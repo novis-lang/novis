@@ -685,7 +685,7 @@ nvs_runtime::nvs_helper! {
 #[cfg(test)]
 mod tests {
     use nvs_diagnostics::{Diagnostic, Diagnostics, PositionEncoding, SourceFile, SourceMap};
-    use nvs_runtime::{Ctx, NvsArray, NvsObj, OutputSink, THROWN, Tag, Value, call};
+    use nvs_runtime::{Ctx, NvsArray, NvsObj, OutputSink, OwnedValue, THROWN, Tag, Value, call};
 
     use super::{
         CHILDREN_SLOT, COLUMN_SLOT, KIND_SLOT, LINE_SLOT, NAME, NODE, NODE_NAME, OFFSET_SLOT,
@@ -776,12 +776,21 @@ mod tests {
     /// below the root is too.
     #[test]
     fn a_parsed_node_carries_its_productions_own_class() {
-        let source = Value::text("<?nvs echo 1 + 2;");
+        let source = OwnedValue::text("<?nvs echo 1 + 2;");
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let tree = call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source])
-            .expect("that source parses");
+        #[expect(
+            unsafe_code,
+            reason = "this test owns the one reference `parse` answered with, and \
+                      the tree's own references are the nodes' own"
+        )]
+        let tree = unsafe {
+            OwnedValue::from_raw(
+                call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source.get()])
+                    .expect("that source parses"),
+            )
+        };
         let mut seen: Vec<String> = Vec::new();
-        collect_classes(tree, &mut seen);
+        collect_classes(tree.get(), &mut seen);
         assert_eq!(
             seen,
             [
@@ -794,15 +803,8 @@ mod tests {
             "every node of the tree names its own production"
         );
 
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the one reference `parse` answered with, and \
-                      the tree's own references are the nodes' own"
-        )]
-        unsafe {
-            tree.release();
-            source.release();
-        }
+        drop(tree);
+        drop(source);
     }
 
     /// A source of many statements builds a tree past the memory limit, and
@@ -814,11 +816,11 @@ mod tests {
         // tree still outgrows the limit in the same ratio.
         const LIMIT: usize = if cfg!(miri) { 64 << 10 } else { 1 << 20 };
         const STATEMENTS: usize = if cfg!(miri) { 3_125 } else { 50_000 };
-        let source = Value::text(&format!("<?nvs {}", "echo 1 + 2;".repeat(STATEMENTS)));
+        let source = OwnedValue::text(&format!("<?nvs {}", "echo 1 + 2;".repeat(STATEMENTS)));
         let mut ctx = Ctx::new(OutputSink::Sink);
         ctx.set_memory_limit(LIMIT);
 
-        let answered = call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source]);
+        let answered = call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source.get()]);
         let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
 
         assert!(
@@ -828,10 +830,7 @@ mod tests {
         let refusal = refusal.expect("a refusal leaves its message in the context");
         assert!(refusal.contains("memory limit"), "{refusal}");
         drop(ctx);
-        #[expect(unsafe_code, reason = "this test owns the source it made")]
-        unsafe {
-            source.release();
-        }
+        drop(source);
     }
 
     /// Appends `node`'s class name and its children's, in source order.
@@ -874,11 +873,19 @@ mod tests {
     // covers: Core\Ast\Node::children
     #[test]
     fn children_answers_the_nodes_own_array_with_a_reference_of_its_own() {
-        let source = Value::text("<?nvs echo 1 + 2;");
+        let source = OwnedValue::text("<?nvs echo 1 + 2;");
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let tree = call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source])
-            .expect("that source parses");
-        let receiver = tree.obj_ptr().expect("a node is an object");
+        #[expect(
+            unsafe_code,
+            reason = "this test owns the one reference `parse` answered with"
+        )]
+        let tree = unsafe {
+            OwnedValue::from_raw(
+                call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source.get()])
+                    .expect("that source parses"),
+            )
+        };
+        let receiver = tree.get().obj_ptr().expect("a node is an object");
         let array = crate::instance::slot(receiver, CHILDREN_SLOT)
             .array_ptr()
             .expect("the children slot is an array");
@@ -889,10 +896,19 @@ mod tests {
                       test holds the only reference to"
         )]
         let before = unsafe { NvsArray::refcount_of(array) };
-        let answer = call(super::nvs_core_ast_node_children::HELPER, &mut ctx, &[tree])
-            .expect("a node answers its children");
+        #[expect(
+            unsafe_code,
+            reason = "`children` retains before it answers, so this test owns \
+                      the answer's reference"
+        )]
+        let answer = unsafe {
+            OwnedValue::from_raw(
+                call(super::nvs_core_ast_node_children::HELPER, &mut ctx, &[tree.get()])
+                    .expect("a node answers its children"),
+            )
+        };
         assert_eq!(
-            answer.array_ptr(),
+            answer.get().array_ptr(),
             Some(array),
             "the answer is the node's own array and not a copy of it"
         );
@@ -909,23 +925,20 @@ mod tests {
              answered"
         );
 
+        drop(answer);
         #[expect(
             unsafe_code,
-            reason = "this test owns the answer's reference and the one `parse` \
-                      gave it, and releases each exactly once"
+            reason = "the array is still the live tree's own children slot"
         )]
-        unsafe {
-            answer.release();
-            assert_eq!(
-                NvsArray::refcount_of(array),
-                before,
-                "releasing the answer gives back exactly the one reference it \
-                 took, so a program walking a tree neither leaks nor frees it \
-                 early"
-            );
-            tree.release();
-            source.release();
-        }
+        let after = unsafe { NvsArray::refcount_of(array) };
+        assert_eq!(
+            after, before,
+            "releasing the answer gives back exactly the one reference it \
+             took, so a program walking a tree neither leaks nor frees it \
+             early"
+        );
+        drop(tree);
+        drop(source);
     }
 
     /// A node's column is `nvs_diagnostics`' own column for that node's offset,
@@ -940,17 +953,26 @@ mod tests {
     #[test]
     fn a_nodes_column_is_the_one_homes_column_for_that_nodes_own_offset() {
         let text = "<?nvs\necho \"ä\", 7 + 1;\n";
-        let source = Value::text(text);
+        let source = OwnedValue::text(text);
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let tree = call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source])
-            .expect("that source parses");
+        #[expect(
+            unsafe_code,
+            reason = "this test owns the one reference `parse` answered with, and \
+                      the tree's own references are the nodes'"
+        )]
+        let tree = unsafe {
+            OwnedValue::from_raw(
+                call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source.get()])
+                    .expect("that source parses"),
+            )
+        };
 
         let mut map = SourceMap::new();
         let id = map.add("a-node's-column", text);
 
         // Down the first child of each node in turn, so the deepest node asked
         // about sits past the `ä` rather than only at column 1 with it.
-        let mut node = tree;
+        let mut node = tree.get();
         let mut seen = 0usize;
         let mut widest = 0i64;
         loop {
@@ -974,15 +996,8 @@ mod tests {
              about a multi-byte character"
         );
 
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the one reference `parse` answered with, and \
-                      the tree's own references are the nodes'"
-        )]
-        unsafe {
-            tree.release();
-            source.release();
-        }
+        drop(tree);
+        drop(source);
     }
 
     /// Asserts that `node`'s `column` member agrees with `file`'s own column for
@@ -1019,16 +1034,25 @@ mod tests {
     // covers: Core\Ast\Node::kind
     #[test]
     fn every_kind_a_node_answers_is_one_of_the_walks_own_names() {
-        let source = Value::text(
+        let source = OwnedValue::text(
             "<?nvs\nint $count = 2;\nif ($count > 1) { foreach ([1, 2] as int $n) { echo $n; } }\n",
         );
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let tree = call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source])
-            .expect("that source parses");
+        #[expect(
+            unsafe_code,
+            reason = "this test owns the one reference `parse` answered with, and \
+                      the tree's own references are the nodes'"
+        )]
+        let tree = unsafe {
+            OwnedValue::from_raw(
+                call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source.get()])
+                    .expect("that source parses"),
+            )
+        };
 
         let mut seen = std::collections::BTreeSet::new();
         let mut asked = 0usize;
-        kinds_are_the_walks_own(tree, &mut ctx, &mut seen, &mut asked);
+        kinds_are_the_walks_own(tree.get(), &mut ctx, &mut seen, &mut asked);
         assert!(
             asked >= 10 && seen.len() >= 5,
             "the descent asked {asked} node(s) and saw {} distinct kind(s), so it \
@@ -1036,15 +1060,8 @@ mod tests {
             seen.len()
         );
 
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the one reference `parse` answered with, and \
-                      the tree's own references are the nodes'"
-        )]
-        unsafe {
-            tree.release();
-            source.release();
-        }
+        drop(tree);
+        drop(source);
     }
 
     /// Asserts that `node`'s `kind` member answers a name the walk itself names,
@@ -1055,9 +1072,19 @@ mod tests {
         seen: &mut std::collections::BTreeSet<String>,
         asked: &mut usize,
     ) {
-        let answered = call(super::nvs_core_ast_node_kind::HELPER, ctx, &[node])
-            .expect("a node answers its kind");
+        #[expect(
+            unsafe_code,
+            reason = "`kind` retains the slot before it answers, so this reference \
+                      is the caller's to give back"
+        )]
+        let answered = unsafe {
+            OwnedValue::from_raw(
+                call(super::nvs_core_ast_node_kind::HELPER, ctx, &[node])
+                    .expect("a node answers its kind"),
+            )
+        };
         let name = answered
+            .get()
             .as_text()
             .expect("a kind is text — the grammar's name for the production")
             .to_owned();
@@ -1073,15 +1100,7 @@ mod tests {
         );
         *asked += 1;
         seen.insert(name);
-
-        #[expect(
-            unsafe_code,
-            reason = "`kind` retains the slot before it answers, so this reference \
-                      is the caller's to give back"
-        )]
-        unsafe {
-            answered.release();
-        }
+        drop(answered);
 
         let children =
             crate::instance::slot(node.obj_ptr().expect("a node is an object"), CHILDREN_SLOT);
@@ -1111,11 +1130,19 @@ mod tests {
     // covers: Core\Ast\Node::nodes
     #[test]
     fn nodes_answers_a_fresh_array_holding_a_reference_to_every_node_in_it() {
-        let source = Value::text("<?nvs if (1) { echo 2; }");
+        let source = OwnedValue::text("<?nvs if (1) { echo 2; }");
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let tree = call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source])
-            .expect("that source parses");
-        let receiver = tree.obj_ptr().expect("a node is an object");
+        #[expect(
+            unsafe_code,
+            reason = "this test owns the one reference `parse` answered with"
+        )]
+        let tree = unsafe {
+            OwnedValue::from_raw(
+                call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source.get()])
+                    .expect("that source parses"),
+            )
+        };
+        let receiver = tree.get().obj_ptr().expect("a node is an object");
         let own = crate::instance::slot(receiver, CHILDREN_SLOT)
             .array_ptr()
             .expect("the children slot is an array");
@@ -1135,9 +1162,17 @@ mod tests {
         )]
         let before = unsafe { NvsObj::refcount_of(branch) };
 
-        let walk = call(super::nvs_core_ast_node_nodes::HELPER, &mut ctx, &[tree])
-            .expect("a node answers its walk");
-        let answered = walk.array_ptr().expect("the walk is an array");
+        #[expect(
+            unsafe_code,
+            reason = "`nodes` answers a fresh array, which this test owns"
+        )]
+        let walk = unsafe {
+            OwnedValue::from_raw(
+                call(super::nvs_core_ast_node_nodes::HELPER, &mut ctx, &[tree.get()])
+                    .expect("a node answers its walk"),
+            )
+        };
+        let answered = walk.get().array_ptr().expect("the walk is an array");
         assert_ne!(
             answered, own,
             "the walk is an array of its own and not the receiver's children \
@@ -1162,33 +1197,38 @@ mod tests {
              the array after the tree goes still holds live nodes"
         );
 
-        let again = call(super::nvs_core_ast_node_nodes::HELPER, &mut ctx, &[tree])
-            .expect("a node answers its walk a second time");
+        #[expect(
+            unsafe_code,
+            reason = "`nodes` answers a fresh array, which this test owns"
+        )]
+        let again = unsafe {
+            OwnedValue::from_raw(
+                call(super::nvs_core_ast_node_nodes::HELPER, &mut ctx, &[tree.get()])
+                    .expect("a node answers its walk a second time"),
+            )
+        };
         assert_ne!(
-            again.array_ptr(),
+            again.get().array_ptr(),
             Some(answered),
             "each call builds its own array, so walking one node twice hands \
              out two arrays rather than one shared with the caller"
         );
 
+        drop(again);
+        drop(walk);
         #[expect(
             unsafe_code,
-            reason = "this test owns both walks, the reference `parse` answered \
-                      with and the source, and releases each exactly once"
+            reason = "the node is still the live tree's own"
         )]
-        unsafe {
-            again.release();
-            walk.release();
-            assert_eq!(
-                NvsObj::refcount_of(branch),
-                before,
-                "releasing the walks gives back exactly the references they \
-                 took, so a program walking a tree neither leaks it nor frees \
-                 it early"
-            );
-            tree.release();
-            source.release();
-        }
+        let after = unsafe { NvsObj::refcount_of(branch) };
+        assert_eq!(
+            after, before,
+            "releasing the walks gives back exactly the references they \
+             took, so a program walking a tree neither leaks it nor frees \
+             it early"
+        );
+        drop(tree);
+        drop(source);
     }
 
     /// How many live entries `array` holds.
@@ -1216,16 +1256,25 @@ mod tests {
     #[test]
     fn a_nodes_line_is_the_one_homes_line_for_that_nodes_own_offset() {
         let text = "<?nvs\necho 1;\necho \"a\nb\nc\";\necho 2 + 3;\n";
-        let source = Value::text(text);
+        let source = OwnedValue::text(text);
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let tree = call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source])
-            .expect("that source parses");
+        #[expect(
+            unsafe_code,
+            reason = "this test owns the one reference `parse` answered with, and \
+                      the tree's own references are the nodes'"
+        )]
+        let tree = unsafe {
+            OwnedValue::from_raw(
+                call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source.get()])
+                    .expect("that source parses"),
+            )
+        };
 
         let mut map = SourceMap::new();
         let id = map.add("a-node's-line", text);
 
         let mut seen = std::collections::BTreeSet::new();
-        line_agrees(tree, map.file(id), &mut ctx, &mut seen);
+        line_agrees(tree.get(), map.file(id), &mut ctx, &mut seen);
         assert!(
             seen.len() >= 3 && seen.contains(&6),
             "the walk reached lines {seen:?}, so it never got past the value \
@@ -1233,15 +1282,8 @@ mod tests {
              reaching it is what says the newlines inside a value were counted"
         );
 
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the one reference `parse` answered with, and \
-                      the tree's own references are the nodes'"
-        )]
-        unsafe {
-            tree.release();
-            source.release();
-        }
+        drop(tree);
+        drop(source);
     }
 
     /// Asserts that `node`'s `line` member agrees with `file`'s own line for
@@ -1298,16 +1340,25 @@ mod tests {
     #[test]
     fn a_nodes_offset_is_the_byte_position_of_its_own_line_and_column() {
         let text = "<?nvs\necho \"\u{1F600}\", 7 + 1;\n";
-        let source = Value::text(text);
+        let source = OwnedValue::text(text);
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let tree = call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source])
-            .expect("that source parses");
+        #[expect(
+            unsafe_code,
+            reason = "this test owns the one reference `parse` answered with, and \
+                      the tree's own references are the nodes'"
+        )]
+        let tree = unsafe {
+            OwnedValue::from_raw(
+                call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source.get()])
+                    .expect("that source parses"),
+            )
+        };
 
         let mut map = SourceMap::new();
         let id = map.add("a-node's-offset", text);
 
         let mut seen = std::collections::BTreeSet::new();
-        offset_agrees(tree, map.file(id), text.as_bytes(), &mut ctx, &mut seen);
+        offset_agrees(tree.get(), map.file(id), text.as_bytes(), &mut ctx, &mut seen);
         assert!(
             seen.len() >= 4 && seen.iter().any(|&at| at > 16),
             "the walk reached offsets {seen:?}, so it stopped before the \
@@ -1315,15 +1366,8 @@ mod tests {
              in bytes"
         );
 
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the one reference `parse` answered with, and \
-                      the tree's own references are the nodes'"
-        )]
-        unsafe {
-            tree.release();
-            source.release();
-        }
+        drop(tree);
+        drop(source);
     }
 
     /// Asserts that `node`'s `offset` member is what `file` converts that
@@ -1492,25 +1536,27 @@ mod tests {
             );
         }
 
-        let source = Value::text("<?nvs class C { public function m(): void {} }");
+        let source = OwnedValue::text("<?nvs class C { public function m(): void {} }");
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let tree = call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source])
-            .expect("that source parses");
-        let mut seen = 0usize;
-        assert_data(tree, &mut seen);
-        // File, ClassDecl, Method — the walk reached every one of them, so the
-        // property above was checked over a tree and not over its root.
-        assert_eq!(seen, 3, "every node of the parsed file was inspected");
-
         #[expect(
             unsafe_code,
             reason = "this test owns the one reference `parse` answered with, and \
                       the tree's own references are the nodes' own"
         )]
-        unsafe {
-            tree.release();
-            source.release();
-        }
+        let tree = unsafe {
+            OwnedValue::from_raw(
+                call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source.get()])
+                    .expect("that source parses"),
+            )
+        };
+        let mut seen = 0usize;
+        assert_data(tree.get(), &mut seen);
+        // File, ClassDecl, Method — the walk reached every one of them, so the
+        // property above was checked over a tree and not over its root.
+        assert_eq!(seen, 3, "every node of the parsed file was inspected");
+
+        drop(tree);
+        drop(source);
     }
 
     /// Asserts that `node` is a [`NODE`] holding nothing but data, and
@@ -1600,10 +1646,16 @@ mod tests {
             let _ = nvs_syntax::parse_file(map.file(id), &mut diags);
             let compiler_refuses = diags.iter().any(Diagnostic::is_error);
 
-            let value = Value::text(&source);
+            let value = OwnedValue::text(&source);
             let mut ctx = Ctx::new(OutputSink::Sink);
-            match call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[value]) {
+            match call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[value.get()]) {
                 Ok(tree) => {
+                    #[expect(
+                        unsafe_code,
+                        reason = "this test owns the one reference `parse` answered \
+                                  with, and the tree's own references are the nodes'"
+                    )]
+                    let tree = unsafe { OwnedValue::from_raw(tree) };
                     parsed += 1;
                     assert!(
                         !compiler_refuses,
@@ -1611,7 +1663,7 @@ mod tests {
                          `Core\\Ast::parse` answered a tree"
                     );
                     let mut seen = Vec::new();
-                    collect_classes(tree, &mut seen);
+                    collect_classes(tree.get(), &mut seen);
                     assert_eq!(
                         seen.first().map(String::as_str),
                         Some(r"Core\Ast\File"),
@@ -1622,14 +1674,6 @@ mod tests {
                             class.starts_with(PRODUCTION_PREFIX),
                             "{name}: {class} is not one of the roster's production classes"
                         );
-                    }
-                    #[expect(
-                        unsafe_code,
-                        reason = "this test owns the one reference `parse` answered \
-                                  with, and the tree's own references are the nodes'"
-                    )]
-                    unsafe {
-                        tree.release();
                     }
                 }
                 Err(status) => {
@@ -1652,14 +1696,7 @@ mod tests {
                 }
             }
 
-            #[expect(
-                unsafe_code,
-                reason = "the argument is this test's own string, alive across the \
-                          call and released once after it"
-            )]
-            unsafe {
-                value.release();
-            }
+            drop(value);
         }
 
         assert!(

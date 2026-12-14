@@ -5809,7 +5809,7 @@ mod tests {
     use nvs_host::blocking::pool_size;
     use nvs_host::reactor::install;
     use nvs_host::{Reactor, Scheduler, run_until_idle};
-    use nvs_runtime::{Ctx, Fault, NvsArray, NvsStr, TaskRoot, ThrownClass, Value};
+    use nvs_runtime::{Ctx, Fault, NvsArray, NvsStr, OwnedValue, TaskRoot, ThrownClass, Value};
 
     use crate::tests::granting;
 
@@ -5885,13 +5885,31 @@ mod tests {
     /// `json` slot said to have been left out rather than written as the
     /// document `null`.
     ///
-    /// The array is the caller's to release, along with the URL it was handed.
-    fn asking(url: Value) -> [Value; REQUEST_ARITY] {
+    /// The URL stays the caller's. The handle returned beside the arguments
+    /// owns the header array, and frees it when it is dropped.
+    fn asking(url: Value) -> (OwnedValue, [Value; REQUEST_ARITY]) {
+        let headers = OwnedValue::from(NvsArray::new());
         let mut args = [Value::null(); REQUEST_ARITY];
         args[0] = url;
-        args[HEADERS] = Value::array(NvsArray::new());
+        args[HEADERS] = headers.get();
         args[JSON] = Value::unset();
-        args
+        (headers, args)
+    }
+
+    /// Calls `helper` the way compiled code calls it. The returned handle owns
+    /// the value the helper returned, and frees it when it is dropped.
+    fn owned_call(
+        helper: nvs_runtime::Helper,
+        ctx: &mut Ctx,
+        args: &[Value],
+    ) -> Result<OwnedValue, i32> {
+        let value = nvs_runtime::call(helper, ctx, args)?;
+        #[expect(
+            unsafe_code,
+            reason = "a helper returns a fresh reference, and its caller owns it"
+        )]
+        let value = unsafe { OwnedValue::from_raw(value) };
+        Ok(value)
     }
 
     /// The one event a call files, and `rule:observability/trace-events-carry-a-kind`'s
@@ -5912,19 +5930,20 @@ mod tests {
         ctx.set_config(granting(REACHABLE));
         ctx.set_debug_flags(nvs_runtime::DebugFlags::TRACE);
 
-        let url = Value::text(&format!("http://{at}/ok"));
-        let args = asking(url);
-        let answer = super::request(&mut ctx, &args, "get", "GET", 0).expect("the origin's answer");
+        let url = OwnedValue::text(&format!("http://{at}/ok"));
+        let (headers, args) = asking(url.get());
         #[expect(
             unsafe_code,
-            reason = "this frame owns the references it just produced and the one \
-                      the member answered with, and neither is its caller's"
+            reason = "the member returns a fresh reference, and this frame owns it"
         )]
-        unsafe {
-            url.release();
-            args[HEADERS].release();
-            answer.release();
-        }
+        let answer = unsafe {
+            OwnedValue::from_raw(
+                super::request(&mut ctx, &args, "get", "GET", 0).expect("the origin's answer"),
+            )
+        };
+        drop(url);
+        drop(headers);
+        drop(answer);
         assert_eq!(served.join().expect("the origin thread"), 1);
 
         let trace = ctx.trace();
@@ -5970,22 +5989,24 @@ mod tests {
         sites.push("shop.nvs", 4, "aa");
         ctx.set_query_sites(std::sync::Arc::new(sites));
 
-        let url = Value::text(&format!("http://{at}/ok"));
+        let url = OwnedValue::text(&format!("http://{at}/ok"));
+        let (headers, asked) = asking(url.get());
         let mut args = [Value::null(); REQUEST_ARITY + 1];
-        args[..REQUEST_ARITY].copy_from_slice(&asking(url));
+        args[..REQUEST_ARITY].copy_from_slice(&asked);
         args[REQUEST_ARITY] = Value::int(1);
-        let answer = nvs_runtime::call(super::nvs_core_http_client_get::HELPER, &mut ctx, &args)
-            .expect("the origin's answer");
         #[expect(
             unsafe_code,
-            reason = "this frame owns the references it just produced and the one \
-                      the member answered with, and neither is its caller's"
+            reason = "the member returns a fresh reference, and this frame owns it"
         )]
-        unsafe {
-            url.release();
-            args[HEADERS].release();
-            answer.release();
-        }
+        let answer = unsafe {
+            OwnedValue::from_raw(
+                nvs_runtime::call(super::nvs_core_http_client_get::HELPER, &mut ctx, &args)
+                    .expect("the origin's answer"),
+            )
+        };
+        drop(url);
+        drop(headers);
+        drop(answer);
         assert_eq!(served.join().expect("the origin thread"), 1);
 
         let trace = ctx.trace();
@@ -6010,21 +6031,22 @@ mod tests {
         ctx.set_config(granting(REACHABLE));
         ctx.set_debug_flags(nvs_runtime::DebugFlags::TRACE);
 
-        let url = Value::text(&format!("http://{at}/ok"));
-        let mut args = asking(url);
+        let url = OwnedValue::text(&format!("http://{at}/ok"));
+        let (headers, mut args) = asking(url.get());
         args[RETRY_ATTEMPTS] = Value::uint(2);
-        let answer =
-            super::request(&mut ctx, &args, "get", "GET", 0).expect("the second attempt's answer");
         #[expect(
             unsafe_code,
-            reason = "this frame owns the references it just produced and the one \
-                      the member answered with, and neither is its caller's"
+            reason = "the member returns a fresh reference, and this frame owns it"
         )]
-        unsafe {
-            url.release();
-            args[HEADERS].release();
-            answer.release();
-        }
+        let answer = unsafe {
+            OwnedValue::from_raw(
+                super::request(&mut ctx, &args, "get", "GET", 0)
+                    .expect("the second attempt's answer"),
+            )
+        };
+        drop(url);
+        drop(headers);
+        drop(answer);
         assert_eq!(served.join().expect("the origin thread"), 2);
 
         let trace = ctx.trace();
@@ -6053,28 +6075,28 @@ mod tests {
         ctx.set_config(granting(REACHABLE));
         ctx.set_debug_flags(nvs_runtime::DebugFlags::TRACE);
 
-        let url = Value::text(&format!("http://{at}/things?token=sekrit"));
+        let url = OwnedValue::text(&format!("http://{at}/things?token=sekrit"));
         let mut written = NvsArray::new();
         written.set(NvsStr::new(b"x-api-key"), Value::text("hunter2"));
-        let headers = Value::array(written);
-        let body = Value::text("parcel-of-secrets");
+        let headers = OwnedValue::from(written);
+        let body = OwnedValue::text("parcel-of-secrets");
         let mut args = [Value::null(); REQUEST_ARITY];
-        args[0] = url;
-        args[HEADERS] = headers;
-        args[JSON] = body;
-        let answer =
-            super::request(&mut ctx, &args, "post", "POST", 0).expect("the origin's answer");
+        args[0] = url.get();
+        args[HEADERS] = headers.get();
+        args[JSON] = body.get();
         #[expect(
             unsafe_code,
-            reason = "this frame owns the four references it just produced, and a \
-                      native member never releases an argument its caller still owns"
+            reason = "the member returns a fresh reference, and this frame owns it"
         )]
-        unsafe {
-            url.release();
-            headers.release();
-            body.release();
-            answer.release();
-        }
+        let answer = unsafe {
+            OwnedValue::from_raw(
+                super::request(&mut ctx, &args, "post", "POST", 0).expect("the origin's answer"),
+            )
+        };
+        drop(url);
+        drop(headers);
+        drop(body);
+        drop(answer);
         assert_eq!(served.join().expect("the origin thread"), 1);
 
         let line = &ctx.trace()[0].callee;
@@ -6112,19 +6134,20 @@ mod tests {
             tls: None,
         });
 
-        let url = Value::text(URL);
-        let args = asking(url);
-        let answer = super::request(&mut ctx, &args, "get", "GET", 0).expect("the table's answer");
+        let url = OwnedValue::text(URL);
+        let (headers, args) = asking(url.get());
         #[expect(
             unsafe_code,
-            reason = "this frame owns the references it just produced and the one \
-                      the member answered with, and neither is its caller's"
+            reason = "the member returns a fresh reference, and this frame owns it"
         )]
-        unsafe {
-            url.release();
-            args[HEADERS].release();
-            answer.release();
-        }
+        let answer = unsafe {
+            OwnedValue::from_raw(
+                super::request(&mut ctx, &args, "get", "GET", 0).expect("the table's answer"),
+            )
+        };
+        drop(url);
+        drop(headers);
+        drop(answer);
 
         assert!(
             ctx.trace().is_empty(),
@@ -6339,14 +6362,12 @@ mod tests {
                 &[Value::int(ordinal)],
             )
             .expect("every case has a name");
-            assert_eq!(name.as_text(), Some(token), "`{case}`");
             #[expect(
                 unsafe_code,
-                reason = "this frame owns the one reference the member answered with"
+                reason = "the member returns a fresh reference, and this frame owns it"
             )]
-            unsafe {
-                name.release();
-            }
+            let name = unsafe { OwnedValue::from_raw(name) };
+            assert_eq!(name.get().as_text(), Some(token), "`{case}`");
         }
     }
 
@@ -6365,10 +6386,16 @@ mod tests {
             "[capabilities.net]\nconnect = [\"203.0.113.10\"]\n",
         ));
 
-        let url = Value::text(URL);
-        let target = nvs_runtime::call(super::nvs_core_http_allow_url::HELPER, &mut ctx, &[url])
-            .expect("a granted public address is approved");
-        let object = target.obj_ptr().expect("the answer is an instance");
+        let url = OwnedValue::text(URL);
+        let target =
+            nvs_runtime::call(super::nvs_core_http_allow_url::HELPER, &mut ctx, &[url.get()])
+                .expect("a granted public address is approved");
+        #[expect(
+            unsafe_code,
+            reason = "the member returns a fresh reference, and this frame owns it"
+        )]
+        let target = unsafe { OwnedValue::from_raw(target) };
+        let object = target.get().obj_ptr().expect("the answer is an instance");
         assert_eq!(
             crate::instance::slot(object, TARGET_URL_SLOT).as_text(),
             Some(URL),
@@ -6379,29 +6406,14 @@ mod tests {
             Some(vec![IpAddr::V4(Ipv4Addr::new(203, 0, 113, 10))]),
             "and the address it was approved at is the one it carries"
         );
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns the reference `NvsStr::new` produced and the \
-                      target the member answered with, and neither is its caller's"
-        )]
-        unsafe {
-            url.release();
-            target.release();
-        }
+        drop(url);
+        drop(target);
 
         for empty in ["http:///hook", "http://:8080/hook", "https://@/hook"] {
-            let url = Value::text(empty);
+            let url = OwnedValue::text(empty);
             let refused =
-                nvs_runtime::call(super::nvs_core_http_allow_url::HELPER, &mut ctx, &[url]);
-            #[expect(
-                unsafe_code,
-                reason = "this frame owns exactly the reference `NvsStr::new` just \
-                          produced, and a native member never releases an argument \
-                          its caller still owns"
-            )]
-            unsafe {
-                url.release();
-            }
+                nvs_runtime::call(super::nvs_core_http_allow_url::HELPER, &mut ctx, &[url.get()]);
+            drop(url);
             assert!(refused.is_err(), "`{empty}` was approved");
             let message = ctx.take_pending().expect("the refusal is a thrown error");
             assert!(
@@ -6530,20 +6542,12 @@ mod tests {
         let mut ctx = Ctx::buffered();
         ctx.set_config(granting(GRANTED));
 
-        let url = Value::text(&format!("http://{at}/ok"));
+        let url = OwnedValue::text(&format!("http://{at}/ok"));
         let mut args = [Value::null(); REQUEST_ARITY];
-        args[0] = url;
+        args[0] = url.get();
         let refused = super::request(&mut ctx, &args, "get", "GET", 0)
             .expect_err("loopback, which `net.internal` does not except");
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns exactly the reference `NvsStr::new` just \
-                      produced, and a native member never releases an argument \
-                      its caller still owns"
-        )]
-        unsafe {
-            url.release();
-        }
+        drop(url);
         assert!(
             format!("{refused:?}").contains("net.internal"),
             "{refused:?}"
@@ -6611,32 +6615,25 @@ mod tests {
         reply: &'static [u8],
     ) -> (String, Option<i64>, Vec<u8>) {
         let (head, answer) = answered_once(member, verb, path, reply);
-        let object = answer.obj_ptr().expect("the answer is an instance");
+        let object = answer.get().obj_ptr().expect("the answer is an instance");
         let status = crate::instance::slot(object, STATUS_SLOT).as_int();
         let body = crate::instance::slot(object, BODY_SLOT)
             .as_bytes()
             .expect("the body slot is `bytes`")
             .to_vec();
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns the reference the member answered with, and it is \
-                      not its caller's"
-        )]
-        unsafe {
-            answer.release();
-        }
+        drop(answer);
         (head, status, body)
     }
 
     /// One exchange with a loopback origin that answers `reply`: the request
-    /// head the origin read, and the `Core\Http\Response` the member answered
-    /// with, which the caller owns and releases.
+    /// head the origin read, and the `Core\Http\Response` the member returned.
+    /// The caller owns the response through the handle.
     fn answered_once(
         member: &str,
         verb: &str,
         path: &str,
         reply: &'static [u8],
-    ) -> (String, Value) {
+    ) -> (String, OwnedValue) {
         use std::io::{Read, Write};
 
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a loopback port");
@@ -6658,19 +6655,20 @@ mod tests {
 
         let mut ctx = Ctx::buffered();
         ctx.set_config(granting(REACHABLE));
-        let url = Value::text(&format!("http://{at}{path}"));
-        let args = asking(url);
-        let answer = super::request(&mut ctx, &args, member, verb, 0).expect("the origin's answer");
-        let head = served.join().expect("the origin thread");
+        let url = OwnedValue::text(&format!("http://{at}{path}"));
+        let (headers, args) = asking(url.get());
         #[expect(
             unsafe_code,
-            reason = "this frame owns the references it just produced, and neither is its \
-                      caller's"
+            reason = "the member returns a fresh reference, and the caller owns it"
         )]
-        unsafe {
-            url.release();
-            args[HEADERS].release();
-        }
+        let answer = unsafe {
+            OwnedValue::from_raw(
+                super::request(&mut ctx, &args, member, verb, 0).expect("the origin's answer"),
+            )
+        };
+        let head = served.join().expect("the origin thread");
+        drop(url);
+        drop(headers);
         (head, answer)
     }
 
@@ -6791,31 +6789,32 @@ mod tests {
         ]);
         let mut ctx = Ctx::buffered();
         ctx.set_config(granting(REACHABLE));
-        let url = Value::text(&format!("http://{at}/orders"));
+        let url = OwnedValue::text(&format!("http://{at}/orders"));
         let mut order = NvsArray::new();
         order.set(NvsStr::new(b"id"), Value::int(7));
-        let json = Value::array(order);
-        let key = Value::text("order-7");
-        let mut args = asking(url);
-        args[JSON] = json;
+        let json = OwnedValue::from(order);
+        let key = OwnedValue::text("order-7");
+        let (headers, mut args) = asking(url.get());
+        args[JSON] = json.get();
         args[RETRY_ATTEMPTS] = Value::uint(2);
-        args[RETRY_KEY] = key;
-        let answer = super::request(&mut ctx, &args, "post", "POST", 0)
-            .expect("the second attempt's answer");
-        let object = answer.obj_ptr().expect("the answer is an instance");
-        let status = crate::instance::slot(object, STATUS_SLOT).as_int();
+        args[RETRY_KEY] = key.get();
         #[expect(
             unsafe_code,
-            reason = "this frame owns the references it just produced and the one \
-                      the member answered with, and neither is its caller's"
+            reason = "the member returns a fresh reference, and this frame owns it"
         )]
-        unsafe {
-            url.release();
-            args[HEADERS].release();
-            json.release();
-            key.release();
-            answer.release();
-        }
+        let answer = unsafe {
+            OwnedValue::from_raw(
+                super::request(&mut ctx, &args, "post", "POST", 0)
+                    .expect("the second attempt's answer"),
+            )
+        };
+        let object = answer.get().obj_ptr().expect("the answer is an instance");
+        let status = crate::instance::slot(object, STATUS_SLOT).as_int();
+        drop(url);
+        drop(headers);
+        drop(json);
+        drop(key);
+        drop(answer);
         let requests = served.join().expect("the origin thread");
 
         assert_eq!(
@@ -6857,26 +6856,27 @@ mod tests {
         ]);
         let mut ctx = Ctx::buffered();
         ctx.set_config(granting(REACHABLE));
-        let url = Value::text(&format!("http://{at}/stock/7"));
-        let body = Value::text("ready");
-        let mut args = asking(url);
+        let url = OwnedValue::text(&format!("http://{at}/stock/7"));
+        let body = OwnedValue::text("ready");
+        let (headers, mut args) = asking(url.get());
         args[RETRY_ATTEMPTS] = Value::uint(2);
-        args[JSON] = body;
-        let answer =
-            super::request(&mut ctx, &args, "put", "PUT", 0).expect("the second attempt's answer");
-        let object = answer.obj_ptr().expect("the answer is an instance");
-        let status = crate::instance::slot(object, STATUS_SLOT).as_int();
+        args[JSON] = body.get();
         #[expect(
             unsafe_code,
-            reason = "this frame owns the references it just produced and the one \
-                      the member answered with, and neither is its caller's"
+            reason = "the member returns a fresh reference, and this frame owns it"
         )]
-        unsafe {
-            url.release();
-            args[HEADERS].release();
-            body.release();
-            answer.release();
-        }
+        let answer = unsafe {
+            OwnedValue::from_raw(
+                super::request(&mut ctx, &args, "put", "PUT", 0)
+                    .expect("the second attempt's answer"),
+            )
+        };
+        let object = answer.get().obj_ptr().expect("the answer is an instance");
+        let status = crate::instance::slot(object, STATUS_SLOT).as_int();
+        drop(url);
+        drop(headers);
+        drop(body);
+        drop(answer);
         let requests = served.join().expect("the origin thread");
 
         assert_eq!(
@@ -6914,12 +6914,12 @@ mod tests {
         ]);
         let mut ctx = Ctx::buffered();
         ctx.set_config(granting(REACHABLE));
-        let url = Value::text(&format!("http://{at}/orders/7"));
-        let status = Value::text("paid");
-        let key = Value::text("order-7-paid");
+        let url = OwnedValue::text(&format!("http://{at}/orders/7"));
+        let status = OwnedValue::text("paid");
+        let key = OwnedValue::text("order-7-paid");
 
-        let mut keyless = asking(url);
-        keyless[JSON] = status;
+        let (keyless_headers, mut keyless) = asking(url.get());
+        keyless[JSON] = status.get();
         keyless[RETRY_ATTEMPTS] = Value::uint(3);
         let refused = super::request(&mut ctx, &keyless, "patch", "PATCH", 0)
             .expect_err("a retried `PATCH` with no key");
@@ -6928,28 +6928,29 @@ mod tests {
             "the refusal names the key it is missing: {refused:?}"
         );
 
-        let mut keyed = asking(url);
-        keyed[JSON] = status;
+        let (keyed_headers, mut keyed) = asking(url.get());
+        keyed[JSON] = status.get();
         keyed[RETRY_ATTEMPTS] = Value::uint(3);
-        keyed[RETRY_KEY] = key;
-        let answer =
-            super::request(&mut ctx, &keyed, "patch", "PATCH", 0).expect("the origin's answer");
-        let requests = served.join().expect("the origin thread");
-        let object = answer.obj_ptr().expect("the answer is an instance");
-        let answered = crate::instance::slot(object, STATUS_SLOT).as_int();
+        keyed[RETRY_KEY] = key.get();
         #[expect(
             unsafe_code,
-            reason = "this frame owns the references it just produced and the one \
-                      the member answered with, and neither is its caller's"
+            reason = "the member returns a fresh reference, and this frame owns it"
         )]
-        unsafe {
-            url.release();
-            status.release();
-            key.release();
-            keyless[HEADERS].release();
-            keyed[HEADERS].release();
-            answer.release();
-        }
+        let answer = unsafe {
+            OwnedValue::from_raw(
+                super::request(&mut ctx, &keyed, "patch", "PATCH", 0)
+                    .expect("the origin's answer"),
+            )
+        };
+        let requests = served.join().expect("the origin thread");
+        let object = answer.get().obj_ptr().expect("the answer is an instance");
+        let answered = crate::instance::slot(object, STATUS_SLOT).as_int();
+        drop(url);
+        drop(status);
+        drop(key);
+        drop(keyless_headers);
+        drop(keyed_headers);
+        drop(answer);
 
         let wire = &requests[0];
         assert!(
@@ -7037,14 +7038,20 @@ mod tests {
 
         let mut ctx = Ctx::buffered();
         ctx.set_config(granting(REACHABLE));
-        let url = Value::text(&format!("http://{at}/v1/chat"));
+        let url = OwnedValue::text(&format!("http://{at}/v1/chat"));
+        let written = OwnedValue::from(NvsArray::new());
         let mut args = [Value::null(); STREAM_ARITY];
-        args[0] = url;
-        args[HEADERS] = Value::array(NvsArray::new());
+        args[0] = url.get();
+        args[HEADERS] = written.get();
         args[JSON] = Value::unset();
         let (status, body, headers, _) =
             super::exchanged(&mut ctx, &args, "openStream", "POST", true, 0)
                 .expect("the head arrived");
+        #[expect(
+            unsafe_code,
+            reason = "the exchange returns a fresh header map, and this frame owns it"
+        )]
+        let headers = unsafe { OwnedValue::from_raw(headers) };
         release.send(()).ok();
         let (head, held_back) = served.join().expect("the origin thread");
 
@@ -7061,16 +7068,9 @@ mod tests {
             body.as_uint().is_some(),
             "a streamed body slot holds the key of a reader, not the octets"
         );
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns the references it just produced and the header \
-                      map the exchange answered with, and none of them is its caller's"
-        )]
-        unsafe {
-            url.release();
-            args[HEADERS].release();
-            headers.release();
-        }
+        drop(url);
+        drop(written);
+        drop(headers);
         drop(ctx);
     }
 
@@ -7089,18 +7089,27 @@ mod tests {
 
         // No configuration at all, so `net.connect` grants nothing.
         let mut ctx = Ctx::buffered();
-        let url = Value::text(&format!("ws://{at}/chat"));
-        let idle = crate::instance::build(&crate::time::DURATION, [Value::int(0)]);
+        let url = OwnedValue::text(&format!("ws://{at}/chat"));
+        #[expect(
+            unsafe_code,
+            reason = "`instance::build` returns a fresh instance, and this frame owns it"
+        )]
+        let idle = unsafe {
+            OwnedValue::from_raw(crate::instance::build(
+                &crate::time::DURATION,
+                [Value::int(0)],
+            ))
+        };
         // The empty list a call site fills in for `headers` when none are written.
-        let headers = Value::array(NvsArray::new());
+        let headers = OwnedValue::from(NvsArray::new());
 
         for (bound, named, absent) in [
-            (idle, "`idle`", "net.connect"),
+            (idle.get(), "`idle`", "net.connect"),
             (Value::null(), "net.connect", "`idle`"),
         ] {
             let mut args = [Value::null(); SOCKET_ARITY];
-            args[0] = url;
-            args[SOCKET_HEADERS] = headers;
+            args[0] = url.get();
+            args[SOCKET_HEADERS] = headers.get();
             args[SOCKET_IDLE] = bound;
             let refused = nvs_runtime::call(
                 super::socket::nvs_core_http_client_open_socket::HELPER,
@@ -7114,17 +7123,9 @@ mod tests {
                 "the refusal names {named} and not {absent}: {message}"
             );
         }
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns exactly the references `NvsStr::new` and \
-                      `instance::build` produced, and a native member never releases \
-                      an argument its caller still owns"
-        )]
-        unsafe {
-            url.release();
-            idle.release();
-            headers.release();
-        }
+        drop(url);
+        drop(idle);
+        drop(headers);
 
         match listener.accept() {
             Err(err) if err.kind() == ErrorKind::WouldBlock => {}
@@ -7150,25 +7151,29 @@ mod tests {
         );
         let mut ctx = Ctx::buffered();
 
-        let first = nvs_runtime::call(
+        let first = owned_call(
             super::nvs_core_http_response_bytes::HELPER,
             &mut ctx,
-            &[answer],
+            &[answer.get()],
         )
         .expect("`bytes` reads any body");
-        let second = nvs_runtime::call(
+        let second = owned_call(
             super::nvs_core_http_response_bytes::HELPER,
             &mut ctx,
-            &[answer],
+            &[answer.get()],
         )
         .expect("a second read finds the same body");
         assert!(
-            matches!(first.tag(), Some(nvs_runtime::Tag::Bytes)),
+            matches!(first.get().tag(), Some(nvs_runtime::Tag::Bytes)),
             "the answer is `bytes`"
         );
-        assert_eq!(first.as_bytes(), Some(PNG), "every octet, as it arrived");
         assert_eq!(
-            second.as_bytes(),
+            first.get().as_bytes(),
+            Some(PNG),
+            "every octet, as it arrived"
+        );
+        assert_eq!(
+            second.get().as_bytes(),
             Some(PNG),
             "reading the body does not consume it"
         );
@@ -7176,7 +7181,7 @@ mod tests {
         let refused = nvs_runtime::call(
             super::nvs_core_http_response_text::HELPER,
             &mut ctx,
-            &[answer],
+            &[answer.get()],
         );
         assert!(
             refused.is_err(),
@@ -7188,16 +7193,9 @@ mod tests {
             "the refusal names the reason: {message}"
         );
 
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns the response and the two references `bytes` \
-                      answered with, and none is its caller's"
-        )]
-        unsafe {
-            first.release();
-            second.release();
-            answer.release();
-        }
+        drop(first);
+        drop(second);
+        drop(answer);
     }
 
     /// `Core\Http\Response::text` answers a UTF-8 body as a `string` carrying
@@ -7217,29 +7215,29 @@ mod tests {
         );
         let mut ctx = Ctx::buffered();
 
-        let first = nvs_runtime::call(
+        let first = owned_call(
             super::nvs_core_http_response_text::HELPER,
             &mut ctx,
-            &[answer],
+            &[answer.get()],
         )
         .expect("`text` reads a UTF-8 body");
-        let second = nvs_runtime::call(
+        let second = owned_call(
             super::nvs_core_http_response_text::HELPER,
             &mut ctx,
-            &[answer],
+            &[answer.get()],
         )
         .expect("a second read finds the same body");
         assert!(
-            matches!(first.tag(), Some(nvs_runtime::Tag::Str)),
+            matches!(first.get().tag(), Some(nvs_runtime::Tag::Str)),
             "the answer is a `string`"
         );
         assert_eq!(
-            first.as_text(),
+            first.get().as_text(),
             Some(GREETING),
             "every octet, as it arrived"
         );
         assert_eq!(
-            second.as_text(),
+            second.get().as_text(),
             Some(GREETING),
             "reading the body does not consume it"
         );
@@ -7253,7 +7251,7 @@ mod tests {
         let refused = nvs_runtime::call(
             super::nvs_core_http_response_text::HELPER,
             &mut ctx,
-            &[broken],
+            &[broken.get()],
         );
         assert!(refused.is_err(), "a truncated character is not text");
         let message = ctx.take_pending().expect("the refusal says why");
@@ -7262,17 +7260,10 @@ mod tests {
             "the refusal names the first octet that is not text: {message}"
         );
 
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns both responses and the two references `text` \
-                      answered with, and none is its caller's"
-        )]
-        unsafe {
-            first.release();
-            second.release();
-            answer.release();
-            broken.release();
-        }
+        drop(first);
+        drop(second);
+        drop(answer);
+        drop(broken);
     }
 
     /// `Core\Http\Response::status` answers the code on the status line as the
@@ -7301,17 +7292,11 @@ mod tests {
             let status = nvs_runtime::call(
                 super::nvs_core_http_response_status::HELPER,
                 &mut ctx,
-                &[answer],
+                &[answer.get()],
             )
             .expect("an error status is an answer, not a throw");
             assert_eq!(status.as_int(), Some(code), "the code on the status line");
-            #[expect(
-                unsafe_code,
-                reason = "this frame owns the response, and `status` answered an int"
-            )]
-            unsafe {
-                answer.release();
-            }
+            drop(answer);
         }
     }
 
@@ -7376,7 +7361,7 @@ mod tests {
     fn response_json_as_hydrates_a_shape_twice_and_refuses_a_bad_depth_and_a_non_text_body() {
         let (class, codec) = named_shape();
         let asked = |ctx: &mut Ctx, answer: Value, depth: u64| {
-            nvs_runtime::call(
+            owned_call(
                 super::nvs_core_http_response_json_as::HELPER,
                 ctx,
                 &[
@@ -7412,17 +7397,18 @@ mod tests {
         );
         let mut ctx = Ctx::buffered();
 
-        let first = asked(&mut ctx, answer, 64).expect("the body is the document");
-        let second = asked(&mut ctx, answer, 64).expect("a second read finds the same body");
-        assert_eq!(name_of(first), "Grüße", "the field, decoded");
+        let first = asked(&mut ctx, answer.get(), 64).expect("the body is the document");
+        let second =
+            asked(&mut ctx, answer.get(), 64).expect("a second read finds the same body");
+        assert_eq!(name_of(first.get()), "Grüße", "the field, decoded");
         assert_eq!(
-            name_of(second),
+            name_of(second.get()),
             "Grüße",
             "reading the body does not consume it"
         );
 
         assert!(
-            asked(&mut ctx, answer, 0).is_err(),
+            asked(&mut ctx, answer.get(), 0).is_err(),
             "a depth of 0 is outside the bag's range"
         );
         let message = ctx.take_pending().expect("the refusal says why");
@@ -7441,22 +7427,15 @@ mod tests {
         // an issue list under a bare `Ctx`, so the sentence is pinned from Novis by
         // `docs/examples/core/Http-Response/jsonAs/02-a-reply-that-is-not-json.nvs`.
         assert!(
-            asked(&mut ctx, broken, 64).is_err(),
+            asked(&mut ctx, broken.get(), 64).is_err(),
             "a body that is not UTF-8 is not a JSON document"
         );
         assert!(ctx.take_pending().is_some(), "the refusal is pending");
 
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns both responses and the two instances `jsonAs` \
-                      answered with, and none is its caller's"
-        )]
-        unsafe {
-            first.release();
-            second.release();
-            answer.release();
-            broken.release();
-        }
+        drop(first);
+        drop(second);
+        drop(answer);
+        drop(broken);
     }
 
     /// A reply carrying `Vary` on two lines under two spellings and
@@ -7467,8 +7446,8 @@ mod tests {
         Set-Cookie: b=2\r\nConnection: close\r\n\r\n";
 
     /// `name` as the text a program passes a field reader.
-    fn field(name: &str) -> Value {
-        Value::text(name)
+    fn field(name: &str) -> OwnedValue {
+        OwnedValue::text(name)
     }
 
     /// `Core\Http\Response::header` matches a name however either side
@@ -7482,21 +7461,21 @@ mod tests {
         let mut ctx = Ctx::buffered();
         let (upper, missing, cookie) = (field("VARY"), field("x-missing"), field("set-COOKIE"));
 
-        let joined = nvs_runtime::call(
+        let joined = owned_call(
             super::nvs_core_http_response_header::HELPER,
             &mut ctx,
-            &[answer, upper],
+            &[answer.get(), upper.get()],
         )
         .expect("a field that arrived is read");
         assert_eq!(
-            joined.as_text(),
+            joined.get().as_text(),
             Some("Accept, Accept-Encoding"),
             "joined in arrival order"
         );
         let absent = nvs_runtime::call(
             super::nvs_core_http_response_header::HELPER,
             &mut ctx,
-            &[answer, missing],
+            &[answer.get(), missing.get()],
         )
         .expect("a field that never arrived is an answer too");
         assert!(
@@ -7507,7 +7486,7 @@ mod tests {
         let refused = nvs_runtime::call(
             super::nvs_core_http_response_header::HELPER,
             &mut ctx,
-            &[answer, cookie],
+            &[answer.get(), cookie.get()],
         );
         assert!(refused.is_err(), "`Set-Cookie` is never joined");
         let message = ctx.take_pending().expect("the refusal says why");
@@ -7516,18 +7495,11 @@ mod tests {
             "it names the reader: {message}"
         );
 
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns the response, the three names and the value \
-                      `header` answered with, and none is its caller's"
-        )]
-        unsafe {
-            joined.release();
-            upper.release();
-            missing.release();
-            cookie.release();
-            answer.release();
-        }
+        drop(joined);
+        drop(upper);
+        drop(missing);
+        drop(cookie);
+        drop(answer);
     }
 
     /// `Core\Http\Response::headers` keeps every line of a field apart and in
@@ -7543,19 +7515,20 @@ mod tests {
 
         for (name, lines) in [
             (
-                cookie,
+                cookie.get(),
                 &["a=1; Expires=Wed, 21 Oct 2026 07:28:00 GMT", "b=2"][..],
             ),
-            (vary, &["Accept", "Accept-Encoding"][..]),
-            (missing, &[][..]),
+            (vary.get(), &["Accept", "Accept-Encoding"][..]),
+            (missing.get(), &[][..]),
         ] {
-            let listed = nvs_runtime::call(
+            let listed = owned_call(
                 super::nvs_core_http_response_headers::HELPER,
                 &mut ctx,
-                &[answer, name],
+                &[answer.get(), name],
             )
             .expect("`headers` never throws");
-            let array = crate::arr::borrowed(listed.array_ptr().expect("the answer is an array"));
+            let array =
+                crate::arr::borrowed(listed.get().array_ptr().expect("the answer is an array"));
             let read: Vec<String> = (0..array.count())
                 .map(|at| {
                     let line = array
@@ -7565,39 +7538,28 @@ mod tests {
                 })
                 .collect();
             assert_eq!(read, lines, "one entry per line, in arrival order");
-            #[expect(
-                unsafe_code,
-                reason = "this frame owns the list `headers` answered with, and it is not \
-                          its caller's"
-            )]
-            unsafe {
-                listed.release();
-            }
         }
 
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns the response and the three names, and none is its \
-                      caller's"
-        )]
-        unsafe {
-            cookie.release();
-            vary.release();
-            missing.release();
-            answer.release();
-        }
+        drop(cookie);
+        drop(vary);
+        drop(missing);
+        drop(answer);
     }
 
     /// A `Core\Http\TlsInfo` holding one freshly generated certificate for
     /// `api.example.com`, filled the way `tls_info` fills one from a handshake:
     /// the version, the suite, whether the call verified, and the chain as DER.
-    /// The caller owns it.
-    fn tls_info_for_example_host(verified: bool) -> Value {
+    /// The caller owns it through the handle.
+    #[expect(
+        unsafe_code,
+        reason = "`instance::build` returns a fresh instance, and the caller owns it"
+    )]
+    fn tls_info_for_example_host(verified: bool) -> OwnedValue {
         let issued = rcgen::generate_simple_self_signed(vec!["api.example.com".to_owned()])
             .expect("the certificate could not be generated");
         let mut chain = NvsArray::new();
         chain.append(Value::bytes(NvsStr::new(issued.cert.der())));
-        crate::instance::build(
+        let info = crate::instance::build(
             &super::TLS_INFO,
             [
                 Value::text("TLSv1.3"),
@@ -7605,7 +7567,18 @@ mod tests {
                 Value::bool(verified),
                 Value::array(chain),
             ],
-        )
+        );
+        unsafe { OwnedValue::from_raw(info) }
+    }
+
+    /// The `Core\Http\TlsInfo` that `tls_info_of` builds for `session`. The
+    /// caller owns it through the handle.
+    #[expect(
+        unsafe_code,
+        reason = "`tls_info_of` returns a fresh instance, and the caller owns it"
+    )]
+    fn info_of(session: &nvs_host::tls::Session, verified: bool) -> OwnedValue {
+        unsafe { OwnedValue::from_raw(super::tls_info_of(session, verified)) }
     }
 
     /// `Core\Http\Response::tls` answers `null` for a reply a real origin sent
@@ -7629,7 +7602,7 @@ mod tests {
         let none = nvs_runtime::call(
             super::nvs_core_http_response_tls::HELPER,
             &mut ctx,
-            &[plain],
+            &[plain.get()],
         )
         .expect("`tls` never throws");
         assert_eq!(
@@ -7639,24 +7612,33 @@ mod tests {
         );
 
         let session = tls_info_for_example_host(true);
-        let object = session.obj_ptr().expect("the session is an instance");
+        let object = session.get().obj_ptr().expect("the session is an instance");
         let secure = crate::instance::build(
             &RESPONSE,
             [
                 Value::int(200),
                 Value::bytes(NvsStr::new(b"")),
                 Value::array(nvs_runtime::NvsArray::new()),
-                session,
+                session.into_raw(),
             ],
         );
+        #[expect(
+            unsafe_code,
+            reason = "`instance::build` returns a fresh instance, and this frame owns it"
+        )]
+        let secure = unsafe { OwnedValue::from_raw(secure) };
         for _ in 0..2 {
-            let read = nvs_runtime::call(
+            let read = owned_call(
                 super::nvs_core_http_response_tls::HELPER,
                 &mut ctx,
-                &[secure],
+                &[secure.get()],
             )
             .expect("`tls` never throws");
-            assert_eq!(read.obj_ptr(), Some(object), "the session the reply holds");
+            assert_eq!(
+                read.get().obj_ptr(),
+                Some(object),
+                "the session the reply holds"
+            );
             #[expect(
                 unsafe_code,
                 reason = "the object is live: the response holds a reference to it"
@@ -7673,13 +7655,7 @@ mod tests {
                 Some(true),
                 "the session is the one the reply was built with"
             );
-            #[expect(
-                unsafe_code,
-                reason = "this frame owns the reference `tls` answered with"
-            )]
-            unsafe {
-                read.release();
-            }
+            drop(read);
         }
         #[expect(
             unsafe_code,
@@ -7688,14 +7664,8 @@ mod tests {
         let held = unsafe { nvs_runtime::NvsObj::refcount_of(object) };
         assert_eq!(held, 1, "every read released what it took");
 
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns both responses, and neither is its caller's"
-        )]
-        unsafe {
-            plain.release();
-            secure.release();
-        }
+        drop(plain);
+        drop(secure);
     }
 
     /// `Core\Http\TlsInfo::version` and `::cipher` read back what the session
@@ -7714,13 +7684,11 @@ mod tests {
         let mut ctx = Ctx::buffered();
         let now = std::time::SystemTime::now();
         let read = |ctx: &mut Ctx, member, info: Value| {
-            let text = nvs_runtime::call(member, ctx, &[info]).expect("a reader never throws");
-            let owned = text.as_text().expect("the reading is text").to_owned();
-            #[expect(unsafe_code, reason = "this frame owns the reading")]
-            unsafe {
-                text.release();
-            }
-            owned
+            let text = owned_call(member, ctx, &[info]).expect("a reader never throws");
+            text.get()
+                .as_text()
+                .expect("the reading is text")
+                .to_owned()
         };
         for (version, cipher) in [
             ("TLSv1.3", "TLS_AES_128_GCM_SHA256"),
@@ -7740,23 +7708,23 @@ mod tests {
                 now,
             })
             .expect("a suite this build negotiates");
-            let info = super::tls_info_of(&session, true);
+            let info = info_of(&session, true);
             assert_eq!(
                 read(
                     &mut ctx,
                     super::nvs_core_http_tls_info_version::HELPER,
-                    info
+                    info.get()
                 ),
                 version
             );
             assert_eq!(
-                read(&mut ctx, super::nvs_core_http_tls_info_cipher::HELPER, info),
+                read(
+                    &mut ctx,
+                    super::nvs_core_http_tls_info_cipher::HELPER,
+                    info.get()
+                ),
                 cipher
             );
-            #[expect(unsafe_code, reason = "this frame owns the session")]
-            unsafe {
-                info.release();
-            }
         }
 
         for member in [
@@ -7796,19 +7764,16 @@ mod tests {
         for verified in [true, false] {
             for info in [
                 tls_info_for_example_host(verified),
-                super::tls_info_of(&described, verified),
+                info_of(&described, verified),
             ] {
                 let read = nvs_runtime::call(
                     super::nvs_core_http_tls_info_is_verified::HELPER,
                     &mut ctx,
-                    &[info],
+                    &[info.get()],
                 )
                 .expect("`isVerified` never throws");
                 assert_eq!(read.as_bool(), Some(verified));
-                #[expect(unsafe_code, reason = "this frame owns the session")]
-                unsafe {
-                    info.release();
-                }
+                drop(info);
             }
         }
         assert!(
@@ -7835,13 +7800,8 @@ mod tests {
     )]
     #[test]
     fn tls_info_subject_issuer_and_expiry_read_the_leaf_of_the_chain() {
-        fn text_of(read: Value) -> String {
-            let text = read.as_text().expect("a name is text").to_owned();
-            #[expect(unsafe_code, reason = "this frame owns the read")]
-            unsafe {
-                read.release();
-            }
-            text
+        fn text_of(read: OwnedValue) -> String {
+            read.get().as_text().expect("a name is text").to_owned()
         }
 
         let mut ctx = Ctx::buffered();
@@ -7856,58 +7816,52 @@ mod tests {
             now,
         })
         .expect("a described session");
-        let info = super::tls_info_of(&described, true);
-        let subject = nvs_runtime::call(
+        let info = info_of(&described, true);
+        let subject = owned_call(
             super::nvs_core_http_tls_info_subject::HELPER,
             &mut ctx,
-            &[info],
+            &[info.get()],
         )
         .expect("a described leaf parses");
         assert_eq!(text_of(subject), "CN=api.example.com, O=Shop");
-        let issuer = nvs_runtime::call(
+        let issuer = owned_call(
             super::nvs_core_http_tls_info_issuer::HELPER,
             &mut ctx,
-            &[info],
+            &[info.get()],
         )
         .expect("a described leaf parses");
         assert_eq!(text_of(issuer), "CN=Example Test CA");
-        let instant = nvs_runtime::call(
+        let instant = owned_call(
             super::nvs_core_http_tls_info_expiry::HELPER,
             &mut ctx,
-            &[info],
+            &[info.get()],
         )
         .expect("a described leaf parses");
         let seconds = nvs_runtime::call(
             crate::time::nvs_core_time_instant_to_epoch_seconds::HELPER,
             &mut ctx,
-            &[instant],
+            &[instant.get()],
         )
         .expect("an instant has epoch seconds");
         assert_eq!(seconds.as_int(), Some(1_938_254_400));
-        #[expect(unsafe_code, reason = "this frame owns the session and the instant")]
-        unsafe {
-            instant.release();
-            info.release();
-        }
+        drop(instant);
+        drop(info);
 
         let self_signed = tls_info_for_example_host(true);
-        let subject = nvs_runtime::call(
+        let subject = owned_call(
             super::nvs_core_http_tls_info_subject::HELPER,
             &mut ctx,
-            &[self_signed],
+            &[self_signed.get()],
         )
         .expect("an rcgen leaf parses");
-        let issuer = nvs_runtime::call(
+        let issuer = owned_call(
             super::nvs_core_http_tls_info_issuer::HELPER,
             &mut ctx,
-            &[self_signed],
+            &[self_signed.get()],
         )
         .expect("an rcgen leaf parses");
         assert_eq!(text_of(subject), text_of(issuer));
-        #[expect(unsafe_code, reason = "this frame owns the session")]
-        unsafe {
-            self_signed.release();
-        }
+        drop(self_signed);
 
         for reader in [
             super::nvs_core_http_tls_info_subject::HELPER,
@@ -7935,10 +7889,11 @@ mod tests {
     fn tls_info_peer_chain_writes_each_certificate_as_pem_leaf_first() {
         use base64::Engine as _;
 
-        fn blocks_of(read: Value) -> Vec<String> {
+        fn blocks_of(read: OwnedValue) -> Vec<String> {
             let mut out = Vec::new();
             {
-                let held = crate::arr::borrowed(read.array_ptr().expect("the chain is an array"));
+                let held =
+                    crate::arr::borrowed(read.get().array_ptr().expect("the chain is an array"));
                 let mut from = 0_usize;
                 while let Some(slot) = held.next_slot(from) {
                     from = slot + 1;
@@ -7948,10 +7903,7 @@ mod tests {
                     out.push(block.as_text().expect("a PEM block is text").to_owned());
                 }
             }
-            #[expect(unsafe_code, reason = "this frame owns the read")]
-            unsafe {
-                read.release();
-            }
+            drop(read);
             out
         }
 
@@ -7971,11 +7923,11 @@ mod tests {
             2,
             "a leaf and the CA that signed it"
         );
-        let info = super::tls_info_of(&described, true);
-        let read = nvs_runtime::call(
+        let info = info_of(&described, true);
+        let read = owned_call(
             super::nvs_core_http_tls_info_peer_chain::HELPER,
             &mut ctx,
-            &[info],
+            &[info.get()],
         )
         .expect("`peerChain` never throws for a session");
         let blocks = blocks_of(read);
@@ -7991,10 +7943,7 @@ mod tests {
                 .expect("a block's body is base64");
             assert_eq!(&decoded, der, "the blocks keep the chain's order");
         }
-        #[expect(unsafe_code, reason = "this frame owns the session")]
-        unsafe {
-            info.release();
-        }
+        drop(info);
 
         let bare = crate::instance::build(
             &super::TLS_INFO,
@@ -8005,17 +7954,19 @@ mod tests {
                 Value::array(NvsArray::new()),
             ],
         );
-        let read = nvs_runtime::call(
+        #[expect(
+            unsafe_code,
+            reason = "`instance::build` returns a fresh instance, and this frame owns it"
+        )]
+        let bare = unsafe { OwnedValue::from_raw(bare) };
+        let read = owned_call(
             super::nvs_core_http_tls_info_peer_chain::HELPER,
             &mut ctx,
-            &[bare],
+            &[bare.get()],
         )
         .expect("an empty chain is not an error");
         assert!(blocks_of(read).is_empty());
-        #[expect(unsafe_code, reason = "this frame owns the session")]
-        unsafe {
-            bare.release();
-        }
+        drop(bare);
 
         assert!(
             nvs_runtime::call(
@@ -8056,20 +8007,20 @@ mod tests {
         )));
 
         let written = inside.to_string_lossy().into_owned();
-        let path = Value::text(&written);
-        let named = Value::text("renamed.csv");
-        let typed = Value::text("text/csv");
+        let path = OwnedValue::text(&written);
+        let named = OwnedValue::text("renamed.csv");
+        let typed = OwnedValue::text("text/csv");
         for (filename, content_type, want_name, want_type) in [
             (Value::null(), Value::null(), "report.csv", None),
-            (named, typed, "renamed.csv", Some("text/csv")),
+            (named.get(), typed.get(), "renamed.csv", Some("text/csv")),
         ] {
-            let part = nvs_runtime::call(
+            let part = owned_call(
                 super::nvs_core_http_part_file::HELPER,
                 &mut ctx,
-                &[path, filename, content_type],
+                &[path.get(), filename, content_type],
             )
             .expect("a granted file that exists");
-            let object = part.obj_ptr().expect("the answer is an instance");
+            let object = part.get().obj_ptr().expect("the answer is an instance");
             assert_eq!(
                 crate::instance::slot(object, super::PART_PATH_SLOT).as_text(),
                 Some(written.as_str()),
@@ -8090,20 +8041,13 @@ mod tests {
                 crate::instance::slot(object, super::PART_CONTENT_TYPE_SLOT).as_text(),
                 want_type
             );
-            #[expect(
-                unsafe_code,
-                reason = "this frame owns the part the member answered with"
-            )]
-            unsafe {
-                part.release();
-            }
         }
 
-        let beside = Value::text(&outside.to_string_lossy());
+        let beside = OwnedValue::text(&outside.to_string_lossy());
         let refused = nvs_runtime::call(
             super::nvs_core_http_part_file::HELPER,
             &mut ctx,
-            &[beside, Value::null(), Value::null()],
+            &[beside.get(), Value::null(), Value::null()],
         );
         assert!(refused.is_err(), "a file outside the grant became a part");
         let message = ctx.take_pending().expect("the refusal is a thrown error");
@@ -8111,17 +8055,10 @@ mod tests {
             message.contains("fs.read"),
             "an existing file outside the grant is refused by the capability: {message}"
         );
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns exactly the references `NvsStr::new` produced, \
-                      and a native member never releases an argument its caller still owns"
-        )]
-        unsafe {
-            path.release();
-            named.release();
-            typed.release();
-            beside.release();
-        }
+        drop(path);
+        drop(named);
+        drop(typed);
+        drop(beside);
     }
 
     /// A form with a field name that cannot be sent is refused before any of
@@ -8144,20 +8081,21 @@ mod tests {
             "[capabilities.fs]\nread = ['{}']\n",
             dir.display()
         )));
-        let path = Value::text(&inside.to_string_lossy());
-        let part = nvs_runtime::call(
+        let path = OwnedValue::text(&inside.to_string_lossy());
+        let part = owned_call(
             super::nvs_core_http_part_file::HELPER,
             &mut ctx,
-            &[path, Value::null(), Value::null()],
+            &[path.get(), Value::null(), Value::null()],
         )
         .expect("a granted file that exists");
         ctx.set_config(granting(REACHABLE));
 
         let mut fields = NvsArray::new();
-        fields.set(NvsStr::new(b"file"), part);
+        fields.set(NvsStr::new(b"file"), part.into_raw());
         fields.set(NvsStr::new(b"bad\"name"), Value::text("x"));
+        let form = OwnedValue::from(fields);
         let mut args = [Value::null(); REQUEST_ARITY];
-        args[super::MULTIPART] = Value::array(fields);
+        args[super::MULTIPART] = form.get();
         let Err(refused) = super::multipart(&ctx, &args, r"Core\Http\Client::post") else {
             panic!("a field name with a quote was framed");
         };
@@ -8171,15 +8109,8 @@ mod tests {
             "no file was opened first: {refused}"
         );
 
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns the path it produced and the form array, which \
-                      holds the only reference to the part"
-        )]
-        unsafe {
-            path.release();
-            args[super::MULTIPART].release();
-        }
+        drop(path);
+        drop(form);
     }
 
     /// `Core\Http\Part::bytes` stores its octets as `bytes` whichever arm
@@ -8192,25 +8123,28 @@ mod tests {
         const CSV: &str = "name,total\n";
         const OCTETS: &[u8] = CSV.as_bytes();
         let mut ctx = Ctx::buffered();
-        let text = Value::text(CSV);
-        let raw = Value::bytes(NvsStr::new(OCTETS));
-        let filename = Value::text("orders.csv");
-        let typed = Value::text("text/csv");
+        let text = OwnedValue::text(CSV);
+        let raw = OwnedValue::bytes(NvsStr::new(OCTETS));
+        let filename = OwnedValue::text("orders.csv");
+        let typed = OwnedValue::text("text/csv");
 
-        let from_text = nvs_runtime::call(
+        let from_text = owned_call(
             super::nvs_core_http_part_bytes::HELPER,
             &mut ctx,
-            &[text, filename, typed],
+            &[text.get(), filename.get(), typed.get()],
         )
         .expect("a `string` arm builds a part");
-        let from_bytes = nvs_runtime::call(
+        let from_bytes = owned_call(
             super::nvs_core_http_part_bytes::HELPER,
             &mut ctx,
-            &[raw, filename, Value::null()],
+            &[raw.get(), filename.get(), Value::null()],
         )
         .expect("a `bytes` arm builds a part");
 
-        for (part, content_type) in [(from_text, Some("text/csv")), (from_bytes, None)] {
+        for (part, content_type) in [
+            (from_text.get(), Some("text/csv")),
+            (from_bytes.get(), None),
+        ] {
             let object = part.obj_ptr().expect("the answer is an instance");
             assert!(
                 matches!(
@@ -8235,19 +8169,12 @@ mod tests {
             assert_eq!(framed.content_type.as_deref(), content_type);
         }
 
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns the references `NvsStr::new` produced and the \
-                      two parts the member answered with, and none is its caller's"
-        )]
-        unsafe {
-            text.release();
-            raw.release();
-            filename.release();
-            typed.release();
-            from_text.release();
-            from_bytes.release();
-        }
+        drop(text);
+        drop(raw);
+        drop(filename);
+        drop(typed);
+        drop(from_text);
+        drop(from_bytes);
     }
 
     /// `Core\Http\Identity::read` keeps what it checked: the chain exactly as
@@ -8282,37 +8209,41 @@ mod tests {
 
         let mut ctx = Ctx::buffered();
         let p256 = Value::int(crate::crypto::KeyKind::P256.tag());
-        let leaf_key = Value::bytes(NvsStr::new(LEAF_KEY.as_bytes()));
-        let issuer_key = Value::bytes(NvsStr::new(ISSUER_KEY.as_bytes()));
-        let mine = nvs_runtime::call(
+        let leaf_key = OwnedValue::bytes(NvsStr::new(LEAF_KEY.as_bytes()));
+        let issuer_key = OwnedValue::bytes(NvsStr::new(ISSUER_KEY.as_bytes()));
+        let mine = owned_call(
             crate::crypto::nvs_core_crypto_key_pair_read::HELPER,
             &mut ctx,
-            &[leaf_key, p256],
+            &[leaf_key.get(), p256],
         )
         .expect("the leaf's key reads as a P-256 pair");
-        let theirs = nvs_runtime::call(
+        let theirs = owned_call(
             crate::crypto::nvs_core_crypto_key_pair_read::HELPER,
             &mut ctx,
-            &[issuer_key, p256],
+            &[issuer_key.get(), p256],
         )
         .expect("the issuer's key reads as a P-256 pair");
-        let (held, _) = crate::crypto::stored_key(&[mine], 0, &crate::crypto::KEY_PAIR, "read")
-            .expect("a pair fills its key slot");
+        let (held, _) =
+            crate::crypto::stored_key(&[mine.get()], 0, &crate::crypto::KEY_PAIR, "read")
+                .expect("a pair fills its key slot");
         let pkcs8 = crate::crypto::stored_octets(&held, &crate::crypto::KEY_PAIR, "read")
             .expect("the pair's key slot holds its DER")
             .to_vec();
 
         let chained_text = format!("{LEAF}{ISSUER}");
-        let alone = Value::bytes(NvsStr::new(LEAF.as_bytes()));
-        let chained = Value::bytes(NvsStr::new(chained_text.as_bytes()));
-        for (chain, written) in [(alone, LEAF), (chained, chained_text.as_str())] {
-            let identity = nvs_runtime::call(
+        let alone = OwnedValue::bytes(NvsStr::new(LEAF.as_bytes()));
+        let chained = OwnedValue::bytes(NvsStr::new(chained_text.as_bytes()));
+        for (chain, written) in [
+            (alone.get(), LEAF),
+            (chained.get(), chained_text.as_str()),
+        ] {
+            let identity = owned_call(
                 super::nvs_core_http_identity_read::HELPER,
                 &mut ctx,
-                &[chain, mine],
+                &[chain, mine.get()],
             )
             .expect("the leaf's own key is its identity");
-            let object = identity.obj_ptr().expect("the answer is an instance");
+            let object = identity.get().obj_ptr().expect("the answer is an instance");
             assert_eq!(
                 crate::instance::slot(object, super::IDENTITY_CHAIN_SLOT).as_bytes(),
                 Some(written.as_bytes()),
@@ -8328,13 +8259,6 @@ mod tests {
                 Some(expected.as_str()),
                 "the name is the leaf's SHA-256, whatever certificates follow it"
             );
-            #[expect(
-                unsafe_code,
-                reason = "the call answered this reference and nothing else holds it"
-            )]
-            unsafe {
-                identity.release();
-            }
         }
 
         // The issuer's key matches the chain's second certificate and not its
@@ -8342,7 +8266,7 @@ mod tests {
         let refused = nvs_runtime::call(
             super::nvs_core_http_identity_read::HELPER,
             &mut ctx,
-            &[chained, theirs],
+            &[chained.get(), theirs.get()],
         );
         assert!(
             refused.is_err(),
@@ -8359,20 +8283,12 @@ mod tests {
             "the refusal names the mismatch: {message}"
         );
 
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns every reference `NvsStr::new` and the two reads \
-                      produced, and a native member never releases an argument its \
-                      caller still owns"
-        )]
-        unsafe {
-            alone.release();
-            chained.release();
-            leaf_key.release();
-            issuer_key.release();
-            mine.release();
-            theirs.release();
-        }
+        drop(alone);
+        drop(chained);
+        drop(leaf_key);
+        drop(issuer_key);
+        drop(mine);
+        drop(theirs);
     }
 
     /// `rule:security/tls-trust-is-relaxed-only-under-a-host-grant`'s refusal,
@@ -8396,24 +8312,16 @@ mod tests {
         let mut ctx = Ctx::buffered();
         ctx.set_config(granting(REACHABLE));
 
-        let url = Value::text(&format!("http://{at}/ok"));
+        let url = OwnedValue::text(&format!("http://{at}/ok"));
         let mut args = [Value::null(); REQUEST_ARITY];
-        args[0] = url;
+        args[0] = url.get();
         // A written `null` under `json` is the document `null`, which is a body,
         // and this call sends none — the bag's own `Const::NeverWritten`.
         args[JSON] = Value::unset();
         args[REQUEST_BAG.relaxing.verify()] = Value::bool(false);
         let refused = super::request(&mut ctx, &args, "get", "GET", 0)
             .expect_err("`tlsVerify: false` under a deployment that granted no `tls.insecure`");
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns exactly the reference `NvsStr::new` just \
-                      produced, and a native member never releases an argument \
-                      its caller still owns"
-        )]
-        unsafe {
-            url.release();
-        }
+        drop(url);
 
         let Fault::Thrown(class, message) = refused else {
             panic!("a relaxing option nobody granted is catchable, and names the grant")
@@ -8443,11 +8351,16 @@ mod tests {
         const MEMBER: &str = "Core\\Http\\Client::get";
         const URL: &str = "https://127.0.0.1:8443/ok";
 
-        let anchors = Value::text("-----BEGIN CERTIFICATE-----");
-        let pins = Value::text("sha256//ZDk=");
+        let anchors = OwnedValue::text("-----BEGIN CERTIFICATE-----");
+        let pins = OwnedValue::text("sha256//ZDk=");
         for (slot, value, grant, key) in [
-            (REQUEST_BAG.relaxing.ca(), anchors, "anchors", "tls.anchors"),
-            (REQUEST_BAG.relaxing.pin(), pins, "pin", "tls.pin"),
+            (
+                REQUEST_BAG.relaxing.ca(),
+                anchors.get(),
+                "anchors",
+                "tls.anchors",
+            ),
+            (REQUEST_BAG.relaxing.pin(), pins.get(), "pin", "tls.pin"),
             (
                 REQUEST_BAG.relaxing.verify_host(),
                 Value::bool(false),
@@ -8482,16 +8395,8 @@ mod tests {
             super::judge_trust(&named, &args, URL, MEMBER, super::REQUEST_BAG)
                 .expect("the deployment named this host under this option's own grant");
         }
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns exactly the two references `NvsStr::new` \
-                      produced, and `judge_trust` reads an argument without \
-                      taking one"
-        )]
-        unsafe {
-            anchors.release();
-            pins.release();
-        }
+        drop(anchors);
+        drop(pins);
     }
 
     /// The key of the group that needs no grant, and the one direction it may
@@ -8504,10 +8409,10 @@ mod tests {
         const MEMBER: &str = "Core\\Http\\Client::get";
         const URL: &str = "https://127.0.0.1:8443/ok";
 
-        let asked = Value::text("1.2");
-        let ancient = Value::text("1.0");
+        let asked = OwnedValue::text("1.2");
+        let ancient = OwnedValue::text("1.0");
         let mut args = [Value::null(); REQUEST_ARITY];
-        args[REQUEST_BAG.relaxing.min_version()] = asked;
+        args[REQUEST_BAG.relaxing.min_version()] = asked.get();
 
         let mut shipped = Ctx::buffered();
         shipped.set_config(granting(REACHABLE));
@@ -8529,21 +8434,13 @@ mod tests {
             "the refusal names the key and the floor it is under: {message}"
         );
 
-        args[REQUEST_BAG.relaxing.min_version()] = ancient;
+        args[REQUEST_BAG.relaxing.min_version()] = ancient.get();
         assert!(
             super::judge_trust(&shipped, &args, URL, MEMBER, super::REQUEST_BAG).is_err(),
             "this client implements neither TLS 1.0 nor 1.1, so `1.0` is not a floor to ask for"
         );
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns exactly the two references `NvsStr::new` \
-                      produced, and `judge_trust` reads an argument without \
-                      taking one"
-        )]
-        unsafe {
-            asked.release();
-            ancient.release();
-        }
+        drop(asked);
+        drop(ancient);
     }
 
     /// What a deployment writes to let a call steer itself: the URL's host in
@@ -8567,11 +8464,11 @@ mod tests {
         const MEMBER: &str = "Core\\Http\\Client::get";
         const URL: &str = "http://api.example.invalid:8080/ok";
 
-        let url = Value::text(URL);
-        let named = Value::text("127.0.0.1");
+        let url = OwnedValue::text(URL);
+        let named = OwnedValue::text("127.0.0.1");
         let mut args = [Value::null(); REQUEST_ARITY];
-        args[0] = url;
-        args[CONNECT_TO] = named;
+        args[0] = url.get();
+        args[CONNECT_TO] = named.get();
 
         let mut granted = Ctx::buffered();
         granted.set_config(granting(STEERABLE));
@@ -8599,16 +8496,8 @@ mod tests {
             "the refusal names the host the URL wrote: {refused:?}"
         );
 
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns exactly the two references `NvsStr::new` \
-                      produced, and `approved` reads an argument without taking \
-                      one"
-        )]
-        unsafe {
-            url.release();
-            named.release();
-        }
+        drop(url);
+        drop(named);
     }
 
     /// What a deployment writes when only its proxy can resolve a destination:
@@ -8633,10 +8522,10 @@ mod tests {
         const MEMBER: &str = "Core\\Http\\Client::get";
         const URL: &str = "https://api.example.invalid/ok";
 
-        let url = Value::text(URL);
-        let elsewhere = Value::text("ftp://api.example.invalid/ok");
+        let url = OwnedValue::text(URL);
+        let elsewhere = OwnedValue::text("ftp://api.example.invalid/ok");
         let mut args = [Value::null(); REQUEST_ARITY];
-        args[0] = url;
+        args[0] = url.get();
 
         let mut proxied = Ctx::buffered();
         proxied.set_config(granting(AT_THE_PROXY));
@@ -8663,7 +8552,7 @@ mod tests {
             "the refusal names the host the URL wrote: {refused:?}"
         );
 
-        args[0] = elsewhere;
+        args[0] = elsewhere.get();
         let outside = super::approved(&mut proxied, &args, MEMBER, super::REQUEST_BAG)
             .expect_err("the scheme roster is a statement about the text, not about the network");
         assert!(
@@ -8671,7 +8560,7 @@ mod tests {
             "a scheme outside the roster is refused under a proxy too: {outside:?}"
         );
 
-        args[0] = url;
+        args[0] = url.get();
         let mut locally = Ctx::buffered();
         locally.set_config(granting(
             "[capabilities.net]\nconnect = [\"api.example.invalid\"]\n\n\
@@ -8680,16 +8569,8 @@ mod tests {
         super::approved(&mut locally, &args, MEMBER, super::REQUEST_BAG)
             .expect_err("`local` keeps the pin, and this host resolves to no address to pin");
 
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns exactly the two references `NvsStr::new` \
-                      produced, and `approved` reads an argument without taking \
-                      one"
-        )]
-        unsafe {
-            url.release();
-            elsewhere.release();
-        }
+        drop(url);
+        drop(elsewhere);
     }
 
     /// The launderer under the same word: `Core\Http::allowUrl` asks the door
@@ -8723,8 +8604,13 @@ mod tests {
             empty.append(Value::text(&address.to_string()));
         }
         let target = crate::instance::build(&TARGET, [Value::text(URL), Value::array(empty)]);
+        #[expect(
+            unsafe_code,
+            reason = "`instance::build` returns a fresh instance, and this frame owns it"
+        )]
+        let target = unsafe { OwnedValue::from_raw(target) };
         let mut args = [Value::null(); REQUEST_ARITY];
-        args[0] = target;
+        args[0] = target.get();
         let (sent, addresses) = super::approved(&mut proxied, &args, MEMBER, super::REQUEST_BAG)
             .expect("a target with no address in it is an approval, not an unreadable slot");
         assert_eq!(
@@ -8741,7 +8627,12 @@ mod tests {
         let mut mangled = NvsArray::new();
         mangled.append(Value::int(443));
         let wrong = crate::instance::build(&TARGET, [Value::text(URL), Value::array(mangled)]);
-        args[0] = wrong;
+        #[expect(
+            unsafe_code,
+            reason = "`instance::build` returns a fresh instance, and this frame owns it"
+        )]
+        let wrong = unsafe { OwnedValue::from_raw(wrong) };
+        args[0] = wrong.get();
         let unreadable = super::approved(&mut proxied, &args, MEMBER, super::REQUEST_BAG)
             .expect_err("an entry that is not an address is a target this crate did not write");
         assert!(
@@ -8749,16 +8640,8 @@ mod tests {
             "a mangled slot is a fatal and not something a program catches: {unreadable:?}"
         );
 
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns exactly the two objects `instance::build` \
-                      produced, and `approved` reads an argument without taking \
-                      one"
-        )]
-        unsafe {
-            target.release();
-            wrong.release();
-        }
+        drop(target);
+        drop(wrong);
     }
 
     /// No spelling of the ambient proxy variables is read anywhere on the
@@ -8827,26 +8710,18 @@ mod tests {
              [\"api.example.invalid\"]\ninternal = []\n",
         ));
 
-        let url = Value::text(&format!("http://api.example.invalid:{}/ok", at.port()));
-        let named = Value::text("127.0.0.1");
+        let url = OwnedValue::text(&format!("http://api.example.invalid:{}/ok", at.port()));
+        let named = OwnedValue::text("127.0.0.1");
         let mut args = [Value::null(); REQUEST_ARITY];
-        args[0] = url;
+        args[0] = url.get();
         // A written `null` under `json` is the document `null`, which is a body,
         // and this call sends none — the bag's own `Const::NeverWritten`.
         args[JSON] = Value::unset();
-        args[CONNECT_TO] = named;
+        args[CONNECT_TO] = named.get();
         let refused = super::request(&mut ctx, &args, "get", "GET", 0)
             .expect_err("loopback, which this deployment's `net.internal` does not except");
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns exactly the two references `NvsStr::new` \
-                      just produced, and a native member never releases an \
-                      argument its caller still owns"
-        )]
-        unsafe {
-            url.release();
-            named.release();
-        }
+        drop(url);
+        drop(named);
         assert!(
             format!("{refused:?}").contains("net.internal"),
             "the refusal names the exception an operator would have to write: {refused:?}"
@@ -8877,25 +8752,22 @@ mod tests {
                 Value::array(addresses),
             ],
         );
-        let named = Value::text("127.0.0.2");
+        #[expect(
+            unsafe_code,
+            reason = "`instance::build` returns a fresh instance, and this frame owns it"
+        )]
+        let target = unsafe { OwnedValue::from_raw(target) };
+        let named = OwnedValue::text("127.0.0.2");
         let mut args = [Value::null(); REQUEST_ARITY];
-        args[0] = target;
-        args[CONNECT_TO] = named;
+        args[0] = target.get();
+        args[CONNECT_TO] = named.get();
 
         let mut ctx = Ctx::buffered();
         ctx.set_config(granting(STEERABLE));
         let refused = super::approved(&mut ctx, &args, MEMBER, super::REQUEST_BAG)
             .expect_err("a pinned target and a named address are two answers to one question");
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns exactly the target it built and the \
-                      reference `NvsStr::new` produced, and `approved` reads an \
-                      argument without taking one"
-        )]
-        unsafe {
-            target.release();
-            named.release();
-        }
+        drop(target);
+        drop(named);
 
         let Fault::Thrown(class, message) = refused else {
             panic!("a call that wrote both is a mistake in the program, and catchable")
@@ -8927,20 +8799,18 @@ mod tests {
             addresses.append(Value::text(text));
         }
         let target = crate::instance::build(&TARGET, [Value::text(URL), Value::array(addresses)]);
+        #[expect(
+            unsafe_code,
+            reason = "`instance::build` returns a fresh instance, and this frame owns it"
+        )]
+        let target = unsafe { OwnedValue::from_raw(target) };
         let mut args = [Value::null(); REQUEST_ARITY];
-        args[0] = target;
+        args[0] = target.get();
 
         let mut ctx = Ctx::buffered();
         ctx.set_config(granting(STEERABLE));
         let read = super::approved(&mut ctx, &args, MEMBER, super::REQUEST_BAG);
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns exactly the target it built, and \
-                      `approved` reads an argument without taking one"
-        )]
-        unsafe {
-            target.release();
-        }
+        drop(target);
 
         let (url, approved) = read.expect("a target the launderer built is read back");
         assert_eq!(url, URL);
@@ -9007,16 +8877,13 @@ mod tests {
             now,
         })
         .expect("a certificate may end at the last second of 9999");
-        let info = super::tls_info_of(&described, true);
+        let info = info_of(&described, true);
         let read = nvs_runtime::call(
             super::nvs_core_http_tls_info_expiry::HELPER,
             &mut ctx,
-            &[info],
+            &[info.get()],
         );
-        #[expect(unsafe_code, reason = "this frame owns the session")]
-        unsafe {
-            info.release();
-        }
+        drop(info);
         assert!(read.is_err(), "no instant names a certificate with no end");
         assert_eq!(
             ctx.pending_class().as_deref(),

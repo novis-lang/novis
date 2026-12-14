@@ -3471,6 +3471,19 @@ mod tests {
             .collect()
     }
 
+    /// The one fresh reference a helper call or a built instance answered
+    /// with, owned by the test.
+    fn owned(answer: Value) -> OwnedValue {
+        #[expect(
+            unsafe_code,
+            reason = "a helper call or `instance::build` answers one fresh reference, \
+                      which the test owns"
+        )]
+        unsafe {
+            OwnedValue::from_raw(answer)
+        }
+    }
+
     /// `rule:security/capability-check-at-the-door` keeps `argv` out of this
     /// crate, so the words this member answers are the ones a launcher wrote
     /// with `Ctx::set_command_line` and nothing else — a context given none
@@ -3482,10 +3495,12 @@ mod tests {
     #[test]
     fn arguments_answer_the_words_the_launcher_wrote() {
         let mut ctx = nvs_runtime::Ctx::buffered();
-        let none = nvs_runtime::call(nvs_core_cli_arguments::HELPER, &mut ctx, &[])
-            .expect("arguments answered");
+        let none = owned(
+            nvs_runtime::call(nvs_core_cli_arguments::HELPER, &mut ctx, &[])
+                .expect("arguments answered"),
+        );
         assert!(
-            words_of(none).is_empty(),
+            words_of(none.get()).is_empty(),
             "a context given no command line answered something"
         );
 
@@ -3494,28 +3509,25 @@ mod tests {
             "ada lovelace".to_owned(),
             "--dry-run".to_owned(),
         ]);
-        let given = nvs_runtime::call(nvs_core_cli_arguments::HELPER, &mut ctx, &[])
-            .expect("arguments answered");
+        let given = owned(
+            nvs_runtime::call(nvs_core_cli_arguments::HELPER, &mut ctx, &[])
+                .expect("arguments answered"),
+        );
         assert_eq!(
-            words_of(given),
+            words_of(given.get()),
             ["greet", "ada lovelace", "--dry-run"],
             "the words are the launcher's own, in its order and one element each"
         );
 
-        let again = nvs_runtime::call(nvs_core_cli_arguments::HELPER, &mut ctx, &[])
-            .expect("arguments answered");
+        let again = owned(
+            nvs_runtime::call(nvs_core_cli_arguments::HELPER, &mut ctx, &[])
+                .expect("arguments answered"),
+        );
         assert_ne!(
-            given.array_ptr(),
-            again.array_ptr(),
+            given.get().array_ptr(),
+            again.get().array_ptr(),
             "two calls handed out one array between them"
         );
-
-        #[expect(unsafe_code, reason = "each call's array is this test's to release")]
-        unsafe {
-            none.release();
-            given.release();
-            again.release();
-        }
     }
 
     /// The member answers the *process profile's* own depth, as the ordinal
@@ -3559,10 +3571,19 @@ mod tests {
     // covers: Core\Cli::ask
     #[test]
     fn a_prompt_with_nobody_to_ask_answers_its_default_or_throws() {
-        let fallback = Value::text("ada");
-        let answered = unanswered(&Answer::Ended, "ask", fallback).expect("a default is an answer");
+        let fallback = OwnedValue::text("ada");
+        #[expect(
+            unsafe_code,
+            reason = "`handed_back` took a reference of its own, so this test owns \
+                      the answer"
+        )]
+        let answered = unsafe {
+            OwnedValue::from_raw(
+                unanswered(&Answer::Ended, "ask", fallback.get()).expect("a default is an answer"),
+            )
+        };
         assert_eq!(
-            answered.as_text(),
+            answered.get().as_text(),
             Some("ada"),
             "the default the call named is not what came back"
         );
@@ -3593,17 +3614,6 @@ mod tests {
             }
             other => panic!("a prompt nobody answered in time answered {other:?}"),
         }
-
-        #[expect(
-            unsafe_code,
-            reason = "`handed_back` took a reference of its own, so this test \
-                      owes one release for the value it built and one for the \
-                      answer"
-        )]
-        unsafe {
-            answered.release();
-            fallback.release();
-        }
     }
 
     /// The half of `Core\Cli::confirm` that is its own: a closed answer set, so
@@ -3620,14 +3630,14 @@ mod tests {
     // covers: Core\Cli::confirm
     #[test]
     fn confirm_reads_only_yes_and_no_and_asks_again_for_anything_else() {
-        let question = Value::text("delete it?");
+        let question = OwnedValue::text("delete it?");
         let mut ctx = nvs_runtime::Ctx::buffered();
 
         ctx.script_answers(["maybe".to_owned(), "  YES  ".to_owned()]);
         let yes = nvs_runtime::call(
             nvs_core_cli_confirm::HELPER,
             &mut ctx,
-            &[question, Value::null()],
+            &[question.get(), Value::null()],
         )
         .expect("confirm answered");
         assert_eq!(
@@ -3644,7 +3654,7 @@ mod tests {
         let no = nvs_runtime::call(
             nvs_core_cli_confirm::HELPER,
             &mut ctx,
-            &[question, Value::bool(true)],
+            &[question.get(), Value::bool(true)],
         )
         .expect("confirm answered");
         assert_eq!(
@@ -3661,7 +3671,7 @@ mod tests {
             let taken = nvs_runtime::call(
                 nvs_core_cli_confirm::HELPER,
                 &mut ctx,
-                &[question, Value::bool(default)],
+                &[question.get(), Value::bool(default)],
             )
             .expect("confirm answered");
             assert_eq!(
@@ -3671,14 +3681,8 @@ mod tests {
             );
         }
 
-        #[expect(
-            unsafe_code,
-            reason = "the question is a value this test built, and every answer \
-                      above is an unboxed `bool` owing nothing"
-        )]
-        unsafe {
-            question.release();
-        }
+        // Every answer above is an unboxed `bool`, which owns nothing.
+        drop(question);
     }
 
     /// The half of `Core\Cli::select` that is its own: the answer is the
@@ -3698,28 +3702,37 @@ mod tests {
     // covers: Core\Cli::select
     #[test]
     fn select_answers_the_chosen_value_and_asks_again_for_a_number_off_the_menu() {
-        let question = Value::text("which region?");
+        let question = OwnedValue::text("which region?");
         let mut choices = NvsArray::new();
         for region in ["eu-west", "us-east", "ap-south"] {
             choices.append(Value::text(region));
         }
-        let choices = Value::array(choices);
-        let fallback = Value::text("ap-south");
-        let empty = Value::array(NvsArray::new());
+        let choices = OwnedValue::from(choices);
+        let fallback = OwnedValue::text("ap-south");
+        let empty = OwnedValue::from(NvsArray::new());
         let mut ctx = nvs_runtime::Ctx::buffered();
 
         // `0` is below the menu, `4` is above it and `two` is not a number, so
         // each of the three is asked again; the numbering starts at one, so `2`
         // is the second choice rather than the third.
         ctx.script_answers(["0", "4", "two", "2"].map(str::to_owned));
-        let chosen = nvs_runtime::call(
-            nvs_core_cli_select::HELPER,
-            &mut ctx,
-            &[question, choices, Value::null(), Value::null()],
-        )
-        .expect("select answered");
+        #[expect(
+            unsafe_code,
+            reason = "the answer came back with a reference of its own from \
+                      `handed_back`"
+        )]
+        let chosen = unsafe {
+            OwnedValue::from_raw(
+                nvs_runtime::call(
+                    nvs_core_cli_select::HELPER,
+                    &mut ctx,
+                    &[question.get(), choices.get(), Value::null(), Value::null()],
+                )
+                .expect("select answered"),
+            )
+        };
         assert_eq!(
-            chosen.as_text(),
+            chosen.get().as_text(),
             Some("us-east"),
             "the answer is the number that was typed, or a number off the menu was taken for one"
         );
@@ -3731,14 +3744,23 @@ mod tests {
         // The empty line is the `Enter` key, and the default is what it takes —
         // never the first choice on the menu.
         ctx.script_answers([String::new()]);
-        let taken = nvs_runtime::call(
-            nvs_core_cli_select::HELPER,
-            &mut ctx,
-            &[question, choices, Value::null(), fallback],
-        )
-        .expect("select answered");
+        #[expect(
+            unsafe_code,
+            reason = "the answer came back with a reference of its own from \
+                      `handed_back`"
+        )]
+        let taken = unsafe {
+            OwnedValue::from_raw(
+                nvs_runtime::call(
+                    nvs_core_cli_select::HELPER,
+                    &mut ctx,
+                    &[question.get(), choices.get(), Value::null(), fallback.get()],
+                )
+                .expect("select answered"),
+            )
+        };
         assert_eq!(
-            taken.as_text(),
+            taken.get().as_text(),
             Some("ap-south"),
             "`Enter` did not take the default the call named"
         );
@@ -3746,7 +3768,7 @@ mod tests {
         nvs_runtime::call(
             nvs_core_cli_select::HELPER,
             &mut ctx,
-            &[question, empty, Value::null(), fallback],
+            &[question.get(), empty.get(), Value::null(), fallback.get()],
         )
         .expect_err("a menu with no choices on it was answered");
         assert_eq!(
@@ -3755,19 +3777,12 @@ mod tests {
             "the refusal does not say what the call was missing"
         );
 
-        #[expect(
-            unsafe_code,
-            reason = "every value here is one this test built, and each answer \
-                      came back with a reference of its own from `handed_back`"
-        )]
-        unsafe {
-            chosen.release();
-            taken.release();
-            empty.release();
-            fallback.release();
-            choices.release();
-            question.release();
-        }
+        drop(chosen);
+        drop(taken);
+        drop(empty);
+        drop(fallback);
+        drop(choices);
+        drop(question);
     }
 
     /// What a `Core\Cli::selectMany` line is allowed to be, over the parse
@@ -3796,37 +3811,35 @@ mod tests {
             );
         }
 
-        let question = Value::text("which regions?");
+        let question = OwnedValue::text("which regions?");
         let mut choices = NvsArray::new();
         for region in ["eu-west", "us-east", "ap-south"] {
             choices.append(Value::text(region));
         }
-        let choices = Value::array(choices);
+        let choices = OwnedValue::from(choices);
         let mut ctx = nvs_runtime::Ctx::buffered();
 
         ctx.script_answers(["3,1,3".to_owned()]);
-        let chosen = nvs_runtime::call(
-            nvs_core_cli_select_many::HELPER,
-            &mut ctx,
-            &[question, choices, Value::null()],
-        )
-        .expect("selectMany answered");
+        #[expect(unsafe_code, reason = "the answer is a fresh array this frame owns")]
+        let chosen = unsafe {
+            OwnedValue::from_raw(
+                nvs_runtime::call(
+                    nvs_core_cli_select_many::HELPER,
+                    &mut ctx,
+                    &[question.get(), choices.get(), Value::null()],
+                )
+                .expect("selectMany answered"),
+            )
+        };
         assert_eq!(
-            words_of(chosen),
+            words_of(chosen.get()),
             vec!["eu-west".to_owned(), "ap-south".to_owned()],
             "the set is not in the menu's order, or a choice named twice came back twice"
         );
 
-        #[expect(
-            unsafe_code,
-            reason = "the answer is a fresh array this frame owns, and the \
-                      question and the choices are values this test built"
-        )]
-        unsafe {
-            chosen.release();
-            choices.release();
-            question.release();
-        }
+        drop(chosen);
+        drop(choices);
+        drop(question);
     }
 
     /// What `Core\Cli::askSecret` promises about the line, and what its row
@@ -3861,33 +3874,29 @@ mod tests {
              password nobody typed is not a password"
         );
 
-        let question = Value::text("password?");
+        let question = OwnedValue::text("password?");
         let mut ctx = nvs_runtime::Ctx::buffered();
         let mut answers = Vec::new();
 
         for typed in ["  pass word  ", "y", "", "\u{1b}[2J", "pässwörd"] {
             ctx.script_answers([typed.to_owned()]);
-            let answer = nvs_runtime::call(nvs_core_cli_ask_secret::HELPER, &mut ctx, &[question])
-                .expect("secret answered");
+            #[expect(unsafe_code, reason = "every answer is a fresh string this frame owns")]
+            let answer = unsafe {
+                OwnedValue::from_raw(
+                    nvs_runtime::call(nvs_core_cli_ask_secret::HELPER, &mut ctx, &[question.get()])
+                        .expect("secret answered"),
+                )
+            };
             assert_eq!(
-                answer.as_text(),
+                answer.get().as_text(),
                 Some(typed),
                 "the line was trimmed, neutralized or otherwise changed on the way back"
             );
             answers.push(answer);
         }
 
-        #[expect(
-            unsafe_code,
-            reason = "every answer is a fresh string this frame owns, and the \
-                      question is a value this test built"
-        )]
-        unsafe {
-            for answer in answers {
-                answer.release();
-            }
-            question.release();
-        }
+        drop(answers);
+        drop(question);
     }
 
     /// `rule:tooling/the-terminal-is-restored-on-every-exit-path` over the
@@ -3951,7 +3960,7 @@ mod tests {
     #[test]
     fn a_progress_bar_saturates_and_keeps_the_caption_nobody_replaced() {
         let open = Open::region();
-        let handle = crate::instance::build(
+        let handle = owned(crate::instance::build(
             &PROGRESS,
             [
                 Value::int(i64::try_from(open.depth).unwrap_or(i64::MAX)),
@@ -3959,9 +3968,9 @@ mod tests {
                 Value::uint(0),
                 Value::text("fetching"),
             ],
-        );
-        let receiver =
-            crate::instance::receiver(handle, &PROGRESS, "advance").expect("a handle this built");
+        ));
+        let receiver = crate::instance::receiver(handle.get(), &PROGRESS, "advance")
+            .expect("a handle this built");
         let mut ctx = nvs_runtime::Ctx::buffered();
         let counted = |receiver| crate::instance::slot(receiver, PROGRESS_DONE).as_uint();
         let said = |receiver| {
@@ -3974,7 +3983,7 @@ mod tests {
             nvs_runtime::call(
                 nvs_core_cli_progress_advance::HELPER,
                 &mut ctx,
-                &[handle, Value::uint(u64::MAX), Value::null()],
+                &[handle.get(), Value::uint(u64::MAX), Value::null()],
             )
             .expect("advance counted");
         }
@@ -3989,24 +3998,17 @@ mod tests {
             "a step that named no caption cleared the one already beside the bar"
         );
 
-        let given = Value::text("building");
+        let given = OwnedValue::text("building");
         nvs_runtime::call(
             nvs_core_cli_progress_advance::HELPER,
             &mut ctx,
-            &[handle, Value::uint(1), given],
+            &[handle.get(), Value::uint(1), given.get()],
         )
         .expect("advance counted");
         assert_eq!(said(receiver), Some("building".to_owned()));
 
-        #[expect(
-            unsafe_code,
-            reason = "the handle and the caption are values this test built, and \
-                      the call took its own reference to each argument"
-        )]
-        unsafe {
-            given.release();
-            handle.release();
-        }
+        drop(given);
+        drop(handle);
     }
 
     /// The row `Core\Cli\Progress::advance` hands the region: it scales to the
@@ -4043,7 +4045,7 @@ mod tests {
             regions.borrow_mut()[open.depth] =
                 nvs_runtime::terminal::Region::painting_on(Box::new(Screen(Arc::clone(&screen))));
         });
-        let handle = crate::instance::build(
+        let handle = owned(crate::instance::build(
             &PROGRESS,
             [
                 Value::int(i64::try_from(open.depth).unwrap_or(i64::MAX)),
@@ -4051,7 +4053,7 @@ mod tests {
                 Value::uint(0),
                 Value::text(""),
             ],
-        );
+        ));
         let mut ctx = nvs_runtime::Ctx::buffered();
 
         // One unit of four. This frame lands at once, and every frame after it
@@ -4060,17 +4062,17 @@ mod tests {
         nvs_runtime::call(
             nvs_core_cli_progress_advance::HELPER,
             &mut ctx,
-            &[handle, Value::uint(1), Value::null()],
+            &[handle.get(), Value::uint(1), Value::null()],
         )
         .expect("the innermost region painted");
 
         // Three units past the total, with a caption that would clear the
         // screen if it arrived as a command.
-        let caption = Value::text("\u{1B}[2Jimported");
+        let caption = OwnedValue::text("\u{1B}[2Jimported");
         nvs_runtime::call(
             nvs_core_cli_progress_advance::HELPER,
             &mut ctx,
-            &[handle, Value::uint(7), caption],
+            &[handle.get(), Value::uint(7), caption.get()],
         )
         .expect("the innermost region painted");
         drop(open);
@@ -4095,15 +4097,8 @@ mod tests {
             "a caption cleared the screen, so it reached the terminal as a command"
         );
 
-        #[expect(
-            unsafe_code,
-            reason = "the handle and the caption are values this test built, and \
-                      the call took its own reference to each argument"
-        )]
-        unsafe {
-            caption.release();
-            handle.release();
-        }
+        drop(caption);
+        drop(handle);
     }
 
     /// What `Core\Cli::displayWidth` counts, and the arm no program can reach.
@@ -4117,22 +4112,16 @@ mod tests {
     fn display_width_counts_columns_and_names_itself_on_a_value_no_source_can_pass() {
         let mut ctx = nvs_runtime::Ctx::buffered();
         for (text, columns) in [("order", 5_u64), ("注文", 4), ("e\u{301}", 1), ("a\tb", 9)] {
-            let value = Value::text(text);
-            let width = nvs_runtime::call(nvs_core_cli_display_width::HELPER, &mut ctx, &[value])
-                .expect("displayWidth answered");
+            let value = OwnedValue::text(text);
+            let width =
+                nvs_runtime::call(nvs_core_cli_display_width::HELPER, &mut ctx, &[value.get()])
+                    .expect("displayWidth answered");
             assert_eq!(
                 width.as_uint(),
                 Some(columns),
                 "`{text}` was measured as something other than columns"
             );
-            #[expect(
-                unsafe_code,
-                reason = "the text is a value this test built, and the count that \
-                          came back is an unboxed `uint` owing nothing"
-            )]
-            unsafe {
-                value.release();
-            }
+            // The count that came back is an unboxed `uint`, which owns nothing.
         }
 
         nvs_runtime::call(
@@ -4153,23 +4142,16 @@ mod tests {
 
     /// `Core\Cli::escape` through the member, for one text.
     fn escaped(ctx: &mut nvs_runtime::Ctx, text: &str) -> String {
-        let value = Value::text(text);
-        let answer =
-            nvs_runtime::call(nvs_core_cli_escape::HELPER, ctx, &[value]).expect("escape answered");
-        let owned = answer
+        let value = OwnedValue::text(text);
+        let answer = owned(
+            nvs_runtime::call(nvs_core_cli_escape::HELPER, ctx, &[value.get()])
+                .expect("escape answered"),
+        );
+        answer
+            .get()
             .as_text()
             .expect("escape answers a `string`")
-            .to_owned();
-        #[expect(
-            unsafe_code,
-            reason = "the text is a value this helper built and the answer is a \
-                      fresh one it owns, so both go with the copy it hands back"
-        )]
-        unsafe {
-            value.release();
-            answer.release();
-        }
-        owned
+            .to_owned()
     }
 
     /// What `Core\Cli::escape` answers is inert, and stays inert when it is
@@ -4244,18 +4226,18 @@ mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         ctx.set_diagnostic_sink(nvs_runtime::OutputSink::Buffer(Vec::new()));
 
-        let result = Value::text("the result");
-        let note = Value::text("the progress note");
+        let result = OwnedValue::text("the result");
+        let note = OwnedValue::text("the progress note");
         nvs_runtime::call(
             nvs_core_cli_write::HELPER,
             &mut ctx,
-            &[result, Value::int(OUT), Value::bool(true)],
+            &[result.get(), Value::int(OUT), Value::bool(true)],
         )
         .expect("write wrote the result");
         nvs_runtime::call(
             nvs_core_cli_write::HELPER,
             &mut ctx,
-            &[note, Value::int(ERR), Value::bool(false)],
+            &[note.get(), Value::int(ERR), Value::bool(false)],
         )
         .expect("write wrote the note");
 
@@ -4285,15 +4267,9 @@ mod tests {
             "the message does not say which member was handed what: {refusal}"
         );
 
-        #[expect(
-            unsafe_code,
-            reason = "both texts are values this test built, and the member \
-                      answers `null`, which owns nothing"
-        )]
-        unsafe {
-            result.release();
-            note.release();
-        }
+        // The member returns `null`, which owns nothing.
+        drop(result);
+        drop(note);
     }
 
     /// `Core\Cli::isTty` answers the profile's own answer for each of the three
@@ -4369,11 +4345,13 @@ mod tests {
     }
 
     /// One red, bold `Cli\Style`, built the way a program builds one.
-    fn warning(ctx: &mut nvs_runtime::Ctx) -> Value {
-        let red = nvs_runtime::call(nvs_core_cli_color_index::HELPER, ctx, &[Value::uint(1)])
-            .expect("Color::index answered");
+    fn warning(ctx: &mut nvs_runtime::Ctx) -> OwnedValue {
+        let red = owned(
+            nvs_runtime::call(nvs_core_cli_color_index::HELPER, ctx, &[Value::uint(1)])
+                .expect("Color::index answered"),
+        );
         let options = [
-            red,
+            red.get(),
             Value::null(),
             Value::bool(true),
             Value::bool(false),
@@ -4381,12 +4359,12 @@ mod tests {
             Value::bool(false),
             Value::bool(false),
         ];
-        let style = nvs_runtime::call(nvs_core_cli_style_of::HELPER, ctx, &options)
-            .expect("Style::of answered");
-        #[expect(unsafe_code, reason = "the style holds the colour's own reference now")]
-        unsafe {
-            red.release();
-        }
+        let style = owned(
+            nvs_runtime::call(nvs_core_cli_style_of::HELPER, ctx, &options)
+                .expect("Style::of answered"),
+        );
+        // The style has a reference of its own to the colour.
+        drop(red);
         style
     }
 
@@ -4405,16 +4383,30 @@ mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let style = warning(&mut ctx);
 
-        let head = Value::text("deleting ");
-        let warn = nvs_runtime::call(nvs_core_cli_text_styled::HELPER, &mut ctx, &[head, style])
-            .expect("Text::styled answered");
-        let tail = Value::text("notes.txt");
-        let plain = nvs_runtime::call(nvs_core_cli_text_plain::HELPER, &mut ctx, &[tail])
-            .expect("Text::plain answered");
-        let whole = nvs_runtime::call(nvs_core_cli_text_concat::HELPER, &mut ctx, &[warn, plain])
-            .expect("`Text + Text` answered");
+        let head = OwnedValue::text("deleting ");
+        let warn = owned(
+            nvs_runtime::call(
+                nvs_core_cli_text_styled::HELPER,
+                &mut ctx,
+                &[head.get(), style.get()],
+            )
+            .expect("Text::styled answered"),
+        );
+        let tail = OwnedValue::text("notes.txt");
+        let plain = owned(
+            nvs_runtime::call(nvs_core_cli_text_plain::HELPER, &mut ctx, &[tail.get()])
+                .expect("Text::plain answered"),
+        );
+        let whole = owned(
+            nvs_runtime::call(
+                nvs_core_cli_text_concat::HELPER,
+                &mut ctx,
+                &[warn.get(), plain.get()],
+            )
+            .expect("`Text + Text` answered"),
+        );
 
-        let held = runs_of(whole);
+        let held = runs_of(whole.get());
         assert_eq!(held.len(), 4, "a sum holds both operands' runs");
         assert_eq!(
             held[0].as_text(),
@@ -4429,7 +4421,7 @@ mod tests {
         assert_eq!(held[2].as_text(), Some("notes.txt"));
         assert!(held[3].obj_ptr().is_none(), "an unstyled run wears nothing");
 
-        let carrier = whole.obj_ptr().expect("a `Text` is an object");
+        let carrier = whole.get().obj_ptr().expect("a `Text` is an object");
         let sink = rendered_at(
             crate::instance::slot(carrier, TEXT_RUNS),
             depth_of(Stream::Out),
@@ -4445,15 +4437,12 @@ mod tests {
             "the rendering ends in the last run's own body"
         );
 
-        #[expect(unsafe_code, reason = "each value owns the reference it releases")]
-        unsafe {
-            head.release();
-            tail.release();
-            style.release();
-            warn.release();
-            plain.release();
-            whole.release();
-        }
+        drop(head);
+        drop(tail);
+        drop(style);
+        drop(warn);
+        drop(plain);
+        drop(whole);
     }
 
     /// `rule:tooling/the-terminal-profile-resolves-once`'s *"when the stream is
@@ -4470,10 +4459,19 @@ mod tests {
     fn one_text_is_styled_on_a_terminal_stream_and_plain_on_a_redirected_one() {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let style = warning(&mut ctx);
-        let body = Value::text("danger");
-        let warn = nvs_runtime::call(nvs_core_cli_text_styled::HELPER, &mut ctx, &[body, style])
-            .expect("Text::styled answered");
-        let runs = crate::instance::slot(warn.obj_ptr().expect("a `Text` is an object"), TEXT_RUNS);
+        let body = OwnedValue::text("danger");
+        let warn = owned(
+            nvs_runtime::call(
+                nvs_core_cli_text_styled::HELPER,
+                &mut ctx,
+                &[body.get(), style.get()],
+            )
+            .expect("Text::styled answered"),
+        );
+        let runs = crate::instance::slot(
+            warn.get().obj_ptr().expect("a `Text` is an object"),
+            TEXT_RUNS,
+        );
 
         // The fake answer: standard output is a terminal showing the sixteen
         // colours, and standard error is redirected.
@@ -4505,12 +4503,9 @@ mod tests {
             "`NO_COLOR` and a dumb terminal outrank a stream that could show colour"
         );
 
-        #[expect(unsafe_code, reason = "each value owns the reference it releases")]
-        unsafe {
-            body.release();
-            style.release();
-            warn.release();
-        }
+        drop(body);
+        drop(style);
+        drop(warn);
     }
 
     /// `rule:tooling/in-place-output-is-a-scoped-live-region` and `rule:tooling/the-terminal-is-restored-on-every-exit-path` with `rule:errors/panics-bypass-user-code`: a live region has an end, and the
@@ -4808,10 +4803,12 @@ mod tests {
     #[test]
     fn the_carrier_renders_from_its_first_slot() {
         let mut ctx = nvs_runtime::Ctx::buffered();
-        let body = Value::text("plain");
-        let text = nvs_runtime::call(nvs_core_cli_text_plain::HELPER, &mut ctx, &[body])
-            .expect("Text::plain answered");
-        let carrier = text.obj_ptr().expect("a `Text` is an object");
+        let body = OwnedValue::text("plain");
+        let text = owned(
+            nvs_runtime::call(nvs_core_cli_text_plain::HELPER, &mut ctx, &[body.get()])
+                .expect("Text::plain answered"),
+        );
+        let carrier = text.get().obj_ptr().expect("a `Text` is an object");
         assert_eq!(
             crate::instance::slot(carrier, nvs_runtime::CARRIER_TEXT_SLOT).tag(),
             Some(Tag::Str),
@@ -4823,11 +4820,8 @@ mod tests {
             "the runs sit beside that slot, where nothing in `nvs-runtime` reads them"
         );
 
-        #[expect(unsafe_code, reason = "each value owns the reference it releases")]
-        unsafe {
-            body.release();
-            text.release();
-        }
+        drop(body);
+        drop(text);
     }
 
     /// `Core\Cli\Text::plain` substitutes its argument once and writes that one
@@ -4843,10 +4837,12 @@ mod tests {
     #[test]
     fn plain_substitutes_into_both_slots_and_makes_a_run_no_terminal_colours() {
         let mut ctx = nvs_runtime::Ctx::buffered();
-        let body = Value::text("cost \u{1B}[31m9\u{7}");
-        let text = nvs_runtime::call(nvs_core_cli_text_plain::HELPER, &mut ctx, &[body])
-            .expect("Text::plain answered");
-        let carrier = text.obj_ptr().expect("a `Text` is an object");
+        let body = OwnedValue::text("cost \u{1B}[31m9\u{7}");
+        let text = owned(
+            nvs_runtime::call(nvs_core_cli_text_plain::HELPER, &mut ctx, &[body.get()])
+                .expect("Text::plain answered"),
+        );
+        let carrier = text.get().obj_ptr().expect("a `Text` is an object");
         let want = "cost \u{241B}[31m9\u{2407}";
 
         assert_eq!(
@@ -4868,11 +4864,8 @@ mod tests {
             );
         }
 
-        #[expect(unsafe_code, reason = "each value owns the reference it releases")]
-        unsafe {
-            body.release();
-            text.release();
-        }
+        drop(body);
+        drop(text);
     }
 
     /// `Core\Cli\Text::styled` renders as the escape sequence its `Cli\Style`
@@ -4893,10 +4886,19 @@ mod tests {
     fn styled_renders_its_style_at_every_depth_and_never_its_bodys_own_escape() {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let style = warning(&mut ctx);
-        let body = Value::text("cost \u{1B}[31m9");
-        let text = nvs_runtime::call(nvs_core_cli_text_styled::HELPER, &mut ctx, &[body, style])
-            .expect("Text::styled answered");
-        let runs = crate::instance::slot(text.obj_ptr().expect("a `Text` is an object"), TEXT_RUNS);
+        let body = OwnedValue::text("cost \u{1B}[31m9");
+        let text = owned(
+            nvs_runtime::call(
+                nvs_core_cli_text_styled::HELPER,
+                &mut ctx,
+                &[body.get(), style.get()],
+            )
+            .expect("Text::styled answered"),
+        );
+        let runs = crate::instance::slot(
+            text.get().obj_ptr().expect("a `Text` is an object"),
+            TEXT_RUNS,
+        );
         let want = "cost \u{241B}[31m9";
 
         assert_eq!(
@@ -4924,14 +4926,16 @@ mod tests {
 
         // A colour only a 24-bit terminal has, which is where the three depths
         // answer differently.
-        let dodger = nvs_runtime::call(
-            nvs_core_cli_color_rgb::HELPER,
-            &mut ctx,
-            &[Value::uint(30), Value::uint(144), Value::uint(255)],
-        )
-        .expect("Color::rgb answered");
+        let dodger = owned(
+            nvs_runtime::call(
+                nvs_core_cli_color_rgb::HELPER,
+                &mut ctx,
+                &[Value::uint(30), Value::uint(144), Value::uint(255)],
+            )
+            .expect("Color::rgb answered"),
+        );
         let options = [
-            dodger,
+            dodger.get(),
             Value::null(),
             Value::bool(false),
             Value::bool(false),
@@ -4939,13 +4943,23 @@ mod tests {
             Value::bool(false),
             Value::bool(false),
         ];
-        let blue = nvs_runtime::call(nvs_core_cli_style_of::HELPER, &mut ctx, &options)
-            .expect("Style::of answered");
-        let label = Value::text("done");
-        let shown = nvs_runtime::call(nvs_core_cli_text_styled::HELPER, &mut ctx, &[label, blue])
-            .expect("Text::styled answered");
-        let blue_runs =
-            crate::instance::slot(shown.obj_ptr().expect("a `Text` is an object"), TEXT_RUNS);
+        let blue = owned(
+            nvs_runtime::call(nvs_core_cli_style_of::HELPER, &mut ctx, &options)
+                .expect("Style::of answered"),
+        );
+        let label = OwnedValue::text("done");
+        let shown = owned(
+            nvs_runtime::call(
+                nvs_core_cli_text_styled::HELPER,
+                &mut ctx,
+                &[label.get(), blue.get()],
+            )
+            .expect("Text::styled answered"),
+        );
+        let blue_runs = crate::instance::slot(
+            shown.get().obj_ptr().expect("a `Text` is an object"),
+            TEXT_RUNS,
+        );
 
         for (depth, opening) in [
             (ColorDepth::TrueColor, "\u{1B}[38;2;30;144;255m"),
@@ -4959,16 +4973,13 @@ mod tests {
             );
         }
 
-        #[expect(unsafe_code, reason = "each value owns the reference it releases")]
-        unsafe {
-            body.release();
-            style.release();
-            text.release();
-            dodger.release();
-            blue.release();
-            label.release();
-            shown.release();
-        }
+        drop(body);
+        drop(style);
+        drop(text);
+        drop(dodger);
+        drop(blue);
+        drop(label);
+        drop(shown);
     }
 
     /// `Core\Cli\Text::text` answers the runs' own bodies, and not the
@@ -4986,11 +4997,19 @@ mod tests {
     fn text_answers_the_runs_and_not_the_carriers_rendering_for_a_terminal() {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let style = warning(&mut ctx);
-        let body = Value::text("careful");
-        let styled = nvs_runtime::call(nvs_core_cli_text_styled::HELPER, &mut ctx, &[body, style])
-            .expect("Text::styled answered");
-        let runs =
-            crate::instance::slot(styled.obj_ptr().expect("a `Text` is an object"), TEXT_RUNS);
+        let body = OwnedValue::text("careful");
+        let styled = owned(
+            nvs_runtime::call(
+                nvs_core_cli_text_styled::HELPER,
+                &mut ctx,
+                &[body.get(), style.get()],
+            )
+            .expect("Text::styled answered"),
+        );
+        let runs = crate::instance::slot(
+            styled.get().obj_ptr().expect("a `Text` is an object"),
+            TEXT_RUNS,
+        );
         let lit = rendered_at(runs, ColorDepth::Ansi16).expect("the runs render for a terminal");
         assert!(
             lit.contains('\u{1B}'),
@@ -5001,28 +5020,33 @@ mod tests {
         // and the slot `echo` writes holding their escape sequences.
         #[expect(
             unsafe_code,
-            reason = "the second carrier takes a reference of its own to the runs"
+            reason = "the runs are the live first carrier's, and the second \
+                      carrier takes a reference of its own to them"
         )]
-        unsafe {
-            runs.retain();
-        }
-        let on_a_terminal = crate::instance::build(&TEXT, [Value::text(&lit), runs]);
-        let read = nvs_runtime::call(nvs_core_cli_text_text::HELPER, &mut ctx, &[on_a_terminal])
-            .expect("Text::text answered");
+        let shared = unsafe { OwnedValue::retained(runs) };
+        let on_a_terminal = owned(crate::instance::build(
+            &TEXT,
+            [Value::text(&lit), shared.into_raw()],
+        ));
+        let read = owned(
+            nvs_runtime::call(
+                nvs_core_cli_text_text::HELPER,
+                &mut ctx,
+                &[on_a_terminal.get()],
+            )
+            .expect("Text::text answered"),
+        );
         assert_eq!(
-            read.as_text(),
+            read.get().as_text(),
             Some("careful"),
             "the answer is the carrier's rendering rather than what the text says"
         );
 
-        #[expect(unsafe_code, reason = "each value owns the reference it releases")]
-        unsafe {
-            body.release();
-            style.release();
-            styled.release();
-            on_a_terminal.release();
-            read.release();
-        }
+        drop(body);
+        drop(style);
+        drop(styled);
+        drop(on_a_terminal);
+        drop(read);
     }
 
     /// `rule:tooling/terminal-output-is-a-sink`: terminal output substitutes a control sequence
@@ -5046,11 +5070,11 @@ mod tests {
         let visible = "\u{241B}]0;rm -rf /\u{2407}ok\u{240D}";
 
         let mut ctx = nvs_runtime::Ctx::buffered();
-        let written = Value::text(attack);
+        let written = OwnedValue::text(attack);
         nvs_runtime::call(
             nvs_runtime::helpers::nvs_echo_str::HELPER,
             &mut ctx,
-            &[written],
+            &[written.get()],
         )
         .expect("echo succeeded");
         assert_eq!(
@@ -5059,11 +5083,13 @@ mod tests {
             "the terminal sink let a control sequence through"
         );
 
-        let argument = Value::text(attack);
-        let laundered = nvs_runtime::call(nvs_core_cli_escape::HELPER, &mut ctx, &[argument])
-            .expect("escape succeeded");
+        let argument = OwnedValue::text(attack);
+        let laundered = owned(
+            nvs_runtime::call(nvs_core_cli_escape::HELPER, &mut ctx, &[argument.get()])
+                .expect("escape succeeded"),
+        );
         assert_eq!(
-            laundered.as_text(),
+            laundered.get().as_text(),
             Some(visible),
             "Core\\Cli::escape and the sink it launders for disagree"
         );
@@ -5073,12 +5099,9 @@ mod tests {
             "a substitution dropped a byte instead of showing it"
         );
 
-        #[expect(unsafe_code, reason = "each value owns the reference it releases")]
-        unsafe {
-            written.release();
-            argument.release();
-            laundered.release();
-        }
+        drop(written);
+        drop(argument);
+        drop(laundered);
     }
 
     /// `rule:tooling/terminal-output-is-a-sink`'s *"there is exactly one raw path, `Cli\Text`"* — asserted
@@ -5104,11 +5127,11 @@ mod tests {
         let visible = "\u{241B}[31mred";
         let mut ctx = nvs_runtime::Ctx::buffered();
 
-        let loose = Value::text(raw);
+        let loose = OwnedValue::text(raw);
         nvs_runtime::call(
             nvs_runtime::helpers::nvs_echo_value::HELPER,
             &mut ctx,
-            &[loose],
+            &[loose.get()],
         )
         .expect("echo succeeded");
         assert_eq!(
@@ -5117,11 +5140,11 @@ mod tests {
             "a loose `string` reached the terminal unsubstituted"
         );
 
-        let carried = built(Value::text(raw));
+        let carried = owned(built(Value::text(raw)));
         nvs_runtime::call(
             nvs_runtime::helpers::nvs_echo_value::HELPER,
             &mut ctx,
-            &[carried],
+            &[carried.get()],
         )
         .expect("echo succeeded");
         assert_eq!(
@@ -5130,13 +5153,15 @@ mod tests {
             "the sink substituted over its own carrier"
         );
 
-        let argument = Value::text(raw);
-        let made = nvs_runtime::call(nvs_core_cli_text_plain::HELPER, &mut ctx, &[argument])
-            .expect("plain succeeded");
+        let argument = OwnedValue::text(raw);
+        let made = owned(
+            nvs_runtime::call(nvs_core_cli_text_plain::HELPER, &mut ctx, &[argument.get()])
+                .expect("plain succeeded"),
+        );
         nvs_runtime::call(
             nvs_runtime::helpers::nvs_echo_value::HELPER,
             &mut ctx,
-            &[made],
+            &[made.get()],
         )
         .expect("echo succeeded");
         assert_eq!(
@@ -5146,18 +5171,15 @@ mod tests {
         );
 
         assert!(
-            nvs_runtime::helpers::is_carrier_value(carried)
-                && !nvs_runtime::helpers::is_carrier_value(loose),
+            nvs_runtime::helpers::is_carrier_value(carried.get())
+                && !nvs_runtime::helpers::is_carrier_value(loose.get()),
             "the raw path is keyed on something other than the carrier class"
         );
 
-        #[expect(unsafe_code, reason = "each value owns the reference it releases")]
-        unsafe {
-            loose.release();
-            carried.release();
-            argument.release();
-            made.release();
-        }
+        drop(loose);
+        drop(carried);
+        drop(argument);
+        drop(made);
     }
 
     /// `rule:tooling/the-terminal-profile-resolves-once`: the profile is resolved **once per process**, so every
@@ -5343,14 +5365,16 @@ mod tests {
         }
 
         let mut ctx = nvs_runtime::Ctx::buffered();
-        let red = nvs_runtime::call(
-            nvs_core_cli_color_index::HELPER,
-            &mut ctx,
-            &[Value::uint(1)],
-        )
-        .expect("Color::index succeeded");
+        let red = owned(
+            nvs_runtime::call(
+                nvs_core_cli_color_index::HELPER,
+                &mut ctx,
+                &[Value::uint(1)],
+            )
+            .expect("Color::index succeeded"),
+        );
         let bold = [
-            red,
+            red.get(),
             Value::null(),
             Value::bool(true),
             Value::bool(false),
@@ -5358,18 +5382,22 @@ mod tests {
             Value::bool(false),
             Value::bool(false),
         ];
-        let style = nvs_runtime::call(nvs_core_cli_style_of::HELPER, &mut ctx, &bold)
-            .expect("Style::of succeeded");
+        let style = owned(
+            nvs_runtime::call(nvs_core_cli_style_of::HELPER, &mut ctx, &bold)
+                .expect("Style::of succeeded"),
+        );
 
-        let payload = Value::text("<red>\u{1B}[31m</red>");
-        let text = nvs_runtime::call(
-            nvs_core_cli_text_styled::HELPER,
-            &mut ctx,
-            &[payload, style],
-        )
-        .expect("Text::styled succeeded");
+        let payload = OwnedValue::text("<red>\u{1B}[31m</red>");
+        let text = owned(
+            nvs_runtime::call(
+                nvs_core_cli_text_styled::HELPER,
+                &mut ctx,
+                &[payload.get(), style.get()],
+            )
+            .expect("Text::styled succeeded"),
+        );
         let carried = crate::instance::slot(
-            text.obj_ptr().expect("a `Text` is an object"),
+            text.get().obj_ptr().expect("a `Text` is an object"),
             nvs_runtime::CARRIER_TEXT_SLOT,
         );
 
@@ -5414,13 +5442,10 @@ mod tests {
             "a terminal with no colour was still sent the attributes"
         );
 
-        #[expect(unsafe_code, reason = "each value owns the reference it releases")]
-        unsafe {
-            payload.release();
-            text.release();
-            red.release();
-            style.release();
-        }
+        drop(payload);
+        drop(text);
+        drop(red);
+        drop(style);
     }
 
     /// Which slot each of `Core\Cli\Style::of`'s seven options lands in, read
@@ -5448,28 +5473,24 @@ mod tests {
             ]
         };
         let built = |ctx: &mut nvs_runtime::Ctx, args: [Value; 7]| {
-            nvs_runtime::call(nvs_core_cli_style_of::HELPER, ctx, &args)
-                .expect("Style::of succeeded")
+            owned(
+                nvs_runtime::call(nvs_core_cli_style_of::HELPER, ctx, &args)
+                    .expect("Style::of succeeded"),
+            )
         };
-        let read = |style: Value, slot| {
-            crate::instance::slot(style.obj_ptr().expect("a `Style` is an object"), slot)
-        };
-        let spend = |style: Value| {
-            #[expect(unsafe_code, reason = "this frame built the style it releases")]
-            unsafe {
-                style.release();
-            }
+        let read = |style: &OwnedValue, slot| {
+            crate::instance::slot(style.get().obj_ptr().expect("a `Style` is an object"), slot)
         };
 
         // Nothing asked for: no colour in either slot, and no attribute set.
         let empty = built(&mut ctx, attributes(false, false, false, false, false));
-        assert_eq!(read(empty, STYLE_FLAGS).as_int(), Some(0));
+        assert_eq!(read(&empty, STYLE_FLAGS).as_int(), Some(0));
         assert!(
-            read(empty, STYLE_COLOR).obj_ptr().is_none()
-                && read(empty, STYLE_BACKGROUND).obj_ptr().is_none(),
+            read(&empty, STYLE_COLOR).obj_ptr().is_none()
+                && read(&empty, STYLE_BACKGROUND).obj_ptr().is_none(),
             "a style nobody gave a colour carries one anyway"
         );
-        spend(empty);
+        drop(empty);
 
         // Each attribute alone, against the bit `sgr` reads it back out of.
         for (at, (bit, _)) in ATTRIBUTES.into_iter().enumerate() {
@@ -5477,52 +5498,53 @@ mod tests {
             asked[at + 2] = Value::bool(true);
             let style = built(&mut ctx, asked);
             assert_eq!(
-                read(style, STYLE_FLAGS).as_int(),
+                read(&style, STYLE_FLAGS).as_int(),
                 Some(bit),
                 "option {} landed on another attribute's bit",
                 STYLE_OPTIONS[at + 2].name
             );
-            spend(style);
         }
 
         // All five at once are all five bits, which no single-attribute line
         // above can tell from a bag that keeps only the last one it read.
         let every = built(&mut ctx, attributes(true, true, true, true, true));
         assert_eq!(
-            read(every, STYLE_FLAGS).as_int(),
+            read(&every, STYLE_FLAGS).as_int(),
             Some(ATTRIBUTES.iter().fold(0, |bits, (bit, _)| bits | bit)),
             "five attributes asked for together are not the five bits asked for alone"
         );
-        spend(every);
+        drop(every);
 
         // The two colours are two slots. A style given a foreground has no
         // background, which is the pair most easily written into one place.
-        let ink = nvs_runtime::call(
-            nvs_core_cli_color_index::HELPER,
-            &mut ctx,
-            &[Value::uint(160)],
-        )
-        .expect("Color::index succeeded");
+        let ink = owned(
+            nvs_runtime::call(
+                nvs_core_cli_color_index::HELPER,
+                &mut ctx,
+                &[Value::uint(160)],
+            )
+            .expect("Color::index succeeded"),
+        );
         let mut foreground = attributes(false, false, false, false, false);
-        foreground[0] = ink;
+        foreground[0] = ink.get();
         let front = built(&mut ctx, foreground);
         assert!(
-            read(front, STYLE_COLOR).obj_ptr().is_some()
-                && read(front, STYLE_BACKGROUND).obj_ptr().is_none(),
+            read(&front, STYLE_COLOR).obj_ptr().is_some()
+                && read(&front, STYLE_BACKGROUND).obj_ptr().is_none(),
             "a foreground colour reached the background slot"
         );
-        spend(front);
+        drop(front);
 
         let mut background = attributes(false, false, false, false, false);
-        background[1] = ink;
+        background[1] = ink.get();
         let behind = built(&mut ctx, background);
         assert!(
-            read(behind, STYLE_BACKGROUND).obj_ptr().is_some()
-                && read(behind, STYLE_COLOR).obj_ptr().is_none(),
+            read(&behind, STYLE_BACKGROUND).obj_ptr().is_some()
+                && read(&behind, STYLE_COLOR).obj_ptr().is_none(),
             "a background colour reached the foreground slot"
         );
-        spend(behind);
-        spend(ink);
+        drop(behind);
+        drop(ink);
     }
 
     /// `Core\Cli\Color::index` is the palette's constructor, asserted as the
@@ -5558,21 +5580,19 @@ mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let mut carried = 0_usize;
         for entry in entries.iter().map(|&entry| u64::from(entry)) {
-            let color = nvs_runtime::call(
-                nvs_core_cli_color_index::HELPER,
-                &mut ctx,
-                &[Value::uint(entry)],
-            )
-            .expect("an entry the palette has");
-            let object = color.obj_ptr().expect("a `Color` is an object");
+            let color = owned(
+                nvs_runtime::call(
+                    nvs_core_cli_color_index::HELPER,
+                    &mut ctx,
+                    &[Value::uint(entry)],
+                )
+                .expect("an entry the palette has"),
+            );
+            let object = color.get().obj_ptr().expect("a `Color` is an object");
             if crate::instance::slot(object, COLOR_KIND).as_int() == Some(INK_INDEXED)
                 && crate::instance::slot(object, COLOR_VALUE).as_uint() == Some(entry)
             {
                 carried += 1;
-            }
-            #[expect(unsafe_code, reason = "the value owns the reference it releases")]
-            unsafe {
-                color.release();
             }
         }
         assert_eq!(
@@ -5686,22 +5706,20 @@ mod tests {
         ];
         let mut packed = 0_u32;
         for (red, green, blue) in triples {
-            let color = nvs_runtime::call(
-                nvs_core_cli_color_rgb::HELPER,
-                &mut ctx,
-                &[Value::uint(red), Value::uint(green), Value::uint(blue)],
-            )
-            .expect("three levels a channel has");
-            let object = color.obj_ptr().expect("a `Color` is an object");
+            let color = owned(
+                nvs_runtime::call(
+                    nvs_core_cli_color_rgb::HELPER,
+                    &mut ctx,
+                    &[Value::uint(red), Value::uint(green), Value::uint(blue)],
+                )
+                .expect("three levels a channel has"),
+            );
+            let object = color.get().obj_ptr().expect("a `Color` is an object");
             if crate::instance::slot(object, COLOR_KIND).as_int() == Some(INK_RGB)
                 && crate::instance::slot(object, COLOR_VALUE).as_uint()
                     == Some(red << 16 | green << 8 | blue)
             {
                 packed += 1;
-            }
-            #[expect(unsafe_code, reason = "the value owns the reference it releases")]
-            unsafe {
-                color.release();
             }
         }
         assert_eq!(
@@ -5828,24 +5846,18 @@ mod tests {
 
         let mut ctx = nvs_runtime::Ctx::buffered();
         let row = |ctx: &mut nvs_runtime::Ctx, text: &str| {
-            let text = Value::text(text);
-            let row = nvs_runtime::call(nvs_core_cli_text_plain::HELPER, ctx, &[text])
-                .expect("a row of plain text");
-            #[expect(
-                unsafe_code,
-                reason = "the test built the string, and the call took its own reference"
-            )]
-            unsafe {
-                text.release();
-            }
-            row
+            // The call takes its own reference to the string, and this one is
+            // freed when the closure returns.
+            let text = OwnedValue::text(text);
+            nvs_runtime::call(nvs_core_cli_text_plain::HELPER, ctx, &[text.get()])
+                .expect("a row of plain text")
         };
         let frame = |ctx: &mut nvs_runtime::Ctx, texts: &[&str]| {
             let mut rows = NvsArray::new();
             for text in texts {
                 rows.append(row(ctx, text));
             }
-            Value::array(rows)
+            OwnedValue::from(rows)
         };
 
         let width = usize::try_from(nvs_runtime::terminal::profile().width()).unwrap_or(80);
@@ -5857,24 +5869,36 @@ mod tests {
             regions.borrow_mut()[open.depth] =
                 nvs_runtime::terminal::Region::painting_on(Box::new(Screen(Arc::clone(&screen))));
         });
-        let handle = crate::instance::build(
+        let handle = owned(crate::instance::build(
             &LIVE,
             [Value::int(i64::try_from(open.depth).unwrap_or(i64::MAX))],
-        );
+        ));
 
         // The first frame lands at once, and the rest are coalesced: what the
         // screen owes is the last of them.
         let first = frame(&mut ctx, &["scanning one", &wide, "\u{1B}[2J"]);
-        nvs_runtime::call(nvs_core_cli_live_set::HELPER, &mut ctx, &[handle, first])
-            .expect("the innermost region painted");
+        nvs_runtime::call(
+            nvs_core_cli_live_set::HELPER,
+            &mut ctx,
+            &[handle.get(), first.get()],
+        )
+        .expect("the innermost region painted");
         let last = frame(&mut ctx, &["scanned three"]);
-        nvs_runtime::call(nvs_core_cli_live_set::HELPER, &mut ctx, &[handle, last])
-            .expect("the innermost region painted");
+        nvs_runtime::call(
+            nvs_core_cli_live_set::HELPER,
+            &mut ctx,
+            &[handle.get(), last.get()],
+        )
+        .expect("the innermost region painted");
 
         // An inner region owns the cursor from here, so the outer handle paints
         // nothing at all.
         let inner = Open::region();
-        nvs_runtime::call(nvs_core_cli_live_set::HELPER, &mut ctx, &[handle, last])
+        nvs_runtime::call(
+            nvs_core_cli_live_set::HELPER,
+            &mut ctx,
+            &[handle.get(), last.get()],
+        )
             .expect_err("an outer handle painted over the region inside it");
         let refusal = ctx
             .take_pending()
@@ -5911,15 +5935,8 @@ mod tests {
             "a row wider than the {width} columns this terminal has was not cut"
         );
 
-        #[expect(
-            unsafe_code,
-            reason = "the handle and the two frames are values this test built, and \
-                      the call took its own reference to each argument"
-        )]
-        unsafe {
-            first.release();
-            last.release();
-            handle.release();
-        }
+        drop(first);
+        drop(last);
+        drop(handle);
     }
 }

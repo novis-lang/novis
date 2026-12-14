@@ -4145,7 +4145,7 @@ nvs_runtime::nvs_helper! {
 mod tests {
     use nvs_runtime::{
         AttributeDesc, ClassTable, ConstantValue, Ctx, ErrorClass, MethodRow, NvsArray, NvsFn,
-        NvsObj, NvsStr, OK, OutputSink, Tag, Value, call,
+        NvsObj, NvsStr, OK, OutputSink, OwnedValue, Tag, Value, call,
     };
 
     use super::{TYPE_KIND, kind_of};
@@ -4171,7 +4171,7 @@ mod tests {
     )]
     unsafe extern "C" fn vault_open(_ctx: *mut Ctx, args: *const Value, out: *mut Value) -> i32 {
         unsafe {
-            (*args).release();
+            drop(OwnedValue::from_raw(*args));
             *out = Value::uint(OPENED);
         }
         OK
@@ -4337,10 +4337,10 @@ mod tests {
                       consumed them"
         )]
         unsafe {
-            info.release();
-            subject.release();
+            drop(OwnedValue::from_raw(info));
+            drop(OwnedValue::from_raw(subject));
             for value in [sealed, none, open, none_open, none_inside] {
-                value.release();
+                drop(OwnedValue::from_raw(value));
             }
         }
     }
@@ -4355,7 +4355,7 @@ mod tests {
     )]
     unsafe extern "C" fn heir_again(_ctx: *mut Ctx, args: *const Value, out: *mut Value) -> i32 {
         unsafe {
-            (*args).release();
+            drop(OwnedValue::from_raw(*args));
             *out = Value::uint(OPENED + 1);
         }
         OK
@@ -4534,11 +4534,11 @@ mod tests {
         );
         drop(ctx.take_pending());
         unsafe {
-            info.release();
-            subject.release();
-            name.release();
-            none.release();
-            none_again.release();
+            drop(OwnedValue::from_raw(info));
+            drop(OwnedValue::from_raw(subject));
+            drop(OwnedValue::from_raw(name));
+            drop(OwnedValue::from_raw(none));
+            drop(OwnedValue::from_raw(none_again));
         }
     }
 
@@ -4565,7 +4565,7 @@ mod tests {
     ) -> i32 {
         BUILT.with(|built| built.set(built.get() + 1));
         unsafe {
-            (*args).release();
+            drop(OwnedValue::from_raw(*args));
             *out = Value::null();
         }
         OK
@@ -4681,10 +4681,10 @@ mod tests {
                       built the other two — and every call above borrowed them"
         )]
         unsafe {
-            built.release();
-            none.release();
-            info.release();
-            subject.release();
+            drop(OwnedValue::from_raw(built));
+            drop(OwnedValue::from_raw(none));
+            drop(OwnedValue::from_raw(info));
+            drop(OwnedValue::from_raw(subject));
         }
     }
 
@@ -4721,7 +4721,7 @@ mod tests {
                 .expect("`Ledger::n` is declared `uint`, so that is what was committed");
             OBSERVED.with_borrow_mut(|seen| seen.push((name, value)));
             for slot in 0..3 {
-                (*args.add(slot)).release();
+                drop(OwnedValue::from_raw(*args.add(slot)));
             }
             *out = Value::null();
         }
@@ -4906,12 +4906,12 @@ mod tests {
                       consumed them"
         )]
         unsafe {
-            read.release();
-            name.release();
-            info.release();
-            subject.release();
-            plain_info.release();
-            plain.release();
+            drop(OwnedValue::from_raw(read));
+            drop(OwnedValue::from_raw(name));
+            drop(OwnedValue::from_raw(info));
+            drop(OwnedValue::from_raw(subject));
+            drop(OwnedValue::from_raw(plain_info));
+            drop(OwnedValue::from_raw(plain));
         }
     }
 
@@ -4933,7 +4933,7 @@ mod tests {
     unsafe extern "C" fn gauge_reading(_ctx: *mut Ctx, args: *const Value, out: *mut Value) -> i32 {
         READINGS.set(READINGS.get() + 1);
         unsafe {
-            (*args).release();
+            drop(OwnedValue::from_raw(*args));
             *out = Value::array(NvsArray::new());
         }
         OK
@@ -5048,7 +5048,7 @@ mod tests {
         assert_eq!(owners(tags), 2, "the object's reference and the caller's");
         #[expect(unsafe_code, reason = "`get` handed back a reference this frame owns")]
         unsafe {
-            read.release();
+            drop(OwnedValue::from_raw(read));
         }
         assert_eq!(
             owners(tags),
@@ -5079,8 +5079,8 @@ mod tests {
                       frame is the one owner of both"
         )]
         unsafe {
-            read.release();
-            ordinary.release();
+            drop(OwnedValue::from_raw(read));
+            drop(OwnedValue::from_raw(ordinary));
         }
 
         // A `lateinit` slot never written: both reads throw the same sentence.
@@ -5113,11 +5113,11 @@ mod tests {
                       consumed them"
         )]
         unsafe {
-            tags_name.release();
-            reading_name.release();
-            late_name.release();
-            info.release();
-            subject.release();
+            drop(OwnedValue::from_raw(tags_name));
+            drop(OwnedValue::from_raw(reading_name));
+            drop(OwnedValue::from_raw(late_name));
+            drop(OwnedValue::from_raw(info));
+            drop(OwnedValue::from_raw(subject));
         }
     }
 
@@ -5154,7 +5154,7 @@ mod tests {
                 reason = "`name` handed back a fresh reference, read no more"
             )]
             unsafe {
-                name.release();
+                drop(OwnedValue::from_raw(name));
             }
             text
         };
@@ -5198,7 +5198,7 @@ mod tests {
         )]
         unsafe {
             for value in [subject, by_value, by_name, vault_name, unknown] {
-                value.release();
+                drop(OwnedValue::from_raw(value));
             }
         }
     }
@@ -5249,9 +5249,9 @@ mod tests {
             }
             #[expect(unsafe_code, reason = "this frame owns one reference to each")]
             unsafe {
-                parent.release();
-                info.release();
-                asked.release();
+                drop(OwnedValue::from_raw(parent));
+                drop(OwnedValue::from_raw(info));
+                drop(OwnedValue::from_raw(asked));
             }
         }
     }
@@ -5332,8 +5332,8 @@ mod tests {
             assert_eq!(ctx.memory_used(), before, "{name}: the refusal allocated");
             #[expect(unsafe_code, reason = "this frame owns one reference to each")]
             unsafe {
-                info.release();
-                subject.release();
+                drop(OwnedValue::from_raw(info));
+                drop(OwnedValue::from_raw(subject));
             }
         }
         for name in ["Plain", "LogicError", "Wallet"] {
@@ -5343,12 +5343,12 @@ mod tests {
                 .unwrap_or_else(|fault| panic!("{name} is refused: {fault:?}"));
             #[expect(unsafe_code, reason = "this frame owns the fresh instance")]
             unsafe {
-                built.release();
+                drop(OwnedValue::from_raw(built));
             }
         }
         #[expect(unsafe_code, reason = "this frame built it")]
         unsafe {
-            none.release();
+            drop(OwnedValue::from_raw(none));
         }
     }
 
@@ -5374,7 +5374,7 @@ mod tests {
             assert_eq!(answer.tag(), Some(Tag::Null), "{name} is described");
             #[expect(unsafe_code, reason = "this frame owns the name it built")]
             unsafe {
-                asked.release();
+                drop(OwnedValue::from_raw(asked));
             }
         }
         for name in ["Shape", "Named", r"Core\Db\DbError"] {
@@ -5391,8 +5391,8 @@ mod tests {
                 reason = "this frame owns the fresh description and the name it built"
             )]
             unsafe {
-                answer.release();
-                asked.release();
+                drop(OwnedValue::from_raw(answer));
+                drop(OwnedValue::from_raw(asked));
             }
         }
     }
@@ -5407,7 +5407,7 @@ mod tests {
             reason = "the member handed back a fresh reference, and this frame is its only owner"
         )]
         unsafe {
-            answer.release();
+            drop(OwnedValue::from_raw(answer));
         }
         text
     }
@@ -5509,7 +5509,7 @@ mod tests {
             }
             #[expect(unsafe_code, reason = "the member borrowed the name this frame built")]
             unsafe {
-                asked.release();
+                drop(OwnedValue::from_raw(asked));
             }
         }
         assert_eq!(read[0].as_text(), Some("/show"));
@@ -5538,11 +5538,11 @@ mod tests {
                       built and every value `field` handed back"
         )]
         unsafe {
-            misspelt.release();
+            drop(OwnedValue::from_raw(misspelt));
             for value in read {
-                value.release();
+                drop(OwnedValue::from_raw(value));
             }
-            info.release();
+            drop(OwnedValue::from_raw(info));
         }
     }
 
@@ -5603,7 +5603,7 @@ mod tests {
                           handed back holds its own reference to the array"
             )]
             unsafe {
-                info.release();
+                drop(OwnedValue::from_raw(info));
             }
             roster
         };
@@ -5667,8 +5667,8 @@ mod tests {
             reason = "this frame owns one reference to each roster `attributes` handed back"
         )]
         unsafe {
-            listed.release();
-            empty.release();
+            drop(OwnedValue::from_raw(listed));
+            drop(OwnedValue::from_raw(empty));
         }
     }
 
@@ -5721,7 +5721,7 @@ mod tests {
             );
             #[expect(unsafe_code, reason = "the member borrowed the name this frame built")]
             unsafe {
-                asked.release();
+                drop(OwnedValue::from_raw(asked));
             }
             answer.map_err(|_| ctx.take_pending().unwrap_or_default().into_owned())
         };
@@ -5745,7 +5745,7 @@ mod tests {
 
         #[expect(unsafe_code, reason = "this frame owns the description it built")]
         unsafe {
-            info.release();
+            drop(OwnedValue::from_raw(info));
         }
     }
 
@@ -5890,11 +5890,11 @@ mod tests {
                       three rosters `constants` handed back"
         )]
         unsafe {
-            listed.release();
-            again.release();
-            empty.release();
-            info.release();
-            bare.release();
+            drop(OwnedValue::from_raw(listed));
+            drop(OwnedValue::from_raw(again));
+            drop(OwnedValue::from_raw(empty));
+            drop(OwnedValue::from_raw(info));
+            drop(OwnedValue::from_raw(bare));
         }
     }
 
@@ -6041,11 +6041,11 @@ mod tests {
                       three rosters `methods` handed back"
         )]
         unsafe {
-            listed.release();
-            again.release();
-            empty.release();
-            info.release();
-            bare.release();
+            drop(OwnedValue::from_raw(listed));
+            drop(OwnedValue::from_raw(again));
+            drop(OwnedValue::from_raw(empty));
+            drop(OwnedValue::from_raw(info));
+            drop(OwnedValue::from_raw(bare));
         }
     }
 
@@ -6092,7 +6092,7 @@ mod tests {
             );
             #[expect(unsafe_code, reason = "this frame built the name and owns it")]
             unsafe {
-                name.release();
+                drop(OwnedValue::from_raw(name));
             }
         }
 
@@ -6118,10 +6118,10 @@ mod tests {
                       description, and this frame built the other three"
         )]
         unsafe {
-            sealed.release();
-            none.release();
-            info.release();
-            subject.release();
+            drop(OwnedValue::from_raw(sealed));
+            drop(OwnedValue::from_raw(none));
+            drop(OwnedValue::from_raw(info));
+            drop(OwnedValue::from_raw(subject));
         }
     }
 
@@ -6203,8 +6203,8 @@ mod tests {
                 reason = "each call handed back a fresh reference, and this frame is its only owner"
             )]
             unsafe {
-                first.release();
-                second.release();
+                drop(OwnedValue::from_raw(first));
+                drop(OwnedValue::from_raw(second));
             }
             assert_eq!(
                 attribute_text(
@@ -6235,8 +6235,8 @@ mod tests {
             reason = "this frame owns the description and one reference to the roster"
         )]
         unsafe {
-            listed.release();
-            info.release();
+            drop(OwnedValue::from_raw(listed));
+            drop(OwnedValue::from_raw(info));
         }
     }
 
@@ -6295,7 +6295,7 @@ mod tests {
         );
         #[expect(unsafe_code, reason = "the member borrowed the name this frame built")]
         unsafe {
-            asked.release();
+            drop(OwnedValue::from_raw(asked));
         }
         answer.map_err(|_| ctx.take_pending().unwrap_or_default().into_owned())
     }
@@ -6365,8 +6365,8 @@ mod tests {
             reason = "this frame owns the description and one reference to its roster"
         )]
         unsafe {
-            listed.release();
-            info.release();
+            drop(OwnedValue::from_raw(listed));
+            drop(OwnedValue::from_raw(info));
         }
     }
 
@@ -6426,7 +6426,7 @@ mod tests {
                         reason = "`constant` handed back a fresh value, and this frame is its only \
                                   owner"
                     )]
-                    Ok(value) => unsafe { value.release() },
+                    Ok(value) => unsafe { drop(OwnedValue::from_raw(value)) },
                 }
             }
             bits.push(has);
@@ -6443,8 +6443,8 @@ mod tests {
             reason = "this frame owns the description and one reference to its roster"
         )]
         unsafe {
-            listed.release();
-            info.release();
+            drop(OwnedValue::from_raw(listed));
+            drop(OwnedValue::from_raw(info));
         }
     }
 
@@ -6518,9 +6518,9 @@ mod tests {
                       three, and the helper borrowed rather than consumed them"
         )]
         unsafe {
-            text.release();
-            bytes.release();
-            array.release();
+            drop(OwnedValue::from_raw(text));
+            drop(OwnedValue::from_raw(bytes));
+            drop(OwnedValue::from_raw(array));
         }
     }
 
@@ -6683,11 +6683,11 @@ mod tests {
                           reference this frame is the only owner of"
             )]
             unsafe {
-                asked.release();
-                first.release();
-                second.release();
-                info.release();
-                again.release();
+                drop(OwnedValue::from_raw(asked));
+                drop(OwnedValue::from_raw(first));
+                drop(OwnedValue::from_raw(second));
+                drop(OwnedValue::from_raw(info));
+                drop(OwnedValue::from_raw(again));
             }
         }
 
@@ -6710,8 +6710,8 @@ mod tests {
                       description, and this frame built the subject"
         )]
         unsafe {
-            by_value.release();
-            subject.release();
+            drop(OwnedValue::from_raw(by_value));
+            drop(OwnedValue::from_raw(subject));
         }
     }
 
@@ -6772,7 +6772,7 @@ mod tests {
             reason = "this frame owns the one reference the member handed back"
         )]
         unsafe {
-            answer.release();
+            drop(OwnedValue::from_raw(answer));
         }
         out
     }
@@ -6814,7 +6814,7 @@ mod tests {
             reason = "this frame owns the one reference `properties` handed back"
         )]
         unsafe {
-            listed.release();
+            drop(OwnedValue::from_raw(listed));
         }
         read
     }
@@ -6877,10 +6877,10 @@ mod tests {
                       rosters `properties` handed back"
         )]
         unsafe {
-            first.release();
-            second.release();
+            drop(OwnedValue::from_raw(first));
+            drop(OwnedValue::from_raw(second));
             for info in [ledger, audit, other, plain] {
-                info.release();
+                drop(OwnedValue::from_raw(info));
             }
         }
     }
@@ -6938,7 +6938,7 @@ mod tests {
         #[expect(unsafe_code, reason = "this frame owns the four descriptions")]
         unsafe {
             for info in [ledger, audit, other, plain] {
-                info.release();
+                drop(OwnedValue::from_raw(info));
             }
         }
     }
@@ -6965,7 +6965,7 @@ mod tests {
             .expect("`hasProperty` answers a bool");
             #[expect(unsafe_code, reason = "this frame built the name and owns it")]
             unsafe {
-                name.release();
+                drop(OwnedValue::from_raw(name));
             }
             found
         };
@@ -7011,7 +7011,7 @@ mod tests {
         #[expect(unsafe_code, reason = "this frame owns the four descriptions")]
         unsafe {
             for info in [ledger, audit, other, plain] {
-                info.release();
+                drop(OwnedValue::from_raw(info));
             }
         }
     }
@@ -7057,7 +7057,7 @@ mod tests {
                 reason = "this frame built the name and is its only owner"
             )]
             unsafe {
-                asked.release();
+                drop(OwnedValue::from_raw(asked));
             }
             assert_eq!(info.tag(), Some(Tag::Object), "`{name}` is declared");
             info
@@ -7129,10 +7129,10 @@ mod tests {
                       lists `cases` handed back"
         )]
         unsafe {
-            first.release();
-            second.release();
+            drop(OwnedValue::from_raw(first));
+            drop(OwnedValue::from_raw(second));
             for info in [status, level, nothing] {
-                info.release();
+                drop(OwnedValue::from_raw(info));
             }
         }
     }
@@ -7174,7 +7174,7 @@ mod tests {
         #[expect(unsafe_code, reason = "this frame owns the three descriptions")]
         unsafe {
             for info in [status, level, nothing] {
-                info.release();
+                drop(OwnedValue::from_raw(info));
             }
         }
     }
@@ -7196,7 +7196,7 @@ mod tests {
                 reason = "this frame built the name and is its only owner"
             )]
             unsafe {
-                text.release();
+                drop(OwnedValue::from_raw(text));
             }
             answer
         };
@@ -7230,7 +7230,7 @@ mod tests {
         #[expect(unsafe_code, reason = "this frame owns the three descriptions")]
         unsafe {
             for info in infos {
-                info.release();
+                drop(OwnedValue::from_raw(info));
             }
         }
     }
@@ -7272,9 +7272,9 @@ mod tests {
                           second description"
             )]
             unsafe {
-                name.release();
-                round.release();
-                again.release();
+                drop(OwnedValue::from_raw(name));
+                drop(OwnedValue::from_raw(round));
+                drop(OwnedValue::from_raw(again));
             }
         }
 
@@ -7294,7 +7294,7 @@ mod tests {
         #[expect(unsafe_code, reason = "this frame owns the three descriptions")]
         unsafe {
             for info in infos {
-                info.release();
+                drop(OwnedValue::from_raw(info));
             }
         }
     }
@@ -7319,7 +7319,7 @@ mod tests {
                 reason = "this frame built the case name and is its only owner"
             )]
             unsafe {
-                text.release();
+                drop(OwnedValue::from_raw(text));
             }
             answer
         };
@@ -7360,7 +7360,7 @@ mod tests {
         #[expect(unsafe_code, reason = "this frame owns the three descriptions")]
         unsafe {
             for info in [status, level, nothing] {
-                info.release();
+                drop(OwnedValue::from_raw(info));
             }
         }
     }
@@ -7447,8 +7447,8 @@ mod tests {
             reason = "the caller owns the description and one reference to its roster"
         )]
         unsafe {
-            listed.release();
-            info.release();
+            drop(OwnedValue::from_raw(listed));
+            drop(OwnedValue::from_raw(info));
         }
     }
 
@@ -7490,7 +7490,7 @@ mod tests {
                               only owner"
                 )]
                 unsafe {
-                    ty.release();
+                    drop(OwnedValue::from_raw(ty));
                 }
                 (name, written)
             })
@@ -7500,7 +7500,7 @@ mod tests {
             reason = "this frame owns one reference to the roster `parameters` handed back"
         )]
         unsafe {
-            listed.release();
+            drop(OwnedValue::from_raw(listed));
         }
         read
     }
@@ -7652,8 +7652,8 @@ mod tests {
         );
         #[expect(unsafe_code, reason = "this frame owns one reference to each answer")]
         unsafe {
-            first.release();
-            second.release();
+            drop(OwnedValue::from_raw(first));
+            drop(OwnedValue::from_raw(second));
         }
         release_mailer(info, listed);
     }
@@ -7737,7 +7737,7 @@ mod tests {
         #[expect(unsafe_code, reason = "this frame owns the four descriptions")]
         unsafe {
             for info in described {
-                info.release();
+                drop(OwnedValue::from_raw(info));
             }
         }
     }
@@ -7765,7 +7765,7 @@ mod tests {
         #[expect(unsafe_code, reason = "this frame owns the four descriptions")]
         unsafe {
             for info in described {
-                info.release();
+                drop(OwnedValue::from_raw(info));
             }
         }
     }
@@ -7827,7 +7827,7 @@ mod tests {
                               only owner"
                 )]
                 unsafe {
-                    ty.release();
+                    drop(OwnedValue::from_raw(ty));
                 }
                 written
             })
@@ -7843,8 +7843,8 @@ mod tests {
             reason = "this frame owns the description and one reference to the roster"
         )]
         unsafe {
-            listed.release();
-            info.release();
+            drop(OwnedValue::from_raw(listed));
+            drop(OwnedValue::from_raw(info));
         }
     }
 
@@ -7931,10 +7931,10 @@ mod tests {
                       `steps` handed back"
         )]
         unsafe {
-            answer.release();
-            path.release();
-            encoded.release();
-            empty.release();
+            drop(OwnedValue::from_raw(answer));
+            drop(OwnedValue::from_raw(path));
+            drop(OwnedValue::from_raw(encoded));
+            drop(OwnedValue::from_raw(empty));
         }
     }
 
@@ -7995,9 +7995,9 @@ mod tests {
                           `steps` handed back"
             )]
             unsafe {
-                answer.release();
-                path.release();
-                encoded.release();
+                drop(OwnedValue::from_raw(answer));
+                drop(OwnedValue::from_raw(path));
+                drop(OwnedValue::from_raw(encoded));
             }
             read
         };
@@ -8093,7 +8093,7 @@ mod tests {
             reason = "this frame owns the one reference `properties` handed back"
         )]
         unsafe {
-            listed.release();
+            drop(OwnedValue::from_raw(listed));
         }
         read
     }
@@ -8212,7 +8212,7 @@ mod tests {
             reason = "this frame owns the one reference the copy returned"
         )]
         unsafe {
-            copy.release();
+            drop(OwnedValue::from_raw(copy));
         }
     }
 
@@ -8258,7 +8258,7 @@ mod tests {
             reason = "this frame owns the one reference the copy returned"
         )]
         unsafe {
-            copy.release();
+            drop(OwnedValue::from_raw(copy));
         }
     }
 

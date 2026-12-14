@@ -4931,7 +4931,7 @@ pub(crate) mod tests {
     use crate::router::METHOD;
     use nvs_runtime::{
         CONSTRUCTOR, ClassDesc, ClassTable, CodecField, CodecTy, Ctx, Fault, Inbound, MethodRow,
-        NvsFn, NvsObj, OK, RequestBody, Scheme, ShapeCodec, ThrownClass, Value,
+        NvsFn, NvsObj, OK, OwnedValue, RequestBody, Scheme, ShapeCodec, ThrownClass, Value,
     };
     use std::net::IpAddr;
 
@@ -5044,58 +5044,60 @@ pub(crate) mod tests {
     ///
     /// The `Err` is the throw a member raised, as [`walked`]'s is.
     fn parts_of(ctx: &mut Ctx, files: Value) -> Result<Vec<Declarations>, i32> {
-        /// The retain a virtual call's receiver owes — see [`crate::cursor`].
-        fn lend(value: Value) {
+        /// The reference a virtual call's receiver consumes — see
+        /// [`crate::cursor`]. It adds one and hands it on to the call.
+        fn lend(value: &OwnedValue) -> Value {
             #[expect(
                 unsafe_code,
                 reason = "each of the three names consumes a reference, so the \
                           driver holds one of its own and retains per call"
             )]
-            unsafe {
-                value.retain();
-            }
+            let lent = unsafe { OwnedValue::retained(value.get()) };
+            lent.into_raw()
         }
         /// One of the part's three readers, which **borrows** its receiver the
         /// way every registered `Core` member does.
         fn read(member: nvs_runtime::Helper, ctx: &mut Ctx, part: Value) -> Result<Vec<u8>, i32> {
-            let answer = nvs_runtime::call(member, ctx, &[part])?;
-            let bytes = answer
+            #[expect(unsafe_code, reason = "the reader transferred what it answered")]
+            let answer = unsafe { OwnedValue::from_raw(nvs_runtime::call(member, ctx, &[part])?) };
+            Ok(answer
+                .get()
                 .as_text()
                 .expect("a part's readers answer `string`")
                 .as_bytes()
-                .to_vec();
-            #[expect(unsafe_code, reason = "the reader transferred what it answered")]
-            unsafe {
-                answer.release();
-            }
-            Ok(bytes)
+                .to_vec())
         }
-        lend(files);
-        let cursor = nvs_runtime::call(nvs_core_request_files_iterate::HELPER, ctx, &[files])
-            .expect("a walk is its own iterator, so naming it cannot fail");
+        #[expect(unsafe_code, reason = "the driver owns the reference it was handed")]
+        let files = unsafe { OwnedValue::from_raw(files) };
+        #[expect(unsafe_code, reason = "`iterate` transferred the cursor it answered")]
+        let cursor = unsafe {
+            OwnedValue::from_raw(
+                nvs_runtime::call(nvs_core_request_files_iterate::HELPER, ctx, &[lend(&files)])
+                    .expect("a walk is its own iterator, so naming it cannot fail"),
+            )
+        };
         let mut seen = Vec::new();
         let walk = loop {
-            lend(cursor);
-            match nvs_runtime::call(nvs_core_request_files_advance::HELPER, ctx, &[cursor]) {
+            match nvs_runtime::call(nvs_core_request_files_advance::HELPER, ctx, &[lend(&cursor)]) {
                 Err(why) => break Err(why),
                 Ok(more) if more.as_bool() != Some(true) => break Ok(()),
                 Ok(_) => {}
             }
-            lend(cursor);
-            let part =
-                match nvs_runtime::call(nvs_core_request_files_current::HELPER, ctx, &[cursor]) {
-                    Err(why) => break Err(why),
-                    Ok(part) => part,
-                };
+            let part = match nvs_runtime::call(
+                nvs_core_request_files_current::HELPER,
+                ctx,
+                &[lend(&cursor)],
+            ) {
+                Err(why) => break Err(why),
+                #[expect(unsafe_code, reason = "`current` transferred the part it answered")]
+                Ok(part) => unsafe { OwnedValue::from_raw(part) },
+            };
             let row = (
-                read(nvs_core_request_part_name::HELPER, ctx, part),
-                read(nvs_core_request_part_filename::HELPER, ctx, part),
-                read(nvs_core_request_part_content_type::HELPER, ctx, part),
+                read(nvs_core_request_part_name::HELPER, ctx, part.get()),
+                read(nvs_core_request_part_filename::HELPER, ctx, part.get()),
+                read(nvs_core_request_part_content_type::HELPER, ctx, part.get()),
             );
-            #[expect(unsafe_code, reason = "`current` transferred the part it answered")]
-            unsafe {
-                part.release();
-            }
+            drop(part);
             match row {
                 (Ok(name), Ok(filename), Ok(content_type)) => {
                     seen.push((name, filename, content_type));
@@ -5103,15 +5105,8 @@ pub(crate) mod tests {
                 (Err(why), ..) | (_, Err(why), _) | (.., Err(why)) => break Err(why),
             }
         };
-        #[expect(
-            unsafe_code,
-            reason = "the driver owns the reference it was handed and the one \
-                      `iterate` answered with, and both are done with here"
-        )]
-        unsafe {
-            cursor.release();
-            files.release();
-        }
+        drop(cursor);
+        drop(files);
         walk.map(|()| seen)
     }
 
@@ -5747,15 +5742,21 @@ pub(crate) mod tests {
         fn values_of(query: &str, name: &str) -> String {
             let mut ctx = Ctx::buffered();
             ctx.set_inbound(Inbound::new("GET", "/", query));
-            let name = Value::text(name);
+            let name = OwnedValue::text(name);
             let answer = nvs_runtime::call(
                 crate::request::nvs_core_request_query_parameters::HELPER,
                 &mut ctx,
-                &[name],
+                &[name.get()],
             );
             let seen = match answer {
                 Err(_) => "refused".to_owned(),
                 Ok(value) => {
+                    #[expect(
+                        unsafe_code,
+                        reason = "the caller owns the one reference `queryParameters` handed back"
+                    )]
+                    let owned = unsafe { OwnedValue::from_raw(value) };
+                    let value = owned.get();
                     let list = value
                         .as_array()
                         .expect("`queryParameters` answers an array");
@@ -5771,23 +5772,11 @@ pub(crate) mod tests {
                         ));
                         slot = at + 1;
                     }
-                    #[expect(
-                        unsafe_code,
-                        reason = "the caller owns the one reference `queryParameters` handed back"
-                    )]
-                    unsafe {
-                        value.release();
-                    }
+                    drop(owned);
                     seen.join(",")
                 }
             };
-            #[expect(
-                unsafe_code,
-                reason = "the driver built the name and the callee only borrowed it"
-            )]
-            unsafe {
-                name.release();
-            }
+            drop(name);
             seen
         }
 
@@ -5853,15 +5842,21 @@ pub(crate) mod tests {
         fn query_of(query: &str, name: &str) -> String {
             let mut ctx = Ctx::buffered();
             ctx.set_inbound(Inbound::new("GET", "/", query));
-            let name = Value::text(name);
+            let name = OwnedValue::text(name);
             let answer = nvs_runtime::call(
                 crate::request::nvs_core_request_query_parameter::HELPER,
                 &mut ctx,
-                &[name],
+                &[name.get()],
             );
             let seen = match answer {
                 Err(_) => "refused".to_owned(),
                 Ok(value) => {
+                    #[expect(
+                        unsafe_code,
+                        reason = "the caller owns the one reference `queryParameter` handed back"
+                    )]
+                    let owned = unsafe { OwnedValue::from_raw(value) };
+                    let value = owned.get();
                     let seen = match value.tag() {
                         Some(nvs_runtime::Tag::Null) => "null".to_owned(),
                         Some(nvs_runtime::Tag::Array) => "array".to_owned(),
@@ -5870,23 +5865,11 @@ pub(crate) mod tests {
                             .expect("a parameter is text, an array or `null`")
                             .to_owned(),
                     };
-                    #[expect(
-                        unsafe_code,
-                        reason = "the caller owns the one reference `queryParameter` handed back"
-                    )]
-                    unsafe {
-                        value.release();
-                    }
+                    drop(owned);
                     seen
                 }
             };
-            #[expect(
-                unsafe_code,
-                reason = "the driver built the name and the callee only borrowed it"
-            )]
-            unsafe {
-                name.release();
-            }
+            drop(name);
             seen
         }
 
@@ -5911,19 +5894,13 @@ pub(crate) mod tests {
         );
         assert_eq!(query_of("q=%FF", "q"), "refused");
 
-        let name = Value::text("page");
+        let name = OwnedValue::text("page");
         let unanswered = nvs_runtime::call(
             crate::request::nvs_core_request_query_parameter::HELPER,
             &mut Ctx::buffered(),
-            &[name],
+            &[name.get()],
         );
-        #[expect(
-            unsafe_code,
-            reason = "the driver built the name and the callee only borrowed it"
-        )]
-        unsafe {
-            name.release();
-        }
+        drop(name);
         assert!(
             unanswered.is_err(),
             "a program answering no request has no query string to read"
@@ -6063,31 +6040,35 @@ pub(crate) mod tests {
         let bytes = whole.as_bytes();
         let cut = whole.find('—').expect("the dash is in the subject") + 1;
         let mut arriving = answering(Some(Chunks::of(&[&bytes[..cut], &bytes[cut..]])));
-        let answer = nvs_runtime::call(nvs_core_request_body::HELPER, &mut arriving, &[])
-            .expect("a body that arrives whole is read whole");
+        #[expect(unsafe_code, reason = "the call transferred the reference it answered")]
+        let answer = unsafe {
+            OwnedValue::from_raw(
+                nvs_runtime::call(nvs_core_request_body::HELPER, &mut arriving, &[])
+                    .expect("a body that arrives whole is read whole"),
+            )
+        };
         assert_eq!(
-            answer.as_text(),
+            answer.get().as_text(),
             Some(whole),
             "a chunk boundary is the wire's and means nothing to a reader"
         );
 
         let mut bodiless = answering(None);
-        let nothing = nvs_runtime::call(nvs_core_request_body::HELPER, &mut bodiless, &[])
-            .expect("a request that carried no body is still a request");
+        #[expect(unsafe_code, reason = "the call transferred the reference it answered")]
+        let nothing = unsafe {
+            OwnedValue::from_raw(
+                nvs_runtime::call(nvs_core_request_body::HELPER, &mut bodiless, &[])
+                    .expect("a request that carried no body is still a request"),
+            )
+        };
         assert_eq!(
-            nothing.as_text(),
+            nothing.get().as_text(),
             Some(""),
             "\"the request sent nothing\" is an answer, and only \"no request\" is a throw"
         );
 
-        #[expect(
-            unsafe_code,
-            reason = "each call transferred the reference it answered"
-        )]
-        unsafe {
-            answer.release();
-            nothing.release();
-        }
+        drop(answer);
+        drop(nothing);
     }
 
     /// `rule:http-server/request-body-and-upload-total-are-two-caps`'s cap, named on both sides: a body of exactly
@@ -6108,17 +6089,19 @@ pub(crate) mod tests {
     fn the_request_body_cap_is_the_last_body_read_and_the_first_one_refused() {
         let full = vec![b'x'; SMALL_REQUEST_BODY];
         let mut at_the_bound = with_small_request_body(answering(Some(Chunks::of(&[&full[..]]))));
-        let answer = nvs_runtime::call(nvs_core_request_body::HELPER, &mut at_the_bound, &[])
-            .expect("a body of exactly the cap has not crossed it");
+        #[expect(unsafe_code, reason = "the call transferred the reference it answered")]
+        let answer = unsafe {
+            OwnedValue::from_raw(
+                nvs_runtime::call(nvs_core_request_body::HELPER, &mut at_the_bound, &[])
+                    .expect("a body of exactly the cap has not crossed it"),
+            )
+        };
         assert_eq!(
-            answer.as_text().map(str::len),
+            answer.get().as_text().map(str::len),
             Some(SMALL_REQUEST_BODY),
             "the last body inside the bound is read whole"
         );
-        #[expect(unsafe_code, reason = "the call transferred the reference it answered")]
-        unsafe {
-            answer.release();
-        }
+        drop(answer);
 
         let mut over_it =
             with_small_request_body(answering(Some(Chunks::of(&[&full[..], &b"x"[..]]))));
@@ -6141,13 +6124,15 @@ pub(crate) mod tests {
         );
 
         let mut at_the_bound = answering(Some(Chunks::declaring(&[&b"x"[..]], request_body())));
-        let answer = nvs_runtime::call(nvs_core_request_body::HELPER, &mut at_the_bound, &[])
-            .expect("a declared length of exactly the cap is read");
-        assert_eq!(answer.as_text(), Some("x"));
         #[expect(unsafe_code, reason = "the call transferred the reference it answered")]
-        unsafe {
-            answer.release();
-        }
+        let answer = unsafe {
+            OwnedValue::from_raw(
+                nvs_runtime::call(nvs_core_request_body::HELPER, &mut at_the_bound, &[])
+                    .expect("a declared length of exactly the cap is read"),
+            )
+        };
+        assert_eq!(answer.get().as_text(), Some("x"));
+        drop(answer);
     }
 
     /// `Core\Request::json` from 64 KiB to near 8 MiB holds the body once. The
@@ -6170,14 +6155,16 @@ pub(crate) mod tests {
             for size in [64 << 10, (4 << 20) + (64 << 10), (8 << 20) - (64 << 10)] {
                 let text = crate::json::tests::wide_document(size);
                 let alone = Ctx::buffered();
-                let value = crate::json::read(&text, crate::json::DEFAULT_MAX_DEPTH_U32)
-                    .expect("a ladder document decodes");
+                #[expect(unsafe_code, reason = "this frame holds the only reference")]
+                let value = unsafe {
+                    OwnedValue::from_raw(
+                        crate::json::read(&text, crate::json::DEFAULT_MAX_DEPTH_U32)
+                            .expect("a ladder document decodes"),
+                    )
+                };
                 let parse = alone.memory_peak();
                 drop(alone);
-                #[expect(unsafe_code, reason = "this frame holds the only reference")]
-                unsafe {
-                    value.release();
-                }
+                drop(value);
 
                 let pieces: Vec<&[u8]> = text.as_bytes().chunks(16 << 10).collect();
                 let mut ctx = answering(Some(Chunks::declaring(&pieces, text.len())));
@@ -6185,12 +6172,12 @@ pub(crate) mod tests {
                     .expect("the body arrives whole")
                     .len();
                 let read = ctx.memory_peak();
-                let answer = read_json(&mut ctx).expect("the body is one JSON document");
-                let peak = ctx.memory_peak();
                 #[expect(unsafe_code, reason = "the call transferred the reference it answered")]
-                unsafe {
-                    answer.release();
-                }
+                let answer = unsafe {
+                    OwnedValue::from_raw(read_json(&mut ctx).expect("the body is one JSON document"))
+                };
+                let peak = ctx.memory_peak();
+                drop(answer);
                 drop(ctx);
                 assert_eq!(body, text.len(), "{size}: the whole body is held");
                 let twice = 2 * body + 4096;
@@ -6285,17 +6272,26 @@ pub(crate) mod tests {
     fn bytes_answers_a_body_that_is_not_utf8_whole_and_body_still_refuses_it() {
         let raw: &[u8] = &[0x89, b'P', b'N', b'G', 0x00, 0xc3, 0xff, 0xfe];
         let mut arriving = answering(Some(Chunks::of(&[&raw[..6], &raw[6..]])));
-        let first = nvs_runtime::call(nvs_core_request_bytes::HELPER, &mut arriving, &[])
-            .expect("a body that is not text is still a body to read as bytes");
-        let again = nvs_runtime::call(nvs_core_request_bytes::HELPER, &mut arriving, &[])
-            .expect("a buffering reader may follow another one");
+        #[expect(unsafe_code, reason = "each call transferred the reference it answered")]
+        let (first, again) = unsafe {
+            (
+                OwnedValue::from_raw(
+                    nvs_runtime::call(nvs_core_request_bytes::HELPER, &mut arriving, &[])
+                        .expect("a body that is not text is still a body to read as bytes"),
+                ),
+                OwnedValue::from_raw(
+                    nvs_runtime::call(nvs_core_request_bytes::HELPER, &mut arriving, &[])
+                        .expect("a buffering reader may follow another one"),
+                ),
+            )
+        };
         assert_eq!(
-            first.as_bytes(),
+            first.get().as_bytes(),
             Some(raw),
             "every octet, in the order it arrived"
         );
         assert_eq!(
-            again.as_bytes(),
+            again.get().as_bytes(),
             Some(raw),
             "the hold answers the same octets twice"
         );
@@ -6305,23 +6301,22 @@ pub(crate) mod tests {
         );
 
         let mut bodiless = answering(None);
-        let nothing = nvs_runtime::call(nvs_core_request_bytes::HELPER, &mut bodiless, &[])
-            .expect("a request that carried no body is still a request");
+        #[expect(unsafe_code, reason = "the call transferred the reference it answered")]
+        let nothing = unsafe {
+            OwnedValue::from_raw(
+                nvs_runtime::call(nvs_core_request_bytes::HELPER, &mut bodiless, &[])
+                    .expect("a request that carried no body is still a request"),
+            )
+        };
         assert_eq!(
-            nothing.as_bytes(),
+            nothing.get().as_bytes(),
             Some(&b""[..]),
             "no body reads as empty bytes"
         );
 
-        #[expect(
-            unsafe_code,
-            reason = "each call transferred the reference it answered"
-        )]
-        unsafe {
-            first.release();
-            again.release();
-            nothing.release();
-        }
+        drop(first);
+        drop(again);
+        drop(nothing);
     }
 
     /// Walks a stream exactly as `foreach` walks one — `iterate()` once, then an
@@ -6331,54 +6326,61 @@ pub(crate) mod tests {
     /// The `Err` is the throw a member raised, so a caller can assert on the
     /// walk failing rather than only on it ending.
     fn walked(ctx: &mut Ctx, stream: Value) -> Result<Vec<Vec<u8>>, i32> {
-        /// The retain a virtual call's receiver owes — see [`crate::cursor`].
-        fn lend(value: Value) {
+        /// The reference a virtual call's receiver consumes — see
+        /// [`crate::cursor`]. It adds one and hands it on to the call.
+        fn lend(value: &OwnedValue) -> Value {
             #[expect(
                 unsafe_code,
                 reason = "each of the three names consumes a reference, so the \
                           driver holds one of its own and retains per call — \
                           exactly what `nvs_ir::lower::control`'s loop emits"
             )]
-            unsafe {
-                value.retain();
-            }
+            let lent = unsafe { OwnedValue::retained(value.get()) };
+            lent.into_raw()
         }
-        lend(stream);
-        let cursor =
-            nvs_runtime::call(nvs_core_request_body_stream_iterate::HELPER, ctx, &[stream])
-                .expect("a stream is its own iterator, so naming the walk cannot fail");
+        #[expect(unsafe_code, reason = "the driver owns the reference it was handed")]
+        let stream = unsafe { OwnedValue::from_raw(stream) };
+        #[expect(unsafe_code, reason = "`iterate` transferred the cursor it answered")]
+        let cursor = unsafe {
+            OwnedValue::from_raw(
+                nvs_runtime::call(
+                    nvs_core_request_body_stream_iterate::HELPER,
+                    ctx,
+                    &[lend(&stream)],
+                )
+                .expect("a stream is its own iterator, so naming the walk cannot fail"),
+            )
+        };
         let mut seen = Vec::new();
         let walk = loop {
-            lend(cursor);
-            match nvs_runtime::call(nvs_core_request_body_stream_advance::HELPER, ctx, &[cursor]) {
+            match nvs_runtime::call(
+                nvs_core_request_body_stream_advance::HELPER,
+                ctx,
+                &[lend(&cursor)],
+            ) {
                 Err(why) => break Err(why),
                 Ok(more) if more.as_bool() != Some(true) => break Ok(()),
                 Ok(_) => {}
             }
-            lend(cursor);
-            match nvs_runtime::call(nvs_core_request_body_stream_current::HELPER, ctx, &[cursor]) {
+            match nvs_runtime::call(
+                nvs_core_request_body_stream_current::HELPER,
+                ctx,
+                &[lend(&cursor)],
+            ) {
                 Err(why) => break Err(why),
                 Ok(chunk) => {
-                    seen.push(chunk.as_bytes().expect("a chunk is `bytes`").to_vec());
                     #[expect(
                         unsafe_code,
                         reason = "`current` transferred the reference it answered"
                     )]
-                    unsafe {
-                        chunk.release();
-                    }
+                    let chunk = unsafe { OwnedValue::from_raw(chunk) };
+                    seen.push(chunk.get().as_bytes().expect("a chunk is `bytes`").to_vec());
+                    drop(chunk);
                 }
             }
         };
-        #[expect(
-            unsafe_code,
-            reason = "the driver owns the reference it was handed and the one \
-                      `iterate` answered with, and both are done with here"
-        )]
-        unsafe {
-            cursor.release();
-            stream.release();
-        }
+        drop(cursor);
+        drop(stream);
         walk.map(|()| seen)
     }
 
@@ -6435,9 +6437,7 @@ pub(crate) mod tests {
         let answer = nvs_runtime::call(nvs_core_request_body::HELPER, &mut buffered, &[])
             .expect("the first reading of a body is the one that gets it");
         #[expect(unsafe_code, reason = "the call transferred the reference it answered")]
-        unsafe {
-            answer.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(answer) });
         assert!(
             nvs_runtime::call(nvs_core_request_body_stream::HELPER, &mut buffered, &[]).is_err(),
             "`bodyStream` after `body` is a program bug, not an empty walk"
@@ -6479,9 +6479,7 @@ pub(crate) mod tests {
         let whole = nvs_runtime::call(nvs_core_request_body::HELPER, &mut read_whole, &[])
             .expect("the first reading of a body is the one that gets it");
         #[expect(unsafe_code, reason = "the call transferred the reference it answered")]
-        unsafe {
-            whole.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(whole) });
         assert!(
             nvs_runtime::call(nvs_core_request_files::HELPER, &mut read_whole, &[]).is_err(),
             "`files` after `body` is refused in the same direction as its twin"
@@ -6491,9 +6489,7 @@ pub(crate) mod tests {
         let nothing = nvs_runtime::call(nvs_core_request_body::HELPER, &mut bodiless, &[])
             .expect("a request that carried no body is still a request");
         #[expect(unsafe_code, reason = "the call transferred the reference it answered")]
-        unsafe {
-            nothing.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(nothing) });
         assert!(
             nvs_runtime::call(nvs_core_request_body_stream::HELPER, &mut bodiless, &[]).is_err(),
             "what is exclusive is the reading, so an empty body is claimed like any other"
@@ -6664,23 +6660,21 @@ pub(crate) mod tests {
     #[test]
     fn files_is_a_lazy_iterator_and_the_only_way_to_receive_an_upload() {
         /// The retain a virtual call's receiver owes — [`parts_of`]'s `lend`,
-        /// which this test needs one step at a time rather than as a loop.
+        /// which this test needs one step at a time rather than as a loop. The
+        /// reference it adds is handed on to the call that follows.
         fn lend(value: Value) {
             #[expect(
                 unsafe_code,
                 reason = "each of the three names consumes a reference, so the \
                           driver holds one of its own and retains per call"
             )]
-            unsafe {
-                value.retain();
-            }
+            let lent = unsafe { OwnedValue::retained(value) };
+            let _: Value = lent.into_raw();
         }
         /// A reference a member transferred, given back.
         fn spend(value: Value) {
             #[expect(unsafe_code, reason = "the call transferred what it answered")]
-            unsafe {
-                value.release();
-            }
+            drop(unsafe { OwnedValue::from_raw(value) });
         }
 
         let mut arriving = uploading(
@@ -6966,16 +6960,16 @@ pub(crate) mod tests {
 
     /// The retain a virtual call's receiver owes — see [`crate::cursor`]. The
     /// three names a `foreach` drives consume a reference each; a registered
-    /// `Core` member borrows its receiver and is called without this.
+    /// `Core` member borrows its receiver and is called without this. The
+    /// reference it adds is handed on to the call that follows.
     fn lend(value: Value) {
         #[expect(
             unsafe_code,
             reason = "each of the three names consumes a reference, so the driver \
                       holds one of its own and retains per call"
         )]
-        unsafe {
-            value.retain();
-        }
+        let lent = unsafe { OwnedValue::retained(value) };
+        let _: Value = lent.into_raw();
     }
 
     /// Drops a reference the driver owns.
@@ -6984,9 +6978,7 @@ pub(crate) mod tests {
             unsafe_code,
             reason = "the driver owns this reference and is done with it"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(value) });
     }
 
     /// Advances `files` once and answers the part it opened — the two names a
@@ -8254,7 +8246,7 @@ pub(crate) mod tests {
         });
         instance.set_field(0, unsafe { *args.add(1) });
         unsafe {
-            receiver.release();
+            drop(OwnedValue::from_raw(receiver));
             *out = Value::null();
         }
         OK
