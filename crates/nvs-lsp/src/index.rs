@@ -961,6 +961,14 @@ pub struct SymbolIndex {
     /// Until then the file is the owner's, indexed or not, so an open entry's
     /// refresh leaves it out ([`absorb`](Self::absorb)).
     rows_before: BTreeMap<PathBuf, (PathBuf, crate::surface::Rows)>,
+    /// Each changed file that a kept worker result read in rows other than
+    /// the ones its waiting reach starts from, with that result's entry and
+    /// the digest of the rows it read. A job sent before a change can read
+    /// the file after it. Once the owner's turn is over, an entry whose rows
+    /// are not the file's rows after waits whole ([`reach_moved`](Self::reach_moved)).
+    /// A mark dropped without a turn makes each such entry wait whole too.
+    /// One path and 33 bytes per such result, freed at the owner's turn.
+    read_ahead: BTreeMap<PathBuf, Vec<(PathBuf, Digest)>>,
     /// Each lent file whose own turn waits in place of its lender's partial
     /// turn, with that lender ([`unlend_parts`](Self::unlend_parts)). The
     /// turn analyses the file alone, and [`merge`](Self::merge) files what it
@@ -1829,6 +1837,7 @@ impl SymbolIndex {
                 }
             }
         }
+        self.reach_unwaited();
         self.unlend_parts(documents);
         if took_marks && self.pending.is_empty() {
             self.unmarked = true;
@@ -1931,6 +1940,7 @@ impl SymbolIndex {
     /// that its moved rows reach, as a refresh of an open file does. A file
     /// the turn did not index again reaches every reader.
     fn reach_moved(&mut self) {
+        self.reach_unwaited();
         if self.rows_before.is_empty() {
             return;
         }
@@ -1945,10 +1955,37 @@ impl SymbolIndex {
                 continue;
             };
             let after = self.files.get(&key).map(|indexed| &indexed.rows);
-            if after.map(crate::surface::Rows::digest) != Some(before.digest()) {
+            let after_digest = after.map(crate::surface::Rows::digest);
+            if after_digest != Some(before.digest()) {
                 let readers = self.readers_of(&key);
                 let reached = self.reached_entries(&key, &before, after, &readers);
                 self.queue_reached(reached);
+            }
+            for (reader, read) in self.read_ahead.remove(&key).unwrap_or_default() {
+                if after_digest != Some(read) {
+                    self.queue_whole(reader);
+                }
+            }
+        }
+    }
+
+    /// Queues whole each entry in [`read_ahead`](Self::read_ahead) under a
+    /// file whose reach no longer waits, because its mark was dropped
+    /// without a turn. Its rows after are not known, so the entry analyses
+    /// again.
+    fn reach_unwaited(&mut self) {
+        if self.read_ahead.is_empty() {
+            return;
+        }
+        let gone: Vec<PathBuf> = self
+            .read_ahead
+            .keys()
+            .filter(|key| self.waiting_reach(key).is_none())
+            .cloned()
+            .collect();
+        for key in gone {
+            for (reader, _) in self.read_ahead.remove(&key).unwrap_or_default() {
+                self.queue_whole(reader);
             }
         }
     }
@@ -2553,7 +2590,7 @@ impl SymbolIndex {
         for analysis in parts.iter().flatten() {
             self.work += analysis.work;
         }
-        let Some((parts, moved)) = self.keep_green(entry, change, parts) else {
+        let Some((parts, moved, read_ahead)) = self.keep_green(entry, change, parts) else {
             // Nothing it recorded is still green: it stays waiting, and its
             // next turn sends it again.
             return;
@@ -2573,6 +2610,12 @@ impl SymbolIndex {
             self.analyse_here(documents, entry);
             self.after_turn(entry, before);
             return;
+        }
+        for (key, rows) in read_ahead {
+            self.read_ahead
+                .entry(key)
+                .or_default()
+                .push((entry.to_path_buf(), rows));
         }
         let mut records: Vec<(PathBuf, Indexed)> = Vec::new();
         let mut loaded: Vec<SharedReads> = Vec::new();
@@ -2653,10 +2696,15 @@ impl SymbolIndex {
     /// A changed file the result read and did not record is reached from its
     /// owner's turn, which compares the rows the file had before it changed
     /// with its rows after. That reach covers this result only where it read
-    /// those rows before. A write and a write back can come between the
-    /// job's send and its read: the result then read rows the reach never
-    /// compares, and the reach, which sees no move, would leave its records
-    /// stale for good.
+    /// those rows before. A job sent before the change can read the file
+    /// after it, and a write and a write back can come between the job's
+    /// send and its read. The result then read rows the reach never
+    /// compares, and a reach that sees no move would leave its records stale
+    /// for good. So the result is kept with the rows it read, and once the
+    /// owner's turn is over, the entry waits whole unless those are the
+    /// file's rows after ([`read_ahead`](Self::read_ahead)). A burst of
+    /// changes then analyses each reader once, as the same changes one by
+    /// one do.
     ///
     /// The same holds for a changed file the result did record. Its record is
     /// taken out, and the rows it had are where the file's reach starts. A
@@ -2664,16 +2712,19 @@ impl SymbolIndex {
     /// result whose taken rows differ from them is not kept.
     ///
     /// `None` when a result is not kept: no record is left once the changed
-    /// files' are taken out, or it read a changed file in rows that no
-    /// waiting reach compares, so its next turn sends it again. **Cost:** one
-    /// digest comparison per taken record, and in that rare order one more
-    /// analysis of the entry.
+    /// files' are taken out, it read a changed file whose reach no longer
+    /// waits or whose rows it did not keep, or a taken record's rows are not
+    /// the waiting reach's. Its next turn then sends it again. The third
+    /// value is each changed file the result read in rows other than the
+    /// waiting reach's, with those rows. **Cost:** one digest comparison per
+    /// changed file read, and in the rare orders above one more analysis of
+    /// the entry.
     fn keep_green(
         &self,
         entry: &Path,
         change: u64,
         mut parts: Vec<Option<Analysis>>,
-    ) -> Option<(Vec<Option<Analysis>>, Moved)> {
+    ) -> Option<(Vec<Option<Analysis>>, Moved, ReadAhead)> {
         let moved = |key: &Path| self.changed.get(key).is_some_and(|at| *at > change);
         let read_moved = moved(entry)
             || parts
@@ -2681,7 +2732,7 @@ impl SymbolIndex {
                 .flatten()
                 .any(|analysis| analysis.reads.iter().any(|read| moved(read)));
         if !read_moved {
-            return Some((parts, Vec::new()));
+            return Some((parts, Vec::new(), Vec::new()));
         }
         let mut taken: Moved = Vec::new();
         for analysis in parts.iter_mut().flatten() {
@@ -2697,15 +2748,26 @@ impl SymbolIndex {
             .any(|analysis| !analysis.records.is_empty());
         // A changed file another entry owns is reached from its owner's turn,
         // which reads this entry's reads once it is filed. Where that turn is
-        // over, or compares other rows than this result read, the rows it
-        // read are lost.
+        // over, or the result read no rows of the file, the rows it read are
+        // lost. Where the result read other rows than the reach starts from,
+        // the entry is noted, and the owner's turn checks them against the
+        // rows after.
+        let mut read_ahead: ReadAhead = Vec::new();
         let unrecorded_reach_is_waiting = parts.iter().flatten().all(|analysis| {
             analysis.reads.iter().enumerate().all(|(at, read)| {
-                !moved(read)
-                    || taken.iter().any(|(key, _)| key == read)
-                    || self.waiting_reach(read).is_some_and(|before| {
-                        analysis.skipped_rows.get(at).copied().flatten() == Some(before.digest())
-                    })
+                if !moved(read) || taken.iter().any(|(key, _)| key == read) {
+                    return true;
+                }
+                let (Some(before), Some(rows)) = (
+                    self.waiting_reach(read),
+                    analysis.skipped_rows.get(at).copied().flatten(),
+                ) else {
+                    return false;
+                };
+                if rows != before.digest() {
+                    read_ahead.push((read.clone(), rows));
+                }
+                true
             })
         });
         // A taken record is reached once its file is indexed again, from the
@@ -2718,7 +2780,8 @@ impl SymbolIndex {
             self.waiting_reach(key)
                 .is_none_or(|before| before.digest() == rows.digest())
         });
-        (left && unrecorded_reach_is_waiting && taken_reach_is_the_same).then_some((parts, taken))
+        (left && unrecorded_reach_is_waiting && taken_reach_is_the_same)
+            .then_some((parts, taken, read_ahead))
     }
 
     /// The rows the waiting reach of the changed file `key` compares with its
@@ -4249,6 +4312,11 @@ enum Sent {
 /// result recorded, with the rows the record had.
 type Moved = Vec<(PathBuf, crate::surface::Rows)>;
 
+/// Each changed file a kept worker result read in rows other than the ones
+/// its waiting reach starts from, with the digest of the rows it read
+/// ([`SymbolIndex::read_ahead`]).
+type ReadAhead = Vec<(PathBuf, Digest)>;
+
 /// Whether `key` changed and waits for its owner's turn, an entry other than
 /// `entry`, in `rows_before`. Until that turn is over the file is its owner's,
 /// indexed or not, so `entry`'s turn leaves it out. Without this, a lender's
@@ -4292,8 +4360,8 @@ pub(crate) struct Analysis {
     /// because the index held it, had in the text this analysis read, where
     /// its parse cache held them, at the file's place in
     /// [`reads`](Self::reads). A worker's result that read such a file after
-    /// it changed is kept only if these are the rows the file's waiting reach
-    /// compares ([`SymbolIndex::keep_green`]). 33 bytes per loaded file, for
+    /// it changed is kept only with these rows, which the file's waiting
+    /// reach checks ([`SymbolIndex::keep_green`]). 33 bytes per loaded file, for
     /// as long as the result is in flight.
     skipped_rows: Vec<Option<Digest>>,
     /// The front-end work the analysis did, and all the file-system work of

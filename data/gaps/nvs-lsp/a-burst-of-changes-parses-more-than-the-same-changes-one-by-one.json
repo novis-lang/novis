@@ -1,6 +1,0 @@
-{
-  "module": "crates/nvs-lsp/src/index.rs",
-  "title": "A burst of library changes that arrive while the index's workers run parses more files than the same changes settled one by one.",
-  "text": "`crates/nvs-lsp/tests/incremental.rs`'s `changes_during_a_run_check_no_more_than_the_same_changes_settled_one_by_one` was red on `test / linux-x86_64 (tests)` in push runs 49118324087 and 49159147153. The second read: a burst did `parsed: 9, checked: 5, files: { resolved: 121, read: 5, listed: 12, loaded: 62 }`, and the same three changes one by one `parsed: 6, checked: 5, files: { resolved: 104, read: 3, listed: 10, loaded: 52 }`. So a refresh that arrives while a run analyses the change before it re-reads and re-parses files that run had already parsed. It is green on Windows and on the other legs, so it depends on where in a run the next change lands. Not reproduced off CI yet: the first step is to run the test in a loop under `bun nv linux-test` and count which files parse twice.",
-  "goal": "open-gaps"
-}

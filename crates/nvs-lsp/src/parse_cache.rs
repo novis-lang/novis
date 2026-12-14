@@ -19,7 +19,10 @@
 //! [`Stamp`]). The editor's analyses load through [`ParseCache::map_known`],
 //! which takes a kept text in place of a read while the file still has that
 //! stamp. A change the client's watcher reports marks the file
-//! (`crate::graph`), which forgets its text, so the next analysis reads it.
+//! (`crate::graph`), which forgets its text and its parse, so the next
+//! analysis reads it and parses it once. A worker's parse of it is then
+//! filed, and the jobs after it read that parse. A write that leaves the
+//! text the same costs one parse more.
 //! An unchanged file then costs one `metadata` call per analysis, and no read.
 //! A file written twice in one tick of the file system's clock with the same
 //! size keeps its stamp. Only the mark sees that change, so a client that
@@ -265,8 +268,12 @@ impl ParseCache {
         map
     }
 
-    /// Forgets the kept text of the file under the canonical `key`, so the
-    /// next analysis reads it from the disk.
+    /// Forgets the kept text and the parse of the file under the canonical
+    /// `key`, so the next analysis reads it from the disk and parses it. A
+    /// parse of the old text would still make [`Shared::holds`] true. The
+    /// index would then split the next job into parts, and each part would
+    /// parse the new text again. It would also keep a worker's parse of the
+    /// new text from being filed ([`file`](Self::file)).
     pub(crate) fn forget_text(&mut self, key: &Path) {
         self.forgets += 1;
         if self.sharing {
@@ -274,6 +281,9 @@ impl ParseCache {
         }
         if self.texts.contains_key(key) {
             Arc::make_mut(&mut self.texts).remove(key);
+        }
+        if self.files.contains_key(key) {
+            Arc::make_mut(&mut self.files).remove(key);
         }
     }
 
@@ -399,10 +409,17 @@ impl ParseCache {
     }
 
     /// Files the parses a worker made, where this cache has none for the file
-    /// and pins it at the id it was parsed at, and the texts it read, unless
-    /// the file was forgotten after the job was shared. Such a text may be the
-    /// one before the change, and kept it would replace the text read after
-    /// it, so what stays at rest would depend on the order the jobs ended in.
+    /// and pins it at the id it was parsed at, and the texts it read.
+    ///
+    /// A file forgotten after the job was shared may have been read before
+    /// the change. Kept, that text would replace the text read after it, so
+    /// what stays at rest would depend on the order the jobs ended in, and a
+    /// parse of it would make [`Shared::holds`] true again. So such a file's
+    /// text is filed only while the file on disk still has the stamp the
+    /// worker read it at, and its parse only with that text. That costs one
+    /// `metadata` call for each file changed while the job ran. Without it,
+    /// a job that started before a burst of changes and read their new text
+    /// left every next job to parse that text again.
     ///
     /// A text that passes was read after the file's last mark, since the job
     /// was shared after it. So the text of a file in `marked` is kept too, and
@@ -418,13 +435,30 @@ impl ParseCache {
         marked: &std::collections::HashSet<PathBuf, S>,
     ) -> Vec<Arc<Path>> {
         let Made(parses, texts, shared_at) = made;
+        // Each file forgotten since the share, with the hash of the worker's
+        // text where that text is still the one on disk.
+        let changed: HashMap<&Path, Option<Digest>> = self
+            .forgotten
+            .iter()
+            .filter(|&(_, &forgot)| forgot > shared_at)
+            .map(|(key, _)| {
+                let read = texts
+                    .iter()
+                    .find(|(made, _)| **made == **key)
+                    .filter(|(_, kept)| Stamp::of(key) == Some(kept.stamp))
+                    .map(|(_, kept)| Digest::from_bytes(*blake3::hash(kept.text.as_bytes()).as_bytes()));
+                (key.as_path(), read)
+            })
+            .collect();
+        let current = |key: &Path, hash: Option<&Digest>| match changed.get(key) {
+            None => true,
+            Some(read) => read.is_some() && hash.is_none_or(|hash| read.as_ref() == Some(hash)),
+        };
         let mut unmarked = Vec::new();
         let texts: Vec<(Arc<Path>, Kept)> = texts
             .into_iter()
             .filter(|(key, kept)| {
-                self.forgotten
-                    .get(&**key)
-                    .is_none_or(|&forgot| forgot <= shared_at)
+                current(key, None)
                     && self
                         .texts
                         .get(key)
@@ -442,7 +476,9 @@ impl ParseCache {
         let fresh: Vec<(Arc<Path>, Arc<Entry>)> = parses
             .into_iter()
             .filter(|(key, entry)| {
-                !self.files.contains_key(key) && self.pins.of_key(key) == Some(entry.id)
+                current(key, Some(&entry.hash))
+                    && !self.files.contains_key(key)
+                    && self.pins.of_key(key) == Some(entry.id)
             })
             .collect();
         if !fresh.is_empty() {
