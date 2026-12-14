@@ -6,7 +6,7 @@ context: [crates/nvs-runtime/src/value.rs, crates/nvs-runtime/src/owned.rs, docs
 stages:
   - id: 1
     title: the rule, OwnedValue, and the baseline of reference steps
-    status: open
+    status: done
     context: [crates/nvs-runtime/src/budget.rs, crates/nvs-runtime/src/abi.rs, crates/nvs-runtime/src/release.rs, docs/agent/doc-style.md]
   - id: 2
     title: the stdlib files with five or more hand-counted production sites use OwnedValue
@@ -97,10 +97,12 @@ crate root.** `#[repr(transparent)]` over `Value`, so it is 16 bytes, and neithe
 - `Drop` releases the reference through `crate::release::release_value`. A scalar's drop is the
   same no-op `release_value` already is.
 - `Clone` retains once.
-- `From<NvsStr>`, `From<NvsArray>` and `From<NvsObj>` are safe: a typed handle owns exactly one
-  reference, and the conversion moves it.
+- `From<NvsArray>` and `From<NvsObj>` are safe: a typed handle owns exactly one reference, and the
+  conversion moves it. A string handle has no `From`: `bytes(NvsStr)` is safe, and `str(NvsStr)` is
+  listed in `clippy.toml` beside `Value::str`, because a `From<NvsStr>` would make text from bytes
+  past `rule:types/string-is-utf8`'s audit. Security outranks the shorter surface.
 - Safe constructors for what owns nothing or owns a fresh reference: `null`, `bool`, `int`, `uint`,
-  `float`, and `text(&str)`.
+  `float`, and `text(&str)`. `OwnedValue` also implements `Debug` through `Value`'s.
 - `unsafe fn from_raw(value: Value) -> OwnedValue` is the one adoption point. Its obligation is the
   one `Value::release` states today: the caller owns exactly this reference.
 - `unsafe fn retained(value: Value) -> OwnedValue` replaces `Value::retain`. Its obligation is the
@@ -173,17 +175,17 @@ session.
 **Split:** none, one session. The baseline test is written and its numbers pinned before any site is
 converted, so this stage converts nothing.
 
-- [ ] `docs/rules/security/a-rust-caller-owns-a-value-through-its-handle.md:1`: the rule, from this
+- [x] `docs/rules/security/a-rust-caller-owns-a-value-through-its-handle.md:1`: the rule, from this
   file's standing decisions, added the way `docs/agent/doc-style.md` says. Then `bun nv rules
   --render` and `bun nv rules --check` are green.
-- [ ] `crates/nvs-runtime/src/value.rs:1089`: `OwnedValue` with exactly the surface the standing
+- [x] `crates/nvs-runtime/src/value.rs:1089`: `OwnedValue` with exactly the surface the standing
   decision lists, its doc comment pointing to the rule, and its re-export in
   `crates/nvs-runtime/src/lib.rs`. `Value::release`'s and `Value::retain`'s doc comments
   (`value.rs:1021`, `:1078`) say to use `OwnedValue` outside the runtime.
-- [ ] `crates/nvs-runtime/tests/owned_value.rs:1`: the five tests the check `owned-value` names, each
+- [x] `crates/nvs-runtime/tests/owned_value.rs:1`: the five tests the check `owned-value` names, each
   reading `nvs_runtime::budget::refcount_calls` and `retain_calls` around the step it tests. Run
   once: `cargo test --test owned_value`.
-- [ ] `crates/nvs-stdlib/tests/reference_steps.rs:1`: `every_listed_member_takes_its_baseline_reference_steps`
+- [x] `crates/nvs-stdlib/tests/reference_steps.rs:1`: `every_listed_member_takes_its_baseline_reference_steps`
   calls two members from each of `arr.rs`, `reflect.rs`, `request.rs`, `router.rs`, `objmap.rs`,
   `html.rs`, `io.rs`, `xml.rs`, `uri.rs` and `regex.rs` through `nvs_runtime::call(<member>::HELPER, ..)`:
   one whose production body releases or retains on its normal path, and one called with arguments
@@ -274,17 +276,41 @@ subagents on disjoint file sets of about ten files each.
 
 ### State
 
-Written from an interactive review on 2026-12-14. Nothing is built yet. The counts in § *Why* are a
-line count at `9e544353c2`, split at each file's `#[cfg(test)]`. A file such as
-`markdown/tests.rs` counts as production there, and stage 3's `Explore` list corrects it.
+Stage 1 is done. `OwnedValue` is at `crates/nvs-runtime/src/value.rs` (`pub struct OwnedValue`),
+re-exported at the crate root, and the rule is
+`docs/rules/security/a-rust-caller-owns-a-value-through-its-handle.md`. The one change from the
+surface decision: there is no `From<NvsStr>`, and `OwnedValue::str` is in `clippy.toml`
+(see § *Standing decisions*). `cargo test --test owned_value` (5) and
+`cargo test --test reference_steps` (1) are green, and clippy is clean.
+
+The baseline has 20 rows, measured on the unconverted tree. Things a converting session must know:
+
+- `reflect.rs`, `objmap.rs` and `xml.rs` are private modules, so their rows call by symbol through
+  `nvs_stdlib::symbols()` and `call_unchecked`. Every other row calls `<member>::HELPER`.
+- `Core\Reflect::forClass` returns `null` for every `Core` class (`Door::Construct` refuses it), so
+  the reflect rows use `forObject` on a `Core\Uri`.
+- Four failing rows take no step at all: `forObject` of a number, `ObjectMap::get` of no map
+  (`FATAL`), `Html::join` of a part that is not markup (`FATAL`) and `Xml::parse`. No member of
+  those files was found that throws after a retain without a compiled unit or a callback. The
+  other six failing rows do take steps.
+- The test's own setup holds values in `OwnedValue`, so it is the first caller outside the runtime.
 
 ### Next
 
-Stage 1, in order:
+Stage 2, split as its `**Split:**` line says: three writing subagents on disjoint files, then one
+build.
 
-- [ ] `docs/rules/security/a-rust-caller-owns-a-value-through-its-handle.md:1`: the rule.
-- [ ] `crates/nvs-runtime/src/value.rs:1089`: `OwnedValue` and its re-export.
-- [ ] `crates/nvs-runtime/tests/owned_value.rs:1`: the five handle tests.
-- [ ] `crates/nvs-stdlib/tests/reference_steps.rs:1`: the baseline, pinned before any conversion.
+- [ ] Group (a): `crates/nvs-stdlib/src/arr.rs:1`, `heap.rs:1`, `test.rs:1`, `script.rs:1`,
+  `identity_store.rs:1`.
+- [ ] Group (b): `crates/nvs-stdlib/src/cli.rs:1`, `reflect.rs:1`, `request.rs:1`, `router.rs:1`,
+  `objmap.rs:1`.
+- [ ] Group (c): `crates/nvs-stdlib/src/html.rs:1`, `io.rs:1`, `xml.rs:1`, `uri.rs:1`, `regex.rs:1`,
+  `command.rs:1`, `byte_source.rs:1`.
+- [ ] `crates/nvs-stdlib/tests/reference_steps.rs:1`: `cargo test --test reference_steps` stays
+  green with no row changed. A row that moves
+  is a conversion that changed the work, not a baseline to update.
+
+Expected red: none. A conversion that drops a handle at a different point turns
+`every_listed_member_takes_its_baseline_reference_steps` red.
 
 ### Backlog
