@@ -9,17 +9,21 @@ stages:
     status: done
     context: [crates/nvs-lsp/src/index.rs, crates/nvs-lsp/tests/incremental.rs]
   - id: 2
+    title: "a late-init retry prints its tasks' lines in one order under the release soak"
+    status: open
+    context: [crates/nvs-cli/tests/release_soak.rs, tests/conformance/core/late-init-a-failed-init-is-retried-by-the-next-read.nvst]
+  - id: 3
     title: "the goal is verified once, and every failure is fixed"
     status: open
     gate: true
 checks:
   - id: owners
-    stage: 2
+    stage: 3
     name: "no gap record names this goal"
     run: [bun, nv, owners, --closes, open-gaps]
     timeout: 600
   - id: close
-    stage: 2
+    stage: 3
     name: "the goal-end check is green: ci --check's checks of the tree's files, the owners and the goal's proofs"
     run: [bun, nv, close, --goal, open-gaps]
     timeout: 900
@@ -43,6 +47,9 @@ record deleted, or struck as a stated bound in its module's prose with the reaso
 than the same changes one by one breaks `rule:programs/less-work-is-taken`, so the index is fixed
 and the test's bound stays.
 
+**A gap filed against this goal while it is open becomes a stage before the gate.** The late-init
+record arrived during stage 1, and the close found it. The gate stage stays last.
+
 ## Stages
 
 ### 1. a burst of language server changes parses no more than the same changes one by one
@@ -56,7 +63,18 @@ and the test's bound stays.
     checks it against the rows after (`index.rs`, `read_ahead`).
   - [x] Red 0 of 200 under the same load, and the record is deleted.
 
-### 2. the goal is verified once, and every failure is fixed
+### 2. a late-init retry prints its tasks' lines in one order under the release soak
+
+- [ ] `data/gaps/nvs-cli/a-late-init-retry-prints-its-tasks-in-another-order-once-under-the-soak.json`:
+  the case's output is the same on every run, or the record is struck as a stated bound.
+  - [ ] Read the order the `.nvst` expects, and whether the task scheduler fixes the order of a
+    request's two tasks (`rule:` on task order, found with `bun nv brief --where task`).
+  - [ ] Run the case in a loop under load until the other order shows, or 1,000 runs pass.
+  - [ ] Fix the cause: the case prints in an order it does not fix, or the scheduler is not
+    deterministic where the language promises it is.
+  - [ ] Delete the record, or strike it in `release_soak.rs`'s module doc with the reason.
+
+### 3. the goal is verified once, and every failure is fixed
 
 - [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
 - [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
@@ -65,30 +83,38 @@ and the test's bound stays.
 
 ### State
 
-Stage 1 is done. The burst test was red 22 of 60 in WSL under 16 busy shell loops
-(`.agent-tmp/burst-loop.sh <runs> <load>`, after one `bun nv linux-test --test incremental
-changes_during_a_run`). Two causes, both fixed:
+The full gate is green at `b157739f7d`. It covered this-method, open-gaps, process-answers and
+macos-heap-at-rest. It took four runs, and three fixes landed:
 
-- A refresh forgot a file's text but kept its parse. A worker's parse of the new text was then not
-  filed, and each later job parsed it again. `ParseCache::forget_text` and `ParseCache::file` in
-  `crates/nvs-lsp/src/parse_cache.rs` fix that.
-- A job sent before a change read the changed file after it. `SymbolIndex::keep_green` dropped the
-  whole result, and the entry was checked twice. It now keeps the result and notes the rows it read
-  in `SymbolIndex::read_ahead`. `reach_moved` queues the entry whole only when those are not the rows
-  after.
+- `730e659fd6`: a mark dropped the parse the survey had just made of a disk change, so the file was
+  parsed twice. `ParseCache::forget_text` now drops a parse only when it is of the kept text and
+  that text's stamp moved. The burst test stayed green 100 of 100 in WSL under 16 busy loops.
+- `c2448bbcaa`: `start_cost`'s counted runs remove `NVS_FOOTPRINT_LOG`. The gate's recorder added
+  640 allocations, 4.01 per token against a bound of 4.
+- `b157739f7d`: `verify`'s `nextTimes` drops a killed binary's recorded time. `zero_growth` and
+  `cold_memory` now take minutes, since the growth suites run each kind 200 times, and were killed
+  at limits from before that at every run.
 
-After both, the test was red 0 of 200 under the same load. The record is deleted. The nightly CI
-reds that the run named (run 49137129601, `zero_growth` and `cold_memory`) were on `683af853`, 46
-commits back. The "Heap at rest" run 49238523779 on `deb49be254` is green on all three legs, so they
-need no work.
+Two runs were not test failures. One was killed when the machine ran out of memory beside another
+project's release build. One found a stale `target/debug/nvs.exe` that printed `TRACEPARSE`, and a
+`cargo build` fixed it.
+
+`bun nv close --goal open-gaps` is red on one thing: the late-init gap record, filed in
+`77cbdd8328`, names this goal. It is now stage 2. `verify --doc` and `ci --check` have not run yet.
+
+The nightly CI reds of run 49137129601 were on `683af853`. The "Heap at rest" run 49238523779 on
+`deb49be254` is green on all three legs.
 
 ### Next
 
-1. Stage 2: the goal's close. Run the build, clippy, this test by name, and `bun nv close --goal
-   open-gaps`, and fix each red it names. Tests that may go red: the other `keep_green` cases in
-   `crates/nvs-lsp/tests/incremental.rs`, such as `an_in_flight_result_whose_reads_did_not_move_is_kept`,
-   and the zero-growth cases in `crates/nvs-lsp/tests/lsp_zero_growth.rs`, if `read_ahead` is not
-   empty at rest.
+1. Stage 2: the late-init gap, with the checkpoints under it. The case is
+   `tests/conformance/core/late-init-a-failed-init-is-retried-by-the-next-read.nvst`, and the soak
+   test is `the_release_allocator_serves_the_corpus_while_cores_rest` in
+   `crates/nvs-cli/tests/release_soak.rs`.
+2. Stage 3: close the goal with `bun nv close --goal open-gaps`, then `bun nv verify --doc` and
+   `bun nv ci --check`. The full gate already ran green over everything before stage 2. Tests
+   that may go red: the late-init conformance case and `release_soak`, if the fix changes the
+   case's output.
 
 ### Backlog
 
