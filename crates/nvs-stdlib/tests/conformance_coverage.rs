@@ -316,20 +316,22 @@ struct Site {
     declared: bool,
 }
 
-/// `text` truncated to at most `bytes`, at a character boundary, and to the
-/// first doc comment before that.
+/// `text`, the text after a call's opening parenthesis, truncated to the
+/// call's closing parenthesis, to at most `bytes` at a character boundary, and
+/// to the first doc comment before that.
 ///
+/// A literal past the closing parenthesis is never the call's message. Without
+/// that stop, a `Fault::` whose message was built above it reads the next
+/// literal in the function as its message, such as an `#[expect]`'s reason.
 /// A `///` at the start of a line cannot appear inside an argument list — a
-/// doc comment attaches to an item — so it is where the call being read ends
-/// however the search is going. Without that stop, a `Fault::` whose message
-/// was built above it reads the *next item's* prose as its message, which is
-/// how `test.rs`'s `Fault::thrown_as` acquires the stem "a test that asserts
-/// nothing" in `bun nv gaps --errors`.
+/// doc comment attaches to an item — so it ends the search too, for a window
+/// whose parentheses the scan below misreads.
 fn head(text: &str, bytes: usize) -> &str {
     let mut end = match text.char_indices().find(|(at, _)| *at >= bytes) {
         Some((at, _)) => at,
         None => text.len(),
     };
+    end = end.min(call_end(text));
     for (at, _) in text[..end].match_indices("///") {
         let before = &text[..at];
         if before.ends_with('\n') || before.trim_end_matches([' ', '\t']).ends_with('\n') {
@@ -338,6 +340,53 @@ fn head(text: &str, bytes: usize) -> &str {
         }
     }
     &text[..end]
+}
+
+/// The byte offset of the `)` that closes the call `text` is the argument list
+/// of, or `text.len()` when there is none. Parentheses inside a string literal
+/// or a character literal are skipped.
+fn call_end(text: &str) -> usize {
+    let mut depth = 0_usize;
+    let mut chars = text.char_indices().peekable();
+    while let Some((at, c)) = chars.next() {
+        match c {
+            '"' => {
+                while let Some((_, inner)) = chars.next() {
+                    match inner {
+                        '\\' => {
+                            chars.next();
+                        }
+                        '"' => break,
+                        _ => {}
+                    }
+                }
+            }
+            '\'' => {
+                // `'('`, `')'` and `'\''`: a lifetime has no closing quote and
+                // is left as it is.
+                let rest = &text[at + 1..];
+                let skip = if let Some(escape) = rest.strip_prefix('\\') {
+                    escape.find('\'').map(|close| close + 2)
+                } else {
+                    let mut it = rest.chars();
+                    match (it.next(), it.next()) {
+                        (Some(inner), Some('\'')) => Some(inner.len_utf8() + 1),
+                        _ => None,
+                    }
+                };
+                if let Some(skip) = skip {
+                    while chars.peek().is_some_and(|(next, _)| *next <= at + skip) {
+                        chars.next();
+                    }
+                }
+            }
+            '(' => depth += 1,
+            ')' if depth == 0 => return at,
+            ')' => depth -= 1,
+            _ => {}
+        }
+    }
+    text.len()
 }
 
 /// The first string literal in `window` whose content is 10 to 400 characters,
