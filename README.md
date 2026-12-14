@@ -128,7 +128,9 @@ This section shows what comes next for Novis. There are no dates. The
 [roadmap page](https://novis-lang.org/in-depth/roadmap/) shows the same.
 
 <!-- roadmap:start (bun nv site --roadmap writes this list from website/src/data/roadmap.json) -->
-Nothing is planned after the current release yet.
+The work is in the order it is planned. The order can change.
+
+1. **Memory limits for connections.** *Working on it now.* A client cannot fill the server's memory with open connections or unfinished requests. When the memory is full, the server closes these connections and still answers valid requests.
 <!-- roadmap:end -->
 
 ## Contributing

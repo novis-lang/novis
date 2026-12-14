@@ -1,5 +1,15 @@
 {
   "comment": "The public roadmap. `bun nv site --check roadmap` keeps it in step with the goal chain, and `bun nv site --roadmap` copies it into README.md. `internal` lists the goals that are not public work.",
-  "internal": [],
-  "themes": []
+  "internal": [
+    "values-own-their-references"
+  ],
+  "themes": [
+    {
+      "title": "Memory limits for connections",
+      "text": "A client cannot fill the server's memory with open connections or unfinished requests. When the memory is full, the server closes these connections and still answers valid requests.",
+      "goals": [
+        "wire-memory-bounded"
+      ]
+    }
+  ]
 }

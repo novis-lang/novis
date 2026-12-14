@@ -451,11 +451,11 @@
   },
   "/guides/production/limits-and-logs/": {
     "feature": "guides/production/limits-and-logs.mdx",
-    "hash": "0dbac9ba86231090",
+    "hash": "c208d67a11190606",
     "questions": [
       "Is CPU time counted for the whole life of an event stream?",
       "How do I stop log files from growing too large?",
-      "Change settings without restarting the server",
+      "What happens when many open connections fill the server's memory?",
       "Set the longest time a WebSocket or event stream stays open",
       "Get a warning when a request uses most of its memory",
       "Stop slow clients from keeping a connection open forever"
@@ -15448,13 +15448,14 @@
   },
   "/reference/core/socket/receive/": {
     "feature": "Core\\Socket::receive",
-    "hash": "a18f75a4083f0449",
+    "hash": "6d1be87057281ef1",
     "questions": [
       "How do I read messages from a WebSocket client?",
       "Wait for the next message on a connection",
       "Detect when the client closes the WebSocket",
       "Read client messages and room messages in one loop",
-      "Why does receive throw a ParseError for a published object?"
+      "Why does receive throw a ParseError for a published object?",
+      "What happens when a client sends a WebSocket message that is too large?"
     ]
   },
   "/reference/core/socket/send/": {
