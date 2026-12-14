@@ -951,7 +951,11 @@ fn serve_generation(
                             settings.scope,
                             settings.root.as_deref(),
                         ),
-                        |key| index.disk_content(key),
+                        |key| {
+                            index
+                                .disk_content(key)
+                                .filter(|&built| documents.readers_loaded(key, built))
+                        },
                     );
                     // An event that names only closed sources, each with the
                     // text its record was built from, moves nothing. Every
@@ -5085,6 +5089,13 @@ const EXTENSIONS: &str = "**/*.nvsx";
 /// disk. The record's hash is of the text the analysis loaded, so a write the
 /// last turn did not see always starts a turn. A file with no record, or with
 /// one an open buffer built, always does too.
+///
+/// **Every open reader's analysis decides too.** A worker can build the record
+/// from a later read than the one an open reader's kept analysis loaded, so
+/// the record names the text on disk while the reader's diagnostics are of
+/// the text before. The caller's `built` gives a hash only where each open
+/// reader's kept analysis loaded that same text
+/// ([`Documents::readers_loaded`]).
 ///
 /// **Cost:** one read and one hash of each closed source an event names. The
 /// turn it starts reads that file anyway. Nothing is kept between events.

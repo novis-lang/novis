@@ -997,6 +997,35 @@ impl Documents {
         self.graphs.insert(uri.clone(), files);
     }
 
+    /// Whether every open document whose last analysis read the file at the
+    /// canonical `key` has that analysis kept, and it loaded the text that
+    /// hashes to `content`.
+    ///
+    /// An open reader's diagnostics come from its kept analysis, which may
+    /// have loaded the file at another moment than the analysis that built
+    /// the file's index record. A watcher event is skipped only when both
+    /// loaded the text on disk ([`crate::server`]'s `moved_sources`). A reader
+    /// with no kept analysis, after the long idle, is never taken to agree.
+    /// **Cost:** one hash of the file's text per open reader of it, on a
+    /// watcher event only.
+    pub(crate) fn readers_loaded(&self, key: &Path, content: nvs_config::cache::Digest) -> bool {
+        let kept = self.kept.borrow();
+        self.graphs
+            .iter()
+            .filter(|(_, files)| files.iter().any(|file| file == key))
+            .all(|(uri, _)| {
+                kept.get(uri).is_some_and(|kept| {
+                    kept.analysed
+                        .map
+                        .files()
+                        .find(|file| file.canonical().is_some_and(|loaded| *loaded == *key))
+                        .is_some_and(|file| {
+                            nvs_config::cache::content_hash(file.text().as_bytes()) == content
+                        })
+                })
+            })
+    }
+
     /// [`analyse`] of `uri`, or the analysis already kept for the version on
     /// screen.
     ///
