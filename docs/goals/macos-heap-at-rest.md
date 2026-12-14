@@ -274,6 +274,19 @@ declared name from it. `Graph::forget_last_check` frees each name nothing else h
 rests, so the table is as large as the names in use. A name declared again is not allocated again.
 A process-wide interner stays declined (`QName`'s doc).
 
+**A disk change is judged by the text its index record was built from** (`efd9c6f6cb`). Under the
+run-count check the WSL load loop was red 4 of 20, and every red was a 60 s `wait_for` timeout, not
+growth. A trace showed why: `SourceTexts` kept the hash its own event had read, but the turn reads
+the file later. A write landing between the two was analysed under the old hash, so the next event
+of a write back to that text started no turn, and the server kept diagnostics of a text no longer
+on disk. An editor can hit this too, so it is a server fix, not a test one (priority: security and
+request isolation, then simplicity). `moved_sources` compares the file with
+`SymbolIndex::disk_content`, the hash of the text the last analysis loaded, and keeps nothing
+between events. A second event of one write still starts no turn once an open reader's turn has
+rebuilt the record. With no open reader, the record waits for the idle turn, so that event starts
+a turn that only marks and queues. An event with no path (a rescan) is no longer skipped as one over
+unmoved closed sources.
+
 ## Stages
 
 ### 1. a macOS run says where the bytes at rest come from
@@ -328,7 +341,8 @@ and the live heap by allocation site, so one macOS CI run names the cause.
   - [x] `zero_growth.rs`, `lsp_zero_growth.rs` and `cold_memory.rs` use it, and each module doc says the shape.
   - [x] A planted leak of one 16-byte block per run turns a case red, and is removed.
   - [x] The rule fragment and the two floor checks are rewritten and renamed.
-  - [ ] The WSL load loop (`loop-disk.sh 30 16`) is green 30 of 30.
+  - [x] Every red of the loop under the new check is named: a lost disk change, never growth (`efd9c6f6cb`).
+  - [ ] The WSL load loop (`loop-watch.sh 30 16`) is green 30 of 30.
 - [ ] Under a push run's load, the growth tests are green on macOS, Linux and Windows.
 - [ ] `.github/workflows/heap-at-rest.yml` is deleted.
 - [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
@@ -341,7 +355,16 @@ and the live heap by allocation site, so one macOS CI run names the cause.
 ### State
 
 `origin/main` is `9d4a6eb0d1`; local `main` is ahead, not pushed. Nightly 49137129601's reds are
-this goal's growth cases under the old exact-zero check, of `683af853c5`.
+this goal's growth cases under the old exact-zero check, of `683af853c5`. Nothing in the tree is
+expected to fix them before the push.
+
+**A lost disk change is fixed** (`efd9c6f6cb`, standing decision *A disk change is judged by the
+text its index record was built from*). Before it, the WSL loop under the run-count check was 26
+of 30 and then 16 of 20. Every red was a `wait_for` timeout, never the growth verdict. Clippy is
+green, and the two new unit tests in `server.rs` (`an_event_starts_no_turn_only_over_the_text_its_record_was_built_from`,
+`a_rescan_is_not_an_event_over_closed_sources`) pass. The loop has **not** run since the fix:
+the host's commit charge was exhausted (0.5 GB free of 133 GB, `hw.exe` at 14.8 GB, not the
+loop's), and the WSL VM was killed twice while it compiled `nvs-lsp`.
 
 **The run-count check is built.** `nvs_test::growth` (`crates/nvs-test/src/growth.rs`) has
 `READ_AFTER`, `LAST_RUN`, `OFFSET` and `assert_flat`. `zero_growth.rs`'s and `lsp_zero_growth.rs`'s
@@ -356,10 +379,15 @@ failed, and is removed.
 
 ### Next
 
-1. `bun nv linux-test --test lsp_zero_growth a_disk_change_grows_nothing` and
-   `MSYS_NO_PATHCONV=1 wsl -e sh /mnt/e/mwl/.agent-tmp/loop-disk.sh 30 16` (check its `BIN` hash;
-   one run now takes about 200 runs per kind, so the loop takes longer) until 30 of 30 green. A red
-   that grows with the count is a real leak and stays a fix.
+1. Check that the host has commit memory free. If `wsl -e true` fails or the VM restarts during a
+   build, wait for memory to free up first. Then run
+   `bun nv linux-test --test lsp_zero_growth a_disk_change_grows_nothing` and
+   `MSYS_NO_PATHCONV=1 wsl -e sh /mnt/e/mwl/.agent-tmp/loop-watch.sh 30 16`. The script takes the
+   newest test binary, prints `run <n> ok|red`, stops at the first red, and keeps that run's
+   panic and publishes in `.agent-tmp/watch-red.log`. Go on when it is 30 of 30. A red that
+   grows with the count is a real leak and stays a fix. A `wait_for` timeout is a lost publish:
+   to trace one, add a temporary `stderr` line in the `DidChangeWatchedFiles` branch of
+   `server.rs` behind an environment variable, as this session did, and never commit it.
 2. `bun nv ci --push` (edit nothing while it runs), confirm with `git ls-remote`, and
    `gh workflow run heap-at-rest.yml --ref main` once. Watch the per-test time on CI: nextest's
    `ci` profile stops a test at 30 minutes, and `cold_memory`'s walk cases take about 9 minutes

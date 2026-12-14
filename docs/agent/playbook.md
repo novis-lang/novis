@@ -34,6 +34,10 @@ session the bullets it ranks highest for the live goal, and names how many more 
   `macos-heap-at-rest`'s stage 2, `a_disk_change_grows_nothing` was green 25 of 25 in WSL, and red
   15 of 20 with 16 busy shell loops beside the test binary. A `blocks` build traced at a few sizes
   keeps that timing and names the sites. See `.agent-tmp/loop-disk.sh` and the goal's handoff.
+- **A loop that counts a test's reds keeps each red's panic message.** In `macos-heap-at-rest`'s
+  stage 2, a load loop grepped only `test result` lines and read 4 reds of 30 as growth. Each red
+  took 65 s against 9 s, and the panic was a 60 s `wait_for` timeout: a lost disk change in the
+  server. See `.agent-tmp/loop-watch.sh` and `crates/nvs-lsp/src/server.rs`, `moved_sources`.
 - **A print in the language server changes what a zero-growth case reads at rest.** In
   `macos-heap-at-rest`'s stage 2, an `eprintln!` of the index at each rest moved the Windows
   disk-change figure from `+24` (1 in 12) to ±80..176 in most runs. Count with a test-only atomic
