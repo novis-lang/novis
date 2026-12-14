@@ -19,8 +19,8 @@
 //! [`Stamp`]). The editor's analyses load through [`ParseCache::map_known`],
 //! which takes a kept text in place of a read while the file still has that
 //! stamp. A change the client's watcher reports marks the file
-//! (`crate::graph`), which forgets its text and its parse, so the next
-//! analysis reads it and parses it once. A worker's parse of it is then
+//! (`crate::graph`), which forgets its text and any parse not of the text on
+//! disk, so the next analysis reads it and parses it at most once. A worker's parse of it is then
 //! filed, and the jobs after it read that parse. A write that leaves the
 //! text the same costs one parse more.
 //! An unchanged file then costs one `metadata` call per analysis, and no read.
@@ -274,15 +274,31 @@ impl ParseCache {
     /// index would then split the next job into parts, and each part would
     /// parse the new text again. It would also keep a worker's parse of the
     /// new text from being filed ([`file`](Self::file)).
+    ///
+    /// The parse goes only when it is of the kept text, and that text no
+    /// longer has the stamp the file has now. A parse of another text was made
+    /// after the kept text was read: a survey parses a changed file before
+    /// the index marks it, and without this the analysis after the survey
+    /// parsed the new text a second time. With no kept text, the parse goes.
+    /// That costs one hash of the kept text for each mark of a file with a
+    /// kept parse, and one `metadata` call when the hashes match. A parse that
+    /// stays and is not of the text on disk costs nothing wrong, because the
+    /// next load compares hashes and parses again.
     pub(crate) fn forget_text(&mut self, key: &Path) {
         self.forgets += 1;
         if self.sharing {
             self.forgotten.insert(key.to_path_buf(), self.forgets);
         }
+        let current = self.files.get(key).is_some_and(|entry| {
+            self.texts.get(key).is_some_and(|kept| {
+                entry.hash != Digest::from_bytes(*blake3::hash(kept.text.as_bytes()).as_bytes())
+                    || Stamp::of(key) == Some(kept.stamp)
+            })
+        });
         if self.texts.contains_key(key) {
             Arc::make_mut(&mut self.texts).remove(key);
         }
-        if self.files.contains_key(key) {
+        if !current && self.files.contains_key(key) {
             Arc::make_mut(&mut self.files).remove(key);
         }
     }
@@ -446,7 +462,9 @@ impl ParseCache {
                     .iter()
                     .find(|(made, _)| **made == **key)
                     .filter(|(_, kept)| Stamp::of(key) == Some(kept.stamp))
-                    .map(|(_, kept)| Digest::from_bytes(*blake3::hash(kept.text.as_bytes()).as_bytes()));
+                    .map(|(_, kept)| {
+                        Digest::from_bytes(*blake3::hash(kept.text.as_bytes()).as_bytes())
+                    });
                 (key.as_path(), read)
             })
             .collect();
