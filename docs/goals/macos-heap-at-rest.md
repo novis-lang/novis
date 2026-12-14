@@ -234,6 +234,15 @@ whether one entry and its path stayed alive. `Documents::rested` frees both at t
 `Rest::Busy` to `Rest::Returned` step. Both lists are read only right after their check, so no
 caller loses them (priority: security and request isolation, since the bound stays zero).
 
+**A record's looked-up names are the index's own copy.** A record the server's thread built shared
+its used and missed names with the check output the server's graph keeps, and a worker's record
+owned its own, so the bytes at rest depended on which thread built the open entry's record last.
+`SymbolIndex::share_looked_up` copies a name new to the index when anything outside the record
+shares it. The copy is limited to the `Uses` names: a caller name is shared by every occurrence
+of its method and is never posted, so copying it would copy it once per occurrence. It costs one
+allocation per new looked-up name of a server-built record, on the indexing path only (priority:
+security and request isolation, since the bound stays zero; memory footprint is last).
+
 ## Stages
 
 ### 1. a macOS run says where the bytes at rest come from
@@ -284,8 +293,8 @@ and the live heap by allocation site, so one macOS CI run names the cause.
   - [ ] `lsp_zero_growth` `a_disk_change_grows_nothing` on macOS (`-402`) and Windows (`+24`, 2 of 24 local runs).
     - [x] It reproduces in WSL under CPU load (`.agent-tmp/loop-disk.sh`): red 15 of 20.
     - [x] The last check's lists are freed at rest (`Documents::rested`, `0a4e7948d5`).
-    - [ ] The stale `Uses::missed_member` result a worker files is found and fixed (−80; `6ecc115d21` was not it).
-    - [ ] The two names the open entry's kept analysis declares at the first reading only are named and fixed (−64).
+    - [x] The −80 is named and fixed: a record's looked-up names are the index's own copy (`share_looked_up`).
+    - [ ] The two `Framework\Helper` names the open entry's kept resolution declares at one reading only are fixed (±64).
     - [ ] The ±4 / +156 source, which run 1's diff cut at 48 sites, is named and fixed.
     - [ ] The WSL loop is green 30 of 30.
   - [ ] `lsp_zero_growth` `every_edit_kind_grows_nothing`'s body edit and `cold_memory` `walks_of_other_files_leave_the_rest_where_it_was` on Windows.
@@ -302,18 +311,26 @@ and the live heap by allocation site, so one macOS CI run names the cause.
 `origin/main` is `9d4a6eb0d1`; local `main` is ahead, not pushed. Nightly 49137129601 is of
 `683af853c5`, before the lock sweep, and its nine reds are all this goal's growth cases.
 
-**`6ecc115d21` did not fix the −80.** With it the WSL loop is still red 15 of 30, and the traced
-loop (`TRACE=32,40,48,64,80,96,156,160`) is off balance in 4 of 30 (the balance is `+31`):
-- **−80 still** (`.agent-tmp/odd-7.txt`, `odd-24.txt`): two 40-byte `Arc<str>` from
-  `Uses::missed_member` on an ended worker, alive at the first reading only. The commit stays,
-  because its check only sends a result again.
-- **−64** (`odd-13.txt`, `odd-20.txt`). The entry's index record came from a worker's part turn
-  (`analyse_part`) at the first reading and a whole turn (`analyse_entry`) at the second; those
-  balance. The server thread's analysis of the open entry, kept by `refresh` → `absorb` →
-  `resolve_lent`, does not: two 32-byte names from `Resolver::declare` live at the first
-  reading only, and `declare_extension`'s `NameSet`, `resolve_recording`'s lists and
-  `CheckCache::current`'s `LocalBinding`s differ. So the kept analysis depends on the order of
-  turns, and in content, not only capacity. The diff's 16 frames stop at `Resolver::declare`.
+**The −80 is fixed (`share_looked_up` in `crates/nvs-lsp/src/index.rs`).** It was not a stale
+result. With 40 frames the traced run showed almost every block of the open entry's (`Part1`)
+record on a worker (thread 12) at the first reading and on the server thread (`absorb`) at the
+second. Only two missed names had no counterpart: `Framework\Part1::Helper`
+(`lower::resolve_name_type`) and `Framework\Part1::name` (`note_lookup`, found in `Base`).
+`LookedUp::of` clones the check's `Uses` names, and the server's graph keeps that check output
+(`nvs_types::partial`, `kept.uses`), so a server-built record shared them and a worker's owned
+them. A looked-up name new to the index is now copied when anything outside shares it. With the
+fix the traced loop (`TRACE=32,40`) has had no −80 run in 30, where it was 2 of the first 9 before. 27 runs balance at `+31`, and 3
+read `+95`, the ±64 below. `cargo clippy --all-targets -- -D warnings` is green.
+
+**The ±64 is the open entry's kept resolution, and it is the next slice** (`.agent-tmp/odd-5.txt`,
+`+95` = `+31` `+64`). Two 32-byte `QName`s (`Framework\Helper`, 16 bytes of header) from
+`Resolver::declare` ← `collect_declarations` ← `resolve_program_linted` ← `document::resolve_lent`
+← `analyse_lent` ← `index::analyse_entry` ← `SymbolIndex::absorb` ← `refresh` ← `server::reanalyse`,
+on the server thread, alive at one reading only. `resolve_lent` takes `lent` from
+`reads.lender_for(key).declaring()`: a file the lender declares is not declared again. So
+whether `Helper` is declared afresh depends on the lender's record at the moment `absorb` ran,
+which a worker's turn may replace later. The `MemberResolver`/`NameSet` 40-byte pair and
+`MethodCalls::clone` ±64 net zero beside it.
 
 ### Next
 
@@ -324,25 +341,19 @@ loop (`TRACE=32,40,48,64,80,96,156,160`) is off balance in 4 of 30 (the balance 
    `MSYS_NO_PATHCONV=1 wsl -e env TRACE=32,40 sh /mnt/e/mwl/.agent-tmp/loop-traced.sh 30` prints
    each run's site total and keeps an unbalanced run as `.agent-tmp/odd-<n>.txt`. At most 8
    sizes; few sizes keep the default build's timing. Check the hash path in `loop-traced.sh`.
-1. The −80: find how a worker's result for an entry can be filed after a change on disk and kept
-   as current, now that `keep_green` drops a result whose taken rows differ from a waiting reach.
-   Look at the paths that do not go through `keep_green`'s taken records: a *part* turn's result
-   (`analyse_part` in `workers::run_jobs`, filed through `file_parts`) whose reads include
-   `Helper` without a record of it, and a result filed by `settle_names` ahead of its turn. Start
-   at `SymbolIndex::settle_until`'s pool loop (`crates/nvs-lsp/src/index.rs`, `pool.take(&head)`
-   and `file_parts`) and at how a watcher turn queues an entry that is in flight (`server.rs`, the
-   `DidChangeWatchedFiles` branch, then `SymbolIndex::refresh`). Put `DEBUG` prints only in a
-   scratch copy: a print moves the reading (playbook). Write a Rust test that counts it (an entry
-   analysed again), never a clock. Then loop `loop-traced.sh 30` with `TRACE=32,40` until no run is
-   off balance by −80.
-2. The −64: name the two names `Resolver::declare` keeps at the first reading only. In a scratch
-   change, raise the frames `nvs_runtime::blocks::diff` prints from 16 to about 30, rebuild the
-   traced binary, and loop `TRACE=32,64,96,128` until a run reads `-33`. Then check whether the
-   open entry's analysis `absorb` keeps was made from a text of `Helper` that is not the one on
-   disk (the empty or renamed text of the same burst). If so, that is a stale kept analysis: the
-   fix queues the open entry again when a file it read changes after its analysis began. If the
-   names are the same text and only the order differs, the kept analysis is rebuilt at rest in
-   one fixed order. Decide that by the priorities and record it.
+1. A deep site needs more than 16 frames: raise `SITE_FRAMES` in `crates/nvs-runtime/src/blocks.rs`
+   to 40 in a scratch change for the traced build, and set it back before committing.
+2. The ±64: read `resolve_lent` (`crates/nvs-lsp/src/document.rs`, `lender_for`, `declaring()`)
+   and how a lender's `declaring` list is built and changes when `Helper` changes on disk
+   (`index.rs`, grep `fn declaring` and `lender_for`). Check which way round the two readings go:
+   the lender lists `Helper` at one reading and not the other, or `Helper`'s record is waiting
+   (`rows_before`) when `absorb` ran. Two fixes to weigh: (a) the kept resolution never depends
+   on the lender's list for the size of what it keeps, so a lent declaration is copied as a
+   declared one would be (the same pattern as `share_looked_up`); (b) when the lender's record
+   changes after the open entry's `absorb`, the open entry is queued again, so the kept
+   resolution is rebuilt from the lender's current list. (b) also fixes a resolution that read a
+   stale list, so take it if the lists differ in content; (a) if only the sharing differs.
+   Record the choice. Then loop `TRACE=32,40` (and `64,96` once) until no run is off balance.
 3. The −4: rerun `loop-traced.sh` with `TRACE=156,160,152,148` (and other sizes near them) and
    read the unbalanced run's sites. If the 48-site limit cuts them again, raise it in
    `nvs_runtime::blocks::diff` for the run.

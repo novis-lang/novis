@@ -4038,7 +4038,7 @@ impl SymbolIndex {
         }
         if let Some(uses) = &mut indexed.uses {
             for name in uses.used.iter_mut().chain(&mut uses.missed) {
-                self.share_posted(name);
+                self.share_looked_up(name);
             }
         }
         for (at, named) in indexed.unfollowed.iter().enumerate() {
@@ -4087,6 +4087,36 @@ impl SymbolIndex {
         {
             *name = Arc::clone(key);
         }
+    }
+
+    /// [`share_posted`](Self::share_posted) for a name a check's `Uses`
+    /// recorded. A text no map posts yet is made afresh when anything outside
+    /// the record shares its copy. A record the server's thread builds shares
+    /// these names with the check output the server's graph keeps, and a
+    /// worker's record owns its own. Without the copy, the open entry's record
+    /// kept one copy fewer when the server built it than when a worker did,
+    /// and which of them built it last depends on timing. **Cost:** one
+    /// allocation per looked-up name new to the index that a kept check output
+    /// also holds, on the indexing path only.
+    fn share_looked_up(&self, name: &mut Arc<str>) {
+        self.share_posted(name);
+        if Arc::strong_count(name) > 1 && !self.is_posted(name) {
+            *name = Arc::from(&**name);
+        }
+    }
+
+    /// Whether a map of names posts `name`'s text.
+    fn is_posted(&self, name: &str) -> bool {
+        [
+            &self.by_symbol,
+            &self.by_use,
+            &self.by_used,
+            &self.by_missed,
+            &self.by_request,
+            &self.types,
+        ]
+        .iter()
+        .any(|map| map.contains_key(name))
     }
 
     /// Removes from the three maps what [`SymbolIndex::post`] added for
