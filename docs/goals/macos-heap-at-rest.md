@@ -298,24 +298,24 @@ and the live heap by allocation site, so one macOS CI run names the cause.
 
 ### State
 
-`origin/main` is `9d4a6eb0d1`; local `main` has `0a4e7948d5` and this handoff, not pushed. Push
-run 49178966326 was red in `a_disk_change_grows_nothing` (macOS `+96`, linux-x86_64 `-64`),
-`cold_memory` `a_long_idle_after_many_programs…` on macOS, `walks_of_other_files…` on Windows
-(`+24`), and once in `nvs-host` `watchdog::tests::a_core_past_its_deadline_by_the_margin_is_reported`
-on macOS, which is not a growth test: rerun it before reading it as a bug.
+`origin/main` is `9d4a6eb0d1`; local `main` has `0a4e7948d5` and handoffs, not pushed. Push run
+49178966326 was red in `a_disk_change_grows_nothing` (macOS `+96`, linux-x86_64 `-64`),
+`cold_memory` `a_long_idle…` on macOS and `walks_of_other_files…` on Windows (`+24`). Nightly
+49137129601 is of `683af853c5`, before the lock sweep, and adds no new red.
 
-The disk-change case is red in WSL under load: 15 of 20 before `0a4e7948d5`, 17 of 30 after it
-(±3, ±77, ±80, `+534`). Traced runs off balance, about 1 in 8 (`+31` is the test's own path):
-- **−80** (`.agent-tmp/odd-16.txt`): two 40-byte `Arc<str>` from `Uses::missed_member`, made on a
-  worker thread that has ended, alive at the second reading only. A missed `Helper::twice` exists
-  only while `Helper` is renamed, so a kept analysis is stale at that reading. Most likely a
-  worker's result for an entry in flight when the write back came, filed after it as current.
-  That is a correctness bug as well as growth.
-- **−4** (`.agent-tmp/odd-1.txt`): `+156` untraced on the server thread; the diff's 48-site limit
-  cut the rest.
-- **±64**: two untraced 32-byte blocks on the server thread, seen once each way.
+The disk-change case is red in WSL under load, 17 of 30. Traced runs off balance, about 1 in 8:
+- **−80** (`.agent-tmp/odd-16.txt`): two 40-byte `Arc<str>` from `Uses::missed_member`, made on
+  an ended worker, alive at the *first* reading only. The server rested once with a stale missed
+  `Helper::twice`. A correctness bug as well as growth.
+- **−4** (`.agent-tmp/odd-1.txt`): `+156` untraced on the server thread; the 48-site limit cut it.
+- **±64**: two untraced 32-byte blocks on the server thread. Windows `+24` may be the same.
 
-Windows `+24` may be the same sources.
+**One suspect order was reached and read old text.** In `keep_green` (`index.rs`), a result whose
+own record of a changed file is taken out keeps its other records, and `requeue_moved`'s
+`or_insert` keeps an older `rows_before` row, so a reach could compare the wrong rows. A test
+(4 workers, `tree(2, 4)`: rename `twice` in `Blog/src/Helper.nvs`, create `Blog/src/Extra.nvs`,
+`advance`, write back, `settle`) reached it, but the job read the old parse of `Helper`, so the
+index matched a cold one. The test was not committed.
 
 ### Next
 
@@ -331,6 +331,14 @@ Windows `+24` may be the same sources.
    `pool.take(&head)` and `file_parts`) and at how a watcher turn queues an entry that is in
    flight (`server.rs`, the `DidChangeWatchedFiles` branch, then `SymbolIndex::refresh`). A
    result whose reads are older than the change must be discarded and the entry queued again.
+   The `keep_green` / `requeue_moved` order in § *State* is reached in a test but read the old
+   parse; next, find where a job's `Helper` text comes from (`Documents::share_parses`,
+   `Documents::unmark`, the worker's `Snapshot`) and make the job read the renamed text, for
+   example by refreshing `Helper` with no `advance` between the rename and the job's send, or
+   by `revalidate` before the first `advance`. A failing test there is the proof; then decide
+   the fix: a taken row whose digest differs from `waiting_reach` sends the result again, as an
+   unrecorded read does already. Before that, put `DEBUG` prints only in a scratch copy, and
+   compare the in-server order (`server.rs`, watcher branch) with the test's.
    Write a Rust test that counts it (an entry analysed again), never a clock. Then loop
    `loop-traced.sh 30` with `TRACE=32,40` until no run is off balance by −80.
 2. The −4: rerun `loop-traced.sh` with `TRACE=156,160,152,148` (and other sizes near them) and
