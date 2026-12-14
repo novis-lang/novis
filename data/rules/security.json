@@ -10,6 +10,7 @@
     "security/isolate-teardown-is-a-drain-then-a-sweep",
     "security/arena-is-an-ownership-root",
     "security/the-allocators-pool-checks-its-free-list",
+    "security/a-rust-caller-owns-a-value-through-its-handle",
     "security/one-isolation-implementation",
     "security/script-spawn-capability",
     "security/request-state-throws-in-an-isolate",

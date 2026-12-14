@@ -384,4 +384,4 @@ pub use throwable::{
     nvs_trace_push,
 };
 pub use trace_context::TraceContext;
-pub use value::{Tag, Value, nvs_value_release, nvs_value_retain};
+pub use value::{OwnedValue, Tag, Value, nvs_value_release, nvs_value_retain};

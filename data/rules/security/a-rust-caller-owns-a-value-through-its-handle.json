@@ -1,0 +1,13 @@
+{
+  "title": "Rust outside the runtime owns a value's reference through a handle whose drop releases it",
+  "status": "shipped",
+  "seeAlso": [
+    "errors/helper-abi",
+    "types/string-is-utf8",
+    "security/isolate-teardown-is-a-drain-then-a-sweep"
+  ],
+  "guardedBy": [
+    "crates/nvs-runtime/tests/owned_value.rs",
+    "crates/nvs-stdlib/tests/reference_steps.rs"
+  ]
+}

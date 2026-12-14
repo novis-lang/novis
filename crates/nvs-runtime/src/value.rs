@@ -231,7 +231,8 @@ impl Tag {
 /// the bits does not add a reference. Whoever holds the live copy is
 /// responsible for exactly one [`Value::release`]; that obligation is what
 /// `nvs_ir::InstKind::Retain`/`Release` make explicit in the IR, so the
-/// bookkeeping is the compiler's, not this type's.
+/// bookkeeping is the compiler's, not this type's. Rust outside the runtime
+/// holds an owned value in an [`OwnedValue`], whose drop is that release.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct Value {
@@ -1003,6 +1004,10 @@ impl Value {
     /// A non-refcounted value is left alone, so callers need not branch on the
     /// tag themselves.
     ///
+    /// Outside `nvs-runtime`, a caller retains through [`OwnedValue::retained`]
+    /// and releases by dropping the handle
+    /// (`rule:security/a-rust-caller-owns-a-value-through-its-handle`).
+    ///
     /// # Safety
     ///
     /// A refcounted payload must refer to a live allocation.
@@ -1059,6 +1064,10 @@ impl Value {
     /// [`crate::release`]'s one worklist, which is why an array of objects of
     /// arrays frees without recursing.
     ///
+    /// Outside `nvs-runtime`, a caller holds the reference in an
+    /// [`OwnedValue`], whose drop is this release
+    /// (`rule:security/a-rust-caller-owns-a-value-through-its-handle`).
+    ///
     /// # Safety
     ///
     /// This value must own the reference being dropped, and must not be
@@ -1084,6 +1093,181 @@ impl Value {
         unsafe {
             crate::release::release_value(self);
         }
+    }
+}
+
+/// A [`Value`] that owns exactly one reference to its payload, and releases it
+/// when it is dropped (`rule:security/a-rust-caller-owns-a-value-through-its-handle`).
+///
+/// This is how Rust outside `nvs-runtime` holds a value whose kind it does not
+/// know. A site that knows it has a string, an array or an object holds an
+/// [`NvsStr`], an [`NvsArray`] or an [`NvsObj`] instead. Every way out of a
+/// scope releases the reference once, so a missing release on an early return
+/// does not compile into a leak, and a second release does not compile at all.
+///
+/// `#[repr(transparent)]` over [`Value`], so it is the same 16 bytes, and
+/// neither `Copy` nor a bitwise `Clone`: [`Clone`] retains once. The drop and
+/// the clone inline to the same `release_value` and `retain` a hand-written
+/// site calls, so converting a site changes no step it takes. **What it
+/// spends:** nothing per request and nothing per task.
+///
+/// The one adoption point is [`OwnedValue::from_raw`]. A string handle becomes
+/// one through [`OwnedValue::bytes`], or through [`OwnedValue::str`] at an
+/// audited site, because a `From<NvsStr>` would make text from bytes past the
+/// UTF-8 check `clippy.toml` holds [`Value::str`] to.
+#[repr(transparent)]
+pub struct OwnedValue(Value);
+
+impl OwnedValue {
+    /// `null`, which owns nothing.
+    #[must_use]
+    pub const fn null() -> Self {
+        Self(Value::null())
+    }
+
+    /// A `bool`, which owns nothing.
+    #[must_use]
+    pub const fn bool(value: bool) -> Self {
+        Self(Value::bool(value))
+    }
+
+    /// An `int`, which owns nothing.
+    #[must_use]
+    pub const fn int(value: i64) -> Self {
+        Self(Value::int(value))
+    }
+
+    /// A `uint`, which owns nothing.
+    #[must_use]
+    pub const fn uint(value: u64) -> Self {
+        Self(Value::uint(value))
+    }
+
+    /// A `float`, which owns nothing.
+    #[must_use]
+    pub const fn float(value: f64) -> Self {
+        Self(Value::float(value))
+    }
+
+    /// A `string` copied from Rust text, owning the fresh reference
+    /// [`Value::text`] makes.
+    #[must_use]
+    pub fn text(value: &str) -> Self {
+        Self(Value::text(value))
+    }
+
+    /// A `string`, taking over the handle's reference. It checks nothing, as
+    /// [`Value::str`] checks nothing, and `clippy.toml` holds both to the same
+    /// audit.
+    #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "this is `Value::str` under a second name, and `clippy.toml` \
+                  refuses every call of it outside an audited site"
+    )]
+    pub fn str(value: NvsStr) -> Self {
+        Self(Value::str(value))
+    }
+
+    /// A `bytes`, taking over the handle's reference.
+    #[must_use]
+    pub fn bytes(value: NvsStr) -> Self {
+        Self(Value::bytes(value))
+    }
+
+    /// Adopts the one reference `value` owns.
+    ///
+    /// # Safety
+    ///
+    /// The caller owns exactly this reference, and nothing else releases it.
+    /// This is the obligation [`Value::release`] states, taken once here
+    /// instead of at every way out of the scope.
+    #[must_use]
+    #[expect(
+        unsafe_code,
+        reason = "owning the reference is the caller's obligation to state"
+    )]
+    pub const unsafe fn from_raw(value: Value) -> Self {
+        Self(value)
+    }
+
+    /// Adds a reference to a value the caller borrows, and owns it.
+    ///
+    /// # Safety
+    ///
+    /// A refcounted payload must refer to a live allocation, the obligation
+    /// [`Value::retain`] states.
+    #[must_use]
+    #[expect(
+        unsafe_code,
+        reason = "the payload's liveness is the caller's obligation to state"
+    )]
+    pub unsafe fn retained(value: Value) -> Self {
+        #[expect(unsafe_code, reason = "the caller guarantees the payload is live")]
+        unsafe {
+            value.retain();
+        }
+        Self(value)
+    }
+
+    /// Hands the reference on, with no step. The caller of the result owns it.
+    /// This is safe, because a reference handed on can leak and never be
+    /// released twice.
+    #[must_use]
+    pub fn into_raw(self) -> Value {
+        std::mem::ManuallyDrop::new(self).0
+    }
+
+    /// A borrowed copy of the value, for a call that borrows. The copy owns
+    /// nothing, and is valid while this handle lives.
+    #[must_use]
+    pub const fn get(&self) -> Value {
+        self.0
+    }
+}
+
+impl Drop for OwnedValue {
+    fn drop(&mut self) {
+        #[expect(
+            unsafe_code,
+            reason = "the handle owns exactly one reference, by `from_raw`'s \
+                      obligation or by the constructor that made it, and a \
+                      drop runs once"
+        )]
+        unsafe {
+            crate::release::release_value(self.0);
+        }
+    }
+}
+
+impl Clone for OwnedValue {
+    fn clone(&self) -> Self {
+        #[expect(
+            unsafe_code,
+            reason = "this handle owns a reference, so its payload is live"
+        )]
+        unsafe {
+            self.0.retain();
+        }
+        Self(self.0)
+    }
+}
+
+impl From<NvsArray> for OwnedValue {
+    fn from(value: NvsArray) -> Self {
+        Self(Value::array(value))
+    }
+}
+
+impl From<NvsObj> for OwnedValue {
+    fn from(value: NvsObj) -> Self {
+        Self(Value::object(value))
+    }
+}
+
+impl fmt::Debug for OwnedValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(&self.0, f)
     }
 }
 
