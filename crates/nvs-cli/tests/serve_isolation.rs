@@ -6,7 +6,8 @@
 //! forever reaches the request's limit handler, and the next request is served.
 //! And `rule:http-server/admission-is-arithmetic-not-a-number` under overload: a
 //! flood past `max_in_flight` beside requests that reach their limits or lose
-//! their client, and a server that gives every place and byte back once it ends. And
+//! their client, and a server that gives every place and byte back once it ends, after a flood of
+//! valid requests and after one of malformed and unfinished requests (`malformed/mod.rs`). And
 //! `rule:packaging/a-fresh-instance-per-request`: an extension instance ends with its request, so
 //! requests past the process's instance places are all served. And
 //! `rule:http-server/four-idle-waits-all-finite`: a program that works past the
@@ -35,6 +36,8 @@ use std::time::{Duration, Instant};
 
 use nvs_test::serve::BOOT;
 use parking_lot::Mutex;
+
+mod malformed;
 
 /// How long one answer has to arrive before the case fails.
 const BOUND: Duration = Duration::from_secs(30);
@@ -781,6 +784,102 @@ fn a_flood_past_capacity_is_refused_and_every_place_and_byte_comes_back() {
             .expect("the process is asked")
             .is_none(),
         "the server ended after the flood; it wrote: {}",
+        server.said()
+    );
+}
+
+/// The program the malformed flood serves: it reads its body, and answers `ok`.
+const READS_ITS_BODY: &str = "<?nvs\n\
+tainted string $sent = Core\\Request::body();\n\
+echo 'ok';\n";
+
+/// Threads that send malformed requests at once.
+const MALFORMED_THREADS: u32 = 32;
+
+/// Rounds of every malformed kind each of those threads sends, one after another.
+const MALFORMED_ROUNDS: u32 = 5;
+
+/// Every kind in `malformed`, from [`MALFORMED_THREADS`] threads at once, beside a probe that
+/// sends valid requests. Each malformed request gets its own answer, or a `503` where it reached
+/// admission. Each probe is answered `200`, or `503` with `Retry-After`, within [`PROBE_BOUND`].
+/// Once the flood ends, the request memory comes back within [`SETTLED`] of its reading before
+/// the flood, and every task the flood started ends. A connection the server answered lingers
+/// for up to two seconds until its client closes, so the task count is read until it is back.
+#[test]
+fn a_flood_of_malformed_requests_is_survived_and_every_byte_comes_back() {
+    let port = free_port();
+    let config = format!("[metrics]\nexporter = \"prometheus\"\nlisten = \"127.0.0.1:{port}\"\n");
+    let mut server = Server::serving("malformed", WORKERS, READS_ITS_BODY, &config, &[]);
+    let addr = server.addr;
+
+    // Each kind runs once first, so what it compiles and pools is held before the reading.
+    let kinds = Arc::new(malformed::kinds("/"));
+    for kind in kinds.iter() {
+        kind.send(addr);
+    }
+    once(addr, "/");
+    let before = request_memory(port, &server);
+    let quiet = scraped(port, &server, TASKS);
+
+    let flooding = Arc::new(AtomicBool::new(true));
+    let probe = {
+        let flooding = Arc::clone(&flooding);
+        thread::spawn(move || {
+            let mut probes = 0_u32;
+            while flooding.load(Ordering::Relaxed) {
+                let started = Instant::now();
+                let (code, retry_after) = once(addr, "/");
+                assert!(
+                    started.elapsed() <= PROBE_BOUND,
+                    "a probe waited {:?} for its answer",
+                    started.elapsed()
+                );
+                assert!(
+                    code == "200" || (code == "503" && retry_after),
+                    "a probe answered `{code}`, with Retry-After: {retry_after}"
+                );
+                probes += 1;
+                thread::sleep(Duration::from_millis(20));
+            }
+            probes
+        })
+    };
+    let threads: Vec<_> = (0..MALFORMED_THREADS)
+        .map(|_| {
+            let kinds = Arc::clone(&kinds);
+            thread::spawn(move || {
+                for _ in 0..MALFORMED_ROUNDS {
+                    for kind in kinds.iter() {
+                        if let Err(wrong) = kind.checked(addr, Some(503)) {
+                            panic!("during the flood, {wrong}");
+                        }
+                    }
+                }
+            })
+        })
+        .collect();
+    for thread in threads {
+        thread.join().expect("no malformed request failed");
+    }
+    flooding.store(false, Ordering::Relaxed);
+    let probes = probe.join().expect("no probe failed");
+    assert!(probes > 0, "no probe ran during the flood");
+
+    scraped_until(
+        port,
+        &server,
+        "nvs_memory_bytes{scope=\"request\"}",
+        |now| now <= before + SETTLED,
+    );
+    scraped_until(port, &server, TASKS, |now| now <= quiet);
+    assert_eq!(Client::connect(addr).get("/"), "ok");
+    assert!(
+        server
+            .child
+            .try_wait()
+            .expect("the process is asked")
+            .is_none(),
+        "the server ended during the flood; it wrote: {}",
         server.said()
     );
 }

@@ -38,6 +38,8 @@ use nvs_test::growth::{LAST_RUN, READ_AFTER, assert_flat};
 use nvs_test::serve::BOOT;
 use parking_lot::Mutex;
 
+mod malformed;
+
 /// How long one wait may take before the case fails.
 const BOUND: Duration = Duration::from_secs(60);
 
@@ -619,6 +621,33 @@ fn every_failing_request_kind_grows_nothing() {
         assert_eq!(status, 403, "a refused access: {}", served.said());
     });
     grown.push(("a refused access", bytes));
+    assert_flat(&grown);
+}
+
+/// Every malformed and unfinished request kind in `malformed`, two hundred runs each. Each kind
+/// is first sent once and its answer checked, and every kind that answered otherwise is named
+/// together. A kind whose client leaves first is answered by nobody, so its runs check nothing
+/// but the heap.
+#[test]
+fn every_malformed_wire_request_kind_grows_nothing() {
+    let served = Served::start("malformed", "", &[]);
+    let kinds = malformed::kinds("/json");
+    let wrong: Vec<String> = kinds
+        .iter()
+        .filter_map(|kind| kind.checked(served.addr, None).err())
+        .collect();
+    assert!(wrong.is_empty(), "{}\n{}", wrong.join("\n"), served.said());
+    let grown: Vec<_> = kinds
+        .iter()
+        .map(|kind| {
+            let bytes = growth(&served, |served| {
+                if let Err(wrong) = kind.checked(served.addr, None) {
+                    panic!("{wrong}\n{}", served.said());
+                }
+            });
+            (kind.name, bytes)
+        })
+        .collect();
     assert_flat(&grown);
 }
 

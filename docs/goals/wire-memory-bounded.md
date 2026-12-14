@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-runtime/src/ctx/safepoint.rs, crates/nvs-server/src/io.rs]
   - id: 3
     title: "a flood of malformed and unfinished requests is tested to hold nothing afterwards"
-    status: open
+    status: done
     context: [crates/nvs-cli/tests/zero_growth.rs, crates/nvs-cli/tests/serve_isolation.rs]
   - id: 4
     title: "every wire limit without a test gets one, one byte over"
@@ -244,18 +244,18 @@ and `website/`, and runs as a side goal at any time.
 
 **Does:** the bulk tests the review found missing.
 
-- [ ] `crates/nvs-cli/tests/zero_growth.rs:595` (beside it): `every_malformed_wire_request_kind_grows_nothing`.
+- [x] `crates/nvs-cli/tests/zero_growth.rs:595` (beside it): `every_malformed_wire_request_kind_grows_nothing`.
   Two hundred runs of each kind: a head one byte over its byte limit, a head of 101 lines, a request
   line over the URI limit, a chunk size that is not hex, a chunk extension past its limit, trailers
   past their limit, a head dropped half-way, a body dropped half-way, and a client that closes
   before it reads the answer. The live heap at rest ends at most 1536 bytes above its start, as the
   file's other tests assert.
-- [ ] `docs/goals/README.md:39`: the floor check `serve-heap-flat-over-runs` lists the new test.
-- [ ] `crates/nvs-cli/tests/serve_isolation.rs:636` (beside it): `a_flood_of_malformed_requests_is_survived_and_every_byte_comes_back`.
+- [x] `docs/goals/README.md:39`: the floor check `serve-heap-flat-over-runs` lists the new test.
+- [x] `crates/nvs-cli/tests/serve_isolation.rs:636` (beside it): `a_flood_of_malformed_requests_is_survived_and_every_byte_comes_back`.
   The malformed kinds above, from many threads at once, beside a probe sending valid requests. Every
   valid one is answered `200` or `503` with `Retry-After`, and request memory and the task count
   come back to their quiet readings within `SETTLED`, as `:636` asserts.
-- [ ] `cargo test --test zero_growth -- every_malformed` and `cargo test --test serve_isolation -- a_flood_of_malformed` once each.
+- [x] `cargo test --test zero_growth -- every_malformed` and `cargo test --test serve_isolation -- a_flood_of_malformed` once each.
 
 ### 4. every wire limit without a test gets one, one byte over
 
@@ -308,20 +308,26 @@ as the model. Its brief names AGENTS.md § *Text an end user reads*. The session
 
 ### State
 
-Stage 2 is done and committed: shedding, its four tests (all green, run once by name) and its
-rules. The last red was a run-order fault, not a lost wake: woken connections went behind ready
-ones that each read a whole head. `Wake::wake_next` (`crates/nvs-host/src/scheduler.rs`, with
-`a_task_woken_next_runs_before_the_tasks_already_ready`) and a second `shed_if_due` after the poll
-(`serve.rs`, `serve_connection`'s drive) fixed it; § *Standing decisions* records the bound. The
-admission rule's paragraph and Declined list, `four-idle-waits-all-finite.md`'s head sentence and
-`admit.rs`'s module doc say what is shed. `cargo fmt` also fixed formatting the earlier stage-2
-commits had left in `gauge.rs` and `budget.rs`.
+Stages 1 to 3 are done and committed. Stage 3's nine malformed kinds live once, in
+`crates/nvs-cli/tests/malformed/mod.rs`, and both new tests use them:
+`every_malformed_wire_request_kind_grows_nothing` (`zero_growth.rs`, about 2 s) and
+`a_flood_of_malformed_requests_is_survived_and_every_byte_comes_back` (`serve_isolation.rs`,
+about 1 s). Each was green on its one run by name. The floor check `serve-heap-flat-over-runs`
+lists the first.
+
+The statuses read off those runs: a head one byte over `MAX_HEAD_BYTES` and a head of 101 lines
+are `431`, a target one byte over `MAX_URI_BYTES` is `414`, and a chunk size that is not hex, a
+chunk extension over 16 KiB and trailers over 16 KiB are each `400`. A body the client stops
+half-way is `500` when the program reads it first, and no answer when the connection sees the
+close first; the kind accepts both.
 
 ### Next
 
-1. Stage 3 (`crates/nvs-cli/tests/zero_growth.rs:595` and `serve_isolation.rs:636`), or stage 4
-   (`serve.rs`, `socket.rs`, `multipart.rs`). Stage 3 touches only `crates/nvs-cli/tests/` and
-   needs no shedding. Its flood test waits past `LINGER` (2 s) before it reads the quiet figures.
+1. Stage 4 (`crates/nvs-server/src/serve.rs:13219`, `:7539`, `:15825`, `socket.rs:648`,
+   `multipart.rs:1291`). The chunk tests at `:7539` can reuse the statuses above: `400` for each,
+   at `hyper`'s 16 KiB (`CHUNKED_EXTENSIONS_LIMIT` and `TRAILER_LIMIT` in `hyper`'s
+   `proto/h1/decode.rs`). A chunk size line of many hex digits is not yet run; read its status off
+   a run.
 2. Stage 5 can run as a side goal at any time (§ *Lanes*).
 
 **Tests that may go red:** the linger change of stage 1 (malformed heads now close after a linger),
@@ -336,3 +342,6 @@ every wake goes to the back of the queue (only the server's shed uses `wake_next
   the limits stage 4 pins by hand (`docs/agent/testing.md`).
 - After-response work: `Ctx::between_requests` reroots to a fresh tree with a carried figure of `0`,
   so a connection whose request left work running loses its buffer to `held` until it closes.
+- A request body that ends before its `Content-Length` reaches a program that reads it as a `500`.
+  The client cut the body, so `400` would be the better status, and the answer would not race
+  the connection's close (`crates/nvs-cli/tests/malformed/mod.rs`, "a body dropped half-way").
