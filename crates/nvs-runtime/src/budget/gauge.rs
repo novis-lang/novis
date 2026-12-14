@@ -17,11 +17,20 @@
 //! ([`Ctx::between_requests`](crate::Ctx::between_requests)), and what that tree holds above the
 //! balance its last request started at is moved into [`IDLE`] at each of its parks. The next
 //! request's start ([`Ctx::reroot`](crate::Ctx::reroot)) takes it out again, so those bytes count
-//! while a request is in flight on the connection. A tree with a child still running moves
-//! nothing, because that child is a request's work. After-response work runs in the tree its
-//! request left, which the connection is no longer in, so its bytes stay counted. What an idle tree
-//! holds is bounded by `hyper`'s buffer size, and how many connections are open is the proxy's to
-//! bound (`rule:http-server/two-deployments-and-nothing-a-proxy-owns`).
+//! while a request is in flight on the connection, and its base leaves them below it, so they are
+//! set aside again once that request ends. A tree with a child still running moves nothing,
+//! because that child is a request's work. After-response work runs in the tree its request left,
+//! which the connection is no longer in, so its bytes stay counted.
+//!
+//! **Past the server's limit, connections between requests are shed.** Each gauge publishes
+//! [`IDLE`] beside the balance, and [`held_between_requests`] is their sum. A publish where the
+//! balance or [`IDLE`] grew, while a limit is set, compares [`held_by_cores`] plus that sum with
+//! the limit. Where it is past, the core records the excess, and the server takes it
+//! ([`take_shed`]) on its next connection turn on that core. The server then closes that core's
+//! connections between requests until they have freed the excess: a connection part-way through a
+//! head first, then the largest idle one. A connection with a request in flight is never closed
+//! for this, because that request is stopped by the crossing below. Admission still leaves these
+//! bytes out, so idle connections never refuse a valid request: they are freed instead.
 //!
 //! **A core publishes when its balance has moved by [`STEP`] since its last publish**, and at a
 //! request's start and end ([`publish_held`]). The allocation path compares the balance against the
@@ -59,12 +68,16 @@
 //! Per `rule:programs/memory-priority`: one padded atomic per core, in blocks of [`CHUNK`] that are
 //! never freed and are reused as cores come and go, one thread-local cell per thread, and two
 //! fields of the parent module's counter struct. That is O(cores) and nothing per request. On the
-//! allocation path it is one load from that struct and one compare per balance change; a publish is one relaxed store, plus one relaxed load per core when
-//! a request is armed and the balance grew. [`IDLE`] is two more thread-local cells, and an idle
+//! allocation path it is one load from that struct and one compare per balance change; a publish
+//! is one relaxed store, plus one relaxed load per core when a limit is set and the balance grew.
+//! [`IDLE`] is two more thread-local cells, and an idle
 //! tree's park pays two relaxed loads, a swap and a compare. Each tree carries three words for it.
 //! [`SHARES`] is one more thread-local cell, and admitting or ending a request one more publish.
 //! [`OUTSIDE`] is one shared atomic and [`FOLDED`] one more thread-local cell; a thread that is
-//! not a core pays one relaxed add per publish, and a core nothing.
+//! not a core pays one relaxed add per publish, and a core nothing. Shedding adds one padded
+//! atomic per gauge for [`IDLE`], one relaxed store per publish, and [`SHED`], one thread-local
+//! cell. While a limit is set, a publish where the balance or [`IDLE`] grew loads one more atomic
+//! per core. A server with no limit set pays the store alone. Nothing is added to the allocation path.
 
 use super::{POLLED, REFUSED, Refusal, with_counters};
 use std::cell::Cell;
@@ -86,8 +99,11 @@ const NO_LIMIT: isize = isize::MAX;
 #[repr(align(128))]
 #[derive(Debug)]
 struct Gauge {
-    /// The owning thread's balance at its last publish.
+    /// The owning thread's balance at its last publish, less what its connections hold between
+    /// requests.
     held: AtomicIsize,
+    /// What the owning thread's connections held between requests at its last publish: [`IDLE`].
+    idle: AtomicIsize,
     /// Whether a live core owns this gauge.
     owned: AtomicBool,
 }
@@ -96,6 +112,7 @@ impl Gauge {
     const fn new() -> Self {
         Self {
             held: AtomicIsize::new(0),
+            idle: AtomicIsize::new(0),
             owned: AtomicBool::new(false),
         }
     }
@@ -139,6 +156,10 @@ thread_local! {
     static SHARES: Cell<isize> = const { Cell::new(0) };
     /// What this thread last added to [`OUTSIDE`], while it is not a core.
     static FOLDED: Cell<isize> = const { Cell::new(0) };
+    /// How many bytes this core's connections between requests should free, set by a publish that
+    /// found the process past the server's limit: the module doc's *a connection between requests
+    /// is not a request*. The server takes it with [`take_shed`].
+    static SHED: Cell<isize> = const { Cell::new(0) };
 }
 
 /// What the threads that are not cores hold, each as it last published: [`held_outside_cores`].
@@ -186,7 +207,7 @@ pub(super) fn report(grew: bool) {
     // Links a new thread into the list `process_live_bytes` sums, and counts a gone thread's change.
     super::THREAD.with(super::registry::visit);
     let idle = IDLE.with(Cell::get);
-    IDLE_MARK.with(|mark| mark.set(idle));
+    let idle_before = IDLE_MARK.with(|mark| mark.replace(idle));
     // A request that grew a step has published what it holds, so a share goes back.
     if grew && !POLLED.with(Cell::get).is_null() {
         SHARES.with(|shares| shares.set((shares.get() - 1).max(0)));
@@ -204,16 +225,63 @@ pub(super) fn report(grew: bool) {
             .wrapping_add(shares),
         Ordering::Relaxed,
     );
-    if grew {
-        stop_if_full(super::live_bytes());
+    gauge.idle.store(idle, Ordering::Relaxed);
+    if grew || idle > idle_before {
+        full(grew);
     }
+}
+
+/// Acts on a publish that grew this core's share of the sum: stops the armed request where what
+/// requests hold is past the limit, and asks this core to shed connections between requests where
+/// that plus what they hold is past it.
+fn full(grew: bool) {
+    let limit = LIMIT.load(Ordering::Relaxed);
+    if limit == NO_LIMIT {
+        return;
+    }
+    let held = held_by_cores();
+    if grew {
+        stop_if_full(held, limit, super::live_bytes());
+    }
+    let excess = held.wrapping_add(held_between_requests()).wrapping_sub(limit);
+    if excess > 0 {
+        SHED.with(|shed| shed.set(shed.get().max(excess)));
+    }
+}
+
+/// How far the memory every core holds, plus what their connections hold between requests, is past
+/// the server's limit now, in bytes, or `0` where it is not or no limit is set.
+///
+/// This core publishes first, so its own share is exact. The server reads it as a connection it
+/// closed for memory ends, so a crossing that no later publish repeats is still met.
+#[must_use]
+pub fn held_past_the_limit() -> isize {
+    let limit = LIMIT.load(Ordering::Relaxed);
+    if limit == NO_LIMIT {
+        return 0;
+    }
+    report(false);
+    held_by_cores()
+        .wrapping_add(held_between_requests())
+        .wrapping_sub(limit)
+        .max(0)
+}
+
+/// How many bytes this core's connections between requests should free now, and `0` once taken.
+///
+/// A publish sets it when the memory every core holds, plus what their connections hold between
+/// requests, has passed the server's limit ([`set_process_limit`]). The server reads it on each
+/// turn of a connection, and closes this core's connections between requests until they have freed
+/// that much. One thread-local read; nothing is shared.
+#[must_use]
+pub fn take_shed() -> isize {
+    SHED.with(|shed| shed.replace(0))
 }
 
 /// Records the server's memory as full for the request armed on this thread, when the sum is past
 /// the limit.
-fn stop_if_full(live: isize) {
-    let limit = LIMIT.load(Ordering::Relaxed);
-    if limit == NO_LIMIT || POLLED.with(Cell::get).is_null() || held_by_cores() <= limit {
+fn stop_if_full(held: isize, limit: isize, live: isize) {
+    if POLLED.with(Cell::get).is_null() || held <= limit {
         return;
     }
     REFUSED.with(|refused| {
@@ -260,6 +328,27 @@ pub fn held_by_cores() -> isize {
     loop {
         for gauge in chunk.gauges.iter().take(left) {
             sum = sum.wrapping_add(gauge.held.load(Ordering::Relaxed));
+        }
+        left = left.saturating_sub(CHUNK);
+        match chunk.next.get() {
+            Some(next) if left > 0 => chunk = next,
+            _ => return sum,
+        }
+    }
+}
+
+/// What every core's connections hold between requests, as each core last published it, in bytes.
+///
+/// [`held_by_cores`] leaves these bytes out, and the sum of the two is what the process holds. Each
+/// gauge is stale by at most [`STEP`].
+#[must_use]
+pub fn held_between_requests() -> isize {
+    let mut left = SPAN.load(Ordering::Relaxed);
+    let mut chunk = &FIRST;
+    let mut sum: isize = 0;
+    loop {
+        for gauge in chunk.gauges.iter().take(left) {
+            sum = sum.wrapping_add(gauge.idle.load(Ordering::Relaxed));
         }
         left = left.saturating_sub(CHUNK);
         match chunk.next.get() {
@@ -353,6 +442,7 @@ impl Drop for CoreGauge {
         };
         GAUGE.with(|mine| mine.set(None));
         gauge.held.store(0, Ordering::Relaxed);
+        gauge.idle.store(0, Ordering::Relaxed);
         gauge.owned.store(false, Ordering::Release);
     }
 }
@@ -374,5 +464,104 @@ fn free_gauge() -> &'static Gauge {
             }
         }
         chunk = chunk.next.get_or_init(|| Box::leak(Box::new(Chunk::new())));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Ctx, OutputSink};
+
+    /// What this thread's gauge last published for its connections between requests.
+    fn idle_here() -> isize {
+        GAUGE
+            .with(Cell::get)
+            .map_or(0, |gauge| gauge.idle.load(Ordering::Relaxed))
+    }
+
+    /// A connection on this core, armed on this stack as a spawn arms it, that holds a buffer of
+    /// `bytes` between requests once its stack has parked.
+    fn an_idle_connection(bytes: usize) -> (Ctx, Vec<u8>) {
+        let mut connection = Ctx::new(OutputSink::Sink);
+        connection.leave_this_stack();
+        connection.arm_on_this_stack();
+        connection.between_requests();
+        let buffer = vec![1_u8; bytes];
+        super::super::ArmedStack::take().resume();
+        publish_held();
+        (connection, buffer)
+    }
+
+    /// Every core publishes what its connections hold between requests beside its balance, and
+    /// the sum of every core is at least each core's figure. A request on the connection counts
+    /// those bytes until it ends, and they are set aside again after it.
+    #[test]
+    fn every_core_publishes_what_its_idle_connections_hold() {
+        const BYTES: usize = 8 * 1024 * 1024;
+        let bytes = isize::try_from(BYTES).expect("a small constant");
+        let (seen_tx, seen_rx) = crossbeam_channel::unbounded();
+        let mut ends = Vec::new();
+        let mut cores = Vec::new();
+        for _ in 0..2 {
+            let seen = seen_tx.clone();
+            let (end_tx, end_rx) = crossbeam_channel::unbounded::<()>();
+            ends.push(end_tx);
+            cores.push(std::thread::spawn(move || {
+                let _core = CoreGauge::claim();
+                let held = an_idle_connection(BYTES);
+                seen.send(idle_here()).expect("the test is waiting");
+                // The core stays claimed until the sum has been read.
+                let _ = end_rx.recv();
+                drop(held);
+            }));
+        }
+        let each: Vec<isize> = (0..2)
+            .map(|_| seen_rx.recv().expect("a core published"))
+            .collect();
+        let sum = held_between_requests();
+        drop(ends);
+        for core in cores {
+            core.join().expect("a core thread panicked");
+        }
+        for figure in &each {
+            assert!(
+                *figure >= bytes,
+                "a core published {figure} bytes for a connection that holds {bytes}"
+            );
+        }
+        assert!(
+            sum >= each.iter().sum::<isize>(),
+            "the sum {sum} is less than the cores' figures {each:?}"
+        );
+
+        let (on_turn, in_flight, again) = std::thread::spawn(move || {
+            let _core = CoreGauge::claim();
+            let (mut connection, buffer) = an_idle_connection(BYTES);
+            let on_turn = connection.held_between_requests().unwrap_or(0);
+            // A request starts on the connection, so its bytes count as held again.
+            connection.reroot();
+            publish_held();
+            let in_flight = idle_here();
+            connection.between_requests();
+            super::super::ArmedStack::take().resume();
+            publish_held();
+            let again = idle_here();
+            drop((buffer, connection));
+            (on_turn, in_flight, again)
+        })
+        .join()
+        .expect("the core thread panicked");
+        assert!(
+            on_turn >= bytes,
+            "the connection read {on_turn} bytes between requests"
+        );
+        assert!(
+            in_flight < bytes,
+            "a connection with a request in flight was still published as idle: {in_flight}"
+        );
+        assert!(
+            again >= bytes,
+            "the buffer that grew before a request was not set aside after it: {again}"
+        );
     }
 }

@@ -276,9 +276,13 @@ impl Ctx {
         );
         // The connection is serving a request again, so what its tree set
         // aside while it waited counts from here (`Self::between_requests`).
-        if std::mem::take(&mut self.idles_tree) {
-            crate::budget::end_idle(&self.tree);
-        }
+        // Those bytes are the connection's, so the fresh tree's base leaves
+        // them below it, and they are set aside again once this request ends.
+        let carried = if std::mem::take(&mut self.idles_tree) {
+            crate::budget::end_idle(&self.tree)
+        } else {
+            0
+        };
         // A fresh tree, for the reason the doc above gives. The handle on the
         // old one is dropped at the end of this block, so what that frees is
         // gone before the fresh tree's base is read below.
@@ -297,7 +301,7 @@ impl Ctx {
             // a word this context holds no share of.
             self.safepoint = std::ptr::from_ref(&self.tree.word);
         }
-        crate::budget::count_from_here(&self.tree);
+        crate::budget::count_from_here(&self.tree, carried);
         if let Some(deadline) = std::sync::Arc::get_mut(&mut self.deadline) {
             *deadline.get_mut() = 0;
         } else {
@@ -373,6 +377,23 @@ impl Ctx {
             self.reroot();
         }
         self.idles_tree = crate::budget::begin_idle(&self.tree) || self.idles_tree;
+    }
+
+    /// What this connection holds between requests, in bytes, or `None` while a
+    /// request is in flight on it ([`Self::between_requests`]).
+    ///
+    /// Read on the connection's own turn, the figure is current: `hyper`'s
+    /// buffers and any part of the next request's head already read. Elsewhere
+    /// it is the figure of the connection's last park. The server reads it to
+    /// choose which connections to close when its memory is full.
+    ///
+    /// **What it spends:** a thread-local read and three relaxed loads.
+    #[must_use]
+    pub fn held_between_requests(&self) -> Option<isize> {
+        if !self.idles_tree {
+            return None;
+        }
+        crate::budget::idle_bytes(&self.tree)
     }
 
     /// Joins `tree` as a member running on a core **other** than the one that

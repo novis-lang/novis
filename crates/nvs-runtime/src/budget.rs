@@ -322,8 +322,9 @@ use registry::Balance;
 pub use registry::process_live_bytes;
 
 pub use gauge::{
-    CoreGauge, STEP as GAUGE_STEP, give_share_back, held_by_cores, held_by_this_core,
-    held_outside_cores, hold_share, process_limit, publish_held, set_process_limit,
+    CoreGauge, STEP as GAUGE_STEP, give_share_back, held_between_requests, held_by_cores,
+    held_by_this_core, held_past_the_limit, held_outside_cores, hold_share, process_limit, publish_held,
+    set_process_limit, take_shed,
 };
 
 /// What [`Accounting`] forwards to: the calling thread's block cache wherever
@@ -1153,9 +1154,14 @@ pub(crate) fn credit_turn(bytes: isize) {
 /// [`Ctx::reroot`](crate::Ctx::reroot), in front of each request a connection
 /// serves. What the tree holds above this is what [`begin_idle`] later sets
 /// aside.
-pub(crate) fn count_from_here(tree: &crate::TreeState) {
+///
+/// `carried` is what the connection held between requests as this request
+/// started ([`end_idle`]). The base is that much lower, so the connection's
+/// buffers are set aside again once the request ends. Without it, a buffer
+/// that grew before one request would count as a request's from then on.
+pub(crate) fn count_from_here(tree: &crate::TreeState, carried: isize) {
     use std::sync::atomic::Ordering::Relaxed;
-    tree.base.store(live_bytes(), Relaxed);
+    tree.base.store(live_bytes().wrapping_sub(carried), Relaxed);
     tree.idling.store(COUNTED, Relaxed);
 }
 
@@ -1192,7 +1198,13 @@ pub(crate) fn begin_idle(tree: &std::sync::Arc<crate::TreeState>) -> bool {
 /// Counts `tree` as a request's again: the next request on its connection has
 /// started, or the connection's context is ending. What it had set aside goes
 /// back onto the published balance.
-pub(crate) fn end_idle(tree: &crate::TreeState) {
+///
+/// Answers what the tree held between requests as it ended, read now where the
+/// running stack is the tree's turn, or `0` where it was not idle.
+pub(crate) fn end_idle(tree: &std::sync::Arc<crate::TreeState>) -> isize {
+    let Some(held_now) = idle_bytes(tree) else {
+        return 0;
+    };
     if tree
         .idling
         .compare_exchange(
@@ -1205,7 +1217,31 @@ pub(crate) fn end_idle(tree: &crate::TreeState) {
     {
         let held = tree.idle_held.swap(0, std::sync::atomic::Ordering::Relaxed);
         gauge::move_idle(held.wrapping_neg());
+        return held_now;
     }
+    0
+}
+
+/// What an idle `tree` holds between requests, or `None` where it is not idle.
+///
+/// Where the running stack is the tree's turn the figure is read from the
+/// balance now, and elsewhere it is the one its last park set aside. A tree
+/// with a child still running holds `0`, because that child is a request's
+/// work. The server reads it to choose which connection to close when the
+/// process is full (`gauge`'s *a connection between requests is not a
+/// request*).
+pub(crate) fn idle_bytes(tree: &std::sync::Arc<crate::TreeState>) -> Option<isize> {
+    use std::sync::atomic::Ordering::Relaxed;
+    if tree.idling.load(Relaxed) != IDLE {
+        return None;
+    }
+    if tree.tasks.load(Relaxed) > 0 {
+        return Some(0);
+    }
+    if turn_holds(tree) {
+        return Some(live_bytes().wrapping_sub(tree.base.load(Relaxed)).max(0));
+    }
+    Some(tree.idle_held.load(Relaxed))
 }
 
 /// Sets aside what an idle `tree` holds at `balance`, in its own units, above

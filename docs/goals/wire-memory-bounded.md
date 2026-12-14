@@ -202,19 +202,19 @@ and `website/`, and runs as a side goal at any time.
 
 **Does:** builds § *The fix is shedding* and its rule.
 
-- [ ] `crates/nvs-runtime/src/budget/gauge.rs:88`: `Gauge` gets `idle`; `report` (`:178`) stores
+- [x] `crates/nvs-runtime/src/budget/gauge.rs:88`: `Gauge` gets `idle`; `report` (`:178`) stores
   it; `held_between_requests` beside `held_by_cores` (`:256`); the crossing check of § *Where it
   runs*, and a public way for the core to take its shed amount. Module doc's *a connection between
   requests is not a request* paragraph rewritten whole to say what is shed and when.
   Unit test `every_core_publishes_what_its_idle_connections_hold`.
-- [ ] `crates/nvs-server/src/serve.rs:3004`: the per-core list of connections between requests,
+- [x] `crates/nvs-server/src/serve.rs:3004`: the per-core list of connections between requests,
   their close signal, and the order of § *The fix is shedding*. The rate-limited warning of
   § *What a shed connection gets*.
 - [ ] `crates/nvs-server/src/serve.rs:13713` (beside it): `unfinished_heads_past_the_servers_memory_are_closed_and_a_request_is_still_answered`.
   A budget of `ENGINE_RESERVE + 32 MiB`, connections sending unfinished heads that total four times
   the room, a sampler asserting held plus idle stays under the limit plus one `STEP` per core, the
   server closing many of them (a read returns `0`), and a valid `GET` during the flood answered `200`.
-- [ ] Same place: `an_unfinished_head_is_closed_before_an_idle_connection` and
+- [x] Same place: `an_unfinished_head_is_closed_before_an_idle_connection` and
   `a_connection_with_a_request_in_flight_is_never_closed_for_memory`.
 - [ ] Rules: `docs/rules/http-server/admission-is-arithmetic-not-a-number.md`'s paragraph *A
   connection between requests is not counted* says idle bytes are shed past the limit and are still
@@ -292,29 +292,43 @@ as the model. Its brief names AGENTS.md § *Text an end user reads*. The session
 
 ### State
 
-Stage 1 is done at `0072ef864f`. Its three tests and the header-line test pass by name, and the
-workspace builds clean under `cargo clippy --all-targets -- -D warnings`. `MAX_URI_BYTES`
-(65,534, `hyper`'s) is new beside `MAX_HEAD_BYTES`, whose doc carries the three measured figures.
-A head `hyper` refuses now lingers before its close (§ *A refused head lingers*), and both rule
-fragments say so. The nightly reds of run 49137129601 are on `683af853` and were shown green on
-`deb49be254` by `abb8009ca4`, so no fix was owed. The other limits (body caps, multipart parts,
-decompression, WebSocket bounds) hold; only their tests one step over are missing, and stage 4
-owns them.
+Stage 2 is built and committed except its rules item; clippy is clean.
+`gauge.rs` publishes `idle` and sheds on a publish where the balance or `IDLE` grew
+(`full`, `take_shed`, `held_past_the_limit`). A fix found on the way: a request's base now leaves
+the connection's earlier bytes below it (`budget.rs` `end_idle`/`count_from_here`, `Ctx::reroot`),
+so an idle connection after its second request still counts as idle. `crates/nvs-server/src/shed.rs`
+is the per-core list, the choice (heads first, then largest) and the warning; `serve_connection`
+lists each connection and drops a shed one with no answer. The three server tests run in a process
+of their own (`in_a_process_of_its_own`). `every_core_publishes...`, `an_unfinished_head...` and
+`a_connection_with_a_request_in_flight...` pass. **`unfinished_heads_past_...` is red**: peak about
+66 MB against a 33 MB bound, about 50 of 167 heads closed.
 
-**Tests that may go red** from the linger change: any `serve.rs` or `nvs-cli` test that sends a
-malformed head and expects the server's side to end at once, without reading to the close. None
-was run; the gate stage will name them.
+**Traced cause:** chosen connections are woken, but none runs until the client closes its sockets
+at the end. Neither the `Waker` nor `nvs_host::Wake` resumed a drive parked in `block_on`'s
+`Route::Core` (`block_on.rs:301`). Check that `Scheduler::wake` (`scheduler.rs:1151`) finds the task
+in `parked`, and that `Wake::current()` in `Listed::new` names the connection's own task.
 
 ### Next
 
-Stage 2 from its first item: `crates/nvs-runtime/src/budget/gauge.rs:88` (`Gauge`), `:178`
-(`report`), `:256` (`held_by_cores`), then `crates/nvs-server/src/serve.rs:3027` (the
-`http1::Builder` and the drive loop's `poll_fn`). The new probe helpers `measured_while_served` and
-`probed` (`serve.rs`, after `a_request_head_is_answered_up_to_its_header_line_limit`) can read a
-core's balance in stage 2's tests. Stage 3 can run beside it.
+1. Fix the wake above, then run the three server tests and `every_core_publishes` once by name.
+   If the peak still passes one `STEP` because the core reads faster than it closes, record the
+   bound that the design holds in § *Standing decisions* with its reason before changing the assert.
+2. Stage 2's rules item: `docs/rules/http-server/admission-is-arithmetic-not-a-number.md`
+   (*A connection between requests is not counted*, the Declined list) and
+   `docs/rules/http-server/four-idle-waits-all-finite.md`'s last sentence. Also state the
+   base-carry fix in the admission rule's paragraph and the `IDLE`-or-balance trigger.
+3. Record in § *Standing decisions*: the list is per connection for its life (not per idle period),
+   the close uses the task's `Wake`, and `held_past_the_limit` re-checks as a shed connection ends.
+4. Then stage 3 or 4.
+
+**Tests that may go red:** the linger change of stage 1 (malformed heads now close after a linger),
+and any test that reads a core's published balance after a keep-alive connection's second request,
+because the base-carry fix moves those bytes from `held` to `idle`.
 
 ### Backlog
 
 - The fuzz target `crates/nvs-fuzz-checks/src/request_head.rs` fuzzes the smuggling scanner, not
   `hyper`'s parser. A target that feeds `hyper`'s head parser through `serve_connection` would cover
   the limits stage 4 pins by hand (`docs/agent/testing.md`).
+- After-response work: `Ctx::between_requests` reroots to a fresh tree with a carried figure of `0`,
+  so a connection whose request left work running loses its buffer to `held` until it closes.

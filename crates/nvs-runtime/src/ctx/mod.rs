@@ -1819,7 +1819,7 @@ impl Drop for Ctx {
         // A connection that ends between requests stops setting its tree's
         // bytes aside, so nothing it left stays off this core's balance.
         if self.idles_tree {
-            crate::budget::end_idle(&self.tree);
+            let _carried = crate::budget::end_idle(&self.tree);
         }
         // Before the teardown below, so what that allocates on this core is no
         // longer being charged to a tree whose root is on another one —

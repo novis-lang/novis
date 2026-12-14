@@ -1480,6 +1480,9 @@ pub struct OnCore {
     /// The TLS handshakes this core's listener received, and the limit on the
     /// warning about them.
     tls_on_plain_port: TlsOnPlainPort,
+    /// The connections this core closed because the server's memory was full,
+    /// and the limit on the warning about them (`crate::shed`).
+    shed: crate::shed::Shed,
 }
 
 impl OnCore {
@@ -1492,6 +1495,7 @@ impl OnCore {
             serving,
             record,
             tls_on_plain_port: TlsOnPlainPort::new(Instant::now()),
+            shed: crate::shed::Shed::new(Instant::now()),
         }
     }
 
@@ -3031,7 +3035,18 @@ where
     let mut asked_to_close = false;
     // No request is in flight on this connection until its first head arrives.
     ctx.borrow_mut().between_requests();
+    // This connection's place in its core's list, which `crate::shed` closes
+    // connections from once the server's memory is full.
+    let listed = crate::shed::Listed::new(&on_core.shed);
     let driven = block_on(std::future::poll_fn(|cx| {
+        // A crossing a park on this core recorded is acted on at the next turn,
+        // and this connection may be one of those it closes. A closed
+        // connection gets no response, as a head past `header_timeout` gets
+        // none.
+        crate::shed::shed_if_due(&on_core.shed);
+        if listed.closing() {
+            return Poll::Ready(Ok(()));
+        }
         // `rule:concurrency/a-drain-closes-a-connection-cleanly`: a connection
         // idle between requests closes the moment it sees the drain, and only
         // `hyper` knows whether it is idle — the adapter's phase reads the
@@ -3072,6 +3087,15 @@ where
         if polled.is_pending() && !write_parked.get() && sending.borrow_mut().take().is_some() {
             ctx.borrow_mut().between_requests();
         }
+        // What the connection holds now, for the choice a shed makes. `None`
+        // while a request is in flight, so that request's connection is never
+        // closed for memory.
+        if polled.is_pending() {
+            listed.note(
+                ctx.borrow().held_between_requests(),
+                phase.get() == Phase::Head,
+            );
+        }
         // The phase moves to `KeepAlive` inside the poll above, when `hyper`
         // reads after its answer. A drain that began earlier fired its wake
         // then, so nothing else would poll this connection again. The drive's
@@ -3099,11 +3123,14 @@ where
         polled
     }));
     // A cancelled drive is `None`, and its connection is not closed as below:
-    // the task that would wait out the peer is the one being ended.
-    let ended_cleanly = matches!(driven, Some(Ok(())));
+    // the task that would wait out the peer is the one being ended. A
+    // connection a shed chose is dropped at once, with nothing to answer.
+    listed.leave();
+    let shed = listed.closing();
+    let ended_cleanly = !shed && matches!(driven, Some(Ok(())));
     let framed = driven.unwrap_or(Ok(()));
     let upgrade = pending_socket.borrow_mut().take();
-    let kept = upgrade.is_some() || ended_cleanly;
+    let kept = !shed && (upgrade.is_some() || ended_cleanly);
     // A head `hyper` could not parse was already answered by `hyper` itself
     // (`400`, `414` or `431`), and its bytes are still at the front of the read
     // buffer. A TLS handshake is counted for the accept loop's warning. Only
@@ -3939,8 +3966,12 @@ where
 
     loop {
         // A connection that ends wakes this loop (`Served`), so a TLS handshake
-        // it counted is reported on the pass that follows.
+        // it counted is reported on the pass that follows, and so are the
+        // connections a full memory closed. A crossing recorded since the last
+        // connection turn on this core is acted on here too.
+        crate::shed::shed_if_due(&on_core.shed);
         report_tls_on_plain_port(&on_core, listener, &mut report);
+        report_shed(&on_core, &mut report);
         // Read here rather than only through `keep_serving` below, because the
         // two answers arrive differently: a caller's seam is a decision this
         // loop asks for after a connection, and a drain is a fact some other
@@ -4102,7 +4133,17 @@ where
     }
     // The connections the tail waited for may have counted a handshake too.
     report_tls_on_plain_port(&on_core, listener, &mut report);
+    report_shed(&on_core, &mut report);
     Ok(())
+}
+
+/// Writes the warning about connections closed because the server's memory
+/// was full, when one is due (`crate::shed::Shed::due`). One atomic load on a
+/// pass with nothing counted.
+fn report_shed(on_core: &OnCore, report: &mut impl FnMut(&str)) {
+    if let Some((closed, bytes)) = on_core.shed.due(Instant::now(), REPORT_WINDOW) {
+        report(&crate::shed::line(closed, bytes));
+    }
 }
 
 /// Whether `read` starts the way every TLS handshake does: a handshake record
@@ -4238,7 +4279,7 @@ const LONGEST_WAIT: Duration = Duration::from_secs(1);
 /// rather than a line per attempt: at [`LONGEST_WAIT`] the log alone would be a
 /// line a second for as long as the condition lasts. [`TlsOnPlainPort`]'s
 /// warning uses the same window, for the same reason.
-const REPORT_WINDOW: Duration = Duration::from_secs(60);
+pub(crate) const REPORT_WINDOW: Duration = Duration::from_secs(60);
 
 /// The two error numbers `rule:http-server/the-accept-loop-backs-off` names, because `io::ErrorKind` has no stable
 /// variant for either: `EMFILE` and `ENFILE` on Unix, and on Windows
@@ -14373,6 +14414,307 @@ pub(crate) mod tests {
         drop(waiting);
         worker.join().expect("the core panicked");
         assert_eq!(admission.in_flight(), 0, "a place was not given back");
+    }
+
+    /// A mebibyte, for the shedding cases below.
+    const MIB: u64 = 1024 * 1024;
+
+    /// The environment variable that marks a case's own process
+    /// ([`in_a_process_of_its_own`]).
+    const ALONE: &str = "NVS_SERVE_CASE_ALONE";
+
+    /// Whether this process is the one the case `name` runs in.
+    ///
+    /// A case that sets the server's memory limit runs in a process of its own,
+    /// because the limit and the gauges belong to the process: another case's
+    /// cores would count against it, and its limit would stop their requests.
+    /// Outside that process, this runs the test binary again for `name` alone,
+    /// asserts that the case passed there, and answers `false`.
+    fn in_a_process_of_its_own(name: &str) -> bool {
+        if std::env::var_os(ALONE).is_some() {
+            return true;
+        }
+        let path = format!("serve::tests::{name}");
+        let ran = nvs_repo::spawn(
+            std::env::current_exe().expect("the test binary knows its own path"),
+            &[],
+        )
+        .args([path.as_str(), "--exact", "--test-threads=1", "--nocapture"])
+        .env(ALONE, "1")
+        .output()
+        .expect("the test binary runs");
+        let said = format!(
+            "{}{}",
+            String::from_utf8_lossy(&ran.stdout),
+            String::from_utf8_lossy(&ran.stderr)
+        );
+        assert!(ran.status.success(), "{said}");
+        assert!(said.contains("1 passed"), "the case did not run: {said}");
+        false
+    }
+
+    /// One core that serves `connections` connections with
+    /// [`one_admitting_core`]'s handler under a server memory limit of `room`,
+    /// its address, and the channel each admitted request is told on. `None`
+    /// on a host that enumerates no CPU.
+    fn a_core_with_room(
+        room: u64,
+        connections: usize,
+    ) -> Option<(
+        std::net::SocketAddr,
+        nvs_host::Worker<()>,
+        crossbeam_channel::Receiver<()>,
+    )> {
+        let cpu = nvs_host::cpus().first().copied()?;
+        let ceiling = Ceiling::of(&Capacity {
+            configured: 10_000,
+            per_request: Some(4 * MIB),
+            budget: Some(crate::admit::ENGINE_RESERVE + room),
+        });
+        ceiling.arm();
+        let serving = Serving::new(
+            Arc::new(Admission::new(&ceiling)),
+            Arc::new(Secure::default()),
+            Arc::new(Trusted::none()),
+            Arc::new(Cors::default()),
+            Arc::default(),
+        );
+        let socket = std::net::TcpListener::bind("127.0.0.1:0").expect("the OS refused a port");
+        let addr = socket
+            .local_addr()
+            .expect("a bound listener had no address");
+        let (asked, admitted) = crossbeam_channel::unbounded();
+        let worker =
+            nvs_host::Worker::spawn(cpu, one_admitting_core(socket, serving, connections, asked))
+                .expect("the OS refused a worker thread");
+        Some((addr, worker, admitted))
+    }
+
+    /// Opens and closes connections until the core has served `left` more, so
+    /// its accept loop ends.
+    fn use_up(addr: std::net::SocketAddr, left: usize) {
+        for _ in 0..left {
+            drop(TcpStream::connect(addr).expect("the loopback refused a connection"));
+        }
+    }
+
+    /// A connection that has sent the first `bytes` bytes of a request head
+    /// and nothing more. A write the server ends early leaves it closed.
+    fn an_unfinished_head(addr: std::net::SocketAddr, bytes: usize) -> TcpStream {
+        let mut socket = TcpStream::connect(addr).expect("the loopback refused a connection");
+        let mut head = a_head_of(MAX_HEAD_BYTES + 4, false);
+        head.truncate(bytes);
+        let _ = socket.write_all(&head);
+        socket
+    }
+
+    /// A keep-alive connection that has been answered a request with a head of
+    /// `bytes` bytes, and now waits for its next one.
+    fn an_idle_connection(addr: std::net::SocketAddr, bytes: usize) -> TcpStream {
+        let mut socket = TcpStream::connect(addr).expect("the loopback refused a connection");
+        socket
+            .set_read_timeout(Some(CLIENT_PATIENCE))
+            .expect("a read timeout");
+        socket
+            .write_all(&a_head_of(bytes, false))
+            .expect("the request's write");
+        let answer = one_response(&mut socket);
+        assert!(answer.starts_with("HTTP/1.1 200 OK\r\n"), "{answer}");
+        socket
+    }
+
+    /// Whether the server has closed `socket`, read without waiting: the end
+    /// of the stream or a reset. Nothing to read yet means it is open.
+    fn closed_by_the_server(socket: &TcpStream) -> bool {
+        socket.set_nonblocking(true).expect("a non-blocking socket");
+        let mut byte = [0_u8; 1];
+        let mut reading = socket;
+        let closed = match std::io::Read::read(&mut reading, &mut byte) {
+            Ok(0) => true,
+            Ok(_) => false,
+            Err(error) => error.kind() != io::ErrorKind::WouldBlock,
+        };
+        socket.set_nonblocking(false).expect("a blocking socket");
+        closed
+    }
+
+    /// `rule:http-server/admission-is-arithmetic-not-a-number`'s shedding:
+    /// unfinished heads that total four times the server's room are sent to
+    /// one core. What the process holds, with what its connections hold
+    /// between requests, stays under the limit plus one publish step. The
+    /// server closes many of the heads, and a valid request sent during the
+    /// flood is answered `200`.
+    #[test]
+    fn unfinished_heads_past_the_servers_memory_are_closed_and_a_request_is_still_answered() {
+        if !in_a_process_of_its_own(
+            "unfinished_heads_past_the_servers_memory_are_closed_and_a_request_is_still_answered",
+        ) {
+            return;
+        }
+        const ROOM: u64 = 32 * MIB;
+        // An unfinished head of `MAX_HEAD_BYTES - 1` bytes holds about 800 KB
+        // on its core (`MAX_HEAD_BYTES`'s doc), so this many hold four rooms.
+        let heads = usize::try_from(4 * ROOM / 800_000).expect("a small count");
+        let Some((addr, worker, _admitted)) = a_core_with_room(ROOM, heads + 1) else {
+            return;
+        };
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let sampler = {
+            let stop = Arc::clone(&stop);
+            std::thread::spawn(move || {
+                let mut most = 0_isize;
+                while !stop.load(Ordering::Relaxed) {
+                    let now = nvs_runtime::budget::held_by_cores()
+                        + nvs_runtime::budget::held_between_requests();
+                    most = most.max(now);
+                    std::thread::yield_now();
+                }
+                most
+            })
+        };
+        let mut flood = Vec::with_capacity(heads);
+        let mut answer = String::new();
+        for which in 0..heads {
+            flood.push(an_unfinished_head(addr, MAX_HEAD_BYTES - 1));
+            if which == heads / 2 {
+                let mut valid =
+                    TcpStream::connect(addr).expect("the loopback refused a connection");
+                valid
+                    .set_read_timeout(Some(CLIENT_PATIENCE))
+                    .expect("a read timeout");
+                valid
+                    .write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+                    .expect("the valid request's write");
+                valid
+                    .read_to_string(&mut answer)
+                    .expect("the valid request's answer");
+            }
+        }
+        let closed = flood
+            .iter()
+            .filter(|socket| closed_by_the_server(socket))
+            .count();
+        stop.store(true, Ordering::Relaxed);
+        let most = sampler.join().expect("the sampler panicked");
+        drop(flood);
+        worker.join().expect("the core panicked");
+        nvs_runtime::budget::set_process_limit(None);
+
+        assert!(
+            answer.starts_with("HTTP/1.1 200 OK\r\n"),
+            "a valid request during the flood was not answered: {answer}"
+        );
+        let bound = isize::try_from(ROOM).expect("a small constant") + nvs_runtime::budget::GAUGE_STEP;
+        assert!(
+            most <= bound,
+            "the process held {most} bytes with its connections, past the limit and a step ({bound})"
+        );
+        assert!(
+            closed >= heads / 2,
+            "the server closed {closed} of {heads} unfinished heads past its memory"
+        );
+    }
+
+    /// A shed closes a connection part-way through a head before an idle one,
+    /// whatever its size. A head of 1 KB is open while idle connections that
+    /// hold about 800 KB each fill the room. The first shed closes the head,
+    /// and most idle connections stay open.
+    #[test]
+    fn an_unfinished_head_is_closed_before_an_idle_connection() {
+        if !in_a_process_of_its_own("an_unfinished_head_is_closed_before_an_idle_connection") {
+            return;
+        }
+        const ROOM: u64 = 32 * MIB;
+        const MOST: usize = 200;
+        let Some((addr, worker, _admitted)) = a_core_with_room(ROOM, MOST + 1) else {
+            return;
+        };
+        let head = an_unfinished_head(addr, 1024);
+        let mut idle = Vec::with_capacity(MOST);
+        let mut head_closed = false;
+        while idle.len() < MOST {
+            idle.push(an_idle_connection(addr, MAX_HEAD_BYTES - 1024));
+            if closed_by_the_server(&head) {
+                head_closed = true;
+                break;
+            }
+        }
+        let opened = idle.len();
+        let idle_closed = idle
+            .iter()
+            .filter(|socket| closed_by_the_server(socket))
+            .count();
+        drop(head);
+        drop(idle);
+        use_up(addr, MOST - opened);
+        worker.join().expect("the core panicked");
+        nvs_runtime::budget::set_process_limit(None);
+
+        assert!(
+            head_closed,
+            "the unfinished head stayed open while {opened} idle connections filled the room"
+        );
+        assert!(
+            idle_closed * 2 < opened,
+            "{idle_closed} of {opened} idle connections were closed with the head"
+        );
+    }
+
+    /// A shed never closes a connection with a request in flight. A request
+    /// with a large head waits for the rest of its body, and idle connections
+    /// that each hold less fill the room until the server closes one of them.
+    /// The waiting request is then answered `200`.
+    #[test]
+    fn a_connection_with_a_request_in_flight_is_never_closed_for_memory() {
+        if !in_a_process_of_its_own("a_connection_with_a_request_in_flight_is_never_closed_for_memory")
+        {
+            return;
+        }
+        const ROOM: u64 = 32 * MIB;
+        const MOST: usize = 400;
+        let Some((addr, worker, admitted)) = a_core_with_room(ROOM, MOST + 1) else {
+            return;
+        };
+        let mut waiting = TcpStream::connect(addr).expect("the loopback refused a connection");
+        waiting
+            .set_read_timeout(Some(CLIENT_PATIENCE))
+            .expect("a read timeout");
+        let start = "POST /wait HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\
+                     Content-Length: 5\r\nX-Pad: ";
+        let mut head = start.as_bytes().to_vec();
+        head.resize(MAX_HEAD_BYTES - 1024, b'p');
+        head.extend_from_slice(b"\r\n\r\nab");
+        waiting.write_all(&head).expect("the waiting request's write");
+        admitted
+            .recv_timeout(CLIENT_PATIENCE)
+            .expect("the waiting request was not admitted");
+
+        let mut idle = Vec::with_capacity(MOST);
+        let mut shed = false;
+        while idle.len() < MOST && !shed {
+            idle.push(an_idle_connection(addr, MAX_HEAD_BYTES / 2));
+            shed = idle.iter().any(closed_by_the_server);
+        }
+        waiting
+            .write_all(b"cde")
+            .expect("the rest of the body could not be written");
+        let mut answer = String::new();
+        let read = waiting.read_to_string(&mut answer);
+        let opened = idle.len();
+        drop(idle);
+        drop(waiting);
+        use_up(addr, MOST - opened);
+        worker.join().expect("the core panicked");
+        nvs_runtime::budget::set_process_limit(None);
+
+        assert!(
+            shed,
+            "no idle connection was closed while {opened} of them filled the room"
+        );
+        assert!(
+            read.is_ok() && answer.starts_with("HTTP/1.1 200 OK\r\n"),
+            "the request in flight was not answered ({read:?}): {answer}"
+        );
     }
 
     /// One core that registers with the fleet's watchdog and then keeps
