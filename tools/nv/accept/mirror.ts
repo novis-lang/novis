@@ -181,6 +181,9 @@ async function inWsl(line: string, input?: ReadableStream<Uint8Array>): Promise<
  * (`lib/wsl.ts` `health`) is the reason, and nothing is written to it. Each path of `keep` is a
  * `git clean` pattern, such as `/.agent-tmp/lsp-start/`, whose files a command left in the copy and needs
  * again, and the sync leaves them in place. Every other file the tree does not have is deleted.
+ *
+ * A sync sends only the objects the copy's last tree lacks. A copy that lost one of its own objects, as a
+ * `git gc` cut short leaves it, cannot apply that pack, and the sync then sends the whole tree once.
  */
 export async function syncMirror(mirror: string, root: string = ROOT, keep: string[] = []): Promise<string> {
   try {
@@ -213,15 +216,23 @@ async function sync(mirror: string, root: string, keep: string[]): Promise<strin
   }
   // The old tree is excluded only while this repository still has it; after a prune, the whole tree goes.
   const known = old !== "" && (await git(["cat-file", "-e", old], root)).ok;
-  const headRev = head !== null && head.tree !== snap.tree ? `${head.tree}\n` : "";
-  const revs = `${snap.tree}\n${headRev}${known ? `^${old}\n` : ""}`;
+  const sent = await send(mirror, root, snap.tree, head, known ? old : "", tidy);
+  if (sent === "" || !known) return sent;
+  return await send(mirror, root, snap.tree, head, "", tidy);
+}
+
+/** Packs `tree` and `head`'s tree, less what `old` has where it is not "", and applies the pack in the copy. */
+async function send(mirror: string, root: string, tree: string, head: Head | null, old: string, tidy: string): Promise<string> {
+  const m = q(mirror);
+  const headRev = head !== null && head.tree !== tree ? `${head.tree}\n` : "";
+  const revs = `${tree}\n${headRev}${old !== "" ? `^${old}\n` : ""}`;
   const pack = Bun.spawn(["git", "pack-objects", "--stdout", "--revs", "--thin", "-q"], {
     cwd: root,
     stdin: new TextEncoder().encode(revs),
     stdout: "pipe",
     stderr: "pipe",
   });
-  const apply = `cd ${m} && git index-pack --stdin --fix-thin >/dev/null && git update-ref ${REF} ${snap.tree} && ${tidy} && git gc --auto --quiet`;
+  const apply = `cd ${m} && git index-pack --stdin --fix-thin >/dev/null && git update-ref ${REF} ${tree} && ${tidy} && git gc --auto --quiet`;
   const [r, packed, packErr] = await Promise.all([inWsl(apply, pack.stdout), pack.exited, new Response(pack.stderr).text()]);
   if (packed !== 0) return `git pack-objects: ${lastLine(packErr) || `exit ${packed}`}`;
   return r.code === 0 ? "" : `the copy at ${mirror}: ${r.err}`;
