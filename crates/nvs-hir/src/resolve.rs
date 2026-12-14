@@ -106,6 +106,9 @@ impl Module {
 #[derive(Debug, Default)]
 pub struct Resolver {
     module: Module,
+    /// The table each declared name is taken from, where the caller lent one
+    /// ([`lend_names`](Self::lend_names)).
+    names: Option<crate::qname::DeclaredNames>,
 }
 
 impl Resolver {
@@ -113,6 +116,28 @@ impl Resolver {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Takes every declared name from `names` from now on, so a name an
+    /// earlier walk declared is the same shared text
+    /// ([`crate::qname::DeclaredNames`]). [`take_names`](Self::take_names)
+    /// gives the table back.
+    pub fn lend_names(&mut self, names: crate::qname::DeclaredNames) {
+        self.names = Some(names);
+    }
+
+    /// The table [`lend_names`](Self::lend_names) lent, with every name this
+    /// resolver declared in it.
+    pub fn take_names(&mut self) -> Option<crate::qname::DeclaredNames> {
+        self.names.take()
+    }
+
+    /// The name of a declaration of `short_name` in `namespace`.
+    fn join(&mut self, namespace: &[String], short_name: &str) -> QName {
+        match &mut self.names {
+            Some(names) => names.join(namespace, short_name),
+            None => QName::join(namespace, short_name),
+        }
     }
 
     /// Declares the classes of the loaded extension set. Called before the
@@ -244,7 +269,7 @@ impl Resolver {
                 // `<Type>::<Enum>`, and noted with the block that declares it.
                 StmtKind::ExtendDecl(decl) => {
                     self.declare(SymbolKind::Extend, current_ns, &decl.name, src, diags);
-                    let block = QName::join(current_ns, name_text(src, &decl.name));
+                    let block = self.join(current_ns, name_text(src, &decl.name));
                     let imports = &self.module.imports;
                     let scope: FxHashMap<String, QName> = scope
                         .iter()
@@ -286,8 +311,10 @@ impl Resolver {
         let mut owned: Option<QName> = None;
         for member in members {
             if let ClassMemberKind::Enum(decl) = &member.kind {
-                let owner =
-                    owned.get_or_insert_with(|| QName::join(namespace, name_text(src, owner)));
+                let owner = match &owned {
+                    Some(owner) => owner,
+                    None => owned.insert(self.join(namespace, name_text(src, owner))),
+                };
                 let qname = QName::member(owner, name_text(src, &decl.name));
                 self.declare_qname(SymbolKind::Enum, qname, &decl.name, diags);
             }
@@ -302,7 +329,7 @@ impl Resolver {
         src: &SourceFile,
         diags: &mut Diagnostics,
     ) {
-        let qname = QName::join(namespace, name_text(src, name));
+        let qname = self.join(namespace, name_text(src, name));
         self.declare_qname(kind, qname, name, diags);
     }
 

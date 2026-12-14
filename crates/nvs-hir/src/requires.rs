@@ -202,6 +202,13 @@ pub trait Parses {
     fn kept_links(&mut self) -> Option<&mut crate::hierarchy::KeptLinks> {
         None
     }
+
+    /// The names earlier walks declared, so a walk that declares one again
+    /// takes the same shared text ([`crate::qname::DeclaredNames`]). A cache
+    /// that keeps none returns `None`, and every walk makes its own.
+    fn declared_names(&mut self) -> Option<&mut crate::qname::DeclaredNames> {
+        None
+    }
 }
 
 /// One file waiting on the walk's stack: its id, its statements, its depth in
@@ -463,6 +470,9 @@ fn walk(
     reach: Reach,
 ) -> (Module, Vec<Loaded>, AutoloadMap) {
     let mut resolver = Resolver::new();
+    if let Some(names) = parses.as_mut().and_then(|parses| parses.declared_names()) {
+        resolver.lend_names(std::mem::take(names));
+    }
     resolver.declare_extensions(extensions);
     let mut hierarchy = HierarchyResolver::new(core);
     let mut members = MemberResolver::with_core(core);
@@ -818,6 +828,11 @@ fn walk(
     }
 
     resolver.resolve_imports_linking(core, &link_targets, diags);
+    if let Some(names) = resolver.take_names()
+        && let Some(kept) = parses.as_mut().and_then(|parses| parses.declared_names())
+    {
+        *kept = names;
+    }
     let mut module = resolver.into_module();
     // Only the language server passes a parse cache, and only it reads what
     // each file used (`crate::uses`).

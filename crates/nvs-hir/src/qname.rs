@@ -3,6 +3,8 @@
 use std::fmt;
 use std::sync::Arc;
 
+use rustc_hash::FxHashSet;
+
 /// A fully-qualified, backslash-separated name with no leading backslash.
 ///
 /// Every [`crate::symbol::Symbol`] is keyed by one of these rather than by the
@@ -30,8 +32,11 @@ use std::sync::Arc;
 /// `rule:programs/memory-comes-back-to-its-baseline` needs: the language
 /// server's class graph is either built fresh or cloned from the one it kept.
 ///
-/// **Declined:** interning. It needs a table that lives as long as the process,
-/// and the language server would grow it with every name it ever saw.
+/// **Declined:** interning every name in one table for the whole process. The
+/// language server would grow it with every name it ever saw. The declared
+/// names of the language server's walks share one copy through
+/// [`DeclaredNames`], a table each walk's parse cache owns and empties of
+/// every name nothing else holds.
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub struct QName {
     text: Arc<str>,
@@ -304,6 +309,67 @@ impl std::borrow::Borrow<str> for QName {
     }
 }
 
+/// The names the walks over one parse cache declared, so a walk that declares
+/// a name an earlier walk declared takes the same shared text.
+///
+/// The language server keeps the checked output of each file between checks,
+/// and an output holds the names its check looked up. A cached output so keeps
+/// the names of the walk that checked it, and a file checked again keeps the
+/// current walk's. With a copy per walk, how many copies of one name stay
+/// alive depends on which check last walked each file, and so the live heap at
+/// rest did too (`rule:programs/memory-comes-back-to-its-baseline`). With one
+/// copy it does not.
+///
+/// [`rest`](Self::rest) frees every name nothing else holds, so the table is as
+/// large as the names in use, never the names ever seen. **Cost:** one entry per
+/// declared name alive, and one hash lookup per declaration. A name declared
+/// again is not allocated again, so a walk allocates less than without it.
+#[derive(Debug, Default)]
+pub struct DeclaredNames {
+    names: FxHashSet<QName>,
+}
+
+impl DeclaredNames {
+    /// [`QName::join`] of `namespace` and `short_name`, as the table already
+    /// has it, or made and kept.
+    pub fn join(&mut self, namespace: &[String], short_name: &str) -> QName {
+        let parts = namespace
+            .iter()
+            .flat_map(|segment| [segment.as_str(), "\\"])
+            .chain([short_name]);
+        with_joined(parts, |text| {
+            if let Some(name) = self.names.get(text) {
+                return name.clone();
+            }
+            let name = QName {
+                text: Arc::from(text),
+            };
+            self.names.insert(name.clone());
+            name
+        })
+    }
+
+    /// Frees each name that only this table holds, and the room they leave.
+    /// The language server calls it when it rests, so the table at rest
+    /// contains exactly the names something else still holds.
+    pub fn rest(&mut self) {
+        self.names.retain(|name| Arc::strong_count(&name.text) > 1);
+        self.names.shrink_to_fit();
+    }
+
+    /// How many names the table has.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.names.len()
+    }
+
+    /// Whether the table has no name.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.names.is_empty()
+    }
+}
+
 /// The longest text [`with_joined`] joins on the stack.
 const STACK_NAME: usize = 256;
 
@@ -337,6 +403,23 @@ pub fn with_joined<'a, R>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_declared_again_shares_the_first_copy_until_the_table_rests() {
+        let mut names = DeclaredNames::default();
+        let namespace = ["Shop".to_owned()];
+        let first = names.join(&namespace, "Cart");
+        let again = names.join(&namespace, "Cart");
+        assert_eq!(first, QName::parse("Shop\\Cart"));
+        assert!(Arc::ptr_eq(&first.text, &again.text));
+        let other = names.join(&namespace, "Order");
+        drop(other);
+        names.rest();
+        assert_eq!(names.len(), 1, "only the name still held is kept");
+        drop((first, again));
+        names.rest();
+        assert!(names.is_empty());
+    }
 
     #[test]
     fn parse_splits_on_backslash() {

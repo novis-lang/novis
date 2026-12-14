@@ -88,7 +88,7 @@ pub use lenders::Lender;
 pub use link_targets::{LinkParam, LinkRoute, LinkTarget, LinkTargets};
 pub use members::{ClassMembers, MemberResolver, MemberTable};
 pub use name_set::NameSet;
-pub use qname::QName;
+pub use qname::{DeclaredNames, QName};
 pub use requires::{
     Asked, Loaded, Parses, resolve_program, resolve_program_borrowing, resolve_program_linted,
 };

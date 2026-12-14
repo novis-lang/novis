@@ -150,6 +150,11 @@ pub(crate) struct ParseCache {
     /// Each file's part of the class graph, and the graph the last walk
     /// folded from them (`nvs_hir::KeptLinks` gives what it costs).
     pub(crate) links: nvs_hir::KeptLinks,
+    /// The names the walks over this cache declared, so every walk shares one
+    /// copy of each (`nvs_hir::DeclaredNames` gives why and what it costs).
+    /// [`crate::graph::Graph::forget_last_check`] frees the names nothing else
+    /// holds.
+    pub(crate) names: nvs_hir::DeclaredNames,
     /// The text of each file an analysis read from the disk, with its stamp.
     /// Copied on write, as [`files`](Self::files) is. **What it spends:** one
     /// copy of each file's text.
@@ -684,6 +689,10 @@ impl Parses for ParseCache {
 
     fn kept_links(&mut self) -> Option<&mut nvs_hir::KeptLinks> {
         Some(&mut self.links)
+    }
+
+    fn declared_names(&mut self) -> Option<&mut nvs_hir::DeclaredNames> {
+        Some(&mut self.names)
     }
 }
 

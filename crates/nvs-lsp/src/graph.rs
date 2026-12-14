@@ -1336,10 +1336,13 @@ impl Graph {
     /// into turns. A settle frees them, and so does the server once it is at
     /// rest after a refresh that settled nothing, so the live heap at rest is
     /// the same whichever check ran last
-    /// (`rule:programs/memory-comes-back-to-its-baseline`).
+    /// (`rule:programs/memory-comes-back-to-its-baseline`). It also frees each
+    /// declared name only the parse cache's table still has
+    /// (`nvs_hir::DeclaredNames::rest`).
     pub fn forget_last_check(&mut self) {
         self.recomputed = Vec::new();
         self.fresh = Vec::new();
+        self.parses.names.rest();
     }
 
     /// Frees the parse, the checked output and the recorded reads of every
