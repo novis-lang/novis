@@ -1,6 +1,6 @@
 ---
 looper: 1
-chain: [wire-memory-bounded, values-own-their-references]
+chain: [wire-memory-bounded, values-own-their-references, wire-followups]
 floor:
   - id: ci-check
     name: "every check the full gate's push runs is green"
@@ -59,12 +59,13 @@ floor:
 
 # Goals
 
-The chain holds 2 goal(s). `wire-memory-bounded` is live.
+The chain holds 3 goal(s). `wire-memory-bounded` is live.
 
 | # | Goal | Reached when | Stages |
 |---|---|---|---|
-| 1 | [`wire-memory-bounded`](wire-memory-bounded.md) **live** | Reached when connections that hold memory between requests are closed once the server's memory is full, a flood of malformed and unfinished requests is tested to stay under the server's limit while a valid request is still answered, and every wire limit has a test one byte over it. | 1 ✓ what one connection holds is measured, and the head's byte limit is tested one byte over · 2 ✓ connections between requests are closed, largest first, once the server's memory is full · 3 ✓ a flood of malformed and unfinished requests is tested to hold nothing afterwards · 4 ✓ every wire limit without a test gets one, one byte over · 5 ✓ the attacks, the multipart fuzz bound and the website · **6 the goal is verified once, and every failure is fixed** |
+| 1 | [`wire-memory-bounded`](wire-memory-bounded.md) **live** | Reached when connections that hold memory between requests are closed once the server's memory is full, a flood of malformed and unfinished requests is tested to stay under the server's limit while a valid request is still answered, and every wire limit has a test one byte over it. | 1 ✓ what one connection holds is measured, and the head's byte limit is tested one byte over · 2 ✓ connections between requests are closed, largest first, once the server's memory is full · 3 ✓ a flood of malformed and unfinished requests is tested to hold nothing afterwards · 4 ✓ every wire limit without a test gets one, one byte over · 5 ✓ the attacks, the multipart fuzz bound and the website · 6 ✓ the goal is verified once, and every failure is fixed |
 | 2 | [`values-own-their-references`](values-own-their-references.md) | Reached when nvs-runtime has OwnedValue, a 16-byte handle whose drop releases and whose clone retains, every production and test caller in nvs-stdlib, nvs-host, nvs-cli, nvs-codegen's tests and nvs-db counts references through it or a typed handle, Value::release and Value::retain are private to nvs-runtime, and every member the baseline lists takes exactly the reference steps it took before. | **1 the rule, OwnedValue, and the baseline of reference steps** · 2 the stdlib files with five or more hand-counted production sites use OwnedValue · 3 every other production caller in nvs-stdlib, nvs-host and nvs-db uses OwnedValue · 4 the eleven largest stdlib test modules use OwnedValue · 5 every other test outside nvs-runtime uses OwnedValue · 6 Value::release and Value::retain are private to nvs-runtime · 7 the goal is verified once, and every failure is fixed |
+| 3 | [`wire-followups`](wire-followups.md) | Reached when many cookie reads parse the head's cookies once, a request body cut before its Content-Length is answered 400, a connection whose request left work running sets its buffer aside as idle, and a fuzz target drives hyper's head parser through serve_connection. | **1 many cookie reads parse the head's cookies once** · 2 a body cut before its Content-Length is a 400 · 3 after-response work leaves the connection's buffer idle · 4 a fuzz target drives hyper's head parser · 5 the goal is verified once, and every failure is fixed |
 
 Off the chain (side goals): [`left-out-routes`](left-out-routes.md), [`property-changes`](property-changes.md), [`release-green`](release-green.md), [`zip-writer`](zip-writer.md).
 

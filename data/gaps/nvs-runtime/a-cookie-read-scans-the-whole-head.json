@@ -1,0 +1,6 @@
+{
+  "module": "crates/nvs-runtime/src/ctx/inbound.rs",
+  "title": "Each `Core\\Request::cookie` read scans every `Cookie` line of the head again, so a program that reads many cookies does work that grows with the reads times the cookies.",
+  "text": "`Inbound::cookie` (`crates/nvs-runtime/src/ctx/inbound.rs`) filters every header, splits each `Cookie` line on `;` and compares each pair, on every call. The head limit bounds one scan and the request's own CPU limit bounds the total, so it is not a security defect, but it is work on the request path. The cookie attack under `tests/hostile/core/Request/cookie/02-*` read about 32,000 cookies of 42,000 in 5.7 s in the release binary (a timing, not a count). The fix is a parse cached per request, built on the first read, so each later read is a lookup. The proof is a count of pairs compared, `rule:programs/less-work-is-taken`. It spends one table per request that reads a cookie, freed with the request.",
+  "goal": "wire-followups"
+}

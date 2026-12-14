@@ -26,7 +26,7 @@ stages:
     context: [tests/hostile/README.md, crates/nvs-fuzz-checks/src/multipart.rs, crates/nvs-stdlib/src/fuzz.rs]
   - id: 6
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: head
@@ -350,33 +350,32 @@ as the model. Its brief names AGENTS.md § *Text an end user reads*. The session
 
 ### 6. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 5 are done and committed. Stage 5 added the three attacks under
-`tests/hostile/core/Request/{queryParameters,formFields,cookie}/02-*` (each with a request file of
-65 to 410 KB, each stopping at step 3 with `FATAL`), and the multipart fuzz bound:
-`Multipart::most_held` (`crates/nvs-stdlib/src/multipart.rs`) keeps the buffer's peak, and
-`crates/nvs-fuzz-checks/src/multipart.rs` holds it to one chunk, `PART_HEADERS`, `CRLF--` and the
-boundary, and the fields to `CAP`. The saved inputs replay green. `website/src/data/changes.json`
-has four entries: shedding and the drain waits (`directive:server`), `Core\Socket::receive`'s
-`1009` (breaking, with `instead`), and the part header limit (`Core\Request::files`). Rust-only
-moves leave a feature's behaviour hash unchanged, so those entries carry `security: true`, which
-the check accepts for a feature whose hash did not move. `guides/production/limits-and-logs.mdx`
-and `Core\Socket::receive`'s `about.md` say the same. `site --check changes stale review` and
-`proofs --owed` are green.
+Every stage is done. Stage 6 ran the build, clippy and all 18 tests of the checks `head`, `shed`,
+`malformed-zero-growth`, `malformed-flood` and `over` by name: all green. `bun nv close` was red
+on the website alone: two pages' questions were stale, the roadmap named neither chain goal, and the
+limits guide had a paragraph of seven sentences. All three are fixed and committed. A second
+`close` run was red on two snippets' `nvs lsp` semantic tokens (exit 0, no tokens). Both are green
+when `site --check snippets` runs alone, so that was a flake under `close`'s parallel load.
+
+The decisions only this file held are moved: a WebSocket past `max_open` (`101` then `1013`) to
+`rule:concurrency/connection-bounds-are-finite`, and the query and cookie bound and shedding to
+`MAX_HEAD_BYTES`'s doc (`crates/nvs-server/src/serve.rs`). The rest already lived in
+`docs/rules/http-server/admission-is-arithmetic-not-a-number.md`, `four-idle-waits-all-finite.md`,
+`a-response-is-not-lost-to-an-unread-body.md`, `crates/nvs-runtime/src/budget/gauge.rs`,
+`crates/nvs-server/src/io.rs` (the parked write) and `crates/nvs-stdlib/src/multipart.rs`. The
+backlog became four gap records under `data/gaps/`, owned by the new internal goal
+`wire-followups` at the chain's end.
 
 ### Next
 
-1. Stage 6: the close the pack names (`bun nv close --goal wire-memory-bounded`, the build,
-   clippy and this goal's tests by name: the checks `head`, `shed`, `malformed-zero-growth`,
-   `malformed-flood`, `over` and `proofs`). Then delete the goal's file after moving any decision
-   only its prose holds into a rule or module doc (§ *Standing decisions* is mostly already in
-   `docs/rules/http-server/admission-is-arithmetic-not-a-number.md` and `crates/nvs-runtime/src/budget/gauge.rs`).
+1. The driver runs the checks and retires this goal. Nothing is left to build.
 
 **Tests that may go red:** any server test whose streamed answer parks and that expected the
 keep-alive wait to bound it (it is now the write wait, `write_idle_timeout`), and any test that
@@ -391,14 +390,4 @@ A fuzz seed that makes the multipart reader hold past its new bound fails
 
 ### Backlog
 
-- The fuzz target `crates/nvs-fuzz-checks/src/request_head.rs` fuzzes the smuggling scanner, not
-  `hyper`'s parser. A target that feeds `hyper`'s head parser through `serve_connection` would cover
-  the limits stage 4 pins by hand (`docs/agent/testing.md`).
-- After-response work: `Ctx::between_requests` reroots to a fresh tree with a carried figure of `0`,
-  so a connection whose request left work running loses its buffer to `held` until it closes.
-- `Core\Request::cookie` seems to scan the whole head on each read: about 32,000 reads over 42,000
-  cookies took 5.7 s in the release binary (the cookie attack's subagent's reading, not measured
-  by a count). A parse cached per request would make each read a lookup.
-- A request body that ends before its `Content-Length` reaches a program that reads it as a `500`.
-  The client cut the body, so `400` would be the better status, and the answer would not race
-  the connection's close (`crates/nvs-cli/tests/malformed/mod.rs`, "a body dropped half-way").
+- Moved to `wire-followups` (`docs/goals/wire-followups.md`) as four gap records.

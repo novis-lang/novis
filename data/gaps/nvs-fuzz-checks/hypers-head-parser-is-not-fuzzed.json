@@ -1,0 +1,6 @@
+{
+  "module": "crates/nvs-fuzz-checks/src/request_head.rs",
+  "title": "The request head fuzz target fuzzes the smuggling scanner and never `hyper`'s head parser, so the wire limits are pinned only by hand-written tests.",
+  "text": "`crates/nvs-fuzz-checks/src/request_head.rs` feeds its input to the server's smuggling scanner. The limits `wire-memory-bounded` tested one byte over (`MAX_HEAD_BYTES`, the URI limit, the chunk size line, the chunk extension and the trailers) are each pinned by one test in `crates/nvs-server/src/serve.rs`. A target that drives `serve_connection` over an in-memory stream with the fuzzer's bytes would check every input against them: each input is answered with a status, or closed, inside the head limit and with every byte freed (`docs/agent/testing.md`).",
+  "goal": "wire-followups"
+}
