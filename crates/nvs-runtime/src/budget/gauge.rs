@@ -243,7 +243,9 @@ fn full(grew: bool) {
     if grew {
         stop_if_full(held, limit, super::live_bytes());
     }
-    let excess = held.wrapping_add(held_between_requests()).wrapping_sub(limit);
+    let excess = held
+        .wrapping_add(held_between_requests())
+        .wrapping_sub(limit);
     if excess > 0 {
         SHED.with(|shed| shed.set(shed.get().max(excess)));
     }

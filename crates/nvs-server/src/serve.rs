@@ -3090,11 +3090,18 @@ where
         // What the connection holds now, for the choice a shed makes. `None`
         // while a request is in flight, so that request's connection is never
         // closed for memory.
+        // A crossing this poll recorded is acted on before the turn ends, so
+        // the connections it closes run before the next ready connection
+        // reads. This connection may be one of them.
         if polled.is_pending() {
             listed.note(
                 ctx.borrow().held_between_requests(),
                 phase.get() == Phase::Head,
             );
+            crate::shed::shed_if_due(&on_core.shed);
+            if listed.closing() {
+                return Poll::Ready(Ok(()));
+            }
         }
         // The phase moves to `KeepAlive` inside the poll above, when `hyper`
         // reads after its answer. A drain that began earlier fired its wake
@@ -14541,9 +14548,11 @@ pub(crate) mod tests {
     /// `rule:http-server/admission-is-arithmetic-not-a-number`'s shedding:
     /// unfinished heads that total four times the server's room are sent to
     /// one core. What the process holds, with what its connections hold
-    /// between requests, stays under the limit plus one publish step. The
-    /// server closes many of the heads, and a valid request sent during the
-    /// flood is answered `200`.
+    /// between requests, stays under the limit plus one publish step and one
+    /// connection's read buffer: the crossing is seen inside the poll that
+    /// reads, and that read ends before the closes run. The server closes many
+    /// of the heads, and a valid request sent during the flood is answered
+    /// `200`.
     #[test]
     fn unfinished_heads_past_the_servers_memory_are_closed_and_a_request_is_still_answered() {
         if !in_a_process_of_its_own(
@@ -14555,7 +14564,8 @@ pub(crate) mod tests {
         // An unfinished head of `MAX_HEAD_BYTES - 1` bytes holds about 800 KB
         // on its core (`MAX_HEAD_BYTES`'s doc), so this many hold four rooms.
         let heads = usize::try_from(4 * ROOM / 800_000).expect("a small count");
-        let Some((addr, worker, _admitted)) = a_core_with_room(ROOM, heads + 1) else {
+        // The heads, the valid request during the flood and the one after it.
+        let Some((addr, worker, _admitted)) = a_core_with_room(ROOM, heads + 2) else {
             return;
         };
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -14572,24 +14582,31 @@ pub(crate) mod tests {
                 most
             })
         };
+        let a_valid_request = || {
+            let mut valid = TcpStream::connect(addr).expect("the loopback refused a connection");
+            valid
+                .set_read_timeout(Some(CLIENT_PATIENCE))
+                .expect("a read timeout");
+            valid
+                .write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+                .expect("the valid request's write");
+            let mut answer = String::new();
+            valid
+                .read_to_string(&mut answer)
+                .expect("the valid request's answer");
+            answer
+        };
         let mut flood = Vec::with_capacity(heads);
         let mut answer = String::new();
         for which in 0..heads {
             flood.push(an_unfinished_head(addr, MAX_HEAD_BYTES - 1));
             if which == heads / 2 {
-                let mut valid =
-                    TcpStream::connect(addr).expect("the loopback refused a connection");
-                valid
-                    .set_read_timeout(Some(CLIENT_PATIENCE))
-                    .expect("a read timeout");
-                valid
-                    .write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
-                    .expect("the valid request's write");
-                valid
-                    .read_to_string(&mut answer)
-                    .expect("the valid request's answer");
+                answer = a_valid_request();
             }
         }
+        // The core accepts in order, so once a request sent after the flood is
+        // answered, the core has read every head before it.
+        let after = a_valid_request();
         let closed = flood
             .iter()
             .filter(|socket| closed_by_the_server(socket))
@@ -14604,10 +14621,16 @@ pub(crate) mod tests {
             answer.starts_with("HTTP/1.1 200 OK\r\n"),
             "a valid request during the flood was not answered: {answer}"
         );
-        let bound = isize::try_from(ROOM).expect("a small constant") + nvs_runtime::budget::GAUGE_STEP;
+        assert!(
+            after.starts_with("HTTP/1.1 200 OK\r\n"),
+            "a valid request after the flood was not answered: {after}"
+        );
+        let bound = isize::try_from(ROOM + 2 * MAX_HEAD_BYTES as u64).expect("a small constant")
+            + nvs_runtime::budget::GAUGE_STEP;
         assert!(
             most <= bound,
-            "the process held {most} bytes with its connections, past the limit and a step ({bound})"
+            "the process held {most} bytes with its connections, past the limit, a step and one \
+             read buffer ({bound})"
         );
         assert!(
             closed >= heads / 2,
@@ -14666,8 +14689,9 @@ pub(crate) mod tests {
     /// The waiting request is then answered `200`.
     #[test]
     fn a_connection_with_a_request_in_flight_is_never_closed_for_memory() {
-        if !in_a_process_of_its_own("a_connection_with_a_request_in_flight_is_never_closed_for_memory")
-        {
+        if !in_a_process_of_its_own(
+            "a_connection_with_a_request_in_flight_is_never_closed_for_memory",
+        ) {
             return;
         }
         const ROOM: u64 = 32 * MIB;
@@ -14684,7 +14708,9 @@ pub(crate) mod tests {
         let mut head = start.as_bytes().to_vec();
         head.resize(MAX_HEAD_BYTES - 1024, b'p');
         head.extend_from_slice(b"\r\n\r\nab");
-        waiting.write_all(&head).expect("the waiting request's write");
+        waiting
+            .write_all(&head)
+            .expect("the waiting request's write");
         admitted
             .recv_timeout(CLIENT_PATIENCE)
             .expect("the waiting request was not admitted");

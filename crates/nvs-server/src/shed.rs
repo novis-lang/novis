@@ -54,9 +54,10 @@ struct Entry {
     /// The bytes a shed counted this connection as freeing, or `0` while it is
     /// not being closed.
     closing: Cell<isize>,
-    /// The wake of the connection's task, which a shed fires so it closes. A
-    /// wake on the core queues the task as the running turn ends, before the
-    /// readiness the core collects next.
+    /// The wake of the connection's task, which a shed fires so it closes. The
+    /// task runs as the running turn ends, ahead of every task already ready
+    /// ([`nvs_host::Wake::wake_next`]): a ready connection that has not run
+    /// yet may read a whole head on its turn, and the close frees bytes first.
     wake: Option<nvs_host::Wake>,
 }
 
@@ -184,7 +185,7 @@ fn shed(left: isize, counted: &Shed) {
         CLOSING.with(|closing| closing.set(closing.get() + freed));
         counted.seen(freed);
         if let Some(wake) = &entry.wake {
-            wake.wake();
+            wake.wake_next();
         }
     }
 }

@@ -449,6 +449,9 @@ struct TaskTree {
     /// [`Scheduler::run`]. A running task cannot reach the parked set either,
     /// so this is the queue a [`Wake`] pushes onto — that type's docs own why.
     wakes: Vec<TaskId>,
+    /// Tasks woken with [`Wake::wake_next`], which go ahead of every task
+    /// already on the run queue when they are drained.
+    wakes_next: Vec<TaskId>,
     /// The cancelled tasks [`Scheduler::run`]'s parked sweep looks at: every
     /// task [`TaskTree::cancel`] newly marked, and every cancelled task that
     /// parked, since the last sweep. The sweep reads this list and never the
@@ -627,6 +630,19 @@ impl Wake {
     /// raced with the task ending, and being late is not an error.
     pub fn wake(&self) {
         self.tree.borrow_mut().wakes.push(self.id);
+    }
+
+    /// [`Self::wake`], with the task run before every task already on the run
+    /// queue, as [`spawn_child_next`] runs a child.
+    ///
+    /// The one caller is the server's shedding of connections once its memory
+    /// is full. A closed connection frees its bytes, and a ready connection
+    /// that has not run yet may read hundreds of kilobytes on its turn. So the
+    /// close goes first. Several woken this way run in the order they were
+    /// woken. It changes the run order on a core: a closing connection goes
+    /// ahead of tasks already ready.
+    pub fn wake_next(&self) {
+        self.tree.borrow_mut().wakes_next.push(self.id);
     }
 }
 
@@ -1306,7 +1322,10 @@ impl Scheduler {
             // dropping the last sender of a channel wakes everyone still
             // reading it — so the sweep below can refill the run queue even
             // when it finds nothing else to do.
-            if doomed.is_empty() && self.tree.borrow().wakes.is_empty() {
+            if doomed.is_empty()
+                && self.tree.borrow().wakes.is_empty()
+                && self.tree.borrow().wakes_next.is_empty()
+            {
                 // No task can run, so a test clock with a deadline filed moves
                 // to it and wakes its tasks, and the turn goes on
                 // (`rule:testing/task-tree-and-virtual-clock`). One length
@@ -1435,8 +1454,11 @@ impl Scheduler {
     ///
     /// The emptied list goes back with its buffer, as in
     /// [`Scheduler::drain_pending`], so the next wake allocates nothing.
+    /// A wake from [`Wake::wake_next`] puts its task at the front of the run
+    /// queue, and several of them keep the order they were woken in.
+    ///
     /// **What it spends:** the buffer of the largest burst of wakes between two
-    /// drains, held per core.
+    /// drains, held per core, and one length read for the front wakes.
     fn drain_wakes(&mut self) {
         let mut wakes = std::mem::take(&mut self.tree.borrow_mut().wakes);
         for id in wakes.drain(..) {
@@ -1445,6 +1467,29 @@ impl Scheduler {
         let mut tree = self.tree.borrow_mut();
         if tree.wakes.is_empty() {
             tree.wakes = wakes;
+        }
+        if tree.wakes_next.is_empty() {
+            return;
+        }
+        let mut next = std::mem::take(&mut tree.wakes_next);
+        drop(tree);
+        for id in next.drain(..).rev() {
+            self.wake_next(id);
+        }
+        let mut tree = self.tree.borrow_mut();
+        if tree.wakes_next.is_empty() {
+            tree.wakes_next = next;
+        }
+    }
+
+    /// [`Self::wake`], with the task put at the front of the run queue.
+    fn wake_next(&mut self, id: TaskId) -> bool {
+        match self.parked.remove(&id) {
+            Some(task) => {
+                self.ready.push_front(task);
+                true
+            }
+            None => false,
         }
     }
 
@@ -2434,6 +2479,48 @@ mod tests {
             *order.borrow(),
             ["first", "request", "after it", "second"],
             "a child spawned next waited behind a ready task"
+        );
+    }
+
+    #[test]
+    fn a_task_woken_next_runs_before_the_tasks_already_ready() {
+        // A connection the server closes for memory is woken next, so it frees
+        // its bytes before a ready connection reads. Two woken next keep the
+        // order they were woken in, and a plain wake waits behind the ready
+        // task.
+        let mut sched = Scheduler::new();
+        let order = Rc::new(RefCell::new(Vec::new()));
+        let wakes: Rc<RefCell<Vec<Wake>>> = Rc::default();
+        for name in ["plain", "first next", "second next"] {
+            let seen = Rc::clone(&order);
+            let wakes = Rc::clone(&wakes);
+            sched.spawn(ctx(), TaskRoot::Request, move |_| {
+                wakes
+                    .borrow_mut()
+                    .push(Wake::current().expect("a task is running"));
+                let _ = suspend_current(Waiting::Parked);
+                seen.borrow_mut().push(name);
+            });
+        }
+        for name in ["waker", "ready"] {
+            let seen = Rc::clone(&order);
+            let wakes = Rc::clone(&wakes);
+            sched.spawn(ctx(), TaskRoot::Request, move |_| {
+                seen.borrow_mut().push(name);
+                if name == "waker" {
+                    let wakes = wakes.borrow();
+                    wakes[0].wake();
+                    wakes[1].wake_next();
+                    wakes[2].wake_next();
+                }
+            });
+        }
+        sched.run();
+
+        assert_eq!(
+            *order.borrow(),
+            ["waker", "first next", "second next", "ready", "plain"],
+            "a task woken next waited behind a ready task"
         );
     }
 
