@@ -378,7 +378,7 @@ use fluent_uri::component::{Authority, Scheme};
 use fluent_uri::pct_enc::EStr;
 use fluent_uri::resolve::ResolveError;
 use fluent_uri::{ParseErrorKind, Uri, UriRef};
-use nvs_runtime::{Fault, HelperResult, NvsArray, NvsStr, Tag, ThrownClass, Value};
+use nvs_runtime::{Fault, HelperResult, NvsArray, NvsStr, OwnedValue, Tag, ThrownClass, Value};
 
 use crate::ext_record::Part;
 use crate::registry::{
@@ -1651,9 +1651,7 @@ fn component(args: &[Value], member: &str, index: usize) -> HelperResult {
         reason = "the receiver's slot owns the reference this borrowed read \
                   returned, so the caller needs one of its own"
     )]
-    unsafe {
-        held.retain();
-    }
+    let held = unsafe { OwnedValue::retained(held) }.into_raw();
     Ok(held)
 }
 
@@ -2202,9 +2200,7 @@ fn discard(value: Value) {
         unsafe_code,
         reason = "both call sites own exactly the reference they pass"
     )]
-    unsafe {
-        value.release();
-    }
+    drop(unsafe { OwnedValue::from_raw(value) });
 }
 
 /// The one sentence [`nvs_core_uri_verify_signature`] produces for every way
@@ -2535,9 +2531,7 @@ fn scalar_text(
         reason = "`value_to_string` hands back exactly one fresh reference, and \
                   the bytes have been copied out of it"
     )]
-    unsafe {
-        text.release();
-    }
+    drop(unsafe { OwnedValue::from_raw(text) });
     Ok(bytes)
 }
 
@@ -2607,9 +2601,7 @@ pub(crate) fn parses_text(
         reason = "a compiled method hands back exactly one reference, and the \
                   text has been copied out of it"
     )]
-    unsafe {
-        written.release();
-    }
+    drop(unsafe { OwnedValue::from_raw(written) });
     text.map(Some).ok_or_else(|| {
         Fault::fatal(format!(
             "{what}: `format` answered something that is not a string"
@@ -3005,12 +2997,10 @@ nvs_runtime::nvs_helper! {
                     reason = "`get` borrows from the array this frame built and \
                               is about to drop, so the caller needs a reference \
                               of its own; a `null` carries no payload and the \
-                              retain is the no-op `Value::retain` makes of one"
+                              retain is the no-op `OwnedValue::retained` makes of one"
                 )]
-                unsafe {
-                    found.retain();
-                }
-                found
+                let found = unsafe { OwnedValue::retained(found) };
+                found.into_raw()
             }
             // No `?` at all, so there is no pair to find and nothing to parse.
             None => Value::null(),
@@ -3093,10 +3083,8 @@ nvs_runtime::nvs_helper! {
                               `NvsArray::set` does, and a helper only borrows \
                               its arguments"
                 )]
-                unsafe {
-                    args[2].retain();
-                }
-                Some(args[2])
+                let value = unsafe { OwnedValue::retained(args[2]) };
+                Some(value.into_raw())
             }
         };
         with_parameter(ctx, &slots, MEMBER, name, written)

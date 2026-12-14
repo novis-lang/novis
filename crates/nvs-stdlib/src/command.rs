@@ -101,7 +101,7 @@
 //! `nvs-stdlib` is handed it rather than reading `argv[0]` (`rule:security/capability-check-at-the-door`).
 
 use nvs_runtime::commands::{ArgConv, CaseValue, Command, CommandArg, CommandTable};
-use nvs_runtime::{Decimal, Fault, MethodRow, NvsArray, Tag, ThrownClass, Value};
+use nvs_runtime::{Decimal, Fault, MethodRow, NvsArray, OwnedValue, Tag, ThrownClass, Value};
 
 use crate::registry::{
     ClassDoc, CoreClass, CoreMethod, CoreTy, ErrorDoc, MethodDoc, ParamDoc, Qual, TextOrigin,
@@ -356,15 +356,13 @@ nvs_runtime::nvs_helper! {
             )));
         }
         let outcome = nvs_runtime::call_static(ctx, &row.handler, &values);
-        #[expect(
-            unsafe_code,
-            reason = "each value here is one this frame made and owns; \
-                      `call_static` retained its own for the callee to release"
-        )]
-        unsafe {
-            for value in &values {
-                value.release();
-            }
+        for value in values {
+            #[expect(
+                unsafe_code,
+                reason = "each value here is one this frame made and owns; \
+                          `call_static` retained its own for the callee to release"
+            )]
+            drop(unsafe { OwnedValue::from_raw(value) });
         }
         match outcome? {
             // A handler is declared `void` or `uint` (`nvs_types::commands`'s
@@ -451,15 +449,13 @@ fn matched(row: &Command, words: &[String]) -> Result<Vec<Value>, String> {
     match fill(row, words, &mut slots) {
         Ok(()) => Ok(slots.into_iter().flatten().collect()),
         Err(problem) => {
-            #[expect(
-                unsafe_code,
-                reason = "a filled slot holds the one reference `convert` made \
-                          and this frame still owns, and nothing else has seen it"
-            )]
-            unsafe {
-                for value in slots.into_iter().flatten() {
-                    value.release();
-                }
+            for value in slots.into_iter().flatten() {
+                #[expect(
+                    unsafe_code,
+                    reason = "a filled slot holds the one reference `convert` made \
+                              and this frame still owns, and nothing else has seen it"
+                )]
+                drop(unsafe { OwnedValue::from_raw(value) });
             }
             Err(problem)
         }
@@ -757,9 +753,7 @@ fn parse_each(
             reason = "this frame owns the one reference `word` holds, and \
                       `call_static` retained its own for the callee to release"
         )]
-        unsafe {
-            word.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(word) });
         let refusal = match outcome {
             Ok(Some(value)) => {
                 done.push(value);
@@ -781,18 +775,13 @@ fn parse_each(
             }),
             Err(fault) => Refused::Fault(fault),
         };
-        #[expect(
-            unsafe_code,
-            reason = "every value in either list is one this frame owns and \
-                      nothing else has seen, as on `matched`'s failing path"
-        )]
-        unsafe {
-            for value in done {
-                value.release();
-            }
-            for value in rest {
-                value.release();
-            }
+        for value in done.into_iter().chain(rest) {
+            #[expect(
+                unsafe_code,
+                reason = "every value in either list is one this frame owns and \
+                          nothing else has seen, as on `matched`'s failing path"
+            )]
+            drop(unsafe { OwnedValue::from_raw(value) });
         }
         return Err(refusal);
     }

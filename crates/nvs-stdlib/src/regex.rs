@@ -99,7 +99,7 @@ use std::borrow::Cow;
 use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 
-use nvs_runtime::{Ctx, Fault, HelperResult, NvsArray, NvsStr, Tag, Value};
+use nvs_runtime::{Ctx, Fault, HelperResult, NvsArray, NvsStr, OwnedValue, Tag, Value};
 
 use crate::granularity::{Cursor, DEFAULT};
 use crate::registry::{
@@ -2252,9 +2252,7 @@ nvs_runtime::nvs_helper! {
             reason = "the group array owns the reference this borrowed read \
                       returned, so the caller needs one of its own"
         )]
-        unsafe {
-            found.retain();
-        }
+        let found = unsafe { OwnedValue::retained(found) }.into_raw();
         Ok(found)
     }
 }
@@ -2282,9 +2280,7 @@ nvs_runtime::nvs_helper! {
             reason = "the receiver's slot owns the reference this borrowed read \
                       returned, so the caller needs one of its own"
         )]
-        unsafe {
-            groups.retain();
-        }
+        let groups = unsafe { OwnedValue::retained(groups) }.into_raw();
         Ok(groups)
     }
 }
@@ -2318,9 +2314,7 @@ nvs_runtime::nvs_helper! {
             reason = "the group array owns the reference this borrowed read \
                       returned, so the caller needs one of its own"
         )]
-        unsafe {
-            whole.retain();
-        }
+        let whole = unsafe { OwnedValue::retained(whole) }.into_raw();
         Ok(whole)
     }
 }
@@ -2450,24 +2444,21 @@ fn replacement_for(
     captured: &Captured<'_>,
 ) -> Result<String, Fault> {
     let matched = built_match(offsets, names, captured);
-    let answered = nvs_runtime::call_callable(ctx, callback, &[matched]);
     #[expect(
         unsafe_code,
         reason = "this frame owns exactly the reference `built_match` produced, \
                   and `call_callable` retained its own for the length of the call"
     )]
-    unsafe {
-        matched.release();
-    }
-    let answered = answered?;
-    let copied = text(&answered, "replaceWith", "the callback's answer").map(str::to_owned);
+    let matched = unsafe { OwnedValue::from_raw(matched) };
+    let answered = nvs_runtime::call_callable(ctx, callback, &[matched.get()]);
+    drop(matched);
     #[expect(
         unsafe_code,
         reason = "this frame owns exactly the reference `call_callable` returned"
     )]
-    unsafe {
-        answered.release();
-    }
+    let answered = unsafe { OwnedValue::from_raw(answered?) };
+    let copied = text(&answered.get(), "replaceWith", "the callback's answer").map(str::to_owned);
+    drop(answered);
     copied
 }
 

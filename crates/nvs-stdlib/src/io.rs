@@ -65,7 +65,7 @@ use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 
 use nvs_runtime::capability::Access;
-use nvs_runtime::{Fault, NvsArray, Tag, ThrownClass, Value};
+use nvs_runtime::{Fault, NvsArray, OwnedValue, Tag, ThrownClass, Value};
 
 use crate::byte_source::read_bounded;
 use crate::registry::{
@@ -3015,10 +3015,8 @@ nvs_runtime::nvs_helper! {
                     reason = "the slot keeps its reference until the next `advance`, so the \
                               value handed back needs one of its own"
                 )]
-                unsafe {
-                    held.retain();
-                }
-                held
+                let held = unsafe { OwnedValue::retained(held) };
+                held.into_raw()
             });
         crate::cursor::consume(args[0]);
         read
@@ -3248,9 +3246,7 @@ fn stdin_stream_chunk(value: Value) -> Result<Value, Fault> {
         reason = "the slot keeps its reference until the next `advance`, so the \
                   value handed back needs one of its own"
     )]
-    unsafe {
-        held.retain();
-    }
+    let held = unsafe { OwnedValue::retained(held) }.into_raw();
     Ok(held)
 }
 
@@ -3288,10 +3284,8 @@ nvs_runtime::nvs_helper! {
                               this call, so the copy this handle keeps for its refusals \
                               needs a reference of its own"
                 )]
-                unsafe {
-                    args[0].retain();
-                }
-                Ok(file_handle(key, args[0], access))
+                let path = unsafe { OwnedValue::retained(args[0]) }.into_raw();
+                Ok(file_handle(key, path, access))
             },
         )
     }
@@ -4269,16 +4263,15 @@ pub(crate) fn stream_to_disk(
     let mut file = nvs_runtime::capability::create(ctx, path, overwrite, what)?;
     let mut written = 0_u64;
     let mut write = |chunk: Value| {
-        let outcome = write_chunk(&mut file, &mut written, max, chunk, path, what);
         #[expect(
             unsafe_code,
             reason = "`for_each`'s sink owns every value handed to it, on the \
                       failing call as much as on any other, and this one is \
                       written to the file rather than kept"
         )]
-        unsafe {
-            chunk.release();
-        }
+        let chunk = unsafe { OwnedValue::from_raw(chunk) };
+        let outcome = write_chunk(&mut file, &mut written, max, chunk.get(), path, what);
+        drop(chunk);
         outcome
     };
     let result = nvs_runtime::sequence::for_each(ctx, src, what, &mut write);
@@ -4522,9 +4515,7 @@ fn metadata_slot(args: &[Value], index: usize, member: &str) -> Result<Value, Fa
                   reference to for the length of the call, so the copy handed back to \
                   Novis code needs a reference of its own"
     )]
-    unsafe {
-        held.retain();
-    }
+    let held = unsafe { OwnedValue::retained(held) }.into_raw();
     Ok(held)
 }
 
@@ -4807,9 +4798,7 @@ fn walk_advance(ctx: &mut nvs_runtime::Ctx, value: Value) -> Result<Value, Fault
                 reason = "the walk's slot keeps its reference to the start folder, so the \
                           entry that shares it needs one of its own"
             )]
-            unsafe {
-                root.retain();
-            }
+            let root = unsafe { OwnedValue::retained(root) }.into_raw();
             let entry = crate::instance::build(
                 &ENTRY,
                 [root, Value::text(&relative), Value::int(kind_code(kind))],
@@ -4921,10 +4910,8 @@ nvs_runtime::nvs_helper! {
                     reason = "the slot keeps its reference until the next `advance`, so the \
                               value handed back needs one of its own"
                 )]
-                unsafe {
-                    held.retain();
-                }
-                held
+                let held = unsafe { OwnedValue::retained(held) };
+                held.into_raw()
             });
         crate::cursor::consume(args[0]);
         read

@@ -154,7 +154,7 @@
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 
-use nvs_runtime::{Ctx, Fault, NvsArray, NvsStr, ObjHeader, ThrownClass, Value};
+use nvs_runtime::{Ctx, Fault, NvsArray, NvsStr, ObjHeader, OwnedValue, ThrownClass, Value};
 
 use crate::byte_source::ByteSource;
 use crate::encoding::StreamDecoder;
@@ -2328,14 +2328,11 @@ impl Scope {
     fn of(declarations: &[(String, Value)]) -> Self {
         let mut scope = Self::default();
         for (prefix, uri) in declarations {
-            let uri = *uri;
             #[expect(
                 unsafe_code,
                 reason = "the caller holds `uri` alive, and the scope keeps its own reference"
             )]
-            unsafe {
-                uri.retain();
-            }
+            let uri = unsafe { OwnedValue::retained(*uri) }.into_raw();
             scope.push(prefix, uri);
         }
         scope
@@ -2369,9 +2366,7 @@ impl Scope {
                 unsafe_code,
                 reason = "the reference is the scope's own, and it just left the scope"
             )]
-            unsafe {
-                uri.release();
-            }
+            drop(unsafe { OwnedValue::from_raw(uri) });
         }
     }
 
@@ -2400,10 +2395,8 @@ impl Scope {
             unsafe_code,
             reason = "the scope holds `uri` alive, and the caller needs a reference of its own"
         )]
-        unsafe {
-            uri.retain();
-        }
-        uri
+        let uri = unsafe { OwnedValue::retained(uri) };
+        uri.into_raw()
     }
 }
 
@@ -2538,9 +2531,7 @@ fn built_tree(
                     reason = "the namespace is the one reference this frame owns, \
                               and the frame is dropped right after"
                 )]
-                unsafe {
-                    frame.namespace.release();
-                }
+                drop(unsafe { OwnedValue::from_raw(frame.namespace) });
             }
             return None;
         }
@@ -2598,9 +2589,7 @@ fn held(receiver: Value, index: usize, member: &str) -> Result<Value, Fault> {
         reason = "the receiver owns the reference this borrowed read returned, \
                   so the caller needs one of its own"
     )]
-    unsafe {
-        value.retain();
-    }
+    let value = unsafe { OwnedValue::retained(value) }.into_raw();
     Ok(value)
 }
 
@@ -3553,15 +3542,12 @@ nvs_runtime::nvs_helper! {
                 ],
             ));
         }
-        let document = args[0];
         #[expect(
             unsafe_code,
             reason = "the argument is borrowed from the caller's frame, so the \
                       slot that outlives this call needs a reference of its own"
         )]
-        unsafe {
-            document.retain();
-        }
+        let document = unsafe { OwnedValue::retained(args[0]) }.into_raw();
         Ok(crate::instance::build(
             &READER,
             [

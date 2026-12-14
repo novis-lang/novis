@@ -68,7 +68,7 @@
 use std::io::{Read, Seek, SeekFrom};
 
 use nvs_runtime::capability::Access;
-use nvs_runtime::{Ctx, Fault, Value};
+use nvs_runtime::{Ctx, Fault, OwnedValue, Value};
 
 /// The most bytes one forward read of a file takes, and the size of each piece
 /// a `bytes` value is lent in. A random read is taken in pieces of this size
@@ -176,9 +176,7 @@ impl Drop for Chunk<'_> {
                 reason = "the pull gave this guard its own reference, and nothing \
                           borrows the bytes once the guard is dropped"
             )]
-            unsafe {
-                value.release();
-            }
+            drop(unsafe { OwnedValue::from_raw(value) });
         }
     }
 }
@@ -268,9 +266,7 @@ impl ByteSource {
             reason = "the argument is borrowed for this call, and the member keeps \
                       the reference this takes"
         )]
-        unsafe {
-            value.retain();
-        }
+        let value = unsafe { OwnedValue::retained(value) }.into_raw();
         Ok((
             Self {
                 member,
@@ -535,22 +531,21 @@ pub(crate) fn for_each_chunk(
     mut each: impl FnMut(&mut Ctx, &[u8]) -> Result<(), Fault>,
 ) -> Result<(), Fault> {
     let (mut source, holder) = ByteSource::from_arg(ctx, value, member)?;
+    #[expect(
+        unsafe_code,
+        reason = "`from_arg` gave this call a reference of its own, and nothing \
+                  keeps it past the read"
+    )]
+    let holder = unsafe { OwnedValue::from_raw(holder) };
     let read = (|| {
-        while let Some(chunk) = source.next_chunk(ctx, holder)? {
+        while let Some(chunk) = source.next_chunk(ctx, holder.get())? {
             each(ctx, chunk.bytes())?;
         }
         Ok(())
     })();
     let finished = source.finish();
     drop(source);
-    #[expect(
-        unsafe_code,
-        reason = "`from_arg` gave this call a reference of its own, and nothing \
-                  keeps it past the read"
-    )]
-    unsafe {
-        holder.release();
-    }
+    drop(holder);
     read?;
     finished
 }
@@ -567,10 +562,11 @@ pub(crate) fn for_each_chunk(
 /// **What it spends:** what [`ByteSource`] holds, and one copy of the chunk
 /// being read.
 pub(crate) struct Reader<'c> {
+    /// The value every read is handed. It is the first field, so a drop
+    /// releases it before the source puts a file's position back.
+    holder: OwnedValue,
     /// The source.
     source: ByteSource,
-    /// The value every read is handed, released on drop.
-    holder: Value,
     /// The request, asked before each chunk.
     ctx: &'c mut Ctx,
     /// The chunk being read, and how much of it the codec has taken.
@@ -595,9 +591,15 @@ impl<'c> Reader<'c> {
         member: &'static str,
     ) -> Result<Self, Fault> {
         let (source, holder) = ByteSource::from_arg(ctx, value, member)?;
+        #[expect(
+            unsafe_code,
+            reason = "`from_arg` gave the reader a reference of its own, and \
+                      nothing keeps it past the reader"
+        )]
+        let holder = unsafe { OwnedValue::from_raw(holder) };
         Ok(Self {
-            source,
             holder,
+            source,
             ctx,
             pending: Vec::new(),
             at: 0,
@@ -635,7 +637,7 @@ impl Read for Reader<'_> {
             if self.ctx.deadline_expired() {
                 return Ok(0);
             }
-            match self.source.next_chunk(self.ctx, self.holder) {
+            match self.source.next_chunk(self.ctx, self.holder.get()) {
                 Ok(Some(chunk)) => {
                     self.pending.clear();
                     self.pending.extend_from_slice(chunk.bytes());
@@ -653,19 +655,6 @@ impl Read for Reader<'_> {
         self.at += n;
         self.consumed.set(self.consumed.get() + n as u64);
         Ok(n)
-    }
-}
-
-impl Drop for Reader<'_> {
-    fn drop(&mut self) {
-        #[expect(
-            unsafe_code,
-            reason = "`from_arg` gave the reader a reference of its own, and \
-                      nothing keeps it past the reader"
-        )]
-        unsafe {
-            self.holder.release();
-        }
     }
 }
 
@@ -928,17 +917,16 @@ fn lent_read<T>(
     read: impl FnOnce(&mut ByteSource, &mut Ctx, Value) -> Result<T, Fault>,
 ) -> Result<T, Fault> {
     let (mut source, holder) = ByteSource::from_arg(ctx, value, LENT_MEMBER)?;
-    let read = read(&mut source, ctx, holder);
-    let finished = source.finish();
-    drop(source);
     #[expect(
         unsafe_code,
         reason = "`from_arg` gave this call a reference of its own, and nothing \
                   keeps it past the read"
     )]
-    unsafe {
-        holder.release();
-    }
+    let holder = unsafe { OwnedValue::from_raw(holder) };
+    let read = read(&mut source, ctx, holder.get());
+    let finished = source.finish();
+    drop(source);
+    drop(holder);
     let read = read?;
     finished?;
     Ok(read)

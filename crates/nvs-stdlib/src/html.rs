@@ -172,7 +172,7 @@ use std::rc::Rc;
 use html5ever::tendril::{StrTendril, TendrilSink};
 use html5ever::tree_builder::{ElementFlags, NodeOrText, QuirksMode, TreeSink};
 use html5ever::{Attribute, QualName};
-use nvs_runtime::{Fault, NvsStr, Tag, Value};
+use nvs_runtime::{Fault, NvsStr, OwnedValue, Tag, Value};
 
 use crate::registry::{
     ClassDoc, Const, CoreClass, CoreMethod, CoreOption, CoreTy, ErrorDoc, MethodDoc, ParamDoc,
@@ -758,11 +758,9 @@ fn escaped_text(value: Value, subject: &str) -> Result<Value, Fault> {
         #[expect(
             unsafe_code,
             reason = "the argument slot holds a live reference for the length of \
-                      the call, which is `Value::retain`'s whole obligation"
+                      the call, which is `OwnedValue::retained`'s whole obligation"
         )]
-        unsafe {
-            value.retain();
-        }
+        let value = unsafe { OwnedValue::retained(value) }.into_raw();
         return Ok(value);
     };
     crate::str::built(planned.escaped_len(), |out| {
@@ -813,10 +811,8 @@ nvs_runtime::nvs_helper! {
             )]
             // SAFETY: the caller's argument slot is live for this call; the
             // reference taken here is the one the slot releases.
-            unsafe {
-                args[0].retain();
-            }
-            let marker = ctx.register_later(args[0], &placeholder, &error, deadline);
+            let callable = unsafe { OwnedValue::retained(args[0]) }.into_raw();
+            let marker = ctx.register_later(callable, &placeholder, &error, deadline);
             #[expect(
                 clippy::disallowed_methods,
                 reason = "ASCII markers and a token around the placeholder `Markup`'s string"
@@ -827,21 +823,19 @@ nvs_runtime::nvs_helper! {
         ctx.begin_capture();
         let answer = nvs_runtime::call_callable(ctx, args[0], &[]);
         let mut bytes = ctx.end_capture().unwrap_or_default();
-        let answer = answer?;
-        if answer.obj_ptr().is_some() {
-            let slot = markup_slot(answer, "the `Markup` `Core\\Html::later`'s callable returned");
-            if let Ok(slot) = slot {
-                bytes.extend_from_slice(slot.as_text().unwrap_or_default().as_bytes());
-            }
-        }
         #[expect(
             unsafe_code,
             reason = "`call_callable` answered with a reference this frame owns"
         )]
-        // SAFETY: as above, and nothing reads `answer` after this.
-        unsafe {
-            answer.release();
+        // SAFETY: as above, and nothing else releases it.
+        let answer = unsafe { OwnedValue::from_raw(answer?) };
+        if answer.get().obj_ptr().is_some() {
+            let slot = markup_slot(answer.get(), "the `Markup` `Core\\Html::later`'s callable returned");
+            if let Ok(slot) = slot {
+                bytes.extend_from_slice(slot.as_text().unwrap_or_default().as_bytes());
+            }
         }
+        drop(answer);
         let text = std::str::from_utf8(&bytes)
             .map_err(|_| crate::out::not_text("Core\\Html::later"))?;
         Ok(crate::instance::build(&MARKUP, [Value::text(text)]))
@@ -913,11 +907,9 @@ nvs_runtime::nvs_helper! {
         #[expect(
             unsafe_code,
             reason = "the slot holds a live reference for the length of the call, \
-                      which is `Value::retain`'s whole obligation"
+                      which is `OwnedValue::retained`'s whole obligation"
         )]
-        unsafe {
-            slot.retain();
-        }
+        let slot = unsafe { OwnedValue::retained(slot) }.into_raw();
         Ok(slot)
     }
 }
@@ -951,12 +943,10 @@ nvs_runtime::nvs_helper! {
         #[expect(
             unsafe_code,
             reason = "the argument slot holds a live reference for the length of \
-                      the call, which is `Value::retain`'s whole obligation"
+                      the call, which is `OwnedValue::retained`'s whole obligation"
         )]
-        unsafe {
-            args[0].retain();
-        }
-        Ok(crate::instance::build(&MARKUP, [args[0]]))
+        let literal = unsafe { OwnedValue::retained(args[0]) }.into_raw();
+        Ok(crate::instance::build(&MARKUP, [literal]))
     }
 }
 
@@ -1052,10 +1042,8 @@ nvs_runtime::nvs_helper! {
             reason = "the left argument is a live object for the length of the call, \
                       and the answer is a second reference to it"
         )]
-        unsafe {
-            args[0].retain();
-        }
-        Ok(args[0])
+        let answer = unsafe { OwnedValue::retained(args[0]) }.into_raw();
+        Ok(answer)
     }
 }
 
@@ -1180,12 +1168,10 @@ nvs_runtime::nvs_helper! {
         #[expect(
             unsafe_code,
             reason = "the slot's `Value` is owned by a receiver that is live for \
-                      the length of the call, which is `Value::retain`'s whole \
-                      obligation"
+                      the length of the call, which is `OwnedValue::retained`'s \
+                      whole obligation"
         )]
-        unsafe {
-            source.retain();
-        }
+        let source = unsafe { OwnedValue::retained(source) }.into_raw();
         Ok(source)
     }
 }
@@ -1227,12 +1213,10 @@ nvs_runtime::nvs_helper! {
         #[expect(
             unsafe_code,
             reason = "the argument slot holds a live reference for the length of \
-                      the call, which is `Value::retain`'s whole obligation"
+                      the call, which is `OwnedValue::retained`'s whole obligation"
         )]
-        unsafe {
-            args[0].retain();
-        }
-        Ok(crate::instance::build(&MARKUP, [args[0]]))
+        let source = unsafe { OwnedValue::retained(args[0]) }.into_raw();
+        Ok(crate::instance::build(&MARKUP, [source]))
     }
 }
 
