@@ -424,10 +424,6 @@ fn serve_generation(
     // channel, so the client's order is kept.
     let mut backlog: VecDeque<Message> = VecDeque::new();
 
-    // Each closed source the last watcher event named, with the hash of its
-    // text then ([`SourceTexts`]).
-    let mut source_texts = SourceTexts::default();
-
     // Each message's work, logged when the client asked (`count.work`).
     let mut counting = settings.count_work.then(Counting::default);
 
@@ -605,9 +601,6 @@ fn serve_generation(
                                         saved = index.generation();
                                     }
                                     backlog = VecDeque::new();
-                                    // Forgetting the last event's texts only
-                                    // lets a repeat of it start its turn.
-                                    source_texts = SourceTexts::default();
                                     nvs_runtime::long_idle::free_caches();
                                     nvs_runtime::budget::return_freed_memory();
                                     rest = Rest::LongIdle;
@@ -950,16 +943,19 @@ fn serve_generation(
                 }
                 if notification.method == DidChangeWatchedFiles::METHOD {
                     let only_sources = names_only_closed_sources(&notification.params, &documents);
-                    let sources = source_texts.moved(changed_closed_sources(
-                        &notification.params,
-                        &documents,
-                        &index,
-                        settings.scope,
-                        settings.root.as_deref(),
-                    ));
+                    let sources = moved_sources(
+                        changed_closed_sources(
+                            &notification.params,
+                            &documents,
+                            &index,
+                            settings.scope,
+                            settings.root.as_deref(),
+                        ),
+                        |key| index.disk_content(key),
+                    );
                     // An event that names only closed sources, each with the
-                    // text the event before found, moves nothing. Every kept
-                    // analysis stays current ([`SourceTexts`]).
+                    // text its record was built from, moves nothing. Every
+                    // kept analysis stays current ([`moved_sources`]).
                     if only_sources && sources.is_empty() {
                         continue;
                     }
@@ -5070,58 +5066,56 @@ const SETTINGS: &str = "**/nvs.toml";
 /// ([`SymbolIndex::input_moved`]).
 const EXTENSIONS: &str = "**/*.nvsx";
 
-/// Each closed source the last watcher event named, with the hash of its text
-/// then, or `None` for a file that could not be read.
+/// `named`, less each closed source whose text on disk is the text its index
+/// record was built from. `built` gives that record's hash by canonical key,
+/// or `None` where no record was built from the disk.
 ///
 /// A watcher can report one write as two events, a truncate and a write, and
-/// Windows often does. When both arrive after the write, each finds the same
-/// text, and the second turn would analyse every reader again over a text the
-/// first one already read. Which of the two happened then decided what the
-/// server kept at rest (`rule:programs/memory-comes-back-to-its-baseline`).
-/// So a file whose text is the one the event before found starts no turn.
-/// That is sound because a turn's work is a function of the file's text: the
-/// first turn re-analysed the open readers and queued the others against it.
+/// Windows often does. When both arrive after the write, the first turn
+/// analyses the open readers again and rebuilds the file's record from the
+/// text it read. The second event then finds that text and starts no turn, so
+/// which of the two happened does not decide what the server keeps at rest
+/// (`rule:programs/memory-comes-back-to-its-baseline`).
 ///
-/// **Cost:** one read and one hash of each closed source an event names, which
-/// the turn it starts reads anyway, and the paths of the last event, kept
-/// until the next one or the long idle.
-#[derive(Default)]
-struct SourceTexts(Vec<(PathBuf, Option<nvs_config::cache::Digest>)>);
-
-impl SourceTexts {
-    /// `named`, less each file whose text the event before found too. Keeps
-    /// the hash of each file in `named` for the next event.
-    fn moved(&mut self, named: Vec<PathBuf>) -> Vec<PathBuf> {
-        let texts: Vec<(PathBuf, Option<nvs_config::cache::Digest>)> = named
-            .into_iter()
-            .map(|path| {
-                let text = std::fs::read(&path).ok();
-                let digest = text.map(|text| nvs_config::cache::content_hash(&text));
-                (path, digest)
-            })
-            .collect();
-        let moved = texts
-            .iter()
-            .filter(|(path, digest)| {
-                digest.is_none()
-                    || !self
-                        .0
-                        .iter()
-                        .any(|(before, was)| before == path && was == digest)
-            })
-            .map(|(path, _)| path.clone())
-            .collect();
-        self.0 = texts;
-        moved
-    }
+/// **The record decides, never a read of the event before.** A turn reads the
+/// file after its event was judged, so a write that lands between the two is
+/// what the turn analyses. A hash kept from the event's own read then named
+/// the text before that write, and the next event of a write back to it
+/// started no turn: the server kept the diagnostics of a text no longer on
+/// disk. The record's hash is of the text the analysis loaded, so a write the
+/// last turn did not see always starts a turn. A file with no record, or with
+/// one an open buffer built, always does too.
+///
+/// **Cost:** one read and one hash of each closed source an event names. The
+/// turn it starts reads that file anyway. Nothing is kept between events.
+fn moved_sources(
+    named: Vec<PathBuf>,
+    built: impl Fn(&Path) -> Option<nvs_config::cache::Digest>,
+) -> Vec<PathBuf> {
+    named
+        .into_iter()
+        .filter(|path| {
+            let Some(built) = built(&canonical_key(path)) else {
+                return true;
+            };
+            std::fs::read(path)
+                .ok()
+                .is_none_or(|text| nvs_config::cache::content_hash(&text) != built)
+        })
+        .collect()
 }
 
-/// Whether every path a watcher event names is a `.nvs` file that no document
-/// has open. A payload that will not deserialize names something else.
+/// Whether a watcher event names at least one path, and every path it names is
+/// a `.nvs` file that no document has open. An event with no path is a rescan
+/// or a failed watch, which may have lost a change, so it names something else.
+/// So does a payload that will not deserialize.
 fn names_only_closed_sources(params: &serde_json::Value, documents: &Documents) -> bool {
     let Ok(params) = serde_json::from_value::<DidChangeWatchedFilesParams>(params.clone()) else {
         return false;
     };
+    if params.changes.is_empty() {
+        return false;
+    }
     let open: Vec<PathBuf> = documents
         .iter()
         .filter_map(|document| document.path().map(canonical_key))
@@ -5557,22 +5551,38 @@ mod work {
         assert!(many <= 2, "a completion resolved {many} paths");
     }
 
-    /// A second watcher event for a file whose text did not move since the
-    /// first starts no turn, and one whose text moved does.
+    /// A watcher event for a closed file starts no turn only when the file's
+    /// text is the one its record was built from. Two events over the same
+    /// text both start a turn while the record is of another text: the turn
+    /// of the first may have read a text written after it was judged.
     #[test]
-    fn a_second_event_over_the_same_text_starts_no_turn() {
+    fn an_event_starts_no_turn_only_over_the_text_its_record_was_built_from() {
+        use nvs_config::cache::content_hash;
         let dir = nvs_repo::scratch("lsp-source-texts");
         let path = dir.join("Helper.nvs");
-        std::fs::write(&path, "<?nvs\n").expect("a scratch write");
-        let mut texts = super::SourceTexts::default();
         let named = || vec![path.clone()];
-        assert_eq!(texts.moved(named()), named());
-        assert!(texts.moved(named()).is_empty());
-        std::fs::write(&path, "<?nvs\necho 1;\n").expect("a scratch write");
-        assert_eq!(texts.moved(named()), named());
+        let before = "<?nvs\n";
+        let after = "<?nvs\necho 1;\n";
+        std::fs::write(&path, after).expect("a scratch write");
+        let of_before = |_: &std::path::Path| Some(content_hash(before.as_bytes()));
+        assert_eq!(super::moved_sources(named(), of_before), named());
+        assert_eq!(super::moved_sources(named(), of_before), named());
+        let of_after = |_: &std::path::Path| Some(content_hash(after.as_bytes()));
+        assert!(super::moved_sources(named(), of_after).is_empty());
+        assert_eq!(super::moved_sources(named(), |_| None), named());
         std::fs::remove_file(&path).expect("a scratch delete");
-        assert_eq!(texts.moved(named()), named());
-        assert_eq!(texts.moved(named()), named());
+        assert_eq!(super::moved_sources(named(), of_after), named());
+    }
+
+    /// A watcher event with no path is a rescan, so it is not taken for an
+    /// event over closed sources whose texts did not move.
+    #[test]
+    fn a_rescan_is_not_an_event_over_closed_sources() {
+        let params = serde_json::json!({ "changes": [] });
+        assert!(!super::names_only_closed_sources(
+            &params,
+            &super::Documents::default()
+        ));
     }
 
     /// A watcher burst forwarded after the client's `shutdown` is skipped, and

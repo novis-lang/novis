@@ -1886,6 +1886,16 @@ impl SymbolIndex {
     /// that text and read no file for it. **Cost:** one `metadata` call per
     /// mark of a record built from the disk, and the kept text of a compared
     /// file until it is marked again.
+    /// The hash of the text the record of the file at the canonical `key` was
+    /// built from, where that text was read from the disk. `None` for a file
+    /// with no record, or one an open buffer built.
+    pub(crate) fn disk_content(&self, key: &Path) -> Option<Digest> {
+        self.files
+            .get(key)
+            .filter(|indexed| !indexed.from_buffer)
+            .map(|indexed| indexed.content)
+    }
+
     fn unchanged_on_disk(&mut self, documents: &Documents, key: &Path) -> bool {
         let Some(indexed) = self.files.get(key) else {
             return false;
