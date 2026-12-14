@@ -26,6 +26,10 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **A Windows `cargo test` while a WSL loop runs needs `-j 4`.** In `macos-heap-at-rest`'s stage 2,
+  `cargo test --lib <name>` failed twice with "the paging file is too small" (os error 1455) while
+  WSL held memory, and `bun nv linux-test --lib` over every crate was killed. With `-j 4` it built.
+  See `docs/agent/commands.md` § *Verifying*.
 - **A growth case that is red only on CI reproduces in WSL under CPU load.** In
   `macos-heap-at-rest`'s stage 2, `a_disk_change_grows_nothing` was green 25 of 25 in WSL, and red
   15 of 20 with 16 busy shell loops beside the test binary. A `blocks` build traced at a few sizes
