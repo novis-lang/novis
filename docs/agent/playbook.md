@@ -398,7 +398,7 @@ session the bullets it ranks highest for the live goal, and names how many more 
   says `parsed=0` on a warm start. A `--blocks` build changes the binary's stamp, so its first
   run is cold, and the warm one is the second. See `tools/nv/cmd/lsp-start.ts`.
 - **Check a sweep's red log's date before you fix what it names.** In `cold-memory-returns`'s
-  session 22, the sweep named `zero-growth-lsp` and `rest-lsp` red, from logs under
+  session 22, the sweep named `lsp-heap-flat-over-runs` and `rest-lsp` red, from logs under
   `.looper/loops/main/checks/` written before the fixes landed. Both were green on the head. A
   `looper check --name` run writes its log to `.looper/checks/`. See `looper.toml`.
 - **Split a resting private-memory drift by owner with one environment variable per run.** In

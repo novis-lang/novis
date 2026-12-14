@@ -56,7 +56,12 @@ stay O(in-flight); then simplicity, since no fix has to chase a scheduling offse
 - The floors `zero-growth-serve` and `zero-growth-lsp` are renamed for what they check
   (`serve-heap-flat-over-runs`, `lsp-heap-flat-over-runs`), and `rule:programs/memory-comes-back-to-its-baseline`'s
   *Every operation grows nothing* paragraph states the shape. Test time is spent on purpose: about 20
-  times the runs of before, within the floor's 3600 s.
+  times the runs of before, within the floor's 3600 s. Measured in a debug build on Windows:
+  `lsp_zero_growth` 303 s, `zero_growth` 210 s, `cold_memory` 556 s, its walk cases the longest
+  at about 9 minutes each. The 200 rounds fit, so every round case takes the same counts.
+- `nvs_test::growth` is the one home of `READ_AFTER`, `OFFSET` and the verdict `assert_flat`, so
+  the three suites cannot drift apart (priority: simplicity). A planted leak of one 16-byte block
+  per `didOpen` read exactly `+3200` (`[1099091, 1099891, 1100691, 1101491, 1102291]`) and failed.
 The scheduling-offset items (±64, −4/+156, Windows `+24`, macOS `-402`/`-1526`/`+48`) are dropped
 unless the new check still reads them growing with the run count.
 
@@ -319,10 +324,10 @@ and the live heap by allocation site, so one macOS CI run names the cause.
   - [x] The −80 is named and fixed: a record's looked-up names are the index's own copy (`share_looked_up`).
   - [x] The ±64 is named and fixed: one copy of each declared name per parse cache (`261ab35600`). The loop read 23 of 30 after it.
 - [ ] The three suites judge growth by the run count, as the standing decision says.
-  - [ ] One helper per suite reads the heap after runs 2, 52, 102, 152 and 202 and fails above `OFFSET`.
-  - [ ] `zero_growth.rs`, `lsp_zero_growth.rs` and `cold_memory.rs` use it, and each module doc says the shape.
-  - [ ] A planted leak of one 16-byte block per run turns a case red, and is removed.
-  - [ ] The rule fragment and the two floor checks are rewritten and renamed.
+  - [x] One helper reads the heap after runs 2, 52, 102, 152 and 202 and fails above `OFFSET` (`nvs_test::growth`).
+  - [x] `zero_growth.rs`, `lsp_zero_growth.rs` and `cold_memory.rs` use it, and each module doc says the shape.
+  - [x] A planted leak of one 16-byte block per run turns a case red, and is removed.
+  - [x] The rule fragment and the two floor checks are rewritten and renamed.
   - [ ] The WSL load loop (`loop-disk.sh 30 16`) is green 30 of 30.
 - [ ] Under a push run's load, the growth tests are green on macOS, Linux and Windows.
 - [ ] `.github/workflows/heap-at-rest.yml` is deleted.
@@ -335,56 +340,40 @@ and the live heap by allocation site, so one macOS CI run names the cause.
 
 ### State
 
-`origin/main` is `9d4a6eb0d1`; local `main` is ahead, not pushed. Nightly 49137129601 is of
-`683af853c5`, before the lock sweep, and its reds are this goal's growth cases, which the acceptance
-sweep reported again. The user decided on 2026-12-14 that a leak is growth with the run count, and
-the standing decision *A leak is growth with the run count* gives the shape. Nothing of it is built
-yet.
+`origin/main` is `9d4a6eb0d1`; local `main` is ahead, not pushed. Nightly 49137129601's reds are
+this goal's growth cases under the old exact-zero check, of `683af853c5`.
 
-**The ±64 is fixed (`261ab35600`).** A traced loop kept both readings' dumps
-(`.agent-tmp/sites.py <before> <after> <frame pattern>` counts traced blocks per site): the absorb
-path kept 6 `Framework\Helper`-sized declared names at the first reading and 8 at the second.
-Cached checked outputs pinned the names of whichever walk had checked them.
-`nvs_hir::DeclaredNames` gives every walk over one parse cache one copy. Build, clippy and the new
-unit test `a_name_declared_again_shares_the_first_copy_until_the_table_rests` are green. The
-default build's WSL load loop read 23 of 30 after it (21 of 30 before), with `±77`, `+96` and
-`+19` left. Under the new check those are offsets, and they are dropped unless they grow with the
-run count.
+**The run-count check is built.** `nvs_test::growth` (`crates/nvs-test/src/growth.rs`) has
+`READ_AFTER`, `LAST_RUN`, `OFFSET` and `assert_flat`. `zero_growth.rs`'s and `lsp_zero_growth.rs`'s
+`growth` read after each run `READ_AFTER` names, and `cold_memory.rs`'s unload rounds and
+`walk_rests` do the same over rounds. The one-event cases (`a_cores_first_request_grows_nothing`,
+the burst case now named `after_the_long_idle_the_live_heap_is_back_at_the_baseline`, twelve
+programs, the first connection and job) are judged by `OFFSET` once. The rule fragment's
+*Every operation grows nothing* paragraph and the floor ids `serve-heap-flat-over-runs` and
+`lsp-heap-flat-over-runs` say the shape. Build and clippy are green, and all three suites are
+green on Windows in a debug build (303 s, 210 s, 556 s). A planted `didOpen` leak read `+3200` and
+failed, and is removed.
 
 ### Next
 
-1. Build the check. In each of `crates/nvs-cli/tests/zero_growth.rs`,
-   `crates/nvs-lsp/tests/lsp_zero_growth.rs` and `crates/nvs-cli/tests/cold_memory.rs`, replace
-   `RUNS` and `growth`/`assert_none_grew` (`zero_growth.rs:447`, `:461`, the watched run at `:866`;
-   `lsp_zero_growth.rs:387`, `:414`) with readings after runs 2, 52, 102, 152 and 202 and one
-   verdict: fail when the last is more than `OFFSET` = 1536 bytes above the first, naming every
-   reading. Keep the `blocks` diff between the first and last reading. `cold_memory.rs`: the round
-   cases (`:1149` `the rounds`) take the same counts if they fit; the one-event cases (`:770`,
-   `:1251`) are judged by `OFFSET` once. Rewrite each module doc. Time one suite in a debug build
-   first and write the figure in the decision.
-2. Plant a leak of one 16-byte block per run (a `Box::leak` of `[0u8; 16]` in a scratch edit of a
-   request path, such as `nvs-lsp`'s hover handler and `nvs-server`'s request end), run one case of
-   each suite by name, see it red, and remove the plant before committing.
-3. Rewrite `docs/rules/programs/memory-comes-back-to-its-baseline.md`'s *Every operation grows
-   nothing* paragraph (line 55) and its opening "held to the byte" for the shape. Rename the floor
-   checks in `docs/goals/README.md` (`zero-growth-serve` at line 36, `zero-growth-lsp`) to
-   `serve-heap-flat-over-runs` and `lsp-heap-flat-over-runs` with names that say the check, and
-   grep `docs/agent/playbook.md:397` and `tools/` for the old ids. Then `looper lint`.
-4. `bun nv linux-test --test lsp_zero_growth a_disk_change_grows_nothing` and
-   `MSYS_NO_PATHCONV=1 wsl -e sh /mnt/e/mwl/.agent-tmp/loop-disk.sh 30 16` (check its `BIN` hash)
-   until 30 of 30 green. A red that grows with the count is a real leak and stays a fix.
-5. Commit, then `bun nv ci --push` (edit nothing while it runs), confirm with `git ls-remote`, and
-   `gh workflow run heap-at-rest.yml --ref main` once. Green on all three legs: delete
-   `heap-at-rest.yml` and `data/gaps/nvs-cli/on-macos-the-live-heap-at-rest-moves-after-requests.json`,
-   then close: build, clippy, this goal's tests by name, `bun nv close --goal macos-heap-at-rest`.
+1. `bun nv linux-test --test lsp_zero_growth a_disk_change_grows_nothing` and
+   `MSYS_NO_PATHCONV=1 wsl -e sh /mnt/e/mwl/.agent-tmp/loop-disk.sh 30 16` (check its `BIN` hash;
+   one run now takes about 200 runs per kind, so the loop takes longer) until 30 of 30 green. A red
+   that grows with the count is a real leak and stays a fix.
+2. `bun nv ci --push` (edit nothing while it runs), confirm with `git ls-remote`, and
+   `gh workflow run heap-at-rest.yml --ref main` once. Watch the per-test time on CI: nextest's
+   `ci` profile stops a test at 30 minutes, and `cold_memory`'s walk cases take about 9 minutes
+   here. A Windows runner several times slower may reach that bound; if so, the case's rounds are
+   the cost to cut, keeping `16 × extra runs > 2 × OFFSET`.
+3. Green on all three legs: delete `.github/workflows/heap-at-rest.yml` and
+   `data/gaps/nvs-cli/on-macos-the-live-heap-at-rest-moves-after-requests.json`, then close: build,
+   clippy, this goal's tests by name, `bun nv close --goal macos-heap-at-rest`.
 
 On Windows, `cargo test` without `-j 4` ran out of page file while WSL held memory. Build in WSL
 alone, or pass `-j 4`.
 
-Expected red until step 1 lands: `lsp_zero_growth` `a_disk_change_grows_nothing` under load on
-Linux and macOS, `zero_growth` `a_cancelled_or_limited_request_grows_nothing` and `cold_memory`
-`a_long_idle_after_many_programs_leaves_the_rest_of_a_few` on macOS, and `cold_memory`
-`walks_of_other_files_leave_the_rest_where_it_was` on Windows.
+No growth test is expected red now. A red is either a real per-run leak or an offset above 1536,
+and its message lists all five readings, which tell the two apart.
 
 ### Backlog
 

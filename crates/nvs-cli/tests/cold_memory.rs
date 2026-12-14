@@ -16,10 +16,17 @@
 //! here read the server's output and allocate in this process, so a server case shares the lock
 //! with the other server cases and never runs beside a language server case.
 //!
+//! **A reading at rest is judged as `zero_growth.rs` judges it** ([`nvs_test::growth`]). A case
+//! of rounds runs two rounds to warm up and 200 more, and reads the heap at rest after each round
+//! [`READ_AFTER`] names. A case of one event, such as the first connection, reads it before and
+//! after. Either fails when its last reading is more than [`nvs_test::growth::OFFSET`] bytes above
+//! its first. A smaller step is a fixed offset, such as which thread made a block, and a one-time
+//! residue is not growth.
+//!
 //! **A build with the `blocks` feature names where a server case's growth comes from**, as
 //! `zero_growth.rs` does. Each server dumps its live blocks into the case's `blocks/` folder at
-//! every reading at rest, and a case whose two readings differ prints the threads alive at both
-//! and the allocation sites whose live bytes differ ([`nvs_runtime::blocks::diff`]).
+//! every reading at rest, and a case that grew prints the threads alive at its first and last
+//! reading and the allocation sites whose live bytes differ ([`nvs_runtime::blocks::diff`]).
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpStream};
@@ -30,6 +37,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use lsp_server::{Connection, Message, Notification, Request, RequestId, Response};
+use nvs_test::growth::{LAST_RUN, READ_AFTER, assert_flat};
 use nvs_test::temp::TempDir;
 use parking_lot::{Mutex, RwLock, RwLockReadGuard};
 use serde_json::{Value, json};
@@ -270,7 +278,7 @@ impl Editor {
 
     /// Moves the server's idle clock past the long idle, waits for the line the server logs once
     /// the long idle freed its analysis state, and returns the process's live heap at rest then.
-    fn long_idle(&mut self) -> isize {
+    fn long_idle(&mut self) -> i64 {
         self.notify(nvs_lsp::IDLE, json!({ "seconds": 630 }));
         self.wait_for(|message| {
             notification(message, "window/logMessage")
@@ -330,14 +338,14 @@ fn notification<'a>(message: &'a Message, method: &str) -> Option<&'a Value> {
 
 /// The process's live heap once two readings in a row are equal. A thread the server stopped may
 /// still be giving its last blocks back when the server logs its line.
-fn live_at_rest() -> isize {
+fn live_at_rest() -> i64 {
     let start = Instant::now();
     let mut last = nvs_runtime::budget::process_live_bytes();
     loop {
         std::thread::sleep(Duration::from_millis(50));
         let now = nvs_runtime::budget::process_live_bytes();
         if now == last {
-            return now;
+            return i64::try_from(now).expect("a live heap fits an i64");
         }
         assert!(
             start.elapsed() < BOUND,
@@ -530,7 +538,7 @@ impl Served {
         }
     }
 
-    /// Prints what the dumps at `before` and at the last reading say about `grown` bytes, in a
+    /// Prints what the dumps at `before` and at the last reading say about `readings` that grew, in a
     /// `blocks` build where both exist. Otherwise nothing.
     #[cfg_attr(
         feature = "blocks",
@@ -539,18 +547,18 @@ impl Served {
             reason = "the sites print beside the failure that names the case"
         )
     )]
-    fn report(&self, case: &str, grown: i64, before: Option<PathBuf>) {
+    fn report(&self, case: &str, readings: &[i64], before: Option<PathBuf>) {
         #[cfg(feature = "blocks")]
-        if grown != 0
+        if nvs_test::growth::grew(readings)
             && let (Some(before), Some(after)) = (before, self.dumped())
         {
             eprintln!(
-                "{case} grew {grown} bytes:\n{}",
+                "{case} grew, readings {readings:?}:\n{}",
                 nvs_runtime::blocks::diff(&before, &after)
             );
         }
         #[cfg(not(feature = "blocks"))]
-        let _ = (case, grown, before);
+        let _ = (case, readings, before);
     }
 
     fn said(&self) -> String {
@@ -719,10 +727,10 @@ fn a_heavy_request_leaves_no_cached_blocks_once_its_worker_is_idle() {
     served.rest_every_core();
 }
 
-/// A burst of every operation kind, then the long idle: the live heap equals the baseline taken
-/// at the first long idle, to the byte.
+/// A burst of every operation kind, then the long idle: the live heap is back at the baseline
+/// taken at the first long idle. The burst is one event, so the two readings are judged once.
 #[test]
-fn after_the_long_idle_the_live_heap_is_the_baseline_to_the_byte() {
+fn after_the_long_idle_the_live_heap_is_back_at_the_baseline() {
     let _one = ONE_AT_A_TIME.write();
     let dir = editor_tree();
     let mut editor = Editor::start(dir.root());
@@ -766,15 +774,11 @@ function tool2(int $n): int
         json!({ "changes": [{ "uri": lib_uri.as_str(), "type": 2 }] }),
     );
     let after = editor.long_idle();
-    assert_eq!(
-        after - baseline,
-        0,
-        "after the long idle the live heap is {after} bytes, and its baseline is {baseline}"
-    );
+    assert_flat(&[("a burst of every kind", vec![baseline, after])]);
 }
 
-/// Bursts that walk two sets of files in turn, each burst followed by the long idle: every rest
-/// equals the first, to the byte. Opening a library file makes it an entry of the index, and the
+/// Bursts that walk two sets of files in turn, each burst followed by the long idle: the rest
+/// does not grow with the rounds. Opening a library file makes it an entry of the index, and the
 /// long idle gives its files back to the program that reads them. Each walk opens a file, asks
 /// what an editor shows of it, types into a method and closes it, as `bun nv lsp-start --walk`
 /// does.
@@ -784,36 +788,30 @@ fn walks_of_other_files_leave_the_rest_where_it_was() {
         &["src/Base.nvs", "src/Helper.nvs", "tools/lib0.nvs"],
         &["src/Part.nvs", "tools/lib1.nvs", "tools/lib2.nvs"],
     ]);
-    let steps: Vec<isize> = rests.iter().map(|rest| rest - rests[0]).collect();
-    assert!(
-        steps.iter().all(|&step| step == 0),
-        "each rest against the first: {steps:?} bytes (rests {rests:?})"
-    );
+    assert_flat(&[("walks of two sets of files", rests)]);
 }
 
-/// A walk of a class that no class extends, then of the class `Part` extends: every rest equals
-/// the first, to the byte. Only the second walk copies the lenders, so before the long idle gave
+/// A walk of a class that no class extends, then of the class `Part` extends: the rest does not
+/// grow with the rounds. Only the second walk copies the lenders, so before the long idle gave
 /// them one layout, the first rest was 1336 bytes above every later one on Windows.
 #[test]
 fn walks_of_one_library_file_and_then_another_leave_the_rest_where_it_was() {
     let rests = walk_rests(&[&["src/Helper.nvs"], &["src/Base.nvs"]]);
-    let steps: Vec<isize> = rests.iter().map(|rest| rest - rests[0]).collect();
-    assert!(
-        steps.iter().all(|&step| step == 0),
-        "each rest against the first: {steps:?} bytes (rests {rests:?})"
-    );
+    assert_flat(&[("walks of one library file and then another", rests)]);
 }
 
-/// Walks `sets` in turn, eight rounds, each followed by the long idle, and returns each rest.
-fn walk_rests(sets: &[&[&str]]) -> Vec<isize> {
+/// Walks `sets` in turn, [`LAST_RUN`] rounds, each followed by the long idle, and returns the
+/// rest after each round [`READ_AFTER`] names. Every round it names is even, so each reading
+/// follows a walk of the same set.
+fn walk_rests(sets: &[&[&str]]) -> Vec<i64> {
     let _one = ONE_AT_A_TIME.write();
     let dir = editor_tree();
     let mut editor = Editor::start(dir.root());
     let mut version = 1;
     // The live heap read is the whole process's, this list included, so the list has its room
     // before the first reading.
-    let mut rests = Vec::with_capacity(8);
-    for round in 0..8 {
+    let mut rests = Vec::with_capacity(READ_AFTER.len());
+    for round in 1..=LAST_RUN {
         for file in sets[round % sets.len()] {
             let path = dir.root().join(file);
             let text = std::fs::read_to_string(&path).expect("the tree's file is there");
@@ -851,7 +849,10 @@ fn walk_rests(sets: &[&[&str]]) -> Vec<isize> {
             editor.change(&path, version, &text);
             editor.close(&path);
         }
-        rests.push(editor.long_idle());
+        let rest = editor.long_idle();
+        if READ_AFTER.contains(&round) {
+            rests.push(rest);
+        }
     }
     rests
 }
@@ -1117,7 +1118,7 @@ const REREADS: usize = 20;
 const POLL: Duration = Duration::from_millis(20);
 
 /// The first request after an unload compiles the program on the core that takes it, and that
-/// core keeps nothing of it. The server serves on two cores, and each round sends requests at
+/// core keeps nothing of it: the rest does not grow with the rounds. The server serves on two cores, and each round sends requests at
 /// once, so either core may compile. The program's file watches are set by the watch thread,
 /// so no core waits on the file watcher.
 #[test]
@@ -1138,20 +1139,20 @@ fn a_first_request_after_an_unload_grows_nothing_on_any_core() {
         });
         unload(&served);
     };
-    // The first round makes what the process keeps once, such as the store's files.
-    round();
-    let before = live_once_rested(&served);
-    let first = served.dumped();
-    for _ in 0..4 {
+    // The first rounds make what the process keeps once, such as the store's files.
+    let mut readings = Vec::with_capacity(READ_AFTER.len());
+    let mut first = None;
+    for run in 1..=LAST_RUN {
         round();
+        if READ_AFTER.contains(&run) {
+            readings.push(live_once_rested(&served));
+            if first.is_none() {
+                first = served.dumped();
+            }
+        }
     }
-    let after = live_once_rested(&served);
-    served.report("the rounds", after - before, first);
-    assert_eq!(
-        after - before,
-        0,
-        "the rounds left the live heap above where the first one left it"
-    );
+    served.report("the rounds", &readings, first);
+    assert_flat(&[("a first request after an unload", readings)]);
 }
 
 /// The program [`a_long_idle_after_many_programs_leaves_the_rest_of_a_few`] serves. `/few`
@@ -1175,8 +1176,8 @@ fn spawning() -> String {
 
 /// The long idle keeps nothing of the programs it unloaded: no room in the tables of loaded
 /// programs, no path, and no file watch. The server runs two job programs, rests, then runs
-/// twelve at once and rests again. Each rest unloads every program, so both rests have the
-/// same live heap. Before the fix, the second rest kept 2881 bytes: the room of the tables and
+/// twelve at once and rests again. Each rest unloads every program, so the two rests are judged
+/// as one event. Before the fix, the second rest kept 2881 bytes: the room of the tables and
 /// of the watcher's sets, and one path per unloaded program. The server serves on one core,
 /// because a core's first compile makes 48 bytes of per-thread state there.
 #[test]
@@ -1205,18 +1206,13 @@ fn a_long_idle_after_many_programs_leaves_the_rest_of_a_few() {
     let first = served.dumped();
     assert_eq!(served.get("/many"), "12", "{}", served.said());
     unload(&served);
-    let many = live_once_rested(&served);
-    served.report("twelve programs", many - few, first);
-    assert_eq!(
-        many - few,
-        0,
-        "the rest after twelve programs kept more than the rest after two: {}",
-        served.said()
-    );
+    let readings = vec![few, live_once_rested(&served)];
+    served.report("twelve programs", &readings, first);
+    assert_flat(&[("twelve programs after two", readings)]);
 }
 
 /// The first database connection and the first job a server runs after its first long idle
-/// leave nothing at the next long idle. The core closes its pooled connection there and frees
+/// leave nothing at the next long idle, judged as one event. The core closes its pooled connection there and frees
 /// the pool's room, the job's app folder is forgotten, and neither the data folder's reserved
 /// folders nor SQLite's session statements are made on first use. Before the fix, `bun nv
 /// serve-mem --copies 16` stepped by 1312 bytes at the rest after its first scheduled job.
@@ -1247,14 +1243,9 @@ fn the_first_connection_and_job_leave_nothing_at_the_long_idle() {
     let first = served.dumped();
     assert_eq!(served.get("/db"), "ok", "{}", served.said());
     unload(&served);
-    let after = live_once_rested(&served);
-    served.report("the first connection and job", after - before, first);
-    assert_eq!(
-        after - before,
-        0,
-        "the rest after the first connection and job kept more: {}",
-        served.said()
-    );
+    let readings = vec![before, live_once_rested(&served)];
+    served.report("the first connection and job", &readings, first);
+    assert_flat(&[("the first connection and job", readings)]);
 }
 
 /// After the long idle unloaded a program of two files, an edit to one of them lowers that

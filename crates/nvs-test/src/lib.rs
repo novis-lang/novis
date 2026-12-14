@@ -179,6 +179,7 @@
 
 pub mod case;
 pub mod expect;
+pub mod growth;
 pub mod request;
 pub mod run;
 pub mod section;

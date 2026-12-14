@@ -1,5 +1,5 @@
-//! The tenth run of every language server operation leaves the process's live heap where the
-//! second run left it, to the byte (`rule:programs/memory-comes-back-to-its-baseline`).
+//! No language server operation makes the process's live heap grow with the number of runs
+//! (`rule:programs/memory-comes-back-to-its-baseline`).
 //!
 //! The server runs on a thread of this process, over an in-memory connection, as `walk.rs` runs
 //! it. [`nvs_runtime::budget::process_live_bytes`] is the whole process's live heap, so it counts
@@ -8,10 +8,12 @@
 //! server sends: every message is read and dropped, and a request from the server is answered
 //! with `null`.
 //!
-//! An operation kind runs once to warm up, once more, and then eight more times. The heap is read
-//! at rest after the second run and after the tenth ([`at_rest`]), and any difference is growth.
-//! A case runs every kind it covers before it fails, so its message names each kind that grew
-//! and by how many bytes.
+//! An operation kind runs twice to warm up and 200 times more. The heap is read at rest
+//! ([`at_rest`]) after each run [`nvs_test::growth::READ_AFTER`] names, and the kind grew when its
+//! last reading is more than [`nvs_test::growth::OFFSET`] bytes above its first. A smaller step is
+//! a fixed offset, such as which thread built a record, and does not grow with the runs. A case
+//! runs every kind it covers before it fails, so its message names each kind that grew and all
+//! five of its readings.
 //!
 //! The tree is generated under neutral names: the program's entry, `Framework\Base`,
 //! `Framework\Helper` and a few parts. Nothing here waits on time: [`at_rest`] reads the heap
@@ -24,15 +26,13 @@ use std::time::{Duration, Instant};
 
 use lsp_server::{Connection, Message, Notification, Request, RequestId, Response};
 use lsp_types::{InitializeParams, Uri, WorkspaceFolder};
+use nvs_test::growth::{LAST_RUN, READ_AFTER, assert_flat};
 use nvs_test::temp::TempDir;
 use parking_lot::Mutex;
 use serde_json::{Value, json};
 
 /// The live heap is the process's, so only one case measures at a time.
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
-
-/// How many times each operation kind runs. The heap is compared after the second and the last.
-const RUNS: usize = 10;
 
 /// How long one wait for a message may take before the case fails.
 const BOUND: Duration = Duration::from_secs(60);
@@ -337,13 +337,13 @@ fn at(text: &str, needle: &str, after: usize) -> Value {
 }
 
 /// The process's live heap once two readings in a row by [`Client::rested`] are equal.
-fn at_rest(client: &mut Client) -> isize {
+fn at_rest(client: &mut Client) -> i64 {
     let mut last = client.rested();
     for _ in 0..REREADS {
         let now = client.rested();
         if now == last {
             dump_blocks();
-            return now;
+            return i64::try_from(now).expect("a live heap fits an i64");
         }
         last = now;
     }
@@ -374,9 +374,9 @@ fn last_dump() -> Option<PathBuf> {
     LAST_DUMP.lock().clone()
 }
 
-/// Runs `kind` [`RUNS`] times and returns how many bytes the tenth run left beyond the second.
-/// Where both readings dumped, growth prints the threads alive at each and the allocation sites
-/// whose live bytes differ ([`nvs_runtime::blocks::diff`]).
+/// Runs `kind` [`LAST_RUN`] times and returns the heap at rest after each run [`READ_AFTER`]
+/// names. Where the first and the last reading dumped, a kind that grew prints the threads alive
+/// at each and the allocation sites whose live bytes differ ([`nvs_runtime::blocks::diff`]).
 #[cfg_attr(
     feature = "blocks",
     expect(
@@ -384,44 +384,33 @@ fn last_dump() -> Option<PathBuf> {
         reason = "the sites print beside the failure that names the kind"
     )
 )]
-fn growth(client: &mut Client, mut kind: impl FnMut(&mut Client)) -> isize {
-    kind(client);
-    kind(client);
-    let second = at_rest(client);
-    let before = last_dump();
-    for _ in 2..RUNS {
+fn growth(client: &mut Client, mut kind: impl FnMut(&mut Client)) -> Vec<i64> {
+    // The list has its room before the first reading, because the live heap is this process's.
+    let mut readings = Vec::with_capacity(READ_AFTER.len());
+    let mut before = None;
+    for run in 1..=LAST_RUN {
         kind(client);
-        if cfg!(feature = "blocks") && std::env::var_os("NVS_BLOCKS_DIR").is_some() {
+        if READ_AFTER.contains(&run) {
+            readings.push(at_rest(client));
+            if before.is_none() {
+                before = last_dump();
+            }
+        } else if cfg!(feature = "blocks") && std::env::var_os("NVS_BLOCKS_DIR").is_some() {
             at_rest(client);
         }
     }
-    let grown = at_rest(client) - second;
     #[cfg(feature = "blocks")]
-    if grown != 0
+    if nvs_test::growth::grew(&readings)
         && let (Some(before), Some(after)) = (before, last_dump())
     {
         eprintln!(
-            "a kind grew {grown} bytes:\n{}",
+            "a kind grew, readings {readings:?}:\n{}",
             nvs_runtime::blocks::diff(&before, &after)
         );
     }
     #[cfg(not(feature = "blocks"))]
     let _ = before;
-    grown
-}
-
-/// Fails with every kind in `grown` whose growth is not zero, and its bytes.
-fn assert_none_grew(grown: &[(&str, isize)]) {
-    let named: Vec<String> = grown
-        .iter()
-        .filter(|(_, bytes)| *bytes != 0)
-        .map(|(kind, bytes)| format!("{kind}: {bytes} bytes"))
-        .collect();
-    assert!(
-        named.is_empty(),
-        "the tenth run left the live heap above the second:\n{}",
-        named.join("\n")
-    );
+    readings
 }
 
 /// A settled tree with `src/Part1.nvs` open.
@@ -526,14 +515,14 @@ fn every_request_kind_grows_nothing() {
     let _one = ONE_AT_A_TIME.lock();
     let (_dir, mut client, path, text) = settled("requests");
     let kinds = requests(&path, &text);
-    let grown: Vec<(&str, isize)> = kinds
+    let grown: Vec<(&str, Vec<i64>)> = kinds
         .iter()
         .map(|(method, params)| {
             let bytes = growth(&mut client, |client| client.call(method, params.clone()));
             (*method, bytes)
         })
         .collect();
-    assert_none_grew(&grown);
+    assert_flat(&grown);
 }
 
 #[test]
@@ -571,7 +560,7 @@ fn every_edit_kind_grows_nothing() {
         client.change(&path, back.clone());
     });
     grown.push(("an incremental edit", bytes));
-    assert_none_grew(&grown);
+    assert_flat(&grown);
 }
 
 #[test]
@@ -584,7 +573,7 @@ fn open_and_close_grow_nothing() {
         client.open(&other, &text);
         client.close(&other);
     });
-    assert_none_grew(&[("an open and a close", bytes)]);
+    assert_flat(&[("an open and a close", bytes)]);
 }
 
 #[test]
@@ -612,7 +601,7 @@ fn a_disk_change_grows_nothing() {
         dir.write("src/Helper.nvs", HELPER);
         client.wait_for(|message| has_no_error(message, &open));
     });
-    assert_none_grew(&[("a change on disk", bytes)]);
+    assert_flat(&[("a change on disk", bytes)]);
 }
 
 /// Whether `message` publishes diagnostics of `open` with an error, and none of them says

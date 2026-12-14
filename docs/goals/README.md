@@ -33,15 +33,15 @@ floor:
     timeout: 3600
     floor: true
     from: allocator-returns-memory
-  - id: zero-growth-serve
-    name: "the tenth run of every server operation leaves the live heap where the second left it, error and cancel paths included"
+  - id: serve-heap-flat-over-runs
+    name: "over 200 runs of every server operation, error and cancel paths included, the live heap at rest ends at most 1536 bytes above where it started"
     run: [cargo, test, --test, zero_growth]
     tests: [every_request_kind_grows_nothing, every_failing_request_kind_grows_nothing, a_cancelled_or_limited_request_grows_nothing, every_reload_kind_grows_nothing, nvs_reload_grows_nothing, a_scheduled_job_grows_nothing, a_watched_test_run_grows_nothing]
     timeout: 3600
     floor: true
     from: cold-memory-returns
-  - id: zero-growth-lsp
-    name: the tenth run of every language server request and edit kind leaves the live heap where the second left it
+  - id: lsp-heap-flat-over-runs
+    name: "over 200 runs of every language server request and edit kind, the live heap at rest ends at most 1536 bytes above where it started"
     run: [cargo, test, --test, lsp_zero_growth]
     tests: [every_request_kind_grows_nothing, every_edit_kind_grows_nothing, open_and_close_grow_nothing, a_disk_change_grows_nothing]
     timeout: 3600

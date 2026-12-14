@@ -1,17 +1,17 @@
-//! The tenth run of every `nvs serve` operation, and of a pass of `nvs test --watch`, leaves the
-//! process's live heap where the second run left it, to the byte
-//! (`rule:programs/memory-comes-back-to-its-baseline`).
+//! No `nvs serve` operation, and no pass of `nvs test --watch`, makes the process's live heap
+//! grow with the number of runs (`rule:programs/memory-comes-back-to-its-baseline`).
 //!
 //! Each server case starts the built `nvs serve` over a small program of its own, and reads the
 //! server's live heap with the reload endpoint's `heap 1` line, as `capture_window.rs` does. A
-//! reading includes the endpoint's own connection, which is the same size at every reading. A
-//! watched test run has no endpoint, so under `NVS_TEST_HEAP` it prints `heap <N>` to standard
+//! reading includes the endpoint's own connection. A watched test run has no endpoint, so under `NVS_TEST_HEAP` it prints `heap <N>` to standard
 //! error after each pass, and [`a_watched_test_run_grows_nothing`] reads that line.
 //!
-//! An operation kind runs once to warm up, once more, and then eight more times. The heap is read
-//! at rest after the second run and after the tenth ([`Served::at_rest`]), and any difference is
-//! growth. A case runs every kind it covers before it fails, so its message names each kind that
-//! grew and by how many bytes.
+//! An operation kind runs twice to warm up and 200 times more. The heap is read at rest
+//! ([`Served::at_rest`]) after each run [`nvs_test::growth::READ_AFTER`] names, and the kind grew
+//! when its last reading is more than [`nvs_test::growth::OFFSET`] bytes above its first. A
+//! smaller step is a fixed offset, such as which thread made a block, and does not grow with the
+//! runs. A case runs every kind it covers before it fails, so its message names each kind that
+//! grew and all five of its readings.
 //!
 //! Each case has its own server process, so the cases run side by side. Nothing waits on time
 //! alone: a reload waits for the endpoint's reply, a job for the file it writes, and the heap is
@@ -21,7 +21,7 @@
 //!
 //! **A build with the `blocks` feature names where growth comes from.** Each server then dumps
 //! its live blocks into the case's `blocks/` folder at every reading at rest. A kind that grew
-//! prints, to standard error, the threads alive at both readings and the allocation sites whose
+//! prints, to standard error, the threads alive at its first and last reading and the allocation sites whose
 //! live bytes differ ([`nvs_runtime::blocks::diff`]). With `NVS_BLOCKS_TRACE=all` every block
 //! allocated after the first reading has its site. Under the feature the live heap also counts
 //! the backtraces, so the cases fail, and the printed sites are what the run is for.
@@ -34,11 +34,9 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use nvs_test::growth::{LAST_RUN, READ_AFTER, assert_flat};
 use nvs_test::serve::BOOT;
 use parking_lot::Mutex;
-
-/// How many times each operation kind runs. The heap is compared after the second and the last.
-const RUNS: usize = 10;
 
 /// How long one wait may take before the case fails.
 const BOUND: Duration = Duration::from_secs(60);
@@ -236,8 +234,8 @@ impl Served {
         }
     }
 
-    /// Prints what the dumps at `before` and at the last reading say about `grown` bytes, in a
-    /// `blocks` build where both exist. Otherwise nothing.
+    /// Prints what the dumps at `before` and at the last reading say about `readings` that grew
+    /// ([`nvs_test::growth::grew`]), in a `blocks` build where both exist. Otherwise nothing.
     #[cfg_attr(
         feature = "blocks",
         expect(
@@ -245,18 +243,18 @@ impl Served {
             reason = "the sites print beside the failure that names the kind"
         )
     )]
-    fn report(&self, kind: &str, grown: i64, before: Option<PathBuf>) {
+    fn report(&self, kind: &str, readings: &[i64], before: Option<PathBuf>) {
         #[cfg(feature = "blocks")]
-        if grown != 0
+        if nvs_test::growth::grew(readings)
             && let (Some(before), Some(after)) = (before, self.dumped())
         {
             eprintln!(
-                "{kind} grew {grown} bytes:\n{}",
+                "{kind} grew, readings {readings:?}:\n{}",
                 nvs_runtime::blocks::diff(&before, &after)
             );
         }
         #[cfg(not(feature = "blocks"))]
-        let _ = (kind, grown, before);
+        let _ = (kind, readings, before);
     }
 
     fn said(&self) -> String {
@@ -442,37 +440,27 @@ impl Drop for Served {
     }
 }
 
-/// Runs `kind` [`RUNS`] times and returns how many bytes the tenth run left beyond the second.
-/// In a `blocks` build, growth prints its threads and sites ([`Served::report`]).
-fn growth(served: &Served, mut kind: impl FnMut(&Served)) -> i64 {
-    kind(served);
-    kind(served);
-    let second = served.at_rest();
-    let before = served.dumped();
-    for _ in 2..RUNS {
+/// Runs `kind` [`LAST_RUN`] times and returns the heap at rest after each run [`READ_AFTER`]
+/// names. In a `blocks` build, a kind that grew prints the threads and sites that differ between
+/// its first and its last reading ([`Served::report`]).
+fn growth(served: &Served, mut kind: impl FnMut(&Served)) -> Vec<i64> {
+    let mut readings = Vec::with_capacity(READ_AFTER.len());
+    let mut before = None;
+    for run in 1..=LAST_RUN {
         kind(served);
+        if READ_AFTER.contains(&run) {
+            readings.push(served.at_rest());
+            if before.is_none() {
+                before = served.dumped();
+            }
+        }
     }
-    let grown = served.at_rest() - second;
-    served.report("a kind", grown, before);
-    grown
-}
-
-/// Fails with every kind in `grown` whose growth is not zero, and its bytes.
-fn assert_none_grew(grown: &[(&str, i64)]) {
-    let named: Vec<String> = grown
-        .iter()
-        .filter(|(_, bytes)| *bytes != 0)
-        .map(|(kind, bytes)| format!("{kind}: {bytes} bytes"))
-        .collect();
-    assert!(
-        named.is_empty(),
-        "the tenth run left the live heap above the second:\n{}",
-        named.join("\n")
-    );
+    served.report("a kind", &readings, before);
+    readings
 }
 
 /// Runs each `(kind, path)` as a `GET` that answers `status`, and returns each kind's growth.
-fn gets<'a>(served: &Served, kinds: &[(&'a str, &str, u16)]) -> Vec<(&'a str, i64)> {
+fn gets<'a>(served: &Served, kinds: &[(&'a str, &str, u16)]) -> Vec<(&'a str, Vec<i64>)> {
     kinds
         .iter()
         .map(|(kind, path, status)| {
@@ -569,7 +557,7 @@ fn every_request_kind_grows_nothing() {
         assert_eq!(status, 200, "an upload: {}", served.said());
     });
     grown.push(("an upload", bytes));
-    assert_none_grew(&grown);
+    assert_flat(&grown);
 }
 
 /// How many connections [`a_cores_first_request_grows_nothing`] opens at once, so that more
@@ -578,8 +566,9 @@ const AT_ONCE: usize = 8;
 
 /// A serving core makes its own state at its start, so no request leaves anything behind, the
 /// first on each core included. The server serves on two cores. Requests one after another may
-/// all land on one core, and many at once reach every core. The live heap at rest after all of
-/// them is the live heap at rest before the first.
+/// all land on one core, and many at once reach every core. This is one event with no run count,
+/// so the live heap at rest after all of them may sit at most [`nvs_test::growth::OFFSET`]
+/// bytes above the live heap at rest before the first.
 #[test]
 fn a_cores_first_request_grows_nothing() {
     let served = Served::start_on("cores", 2, "", &[]);
@@ -597,13 +586,9 @@ fn a_cores_first_request_grows_nothing() {
             }
         });
     }
-    let after = served.at_rest();
-    served.report("the requests", after - before, first);
-    assert_eq!(
-        after - before,
-        0,
-        "the requests left the live heap above where the server's start left it"
-    );
+    let readings = vec![before, served.at_rest()];
+    served.report("the requests", &readings, first);
+    assert_flat(&[("the first request on each core", readings)]);
 }
 
 #[test]
@@ -634,7 +619,7 @@ fn every_failing_request_kind_grows_nothing() {
         assert_eq!(status, 403, "a refused access: {}", served.said());
     });
     grown.push(("a refused access", bytes));
-    assert_none_grew(&grown);
+    assert_flat(&grown);
 }
 
 #[test]
@@ -659,7 +644,7 @@ fn a_cancelled_or_limited_request_grows_nothing() {
         served.at_rest();
     });
     grown.push(("a cancelled request", bytes));
-    assert_none_grew(&grown);
+    assert_flat(&grown);
 }
 
 /// Every reading at rest starts with an `idle 1 0` line, which moves the idle clock by nothing.
@@ -738,7 +723,7 @@ fn every_reload_kind_grows_nothing() {
         assert_eq!(served.version(), "v0", "{}", served.said());
     });
     grown.push(("a stopped compile", bytes));
-    assert_none_grew(&grown);
+    assert_flat(&grown);
 }
 
 #[test]
@@ -759,7 +744,7 @@ fn nvs_reload_grows_nothing() {
             served.said()
         );
     });
-    assert_none_grew(&[("nvs reload", bytes)]);
+    assert_flat(&[("nvs reload", bytes)]);
 }
 
 #[test]
@@ -792,7 +777,7 @@ fn a_scheduled_job_grows_nothing() {
             thread::sleep(POLL);
         }
     });
-    assert_none_grew(&[("a scheduled job", bytes)]);
+    assert_flat(&[("a scheduled job", bytes)]);
 }
 
 /// The library a watched test reads. `Shop::word` returns `one`, and `note` is a comment, so
@@ -810,7 +795,7 @@ Test::assertSame('one', Shop::word());\n    }\n}\n";
 
 /// A watched test run prints `heap <N>` to standard error after each pass when `NVS_TEST_HEAP`
 /// is set. An edit of the library runs one pass, and each pass is one run of the kind. The
-/// readings after the second and the tenth pass are compared.
+/// readings after each pass [`READ_AFTER`] names are judged.
 #[test]
 fn a_watched_test_run_grows_nothing() {
     let dir = nvs_repo::scratch("zero-growth-watch");
@@ -863,7 +848,7 @@ fn a_watched_test_run_grows_nothing() {
     // place empties the file first, and a pass that reads the empty file is one more pass.
     let staged = nvs_repo::scratch("zero-growth-watch-staged");
     let mut heaps = vec![next()];
-    for run in 1..RUNS {
+    for run in 1..LAST_RUN {
         let edit = staged.join("shop.nvs");
         std::fs::write(&edit, shop(&format!("edit {}", run % 2))).expect("the edit is written");
         std::fs::rename(&edit, dir.join("shop.nvs")).expect("the library is replaced");
@@ -871,5 +856,6 @@ fn a_watched_test_run_grows_nothing() {
     }
     let _ = child.kill();
     let _ = child.wait();
-    assert_none_grew(&[("a watched test run", heaps[RUNS - 1] - heaps[1])]);
+    let readings = READ_AFTER.iter().map(|pass| heaps[pass - 1]).collect();
+    assert_flat(&[("a watched test run", readings)]);
 }

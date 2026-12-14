@@ -321,7 +321,8 @@ A process's memory comes back to where it started. `nvs serve`, `nvs lsp` and `n
 back everything unused or cold once a burst of work is over, and no request, reload, edit, command or
 job leaves a byte behind. Even a few kilobytes per operation add up over a process that runs for weeks,
 so no bound per operation is allowed: `programs/memory-priority`'s *O(in-flight), not O(served)* is
-held to the byte.
+held for every run. A leak is growth with the run count. A fixed offset of at most 1536 bytes between
+two readings at rest, from which thread made a block, is not one.
 
 **Two figures, and only one of them is exact.**
 
@@ -368,16 +369,30 @@ Before it, the Windows rests read 94 to 121 MB, and the Linux rests 64 to 92 MB.
 
 **The baseline is what the process holds after its first long idle.** A process starts, does its
 first work and reaches its first long idle. Every one-time table, such as the `Core` name table, is in
-the baseline once. After every later long idle the live heap equals the baseline to the byte, whatever
-ran in between.
+the baseline once. After every later long idle the live heap is back at the baseline, within the
+`OFFSET` below, whatever ran in between.
 
-**Every operation grows nothing.** The zero-growth suites, `crates/nvs-cli/tests/zero_growth.rs` and
-`crates/nvs-lsp/tests/lsp_zero_growth.rs`, run each operation kind ten times. Each compares the live
-heap after the second run with the live heap after the tenth, both read once the process is at rest.
-The first run is warm-up, and any difference fails, one byte included. A leak of one byte per run shows
-after one more run, and ten runs also catch growth that comes only every few runs. Each suite uses
-small apps of a few files, and the two together run in at most 60 s in a debug build. They are on the
-floor, so a later change that leaks fails its own goal's gate. The kinds:
+**Every operation grows nothing with the run count.** The growth suites,
+`crates/nvs-cli/tests/zero_growth.rs`, `crates/nvs-lsp/tests/lsp_zero_growth.rs` and the round cases
+of `crates/nvs-cli/tests/cold_memory.rs`, run each operation kind twice to warm up and 200 times more.
+Each reads the live heap at rest after runs 2, 52, 102, 152 and 202, and fails when the last reading
+is more than `OFFSET` = 1536 bytes above the first. The message names all five readings, so a trend is
+visible. `nvs_test::growth` is the home of both figures.
+
+- **Why an offset.** A reading at rest can sit up to about 1.5 KB off another, from which thread
+  built a record or which per-thread block exists at that moment. macOS read `-1526`. That offset
+  does not grow with the work done, and chasing it fixes nothing a process running for weeks would
+  feel.
+- **Why 200 runs.** A leak of one 16-byte block per run adds 3200 bytes. With the worst offset
+  pulling the other way, the last reading is still 1664 bytes above the first. Fewer runs lose that.
+- **A case of one event has no run count**, such as a server's first connection and job, or the
+  first request on each core. It reads the heap before and after, and the same `OFFSET` judges the
+  two once. A one-time residue is not growth.
+
+The test time is spent on purpose: about 20 times the runs of a comparison of two readings, within
+the floor checks' 3600 s. Each suite uses small apps of a few files. The suites are on the floor
+(`serve-heap-flat-over-runs`, `lsp-heap-flat-over-runs`), so a later change that leaks fails its own
+goal's gate. The kinds:
 
 - **`nvs serve`:** every kind of request in a test app (a plain page, a database query, an HTTP client
   call, a session, an upload, a template, a JSON body); every failing one (a thrown error, a 404, a
