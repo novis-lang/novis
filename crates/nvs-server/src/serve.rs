@@ -299,7 +299,10 @@ pub const MAX_HEADER_LINES: usize = 100;
 ///
 /// The limit is not lowered to bound this, because the same buffer is the
 /// read size of a request body, and a smaller one makes an upload take more
-/// reads.
+/// reads. The server's memory limit bounds the total instead: connections
+/// between requests are closed once it is full (`crate::shed`). The query
+/// string and the cookies are inside the head, so this limit bounds them, and
+/// they are parsed only when read, under the request's own memory limit.
 pub const MAX_HEAD_BYTES: usize = 8192 + 4096 * MAX_HEADER_LINES;
 
 /// The longest request target a request line may have, in bytes. One byte

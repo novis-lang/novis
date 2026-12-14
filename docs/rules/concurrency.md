@@ -1280,7 +1280,10 @@ live page work together. A connection's tree still keeps `memory`, and `cpu_time
 
 Each bound ends in a **defined close** rather than a reset, and the connection's own loop takes it:
 `receive()` answers `null` and the peer is told which bound it met. A frame over the frame cap, or a
-message whose fragments pass the message cap, is closed with `1009`, *message too big*. A connection that exceeds its
+message whose fragments pass the message cap, is closed with `1009`, *message too big*. A WebSocket
+past `max_open` is answered `101` and then closed with `1013`, *try again later*: its place is taken
+when the socket is framed, after the upgrade, and no isolate starts either way, so taking it before
+the `101` buys no safety. A connection that exceeds its
 memory, CPU or lifetime budget is reported as that and never as an out-of-memory.
 
 **Both doors are bounded, and not by the same bounds.** An event stream has no codec and no peer
