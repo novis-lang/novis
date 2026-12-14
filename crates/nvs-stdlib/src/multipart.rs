@@ -85,7 +85,7 @@ use nvs_runtime::RequestBody;
 /// whatever the part turns out to be. Without it a peer that opens a part and
 /// then never writes the blank line grows this buffer for as long as it cares
 /// to, which no byte cap over the *body* would notice.
-const PART_HEADERS: usize = 16 * 1024;
+pub(crate) const PART_HEADERS: usize = 16 * 1024;
 
 /// The most transport padding accepted between a boundary and its line ending.
 ///
@@ -167,6 +167,11 @@ pub(crate) struct Multipart {
     /// Whether a forward read of the current part has begun. A prefix or
     /// random read after that point would miss the bytes already given.
     consumed: bool,
+    /// The most bytes [`Self::buf`] has held at once, which the fuzz check
+    /// holds to one chunk, [`PART_HEADERS`] and the delimiter.
+    ///
+    /// **What it spends:** one word per parse and one compare per pull.
+    peak: usize,
 }
 
 /// Where the cursor stands between calls.
@@ -277,7 +282,14 @@ impl Multipart {
             held: Vec::new(),
             held_at: 0,
             consumed: false,
+            peak: 0,
         }
+    }
+
+    /// The most wire bytes this parse has held at once, and the form-field
+    /// bytes it holds now, which only grow.
+    pub(crate) fn most_held(&self) -> (usize, usize) {
+        (self.peak, self.buffered)
     }
 
     /// How many parts this parse has opened, field parts included.
@@ -793,6 +805,7 @@ impl Multipart {
             self.at = 0;
         }
         self.buf.extend_from_slice(chunk);
+        self.peak = self.peak.max(self.buf.len());
         Ok(true)
     }
 }

@@ -62,15 +62,35 @@ pub fn multipart_boundary(content_type: &[u8]) -> Result<Vec<u8>, Box<str>> {
     crate::multipart::boundary_of(content_type)
 }
 
+/// The most bytes one part's header block may hold, which bounds what the
+/// multipart reader keeps while it looks for the block's end.
+pub const MULTIPART_PART_HEADERS: usize = crate::multipart::PART_HEADERS;
+
+/// What the multipart reader held at its fullest: the wire bytes in its
+/// buffer, and the form-field bytes it buffered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Held {
+    /// The most wire bytes its buffer held at once.
+    pub wire: usize,
+    /// The form-field bytes it held when the walk ended, which only grow.
+    pub fields: usize,
+}
+
 /// `body` read as a multipart body under `boundary`, arriving in pieces of at
-/// most `chunk` octets, with form fields capped at `cap` bytes.
+/// most `chunk` octets, with form fields capped at `cap` bytes, and what the
+/// reader held at its fullest, whether it read the body or refused it.
 ///
 /// Every file part's bytes are read, so the whole body is walked once.
 ///
 /// # Errors
 ///
-/// What `crate::multipart`'s reader refuses.
-pub fn multipart(boundary: &[u8], body: &[u8], chunk: usize, cap: usize) -> Result<Form, Box<str>> {
+/// The first half is what `crate::multipart`'s reader refuses.
+pub fn multipart(
+    boundary: &[u8],
+    body: &[u8],
+    chunk: usize,
+    cap: usize,
+) -> (Result<Form, Box<str>>, Held) {
     let mut wire = Pieces {
         bytes: body,
         chunk: chunk.max(1),
@@ -82,23 +102,28 @@ pub fn multipart(boundary: &[u8], body: &[u8], chunk: usize, cap: usize) -> Resu
         // A context made here and dropped at once, so the deadline never passes.
         nvs_runtime::DeadlineBatch::new(&nvs_runtime::Ctx::buffered()),
     );
-    let mut files = Vec::new();
-    while let Some(head) = parse.next_part(&mut wire)? {
-        let mut bytes = Vec::new();
-        while let Some(piece) = parse.next_chunk(&mut wire)? {
-            bytes.extend_from_slice(piece);
+    let read = (|| {
+        let mut files = Vec::new();
+        while let Some(head) = parse.next_part(&mut wire)? {
+            let mut bytes = Vec::new();
+            while let Some(piece) = parse.next_chunk(&mut wire)? {
+                bytes.extend_from_slice(piece);
+            }
+            files.push(FilePart {
+                name: head.name,
+                filename: head.filename,
+                content_type: head.content_type,
+                bytes,
+            });
         }
-        files.push(FilePart {
-            name: head.name,
-            filename: head.filename,
-            content_type: head.content_type,
-            bytes,
-        });
-    }
-    Ok(Form {
+        Ok(files)
+    })();
+    let (wire, fields) = parse.most_held();
+    let form = read.map(|files| Form {
         files,
         fields: parse.fields().to_vec(),
-    })
+    });
+    (form, Held { wire, fields })
 }
 
 /// The cookie `name` a request carrying `cookie` as its one `Cookie` field
