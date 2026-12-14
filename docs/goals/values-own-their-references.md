@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-runtime/src/budget.rs, crates/nvs-runtime/src/abi.rs, crates/nvs-runtime/src/release.rs, docs/agent/doc-style.md]
   - id: 2
     title: the stdlib files with five or more hand-counted production sites use OwnedValue
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/arr.rs]
   - id: 3
     title: every other production caller in nvs-stdlib, nvs-host and nvs-db uses OwnedValue
@@ -202,13 +202,13 @@ retain with its reason. (a) `arr.rs` (36), `heap.rs` (14), `test.rs` (12), `scri
 `objmap.rs` (8). (c) `html.rs` (8), `io.rs` (7), `xml.rs` (6), `uri.rs` (6), `regex.rs` (5),
 `command.rs` (5), `byte_source.rs` (5). All under `crates/nvs-stdlib/src/`.
 
-- [ ] Group (a): `crates/nvs-stdlib/src/arr.rs:1`, `heap.rs:1`, `test.rs:1`, `script.rs:1`,
+- [x] Group (a): `crates/nvs-stdlib/src/arr.rs:1`, `heap.rs:1`, `test.rs:1`, `script.rs:1`,
   `identity_store.rs:1` have no production `.release()` call on a `Value`.
-- [ ] Group (b): `crates/nvs-stdlib/src/cli.rs:1`, `reflect.rs:1`, `request.rs:1`, `router.rs:1`,
+- [x] Group (b): `crates/nvs-stdlib/src/cli.rs:1`, `reflect.rs:1`, `request.rs:1`, `router.rs:1`,
   `objmap.rs:1` have none.
-- [ ] Group (c): `crates/nvs-stdlib/src/html.rs:1`, `io.rs:1`, `xml.rs:1`, `uri.rs:1`, `regex.rs:1`,
+- [x] Group (c): `crates/nvs-stdlib/src/html.rs:1`, `io.rs:1`, `xml.rs:1`, `uri.rs:1`, `regex.rs:1`,
   `command.rs:1`, `byte_source.rs:1` have none.
-- [ ] `cargo build` and `cargo clippy --all-targets -- -D warnings` are green, and
+- [x] `cargo build` and `cargo clippy --all-targets -- -D warnings` are green, and
   `cargo test --test reference_steps` is green with its pinned numbers unchanged.
 
 ### 3. every other production caller in nvs-stdlib, nvs-host and nvs-db uses OwnedValue
@@ -276,39 +276,34 @@ subagents on disjoint file sets of about ten files each.
 
 ### State
 
-Stage 1 is done. `OwnedValue` is at `crates/nvs-runtime/src/value.rs` (`pub struct OwnedValue`),
-re-exported at the crate root, and the rule is
-`docs/rules/security/a-rust-caller-owns-a-value-through-its-handle.md`. The one change from the
-surface decision: there is no `From<NvsStr>`, and `OwnedValue::str` is in `clippy.toml`
-(see § *Standing decisions*). `cargo test --test owned_value` (5) and
-`cargo test --test reference_steps` (1) are green, and clippy is clean.
+Stages 1 and 2 are done. `OwnedValue` is in `crates/nvs-runtime/src/value.rs`, and its rule is
+`docs/rules/security/a-rust-caller-owns-a-value-through-its-handle.md`. The 17 stage-2 files have no
+production `.release()` or `.retain()` on a `Value`, and none stayed hand-written. Build, clippy and
+`cargo test --test reference_steps` (20 rows, none changed) are green. Shapes stage 3 reuses:
 
-The baseline has 20 rows, measured on the unconverted tree. Things a converting session must know:
-
-- `reflect.rs`, `objmap.rs` and `xml.rs` are private modules, so their rows call by symbol through
-  `nvs_stdlib::symbols()` and `call_unchecked`. Every other row calls `<member>::HELPER`.
-- `Core\Reflect::forClass` returns `null` for every `Core` class (`Door::Construct` refuses it), so
-  the reflect rows use `forObject` on a `Core\Uri`.
-- Four failing rows take no step at all: `forObject` of a number, `ObjectMap::get` of no map
-  (`FATAL`), `Html::join` of a part that is not markup (`FATAL`) and `Xml::parse`. No member of
-  those files was found that throws after a retain without a compiled unit or a callback. The
-  other six failing rows do take steps.
-- The test's own setup holds values in `OwnedValue`, so it is the first caller outside the runtime.
+- A release before the scope's end is `drop(handle)` there. A lone release is
+  `drop(unsafe { OwnedValue::from_raw(v) })` under its `#[expect]`.
+- A retain that hands a reference on is `unsafe { OwnedValue::retained(v) }.into_raw()`.
+- A value a fatal `?` leaked before is adopted only at its old release point, so that path leaks
+  as before (`command.rs` run, `uri.rs` `value_to_string`, `router.rs` `segment_text`).
+- A local RAII type holds an `OwnedValue` field instead of its own `Drop` (`arr.rs` `Held`,
+  `byte_source.rs` `Reader`, whose field is first so it drops before the source seeks back).
+- Baseline rows for the private modules `reflect.rs`, `objmap.rs` and `xml.rs` call by symbol
+  through `nvs_stdlib::symbols()`.
 
 ### Next
 
-Stage 2, split as its `**Split:**` line says: three writing subagents on disjoint files, then one
-build.
+Stage 3, split as its `**Split:**` line says: an `Explore` subagent lists the remaining production
+sites in `crates/nvs-stdlib/src` and `crates/nvs-host/src`, then up to four writing subagents on
+disjoint file sets, and `nvs-db` is the session's own slice.
 
-- [ ] Group (a): `crates/nvs-stdlib/src/arr.rs:1`, `heap.rs:1`, `test.rs:1`, `script.rs:1`,
-  `identity_store.rs:1`.
-- [ ] Group (b): `crates/nvs-stdlib/src/cli.rs:1`, `reflect.rs:1`, `request.rs:1`, `router.rs:1`,
-  `objmap.rs:1`.
-- [ ] Group (c): `crates/nvs-stdlib/src/html.rs:1`, `io.rs:1`, `xml.rs:1`, `uri.rs:1`, `regex.rs:1`,
-  `command.rs:1`, `byte_source.rs:1`.
-- [ ] `crates/nvs-stdlib/tests/reference_steps.rs:1`: `cargo test --test reference_steps` stays
-  green with no row changed. A row that moves
-  is a conversion that changed the work, not a baseline to update.
+- [ ] `crates/nvs-stdlib/src/lib.rs:1`: the list of the stdlib and host production sites left, as
+  `path:line`.
+- [ ] Every stdlib file on it converted, and `crates/nvs-host/src/group.rs:1`, `blocking.rs:1`,
+  `isolate.rs:1` converted.
+- [ ] `crates/nvs-db/src/tds/rpc.rs:1088`, `pg.rs:1864`, `pg.rs:1989`, `pg.rs:8093`,
+  `mysql.rs:7442`, by the `nvs-db` standing decision.
+- [ ] `crates/nvs-stdlib/tests/reference_steps.rs:1` stays green with no row changed.
 
 Expected red: none. A conversion that drops a handle at a different point turns
 `every_listed_member_takes_its_baseline_reference_steps` red.
