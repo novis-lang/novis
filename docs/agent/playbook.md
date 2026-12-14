@@ -26,6 +26,10 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **A print in the language server changes what a zero-growth case reads at rest.** In
+  `macos-heap-at-rest`'s stage 2, an `eprintln!` of the index at each rest moved the Windows
+  disk-change figure from `+24` (1 in 12) to ±80..176 in most runs. Count with a test-only atomic
+  read beside `at_rest`, never a print. See `crates/nvs-lsp/tests/lsp_zero_growth.rs`, `at_rest`.
 - **Edit nothing while `bun nv ci --push` runs: its pre-push checks read the working tree.** In
   `macos-heap-at-rest`'s stage 2, a push ran 20 minutes and then refused, because a test edited
   meanwhile made a page stale and a new goal was missing from the roadmap. Commit first, then push.

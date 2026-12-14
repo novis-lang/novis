@@ -279,46 +279,49 @@ and the live heap by allocation site, so one macOS CI run names the cause.
 
 ### State
 
-`origin/main` is at `9d4a6eb0d1` (`git ls-remote` agrees), with `f57415045b` (no folder rescan)
-and `d1f2ef8ad5` (`shut_down` skips a notification before `exit`, so a watcher burst after
-`shutdown` no longer fails macOS `walk.rs`). Its push run is 49178966326, its dispatch 49179008628.
+`origin/main` is `9d4a6eb0d1`; its push run 49178966326 was still running. The nightly reds (run
+49137129601) predate the lock sweep. Dispatch 49170600570 of `8dd7f023d5` was green; both of
+`9d4a6eb0d1` (49179008628, 49180843724) are red in the default pass:
+- macOS: LSP `a_disk_change_grows_nothing` `+276` twice, a body edit `+1558` once; `zero_growth`
+  `a_scheduled_job_grows_nothing` `+288`, `+1457`; `a plain page` and `nvs reload` `+48` once.
+- linux-aarch64: `a_disk_change_grows_nothing` `-10`, `-64`. linux-x86_64: green twice.
 
-Dispatch 49170600570 is green on all three legs: the lock sweep fixed every reading the three
-binaries make alone. The nightly reds (run 49137129601, of `683af853c5`) predate the sweep.
+`f57415045b` (`watcher.rs`: a folder's modify event no longer counts) is the only change between
+them to what the server does with a disk event, so it is the first suspect. `+48` is a `std`
+`Condvar`'s pthread size on macOS, so a dependency may keep a `std` lock.
 
-Push run 49170587076 runs every test at once, and is red where load changes timing:
-- macOS: `zero_growth` `a_cancelled_or_limited_request_grows_nothing` `-1526`, `lsp_zero_growth`
-  `a_disk_change_grows_nothing` `-402`.
-- Windows: `every_edit_kind_grows_nothing` `a body edit: 24 bytes`, `cold_memory`
-  `walks_of_other_files_leave_the_rest_where_it_was` `[0,0,0,0,0,24,24,24]`, and the LSP
-  `incremental` burst case (open-gaps' record). Both Linux test legs are green.
+aarch64's `blocks` pass (dispatch 49180843724, log line 490) found the server balanced: `+52` on
+thread 2 is the test's own `LAST_DUMP` path, and the rest are swaps that net zero.
 
-Every Windows red is `+24`; locally `a_disk_change_grows_nothing` is `+24` in 2 of 24 runs. A
-`blocks` build traced at size 24 never went red in 27 runs, but names the only 24-byte blocks that
-move between rests: `index::names_of`'s `Names` (`index.rs:508`), from `record` under
-`analyse_part` or `analyse_entry` in `workers::run_jobs`. Green runs go from 48+0 to 24+24 bytes.
-A red is likely one more record kept than at the second rest.
-dump (`LAST_DUMP`), which grows by one byte at `test-blocks-10.txt`. Ignore that `+41` on thread 2.
+Windows `+24`: plain case red 1 in 12 locally. A scratch print of every index record and map size
+at each rest was the same at both rests of a red run, so it is not a record the index keeps. A
+server `eprintln!` moves the figures to ±80..176. WSL: the case 25/25 green, the binary 8/8.
 
 ### Next
 
-1. Read push run 49178966326 and dispatch 49179008628 (both of `9d4a6eb0d1`). Raw logs into `.agent-tmp/ci/` with `gh api --allow-escape-sequences
-   repos/novis-lang/novis/actions/jobs/<id>/logs`. Grep `... FAILED`, ` bytes$`, `panicked at`.
-2. The Windows `+24`. Count the records the index keeps at each rest. One way: a test-only counter of
-   live `Names` (or of `files` entries and kept `Analysed` values) printed beside `at_rest`. Then loop
-   `cargo test --test lsp_zero_growth a_disk_change_grows_nothing` until red (about 1 in 12) and
-   compare. Where a worker's record is kept or dropped: `SymbolIndex::merge` (skips a file already
-   indexed), `absorb` (`index.rs:3880`) and `requeue_moved` (`index.rs:2702`). The fix makes which
-   records are kept depend on the tree, not on which worker or turn analysed a file. It is never a
-   tolerance. For frames on Windows, set `NVS_TEST_PDB=1` (`tools/build/tests_without_pdb.rs`
-   links integration tests without a PDB). `NVS_BLOCKS_TRACE=all` is so slow the case never goes
-   red, and the `+41` on thread 2 under `blocks` is the test's own `LAST_DUMP` path.
-3. macOS `-1526` and `-402` under load: a negative figure means the second rest held something the
-   tenth did not. Read whether push run 49178966326 repeats them. `zero_growth`'s cancelled
-   request case runs the server out of process, so its rest reading is `idle 1` + `heap 1`.
-4. Once a push run is green on `test / macos-aarch64` and a dispatch on all three legs: delete
+1. Read push run 49178966326 (of `9d4a6eb0d1`). Raw logs into `.agent-tmp/ci/` with `gh api
+   --allow-escape-sequences repos/novis-lang/novis/actions/jobs/<id>/logs`, then use the Grep
+   tool for `... FAILED`, ` bytes$` and `panicked at`. A shell `grep -A | cut | head` over a
+   10 000-line log hung once.
+2. Test `f57415045b` as the trigger. Revert its filter in `watcher.rs` (`moves_a_folder`, used in
+   `Counted::counts`), commit, `bun nv ci --push`, then `gh workflow run heap-at-rest.yml --ref
+   main`. If macOS and aarch64 go green, the folder rescan was hiding a state that depends on how
+   many file events one write makes. Then the fix makes what the server keeps independent of that
+   count, in the store's or the index's turn handling, never by restoring the rescan. If they stay
+   red, `f57415045b` stays, and the cause is load on those runners.
+3. macOS `+48` (`a plain page`, `nvs reload`): look for a `std::sync` lock or `Condvar` left in a
+   dependency the server's request path reaches (`cargo tree -e normal -p nvs-cli`, then grep the
+   vendored and registry sources the request path calls). `clippy.toml` bans only our own code's.
+4. The Windows `+24` is not a kept record (see State). The next places to count are the kept
+   `Analysed` values in `Documents` and the parse cache (`parse_cache::Made`) that `run_jobs`
+   returns. Count them with a test-only atomic read beside `at_rest`, never with a print. Loop the
+   plain case until red, about 1 in 12.
+5. Once a push run is green on `test / macos-aarch64` and a dispatch on all three legs: delete
    `heap-at-rest.yml` and the gap record, then close: build, clippy, this goal's tests by name, and
    `bun nv close --goal macos-heap-at-rest`.
+
+Expected red until a fix lands: `lsp_zero_growth` `a_disk_change_grows_nothing` on macOS and
+linux-aarch64, and `zero_growth` `a_scheduled_job_grows_nothing` on macOS.
 
 ### Backlog
 
