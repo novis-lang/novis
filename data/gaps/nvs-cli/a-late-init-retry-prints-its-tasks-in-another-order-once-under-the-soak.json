@@ -1,0 +1,6 @@
+{
+  "module": "crates/nvs-cli/tests/release_soak.rs",
+  "title": "Under the release soak, the late-init retry case once printed two of its tasks' lines in the other order.",
+  "text": "`crates/nvs-cli/tests/release_soak.rs`'s `the_release_allocator_serves_the_corpus_while_cores_rest` was red on `cost guards / windows-x86_64` in push run 49238479916: 1 of 76300 responses differed from the first answer. In round 2, connection 1, `tests/conformance/core/late-init-a-failed-init-is-retried-by-the-next-read.nvst` printed `call 1 throws` before `second task reads`, where the first answer had them the other way round. Every other line was the same. So either the case's output depends on how two tasks of one request interleave, and the case should not print in an order it does not fix, or the scheduler runs a request's tasks in an order that is not deterministic, which the language promises. The first step is to read which order the case's `.nvst` expects and whether the task scheduler fixes it, then run the case in a loop under load.",
+  "goal": "open-gaps"
+}
