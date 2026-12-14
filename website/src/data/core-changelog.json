@@ -40,6 +40,30 @@
     {
       "version": "0.0.7",
       "change": "`nvs code rename` checks only the files it changes and the files that use a changed name. On a project that did not change since the last run, a query such as `nvs code refs` reads no file again."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`nvs code` saves an index, a list of every name and where it is used, in the folder where Novis keeps its data. When that folder cannot be written, it now uses your cache folder, such as `~/.cache/nvs`, and prints one line with both folders. The first run on a project, before it has an index, now reads each file one time and uses less memory."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`nvs code outline <file>` lists the classes, functions and other declarations of one file. `outline` now reads only that file. Before, it read the whole project to build its index first."
+    },
+    {
+      "version": "0.0.8",
+      "change": "The editor and `nvs code` now find a class that another file in the same test folder declares. Before, the editor showed an error in a test file that `nvs test` of the folder passed."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`nvs code outline`, `nvs code show` and `nvs code refs` read only the file you ask about when no file changed. After you change the body of a method, they read only a few files."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`nvs code` writes each file of a refactoring whole. If one file cannot be written, no file is changed, and the error names that file. A file keeps its permissions."
+    },
+    {
+      "version": "0.0.8",
+      "change": "A refactoring that would change a file of a package that `nvs pkg` downloaded into `vendor/` changes nothing, and the error names that file. This is true for `nvs code` and for the rename and the commands in the editor."
     }
   ],
   "Test.run": [
@@ -210,6 +234,14 @@
     {
       "version": "0.0.7",
       "change": "`Core\\Mail::send` accepts a `tainted` address in its list of recipients, such as an address from a form or from a queued job. `send` checks every address, so a line break or a second `@` still throws a `RuntimeError`."
+    },
+    {
+      "version": "0.0.8",
+      "change": "A reply about one full mailbox no longer pauses every send of the account. Only a reply that asks the sender to slow down pauses it: `421`, `451`, or a status code `4.7.x`."
+    },
+    {
+      "version": "0.0.8",
+      "change": "When the server uses more CPU cores than `connections` in `[mail.<name>.limits]`, each send closes its mail connection when it ends. So a send on another core gets a free connection. Each limit holds when sends run on many cores at the same time."
     }
   ],
   "Test.Response.error": [
@@ -226,6 +258,10 @@
     {
       "version": "0.0.6",
       "change": "A file that a response sends with `Core\\Response::sendFile` counts toward the test's memory limit. A file that does not fit ends the test with a memory error."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`Core\\Test::request` has a new option `mountName`. It gives the test request the name of its mount, and `Core\\Request::mount()->name()` returns it. You need `mount` to give `mountName`."
     }
   ],
   "Test.Response.status": [
@@ -250,6 +286,10 @@
     {
       "version": "0.0.5",
       "change": "`Core\\Test::request` has new options: `clientIp`, `scheme`, `cookies`, and the body options `json`, `form`, `multipart` and `contentType` of `Core\\Http\\Client`. The response is the one a server sends. A write from another site gets `403`, and a `HEAD` request gets no body."
+    },
+    {
+      "version": "0.0.8",
+      "change": "Six options have longer names, and the old names do not compile. `maxOutput` becomes `maximumOutput`, `maxDepth` becomes `maximumDepth`, `maxAge` becomes `maximumAge`, `maxDuration` becomes `maximumDuration`, `maxMessage` becomes `maximumMessage`, and `tlsMinVersion` becomes `tlsMinimumVersion`."
     }
   ],
   "lang:testing/test-options": [
@@ -556,12 +596,28 @@
     {
       "version": "0.0.5",
       "change": "`Core\\Session::setShortLived` saves a value that is deleted when the browser closes, or after `[session] short_lived` without a request. `Core\\Session::setLongLived` saves a value that stays after the browser closes, for `[session] long_lived`. Use the short lifetime for a login and the long one for a choice such as a language."
+    },
+    {
+      "version": "0.0.8",
+      "change": "Many requests that save a session at the same time no longer wait for seconds. Before, some of their session changes were also lost. This happened with the default session store, which keeps sessions in a SQLite file."
+    },
+    {
+      "version": "0.0.8",
+      "change": "When a session change cannot be saved, the visitor now gets your error page with status `500`. A streamed response is sent in parts while the program runs. Its status is already sent, so the error is only written to the log."
     }
   ],
   "Session.setLongLived": [
     {
       "version": "0.0.5",
       "change": "`Core\\Session::setShortLived` saves a value that is deleted when the browser closes, or after `[session] short_lived` without a request. `Core\\Session::setLongLived` saves a value that stays after the browser closes, for `[session] long_lived`. Use the short lifetime for a login and the long one for a choice such as a language."
+    },
+    {
+      "version": "0.0.8",
+      "change": "Many requests that save a session at the same time no longer wait for seconds. Before, some of their session changes were also lost. This happened with the default session store, which keeps sessions in a SQLite file."
+    },
+    {
+      "version": "0.0.8",
+      "change": "When a session change cannot be saved, the visitor now gets your error page with status `500`. A streamed response is sent in parts while the program runs. Its status is already sent, so the error is only written to the log."
     }
   ],
   "Session.setShortLivedSecret": [
@@ -750,6 +806,18 @@
     {
       "version": "0.0.6",
       "change": "`nvs meta --json` writes `readonly` and `lateinit` in the signature of a property, before the type. An example is `lateinit ?Customer $buyer`."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`nvs meta --json`, `nvs doc`, `nvs build --openapi` and `nvs config check --program` use the results that earlier commands saved in the compile cache. They check only the files that changed."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`nvs meta --json`, `nvs doc`, `nvs build --openapi` and `nvs config check --program` now load the extensions in `nvs.toml`. A program that calls an extension now compiles with these commands, as it does with `nvs run`."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`nvs meta --json <entry>` gives each property of your program a `type` key, and each method `params` and `returns` keys. A tool that writes types for another language can read them from these keys. It no longer has to parse `signature`."
     }
   ],
   "IO.read": [
@@ -812,6 +880,10 @@
     {
       "version": "0.0.5",
       "change": "`Core\\Db\\Connection::query` and `Core\\Db\\Connection::queryEach` create the column names once for each result. Every row uses the same names, so reading many rows is faster and allocates less memory."
+    },
+    {
+      "version": "0.0.8",
+      "change": "You can now bind a `Core\\Time\\Instant` as a query parameter. It is sent as UTC, with microseconds, on all five databases. When the connection's `time_zone` is not `UTC`, the bind throws a `LogicError` that names the `[db.<name>]` block."
     }
   ],
   "Db.Connection.stream": [
@@ -836,6 +908,10 @@
     {
       "version": "0.0.6",
       "change": "A `ParseError` from `Core\\Json::decodeAs` lists at most 64 issues. When there are more, the last issue says that more follow."
+    },
+    {
+      "version": "0.0.8",
+      "change": "A `#[Core\\Json\\Derive]` class can now have an `array<?T>` property, such as `array<?int>`. An encode writes `null` for a `null` element, and a decode keeps it."
     }
   ],
   "Json.isValid": [
@@ -944,6 +1020,10 @@
     {
       "version": "0.0.6",
       "change": "`nvs test --since` also runs the tests that reach a deleted or renamed file or method. When it cannot tell which tests a change affects, it runs every test."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`nvs test` starts an unchanged program without checking or compiling its files again. After an edit, it checks the file you changed and the files that use a class or function from it."
     }
   ],
   "tools:cli/nvs-test-mutate": [
@@ -988,12 +1068,20 @@
     {
       "version": "0.0.7",
       "change": "`autoload` is now a call, as in `autoload('./src', { prefix: 'App', code: true });`. The second argument lists the features the line adds to the folder, such as `routes` or `discoverable`, and two lines for one folder add up. So a module can use the classes of another module without serving its routes."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`Core\\Program::implementing`, `implementingWith` and `constructors` find every class that implements an interface or extends a class. When the number of these classes doubles, their work now doubles too. Before, it grew four times."
     }
   ],
   "Program.implementingWith": [
     {
       "version": "0.0.5",
       "change": "`Core\\Attributes::get<Table>` returns only the attributes written as `#[Table(...)]`, so two attributes with the same fields are not mixed up. For a method that a class inherits and does not override, `get` and `all` return the attributes its parent class wrote on it. `Core\\Reflect\\AttributeInfo::name` returns the full name of the declaration."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`Core\\Program::implementing`, `implementingWith` and `constructors` find every class that implements an interface or extends a class. When the number of these classes doubles, their work now doubles too. Before, it grew four times."
     }
   ],
   "Reflect.AttributeInfo.name": [
@@ -1014,6 +1102,10 @@
     {
       "version": "0.0.6",
       "change": "The server now builds the description of each class once, when it loads your program. `Core\\Reflect::forClass`, `Core\\Reflect::forObject` and `Core\\Reflect\\EnumInfo::of` return that description, so two calls for the same class return the same object. A list such as `properties()` or `methods()` is built once per request."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`Core\\Reflect\\AttributeInfo::field` now returns every value an attribute can have: an array, an anonymous object, an enum case, a class constant and `Foo::class`. Each value is the value `Core\\Attributes::get` gives for that field."
     }
   ],
   "Reflect.AttributeInfo.fields": [
@@ -1024,6 +1116,10 @@
     {
       "version": "0.0.6",
       "change": "The server now builds the description of each class once, when it loads your program. `Core\\Reflect::forClass`, `Core\\Reflect::forObject` and `Core\\Reflect\\EnumInfo::of` return that description, so two calls for the same class return the same object. A list such as `properties()` or `methods()` is built once per request."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`Core\\Reflect\\AttributeInfo::fields` now returns every field of the attribute as an array. The keys are the field names, and the values are the field values."
     }
   ],
   "Reflect.AttributeInfo.parameter": [
@@ -1102,6 +1198,14 @@
     {
       "version": "0.0.6",
       "change": "A `#[Core\\Json\\Derive]` class with a property of a `Core` class that has no JSON form, such as `Core\\Uri`, stopped the program with an internal error. It is now the compile error `E0756` at that property. Declare such a property `string`, and convert the text after the decode."
+    },
+    {
+      "version": "0.0.8",
+      "change": "A `#[Core\\Json\\Derive]` class can now have an `array<?T>` property, such as `array<?int>`. An encode writes `null` for a `null` element, and a decode keeps it."
+    },
+    {
+      "version": "0.0.8",
+      "change": "A `#[Core\\Json\\Derive]` class that writes its own `fromJson` method now gets only the generated `toJson`. The constructor of such a class no longer needs a parameter for each property."
     }
   ],
   "lang:programs/file-paths-a-relative-path-starts-at-the-folder-of-its-file": [
@@ -1142,6 +1246,14 @@
     {
       "version": "0.0.7",
       "change": "When `nvs reload` arrives while the server compiles, the server stops that compile and starts a new one at once. Every waiting `nvs reload` returns when the new compile ends. Before, the server finished the old compile first."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`nvs serve` now spreads the `[queue] workers` over every CPU core. Before, every queue worker ran on the first core. When `nvs reload` changes `[queue] workers`, each core starts or stops its own queue workers."
+    },
+    {
+      "version": "0.0.8",
+      "change": "When 8 reloads already wait on one server, `nvs reload` prints that the server is busy, with the state `busy` under `--json`. The server keeps its other connections free for commands such as `nvs debug`. Before, waiting reloads could use every connection to the server, and `nvs reload` then said that the server did not answer."
     }
   ],
   "directive:debug.remote": [
@@ -1194,6 +1306,14 @@
     {
       "version": "0.0.7",
       "change": "While you type, the VS Code extension sends fewer requests to `nvs lsp` and waits for one answer before it asks again. In the file list, it updates only the `C` (class) and `R` (routes) letters that changed. It notices a new `nvs` binary at once, without checking it every second."
+    },
+    {
+      "version": "0.0.8",
+      "change": "The VS Code extension starts only in a folder you trust. A folder can choose the `nvs` binary with the setting `nvs.path`, so VS Code asks you first. The status item shows the path of the binary and the time it was built."
+    },
+    {
+      "version": "0.0.8",
+      "change": "The extension asks the server for the secret values of a file. When that request fails, the extension sends it once more. If the second request fails too, the status item says that the secrets in the file are not hidden."
     }
   ],
   "tools:cli/nvs-debug": [
@@ -1378,6 +1498,10 @@
     {
       "version": "0.0.6",
       "change": "`Core\\Db::open` has the TLS settings of `Core\\Http\\Client`: `tlsCa`, `tlsPin`, `tlsVerifyHost`, `tlsVerify` and `tlsMinVersion`. A setting that makes the certificate check less strict needs the host in a list under `[capabilities.tls]`, or the call throws a `LogicError`. A `[db.<name>]` block has the keys `tls_ca_file`, `tls_pin`, `tls_verify_host`, `tls_verify` and `tls_min_version` for the same settings."
+    },
+    {
+      "version": "0.0.8",
+      "change": "Six options have longer names, and the old names do not compile. `maxOutput` becomes `maximumOutput`, `maxDepth` becomes `maximumDepth`, `maxAge` becomes `maximumAge`, `maxDuration` becomes `maximumDuration`, `maxMessage` becomes `maximumMessage`, and `tlsMinVersion` becomes `tlsMinimumVersion`."
     }
   ],
   "directive:tls.client": [
@@ -1628,6 +1752,14 @@
     {
       "version": "0.0.6",
       "change": "`nvs config host-key <host>` connects to an SFTP server and prints the fingerprint of each of its host keys. It also prints the `host_key` line for a `[file_transfer.<name>]` block. Compare each fingerprint with the one your provider publishes before you use it."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`nvs meta --json`, `nvs doc`, `nvs build --openapi` and `nvs config check --program` use the results that earlier commands saved in the compile cache. They check only the files that changed."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`nvs meta --json`, `nvs doc`, `nvs build --openapi` and `nvs config check --program` now load the extensions in `nvs.toml`. A program that calls an extension now compiles with these commands, as it does with `nvs run`."
     }
   ],
   "Core\\Db::Tls": [
@@ -1724,12 +1856,20 @@
     {
       "version": "0.0.6",
       "change": "The compile cache has one entry for each source file, with the code of each function in it. After an edit inside one function, only that function is compiled again."
+    },
+    {
+      "version": "0.0.8",
+      "change": "When the compile cache is larger than `opcache.file_cache_max_size`, the entries that no run used for the longest time are removed first. Before, the oldest written entries were removed first, also when a run read them every day."
     }
   ],
   "tools:cli/nvs-cache": [
     {
       "version": "0.0.6",
       "change": "`nvs cache gc` first deletes the entries that no compiled program uses, such as the code of a file you edited. Then it deletes the oldest entries if the cache is larger than its limit."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`nvs cache gc` and `nvs cache clear` also delete temporary files that are older than one hour. A compile that stopped before it finished can leave such a file. Before, these files stayed in the cache folder."
     }
   ],
   "Novis.Pdf.Document.render": [
@@ -1898,6 +2038,26 @@
     {
       "version": "0.0.7",
       "change": "In development mode, `nvs serve` returns the old program's memory to the system each time it loads your changed code. Before, a server on Linux used up to 270 MB more memory after many changes. `nvs lsp`, the language server for code editors, also returns memory each time it finishes reading your project's files."
+    },
+    {
+      "version": "0.0.8",
+      "change": "The editor and `nvs code` now find a class that another file in the same test folder declares. Before, the editor showed an error in a test file that `nvs test` of the folder passed."
+    },
+    {
+      "version": "0.0.8",
+      "change": "When you replace the `nvs` binary while `nvs lsp` runs, the language server asks the editor to restart it. A message to the server that is longer than 256 MiB stops the server with an error."
+    },
+    {
+      "version": "0.0.8",
+      "change": "If the language server cannot watch a folder for changes, it writes one message to the editor's log. It then compares the files on disk with what it read, when it is idle and before a refactoring. The server now also sees a renamed folder, a changed `.nvsx` file and a changed included settings file."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`nvs code` writes each file of a refactoring whole. If one file cannot be written, no file is changed, and the error names that file. A file keeps its permissions."
+    },
+    {
+      "version": "0.0.8",
+      "change": "A refactoring that would change a file of a package that `nvs pkg` downloaded into `vendor/` changes nothing, and the error names that file. This is true for `nvs code` and for the rename and the commands in the editor."
     }
   ],
   "lang:classes/lateinit": [
@@ -2272,6 +2432,10 @@
     {
       "version": "0.0.6",
       "change": "`Core\\Mail\\Address::of` is an email address with a display name, such as `\"Ada Lovelace\" <ada@example.com>`. A plain string is always an address alone."
+    },
+    {
+      "version": "0.0.8",
+      "change": "A control character is an invisible character, such as a line break. In the message of a `Core\\Mail\\SendError`, each one that the mail server wrote is replaced with `�`. `Core\\Mail\\Address::of` throws an error for an address with a line separator (U+2028 or U+2029) or a character that changes the text direction."
     }
   ],
   "Test.SentMail.messageId": [
@@ -2420,6 +2584,10 @@
     {
       "version": "0.0.6",
       "change": "In a `final` class, `static` means that class. So a method that returns `static` may return any object of the class, such as a record that `parse` loads from a database."
+    },
+    {
+      "version": "0.0.8",
+      "change": "In `$db->queryAs<static>(...)`, `static` is now the class you called the method on. So a method of a parent class can return those rows as `?static`, and each row is an object of the child class. Before, `static` there meant the parent class, and the return did not compile."
     }
   ],
   "Router.dispatch": [
@@ -2696,6 +2864,10 @@
     {
       "version": "0.0.6",
       "change": "The server now builds the description of each class once, when it loads your program. `Core\\Reflect::forClass`, `Core\\Reflect::forObject` and `Core\\Reflect\\EnumInfo::of` return that description, so two calls for the same class return the same object. A list such as `properties()` or `methods()` is built once per request."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`Core\\Reflect\\ClassInfo::constant` now returns a constant whose value is an array, an enum case, a class or another constant. It returns the same value as a normal read of the constant. A constant whose value is a calculation, such as `20 * 1024`, still throws a `LogicError`."
     }
   ],
   "Reflect.ClassInfo.call": [
@@ -2726,6 +2898,14 @@
     {
       "version": "0.0.6",
       "change": "`@see` in a doc comment can name a file in your project, and one heading of a Markdown file: `@see notes/refunds.md#who-can-get-a-refund`. The compiler checks that the file and the heading exist, and a path outside the project folder does not compile. The page that `nvs doc` writes links to the file."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`nvs meta --json`, `nvs doc`, `nvs build --openapi` and `nvs config check --program` now load the extensions in `nvs.toml`. A program that calls an extension now compiles with these commands, as it does with `nvs run`."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`nvs meta --json <entry>` gives each property of your program a `type` key, and each method `params` and `returns` keys. A tool that writes types for another language can read them from these keys. It no longer has to parse `signature`."
     }
   ],
   "Core\\Response::json": [
@@ -3562,6 +3742,10 @@
     {
       "version": "0.0.6",
       "change": "`queryEach` and `queryEachAs` run a query and read its rows one at a time. `runTransaction` runs a function in a transaction, and `Core\\Db\\Column->isNullable()` checks a column. The old names were `stream`, `streamAs`, `transaction` and `nullable`."
+    },
+    {
+      "version": "0.0.8",
+      "change": "Many `runTransaction` calls at the same time on one SQLite file now all commit. Before, some of them failed with a `Deadlock` error after a long wait."
     }
   ],
   "Core\\Db\\Transaction::stream": [
@@ -4598,24 +4782,40 @@
     {
       "version": "0.0.6",
       "change": "`Core\\Str::afterPrefix` checks that a string starts with a prefix and returns the rest of the string. `Core\\Str::beforeSuffix` does the same at the end. Both return `null` when the string does not match."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`contains`, `startsWith`, `endsWith`, `countOf`, `before`, `after`, `afterPrefix`, `beforeSuffix` and `split` now take the options `ignoreCase` and `ignoreCaseByLetter`, as `indexOf` does. For example, `Core\\Str::contains('Hauptstraße', 'STRASSE', { ignoreCase: true })` is `true`. The compiler now gives the warning `W1040` for `Core\\Str::contains(Core\\Str::lower($name), 'Admin')`, because the result is always `false`."
     }
   ],
   "Str.beforeSuffix": [
     {
       "version": "0.0.6",
       "change": "`Core\\Str::afterPrefix` checks that a string starts with a prefix and returns the rest of the string. `Core\\Str::beforeSuffix` does the same at the end. Both return `null` when the string does not match."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`contains`, `startsWith`, `endsWith`, `countOf`, `before`, `after`, `afterPrefix`, `beforeSuffix` and `split` now take the options `ignoreCase` and `ignoreCaseByLetter`, as `indexOf` does. For example, `Core\\Str::contains('Hauptstraße', 'STRASSE', { ignoreCase: true })` is `true`. The compiler now gives the warning `W1040` for `Core\\Str::contains(Core\\Str::lower($name), 'Admin')`, because the result is always `false`."
     }
   ],
   "Str.startsWith": [
     {
       "version": "0.0.6",
       "change": "`Core\\Str::startsWith`, `Core\\Str::endsWith` and `Core\\Str::replaceAll` find a match only where it does not split a character. So `Core\\Str::startsWith(\"e\\u{301}\", \"e\")` is `false`, because the accent belongs to the `e`. The pair `\"\\r\\n\"` is one character, so `\"\\r\"` alone does not match inside it."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`contains`, `startsWith`, `endsWith`, `countOf`, `before`, `after`, `afterPrefix`, `beforeSuffix` and `split` now take the options `ignoreCase` and `ignoreCaseByLetter`, as `indexOf` does. For example, `Core\\Str::contains('Hauptstraße', 'STRASSE', { ignoreCase: true })` is `true`. The compiler now gives the warning `W1040` for `Core\\Str::contains(Core\\Str::lower($name), 'Admin')`, because the result is always `false`."
     }
   ],
   "Str.endsWith": [
     {
       "version": "0.0.6",
       "change": "`Core\\Str::startsWith`, `Core\\Str::endsWith` and `Core\\Str::replaceAll` find a match only where it does not split a character. So `Core\\Str::startsWith(\"e\\u{301}\", \"e\")` is `false`, because the accent belongs to the `e`. The pair `\"\\r\\n\"` is one character, so `\"\\r\"` alone does not match inside it."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`contains`, `startsWith`, `endsWith`, `countOf`, `before`, `after`, `afterPrefix`, `beforeSuffix` and `split` now take the options `ignoreCase` and `ignoreCaseByLetter`, as `indexOf` does. For example, `Core\\Str::contains('Hauptstraße', 'STRASSE', { ignoreCase: true })` is `true`. The compiler now gives the warning `W1040` for `Core\\Str::contains(Core\\Str::lower($name), 'Admin')`, because the result is always `false`."
     }
   ],
   "Str.replaceAll": [
@@ -4782,6 +4982,10 @@
     {
       "version": "0.0.6",
       "change": "The page of each setting says whether a request may change it with `Core\\Config::set`. A page for a block lists the settings in it that a request may change."
+    },
+    {
+      "version": "0.0.8",
+      "change": "A request that uses almost all of its `[limits] memory` value now collects garbage less often. Before, such a request collected garbage almost every time it allocated memory, and it ran much slower."
     }
   ],
   "directive:limits.fatal_reserve_memory": [
@@ -4926,6 +5130,10 @@
     {
       "version": "0.0.6",
       "change": "Some decoders take a type, such as `Core\\Json::decodeAs` and `Core\\Request::jsonAs`. They check every class inside a shape or an array of that type, at any depth. `Core\\Request::jsonAs`, `queryParametersAs` and `formFieldsAs` give the error `E0810` when such a class has a plain `string` property."
+    },
+    {
+      "version": "0.0.8",
+      "change": "Six options have longer names, and the old names do not compile. `maxOutput` becomes `maximumOutput`, `maxDepth` becomes `maximumDepth`, `maxAge` becomes `maximumAge`, `maxDuration` becomes `maximumDuration`, `maxMessage` becomes `maximumMessage`, and `tlsMinVersion` becomes `tlsMinimumVersion`."
     }
   ],
   "Uri.encodeComponent": [
@@ -5040,6 +5248,10 @@
     {
       "version": "0.0.6",
       "change": "In development, the server checks the `Host` header of every request from a proxy on this machine. This check does not use `X-Forwarded-For`. The `421` response has a text body that names the host to add to `development_hosts` in the `[server]` block."
+    },
+    {
+      "version": "0.0.8",
+      "change": "A `[[server.mount]]` block can have a `name`, such as `name = \"admin\"`. A name has ASCII letters, digits and `_`, and two mounts cannot have the same name. The server checks this when it starts and when it reloads."
     }
   ],
   "Test.answerHttp": [
@@ -5154,18 +5366,46 @@
     {
       "version": "0.0.7",
       "change": "`nvs update-check` prints the version you run and the latest version, and nothing about usage data. Its `--json` document has `\"schema\":2` and the fields `local`, `latest`, `update_available` and `error`."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`nvs update-check` deletes the folder `telemetry` in the data folder (`.nvsdata` beside the `nvs` binary). Version 0.0.6 counted there how often you used each command, and no later version reads it. If you do not run `nvs update-check`, you can delete the folder yourself."
     }
   ],
   "tools:packages/the-transparency-log": [
     {
       "version": "0.0.7",
       "change": "`nvs registry key` makes a key that signs with two algorithms: Ed25519, and ML-DSA-65, which a quantum computer cannot break. A note signed with this key is valid only when both signatures are correct. A registry key with only an Ed25519 key also works."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`nvs registry key` now writes the key file in one step, so the file never contains part of a key. It creates a missing folder that only your account can read, and it does not write over a file that exists."
     }
   ],
   "Queue.push": [
     {
       "version": "0.0.7",
       "change": "The option of `Core\\Queue::push` that sets how many times a job may run is now `maximumAttempts`. `Core\\Queue\\JobStatus::maximumAttempts` returns the same number."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`==` now compares two `Core\\Queue\\Id` values by the job they name. The `Id` that `push` returns is equal to the `id()` of that job in `jobs`, and to the result of `Core\\Queue\\Id::parse` on its string. An `Id` is a fixed value, and code cannot add a new property to it."
+    },
+    {
+      "version": "0.0.8",
+      "change": "Two pushes with the same `key` at the same moment now both return the one pending job. Before, one of them could throw an `IOError`, and its job was lost."
+    },
+    {
+      "version": "0.0.8",
+      "change": "A job script now gets its arguments when they are nested up to 1024 levels deep, the limit `push` accepts. Before, arguments nested more than 512 levels deep reached the script as `null`."
+    },
+    {
+      "version": "0.0.8",
+      "change": "Many requests that call `Core\\Queue::push` at the same time on a SQLite queue no longer fail with a `Deadlock` error. A worker that takes jobs from the same queue at that time no longer waits for seconds."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`Core\\Queue::push` throws an error for a `class<T>` value anywhere in the job's arguments, including the result of an object's `toJson` method. The message says to convert it with `as string`. Before, a `toJson` method could store such a value in the job."
     }
   ],
   "Core\\Queue::State": [
@@ -5184,6 +5424,10 @@
     {
       "version": "0.0.7",
       "change": "`Core\\Mail::send` throws a `Core\\Mail\\SendError` when the mail server does not accept the message. Its `kind` is `TryLater`, `Rejected` or `Unknown`, and says if the same send can work later. After a `451` reply, the kind is `TryLater` and `retryAfter` is five minutes."
+    },
+    {
+      "version": "0.0.8",
+      "change": "A control character is an invisible character, such as a line break. In the message of a `Core\\Mail\\SendError`, each one that the mail server wrote is replaced with `�`. `Core\\Mail\\Address::of` throws an error for an address with a line separator (U+2028 or U+2029) or a character that changes the text direction."
     }
   ],
   "Core\\Mail\\SendError::Kind": [
@@ -5196,12 +5440,20 @@
     {
       "version": "0.0.7",
       "change": "A queued job can throw `Core\\Queue\\TryLater` to run again later, such as `throw new Core\\Queue\\TryLater('the shop API is busy', {after: Core\\Time\\Duration::minutes(10)})`. A job can throw `Core\\Queue\\GiveUp` to move to the dead-letter table at once. A job that throws a `Core\\Mail\\SendError` of kind `TryLater` waits at least its `retryAfter`, and the wait doubles up to one hour."
+    },
+    {
+      "version": "0.0.8",
+      "change": "The queue stores a job's error message with each control character replaced by `�`, so the message prints as one line. If an error asks for a wait shorter than 1 second or longer than 1 day, the queue waits 1 second or 1 day."
     }
   ],
   "Core\\Queue\\GiveUp": [
     {
       "version": "0.0.7",
       "change": "A queued job can throw `Core\\Queue\\TryLater` to run again later, such as `throw new Core\\Queue\\TryLater('the shop API is busy', {after: Core\\Time\\Duration::minutes(10)})`. A job can throw `Core\\Queue\\GiveUp` to move to the dead-letter table at once. A job that throws a `Core\\Mail\\SendError` of kind `TryLater` waits at least its `retryAfter`, and the wait doubles up to one hour."
+    },
+    {
+      "version": "0.0.8",
+      "change": "The queue stores a job's error message with each control character replaced by `�`, so the message prints as one line. If an error asks for a wait shorter than 1 second or longer than 1 day, the queue waits 1 second or 1 day."
     }
   ],
   "Queue.status": [
@@ -5256,6 +5508,10 @@
     {
       "version": "0.0.7",
       "change": "`Core\\Queue\\AttemptError` is the error of one try of a queued job. It has the class of the error, its message, the time the try started and the wait the error asked for. The message is `tainted`, because a server can write part of it."
+    },
+    {
+      "version": "0.0.8",
+      "change": "The queue stores a job's error message with each control character replaced by `�`, so the message prints as one line. If an error asks for a wait shorter than 1 second or longer than 1 day, the queue waits 1 second or 1 day."
     }
   ],
   "Queue.AttemptError.startedAt": [
@@ -5322,24 +5578,52 @@
     {
       "version": "0.0.7",
       "change": "`nvs check --autoload-map` prints each folder with the features its `autoload` lines add to it. `nvs pkg fetch` writes an `autoload` line with only `code: true` for each package. Add a second line for a package folder to serve its routes or run its tests."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`nvs check` now uses less memory on a large program. It reads each file one time, and it looks for warnings in one file at a time."
+    },
+    {
+      "version": "0.0.8",
+      "change": "The `W1040` warning now says that a `!=` comparison is always true, and that a `==` comparison is never true. `nvs check --fix` no longer offers the `I1001` fix where it would delete a comment."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`nvs check` of one test file now finds a class that another file in the same test folder declares. It also finds a class from a file that another test file requires. Before, it reported that the class is not declared, although `nvs test` of the folder passed."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`nvs check` checks only the files that changed or that use what changed, also when you check a folder. `nvs check --count` now also prints `lowered=`. It is the number of files that `nvs check` compiled to find more warnings."
     }
   ],
   "lang:statements/foreach": [
     {
       "version": "0.0.7",
       "change": "A `foreach (... as inout $v)` loop inside another `inout` loop writes every value back to the outer array. Before, a write in the inner loop could change the wrong copy of the outer array."
+    },
+    {
+      "version": "0.0.8",
+      "change": "In 0.0.7, a `while`, `for` or `foreach` loop inside `foreach ($a as inout var $v)` could write `$v` into the wrong array. A copy of `$a` or a class constant could change. Now the write changes only `$a`."
     }
   ],
   "Arr.contains": [
     {
       "version": "0.0.7",
       "change": "`Core\\Arr::contains` builds an index of an array's values at the second search of the same unchanged array. Every later search finds the value in one step. This works for an array of 8 or more entries whose values are not arrays."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`Core\\Arr::contains` returns the same result as a loop over the array for every number. Before, an array with a `float` larger than 2^53 could give a different result from the second search on."
     }
   ],
   "Arr.keyOf": [
     {
       "version": "0.0.7",
       "change": "`Core\\Arr::keyOf` uses the same index as `Core\\Arr::contains`. From the second search of the same unchanged array, it finds the key in one step. It still returns the key of the first entry that has the value."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`Core\\Arr::keyOf` returns the key of the first equal entry for every number. Before, an array with a `float` larger than 2^53 could give a later key from the second search on."
     }
   ],
   "lang:classes/constants-and-class": [
@@ -5386,12 +5670,52 @@
     {
       "version": "0.0.7",
       "change": "In development mode, `nvs serve` returns the old program's memory to the system each time it loads your changed code. Before, a server on Linux used up to 270 MB more memory after many changes. `nvs lsp`, the language server for code editors, also returns memory each time it finishes reading your project's files."
+    },
+    {
+      "version": "0.0.8",
+      "change": "Before, the first request to a program that was not compiled yet stopped the other requests on its CPU core until the compile ended. Now the other requests keep running. The memory and CPU time of that compile no longer count against the `[limits]` of the first request."
+    },
+    {
+      "version": "0.0.8",
+      "change": "New connections now spread over every worker of `nvs serve`. A worker takes no new connection while it has more open connections and running queue jobs than the average. When requests arrive one at a time, one worker serves them all."
+    },
+    {
+      "version": "0.0.8",
+      "change": "One request can keep a worker busy for longer than `[server] watchdog_margin`. The next requests on that worker no longer get `503`, and the server answers them as usual."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`nvs serve` starts an unchanged program without checking or compiling its files again. After an edit, it checks the file you changed and the files that use a class or function from it."
+    },
+    {
+      "version": "0.0.8",
+      "change": "The server crashed when a function you passed to `Core\\Task::all`, `Core\\Task::map`, `Core\\Html::later` or `Core\\Task::runAfterResponse` called another function of your program. This happened in development mode, or with `incremental = true` in `[opcache]`. These functions now run correctly."
+    },
+    {
+      "version": "0.0.8",
+      "change": "In 0.0.7, `nvs serve` with `incremental` on could start from code compiled for an older version of a function in another file. Now a restart compiles the same code as a full compile."
+    },
+    {
+      "version": "0.0.8",
+      "change": "The log record of `Core\\Task::runAfterResponse` output has at most 64 KiB of the output in its `output` field. The new `output_bytes` field is the length of the whole output. Before, one callable that printed a lot wrote one very long log line."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`nvs serve` keeps a program loaded when a `[[schedule]]` entry names it. So a scheduled run starts on time and compiles nothing. Before, a scheduled program that no request used was unloaded and compiled again at its next run."
+    },
+    {
+      "version": "0.0.8",
+      "change": "On Linux, `nvs serve` logs once when a program is on a Ceph or AFS file system. These file systems do not tell the server when a file changes, so the server checks the files at a fixed interval. Before, the server did not log this."
     }
   ],
   "lang:programs/autoload-find-a-class-by-its-namespace": [
     {
       "version": "0.0.7",
       "change": "`autoload` is now a call, as in `autoload('./src', { prefix: 'App', code: true });`. The second argument lists the features the line adds to the folder, such as `routes` or `discoverable`, and two lines for one folder add up. So a module can use the classes of another module without serving its routes."
+    },
+    {
+      "version": "0.0.8",
+      "change": "An `autoload` line in a package's own files may now add only `code` and `links`. If it adds `routes`, `commands`, `tests` or `discoverable`, the result is the error `E0668`. A `prefix` that starts with `Core` is now the error `E0327`."
     }
   ],
   "tools:packages/nvs-pkg-fetch-and-nvs-pkg-vendor": [
@@ -5410,6 +5734,10 @@
     {
       "version": "0.0.7",
       "change": "`Core\\Html::fromSource` turns HTML text that your program trusts into a `Core\\Html\\Markup` value, such as a mail template in a project file. It takes a written reason, as `Core\\Html::toSource` does. A `tainted` text does not compile, so HTML read back from a database or a cache passes `Core\\Taint::assertTrusted` first."
+    },
+    {
+      "version": "0.0.8",
+      "change": "A method reference such as `Core\\Html::fromSource` no longer compiles, because a call through it has no written reason. A reason must now contain at least one letter or digit, so a reason of spaces or punctuation does not compile."
     }
   ],
   "Regex.compile": [
@@ -5444,6 +5772,342 @@
     {
       "version": "0.0.7",
       "change": "In a pattern, `\\xE9` is the character with the hexadecimal number E9, which is `é`. In a `Core\\Regex` pattern with a lookahead, a lookbehind or a backreference, `\\xE9` now matches `é`. Every escape from `\\x80` to `\\xFF` now matches its character in these patterns too."
+    }
+  ],
+  "Test.answerProcess": [
+    {
+      "version": "0.0.8",
+      "change": "`Core\\Test::answerProcess($path, {stdout, stderr, exitCode})` gives a command a fake result in a test. After the first call, `Core\\Process::run` and `Core\\Process::spawn` start no program in that test and return the result for the path. A command with no result throws a `LogicError`."
+    }
+  ],
+  "Test.sentCli": [
+    {
+      "version": "0.0.8",
+      "change": "`Core\\Test::sentCli()` returns each command the program ran after the first `Core\\Test::answerProcess` call, in order. Each `Core\\Test\\SentCommand` has `path()` and `argv()`, the path and the arguments the program passed."
+    }
+  ],
+  "Test.SentCommand.path": [
+    {
+      "version": "0.0.8",
+      "change": "`Core\\Test::sentCli()` returns each command the program ran after the first `Core\\Test::answerProcess` call, in order. Each `Core\\Test\\SentCommand` has `path()` and `argv()`, the path and the arguments the program passed."
+    }
+  ],
+  "Test.SentCommand.argv": [
+    {
+      "version": "0.0.8",
+      "change": "`Core\\Test::sentCli()` returns each command the program ran after the first `Core\\Test::answerProcess` call, in order. Each `Core\\Test\\SentCommand` has `path()` and `argv()`, the path and the arguments the program passed."
+    }
+  ],
+  "Http.Response.retryAfter": [
+    {
+      "version": "0.0.8",
+      "change": "`retryAfter` now reads the two older HTTP date forms too: `Wednesday, 21-Oct-26 07:28:00 GMT` and `Wed Oct 21 07:28:00 2026`. For a date, the wait is the time from `Core\\Time::now()` until that date. In a test with `#[Test(at: ...)]`, that is the test's fixed time."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`Core\\Http\\Response::retryAfter` returns the wait that the reply's `Retry-After` header asks for, as a `Core\\Time\\Duration`. It reads both forms of the header, seconds and a date. After an HTTP 429 reply, a queued job can throw `Core\\Queue\\TryLater` with this wait, and the queue runs the job again after it."
+    }
+  ],
+  "Reflect.thisMethod": [
+    {
+      "version": "0.0.8",
+      "change": "`Core\\Reflect::thisMethod()` returns the name of the method that contains the call, such as `save`. In an anonymous function, it returns the name of the method that contains the function. For the class name too, write `self::class . '::' . Core\\Reflect::thisMethod()`."
+    }
+  ],
+  "Db.statementCount": [
+    {
+      "version": "0.0.8",
+      "change": "`Core\\Db::statementCount()` returns how many database statements the current request has run. A transaction also counts its `BEGIN` and its `COMMIT`, and a task's statements count when it ends. A test can use it to check that a page runs one query and not one per row."
+    }
+  ],
+  "Db.Row.instant": [
+    {
+      "version": "0.0.8",
+      "change": "`Row::instant` now also reads a column with no time zone, such as `DATETIME`. The value is read in the zone that the connection's `time_zone` setting gives, and the result is that moment as an `Instant`."
+    }
+  ],
+  "Db.Connection.queryAs": [
+    {
+      "version": "0.0.8",
+      "change": "A class property of type `Core\\Time\\Instant` can now read a column with no time zone, such as `DATETIME`. The value is read in the zone that the connection's `time_zone` setting gives."
+    },
+    {
+      "version": "0.0.8",
+      "change": "A `#[Db\\Derive]` class can now have an `array<?T>` property, which reads a `NULL` element of a PostgreSQL array column as `null`. Before, a `NULL` element was also accepted in an `array<T>` property. Now it throws an error that names the column and the element's position."
+    }
+  ],
+  "Db.Schema.fromArray": [
+    {
+      "version": "0.0.8",
+      "change": "`Schema::fromArray` now throws a `LogicError` for a key it does not know, such as a misspelled `nulable`. The message names the key, its table and the keys that are allowed. Before, the key was ignored."
+    },
+    {
+      "version": "0.0.8",
+      "change": "A schema can now give a time column its digits of a second, from 0 to 6: `datetime(3)` or `instant(6)`. A bare `datetime` or `instant` uses the database's default."
+    },
+    {
+      "version": "0.0.8",
+      "change": "On MySQL and MariaDB, a new `instant` column is now a `DATETIME(6)` that contains UTC. Before, it was a `TIMESTAMP`, which ends in 2038. An existing `TIMESTAMP` column is not changed, and the plan for it is empty."
+    },
+    {
+      "version": "0.0.8",
+      "change": "On MySQL and MariaDB, a `text(n)` column up to 16,383 characters is now a `VARCHAR`. A `TEXT` column reads back as the number of characters it can contain."
+    }
+  ],
+  "Program.constructors": [
+    {
+      "version": "0.0.8",
+      "change": "`Core\\Program::implementing`, `implementingWith` and `constructors` find every class that implements an interface or extends a class. When the number of these classes doubles, their work now doubles too. Before, it grew four times."
+    }
+  ],
+  "Request.queryString": [
+    {
+      "version": "0.0.8",
+      "change": "`Core\\Request::queryString` returns the text after the first `?` of the request, exactly as it arrived. It is not decoded, so `%20` and `+` stay as they are. A request without a query gives `\"\"`."
+    }
+  ],
+  "Request.Mount.name": [
+    {
+      "version": "0.0.8",
+      "change": "`Core\\Request\\Mount::name` returns the `name` of the mount a request came through, or `null` when the mount has no name. One program that is served through two mounts can use it to tell them apart."
+    }
+  ],
+  "Reflect.ConstantInfo.hasValue": [
+    {
+      "version": "0.0.8",
+      "change": "`Core\\Reflect\\ConstantInfo::hasValue` now returns `true` for a constant whose value is an array, an enum case, a class or another constant. It returns `false` only for a calculation, such as `20 * 1024`."
+    }
+  ],
+  "Str.contains": [
+    {
+      "version": "0.0.8",
+      "change": "`contains`, `startsWith`, `endsWith`, `countOf`, `before`, `after`, `afterPrefix`, `beforeSuffix` and `split` now take the options `ignoreCase` and `ignoreCaseByLetter`, as `indexOf` does. For example, `Core\\Str::contains('Hauptstraße', 'STRASSE', { ignoreCase: true })` is `true`. The compiler now gives the warning `W1040` for `Core\\Str::contains(Core\\Str::lower($name), 'Admin')`, because the result is always `false`."
+    }
+  ],
+  "Str.countOf": [
+    {
+      "version": "0.0.8",
+      "change": "`contains`, `startsWith`, `endsWith`, `countOf`, `before`, `after`, `afterPrefix`, `beforeSuffix` and `split` now take the options `ignoreCase` and `ignoreCaseByLetter`, as `indexOf` does. For example, `Core\\Str::contains('Hauptstraße', 'STRASSE', { ignoreCase: true })` is `true`. The compiler now gives the warning `W1040` for `Core\\Str::contains(Core\\Str::lower($name), 'Admin')`, because the result is always `false`."
+    }
+  ],
+  "Str.before": [
+    {
+      "version": "0.0.8",
+      "change": "`contains`, `startsWith`, `endsWith`, `countOf`, `before`, `after`, `afterPrefix`, `beforeSuffix` and `split` now take the options `ignoreCase` and `ignoreCaseByLetter`, as `indexOf` does. For example, `Core\\Str::contains('Hauptstraße', 'STRASSE', { ignoreCase: true })` is `true`. The compiler now gives the warning `W1040` for `Core\\Str::contains(Core\\Str::lower($name), 'Admin')`, because the result is always `false`."
+    }
+  ],
+  "Str.after": [
+    {
+      "version": "0.0.8",
+      "change": "`contains`, `startsWith`, `endsWith`, `countOf`, `before`, `after`, `afterPrefix`, `beforeSuffix` and `split` now take the options `ignoreCase` and `ignoreCaseByLetter`, as `indexOf` does. For example, `Core\\Str::contains('Hauptstraße', 'STRASSE', { ignoreCase: true })` is `true`. The compiler now gives the warning `W1040` for `Core\\Str::contains(Core\\Str::lower($name), 'Admin')`, because the result is always `false`."
+    }
+  ],
+  "Str.split": [
+    {
+      "version": "0.0.8",
+      "change": "`contains`, `startsWith`, `endsWith`, `countOf`, `before`, `after`, `afterPrefix`, `beforeSuffix` and `split` now take the options `ignoreCase` and `ignoreCaseByLetter`, as `indexOf` does. For example, `Core\\Str::contains('Hauptstraße', 'STRASSE', { ignoreCase: true })` is `true`. The compiler now gives the warning `W1040` for `Core\\Str::contains(Core\\Str::lower($name), 'Admin')`, because the result is always `false`."
+    }
+  ],
+  "Queue.jobs": [
+    {
+      "version": "0.0.8",
+      "change": "`Core\\Queue::jobs` returns the jobs of one queue in one state, newest first, at most 1000 at a time. `Core\\Queue\\JobStatus::id` returns the id of a listed job. Both need the `queue.purge` capability, the same permission that `Core\\Queue::purge` needs."
+    }
+  ],
+  "Queue.JobStatus.id": [
+    {
+      "version": "0.0.8",
+      "change": "`Core\\Queue::jobs` returns the jobs of one queue in one state, newest first, at most 1000 at a time. `Core\\Queue\\JobStatus::id` returns the id of a listed job. Both need the `queue.purge` capability, the same permission that `Core\\Queue::purge` needs."
+    }
+  ],
+  "Queue.retry": [
+    {
+      "version": "0.0.8",
+      "change": "`Core\\Queue::retry` runs a dead job again, with its attempts at zero. A job is dead when it used all its attempts, or when it threw `Core\\Queue\\GiveUp`. `retry` needs the `queue.purge` capability, and it returns `false` when no dead job has that id."
+    }
+  ],
+  "tools:cli/nvs-queue-migrate-nvs-queue-list-and-nvs-queue-retry": [
+    {
+      "version": "0.0.8",
+      "change": "`nvs queue list --state dead` prints the dead jobs of a queue, one line each, with the first line of the last error. A job is dead when it used all its attempts, or when it threw `Core\\Queue\\GiveUp`. `nvs queue retry <id>` runs a dead job again."
+    }
+  ],
+  "Core\\Db\\DbError": [
+    {
+      "version": "0.0.8",
+      "change": "A queued job that fails with a database deadlock now waits at least one second before it runs again. A deadlock usually passes when the other transaction ends."
+    }
+  ],
+  "Http.Response.jsonAs": [
+    {
+      "version": "0.0.8",
+      "change": "Six options have longer names, and the old names do not compile. `maxOutput` becomes `maximumOutput`, `maxDepth` becomes `maximumDepth`, `maxAge` becomes `maximumAge`, `maxDuration` becomes `maximumDuration`, `maxMessage` becomes `maximumMessage`, and `tlsMinVersion` becomes `tlsMinimumVersion`."
+    }
+  ],
+  "Http.Socket.send": [
+    {
+      "version": "0.0.8",
+      "change": "Six options have longer names, and the old names do not compile. `maxOutput` becomes `maximumOutput`, `maxDepth` becomes `maximumDepth`, `maxAge` becomes `maximumAge`, `maxDuration` becomes `maximumDuration`, `maxMessage` becomes `maximumMessage`, and `tlsMinVersion` becomes `tlsMinimumVersion`."
+    }
+  ],
+  "Http.Socket.sendBytes": [
+    {
+      "version": "0.0.8",
+      "change": "Six options have longer names, and the old names do not compile. `maxOutput` becomes `maximumOutput`, `maxDepth` becomes `maximumDepth`, `maxAge` becomes `maximumAge`, `maxDuration` becomes `maximumDuration`, `maxMessage` becomes `maximumMessage`, and `tlsMinVersion` becomes `tlsMinimumVersion`."
+    }
+  ],
+  "Json.decode": [
+    {
+      "version": "0.0.8",
+      "change": "Six options have longer names, and the old names do not compile. `maxOutput` becomes `maximumOutput`, `maxDepth` becomes `maximumDepth`, `maxAge` becomes `maximumAge`, `maxDuration` becomes `maximumDuration`, `maxMessage` becomes `maximumMessage`, and `tlsMinVersion` becomes `tlsMinimumVersion`."
+    }
+  ],
+  "Response.addCookie": [
+    {
+      "version": "0.0.8",
+      "change": "Six options have longer names, and the old names do not compile. `maxOutput` becomes `maximumOutput`, `maxDepth` becomes `maximumDepth`, `maxAge` becomes `maximumAge`, `maxDuration` becomes `maximumDuration`, `maxMessage` becomes `maximumMessage`, and `tlsMinVersion` becomes `tlsMinimumVersion`."
+    }
+  ],
+  "Test.Response.cookies": [
+    {
+      "version": "0.0.8",
+      "change": "Six options have longer names, and the old names do not compile. `maxOutput` becomes `maximumOutput`, `maxDepth` becomes `maximumDepth`, `maxAge` becomes `maximumAge`, `maxDuration` becomes `maximumDuration`, `maxMessage` becomes `maximumMessage`, and `tlsMinVersion` becomes `tlsMinimumVersion`."
+    }
+  ],
+  "Test.Response.jsonAs": [
+    {
+      "version": "0.0.8",
+      "change": "Six options have longer names, and the old names do not compile. `maxOutput` becomes `maximumOutput`, `maxDepth` becomes `maximumDepth`, `maxAge` becomes `maximumAge`, `maxDuration` becomes `maximumDuration`, `maxMessage` becomes `maximumMessage`, and `tlsMinVersion` becomes `tlsMinimumVersion`."
+    }
+  ],
+  "Html.toSource": [
+    {
+      "version": "0.0.8",
+      "change": "A method reference such as `Core\\Html::fromSource` no longer compiles, because a call through it has no written reason. A reason must now contain at least one letter or digit, so a reason of spaces or punctuation does not compile."
+    }
+  ],
+  "Test.pushedJobs": [
+    {
+      "version": "0.0.8",
+      "change": "Under `nvs test`, `Core\\Queue::push` no longer writes to the database. `Core\\Test::pushedJobs` returns each job the test pushed, in order. A push with a `key` that an earlier job of the test has returns that job."
+    }
+  ],
+  "Test.PushedJob.id": [
+    {
+      "version": "0.0.8",
+      "change": "Under `nvs test`, `Core\\Queue::push` no longer writes to the database. `Core\\Test::pushedJobs` returns each job the test pushed, in order. A push with a `key` that an earlier job of the test has returns that job."
+    }
+  ],
+  "Test.PushedJob.queue": [
+    {
+      "version": "0.0.8",
+      "change": "Under `nvs test`, `Core\\Queue::push` no longer writes to the database. `Core\\Test::pushedJobs` returns each job the test pushed, in order. A push with a `key` that an earlier job of the test has returns that job."
+    }
+  ],
+  "Test.PushedJob.script": [
+    {
+      "version": "0.0.8",
+      "change": "Under `nvs test`, `Core\\Queue::push` no longer writes to the database. `Core\\Test::pushedJobs` returns each job the test pushed, in order. A push with a `key` that an earlier job of the test has returns that job."
+    }
+  ],
+  "Test.PushedJob.arguments": [
+    {
+      "version": "0.0.8",
+      "change": "Under `nvs test`, `Core\\Queue::push` no longer writes to the database. `Core\\Test::pushedJobs` returns each job the test pushed, in order. A push with a `key` that an earlier job of the test has returns that job."
+    }
+  ],
+  "Test.PushedJob.key": [
+    {
+      "version": "0.0.8",
+      "change": "Under `nvs test`, `Core\\Queue::push` no longer writes to the database. `Core\\Test::pushedJobs` returns each job the test pushed, in order. A push with a `key` that an earlier job of the test has returns that job."
+    }
+  ],
+  "Test.PushedJob.tag": [
+    {
+      "version": "0.0.8",
+      "change": "Under `nvs test`, `Core\\Queue::push` no longer writes to the database. `Core\\Test::pushedJobs` returns each job the test pushed, in order. A push with a `key` that an earlier job of the test has returns that job."
+    }
+  ],
+  "Test.PushedJob.runAt": [
+    {
+      "version": "0.0.8",
+      "change": "Under `nvs test`, `Core\\Queue::push` no longer writes to the database. `Core\\Test::pushedJobs` returns each job the test pushed, in order. A push with a `key` that an earlier job of the test has returns that job."
+    }
+  ],
+  "directive:server.workers": [
+    {
+      "version": "0.0.8",
+      "change": "New connections now spread over every worker of `nvs serve`. A worker takes no new connection while it has more open connections and running queue jobs than the average. When requests arrive one at a time, one worker serves them all."
+    }
+  ],
+  "directive:queue.workers": [
+    {
+      "version": "0.0.8",
+      "change": "`nvs serve` now spreads the `[queue] workers` over every CPU core. Before, every queue worker ran on the first core. When `nvs reload` changes `[queue] workers`, each core starts or stops its own queue workers."
+    }
+  ],
+  "tools:cli/nvs-run": [
+    {
+      "version": "0.0.8",
+      "change": "`nvs run` starts an unchanged program without checking or compiling its files again. After you change the body of one method, `nvs run` checks and compiles only the file with that method."
+    }
+  ],
+  "tools:cli/nvs-build-compile": [
+    {
+      "version": "0.0.8",
+      "change": "`nvs build --compile` builds an unchanged program without checking its files again. The new `--count` option prints one line with how much work the compiler did."
+    }
+  ],
+  "tools:cli/nvs-build-openapi": [
+    {
+      "version": "0.0.8",
+      "change": "`nvs meta --json`, `nvs doc`, `nvs build --openapi` and `nvs config check --program` use the results that earlier commands saved in the compile cache. They check only the files that changed."
+    },
+    {
+      "version": "0.0.8",
+      "change": "`nvs meta --json`, `nvs doc`, `nvs build --openapi` and `nvs config check --program` now load the extensions in `nvs.toml`. A program that calls an extension now compiles with these commands, as it does with `nvs run`."
+    }
+  ],
+  "tools:cli/nvs-fmt": [
+    {
+      "version": "0.0.8",
+      "change": "`nvs fmt` formats files on every CPU core. It still prints the files in path order."
+    }
+  ],
+  "lang:concurrency/isolates-spawn-script-and-await": [
+    {
+      "version": "0.0.8",
+      "change": "When a `class<T>` value goes to or from a `spawn script`, the script that receives it now uses its own class with that name. If that script has no class of that name, an error is thrown. Before, the receiving script could build an object with the properties of the other script's class."
+    }
+  ],
+  "lang:expressions/is-new-clone-throw-print-exit-isset-empty": [
+    {
+      "version": "0.0.8",
+      "change": "An `is` test for an array or an object shape that contains a `class<T>` type does not compile, with error `E0867`. The same `as` for an object shape gives error `E0711`. Before, the compiler crashed on these tests."
+    }
+  ],
+  "lang:classes/covariant": [
+    {
+      "version": "0.0.8",
+      "change": "An error about a value of the wrong type uses the type name you write in code, such as `a string`. Before, some errors said `a value of type string`, and `Core\\Bytes::pack` said `a Str`."
+    }
+  ],
+  "lang:expressions/anonymous-functions": [
+    {
+      "version": "0.0.8",
+      "change": "An error about a value of the wrong type uses the type name you write in code, such as `a string`. Before, some errors said `a value of type string`, and `Core\\Bytes::pack` said `a Str`."
+    }
+  ],
+  "Bytes.pack": [
+    {
+      "version": "0.0.8",
+      "change": "An error about a value of the wrong type uses the type name you write in code, such as `a string`. Before, some errors said `a value of type string`, and `Core\\Bytes::pack` said `a Str`."
+    }
+  ],
+  "Test.partial": [
+    {
+      "version": "0.0.8",
+      "change": "If the real class does not override a default method of the interface, `Core\\Test::partial` runs that method on the partial. A call in it to a replaced method runs your callable. Before, the default method ran on the real object and called the real method."
     }
   ]
 }
