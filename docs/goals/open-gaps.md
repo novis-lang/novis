@@ -86,26 +86,21 @@ record arrived during stage 1, and the close found it. The gate stage stays last
 The full gate is green at `b157739f7d` over this-method, open-gaps, process-answers and
 macos-heap-at-rest, with fixes `730e659fd6`, `c2448bbcaa` and `b157739f7d`.
 
-Stage 2 is done. The late-init case ordered its log lines by two sleeps, 20 ms in the first
-call and 5 ms in the second task. Under load the second task's sleep could end after the first's.
-No rule fixes the order of two sleeping tasks: the run queue is FIFO, but the slice clock can
-preempt a task at any safepoint. The case now orders them with two `Core\Task\Channel<int>(1)`s:
-the first call sends on `started` and waits on `reading`, and the second task waits on `started`,
-logs, then sends on `reading`. Its expected output is unchanged. It gave the same output 1,000 of
-1,000 runs of the debug `nvs` beside 12 busy loops on Windows. The gap record is deleted, and
-`bun nv owners --closes open-gaps` is green.
+Stage 2 is done at `a43e03511f`: the late-init case orders its tasks' lines with two
+`Core\Task\Channel<int>(1)`s, not two sleeps, and gave one output in 1,000 of 1,000 loaded runs.
 
-The nightly CI reds of run 49137129601 were on `683af853`: `zero_growth`'s
-`a_cancelled_or_limited_request_grows_nothing` and `a_cores_first_request_grows_nothing`, and
-`cold_memory`'s `a_first_request_after_an_unload_grows_nothing_on_any_core`. All three are `ok` on
-every leg of the "Heap at rest" run 49238523779 on `deb49be254`, so no fix is owed here.
+The nightly reds of run 49137129601 are on `683af853`, on three legs: seven `zero_growth` cases,
+three `cold_memory` cases and four macOS `lsp_zero_growth` cases. Every one is `ok` on every leg of
+the "Heap at rest" run 49238523779 on `deb49be254` (9, 18 and 4 passed). Its
+`a_disk_change_grows_nothing ... FAILED` lines are the traced diagnostic step, which fails by design
+and is `continue-on-error`. No fix is owed.
 
 Stage 3 is done. `looper verify` is green at `d53726d898`, with no fix owed.
 `bun nv close --goal open-gaps` was red only on the site. Stage 2's test edit moved the tests of
 `LateInit` and `lang:classes/lateinit`. Their pages and help were reread and stamped, and both are
 recorded `unseen`, because their behaviour did not change. Then close, `bun nv verify --doc` and
 `bun nv ci --check` are green. The doc run's only warning is the vendored `parking_lot_core`'s
-deprecated `std::u32::MAX`. Nightly run 49137129601 is on `683af853`, which came before the fix above.
+deprecated `std::u32::MAX`.
 
 ### Next
 
