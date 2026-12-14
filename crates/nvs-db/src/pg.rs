@@ -131,7 +131,7 @@ use nvs_host::net::NvsTcp;
 #[cfg(unix)]
 use nvs_host::net::NvsUnix;
 use nvs_host::tls::{CallPolicy, NvsTls, Upgrade, not_offered};
-use nvs_runtime::{Decimal, NotDecimal, NvsArray, NvsStr, Tag, Value};
+use nvs_runtime::{Decimal, NotDecimal, NvsArray, NvsStr, OwnedValue, Tag, Value};
 use postgres_protocol::authentication::sasl::{ChannelBinding, ScramSha256};
 use postgres_protocol::message::{backend, frontend};
 use postgres_protocol::{IsNull, Oid};
@@ -1858,13 +1858,12 @@ impl std::fmt::Debug for PgTime {
 
 /// One column's value, decoded but not yet allocated as a [`Value`].
 ///
-/// The decode and the allocation are two steps for one reason: everything that
-/// can go wrong with a column happens in the first, and none of it needs an
-/// allocator, so the type map's whole table is assertable in a `-p nvs-db` test that
-/// leaks nothing. This crate forbids `unsafe` and [`Value::release`] is unsafe,
-/// so a `Value` a test built here could never be freed by one — a reference is
-/// minted in [`PgScalar::into_value`] and nowhere else, and that function is
-/// one arm per variant with nothing left to get wrong.
+/// The decode and the allocation are two steps. Everything that can go wrong
+/// with a column happens in the first, and none of it needs an allocator, so
+/// the type map's whole table is assertable in a `-p nvs-db` test that builds
+/// no value. A reference is minted in [`PgScalar::into_value`] and nowhere
+/// else, as an [`OwnedValue`] whose drop frees it, and that function is one arm
+/// per variant with nothing left to get wrong.
 ///
 /// It is also this driver's public answer beside a [`Value`], because some of
 /// the type map's rows are not values at all: a `DATE` is a `Core\Time\Date`, an
@@ -1967,36 +1966,35 @@ impl PgScalar<'_> {
     /// whole table matches those variants first, and an [`Self::Array`]
     /// whose elements it has finished itself, and reaches this for everything
     /// left.
-    pub fn into_value(self) -> Option<Value> {
+    pub fn into_value(self) -> Option<OwnedValue> {
         Some(match self {
-            PgScalar::Null => Value::null(),
-            PgScalar::Bool(value) => Value::bool(value),
-            PgScalar::Int(value) => Value::int(value),
-            PgScalar::UInt(value) => Value::uint(value),
-            PgScalar::Float(value) => Value::float(value),
-            PgScalar::Decimal(value) => Value::decimal(value),
-            PgScalar::Text(text) => Value::text(&text),
-            PgScalar::Bytes(bytes) => Value::bytes(bytes),
+            PgScalar::Null => OwnedValue::null(),
+            PgScalar::Bool(value) => OwnedValue::bool(value),
+            PgScalar::Int(value) => OwnedValue::int(value),
+            PgScalar::UInt(value) => OwnedValue::uint(value),
+            PgScalar::Float(value) => OwnedValue::float(value),
+            PgScalar::Decimal(value) => OwnedValue::decimal(value),
+            PgScalar::Text(text) => OwnedValue::text(&text),
+            PgScalar::Bytes(bytes) => OwnedValue::bytes(bytes),
             PgScalar::Date(_)
             | PgScalar::Time(_)
             | PgScalar::Timestamp { .. }
             | PgScalar::Instant { .. }
             | PgScalar::Uuid(_) => return None,
             PgScalar::Array(items) => {
-                // Asked before anything is allocated, and that is the whole
-                // reason it is a pass of its own: a `?` on the fourth element
-                // would abandon three built values and the array holding
-                // them, and this crate cannot free one — `Value::release` is
-                // `unsafe` and forbidden here.
+                // Asked before anything is allocated, so a column that has no
+                // value builds nothing. Without this pass, a `?` on the fourth
+                // element would build three values and an array only to free
+                // them again.
                 if !items.iter().all(PgScalar::is_value) {
                     return None;
                 }
 
                 let mut array = NvsArray::new();
                 for item in items {
-                    array.append(item.into_value()?);
+                    array.append(item.into_value()?.into_raw());
                 }
-                Value::array(array)
+                OwnedValue::from(array)
             }
         })
     }
@@ -2221,7 +2219,7 @@ impl PgColumn {
     /// representation for; a text body that is not UTF-8; a malformed `bytea`.
     /// Every such message names the column and its OID and **never the body**,
     /// for the reason [`Self::malformed`] gives.
-    pub fn decode(&self, body: Option<&[u8]>) -> io::Result<Option<Value>> {
+    pub fn decode(&self, body: Option<&[u8]>) -> io::Result<Option<OwnedValue>> {
         Ok(self.scalar(body)?.into_value())
     }
 
@@ -7941,9 +7939,8 @@ mod tests {
     /// `decode` answers `None` for it exactly as it does for a single one.
     ///
     /// The nested case is the one that matters. The answer is decided before
-    /// anything is allocated, so a two-dimensional `date[]` cannot leave a
-    /// half-built inner array behind — and this crate could not free one, for
-    /// the reason `PgScalar`'s own doc gives.
+    /// anything is allocated, so a two-dimensional `date[]` builds no inner
+    /// array only to free it again.
     #[test]
     fn an_array_of_structured_rows_has_no_value_either() {
         for body in [b"{2024-01-02}".as_slice(), b"{{2024-01-02}}".as_slice()] {
@@ -7980,6 +7977,7 @@ mod tests {
                 .decode(None)
                 .expect("a null body was refused")
                 .expect("SQL NULL is a value every column has")
+                .get()
                 .as_int()
                 .is_none()
         );
@@ -8009,6 +8007,7 @@ mod tests {
                     .decode(None)
                     .expect("a null body was refused")
                     .expect("SQL NULL is a value every column has")
+                    .get()
                     .as_int(),
                 None,
                 "OID {type_oid}"
@@ -8086,13 +8085,10 @@ mod tests {
         }
     }
 
-    /// The map through the constructor its callers use, for every row that
-    /// allocates nothing.
+    /// The map through the constructor its callers use, for every scalar row.
     ///
-    /// The `string` and `bytes` rows are asserted above through `scalar`
-    /// instead: `Value::release` is `unsafe` and this crate forbids it, so a
-    /// test that built one of those here could not free it, and all it would
-    /// be asserting past what `scalar` already says is `NvsStr::new`.
+    /// Each value is an [`OwnedValue`], so the `string` and `bytes` rows are
+    /// freed when the test drops them.
     #[test]
     fn a_decoded_value_carries_the_scalar_the_table_names() {
         // Every column here is a scalar row, so the second `expect` is the
@@ -8111,16 +8107,20 @@ mod tests {
         let float = value(oid::FLOAT8, Some(b"0.5"));
         let decimal = value(oid::NUMERIC, Some(b"1.25"));
         let absent = value(oid::INT4, None);
+        let text = value(25, Some(b"hi"));
+        let bytes = value(oid::BYTEA, Some(b"\\x00ff"));
 
-        assert_eq!(int.as_int(), Some(7));
-        assert_eq!(uint.as_uint(), Some(7));
-        assert_eq!(boolean.as_bool(), Some(true));
-        assert_eq!(float.as_float(), Some(0.5));
+        assert_eq!(int.get().as_int(), Some(7));
+        assert_eq!(uint.get().as_uint(), Some(7));
+        assert_eq!(boolean.get().as_bool(), Some(true));
+        assert_eq!(float.get().as_float(), Some(0.5));
         assert_eq!(
-            decimal.as_decimal().map(|value| value.to_string()),
+            decimal.get().as_decimal().map(|value| value.to_string()),
             Some("1.25".to_owned())
         );
-        assert_eq!(absent.as_int(), None);
+        assert_eq!(absent.get().as_int(), None);
+        assert_eq!(text.get().as_text(), Some("hi"));
+        assert_eq!(bytes.get().as_bytes(), Some(&[0x00, 0xff][..]));
     }
 
     /// A server that answers in the chunks it was given, one per read, where a

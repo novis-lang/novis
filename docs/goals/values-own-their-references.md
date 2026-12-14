@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-stdlib/src/arr.rs]
   - id: 3
     title: every other production caller in nvs-stdlib, nvs-host and nvs-db uses OwnedValue
-    status: open
+    status: done
     context: [crates/nvs-host/src/group.rs, crates/nvs-db/src/pg.rs]
   - id: 4
     title: the eleven largest stdlib test modules use OwnedValue
@@ -147,7 +147,12 @@ not touch them.
 value in `tds/rpc.rs:1088` is dropped, and every comment that cites the wall (`pg.rs:1864`,
 `pg.rs:1989`, `pg.rs:8093`, `mysql.rs:7442`, `tds/rpc.rs:1088`) is rewritten as a whole. The decoder's
 decode-then-allocate shape stays: it also keeps the type map testable without an allocator, and the
-array pre-pass does less work on a column that fails.
+array pre-pass does less work on a column that fails. Because the crate forbids `unsafe`, it cannot
+adopt a `Value` through `from_raw`, so each driver's `into_value` and its `decode` (`PgColumn::decode`,
+`mysql::decode`, `tds::decode_column`) return `Option<OwnedValue>`, built with the safe constructors.
+`nvs-stdlib`'s `db/column.rs` takes `into_raw()` of it. That needed one method the surface lacked,
+`OwnedValue::decimal`, which owns nothing like `float`, and the rule lists it. Declined: an
+`into_owned` beside `into_value`, which is two constructors for one value.
 
 **Lowering the `unsafe` count is not the aim**, and `tools/nv/cmd/lints.ts:35` stays true. The aim
 is that a missing release on a way out does not compile into a leak or a double free. Stage 6
@@ -220,12 +225,12 @@ each, `http/stream.rs`, `task.rs`, `socket.rs`, `cursor.rs`, `channel.rs` and `o
 and `nvs-host/src/group.rs` (7), `blocking.rs` (3) and `isolate.rs` (1). Then up to four writing
 subagents on disjoint file sets. `nvs-db` is the session's own slice.
 
-- [ ] Every stdlib file on the list has no production `.release()` call on a `Value`.
-- [ ] `crates/nvs-host/src/group.rs:1`, `blocking.rs:1` and `isolate.rs:1` have none.
-- [ ] `crates/nvs-db/src/tds/rpc.rs:1088` drops its value, and `pg.rs:8093` and `mysql.rs:7442`
+- [x] Every stdlib file on the list has no production `.release()` call on a `Value`.
+- [x] `crates/nvs-host/src/group.rs:1`, `blocking.rs:1` and `isolate.rs:1` have none.
+- [x] `crates/nvs-db/src/tds/rpc.rs:1088` drops its value, and `pg.rs:8093` and `mysql.rs:7442`
   assert the string and bytes rows they skipped. Each comment the `nvs-db` standing decision names is
   rewritten as a whole.
-- [ ] `cargo build` and `cargo clippy --all-targets -- -D warnings` are green, and
+- [x] `cargo build` and `cargo clippy --all-targets -- -D warnings` are green, and
   `cargo test --test reference_steps` is green with its pinned numbers unchanged.
 
 ### 4. the eleven largest stdlib test modules use OwnedValue
@@ -276,10 +281,13 @@ subagents on disjoint file sets of about ten files each.
 
 ### State
 
-Stages 1 and 2 are done. `OwnedValue` is in `crates/nvs-runtime/src/value.rs`, and its rule is
-`docs/rules/security/a-rust-caller-owns-a-value-through-its-handle.md`. The 17 stage-2 files have no
-production `.release()` or `.retain()` on a `Value`, and none stayed hand-written. Build, clippy and
-`cargo test --test reference_steps` (20 rows, none changed) are green. Shapes stage 3 reuses:
+Stages 1 to 3 are done. `OwnedValue` is in `crates/nvs-runtime/src/value.rs`, and its rule is
+`docs/rules/security/a-rust-caller-owns-a-value-through-its-handle.md`. No production code in
+`crates/nvs-stdlib/src` or `crates/nvs-host/src` calls `.release()` or `.retain()` on a `Value`, and
+none stayed hand-written. `blocking.rs`'s three `release.release()` calls are the pool's `Release`
+handle, not a `Value`. `nvs-db`'s `into_value` and `decode` return `Option<OwnedValue>` (standing
+decision), and `OwnedValue::decimal` is new. Build, clippy and `cargo test --test reference_steps`
+(20 rows, none changed) are green. Shapes stages 4 and 5 reuse:
 
 - A release before the scope's end is `drop(handle)` there. A lone release is
   `drop(unsafe { OwnedValue::from_raw(v) })` under its `#[expect]`.
@@ -293,19 +301,17 @@ production `.release()` or `.retain()` on a `Value`, and none stayed hand-writte
 
 ### Next
 
-Stage 3, split as its `**Split:**` line says: an `Explore` subagent lists the remaining production
-sites in `crates/nvs-stdlib/src` and `crates/nvs-host/src`, then up to four writing subagents on
-disjoint file sets, and `nvs-db` is the session's own slice.
+Stage 4, split as its `**Split:**` line says: six writing subagents, groups (a) to (f), each on
+its own files' test modules below `#[cfg(test)]`, then the session builds once. A test value is an
+`OwnedValue` or a typed handle. A borrowed copy from `get()` lives only as long as its handle, so
+`let v = handle.get();` must not follow a temporary handle (`let v = f().get();` frees `v`).
 
-- [ ] `crates/nvs-stdlib/src/lib.rs:1`: the list of the stdlib and host production sites left, as
-  `path:line`.
-- [ ] Every stdlib file on it converted, and `crates/nvs-host/src/group.rs:1`, `blocking.rs:1`,
-  `isolate.rs:1` converted.
-- [ ] `crates/nvs-db/src/tds/rpc.rs:1088`, `pg.rs:1864`, `pg.rs:1989`, `pg.rs:8093`,
-  `mysql.rs:7442`, by the `nvs-db` standing decision.
-- [ ] `crates/nvs-stdlib/tests/reference_steps.rs:1` stays green with no row changed.
+- [ ] `crates/nvs-stdlib/src/reflect.rs:1` (a), `http.rs:1` (b), `cli.rs:1` and `ast.rs:1` (c),
+  `io.rs:1` and `arr.rs:1` (d), `html.rs:1` and `regex.rs:1` (e), `uri.rs:1`, `request.rs:1` and
+  `process.rs:1` (f): no `.release()` on a `Value` in the test module.
+- [ ] `crates/nvs-stdlib/tests/reference_steps.rs:1` stays green, and `cargo build`,
+  `cargo clippy --all-targets -- -D warnings`, then `bun nv verify --fast -p nvs-stdlib` once.
 
-Expected red: none. A conversion that drops a handle at a different point turns
-`every_listed_member_takes_its_baseline_reference_steps` red.
+Expected red: none.
 
 ### Backlog

@@ -47,7 +47,7 @@ use nvs_db::{
     Connection, Driver, MariaConn, MariaTarget, MySqlConn, MySqlTarget, PgConn, PgTarget,
     SqliteTarget, SqliteValue, State, TdsConn, TdsTarget,
 };
-use nvs_runtime::Value;
+use nvs_runtime::OwnedValue;
 use nvs_runtime::pool::{self, Ticket};
 
 /// How long the whole of one handshake here may take.
@@ -275,8 +275,9 @@ fn next(conn: &mut Connection) -> io::Result<Option<i64>> {
 /// Both signed rows of the type table are accepted because two of these
 /// backends describe a counted series as unsigned, and which one a server
 /// chooses is not what any case here is asserting.
-fn whole(cell: Option<Value>) -> i64 {
-    let cell = cell.expect("the counting statement's column is never NULL");
+fn whole(cell: Option<OwnedValue>) -> i64 {
+    let owned = cell.expect("the counting statement's column is never NULL");
+    let cell = owned.get();
     cell.as_int()
         .or_else(|| cell.as_uint().and_then(|n| i64::try_from(n).ok()))
         .expect("the cast makes every backend's column an `int`")
@@ -468,10 +469,11 @@ fn reported_version(conn: &mut Connection) -> io::Result<String> {
 }
 
 /// A decoded cell as the type map's `tainted string`.
-fn text(cell: Option<Value>) -> String {
+fn text(cell: Option<OwnedValue>) -> String {
     let cell = cell.expect("the version statement's column is never NULL");
     String::from(
-        cell.as_text()
+        cell.get()
+            .as_text()
             .expect("a version column is one of the type map's text families"),
     )
 }

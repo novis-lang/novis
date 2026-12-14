@@ -227,15 +227,15 @@ impl TdsScalar<'_> {
     /// caller that wants the whole table matches those five variants first and
     /// reaches this for everything left, exactly as it does on the other two
     /// drivers.
-    pub fn into_value(self) -> Option<Value> {
+    pub fn into_value(self) -> Option<OwnedValue> {
         Some(match self {
-            TdsScalar::Null => Value::null(),
-            TdsScalar::Bool(value) => Value::bool(value),
-            TdsScalar::Int(value) => Value::int(value),
-            TdsScalar::Float(value) => Value::float(value),
-            TdsScalar::Decimal(value) => Value::decimal(value),
-            TdsScalar::Text(text) => Value::text(&text),
-            TdsScalar::Bytes(octets) => Value::bytes(NvsStr::new(octets)),
+            TdsScalar::Null => OwnedValue::null(),
+            TdsScalar::Bool(value) => OwnedValue::bool(value),
+            TdsScalar::Int(value) => OwnedValue::int(value),
+            TdsScalar::Float(value) => OwnedValue::float(value),
+            TdsScalar::Decimal(value) => OwnedValue::decimal(value),
+            TdsScalar::Text(text) => OwnedValue::text(&text),
+            TdsScalar::Bytes(octets) => OwnedValue::bytes(NvsStr::new(octets)),
             _ => return None,
         })
     }
@@ -254,7 +254,7 @@ impl TdsScalar<'_> {
 /// # Errors
 ///
 /// As [`scalar`].
-pub fn decode_column(column: &TdsColumn, value: Option<&[u8]>) -> io::Result<Option<Value>> {
+pub fn decode_column(column: &TdsColumn, value: Option<&[u8]>) -> io::Result<Option<OwnedValue>> {
     Ok(scalar(column, value)?.into_value())
 }
 

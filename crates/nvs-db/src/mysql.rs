@@ -176,7 +176,7 @@ use nvs_host::net::NvsTcp;
 #[cfg(unix)]
 use nvs_host::net::NvsUnix;
 use nvs_host::tls::{CallPolicy, NvsTls, Upgrade, not_offered};
-use nvs_runtime::{Decimal, NotDecimal, NvsStr, Tag, Value};
+use nvs_runtime::{Decimal, NotDecimal, NvsStr, OwnedValue, Tag, Value};
 
 use crate::conn::{
     BlockError, ColumnType, DbErrorKind, Driver, Endpoint, Isolation, MySqlConn, ServerError,
@@ -3915,16 +3915,16 @@ impl MySqlScalar<'_> {
     /// left, which is what [`crate::PgScalar::into_value`]'s caller already
     /// does for the other driver.
     #[must_use]
-    pub fn into_value(self) -> Option<Value> {
+    pub fn into_value(self) -> Option<OwnedValue> {
         Some(match self {
-            MySqlScalar::Null => Value::null(),
-            MySqlScalar::Bool(value) => Value::bool(value),
-            MySqlScalar::Int(value) => Value::int(value),
-            MySqlScalar::UInt(value) => Value::uint(value),
-            MySqlScalar::Float(value) => Value::float(value),
-            MySqlScalar::Decimal(value) => Value::decimal(value),
-            MySqlScalar::Text(text) => Value::text(text),
-            MySqlScalar::Bytes(octets) => Value::bytes(NvsStr::new(octets)),
+            MySqlScalar::Null => OwnedValue::null(),
+            MySqlScalar::Bool(value) => OwnedValue::bool(value),
+            MySqlScalar::Int(value) => OwnedValue::int(value),
+            MySqlScalar::UInt(value) => OwnedValue::uint(value),
+            MySqlScalar::Float(value) => OwnedValue::float(value),
+            MySqlScalar::Decimal(value) => OwnedValue::decimal(value),
+            MySqlScalar::Text(text) => OwnedValue::text(text),
+            MySqlScalar::Bytes(octets) => OwnedValue::bytes(NvsStr::new(octets)),
             MySqlScalar::Date(_) | MySqlScalar::Time(_) | MySqlScalar::DateTime { .. } => {
                 return None;
             }
@@ -4035,7 +4035,7 @@ pub fn encode_instant(micros: i64) -> io::Result<Option<Vec<u8>>> {
 /// # Errors
 ///
 /// As [`scalar`].
-pub fn decode(column: &Column, value: MySqlCell<&[u8]>) -> io::Result<Option<Value>> {
+pub fn decode(column: &Column, value: MySqlCell<&[u8]>) -> io::Result<Option<OwnedValue>> {
     Ok(scalar(column, value)?.into_value())
 }
 
@@ -7435,12 +7435,10 @@ mod tests {
     /// `rule:core-classes/db-column-types`'s structured rows answer no
     /// [`Value`], and every other row does.
     ///
-    /// They are class instances `nvs-stdlib` builds — this crate cannot
-    /// allocate one — so a `None` here is what routes a column to that crate
-    /// rather than a failure. Asked of the scalar rows that mint nothing:
-    /// a `string` or a `bytes` would allocate an `NvsStr` with a reference
-    /// this crate has no way to give back, `Value::release` being `unsafe` and
-    /// forbidden here.
+    /// They are class instances `nvs-stdlib` builds, and this crate cannot
+    /// allocate one, so a `None` here routes a column to that crate and is not
+    /// a failure. Every scalar row answers a value, a `string` and a `bytes`
+    /// among them. Each is an [`OwnedValue`], freed when the test drops it.
     ///
     /// [`Value`]: nvs_runtime::Value
     #[test]
@@ -7502,6 +7500,32 @@ mod tests {
                 "a scalar row is a value this crate mints itself"
             );
         }
+
+        let text = column_of(
+            "t",
+            ColumnType::MYSQL_TYPE_VAR_STRING,
+            ColumnFlags::empty(),
+            u16::from(super::COLLATION),
+            40,
+        );
+        let word = scalar(&text, MySqlCell::Bytes(b"hi"))
+            .expect("a value its column describes")
+            .into_value()
+            .expect("a `string` row is a value this crate mints itself");
+        assert_eq!(word.get().as_text(), Some("hi"));
+
+        let blob = column_of(
+            "b",
+            ColumnType::MYSQL_TYPE_BLOB,
+            ColumnFlags::BINARY_FLAG,
+            binary,
+            40,
+        );
+        let octets = scalar(&blob, MySqlCell::Bytes(&[0x00, 0xff]))
+            .expect("a value its column describes")
+            .into_value()
+            .expect("a `bytes` row is a value this crate mints itself");
+        assert_eq!(octets.get().as_bytes(), Some(&[0x00, 0xff][..]));
     }
 
     /// A binary row packet of `cells`, each a length-encoded value or `None`

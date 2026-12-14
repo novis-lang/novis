@@ -1085,10 +1085,9 @@ mod tests {
     /// is one — so the arm is asked through the tags a safe caller can mint.
     #[test]
     fn an_array_and_a_non_finite_float_are_still_refused_by_the_tds_encoder() {
-        // Leaked on purpose: `Value::release` is `unsafe` and forbidden here,
-        // as [`crate::pg`]'s array decoder says where it meets the same wall.
-        let array = Value::array(nvs_runtime::NvsArray::new());
-        let refused = encode(array).expect_err("an `array` has no T-SQL form");
+        // The handle frees the array when the test ends.
+        let array = nvs_runtime::OwnedValue::from(nvs_runtime::NvsArray::new());
+        let refused = encode(array.get()).expect_err("an `array` has no T-SQL form");
         assert_eq!(refused.kind(), io::ErrorKind::InvalidInput);
         assert!(
             refused.to_string().contains("of type `array`"),

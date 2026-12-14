@@ -1008,11 +1008,11 @@ mod tests {
             "the marker was declared binary rather than text"
         );
         assert_eq!(
-            back.as_bytes(),
+            back.get().as_bytes(),
             params[3].octets.as_deref(),
             "what came back is the octets that went out, and not a rendering of them"
         );
-        assert_eq!(back.as_bytes(), Some(&octets[..]));
+        assert_eq!(back.get().as_bytes(), Some(&octets[..]));
         assert_eq!(state.get(), State::Idle, "a drained answer is poolable");
     }
 

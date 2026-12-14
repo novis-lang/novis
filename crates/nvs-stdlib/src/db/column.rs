@@ -223,7 +223,7 @@ pub(super) fn column_value(
             }
             Value::array(array)
         }
-        row => row.into_value().ok_or_else(|| {
+        row => row.into_value().map(nvs_runtime::OwnedValue::into_raw).ok_or_else(|| {
             Fault::fatal(format!(
                 "{named}: `nvs-db` answered no value for the column `{column}`, and this decoder \
                  builds no instance for it either"
@@ -291,7 +291,7 @@ pub(super) fn mysql_column_value(
             crate::time::datetime_at(&mysql_civil_of(date, time), zone)
                 .ok_or_else(|| refused("date and time"))?
         }
-        row => row.into_value().ok_or_else(|| {
+        row => row.into_value().map(nvs_runtime::OwnedValue::into_raw).ok_or_else(|| {
             Fault::fatal(format!(
                 "{named}: `nvs-db` answered no value for the column `{column}`, and this decoder \
                  builds no instance for it either"
@@ -374,7 +374,7 @@ pub(super) fn tds_column_value(
                 .ok_or_else(|| refused("date and time"))?
         }
         nvs_db::tds::TdsScalar::Uuid(octets) => crate::uuid::of_octets(octets),
-        row => row.into_value().ok_or_else(|| {
+        row => row.into_value().map(nvs_runtime::OwnedValue::into_raw).ok_or_else(|| {
             Fault::fatal(format!(
                 "{named}: `nvs-db` answered no value for the column `{column}`, and this decoder \
                  builds no instance for it either"

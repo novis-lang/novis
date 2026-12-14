@@ -1149,6 +1149,12 @@ impl OwnedValue {
         Self(Value::float(value))
     }
 
+    /// A `decimal`, which owns nothing.
+    #[must_use]
+    pub fn decimal(value: Decimal) -> Self {
+        Self(Value::decimal(value))
+    }
+
     /// A `string` copied from Rust text, owning the fresh reference
     /// [`Value::text`] makes.
     #[must_use]

@@ -13,7 +13,7 @@ of every way out of a scope. The handle makes both mistakes fail to compile inst
   drop takes no step.
 - **Its clone retains once.**
 - **What owns nothing or owns a fresh reference is safe to make:** `null`, `bool`, `int`, `uint`,
-  `float`, `text(&str)`, `bytes(NvsStr)`, and `From<NvsArray>` and `From<NvsObj>`, which move the
+  `float`, `decimal`, `text(&str)`, `bytes(NvsStr)`, and `From<NvsArray>` and `From<NvsObj>`, which move the
   typed handle's one reference. `str(NvsStr)` makes text from bytes with no check, so `clippy.toml`
   holds it to the audit it holds `Value::str` to (`rule:types/string-is-utf8`). That is why there is
   no `From<NvsStr>`.

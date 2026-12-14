@@ -102,7 +102,7 @@ use std::time::Instant;
 use nvs_config::tree::Database;
 use nvs_host::net::NvsTcp;
 use nvs_host::tls::{CallPolicy, NvsTls};
-use nvs_runtime::{Decimal, NvsStr, Tag, Value};
+use nvs_runtime::{Decimal, NvsStr, OwnedValue, Tag, Value};
 
 use crate::conn::{
     BlockError, ColumnType, DbErrorKind, Driver, Isolation, ServerError, State, TdsConn,
