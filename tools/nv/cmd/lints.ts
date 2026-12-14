@@ -84,8 +84,9 @@ export const UNSAFE_CRATES: Record<string, string> = {
     "pointers, with the class descriptors objects are built from; and the global allocator, whose per-thread block cache " +
     "and per-request byte counter forward to `System`",
   "crates/nvs-stdlib":
-    "a `Core` member retains and releases the runtime's reference-counted values, adopts a raw string, array or object " +
-    "pointer as a handle, builds or decodes an object through its class descriptor, and walks an array through the " +
+    "a `Core` member holds every reference it owns in a handle whose drop releases it: it retains a live value through " +
+    "`OwnedValue::retained`, and adopts a raw value through `OwnedValue::from_raw` or a raw string, array or object " +
+    "pointer as its typed handle; it also builds or decodes an object through its class descriptor, and walks an array through the " +
     "runtime's slot cursor, and `Core\\Json` takes serde_json's output as UTF-8 unchecked; its tests write `extern \"C\"` callees in compiled code's signature",
   "crates/nvs-codegen":
     "JIT page mapping, unmapping and instruction-cache flushing, transmuting a compiled code pointer to a callable function " +

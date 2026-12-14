@@ -24,7 +24,7 @@ stages:
     status: done
   - id: 6
     title: Value::release and Value::retain are private to nvs-runtime
-    status: open
+    status: done
     context: [tools/nv/cmd/lints.ts]
   - id: 7
     title: "the goal is verified once, and every failure is fixed"
@@ -262,15 +262,15 @@ subagents on disjoint file sets of about ten files each.
 - [x] `crates/nvs-runtime/src/value.rs:1021` and `:1078`: `retain` and `release` are `pub(crate)`.
   Every site the compiler then names outside the runtime is converted. A runtime macro expanded in
   another crate that needs a step calls a `#[doc(hidden)] pub` runtime function, never these.
-- [ ] `crates/nvs-runtime/tests/owned_value.rs:1`: `value_reference_steps_are_private_to_the_runtime`
+- [x] `crates/nvs-runtime/tests/owned_value.rs:1`: `value_reference_steps_are_private_to_the_runtime`
   reads `value.rs` and fails if either signature is `pub` without `(crate)`. Run once:
   `cargo test --test owned_value`.
-- [ ] `tools/nv/cmd/lints.ts:86`: `nvs-stdlib`'s `UNSAFE_CRATES` reason no longer says it retains and
+- [x] `tools/nv/cmd/lints.ts:86`: `nvs-stdlib`'s `UNSAFE_CRATES` reason no longer says it retains and
   releases values by hand. It names the retains it still takes and the typed adoption points.
   `bun nv lints --check` is green.
-- [ ] The rule fragment names every site that stayed hand-written, with its reason, or says there is
+- [x] The rule fragment names every site that stayed hand-written, with its reason, or says there is
   none. `bun nv rules --check` is green.
-- [ ] Website: this goal moves no feature, so it owes no page, card or `changes.json` entry.
+- [x] Website: this goal moves no feature, so it owes no page, card or `changes.json` entry.
 
 ### 7. the goal is verified once, and every failure is fixed
 

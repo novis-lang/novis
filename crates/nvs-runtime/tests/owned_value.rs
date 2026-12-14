@@ -107,3 +107,29 @@ fn a_scalar_handle_takes_no_step() {
         "a scalar's drop takes no step"
     );
 }
+
+/// `Value::retain` and `Value::release` are `pub(crate)`, so no crate outside
+/// the runtime takes a reference step by hand. The compiler proves no caller is
+/// left; this case keeps a later edit from widening either signature again.
+#[test]
+fn value_reference_steps_are_private_to_the_runtime() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/value.rs");
+    let source = std::fs::read_to_string(&path).expect("value.rs is readable");
+    for name in ["retain", "release"] {
+        let needle = format!("unsafe fn {name}(self)");
+        let lines: Vec<&str> = source
+            .lines()
+            .map(str::trim_start)
+            .filter(|line| line.contains(&needle))
+            .collect();
+        assert_eq!(
+            lines.len(),
+            1,
+            "value.rs declares `Value::{name}` once: {lines:?}"
+        );
+        assert!(
+            lines.iter().all(|line| line.starts_with("pub(crate) ")),
+            "`Value::{name}` is `pub(crate)`, never `pub`: {lines:?}"
+        );
+    }
+}

@@ -383,7 +383,7 @@ of every way out of a scope. The handle makes both mistakes fail to compile inst
   drop takes no step.
 - **Its clone retains once.**
 - **What owns nothing or owns a fresh reference is safe to make:** `null`, `bool`, `int`, `uint`,
-  `float`, `text(&str)`, `bytes(NvsStr)`, and `From<NvsArray>` and `From<NvsObj>`, which move the
+  `float`, `decimal`, `text(&str)`, `bytes(NvsStr)`, and `From<NvsArray>` and `From<NvsObj>`, which move the
   typed handle's one reference. `str(NvsStr)` makes text from bytes with no check, so `clippy.toml`
   holds it to the audit it holds `Value::str` to ([`types/string-is-utf8`](types.md#types-string-is-utf8)). That is why there is
   no `From<NvsStr>`.
@@ -411,7 +411,9 @@ its count stays hand-written, and its comment gives the reason.
 primitives compiled code calls ([`errors/helper-abi`](errors.md#errors-helper-abi)), the release paths themselves, and the object
 and array internals, all under Miri and ASAN. The runtime's unit tests may keep the raw calls. The
 other adoption points are typed and already audited: `NvsArray::from_raw`, `NvsObj::from_raw`, a class
-descriptor's liveness and a slot read.
+descriptor's liveness and a slot read. Outside the runtime no site stayed hand-written: `Value::retain`
+and `Value::release` are `pub(crate)`, so no other crate can take a reference step except through a
+handle. `crates/nvs-runtime/tests/owned_value.rs` fails if either signature is widened again.
 
 **The helper ABI does not change.** `nvs_helper!` still writes a `Value` through `out`, so no compiled
 code, symbol or codegen path moves.
