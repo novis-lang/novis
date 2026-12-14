@@ -57,7 +57,7 @@ checks:
     stage: 4
     name: "every wire limit that had no test is tested one byte or one step over"
     run: [cargo, test, --lib]
-    tests: [a_stalled_body_is_closed_at_the_body_wait, a_client_that_reads_no_answer_is_closed_at_the_write_wait, a_chunk_extension_past_its_limit_is_refused_and_closes, trailers_past_their_limit_are_refused_and_close, a_chunk_size_line_past_its_limit_is_refused_and_closes, an_inbound_frame_over_max_frame_closes_the_socket, a_fragmented_message_over_max_message_closes_the_socket, an_upgrade_past_max_open_is_answered_503, a_part_header_block_one_byte_over_its_limit_is_refused]
+    tests: [a_stalled_body_is_closed_at_the_body_wait, a_client_that_reads_no_answer_is_closed_at_the_write_wait, a_chunk_extension_past_its_limit_is_refused_and_closes, trailers_past_their_limit_are_refused_and_close, a_chunk_size_line_past_its_limit_is_refused_and_closes, an_inbound_frame_over_max_frame_closes_the_socket, a_fragmented_message_over_max_message_closes_the_socket, an_upgrade_past_max_open_is_closed_with_1013, a_part_header_block_one_byte_over_its_limit_is_refused]
     timeout: 1800
   - id: proofs
     stage: 5
@@ -193,6 +193,23 @@ touches only `crates/nvs-cli/tests/` and can run beside stage 2; its flood test 
 shedding. Stage 5 touches only `tests/hostile/`, `crates/nvs-fuzz-checks/`, `crates/nvs-stdlib/src/fuzz.rs`
 and `website/`, and runs as a side goal at any time.
 
+**A frame or message over its cap closes with `1009`.** Stage 4's run found that `receive` threw
+the codec's "Space limit exceeded" and sent no close frame, against
+`rule:concurrency/connection-bounds-are-finite`'s "each bound ends in a defined close". It now
+closes with `Closing::TooLarge` (RFC 6455's 1009, *message too big*) and returns `None`, as the
+idle and lifetime bounds do. A program that caught the throw now reads `null` instead.
+
+**A WebSocket past `max_open` is `101` and then `1013`, not `503`.** Its place is taken when the
+socket is framed (`socket.rs`, `Framed::new`), after the `101`, and `Closing::AtCapacity` exists
+for this. Moving the take before the `101` would be a design change to that rule for no gain in
+safety: no isolate starts either way. The test is named for what a run shows,
+`an_upgrade_past_max_open_is_closed_with_1013`, and the check `over` names it.
+
+**A part's header limit is exact.** `PART_HEADERS` was checked only while the blank line was
+missing, so a block that arrived inside one wire chunk was never measured. The parser now also
+measures the block once found, so 16,384 bytes of header lines are accepted and one more refused at
+any chunking.
+
 ## Stages
 
 ### 1. what one connection holds is measured, and the head's byte limit is tested one byte over
@@ -267,14 +284,19 @@ run* applies to each.
   `a_client_that_reads_no_answer_is_closed_at_the_write_wait` (a large answer to a client that
   never reads is closed at `write_idle_timeout`, and its `max_in_flight` place comes back). Both set
   the waits short in the test's config.
-- [ ] `crates/nvs-server/src/serve.rs:7539` (beside it): `a_chunk_extension_past_its_limit_is_refused_and_closes`,
+  - [x] both tests written (`serve.rs`, after `a_head_sent_one_byte_at_a_time_is_closed_at_the_header_deadline`)
+  - [ ] the stalled body is closed at `body_idle_timeout` (red: no answer, no close in 10 s)
+  - [ ] the write wait closes a client that reads nothing on every platform (red on Windows)
+  - [ ] both `#[ignore]`s removed, and each green on one run by name
+- [x] `crates/nvs-server/src/serve.rs:7539` (beside it): `a_chunk_extension_past_its_limit_is_refused_and_closes`,
   `trailers_past_their_limit_are_refused_and_close` and `a_chunk_size_line_past_its_limit_is_refused_and_closes`
   (a hex size of many digits). Each limit is `hyper`'s; the test names the number it found.
-- [ ] `crates/nvs-server/src/socket.rs:648` (beside it): `an_inbound_frame_over_max_frame_closes_the_socket`
+- [x] `crates/nvs-server/src/socket.rs:648` (beside it): `an_inbound_frame_over_max_frame_closes_the_socket`
   and `a_fragmented_message_over_max_message_closes_the_socket`, against the bounds set at
   `socket.rs:234`, asserting the close code a run shows.
-- [ ] `crates/nvs-server/src/serve.rs:15825` (beside it): `an_upgrade_past_max_open_is_answered_503`.
-- [ ] `crates/nvs-stdlib/src/multipart.rs:1291` (beside it): `a_part_header_block_one_byte_over_its_limit_is_refused`,
+- [x] `crates/nvs-server/src/serve.rs:15825` (beside it): `an_upgrade_past_max_open_is_closed_with_1013`
+  (§ *A WebSocket past `max_open` is `101` and then `1013`*).
+- [x] `crates/nvs-stdlib/src/multipart.rs:1291` (beside it): `a_part_header_block_one_byte_over_its_limit_is_refused`,
   at `PART_HEADERS` (`multipart.rs:85`) accepted and one byte more refused.
 - [ ] `cargo test --lib` once, filtered to the nine names of the check `over`.
 
@@ -308,32 +330,43 @@ as the model. Its brief names AGENTS.md § *Text an end user reads*. The session
 
 ### State
 
-Stages 1 to 3 are done and committed. Stage 3's nine malformed kinds live once, in
-`crates/nvs-cli/tests/malformed/mod.rs`, and both new tests use them:
-`every_malformed_wire_request_kind_grows_nothing` (`zero_growth.rs`, about 2 s) and
-`a_flood_of_malformed_requests_is_survived_and_every_byte_comes_back` (`serve_isolation.rs`,
-about 1 s). Each was green on its one run by name. The floor check `serve-heap-flat-over-runs`
-lists the first.
+Stage 4 is seven of nine. Committed and green on one run by name: the three chunk tests (`400`
+and a close for each: 16,383 extension bytes accepted and 16,384 refused, a trailer block of
+16,383 bytes accepted and 16,384 refused, a size line of 17 significant hex digits refused and
+one of a thousand leading zeros accepted), the two WebSocket cap tests (with the `1009` fix), the
+`max_open` upgrade test (`101` then `1013`) and the multipart header test (with the exact-limit
+fix). See the three new Standing decisions.
 
-The statuses read off those runs: a head one byte over `MAX_HEAD_BYTES` and a head of 101 lines
-are `431`, a target one byte over `MAX_URI_BYTES` is `414`, and a chunk size that is not hex, a
-chunk extension over 16 KiB and trailers over 16 KiB are each `400`. A body the client stops
-half-way is `500` when the program reads it first, and no answer when the connection sees the
-close first; the kind accepts both.
+The two wait tests are written and `#[ignore]`d, both red on their one run:
+`a_stalled_body_is_closed_at_the_body_wait` got no answer and no close in 10 s, with
+`body_idle` at 300 ms and the program reading the body (`echo_the_body`). The phase goes to
+`Phase::Body` at `serve.rs:2047`, so the deadline is set; the question is why its expiry does not
+reach `hyper` while the service future is pending on the body pump (`serve.rs:2678`).
+`a_client_that_reads_no_answer_is_closed_at_the_write_wait` streamed all 4096 chunks of 64 KiB
+(256 MiB) without a park on Windows: the loopback accepted every write, as the drain test at
+`a_whole_response_still_being_written_at_the_drain_periods_end_is_cut` already notes.
+
+Stages 1 to 3 are done and committed; stage 3's malformed kinds are in
+`crates/nvs-cli/tests/malformed/mod.rs`.
 
 ### Next
 
-1. Stage 4 (`crates/nvs-server/src/serve.rs:13219`, `:7539`, `:15825`, `socket.rs:648`,
-   `multipart.rs:1291`). The chunk tests at `:7539` can reuse the statuses above: `400` for each,
-   at `hyper`'s 16 KiB (`CHUNKED_EXTENSIONS_LIMIT` and `TRAILER_LIMIT` in `hyper`'s
-   `proto/h1/decode.rs`). A chunk size line of many hex digits is not yet run; read its status off
-   a run.
+1. Stage 4's first item (`serve.rs`, `bun nv peek --locate a_stalled_body_is_closed_at_the_body_wait`).
+   The stalled body: trace the read deadline in `Phase::Body` from `ConnectionIo::arm`
+   (`io.rs:386`) through `NvsStream::set_deadline` (`nvs-host/src/net.rs:289`) to the park that
+   should end in `TimedOut`, and fix the cause; the status a run shows then is the one asserted.
+   The write wait: on Windows a client that reads nothing never makes a write park. Either have
+   the client set a small receive buffer (`socket2` if the workspace has it) or gate the test to
+   the platforms whose loopback pushes back, and say which in its doc. Then remove both
+   `#[ignore]`s and run the nine names of the check `over` once.
 2. Stage 5 can run as a side goal at any time (§ *Lanes*).
 
 **Tests that may go red:** the linger change of stage 1 (malformed heads now close after a linger),
 any test that reads a core's published balance after a keep-alive connection's second request
 (the base-carry fix moves those bytes from `held` to `idle`), and any scheduler test that assumed
-every wake goes to the back of the queue (only the server's shed uses `wake_next`).
+every wake goes to the back of the queue (only the server's shed uses `wake_next`). Any
+WebSocket test that expected a throw from `receive` on an over-size frame (it now returns `null`
+after a `1009` close), and any multipart test whose header block sat past 16 KiB inside one chunk.
 
 ### Backlog
 

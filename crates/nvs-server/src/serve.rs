@@ -7567,6 +7567,99 @@ pub(crate) mod tests {
         }
     }
 
+    /// What a client reads back for a chunked `POST` whose body is `chunked`,
+    /// already framed, answered by a program that reads the body to its end.
+    /// The client reads until the server closes, so an answer that ends at
+    /// all is a connection that closed.
+    fn answer_to_a_chunked_body(chunked: &[u8]) -> String {
+        let listener = NvsListener::bind("127.0.0.1:0".parse().expect("a literal address"))
+            .expect("the OS refused a port");
+        let addr = listener
+            .local_addr()
+            .expect("a bound listener had no address");
+        let mut request =
+            b"POST / HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n".to_vec();
+        request.extend_from_slice(chunked);
+        let client = std::thread::spawn(move || written_whole_then_read(addr, request));
+        served_by(listener, &echo_the_body(), client)
+    }
+
+    /// Asserts that `accepted` is answered with its body and that `over`,
+    /// one byte or one digit past the same limit, is refused with `refused`.
+    /// Both connections close, with nothing failed on the client's side.
+    fn a_chunked_limit_holds(limit: &str, accepted: &[u8], over: &[u8], refused: &str) {
+        let answer = answer_to_a_chunked_body(accepted);
+        assert!(
+            answer.starts_with("HTTP/1.1 200 OK\r\n") && answer.ends_with("body=hello"),
+            "a body at {limit} was not answered: {answer}"
+        );
+        let answer = answer_to_a_chunked_body(over);
+        assert!(
+            answer.starts_with(refused) && !answer.contains("[the"),
+            "a body one past {limit} was not refused with a clean close: {answer}"
+        );
+    }
+
+    /// `hyper` counts the bytes of every chunk extension in a body, after
+    /// each chunk's first `;`, and refuses the body at 16 KiB of them. So
+    /// 16,383 bytes are accepted and 16,384 refused.
+    #[test]
+    fn a_chunk_extension_past_its_limit_is_refused_and_closes() {
+        const LIMIT: usize = 16 * 1024;
+        let with_extension = |bytes: usize| {
+            let mut body = b"5;".to_vec();
+            body.resize(body.len() + bytes, b'e');
+            body.extend_from_slice(b"\r\nhello\r\n0\r\n\r\n");
+            body
+        };
+        a_chunked_limit_holds(
+            "16,383 extension bytes",
+            &with_extension(LIMIT - 1),
+            &with_extension(LIMIT),
+            "HTTP/1.1 400 Bad Request\r\n",
+        );
+    }
+
+    /// `hyper` keeps a body's trailers and refuses them at 16 KiB, counting
+    /// every byte after the last chunk, the closing blank line included. So
+    /// 16,383 bytes are accepted and 16,384 refused.
+    #[test]
+    fn trailers_past_their_limit_are_refused_and_close() {
+        const LIMIT: usize = 16 * 1024;
+        let with_trailers = |bytes: usize| {
+            let mut body = b"5\r\nhello\r\n0\r\nX-Trailer: ".to_vec();
+            let start = b"X-Trailer: ".len();
+            let pad = bytes
+                .checked_sub(start + 4)
+                .expect("a trailer block shorter than its own name");
+            body.resize(body.len() + pad, b't');
+            body.extend_from_slice(b"\r\n\r\n");
+            body
+        };
+        a_chunked_limit_holds(
+            "16,383 trailer bytes",
+            &with_trailers(LIMIT - 1),
+            &with_trailers(LIMIT),
+            "HTTP/1.1 400 Bad Request\r\n",
+        );
+    }
+
+    /// A chunk size is a number of up to 64 bits, so `hyper` refuses a size
+    /// line of 17 significant hex digits. Leading zeros add no value, and
+    /// `hyper` reads them a byte at a time without keeping them, so a size
+    /// line of a thousand zeros and a `5` is accepted.
+    #[test]
+    fn a_chunk_size_line_past_its_limit_is_refused_and_closes() {
+        let mut accepted = vec![b'0'; 1000];
+        accepted.extend_from_slice(b"5\r\nhello\r\n0\r\n\r\n");
+        a_chunked_limit_holds(
+            "sixteen significant hex digits",
+            &accepted,
+            b"10000000000000000\r\nhello\r\n0\r\n\r\n",
+            "HTTP/1.1 400 Bad Request\r\n",
+        );
+    }
+
     /// A request head of exactly `length` bytes: a `GET` whose last header
     /// pads it out. `close` adds `Connection: close`.
     fn a_head_of(length: usize, close: bool) -> Vec<u8> {
@@ -13636,6 +13729,230 @@ pub(crate) mod tests {
         );
     }
 
+    /// A valve of [`wide_open`]'s ceiling, kept by the case so it can read
+    /// the count of requests in flight once the loop has ended.
+    fn counted() -> (Arc<Admission>, Serving) {
+        let admission = Arc::new(Admission::new(&Ceiling::of(&Capacity {
+            configured: 10_000,
+            per_request: None,
+            budget: None,
+        })));
+        let serving = Serving::new(
+            Arc::clone(&admission),
+            Arc::new(Secure::default()),
+            Arc::new(Trusted::none()),
+            Arc::new(Cors::default()),
+            Arc::default(),
+        );
+        (admission, serving)
+    }
+
+    /// `rule:http-server/four-idle-waits-all-finite`'s body wait: a body that
+    /// stops part-way is closed once `body_idle_timeout` passes with no byte.
+    /// The program is reading that body, so the request is in flight, and its
+    /// `max_in_flight` place comes back when the request ends.
+    ///
+    /// The other waits keep their defaults, all longer than the client's
+    /// patience, so a close inside it is the body wait's.
+    #[test]
+    #[ignore = "red: no answer and no close in 10 s; wire-memory-bounded stage 4 fixes it"]
+    fn a_stalled_body_is_closed_at_the_body_wait() {
+        let mut listener = NvsListener::bind("127.0.0.1:0".parse().expect("a literal address"))
+            .expect("the OS refused a port");
+        let addr = listener
+            .local_addr()
+            .expect("a bound listener had no address");
+        let (admission, serving) = counted();
+
+        let client = std::thread::spawn(move || {
+            let mut socket = TcpStream::connect(addr).expect("the loopback refused a connection");
+            socket
+                .set_read_timeout(Some(CLIENT_PATIENCE))
+                .expect("the socket refused a read timeout");
+            // Ten bytes of the hundred the head promises, and then nothing.
+            socket
+                .write_all(
+                    b"POST /upload HTTP/1.1\r\nHost: localhost\r\nContent-Length: 100\r\n\r\n0123456789",
+                )
+                .expect("the write failed");
+            let began = Instant::now();
+            let mut seen = Vec::new();
+            let closed = match socket.read_to_end(&mut seen) {
+                Ok(_) => true,
+                Err(err) => matches!(
+                    err.kind(),
+                    std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::ConnectionAborted
+                ),
+            };
+            (
+                closed,
+                began.elapsed(),
+                String::from_utf8_lossy(&seen).into_owned(),
+            )
+        });
+
+        let waits = Waits {
+            body_idle: Duration::from_millis(300),
+            ..Waits::default()
+        };
+        let mut sched = nvs_host::Scheduler::new();
+        let _installed =
+            nvs_host::reactor::install(nvs_host::Reactor::new().expect("the OS refused a poll"));
+        sched.spawn(Ctx::new(OutputSink::Sink), TaskRoot::Request, move |_ctx| {
+            serve_on_this_core(
+                &mut listener,
+                &echo_the_body(),
+                waits,
+                &serving,
+                &Draining::detached(),
+                |_note| {},
+                || ControlFlow::Break(()),
+            )
+            .expect("the accept loop failed");
+        });
+        run_the_core(&mut sched);
+
+        let (closed, took, seen) = client.join().expect("the client thread panicked");
+        assert!(
+            closed && took < CLIENT_PATIENCE / 2,
+            "a stalled body was not closed at its {:?} wait: closed {closed} after {took:?}: \
+             {seen:?}",
+            waits.body_idle
+        );
+        assert!(
+            seen.starts_with("READ-OFF-A-RUN"),
+            "a stalled body was answered: {seen:?}"
+        );
+        assert_eq!(
+            admission.in_flight(),
+            0,
+            "a request whose body stalled kept its place"
+        );
+    }
+
+    /// `rule:http-server/four-idle-waits-all-finite`'s write wait: a client
+    /// that sends a request and never reads the answer is closed once
+    /// `write_idle_timeout` passes with no byte taken, and its
+    /// `max_in_flight` place comes back.
+    ///
+    /// The answer is a stream of chunks far larger than any socket buffer, so
+    /// a platform that takes one large write whole still parks a later one.
+    /// The drain period is longer than the client's patience, so a close
+    /// inside it is the write wait's. The client reads only once the loop has
+    /// ended, so what it reads is less than was offered.
+    #[test]
+    #[ignore = "red on Windows: the loopback took all 256 MiB; wire-memory-bounded stage 4 fixes it"]
+    fn a_client_that_reads_no_answer_is_closed_at_the_write_wait() {
+        const CHUNK: usize = 64 * 1024;
+        const CHUNKS: usize = 4096;
+        let mut listener = NvsListener::bind("127.0.0.1:0".parse().expect("a literal address"))
+            .expect("the OS refused a port");
+        let addr = listener
+            .local_addr()
+            .expect("a bound listener had no address");
+        let (admission, serving) = counted();
+        let (loop_ended, read_now) = crossbeam_channel::bounded::<()>(1);
+
+        let client = std::thread::spawn(move || {
+            let mut socket = TcpStream::connect(addr).expect("the loopback refused a connection");
+            socket
+                .set_read_timeout(Some(CLIENT_PATIENCE))
+                .expect("the socket refused a read timeout");
+            socket
+                .write_all(b"GET /export HTTP/1.1\r\nHost: localhost\r\n\r\n")
+                .expect("the write failed");
+            // A send error is the loop's own panic dropping the sender, and
+            // the reads below then end at once anyway.
+            let _ = read_now.recv_timeout(CLIENT_PATIENCE * 2);
+            let mut read = 0_usize;
+            let mut buffer = vec![0_u8; CHUNK];
+            while let Ok(got @ 1..) = socket.read(&mut buffer) {
+                read += got;
+            }
+            read
+        });
+
+        let ended = Rc::new(RefCell::new(None::<(usize, String)>));
+        let handler = Rc::new({
+            let ended = Rc::clone(&ended);
+            move |request: Request<Incoming>, _origin: Origin, _: &Record| {
+                let inbound =
+                    nvs_runtime::Inbound::new(request.method().as_str(), request.uri().path(), "");
+                let ended = Rc::clone(&ended);
+                let program: Program = Box::new(move |child: &mut Ctx, _args| {
+                    let cell = child
+                        .inbound()
+                        .and_then(nvs_runtime::Inbound::response_stream_slot)
+                        .cloned()
+                        .expect("a served request was offered no response-stream cell");
+                    let emit = cell
+                        .open("text/plain", None, Vec::new(), None)
+                        .expect("the first stream on a request opens");
+                    child.set_body_stream(emit);
+                    let stream = child.body_stream().expect("the writing half was just set");
+                    let mut sent = 0;
+                    let mut failure = String::from("every chunk was sent");
+                    while sent < CHUNKS {
+                        if let Err(failed) = stream.send(vec![b'x'; CHUNK]) {
+                            failure = failed.into();
+                            break;
+                        }
+                        sent += 1;
+                    }
+                    *ended.borrow_mut() = Some((sent, failure));
+                    Value::null()
+                });
+                Reply::Run(
+                    Isolate::new(program, Value::null(), Output::Capture).answering(inbound),
+                    None,
+                    None,
+                )
+            }
+        });
+        let waits = Waits {
+            write_idle: Duration::from_millis(300),
+            drain: Duration::from_secs(60),
+            ..Waits::default()
+        };
+        let mut sched = nvs_host::Scheduler::new();
+        let _installed =
+            nvs_host::reactor::install(nvs_host::Reactor::new().expect("the OS refused a poll"));
+        sched.spawn(Ctx::new(OutputSink::Sink), TaskRoot::Request, move |_ctx| {
+            serve_on_this_core(
+                &mut listener,
+                &handler,
+                waits,
+                &serving,
+                &Draining::detached(),
+                |_note| {},
+                || ControlFlow::Break(()),
+            )
+            .expect("the accept loop failed");
+        });
+        run_the_core(&mut sched);
+        let _ = loop_ended.send(());
+
+        let read = client.join().expect("the client thread panicked");
+        let (sent, failure) = ended
+            .borrow_mut()
+            .take()
+            .expect("the program never ended, so its connection was never closed");
+        assert!(
+            sent < CHUNKS && read < CHUNKS * CHUNK,
+            "a client that read nothing was still sent the whole answer: {sent} chunk(s) \
+             sent, {read} byte(s) read, and the last send said {failure:?}"
+        );
+        assert!(
+            failure.contains("READ-OFF-A-RUN"),
+            "the send the closed connection stopped: {failure:?}"
+        );
+        assert_eq!(
+            admission.in_flight(),
+            0,
+            "a request whose client read nothing kept its place"
+        );
+    }
+
     /// The keep-alive wait, which is the one that proves the phase machine
     /// **moves**: this connection is answered under the header wait and then
     /// closed under a different one. The header wait is left far above the
@@ -16522,6 +16839,54 @@ pub(crate) mod tests {
             said.borrow().len(),
             1,
             "the stream's isolate started past the ceiling: {:?}",
+            said.borrow()
+        );
+    }
+
+    /// `rule:concurrency/connection-bounds-are-finite` on the socket door: a
+    /// WebSocket past `max_open` gets its `101`, because its place is taken
+    /// when the socket is framed, and is then closed with `1013` before its
+    /// isolate starts. An event stream past the same ceiling is answered
+    /// `503` instead ([`an_event_stream_past_max_open_is_answered_503`]).
+    #[test]
+    fn an_upgrade_past_max_open_is_closed_with_1013() {
+        let said = Rc::new(RefCell::new(Vec::new()));
+        let handler_said = Rc::clone(&said);
+        let reason = nvs_runtime::Closing::AtCapacity.reason();
+        let seen = upgrade_once_reading_to(
+            wide_open().bounded_by(crate::bounds::Connection {
+                max_open: 0,
+                ..crate::bounds::Connection::default()
+            }),
+            Waits::default(),
+            move || {
+                upgrade_leaving(
+                    Door::Socket,
+                    String::new(),
+                    handler_said,
+                    say_nothing_for_a_while,
+                )
+            },
+            "/live",
+            Door::Socket,
+            reason.to_owned(),
+        );
+        assert!(
+            seen.starts_with("HTTP/1.1 101"),
+            "a socket past max_open was not switched before its close: {seen}"
+        );
+        // The close frame's payload is the code, `03 F5`, then the reason.
+        // The text read is lossy, so `F5` reads as U+FFFD, and the reason
+        // names which close of the `03 xx` codes this is.
+        assert_eq!(nvs_runtime::Closing::AtCapacity.code(), 1013);
+        assert!(
+            seen.contains(&format!("\u{3}\u{FFFD}{reason}")),
+            "a socket past max_open was not closed with 1013: {seen:?}"
+        );
+        assert_eq!(
+            said.borrow().len(),
+            1,
+            "the socket's isolate started past the ceiling: {:?}",
             said.borrow()
         );
     }
