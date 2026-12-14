@@ -314,14 +314,20 @@ impl Framed {
         over
     }
 
-    /// Which of the two clocks, idle or lifetime, a `TimedOut` was, or `None` for an error that
-    /// is not one.
+    /// Which bound an error met: [`Closing::TooLarge`] for a frame or message
+    /// over its cap, else which of the two clocks, idle or lifetime, a
+    /// `TimedOut` was. `None` for an error that is not a bound.
     ///
     /// Read off the *deadlines* rather than off which window was armed, because
     /// [`Self::arm`] hands the stream one instant and the stream reports one
     /// kind — so the question "was that the lifetime" is answered by asking the
     /// lifetime, and everything else is the idle window by construction.
     fn expiry(&self, error: &tungstenite::Error) -> Option<Closing> {
+        // A frame or message over its cap is a bound met as well, and the
+        // codec has already dropped what it read of it.
+        if matches!(error, tungstenite::Error::Capacity(_)) {
+            return Some(Closing::TooLarge);
+        }
         let tungstenite::Error::Io(io) = error else {
             return None;
         };
@@ -589,7 +595,7 @@ mod tests {
     use std::time::Duration;
 
     use nvs_host::{NvsConnection, NvsTcp};
-    use nvs_runtime::{Closing, PeerSocket};
+    use nvs_runtime::{Closing, PeerFrame, PeerSocket};
 
     use super::Framed;
     use crate::bounds::Connection;
@@ -615,6 +621,142 @@ mod tests {
             Framed::new(stream, Vec::new(), bounds, Draining::detached()),
             client,
         )
+    }
+
+    /// [`framed_pair`] under small frame and message bounds and an idle
+    /// window longer than any case here takes.
+    fn framed_bounded(frame: usize, message: usize) -> (Framed, TcpStream) {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("the OS refused a port");
+        let addr = listener
+            .local_addr()
+            .expect("a bound listener had no address");
+        let client = TcpStream::connect(addr).expect("the loopback refused a connection");
+        client
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .expect("the socket refused a read timeout");
+        let (server, _) = listener.accept().expect("the accept failed");
+        let stream = NvsConnection::Tcp(
+            NvsTcp::from_std(server).expect("the socket refused non-blocking mode"),
+        );
+        let bounds = Connection {
+            idle: Duration::from_secs(30),
+            frame,
+            message,
+            ..Connection::default()
+        };
+        (
+            Framed::new(stream, Vec::new(), bounds, Draining::detached()),
+            client,
+        )
+    }
+
+    /// A client frame carrying `payload`, masked with a zero key. `first` is
+    /// the FIN bit and the opcode.
+    fn client_frame(first: u8, payload: &[u8]) -> Vec<u8> {
+        let mut frame = vec![first];
+        match u16::try_from(payload.len()) {
+            Ok(short) if short < 126 => frame.push(0x80 | u8::try_from(short).expect("under 126")),
+            Ok(medium) => {
+                frame.push(0x80 | 126);
+                frame.extend_from_slice(&medium.to_be_bytes());
+            }
+            Err(_) => {
+                frame.push(0x80 | 127);
+                let long = u64::try_from(payload.len()).expect("a length fits 64 bits");
+                frame.extend_from_slice(&long.to_be_bytes());
+            }
+        }
+        frame.extend_from_slice(&[0, 0, 0, 0]);
+        frame.extend_from_slice(payload);
+        frame
+    }
+
+    /// What the client reads once the server half is gone: the code and the
+    /// reason of a close frame, or how the stream ended.
+    fn what_the_client_reads_last(client: &mut TcpStream) -> String {
+        let mut head = [0_u8; 2];
+        if let Err(error) = client.read_exact(&mut head) {
+            return format!("no close frame: {:?}", error.kind());
+        }
+        let mut body = vec![0_u8; usize::from(head[1] & 0x7F)];
+        if let Err(error) = client.read_exact(&mut body) {
+            return format!("a cut frame: {:?}", error.kind());
+        }
+        if head[0] & 0x0F != 0x8 || body.len() < 2 {
+            return format!("a frame with opcode {:#x}", head[0] & 0x0F);
+        }
+        format!(
+            "close {} {}",
+            u16::from_be_bytes([body[0], body[1]]),
+            String::from_utf8_lossy(&body[2..])
+        )
+    }
+
+    /// The close a frame or message over its cap gets: `1009` and its reason.
+    fn too_large() -> String {
+        format!(
+            "close {} {}",
+            Closing::TooLarge.code(),
+            Closing::TooLarge.reason()
+        )
+    }
+
+    /// `[server.connection] max_frame`: a frame of exactly the bound is
+    /// received, and a frame one byte over it is closed with `1009`, and
+    /// `receive` returns `None`.
+    #[test]
+    fn an_inbound_frame_over_max_frame_closes_the_socket() {
+        const FRAME: usize = 1024;
+        let (mut framed, mut client) = framed_bounded(FRAME, 4 * FRAME);
+        let mut frames = client_frame(0x81, &[b'a'; FRAME]);
+        frames.extend_from_slice(&client_frame(0x81, &[b'b'; FRAME + 1]));
+        client.write_all(&frames).expect("the write failed");
+
+        match framed.receive() {
+            Ok(Some(PeerFrame::Text(text))) => assert_eq!(text.len(), FRAME),
+            other => panic!("a frame of exactly max_frame was not received: {other:?}"),
+        }
+        let over = framed.receive().map_err(|error| error.to_string());
+        drop(framed);
+        let last = what_the_client_reads_last(&mut client);
+        assert_eq!(
+            (format!("{over:?}"), last.as_str()),
+            (String::from("Ok(None)"), too_large().as_str()),
+            "a frame one byte over max_frame"
+        );
+    }
+
+    /// `[server.connection] max_message`: fragments that add up to exactly
+    /// the bound are one message, and one byte more is closed with `1009`.
+    /// No fragment is over `max_frame`.
+    #[test]
+    fn a_fragmented_message_over_max_message_closes_the_socket() {
+        const FRAME: usize = 1024;
+        const MESSAGE: usize = 4 * FRAME;
+        let (mut framed, mut client) = framed_bounded(FRAME, MESSAGE);
+        let mut frames = client_frame(0x01, &[b'a'; FRAME]);
+        frames.extend_from_slice(&client_frame(0x00, &[b'a'; FRAME]));
+        frames.extend_from_slice(&client_frame(0x00, &[b'a'; FRAME]));
+        frames.extend_from_slice(&client_frame(0x80, &[b'a'; FRAME]));
+        frames.extend_from_slice(&client_frame(0x01, &[b'b'; FRAME]));
+        for _ in 0..3 {
+            frames.extend_from_slice(&client_frame(0x00, &[b'b'; FRAME]));
+        }
+        frames.extend_from_slice(&client_frame(0x80, b"b"));
+        client.write_all(&frames).expect("the write failed");
+
+        match framed.receive() {
+            Ok(Some(PeerFrame::Text(text))) => assert_eq!(text.len(), MESSAGE),
+            other => panic!("a message of exactly max_message was not received: {other:?}"),
+        }
+        let over = framed.receive().map_err(|error| error.to_string());
+        drop(framed);
+        let last = what_the_client_reads_last(&mut client);
+        assert_eq!(
+            (format!("{over:?}"), last.as_str()),
+            (String::from("Ok(None)"), too_large().as_str()),
+            "a message one byte over max_message"
+        );
     }
 
     /// A client frame with an empty payload. `first` is the FIN bit and the

@@ -20,7 +20,8 @@ live page work together. A connection's tree still keeps `memory`, and `cpu_time
 (`rule:concurrency/a-connection-is-a-root-isolate`).
 
 Each bound ends in a **defined close** rather than a reset, and the connection's own loop takes it:
-`receive()` answers `null` and the peer is told which bound it met. A connection that exceeds its
+`receive()` answers `null` and the peer is told which bound it met. A frame over the frame cap, or a
+message whose fragments pass the message cap, is closed with `1009`, *message too big*. A connection that exceeds its
 memory, CPU or lifetime budget is reported as that and never as an out-of-memory.
 
 **Both doors are bounded, and not by the same bounds.** An event stream has no codec and no peer

@@ -704,6 +704,14 @@ pub enum Closing {
     /// the memory it was holding, which is the failure this code exists to say
     /// did *not* happen.
     Faulted,
+    /// `rule:concurrency/connection-bounds-are-finite`'s frame and message caps:
+    /// the peer sent a frame over `nvs_server::bounds::Connection::frame`, or a
+    /// message whose fragments add up to more than
+    /// `nvs_server::bounds::Connection::message`. RFC 6455's 1009, *message too
+    /// big*, which is the registered code for exactly this, and its answer is
+    /// that the client sends something smaller: reconnecting to send the same
+    /// thing ends the same way.
+    TooLarge,
 }
 
 impl Closing {
@@ -715,6 +723,7 @@ impl Closing {
             Self::SlowSubscriber => 1008,
             Self::Idle | Self::Expired | Self::ShuttingDown => 1001,
             Self::AtCapacity => 1013,
+            Self::TooLarge => 1009,
             Self::Faulted => 1011,
         }
     }
@@ -730,6 +739,7 @@ impl Closing {
             Self::ShuttingDown => "this server is shutting down; reconnect",
             Self::AtCapacity => "this server already holds as many connections as it may",
             Self::Faulted => "this connection's isolate ended in a failure",
+            Self::TooLarge => "a frame or message was larger than this connection allows",
         }
     }
 }
