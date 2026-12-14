@@ -190,7 +190,8 @@
 //! leaving it.
 
 use nvs_runtime::{
-    BodyNeed, Ctx, Fault, HeldValue, Inbound, NvsArray, NvsStr, Scheme, Tag, ThrownClass, Value,
+    BodyNeed, Ctx, Fault, HeldValue, Inbound, NvsArray, NvsStr, OwnedValue, Scheme, Tag,
+    ThrownClass, Value,
 };
 
 use crate::registry::{
@@ -2541,10 +2542,8 @@ fn mount_slot(args: &[Value], index: usize, member: &str) -> Result<Value, Fault
                   reference to for the length of the call, so the copy handed back to \
                   Novis code needs a reference of its own"
     )]
-    unsafe {
-        held.retain();
-    }
-    Ok(held)
+    let held = unsafe { OwnedValue::retained(held) };
+    Ok(held.into_raw())
 }
 
 nvs_runtime::nvs_helper! {
@@ -2695,10 +2694,8 @@ fn single_field(found: Option<Value>) -> Value {
                 reason = "the payload is live: the parsed set still holds its own \
                           reference to it at this point and is dropped after"
             )]
-            unsafe {
-                value.retain();
-            }
-            value
+            let value = unsafe { OwnedValue::retained(value) };
+            value.into_raw()
         }
         _ => Value::null(),
     }
@@ -2724,11 +2721,9 @@ fn field_values(found: Option<Value>, member: &str, nested: &str) -> Result<Valu
             reason = "the payload is live: the parsed set still holds its own \
                       reference to it, and the new list takes one of its own"
         )]
-        unsafe {
-            value.retain();
-        }
+        let value = unsafe { OwnedValue::retained(value) };
         let mut one = NvsArray::new();
-        one.append(value);
+        one.append(value.into_raw());
         return Ok(Value::array(one));
     };
     let mut slot = 0;
@@ -2752,10 +2747,8 @@ fn field_values(found: Option<Value>, member: &str, nested: &str) -> Result<Valu
         reason = "the payload is live: the parsed set still holds its own reference \
                   to it at this point and is dropped after"
     )]
-    unsafe {
-        value.retain();
-    }
-    Ok(value)
+    let value = unsafe { OwnedValue::retained(value) };
+    Ok(value.into_raw())
 }
 
 nvs_runtime::nvs_helper! {
@@ -3011,10 +3004,8 @@ fn shaped_subject(parsed: NvsArray, name: &Value) -> Value {
         reason = "the payload is live: `parsed` still holds its own reference \
                   to it at this point and is dropped after"
     )]
-    unsafe {
-        answer.retain();
-    }
-    answer
+    let answer = unsafe { OwnedValue::retained(answer) };
+    answer.into_raw()
 }
 
 nvs_runtime::nvs_helper! {
@@ -4020,10 +4011,8 @@ fn body_stream_chunk(value: Value) -> Result<Value, Fault> {
         reason = "the slot keeps its reference until the next `advance`, so the \
                   value handed back needs one of its own"
     )]
-    unsafe {
-        held.retain();
-    }
-    Ok(held)
+    let held = unsafe { OwnedValue::retained(held) };
+    Ok(held.into_raw())
 }
 
 nvs_runtime::nvs_helper! {
@@ -4223,10 +4212,8 @@ fn files_part(value: Value) -> Result<Value, Fault> {
         reason = "the slot keeps its reference until the next `advance`, so the \
                   value handed back needs one of its own"
     )]
-    unsafe {
-        held.retain();
-    }
-    Ok(held)
+    let held = unsafe { OwnedValue::retained(held) };
+    Ok(held.into_raw())
 }
 
 /// One [`PART`] instance, built out of the header block the parse read, or the
@@ -4292,10 +4279,8 @@ fn part_slot(args: &[Value], index: usize, member: &str) -> Result<Value, Fault>
                   reference to for the length of the call, so the copy handed back to \
                   Novis code needs a reference of its own"
     )]
-    unsafe {
-        held.retain();
-    }
-    Ok(held)
+    let held = unsafe { OwnedValue::retained(held) };
+    Ok(held.into_raw())
 }
 
 nvs_runtime::nvs_helper! {
@@ -4529,10 +4514,8 @@ fn part_content_chunk(value: Value) -> Result<Value, Fault> {
         reason = "the slot keeps its reference until the next `advance`, so the \
                   value handed back needs one of its own"
     )]
-    unsafe {
-        held.retain();
-    }
-    Ok(held)
+    let held = unsafe { OwnedValue::retained(held) };
+    Ok(held.into_raw())
 }
 
 nvs_runtime::nvs_helper! {
@@ -4715,17 +4698,20 @@ nvs_runtime::nvs_helper! {
         })?;
         let path = std::path::Path::new(path);
         part_parse(ctx, ordinal, SAVE_TO)?;
-        let walk = crate::instance::build(&PART_CONTENT, [Value::null(), Value::uint(ordinal)]);
-        let wrote = crate::io::stream_to_disk(ctx, path, walk, max, overwrite, SAVE_TO);
         #[expect(
             unsafe_code,
-            reason = "the walk was built in this frame and `stream_to_disk` \
+            reason = "the walk is built in this frame and `stream_to_disk` \
                       borrows its source, so this frame owns the one reference \
                       to it on either arm"
         )]
-        unsafe {
-            walk.release();
-        }
+        let walk = unsafe {
+            OwnedValue::from_raw(crate::instance::build(
+                &PART_CONTENT,
+                [Value::null(), Value::uint(ordinal)],
+            ))
+        };
+        let wrote = crate::io::stream_to_disk(ctx, path, walk.get(), max, overwrite, SAVE_TO);
+        drop(walk);
         wrote?;
         Ok(Value::null())
     }

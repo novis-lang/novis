@@ -62,7 +62,7 @@
 //! `E0754` before the program runs. So [`CLASS`]'s own link members answer only
 //! a reference passed as a value.
 
-use nvs_runtime::{Fault, HelperResult, NvsArray, NvsStr, Tag, Value};
+use nvs_runtime::{Fault, HelperResult, NvsArray, NvsStr, OwnedValue, Tag, Value};
 
 use crate::keyring::KEY;
 use crate::registry::{
@@ -1445,9 +1445,7 @@ fn segment_text(
         reason = "`value_to_string` hands back exactly one fresh reference, and \
                   the text has been copied out of it"
     )]
-    unsafe {
-        text.release();
-    }
+    drop(unsafe { OwnedValue::from_raw(text) });
     Ok(owned)
 }
 
@@ -1902,9 +1900,7 @@ fn discard(payload: Value) {
         unsafe_code,
         reason = "the two payload builders each hand over exactly the reference passed here"
     )]
-    unsafe {
-        payload.release();
-    }
+    drop(unsafe { OwnedValue::from_raw(payload) });
 }
 
 nvs_runtime::nvs_helper! {
@@ -2698,18 +2694,17 @@ fn capture_value(
 /// does owes `parse` to `nvs_types::conformance` before a route row naming it
 /// is ever built.
 fn parsed(ctx: &mut nvs_runtime::Ctx, class: &str, text: Value) -> Result<Value, Fault> {
-    let outcome = match crate::registry::core_parse(class, text) {
-        Some(parsed) => parsed.map(Some),
-        None => nvs_runtime::call_static(ctx, &format!("{class}::parse"), &[text]),
-    };
     #[expect(
         unsafe_code,
         reason = "this frame owns the one reference `text` holds, and `call_static` \
-                  retained its own for the callee to release"
+                  retains its own for the callee to release"
     )]
-    unsafe {
-        text.release();
-    }
+    let text = unsafe { OwnedValue::from_raw(text) };
+    let outcome = match crate::registry::core_parse(class, text.get()) {
+        Some(parsed) => parsed.map(Some),
+        None => nvs_runtime::call_static(ctx, &format!("{class}::parse"), &[text.get()]),
+    };
+    drop(text);
     match outcome {
         Ok(Some(value)) => Ok(value),
         // Unreachable from source, on `crate::command`'s `parse_each` terms
@@ -2737,10 +2732,8 @@ fn match_slot(args: &[Value], index: usize, member: &str) -> Result<Value, Fault
                   reference to for the length of the call, so the copy handed back to \
                   Novis code needs a reference of its own"
     )]
-    unsafe {
-        held.retain();
-    }
-    Ok(held)
+    let held = unsafe { OwnedValue::retained(held) };
+    Ok(held.into_raw())
 }
 
 /// The `Class::method` label of the row a [`MATCH`] receiver matched, or
@@ -2912,10 +2905,8 @@ fn handler_payload(
                   for the length of the call, so the copy handed back to Novis code needs \
                   a reference of its own"
     )]
-    unsafe {
-        found.retain();
-    }
-    found
+    let found = unsafe { OwnedValue::retained(found) };
+    found.into_raw()
 }
 
 /// The case name in the row's decision `access` when the decision is a case of
@@ -2992,10 +2983,8 @@ nvs_runtime::nvs_helper! {
                       so the caller needs one of its own; a `null` owns none and \
                       retaining it is a no-op"
         )]
-        unsafe {
-            found.retain();
-        }
-        Ok(found)
+        let found = unsafe { OwnedValue::retained(found) };
+        Ok(found.into_raw())
     }
 }
 
@@ -3286,10 +3275,8 @@ fn bind_queries(
             reason = "`bound` owns a live reference for the length of the call, and the array \
                       takes over the one retained here"
         )]
-        unsafe {
-            value.retain();
-        }
-        params.set(NvsStr::new(query.name.as_bytes()), *value);
+        let value = unsafe { OwnedValue::retained(*value) };
+        params.set(NvsStr::new(query.name.as_bytes()), value.into_raw());
     }
     crate::instance::set_slot(receiver, MATCH_PARAMS, Value::array(params));
     Ok(())
@@ -3577,15 +3564,13 @@ fn call_handler(
     Ok(answered)
 }
 
-/// Releases a value a call handed this frame.
+/// Releases a value a call handed this frame, by dropping its handle.
 fn release(value: Value) {
     #[expect(
         unsafe_code,
         reason = "every caller passes a fresh reference a call returned to this frame"
     )]
-    unsafe {
-        value.release();
-    }
+    drop(unsafe { OwnedValue::from_raw(value) });
 }
 
 /// `fault` as the `Throwable` a `catch` would bind, or `fault` itself where no

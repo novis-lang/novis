@@ -62,7 +62,7 @@
 //! reachable only by emptying it.
 
 use nvs_runtime::revoke::{self, MembershipKind};
-use nvs_runtime::{Fault, NvsArray, NvsStr, ObjHeader, Value};
+use nvs_runtime::{Fault, NvsArray, NvsStr, ObjHeader, OwnedValue, Value};
 
 use crate::identity_store as store;
 use crate::registry::{ClassDoc, CoreClass, CoreMethod, CoreTy, MethodDoc, ParamDoc, TextOrigin};
@@ -546,32 +546,27 @@ nvs_runtime::nvs_helper! {
         }
         // The value this write replaces is kept alive across the write, so
         // its membership can be removed once the write has landed.
-        let old = held_under(receiver, key, "set")?;
-        if let Some(old) = old {
+        let old = held_under(receiver, key, "set")?.map(|old| {
             #[expect(unsafe_code, reason = "borrowed from the store, which holds it")]
             unsafe {
-                old.retain();
+                OwnedValue::retained(old)
             }
-        }
+        });
         let written = write_pair(receiver, key, value).and_then(|()| {
             // A write the memory ceiling refused leaves the map as it was, so
             // it links and unlinks nothing.
             Ok(held_under(receiver, key, "set")?.is_some_and(|held| same(held, value)))
         });
         if let Ok(true) = written {
-            if let Some(old) = old {
-                revoke::unlink(old, receiver, MembershipKind::MapValue, key);
+            if let Some(old) = &old {
+                revoke::unlink(old.get(), receiver, MembershipKind::MapValue, key);
             } else {
                 revoke::link(key, receiver, MembershipKind::MapKey, Value::null());
             }
             revoke::link(value, receiver, MembershipKind::MapValue, key);
         }
-        if let Some(old) = old {
-            #[expect(unsafe_code, reason = "gives up the reference taken above")]
-            unsafe {
-                old.release();
-            }
-        }
+        // Gives up the reference taken above, before a refused write throws.
+        drop(old);
         written?;
         Ok(Value::null())
     }
@@ -626,11 +621,9 @@ fn each_pair(receiver: *mut ObjHeader, member: &str, mut visit: impl FnMut(Value
                 .unwrap_or_else(Value::null);
             visit(key, value);
         } else if let Some(key) = store::key_value(&values, slot, keying) {
-            visit(key, value);
             #[expect(unsafe_code, reason = "`key_value` returned a key this frame owns")]
-            unsafe {
-                key.release();
-            }
+            let key = unsafe { OwnedValue::from_raw(key) };
+            visit(key.get(), value);
         }
     }
 }
@@ -744,10 +737,8 @@ fn write_pair(receiver: *mut ObjHeader, key: Value, value: Value) -> Result<(), 
                                   so the copy the store keeps needs a reference of \
                                   its own"
                     )]
-                    unsafe {
-                        held.retain();
-                    }
-                    store::put(stored, &place, present, held);
+                    let held = unsafe { OwnedValue::retained(held) };
+                    store::put(stored, &place, present, held.into_raw());
                 })?;
             }
             return Ok(());
@@ -760,10 +751,8 @@ fn write_pair(receiver: *mut ObjHeader, key: Value, value: Value) -> Result<(), 
                     reason = "the argument is borrowed from the caller's frame, so \
                               the copy the store keeps needs a reference of its own"
                 )]
-                unsafe {
-                    value.retain();
-                }
-                store::put(values, &place, present, value);
+                let value = unsafe { OwnedValue::retained(value) };
+                store::put(values, &place, present, value.into_raw());
             })?;
             return Ok(());
         }
@@ -776,10 +765,8 @@ fn write_pair(receiver: *mut ObjHeader, key: Value, value: Value) -> Result<(), 
                               so the copy the store keeps needs a reference of \
                               its own"
                 )]
-                unsafe {
-                    key.retain();
-                }
-                keys.set(NvsStr::new(&chain), key);
+                let key = unsafe { OwnedValue::retained(key) };
+                keys.set(NvsStr::new(&chain), key.into_raw());
             })?;
         }
         store::edit(receiver, VALUES, &CLASS, "set", |values| {
@@ -788,9 +775,7 @@ fn write_pair(receiver: *mut ObjHeader, key: Value, value: Value) -> Result<(), 
                 reason = "the argument is borrowed from the caller's frame, so \
                           the copy the store keeps needs a reference of its own"
             )]
-            unsafe {
-                value.retain();
-            }
+            let value = unsafe { OwnedValue::retained(value) }.into_raw();
             // Releases what this key held, which is what makes a re-`set`
             // replace rather than leak. An existing entry is overwritten
             // through the chain key on the stack, so a re-`set` allocates
@@ -838,10 +823,8 @@ nvs_runtime::nvs_helper! {
             reason = "the store owns the reference and outlives this call, so \
                       the value handed back to Novis code needs one of its own"
         )]
-        unsafe {
-            held.retain();
-        }
-        Ok(held)
+        let held = unsafe { OwnedValue::retained(held) };
+        Ok(held.into_raw())
     }
 }
 

@@ -227,7 +227,7 @@
 //! write through the object and a kept one would show that write to the next
 //! read. A scalar is built per read, one string at most.
 
-use nvs_runtime::{ClassDesc, Fault, NvsArray, NvsObj, Tag, ThrownClass, Value};
+use nvs_runtime::{ClassDesc, Fault, NvsArray, NvsObj, OwnedValue, Tag, ThrownClass, Value};
 
 use crate::registry::{
     CaseDoc, ClassDoc, CoreClass, CoreEnum, CoreMethod, CoreTy, EnumDoc, ErrorDoc, MethodDoc,
@@ -2281,10 +2281,8 @@ fn description_of(desc: &ClassDesc, member: &str) -> Result<Value, Fault> {
             reason = "the description belongs to the unit's table, which outlives \
                       this call, and it is handed to the caller"
         )]
-        unsafe {
-            info.retain();
-        }
-        return Ok(info);
+        let info = unsafe { OwnedValue::retained(info) };
+        return Ok(info.into_raw());
     }
     if desc.is_core() {
         return Ok(crate::instance::build(
@@ -2329,20 +2327,20 @@ impl Drop for Rows<'_> {
         )]
         unsafe {
             let rows = std::mem::ManuallyDrop::take(rows);
-            rows.info.release();
+            drop(OwnedValue::from_raw(rows.info));
             for value in rows.properties.into_iter().chain(rows.constants) {
-                value.release();
+                drop(OwnedValue::from_raw(value));
             }
             for method in rows.methods {
-                method.info.release();
+                drop(OwnedValue::from_raw(method.info));
                 for value in method.parameters {
-                    value.release();
+                    drop(OwnedValue::from_raw(value));
                 }
             }
             for attribute in rows.attributes {
-                attribute.info.release();
+                drop(OwnedValue::from_raw(attribute.info));
                 for (name, _) in attribute.fields {
-                    name.release();
+                    drop(OwnedValue::from_raw(name));
                 }
             }
         }
@@ -2530,10 +2528,8 @@ fn memoized(
         unsafe_code,
         reason = "`build` returned an owned reference, and the new one is the memo's"
     )]
-    unsafe {
-        built.retain();
-    }
-    ctx.keep_roster(key, built);
+    let memo = unsafe { OwnedValue::retained(built) };
+    ctx.keep_roster(key, memo.into_raw());
     Ok(built)
 }
 
@@ -2545,10 +2541,8 @@ fn roster(rows: impl Iterator<Item = Value>) -> Value {
             unsafe_code,
             reason = "the row is live for this call, and the array takes the new reference"
         )]
-        unsafe {
-            row.retain();
-        }
-        out.append(row);
+        let row = unsafe { OwnedValue::retained(row) };
+        out.append(row.into_raw());
     }
     Value::array(out)
 }
@@ -2720,12 +2714,10 @@ fn slot_of(
         unsafe_code,
         reason = "the slot's reference belongs to the receiver, which is live for \
                   the length of the call, and this value is being handed to the \
-                  caller — which is exactly `Value::retain`'s obligation"
+                  caller — which is exactly `OwnedValue::retained`'s obligation"
     )]
-    unsafe {
-        held.retain();
-    }
-    Ok(held)
+    let held = unsafe { OwnedValue::retained(held) };
+    Ok(held.into_raw())
 }
 
 /// The rows of the class a [`CLASS_INFO`] in `value` describes.
@@ -3475,7 +3467,13 @@ nvs_runtime::nvs_helper! {
             return value.materialize().ok_or_else(|| not_folded(member, name));
         }
         let payload = payload(ctx, receiver, member)?;
-        let found = payload.array_ptr().and_then(|array| {
+        #[expect(
+            unsafe_code,
+            reason = "`payload` returned a reference this frame owns, and nothing else \
+                      releases it"
+        )]
+        let payload = unsafe { OwnedValue::from_raw(payload) };
+        let found = payload.get().array_ptr().and_then(|array| {
             #[expect(
                 unsafe_code,
                 reason = "`payload` returned an array this frame owns one reference to, and the \
@@ -3484,17 +3482,18 @@ nvs_runtime::nvs_helper! {
             let array = std::mem::ManuallyDrop::new(unsafe { NvsArray::from_raw(array) });
             array.get(name.as_bytes())
         });
-        #[expect(
-            unsafe_code,
-            reason = "the element is handed to the caller, which takes a reference of its own, \
-                      and then this frame's reference to the payload is released"
-        )]
-        unsafe {
-            if let Some(found) = found {
-                found.retain();
-            }
-            payload.release();
-        }
+        let found = found.map(|found| {
+            #[expect(
+                unsafe_code,
+                reason = "the element is live while the payload is, and it is handed to \
+                          the caller, which takes a reference of its own"
+            )]
+            let found = unsafe { OwnedValue::retained(found) };
+            found.into_raw()
+        });
+        // This frame's reference to the payload is released once the element
+        // has its own.
+        drop(payload);
         found.ok_or_else(|| not_folded(member, name))
     }
 }
@@ -3677,10 +3676,8 @@ nvs_runtime::nvs_helper! {
             reason = "the description belongs to the unit's table, which outlives \
                       this call, and it is handed to the caller"
         )]
-        unsafe {
-            info.retain();
-        }
-        Ok(info)
+        let info = unsafe { OwnedValue::retained(info) };
+        Ok(info.into_raw())
     }
 }
 
@@ -3756,12 +3753,10 @@ nvs_runtime::nvs_helper! {
             unsafe_code,
             reason = "the constant is a scalar of the unit's rows, which are live for \
                       the length of the call, and this value is being handed to the \
-                      caller — which is exactly `Value::retain`'s obligation"
+                      caller — which is exactly `OwnedValue::retained`'s obligation"
         )]
-        unsafe {
-            held.retain();
-        }
-        Ok(held)
+        let held = unsafe { OwnedValue::retained(held) };
+        Ok(held.into_raw())
     }
 }
 

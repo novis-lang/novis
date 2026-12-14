@@ -142,7 +142,7 @@
 //! default goes on working when the same code is reached from a handler.
 
 use nvs_runtime::terminal::{Answer, ColorDepth, Echo, Stream};
-use nvs_runtime::{Fault, NvsArray, Tag, Value};
+use nvs_runtime::{Fault, NvsArray, OwnedValue, Tag, Value};
 
 use crate::registry::{
     CaseDoc, ClassDoc, Const, CoreClass, CoreConst, CoreEnum, CoreMethod, CoreOption, CoreTy,
@@ -1583,13 +1583,11 @@ fn handed_back(value: Value) -> Value {
         unsafe_code,
         reason = "the value is an argument, owned by the caller's frame for the \
                   length of this call, so the reference this helper returns has \
-                  to be one of its own — `Value::retain` is a no-op for the \
+                  to be one of its own — retaining is a no-op for the \
                   unboxed tags a `bool` or a `null` default arrives as"
     )]
-    unsafe {
-        value.retain();
-    }
-    value
+    let value = unsafe { OwnedValue::retained(value) };
+    value.into_raw()
 }
 
 nvs_runtime::nvs_helper! {
@@ -1627,48 +1625,27 @@ nvs_runtime::nvs_helper! {
             if answer.is_empty() && given(fallback) {
                 return Ok(handed_back(fallback));
             }
-            let value = Value::text(&answer);
+            let value = OwnedValue::text(&answer);
             if !given(validate) {
-                return Ok(value);
+                return Ok(value.into_raw());
             }
-            let verdict = nvs_runtime::call_callable(ctx, validate, &[value]);
-            let accepted = match verdict {
-                Ok(verdict) => {
-                    let truthy = nvs_runtime::value_truthy(verdict);
-                    #[expect(
-                        unsafe_code,
-                        reason = "the verdict is a fresh value this frame owns, \
-                                  and a predicate answering a heap value would \
-                                  otherwise leak one reference per attempt"
-                    )]
-                    unsafe {
-                        verdict.release();
-                    }
-                    truthy
-                }
-                Err(fault) => {
-                    #[expect(
-                        unsafe_code,
-                        reason = "the answer this frame built is owed a release \
-                                  on the failing edge as much as on the taken one"
-                    )]
-                    unsafe {
-                        value.release();
-                    }
-                    return Err(fault);
-                }
-            };
-            if accepted {
-                return Ok(value);
-            }
+            // On a fault, the `?` returns and the answer's handle releases it.
+            let verdict = nvs_runtime::call_callable(ctx, validate, &[value.get()])?;
             #[expect(
                 unsafe_code,
-                reason = "a refused answer is dropped here rather than returned, \
-                          so the reference this frame built goes with it"
+                reason = "the verdict is a fresh value this frame owns, \
+                          and a predicate answering a heap value would \
+                          otherwise leak one reference per attempt"
             )]
-            unsafe {
-                value.release();
+            let verdict = unsafe { OwnedValue::from_raw(verdict) };
+            let accepted = nvs_runtime::value_truthy(verdict.get());
+            drop(verdict);
+            if accepted {
+                return Ok(value.into_raw());
             }
+            // A refused answer is dropped here, so the reference this frame
+            // built goes with it.
+            drop(value);
         }
     } apply(result, _subject) {
         result
@@ -1951,28 +1928,26 @@ fn options_of(value: Value, member: &str) -> Result<Vec<Value>, Fault> {
 fn label_of(ctx: &mut nvs_runtime::Ctx, labels: Value, option: Value) -> Result<String, Fault> {
     let rendered = if given(labels) {
         let answered = nvs_runtime::call_callable(ctx, labels, &[option])?;
-        let text = nvs_runtime::stringify(ctx, answered);
         #[expect(
             unsafe_code,
             reason = "the callback's answer is a fresh value this frame owns, \
-                      and the rendering above took its own reference"
+                      and the rendering below takes its own reference"
         )]
-        unsafe {
-            answered.release();
-        }
+        let answered = unsafe { OwnedValue::from_raw(answered) };
+        let text = nvs_runtime::stringify(ctx, answered.get());
+        drop(answered);
         text?
     } else {
         nvs_runtime::stringify(ctx, option)?
     };
-    let line = rendered.as_text().unwrap_or_default().to_owned();
     #[expect(
         unsafe_code,
         reason = "`stringify` answers a fresh reference, which this frame owes a \
                   release once the bytes are copied out of it"
     )]
-    unsafe {
-        rendered.release();
-    }
+    let rendered = unsafe { OwnedValue::from_raw(rendered) };
+    let line = rendered.get().as_text().unwrap_or_default().to_owned();
+    drop(rendered);
     Ok(nvs_render::text::substitute(&line).to_string())
 }
 
@@ -2135,10 +2110,8 @@ pub(crate) fn built(text: nvs_runtime::Value) -> nvs_runtime::Value {
         reason = "the run keeps a reference of its own to the bytes the carrier \
                   slot also holds, and the caller transferred exactly one"
     )]
-    unsafe {
-        text.retain();
-    }
-    runs.append(text);
+    let run = unsafe { OwnedValue::retained(text) };
+    runs.append(run.into_raw());
     runs.append(Value::null());
     crate::instance::build(&TEXT, [text, Value::array(runs)])
 }
@@ -2156,21 +2129,16 @@ pub(crate) fn built(text: nvs_runtime::Value) -> nvs_runtime::Value {
 /// Whatever [`rendered_at`] answers, with the runs released — so a fatal
 /// leaves no array behind and no half-built instance.
 fn of_runs(runs: NvsArray) -> Result<Value, Fault> {
-    let runs = Value::array(runs);
-    match rendered_at(runs, depth_of(Stream::Out)) {
+    let runs = OwnedValue::from(runs);
+    match rendered_at(runs.get(), depth_of(Stream::Out)) {
         Ok(rendered) => Ok(crate::instance::build(
             &TEXT,
-            [Value::text(&rendered), runs],
+            [Value::text(&rendered), runs.into_raw()],
         )),
         Err(fault) => {
-            #[expect(
-                unsafe_code,
-                reason = "this frame owns the array's only reference, and no \
-                          instance was built to take it over"
-            )]
-            unsafe {
-                runs.release();
-            }
+            // This frame owns the array's only reference, and no instance was
+            // built to take it over.
+            drop(runs);
             Err(fault)
         }
     }
@@ -2405,10 +2373,8 @@ fn append_runs(runs: &mut NvsArray, from: *mut nvs_runtime::ArrayHeader) {
             reason = "`runs` keeps a reference of its own to every run `from` lends \
                       it, and `from` is live for the length of the caller's call"
         )]
-        unsafe {
-            entry.retain();
-        }
-        runs.append(entry);
+        let entry = unsafe { OwnedValue::retained(entry) };
+        runs.append(entry.into_raw());
     }
 }
 
@@ -2479,10 +2445,8 @@ nvs_runtime::nvs_helper! {
             reason = "the left argument is a live object for the length of the call, \
                       and the answer is a second reference to it"
         )]
-        unsafe {
-            args[0].retain();
-        }
-        Ok(args[0])
+        let answer = unsafe { OwnedValue::retained(args[0]) };
+        Ok(answer.into_raw())
     }
 }
 
@@ -3105,13 +3069,11 @@ nvs_runtime::nvs_helper! {
                       the copies this style keeps in its own slots need a \
                       reference each — released with the style itself"
         )]
-        unsafe {
-            args[0].retain();
-            args[1].retain();
-        }
+        let (color, background) =
+            unsafe { (OwnedValue::retained(args[0]), OwnedValue::retained(args[1])) };
         Ok(crate::instance::build(
             &STYLE,
-            [args[0], args[1], Value::int(flags)],
+            [color.into_raw(), background.into_raw(), Value::int(flags)],
         ))
     }
 }
@@ -3167,10 +3129,8 @@ nvs_runtime::nvs_helper! {
             reason = "the run keeps a reference of its own to the style this \
                       frame only borrows"
         )]
-        unsafe {
-            args[1].retain();
-        }
-        runs.append(args[1]);
+        let style = unsafe { OwnedValue::retained(args[1]) };
+        runs.append(style.into_raw());
         of_runs(runs)
     }
 }
@@ -3247,19 +3207,20 @@ nvs_runtime::nvs_helper! {
     /// inert region claims nothing.
     fn nvs_core_cli_show_live(ctx, args: [1]) {
         let open = Open::region();
-        let handle = crate::instance::build(
-            &LIVE,
-            [Value::int(i64::try_from(open.depth).unwrap_or(i64::MAX))],
-        );
-        let outcome = nvs_runtime::call_callable(ctx, args[0], &[handle]);
         #[expect(
             unsafe_code,
-            reason = "`call_callable` takes its own reference to each argument, \
-                      so the one this frame built is still ours to drop"
+            reason = "`build` answers a fresh reference, and `call_callable` takes its \
+                      own reference to each argument, so the one this frame built is \
+                      still ours to drop"
         )]
-        unsafe {
-            handle.release();
-        }
+        let handle = unsafe {
+            OwnedValue::from_raw(crate::instance::build(
+                &LIVE,
+                [Value::int(i64::try_from(open.depth).unwrap_or(i64::MAX))],
+            ))
+        };
+        let outcome = nvs_runtime::call_callable(ctx, args[0], &[handle.get()]);
+        drop(handle);
         // Explicit, though the guard would do it on the way out either way: the
         // region closes *before* the body's answer is handed back, so a caller
         // that echoes it writes below the region rather than into it.
@@ -3401,27 +3362,28 @@ nvs_runtime::nvs_helper! {
         })?;
 
         let open = Open::region();
-        let handle = crate::instance::build(
-            &PROGRESS,
-            [
-                Value::int(i64::try_from(open.depth).unwrap_or(i64::MAX)),
-                Value::uint(total),
-                Value::uint(0),
-                Value::text(""),
-            ],
-        );
+        #[expect(
+            unsafe_code,
+            reason = "`build` answers a fresh reference, and `call_callable` takes its \
+                      own reference to each argument, so the one this frame built is \
+                      still ours to drop"
+        )]
+        let handle = unsafe {
+            OwnedValue::from_raw(crate::instance::build(
+                &PROGRESS,
+                [
+                    Value::int(i64::try_from(open.depth).unwrap_or(i64::MAX)),
+                    Value::uint(total),
+                    Value::uint(0),
+                    Value::text(""),
+                ],
+            ))
+        };
         // The empty bar is drawn before the body runs, so a program that takes
         // a second to reach its first `advance` is on screen for it.
         paint(open.depth, vec![bar(0, total, "")]);
-        let outcome = nvs_runtime::call_callable(ctx, args[1], &[handle]);
-        #[expect(
-            unsafe_code,
-            reason = "`call_callable` takes its own reference to each argument, \
-                      so the one this frame built is still ours to drop"
-        )]
-        unsafe {
-            handle.release();
-        }
+        let outcome = nvs_runtime::call_callable(ctx, args[1], &[handle.get()]);
+        drop(handle);
         drop(open);
         outcome
     }
