@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-lsp/src/index.rs, crates/nvs-lsp/tests/incremental.rs]
   - id: 2
     title: "a late-init retry prints its tasks' lines in one order under the release soak"
-    status: open
+    status: done
     context: [crates/nvs-cli/tests/release_soak.rs, tests/conformance/core/late-init-a-failed-init-is-retried-by-the-next-read.nvst]
   - id: 3
     title: "the goal is verified once, and every failure is fixed"
@@ -65,14 +65,14 @@ record arrived during stage 1, and the close found it. The gate stage stays last
 
 ### 2. a late-init retry prints its tasks' lines in one order under the release soak
 
-- [ ] `data/gaps/nvs-cli/a-late-init-retry-prints-its-tasks-in-another-order-once-under-the-soak.json`:
+- [x] `data/gaps/nvs-cli/a-late-init-retry-prints-its-tasks-in-another-order-once-under-the-soak.json`:
   the case's output is the same on every run, or the record is struck as a stated bound.
-  - [ ] Read the order the `.nvst` expects, and whether the task scheduler fixes the order of a
+  - [x] Read the order the `.nvst` expects, and whether the task scheduler fixes the order of a
     request's two tasks (`rule:` on task order, found with `bun nv brief --where task`).
-  - [ ] Run the case in a loop under load until the other order shows, or 1,000 runs pass.
-  - [ ] Fix the cause: the case prints in an order it does not fix, or the scheduler is not
+  - [x] Run the case in a loop under load until the other order shows, or 1,000 runs pass.
+  - [x] Fix the cause: the case prints in an order it does not fix, or the scheduler is not
     deterministic where the language promises it is.
-  - [ ] Delete the record, or strike it in `release_soak.rs`'s module doc with the reason.
+  - [x] Delete the record, or strike it in `release_soak.rs`'s module doc with the reason.
 
 ### 3. the goal is verified once, and every failure is fixed
 
@@ -83,38 +83,29 @@ record arrived during stage 1, and the close found it. The gate stage stays last
 
 ### State
 
-The full gate is green at `b157739f7d`. It covered this-method, open-gaps, process-answers and
-macos-heap-at-rest. It took four runs, and three fixes landed:
+The full gate is green at `b157739f7d` over this-method, open-gaps, process-answers and
+macos-heap-at-rest, with fixes `730e659fd6`, `c2448bbcaa` and `b157739f7d`.
 
-- `730e659fd6`: a mark dropped the parse the survey had just made of a disk change, so the file was
-  parsed twice. `ParseCache::forget_text` now drops a parse only when it is of the kept text and
-  that text's stamp moved. The burst test stayed green 100 of 100 in WSL under 16 busy loops.
-- `c2448bbcaa`: `start_cost`'s counted runs remove `NVS_FOOTPRINT_LOG`. The gate's recorder added
-  640 allocations, 4.01 per token against a bound of 4.
-- `b157739f7d`: `verify`'s `nextTimes` drops a killed binary's recorded time. `zero_growth` and
-  `cold_memory` now take minutes, since the growth suites run each kind 200 times, and were killed
-  at limits from before that at every run.
+Stage 2 is done. The late-init case ordered its log lines by two sleeps, 20 ms in the first
+call and 5 ms in the second task. Under load the second task's sleep could end after the first's.
+No rule fixes the order of two sleeping tasks: the run queue is FIFO, but the slice clock can
+preempt a task at any safepoint. The case now orders them with two `Core\Task\Channel<int>(1)`s:
+the first call sends on `started` and waits on `reading`, and the second task waits on `started`,
+logs, then sends on `reading`. Its expected output is unchanged. It gave the same output 1,000 of
+1,000 runs of the debug `nvs` beside 12 busy loops on Windows. The gap record is deleted, and
+`bun nv owners --closes open-gaps` is green.
 
-Two runs were not test failures. One was killed when the machine ran out of memory beside another
-project's release build. One found a stale `target/debug/nvs.exe` that printed `TRACEPARSE`, and a
-`cargo build` fixed it.
-
-`bun nv close --goal open-gaps` is red on one thing: the late-init gap record, filed in
-`77cbdd8328`, names this goal. It is now stage 2. `verify --doc` and `ci --check` have not run yet.
-
-The nightly CI reds of run 49137129601 were on `683af853`. The "Heap at rest" run 49238523779 on
-`deb49be254` is green on all three legs.
+The nightly CI reds of run 49137129601 were on `683af853`: `zero_growth`'s
+`a_cancelled_or_limited_request_grows_nothing` and `a_cores_first_request_grows_nothing`, and
+`cold_memory`'s `a_first_request_after_an_unload_grows_nothing_on_any_core`. All three are `ok` on
+every leg of the "Heap at rest" run 49238523779 on `deb49be254`, so no fix is owed here.
 
 ### Next
 
-1. Stage 2: the late-init gap, with the checkpoints under it. The case is
-   `tests/conformance/core/late-init-a-failed-init-is-retried-by-the-next-read.nvst`, and the soak
-   test is `the_release_allocator_serves_the_corpus_while_cores_rest` in
-   `crates/nvs-cli/tests/release_soak.rs`.
-2. Stage 3: close the goal with `bun nv close --goal open-gaps`, then `bun nv verify --doc` and
+1. Stage 3: close the goal with `bun nv close --goal open-gaps`, then `bun nv verify --doc` and
    `bun nv ci --check`. The full gate already ran green over everything before stage 2. Tests
-   that may go red: the late-init conformance case and `release_soak`, if the fix changes the
-   case's output.
+   that may go red: none expected. The late-init case's output did not change, so
+   `release_soak` reads the same answer.
 
 ### Backlog
 
