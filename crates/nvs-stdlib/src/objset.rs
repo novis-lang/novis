@@ -11,7 +11,7 @@
 //! `==`, so an equal `Core\Time` value is the same member.
 
 use nvs_runtime::revoke::{self, MembershipKind};
-use nvs_runtime::{Fault, NvsArray, ObjHeader, Value};
+use nvs_runtime::{Fault, NvsArray, ObjHeader, OwnedValue, Value};
 
 use crate::identity_store as store;
 use crate::registry::{ClassDoc, CoreClass, CoreMethod, CoreTy, MethodDoc, ParamDoc, TextOrigin};
@@ -347,9 +347,7 @@ impl Building {
                       this call, so the copy the result keeps needs a \
                       reference of its own"
         )]
-        unsafe {
-            member.retain();
-        }
+        let member = unsafe { OwnedValue::retained(member) }.into_raw();
         store::put(&mut self.store, &place, false, member);
     }
 }
@@ -580,10 +578,8 @@ nvs_runtime::nvs_helper! {
                 reason = "the argument is borrowed from the caller's frame, so \
                           the copy the store keeps needs a reference of its own"
             )]
-            unsafe {
-                value.retain();
-            }
-            store::put(entries, &place, false, value);
+            let held = unsafe { OwnedValue::retained(value) }.into_raw();
+            store::put(entries, &place, false, held);
             // A write the memory ceiling refused leaves the set as it was, so
             // it links nothing.
             store::place(entries, keying, value).1

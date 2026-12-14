@@ -386,15 +386,14 @@ fn read_rows<T>(
     named: &str,
     of: impl Fn(&NvsArray) -> Option<T>,
 ) -> Result<Vec<T>, Fault> {
-    let collected = collect_rows(rows, named, of);
     #[expect(
         unsafe_code,
         reason = "the driver transferred the rows it built, and nothing above holds a second \
                   reference to them"
     )]
-    unsafe {
-        rows.release();
-    }
+    let rows = unsafe { nvs_runtime::OwnedValue::from_raw(rows) };
+    let collected = collect_rows(rows.get(), named, of);
+    drop(rows);
     collected
 }
 

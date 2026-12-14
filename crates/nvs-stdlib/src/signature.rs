@@ -128,7 +128,9 @@
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use nvs_runtime::{Ctx, Decimal, Fault, NvsArray, NvsStr, SlotKey, Tag, ThrownClass, Value};
+use nvs_runtime::{
+    Ctx, Decimal, Fault, NvsArray, NvsStr, OwnedValue, SlotKey, Tag, ThrownClass, Value,
+};
 use subtle::ConstantTimeEq as _;
 
 use crate::keyring::KEY;
@@ -431,9 +433,7 @@ fn discard(payload: Value) {
         reason = "this frame owns exactly the reference `open` just produced, and answers a \
                   refusal instead of it"
     )]
-    unsafe {
-        payload.release();
-    }
+    drop(unsafe { OwnedValue::from_raw(payload) });
 }
 
 /// The one sentence every failed verification produces before the lifetime has
@@ -799,9 +799,7 @@ pub(crate) fn read_document(bytes: &[u8]) -> Option<(Domain, Option<Until>, Valu
         unsafe_code,
         reason = "this frame owns exactly the reference `Reader::value` just produced"
     )]
-    unsafe {
-        payload.release();
-    }
+    drop(unsafe { OwnedValue::from_raw(payload) });
     None
 }
 
@@ -909,9 +907,7 @@ fn for_domain(signed: &[u8], domain: Domain) -> Option<(Option<Until>, Value)> {
         unsafe_code,
         reason = "this frame owns exactly the reference `read_document` just produced"
     )]
-    unsafe {
-        payload.release();
-    }
+    drop(unsafe { OwnedValue::from_raw(payload) });
     None
 }
 

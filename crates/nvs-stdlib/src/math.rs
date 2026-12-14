@@ -2294,10 +2294,8 @@ fn owned(value: Value) -> Value {
                   this call, so the value handed back needs a reference of its \
                   own"
     )]
-    unsafe {
-        value.retain();
-    }
-    value
+    let value = unsafe { nvs_runtime::OwnedValue::retained(value) };
+    value.into_raw()
 }
 
 /// `Core\RoundMode`'s six rounding rules, decoded from the `mode` option's integer.

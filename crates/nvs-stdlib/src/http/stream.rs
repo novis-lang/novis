@@ -779,9 +779,7 @@ fn current(value: Value, class: &'static CoreClass) -> Result<Value, Fault> {
         reason = "the slot keeps its reference until the next step, so the value \
                   handed back needs one of its own"
     )]
-    unsafe {
-        held.retain();
-    }
+    let held = unsafe { OwnedValue::retained(held) }.into_raw();
     Ok(held)
 }
 
@@ -1054,9 +1052,7 @@ impl EventScan {
                         reason = "`id` is either the walk's slot value, live while \
                                   the scan runs, or the string built above"
                     )]
-                    unsafe {
-                        id.retain();
-                    }
+                    let id = unsafe { OwnedValue::retained(id) }.into_raw();
                     let event = crate::instance::build(
                         &EVENT,
                         [
@@ -1153,9 +1149,7 @@ fn event_slot(value: Value, at: usize, member: &str) -> Result<Value, Fault> {
         reason = "the event owns its slot's reference for as long as the program \
                   holds the event, so the value handed back needs one of its own"
     )]
-    unsafe {
-        held.retain();
-    }
+    let held = unsafe { OwnedValue::retained(held) }.into_raw();
     Ok(held)
 }
 
@@ -1323,16 +1317,15 @@ nvs_runtime::nvs_helper! {
         })?;
         let path = std::path::Path::new(path);
         let walked = walk(&CHUNKS, consumed(receiver, "saveTo")?);
-        let wrote = crate::io::stream_to_disk(ctx, path, walked, max, false, SAVE_TO);
         #[expect(
             unsafe_code,
             reason = "the walk was built in this frame and `stream_to_disk` \
                       borrows its source, so this frame owns the one reference \
                       to it on either arm"
         )]
-        unsafe {
-            walked.release();
-        }
+        let walked = unsafe { OwnedValue::from_raw(walked) };
+        let wrote = crate::io::stream_to_disk(ctx, path, walked.get(), max, false, SAVE_TO);
+        drop(walked);
         wrote?;
         Ok(Value::null())
     }

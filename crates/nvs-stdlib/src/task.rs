@@ -87,7 +87,7 @@
 use std::time::Duration;
 
 use nvs_runtime::host::{Bounds, Job, Outcome};
-use nvs_runtime::{Ctx, Fault, NvsArray, NvsObj, Tag, ThrownClass, Value};
+use nvs_runtime::{Ctx, Fault, NvsArray, NvsObj, OwnedValue, Tag, ThrownClass, Value};
 
 use crate::registry::{
     ClassDoc, Const, CoreClass, CoreMethod, CoreOption, CoreTy, ErrorDoc, MethodDoc, ParamDoc,
@@ -576,16 +576,9 @@ nvs_runtime::nvs_helper! {
                 // One reference for the duration of the call; `call_callable`
                 // takes its own.
                 #[expect(clippy::disallowed_methods, reason = "an array key is a `string`")]
-                let key_arg = Value::str(text);
-                let answer = call_child(ctx, callback, &[value, key_arg]);
-                #[expect(
-                    unsafe_code,
-                    reason = "this job owns exactly the reference `Value::str` \
-                              just produced"
-                )]
-                unsafe {
-                    key_arg.release();
-                }
+                let key_arg = OwnedValue::str(text);
+                let answer = call_child(ctx, callback, &[value, key_arg.get()]);
+                drop(key_arg);
                 answer
             }));
             Ok(())
@@ -643,10 +636,8 @@ nvs_runtime::nvs_helper! {
         // SAFETY: the value is owned by the caller's argument slot, which
         // outlives this call; the reference taken here is the one the queue
         // releases when the work runs or the request ends.
-        unsafe {
-            args[0].retain();
-        }
-        let refused = match ctx.defer(args[0], deadline) {
+        let callable = unsafe { OwnedValue::retained(args[0]) }.into_raw();
+        let refused = match ctx.defer(callable, deadline) {
             Ok(()) => return Ok(Value::null()),
             Err(refused) => refused,
         };
@@ -657,9 +648,7 @@ nvs_runtime::nvs_helper! {
         )]
         // SAFETY: `defer` took no ownership on the refusal path, and this is the
         // reference taken immediately above.
-        unsafe {
-            args[0].release();
-        }
+        drop(unsafe { OwnedValue::from_raw(callable) });
         Err(Fault::thrown(match refused {
             // `rule:concurrency/only-the-request-registers-deferred-work`: retrying cannot help, so the message says what
             // to do instead rather than what went wrong.

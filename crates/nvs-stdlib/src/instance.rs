@@ -129,7 +129,7 @@ use std::sync::OnceLock;
 
 use nvs_runtime::sequence;
 use nvs_runtime::{
-    ClassDesc, ClassTable, Fault, NvsObj, ObjHeader, SlotCheck, SlotType, Tag, Value,
+    ClassDesc, ClassTable, Fault, NvsObj, ObjHeader, OwnedValue, SlotCheck, SlotType, Tag, Value,
 };
 
 use crate::registry::{self, CoreClass, CoreTy};
@@ -2052,11 +2052,9 @@ pub(crate) fn take_slot(receiver: *mut ObjHeader, index: usize) -> Value {
     #[expect(
         unsafe_code,
         reason = "the slot holds a live reference for the length of the call, which \
-                  is `Value::retain`'s whole obligation"
+                  is `OwnedValue::retained`'s whole obligation"
     )]
-    unsafe {
-        held.retain();
-    }
+    let held = unsafe { OwnedValue::retained(held) }.into_raw();
     set_slot(receiver, index, Value::null());
     held
 }
@@ -2169,9 +2167,7 @@ pub(crate) fn read_slot(
                   Novis code needs a reference of its own"
     )]
     // SAFETY: the receiver is live for the length of this call, so its slot is.
-    unsafe {
-        held.retain();
-    }
+    let held = unsafe { OwnedValue::retained(held) }.into_raw();
     Ok(held)
 }
 

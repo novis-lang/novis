@@ -26,7 +26,7 @@
 //! source's own buffer. A source that cannot be read again adds its whole
 //! length.
 
-use nvs_runtime::{Fault, Tag, Value};
+use nvs_runtime::{Fault, OwnedValue, Tag, Value};
 use pulldown_cmark::Outside;
 
 use super::callbacks::{Callables, given};
@@ -376,17 +376,13 @@ nvs_runtime::nvs_helper! {
         let key = ctx.hold_open_reader(Box::new(Walk {
             pass: Some(Pass::Unread(source)),
         }));
-        let callbacks: [Value; 4] = std::array::from_fn(|at| args[1 + at]);
-        for callback in callbacks {
-            #[expect(
-                unsafe_code,
-                reason = "the arguments are borrowed, and the walk's slots keep a \
-                          reference of their own to each callback"
-            )]
-            unsafe {
-                callback.retain();
-            }
-        }
+        #[expect(
+            unsafe_code,
+            reason = "the arguments are borrowed, and the walk's slots keep a \
+                      reference of their own to each callback"
+        )]
+        let callbacks: [Value; 4] =
+            std::array::from_fn(|at| unsafe { OwnedValue::retained(args[1 + at]) }.into_raw());
         let [link, image, heading, code] = callbacks;
         Ok(crate::instance::build(
             &GROUPS,
@@ -426,10 +422,8 @@ nvs_runtime::nvs_helper! {
                     reason = "the slot keeps its reference until the next `advance`, so \
                               the value returned needs one of its own"
                 )]
-                unsafe {
-                    held.retain();
-                }
-                held
+                let owned = unsafe { OwnedValue::retained(held) };
+                owned.into_raw()
             });
         crate::cursor::consume(args[0]);
         read

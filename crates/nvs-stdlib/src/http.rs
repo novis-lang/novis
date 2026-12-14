@@ -128,7 +128,7 @@ use fluent_uri::UriRef;
 use fluent_uri::component::{Authority, Scheme};
 use nvs_config::capability::{Cap, Scope};
 use nvs_host::tls::CallPolicy;
-use nvs_runtime::{Ctx, Fault, NvsArray, NvsStr, Tag, ThrownClass, Value};
+use nvs_runtime::{Ctx, Fault, NvsArray, NvsStr, OwnedValue, Tag, ThrownClass, Value};
 use nvs_syntax::duration;
 use rand::RngExt;
 
@@ -5011,9 +5011,7 @@ pub(crate) fn joined_field(
                       line its header map holds is live, which is `Value::retain`'s whole \
                       obligation"
         )]
-        unsafe {
-            line.retain();
-        }
+        let line = unsafe { OwnedValue::retained(line) }.into_raw();
         return Ok(line);
     }
     let mut joined = String::new();
@@ -5045,9 +5043,7 @@ fn listed_field(object: *mut nvs_runtime::ObjHeader, at: usize, name: &str) -> V
                           the line its header map holds is live, which is \
                           `Value::retain`'s whole obligation"
             )]
-            unsafe {
-                line.retain();
-            }
+            let line = unsafe { OwnedValue::retained(line) }.into_raw();
             out.append(line);
         }
     }
@@ -5427,7 +5423,8 @@ nvs_runtime::nvs_helper! {
                       be well-formed UTF-8, which is `NvsStr`'s own invariant for a `Tag::Str`"
         )]
         unsafe {
-            body.retain();
+            // The reference taken here is the one the `string` below owns.
+            let _: Value = OwnedValue::retained(body).into_raw();
             #[expect(
                 clippy::disallowed_methods,
                 reason = "`from_utf8` checked these bytes above"
@@ -5466,9 +5463,7 @@ nvs_runtime::nvs_helper! {
             reason = "the receiver owns a reference for the length of the call, so the \
                       slot it holds is live, which is `Value::retain`'s whole obligation"
         )]
-        unsafe {
-            body.retain();
-        }
+        let body = unsafe { OwnedValue::retained(body) }.into_raw();
         Ok(body)
     }
 }

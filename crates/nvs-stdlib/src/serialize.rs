@@ -153,12 +153,10 @@ nvs_runtime::nvs_helper! {
         #[expect(
             unsafe_code,
             reason = "the argument slot holds a live reference for the length of \
-                      the call, which is `Value::retain`'s whole obligation"
+                      the call, which is `OwnedValue::retained`'s whole obligation"
         )]
-        unsafe {
-            args[0].retain();
-        }
-        let written = nvs_runtime::encode(args[0]).map_err(|why| {
+        let given = unsafe { nvs_runtime::OwnedValue::retained(args[0]) }.into_raw();
+        let written = nvs_runtime::encode(given).map_err(|why| {
             Fault::thrown_as(
                 ThrownClass::Logic,
                 format!("Core\\Serialize::encode(): {why}"),

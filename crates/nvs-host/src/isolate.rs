@@ -117,8 +117,8 @@ use std::time::Instant;
 use nvs_runtime::graph::{GraphError, Receiving, copy_graph_to};
 use nvs_runtime::script::Prepared;
 use nvs_runtime::{
-    Ctx, ErrorClass, EventStreamDoor, Fault, Inbound, Limit, OpenSpawn, OutputSink, PeerSocket,
-    SpawnForm, SseSlot, TaskRoot, UpgradeSlot, Value,
+    Ctx, ErrorClass, EventStreamDoor, Fault, Inbound, Limit, OpenSpawn, OutputSink, OwnedValue,
+    PeerSocket, SpawnForm, SseSlot, TaskRoot, UpgradeSlot, Value,
 };
 
 use crate::scheduler::{
@@ -1959,9 +1959,7 @@ fn release(value: Value) {
     )]
     // SAFETY: the program transferred this reference and the failure path means
     // nothing else will read it.
-    unsafe {
-        value.release();
-    }
+    drop(unsafe { OwnedValue::from_raw(value) });
 }
 
 #[cfg(test)]

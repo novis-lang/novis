@@ -596,9 +596,7 @@ pub(super) fn release_all(values: &[Value]) {
             reason = "each entry is either `null` or a value this frame took a \
                       reference to in `hydrate`"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(*value) });
     }
 }
 

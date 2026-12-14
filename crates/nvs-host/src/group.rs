@@ -123,7 +123,9 @@ use std::time::{Duration, Instant};
 use nvs_runtime::host::{
     Bounds, Entry, Host, Job, Narrowing, Outcome, Output, Placement, Running, StartError, Woken,
 };
-use nvs_runtime::{AssertionOutcome, Ctx, OpenSpawn, SpawnForm, TaskRoot, Thrown, Value};
+use nvs_runtime::{
+    AssertionOutcome, Ctx, OpenSpawn, OwnedValue, SpawnForm, TaskRoot, Thrown, Value,
+};
 
 use crate::isolate::Isolate;
 
@@ -326,10 +328,8 @@ fn own(args: Value) -> Value {
     )]
     // SAFETY: `args` is the reference the spawn transferred, live for the whole
     // call; [`given_up_once_started`] gives exactly one of the two back.
-    unsafe {
-        args.retain();
-    }
-    args
+    let owned = unsafe { OwnedValue::retained(args) };
+    owned.into_raw()
 }
 
 /// The seam's answer for a start that was handed [`own`]'s reference: the
@@ -347,9 +347,7 @@ fn given_up_once_started(
     )]
     // SAFETY: the lowering emits no release on the success path, so this is
     // the one release of the caller's reference.
-    unsafe {
-        args.release();
-    }
+    drop(unsafe { OwnedValue::from_raw(args) });
     Ok(running)
 }
 
@@ -488,9 +486,7 @@ impl Child {
                 reason = "the job transferred this reference and no slot will \
                           take it"
             )]
-            unsafe {
-                answer.release();
-            }
+            drop(unsafe { OwnedValue::from_raw(answer) });
             return;
         }
         if let Some(message) = fatal {
@@ -499,9 +495,7 @@ impl Child {
                 reason = "the job transferred this reference and the limit means \
                           no slot will take it"
             )]
-            unsafe {
-                answer.release();
-            }
+            drop(unsafe { OwnedValue::from_raw(answer) });
             group.fatal.get_or_insert(message);
             return;
         }
@@ -516,9 +510,7 @@ impl Child {
             reason = "the job transferred this reference and the throw means no \
                       slot will take it"
         )]
-        unsafe {
-            answer.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(answer) });
         if group.thrown.is_none() {
             group.thrown = Some(thrown);
             return;
@@ -806,9 +798,7 @@ fn collect(ctx: &mut Ctx, group: &Rc<RefCell<Group>>, ending: Option<Ending>) ->
                     reason = "the group is not returning these, so this is the \
                               last owner of each"
                 )]
-                unsafe {
-                    answer.release();
-                }
+                drop(unsafe { OwnedValue::from_raw(answer) });
             }
         }
         return match (fatal, failed, ending) {
@@ -866,9 +856,7 @@ fn run_here(ctx: &mut Ctx, jobs: Vec<Job>, bounds: Bounds) -> Outcome {
                     reason = "the group is not returning these, so this is the \
                               last owner of each"
                 )]
-                unsafe {
-                    answer.release();
-                }
+                drop(unsafe { OwnedValue::from_raw(answer) });
             }
             match ending {
                 Ending::Threw => match ctx.take_fatal() {

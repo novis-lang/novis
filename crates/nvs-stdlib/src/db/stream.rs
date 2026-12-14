@@ -113,9 +113,7 @@ fn stream_row(value: Value, member: &str) -> Result<Value, Fault> {
         reason = "the slot keeps its reference until the next `advance`, so the \
                   value handed back needs one of its own"
     )]
-    unsafe {
-        held.retain();
-    }
+    let held = unsafe { nvs_runtime::OwnedValue::retained(held) }.into_raw();
     Ok(held)
 }
 
@@ -637,9 +635,7 @@ fn open_stream(
                   the connection is alive, so the copy parked in this object \
                   needs one of its own"
     )]
-    unsafe {
-        statement.block.retain();
-    }
+    let block = unsafe { nvs_runtime::OwnedValue::retained(statement.block) }.into_raw();
     // `class` carries no reference — a descriptor rides in the payload half of
     // an otherwise-`null` value — so the slot takes it as it is, exactly as
     // [`nvs_core_db_connection_query_as`]'s does.
@@ -650,7 +646,7 @@ fn open_stream(
         &STREAM,
         [
             Value::uint(statement.key),
-            statement.block,
+            block,
             Value::null(),
             class,
             args[4],

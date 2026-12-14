@@ -1638,9 +1638,7 @@ fn current(value: Value, class: &'static CoreClass) -> Result<Value, Fault> {
         reason = "the slot keeps its reference until the next `advance`, so the value handed \
                   back needs one of its own"
     )]
-    unsafe {
-        held.retain();
-    }
+    let held = unsafe { nvs_runtime::OwnedValue::retained(held) }.into_raw();
     Ok(held)
 }
 

@@ -11,7 +11,7 @@
 //! knowledge of `Ctx`, `Fault` or a module's internal types. Nothing here is
 //! called on a request path, and it spends nothing until a target calls it.
 
-use nvs_runtime::{Ctx, Helper, Inbound, RequestBody, Scheme, Value};
+use nvs_runtime::{Ctx, Helper, Inbound, OwnedValue, RequestBody, Scheme, Value};
 
 /// One multipart body read to its end: the file parts it yielded and the
 /// fields it buffered, or the refusal.
@@ -169,37 +169,35 @@ pub struct ReplyHead {
 /// One reference to a [`Value`], released when this is dropped.
 ///
 /// A check that calls a `Core` member from Rust owns the reference each call
-/// returns. This type releases it, so the check holds no `unsafe` of its own.
-/// The two ways to make one are [`Owned::text`] and [`call`], and each owns
-/// exactly one reference.
+/// returns. This type holds it in an [`OwnedValue`], whose drop releases it,
+/// so the check holds no `unsafe` of its own. [`Owned::text`], [`call`] and
+/// [`mail_parse`] make one, and each owns exactly one reference.
 #[derive(Debug)]
-pub struct Owned(Value);
+pub struct Owned(OwnedValue);
 
 impl Owned {
     /// A new `string` holding `text`.
     #[must_use]
     pub fn text(text: &str) -> Self {
-        Self(Value::text(text))
+        Self(OwnedValue::text(text))
+    }
+
+    /// Takes over the one reference a fresh `value` owns.
+    fn adopt(value: Value) -> Self {
+        #[expect(
+            unsafe_code,
+            reason = "`call` and `mail_parse` pass only a fresh value, which owns \
+                      exactly one reference that nothing else releases"
+        )]
+        let owned = unsafe { OwnedValue::from_raw(value) };
+        Self(owned)
     }
 
     /// The value, borrowed: it is valid while `self` is, and it is passed only
     /// as a call's argument, never to anything that takes the reference over.
     #[must_use]
     pub fn get(&self) -> Value {
-        self.0
-    }
-}
-
-impl Drop for Owned {
-    fn drop(&mut self) {
-        #[expect(
-            unsafe_code,
-            reason = "`Owned::text` and `call` are the only ways to make one, and \
-                      each owns exactly one reference, which is dropped once here"
-        )]
-        unsafe {
-            self.0.release();
-        }
+        self.0.get()
     }
 }
 
@@ -210,7 +208,7 @@ impl Drop for Owned {
 ///
 /// When `args.len()` is not the helper's arity, as `nvs_runtime::call` does.
 pub fn call(helper: Helper, ctx: &mut Ctx, args: &[Value]) -> Option<Owned> {
-    nvs_runtime::call(helper, ctx, args).ok().map(Owned)
+    nvs_runtime::call(helper, ctx, args).ok().map(Owned::adopt)
 }
 
 /// `Ok` when `value` is not an object, or when every slot of the object fits
@@ -375,7 +373,7 @@ pub fn decompress(codec: u8, data: &[u8], bytes: u64, ratio: u64) -> Option<Vec<
 /// `raw` read as `Core\Mail\Message::parse` reads it. The result is the new instance, owned.
 #[must_use]
 pub fn mail_parse(raw: &[u8]) -> Owned {
-    Owned(crate::mail::receive::message_of(raw))
+    Owned::adopt(crate::mail::receive::message_of(raw))
 }
 
 /// The bounds `Core\Mail\Message::parse` reads within: nesting, parts, and header lines per

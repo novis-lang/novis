@@ -32,7 +32,7 @@
 //! `nvs_runtime::Limit` is that decision's home — including why an array and
 //! not a `Core` class. A handler declaring no parameter at all still runs.
 
-use nvs_runtime::{Fault, Tag, Value};
+use nvs_runtime::{Fault, OwnedValue, Tag, Value};
 
 use crate::registry::{ClassDoc, CoreClass, CoreMethod, CoreTy, MethodDoc, ParamDoc, TextOrigin};
 
@@ -165,10 +165,8 @@ nvs_runtime::nvs_helper! {
         // SAFETY: the value is owned by the caller's argument slot, which
         // outlives this call; the reference taken here is the one the context
         // releases when the request ends or a second registration replaces it.
-        unsafe {
-            args[0].retain();
-        }
-        ctx.set_limit_handler(args[0]);
+        let handler = unsafe { OwnedValue::retained(args[0]) }.into_raw();
+        ctx.set_limit_handler(handler);
         Ok(Value::null())
     }
 }
@@ -202,10 +200,8 @@ nvs_runtime::nvs_helper! {
         // SAFETY: the value is owned by the caller's argument slot, which
         // outlives this call; the reference taken here is the one the context
         // releases when the request ends or a second registration replaces it.
-        unsafe {
-            args[0].retain();
-        }
-        ctx.set_uncaught_handler(args[0]);
+        let handler = unsafe { OwnedValue::retained(args[0]) }.into_raw();
+        ctx.set_uncaught_handler(handler);
         Ok(Value::null())
     }
 }

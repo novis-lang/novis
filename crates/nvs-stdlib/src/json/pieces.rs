@@ -22,7 +22,7 @@
 //! makes larger for as long as its pieces are being given. Nothing grows with
 //! the number of items.
 
-use nvs_runtime::{Fault, NvsStr, Tag, ThrownClass, Value};
+use nvs_runtime::{Fault, NvsStr, OwnedValue, Tag, ThrownClass, Value};
 
 use super::{PIECES, PIECES_NAME, Profile, flag, rendered_chunks};
 
@@ -125,17 +125,16 @@ fn writer_at(ctx: &mut nvs_runtime::Ctx, key: u64) -> Result<&mut Writer, Fault>
 /// A `LogicError` for an item `Core\Json::encode` refuses, and whatever a
 /// hand-written `toJson` threw.
 fn write_item(ctx: &mut nvs_runtime::Ctx, key: u64, item: Value) -> Result<(), Fault> {
-    let written = rendered_chunks(ctx, item, Profile::COMPACT, MEMBER, None, |why| {
-        Fault::thrown_as(ThrownClass::Logic, format!("{MEMBER}(): {why}"))
-    });
     #[expect(
         unsafe_code,
         reason = "the pull handed this frame its own reference, and the encoder \
-                  only borrowed it"
+                  only borrows it"
     )]
-    unsafe {
-        item.release();
-    }
+    let item = unsafe { OwnedValue::from_raw(item) };
+    let written = rendered_chunks(ctx, item.get(), Profile::COMPACT, MEMBER, None, |why| {
+        Fault::thrown_as(ThrownClass::Logic, format!("{MEMBER}(): {why}"))
+    });
+    drop(item);
     // A breach of the memory limit is already recorded, and stops the request
     // at its next check, so the refused text is no bytes.
     let chunks = written?.finish().unwrap_or_default();
@@ -284,10 +283,8 @@ nvs_runtime::nvs_helper! {
                     reason = "the slot keeps its reference until the next `advance`, so \
                               the value handed back needs one of its own"
                 )]
-                unsafe {
-                    held.retain();
-                }
-                held
+                let owned = unsafe { OwnedValue::retained(held) };
+                owned.into_raw()
             });
         crate::cursor::consume(args[0]);
         read

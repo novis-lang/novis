@@ -84,7 +84,7 @@
 //! 96-level nesting limit bounds the depth, so both this walk and
 //! [`nvs_core_ast_node_nodes`]'s recurse on a bounded stack.
 
-use nvs_runtime::{Fault, NvsArray, Tag, ThrownClass, Value};
+use nvs_runtime::{Fault, NvsArray, OwnedValue, Tag, ThrownClass, Value};
 
 use crate::registry::{
     ClassDoc, CoreClass, CoreMethod, CoreTy, ErrorDoc, MethodDoc, ParamDoc, Qual, TextOrigin,
@@ -527,11 +527,9 @@ fn slot_of(args: &[Value], index: usize, member: &str) -> Result<Value, Fault> {
         unsafe_code,
         reason = "the slot's reference belongs to the receiver, which is live for \
                   the length of the call, and this value is being handed to the \
-                  caller — which is exactly `Value::retain`'s obligation"
+                  caller — which is exactly `OwnedValue::retained`'s obligation"
     )]
-    unsafe {
-        held.retain();
-    }
+    let held = unsafe { OwnedValue::retained(held) }.into_raw();
     Ok(held)
 }
 
@@ -553,9 +551,7 @@ fn flatten(children: &Value, out: &mut NvsArray) {
                       which outlives this call, so the copy stored in the answer \
                       needs a reference of its own"
         )]
-        unsafe {
-            child.retain();
-        }
+        let child = unsafe { OwnedValue::retained(child) }.into_raw();
         out.append(child);
         if let Some(receiver) = child.obj_ptr() {
             let grandchildren = crate::instance::slot(receiver, CHILDREN_SLOT);

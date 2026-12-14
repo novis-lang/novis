@@ -627,16 +627,15 @@ nvs_runtime::nvs_helper! {
 /// What [`crate::byte_source::ByteSource::prefix`] throws for the source.
 fn detect_source(ctx: &mut nvs_runtime::Ctx, data: Value) -> Result<Media, Fault> {
     let (mut source, holder) = crate::byte_source::ByteSource::from_arg(ctx, data, DETECT)?;
-    let read = source.prefix(ctx, holder, DETECT_PREFIX);
-    let finished = source.finish();
-    drop(source);
     #[expect(
         unsafe_code,
         reason = "`from_arg` gave this frame its own reference to the holder"
     )]
-    unsafe {
-        holder.release();
-    }
+    let holder = unsafe { nvs_runtime::OwnedValue::from_raw(holder) };
+    let read = source.prefix(ctx, holder.get(), DETECT_PREFIX);
+    let finished = source.finish();
+    drop(source);
+    drop(holder);
     let start = read?;
     finished?;
     Ok(detect_media(&start))

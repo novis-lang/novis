@@ -125,7 +125,7 @@ use std::collections::HashSet;
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 
-use nvs_runtime::{Ctx, Fault, NvsArray, NvsStr, ThrownClass, Value};
+use nvs_runtime::{Ctx, Fault, NvsArray, NvsStr, OwnedValue, ThrownClass, Value};
 
 use crate::byte_source::{ByteSource, READ_CHUNK};
 use crate::compress::{Bound, DEFAULT_MAX_BYTES, DEFAULT_MAX_RATIO};
@@ -493,10 +493,11 @@ enum Backing<'a> {
     Slice(&'a [u8]),
     /// Any other source, and the window the directory walk reads through.
     Ranges {
+        /// The value [`ByteSource::from_arg`] gave, with its own reference.
+        /// It is the first field, so it is released before the source drops.
+        holder: OwnedValue,
         /// The source.
         source: ByteSource,
-        /// The value [`ByteSource::from_arg`] gave, with its own reference.
-        holder: Value,
         /// The bytes of the last window read.
         window: Vec<u8>,
         /// Where [`Backing::Ranges::window`] begins in the archive.
@@ -523,10 +524,15 @@ impl<'a> Archive<'a> {
             return Ok(Self::slice(raw, member));
         }
         let (source, holder) = ByteSource::from_arg(ctx, args[0], member)?;
+        #[expect(
+            unsafe_code,
+            reason = "`from_arg` gave this archive its own reference to the holder"
+        )]
+        let holder = unsafe { OwnedValue::from_raw(holder) };
         Ok(Self {
             backing: Backing::Ranges {
-                source,
                 holder,
+                source,
                 window: Vec::new(),
                 window_at: 0,
             },
@@ -538,7 +544,7 @@ impl<'a> Archive<'a> {
     fn size(&mut self, ctx: &mut Ctx) -> Result<u64, Fault> {
         match &mut self.backing {
             Backing::Slice(raw) => Ok(raw.len() as u64),
-            Backing::Ranges { source, holder, .. } => source.size(ctx, *holder),
+            Backing::Ranges { source, holder, .. } => source.size(ctx, holder.get()),
         }
     }
 
@@ -547,7 +553,7 @@ impl<'a> Archive<'a> {
         match &mut self.backing {
             Backing::Slice(raw) => Ok(Cow::Borrowed(clip(raw, offset, len))),
             Backing::Ranges { source, holder, .. } => {
-                Ok(Cow::Owned(source.range(ctx, *holder, offset, len)?))
+                Ok(Cow::Owned(source.range(ctx, holder.get(), offset, len)?))
             }
         }
     }
@@ -569,7 +575,8 @@ impl<'a> Archive<'a> {
                 if !held {
                     // The old window is freed first, so two are never held.
                     *window = Vec::new();
-                    *window = source.range(ctx, *holder, offset, len.max(READ_CHUNK) as u64)?;
+                    *window =
+                        source.range(ctx, holder.get(), offset, len.max(READ_CHUNK) as u64)?;
                     *window_at = offset;
                 }
                 Ok(clip(window, offset - *window_at, len as u64))
@@ -586,20 +593,6 @@ impl<'a> Archive<'a> {
         match &mut self.backing {
             Backing::Slice(_) => Ok(()),
             Backing::Ranges { source, .. } => source.finish(),
-        }
-    }
-}
-
-impl Drop for Archive<'_> {
-    fn drop(&mut self) {
-        if let Backing::Ranges { holder, .. } = &self.backing {
-            #[expect(
-                unsafe_code,
-                reason = "`from_arg` gave this archive its own reference to the holder"
-            )]
-            unsafe {
-                holder.release();
-            }
         }
     }
 }

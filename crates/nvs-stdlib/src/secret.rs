@@ -153,12 +153,10 @@ nvs_runtime::nvs_helper! {
         #[expect(
             unsafe_code,
             reason = "the argument slot holds a live reference for the length of \
-                      the call, which is `Value::retain`'s whole obligation"
+                      the call, which is `OwnedValue::retained`'s whole obligation"
         )]
-        unsafe {
-            args[0].retain();
-        }
-        Ok(args[0])
+        let answer = unsafe { nvs_runtime::OwnedValue::retained(args[0]) }.into_raw();
+        Ok(answer)
     } apply(result, _subject) {
         result
     }
@@ -171,12 +169,10 @@ nvs_runtime::nvs_helper! {
         #[expect(
             unsafe_code,
             reason = "the argument slot holds a live reference for the length of \
-                      the call, which is `Value::retain`'s whole obligation"
+                      the call, which is `OwnedValue::retained`'s whole obligation"
         )]
-        unsafe {
-            args[0].retain();
-        }
-        Ok(args[0])
+        let answer = unsafe { nvs_runtime::OwnedValue::retained(args[0]) }.into_raw();
+        Ok(answer)
     } apply(result, _subject) {
         result
     }

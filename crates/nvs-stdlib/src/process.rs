@@ -134,7 +134,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use nvs_runtime::capability::Launch;
-use nvs_runtime::{Ctx, Fault, HeldChild, NvsStr, Tag, ThrownClass, Value};
+use nvs_runtime::{Ctx, Fault, HeldChild, NvsStr, OwnedValue, Tag, ThrownClass, Value};
 
 use crate::registry::{
     ClassDoc, Const, CoreClass, CoreMethod, CoreOption, CoreTy, ErrorDoc, MethodDoc, ParamDoc,
@@ -1482,9 +1482,7 @@ fn captured(receiver: Value, index: usize, member: &str) -> Result<Value, Fault>
         reason = "the receiver owns the reference this borrowed read returned, \
                   so the caller needs one of its own"
     )]
-    unsafe {
-        held.retain();
-    }
+    let held = unsafe { OwnedValue::retained(held) }.into_raw();
     Ok(held)
 }
 
@@ -1535,10 +1533,8 @@ nvs_runtime::nvs_helper! {
                       this call, so the copy this handle keeps for its refusals \
                       needs a reference of its own"
         )]
-        unsafe {
-            args[0].retain();
-        }
-        Ok(crate::instance::build(&HANDLE, [Value::uint(key), args[0]]))
+        let path = unsafe { OwnedValue::retained(args[0]) }.into_raw();
+        Ok(crate::instance::build(&HANDLE, [Value::uint(key), path]))
     }
 }
 

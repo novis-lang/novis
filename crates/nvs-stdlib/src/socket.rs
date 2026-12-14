@@ -210,8 +210,8 @@
 use nvs_runtime::host::Narrowing;
 use nvs_runtime::script::{Prepared, Program, ResolveError};
 use nvs_runtime::{
-    Closing, Ctx, Delivery, Fault, NvsStr, PeerFrame, Received, Receiving, Tag, ThrownClass,
-    Upgrade, Value, copy_graph_to,
+    Closing, Ctx, Delivery, Fault, NvsStr, OwnedValue, PeerFrame, Received, Receiving, Tag,
+    ThrownClass, Upgrade, Value, copy_graph_to,
 };
 
 use crate::registry::{
@@ -765,30 +765,14 @@ pub(crate) fn entry_program(
 /// keeps it alive from the request that prepared the upgrade to the connection
 /// that starts it.
 ///
-/// A [`Program`] is a boxed Rust closure, and a [`Value`] captured in one is sixteen
-/// plain bytes: dropping the box would drop the handle and release nothing. So
-/// the reference [`retained`] took is held *by a type with a destructor*, which
-/// is what makes both endings correct with no rule to remember — the connection
-/// runs the program and the drop at the end of the call releases it, or
-/// [`nvs_runtime::Upgrade::discard`] drops the program unrun and the same drop
-/// releases it. The second ending is the reachable one: a request that filled
-/// both cells is refused with neither isolate started
-/// (`nvs_server::serve_connection` owns that reading), and a leak there would
-/// be one object per refused request.
-struct HeldCallable(Value);
-
-impl Drop for HeldCallable {
-    #[expect(
-        unsafe_code,
-        reason = "this type exists to own exactly the reference `retained` \
-                  took, and nothing else points at it by the time it drops"
-    )]
-    fn drop(&mut self) {
-        // SAFETY: the one reference `retained` answered with, held by this
-        // value for its whole life and released exactly once here.
-        unsafe { self.0.release() };
-    }
-}
+/// A [`Program`] is a boxed Rust closure, and the handle inside it releases the
+/// reference when the closure is dropped. Both endings drop it: the connection
+/// runs the program and drops it after the call, or
+/// [`nvs_runtime::Upgrade::discard`] drops the program unrun. The second ending
+/// is the reachable one: a request that filled both cells is refused with
+/// neither isolate started (`nvs_server::serve_connection` owns that reading),
+/// and a leak there would be one object per refused request.
+struct HeldCallable(OwnedValue);
 
 /// `rule:concurrency/an-upgrade-is-spawn-shaped`'s **method entry**, prepared: the callable the request is
 /// holding, the names its target declares, and the recipes that arm the child.
@@ -837,7 +821,12 @@ fn method_program(ctx: &Ctx, entry: Value, args: Value, member: &str) -> Result<
     if let Err(message) = crate::script::entry_names_agree(member, &names, args) {
         return Err(Fault::thrown_as(ThrownClass::Logic, message));
     }
-    let held = HeldCallable(retained(entry));
+    #[expect(
+        unsafe_code,
+        reason = "the argument is live for this frame, being one the caller is \
+                  holding a reference to for the length of the call"
+    )]
+    let held = HeldCallable(unsafe { OwnedValue::retained(entry) });
     let statics = ctx.unit_statics();
     let constants = ctx.constant_recipes();
     let calls = ctx.unit_calls();
@@ -846,11 +835,9 @@ fn method_program(ctx: &Ctx, entry: Value, args: Value, member: &str) -> Result<
     // connection's argument is checked against.
     let classes = errors.clone();
     let program: Program = Box::new(move |child: &mut Ctx, argument: Value| {
-        // The whole guard is moved into the Rust closure here. The body reads only
-        // `held.0`, a `Copy` field, and a Rust closure that names only a field
-        // captures only that field: the guard would then be dropped when
-        // `method_program` returns, releasing the reference before the
-        // connection ever runs.
+        // The whole guard is moved into the Rust closure here, so it lives as
+        // long as the program does and is released when the program is
+        // dropped, run or unrun.
         let held = held;
         // Before the call and before the binding, in the order a path entry's
         // `install_in` runs in: a `static` the entry touches is read out of the
@@ -874,7 +861,7 @@ fn method_program(ctx: &Ctx, entry: Value, args: Value, member: &str) -> Result<
         // the root owns the map, and the map owns them.
         child.set_isolate_argument(argument);
         let bound = nvs_runtime::script::bound_arguments(&names, child.isolate_argument());
-        match nvs_runtime::call_callable(child, held.0, &bound) {
+        match nvs_runtime::call_callable(child, held.0.get(), &bound) {
             Ok(value) => value,
             // The judgement `call_callable` makes on this frame's behalf — an
             // argument whose tag the parameter does not admit, `rule:security/isolate-shares-nothing`'s
@@ -916,8 +903,7 @@ fn method_program(ctx: &Ctx, entry: Value, args: Value, member: &str) -> Result<
 pub(crate) fn retained(value: Value) -> Value {
     // SAFETY: `value` is an argument slot of a running helper frame, so the
     // caller's own reference is what keeps the payload alive across this call.
-    unsafe { value.retain() };
-    value
+    unsafe { OwnedValue::retained(value) }.into_raw()
 }
 
 /// Releases the crossed argument on the one path that has nowhere to put it.
@@ -929,7 +915,7 @@ pub(crate) fn retained(value: Value) -> Value {
 pub(crate) fn release_crossed(value: Value) {
     // SAFETY: this frame owns the reference `copy_graph` returned and the slot
     // refused, and nothing else points at it.
-    unsafe { value.release() };
+    drop(unsafe { OwnedValue::from_raw(value) });
 }
 
 /// An upgrade's `limits:`, `grants:` and `on:`, as the narrowing its connection

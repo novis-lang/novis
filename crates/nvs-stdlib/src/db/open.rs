@@ -1234,16 +1234,13 @@ nvs_runtime::nvs_helper! {
                     .to_owned(),
             ));
         }
-        let values = args[0];
         #[expect(
             unsafe_code,
             reason = "the array is owned by the caller's argument slot, which \
                       outlives this call, so the slot this builds needs a \
                       reference of its own"
         )]
-        unsafe {
-            values.retain();
-        }
+        let values = unsafe { nvs_runtime::OwnedValue::retained(args[0]) }.into_raw();
         Ok(crate::instance::build(&IN_LIST, [values]))
     }
 }

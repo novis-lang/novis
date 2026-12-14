@@ -74,10 +74,8 @@ pub(super) fn retained(value: Value) -> Value {
                   reference, so the copy handed back to Novis code needs one"
     )]
     // SAFETY: the receiver is live for the length of the call, so what it holds is.
-    unsafe {
-        value.retain();
-    }
-    value
+    let value = unsafe { nvs_runtime::OwnedValue::retained(value) };
+    value.into_raw()
 }
 
 /// The `uint` key in slot `at` of a `class` receiver.

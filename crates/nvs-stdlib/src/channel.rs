@@ -71,7 +71,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
 use nvs_runtime::host::{Waker, Woken};
-use nvs_runtime::{Ctx, Fault, NvsArray, NvsStr, ObjHeader, Value};
+use nvs_runtime::{Ctx, Fault, NvsArray, NvsStr, ObjHeader, OwnedValue, Value};
 
 use crate::identity_store as store;
 use crate::registry::{ClassDoc, CoreClass, CoreMethod, CoreTy, MethodDoc, ParamDoc, TextOrigin};
@@ -460,10 +460,8 @@ nvs_runtime::nvs_helper! {
                                   frame, so the copy the queue keeps needs a \
                                   reference of its own"
                     )]
-                    unsafe {
-                        value.retain();
-                    }
-                    items.set(NvsStr::new(&key(nth)), value);
+                    let kept = unsafe { OwnedValue::retained(value) }.into_raw();
+                    items.set(NvsStr::new(&key(nth)), kept);
                 })?;
                 crate::instance::set_slot(receiver, NEXT, Value::int(nth.wrapping_add(1)));
                 // After the store, never before: a woken consumer runs on this
@@ -553,9 +551,7 @@ fn advance(ctx: &mut Ctx, value: Value) -> Result<Value, Fault> {
                           transfer: this frame ends up owning exactly the \
                           reference the queue gave up"
             )]
-            unsafe {
-                held.retain();
-            }
+            let held = unsafe { OwnedValue::retained(held) }.into_raw();
             items.unset(&key);
             Some(held)
         })?;
@@ -587,9 +583,7 @@ fn current(value: Value) -> Result<Value, Fault> {
         reason = "the slot keeps its reference until the next `advance`, so \
                   the value handed back needs one of its own"
     )]
-    unsafe {
-        held.retain();
-    }
+    let held = unsafe { OwnedValue::retained(held) }.into_raw();
     Ok(held)
 }
 

@@ -160,10 +160,8 @@ nvs_runtime::nvs_helper! {
         // outlives this call; the reference taken here is the one the context
         // releases when the handler runs, when the request ends, or when a
         // second registration replaces it.
-        unsafe {
-            args[0].retain();
-        }
-        ctx.set_shutdown_handler(args[0]);
+        let handler = unsafe { nvs_runtime::OwnedValue::retained(args[0]) }.into_raw();
+        ctx.set_shutdown_handler(handler);
         Ok(Value::null())
     }
 }

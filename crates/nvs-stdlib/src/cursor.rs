@@ -77,7 +77,7 @@
 //! [`nvs_runtime::dispatch::call_method`] retains before it calls.
 
 use nvs_runtime::sequence::{ADVANCE, CURRENT};
-use nvs_runtime::{Fault, NvsArray, ObjHeader, Value};
+use nvs_runtime::{Fault, NvsArray, ObjHeader, OwnedValue, Value};
 
 use crate::identity_store as store;
 use crate::registry::CoreClass;
@@ -212,9 +212,7 @@ pub(crate) fn consume(receiver: Value) {
         reason = "a virtual call transfers argument slot 0's reference to the \
                   callee, so this frame owns exactly the one it is releasing"
     )]
-    unsafe {
-        receiver.release();
-    }
+    drop(unsafe { OwnedValue::from_raw(receiver) });
 }
 
 /// The cursor's own state: the array it walks and the slot it is on.
@@ -290,18 +288,15 @@ fn read(value: Value) -> Result<Value, Fault> {
         ))
     })?;
     let yields = Yield::of(crate::instance::slot(receiver, YIELDS));
+    #[expect(
+        unsafe_code,
+        reason = "the element belongs to the walked array, which outlives this \
+                  call, so the value handed back needs a reference of its own"
+    )]
     let found = match yields {
-        Yield::Value => items.value_at(slot).inspect(|held| {
-            #[expect(
-                unsafe_code,
-                reason = "the element belongs to the walked array, which outlives \
-                          this call, so the value handed back needs a reference of \
-                          its own"
-            )]
-            unsafe {
-                held.retain();
-            }
-        }),
+        Yield::Value => items
+            .value_at(slot)
+            .map(|held| unsafe { OwnedValue::retained(held) }.into_raw()),
         Yield::StrKey => store::key_value(&items, slot, store::Keying::Str),
         Yield::IntKey => store::key_value(&items, slot, store::Keying::Int),
     };
@@ -490,16 +485,13 @@ fn keyed_step(receiver: *mut ObjHeader) -> Result<bool, Fault> {
 
 /// Retains a value that belongs to a store the cursor holds, so the caller owns
 /// what it is given.
+#[expect(
+    unsafe_code,
+    reason = "the value belongs to a store that outlives this call, so the \
+              value handed back needs a reference of its own"
+)]
 fn owned(held: Value) -> Value {
-    #[expect(
-        unsafe_code,
-        reason = "the value belongs to a store that outlives this call, so the \
-                  value handed back needs a reference of its own"
-    )]
-    unsafe {
-        held.retain();
-    }
-    held
+    unsafe { OwnedValue::retained(held) }.into_raw()
 }
 
 /// The keyed cursor's `key`: the key of the entry [`ADVANCE`] last moved to,

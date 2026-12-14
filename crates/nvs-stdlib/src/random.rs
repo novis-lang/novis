@@ -697,10 +697,8 @@ fn owned_value_at(subject: &NvsArray, slot: usize) -> Value {
         reason = "the entry is owned by the subject array, which outlives this \
                   call, so the value handed back needs a reference of its own"
     )]
-    unsafe {
-        value.retain();
-    }
-    value
+    let value = unsafe { nvs_runtime::OwnedValue::retained(value) };
+    value.into_raw()
 }
 
 /// The values at `slots`, in that order, as a fresh `array<T>` under `0, 1, …`

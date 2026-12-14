@@ -379,10 +379,8 @@ fn borrowed_copy(value: Value) -> Value {
         reason = "the value belongs to an argument that outlives this call, so \
                   the copy the merged map stores needs a reference of its own"
     )]
-    unsafe {
-        value.retain();
-    }
-    value
+    let value = unsafe { nvs_runtime::OwnedValue::retained(value) };
+    value.into_raw()
 }
 
 /// One attribute, written into `out`, or nothing when its value leaves it out.

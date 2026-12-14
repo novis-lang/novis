@@ -33,7 +33,7 @@
 //! one not-taken branch per `echo`, which `nvs_runtime::Ctx`'s own
 //! `captures` field states.
 
-use nvs_runtime::{Fault, NvsObj, Tag, Value};
+use nvs_runtime::{Fault, NvsObj, OwnedValue, Tag, Value};
 
 use crate::registry::{
     ClassDoc, Const, CoreClass, CoreMethod, CoreOption, CoreTy, ErrorDoc, MethodDoc, ParamDoc,
@@ -150,9 +150,7 @@ nvs_runtime::nvs_helper! {
                     reason = "`call_callable` hands back a value the caller owns, \
                               and this one is never handed on"
                 )]
-                unsafe {
-                    result.release();
-                }
+                drop(unsafe { OwnedValue::from_raw(result) });
             }
             Err(fault) => return Err(fault),
         }
@@ -163,32 +161,29 @@ nvs_runtime::nvs_helper! {
         if matches!(args[1].tag(), Some(Tag::Null) | None) {
             return Ok(text);
         }
-        let transformed = nvs_runtime::call_callable(ctx, args[1], &[text]);
         #[expect(
             unsafe_code,
-            reason = "`call_callable` takes its own reference to each argument, \
-                      so the one this frame built is still ours to drop"
+            reason = "`carried` made this reference and this frame still owns it; \
+                      `call_callable` takes its own reference to each argument"
         )]
-        unsafe {
-            text.release();
-        }
-        let transformed = transformed?;
+        let text = unsafe { OwnedValue::from_raw(text) };
+        let transformed = nvs_runtime::call_callable(ctx, args[1], &[text.get()]);
+        drop(text);
+        #[expect(
+            unsafe_code,
+            reason = "`call_callable` hands back a value the caller owns"
+        )]
+        let transformed = unsafe { OwnedValue::from_raw(transformed?) };
         let carrier = ctx.carrier();
-        if let Some(answered) = not_the_carrier(transformed, carrier) {
-            #[expect(
-                unsafe_code,
-                reason = "the callable's result is this frame's to drop before it \
-                          reports the type error"
-            )]
-            unsafe {
-                transformed.release();
-            }
+        if let Some(answered) = not_the_carrier(transformed.get(), carrier) {
+            // The callable's result is dropped before the type error is reported.
+            drop(transformed);
             return Err(Fault::thrown(format!(
                 "`Core\\Out::capture`'s `through` must answer a `{carrier}`, and this one \
                  answered {answered}"
             )));
         }
-        Ok(transformed)
+        Ok(transformed.into_raw())
     }
 }
 

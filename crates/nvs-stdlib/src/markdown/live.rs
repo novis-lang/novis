@@ -36,7 +36,7 @@
 //! `push` or `finish()` on its own document gets a `RuntimeError`, because
 //! the state is out of its slot while it renders.
 
-use nvs_runtime::{Fault, Tag, Value};
+use nvs_runtime::{Fault, OwnedValue, Tag, Value};
 
 use super::callbacks::{Callables, Callbacks, given};
 use super::segments::{self, Segments};
@@ -263,17 +263,13 @@ nvs_runtime::nvs_helper! {
         let key = ctx.hold_open_reader(Box::new(Held {
             text: Some(Box::new(Text::new())),
         }));
-        let callbacks: [Value; 4] = std::array::from_fn(|at| args[at]);
-        for callback in callbacks {
-            #[expect(
-                unsafe_code,
-                reason = "the arguments are borrowed, and the object's slots keep a \
-                          reference of their own to each callback"
-            )]
-            unsafe {
-                callback.retain();
-            }
-        }
+        #[expect(
+            unsafe_code,
+            reason = "the arguments are borrowed, and the object's slots keep a \
+                      reference of their own to each callback"
+        )]
+        let callbacks: [Value; 4] =
+            std::array::from_fn(|at| unsafe { OwnedValue::retained(args[at]) }.into_raw());
         let [link, image, heading, code] = callbacks;
         Ok(crate::instance::build(
             &LIVE,
@@ -328,9 +324,7 @@ fn update_slot(value: Value, at: usize, member: &str) -> Result<Value, Fault> {
         unsafe_code,
         reason = "the slot keeps its own reference, so the value returned needs one of its own"
     )]
-    unsafe {
-        held.retain();
-    }
+    let held = unsafe { OwnedValue::retained(held) }.into_raw();
     Ok(held)
 }
 

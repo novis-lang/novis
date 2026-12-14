@@ -624,9 +624,7 @@ pub(super) fn discard(value: Value) {
                   `instance::build`, or from `call_callable`, which hands back a \
                   value the caller owns"
     )]
-    unsafe {
-        value.release();
-    }
+    drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
 }
 
 /// A value read out of an array or a slot, with a reference of the caller's
@@ -643,10 +641,8 @@ pub(super) fn owned(value: Value) -> Value {
                   outlives this call, so the value handed back needs a \
                   reference of its own"
     )]
-    unsafe {
-        value.retain();
-    }
-    value
+    let held = unsafe { nvs_runtime::OwnedValue::retained(value) };
+    held.into_raw()
 }
 
 /// What [`begin_test_transaction`] and [`roll_back_test_transaction`] are

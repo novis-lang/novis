@@ -19,7 +19,7 @@
 //! **What it spends:** each fragment until the render ends, and one pass over
 //! the answer to splice them. A render with no `code` result spends nothing.
 
-use nvs_runtime::{Ctx, Fault, Tag, Value};
+use nvs_runtime::{Ctx, Fault, OwnedValue, Tag, Value};
 
 use crate::html::markup_slot;
 
@@ -113,21 +113,16 @@ impl Callables<'_> {
         };
         let mut args = Vec::with_capacity(3);
         args.extend(int.map(Value::int));
-        let owned = args.len();
-        args.extend(texts.iter().map(|text| Value::text(text)));
+        let owned: Vec<OwnedValue> = texts.iter().copied().map(OwnedValue::text).collect();
+        args.extend(owned.iter().map(OwnedValue::get));
         let answer = nvs_runtime::call_callable(self.ctx, callable, &args);
-        for arg in &args[owned..] {
-            #[expect(
-                unsafe_code,
-                reason = "each text argument is a fresh value this frame owns, and \
-                          `call_callable` took its own reference"
-            )]
-            // SAFETY: as above, and nothing reads `arg` after this.
-            unsafe {
-                arg.release();
-            }
-        }
-        let answer = answer?;
+        drop(owned);
+        #[expect(
+            unsafe_code,
+            reason = "`call_callable` returned a reference this frame owns"
+        )]
+        let held = unsafe { OwnedValue::from_raw(answer?) };
+        let answer = held.get();
         let read = if answer.tag() == Some(Tag::Null) {
             Ok(Answer::Null)
         } else if let Some(text) = answer.as_text() {
@@ -136,14 +131,7 @@ impl Callables<'_> {
             markup_slot(answer, r"the `Markup` a `Core\Markdown` callback returned")
                 .map(|slot| Answer::Value(slot.as_text().unwrap_or_default().to_owned()))
         };
-        #[expect(
-            unsafe_code,
-            reason = "`call_callable` answered with a reference this frame owns"
-        )]
-        // SAFETY: as above, and `read` holds a copy of its text.
-        unsafe {
-            answer.release();
-        }
+        drop(held);
         read
     }
 }

@@ -132,7 +132,7 @@ use std::time::Duration;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use nvs_config::session::Backend;
-use nvs_runtime::{Ctx, Fault, NvsArray, NvsStr, ThrownClass, TraceKind, Value};
+use nvs_runtime::{Ctx, Fault, NvsArray, NvsStr, OwnedValue, ThrownClass, TraceKind, Value};
 use nvs_syntax::duration;
 
 use crate::cache::redis::{Connection, Renamed, Replay};
@@ -2005,9 +2005,7 @@ fn read_bytes(ctx: &Ctx, member: &str, key: &[u8]) -> Result<Option<Vec<u8>>, Fa
         reason = "`read` answers with one reference nothing else holds, and nothing reads \
                   `found` after this"
     )]
-    unsafe {
-        found.release();
-    }
+    drop(unsafe { OwnedValue::from_raw(found) });
     Ok(copied)
 }
 
@@ -2346,11 +2344,9 @@ fn set_lived(
     #[expect(
         unsafe_code,
         reason = "the argument slot holds a live reference for the length of the call, which is \
-                  `Value::retain`'s whole obligation"
+                  `OwnedValue::retained`'s whole obligation"
     )]
-    unsafe {
-        value.retain();
-    }
+    let value = unsafe { OwnedValue::retained(value) }.into_raw();
     let value = encoded(value, member)?;
     write(ctx, member, key.as_bytes(), Some(value), lifetime).map(|()| Value::null())
 }

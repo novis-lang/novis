@@ -55,7 +55,7 @@
 //! already given stay given.
 
 use nvs_host::{CoroutineResult, Suspendable, Yielder};
-use nvs_runtime::{Fault, Tag, ThrownClass, Value};
+use nvs_runtime::{Fault, OwnedValue, Tag, ThrownClass, Value};
 
 use crate::byte_source::ByteSource;
 
@@ -610,9 +610,7 @@ nvs_runtime::nvs_helper! {
             Ok(parse) => parse,
             Err(why) => {
                 #[expect(unsafe_code, reason = "the reference taken above, which no slot owns yet")]
-                unsafe {
-                    holder.release();
-                }
+                drop(unsafe { OwnedValue::from_raw(holder) });
                 return Err(Fault::thrown(format!(
                     "{MEMBER}(): the walk could not reserve its stack: {why}"
                 )));
@@ -663,10 +661,8 @@ nvs_runtime::nvs_helper! {
                     reason = "the slot keeps its reference until the next `advance`, so \
                               the value handed back needs one of its own"
                 )]
-                unsafe {
-                    held.retain();
-                }
-                held
+                let owned = unsafe { OwnedValue::retained(held) };
+                owned.into_raw()
             });
         crate::cursor::consume(args[0]);
         read

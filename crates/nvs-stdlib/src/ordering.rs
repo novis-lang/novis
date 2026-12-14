@@ -129,15 +129,14 @@ pub(crate) fn compare_values(
 ///
 /// [`comparator_sign`]'s, unchanged.
 pub(crate) fn sign_of(verdict: Value, member: &str) -> Result<std::cmp::Ordering, Fault> {
-    let sign = comparator_sign(verdict, member);
     #[expect(
         unsafe_code,
         reason = "the verdict is a fresh value this frame owns and has not \
                   handed anywhere"
     )]
-    unsafe {
-        verdict.release();
-    }
+    let verdict = unsafe { nvs_runtime::OwnedValue::from_raw(verdict) };
+    let sign = comparator_sign(verdict.get(), member);
+    drop(verdict);
     sign
 }
 

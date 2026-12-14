@@ -1410,11 +1410,9 @@ fn message_slot(args: &[Value], index: usize, member: &str) -> Result<Value, Fau
         unsafe_code,
         reason = "the slot's reference belongs to the receiver, which is live for \
                   the length of the call, and this value is being handed to the \
-                  caller — which is exactly `Value::retain`'s obligation"
+                  caller — which is exactly `OwnedValue::retained`'s obligation"
     )]
-    unsafe {
-        held.retain();
-    }
+    let held = unsafe { nvs_runtime::OwnedValue::retained(held) }.into_raw();
     Ok(held)
 }
 
