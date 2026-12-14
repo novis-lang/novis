@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-cli/tests/release_soak.rs, tests/conformance/core/late-init-a-failed-init-is-retried-by-the-next-read.nvst]
   - id: 3
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: owners
@@ -76,8 +76,8 @@ record arrived during stage 1, and the close found it. The gate stage stays last
 
 ### 3. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
@@ -100,12 +100,16 @@ The nightly CI reds of run 49137129601 were on `683af853`: `zero_growth`'s
 `cold_memory`'s `a_first_request_after_an_unload_grows_nothing_on_any_core`. All three are `ok` on
 every leg of the "Heap at rest" run 49238523779 on `deb49be254`, so no fix is owed here.
 
+Stage 3 is done. `looper verify` is green at `d53726d898`, with no fix owed.
+`bun nv close --goal open-gaps` was red only on the site. Stage 2's test edit moved the tests of
+`LateInit` and `lang:classes/lateinit`. Their pages and help were reread and stamped, and both are
+recorded `unseen`, because their behaviour did not change. Then close, `bun nv verify --doc` and
+`bun nv ci --check` are green. The doc run's only warning is the vendored `parking_lot_core`'s
+deprecated `std::u32::MAX`. Nightly run 49137129601 is on `683af853`, which came before the fix above.
+
 ### Next
 
-1. Stage 3: close the goal with `bun nv close --goal open-gaps`, then `bun nv verify --doc` and
-   `bun nv ci --check`. The full gate already ran green over everything before stage 2. Tests
-   that may go red: none expected. The late-init case's output did not change, so
-   `release_soak` reads the same answer.
+1. Nothing: the goal is reached. Tests that may go red: none expected.
 
 ### Backlog
 

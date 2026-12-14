@@ -1012,6 +1012,10 @@
       "hash": "7d2b7d7a358dcc3a",
       "why": "The tests in records.rs moved with the code of Core\\Test\\PushedJob beside them. No behaviour of Core\\Test\\SentMail changed."
     },
+    "LateInit": {
+      "hash": "aef7eb5c205e80c6",
+      "why": "the late-init retry case orders its tasks' lines with two channels, not two sleeps; its output is unchanged"
+    },
     "LogicError": {
       "hash": "65071cd5d1431935",
       "why": "its tests and examples were rewritten for an option renamed elsewhere, such as maximumDepth or maximumAge; what it does is unchanged"
@@ -1035,6 +1039,10 @@
     "lang:attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route": {
       "hash": "852e7f05b26d161c",
       "why": "lean-front-end moved these tests while it cut the check's allocations; what a program sees did not change"
+    },
+    "lang:classes/lateinit": {
+      "hash": "29aa2730b60e8aa5",
+      "why": "the late-init retry case orders its tasks' lines with two channels, not two sleeps; its output is unchanged"
     },
     "lang:enums/core-enums": {
       "hash": "888bcb2c799cbfc9",
