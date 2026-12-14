@@ -1,6 +1,6 @@
 ---
 looper: 1
-chain: []
+chain: [wire-memory-bounded]
 floor:
   - id: ci-check
     name: "every check the full gate's push runs is green"
@@ -59,7 +59,11 @@ floor:
 
 # Goals
 
-The chain is empty.
+The chain holds 1 goal(s). `wire-memory-bounded` is live.
+
+| # | Goal | Reached when | Stages |
+|---|---|---|---|
+| 1 | [`wire-memory-bounded`](wire-memory-bounded.md) **live** | Reached when connections that hold memory between requests are closed once the server's memory is full, a flood of malformed and unfinished requests is tested to stay under the server's limit while a valid request is still answered, and every wire limit has a test one byte over it. | **1 what one connection holds is measured, and the head's byte limit is tested one byte over** · 2 connections between requests are closed, largest first, once the server's memory is full · 3 a flood of malformed and unfinished requests is tested to hold nothing afterwards · 4 every wire limit without a test gets one, one byte over · 5 the attacks, the multipart fuzz bound and the website · 6 the goal is verified once, and every failure is fixed |
 
 Off the chain (side goals): [`left-out-routes`](left-out-routes.md), [`property-changes`](property-changes.md), [`release-green`](release-green.md), [`zip-writer`](zip-writer.md).
 
