@@ -1334,7 +1334,7 @@ nvs_runtime::nvs_helper! {
 
 #[cfg(test)]
 mod tests {
-    use nvs_runtime::{Ctx, NvsArray, OutputSink, Value, call};
+    use nvs_runtime::{Ctx, NvsArray, OutputSink, OwnedValue, Value, call};
 
     use super::SEPARATOR;
 
@@ -1351,9 +1351,7 @@ mod tests {
                           argument, and the helper borrowed rather than \
                           consumed it"
             )]
-            unsafe {
-                arg.release();
-            }
+            drop(unsafe { OwnedValue::from_raw(*arg) });
         }
         result
     }
@@ -1379,9 +1377,7 @@ mod tests {
             reason = "a returned heap value carries one fresh reference, which \
                       the caller owns"
         )]
-        unsafe {
-            result.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(result) });
         text.replace(SEPARATOR, "/")
     }
 
@@ -1799,20 +1795,13 @@ mod tests {
     fn from_cwd_throws_while_a_request_is_answered() {
         let mut ctx = Ctx::new(OutputSink::Sink);
         ctx.set_inbound(nvs_runtime::Inbound::new("GET", "/", ""));
-        let path = s("report.txt");
+        let path = OwnedValue::text("report.txt");
         let result = call(
             super::nvs_core_path_from_working_directory::HELPER,
             &mut ctx,
-            &[path],
+            &[path.get()],
         );
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the one reference it built for the \
-                      argument, and the helper borrowed rather than consumed it"
-        )]
-        unsafe {
-            path.release();
-        }
+        drop(path);
         assert!(result.is_err(), "a request throws before the join");
         let message = ctx.pending().expect("the throw is pending").into_owned();
         assert!(

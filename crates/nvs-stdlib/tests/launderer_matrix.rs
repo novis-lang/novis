@@ -18,7 +18,7 @@ use std::path::{Component, Path};
 
 use nvs_config::resolve::Disk;
 use nvs_config::tree::{CapFs, Capabilities, Setting};
-use nvs_runtime::{Ctx, NvsArray, NvsStr, Value};
+use nvs_runtime::{Ctx, NvsArray, NvsStr, OwnedValue, Value};
 use nvs_stdlib::registry::{CLASSES, CoreTy, Qual};
 
 /// The inputs, each with the words a failure prints for it.
@@ -104,12 +104,10 @@ fn member(symbol: &str) -> nvs_runtime::NvsFn {
 fn free(value: Value) {
     #[expect(
         unsafe_code,
-        reason = "this frame owns the reference and drops it once"
+        reason = "this frame owns exactly this reference and drops it once"
     )]
     // SAFETY: as above.
-    unsafe {
-        value.release();
-    }
+    drop(unsafe { OwnedValue::from_raw(value) });
 }
 
 /// Calls `symbol` with `args`, which it frees afterwards. `None` is a throw. A fatal error fails
@@ -195,13 +193,12 @@ fn xml(ctx: &mut Ctx, symbol: &str, before: Before, input: &str) -> Answer {
     let step = |ctx: &mut Ctx, symbol: &str, mut args: Vec<Value>| {
         #[expect(
             unsafe_code,
-            reason = "the writer is live, and `call` frees the reference this adds"
+            reason = "the writer is live for the length of the call, and `call` frees \
+                      the reference this adds"
         )]
         // SAFETY: as above.
-        unsafe {
-            writer.retain();
-        }
-        args.insert(0, writer);
+        let handed = unsafe { OwnedValue::retained(writer) }.into_raw();
+        args.insert(0, handed);
         call(ctx, symbol, args).map(free).is_some()
     };
     assert!(step(ctx, "nvs_core_xml_writer_start_document", vec![]));

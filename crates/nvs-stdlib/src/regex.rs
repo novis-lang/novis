@@ -3756,7 +3756,10 @@ mod tests {
     fn split_stops_at_the_memory_limit_rather_than_after_the_array() {
         let (separators, limit) = (20_000, 1 << 17);
         // Made before the context, so the subject is not on its balance.
-        let strings = [OwnedValue::text(&",".repeat(separators)), OwnedValue::text(",")];
+        let strings = [
+            OwnedValue::text(&",".repeat(separators)),
+            OwnedValue::text(","),
+        ];
         let args = [
             strings[0].get(),
             strings[1].get(),

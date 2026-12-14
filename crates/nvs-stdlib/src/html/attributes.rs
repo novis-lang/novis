@@ -755,6 +755,8 @@ fn logic(message: String) -> Fault {
 
 #[cfg(test)]
 mod tests {
+    use nvs_runtime::OwnedValue;
+
     use super::*;
 
     /// A value the test builds, which [`run`] frees after the call.
@@ -790,16 +792,8 @@ mod tests {
         for (name, v) in entries {
             map.set(NvsStr::new(name.as_bytes()), value(v));
         }
-        let map = Value::array(map);
-        let answer = written(map, any_url);
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the one reference to the map it built"
-        )]
-        unsafe {
-            map.release();
-        }
-        answer
+        let map = OwnedValue::from(map);
+        written(map.get(), any_url)
     }
 
     fn ok(entries: &[(&str, V)]) -> String {
@@ -1100,15 +1094,18 @@ mod tests {
     fn a_list_key_or_a_bool_list_entry_throws_a_logic_error() {
         let mut list = NvsArray::new();
         list.append(Value::text("disabled"));
-        let list = Value::array(list);
+        let list = OwnedValue::from(list);
         let mut entry = NvsArray::new();
         entry.append(Value::bool(true));
         let mut map = NvsArray::new();
         map.set(NvsStr::new(b"class"), Value::array(entry));
-        let map = Value::array(map);
+        let map = OwnedValue::from(map);
         for (argument, says) in [
-            (list, "the key 0 is not an attribute name."),
-            (map, "a list entry of `class` must be a string or null."),
+            (list.get(), "the key 0 is not an attribute name."),
+            (
+                map.get(),
+                "a list entry of `class` must be a string or null.",
+            ),
         ] {
             match written(argument, false) {
                 Err(Fault::Thrown(ThrownClass::Logic, message)) => {
@@ -1116,14 +1113,6 @@ mod tests {
                 }
                 other => panic!("expected a LogicError, got {other:?}"),
             }
-        }
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the one reference to each array it built"
-        )]
-        unsafe {
-            list.release();
-            map.release();
         }
     }
 
@@ -1155,8 +1144,8 @@ mod tests {
             reason = "this test owns the one reference to the sets and to the result"
         )]
         unsafe {
-            tail.release();
-            result.release();
+            drop(OwnedValue::from_raw(tail));
+            drop(OwnedValue::from_raw(result));
         }
         (keys, text)
     }

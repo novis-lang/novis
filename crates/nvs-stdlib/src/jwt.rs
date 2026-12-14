@@ -2571,6 +2571,18 @@ nvs_runtime::nvs_helper! {
 mod tests {
     use super::*;
     use crate::tests::vectors as webcrypto;
+    use nvs_runtime::OwnedValue;
+
+    /// The one fresh reference a helper call gave back or a test built, owned by the test.
+    fn owned(value: Value) -> OwnedValue {
+        #[expect(
+            unsafe_code,
+            reason = "each test value is built fresh, and this frame owns its one reference"
+        )]
+        unsafe {
+            OwnedValue::from_raw(value)
+        }
+    }
 
     /// A token signed under `key`, with `payload` verbatim and `header`
     /// verbatim — the shape an attacker gets to build, so the test can build
@@ -3266,6 +3278,7 @@ mod tests {
         for (name, value) in claims {
             bag.set(NvsStr::new(name.as_bytes()), Value::text(value));
         }
+        // The callee borrows its args, so this frame owns them.
         let args = [
             Value::array(bag),
             crate::time::duration_of(lifetime_nanos),
@@ -3273,31 +3286,25 @@ mod tests {
             Value::null(),
             Value::null(),
             Value::null(),
-        ];
-        let answer = nvs_runtime::call(nvs_core_jwt_sign::HELPER, ctx, &args);
+        ]
+        .map(owned);
+        let answer = nvs_runtime::call(
+            nvs_core_jwt_sign::HELPER,
+            ctx,
+            &args.each_ref().map(OwnedValue::get),
+        );
         let token = answer.map(|token| {
-            let text = String::from_utf8(
+            let token = owned(token);
+            String::from_utf8(
                 token
+                    .get()
                     .as_str_bytes()
                     .expect("sign answers a string")
                     .to_vec(),
             )
-            .expect("a compact token is ASCII");
-            #[expect(unsafe_code, reason = "this frame holds the only reference")]
-            unsafe {
-                token.release();
-            }
-            text
+            .expect("a compact token is ASCII")
         });
-        for arg in args {
-            #[expect(
-                unsafe_code,
-                reason = "the callee borrows its args, so this frame owns them"
-            )]
-            unsafe {
-                arg.release();
-            }
-        }
+        drop(args);
         token
     }
 
@@ -3334,16 +3341,17 @@ mod tests {
             )
         );
 
-        let args = [Value::text(&token), Value::bytes(NvsStr::new(&key))];
-        let claims = nvs_runtime::call(nvs_core_jwt_verify::HELPER, &mut ctx, &args)
-            .expect("the key that signed the token verifies it before `exp`");
-        #[expect(unsafe_code, reason = "this frame holds every one of these references")]
-        unsafe {
-            claims.release();
-            for arg in args {
-                arg.release();
-            }
-        }
+        let args = [Value::text(&token), Value::bytes(NvsStr::new(&key))].map(owned);
+        let claims = owned(
+            nvs_runtime::call(
+                nvs_core_jwt_verify::HELPER,
+                &mut ctx,
+                &args.each_ref().map(OwnedValue::get),
+            )
+            .expect("the key that signed the token verifies it before `exp`"),
+        );
+        drop(claims);
+        drop(args);
 
         assert!(
             signed(&mut ctx, &[("exp", "0")], 60 * 1_000_000_000, &key).is_err(),
@@ -3371,10 +3379,11 @@ mod tests {
         for (name, value) in claims {
             bag.set(NvsStr::new(name.as_bytes()), Value::text(value));
         }
-        let owned = [Value::array(bag), crate::time::duration_of(lifetime_nanos)];
+        // The callee borrows its args, so this frame owns the two it built.
+        let built = [Value::array(bag), crate::time::duration_of(lifetime_nanos)].map(owned);
         let args = [
-            owned[0],
-            owned[1],
+            built[0].get(),
+            built[1].get(),
             pair,
             Value::null(),
             Value::null(),
@@ -3382,28 +3391,17 @@ mod tests {
         ];
         let answer = nvs_runtime::call(nvs_core_jwt_sign_object::HELPER, ctx, &args);
         let token = answer.map(|token| {
-            let text = String::from_utf8(
+            let token = owned(token);
+            String::from_utf8(
                 token
+                    .get()
                     .as_str_bytes()
                     .expect("signObject answers a string")
                     .to_vec(),
             )
-            .expect("a compact token is ASCII");
-            #[expect(unsafe_code, reason = "this frame holds the only reference")]
-            unsafe {
-                token.release();
-            }
-            text
+            .expect("a compact token is ASCII")
         });
-        for arg in owned {
-            #[expect(
-                unsafe_code,
-                reason = "the callee borrows its args, so this frame owns the two it built"
-            )]
-            unsafe {
-                arg.release();
-            }
-        }
+        drop(built);
         token
     }
 
@@ -3422,18 +3420,20 @@ mod tests {
         const NOW: i64 = 1_700_000_000;
         let mut ctx = nvs_runtime::Ctx::buffered();
         ctx.set_fixed_clock(i128::from(NOW) * 1_000_000_000);
-        let pair = nvs_runtime::call(
-            crypto::nvs_core_crypto_generate_key_pair::HELPER,
-            &mut ctx,
-            &[Value::int(KeyKind::Ed25519.tag())],
-        )
-        .expect("an Ed25519 pair is generated");
+        let pair = owned(
+            nvs_runtime::call(
+                crypto::nvs_core_crypto_generate_key_pair::HELPER,
+                &mut ctx,
+                &[Value::int(KeyKind::Ed25519.tag())],
+            )
+            .expect("an Ed25519 pair is generated"),
+        );
 
         let token = signed_object(
             &mut ctx,
             &[("sub", "ada"), ("scope", "read")],
             15 * 60 * 1_000_000_000,
-            pair,
+            pair.get(),
         )
         .expect("a claims object, a positive lifetime and an Ed25519 pair sign");
         let parts: Vec<&str> = token.split('.').collect();
@@ -3449,7 +3449,7 @@ mod tests {
             )
         );
 
-        let (private, alg) = pair_at(&[pair], 0, "signObject").expect("the pair reads back");
+        let (private, alg) = pair_at(&[pair.get()], 0, "signObject").expect("the pair reads back");
         assert_eq!(alg, "EdDSA");
         let public = private
             .public()
@@ -3465,24 +3465,29 @@ mod tests {
         );
 
         assert!(
-            signed_object(&mut ctx, &[("iat", "0")], 60 * 1_000_000_000, pair).is_err(),
+            signed_object(&mut ctx, &[("iat", "0")], 60 * 1_000_000_000, pair.get()).is_err(),
             "`iat` is the member's own claim"
         );
-        let agrees_only = nvs_runtime::call(
-            crypto::nvs_core_crypto_generate_key_pair::HELPER,
-            &mut ctx,
-            &[Value::int(KeyKind::X25519.tag())],
-        )
-        .expect("an X25519 pair is generated");
+        let agrees_only = owned(
+            nvs_runtime::call(
+                crypto::nvs_core_crypto_generate_key_pair::HELPER,
+                &mut ctx,
+                &[Value::int(KeyKind::X25519.tag())],
+            )
+            .expect("an X25519 pair is generated"),
+        );
         assert!(
-            signed_object(&mut ctx, &[("sub", "ada")], 60 * 1_000_000_000, agrees_only).is_err(),
+            signed_object(
+                &mut ctx,
+                &[("sub", "ada")],
+                60 * 1_000_000_000,
+                agrees_only.get()
+            )
+            .is_err(),
             "an X25519 pair signs nothing"
         );
-        #[expect(unsafe_code, reason = "this frame holds both pairs' only references")]
-        unsafe {
-            pair.release();
-            agrees_only.release();
-        }
+        drop(pair);
+        drop(agrees_only);
     }
 
     /// One call of `verify` as compiled code makes it, answering how many
@@ -3494,13 +3499,20 @@ mod tests {
         key: &[u8],
         names: &[&str],
     ) -> Result<(usize, Vec<Option<String>>), String> {
-        let args = [Value::text(token), Value::bytes(NvsStr::new(key))];
-        let answer = nvs_runtime::call(nvs_core_jwt_verify::HELPER, ctx, &args);
+        // The callee borrows its args, so this frame owns them.
+        let args = [Value::text(token), Value::bytes(NvsStr::new(key))].map(owned);
+        let answer = nvs_runtime::call(
+            nvs_core_jwt_verify::HELPER,
+            ctx,
+            &args.each_ref().map(OwnedValue::get),
+        );
         let read = match answer {
             Ok(claims) => {
+                let claims = owned(claims);
                 let read = {
-                    let held =
-                        crate::arr::borrowed(claims.array_ptr().expect("verify answers an array"));
+                    let held = crate::arr::borrowed(
+                        claims.get().array_ptr().expect("verify answers an array"),
+                    );
                     let texts = names
                         .iter()
                         .map(|name| {
@@ -3510,10 +3522,7 @@ mod tests {
                         .collect();
                     (held.count(), texts)
                 };
-                #[expect(unsafe_code, reason = "this frame holds the only reference")]
-                unsafe {
-                    claims.release();
-                }
+                drop(claims);
                 Ok(read)
             }
             Err(_) => Err(ctx
@@ -3521,15 +3530,7 @@ mod tests {
                 .map(|said| said.into_owned())
                 .unwrap_or_default()),
         };
-        for arg in args {
-            #[expect(
-                unsafe_code,
-                reason = "the callee borrows its args, so this frame owns them"
-            )]
-            unsafe {
-                arg.release();
-            }
-        }
+        drop(args);
         read
     }
 
@@ -3656,19 +3657,21 @@ mod tests {
         list: bool,
     ) -> Result<String, String> {
         let (class, codec) = subject_shape();
-        let owned = [
+        // The callee borrows its args, so this frame owns the three it built.
+        let built = [
             Value::text(token),
             Value::text(issuer),
             Value::text(audience),
-        ];
+        ]
+        .map(owned);
         let args = [
             Value::class_desc(class),
             Value::bool(list),
             Value::shape_codec(codec),
-            owned[0],
+            built[0].get(),
             keys,
-            owned[1],
-            owned[2],
+            built[1].get(),
+            built[2].get(),
             Value::null(),
             Value::null(),
             Value::null(),
@@ -3677,6 +3680,7 @@ mod tests {
         let answer = nvs_runtime::call(nvs_core_jwt_verify_issued::HELPER, ctx, &args);
         let read = match answer {
             Ok(instance) => {
+                let instance = owned(instance);
                 let sub = {
                     #[expect(
                         unsafe_code,
@@ -3685,7 +3689,10 @@ mod tests {
                     )]
                     let object = std::mem::ManuallyDrop::new(unsafe {
                         nvs_runtime::NvsObj::from_raw(
-                            instance.obj_ptr().expect("a decoded shape is an object"),
+                            instance
+                                .get()
+                                .obj_ptr()
+                                .expect("a decoded shape is an object"),
                         )
                     });
                     object
@@ -3694,10 +3701,7 @@ mod tests {
                         .expect("`sub` is declared `string`")
                         .to_owned()
                 };
-                #[expect(unsafe_code, reason = "this frame holds the only reference")]
-                unsafe {
-                    instance.release();
-                }
+                drop(instance);
                 Ok(sub)
             }
             Err(_) => Err(ctx
@@ -3705,15 +3709,7 @@ mod tests {
                 .map(|said| said.into_owned())
                 .unwrap_or_default()),
         };
-        for arg in owned {
-            #[expect(
-                unsafe_code,
-                reason = "the callee borrows its args, so this frame owns the three it built"
-            )]
-            unsafe {
-                arg.release();
-            }
-        }
+        drop(built);
         read
     }
 
@@ -3812,34 +3808,23 @@ mod tests {
         assert!(expired.contains("expired"), "{expired}");
         assert_ne!(expired, forged, "expiry has a sentence of its own");
 
-        #[expect(
-            unsafe_code,
-            reason = "this frame holds all four keys' only references"
-        )]
-        unsafe {
-            pair.release();
-            public.release();
-            other.release();
-            stranger.release();
+        // This frame holds all four keys' only references.
+        for key in [pair, public, other, stranger] {
+            drop(owned(key));
         }
     }
 
     /// One call of `Core\Jwt\KeySet::read` as compiled code makes it, with no
     /// options, answering the set or the sentence it threw.
     fn key_set(ctx: &mut nvs_runtime::Ctx, jwks: &str) -> Result<Value, String> {
-        let document = Value::text(jwks);
+        // The callee borrows its args, so this frame owns the document.
+        let document = owned(Value::text(jwks));
         let answer = nvs_runtime::call(
             nvs_core_jwt_key_set_read::HELPER,
             ctx,
-            &[document, Value::null()],
+            &[document.get(), Value::null()],
         );
-        #[expect(
-            unsafe_code,
-            reason = "the callee borrows its args, so this frame owns it"
-        )]
-        unsafe {
-            document.release();
-        }
+        drop(document);
         answer.map_err(|_| {
             ctx.take_pending()
                 .map(|said| said.into_owned())
@@ -3913,10 +3898,8 @@ mod tests {
             );
         }
 
-        #[expect(unsafe_code, reason = "this frame holds both references")]
-        unsafe {
-            set.release();
-            pair.release();
-        }
+        // This frame holds both references.
+        drop(owned(set));
+        drop(owned(pair));
     }
 }

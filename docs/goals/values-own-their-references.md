@@ -21,7 +21,7 @@ stages:
     status: done
   - id: 5
     title: every other test outside nvs-runtime uses OwnedValue
-    status: open
+    status: done
   - id: 6
     title: Value::release and Value::retain are private to nvs-runtime
     status: open
@@ -254,12 +254,12 @@ stdlib test modules, `crates/nvs-host/tests/deferred.rs` (8) and `limits.rs` (16
 `crates/nvs-codegen/tests/hidden_slot.rs`, `objects.rs` and `strings.rs` (1 each). Then writing
 subagents on disjoint file sets of about ten files each.
 
-- [ ] Every file on the list has no `.release()` or `.retain()` call on a `Value`.
-- [ ] `cargo build` and `cargo clippy --all-targets -- -D warnings` are green.
+- [x] Every file on the list has no `.release()` or `.retain()` call on a `Value`.
+- [x] `cargo build` and `cargo clippy --all-targets -- -D warnings` are green.
 
 ### 6. Value::release and Value::retain are private to nvs-runtime
 
-- [ ] `crates/nvs-runtime/src/value.rs:1021` and `:1078`: `retain` and `release` are `pub(crate)`.
+- [x] `crates/nvs-runtime/src/value.rs:1021` and `:1078`: `retain` and `release` are `pub(crate)`.
   Every site the compiler then names outside the runtime is converted. A runtime macro expanded in
   another crate that needs a step calls a `#[doc(hidden)] pub` runtime function, never these.
 - [ ] `crates/nvs-runtime/tests/owned_value.rs:1`: `value_reference_steps_are_private_to_the_runtime`
@@ -281,45 +281,37 @@ subagents on disjoint file sets of about ten files each.
 
 ### State
 
-Stages 1 to 4 are done. `OwnedValue` is in `crates/nvs-runtime/src/value.rs`, and its rule is
-`docs/rules/security/a-rust-caller-owns-a-value-through-its-handle.md`. No production code in
-`crates/nvs-stdlib/src` or `crates/nvs-host/src` calls `.release()` or `.retain()` on a `Value`.
-The test modules of the eleven stage-4 files (`reflect`, `http`, `cli`, `ast`, `io`, `arr`, `html`,
-`regex`, `uri`, `request`, `process`) have none either. Build, clippy, `bun nv verify --fast -p
-nvs-stdlib`, the eleven modules' unit tests and `cargo test --test reference_steps` are green.
+Stages 1 to 5 are done, and stage 6's first item. `Value::retain` and `Value::release` are
+`pub(crate)` (`crates/nvs-runtime/src/value.rs:1026`, `:1087`), and `cargo build` and `cargo clippy
+--all-targets -- -D warnings` are green over the whole tree, so the compiler proves no caller
+outside the runtime is left. That list was about 600 sites in about 110 files, and it included 22
+production sites stage 3 had missed (`json.rs` 14, `cache.rs` 4, `topic.rs` 2, and one retain each
+in `hash.rs` and `compress.rs`). `benches/abi-probe/tests/invariants.rs` had two more.
 
-`crates/nvs-stdlib/tests/conformance_coverage.rs`'s `head` now ends a `Fault::` call's message
-window at the call's closing parenthesis (`call_end`). Stage 3's `#[expect]` reason in `socket.rs`
-`method_program` had been read as the message of the `Fault::thrown_as` above it.
+`nvs-cli/src/script.rs` and `nvs-cli/tests/accept_share.rs` call `release` on other types (stop
+point holds, test structs), not on a `Value`, and keep them. `nvs-host/src/blocking.rs` likewise.
 
-Shapes stages 5 and 6 reuse:
-
-- A release before the scope's end is `drop(handle)` there. A lone release is
-  `drop(unsafe { OwnedValue::from_raw(v) })` under its `#[expect]`.
-- A test module with many adoptions has a local `fn owned(Value) -> OwnedValue` holding its one
-  `from_raw` (`html.rs`, `regex.rs`, `cli.rs`). An argument array is `[OwnedValue; N]`, passed as
-  `owned.each_ref().map(OwnedValue::get)` (`io.rs`, `uri.rs`).
-- A retain that hands a reference on is `unsafe { OwnedValue::retained(v) }.into_raw()`, or
-  `handle.clone().into_raw()`.
-- `reflect.rs`'s tests only adopt at the old release point: `drop(OwnedValue::from_raw(x))` in the
-  existing `unsafe` block. That is enough for stage 6, which needs only that no test calls
-  `Value::release`.
+The `hash.rs` `update` and `compress.rs` `add_chunk` retains moved into the `identity_store::edit`
+closure. The normal path takes the same one retain. When `edit` fails before it calls the closure,
+no retain is taken now, where the old code took one and leaked it. Neither member is in the
+`reference_steps` baseline.
 
 ### Next
 
-Stage 5, split as its `**Split:**` line says. First an `Explore` subagent lists every file outside
-`crates/nvs-runtime/src` with a `.release()` or `.retain()` on a `Value`, as `path:line` lines.
-Then writing subagents work on disjoint sets of about ten files each, and the session builds once.
-The brief this session gave its subagents worked: the handle's surface, the shapes above, drop
-before the `Ctx` or class table a value depends on, remove each `#[expect(unsafe_code)]` whose
-block went, Edit tool only, no cargo.
+The rest of stage 6, then stage 7. One session.
 
-- [ ] `crates/nvs-host/tests/limits.rs:1`: it and every other file the list names have no
-  `.release()` or `.retain()` on a `Value` (`deferred.rs`, `crates/nvs-cli/tests/accept_share.rs`
-  and `crates/nvs-codegen/tests/objects.rs` among them).
-- [ ] `crates/nvs-runtime/src/value.rs:1087`: nothing outside the runtime still calls this
-  `release`, and `cargo build` and `cargo clippy --all-targets -- -D warnings` are green.
+- [ ] `crates/nvs-runtime/tests/owned_value.rs:1`: add `value_reference_steps_are_private_to_the_runtime`,
+  which reads `value.rs` and fails if either signature is `pub` without `(crate)`. Run once by name.
+- [ ] `tools/nv/cmd/lints.ts:86`: rewrite `nvs-stdlib`'s `UNSAFE_CRATES` reason, then
+  `bun nv lints --check`.
+- [ ] `docs/rules/security/a-rust-caller-owns-a-value-through-its-handle.md:1`: name each site that
+  stayed hand-written, or say there is none, then `bun nv rules --check`.
+- [ ] `docs/goals/values-own-their-references.md:275`: stage 7. This goal is not the chain's full
+  gate, so it closes with the build, clippy,
+  `cargo test --test owned_value`, `cargo test --test reference_steps`, and `bun nv close --goal
+  values-own-their-references`.
 
-Expected red: none.
+Expected red: none. If one appears, `reference_steps` and the converted test modules of `json.rs`,
+`cache.rs` and `encoding.rs` are where the drop points changed most.
 
 ### Backlog

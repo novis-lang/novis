@@ -21,7 +21,7 @@
 use parking_lot::Mutex;
 
 use nvs_host::{Isolate, Output, Program, Scheduler};
-use nvs_runtime::{Ctx, OutputSink, TaskRoot, Value};
+use nvs_runtime::{Ctx, OutputSink, OwnedValue, TaskRoot, Value};
 
 /// What happened, in the order it happened.
 ///
@@ -50,7 +50,7 @@ unsafe extern "C" fn records_that_it_ran(
 ) -> i32 {
     note("deferred");
     unsafe {
-        (*args).release();
+        drop(OwnedValue::from_raw(*args));
         *out = Value::null();
     }
     nvs_runtime::OK
@@ -285,7 +285,7 @@ unsafe extern "C" fn records_that_it_ran_after(
 ) -> i32 {
     AFTER_A_FINISH.lock().push("deferred");
     unsafe {
-        (*args).release();
+        drop(OwnedValue::from_raw(*args));
         *out = Value::null();
     }
     nvs_runtime::OK
@@ -351,7 +351,7 @@ unsafe extern "C" fn records_that_it_ran_after_an_exit(
 ) -> i32 {
     AFTER_AN_EXIT.lock().push("deferred");
     unsafe {
-        (*args).release();
+        drop(OwnedValue::from_raw(*args));
         *out = Value::null();
     }
     nvs_runtime::OK
@@ -508,7 +508,7 @@ unsafe extern "C" fn records_that_the_after_response_work_ran(
 ) -> i32 {
     note_at_the_end("the after-response work");
     unsafe {
-        (*args).release();
+        drop(OwnedValue::from_raw(*args));
         *out = Value::null();
     }
     nvs_runtime::OK
@@ -582,7 +582,7 @@ unsafe extern "C" fn records_that_the_ladder_reported(
 ) -> i32 {
     AFTER_AN_UNCAUGHT_THROW.lock().push("the ladder's handler");
     unsafe {
-        (*args).release();
+        drop(OwnedValue::from_raw(*args));
         *out = Value::null();
     }
     nvs_runtime::OK
@@ -870,7 +870,7 @@ unsafe extern "C" fn echoes_its_carrier(ctx: *mut Ctx, args: *const Value, out: 
     unsafe {
         let line = format!("carrier {}\n", (*ctx).carrier());
         (*ctx).write_output(line.as_bytes()).expect("a buffer");
-        (*args).release();
+        drop(OwnedValue::from_raw(*args));
         *out = Value::null();
     }
     nvs_runtime::OK
@@ -885,7 +885,7 @@ unsafe extern "C" fn echoes_its_carrier(ctx: *mut Ctx, args: *const Value, out: 
 unsafe extern "C" fn echoes_a_line(ctx: *mut Ctx, args: *const Value, out: *mut Value) -> i32 {
     unsafe {
         (*ctx).write_output(b"receipt sent\n").expect("a buffer");
-        (*args).release();
+        drop(OwnedValue::from_raw(*args));
         *out = Value::null();
     }
     nvs_runtime::OK
@@ -904,7 +904,7 @@ static SILENT_RUNS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUs
 unsafe extern "C" fn echoes_nothing(_ctx: *mut Ctx, args: *const Value, out: *mut Value) -> i32 {
     SILENT_RUNS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     unsafe {
-        (*args).release();
+        drop(OwnedValue::from_raw(*args));
         *out = Value::null();
     }
     nvs_runtime::OK

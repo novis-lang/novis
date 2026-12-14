@@ -676,9 +676,7 @@ mod tests {
             unsafe_code,
             reason = "a test frame owns exactly the reference it built or was answered with"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// `rule:security/bcrypt-read-roster`'s second roster entry, end to end at the unit: the column a

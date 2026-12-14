@@ -2031,7 +2031,7 @@ mod tests {
         nvs_core_net_message_port, nvs_core_net_stream_close, nvs_core_net_stream_read,
         nvs_core_net_stream_write,
     };
-    use nvs_runtime::{Ctx, NvsStr, Value};
+    use nvs_runtime::{Ctx, NvsStr, OwnedValue, Value};
 
     /// One second, as the bound every waiting member takes. Short because no
     /// case here waits it out: what is being asserted is which door refuses,
@@ -2042,11 +2042,9 @@ mod tests {
 
     /// Gives back the references a case built for its arguments.
     fn released<const N: usize>(values: [Value; N]) {
-        #[expect(unsafe_code, reason = "each value owns the reference it releases")]
-        unsafe {
-            for value in values {
-                value.release();
-            }
+        for value in values {
+            #[expect(unsafe_code, reason = "each value owns the reference it releases")]
+            drop(unsafe { OwnedValue::from_raw(value) });
         }
     }
 
@@ -2147,9 +2145,7 @@ mod tests {
             .expect("a granted bind on an ephemeral port");
         released(args);
         #[expect(unsafe_code, reason = "the handle owns the reference it releases")]
-        unsafe {
-            door.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(door) });
 
         // The declaration says the same thing, which is what a review reads:
         // one row per member, and the two doors name different grants.
@@ -2549,8 +2545,8 @@ mod tests {
             let connected = connected.expect("a granted path something is listening at");
             #[expect(unsafe_code, reason = "each handle owns the reference it releases")]
             unsafe {
-                connected.release();
-                bound.release();
+                drop(OwnedValue::from_raw(connected));
+                drop(OwnedValue::from_raw(bound));
             }
             let _ = std::fs::remove_file(&path);
         } else {

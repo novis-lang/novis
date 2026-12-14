@@ -364,9 +364,7 @@ mod tests {
             reason = "the reference released here is one this frame owns, and \
                       no reader retains its arguments"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
     fn text_of(value: Value) -> String {
         value.as_text().expect("text").to_owned()

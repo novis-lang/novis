@@ -587,8 +587,8 @@ mod tests {
                       `Core\\Log::write` retains neither past the call"
         )]
         unsafe {
-            message.release();
-            fields.release();
+            drop(nvs_runtime::OwnedValue::from_raw(message));
+            drop(nvs_runtime::OwnedValue::from_raw(fields));
         }
     }
 

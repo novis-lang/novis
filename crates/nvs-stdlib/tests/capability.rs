@@ -167,10 +167,8 @@ fn release_all<const N: usize>(values: [nvs_runtime::Value; N]) {
             unsafe_code,
             reason = "every caller passes references it owns and never reads them again"
         )]
-        // SAFETY: as above.
-        unsafe {
-            value.release();
-        }
+        // SAFETY: the caller owns exactly this one reference, and the handle frees it here.
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 }
 

@@ -2525,9 +2525,7 @@ mod tests {
             reason = "this test owns the reference it built, and a `Core` member \
                       borrows its arguments rather than consuming them"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// `rule:security/response-body-is-one-typed-member`'s table, asserted as a table: each landed body member owns

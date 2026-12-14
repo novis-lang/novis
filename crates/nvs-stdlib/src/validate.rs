@@ -635,6 +635,8 @@ nvs_runtime::nvs_helper! {
 
 #[cfg(test)]
 mod tests {
+    use nvs_runtime::OwnedValue;
+
     use super::*;
     use crate::registry::CLASSES;
 
@@ -858,21 +860,13 @@ mod tests {
             "a日b",
             "🙂",
         ] {
-            let subject = Value::text(text);
-            let answer = ask(subject).expect("`isAscii` answers a `string` without throwing");
+            let subject = OwnedValue::text(text);
+            let answer = ask(subject.get()).expect("`isAscii` answers a `string` without throwing");
             assert_eq!(
                 answer.as_bool(),
                 Some(text.len() == text.chars().count()),
                 "`isAscii({text:?})`"
             );
-            #[expect(
-                unsafe_code,
-                reason = "this test owns the string it built; the helper borrowed its argument \
-                          and answered a scalar"
-            )]
-            unsafe {
-                subject.release();
-            }
         }
         assert!(
             ask(Value::int(7)).is_err(),
@@ -891,21 +885,14 @@ mod tests {
         use nvs_runtime::{Ctx, OutputSink, call};
 
         let ask = |text: &str, version: Value| {
-            let subject = Value::text(text);
+            let subject = OwnedValue::text(text);
             let mut ctx = Ctx::new(OutputSink::Sink);
             let answer = call(
                 nvs_core_validate_is_ip::HELPER,
                 &mut ctx,
-                &[subject, version],
+                &[subject.get(), version],
             );
-            #[expect(
-                unsafe_code,
-                reason = "this Rust closure owns the string it built; the helper borrowed its \
-                          argument and answered a scalar"
-            )]
-            unsafe {
-                subject.release();
-            }
+            drop(subject);
             answer
         };
         // (subject, either, only 4, only 6)
@@ -981,17 +968,10 @@ mod tests {
             ("abc\t", false),
             ("\x1bcafé", false),
         ] {
-            let subject = Value::text(text);
-            let answer = ask(subject).expect("`isPrintable` answers a `string` without throwing");
+            let subject = OwnedValue::text(text);
+            let answer =
+                ask(subject.get()).expect("`isPrintable` answers a `string` without throwing");
             assert_eq!(answer.as_bool(), Some(want), "`isPrintable({text:?})`");
-            #[expect(
-                unsafe_code,
-                reason = "this test owns the string it built; the helper borrowed its argument \
-                          and answered a scalar"
-            )]
-            unsafe {
-                subject.release();
-            }
         }
         assert!(
             ask(Value::int(7)).is_err(),

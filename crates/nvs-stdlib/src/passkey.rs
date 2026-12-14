@@ -1971,9 +1971,7 @@ mod tests {
             unsafe_code,
             reason = "the reference released here is the one the case took"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// A context with a started session that already has an identifier.

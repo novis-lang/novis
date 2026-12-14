@@ -1444,7 +1444,7 @@ mod tests {
     fn dropped(value: Value) {
         // SAFETY: the reference released is the one the call answered with,
         // and nothing else in the case points at it.
-        unsafe { value.release() };
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// One `receive()` on a connection whose peer answers `script`.
@@ -2123,7 +2123,7 @@ mod tests {
         for slot in 0..2 {
             // SAFETY: each is a reference `call_callable` retained for this
             // callee to release, which is what a compiled exit sweep does.
-            unsafe { (*args.add(slot)).release() };
+            drop(unsafe { nvs_runtime::OwnedValue::from_raw(*args.add(slot)) });
         }
         // SAFETY: the caller's `out` is one writable `Value`.
         unsafe { *out = Value::int(room) };

@@ -1843,6 +1843,8 @@ nvs_runtime::nvs_helper! {
 
 #[cfg(test)]
 mod tests {
+    use nvs_runtime::OwnedValue;
+
     use super::*;
 
     /// [`offset`] saturates at both ends where [`addressed`] refuses — the
@@ -2601,9 +2603,7 @@ mod tests {
                 reason = "this test owns the one reference it built for each \
                           value, and `packed` borrowed rather than consumed it"
             )]
-            unsafe {
-                value.release();
-            }
+            drop(unsafe { OwnedValue::from_raw(value) });
         }
     }
 
@@ -2750,13 +2750,16 @@ mod tests {
     #[test]
     fn a_list_of_fields_past_the_memory_limit_stops_at_the_limit() {
         const LIMIT: usize = 64 << 10;
-        let subject = Value::bytes(NvsStr::new(&vec![0_u8; 1 << 20]));
-        let format = Value::text("C*");
+        let subject = OwnedValue::bytes(NvsStr::new(&vec![0_u8; 1 << 20]));
+        let format = OwnedValue::text("C*");
         let mut ctx = nvs_runtime::Ctx::new(nvs_runtime::OutputSink::Sink);
         ctx.set_memory_limit(LIMIT);
 
-        let answered =
-            nvs_runtime::call(nvs_core_bytes_unpack::HELPER, &mut ctx, &[subject, format]);
+        let answered = nvs_runtime::call(
+            nvs_core_bytes_unpack::HELPER,
+            &mut ctx,
+            &[subject.get(), format.get()],
+        );
 
         assert!(answered.is_err(), "a million fields do not fit");
         assert!(nvs_runtime::budget::refused(), "the breach is recorded");
@@ -2766,11 +2769,8 @@ mod tests {
             ctx.memory_peak()
         );
         drop(ctx);
-        #[expect(unsafe_code, reason = "the case owns the values it made")]
-        unsafe {
-            subject.release();
-            format.release();
-        }
+        drop(subject);
+        drop(format);
     }
 
     // covers: Core\Bytes::unpack

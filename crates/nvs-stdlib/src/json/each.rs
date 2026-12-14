@@ -671,14 +671,14 @@ nvs_runtime::nvs_helper! {
 
 #[cfg(test)]
 mod tests {
-    use nvs_runtime::{Ctx, Fault, NvsArray, NvsStr, OutputSink, ThrownClass, Value, call};
+    use nvs_runtime::{
+        Ctx, Fault, NvsArray, NvsStr, OutputSink, OwnedValue, ThrownClass, Value, call,
+    };
 
     /// Frees the one reference this frame owns.
     fn released(value: Value) {
         #[expect(unsafe_code, reason = "the case owns the one reference it releases")]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(value) });
     }
 
     /// `text` as chunks of `size` bytes, the way `bodyStream()` gives a body.
@@ -715,11 +715,13 @@ mod tests {
         }
         let receiver = elements.obj_ptr().expect("the walk is an object");
         let held = crate::instance::slot(receiver, super::ELEMENT_AT);
-        #[expect(unsafe_code, reason = "the case keeps a reference of its own")]
-        unsafe {
-            held.retain();
-        }
-        Ok(Some(held))
+        #[expect(
+            unsafe_code,
+            reason = "the slot's value is live for the length of the call, and the case \
+                      keeps a reference of its own"
+        )]
+        let held = unsafe { OwnedValue::retained(held) };
+        Ok(Some(held.into_raw()))
     }
 
     /// Every element of a walk over `text` at `at`, as JSON integers.

@@ -2,6 +2,8 @@
 //! over the renderer, with the spec examples vendored under
 //! `tests/data/markdown/spec/`.
 
+use nvs_runtime::OwnedValue;
+
 use super::*;
 use crate::html::{parse, parse_in_page, rebuilt, source};
 
@@ -1072,8 +1074,8 @@ fn to_html_each_holds_one_block_group_of_a_file_not_the_document() {
         reason = "the case owns the one reference of each value it built"
     )]
     unsafe {
-        groups_value.release();
-        handle.release();
+        drop(OwnedValue::from_raw(groups_value));
+        drop(OwnedValue::from_raw(handle));
     }
     assert!(groups >= count, "{groups} groups of {count} paragraphs");
     assert!(
@@ -1439,8 +1441,8 @@ fn from_html_reads_a_node_a_program_already_holds() {
         reason = "the case owns the one reference of each value it built"
     )]
     unsafe {
-        written.release();
-        node.release();
+        drop(OwnedValue::from_raw(written));
+        drop(OwnedValue::from_raw(node));
     }
 }
 
@@ -1844,21 +1846,15 @@ fn the_renderer_polls_the_deadline_as_it_parses() {
 )]
 fn to_html_stops_at_an_expired_deadline() {
     use nvs_runtime::Ctx;
-    let markdown = Value::text(&"word *em* and `code`\n\n".repeat(4096));
+    let markdown = OwnedValue::text(&"word *em* and `code`\n\n".repeat(4096));
     let null = Value::null();
     let mut ctx = Ctx::buffered();
     ctx.expire_deadline();
     let result = nvs_runtime::call(
         nvs_core_markdown_to_html::HELPER,
         &mut ctx,
-        &[markdown, null, null, null, null],
+        &[markdown.get(), null, null, null, null],
     );
     assert_eq!(result.map(|_| ()), Err(nvs_runtime::FATAL));
-    #[expect(
-        unsafe_code,
-        reason = "the case owns the one reference of the text it built"
-    )]
-    unsafe {
-        markdown.release();
-    }
+    drop(markdown);
 }

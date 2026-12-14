@@ -1183,9 +1183,7 @@ mod tests {
             reason = "each caller owns exactly this reference and reads the value no more"
         )]
         // SAFETY: the caller hands over the one reference it owns.
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// A live socket to `at`, under the bounds a case names.

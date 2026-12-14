@@ -20,7 +20,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use nvs_runtime::{Ctx, NvsArray, NvsStr, THROWN, Value};
+use nvs_runtime::{Ctx, NvsArray, NvsStr, OwnedValue, THROWN, Value};
 use nvs_stdlib::registry::{CLASSES, CoreMethod, CoreTy};
 
 /// The three kinds a member can own.
@@ -165,11 +165,10 @@ fn an_owning_helper_leaves_a_refused_subject_with_its_caller() {
     assert_eq!(passed.as_text(), Some("ab"));
     #[expect(
         unsafe_code,
-        reason = "the refused call left this reference with the caller, which releases it once"
+        reason = "the refused call left this reference with the caller, which owns exactly \
+                  this one and frees it once"
     )]
-    unsafe {
-        passed.release();
-    }
+    drop(unsafe { OwnedValue::from_raw(passed) });
     assert_eq!(kept.refcount(), 1);
 
     // A call that succeeds consumes the reference it was passed.
@@ -184,11 +183,9 @@ fn an_owning_helper_leaves_a_refused_subject_with_its_caller() {
     );
     #[expect(
         unsafe_code,
-        reason = "the result carries one fresh reference the caller owns"
+        reason = "the result carries one fresh reference, and the caller owns exactly that one"
     )]
-    unsafe {
-        result.release();
-    }
+    drop(unsafe { OwnedValue::from_raw(result) });
 }
 
 /// The helper the JIT calls for `symbol`.
@@ -296,12 +293,12 @@ unsafe extern "C" fn records_its_carry(ctx: *mut Ctx, args: *const Value, out: *
         seen.borrow().len()
     });
     unsafe {
-        receiver.release();
-        value.release();
+        drop(OwnedValue::from_raw(receiver));
+        drop(OwnedValue::from_raw(value));
     }
     if calls == 2 && THROW_SECOND.with(std::cell::Cell::get) {
         unsafe {
-            carry.release();
+            drop(OwnedValue::from_raw(carry));
             (*ctx).set_pending("the second entry is refused");
         }
         return THROWN;
@@ -310,7 +307,7 @@ unsafe extern "C" fn records_its_carry(ctx: *mut Ctx, args: *const Value, out: *
         carry
     } else {
         unsafe {
-            carry.release();
+            drop(OwnedValue::from_raw(carry));
         }
         Value::array(NvsArray::new())
     };
@@ -338,10 +335,8 @@ fn three_entries_and_a_seed() -> (Value, Value) {
 
 /// Frees one reference the test holds.
 fn dropped(value: Value) {
-    #[expect(unsafe_code, reason = "the test owns this reference")]
-    unsafe {
-        value.release();
-    }
+    #[expect(unsafe_code, reason = "the test owns exactly this reference")]
+    drop(unsafe { OwnedValue::from_raw(value) });
 }
 
 #[test]
@@ -625,8 +620,8 @@ unsafe fn the_value(args: *const Value) -> i64 {
     let (receiver, value) = unsafe { (*args, *args.add(1)) };
     let number = value.as_int().expect("every entry here is an int");
     unsafe {
-        receiver.release();
-        value.release();
+        drop(OwnedValue::from_raw(receiver));
+        drop(OwnedValue::from_raw(value));
     }
     number
 }

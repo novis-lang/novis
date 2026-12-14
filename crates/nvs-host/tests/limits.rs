@@ -23,7 +23,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicUsize, Ordering}
 
 use nvs_config::Snapshot;
 use nvs_config::capability::{Cap, Scope};
-use nvs_runtime::{Ctx, NvsStr, OutputSink, Value, nvs_safepoint};
+use nvs_runtime::{Ctx, NvsStr, OutputSink, OwnedValue, Value, nvs_safepoint};
 
 /// `body` as a program, which a bare `Box::new` is not once `Isolate::new`
 /// takes anything that becomes one.
@@ -50,7 +50,7 @@ static ENTERED: AtomicUsize = AtomicUsize::new(0);
 unsafe extern "C" fn counts_its_entry(_ctx: *mut Ctx, args: *const Value, out: *mut Value) -> i32 {
     ENTERED.fetch_add(1, Ordering::SeqCst);
     unsafe {
-        (*args).release();
+        drop(OwnedValue::from_raw(*args));
         *out = Value::null();
     }
     nvs_runtime::OK
@@ -75,7 +75,7 @@ unsafe extern "C" fn reports_its_budget(ctx: *mut Ctx, args: *const Value, out: 
     SEEN_CEILING.store(ctx.memory_limit(), Ordering::SeqCst);
     SEEN_OVER.store(ctx.over_memory_limit(), Ordering::SeqCst);
     unsafe {
-        (*args).release();
+        drop(OwnedValue::from_raw(*args));
         *out = Value::null();
     }
     nvs_runtime::OK
@@ -92,7 +92,7 @@ unsafe extern "C" fn reports_its_budget(ctx: *mut Ctx, args: *const Value, out: 
 )]
 unsafe extern "C" fn answers_nothing(_ctx: *mut Ctx, args: *const Value, out: *mut Value) -> i32 {
     unsafe {
-        (*args).release();
+        drop(OwnedValue::from_raw(*args));
         *out = Value::null();
     }
     nvs_runtime::OK
@@ -122,7 +122,7 @@ unsafe extern "C" fn reports_its_time(ctx: *mut Ctx, args: *const Value, out: *m
         Ordering::SeqCst,
     );
     unsafe {
-        (*args).release();
+        drop(OwnedValue::from_raw(*args));
         *out = Value::null();
     }
     nvs_runtime::OK
@@ -163,8 +163,8 @@ unsafe extern "C" fn records_the_report(
             .get(b"limit");
         *SEEN_LIMIT.lock() = named.and_then(|named| named.as_text().map(str::to_owned));
 
-        (*args).release();
-        report.release();
+        drop(OwnedValue::from_raw(*args));
+        drop(OwnedValue::from_raw(report));
         *out = Value::null();
     }
     nvs_runtime::OK
@@ -197,8 +197,8 @@ unsafe extern "C" fn records_the_spawn_report(
             .get(b"limit");
         *SEEN_SPAWN_LIMIT.lock() = named.and_then(|named| named.as_text().map(str::to_owned));
 
-        (*args).release();
-        report.release();
+        drop(OwnedValue::from_raw(*args));
+        drop(OwnedValue::from_raw(report));
         *out = Value::null();
     }
     nvs_runtime::OK
@@ -228,8 +228,8 @@ unsafe extern "C" fn records_the_task_report(
             .get(b"limit");
         *SEEN_TASK_LIMIT.lock() = named.and_then(|named| named.as_text().map(str::to_owned));
 
-        (*args).release();
-        report.release();
+        drop(OwnedValue::from_raw(*args));
+        drop(OwnedValue::from_raw(report));
         *out = Value::null();
     }
     nvs_runtime::OK
@@ -260,8 +260,8 @@ unsafe extern "C" fn records_the_child_memory_report(
         *SEEN_CHILD_MEMORY_LIMIT.lock() =
             named.and_then(|named| named.as_text().map(str::to_owned));
 
-        (*args).release();
-        report.release();
+        drop(OwnedValue::from_raw(*args));
+        drop(OwnedValue::from_raw(report));
         *out = Value::null();
     }
     nvs_runtime::OK
@@ -291,8 +291,8 @@ unsafe extern "C" fn records_the_child_cpu_report(
             .get(b"limit");
         *SEEN_CHILD_CPU_LIMIT.lock() = named.and_then(|named| named.as_text().map(str::to_owned));
 
-        (*args).release();
-        report.release();
+        drop(OwnedValue::from_raw(*args));
+        drop(OwnedValue::from_raw(report));
         *out = Value::null();
     }
     nvs_runtime::OK
@@ -644,7 +644,7 @@ unsafe extern "C" fn meets_a_stale_raise(
     let status = unsafe { nvs_safepoint(ctx) };
     STALE_RAISE_STATUS.store(status, Ordering::SeqCst);
     unsafe {
-        (*args).release();
+        drop(OwnedValue::from_raw(*args));
         *out = Value::null();
     }
     status
@@ -679,7 +679,7 @@ unsafe extern "C" fn overruns_its_widened_ceiling(
     let status = unsafe { nvs_safepoint(ctx) };
     OVERRUN_STATUS.store(status, Ordering::SeqCst);
     unsafe {
-        (*args).release();
+        drop(OwnedValue::from_raw(*args));
         *out = Value::null();
     }
     status

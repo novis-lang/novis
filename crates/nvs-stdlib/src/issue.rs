@@ -82,9 +82,7 @@ mod tests {
         assert_eq!(message.as_str_bytes(), Some(&b"required field missing"[..]));
         assert_eq!(path.as_str_bytes(), Some(&b"address.city"[..]));
         #[expect(unsafe_code, reason = "this frame owns the one reference `one` built")]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     #[test]
@@ -95,8 +93,6 @@ mod tests {
         let array = crate::arr::borrowed(ptr);
         assert_eq!(array.count(), 2);
         #[expect(unsafe_code, reason = "this frame owns the one reference `list` built")]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 }

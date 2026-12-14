@@ -6387,9 +6387,12 @@ mod tests {
         ));
 
         let url = OwnedValue::text(URL);
-        let target =
-            nvs_runtime::call(super::nvs_core_http_allow_url::HELPER, &mut ctx, &[url.get()])
-                .expect("a granted public address is approved");
+        let target = nvs_runtime::call(
+            super::nvs_core_http_allow_url::HELPER,
+            &mut ctx,
+            &[url.get()],
+        )
+        .expect("a granted public address is approved");
         #[expect(
             unsafe_code,
             reason = "the member returns a fresh reference, and this frame owns it"
@@ -6411,8 +6414,11 @@ mod tests {
 
         for empty in ["http:///hook", "http://:8080/hook", "https://@/hook"] {
             let url = OwnedValue::text(empty);
-            let refused =
-                nvs_runtime::call(super::nvs_core_http_allow_url::HELPER, &mut ctx, &[url.get()]);
+            let refused = nvs_runtime::call(
+                super::nvs_core_http_allow_url::HELPER,
+                &mut ctx,
+                &[url.get()],
+            );
             drop(url);
             assert!(refused.is_err(), "`{empty}` was approved");
             let message = ctx.take_pending().expect("the refusal is a thrown error");
@@ -6938,8 +6944,7 @@ mod tests {
         )]
         let answer = unsafe {
             OwnedValue::from_raw(
-                super::request(&mut ctx, &keyed, "patch", "PATCH", 0)
-                    .expect("the origin's answer"),
+                super::request(&mut ctx, &keyed, "patch", "PATCH", 0).expect("the origin's answer"),
             )
         };
         let requests = served.join().expect("the origin thread");
@@ -7398,8 +7403,7 @@ mod tests {
         let mut ctx = Ctx::buffered();
 
         let first = asked(&mut ctx, answer.get(), 64).expect("the body is the document");
-        let second =
-            asked(&mut ctx, answer.get(), 64).expect("a second read finds the same body");
+        let second = asked(&mut ctx, answer.get(), 64).expect("a second read finds the same body");
         assert_eq!(name_of(first.get()), "Grüße", "the field, decoded");
         assert_eq!(
             name_of(second.get()),
@@ -8233,10 +8237,7 @@ mod tests {
         let chained_text = format!("{LEAF}{ISSUER}");
         let alone = OwnedValue::bytes(NvsStr::new(LEAF.as_bytes()));
         let chained = OwnedValue::bytes(NvsStr::new(chained_text.as_bytes()));
-        for (chain, written) in [
-            (alone.get(), LEAF),
-            (chained.get(), chained_text.as_str()),
-        ] {
+        for (chain, written) in [(alone.get(), LEAF), (chained.get(), chained_text.as_str())] {
             let identity = owned_call(
                 super::nvs_core_http_identity_read::HELPER,
                 &mut ctx,

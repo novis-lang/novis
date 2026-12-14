@@ -787,7 +787,7 @@ nvs_runtime::nvs_helper! {
 
 #[cfg(test)]
 mod tests {
-    use nvs_runtime::{Ctx, OutputSink, Value, call};
+    use nvs_runtime::{Ctx, OutputSink, OwnedValue, Value, call};
 
     use super::{CLASS, HIGH_SLOT, LOW_SLOT};
 
@@ -814,8 +814,8 @@ mod tests {
                       `toString` borrowed its receiver rather than consuming it"
         )]
         unsafe {
-            text.release();
-            value.release();
+            drop(OwnedValue::from_raw(text));
+            drop(OwnedValue::from_raw(value));
         }
         out
     }
@@ -921,7 +921,7 @@ mod tests {
                       is the caller's and is borrowed here"
         )]
         unsafe {
-            buffer.release();
+            drop(OwnedValue::from_raw(buffer));
         }
         out
     }
@@ -936,7 +936,7 @@ mod tests {
                       borrowed its argument rather than consuming it"
         )]
         unsafe {
-            subject.release();
+            drop(OwnedValue::from_raw(subject));
         }
         answer
     }
@@ -1019,8 +1019,8 @@ mod tests {
                       argument rather than consuming it"
         )]
         unsafe {
-            answer.release();
-            subject.release();
+            drop(OwnedValue::from_raw(answer));
+            drop(OwnedValue::from_raw(subject));
         }
         parsed
     }
@@ -1052,8 +1052,8 @@ mod tests {
                       rather than consumed its arguments"
         )]
         unsafe {
-            subject.release();
-            formatted.release();
+            drop(OwnedValue::from_raw(subject));
+            drop(OwnedValue::from_raw(formatted));
         }
         assert_eq!(rendered(parsed), text);
     }
@@ -1069,7 +1069,7 @@ mod tests {
                       helper borrowed rather than consumed it"
         )]
         unsafe {
-            subject.release();
+            drop(OwnedValue::from_raw(subject));
         }
         assert_eq!(rendered(parsed), "f9168c5e-ceb2-4faa-b6bf-329bf39fa1e4");
     }
@@ -1119,7 +1119,7 @@ mod tests {
                       helper borrowed rather than consumed it"
         )]
         unsafe {
-            subject.release();
+            drop(OwnedValue::from_raw(subject));
         }
         assert_eq!(super::shown(&long).chars().count(), super::SHOWN_CHARS + 1);
         assert_eq!(

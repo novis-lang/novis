@@ -284,12 +284,13 @@ mod tests {
 
     /// The release a compiled call site owes for a value a member answered.
     fn dropped(value: Value) {
-        #[expect(unsafe_code, reason = "the member transferred what it answered")]
+        #[expect(
+            unsafe_code,
+            reason = "the member transferred exactly the one reference it answered"
+        )]
         // SAFETY: a member's answer carries a reference of its own, and this
         // driver is the caller that would otherwise hold it.
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// A `RunResult` built as `nvs_core_test_run` builds one from a run.

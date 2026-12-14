@@ -234,9 +234,7 @@ mod tests {
             unsafe_code,
             reason = "the test owns the returned reference and is done with it"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
         Some(text)
     }
 

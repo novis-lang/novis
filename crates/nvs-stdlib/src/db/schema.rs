@@ -972,9 +972,7 @@ mod tests {
             reason = "the reference released here is the one this frame was \
                       handed, and nothing else holds it"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// The smallest schema in its array form: one table, one column, and every

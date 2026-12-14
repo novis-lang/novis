@@ -361,8 +361,6 @@ mod tests {
             reason = "this test owns the one reference `id` answered with, and no \
                       callee has seen it"
         )]
-        unsafe {
-            answer.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(answer) });
     }
 }

@@ -978,9 +978,7 @@ mod tests {
                 reason = "this test built exactly one reference per argument, and `format` \
                           borrowed rather than consumed it"
             )]
-            unsafe {
-                argument.release();
-            }
+            drop(unsafe { nvs_runtime::OwnedValue::from_raw(argument) });
         }
     }
 

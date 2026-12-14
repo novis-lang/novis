@@ -1422,7 +1422,7 @@ nvs_runtime::nvs_helper! {
 
 #[cfg(test)]
 mod tests {
-    use nvs_runtime::{Ctx, NvsArray, OutputSink, Value, call};
+    use nvs_runtime::{Ctx, NvsArray, OutputSink, OwnedValue, Value, call};
 
     /// Runs one member through the `rule:errors/propagation` boundary compiled code reaches it
     /// at.
@@ -1451,9 +1451,7 @@ mod tests {
             reason = "the helper handed back the one reference it built, so \
                       this test owns it"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(value) });
         text
     }
 
@@ -1529,9 +1527,7 @@ mod tests {
             reason = "the helper handed back the one reference it built, so \
                       this test owns it"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(value) });
         drawn
     }
 
@@ -1645,9 +1641,7 @@ mod tests {
             reason = "the helper handed back the one reference it built, so \
                       this test owns it"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(value) });
         out
     }
 
@@ -1658,9 +1652,7 @@ mod tests {
             reason = "this test owns the one reference it built, and the \
                       helper borrowed rather than consumed it"
         )]
-        unsafe {
-            subject.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(subject) });
     }
 
     #[test]

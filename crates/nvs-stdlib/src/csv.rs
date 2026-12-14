@@ -1670,7 +1670,7 @@ nvs_runtime::nvs_helper! {
 
 #[cfg(test)]
 mod tests {
-    use nvs_runtime::{Ctx, OutputSink, call};
+    use nvs_runtime::{Ctx, OutputSink, OwnedValue, call};
 
     use super::{NvsArray, NvsStr, Tag, Value, dialect_byte, distinct, write_field};
 
@@ -1687,9 +1687,7 @@ mod tests {
                           argument, and the helper borrowed rather than \
                           consumed it"
             )]
-            unsafe {
-                arg.release();
-            }
+            drop(unsafe { OwnedValue::from_raw(*arg) });
         }
         result
     }
@@ -1712,9 +1710,7 @@ mod tests {
             reason = "a returned heap value carries one fresh reference, which \
                       the caller owns"
         )]
-        unsafe {
-            answer.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(answer) });
         out
     }
 
@@ -1738,9 +1734,7 @@ mod tests {
             reason = "a returned heap value carries one fresh reference, which \
                       the caller owns"
         )]
-        unsafe {
-            semicolons.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(semicolons) });
         assert_eq!(parse("x,y\n", false), parse_fresh("x,y\n"));
     }
 
@@ -1977,12 +1971,8 @@ mod tests {
     #[test]
     fn a_multi_byte_or_empty_separator_throws() {
         for spelling in ["", ";;", "€", "\n"] {
-            let value = Value::text(spelling);
-            assert!(dialect_byte(&value, "parse", "separator").is_err());
-            #[expect(unsafe_code, reason = "the case owns the string it built")]
-            unsafe {
-                value.release();
-            }
+            let value = OwnedValue::text(spelling);
+            assert!(dialect_byte(&value.get(), "parse", "separator").is_err());
         }
     }
 
@@ -2047,9 +2037,7 @@ mod tests {
                           argument, and the helper borrowed rather than \
                           consumed it"
             )]
-            unsafe {
-                arg.release();
-            }
+            drop(unsafe { OwnedValue::from_raw(*arg) });
         }
         answer
     }
@@ -2078,7 +2066,7 @@ mod tests {
                       every other one is accounted for where it was taken"
         )]
         unsafe {
-            value.release();
+            drop(OwnedValue::from_raw(value));
         }
     }
 

@@ -742,9 +742,7 @@ mod tests {
                       produced, and releasing it is what the compiled caller \
                       would do"
         )]
-        unsafe {
-            set.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(set) });
     }
 
     /// A value whose chain head is already taken by something else gets the

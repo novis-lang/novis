@@ -3710,12 +3710,11 @@ mod tests {
                 #[expect(
                     unsafe_code,
                     reason = "the match is alive and owns the slot, so the slot \
-                              is live when the caller's reference is taken"
+                              is live for the length of the call that takes the \
+                              caller's reference"
                 )]
                 // SAFETY: the slot is read out of a live match.
-                unsafe {
-                    slot.retain();
-                }
+                let slot = unsafe { nvs_runtime::OwnedValue::retained(slot) }.into_raw();
                 dropped(value);
                 Ok(slot)
             }
@@ -4127,7 +4126,7 @@ mod tests {
         });
         unsafe {
             for index in 0..2 {
-                (*args.add(index)).release();
+                drop(nvs_runtime::OwnedValue::from_raw(*args.add(index)));
             }
             *out = Value::bool(true);
         }
@@ -4149,7 +4148,7 @@ mod tests {
     ) -> i32 {
         unsafe {
             for index in 0..2 {
-                (*args.add(index)).release();
+                drop(nvs_runtime::OwnedValue::from_raw(*args.add(index)));
             }
             (*ctx).set_pending("a slug is lower case and digits");
         }
@@ -4335,9 +4334,7 @@ mod tests {
             reason = "the helper hands back exactly one fresh reference, and the text \
                       has been copied out of it"
         )]
-        unsafe {
-            answer.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(answer) });
         text
     }
 
@@ -4347,9 +4344,7 @@ mod tests {
             unsafe_code,
             reason = "a test frame owns exactly the reference it built"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// A prepared template of `(tag, text)` pieces, laid out as the compiler
@@ -4917,7 +4912,7 @@ mod tests {
         )]
         unsafe fn release_all(args: *const Value, count: usize) {
             for index in 0..count {
-                unsafe { (*args.add(index)).release() };
+                unsafe { drop(nvs_runtime::OwnedValue::from_raw(*args.add(index))) };
             }
         }
 
@@ -5271,10 +5266,11 @@ mod tests {
                 nvs_runtime::call(super::super::nvs_core_router_dispatch::HELPER, ctx, &[gate])
                     .map(|_| ())
                     .map_err(|_| ctx.take_pending().unwrap_or_default().into_owned());
-            #[expect(unsafe_code, reason = "this frame built the gate and owns it")]
-            unsafe {
-                gate.release();
-            }
+            #[expect(
+                unsafe_code,
+                reason = "this frame built the gate and owns exactly its one reference"
+            )]
+            drop(unsafe { nvs_runtime::OwnedValue::from_raw(gate) });
             (
                 outcome,
                 HEARD.with_borrow_mut(std::mem::take),

@@ -928,6 +928,7 @@ pub(crate) fn rendered(value: Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nvs_runtime::OwnedValue;
 
     /// The two rows `rule:errors/debug-dump` declares, as the registry states them — what
     /// `nvs-types` seeds and what `nvs_ir::lower_call_args` flattens against.
@@ -1004,9 +1005,7 @@ mod tests {
             reason = "this frame built the array and still owns the only \
                       reference to it; the helper borrowed it"
         )]
-        unsafe {
-            tail.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(tail) });
     }
 
     /// `rule:errors/renderings`: a dump renders for the channel its own bytes
@@ -1048,9 +1047,7 @@ mod tests {
             reason = "this frame built the array and still owns the only \
                       reference to it; the helper borrowed it"
         )]
-        unsafe {
-            tail.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(tail) });
     }
 
     /// A context answering an HTTP request and writing a response body, under
@@ -1085,9 +1082,7 @@ mod tests {
             reason = "this frame built the array and still owns the only \
                       reference to it; the helper borrowed it"
         )]
-        unsafe {
-            tail.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(tail) });
     }
 
     /// `rule:errors/debug-dump`'s HTTP rows: inside a request a dump is a
@@ -1211,9 +1206,7 @@ mod tests {
             reason = "this frame built the array and still owns the only \
                       reference to it; the record borrowed it"
         )]
-        unsafe {
-            tail.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(tail) });
     }
 
     /// `rule:testing/the-debug-stream-reaches-the-service-through-the-disk`: a dump of an object
@@ -1264,9 +1257,7 @@ mod tests {
                 reason = "this frame built the array and still owns the only \
                           reference to it; the helper borrowed it"
             )]
-            unsafe {
-                tail.release();
-            }
+            drop(unsafe { OwnedValue::from_raw(tail) });
         }
         let logged = inside
             .take_buffered_diagnostic()
@@ -1353,9 +1344,7 @@ mod tests {
             reason = "this frame built the array and still owns the only \
                       reference to it; the helper borrowed it"
         )]
-        unsafe {
-            tail.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(tail) });
         nvs_runtime::spool::seal_now();
 
         let mut raw = Vec::new();
@@ -1398,10 +1387,11 @@ mod tests {
         // Slot 0 is the call site, which no compiled unit made here.
         let args = [Value::null(), Value::text(&path.to_string_lossy())];
         let answered = nvs_runtime::call(nvs_core_debug_start_trace::HELPER, ctx, &args);
-        #[expect(unsafe_code, reason = "the list holds the one reference it built")]
-        unsafe {
-            args[1].release();
-        }
+        #[expect(
+            unsafe_code,
+            reason = "this frame owns exactly the one reference the list built"
+        )]
+        drop(unsafe { OwnedValue::from_raw(args[1]) });
         answered
             .err()
             .map(|_| ctx.take_pending().unwrap_or_default().into_owned())
@@ -1519,9 +1509,7 @@ mod tests {
             unsafe_code,
             reason = "the call borrowed the one reference this frame built"
         )]
-        unsafe {
-            path.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(path) });
         assert!(
             profile.is_err(),
             "`profile` is not in the mode, and nothing grants the path"
@@ -1552,10 +1540,11 @@ mod tests {
         let start = |ctx: &mut nvs_runtime::Ctx| {
             let args = [Value::null(), Value::text(&path.to_string_lossy())];
             let answered = nvs_runtime::call(nvs_core_debug_start_profile::HELPER, ctx, &args);
-            #[expect(unsafe_code, reason = "the list holds the one reference it built")]
-            unsafe {
-                args[1].release();
-            }
+            #[expect(
+                unsafe_code,
+                reason = "this frame owns exactly the one reference the list built"
+            )]
+            drop(unsafe { OwnedValue::from_raw(args[1]) });
             answered
                 .err()
                 .map(|_| ctx.take_pending().unwrap_or_default().into_owned())
@@ -1604,10 +1593,11 @@ mod tests {
 
         let args = [Value::null(), Value::text("/dev/full")];
         let started = nvs_runtime::call(nvs_core_debug_start_profile::HELPER, &mut ctx, &args);
-        #[expect(unsafe_code, reason = "the list holds the one reference it built")]
-        unsafe {
-            args[1].release();
-        }
+        #[expect(
+            unsafe_code,
+            reason = "this frame owns exactly the one reference the list built"
+        )]
+        drop(unsafe { OwnedValue::from_raw(args[1]) });
         assert!(started.is_ok(), "the create succeeds");
         let stopped = nvs_runtime::call(nvs_core_debug_stop_profile::HELPER, &mut ctx, &[]);
         assert!(
@@ -1660,9 +1650,7 @@ mod tests {
             unsafe_code,
             reason = "the call returned the one reference to the array"
         )]
-        unsafe {
-            answered.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(answered) });
     }
 
     /// `rule:errors/renderings`: `render` answers exactly what a `dump` of the

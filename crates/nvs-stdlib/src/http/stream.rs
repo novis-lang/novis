@@ -1452,9 +1452,7 @@ mod tests {
             reason = "each caller owns exactly this reference and reads the value no more"
         )]
         // SAFETY: the caller hands over the one reference it owns.
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// Releases what a dispatch handed back: the event, and the id its block
@@ -2151,9 +2149,7 @@ mod tests {
                 reason = "this frame owns the list `headers` answered with, and it is not \
                           its caller's"
             )]
-            unsafe {
-                list.release();
-            }
+            drop(unsafe { nvs_runtime::OwnedValue::from_raw(list) });
             read
         };
         assert_eq!(headers("Set-Cookie"), ["a=1", "b=2"]);

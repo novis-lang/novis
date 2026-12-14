@@ -1174,9 +1174,7 @@ mod tests {
             unsafe_code,
             reason = "a test frame owns exactly the reference it built or was answered with"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// `Core\Decimal::allocate($amount, $weights)`'s parts, or the sentence

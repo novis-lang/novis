@@ -5859,7 +5859,7 @@ fn probed_sigma_context(c: char) -> SigmaContext {
 
 #[cfg(test)]
 mod tests {
-    use nvs_runtime::{Ctx, NvsArray, NvsStr, OutputSink, Value, call};
+    use nvs_runtime::{Ctx, NvsArray, NvsStr, OutputSink, OwnedValue, Value, call};
 
     /// Runs one member through the `rule:errors/propagation` boundary compiled code reaches it
     /// at, releasing every string this test built afterwards — the helper
@@ -5875,7 +5875,7 @@ mod tests {
                           consumed it"
             )]
             unsafe {
-                arg.release();
+                drop(OwnedValue::from_raw(*arg));
             }
         }
         result
@@ -5897,7 +5897,7 @@ mod tests {
                       the caller owns"
         )]
         unsafe {
-            result.release();
+            drop(OwnedValue::from_raw(result));
         }
         text
     }
@@ -6244,7 +6244,7 @@ mod tests {
                       subject, and the helper borrowed it"
         )]
         unsafe {
-            subject.release();
+            drop(OwnedValue::from_raw(subject));
         }
     }
 
@@ -6293,7 +6293,7 @@ mod tests {
                       subject, and the helper borrowed it"
         )]
         unsafe {
-            large.release();
+            drop(OwnedValue::from_raw(large));
         }
     }
 
@@ -6524,7 +6524,7 @@ mod tests {
                           argument, and the helper borrowed it"
             )]
             unsafe {
-                arg.release();
+                drop(OwnedValue::from_raw(arg));
             }
         }
     }
@@ -6714,7 +6714,7 @@ mod tests {
                           argument, and the helper borrowed it"
             )]
             unsafe {
-                arg.release();
+                drop(OwnedValue::from_raw(arg));
             }
         }
     }
@@ -7568,7 +7568,7 @@ mod tests {
                           argument, and the helper borrowed it"
             )]
             unsafe {
-                arg.release();
+                drop(OwnedValue::from_raw(arg));
             }
         }
     }
@@ -8202,7 +8202,7 @@ mod tests {
                 reason = "the case owns the one reference `chunk` returned"
             )]
             unsafe {
-                answer.release();
+                drop(OwnedValue::from_raw(answer));
             }
             pieces
         };
@@ -8246,7 +8246,7 @@ mod tests {
                 reason = "the case owns the one reference `graphemes` returned"
             )]
             unsafe {
-                answer.release();
+                drop(OwnedValue::from_raw(answer));
             }
             pieces
         };
@@ -8530,7 +8530,7 @@ mod tests {
                           argument, and the helpers borrowed them"
             )]
             unsafe {
-                value.release();
+                drop(OwnedValue::from_raw(value));
             }
         }
     }
@@ -8596,7 +8596,7 @@ mod tests {
                 reason = "the case owns the one reference `codePoints` returned"
             )]
             unsafe {
-                answer.release();
+                drop(OwnedValue::from_raw(answer));
             }
             numbers
         };

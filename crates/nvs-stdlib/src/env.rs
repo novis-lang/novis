@@ -756,8 +756,8 @@ mod tests {
                       the first"
         )]
         unsafe {
-            answered.release();
-            argument.release();
+            drop(nvs_runtime::OwnedValue::from_raw(answered));
+            drop(nvs_runtime::OwnedValue::from_raw(argument));
         }
         out
     }

@@ -218,9 +218,10 @@ mod tests {
             }));
         });
         // SAFETY: the caller passed one live retained slot and a writable
-        // result; releasing the receiver is this callee's half of that contract.
+        // result. This callee owns that slot's one reference, and dropping its
+        // handle releases the receiver, which is this callee's half of the contract.
         unsafe {
-            args.read().release();
+            drop(nvs_runtime::OwnedValue::from_raw(args.read()));
             *out = Value::null();
         }
         nvs_runtime::OK
@@ -308,7 +309,7 @@ mod tests {
     )]
     fn release(handler: Value) {
         // SAFETY: one reference, held by this frame and by nothing else.
-        unsafe { handler.release() };
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(handler) });
     }
 
     /// The handler is not entered by the delivery: it runs at a safepoint, as

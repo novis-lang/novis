@@ -121,7 +121,7 @@
 //! nothing current uses them. `Sha3` and `Crc32c` are in: SHA-3 uses the same
 //! traits as the SHA-2 family, and CRC32C is the checksum object stores send.
 
-use nvs_runtime::{Fault, NvsArray, NvsStr, ObjHeader, Value};
+use nvs_runtime::{Fault, NvsArray, NvsStr, ObjHeader, OwnedValue, Value};
 use sha2::Digest as _;
 use subtle::ConstantTimeEq as _;
 
@@ -1216,16 +1216,15 @@ nvs_runtime::nvs_helper! {
         // Refused before the retain, so a `mixed` that reached here leaves the
         // stream exactly as it found it.
         let _ = data_of(args, 1, "update")?;
-        #[expect(
-            unsafe_code,
-            reason = "the chunk array takes over a reference of its own, and \
-                      the argument's belongs to the caller"
-        )]
-        unsafe {
-            args[1].retain();
-        }
         crate::identity_store::edit(receiver, CHUNKS_SLOT, &STREAM, "update", |chunks| {
-            chunks.append(args[1]);
+            // The chunk array takes a reference of its own; the argument's
+            // belongs to the caller.
+            #[expect(
+                unsafe_code,
+                reason = "the argument is live for the length of the call"
+            )]
+            let chunk = unsafe { OwnedValue::retained(args[1]) };
+            chunks.append(chunk.into_raw());
         })?;
         Ok(Value::null())
     }
@@ -1494,24 +1493,18 @@ mod tests {
         let mut agreed = 0_usize;
         for (left, right, want) in table {
             let args = [
-                Value::bytes(NvsStr::new(left)),
-                Value::bytes(NvsStr::new(right)),
+                OwnedValue::bytes(NvsStr::new(left)),
+                OwnedValue::bytes(NvsStr::new(right)),
             ];
-            let answer = nvs_runtime::call(nvs_core_hash_equals::HELPER, &mut ctx, &args)
-                .expect("`equals` is total over two `bytes`")
-                .as_bool();
+            let answer = nvs_runtime::call(
+                nvs_core_hash_equals::HELPER,
+                &mut ctx,
+                &args.each_ref().map(OwnedValue::get),
+            )
+            .expect("`equals` is total over two `bytes`")
+            .as_bool();
             assert_eq!(answer, Some(want), "{left:?} against {right:?}");
             agreed += 1;
-            for value in args {
-                #[expect(
-                    unsafe_code,
-                    reason = "this test owns the one reference it built for each \
-                              operand, and `equals` borrowed rather than consumed it"
-                )]
-                unsafe {
-                    value.release();
-                }
-            }
         }
         assert_eq!(agreed, table.len());
     }
@@ -1524,9 +1517,7 @@ mod tests {
                 reason = "every caller built the value itself and hands over its \
                           only reference; the members it was passed to borrowed it"
             )]
-            unsafe {
-                value.release();
-            }
+            drop(unsafe { OwnedValue::from_raw(value) });
         }
     }
 

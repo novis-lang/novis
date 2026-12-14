@@ -6588,12 +6588,13 @@ mod tests {
 
     /// The release a compiled call site owes for a value a member answered.
     fn dropped(value: Value) {
-        #[expect(unsafe_code, reason = "the member transferred what it answered")]
+        #[expect(
+            unsafe_code,
+            reason = "the member transferred exactly the one reference it answered"
+        )]
         // SAFETY: a member's answer carries a reference of its own, and this
         // driver is the caller that would otherwise hold it.
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// `Core\Test::request`'s bag reaches the program as the request's own
@@ -6722,7 +6723,7 @@ mod tests {
     unsafe extern "C" fn answering(_ctx: *mut Ctx, args: *const Value, out: *mut Value) -> i32 {
         unsafe {
             for slot in 0..2 {
-                (*args.add(slot)).release();
+                drop(nvs_runtime::OwnedValue::from_raw(*args.add(slot)));
             }
             out.write(Value::int(ANSWERED));
         }
@@ -8838,7 +8839,7 @@ mod tests {
                 .map_or(-1, |at| i64::try_from(at).unwrap_or(-2));
             SAW.store(nanos, Ordering::SeqCst);
             unsafe {
-                (*args).release();
+                drop(nvs_runtime::OwnedValue::from_raw(*args));
                 out.write(Value::null());
             }
             nvs_runtime::OK
@@ -8854,7 +8855,7 @@ mod tests {
         )]
         unsafe extern "C" fn throws(ctx: *mut Ctx, args: *const Value, out: *mut Value) -> i32 {
             let ctx = unsafe { &mut *ctx };
-            unsafe { (*args).release() };
+            unsafe { drop(nvs_runtime::OwnedValue::from_raw(*args)) };
             let by = crate::time::duration_of(1);
             let answered = nvs_runtime::call(nvs_core_test_advance::HELPER, ctx, &[by]);
             dropped(by);
@@ -9074,7 +9075,7 @@ mod tests {
             out: *mut Value,
         ) -> i32 {
             let ctx = unsafe { &mut *ctx };
-            unsafe { (*args).release() };
+            unsafe { drop(nvs_runtime::OwnedValue::from_raw(*args)) };
             for _ in 0..CAUGHT {
                 assert!(asserted(ctx, false, None).is_err());
             }
@@ -9096,7 +9097,7 @@ mod tests {
             out: *mut Value,
         ) -> i32 {
             let ctx = unsafe { &mut *ctx };
-            unsafe { (*args).release() };
+            unsafe { drop(nvs_runtime::OwnedValue::from_raw(*args)) };
             match nvs_runtime::call(
                 nvs_core_test_assert_true::HELPER,
                 ctx,
@@ -9124,7 +9125,7 @@ mod tests {
             out: *mut Value,
         ) -> i32 {
             let ctx = unsafe { &mut *ctx };
-            unsafe { (*args).release() };
+            unsafe { drop(nvs_runtime::OwnedValue::from_raw(*args)) };
             assert!(asserted(ctx, false, None).is_err());
             let by = crate::time::duration_of(1);
             let answered = nvs_runtime::call(nvs_core_test_advance::HELPER, ctx, &[by]);
@@ -9147,7 +9148,7 @@ mod tests {
         )]
         unsafe extern "C" fn holds(ctx: *mut Ctx, args: *const Value, out: *mut Value) -> i32 {
             let ctx = unsafe { &mut *ctx };
-            unsafe { (*args).release() };
+            unsafe { drop(nvs_runtime::OwnedValue::from_raw(*args)) };
             assert!(asserted(ctx, true, None).is_ok());
             unsafe { out.write(Value::null()) };
             nvs_runtime::OK

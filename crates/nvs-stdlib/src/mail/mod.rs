@@ -1911,6 +1911,8 @@ fn lease_for(
 
 #[cfg(test)]
 mod tests {
+    use nvs_runtime::OwnedValue;
+
     use super::*;
 
     mod mail_pause;
@@ -2056,14 +2058,7 @@ mod tests {
             "a name inside the address string is not read"
         );
 
-        #[expect(unsafe_code, reason = "this test owns every value it made")]
-        // SAFETY: each value carries the one reference this test made or was given, and none is
-        // read after this.
-        unsafe {
-            for value in args.into_iter().chain([sent, again]) {
-                value.release();
-            }
-        }
+        release(args.into_iter().chain([sent, again]));
     }
 
     /// A context that grants the block `site` under `nvs test`, and `fs.read` over `read` when it
@@ -2115,13 +2110,11 @@ mod tests {
 
     /// Frees every value of a test.
     fn release(values: impl IntoIterator<Item = Value>) {
-        #[expect(unsafe_code, reason = "each test owns every value it passes here")]
-        // SAFETY: each value carries the one reference its test made or was given, and none is
-        // read after this.
-        unsafe {
-            for value in values {
-                value.release();
-            }
+        for value in values {
+            #[expect(unsafe_code, reason = "each test owns every value it passes here")]
+            // SAFETY: each value carries the one reference its test made or was given, and the
+            // handle adopts it and frees it at once.
+            drop(unsafe { OwnedValue::from_raw(value) });
         }
     }
 
@@ -2413,16 +2406,15 @@ mod tests {
 
         #[expect(
             unsafe_code,
-            reason = "the message's array takes one reference to `logo`"
+            reason = "`logo` is live for the length of the call, and the message's array \
+                      takes the one reference it retains"
         )]
-        // SAFETY: `logo` is live, and the extra reference is released with `args`.
-        unsafe {
-            logo.retain();
-        }
+        // SAFETY: `logo` is live, and the reference retained here is released with `args`.
+        let lent = unsafe { OwnedValue::retained(logo) }.into_raw();
         let args = send_args(
             markup(&format!("<img src=\"{src_text}\" alt=\"Logo\">")),
             Value::null(),
-            vec![logo],
+            vec![lent],
         );
         let sent =
             nvs_runtime::call(nvs_core_mail_send::HELPER, &mut ctx, &args).expect("a kept send");

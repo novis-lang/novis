@@ -7232,8 +7232,12 @@ mod tests {
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let subject = OwnedValue::from(array);
-        let result = call(super::nvs_core_arr_count::HELPER, &mut ctx, &[subject.get()])
-            .expect("counting an array never fails");
+        let result = call(
+            super::nvs_core_arr_count::HELPER,
+            &mut ctx,
+            &[subject.get()],
+        )
+        .expect("counting an array never fails");
         assert_eq!(result.as_uint(), Some(1));
         drop(subject);
     }
@@ -7372,10 +7376,14 @@ mod tests {
             }
             let subject = OwnedValue::from(array);
             let mut ctx = Ctx::new(OutputSink::Sink);
-            let answer = call(super::nvs_core_arr_is_list::HELPER, &mut ctx, &[subject.get()])
-                .expect("asking never fails")
-                .as_bool()
-                .expect("isList returns a bool");
+            let answer = call(
+                super::nvs_core_arr_is_list::HELPER,
+                &mut ctx,
+                &[subject.get()],
+            )
+            .expect("asking never fails")
+            .as_bool()
+            .expect("isList returns a bool");
             drop(subject);
             answer
         };
@@ -7394,9 +7402,13 @@ mod tests {
         let subject = OwnedValue::from(array);
         let mut ctx = Ctx::new(OutputSink::Sink);
         assert_eq!(
-            call(super::nvs_core_arr_is_list::HELPER, &mut ctx, &[subject.get()])
-                .expect("asking never fails")
-                .as_bool(),
+            call(
+                super::nvs_core_arr_is_list::HELPER,
+                &mut ctx,
+                &[subject.get()]
+            )
+            .expect("asking never fails")
+            .as_bool(),
             Some(false)
         );
         drop(subject);
@@ -8668,7 +8680,13 @@ mod tests {
         let kept = call(
             super::nvs_core_arr_difference::HELPER,
             &mut ctx,
-            &[a.get(), b.get(), Value::int(0), Value::null(), Value::null()],
+            &[
+                a.get(),
+                b.get(),
+                Value::int(0),
+                Value::null(),
+                Value::null(),
+            ],
         )
         .expect("two arrays and the default options are what diff takes");
         assert_eq!(
@@ -8705,7 +8723,13 @@ mod tests {
         let kept = call(
             super::nvs_core_arr_intersection::HELPER,
             &mut ctx,
-            &[a.get(), b.get(), Value::int(0), Value::null(), Value::null()],
+            &[
+                a.get(),
+                b.get(),
+                Value::int(0),
+                Value::null(),
+                Value::null(),
+            ],
         )
         .expect("two arrays and the default options are what intersect takes");
         assert_eq!(entries_of(kept), vec![(b"two".to_vec(), b"2".to_vec())]);
@@ -9269,16 +9293,24 @@ mod tests {
         mixed.append(Value::int(3));
         mixed.append(Value::float(0.5));
         let numbers = OwnedValue::from(mixed);
-        let promoted = call(super::nvs_core_arr_product::HELPER, &mut ctx, &[numbers.get()])
-            .expect("an int and a float multiply");
+        let promoted = call(
+            super::nvs_core_arr_product::HELPER,
+            &mut ctx,
+            &[numbers.get()],
+        )
+        .expect("an int and a float multiply");
         assert_eq!(promoted.as_float(), Some(1.5));
 
         let mut large = NvsArray::new();
         large.append(Value::int(i64::MAX));
         large.append(Value::int(2));
         let doubled = OwnedValue::from(large);
-        let status = call(super::nvs_core_arr_product::HELPER, &mut ctx, &[doubled.get()])
-            .expect_err("the product leaves `int`'s range");
+        let status = call(
+            super::nvs_core_arr_product::HELPER,
+            &mut ctx,
+            &[doubled.get()],
+        )
+        .expect_err("the product leaves `int`'s range");
         assert_eq!(status, nvs_runtime::THROWN);
         drop(numbers);
         drop(doubled);
@@ -9313,8 +9345,12 @@ mod tests {
             thirds.append(Value::decimal(super::Decimal::from_i64(entry)));
         }
         let exact = OwnedValue::from(thirds);
-        let third = call(super::nvs_core_arr_average::HELPER, &mut ctx, &[exact.get()])
-            .expect("three decimals have a mean");
+        let third = call(
+            super::nvs_core_arr_average::HELPER,
+            &mut ctx,
+            &[exact.get()],
+        )
+        .expect("three decimals have a mean");
         assert_eq!(third.tag_byte(), Tag::Decimal as u8);
         assert_eq!(
             third.as_decimal(),
@@ -9536,12 +9572,13 @@ mod tests {
         let subject = OwnedValue::from(array);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let answer = call(super::nvs_core_arr_first::HELPER, &mut ctx, &[subject.get()])
-            .expect("a one-entry array");
-        #[expect(
-            unsafe_code,
-            reason = "the answer is a fresh reference this test owns"
-        )]
+        let answer = call(
+            super::nvs_core_arr_first::HELPER,
+            &mut ctx,
+            &[subject.get()],
+        )
+        .expect("a one-entry array");
+        #[expect(unsafe_code, reason = "the answer is a fresh reference this test owns")]
         let answer = unsafe { OwnedValue::from_raw(answer) };
         #[expect(
             unsafe_code,

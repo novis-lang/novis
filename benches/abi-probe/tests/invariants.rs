@@ -392,28 +392,26 @@ fn engine_recursion_is_bounded_before_the_stack_is() {
 /// decoder chose, which is the half that distinguishes a refusal from a fault.
 fn decode_on_this_stack(document: &str) -> Result<(), i32> {
     let mut ctx = nvs_runtime::Ctx::buffered();
-    let text = nvs_runtime::Value::text(document);
+    let text = nvs_runtime::OwnedValue::text(document);
     let answer = nvs_runtime::call(
         nvs_stdlib::json::nvs_core_json_decode::HELPER,
         &mut ctx,
         // The default `maximumDepth`; a compiled call site that names no option
         // passes the bag's constant, which is this same number.
         &[
-            text,
+            text.get(),
             nvs_runtime::Value::uint(nvs_stdlib::json::DEFAULT_MAX_DEPTH),
         ],
     );
-    #[expect(
-        unsafe_code,
-        reason = "the caller owns both references: a helper borrows its \
-                  parameters and releases none of them, and a decoded document \
-                  is handed back with its reference transferred"
-    )]
-    unsafe {
-        text.release();
-        if let Ok(value) = answer {
-            value.release();
-        }
-    }
-    answer.map(|_| ())
+    // A helper borrows its parameters, so the text is still this frame's.
+    drop(text);
+    answer.map(|value| {
+        #[expect(
+            unsafe_code,
+            reason = "a decoded document is handed back with its reference \
+                      transferred, so this frame owns exactly that one"
+        )]
+        let document = unsafe { nvs_runtime::OwnedValue::from_raw(value) };
+        drop(document);
+    })
 }

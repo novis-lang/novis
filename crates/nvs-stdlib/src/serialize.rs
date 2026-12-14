@@ -192,7 +192,7 @@ nvs_runtime::nvs_helper! {
 
 #[cfg(test)]
 mod tests {
-    use nvs_runtime::{Ctx, NvsArray, NvsStr, Value};
+    use nvs_runtime::{Ctx, NvsArray, NvsStr, OwnedValue, Value};
 
     /// A graph with every scalar kind, a string key, a list and a nested
     /// array, so the payload has a value boundary of each kind to cut at.
@@ -225,9 +225,7 @@ mod tests {
             unsafe_code,
             reason = "the caller owns the one reference `encode` returned"
         )]
-        unsafe {
-            payload.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(payload) });
         octets
     }
 
@@ -241,9 +239,7 @@ mod tests {
             unsafe_code,
             reason = "the test built the payload and releases it once"
         )]
-        unsafe {
-            payload.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(payload) });
         answer
     }
 
@@ -272,8 +268,8 @@ mod tests {
             reason = "the test owns both graphs, and releases each once"
         )]
         unsafe {
-            back.release();
-            value.release();
+            drop(OwnedValue::from_raw(back));
+            drop(OwnedValue::from_raw(value));
         }
     }
 
@@ -290,17 +286,13 @@ mod tests {
             unsafe_code,
             reason = "the test built the fixture and releases it once"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(value) });
         let back = decoded(&mut ctx, &whole).expect("the whole payload is accepted");
         #[expect(
             unsafe_code,
             reason = "the caller owns the one reference `decode` returned"
         )]
-        unsafe {
-            back.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(back) });
         let mut longer = whole.clone();
         longer.push(0);
         let refused = (0..whole.len())
@@ -308,10 +300,11 @@ mod tests {
             .chain([longer.as_slice()])
             .filter(|octets| match decoded(&mut ctx, octets) {
                 Ok(value) => {
-                    #[expect(unsafe_code, reason = "an accepted cut is released once")]
-                    unsafe {
-                        value.release();
-                    }
+                    #[expect(
+                        unsafe_code,
+                        reason = "`decode` returned exactly one reference, which the test owns"
+                    )]
+                    drop(unsafe { OwnedValue::from_raw(value) });
                     false
                 }
                 Err(why) => why.contains(r"Core\Serialize::decode()"),

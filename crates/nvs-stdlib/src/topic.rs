@@ -224,7 +224,7 @@ use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
-use nvs_runtime::{Ctx, Delivery, Fault, Inbox, ThrownClass, Value, budget};
+use nvs_runtime::{Ctx, Delivery, Fault, Inbox, OwnedValue, ThrownClass, Value, budget};
 
 use crate::registry::{
     ClassDoc, CoreClass, CoreMethod, CoreTy, ErrorDoc, MethodDoc, ParamDoc, Qual, TextOrigin,
@@ -807,24 +807,17 @@ pub fn publish_text(config: Option<Arc<nvs_config::Snapshot>>, topic: &str, text
     if let Some(config) = config {
         publisher.set_config(config);
     }
-    let name = Value::text(topic);
-    let payload = Value::text(text);
+    // The member borrows both arguments, and each subscriber was queued the
+    // encoded bytes, so both values are freed as soon as the call returns.
+    let name = OwnedValue::text(topic);
+    let payload = OwnedValue::text(text);
     let reached = nvs_runtime::call(
         nvs_core_topic_publish::HELPER,
         &mut publisher,
-        &[name, payload],
+        &[name.get(), payload.get()],
     );
-    #[expect(
-        unsafe_code,
-        reason = "this frame owns the two references it built for the arguments, \
-                  and the member borrows rather than takes them"
-    )]
-    // SAFETY: nothing else points at either value — each subscriber was queued
-    // the encoded bytes, not the value.
-    unsafe {
-        name.release();
-        payload.release();
-    }
+    drop(name);
+    drop(payload);
     reached.ok().and_then(|count| count.as_uint()).unwrap_or(0)
 }
 
@@ -971,17 +964,9 @@ mod tests {
 
     /// One `subscribe`/`unsubscribe` call, with the name as an argument.
     fn call(member: nvs_runtime::Helper, ctx: &mut Ctx, topic: &str) -> Result<Value, i32> {
-        let name = Value::text(topic);
-        let answered = nvs_runtime::call(member, ctx, &[name]);
-        #[expect(
-            unsafe_code,
-            reason = "the case owns the reference it made for the argument, and \
-                      the call borrows rather than takes it"
-        )]
-        // SAFETY: nothing else points at the name this case built.
-        unsafe {
-            name.release();
-        }
+        let name = nvs_runtime::OwnedValue::text(topic);
+        let answered = nvs_runtime::call(member, ctx, &[name.get()]);
+        drop(name);
         answered
     }
 
@@ -1132,20 +1117,15 @@ mod tests {
     /// One `publish` call, with the name and a text payload as arguments, and
     /// the count it answered.
     fn publish(ctx: &mut Ctx, topic: &str, text: &str) -> Result<u64, i32> {
-        let name = Value::text(topic);
-        let payload = Value::text(text);
-        let answered = nvs_runtime::call(nvs_core_topic_publish::HELPER, ctx, &[name, payload]);
-        #[expect(
-            unsafe_code,
-            reason = "the case owns the two references it made for the arguments, and \
-                      the call borrows rather than takes them"
-        )]
-        // SAFETY: nothing else points at the values this case built — the copy
-        // each subscriber was queued is its own allocation.
-        unsafe {
-            name.release();
-            payload.release();
-        }
+        let name = nvs_runtime::OwnedValue::text(topic);
+        let payload = nvs_runtime::OwnedValue::text(text);
+        let answered = nvs_runtime::call(
+            nvs_core_topic_publish::HELPER,
+            ctx,
+            &[name.get(), payload.get()],
+        );
+        drop(name);
+        drop(payload);
         answered.map(|count| count.as_uint().expect("`publish` answers a `uint`"))
     }
 
@@ -1167,11 +1147,12 @@ mod tests {
 
     /// Releases a value this frame owns one reference to.
     fn release(value: Value) {
-        #[expect(unsafe_code, reason = "the caller owns the one reference it passes")]
+        #[expect(
+            unsafe_code,
+            reason = "the caller owns exactly the one reference it passes"
+        )]
         // SAFETY: nothing else points at a value a decode just made.
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// A class table that declares `class` with one property, `text`, anchored
@@ -1763,9 +1744,7 @@ mod tests {
                       `receive` borrowed rather than took it"
         )]
         // SAFETY: nothing else points at the connection value this case built.
-        unsafe {
-            conn.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(conn) });
 
         // And the publisher carries on to everybody else, which is the half of
         // the rule a bound alone would not give.

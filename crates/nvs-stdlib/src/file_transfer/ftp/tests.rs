@@ -708,9 +708,7 @@ fn sent(
         unsafe_code,
         reason = "the test owns the one reference it built, and `send` only reads it"
     )]
-    unsafe {
-        content.release();
-    }
+    drop(unsafe { nvs_runtime::OwnedValue::from_raw(content) });
     written
 }
 

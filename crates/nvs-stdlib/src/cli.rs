@@ -5899,7 +5899,7 @@ mod tests {
             &mut ctx,
             &[handle.get(), last.get()],
         )
-            .expect_err("an outer handle painted over the region inside it");
+        .expect_err("an outer handle painted over the region inside it");
         let refusal = ctx
             .take_pending()
             .expect("the refusal says nothing at all")

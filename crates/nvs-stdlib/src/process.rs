@@ -2127,7 +2127,10 @@ mod tests {
         for one in argv {
             array.append(Value::text(one));
         }
-        #[expect(unsafe_code, reason = "the caller hands over the three options it built")]
+        #[expect(
+            unsafe_code,
+            reason = "the caller hands over the three options it built"
+        )]
         let [cwd, env, timeout] = options.map(|option| unsafe { OwnedValue::from_raw(option) });
         // The handle carries a reference of its own to the path, so every argument is dropped
         // once the call returns.
@@ -2358,7 +2361,10 @@ mod tests {
             "a read after the end answered a chunk"
         );
 
-        #[expect(unsafe_code, reason = "this scope owns the result `wait` answered with")]
+        #[expect(
+            unsafe_code,
+            reason = "this scope owns the result `wait` answered with"
+        )]
         let result = unsafe {
             OwnedValue::from_raw(
                 nvs_runtime::call(
@@ -2426,7 +2432,10 @@ mod tests {
             .expect("a child reading its input takes a write");
             drop(data);
         }
-        #[expect(unsafe_code, reason = "this scope owns the result `wait` answered with")]
+        #[expect(
+            unsafe_code,
+            reason = "this scope owns the result `wait` answered with"
+        )]
         let result = unsafe {
             OwnedValue::from_raw(
                 nvs_runtime::call(
@@ -2546,7 +2555,10 @@ mod tests {
             ctx.take_pending().is_none(),
             "a `kill` of a child that is running refused"
         );
-        #[expect(unsafe_code, reason = "this scope owns the result `wait` answered with")]
+        #[expect(
+            unsafe_code,
+            reason = "this scope owns the result `wait` answered with"
+        )]
         let result = unsafe {
             OwnedValue::from_raw(
                 nvs_runtime::call(
@@ -2590,7 +2602,10 @@ mod tests {
             &[handle.get()],
         )
         .expect("a live child is one the operating system will end");
-        #[expect(unsafe_code, reason = "this scope owns the result `wait` answered with")]
+        #[expect(
+            unsafe_code,
+            reason = "this scope owns the result `wait` answered with"
+        )]
         let result = unsafe {
             OwnedValue::from_raw(
                 nvs_runtime::call(
@@ -2777,7 +2792,10 @@ mod tests {
         .expect("a live child is one the operating system will end");
         #[expect(unsafe_code, reason = "this scope owns the handle `spawn` built")]
         let waited = unsafe { OwnedValue::from_raw(spawn_on(&mut ctx, quick)) };
-        #[expect(unsafe_code, reason = "this scope owns the result `wait` answered with")]
+        #[expect(
+            unsafe_code,
+            reason = "this scope owns the result `wait` answered with"
+        )]
         let result = unsafe {
             OwnedValue::from_raw(
                 nvs_runtime::call(
@@ -3061,7 +3079,10 @@ mod tests {
         for one in argv {
             array.append(Value::text(one));
         }
-        #[expect(unsafe_code, reason = "the caller hands over the three options it built")]
+        #[expect(
+            unsafe_code,
+            reason = "the caller hands over the three options it built"
+        )]
         let [cwd, env, timeout] = options.map(|option| unsafe { OwnedValue::from_raw(option) });
         let args = [
             OwnedValue::text(program),

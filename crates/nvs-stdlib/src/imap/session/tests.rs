@@ -717,9 +717,7 @@ fn fetch_returns_a_parsed_message_with_its_uid() {
         reason = "the message was built here and nothing else holds it"
     )]
     // SAFETY: `fetch` returns one reference, owned by this test.
-    unsafe {
-        message.release();
-    }
+    drop(unsafe { nvs_runtime::OwnedValue::from_raw(message) });
 
     let parsed = crate::mail::receive::message_of(MESSAGE.as_bytes());
     let object = crate::instance::receiver(parsed, class, MEMBER).expect("a message");
@@ -737,9 +735,7 @@ fn fetch_returns_a_parsed_message_with_its_uid() {
         reason = "the message was built here and nothing else holds it"
     )]
     // SAFETY: `message_of` returns one reference, owned by this test.
-    unsafe {
-        parsed.release();
-    }
+    drop(unsafe { nvs_runtime::OwnedValue::from_raw(parsed) });
 
     drop(ctx);
     let heard = thread.join().expect("the fake server");

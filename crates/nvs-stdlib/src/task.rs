@@ -708,7 +708,7 @@ mod tests {
     };
     use nvs_runtime::{
         CALLABLE_ARITY_SLOT, CALLABLE_INVOKE, CALLABLE_PARAM_TAG_ANY, CALLABLE_PARAM_TAGS_SLOT,
-        ClassTable, Ctx, MethodRow, NvsArray, NvsFn, NvsObj, NvsStr, Value,
+        ClassTable, Ctx, MethodRow, NvsArray, NvsFn, NvsObj, NvsStr, OwnedValue, Value,
     };
 
     /// How many times [`counts_a_run`] was called. Registering must never call
@@ -725,7 +725,7 @@ mod tests {
     unsafe extern "C" fn counts_a_run(_ctx: *mut Ctx, args: *const Value, out: *mut Value) -> i32 {
         RUNS.fetch_add(1, Ordering::SeqCst);
         unsafe {
-            (*args).release();
+            drop(OwnedValue::from_raw(*args));
             *out = Value::null();
         }
         nvs_runtime::OK
@@ -895,7 +895,7 @@ mod tests {
             reason = "the test built the callable and owns its last reference"
         )]
         unsafe {
-            callable.release();
+            drop(OwnedValue::from_raw(callable));
         }
     }
 
@@ -959,7 +959,7 @@ mod tests {
     )]
     unsafe extern "C" fn answers_seven(_ctx: *mut Ctx, args: *const Value, out: *mut Value) -> i32 {
         unsafe {
-            (*args).release();
+            drop(OwnedValue::from_raw(*args));
             *out = Value::int(7);
         }
         nvs_runtime::OK
@@ -977,7 +977,7 @@ mod tests {
         out: *mut Value,
     ) -> i32 {
         unsafe {
-            (*args).release();
+            drop(OwnedValue::from_raw(*args));
             *out = Value::int(11);
         }
         nvs_runtime::OK
@@ -1075,8 +1075,8 @@ mod tests {
             reason = "the test owns the answer and the shape, and the shape owns both callables"
         )]
         unsafe {
-            answer.release();
-            shape.release();
+            drop(OwnedValue::from_raw(answer));
+            drop(OwnedValue::from_raw(shape));
         }
     }
 
@@ -1093,7 +1093,7 @@ mod tests {
             .as_int()
             .expect("this test's entries are ints");
         for index in 0..2 {
-            unsafe { (*args.add(index)).release() };
+            drop(unsafe { OwnedValue::from_raw(*args.add(index)) });
         }
         unsafe {
             *out = Value::int(entry * 10);
@@ -1119,7 +1119,7 @@ mod tests {
             .to_vec();
         named.extend_from_slice(format!("={entry}").as_bytes());
         for index in 0..3 {
-            unsafe { (*args.add(index)).release() };
+            drop(unsafe { OwnedValue::from_raw(*args.add(index)) });
         }
         #[expect(
             clippy::disallowed_methods,
@@ -1233,10 +1233,10 @@ mod tests {
             reason = "the test built all four values and owns their last references"
         )]
         unsafe {
-            subject.release();
-            empty.release();
-            by_value.release();
-            by_key.release();
+            drop(OwnedValue::from_raw(subject));
+            drop(OwnedValue::from_raw(empty));
+            drop(OwnedValue::from_raw(by_value));
+            drop(OwnedValue::from_raw(by_key));
         }
     }
 }

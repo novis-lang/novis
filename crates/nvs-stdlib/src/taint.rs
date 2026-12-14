@@ -208,7 +208,7 @@ nvs_runtime::nvs_helper! {
 
 #[cfg(test)]
 mod tests {
-    use nvs_runtime::{Ctx, NvsStr, StrHeader, Value};
+    use nvs_runtime::{Ctx, NvsStr, OwnedValue, StrHeader, Value};
 
     /// `assertTrusted` is the identity at run time: the answer is the
     /// argument's own allocation with one more owner, and the reason is never
@@ -244,14 +244,14 @@ mod tests {
                     2,
                     "the answer is one more owner"
                 );
-                answer.release();
+                drop(OwnedValue::from_raw(answer));
                 assert_eq!(
                     NvsStr::refcount_of(header),
                     1,
                     "releasing it leaves the caller's"
                 );
-                value.release();
-                reason.release();
+                drop(OwnedValue::from_raw(value));
+                drop(OwnedValue::from_raw(reason));
             }
         }
     }
@@ -280,9 +280,9 @@ mod tests {
                       both arguments, each released once"
         )]
         unsafe {
-            answer.release();
-            value.release();
-            reason.release();
+            drop(OwnedValue::from_raw(answer));
+            drop(OwnedValue::from_raw(value));
+            drop(OwnedValue::from_raw(reason));
         }
     }
 }

@@ -1863,9 +1863,7 @@ mod tests {
             reason = "the reference released here is the one this frame was \
                       handed, and nothing else holds the instance"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// `rule:core-classes/db-statement-members`'s `{ timeout?: Duration }`, over

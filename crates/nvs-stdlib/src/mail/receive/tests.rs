@@ -277,10 +277,9 @@ fn a_message_with_no_headers_is_an_empty_message() {
             unsafe_code,
             reason = "the message was built here and nothing else holds it"
         )]
-        // SAFETY: `message_of` returns one reference, owned by this test.
-        unsafe {
-            message.release();
-        }
+        // SAFETY: `message_of` returns one reference, owned by this test, which the handle
+        // adopts and frees.
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(message) });
     }
 }
 

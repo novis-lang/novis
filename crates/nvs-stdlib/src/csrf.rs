@@ -606,9 +606,7 @@ mod tests {
             reason = "the reference released here is the one the case took, and every \
                       other one is accounted for where it was taken"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// `Core\Csrf::issue` as a program reaches it — through the symbol the

@@ -898,9 +898,7 @@ mod tests {
                 reason = "this test owns the one reference it built for the \
                           subject, and every method above borrowed it"
             )]
-            unsafe {
-                value.release();
-            }
+            drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
         }
     }
 
@@ -911,9 +909,7 @@ mod tests {
             reason = "each test owns the one reference it built for its \
                       subject, and every method it called borrowed it"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// A long text with wide units everywhere, and one that is all one-byte.

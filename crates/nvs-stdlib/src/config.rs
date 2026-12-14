@@ -521,7 +521,7 @@ fn of_toml(value: &toml::Value) -> Value {
 mod tests {
     use std::sync::Arc;
 
-    use nvs_runtime::{Ctx, NvsArray, Value, call};
+    use nvs_runtime::{Ctx, NvsArray, OwnedValue, Value, call};
 
     use super::{
         PREPARED_APPLICATION, PREPARED_SECRET, nvs_core_config_all, nvs_core_config_get,
@@ -549,21 +549,18 @@ mod tests {
     }
 
     /// One `string` argument, as a call site builds it.
-    fn text(value: &str) -> Value {
-        Value::text(value)
+    fn text(value: &str) -> OwnedValue {
+        OwnedValue::text(value)
     }
 
     /// What a member answered as text, or `None` where it answered `null`.
     fn answered_text(value: Value) -> Option<String> {
-        let out = value.as_str_bytes().map(|bytes| {
+        #[expect(unsafe_code, reason = "this frame owns the reference the member built")]
+        let value = unsafe { OwnedValue::from_raw(value) };
+        value.get().as_str_bytes().map(|bytes| {
             String::from_utf8(bytes.to_vec())
                 .expect("`rule:types/bytes` guarantees a `string` is UTF-8")
-        });
-        #[expect(unsafe_code, reason = "this frame owns the reference the member built")]
-        unsafe {
-            value.release();
-        }
-        out
+        })
     }
 
     /// `Core\Config::get`'s answer for `name`, called the way lowering calls
@@ -579,19 +576,10 @@ mod tests {
         let answered = call(
             nvs_core_config_get::HELPER,
             ctx,
-            &[Value::int(word), argument],
+            &[Value::int(word), argument.get()],
         )
         .expect("`get` refuses nothing");
-        let out = answered_text(answered);
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns the argument it built, and the member \
-                      borrows rather than consumes it"
-        )]
-        unsafe {
-            argument.release();
-        }
-        out
+        answered_text(answered)
     }
 
     /// `Core\Config::set`'s answer for a name and a value, called from the
@@ -608,18 +596,14 @@ mod tests {
 
     /// `Core\Config::set` with `word` as its argument 0.
     fn set_with(ctx: &mut Ctx, word: i64, name: &str, value: &str) -> bool {
-        let args = [Value::int(word), text(name), text(value)];
-        let answered = call(nvs_core_config_set::HELPER, ctx, &args)
-            .expect("a refusal is `false` and never a fault");
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns the two arguments it built, and the \
-                      member borrows rather than consumes them"
-        )]
-        unsafe {
-            args[1].release();
-            args[2].release();
-        }
+        let args = [OwnedValue::int(word), text(name), text(value)];
+        let answered = call(
+            nvs_core_config_set::HELPER,
+            ctx,
+            &args.each_ref().map(OwnedValue::get),
+        )
+        .expect("a refusal is `false` and never a fault");
+        drop(args);
         answered.as_bool().expect("`set` answers a bool")
     }
 
@@ -641,18 +625,15 @@ mod tests {
         let answered = call(
             nvs_core_config_restore::HELPER,
             ctx,
-            &[Value::int(word), argument],
+            &[Value::int(word), argument.get()],
         )
         .expect("`restore` refuses nothing");
         #[expect(
             unsafe_code,
-            reason = "this frame owns the argument it built, and the answer is \
-                      the `null` a `void` member leaves behind"
+            reason = "the answer is the `null` a `void` member leaves behind, \
+                      which this frame owns"
         )]
-        unsafe {
-            answered.release();
-            argument.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(answered) });
     }
 
     /// `Core\Config::all`'s answer, in the order the member reported it.

@@ -4332,7 +4332,7 @@ nvs_runtime::nvs_helper! {
 
 #[cfg(test)]
 mod tests {
-    use nvs_runtime::{Ctx, OutputSink, Tag, Value, call};
+    use nvs_runtime::{Ctx, OutputSink, OwnedValue, Tag, Value, call};
 
     use super::{
         ATTRIBUTES_SLOT, CHILDREN_SLOT, CLASS, DOCTYPE_REFUSAL, KIND, KIND_NAME, KIND_SLOT, Kind,
@@ -4363,7 +4363,7 @@ mod tests {
                       built, or one a member answered with. A reader keeps its own \
                       reference to its input"
         )]
-        let released = |value: Value| unsafe { value.release() };
+        let released = |value: Value| drop(unsafe { OwnedValue::from_raw(value) });
         let fatal = |result: Result<Value, i32>, member: &str, expired: bool| {
             if expired {
                 assert_eq!(result.err(), Some(nvs_runtime::FATAL), "{member}");
@@ -4961,8 +4961,8 @@ mod tests {
                       references are the nodes' own"
         )]
         unsafe {
-            tree.release();
-            source.release();
+            drop(OwnedValue::from_raw(tree));
+            drop(OwnedValue::from_raw(source));
         }
     }
 
@@ -5025,8 +5025,8 @@ mod tests {
             reason = "both answers are references this test was handed and now owns"
         )]
         unsafe {
-            name.release();
-            uri.release();
+            drop(OwnedValue::from_raw(name));
+            drop(OwnedValue::from_raw(uri));
         }
         described
     }
@@ -5148,7 +5148,7 @@ mod tests {
                 reason = "the node is the reference `read` answered with, and this test owns it"
             )]
             unsafe {
-                node.release();
+                drop(OwnedValue::from_raw(node));
             }
         }
         assert_eq!(
@@ -5161,9 +5161,9 @@ mod tests {
             reason = "this test owns the references the two doors answered with"
         )]
         unsafe {
-            reader.release();
-            tree.release();
-            source.release();
+            drop(OwnedValue::from_raw(reader));
+            drop(OwnedValue::from_raw(tree));
+            drop(OwnedValue::from_raw(source));
         }
     }
 
@@ -6434,7 +6434,7 @@ mod tests {
                       has to give it back"
         )]
         unsafe {
-            value.release();
+            drop(OwnedValue::from_raw(value));
         }
     }
 

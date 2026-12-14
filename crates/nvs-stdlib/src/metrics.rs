@@ -516,9 +516,7 @@ mod tests {
             reason = "this frame built the name and still owns the only reference to it; the \
                       member borrowed it"
         )]
-        unsafe {
-            name.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(name) });
         answer
     }
 

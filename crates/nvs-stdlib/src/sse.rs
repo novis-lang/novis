@@ -1219,9 +1219,7 @@ mod tests {
             reason = "this test owns the reference it built, and a `Core` member \
                       borrows its arguments rather than consuming them"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// Door two opening the cell: the head the connection is handed declares

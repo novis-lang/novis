@@ -323,8 +323,6 @@ mod tests {
             assert_eq!(filed(&ctx, kind), [label]);
         }
         #[expect(unsafe_code, reason = "the case owns the value it built")]
-        unsafe {
-            block.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(block) });
     }
 }

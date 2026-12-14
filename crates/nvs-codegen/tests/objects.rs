@@ -729,11 +729,10 @@ echo (new Holder())->rank == Rank::Low ? \"\" : \"?\";
             );
             #[expect(
                 unsafe_code,
-                reason = "the call returned one reference, and the check only read it"
+                reason = "the call returned one reference, the check only read it, \
+                          and this test owns exactly that one"
             )]
-            unsafe {
-                value.release();
-            }
+            drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
         }
     }
 }

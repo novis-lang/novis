@@ -1918,9 +1918,7 @@ mod tests {
             reason = "the reference released here is the one this frame owns, \
                       and nothing else holds the text"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// `Core\Db::quoteIdentifier` decides with [`nvs_db::is_bare_identifier`]
@@ -2230,7 +2228,7 @@ mod tests {
                       built, and releases each exactly once"
         )]
         unsafe {
-            marker.release();
+            drop(nvs_runtime::OwnedValue::from_raw(marker));
             assert_eq!(
                 nvs_runtime::NvsArray::refcount_of(array),
                 before,
@@ -2238,7 +2236,7 @@ mod tests {
                  took, so a request marking a list per row neither leaks the \
                  lists nor frees one the caller is still holding"
             );
-            values.release();
+            drop(nvs_runtime::OwnedValue::from_raw(values));
         }
     }
 
@@ -2354,8 +2352,6 @@ mod tests {
             reason = "the handle released here is the one this frame built, and \
                       nothing else holds it"
         )]
-        unsafe {
-            handle.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(handle) });
     }
 }

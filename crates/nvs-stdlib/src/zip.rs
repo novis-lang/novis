@@ -1539,6 +1539,17 @@ nvs_runtime::nvs_helper! {
 mod tests {
     use super::*;
 
+    /// The one fresh reference a helper call answered with, owned by the test.
+    fn owned(answer: Value) -> OwnedValue {
+        #[expect(
+            unsafe_code,
+            reason = "a helper call answers one fresh reference, which the test owns"
+        )]
+        unsafe {
+            OwnedValue::from_raw(answer)
+        }
+    }
+
     /// A bound roomy enough not to be the subject of a test that is about
     /// something else.
     const ROOMY: Bound = Bound {
@@ -1765,32 +1776,20 @@ mod tests {
     /// What `entries` returns for `written`, called the way a program calls it:
     /// the names in order, or `None` where the member threw.
     fn listed(ctx: &mut Ctx, written: &[Written<'_>]) -> Option<Vec<String>> {
-        let raw = Value::bytes(NvsStr::new(&archive(written)));
-        let names = nvs_runtime::call(nvs_core_zip_entries::HELPER, ctx, &[raw])
+        let raw = OwnedValue::bytes(NvsStr::new(&archive(written)));
+        nvs_runtime::call(nvs_core_zip_entries::HELPER, ctx, &[raw.get()])
             .ok()
             .map(|answer| {
-                let names = crate::str::Elements::of(
-                    answer.array_ptr().expect("`entries` returns an array"),
+                let answer = owned(answer);
+                crate::str::Elements::of(
+                    answer
+                        .get()
+                        .array_ptr()
+                        .expect("`entries` returns an array"),
                 )
                 .map(|name| name.as_text().expect("a name is a string").to_owned())
-                .collect();
-                #[expect(
-                    unsafe_code,
-                    reason = "the case owns the one reference `entries` returned"
-                )]
-                unsafe {
-                    answer.release();
-                }
-                names
-            });
-        #[expect(
-            unsafe_code,
-            reason = "the case owns the archive's one reference, and the member only borrowed it"
-        )]
-        unsafe {
-            raw.release();
-        }
-        names
+                .collect()
+            })
     }
 
     /// The member answers the central directory's order, which is not sorted
@@ -1858,38 +1857,29 @@ mod tests {
         ratio: u64,
     ) -> Result<Vec<u8>, String> {
         let args = [
-            Value::bytes(NvsStr::new(raw)),
-            Value::text(name),
-            Value::uint(bytes),
-            Value::uint(ratio),
+            OwnedValue::bytes(NvsStr::new(raw)),
+            OwnedValue::text(name),
+            OwnedValue::uint(bytes),
+            OwnedValue::uint(ratio),
         ];
-        let answer = match nvs_runtime::call(nvs_core_zip_read::HELPER, ctx, &args) {
+        match nvs_runtime::call(
+            nvs_core_zip_read::HELPER,
+            ctx,
+            &args.each_ref().map(OwnedValue::get),
+        ) {
             Ok(answer) => {
-                let octets = answer.as_bytes().expect("`read` returns bytes").to_vec();
-                #[expect(
-                    unsafe_code,
-                    reason = "the case owns the one reference `read` returned"
-                )]
-                unsafe {
-                    answer.release();
-                }
-                Ok(octets)
+                let answer = owned(answer);
+                Ok(answer
+                    .get()
+                    .as_bytes()
+                    .expect("`read` returns bytes")
+                    .to_vec())
             }
             Err(_) => Err(ctx
                 .take_pending()
                 .expect("the refusal is a throw a program can catch")
                 .into_owned()),
-        };
-        for arg in args {
-            #[expect(
-                unsafe_code,
-                reason = "the case owns each argument's one reference, and the member only borrowed it"
-            )]
-            unsafe {
-                arg.release();
-            }
         }
-        answer
     }
 
     /// The member reads one entry whole, and each half of the bound holds on
@@ -2691,28 +2681,22 @@ mod tests {
         ratio: u64,
     ) -> Result<u64, String> {
         let args = [
-            Value::bytes(NvsStr::new(raw)),
-            Value::text(&destination.to_string_lossy()),
-            Value::uint(bytes),
-            Value::uint(ratio),
+            OwnedValue::bytes(NvsStr::new(raw)),
+            OwnedValue::text(&destination.to_string_lossy()),
+            OwnedValue::uint(bytes),
+            OwnedValue::uint(ratio),
         ];
-        let answer = match nvs_runtime::call(nvs_core_zip_extract::HELPER, ctx, &args) {
+        match nvs_runtime::call(
+            nvs_core_zip_extract::HELPER,
+            ctx,
+            &args.each_ref().map(OwnedValue::get),
+        ) {
             Ok(answer) => Ok(answer.as_uint().expect("`extract` returns a uint")),
             Err(_) => Err(ctx
                 .take_pending()
                 .expect("the refusal is a throw a program can catch")
                 .into_owned()),
-        };
-        for arg in args {
-            #[expect(
-                unsafe_code,
-                reason = "the case owns each argument's one reference, and the member only borrowed it"
-            )]
-            unsafe {
-                arg.release();
-            }
         }
-        answer
     }
 
     /// The member writes every file under the destination and counts files
@@ -2783,9 +2767,7 @@ mod tests {
     fn release(values: &[Value]) {
         for value in values {
             #[expect(unsafe_code, reason = "the case owns each value's one reference")]
-            unsafe {
-                value.release();
-            }
+            drop(unsafe { OwnedValue::from_raw(*value) });
         }
     }
 

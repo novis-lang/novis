@@ -234,9 +234,7 @@ pub(crate) mod tests {
             unsafe_code,
             reason = "a test frame owns exactly the reference it built"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// The `LogicError` message a fault carries, or a panic naming what it was

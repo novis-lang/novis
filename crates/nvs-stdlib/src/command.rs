@@ -1321,10 +1321,8 @@ mod tests {
             reason = "these are the references `matched` made and handed to \
                       this frame, and no callee has seen them"
         )]
-        unsafe {
-            for value in values {
-                value.release();
-            }
+        for value in values {
+            drop(unsafe { OwnedValue::from_raw(value) });
         }
     }
 
@@ -1877,7 +1875,7 @@ mod tests {
         });
         unsafe {
             for index in 0..3 {
-                (*args.add(index)).release();
+                drop(OwnedValue::from_raw(*args.add(index)));
             }
             *out = Value::uint(HANDLER_STATUS);
         }
@@ -1933,7 +1931,7 @@ mod tests {
         });
         unsafe {
             for index in 0..2 {
-                (*args.add(index)).release();
+                drop(OwnedValue::from_raw(*args.add(index)));
             }
             *out = Value::bool(true);
         }
@@ -1955,7 +1953,7 @@ mod tests {
     ) -> i32 {
         unsafe {
             for index in 0..2 {
-                (*args.add(index)).release();
+                drop(OwnedValue::from_raw(*args.add(index)));
             }
             (*ctx).set_pending("no target is spelled `prod`");
         }

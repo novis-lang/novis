@@ -2673,10 +2673,8 @@ mod tests {
             reason = "this frame owns the one reference each `build` and \
                       `Value::object` produced, and releases each once"
         )]
-        unsafe {
-            for value in [forged, other, genuine, node] {
-                value.release();
-            }
+        for value in [forged, other, genuine, node] {
+            drop(unsafe { OwnedValue::from_raw(value) });
         }
     }
 
@@ -2693,9 +2691,7 @@ mod tests {
             reason = "this frame owns the one reference `build` produced, and \
                       releasing it is what the compiled caller would do"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(value) });
     }
 
     /// Bytes that name `desc`'s class with its own slot names, each `null`.
@@ -2774,10 +2770,8 @@ mod tests {
     /// Releases each value this frame owns one reference to.
     fn release_all(values: impl IntoIterator<Item = Value>) {
         #[expect(unsafe_code, reason = "the caller owns one reference to each")]
-        unsafe {
-            for value in values {
-                value.release();
-            }
+        for value in values {
+            drop(unsafe { OwnedValue::from_raw(value) });
         }
     }
 
@@ -2850,11 +2844,12 @@ mod tests {
             .expect("a URI reference");
         release_all([text]);
         // `encode` consumes one reference, so it gets one of its own.
-        #[expect(unsafe_code, reason = "this frame owns `made`")]
-        unsafe {
-            made.retain();
-        }
-        let bytes = nvs_runtime::encode(made).expect("a `Core\\Uri` states its slot types");
+        #[expect(
+            unsafe_code,
+            reason = "this frame owns `made`, so it is live for the call"
+        )]
+        let lent = unsafe { OwnedValue::retained(made) }.into_raw();
+        let bytes = nvs_runtime::encode(lent).expect("a `Core\\Uri` states its slot types");
         let resolve = nvs_runtime::Receiving::over(None, Some(core_class_desc));
         let back = nvs_runtime::decode(&bytes, &resolve).expect("the bytes `encode` wrote decode");
         assert!(
@@ -2906,11 +2901,12 @@ mod tests {
         assert!(decoded.to_string().contains(&sentence), "{decoded}");
         let built = build(class, [Value::null(), Value::int(7)]);
         // `encode` consumes one reference, so it gets one of its own.
-        #[expect(unsafe_code, reason = "this frame owns `built`")]
-        unsafe {
-            built.retain();
-        }
-        let Err(encoded) = nvs_runtime::encode(built) else {
+        #[expect(
+            unsafe_code,
+            reason = "this frame owns `built`, so it is live for the call"
+        )]
+        let lent = unsafe { OwnedValue::retained(built) }.into_raw();
+        let Err(encoded) = nvs_runtime::encode(lent) else {
             panic!("{} encoded with no stated slot types", class.name);
         };
         assert_eq!(

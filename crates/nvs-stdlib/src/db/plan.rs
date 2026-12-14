@@ -277,9 +277,9 @@ mod tests {
                       member handed back, and releases each exactly once"
         )]
         unsafe {
-            answered.release();
-            value.release();
-            converged.release();
+            drop(nvs_runtime::OwnedValue::from_raw(answered));
+            drop(nvs_runtime::OwnedValue::from_raw(value));
+            drop(nvs_runtime::OwnedValue::from_raw(converged));
         }
     }
 
@@ -353,9 +353,7 @@ mod tests {
             reason = "this frame owns the plan it built and releases it exactly once; \
                       a `bool` answer holds no reference"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// Every step's reason slot is the sentence the emitter wrote for **that**
@@ -449,9 +447,9 @@ mod tests {
         )]
         unsafe {
             for read in answers {
-                read.release();
+                drop(nvs_runtime::OwnedValue::from_raw(read));
             }
-            value.release();
+            drop(nvs_runtime::OwnedValue::from_raw(value));
         }
     }
 
@@ -514,8 +512,6 @@ mod tests {
             unsafe_code,
             reason = "this frame owns the plan it built and releases it exactly once"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 }

@@ -954,9 +954,7 @@ mod tests {
     /// Frees the one reference this frame owns.
     fn released(value: Value) {
         #[expect(unsafe_code, reason = "the case owns the one reference it releases")]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// A scratch file holding `content`.

@@ -1055,12 +1055,13 @@ mod tests {
 
     /// Releases the reference a member's answer carries.
     fn dropped(value: Value) {
-        #[expect(unsafe_code, reason = "the member transferred what it answered")]
+        #[expect(
+            unsafe_code,
+            reason = "the member transferred exactly the one reference it answered"
+        )]
         // SAFETY: a member's answer carries a reference of its own, and this
         // driver is the caller that would otherwise hold it.
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// The element of `list` at `index`, borrowed from the list.

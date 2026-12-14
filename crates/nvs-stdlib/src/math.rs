@@ -2523,7 +2523,7 @@ fn group_into(digits: &str, separator: &[u8], out: &mut Vec<u8>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nvs_runtime::{Ctx, call};
+    use nvs_runtime::{Ctx, OwnedValue, call};
 
     /// A member end to end through the `rule:errors/propagation` boundary compiled code will
     /// reach it at, as `crate::arr`'s own tests do.
@@ -2567,7 +2567,7 @@ mod tests {
             reason = "the result carries the one reference this test owns"
         )]
         unsafe {
-            value.release();
+            drop(OwnedValue::from_raw(value));
         }
         text
     }
@@ -2693,8 +2693,8 @@ mod tests {
             reason = "each literal carries the one reference this test owns"
         )]
         unsafe {
-            comma.release();
-            point.release();
+            drop(OwnedValue::from_raw(comma));
+            drop(OwnedValue::from_raw(point));
         }
     }
 
@@ -2724,8 +2724,8 @@ mod tests {
         drop(ctx);
         #[expect(unsafe_code, reason = "the case owns the literals it made")]
         unsafe {
-            point.release();
-            separator.release();
+            drop(OwnedValue::from_raw(point));
+            drop(OwnedValue::from_raw(separator));
         }
     }
 
@@ -2751,7 +2751,7 @@ mod tests {
                     reason = "the literal carries the one reference this test owns"
                 )]
                 unsafe {
-                    text.release();
+                    drop(OwnedValue::from_raw(text));
                 }
                 assert_eq!(read.as_int(), Some(value), "{value} in base {base}");
             }
@@ -3889,7 +3889,7 @@ mod tests {
                         reason = "the result carries the one reference this test owns"
                     )]
                     unsafe {
-                        value.release();
+                        drop(OwnedValue::from_raw(value));
                     }
                     Ok(text)
                 }
@@ -3944,7 +3944,7 @@ mod tests {
                 reason = "the argument carries the one reference this test owns"
             )]
             unsafe {
-                arg.release();
+                drop(OwnedValue::from_raw(arg));
             }
             match result {
                 Ok(value) => Ok(value.as_int().expect("an int result")),
@@ -4017,7 +4017,7 @@ mod tests {
                         reason = "the result carries the one reference this test owns"
                     )]
                     unsafe {
-                        value.release();
+                        drop(OwnedValue::from_raw(value));
                     }
                     Ok(written)
                 }
@@ -4031,8 +4031,8 @@ mod tests {
                 reason = "the two separators carry the one reference this test owns"
             )]
             unsafe {
-                args[2].release();
-                args[3].release();
+                drop(OwnedValue::from_raw(args[2]));
+                drop(OwnedValue::from_raw(args[3]));
             }
             result
         };

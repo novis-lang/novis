@@ -5442,9 +5442,7 @@ mod tests {
             unsafe_code,
             reason = "a test frame owns exactly the reference it built"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// A user's secret reaches the record only sealed: the entry `setSecret` leaves holds
@@ -6692,7 +6690,7 @@ mod tests {
         out: *mut Value,
     ) -> i32 {
         unsafe {
-            (*args).release();
+            drop(nvs_runtime::OwnedValue::from_raw(*args));
             every_write(&mut *ctx);
             *out = Value::null();
         }

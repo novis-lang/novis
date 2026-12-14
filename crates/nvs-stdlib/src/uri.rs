@@ -4328,8 +4328,12 @@ mod tests {
     fn uri_of(text: &str) -> Value {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let argument = OwnedValue::text(text);
-        let uri = call(super::nvs_core_uri_parse::HELPER, &mut ctx, &[argument.get()])
-            .expect("every subject here is a URI reference");
+        let uri = call(
+            super::nvs_core_uri_parse::HELPER,
+            &mut ctx,
+            &[argument.get()],
+        )
+        .expect("every subject here is a URI reference");
         drop(argument);
         uri
     }
@@ -4337,10 +4341,7 @@ mod tests {
     /// `Core\Uri::parse($left)->compareTo(Core\Uri::parse($right))`.
     fn compared(left: &str, right: &str) -> i64 {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns both instances `uri_of` built"
-        )]
+        #[expect(unsafe_code, reason = "this frame owns both instances `uri_of` built")]
         let (left, right) = unsafe {
             (
                 OwnedValue::from_raw(uri_of(left)),
@@ -4370,9 +4371,16 @@ mod tests {
         let mut ctx = Ctx::new(OutputSink::Sink);
         #[expect(unsafe_code, reason = "this frame owns the instance it was handed")]
         let uri = unsafe { OwnedValue::from_raw(uri) };
-        let answer = call(super::nvs_core_uri_to_string::HELPER, &mut ctx, &[uri.get()])
-            .expect("`toString` reads a slot and never throws");
-        #[expect(unsafe_code, reason = "this frame owns the reference `toString` returned")]
+        let answer = call(
+            super::nvs_core_uri_to_string::HELPER,
+            &mut ctx,
+            &[uri.get()],
+        )
+        .expect("`toString` reads a slot and never throws");
+        #[expect(
+            unsafe_code,
+            reason = "this frame owns the reference `toString` returned"
+        )]
         let answer = unsafe { OwnedValue::from_raw(answer) };
         let out = String::from_utf8(
             answer
@@ -4397,8 +4405,12 @@ mod tests {
     fn tried(text: &str) -> Option<String> {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let argument = OwnedValue::text(text);
-        let answer = call(super::nvs_core_uri_try_parse::HELPER, &mut ctx, &[argument.get()])
-            .expect("`tryParse` answers `null` where `parse` throws");
+        let answer = call(
+            super::nvs_core_uri_try_parse::HELPER,
+            &mut ctx,
+            &[argument.get()],
+        )
+        .expect("`tryParse` answers `null` where `parse` throws");
         drop(argument);
         (answer.tag() != Some(super::Tag::Null)).then(|| text_of(answer))
     }
@@ -4427,7 +4439,12 @@ mod tests {
             let mut ctx = Ctx::new(OutputSink::Sink);
             let argument = OwnedValue::text(subject);
             assert!(
-                call(super::nvs_core_uri_parse::HELPER, &mut ctx, &[argument.get()]).is_err(),
+                call(
+                    super::nvs_core_uri_parse::HELPER,
+                    &mut ctx,
+                    &[argument.get()]
+                )
+                .is_err(),
                 "`parse` throws on {subject:?}"
             );
             drop(argument);
@@ -4573,7 +4590,10 @@ mod tests {
         #[expect(unsafe_code, reason = "this frame owns the instance `uri_of` built")]
         let uri = unsafe { OwnedValue::from_raw(uri_of(text)) };
         let answer = call(member, &mut ctx, &[uri.get()]).expect("a reader never throws");
-        #[expect(unsafe_code, reason = "this frame owns the reference the reader returned")]
+        #[expect(
+            unsafe_code,
+            reason = "this frame owns the reference the reader returned"
+        )]
         let answer = unsafe { OwnedValue::from_raw(answer) };
         let value = answer.get();
         let out = value.as_int().map(|port| port.to_string()).or_else(|| {

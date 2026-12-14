@@ -814,10 +814,10 @@ mod tests {
         )]
         unsafe {
             for held in &args[leading.len()..leading.len() + strings.len()] {
-                held.release();
+                drop(nvs_runtime::OwnedValue::from_raw(*held));
             }
             if let Ok(value) = answer {
-                value.release();
+                drop(nvs_runtime::OwnedValue::from_raw(value));
             }
         }
         answer.map(|_| ()).map_err(|_| {
@@ -972,16 +972,14 @@ mod tests {
 
         // The CLDR pattern, through the member that takes one as a `string`
         // beside the text it reads.
-        let named = text("UTC");
-        let zone = nvs_runtime::call(time::nvs_core_time_zone_of::HELPER, &mut ctx, &[named])
-            .expect("`UTC` is an identifier the zone database carries");
-        #[expect(
-            unsafe_code,
-            reason = "this frame built the identifier the zone was named by"
-        )]
-        unsafe {
-            named.release();
-        }
+        let named = nvs_runtime::OwnedValue::text("UTC");
+        let zone = nvs_runtime::call(
+            time::nvs_core_time_zone_of::HELPER,
+            &mut ctx,
+            &[named.get()],
+        )
+        .expect("`UTC` is an identifier the zone database carries");
+        drop(named);
         for pattern in ["j", "'abc", "V"] {
             let checked = cldr::validate(pattern).expect_err("a refusal");
             let thrown = ran(
@@ -1019,8 +1017,6 @@ mod tests {
             .expect("the runtime reads what the checker prepared");
         }
         #[expect(unsafe_code, reason = "this frame owns the zone the cases shared")]
-        unsafe {
-            zone.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(zone) });
     }
 }

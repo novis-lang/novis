@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use nvs_host::{Completion, Isolate, Output, Program, Scheduler};
-use nvs_runtime::{Ctx, OutputSink, TaskRoot, Value};
+use nvs_runtime::{Ctx, OutputSink, OwnedValue, TaskRoot, Value};
 use nvs_stdlib::html::{nvs_core_html_escape, nvs_core_html_later};
 
 thread_local! {
@@ -88,9 +88,7 @@ fn release(value: Value) {
         unsafe_code,
         reason = "every caller passes a reference it owns and never reads it again"
     )]
-    unsafe {
-        value.release();
-    }
+    drop(unsafe { OwnedValue::from_raw(value) });
 }
 
 /// The body every hand-written callable shares: release the receiver, run
@@ -107,7 +105,7 @@ unsafe fn invoke(
     body: impl FnOnce(&mut Ctx) -> Result<Value, i32>,
 ) -> i32 {
     unsafe {
-        (*args).release();
+        drop(OwnedValue::from_raw(*args));
         match body(&mut *ctx) {
             Ok(value) => {
                 *out = value;

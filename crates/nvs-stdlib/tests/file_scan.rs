@@ -551,11 +551,10 @@ fn trio(
         unsafe_code,
         reason = "the member takes over one reference, and the test keeps the one it has"
     )]
-    // SAFETY: `walk` is live, because the test still holds its reference.
-    unsafe {
-        walk.retain();
-    }
-    nvs_runtime::call(member, ctx, &[walk]).map_err(|status| {
+    // SAFETY: `walk` is live for the length of the call, because the test still holds its
+    // reference. The new reference goes to the member.
+    let handed = unsafe { nvs_runtime::OwnedValue::retained(walk) }.into_raw();
+    nvs_runtime::call(member, ctx, &[handed]).map_err(|status| {
         assert_eq!(
             status,
             nvs_runtime::THROWN,
@@ -990,14 +989,13 @@ fn skip_never_opens_a_matching_folder() {
             unsafe_code,
             reason = "`advance` takes over one reference, and the test keeps the one it has"
         )]
-        // SAFETY: `whole` is live, because the test still holds its reference.
-        unsafe {
-            whole.retain();
-        }
+        // SAFETY: `whole` is live for the length of the call, because the test still holds its
+        // reference. The new reference goes to `advance`.
+        let handed = unsafe { nvs_runtime::OwnedValue::retained(whole) }.into_raw();
         match nvs_runtime::call(
             nvs_stdlib::io::nvs_core_io_walk_advance::HELPER,
             &mut ctx,
-            &[whole],
+            &[handed],
         ) {
             Ok(more) if more.as_bool() == Some(true) => {}
             Ok(_) => break Ok(()),

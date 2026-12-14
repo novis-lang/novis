@@ -1694,6 +1694,18 @@ nvs_runtime::nvs_helper! {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nvs_runtime::OwnedValue;
+
+    /// The one fresh reference a helper call answered with, owned by the test.
+    fn owned(answer: Value) -> OwnedValue {
+        #[expect(
+            unsafe_code,
+            reason = "a helper call answers one fresh reference, which the test owns"
+        )]
+        unsafe {
+            OwnedValue::from_raw(answer)
+        }
+    }
 
     /// `rule:http-server/time-is-bounded-inside-a-helper`: every member of
     /// the class walks its input in pieces and polls between them. Each one
@@ -1708,9 +1720,10 @@ mod tests {
     fn every_encoding_stops_at_an_expired_deadline() {
         let size = PIECE * nvs_runtime::DEADLINE_POLL_BATCH * 2;
         let symbols = "a".repeat(size);
-        let text = Value::text(&symbols);
-        let upper = Value::text(&symbols.to_ascii_uppercase());
-        let octets = Value::bytes(NvsStr::new(symbols.as_bytes()));
+        let text_handle = OwnedValue::text(&symbols);
+        let upper_handle = OwnedValue::text(&symbols.to_ascii_uppercase());
+        let octets_handle = OwnedValue::bytes(NvsStr::new(symbols.as_bytes()));
+        let (text, upper, octets) = (text_handle.get(), upper_handle.get(), octets_handle.get());
         let mut tried = 0_usize;
         for method in CLASS.methods {
             let member = method.name;
@@ -1760,29 +1773,15 @@ mod tests {
                 );
                 // The same call under a live deadline finishes, so the FATAL
                 // above is the deadline's.
-                let live = nvs_runtime::call(helper, &mut nvs_runtime::Ctx::buffered(), &args)
-                    .unwrap_or_else(|status| panic!("{member} {args:?} ended {status}"));
-                #[expect(
-                    unsafe_code,
-                    reason = "the member's result is a fresh value this test owns"
-                )]
-                unsafe {
-                    live.release();
-                }
+                drop(owned(
+                    nvs_runtime::call(helper, &mut nvs_runtime::Ctx::buffered(), &args)
+                        .unwrap_or_else(|status| panic!("{member} {args:?} ended {status}")),
+                ));
             }
             tried += 1;
         }
         assert_eq!(tried, CLASS.methods.len());
-        #[expect(
-            unsafe_code,
-            reason = "this test owns the one reference each value has, and the \
-                      members borrowed them"
-        )]
-        unsafe {
-            text.release();
-            upper.release();
-            octets.release();
-        }
+        drop((text_handle, upper_handle, octets_handle));
     }
 
     #[test]
@@ -2017,29 +2016,17 @@ mod tests {
     fn one_value_has_one_base32_spelling() {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let read = |ctx: &mut nvs_runtime::Ctx, text: &str| {
-            let subject = Value::text(text);
+            let subject = OwnedValue::text(text);
             let answered =
-                nvs_runtime::call(nvs_core_encoding_from_base32::HELPER, ctx, &[subject]);
-            let octets = answered.as_ref().ok().map(|value| {
-                let owned = value.as_bytes().expect("a `bytes` answer").to_vec();
-                #[expect(
-                    unsafe_code,
-                    reason = "the answer's one reference is this Rust closure's, \
-                              and its octets are copied out before it goes"
-                )]
-                unsafe {
-                    value.release();
-                }
-                owned
+                nvs_runtime::call(nvs_core_encoding_from_base32::HELPER, ctx, &[subject.get()]);
+            let octets = answered.ok().map(|value| {
+                owned(value)
+                    .get()
+                    .as_bytes()
+                    .expect("a `bytes` answer")
+                    .to_vec()
             });
-            #[expect(
-                unsafe_code,
-                reason = "this Rust closure owns the one reference it built, and \
-                          the member borrowed rather than consumed it"
-            )]
-            unsafe {
-                subject.release();
-            }
+            drop(subject);
             octets
         };
 
@@ -2087,29 +2074,17 @@ mod tests {
     fn base64_reads_one_alphabet_and_one_padding() {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let read = |ctx: &mut nvs_runtime::Ctx, text: &str| {
-            let subject = Value::text(text);
+            let subject = OwnedValue::text(text);
             let answered =
-                nvs_runtime::call(nvs_core_encoding_from_base64::HELPER, ctx, &[subject]);
-            let octets = answered.as_ref().ok().map(|value| {
-                let owned = value.as_bytes().expect("a `bytes` answer").to_vec();
-                #[expect(
-                    unsafe_code,
-                    reason = "the answer's one reference is this Rust closure's, \
-                              and its octets are copied out before it goes"
-                )]
-                unsafe {
-                    value.release();
-                }
-                owned
+                nvs_runtime::call(nvs_core_encoding_from_base64::HELPER, ctx, &[subject.get()]);
+            let octets = answered.ok().map(|value| {
+                owned(value)
+                    .get()
+                    .as_bytes()
+                    .expect("a `bytes` answer")
+                    .to_vec()
             });
-            #[expect(
-                unsafe_code,
-                reason = "this Rust closure owns the one reference it built, and \
-                          the member borrowed rather than consumed it"
-            )]
-            unsafe {
-                subject.release();
-            }
+            drop(subject);
             octets
         };
 
@@ -2168,29 +2143,20 @@ mod tests {
     fn base64url_reads_the_web_alphabet_and_refuses_padding() {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let read = |ctx: &mut nvs_runtime::Ctx, text: &str| {
-            let subject = Value::text(text);
-            let answered =
-                nvs_runtime::call(nvs_core_encoding_from_base64_url::HELPER, ctx, &[subject]);
-            let octets = answered.as_ref().ok().map(|value| {
-                let owned = value.as_bytes().expect("a `bytes` answer").to_vec();
-                #[expect(
-                    unsafe_code,
-                    reason = "the answer's one reference is this Rust closure's, \
-                              and its octets are copied out before it goes"
-                )]
-                unsafe {
-                    value.release();
-                }
-                owned
+            let subject = OwnedValue::text(text);
+            let answered = nvs_runtime::call(
+                nvs_core_encoding_from_base64_url::HELPER,
+                ctx,
+                &[subject.get()],
+            );
+            let octets = answered.ok().map(|value| {
+                owned(value)
+                    .get()
+                    .as_bytes()
+                    .expect("a `bytes` answer")
+                    .to_vec()
             });
-            #[expect(
-                unsafe_code,
-                reason = "this Rust closure owns the one reference it built, and \
-                          the member borrowed rather than consumed it"
-            )]
-            unsafe {
-                subject.release();
-            }
+            drop(subject);
             octets
         };
 
@@ -2244,28 +2210,17 @@ mod tests {
     fn hex_reads_two_spellings_of_every_octet_and_nothing_else() {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let read = |ctx: &mut nvs_runtime::Ctx, text: &str| {
-            let subject = Value::text(text);
-            let answered = nvs_runtime::call(nvs_core_encoding_from_hex::HELPER, ctx, &[subject]);
-            let octets = answered.as_ref().ok().map(|value| {
-                let owned = value.as_bytes().expect("a `bytes` answer").to_vec();
-                #[expect(
-                    unsafe_code,
-                    reason = "the answer's one reference is this Rust closure's, \
-                              and its octets are copied out before it goes"
-                )]
-                unsafe {
-                    value.release();
-                }
-                owned
+            let subject = OwnedValue::text(text);
+            let answered =
+                nvs_runtime::call(nvs_core_encoding_from_hex::HELPER, ctx, &[subject.get()]);
+            let octets = answered.ok().map(|value| {
+                owned(value)
+                    .get()
+                    .as_bytes()
+                    .expect("a `bytes` answer")
+                    .to_vec()
             });
-            #[expect(
-                unsafe_code,
-                reason = "this Rust closure owns the one reference it built, and \
-                          the member borrowed rather than consumed it"
-            )]
-            unsafe {
-                subject.release();
-            }
+            drop(subject);
             octets
         };
 
@@ -2314,22 +2269,20 @@ mod tests {
     fn base64_url_writes_no_padding_and_nothing_a_url_rereads() {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let spell = |ctx: &mut nvs_runtime::Ctx, octets: &[u8]| {
-            let subject = Value::bytes(NvsStr::new(octets));
-            let answered =
-                nvs_runtime::call(nvs_core_encoding_to_base64_url::HELPER, ctx, &[subject])
-                    .expect("every buffer has a spelling");
-            let text = answered.as_text().expect("a `string` answer").to_owned();
-            #[expect(
-                unsafe_code,
-                reason = "this Rust closure owns the reference it built for the \
-                          argument and the one the member answered, and the \
-                          member borrowed rather than consumed its own"
-            )]
-            unsafe {
-                answered.release();
-                subject.release();
-            }
-            text
+            let subject = OwnedValue::bytes(NvsStr::new(octets));
+            let answered = owned(
+                nvs_runtime::call(
+                    nvs_core_encoding_to_base64_url::HELPER,
+                    ctx,
+                    &[subject.get()],
+                )
+                .expect("every buffer has a spelling"),
+            );
+            answered
+                .get()
+                .as_text()
+                .expect("a `string` answer")
+                .to_owned()
         };
 
         // The empty buffer, one buffer per residue, and RFC 4648 § 5's two
@@ -2357,21 +2310,20 @@ mod tests {
                 "{length} octets gave {spelled}"
             );
 
-            let text = Value::text(&spelled);
-            let read =
-                nvs_runtime::call(nvs_core_encoding_from_base64_url::HELPER, &mut ctx, &[text])
-                    .expect("`toBase64Url`'s answer is text `fromBase64Url` reads");
-            assert_eq!(read.as_bytes(), Some(octets.as_slice()), "{length} octets");
-            #[expect(
-                unsafe_code,
-                reason = "this test owns the reference it built for the \
-                          argument and the one the member answered, and the \
-                          member borrowed rather than consumed its own"
-            )]
-            unsafe {
-                read.release();
-                text.release();
-            }
+            let text = OwnedValue::text(&spelled);
+            let read = owned(
+                nvs_runtime::call(
+                    nvs_core_encoding_from_base64_url::HELPER,
+                    &mut ctx,
+                    &[text.get()],
+                )
+                .expect("`toBase64Url`'s answer is text `fromBase64Url` reads"),
+            );
+            assert_eq!(
+                read.get().as_bytes(),
+                Some(octets.as_slice()),
+                "{length} octets"
+            );
         }
     }
 
@@ -2388,21 +2340,16 @@ mod tests {
     fn base64_pads_every_residue_and_writes_the_standard_alphabet() {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let spell = |ctx: &mut nvs_runtime::Ctx, octets: &[u8]| {
-            let subject = Value::bytes(NvsStr::new(octets));
-            let answered = nvs_runtime::call(nvs_core_encoding_to_base64::HELPER, ctx, &[subject])
-                .expect("every buffer has a spelling");
-            let text = answered.as_text().expect("a `string` answer").to_owned();
-            #[expect(
-                unsafe_code,
-                reason = "this Rust closure owns the reference it built for the \
-                          argument and the one the member answered, and the \
-                          member borrowed rather than consumed its own"
-            )]
-            unsafe {
-                answered.release();
-                subject.release();
-            }
-            text
+            let subject = OwnedValue::bytes(NvsStr::new(octets));
+            let answered = owned(
+                nvs_runtime::call(nvs_core_encoding_to_base64::HELPER, ctx, &[subject.get()])
+                    .expect("every buffer has a spelling"),
+            );
+            answered
+                .get()
+                .as_text()
+                .expect("a `string` answer")
+                .to_owned()
         };
 
         // The empty buffer, and one buffer per residue: none, one `=` and
@@ -2432,20 +2379,20 @@ mod tests {
                 "{length} octets padded wrongly: {spelled}"
             );
 
-            let text = Value::text(&spelled);
-            let read = nvs_runtime::call(nvs_core_encoding_from_base64::HELPER, &mut ctx, &[text])
-                .expect("`toBase64`'s answer is text `fromBase64` reads");
-            assert_eq!(read.as_bytes(), Some(octets.as_slice()), "{length} octets");
-            #[expect(
-                unsafe_code,
-                reason = "this test owns the reference it built for the \
-                          argument and the one the member answered, and the \
-                          member borrowed rather than consumed its own"
-            )]
-            unsafe {
-                read.release();
-                text.release();
-            }
+            let text = OwnedValue::text(&spelled);
+            let read = owned(
+                nvs_runtime::call(
+                    nvs_core_encoding_from_base64::HELPER,
+                    &mut ctx,
+                    &[text.get()],
+                )
+                .expect("`toBase64`'s answer is text `fromBase64` reads"),
+            );
+            assert_eq!(
+                read.get().as_bytes(),
+                Some(octets.as_slice()),
+                "{length} octets"
+            );
         }
     }
 
@@ -2463,21 +2410,16 @@ mod tests {
     fn base32_spells_every_residue_unpadded_in_the_upper_case_alphabet() {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let spell = |ctx: &mut nvs_runtime::Ctx, octets: &[u8]| {
-            let subject = Value::bytes(NvsStr::new(octets));
-            let answered = nvs_runtime::call(nvs_core_encoding_to_base32::HELPER, ctx, &[subject])
-                .expect("every buffer has a spelling");
-            let text = answered.as_text().expect("a `string` answer").to_owned();
-            #[expect(
-                unsafe_code,
-                reason = "this Rust closure owns the reference it built for the \
-                          argument and the one the member answered, and the \
-                          member borrowed rather than consumed its own"
-            )]
-            unsafe {
-                answered.release();
-                subject.release();
-            }
-            text
+            let subject = OwnedValue::bytes(NvsStr::new(octets));
+            let answered = owned(
+                nvs_runtime::call(nvs_core_encoding_to_base32::HELPER, ctx, &[subject.get()])
+                    .expect("every buffer has a spelling"),
+            );
+            answered
+                .get()
+                .as_text()
+                .expect("a `string` answer")
+                .to_owned()
         };
 
         // RFC 4648 § 10's vectors with the padding taken off: one per residue, and the
@@ -2521,20 +2463,20 @@ mod tests {
             let spelled = spell(&mut ctx, &octets);
             assert_eq!(spelled.len(), (length * 8).div_ceil(5), "{length} octets");
 
-            let text = Value::text(&spelled);
-            let read = nvs_runtime::call(nvs_core_encoding_from_base32::HELPER, &mut ctx, &[text])
-                .expect("`toBase32`'s answer is text `fromBase32` reads");
-            assert_eq!(read.as_bytes(), Some(octets.as_slice()), "{length} octets");
-            #[expect(
-                unsafe_code,
-                reason = "this test owns the reference it built for the \
-                          argument and the one the member answered, and the \
-                          member borrowed rather than consumed its own"
-            )]
-            unsafe {
-                read.release();
-                text.release();
-            }
+            let text = OwnedValue::text(&spelled);
+            let read = owned(
+                nvs_runtime::call(
+                    nvs_core_encoding_from_base32::HELPER,
+                    &mut ctx,
+                    &[text.get()],
+                )
+                .expect("`toBase32`'s answer is text `fromBase32` reads"),
+            );
+            assert_eq!(
+                read.get().as_bytes(),
+                Some(octets.as_slice()),
+                "{length} octets"
+            );
         }
     }
 
@@ -2550,21 +2492,16 @@ mod tests {
     fn hex_spells_every_octet_as_two_lowercase_digits() {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let spell = |ctx: &mut nvs_runtime::Ctx, octets: &[u8]| {
-            let subject = Value::bytes(NvsStr::new(octets));
-            let answered = nvs_runtime::call(nvs_core_encoding_to_hex::HELPER, ctx, &[subject])
-                .expect("every octet has a spelling");
-            let text = answered.as_text().expect("a `string` answer").to_owned();
-            #[expect(
-                unsafe_code,
-                reason = "this Rust closure owns the reference it built for the \
-                          argument and the one the member answered, and the \
-                          member borrowed rather than consumed its own"
-            )]
-            unsafe {
-                answered.release();
-                subject.release();
-            }
-            text
+            let subject = OwnedValue::bytes(NvsStr::new(octets));
+            let answered = owned(
+                nvs_runtime::call(nvs_core_encoding_to_hex::HELPER, ctx, &[subject.get()])
+                    .expect("every octet has a spelling"),
+            );
+            answered
+                .get()
+                .as_text()
+                .expect("a `string` answer")
+                .to_owned()
         };
 
         // Every octet alone, against the same two digits written another way.
@@ -2597,20 +2534,16 @@ mod tests {
             let spelled = spell(&mut ctx, &octets);
             assert_eq!(spelled.len(), length * 2, "{length} octets");
 
-            let text = Value::text(&spelled);
-            let read = nvs_runtime::call(nvs_core_encoding_from_hex::HELPER, &mut ctx, &[text])
-                .expect("`toHex`'s answer is text `fromHex` reads");
-            assert_eq!(read.as_bytes(), Some(octets.as_slice()), "{length} octets");
-            #[expect(
-                unsafe_code,
-                reason = "this test owns the reference it built for the \
-                          argument and the one the member answered, and the \
-                          member borrowed rather than consumed its own"
-            )]
-            unsafe {
-                read.release();
-                text.release();
-            }
+            let text = OwnedValue::text(&spelled);
+            let read = owned(
+                nvs_runtime::call(nvs_core_encoding_from_hex::HELPER, &mut ctx, &[text.get()])
+                    .expect("`toHex`'s answer is text `fromHex` reads"),
+            );
+            assert_eq!(
+                read.get().as_bytes(),
+                Some(octets.as_slice()),
+                "{length} octets"
+            );
         }
     }
 
@@ -2641,24 +2574,20 @@ mod tests {
             ("a", "Utf16Be", &[0x00, 0x61][..]),
             ("\u{20ac}", "Windows1252", &[0x80][..]),
         ] {
-            let subject = Value::text(text);
-            let answered = nvs_runtime::call(
-                nvs_core_encoding_encode_text::HELPER,
-                &mut ctx,
-                &[subject, case(charset)],
-            )
-            .expect("a text the charset spells encodes");
-            assert_eq!(answered.as_bytes(), Some(octets), "{charset} over {text:?}");
-            #[expect(
-                unsafe_code,
-                reason = "this test owns the reference it built for the \
-                          argument and the one the member answered, and the \
-                          member borrowed rather than consumed its own"
-            )]
-            unsafe {
-                answered.release();
-                subject.release();
-            }
+            let subject = OwnedValue::text(text);
+            let answered = owned(
+                nvs_runtime::call(
+                    nvs_core_encoding_encode_text::HELPER,
+                    &mut ctx,
+                    &[subject.get(), case(charset)],
+                )
+                .expect("a text the charset spells encodes"),
+            );
+            assert_eq!(
+                answered.get().as_bytes(),
+                Some(octets),
+                "{charset} over {text:?}"
+            );
         }
 
         // The euro sign after a two-byte character: its offset is 2, which is
@@ -2668,11 +2597,11 @@ mod tests {
             ("\u{e9}\u{20ac}", "Latin1", 2, '\u{20ac}'),
             ("ok\u{1f600}", "Ascii", 2, '\u{1f600}'),
         ] {
-            let subject = Value::text(text);
+            let subject = OwnedValue::text(text);
             let refused = nvs_runtime::call(
                 nvs_core_encoding_encode_text::HELPER,
                 &mut ctx,
-                &[subject, case(charset)],
+                &[subject.get(), case(charset)],
             );
             assert!(refused.is_err(), "{charset} over {text:?}");
             let message = ctx.take_pending().expect("a catchable refusal");
@@ -2684,14 +2613,6 @@ mod tests {
                 message.contains(&format!("'{character}'")),
                 "{charset} over {text:?} said {message}"
             );
-            #[expect(
-                unsafe_code,
-                reason = "this test owns the one reference it built, and the \
-                          member borrowed rather than consumed it"
-            )]
-            unsafe {
-                subject.release();
-            }
         }
     }
 
@@ -2727,24 +2648,20 @@ mod tests {
             (&[0x61, 0x00][..], "Utf16Le", "a"),
             (&[0x80][..], "Windows1252", "\u{20ac}"),
         ] {
-            let subject = Value::bytes(NvsStr::new(octets));
-            let answered = nvs_runtime::call(
-                nvs_core_encoding_decode_text::HELPER,
-                &mut ctx,
-                &[subject, case(charset)],
-            )
-            .expect("a buffer the charset reads decodes");
-            assert_eq!(answered.as_text(), Some(text), "{charset} over {octets:?}");
-            #[expect(
-                unsafe_code,
-                reason = "this test owns the reference it built for the \
-                          argument and the one the member answered, and the \
-                          member borrowed rather than consumed its own"
-            )]
-            unsafe {
-                answered.release();
-                subject.release();
-            }
+            let subject = OwnedValue::bytes(NvsStr::new(octets));
+            let answered = owned(
+                nvs_runtime::call(
+                    nvs_core_encoding_decode_text::HELPER,
+                    &mut ctx,
+                    &[subject.get(), case(charset)],
+                )
+                .expect("a buffer the charset reads decodes"),
+            );
+            assert_eq!(
+                answered.get().as_text(),
+                Some(text),
+                "{charset} over {octets:?}"
+            );
         }
 
         // The refusal, at three different offsets so the number is read off
@@ -2756,11 +2673,11 @@ mod tests {
             (&[0x61, 0xc3, 0xa9, 0xff][..], "Utf8", 3),
             (&[0x61, 0x00, 0x3d, 0xd8][..], "Utf16Le", 2),
         ] {
-            let subject = Value::bytes(NvsStr::new(octets));
+            let subject = OwnedValue::bytes(NvsStr::new(octets));
             let refused = nvs_runtime::call(
                 nvs_core_encoding_decode_text::HELPER,
                 &mut ctx,
-                &[subject, case(charset)],
+                &[subject.get(), case(charset)],
             );
             assert!(refused.is_err(), "{charset} over {octets:?}");
             let message = ctx.take_pending().expect("a catchable refusal");
@@ -2768,14 +2685,6 @@ mod tests {
                 message.contains(&format!("at offset {offset} ")),
                 "{charset} over {octets:?} said {message}"
             );
-            #[expect(
-                unsafe_code,
-                reason = "this test owns the one reference it built, and the \
-                          member borrowed rather than consumed it"
-            )]
-            unsafe {
-                subject.release();
-            }
         }
     }
 
@@ -2803,25 +2712,18 @@ mod tests {
             Value::int(i64::try_from(index).expect("a case index fits an `i64`"))
         };
         let asked = |ctx: &mut nvs_runtime::Ctx, octets: &[u8], charset: &str| {
-            let subject = Value::bytes(NvsStr::new(octets));
+            let subject = OwnedValue::bytes(NvsStr::new(octets));
             let answered = nvs_runtime::call(
                 nvs_core_encoding_is_valid_text::HELPER,
                 ctx,
-                &[subject, case(charset)],
+                &[subject.get(), case(charset)],
             )
             .expect("the member answers rather than refusing");
             assert!(
                 ctx.take_pending().is_none(),
                 "{charset} over {octets:?} left a refusal behind"
             );
-            #[expect(
-                unsafe_code,
-                reason = "this test owns the one reference it built, and the \
-                          member borrowed rather than consumed it"
-            )]
-            unsafe {
-                subject.release();
-            }
+            drop(subject);
             answered.as_bool().expect("a `bool` answer")
         };
 

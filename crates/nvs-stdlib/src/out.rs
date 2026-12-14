@@ -345,7 +345,7 @@ mod tests {
         let ctx = unsafe { &mut *ctx };
         ctx.write_output(b"inside").expect("a buffered sink");
         unsafe {
-            (*args).release();
+            drop(OwnedValue::from_raw(*args));
             *out = Value::null();
         }
         OK
@@ -365,7 +365,7 @@ mod tests {
         ctx.write_output(b"lost").expect("a buffered sink");
         ctx.set_pending("the body threw");
         unsafe {
-            (*args).release();
+            drop(OwnedValue::from_raw(*args));
             *out = Value::null();
         }
         THROWN
@@ -427,9 +427,9 @@ mod tests {
                       exactly one reference to"
         )]
         unsafe {
-            captured.release();
-            body.release();
-            thrower.release();
+            drop(OwnedValue::from_raw(captured));
+            drop(OwnedValue::from_raw(body));
+            drop(OwnedValue::from_raw(thrower));
         }
     }
 
@@ -482,8 +482,8 @@ mod tests {
                       exactly one reference to"
         )]
         unsafe {
-            captured.release();
-            body.release();
+            drop(OwnedValue::from_raw(captured));
+            drop(OwnedValue::from_raw(body));
         }
     }
 }

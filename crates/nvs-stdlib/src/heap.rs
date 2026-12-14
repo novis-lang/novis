@@ -959,9 +959,7 @@ mod tests {
                       build or the pop produced, and releasing it is what the \
                       compiled caller would do"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// Pushing in the worst order still pops in ascending order — the whole

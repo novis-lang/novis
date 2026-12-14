@@ -571,40 +571,45 @@ mod tests {
         let mut items = NvsArray::new();
         items.append(Value::int(7));
         items.append(Value::int(9));
-        let cursor = over(items);
+        let cursor = adopt(over(items));
 
         let mut ctx = Ctx::buffered();
         let mut seen = Vec::new();
         loop {
-            #[expect(
-                unsafe_code,
-                reason = "each call consumes a reference, so the driver holds \
-                          one of its own and retains per call — exactly what \
-                          `nvs_ir::lower::control`'s cursor loop emits"
-            )]
-            unsafe {
-                cursor.retain();
-            }
-            let more = call(nvs_core_cursor_advance::HELPER, &mut ctx, &[cursor]).expect("advance");
+            // Each call consumes a reference, so the driver holds one of its
+            // own and clones it per call — exactly what
+            // `nvs_ir::lower::control`'s cursor loop emits.
+            let more = call(
+                nvs_core_cursor_advance::HELPER,
+                &mut ctx,
+                &[cursor.clone().into_raw()],
+            )
+            .expect("advance");
             if more.as_bool() != Some(true) {
                 break;
             }
-            #[expect(unsafe_code, reason = "as above")]
-            unsafe {
-                cursor.retain();
-            }
-            let value =
-                call(nvs_core_cursor_current::HELPER, &mut ctx, &[cursor]).expect("current");
+            let value = call(
+                nvs_core_cursor_current::HELPER,
+                &mut ctx,
+                &[cursor.clone().into_raw()],
+            )
+            .expect("current");
             seen.push(value.as_int().expect("an int element"));
         }
         assert_eq!(seen, vec![7, 9]);
+        // The loop's own reference, freed the way the after-block of a
+        // `foreach` frees it.
+        drop(cursor);
+    }
+
+    /// The one fresh reference a helper call gave back, owned by the test.
+    fn adopt(value: Value) -> OwnedValue {
         #[expect(
             unsafe_code,
-            reason = "the loop's own reference, released the way the after-block \
-                      of a `foreach` releases it"
+            reason = "a helper call gives back one fresh reference, which the test owns"
         )]
         unsafe {
-            cursor.release();
+            OwnedValue::from_raw(value)
         }
     }
 
@@ -630,50 +635,46 @@ mod tests {
     fn iterate(receiver: Value, member: nvs_runtime::Helper) -> Value {
         #[expect(
             unsafe_code,
-            reason = "`iterate()` consumes one reference, and this frame keeps its own"
+            reason = "the receiver is live for the length of the call; `iterate()` \
+                      consumes the retained reference, and this frame keeps its own"
         )]
-        unsafe {
-            receiver.retain();
-        }
-        on(receiver, member, &[])
+        let consumed = unsafe { OwnedValue::retained(receiver) }.into_raw();
+        on(consumed, member, &[])
     }
 
-    /// Every element `cursor` yields, rendered, and the cursor released.
+    /// Every element `cursor` yields, rendered, and the cursor freed.
     fn drained(cursor: Value) -> Vec<String> {
+        let cursor = adopt(cursor);
         let mut ctx = Ctx::buffered();
         let mut seen = Vec::new();
         loop {
-            #[expect(unsafe_code, reason = "each call consumes a reference")]
-            unsafe {
-                cursor.retain();
-            }
-            let more = call(nvs_core_cursor_advance::HELPER, &mut ctx, &[cursor]).expect("advance");
+            // Each call consumes a reference, so each gets a clone.
+            let more = call(
+                nvs_core_cursor_advance::HELPER,
+                &mut ctx,
+                &[cursor.clone().into_raw()],
+            )
+            .expect("advance");
             if more.as_bool() != Some(true) {
                 break;
             }
-            #[expect(unsafe_code, reason = "each call consumes a reference")]
-            unsafe {
-                cursor.retain();
-            }
-            let value =
-                call(nvs_core_cursor_current::HELPER, &mut ctx, &[cursor]).expect("current");
+            let current = adopt(
+                call(
+                    nvs_core_cursor_current::HELPER,
+                    &mut ctx,
+                    &[cursor.clone().into_raw()],
+                )
+                .expect("current"),
+            );
+            let value = current.get();
             seen.push(
                 value
                     .as_text()
                     .map_or_else(|| format!("{:?}", value.as_int()), ToOwned::to_owned),
             );
-            #[expect(
-                unsafe_code,
-                reason = "`current` handed back a reference this frame owns"
-            )]
-            unsafe {
-                value.release();
-            }
         }
-        #[expect(unsafe_code, reason = "the loop's own reference")]
-        unsafe {
-            cursor.release();
-        }
+        // The loop's own reference.
+        drop(cursor);
         seen
     }
 
@@ -729,16 +730,9 @@ mod tests {
             "the next loop sees the write"
         );
 
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns the constructor's reference and each key's"
-        )]
-        unsafe {
-            map.release();
-            for key in keys {
-                key.release();
-            }
-        }
+        // This frame owns the constructor's reference and each key's.
+        release_all(&[map]);
+        release_all(&keys);
     }
 
     /// Every `(key, value)` pair a keyed cursor gives, rendered, and the cursor
@@ -750,15 +744,17 @@ mod tests {
                 .as_text()
                 .map_or_else(|| format!("{:?}", value.as_int()), ToOwned::to_owned)
         };
+        let cursor = adopt(cursor);
         let mut ctx = Ctx::buffered();
         let mut seen = Vec::new();
         loop {
-            #[expect(unsafe_code, reason = "each call consumes a reference")]
-            unsafe {
-                cursor.retain();
-            }
-            let more =
-                call(nvs_core_keyed_cursor_advance::HELPER, &mut ctx, &[cursor]).expect("advance");
+            // Each call consumes a reference, so each gets a clone.
+            let more = call(
+                nvs_core_keyed_cursor_advance::HELPER,
+                &mut ctx,
+                &[cursor.clone().into_raw()],
+            )
+            .expect("advance");
             if more.as_bool() != Some(true) {
                 break;
             }
@@ -767,36 +763,22 @@ mod tests {
                 nvs_core_keyed_cursor_key::HELPER,
                 nvs_core_keyed_cursor_current::HELPER,
             ] {
-                #[expect(unsafe_code, reason = "each call consumes a reference")]
-                unsafe {
-                    cursor.retain();
-                }
-                let value = call(member, &mut ctx, &[cursor]).expect("key or current");
-                pair.push(render(value));
-                #[expect(
-                    unsafe_code,
-                    reason = "the member gave back a reference this frame owns"
-                )]
-                unsafe {
-                    value.release();
-                }
+                let value = adopt(
+                    call(member, &mut ctx, &[cursor.clone().into_raw()]).expect("key or current"),
+                );
+                pair.push(render(value.get()));
             }
             seen.push(pair.join("="));
         }
-        #[expect(unsafe_code, reason = "the loop's own reference")]
-        unsafe {
-            cursor.release();
-        }
+        // The loop's own reference.
+        drop(cursor);
         seen
     }
 
-    /// Releases the values this frame owns.
+    /// Frees the values this frame owns, one reference on each.
     fn release_all(values: &[Value]) {
         for value in values {
-            #[expect(unsafe_code, reason = "this frame owns one reference on each")]
-            unsafe {
-                value.release();
-            }
+            drop(adopt(*value));
         }
     }
 
@@ -944,9 +926,7 @@ mod tests {
         assert_eq!(items.refcount(), 1, "nothing else holds the sorted list");
         assert_eq!(drained(cursor), vec!["Some(1)", "Some(2)", "Some(3)"]);
 
-        #[expect(unsafe_code, reason = "this frame owns the constructor's reference")]
-        unsafe {
-            heap.release();
-        }
+        // This frame owns the constructor's reference.
+        release_all(&[heap]);
     }
 }

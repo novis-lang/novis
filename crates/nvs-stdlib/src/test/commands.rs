@@ -265,12 +265,13 @@ mod tests {
     use nvs_runtime::Ctx;
 
     fn dropped(value: Value) {
-        #[expect(unsafe_code, reason = "the caller owns the reference it releases")]
+        #[expect(
+            unsafe_code,
+            reason = "the caller owns exactly the one reference it passes"
+        )]
         // SAFETY: each value is one this test made or a member returned to it,
         // and nothing reads it after this call.
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// Calls `member` and returns the error's message, or `None` when it returned.

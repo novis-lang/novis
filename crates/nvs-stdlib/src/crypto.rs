@@ -4202,16 +4202,15 @@ nvs_runtime::nvs_helper! {
 mod tests {
     use super::*;
     use crate::tests::vectors as webcrypto;
+    use nvs_runtime::OwnedValue;
 
-    /// Releases a reference this test frame owns.
+    /// Frees a reference this test frame owns.
     fn released(value: Value) {
         #[expect(
             unsafe_code,
             reason = "a test frame owns exactly the reference it built or was answered with"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(value) });
     }
 
     /// Releases every value in `values`, each a reference this test frame owns.
@@ -4278,12 +4277,10 @@ mod tests {
         let mut ring = nvs_runtime::NvsArray::new();
         #[expect(
             unsafe_code,
-            reason = "the ring takes the one reference this frame adds"
+            reason = "the key is live for the length of the call, and the ring takes \
+                      the one reference this frame adds"
         )]
-        unsafe {
-            key.retain();
-        }
-        ring.append(key);
+        ring.append(unsafe { OwnedValue::retained(key) }.into_raw());
         let ring = Value::array(ring);
 
         crate::tests::out_of_cpu(&mut ctx);
@@ -4334,12 +4331,8 @@ mod tests {
             assert_eq!(status.err(), Some(nvs_runtime::FATAL), "{door}");
         }
 
-        #[expect(unsafe_code, reason = "this frame holds the only references")]
-        unsafe {
-            for value in [payload, password, key, token, ring, salt] {
-                value.release();
-            }
-        }
+        // This frame holds the only references.
+        released_all([payload, password, key, token, ring, salt]);
     }
 
     /// Every nonce, salt and private key the interop path draws comes through
@@ -4555,14 +4548,7 @@ mod tests {
                         "the pair reads back as a private key, which is what every member \
                          taking one does with it"
                     );
-                    #[expect(
-                        unsafe_code,
-                        reason = "the call answered this reference and nothing else holds it, \
-                                  which is `Value::release`'s whole obligation"
-                    )]
-                    unsafe {
-                        pair.release();
-                    }
+                    released(pair);
                     der
                 })
                 .collect::<Vec<_>>()
@@ -4691,15 +4677,8 @@ mod tests {
             verdict
         }
 
-        #[expect(
-            unsafe_code,
-            reason = "the call answered this reference and nothing else holds it, which is \
-                      `Value::release`'s whole obligation"
-        )]
         fn dropped(value: Value) {
-            unsafe {
-                value.release();
-            }
+            released(value);
         }
 
         let mut ctx = nvs_runtime::Ctx::buffered();
@@ -4826,15 +4805,8 @@ mod tests {
             )
         }
 
-        #[expect(
-            unsafe_code,
-            reason = "the call answered this reference and nothing else holds it, which is \
-                      `Value::release`'s whole obligation"
-        )]
         fn dropped(value: Value) {
-            unsafe {
-                value.release();
-            }
+            released(value);
         }
 
         let mut ctx = nvs_runtime::Ctx::buffered();
@@ -6537,14 +6509,7 @@ mod tests {
                 "the slots read back as a private key, which is what every member taking a pair \
                  does with them"
             );
-            #[expect(
-                unsafe_code,
-                reason = "the call answered this reference and nothing else holds it, which is \
-                          `Value::release`'s whole obligation"
-            )]
-            unsafe {
-                pair.release();
-            }
+            released(pair);
             Some((der, stored))
         };
 
@@ -6631,24 +6596,12 @@ mod tests {
                 slot,
                 "turn {turn}: the slot itself, rather than a copy of it"
             );
-            #[expect(
-                unsafe_code,
-                reason = "`instance::read_slot` retained this reference for its caller, so \
-                          releasing it is what the member's own caller owes"
-            )]
-            unsafe {
-                written.release();
-            }
+            // `instance::read_slot` retained this reference for its caller, so
+            // freeing it is what the member's own caller owes.
+            released(written);
         }
 
-        #[expect(
-            unsafe_code,
-            reason = "the call answered this reference and nothing else holds it, which is \
-                      `Value::release`'s whole obligation"
-        )]
-        unsafe {
-            pair.release();
-        }
+        released(pair);
     }
 
     /// The public half a pair answers is the one the frozen set exported beside
@@ -6698,14 +6651,7 @@ mod tests {
             };
             let first = half(&mut ctx);
             let second = half(&mut ctx);
-            #[expect(
-                unsafe_code,
-                reason = "the call answered this reference and nothing else holds it, which is \
-                          `Value::release`'s whole obligation"
-            )]
-            unsafe {
-                first.release();
-            }
+            released(first);
 
             let (spki, stored) = stored_key(&[second], 0, &PUBLIC_KEY, "publicKey")
                 .expect("the member fills both of the class's slots");
@@ -6716,14 +6662,7 @@ mod tests {
             {
                 derived += 1;
             }
-            #[expect(
-                unsafe_code,
-                reason = "the call answered this reference and nothing else holds it, which is \
-                          `Value::release`'s whole obligation"
-            )]
-            unsafe {
-                second.release();
-            }
+            released(second);
             released(pair);
         }
 
@@ -6834,14 +6773,7 @@ mod tests {
                 "the slots read back as a public key, which is what every member taking one does \
                  with them"
             );
-            #[expect(
-                unsafe_code,
-                reason = "the call answered this reference and nothing else holds it, which is \
-                          `Value::release`'s whole obligation"
-            )]
-            unsafe {
-                key.release();
-            }
+            released(key);
             (spki, stored)
         };
 
@@ -6962,16 +6894,7 @@ mod tests {
                 "a derived half is of the pair's own kind"
             );
 
-            #[expect(
-                unsafe_code,
-                reason = "each call answered one of these references and nothing else holds them, \
-                          which is `Value::release`'s whole obligation"
-            )]
-            unsafe {
-                derived.release();
-                pair.release();
-                sent.release();
-            }
+            released_all([derived, pair, sent]);
         }
     }
 
@@ -7037,14 +6960,7 @@ mod tests {
                         slot,
                         "turn {turn}: a copy, which is what the class's doc spends those octets on"
                     );
-                    #[expect(
-                        unsafe_code,
-                        reason = "the call answered this reference and nothing else holds it, \
-                                  which is `Value::release`'s whole obligation"
-                    )]
-                    unsafe {
-                        written.release();
-                    }
+                    released(written);
                 }
             }
 
@@ -7055,14 +6971,7 @@ mod tests {
                 slot,
                 "{minimal}: a write leaves the object's own octets where they were"
             );
-            #[expect(
-                unsafe_code,
-                reason = "the call answered this reference and nothing else holds it, which is \
-                          `Value::release`'s whole obligation"
-            )]
-            unsafe {
-                key.release();
-            }
+            released(key);
         }
     }
 

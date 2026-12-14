@@ -75,11 +75,9 @@ fn a_payload_with_a_node_for_the_hidden_slot_is_refused() {
         .expect("a payload of the class's one property decodes");
     #[expect(
         unsafe_code,
-        reason = "the decode returned one reference, given up here"
+        reason = "the decode returned one reference, and this test owns exactly that one"
     )]
-    unsafe {
-        built.release();
-    }
+    drop(unsafe { nvs_runtime::OwnedValue::from_raw(built) });
 }
 
 #[test]

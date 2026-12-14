@@ -5440,7 +5440,11 @@ mod tests {
             Ok(value) => {
                 #[expect(unsafe_code, reason = "the member handed back a reference of its own")]
                 let value = unsafe { OwnedValue::from_raw(value) };
-                let read = value.get().as_text().expect("`read` answers a string").len();
+                let read = value
+                    .get()
+                    .as_text()
+                    .expect("`read` answers a string")
+                    .len();
                 drop(value);
                 Ok(read)
             }
@@ -6730,7 +6734,11 @@ mod tests {
             call_with(nvs_core_io_within::HELPER, ctx, &[spelled(base), path]).map(|value| {
                 #[expect(unsafe_code, reason = "the member handed back a reference of its own")]
                 let value = unsafe { OwnedValue::from_raw(value) };
-                value.get().as_text().expect("a path is a string").to_owned()
+                value
+                    .get()
+                    .as_text()
+                    .expect("a path is a string")
+                    .to_owned()
             })
         };
 
@@ -6806,7 +6814,10 @@ mod tests {
                     &[spelled(&root), "x.txt"],
                 )
                 .map(|value| {
-                    #[expect(unsafe_code, reason = "the member handed back a reference of its own")]
+                    #[expect(
+                        unsafe_code,
+                        reason = "the member handed back a reference of its own"
+                    )]
                     drop(unsafe { OwnedValue::from_raw(value) });
                 });
                 assert_eq!(
@@ -6842,7 +6853,10 @@ mod tests {
         ] {
             let refused = call_with(nvs_core_io_within::HELPER, ctx, &[spelled(root), alias])
                 .map(|value| {
-                    #[expect(unsafe_code, reason = "the member handed back a reference of its own")]
+                    #[expect(
+                        unsafe_code,
+                        reason = "the member handed back a reference of its own"
+                    )]
                     drop(unsafe { OwnedValue::from_raw(value) });
                 })
                 .expect_err(alias);
@@ -6955,7 +6969,11 @@ mod tests {
                     reason = "the case owns the one reference `read` returned"
                 )]
                 let value = unsafe { OwnedValue::from_raw(value) };
-                value.get().as_text().expect("`read` returns a string").to_owned()
+                value
+                    .get()
+                    .as_text()
+                    .expect("`read` returns a string")
+                    .to_owned()
             })
         };
 
@@ -7348,8 +7366,13 @@ mod tests {
         let mut ctx = handling();
         let file = handle_on(&mut ctx, &path);
         let text = OwnedValue::text("kept");
-        on_handle(&mut ctx, nvs_core_io_file_write::HELPER, file, &[text.get()])
-            .expect("an open handle writes");
+        on_handle(
+            &mut ctx,
+            nvs_core_io_file_write::HELPER,
+            file,
+            &[text.get()],
+        )
+        .expect("an open handle writes");
         drop(text);
         on_handle(&mut ctx, nvs_core_io_file_close::HELPER, file, &[])
             .expect("an open handle closes");
@@ -7387,8 +7410,13 @@ mod tests {
         on_handle(&mut ctx, nvs_core_io_file_flush::HELPER, file, &[])
             .expect("nothing written flushes");
         let text = OwnedValue::text("line one\n");
-        on_handle(&mut ctx, nvs_core_io_file_write::HELPER, file, &[text.get()])
-            .expect("an open handle writes");
+        on_handle(
+            &mut ctx,
+            nvs_core_io_file_write::HELPER,
+            file,
+            &[text.get()],
+        )
+        .expect("an open handle writes");
         drop(text);
         assert_eq!(std::fs::read(&path).expect("the file"), b"line one\n");
         for _ in 0..2 {
@@ -7470,7 +7498,11 @@ mod tests {
             Ok(text) => {
                 #[expect(unsafe_code, reason = "the case owns the string `read` returned")]
                 let text = unsafe { OwnedValue::from_raw(text) };
-                Ok(text.get().as_text().expect("`read` returns a string").to_owned())
+                Ok(text
+                    .get()
+                    .as_text()
+                    .expect("`read` returns a string")
+                    .to_owned())
             }
             Err(_) => Err(refusal.expect("a non-zero status leaves its message in the context")),
         }
@@ -7682,8 +7714,13 @@ mod tests {
         assert_eq!(read_line_on(&mut ctx, file), Ok(Some(String::new())));
         assert_eq!(read_line_on(&mut ctx, file), Ok(Some("three".to_owned())));
         let four = OwnedValue::text("FOUR");
-        on_handle(&mut ctx, nvs_core_io_file_write::HELPER, file, &[four.get()])
-            .expect("the handle writes");
+        on_handle(
+            &mut ctx,
+            nvs_core_io_file_write::HELPER,
+            file,
+            &[four.get()],
+        )
+        .expect("the handle writes");
         drop(four);
         assert_eq!(read_line_on(&mut ctx, file), Ok(None));
         on_handle(

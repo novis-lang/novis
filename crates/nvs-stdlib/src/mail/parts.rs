@@ -1292,17 +1292,12 @@ mod tests {
             media_type(Value::null(), b"a,b\n", "m").ok().as_deref(),
             Some("application/octet-stream")
         );
-        let written = Value::text("Text/CSV");
+        let written = nvs_runtime::OwnedValue::text("Text/CSV");
         assert_eq!(
-            media_type(written, b"a,b\n", "m").ok().as_deref(),
+            media_type(written.get(), b"a,b\n", "m").ok().as_deref(),
             Some("text/csv")
         );
         assert!(type_of("text/csv; charset=utf-8", "m").is_err());
         assert!(type_of("csv", "m").is_err());
-        #[expect(unsafe_code, reason = "this test owns the value it made")]
-        // SAFETY: the value carries the one reference this test made, and is not read after.
-        unsafe {
-            written.release();
-        }
     }
 }

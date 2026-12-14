@@ -101,7 +101,7 @@
 use std::io::Read;
 
 use nvs_runtime::budget::ByteWriter;
-use nvs_runtime::{Ctx, Fault, NvsArray, NvsStr, ObjHeader, ThrownClass, Value};
+use nvs_runtime::{Ctx, Fault, NvsArray, NvsStr, ObjHeader, OwnedValue, ThrownClass, Value};
 
 use crate::registry::{
     CaseDoc, ClassDoc, Const, CoreClass, CoreEnum, CoreMethod, CoreTy, EnumDoc, ErrorDoc,
@@ -1456,16 +1456,15 @@ fn add_chunk(args: &[Value], class: &'static CoreClass, member: &str) -> Result<
     // Read before the retain, so a tag that reached here leaves the stream
     // exactly as it found it.
     let _ = data_of(args, 1, class.name, member)?;
-    #[expect(
-        unsafe_code,
-        reason = "the chunk array takes over a reference of its own, and the \
-                  argument's belongs to the caller"
-    )]
-    unsafe {
-        args[1].retain();
-    }
     crate::identity_store::edit(receiver, CHUNKS_SLOT, class, member, |chunks| {
-        chunks.append(args[1]);
+        // The chunk array takes a reference of its own; the argument's belongs
+        // to the caller.
+        #[expect(
+            unsafe_code,
+            reason = "the argument is live for the length of the call"
+        )]
+        let chunk = unsafe { OwnedValue::retained(args[1]) };
+        chunks.append(chunk.into_raw());
     })?;
     Ok(Value::null())
 }
@@ -1996,10 +1995,8 @@ mod tests {
             reason = "every one of these is a reference this frame made, and \
                       no callee took one"
         )]
-        unsafe {
-            for value in values {
-                value.release();
-            }
+        for value in values {
+            drop(unsafe { OwnedValue::from_raw(value) });
         }
     }
 

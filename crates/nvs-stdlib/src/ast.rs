@@ -903,8 +903,12 @@ mod tests {
         )]
         let answer = unsafe {
             OwnedValue::from_raw(
-                call(super::nvs_core_ast_node_children::HELPER, &mut ctx, &[tree.get()])
-                    .expect("a node answers its children"),
+                call(
+                    super::nvs_core_ast_node_children::HELPER,
+                    &mut ctx,
+                    &[tree.get()],
+                )
+                .expect("a node answers its children"),
             )
         };
         assert_eq!(
@@ -1168,8 +1172,12 @@ mod tests {
         )]
         let walk = unsafe {
             OwnedValue::from_raw(
-                call(super::nvs_core_ast_node_nodes::HELPER, &mut ctx, &[tree.get()])
-                    .expect("a node answers its walk"),
+                call(
+                    super::nvs_core_ast_node_nodes::HELPER,
+                    &mut ctx,
+                    &[tree.get()],
+                )
+                .expect("a node answers its walk"),
             )
         };
         let answered = walk.get().array_ptr().expect("the walk is an array");
@@ -1203,8 +1211,12 @@ mod tests {
         )]
         let again = unsafe {
             OwnedValue::from_raw(
-                call(super::nvs_core_ast_node_nodes::HELPER, &mut ctx, &[tree.get()])
-                    .expect("a node answers its walk a second time"),
+                call(
+                    super::nvs_core_ast_node_nodes::HELPER,
+                    &mut ctx,
+                    &[tree.get()],
+                )
+                .expect("a node answers its walk a second time"),
             )
         };
         assert_ne!(
@@ -1216,10 +1228,7 @@ mod tests {
 
         drop(again);
         drop(walk);
-        #[expect(
-            unsafe_code,
-            reason = "the node is still the live tree's own"
-        )]
+        #[expect(unsafe_code, reason = "the node is still the live tree's own")]
         let after = unsafe { NvsObj::refcount_of(branch) };
         assert_eq!(
             after, before,
@@ -1358,7 +1367,13 @@ mod tests {
         let id = map.add("a-node's-offset", text);
 
         let mut seen = std::collections::BTreeSet::new();
-        offset_agrees(tree.get(), map.file(id), text.as_bytes(), &mut ctx, &mut seen);
+        offset_agrees(
+            tree.get(),
+            map.file(id),
+            text.as_bytes(),
+            &mut ctx,
+            &mut seen,
+        );
         assert!(
             seen.len() >= 4 && seen.iter().any(|&at| at > 16),
             "the walk reached offsets {seen:?}, so it stopped before the \

@@ -7111,7 +7111,19 @@ nvs_runtime::nvs_helper! {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nvs_runtime::OwnedValue;
     use nvs_runtime::iso::parse_offset;
+
+    /// The one reference a test value carries, owned by the test.
+    fn owned(value: Value) -> OwnedValue {
+        #[expect(
+            unsafe_code,
+            reason = "each value is built fresh or returned fresh, and the test owns its one reference"
+        )]
+        unsafe {
+            OwnedValue::from_raw(value)
+        }
+    }
 
     #[test]
     fn the_runtime_reads_a_duration_at_its_nanos_slot() {
@@ -7126,14 +7138,8 @@ mod tests {
         let args = [value];
         let result = nvs_runtime::call(member, &mut ctx, &args).expect("every value renders");
         let text = result.as_text().expect("a `string`").to_owned();
-        #[expect(
-            unsafe_code,
-            reason = "this frame built the value, and the member returned a fresh string"
-        )]
-        unsafe {
-            result.release();
-            args[0].release();
-        }
+        drop(owned(result));
+        drop(owned(args[0]));
         text
     }
 
@@ -7403,13 +7409,7 @@ mod tests {
                         .expect("the zone slot is a text")
                         .to_owned(),
                 );
-                #[expect(
-                    unsafe_code,
-                    reason = "this frame owns the `DateTime` the member answered"
-                )]
-                unsafe {
-                    built.release();
-                }
+                drop(owned(built));
                 Ok(read)
             }
             Err(_) => Err(ctx
@@ -7418,13 +7418,7 @@ mod tests {
                 .into_owned()),
         };
         for arg in args {
-            #[expect(
-                unsafe_code,
-                reason = "this frame built the three parts, and the member borrowed them"
-            )]
-            unsafe {
-                arg.release();
-            }
+            drop(owned(arg));
         }
         answer
     }
@@ -7500,13 +7494,7 @@ mod tests {
                         .as_int()
                         .expect("the nanos slot is an int"),
                 );
-                #[expect(
-                    unsafe_code,
-                    reason = "this frame owns the `Instant` the member answered"
-                )]
-                unsafe {
-                    built.release();
-                }
+                drop(owned(built));
                 Ok(read)
             }
             Err(_) => Err(ctx
@@ -7569,13 +7557,7 @@ mod tests {
                             .as_int()
                             .expect("the nanos slot is an int"),
                     );
-                    #[expect(
-                        unsafe_code,
-                        reason = "this frame owns the `Instant` the member answered"
-                    )]
-                    unsafe {
-                        built.release();
-                    }
+                    drop(owned(built));
                     Ok(read)
                 }
                 Err(_) => Err(ctx
@@ -7584,10 +7566,7 @@ mod tests {
                     .into_owned()),
             };
         for argument in args {
-            #[expect(unsafe_code, reason = "the argument list owns the one reference")]
-            unsafe {
-                argument.release();
-            }
+            drop(owned(argument));
         }
         answer
     }
@@ -7656,13 +7635,7 @@ mod tests {
                         .expect("the zone slot is a text")
                         .to_owned(),
                 );
-                #[expect(
-                    unsafe_code,
-                    reason = "this frame owns the `DateTime` the member answered"
-                )]
-                unsafe {
-                    built.release();
-                }
+                drop(owned(built));
                 Ok(read)
             }
             Err(_) => Err(ctx
@@ -7671,10 +7644,7 @@ mod tests {
                 .into_owned()),
         };
         for argument in args {
-            #[expect(unsafe_code, reason = "the argument list owns the one reference")]
-            unsafe {
-                argument.release();
-            }
+            drop(owned(argument));
         }
         answer
     }
@@ -7750,10 +7720,7 @@ mod tests {
             "`sleep` answers nothing"
         );
         for argument in args {
-            #[expect(unsafe_code, reason = "the argument list owns the one reference")]
-            unsafe {
-                argument.release();
-            }
+            drop(owned(argument));
         }
         took
     }
@@ -7848,13 +7815,7 @@ mod tests {
         let built = nvs_runtime::call(nvs_core_time_now::HELPER, ctx, &[])
             .expect("`now` throws nothing here");
         let at = instant_of(&[built], 0, "test").expect("`now` answers an `Instant`");
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns the `Instant` the member answered"
-        )]
-        unsafe {
-            built.release();
-        }
+        drop(owned(built));
         at.as_nanosecond()
     }
 
@@ -7864,13 +7825,7 @@ mod tests {
         let built = nvs_runtime::call(nvs_core_time_monotonic::HELPER, ctx, &[])
             .expect("`monotonic` throws nothing");
         let nanos = nanos_of(&[built], 0, "test").expect("`monotonic` answers a `Duration`");
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns the `Duration` the member answered"
-        )]
-        unsafe {
-            built.release();
-        }
+        drop(owned(built));
         nanos
     }
 
@@ -7942,10 +7897,7 @@ mod tests {
         let answer = match nvs_runtime::call(member, &mut ctx, &args) {
             Ok(moved) => {
                 let read = date_of(&[moved], 0, "test").expect("a step answers a `Date`");
-                #[expect(unsafe_code, reason = "this frame owns the `Date` the member answered")]
-                unsafe {
-                    moved.release();
-                }
+                drop(owned(moved));
                 Ok(read)
             }
             Err(_) => Err(ctx
@@ -7953,13 +7905,7 @@ mod tests {
                 .expect("a refused call leaves its sentence pending")
                 .into_owned()),
         };
-        #[expect(
-            unsafe_code,
-            reason = "this frame built the `Date`, and the member borrowed its arguments"
-        )]
-        unsafe {
-            receiver.release();
-        }
+        drop(owned(receiver));
         answer
     }
 
@@ -8095,11 +8041,8 @@ mod tests {
         let answer =
             nvs_runtime::call(member, &mut ctx, &[receiver]).expect("a reader refuses no `Date`");
         let read = read(answer);
-        #[expect(unsafe_code, reason = "this frame owns the receiver and the answer")]
-        unsafe {
-            receiver.release();
-            answer.release();
-        }
+        drop(owned(receiver));
+        drop(owned(answer));
         read
     }
 
@@ -8180,19 +8123,13 @@ mod tests {
             Ok(held) => {
                 let zoned = zoned_of(&[held], 0, "fromIso")
                     .map_err(|_| "`fromIso` answers a `DateTime`".to_owned());
-                #[expect(unsafe_code, reason = "this frame owns the answer")]
-                unsafe {
-                    held.release();
-                }
+                drop(owned(held));
                 zoned
             }
             Err(_) => Err(ctx.take_pending().unwrap_or_default().into_owned()),
         };
         for held in args {
-            #[expect(unsafe_code, reason = "this frame built both arguments")]
-            unsafe {
-                held.release();
-            }
+            drop(owned(held));
         }
         read
     }
@@ -8600,13 +8537,7 @@ mod tests {
                 };
                 assert_eq!(answer, Some(expected), "{left:?} against {right:?}");
                 for held in args {
-                    #[expect(
-                        unsafe_code,
-                        reason = "this frame built both `Date`s, and the member borrowed them"
-                    )]
-                    unsafe {
-                        held.release();
-                    }
+                    drop(owned(held));
                 }
             }
         }
@@ -8647,13 +8578,7 @@ mod tests {
                 };
                 assert_eq!(answer, Some(expected), "{left} against {right}");
                 for held in args {
-                    #[expect(
-                        unsafe_code,
-                        reason = "this frame built both `Duration`s, and the member borrowed them"
-                    )]
-                    unsafe {
-                        held.release();
-                    }
+                    drop(owned(held));
                 }
             }
         }
@@ -8698,13 +8623,7 @@ mod tests {
                 };
                 assert_eq!(answer, Some(expected), "{left} against {right}");
                 for held in args {
-                    #[expect(
-                        unsafe_code,
-                        reason = "this frame built both `Instant`s, and the member borrowed them"
-                    )]
-                    unsafe {
-                        held.release();
-                    }
+                    drop(owned(held));
                 }
             }
         }
@@ -8725,10 +8644,7 @@ mod tests {
             let moved = nvs_runtime::call(nvs_core_time_instant_minus::HELPER, &mut ctx, &args)
                 .map(|result| {
                     let read = instant_of(&[result], 0, "minus").expect("an `Instant`");
-                    #[expect(unsafe_code, reason = "the member returned a fresh `Instant`")]
-                    unsafe {
-                        result.release();
-                    }
+                    drop(owned(result));
                     read
                 })
                 .map_err(|_| ctx.take_pending().unwrap_or_default().into_owned());
@@ -8738,13 +8654,7 @@ mod tests {
                 "the receiver moved"
             );
             for held in args {
-                #[expect(
-                    unsafe_code,
-                    reason = "this frame built both arguments, and the member borrowed them"
-                )]
-                unsafe {
-                    held.release();
-                }
+                drop(owned(held));
             }
             moved
         };
@@ -8787,10 +8697,7 @@ mod tests {
             let moved = nvs_runtime::call(nvs_core_time_instant_plus::HELPER, &mut ctx, &args)
                 .map(|result| {
                     let read = instant_of(&[result], 0, "plus").expect("an `Instant`");
-                    #[expect(unsafe_code, reason = "the member returned a fresh `Instant`")]
-                    unsafe {
-                        result.release();
-                    }
+                    drop(owned(result));
                     read
                 })
                 .map_err(|_| ctx.take_pending().unwrap_or_default().into_owned());
@@ -8800,13 +8707,7 @@ mod tests {
                 "the receiver moved"
             );
             for held in args {
-                #[expect(
-                    unsafe_code,
-                    reason = "this frame built both arguments, and the member borrowed them"
-                )]
-                unsafe {
-                    held.release();
-                }
+                drop(owned(held));
             }
             moved
         };
@@ -8845,21 +8746,12 @@ mod tests {
             let apart = nvs_runtime::call(nvs_core_time_instant_since::HELPER, &mut ctx, &args)
                 .map(|result| {
                     let read = nanos_of(&[result], 0, "since").expect("a `Duration`");
-                    #[expect(unsafe_code, reason = "the member returned a fresh `Duration`")]
-                    unsafe {
-                        result.release();
-                    }
+                    drop(owned(result));
                     read
                 })
                 .map_err(|_| ctx.take_pending().unwrap_or_default().into_owned());
             for held in args {
-                #[expect(
-                    unsafe_code,
-                    reason = "this frame built both `Instant`s, and the member borrowed them"
-                )]
-                unsafe {
-                    held.release();
-                }
+                drop(owned(held));
             }
             apart
         };
@@ -8905,14 +8797,8 @@ mod tests {
             let result = nvs_runtime::call(nvs_core_time_instant_to_iso::HELPER, &mut ctx, &args)
                 .expect("every instant renders");
             let text = result.as_text().expect("a `string`").to_owned();
-            #[expect(
-                unsafe_code,
-                reason = "this frame built the `Instant`, and the member returned a fresh string"
-            )]
-            unsafe {
-                result.release();
-                args[0].release();
-            }
+            drop(owned(result));
+            drop(owned(args[0]));
             text
         };
         let at = |second: i64, nanos: i32| Timestamp::new(second, nanos).expect("in range");
@@ -8966,10 +8852,7 @@ mod tests {
                 Some(read.1),
                 "{written}"
             );
-            #[expect(unsafe_code, reason = "this frame owns the decoded `Instant`")]
-            unsafe {
-                decoded.release();
-            }
+            drop(owned(decoded));
         }
     }
 
@@ -8987,10 +8870,7 @@ mod tests {
             let local = nvs_runtime::call(nvs_core_time_instant_in::HELPER, &mut ctx, &args)
                 .map(|result| {
                     let read = zoned_of(&[result], 0, "in").expect("a `DateTime`");
-                    #[expect(unsafe_code, reason = "the member returned a fresh `DateTime`")]
-                    unsafe {
-                        result.release();
-                    }
+                    drop(owned(result));
                     read
                 })
                 .expect("every instant has a reading in every zone");
@@ -9000,13 +8880,7 @@ mod tests {
                 "the receiver moved"
             );
             for held in args {
-                #[expect(
-                    unsafe_code,
-                    reason = "this frame built both arguments, and the member borrowed them"
-                )]
-                unsafe {
-                    held.release();
-                }
+                drop(owned(held));
             }
             local
         };
@@ -9063,10 +8937,7 @@ mod tests {
                     &args,
                 )),
             );
-            #[expect(unsafe_code, reason = "this frame built the receiver")]
-            unsafe {
-                args[0].release();
-            }
+            drop(owned(args[0]));
             readings
         };
         let at = |second: i64, nanos: i32| Timestamp::new(second, nanos).expect("in range");
@@ -9235,13 +9106,7 @@ mod tests {
                 .map(read_and_release)
                 .map_err(|_| ctx.take_pending().unwrap_or_default().into_owned());
             for held in args {
-                #[expect(
-                    unsafe_code,
-                    reason = "this frame built both arguments, and the member borrowed them"
-                )]
-                unsafe {
-                    held.release();
-                }
+                drop(owned(held));
             }
             answer
         };
@@ -9356,13 +9221,7 @@ mod tests {
                 .map(read_and_release)
                 .map_err(|_| ctx.take_pending().unwrap_or_default().into_owned());
             for held in args {
-                #[expect(
-                    unsafe_code,
-                    reason = "this frame built the argument, and the member borrowed it"
-                )]
-                unsafe {
-                    held.release();
-                }
+                drop(owned(held));
             }
             answer
         };
@@ -9403,13 +9262,7 @@ mod tests {
                 .ok()
                 .and_then(|value| value.as_int());
             for value in held {
-                #[expect(
-                    unsafe_code,
-                    reason = "this frame built the `Duration`, and the reader borrowed it"
-                )]
-                unsafe {
-                    value.release();
-                }
+                drop(owned(value));
             }
             answer.expect("every `Duration` reads as an `int`")
         };
@@ -9499,18 +9352,9 @@ mod tests {
                 .as_text()
                 .expect("`toString` answers a `string`")
                 .to_owned();
-            #[expect(unsafe_code, reason = "this frame owns the text the member answered")]
-            unsafe {
-                text.release();
-            }
+            drop(owned(text));
             for value in held {
-                #[expect(
-                    unsafe_code,
-                    reason = "this frame built the `Duration`, and the member borrowed it"
-                )]
-                unsafe {
-                    value.release();
-                }
+                drop(owned(value));
             }
             read
         };
@@ -9539,13 +9383,7 @@ mod tests {
         let held = [made];
         let nanos = nanos_of(&held, 0, "test").expect("a `Duration`");
         for value in held {
-            #[expect(
-                unsafe_code,
-                reason = "the member returned a new `Duration` to this frame"
-            )]
-            unsafe {
-                value.release();
-            }
+            drop(owned(value));
         }
         nanos
     }
@@ -9564,10 +9402,7 @@ mod tests {
                     .as_text()
                     .expect("`format` answers a `string`")
                     .to_owned();
-                #[expect(unsafe_code, reason = "this frame owns the text the member answered")]
-                unsafe {
-                    text.release();
-                }
+                drop(owned(text));
                 Ok(read)
             }
             Err(_) => Err(ctx
@@ -9576,10 +9411,7 @@ mod tests {
                 .into_owned()),
         };
         for argument in args {
-            #[expect(unsafe_code, reason = "the argument list owns the one reference")]
-            unsafe {
-                argument.release();
-            }
+            drop(owned(argument));
         }
         answer
     }
@@ -9641,10 +9473,7 @@ mod tests {
         match nvs_runtime::call(nvs_core_time_date_at::HELPER, &mut ctx, &args) {
             Ok(built) => {
                 let read = date_of(&[built], 0, "test").expect("`at` answers a `Date`");
-                #[expect(unsafe_code, reason = "this frame owns the `Date` the member answered")]
-                unsafe {
-                    built.release();
-                }
+                drop(owned(built));
                 Ok(read)
             }
             Err(_) => Err(ctx
@@ -9724,11 +9553,8 @@ mod tests {
             Ok(day) => day,
             Err(_) => panic!("`date` answers a `Date`"),
         };
-        #[expect(unsafe_code, reason = "this frame owns the receiver and the answer")]
-        unsafe {
-            receiver.release();
-            answer.release();
-        }
+        drop(owned(receiver));
+        drop(owned(answer));
         read
     }
 
@@ -9778,10 +9604,7 @@ mod tests {
             &[receiver],
         )
         .expect("`dayOfYear` refuses no `DateTime`");
-        #[expect(unsafe_code, reason = "this frame owns the receiver")]
-        unsafe {
-            receiver.release();
-        }
+        drop(owned(receiver));
         answer.as_uint().expect("`dayOfYear` answers a `uint`")
     }
 
@@ -9828,11 +9651,8 @@ mod tests {
             &mut ctx,
             &[receiver, other, Value::int(unit)],
         );
-        #[expect(unsafe_code, reason = "this frame owns the receiver and the argument")]
-        unsafe {
-            receiver.release();
-            other.release();
-        }
+        drop(owned(receiver));
+        drop(owned(other));
         match answer {
             Ok(count) => Ok(count.as_int().expect("`difference` answers an `int`")),
             Err(_) => Err(ctx
@@ -9956,11 +9776,8 @@ mod tests {
             )
             .expect("`toInstant` refuses no `DateTime`");
             let read = instant_of(&[answer], 0, "toInstant");
-            #[expect(unsafe_code, reason = "this frame owns the receiver and the answer")]
-            unsafe {
-                receiver.release();
-                answer.release();
-            }
+            drop(owned(receiver));
+            drop(owned(answer));
             assert_eq!(read.ok(), Some(at.timestamp()), "{at}");
         }
     }
@@ -9996,11 +9813,8 @@ mod tests {
         let answer =
             nvs_runtime::call(member, &mut ctx, &[receiver]).expect("a view refuses no `DateTime`");
         let read = read(answer);
-        #[expect(unsafe_code, reason = "this frame owns the receiver and the answer")]
-        unsafe {
-            receiver.release();
-            answer.release();
-        }
+        drop(owned(receiver));
+        drop(owned(answer));
         read
     }
 
@@ -10190,10 +10004,7 @@ mod tests {
                     .as_text()
                     .expect("`format` answers a `string`")
                     .to_owned();
-                #[expect(unsafe_code, reason = "this frame owns the text the member answered")]
-                unsafe {
-                    text.release();
-                }
+                drop(owned(text));
                 Ok(read)
             }
             Err(_) => Err(ctx
@@ -10202,10 +10013,7 @@ mod tests {
                 .into_owned()),
         };
         for argument in args {
-            #[expect(unsafe_code, reason = "the argument list owns the one reference")]
-            unsafe {
-                argument.release();
-            }
+            drop(owned(argument));
         }
         answer
     }
@@ -10285,10 +10093,7 @@ mod tests {
         let answer = match nvs_runtime::call(member, &mut ctx, &args) {
             Ok(moved) => {
                 let read = zoned_of(&[moved], 0, "plus");
-                #[expect(unsafe_code, reason = "this frame owns the value the member built")]
-                unsafe {
-                    moved.release();
-                }
+                drop(owned(moved));
                 Ok(read.unwrap_or_else(|_| panic!("a step answers a `DateTime`")))
             }
             Err(_) => Err(ctx
@@ -10297,10 +10102,7 @@ mod tests {
                 .into_owned()),
         };
         for argument in args {
-            #[expect(unsafe_code, reason = "the argument list owns the one reference")]
-            unsafe {
-                argument.release();
-            }
+            drop(owned(argument));
         }
         answer
     }
@@ -10690,10 +10492,7 @@ mod tests {
         let answer = match nvs_runtime::call(member, &mut ctx, &args) {
             Ok(value) => {
                 let read = read(value);
-                #[expect(unsafe_code, reason = "this frame owns the value the member answered")]
-                unsafe {
-                    value.release();
-                }
+                drop(owned(value));
                 Ok(read)
             }
             Err(_) => Err(ctx
@@ -10702,10 +10501,7 @@ mod tests {
                 .into_owned()),
         };
         for argument in args {
-            #[expect(unsafe_code, reason = "the argument list owns the one reference")]
-            unsafe {
-                argument.release();
-            }
+            drop(owned(argument));
         }
         answer
     }
@@ -10987,10 +10783,7 @@ mod tests {
                                 .map(str::to_owned)
                         })
                         .expect("`fixed` answers a `Zone` with a text id");
-                    #[expect(unsafe_code, reason = "the member returned a fresh `Zone`")]
-                    unsafe {
-                        zone.release();
-                    }
+                    drop(owned(zone));
                     Ok(id)
                 }
                 Err(_) => Err(ctx
@@ -10999,13 +10792,7 @@ mod tests {
                     .into_owned()),
             };
             for held in args {
-                #[expect(
-                    unsafe_code,
-                    reason = "this frame built the argument, and the member borrowed it"
-                )]
-                unsafe {
-                    held.release();
-                }
+                drop(owned(held));
             }
             read
         };
@@ -11057,10 +10844,7 @@ mod tests {
                                 .map(str::to_owned)
                         })
                         .expect("`of` answers a `Zone` with a text id");
-                    #[expect(unsafe_code, reason = "the member returned a fresh `Zone`")]
-                    unsafe {
-                        zone.release();
-                    }
+                    drop(owned(zone));
                     Ok(id)
                 }
                 Err(_) => Err(ctx
@@ -11069,13 +10853,7 @@ mod tests {
                     .into_owned()),
             };
             for held in args {
-                #[expect(
-                    unsafe_code,
-                    reason = "this frame built the argument, and the member borrowed it"
-                )]
-                unsafe {
-                    held.release();
-                }
+                drop(owned(held));
             }
             read
         };
@@ -11128,18 +10906,12 @@ mod tests {
             let offset = nvs_runtime::call(nvs_core_time_zone_offset_at::HELPER, &mut ctx, &args)
                 .map(|duration| {
                     let nanos = nanos_of(&[duration], 0, "offsetAt").expect("a `Duration`");
-                    #[expect(unsafe_code, reason = "the member returned a fresh `Duration`")]
-                    unsafe {
-                        duration.release();
-                    }
+                    drop(owned(duration));
                     nanos
                 })
                 .expect("a zone `zone_built` wrote always resolves");
             for held in args {
-                #[expect(unsafe_code, reason = "this frame built the argument")]
-                unsafe {
-                    held.release();
-                }
+                drop(owned(held));
             }
             assert_eq!(offset % 1_000_000_000, 0, "{id} at {at}: whole seconds");
             offset / 1_000_000_000
@@ -11176,10 +10948,7 @@ mod tests {
                     .map(str::to_owned)
             })
             .expect("`system` answers a `Zone` with a text id");
-        #[expect(unsafe_code, reason = "the member returned a fresh `Zone`")]
-        unsafe {
-            zone.release();
-        }
+        drop(owned(zone));
         let host = TimeZone::system();
         if let Some(name) = host.iana_name() {
             assert_eq!(id, name);
@@ -11192,10 +10961,7 @@ mod tests {
     /// Gives up this frame's reference to each of `values`.
     fn released(values: &[Value]) {
         for value in values {
-            #[expect(unsafe_code, reason = "this frame built each value it releases")]
-            unsafe {
-                value.release();
-            }
+            drop(owned(*value));
         }
     }
 
@@ -11466,10 +11232,7 @@ mod tests {
         let answer = match nvs_runtime::call(member, &mut ctx, &args) {
             Ok(value) => {
                 let read = read(value);
-                #[expect(unsafe_code, reason = "this frame owns the value the member returned")]
-                unsafe {
-                    value.release();
-                }
+                drop(owned(value));
                 Ok(read)
             }
             Err(_) => Err(ctx
@@ -11478,10 +11241,7 @@ mod tests {
                 .into_owned()),
         };
         for argument in args {
-            #[expect(unsafe_code, reason = "the argument list owns the one reference")]
-            unsafe {
-                argument.release();
-            }
+            drop(owned(argument));
         }
         answer
     }
@@ -11827,10 +11587,7 @@ mod tests {
         let answer = match nvs_runtime::call(member, &mut ctx, args) {
             Ok(value) => {
                 let read = read(value);
-                #[expect(unsafe_code, reason = "this frame owns the value the member returned")]
-                unsafe {
-                    value.release();
-                }
+                drop(owned(value));
                 Ok(read)
             }
             Err(_) => Err(ctx

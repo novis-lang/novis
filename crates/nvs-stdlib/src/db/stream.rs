@@ -789,9 +789,7 @@ mod tests {
             reason = "the reference released here is the one this frame holds, \
                       and the sweep below accounts for every other one"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// How many owners hold `row` — for a row of the sweep below, the test's
@@ -872,12 +870,10 @@ mod tests {
             #[expect(
                 unsafe_code,
                 reason = "the slot keeps its own reference until the next \
-                          `park_row`, so the one this sweep keeps is its own"
+                          `park_row`, so the value is live for the length of \
+                          the call that takes the one this sweep keeps"
             )]
-            unsafe {
-                held.retain();
-            }
-            rows.push(held);
+            rows.push(unsafe { nvs_runtime::OwnedValue::retained(held) }.into_raw());
         }
 
         // `current()` hands back a reference of its own, which is what lets a

@@ -6170,9 +6170,7 @@ mod tests {
             let text = nvs_runtime::Value::text("not an id");
             let outcome = core_parse(class.name, text);
             #[expect(unsafe_code, reason = "this frame owns the one reference `text` holds")]
-            unsafe {
-                text.release();
-            }
+            drop(unsafe { nvs_runtime::OwnedValue::from_raw(text) });
             assert!(
                 outcome.is_some(),
                 "`{}` has no arm in `core_parse`",

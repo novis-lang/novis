@@ -5078,7 +5078,11 @@ pub(crate) mod tests {
         };
         let mut seen = Vec::new();
         let walk = loop {
-            match nvs_runtime::call(nvs_core_request_files_advance::HELPER, ctx, &[lend(&cursor)]) {
+            match nvs_runtime::call(
+                nvs_core_request_files_advance::HELPER,
+                ctx,
+                &[lend(&cursor)],
+            ) {
                 Err(why) => break Err(why),
                 Ok(more) if more.as_bool() != Some(true) => break Ok(()),
                 Ok(_) => {}
@@ -6174,7 +6178,9 @@ pub(crate) mod tests {
                 let read = ctx.memory_peak();
                 #[expect(unsafe_code, reason = "the call transferred the reference it answered")]
                 let answer = unsafe {
-                    OwnedValue::from_raw(read_json(&mut ctx).expect("the body is one JSON document"))
+                    OwnedValue::from_raw(
+                        read_json(&mut ctx).expect("the body is one JSON document"),
+                    )
                 };
                 let peak = ctx.memory_peak();
                 drop(answer);
@@ -6272,7 +6278,10 @@ pub(crate) mod tests {
     fn bytes_answers_a_body_that_is_not_utf8_whole_and_body_still_refuses_it() {
         let raw: &[u8] = &[0x89, b'P', b'N', b'G', 0x00, 0xc3, 0xff, 0xfe];
         let mut arriving = answering(Some(Chunks::of(&[&raw[..6], &raw[6..]])));
-        #[expect(unsafe_code, reason = "each call transferred the reference it answered")]
+        #[expect(
+            unsafe_code,
+            reason = "each call transferred the reference it answered"
+        )]
         let (first, again) = unsafe {
             (
                 OwnedValue::from_raw(

@@ -296,9 +296,7 @@ mod tests {
         reason = "each caller built the one reference it drops here"
     )]
     fn dropped(value: Value) {
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     fn text(s: &str) -> Value {

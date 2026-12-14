@@ -661,7 +661,7 @@ unsafe extern "C" fn method_body(
     out: *mut nvs_runtime::Value,
 ) -> i32 {
     unsafe {
-        (*args).release();
+        drop(nvs_runtime::OwnedValue::from_raw(*args));
         *out = nvs_runtime::Value::uint(1);
     }
     nvs_runtime::OK

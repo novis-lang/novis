@@ -1020,8 +1020,6 @@ mod tests {
             "the program's position is where it was"
         );
         #[expect(unsafe_code, reason = "the case owns the one reference it releases")]
-        unsafe {
-            handle.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(handle) });
     }
 }

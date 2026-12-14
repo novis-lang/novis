@@ -325,9 +325,7 @@ mod tests {
             unsafe_code,
             reason = "the test owns the one reference the call answered with"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// Every member of the class answers on the platform the tests run on,

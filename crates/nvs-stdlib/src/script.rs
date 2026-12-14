@@ -1433,14 +1433,15 @@ mod tests {
                           and this frame owns the one the call handed back"
             )]
             // SAFETY: `held` is kept alive by the context for the whole test,
-            // and `answer` is this frame's own reference, released once.
+            // and `answer` is this frame's own reference, which its handle
+            // adopts and drops once.
             unsafe {
                 assert_eq!(
                     nvs_runtime::NvsStr::refcount_of(held),
                     2,
                     "read {read}: the context's reference and this one"
                 );
-                answer.release();
+                drop(nvs_runtime::OwnedValue::from_raw(answer));
             }
         }
         ctx.set_isolate_argument(Value::null());
@@ -2155,16 +2156,18 @@ mod tests {
         #[expect(
             unsafe_code,
             reason = "`thrown` owns a reference for the whole test, so the object \
-                      is live at every read"
+                      is live at every read, and this frame owns exactly the one \
+                      reference `error` answered with"
         )]
-        // SAFETY: `thrown` keeps the object alive until the end of the test.
+        // SAFETY: `thrown` keeps the object alive until the end of the test,
+        // and `answer` is this frame's own reference, adopted and dropped once.
         unsafe {
             assert_eq!(
                 NvsObj::refcount_of(object),
                 3,
                 "the throw, the report, the answer"
             );
-            answer.release();
+            drop(nvs_runtime::OwnedValue::from_raw(answer));
             release(report);
             assert_eq!(NvsObj::refcount_of(object), 1, "the throw's own is left");
         }

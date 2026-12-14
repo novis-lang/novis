@@ -166,7 +166,7 @@ use std::time::{Duration, Instant};
 
 use nvs_config::capability::{Cap, Scope};
 use nvs_config::{Quantity, Setting, Unit};
-use nvs_runtime::{Ctx, Fault, Tag, ThrownClass, TraceKind, Value, budget};
+use nvs_runtime::{Ctx, Fault, OwnedValue, Tag, ThrownClass, TraceKind, Value, budget};
 use nvs_syntax::duration;
 
 use crate::registry::{
@@ -1968,13 +1968,11 @@ fn filled(
     let answered = supplied(ctx, at, entry);
     #[expect(
         unsafe_code,
-        reason = "`call_callable` hands back a value this frame owns, and the \
-                  entry is never handed on -- what leaves here is the secret it \
-                  carried"
+        reason = "`call_callable` hands back a value this frame owns exactly once, \
+                  and the entry is never handed on -- what leaves here is the \
+                  secret it carried"
     )]
-    unsafe {
-        entry.release();
-    }
+    drop(unsafe { OwnedValue::from_raw(entry) });
     answered.map(Some)
 }
 
@@ -2849,11 +2847,9 @@ nvs_runtime::nvs_helper! {
             #[expect(
                 unsafe_code,
                 reason = "the argument slot holds a live reference for the length of \
-                          the call, which is `Value::retain`'s whole obligation"
+                          the call, which is `OwnedValue::retained`'s whole obligation"
             )]
-            unsafe {
-                args[2].retain();
-            }
+            let _ = unsafe { OwnedValue::retained(args[2]) }.into_raw();
             // The memory tier forgets a payload longer than its shard's cap as it
             // lands, so the walk stops writing at that length: a value the tier
             // could never keep costs no copy of its bytes under the request's
@@ -3117,12 +3113,11 @@ nvs_runtime::nvs_helper! {
             }
             #[expect(
                 unsafe_code,
-                reason = "the entry this frame opened is replaced by what the fill \
-                          answered, so the reference it built is never handed on"
+                reason = "this frame owns exactly the one reference the entry it \
+                          opened built, and what the fill answered replaces it, so \
+                          that reference is never handed on"
             )]
-            unsafe {
-                held.value.release();
-            }
+            drop(unsafe { OwnedValue::from_raw(held.value) });
             refreshed.map(Option::unwrap_or_default)
         }, |_| outcome_of(args, None))
     } apply(result, _subject) {
@@ -3164,14 +3159,12 @@ nvs_runtime::nvs_helper! {
         #[expect(
             unsafe_code,
             reason = "the argument slot holds a live reference for the length of \
-                      the call, which is `Value::retain`'s whole obligation"
+                      the call, which is `OwnedValue::retained`'s whole obligation"
         )]
-        unsafe {
-            args[0].retain();
-        }
+        let secret = unsafe { OwnedValue::retained(args[0]) }.into_raw();
         Ok(crate::instance::build(
             &SECRET_ENTRY,
-            [args[0], Value::int(nanos)],
+            [secret, Value::int(nanos)],
         ))
     }
 }
@@ -4953,9 +4946,9 @@ pub(crate) mod tests {
                       it was built from, and the member borrowed its arguments"
         )]
         unsafe {
-            entry.release();
-            ttl.release();
-            value.release();
+            drop(nvs_runtime::OwnedValue::from_raw(entry));
+            drop(nvs_runtime::OwnedValue::from_raw(ttl));
+            drop(nvs_runtime::OwnedValue::from_raw(value));
         }
     }
 
@@ -4993,8 +4986,8 @@ pub(crate) mod tests {
                       borrowed its arguments"
         )]
         unsafe {
-            store.release();
-            key.release();
+            drop(nvs_runtime::OwnedValue::from_raw(store));
+            drop(nvs_runtime::OwnedValue::from_raw(key));
         }
     }
 }

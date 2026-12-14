@@ -10201,10 +10201,11 @@ mod tests {
             reason = "the case owns the two references it made for the arguments, and the call \
                       borrows rather than takes them"
         )]
-        // SAFETY: nothing else points at the two strings this case built.
+        // SAFETY: the case owns the one reference to each of the two strings it built, and
+        // each handle adopts that reference and frees it here.
         unsafe {
-            args[super::SCRIPT_ARG].release();
-            args[super::QUEUE_ARG].release();
+            drop(nvs_runtime::OwnedValue::from_raw(args[super::SCRIPT_ARG]));
+            drop(nvs_runtime::OwnedValue::from_raw(args[super::QUEUE_ARG]));
         }
         answered
     }
@@ -10244,9 +10245,12 @@ mod tests {
         assert!(id.is_ok(), "the push lands a row: {:?}", ctx.take_pending());
         // The id is the case's to release, as a program's local would be.
         #[expect(unsafe_code, reason = "the case owns the id the push returned")]
-        // SAFETY: nothing else points at the id.
+        // SAFETY: the case owns the one reference to the id, and the handle adopts it and frees
+        // it here.
         unsafe {
-            id.expect("checked above").release();
+            drop(nvs_runtime::OwnedValue::from_raw(
+                id.expect("checked above"),
+            ));
         }
         drop(ctx);
 
@@ -10344,12 +10348,13 @@ mod tests {
             reason = "the case owns the strings it made for the arguments and the id the push \
                       returned"
         )]
-        // SAFETY: nothing else points at the strings or the id.
+        // SAFETY: the case owns the one reference to each string and to the id, and each handle
+        // adopts one of them and frees it here.
         unsafe {
             for slot in [super::SCRIPT_ARG, super::QUEUE_ARG, super::KEY_ARG] {
-                args[slot].release();
+                drop(nvs_runtime::OwnedValue::from_raw(args[slot]));
             }
-            id.release();
+            drop(nvs_runtime::OwnedValue::from_raw(id));
         }
         (number, token)
     }
@@ -10471,7 +10476,7 @@ mod tests {
         let value = super::payload(&text).expect("a payload the encoder could write is read back");
         #[expect(unsafe_code, reason = "this frame holds the only reference")]
         unsafe {
-            value.release();
+            drop(nvs_runtime::OwnedValue::from_raw(value));
         }
     }
 
@@ -10698,9 +10703,9 @@ mod tests {
                       rather than consumed its arguments"
         )]
         unsafe {
-            subject.release();
-            id.release();
-            formatted.release();
+            drop(nvs_runtime::OwnedValue::from_raw(subject));
+            drop(nvs_runtime::OwnedValue::from_raw(id));
+            drop(nvs_runtime::OwnedValue::from_raw(formatted));
         }
     }
 
@@ -10772,7 +10777,7 @@ mod tests {
         )]
         unsafe {
             for value in [error, class, message, started, wait, negative, no_wait] {
-                value.release();
+                drop(nvs_runtime::OwnedValue::from_raw(value));
             }
         }
     }

@@ -1017,9 +1017,7 @@ mod tests {
                 unsafe_code,
                 reason = "the reference released here is one this frame owns"
             )]
-            unsafe {
-                value.release();
-            }
+            drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
         }
     }
 

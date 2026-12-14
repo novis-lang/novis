@@ -372,7 +372,7 @@ mod tests {
         )]
         unsafe {
             for value in [account, group, enabled, distribution] {
-                value.release();
+                drop(nvs_runtime::OwnedValue::from_raw(value));
             }
         }
     }

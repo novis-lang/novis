@@ -293,14 +293,12 @@ nvs_runtime::nvs_helper! {
 
 #[cfg(test)]
 mod tests {
-    use nvs_runtime::{Ctx, Fault, NvsArray, OutputSink, ThrownClass, Value, call};
+    use nvs_runtime::{Ctx, Fault, NvsArray, OutputSink, OwnedValue, ThrownClass, Value, call};
 
     /// Frees the one reference this frame owns.
     fn released(value: Value) {
         #[expect(unsafe_code, reason = "the case owns the one reference it releases")]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(value) });
     }
 
     /// The walk `encodeEach` gives over `items`.

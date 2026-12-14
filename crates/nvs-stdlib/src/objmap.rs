@@ -1051,7 +1051,7 @@ mod tests {
             reason = "this frame owns the one reference the member produced"
         )]
         unsafe {
-            list.release();
+            drop(OwnedValue::from_raw(list));
         }
         out
     }
@@ -1112,7 +1112,7 @@ mod tests {
             reason = "this frame owns the one reference the constructor produced"
         )]
         unsafe {
-            map.release();
+            drop(OwnedValue::from_raw(map));
         }
     }
 
@@ -1167,7 +1167,7 @@ mod tests {
             reason = "this frame owns the one reference the constructor produced"
         )]
         unsafe {
-            map.release();
+            drop(OwnedValue::from_raw(map));
         }
     }
 
@@ -1227,9 +1227,9 @@ mod tests {
             reason = "this frame owns the one reference each of the three was built with"
         )]
         unsafe {
-            map.release();
-            key.release();
-            value.release();
+            drop(OwnedValue::from_raw(map));
+            drop(OwnedValue::from_raw(key));
+            drop(OwnedValue::from_raw(value));
         }
     }
 
@@ -1289,12 +1289,11 @@ mod tests {
         for value in [map, set, first, second] {
             #[expect(
                 unsafe_code,
-                reason = "the list keeps a reference of its own, and this frame keeps its own"
+                reason = "the value is live for the length of the call, and the list \
+                          keeps a reference of its own"
             )]
-            unsafe {
-                value.retain();
-            }
-            graph.append(value);
+            let held = unsafe { OwnedValue::retained(value) };
+            graph.append(held.into_raw());
         }
         let graph = Value::array(graph);
         let into = nvs_runtime::Receiving::over(None, Some(crate::instance::core_class_desc));
@@ -1337,11 +1336,11 @@ mod tests {
             reason = "this frame owns one reference to each of the five"
         )]
         unsafe {
-            copied.release();
-            map.release();
-            set.release();
-            first.release();
-            second.release();
+            drop(OwnedValue::from_raw(copied));
+            drop(OwnedValue::from_raw(map));
+            drop(OwnedValue::from_raw(set));
+            drop(OwnedValue::from_raw(first));
+            drop(OwnedValue::from_raw(second));
         }
     }
 }

@@ -3042,8 +3042,12 @@ mod tests {
 
         let plain = OwnedValue::text("Ada Lovelace");
         let unchanged = owned(
-            call(super::nvs_core_html_escape::HELPER, &mut ctx, &[plain.get()])
-                .expect("escaping text never fails"),
+            call(
+                super::nvs_core_html_escape::HELPER,
+                &mut ctx,
+                &[plain.get()],
+            )
+            .expect("escaping text never fails"),
         );
         assert_eq!(carried(unchanged.get()), "Ada Lovelace");
 
@@ -3084,8 +3088,12 @@ mod tests {
 
         let again = OwnedValue::text(&written);
         let twice = owned(
-            call(super::nvs_core_html_sanitize::HELPER, &mut ctx, &[again.get()])
-                .expect("the rebuild has no failure mode"),
+            call(
+                super::nvs_core_html_sanitize::HELPER,
+                &mut ctx,
+                &[again.get()],
+            )
+            .expect("the rebuild has no failure mode"),
         );
         assert_eq!(carried(twice.get()), written);
 
@@ -3645,8 +3653,12 @@ mod tests {
         for (document, expected) in cases {
             let source = OwnedValue::text(document);
             let tree = owned(
-                call(super::nvs_core_html_parse::HELPER, &mut ctx, &[source.get()])
-                    .expect("the parse has no failure mode"),
+                call(
+                    super::nvs_core_html_parse::HELPER,
+                    &mut ctx,
+                    &[source.get()],
+                )
+                .expect("the parse has no failure mode"),
             );
             let written = owned(
                 call(

@@ -180,7 +180,7 @@ nvs_runtime::nvs_helper! {
 
 #[cfg(test)]
 mod tests {
-    use nvs_runtime::{Ctx, NvsStr, StrHeader, Value};
+    use nvs_runtime::{Ctx, NvsStr, OwnedValue, StrHeader, Value};
 
     /// Calls `member` over `value` and a reason, and answers whether the same
     /// allocation came back, with how many owners it had before the call,
@@ -211,7 +211,7 @@ mod tests {
         )]
         let (during, after) = unsafe {
             let during = NvsStr::refcount_of(header);
-            answer.release();
+            drop(OwnedValue::from_raw(answer));
             (during, NvsStr::refcount_of(header))
         };
         #[expect(
@@ -219,8 +219,8 @@ mod tests {
             reason = "the caller built both arguments, and each is released once"
         )]
         unsafe {
-            value.release();
-            reason.release();
+            drop(OwnedValue::from_raw(value));
+            drop(OwnedValue::from_raw(reason));
         }
         (same, [before, during, after])
     }

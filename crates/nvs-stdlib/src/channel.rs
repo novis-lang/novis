@@ -618,13 +618,10 @@ mod tests {
     fn transferred(chan: Value) -> Value {
         #[expect(
             unsafe_code,
-            reason = "this test frame owns the channel and is standing in for \
-                      the dispatch that would have retained it"
+            reason = "the test frame's own reference keeps the channel live for \
+                      the length of the call, and the retain stands in for the dispatch's"
         )]
-        unsafe {
-            chan.retain();
-        }
-        chan
+        unsafe { nvs_runtime::OwnedValue::retained(chan) }.into_raw()
     }
 
     /// Drops the reference [`channel`] handed this test, once it is done with
@@ -635,9 +632,7 @@ mod tests {
             reason = "this test frame owns the one reference the constructor \
                       answered with"
         )]
-        unsafe {
-            chan.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(chan) });
     }
 
     #[test]

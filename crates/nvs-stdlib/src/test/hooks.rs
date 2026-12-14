@@ -374,12 +374,13 @@ mod tests {
     }
 
     fn dropped(value: Value) {
-        #[expect(unsafe_code, reason = "the reader transferred what it returned")]
+        #[expect(
+            unsafe_code,
+            reason = "the reader transferred exactly the one reference it returned"
+        )]
         // SAFETY: a reader's answer carries a reference of its own, and this
         // test is the caller that would otherwise hold it.
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// What `member` returns for `receiver`, owned by the caller.

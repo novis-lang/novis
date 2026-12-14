@@ -91,12 +91,11 @@ class Label {
     );
     #[expect(
         unsafe_code,
-        reason = "each call returned one reference, and the asserts only read them"
+        reason = "each call returned one reference, the asserts only read them, \
+                  and this test owns exactly those four"
     )]
-    unsafe {
-        for value in [first, second, one, two] {
-            value.release();
-        }
+    for value in [first, second, one, two] {
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 }
 

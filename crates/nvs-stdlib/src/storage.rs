@@ -760,9 +760,7 @@ mod tests {
             reason = "the reference released here is one this frame owns: an \
                       argument it built, or an answer a member returned"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// `put` replaces an object by default, and `overwrite: false` claims a

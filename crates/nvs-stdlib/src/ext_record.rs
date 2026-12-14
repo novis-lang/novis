@@ -186,9 +186,7 @@ mod tests {
         reason = "each caller owns the one reference `resource` made, and reads it no more"
     )]
     fn released(value: Value) {
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// The one test in this crate that makes a resource class, so it alone fills the table.

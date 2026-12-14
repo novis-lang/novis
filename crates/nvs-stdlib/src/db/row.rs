@@ -1339,9 +1339,7 @@ mod tests {
             reason = "the reference released here is the one this frame was \
                       handed, and nothing else holds it"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// **`Core\Db\Column::name` answers the label the server described**, which
@@ -3105,9 +3103,9 @@ mod tests {
                 .expect("a row's one slot holds its columns"),
         );
         let id = columns.get(b"id").expect("the row carries an `id` column");
-        unsafe { id.retain() };
+        let id = unsafe { nvs_runtime::OwnedValue::retained(id) }.into_raw();
         unsafe { *out = id };
-        unsafe { row.release() };
+        unsafe { drop(nvs_runtime::OwnedValue::from_raw(row)) };
         nvs_runtime::OK
     }
 

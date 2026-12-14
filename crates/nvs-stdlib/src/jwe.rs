@@ -1287,6 +1287,19 @@ fn plaintext(
 mod tests {
     use super::*;
     use crate::tests::vectors as webcrypto;
+    use nvs_runtime::OwnedValue;
+
+    /// The one fresh reference a value was built or answered with, owned by
+    /// the test.
+    fn owned(value: Value) -> OwnedValue {
+        #[expect(
+            unsafe_code,
+            reason = "each test value is built or answered fresh and owned by the test"
+        )]
+        unsafe {
+            OwnedValue::from_raw(value)
+        }
+    }
 
     /// [`super::plaintext`] for a request under no CPU limit, which is every
     /// case but the one that asks the limit.
@@ -1666,20 +1679,18 @@ mod tests {
 
     /// One call of the member, as compiled code makes it, answering the token.
     fn encrypted(ctx: &mut nvs_runtime::Ctx, payload: Value, key: Value) -> String {
-        let answer = nvs_runtime::call(nvs_core_jwe_encrypt::HELPER, ctx, &[payload, key])
-            .expect("every key here agrees on something and every payload is affordable");
-        let token = String::from_utf8(
+        let answer = owned(
+            nvs_runtime::call(nvs_core_jwe_encrypt::HELPER, ctx, &[payload, key])
+                .expect("every key here agrees on something and every payload is affordable"),
+        );
+        String::from_utf8(
             answer
+                .get()
                 .as_str_bytes()
                 .expect("encrypt answers a string")
                 .to_vec(),
         )
-        .expect("a compact token is ASCII");
-        #[expect(unsafe_code, reason = "this frame holds the only reference")]
-        unsafe {
-            answer.release();
-        }
-        token
+        .expect("a compact token is ASCII")
     }
 
     /// The member as a program calls it, under each of the three algorithms a
@@ -1713,7 +1724,7 @@ mod tests {
 
         let mut ctx = nvs_runtime::Ctx::buffered();
         let text = "id=42; role=admin";
-        let payload = Value::text(text);
+        let payload = OwnedValue::text(text);
         // Under Miri the `PBES2` case is left out, for `too_slow_for_miri`'s
         // reason. The `ECDH-ES` case seals once there: the IV is drawn after
         // the algorithm's branch, so `dir`'s two seals already test it, and a
@@ -1722,16 +1733,13 @@ mod tests {
             .iter()
             .filter(|(picked, ..)| !(cfg!(miri) && *picked == USE_PASSWORD));
         for (picked, material, kind, alg) in cases {
-            let key = built(*picked, material, kind.map_or(NO_KIND, KeyKind::tag));
-            let mut tokens = vec![encrypted(&mut ctx, payload, key)];
+            let key = owned(built(*picked, material, kind.map_or(NO_KIND, KeyKind::tag)));
+            let mut tokens = vec![encrypted(&mut ctx, payload.get(), key.get())];
             if !(cfg!(miri) && *picked == USE_OWN) {
-                tokens.push(encrypted(&mut ctx, payload, key));
+                tokens.push(encrypted(&mut ctx, payload.get(), key.get()));
                 assert_ne!(tokens[0], tokens[1], "{alg}: two seals drew one IV");
             }
-            #[expect(unsafe_code, reason = "this frame holds the only reference")]
-            unsafe {
-                key.release();
-            }
+            drop(key);
 
             for token in &tokens {
                 let parts = segments(token).expect("encrypt writes five segments");
@@ -1754,8 +1762,8 @@ mod tests {
 
         // A shared key one octet away opens nothing, so the round trip above is
         // the key's doing and not a token every ring opens.
-        let key = built(USE_SHARED, &[7_u8; crypto::KEY_LEN], NO_KIND);
-        let token = encrypted(&mut ctx, payload, key);
+        let key = owned(built(USE_SHARED, &[7_u8; crypto::KEY_LEN], NO_KIND));
+        let token = encrypted(&mut ctx, payload.get(), key.get());
         let mut other = [7_u8; crypto::KEY_LEN];
         other[0] = 8;
         assert!(
@@ -1763,11 +1771,8 @@ mod tests {
                 .expect("the payload is affordable")
                 .is_none()
         );
-        #[expect(unsafe_code, reason = "this frame holds the only references")]
-        unsafe {
-            key.release();
-            payload.release();
-        }
+        drop(key);
+        drop(payload);
     }
 
     /// Every token the set refuses, refused here — the policy half and the
@@ -1802,8 +1807,8 @@ mod tests {
     /// One call of `decrypt` over a ring of `keys`, answering the payload or
     /// the sentence the member left pending.
     ///
-    /// The ring takes over each key's reference, so releasing it releases
-    /// them; the token is borrowed and released here too.
+    /// The ring takes over each key's reference, so dropping it frees them;
+    /// the token is borrowed and dropped here too.
     fn decrypted(
         ctx: &mut nvs_runtime::Ctx,
         token: &str,
@@ -1813,32 +1818,24 @@ mod tests {
         for key in keys {
             ring.append(key);
         }
-        let ring = Value::array(ring);
-        let token = Value::text(token);
-        let answer = nvs_runtime::call(nvs_core_jwe_decrypt::HELPER, ctx, &[token, ring]);
-        let out = match answer {
-            Ok(plain) => {
-                let bytes = plain
-                    .as_str_bytes()
-                    .expect("decrypt answers a string")
-                    .to_vec();
-                #[expect(unsafe_code, reason = "this frame holds the only reference")]
-                unsafe {
-                    plain.release();
-                }
-                Ok(bytes)
-            }
+        let ring = owned(Value::array(ring));
+        let token = OwnedValue::text(token);
+        let answer = nvs_runtime::call(
+            nvs_core_jwe_decrypt::HELPER,
+            ctx,
+            &[token.get(), ring.get()],
+        );
+        match answer {
+            Ok(plain) => Ok(owned(plain)
+                .get()
+                .as_str_bytes()
+                .expect("decrypt answers a string")
+                .to_vec()),
             Err(_) => Err(ctx
                 .take_pending()
                 .map(std::borrow::Cow::into_owned)
                 .expect("a refusal leaves its sentence pending")),
-        };
-        #[expect(unsafe_code, reason = "this frame holds the only references")]
-        unsafe {
-            token.release();
-            ring.release();
         }
-        out
     }
 
     /// The member as a program calls it: the ring is tried in order, so a
@@ -1859,14 +1856,11 @@ mod tests {
         let new = [4_u8; crypto::KEY_LEN];
         let shared = |octets: &[u8]| built(USE_SHARED, octets, NO_KIND);
 
-        let payload = Value::text("id=42");
-        let sealer = shared(&new);
-        let token = encrypted(&mut ctx, payload, sealer);
-        #[expect(unsafe_code, reason = "this frame holds the only references")]
-        unsafe {
-            sealer.release();
-            payload.release();
-        }
+        let payload = OwnedValue::text("id=42");
+        let sealer = owned(shared(&new));
+        let token = encrypted(&mut ctx, payload.get(), sealer.get());
+        drop(sealer);
+        drop(payload);
 
         // The key that sealed it is second; the first one does not open it,
         // and the ring goes on to the next.
@@ -1938,17 +1932,14 @@ mod tests {
     }
 
     /// One call of a one-argument constructor, answering the key or the
-    /// sentence it left pending. The argument is released here.
+    /// sentence it left pending. The argument is freed here.
     fn constructed(
         ctx: &mut nvs_runtime::Ctx,
         member: nvs_runtime::Helper,
         argument: Value,
     ) -> Result<Value, String> {
         let answer = nvs_runtime::call(member, ctx, &[argument]);
-        #[expect(unsafe_code, reason = "this frame holds the only reference")]
-        unsafe {
-            argument.release();
-        }
+        drop(owned(argument));
         answer.map_err(|_| {
             ctx.take_pending()
                 .map(std::borrow::Cow::into_owned)
@@ -1964,19 +1955,18 @@ mod tests {
     fn shared_builds_a_dir_key_of_exactly_the_key_length_and_never_quotes_a_wrong_one() {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let octets = [5_u8; crypto::KEY_LEN];
-        let key = constructed(
-            &mut ctx,
-            nvs_core_jwe_key_shared::HELPER,
-            Value::bytes(NvsStr::new(&octets)),
-        )
-        .expect("a key of the right length builds");
-        let payload = Value::text("cart=3");
-        let token = encrypted(&mut ctx, payload, key);
-        #[expect(unsafe_code, reason = "this frame holds the only references")]
-        unsafe {
-            key.release();
-            payload.release();
-        }
+        let key = owned(
+            constructed(
+                &mut ctx,
+                nvs_core_jwe_key_shared::HELPER,
+                Value::bytes(NvsStr::new(&octets)),
+            )
+            .expect("a key of the right length builds"),
+        );
+        let payload = OwnedValue::text("cart=3");
+        let token = encrypted(&mut ctx, payload.get(), key.get());
+        drop(key);
+        drop(payload);
         assert!(protected_of(&token).starts_with(&format!(r#"{{"alg":"{DIR}""#)));
         assert_eq!(
             plaintext(&[(USE_SHARED, octets.as_slice(), None)], &token)
@@ -2015,19 +2005,18 @@ mod tests {
     #[test]
     fn password_builds_a_pbes2_key_from_any_text_and_only_that_text_opens_it() {
         let mut ctx = nvs_runtime::Ctx::buffered();
-        let payload = Value::text("note");
+        let payload = OwnedValue::text("note");
         for password in ["", "correct horse", "pässwört 🔑"] {
-            let key = constructed(
-                &mut ctx,
-                nvs_core_jwe_key_password::HELPER,
-                Value::text(password),
-            )
-            .expect("every text is a password");
-            let token = encrypted(&mut ctx, payload, key);
-            #[expect(unsafe_code, reason = "this frame holds the only reference")]
-            unsafe {
-                key.release();
-            }
+            let key = owned(
+                constructed(
+                    &mut ctx,
+                    nvs_core_jwe_key_password::HELPER,
+                    Value::text(password),
+                )
+                .expect("every text is a password"),
+            );
+            let token = encrypted(&mut ctx, payload.get(), key.get());
+            drop(key);
             assert!(
                 protected_of(&token).starts_with(&format!(r#"{{"alg":"{PBES2}""#)),
                 "{password:?}"
@@ -2046,10 +2035,7 @@ mod tests {
                 "{password:?} opened under {other:?}"
             );
         }
-        #[expect(unsafe_code, reason = "this frame holds the only reference")]
-        unsafe {
-            payload.release();
-        }
+        drop(payload);
     }
 
     /// A fresh `Core\Crypto\KeyPair` object of `kind`, and the PKCS#8 it holds.
@@ -2081,20 +2067,17 @@ mod tests {
     #[test]
     fn recipient_seals_to_one_public_key_and_refuses_a_key_that_only_signs() {
         let mut ctx = nvs_runtime::Ctx::buffered();
-        let payload = Value::text("card=4111");
+        let payload = OwnedValue::text("card=4111");
         for kind in agreeing_kinds() {
             let (mine, der) = pair(&mut ctx, kind);
             let (theirs, other) = pair(&mut ctx, kind);
             let public = public_of(&mut ctx, mine);
             let key = constructed(&mut ctx, nvs_core_jwe_key_recipient::HELPER, public)
                 .expect("an agreement key builds");
-            let token = encrypted(&mut ctx, payload, key);
-            #[expect(unsafe_code, reason = "this frame holds the only references")]
-            unsafe {
-                key.release();
-                mine.release();
-                theirs.release();
-            }
+            let token = encrypted(&mut ctx, payload.get(), key);
+            drop(owned(key));
+            drop(owned(mine));
+            drop(owned(theirs));
             assert!(
                 protected_of(&token).starts_with(&format!(r#"{{"alg":"{ECDH_ES}""#)),
                 "{kind:?}"
@@ -2112,10 +2095,7 @@ mod tests {
                 "{kind:?}: another pair opened the token"
             );
         }
-        #[expect(unsafe_code, reason = "this frame holds the only reference")]
-        unsafe {
-            payload.release();
-        }
+        drop(payload);
 
         // `ring` derives an Ed25519 public key in C and assembly, which Miri
         // cannot interpret, so there the test ends before the refusal.
@@ -2124,10 +2104,7 @@ mod tests {
         }
         let (signing, _) = pair(&mut ctx, KeyKind::Ed25519);
         let public = public_of(&mut ctx, signing);
-        #[expect(unsafe_code, reason = "this frame holds the only reference")]
-        unsafe {
-            signing.release();
-        }
+        drop(owned(signing));
         let refused = constructed(&mut ctx, nvs_core_jwe_key_recipient::HELPER, public)
             .expect_err("an Ed25519 key agrees on nothing");
         assert!(
@@ -2145,23 +2122,20 @@ mod tests {
     #[test]
     fn own_opens_what_was_sealed_to_its_pair_and_refuses_a_pair_that_only_signs() {
         let mut ctx = nvs_runtime::Ctx::buffered();
-        let payload = Value::text("order=1042");
+        let payload = OwnedValue::text("order=1042");
         for kind in agreeing_kinds() {
             let (mine, der) = pair(&mut ctx, kind);
             let (theirs, other) = pair(&mut ctx, kind);
             let public = public_of(&mut ctx, mine);
             let sending = constructed(&mut ctx, nvs_core_jwe_key_recipient::HELPER, public)
                 .expect("an agreement key builds");
-            let received = encrypted(&mut ctx, payload, sending);
+            let received = encrypted(&mut ctx, payload.get(), sending);
             let key = constructed(&mut ctx, nvs_core_jwe_key_own::HELPER, mine)
                 .expect("an agreement pair builds");
-            let sealed = encrypted(&mut ctx, payload, key);
-            #[expect(unsafe_code, reason = "this frame holds the only references")]
-            unsafe {
-                sending.release();
-                key.release();
-                theirs.release();
-            }
+            let sealed = encrypted(&mut ctx, payload.get(), key);
+            drop(owned(sending));
+            drop(owned(key));
+            drop(owned(theirs));
             for token in [&received, &sealed] {
                 assert_eq!(
                     plaintext(&[(USE_OWN, &der, Some(kind))], token)
@@ -2177,10 +2151,7 @@ mod tests {
                 );
             }
         }
-        #[expect(unsafe_code, reason = "this frame holds the only reference")]
-        unsafe {
-            payload.release();
-        }
+        drop(payload);
 
         let (signing, _) = pair(&mut ctx, KeyKind::Ed25519);
         let refused = constructed(&mut ctx, nvs_core_jwe_key_own::HELPER, signing)

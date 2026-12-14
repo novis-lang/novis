@@ -476,9 +476,7 @@ mod tests {
             unsafe_code,
             reason = "a test frame owns exactly the reference it built"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// The write half through the member itself: the cookie `seal` returns is

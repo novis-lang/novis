@@ -1316,9 +1316,7 @@ mod tests {
             reason = "the reference released here is the one this frame built, and \
                       neither path above retains its arguments"
         )]
-        unsafe {
-            sets.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(sets) });
         // The receiver and the SQL text of each list are this frame's too.
         for value in [batch[0], batch[1], statement[0], statement[1]] {
             discard(value);
@@ -1414,9 +1412,7 @@ mod tests {
             reason = "the duration released here is the one this frame built, and \
                       no path above retains its arguments"
         )]
-        unsafe {
-            zero.release();
-        }
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(zero) });
         // The receiver and the SQL text of each list are this frame's too.
         for value in [options[0], options[1], ended[0], ended[1], open[0], open[1]] {
             discard(value);

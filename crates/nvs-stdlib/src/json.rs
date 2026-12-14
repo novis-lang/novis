@@ -405,7 +405,8 @@ use std::fmt;
 
 use nvs_runtime::budget::ChunkWriter;
 use nvs_runtime::{
-    ClassDesc, CodecTy, EnumCases, Fault, NvsArray, NvsObj, NvsStr, Tag, ThrownClass, Value,
+    ClassDesc, CodecTy, EnumCases, Fault, NvsArray, NvsObj, NvsStr, OwnedValue, Tag, ThrownClass,
+    Value,
 };
 
 use crate::registry::{
@@ -1504,9 +1505,7 @@ impl Drop for Stack {
                     reason = "`call_method` handed this frame a fresh reference and \
                               the walk above it kept none of it"
                 )]
-                unsafe {
-                    produced.release();
-                }
+                drop(unsafe { OwnedValue::from_raw(produced) });
             }
         }
     }
@@ -1611,9 +1610,7 @@ impl<'a> Standing<'a> {
                 reason = "every value on the path is live where this walk reached \
                           it, and the reference taken here is dropped in `drop`"
             )]
-            unsafe {
-                held.retain();
-            }
+            let _ = unsafe { OwnedValue::retained(held) }.into_raw();
         }
         Self { value, frames }
     }
@@ -1627,9 +1624,7 @@ impl Drop for Standing<'_> {
                 reason = "exactly the references `under` took, dropped once: the \
                           stack is not edited while a member runs"
             )]
-            unsafe {
-                held.release();
-            }
+            drop(unsafe { OwnedValue::from_raw(held) });
         }
     }
 }
@@ -2244,9 +2239,7 @@ impl Stack {
                     reason = "`call_method` hands back a fresh reference this frame \
                               owns, and nothing else released it"
                 )]
-                unsafe {
-                    produced.release();
-                }
+                drop(unsafe { OwnedValue::from_raw(produced) });
             }
             _ => sink.close_object(),
         }
@@ -2628,9 +2621,7 @@ pub(crate) fn read_polled(
                 reason = "the decoded value owns the one reference this read made, \
                           and nothing else holds it"
             )]
-            unsafe {
-                value.release();
-            }
+            drop(unsafe { OwnedValue::from_raw(value) });
         }
         return Err(fault);
     }
@@ -2729,9 +2720,7 @@ fn read_with(
                 reason = "the decoded value owns exactly the one reference `read` \
                           would have handed back, and nothing else holds it"
             )]
-            unsafe {
-                value.release();
-            }
+            drop(unsafe { OwnedValue::from_raw(value) });
             Err(why)
         }
     }
@@ -2885,9 +2874,7 @@ fn build_in<S: reader::Source>(
             // Unreachable: the reader gives a member's key before its value.
             // The value is not stored, so the stack frees it.
             #[expect(unsafe_code, reason = "this frame holds the value's only reference")]
-            unsafe {
-                value.release();
-            }
+            drop(unsafe { OwnedValue::from_raw(value) });
             return Err(reader.refuse(Code::KeyMustBeAString));
         };
         // A second reference to the key, which costs no allocation, so the
@@ -3236,9 +3223,7 @@ impl Drop for Found<'_> {
                           `Found::Built` the one its build made, and the walk took its \
                           own reference to anything it kept"
             )]
-            unsafe {
-                value.release();
-            }
+            drop(unsafe { OwnedValue::from_raw(*value) });
         }
     }
 }
@@ -3273,10 +3258,8 @@ fn taken<'a>(found: Seen<'a>) -> Option<Result<Value, DecodeFailure<'a>>> {
                 reason = "a slot or a list owns this instance until it drops, and \
                           the reference taken here is the walk's own"
             )]
-            unsafe {
-                value.retain();
-            }
-            Some(Ok(value))
+            let value = unsafe { OwnedValue::retained(value) };
+            Some(Ok(value.into_raw()))
         }
         Seen::Failed(issues) => Some(Err(DecodeFailure::Issues(issues.to_vec()))),
         Seen::Value(_) | Seen::List(_) => None,
@@ -4592,9 +4575,7 @@ pub(crate) unsafe fn hydrate(
         unsafe_code,
         reason = "this frame holds the only reference the caller handed over"
     )]
-    unsafe {
-        document.release();
-    }
+    drop(unsafe { OwnedValue::from_raw(document) });
     decoded
 }
 
@@ -5462,9 +5443,7 @@ impl<'a> Fields<'a> {
                         reason = "this frame holds this value's only reference, and \
                                   the argument vector it was destined for has no room"
                     )]
-                    unsafe {
-                        value.release();
-                    }
+                    drop(unsafe { OwnedValue::from_raw(value) });
                     // Unreachable from source with no diagnostic to name:
                     // `field.param` and the arity are two readings of one
                     // contract, both written while compiling the call site or
@@ -6215,9 +6194,7 @@ pub(crate) fn outside(field: &nvs_runtime::CodecField, value: Value) -> Option<S
         reason = "the value is the one reference `scalar` handed over, and the \
                   field it was read for no longer takes it"
     )]
-    unsafe {
-        value.release();
-    }
+    drop(unsafe { OwnedValue::from_raw(value) });
     Some(miss)
 }
 
@@ -6468,18 +6445,16 @@ unsafe fn scalar(
         CodecTy::Class | CodecTy::Shape | CodecTy::List | CodecTy::Opaque | CodecTy::Bytes => None,
     }?;
     // Every arm reaching here either passed the document's own value through
-    // or built an unrefcounted scalar, and a retain on the second is the
-    // no-op `Value::retain` documents. The two arms that allocate return
+    // or built an unrefcounted scalar, and retaining the second is a no-op.
+    // The two arms that allocate return
     // above, holding the one reference they made.
     #[expect(
         unsafe_code,
         reason = "the caller guarantees the document owns this value for the \
                   length of the call, so a second reference to it is sound"
     )]
-    unsafe {
-        kept.retain();
-    }
-    Some(kept)
+    let kept = unsafe { OwnedValue::retained(kept) };
+    Some(kept.into_raw())
 }
 
 /// The enum roster `field` carries, or the engine fault a missing one is.
@@ -6849,9 +6824,7 @@ fn release_all(values: &[Value]) {
             reason = "each entry is either `null` or a value this frame took a \
                       reference to in `decode_field`"
         )]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(*value) });
     }
 }
 
@@ -7047,9 +7020,7 @@ pub(crate) mod tests {
         let value = decoded(r#"{"a":1,"b":{"a":2}}"#, DEFAULT_MAX_DEPTH_U32)
             .expect("one `a` in each object");
         #[expect(unsafe_code, reason = "this frame holds the only reference")]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(value) });
     }
 
     /// A long repeated key is named by its first bytes alone, escaped, so the
@@ -7110,9 +7081,7 @@ pub(crate) mod tests {
             .spawn(move || {
                 let value = decoded(&text, max)?;
                 #[expect(unsafe_code, reason = "this thread holds the only reference")]
-                unsafe {
-                    value.release();
-                }
+                drop(unsafe { OwnedValue::from_raw(value) });
                 Ok(())
             })
             .expect("a test thread is spawnable")
@@ -7197,12 +7166,12 @@ pub(crate) mod tests {
     ) -> i32 {
         #[expect(
             unsafe_code,
-            reason = "`construct` passes the receiver and one argument, both live, and a \
-                      writable out-pointer"
+            reason = "`construct` passes the receiver and one argument, both live and each \
+                      a reference this callee owns, and a writable out-pointer"
         )]
         unsafe {
-            (*args).release();
-            (*args.add(1)).release();
+            drop(OwnedValue::from_raw(*args));
+            drop(OwnedValue::from_raw(*args.add(1)));
             *out = Value::null();
         }
         nvs_runtime::OK
@@ -7561,9 +7530,7 @@ pub(crate) mod tests {
             read_marked(&document, DEFAULT_MAX_DEPTH_U32, &lists).expect("the document parses");
         let by_array = nvs_runtime::budget::allocations() - before;
         #[expect(unsafe_code, reason = "this frame holds the only reference")]
-        unsafe {
-            generic.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(generic) });
         assert!(by_array >= keys.len(), "the generic read made {by_array}");
 
         let before = nvs_runtime::budget::allocations();
@@ -7602,9 +7569,7 @@ pub(crate) mod tests {
             assert_eq!(object.field(at).as_int(), i64::try_from(at).ok(), "{key}");
         }
         #[expect(unsafe_code, reason = "this frame holds the only reference")]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(value) });
     }
 
     /// A constructor that keeps nothing, for a class of three parameters: it
@@ -7618,11 +7583,11 @@ pub(crate) mod tests {
         #[expect(
             unsafe_code,
             reason = "`construct_found` passes the receiver and three arguments, all \
-                      live, and a writable out-pointer"
+                      live and each a reference this callee owns, and a writable out-pointer"
         )]
         unsafe {
             for at in 0..4 {
-                (*args.add(at)).release();
+                drop(OwnedValue::from_raw(*args.add(at)));
             }
             *out = Value::null();
         }
@@ -7712,9 +7677,7 @@ pub(crate) mod tests {
             panic!("every row matches its class");
         };
         #[expect(unsafe_code, reason = "this frame holds the only reference")]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(value) });
         made
     }
 
@@ -7867,9 +7830,7 @@ pub(crate) mod tests {
                 let text = written(ctx, value, r"Core\Json::encode")
                     .unwrap_or_else(|fault| format!("unwritable {fault:?}"));
                 #[expect(unsafe_code, reason = "this frame holds the only reference")]
-                unsafe {
-                    value.release();
-                }
+                drop(unsafe { OwnedValue::from_raw(value) });
                 format!("ok {text}")
             }
             Err(Fault::ThrownWithSlots(class, message, slots)) => {
@@ -7879,9 +7840,7 @@ pub(crate) mod tests {
                         .unwrap_or_else(|fault| format!("unwritable {fault:?}"));
                     text.push_str(&format!(" | {at} {slot}"));
                     #[expect(unsafe_code, reason = "the fault owned its one reference")]
-                    unsafe {
-                        value.release();
-                    }
+                    drop(unsafe { OwnedValue::from_raw(value) });
                 }
                 text
             }
@@ -8245,9 +8204,7 @@ pub(crate) mod tests {
             let value = read(&text, DEFAULT_MAX_DEPTH_U32).expect("the object decodes");
             let made = nvs_runtime::budget::allocations() - before;
             #[expect(unsafe_code, reason = "this frame holds the only reference")]
-            unsafe {
-                value.release();
-            }
+            drop(unsafe { OwnedValue::from_raw(value) });
             drop(ctx);
             assert!(made >= keys, "{keys} keys made {made} allocations");
             rest.push(made - keys);
@@ -8295,9 +8252,7 @@ pub(crate) mod tests {
                 .unwrap_or_default();
             for argument in args {
                 #[expect(unsafe_code, reason = "the argument list owns the one reference")]
-                unsafe {
-                    argument.release();
-                }
+                drop(unsafe { OwnedValue::from_raw(argument) });
             }
             (answer, why)
         };
@@ -8309,9 +8264,7 @@ pub(crate) mod tests {
             Ok(r#"{"id":7,"tags":["a","b"],"ok":true,"none":null}"#)
         );
         #[expect(unsafe_code, reason = "this frame holds the only reference")]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(value) });
 
         // The same document one level short of what it needs.
         let (answer, _) = ask(r#"{"tags":["a"]}"#, 2);
@@ -8352,16 +8305,12 @@ pub(crate) mod tests {
                 )
                 .expect("a JSON document is UTF-8");
                 #[expect(unsafe_code, reason = "this frame holds the only reference")]
-                unsafe {
-                    written.release();
-                }
+                drop(unsafe { OwnedValue::from_raw(written) });
                 text
             });
             for argument in args {
                 #[expect(unsafe_code, reason = "the argument list owns the one reference")]
-                unsafe {
-                    argument.release();
-                }
+                drop(unsafe { OwnedValue::from_raw(argument) });
             }
             (text, why)
         };
@@ -8408,9 +8357,7 @@ pub(crate) mod tests {
             );
             for argument in args {
                 #[expect(unsafe_code, reason = "the argument list owns the one reference")]
-                unsafe {
-                    argument.release();
-                }
+                drop(unsafe { OwnedValue::from_raw(argument) });
             }
             answer.as_bool()
         };
@@ -8457,9 +8404,7 @@ pub(crate) mod tests {
         drop(ctx);
         for argument in args {
             #[expect(unsafe_code, reason = "the argument list owns the one reference")]
-            unsafe {
-                argument.release();
-            }
+            drop(unsafe { OwnedValue::from_raw(argument) });
         }
     }
 
@@ -8486,9 +8431,7 @@ pub(crate) mod tests {
             drop(ctx);
             for argument in args {
                 #[expect(unsafe_code, reason = "the argument list owns the one reference")]
-                unsafe {
-                    argument.release();
-                }
+                drop(unsafe { OwnedValue::from_raw(argument) });
             }
             valid
         };
@@ -8691,9 +8634,7 @@ pub(crate) mod tests {
                 }
             }
             #[expect(unsafe_code, reason = "this frame holds the only reference")]
-            unsafe {
-                value.release();
-            }
+            drop(unsafe { OwnedValue::from_raw(value) });
         }
     }
 
@@ -8723,14 +8664,10 @@ pub(crate) mod tests {
                     .expect("UTF-8"),
             );
             #[expect(unsafe_code, reason = "this frame holds the only reference")]
-            unsafe {
-                answer.release();
-            }
+            drop(unsafe { OwnedValue::from_raw(answer) });
         }
         #[expect(unsafe_code, reason = "this frame holds the only reference")]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(value) });
         assert_eq!(allocations[0], allocations[1], "{allocations:?}");
         assert!(
             (129..=256).contains(&written[0].len()),
@@ -8847,9 +8784,7 @@ pub(crate) mod tests {
         let value = decoded(text, DEFAULT_MAX_DEPTH_U32).expect("the document decodes");
         let written = encoded(value).expect("a decoded value encodes");
         #[expect(unsafe_code, reason = "this frame holds the only reference")]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(value) });
         written
     }
 
@@ -8943,9 +8878,7 @@ pub(crate) mod tests {
             "{\"\\u003ck\\u003e\":[\"\\u0026\\u0027\\u2028\\u2029\\u00e9\"]}"
         );
         #[expect(unsafe_code, reason = "this frame holds the only reference")]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(value) });
     }
 
     /// A class whose slots are `fields`, each carrying a `mixed` wire key of
@@ -9075,10 +9008,11 @@ pub(crate) mod tests {
     ) -> i32 {
         #[expect(
             unsafe_code,
-            reason = "`call_at` passes one live slot and a writable out-pointer"
+            reason = "`call_at` passes one live slot whose reference this callee owns, and \
+                      a writable out-pointer"
         )]
         unsafe {
-            (*args).release();
+            drop(OwnedValue::from_raw(*args));
             *out = Value::int(7);
         }
         nvs_runtime::OK
@@ -9114,9 +9048,7 @@ pub(crate) mod tests {
             "7"
         );
         #[expect(unsafe_code, reason = "this frame holds the only reference")]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(value) });
     }
 
     /// The precedence, asserted where the two answers differ: the class carries
@@ -9134,9 +9066,7 @@ pub(crate) mod tests {
             "the derived field list would have written `n`"
         );
         #[expect(unsafe_code, reason = "this frame holds the only reference")]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(value) });
     }
 
     /// A member answering with the object it was called on is the cycle
@@ -9151,9 +9081,7 @@ pub(crate) mod tests {
         assert!(why.contains("the document"), "{why}");
         assert!(why.contains("already inside"), "{why}");
         #[expect(unsafe_code, reason = "this frame holds the only reference")]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(value) });
     }
 
     /// A class of one field of wire type `ty`, carrying that field twice: as
@@ -9336,9 +9264,7 @@ pub(crate) mod tests {
         match decoded {
             Ok(value) => {
                 #[expect(unsafe_code, reason = "this frame holds the only reference")]
-                unsafe {
-                    value.release();
-                }
+                drop(unsafe { OwnedValue::from_raw(value) });
                 true
             }
             Err(fault) => {
@@ -9347,9 +9273,7 @@ pub(crate) mod tests {
                 if let Fault::ThrownWithSlots(_, _, slots) = fault {
                     for (_, value) in slots {
                         #[expect(unsafe_code, reason = "the fault owned its one reference")]
-                        unsafe {
-                            value.release();
-                        }
+                        drop(unsafe { OwnedValue::from_raw(value) });
                     }
                 }
                 false
@@ -9497,9 +9421,7 @@ pub(crate) mod tests {
         if let Fault::ThrownWithSlots(_, _, slots) = fault {
             for (_, value) in slots {
                 #[expect(unsafe_code, reason = "the fault owned its one reference")]
-                unsafe {
-                    value.release();
-                }
+                drop(unsafe { OwnedValue::from_raw(value) });
             }
         }
         assert!(
@@ -9576,9 +9498,7 @@ pub(crate) mod tests {
         );
 
         #[expect(unsafe_code, reason = "this frame holds the only reference")]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(value) });
     }
 
     /// `rule:core-classes/derive-property-list`'s inline shape reached as a
@@ -9644,9 +9564,7 @@ pub(crate) mod tests {
         );
 
         #[expect(unsafe_code, reason = "this frame holds the only reference")]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(value) });
     }
 
     /// An `Instant` crosses as the RFC 3339 text `$i->toIso()` renders, so the
@@ -9714,9 +9632,7 @@ pub(crate) mod tests {
         );
 
         #[expect(unsafe_code, reason = "this frame holds the only reference")]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(value) });
     }
 
     /// A document that spells the timestamp any other way is a **bad
@@ -9795,9 +9711,7 @@ pub(crate) mod tests {
                         .unwrap_or_else(|fault| format!("unwritable {fault:?}"));
                     text.push_str(&format!(" | {slot}"));
                     #[expect(unsafe_code, reason = "the fault owned its one reference")]
-                    unsafe {
-                        value.release();
-                    }
+                    drop(unsafe { OwnedValue::from_raw(value) });
                 }
                 text
             }
@@ -9823,9 +9737,7 @@ pub(crate) mod tests {
     /// Releases the only reference a test holds.
     fn value_text_released(value: Value) {
         #[expect(unsafe_code, reason = "the caller holds the only reference")]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(value) });
     }
 
     /// Each class of [`VALUE_TEXT`] decodes from its text into an instance of
@@ -9984,11 +9896,13 @@ pub(crate) mod tests {
     #[test]
     fn an_object_that_holds_itself_is_refused_at_the_property_that_closes_the_cycle() {
         let holder = instance(holder_class("Holder", &["self"]));
-        #[expect(unsafe_code, reason = "the property below owns a second reference")]
-        unsafe {
-            holder.retain();
-        }
-        set_property(holder, 0, holder);
+        #[expect(
+            unsafe_code,
+            reason = "`holder` is live for the length of the call, and the property \
+                      owns the second reference"
+        )]
+        let second = unsafe { OwnedValue::retained(holder) };
+        set_property(holder, 0, second.into_raw());
 
         let why = encoded(holder).expect_err("a value that holds itself has no JSON encoding");
         assert!(why.contains("`self`"), "{why}");
@@ -9998,9 +9912,7 @@ pub(crate) mod tests {
         // cleared before the last reference to it goes.
         set_property(holder, 0, Value::null());
         #[expect(unsafe_code, reason = "this frame now holds the only reference")]
-        unsafe {
-            holder.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(holder) });
     }
 
     /// The message is the chain of keys from the document to the value that
@@ -10010,11 +9922,13 @@ pub(crate) mod tests {
     fn the_refusal_names_the_property_chain_rather_than_a_count_of_levels() {
         let outer = instance(holder_class("Outer", &["child"]));
         let inner = instance(holder_class("Inner", &["back"]));
-        #[expect(unsafe_code, reason = "`inner`'s property owns a second reference")]
-        unsafe {
-            outer.retain();
-        }
-        set_property(inner, 0, outer);
+        #[expect(
+            unsafe_code,
+            reason = "`outer` is live for the length of the call, and `inner`'s \
+                      property owns the second reference"
+        )]
+        let second = unsafe { OwnedValue::retained(outer) };
+        set_property(inner, 0, second.into_raw());
         set_property(outer, 0, inner);
 
         let why = encoded(outer).expect_err("a two-object cycle has no JSON encoding");
@@ -10023,9 +9937,7 @@ pub(crate) mod tests {
 
         set_property(inner, 0, Value::null());
         #[expect(unsafe_code, reason = "this frame now holds the only reference")]
-        unsafe {
-            outer.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(outer) });
     }
 
     /// An array is copied where an object is referenced, so this cycle needs
@@ -10038,11 +9950,13 @@ pub(crate) mod tests {
         // The array takes over the reference `instance` handed back.
         list.set(NvsStr::new(b"0"), holder);
         let document = Value::array(list);
-        #[expect(unsafe_code, reason = "the property below owns a second reference")]
-        unsafe {
-            document.retain();
-        }
-        set_property(holder, 0, document);
+        #[expect(
+            unsafe_code,
+            reason = "`document` is live for the length of the call, and the property \
+                      owns the second reference"
+        )]
+        let second = unsafe { OwnedValue::retained(document) };
+        set_property(holder, 0, second.into_raw());
 
         let why = encoded(document).expect_err("an array inside itself has no JSON encoding");
         assert!(why.contains("`0.items`"), "{why}");
@@ -10050,9 +9964,7 @@ pub(crate) mod tests {
 
         set_property(holder, 0, Value::null());
         #[expect(unsafe_code, reason = "this frame now holds the only reference")]
-        unsafe {
-            document.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(document) });
     }
 
     /// The set is the ancestor chain and never everything seen, so one object
@@ -10063,12 +9975,14 @@ pub(crate) mod tests {
         let pair = instance(holder_class("Pair", &["left", "right"]));
         let leaf = instance(holder_class("Leaf", &["n"]));
         set_property(leaf, 0, Value::int(7));
-        #[expect(unsafe_code, reason = "the second property owns a second reference")]
-        unsafe {
-            leaf.retain();
-        }
+        #[expect(
+            unsafe_code,
+            reason = "`leaf` is live for the length of the call, and the second \
+                      property owns the second reference"
+        )]
+        let second = unsafe { OwnedValue::retained(leaf) };
         set_property(pair, 0, leaf);
-        set_property(pair, 1, leaf);
+        set_property(pair, 1, second.into_raw());
 
         assert_eq!(
             encoded(pair).expect("a shared value is not a cycle"),
@@ -10079,9 +9993,7 @@ pub(crate) mod tests {
             unsafe_code,
             reason = "this frame holds the only reference to the pair"
         )]
-        unsafe {
-            pair.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(pair) });
     }
 
     /// `levels` arrays nested one inside the next, the innermost holding `1`.
@@ -10113,9 +10025,7 @@ pub(crate) mod tests {
         let value = nested_arrays(depth);
         let why = encoded(value).expect_err("a document past the ceiling has no JSON encoding");
         #[expect(unsafe_code, reason = "this frame holds the only reference")]
-        unsafe {
-            value.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(value) });
         assert!(
             why.contains(&format!("nested past {DEPTH_CEILING} levels")),
             "{why}"
@@ -10148,9 +10058,7 @@ pub(crate) mod tests {
                 let value = nested_arrays(levels);
                 let written = encoded(value);
                 #[expect(unsafe_code, reason = "this thread holds the only reference")]
-                unsafe {
-                    value.release();
-                }
+                drop(unsafe { OwnedValue::from_raw(value) });
                 written
             })
             .expect("a test thread is spawnable");
@@ -10188,11 +10096,13 @@ pub(crate) mod tests {
         }
 
         let holder = instance(holder_class("Holder", &["self"]));
-        #[expect(unsafe_code, reason = "the property below owns a second reference")]
-        unsafe {
-            holder.retain();
-        }
-        set_property(holder, 0, holder);
+        #[expect(
+            unsafe_code,
+            reason = "`holder` is live for the length of the call, and the property \
+                      owns the second reference"
+        )]
+        let second = unsafe { OwnedValue::retained(holder) };
+        set_property(holder, 0, second.into_raw());
 
         let asked = [
             Asked {
@@ -10240,11 +10150,13 @@ pub(crate) mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let mut answers: Vec<(&str, String)> = Vec::new();
         for asked in asked {
-            #[expect(unsafe_code, reason = "the argument list below owns this reference")]
-            unsafe {
-                holder.retain();
-            }
-            let args = (asked.args)(holder);
+            #[expect(
+                unsafe_code,
+                reason = "`holder` is live for the length of the call, and the argument \
+                          list below owns this reference"
+            )]
+            let argument = unsafe { OwnedValue::retained(holder) };
+            let args = (asked.args)(argument.into_raw());
             let refused = nvs_runtime::call(asked.function, &mut ctx, &args).is_err();
             let why = ctx
                 .take_pending()
@@ -10256,9 +10168,7 @@ pub(crate) mod tests {
                     reason = "the argument list holds exactly the references its \
                               builder took, and the cycle keeps the object alive"
                 )]
-                unsafe {
-                    argument.release();
-                }
+                drop(unsafe { OwnedValue::from_raw(argument) });
             }
 
             assert!(refused, "{} encoded a cyclic object", asked.member);
@@ -10279,9 +10189,7 @@ pub(crate) mod tests {
 
         set_property(holder, 0, Value::null());
         #[expect(unsafe_code, reason = "this frame now holds the only reference")]
-        unsafe {
-            holder.release();
-        }
+        drop(unsafe { OwnedValue::from_raw(holder) });
     }
 
     /// Two documents of the same size: a list of many short strings, and an
@@ -10326,9 +10234,7 @@ pub(crate) mod tests {
             drop(ctx);
             for argument in args {
                 #[expect(unsafe_code, reason = "the argument list owns the one reference")]
-                unsafe {
-                    argument.release();
-                }
+                drop(unsafe { OwnedValue::from_raw(argument) });
             }
         }
     }
@@ -10664,9 +10570,7 @@ pub(crate) mod tests {
                     || read(&text, DEFAULT_MAX_DEPTH_U32).expect("a ladder document decodes"),
                     |value| {
                         #[expect(unsafe_code, reason = "this frame holds the only reference")]
-                        unsafe {
-                            value.release();
-                        }
+                        drop(unsafe { OwnedValue::from_raw(value) });
                     },
                 );
                 let ctx = nvs_runtime::Ctx::buffered();
@@ -10691,9 +10595,7 @@ pub(crate) mod tests {
                 drop(written);
                 drop(ctx);
                 #[expect(unsafe_code, reason = "this frame holds the only reference")]
-                unsafe {
-                    value.release();
-                }
+                drop(unsafe { OwnedValue::from_raw(value) });
                 eprintln!(
                     "{shape:<10} {bytes:>9} {serde:>11.2} {serde_free:>10.2} {decode:>12.2} {decode_free:>10.2} {:>16.4} {:>14.2} {encode:>12.2} {serde_encode:>15.2} {:>16.4} {:>14.2}",
                     per_byte(decode_allocs, bytes),
@@ -10735,9 +10637,7 @@ pub(crate) mod tests {
             let body = ctx.take_buffered_body().expect("a buffered context");
             drop(ctx);
             #[expect(unsafe_code, reason = "this frame holds the only reference")]
-            unsafe {
-                value.release();
-            }
+            drop(unsafe { OwnedValue::from_raw(value) });
             let bytes = body.len();
             let (_, rest) = body.clone().into_parts();
             assert!(!rest.is_empty(), "{size}: the body kept the chunks");
@@ -10780,9 +10680,7 @@ pub(crate) mod tests {
                     drop(written);
                     drop(ctx);
                     #[expect(unsafe_code, reason = "this frame holds the only reference")]
-                    unsafe {
-                        value.release();
-                    }
+                    drop(unsafe { OwnedValue::from_raw(value) });
                     (shape, text.len(), decoded, encoded)
                 })
                 .collect()
