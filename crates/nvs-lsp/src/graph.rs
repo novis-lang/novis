@@ -1330,8 +1330,21 @@ impl Graph {
         self.settled_len
     }
 
+    /// Frees the last check's lists, [`recomputed`](Self::recomputed) and
+    /// [`rechecked`](Self::rechecked). Each is read right after its check,
+    /// and which files they name depends on how a change on disk was split
+    /// into turns. A settle frees them, and so does the server once it is at
+    /// rest after a refresh that settled nothing, so the live heap at rest is
+    /// the same whichever check ran last
+    /// (`rule:programs/memory-comes-back-to-its-baseline`).
+    pub fn forget_last_check(&mut self) {
+        self.recomputed = Vec::new();
+        self.fresh = Vec::new();
+    }
+
     /// Frees the parse, the checked output and the recorded reads of every
-    /// file `keep` says has left the tree. The first settle after the
+    /// file `keep` says has left the tree, and the last check's lists
+    /// ([`forget_last_check`](Self::forget_last_check)). The first settle after the
     /// interner was made takes its size as the settled one. A later settle
     /// takes it again only when the tables keep more signature parts and
     /// checked outputs than they did then. That happens when `nvs serve`
@@ -1347,11 +1360,7 @@ impl Graph {
     /// checks into it first ([`crate::Documents::rebuild`]).
     pub fn settled(&mut self, keep: impl Fn(&Path) -> bool) {
         self.move_to_next();
-        // The last check's lists are read right after it, and which files
-        // they name depends on timing. A resting graph keeps neither, so its
-        // live heap is the same whichever check ran last.
-        self.recomputed = Vec::new();
-        self.fresh = Vec::new();
+        self.forget_last_check();
         for id in self.parses.retain(keep) {
             self.checks.forget(id);
             self.stored.remove(&id);

@@ -327,6 +327,13 @@ impl Documents {
         self.session.borrow_mut().settled(keep);
     }
 
+    /// Frees the lists of the last check, which only the caller right after
+    /// it reads ([`crate::graph::Graph::forget_last_check`]). The server
+    /// calls it when it rests after work.
+    pub fn rested(&self) {
+        self.session.borrow_mut().forget_last_check();
+    }
+
     /// Frees the parse, the checked output and the recorded reads of every
     /// file no open document's program reads, and returns how many files the
     /// change graph still keeps a parse of. It is the short idle's step

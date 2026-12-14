@@ -653,6 +653,10 @@ fn serve_generation(
                                 // parsed the text first. Its freed pages go
                                 // back now.
                                 index.share_cached_rows(&documents);
+                                // A refresh that settled nothing kept the
+                                // lists of its check, whose size depends on
+                                // how the last change was split into turns.
+                                documents.rested();
                                 nvs_runtime::budget::return_freed_memory();
                                 rest = Rest::Returned;
                                 if let Some(counting) = counting.as_ref() {
