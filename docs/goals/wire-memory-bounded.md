@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-cli/tests/zero_growth.rs, crates/nvs-cli/tests/serve_isolation.rs]
   - id: 4
     title: "every wire limit without a test gets one, one byte over"
-    status: open
+    status: done
     context: [crates/nvs-server/src/io.rs, crates/nvs-server/src/socket.rs, crates/nvs-server/src/bounds.rs, crates/nvs-stdlib/src/multipart.rs]
   - id: 5
     title: "the attacks, the multipart fuzz bound and the website"
@@ -210,6 +210,25 @@ missing, so a block that arrived inside one wire chunk was never measured. The p
 measures the block once found, so 16,384 bytes of header lines are accepted and one more refused at
 any chunking.
 
+**A later deadline never replaces an earlier one on a connection's timer.** Stage 4's stalled
+body was never closed: the test's accept loop stops after one connection, which starts a drain,
+and the connection loop filed the drain's cut (30 s away) with `crate::bounds::wake_at` over the
+socket's 300 ms body wait. A task has one timer entry, and `wake_at` replaced it. It now files only
+an earlier instant, the scheduler's own `merge_bound` rule. An entry no longer needed costs one extra
+poll, and the loop files the cut again after it. Every socket wait during a drain was affected,
+including the write and keep-alive waits.
+
+**A probe read does not end a response whose write is parked.** Stage 4's write test parked eight
+times and was never closed: `hyper` probes the read side between chunks, and `ConnectionIo`'s
+`poll_read` took any read in `Phase::Write` as the response's end, so the parked write ran under
+the keep-alive wait (75 s, or the drain's end). A read now leaves `Phase::Write` only when no write
+is parked, and a write that parks in `Phase::KeepAlive` goes back to `Phase::Write` and is tried
+once more, so the park files the write wait's deadline. That costs one extra write call on a park
+after a probe, and nothing on any other path. A probe between chunks while the program has not
+written the next one still gives the keep-alive wait, because the client is not the one waiting.
+The Windows loopback does push back: the earlier "no park" reading was this defect, because the
+client read the whole answer once its 20 s were up.
+
 ## Stages
 
 ### 1. what one connection holds is measured, and the head's byte limit is tested one byte over
@@ -279,15 +298,15 @@ any chunking.
 **Does:** pins each limit the review found untested. § *Every status in a new test is read off a
 run* applies to each.
 
-- [ ] `crates/nvs-server/src/serve.rs:13219` (beside it): `a_stalled_body_is_closed_at_the_body_wait`
+- [x] `crates/nvs-server/src/serve.rs:13219` (beside it): `a_stalled_body_is_closed_at_the_body_wait`
   (a body that stops moving is closed at `body_idle_timeout`, `crates/nvs-server/src/io.rs:213`) and
   `a_client_that_reads_no_answer_is_closed_at_the_write_wait` (a large answer to a client that
   never reads is closed at `write_idle_timeout`, and its `max_in_flight` place comes back). Both set
   the waits short in the test's config.
   - [x] both tests written (`serve.rs`, after `a_head_sent_one_byte_at_a_time_is_closed_at_the_header_deadline`)
-  - [ ] the stalled body is closed at `body_idle_timeout` (red: no answer, no close in 10 s)
-  - [ ] the write wait closes a client that reads nothing on every platform (red on Windows)
-  - [ ] both `#[ignore]`s removed, and each green on one run by name
+  - [x] the stalled body is closed at `body_idle_timeout` (red: no answer, no close in 10 s)
+  - [x] the write wait closes a client that reads nothing on every platform (red on Windows)
+  - [x] both `#[ignore]`s removed, and each green on one run by name
 - [x] `crates/nvs-server/src/serve.rs:7539` (beside it): `a_chunk_extension_past_its_limit_is_refused_and_closes`,
   `trailers_past_their_limit_are_refused_and_close` and `a_chunk_size_line_past_its_limit_is_refused_and_closes`
   (a hex size of many digits). Each limit is `hyper`'s; the test names the number it found.
@@ -298,7 +317,7 @@ run* applies to each.
   (§ *A WebSocket past `max_open` is `101` and then `1013`*).
 - [x] `crates/nvs-stdlib/src/multipart.rs:1291` (beside it): `a_part_header_block_one_byte_over_its_limit_is_refused`,
   at `PART_HEADERS` (`multipart.rs:85`) accepted and one byte more refused.
-- [ ] `cargo test --lib` once, filtered to the nine names of the check `over`.
+- [x] `cargo test --lib` once, filtered to the nine names of the check `over`.
 
 ### 5. the attacks, the multipart fuzz bound and the website
 
@@ -330,38 +349,29 @@ as the model. Its brief names AGENTS.md § *Text an end user reads*. The session
 
 ### State
 
-Stage 4 is seven of nine. Committed and green on one run by name: the three chunk tests (`400`
-and a close for each: 16,383 extension bytes accepted and 16,384 refused, a trailer block of
-16,383 bytes accepted and 16,384 refused, a size line of 17 significant hex digits refused and
-one of a thousand leading zeros accepted), the two WebSocket cap tests (with the `1009` fix), the
-`max_open` upgrade test (`101` then `1013`) and the multipart header test (with the exact-limit
-fix). See the three new Standing decisions.
-
-The two wait tests are written and `#[ignore]`d, both red on their one run:
-`a_stalled_body_is_closed_at_the_body_wait` got no answer and no close in 10 s, with
-`body_idle` at 300 ms and the program reading the body (`echo_the_body`). The phase goes to
-`Phase::Body` at `serve.rs:2047`, so the deadline is set; the question is why its expiry does not
-reach `hyper` while the service future is pending on the body pump (`serve.rs:2678`).
-`a_client_that_reads_no_answer_is_closed_at_the_write_wait` streamed all 4096 chunks of 64 KiB
-(256 MiB) without a park on Windows: the loopback accepted every write, as the drain test at
-`a_whole_response_still_being_written_at_the_drain_periods_end_is_cut` already notes.
-
-Stages 1 to 3 are done and committed; stage 3's malformed kinds are in
-`crates/nvs-cli/tests/malformed/mod.rs`.
+Stages 1 to 4 are done and committed. The check `over` is green on one run (`looper check
+--name over`, all nine names). The two wait tests found two defects, both fixed (§ *A later
+deadline never replaces an earlier one* and § *A probe read does not end a response whose write
+is parked*): `crate::bounds::wake_at` now keeps the earlier timer entry, and `ConnectionIo`'s
+`poll_read` and `poll_write` (`crates/nvs-server/src/io.rs`) keep a parked write under the write
+wait. The stalled body is closed at 300 ms, and the program reads "error reading a body from
+connection" and its answer is still written before the close. The unread answer's send fails with
+"the client is no longer reading this response body". `docs/rules/http-server/four-idle-waits-all-finite.md`
+gained *A drain only brings a wait closer*.
 
 ### Next
 
-1. Stage 4's first item (`serve.rs`, `bun nv peek --locate a_stalled_body_is_closed_at_the_body_wait`).
-   The stalled body: trace the read deadline in `Phase::Body` from `ConnectionIo::arm`
-   (`io.rs:386`) through `NvsStream::set_deadline` (`nvs-host/src/net.rs:289`) to the park that
-   should end in `TimedOut`, and fix the cause; the status a run shows then is the one asserted.
-   The write wait: on Windows a client that reads nothing never makes a write park. Either have
-   the client set a small receive buffer (`socket2` if the workspace has it) or gate the test to
-   the platforms whose loopback pushes back, and say which in its doc. Then remove both
-   `#[ignore]`s and run the nine names of the check `over` once.
-2. Stage 5 can run as a side goal at any time (§ *Lanes*).
+1. Stage 5 (§ *Lanes*; its `**Split:**` line gives the three attacks to one writing subagent):
+   the three hostile scripts under `tests/hostile/core/Request/`, the multipart fuzz bound at
+   `crates/nvs-stdlib/src/fuzz.rs:73` and `crates/nvs-fuzz-checks/src/multipart.rs:16`, the
+   `website/src/data/changes.json` entry of § *Website*. That entry now also covers the two wait
+   fixes: a stalled body and an unread answer are closed at their own waits, also during a drain.
+   Then `bun nv proofs --owed --goal wire-memory-bounded`.
+2. Stage 6: the close the pack names.
 
-**Tests that may go red:** the linger change of stage 1 (malformed heads now close after a linger),
+**Tests that may go red:** any server test whose streamed answer parks and that expected the
+keep-alive wait to bound it (it is now the write wait, `write_idle_timeout`), and any test that
+relied on `wake_at` moving a timer later. Also those of earlier stages: the linger change of stage 1 (malformed heads now close after a linger),
 any test that reads a core's published balance after a keep-alive connection's second request
 (the base-carry fix moves those bytes from `held` to `idle`), and any scheduler test that assumed
 every wake goes to the back of the queue (only the server's shed uses `wake_next`). Any
