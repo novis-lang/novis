@@ -2704,8 +2704,7 @@ impl SymbolIndex {
             self.waiting_reach(key)
                 .is_none_or(|before| before.digest() == rows.digest())
         });
-        (left && unrecorded_reach_is_waiting && taken_reach_is_the_same)
-            .then_some((parts, taken))
+        (left && unrecorded_reach_is_waiting && taken_reach_is_the_same).then_some((parts, taken))
     }
 
     /// The rows the waiting reach of the changed file `key` compares with its

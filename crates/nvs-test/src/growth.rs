@@ -49,10 +49,7 @@ pub fn assert_flat(kinds: &[(&str, Vec<i64>)]) {
         .map(|(kind, readings)| {
             let first = readings.first().copied().unwrap_or_default();
             let last = readings.last().copied().unwrap_or_default();
-            format!(
-                "{kind}: {} bytes, readings {readings:?}",
-                last - first
-            )
+            format!("{kind}: {} bytes, readings {readings:?}", last - first)
         })
         .collect();
     assert!(
