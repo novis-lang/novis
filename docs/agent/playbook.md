@@ -26,6 +26,10 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **A growth case that is red only on CI reproduces in WSL under CPU load.** In
+  `macos-heap-at-rest`'s stage 2, `a_disk_change_grows_nothing` was green 25 of 25 in WSL, and red
+  15 of 20 with 16 busy shell loops beside the test binary. A `blocks` build traced at a few sizes
+  keeps that timing and names the sites. See `.agent-tmp/loop-disk.sh` and the goal's handoff.
 - **A print in the language server changes what a zero-growth case reads at rest.** In
   `macos-heap-at-rest`'s stage 2, an `eprintln!` of the index at each rest moved the Windows
   disk-change figure from `+24` (1 in 12) to ±80..176 in most runs. Count with a test-only atomic

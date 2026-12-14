@@ -220,6 +220,20 @@ builds and runs only `zero_growth`, `cold_memory` and `lsp_zero_growth`, the def
 `gh workflow run heap-at-rest.yml --ref main`. A full push run waits for the final check. The
 workflow is deleted at the end of stage 2.
 
+**`f57415045b` is not the trigger, so it is not reverted.** macOS read `a_disk_change_grows_nothing`
+`-402` in push run 49170587076, before it, and linux-aarch64 was red in that case in run
+49108409115. inotify reports no folder modify for a write inside it, so its filter changes nothing
+on Linux. The disk-change case is read in WSL under CPU load instead, where it is red 15 of 20
+runs, and a `blocks` build there names its sites with Linux frames (priority: simplicity, since a
+local loop takes minutes and a dispatch takes most of an hour).
+
+**The server frees the last check's lists when it rests** (`0a4e7948d5`). `Graph::check_with`
+kept `recomputed` and `fresh` until the next check. A settle freed them, but a refresh of an open
+document after a change on disk settles nothing, so how a write was split into turns decided
+whether one entry and its path stayed alive. `Documents::rested` frees both at the server's
+`Rest::Busy` to `Rest::Returned` step. Both lists are read only right after their check, so no
+caller loses them (priority: security and request isolation, since the bound stays zero).
+
 ## Stages
 
 ### 1. a macOS run says where the bytes at rest come from
@@ -268,6 +282,11 @@ and the live heap by allocation site, so one macOS CI run names the cause.
   - [x] A watcher burst after `shutdown` is skipped, so `walk.rs` ends cleanly (`d1f2ef8ad5`).
   - [ ] `zero_growth` `a_cancelled_or_limited_request_grows_nothing` on macOS (`-1526`, push run 49170587076).
   - [ ] `lsp_zero_growth` `a_disk_change_grows_nothing` on macOS (`-402`) and Windows (`+24`, 2 of 24 local runs).
+    - [x] It reproduces in WSL under CPU load (`.agent-tmp/loop-disk.sh`): red 15 of 20.
+    - [x] The last check's lists are freed at rest (`Documents::rested`, `0a4e7948d5`).
+    - [ ] The stale `Uses::missed_member` result a worker files is found and fixed (−80).
+    - [ ] The ±4 / +156 source, which run 1's diff cut at 48 sites, is named and fixed.
+    - [ ] The WSL loop is green 30 of 30.
   - [ ] `lsp_zero_growth` `every_edit_kind_grows_nothing`'s body edit and `cold_memory` `walks_of_other_files_leave_the_rest_where_it_was` on Windows.
 - [ ] `.github/workflows/heap-at-rest.yml` is deleted.
 - [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
@@ -279,49 +298,62 @@ and the live heap by allocation site, so one macOS CI run names the cause.
 
 ### State
 
-`origin/main` is `9d4a6eb0d1`; its push run 49178966326 was still running. The nightly reds (run
-49137129601) predate the lock sweep. Dispatch 49170600570 of `8dd7f023d5` was green; both of
-`9d4a6eb0d1` (49179008628, 49180843724) are red in the default pass:
-- macOS: LSP `a_disk_change_grows_nothing` `+276` twice, a body edit `+1558` once; `zero_growth`
-  `a_scheduled_job_grows_nothing` `+288`, `+1457`; `a plain page` and `nvs reload` `+48` once.
-- linux-aarch64: `a_disk_change_grows_nothing` `-10`, `-64`. linux-x86_64: green twice.
+`origin/main` is `9d4a6eb0d1`; local `main` has `0a4e7948d5` and this handoff, not pushed. Push
+run 49178966326 was red in `a_disk_change_grows_nothing` (macOS `+96`, linux-x86_64 `-64`),
+`cold_memory` `a_long_idle_after_many_programs…` on macOS, `walks_of_other_files…` on Windows
+(`+24`), and once in `nvs-host` `watchdog::tests::a_core_past_its_deadline_by_the_margin_is_reported`
+on macOS, which is not a growth test: rerun it before reading it as a bug.
 
-`f57415045b` (`watcher.rs`: a folder's modify event no longer counts) is the only change between
-them to what the server does with a disk event, so it is the first suspect. `+48` is a `std`
-`Condvar`'s pthread size on macOS, so a dependency may keep a `std` lock.
+The disk-change case is red in WSL under load: 15 of 20 before `0a4e7948d5`, 17 of 30 after it
+(±3, ±77, ±80, `+534`). Traced runs off balance, about 1 in 8 (`+31` is the test's own path):
+- **−80** (`.agent-tmp/odd-16.txt`): two 40-byte `Arc<str>` from `Uses::missed_member`, made on a
+  worker thread that has ended, alive at the second reading only. A missed `Helper::twice` exists
+  only while `Helper` is renamed, so a kept analysis is stale at that reading. Most likely a
+  worker's result for an entry in flight when the write back came, filed after it as current.
+  That is a correctness bug as well as growth.
+- **−4** (`.agent-tmp/odd-1.txt`): `+156` untraced on the server thread; the diff's 48-site limit
+  cut the rest.
+- **±64**: two untraced 32-byte blocks on the server thread, seen once each way.
 
-aarch64's `blocks` pass (dispatch 49180843724, log line 490) found the server balanced: `+52` on
-thread 2 is the test's own `LAST_DUMP` path, and the rest are swaps that net zero.
-
-Windows `+24`: plain case red 1 in 12 locally. A scratch print of every index record and map size
-at each rest was the same at both rests of a red run, so it is not a record the index keeps. A
-server `eprintln!` moves the figures to ±80..176. WSL: the case 25/25 green, the binary 8/8.
+Windows `+24` may be the same sources.
 
 ### Next
 
-1. Read push run 49178966326 (of `9d4a6eb0d1`). Raw logs into `.agent-tmp/ci/` with `gh api
-   --allow-escape-sequences repos/novis-lang/novis/actions/jobs/<id>/logs`, then use the Grep
-   tool for `... FAILED`, ` bytes$` and `panicked at`. A shell `grep -A | cut | head` over a
-   10 000-line log hung once.
-2. Test `f57415045b` as the trigger. Revert its filter in `watcher.rs` (`moves_a_folder`, used in
-   `Counted::counts`), commit, `bun nv ci --push`, then `gh workflow run heap-at-rest.yml --ref
-   main`. If macOS and aarch64 go green, the folder rescan was hiding a state that depends on how
-   many file events one write makes. Then the fix makes what the server keeps independent of that
-   count, in the store's or the index's turn handling, never by restoring the rescan. If they stay
-   red, `f57415045b` stays, and the cause is load on those runners.
-3. macOS `+48` (`a plain page`, `nvs reload`): look for a `std::sync` lock or `Condvar` left in a
+0. The loops. `bun nv linux-test --test lsp_zero_growth a_disk_change_grows_nothing` builds the
+   test binary, then `MSYS_NO_PATHCONV=1 wsl -e sh /mnt/e/mwl/.agent-tmp/loop-disk.sh 30 16` runs
+   it 30 times beside 16 busy loops. `bun nv linux-test --features nvs-lsp/blocks` with the same
+   test builds the traced binary (it then fails on its dump folder, which the script makes), and
+   `MSYS_NO_PATHCONV=1 wsl -e env TRACE=32,40 sh /mnt/e/mwl/.agent-tmp/loop-traced.sh 30` prints
+   each run's site total and keeps an unbalanced run as `.agent-tmp/odd-<n>.txt`. At most 8
+   sizes; few sizes keep the default build's timing. Check the hash path in `loop-traced.sh`.
+1. The −80: find how a worker's result for an entry can be filed after a change on disk and kept
+   as current. Start at `SymbolIndex::settle_until`'s pool loop (`crates/nvs-lsp/src/index.rs`,
+   `pool.take(&head)` and `file_parts`) and at how a watcher turn queues an entry that is in
+   flight (`server.rs`, the `DidChangeWatchedFiles` branch, then `SymbolIndex::refresh`). A
+   result whose reads are older than the change must be discarded and the entry queued again.
+   Write a Rust test that counts it (an entry analysed again), never a clock. Then loop
+   `loop-traced.sh 30` with `TRACE=32,40` until no run is off balance by −80.
+2. The −4: rerun `loop-traced.sh` with `TRACE=156,160,152,148` (and other sizes near them) and
+   read the unbalanced run's sites. If the 48-site limit cuts them again, raise it in
+   `nvs_runtime::blocks::diff` for the run.
+3. Then `loop-disk.sh 30 16` must be green 30 of 30. Commit each fix, then `bun nv ci --push`
+   (edit nothing while it runs), confirm with `git ls-remote`, and `gh workflow run
+   heap-at-rest.yml --ref main`.
+4. macOS `+48` (`a plain page`, `nvs reload`): look for a `std::sync` lock or `Condvar` left in a
    dependency the server's request path reaches (`cargo tree -e normal -p nvs-cli`, then grep the
    vendored and registry sources the request path calls). `clippy.toml` bans only our own code's.
-4. The Windows `+24` is not a kept record (see State). The next places to count are the kept
+5. The Windows `+24` is not a kept record the index keeps. The next places to count are the kept
    `Analysed` values in `Documents` and the parse cache (`parse_cache::Made`) that `run_jobs`
    returns. Count them with a test-only atomic read beside `at_rest`, never with a print. Loop the
    plain case until red, about 1 in 12.
-5. Once a push run is green on `test / macos-aarch64` and a dispatch on all three legs: delete
+6. Once a push run is green on `test / macos-aarch64` and a dispatch on all three legs: delete
    `heap-at-rest.yml` and the gap record, then close: build, clippy, this goal's tests by name, and
    `bun nv close --goal macos-heap-at-rest`.
 
-Expected red until a fix lands: `lsp_zero_growth` `a_disk_change_grows_nothing` on macOS and
-linux-aarch64, and `zero_growth` `a_scheduled_job_grows_nothing` on macOS.
+Expected red until the fixes land: `lsp_zero_growth` `a_disk_change_grows_nothing` on every
+Linux and macOS leg under load, `zero_growth` `a_scheduled_job_grows_nothing` and `cold_memory`
+`a_long_idle_after_many_programs_leaves_the_rest_of_a_few` on macOS, and `cold_memory`
+`walks_of_other_files_leave_the_rest_where_it_was` on Windows.
 
 ### Backlog
 
