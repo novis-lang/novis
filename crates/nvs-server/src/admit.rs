@@ -12,7 +12,8 @@
 //! `nvs_runtime::budget::held_by_cores` reads it and `cap` is the per-request
 //! cap. What a connection holds between requests is not in `used`
 //! (`nvs_runtime::Ctx::between_requests`), so idle connections do not refuse
-//! a request. A newly admitted request always has room to reach its own ceiling. A
+//! a request. They are closed instead once the server's memory is full
+//! (`crate::shed`). A newly admitted request always has room to reach its own ceiling. A
 //! tree with no per-request cap (`memory = false`) is admitted while `used`
 //! is under the room, and a host that answers no budget has no memory
 //! condition. `max_in_flight` stays a count, because it is the operator's own

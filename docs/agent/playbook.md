@@ -1037,6 +1037,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
   See `benches/members/README.md` and `benches/members/core/Session/get.scale.nvs`.
 
 ## Running things
+- **A wake that seems lost on a core may be a wake at the back of a long run queue.** In
+  `wire-memory-bounded`'s stage 2, shed connections were woken and `drain_wakes` moved each to
+  ready, but a dozen freshly accepted connections ran first and each read a whole head. Trace
+  `Scheduler::run`'s resumes with the ready length before you suspect the wake path. See
+  `nvs_host::Wake::wake_next` in `crates/nvs-host/src/scheduler.rs`.
 - **Print a trace in a zero-growth test only while its variable is set, and read it with
   `-- --nocapture`, because the test harness keeps captured output in the process's heap.** In
   `lean-front-end`'s stage 9, an `eprintln!` at each rest in `lsp_zero_growth.rs` moved

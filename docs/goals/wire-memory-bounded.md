@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-server/src/io.rs, docs/rules/http-server/a-request-head-has-at-most-100-header-lines.md]
   - id: 2
     title: "connections between requests are closed, largest first, once the server's memory is full"
-    status: open
+    status: done
     context: [crates/nvs-runtime/src/ctx/safepoint.rs, crates/nvs-server/src/io.rs]
   - id: 3
     title: "a flood of malformed and unfinished requests is tested to hold nothing afterwards"
@@ -172,6 +172,22 @@ not need one: they assert that everything comes back, not that shedding fired.
 `bun nv proofs --owed --goal wire-memory-bounded` names, and the page that documents `[server]`
 waits and admission is reread and stamped (an `Explore` subagent finds it under `website/`).
 
+**A shed connection runs first, and the bound it holds.** A shed wakes each chosen connection with
+`nvs_host::Wake::wake_next`, which puts it at the front of its core's run queue, and the drive
+takes the excess again right after the poll that crossed. With a plain wake, the freshly accepted
+connections already ready each read a whole head before any close ran, and a flood held twice the
+limit. The crossing is still seen inside the poll that reads, and that read ends first, so the
+flood test asserts the limit plus one `STEP` and one read buffer (`2 × MAX_HEAD_BYTES`) per core.
+It counts the closes once a request sent after the flood is answered, because the core accepts in
+order. The run-order change is the same kind `spawn_child_next` made, and the admission rule's
+Declined list says why the back of the queue was not enough.
+
+**The list and the re-check.** A connection is listed for its whole life, not per idle period,
+with `None` as its figure while a request is in flight, so listing costs one allocation per
+connection and nothing per request. The close uses the task's own `Wake`, taken as the connection
+starts. A shed connection's end re-reads `held_past_the_limit`, so a crossing that no later
+publish repeats is still met by the connections that remain.
+
 **Lanes.** Stages 1, 2 and 4 all edit `crates/nvs-server/src/serve.rs` and run in order. Stage 3
 touches only `crates/nvs-cli/tests/` and can run beside stage 2; its flood test does not depend on
 shedding. Stage 5 touches only `tests/hostile/`, `crates/nvs-fuzz-checks/`, `crates/nvs-stdlib/src/fuzz.rs`
@@ -210,19 +226,19 @@ and `website/`, and runs as a side goal at any time.
 - [x] `crates/nvs-server/src/serve.rs:3004`: the per-core list of connections between requests,
   their close signal, and the order of § *The fix is shedding*. The rate-limited warning of
   § *What a shed connection gets*.
-- [ ] `crates/nvs-server/src/serve.rs:13713` (beside it): `unfinished_heads_past_the_servers_memory_are_closed_and_a_request_is_still_answered`.
+- [x] `crates/nvs-server/src/serve.rs:13713` (beside it): `unfinished_heads_past_the_servers_memory_are_closed_and_a_request_is_still_answered`.
   A budget of `ENGINE_RESERVE + 32 MiB`, connections sending unfinished heads that total four times
   the room, a sampler asserting held plus idle stays under the limit plus one `STEP` per core, the
   server closing many of them (a read returns `0`), and a valid `GET` during the flood answered `200`.
 - [x] Same place: `an_unfinished_head_is_closed_before_an_idle_connection` and
   `a_connection_with_a_request_in_flight_is_never_closed_for_memory`.
-- [ ] Rules: `docs/rules/http-server/admission-is-arithmetic-not-a-number.md`'s paragraph *A
+- [x] Rules: `docs/rules/http-server/admission-is-arithmetic-not-a-number.md`'s paragraph *A
   connection between requests is not counted* says idle bytes are shed past the limit and are still
   left out of admission, and its Declined list gains "counting idle bytes in admission" and "lowering
   `MAX_HEAD_BYTES` to bound one connection", each with § *Standing decisions*' reason.
   `docs/rules/http-server/four-idle-waits-all-finite.md`'s last sentence says a connection in its
   head phase counts against no cap and is closed when the server's memory is full.
-- [ ] `cargo test --lib -- unfinished_heads an_unfinished_head a_connection_with_a_request every_core_publishes` once.
+- [x] `cargo test --lib -- unfinished_heads an_unfinished_head a_connection_with_a_request every_core_publishes` once.
 
 ### 3. a flood of malformed and unfinished requests is tested to hold nothing afterwards
 
@@ -292,38 +308,26 @@ as the model. Its brief names AGENTS.md § *Text an end user reads*. The session
 
 ### State
 
-Stage 2 is built and committed except its rules item; clippy is clean.
-`gauge.rs` publishes `idle` and sheds on a publish where the balance or `IDLE` grew
-(`full`, `take_shed`, `held_past_the_limit`). A fix found on the way: a request's base now leaves
-the connection's earlier bytes below it (`budget.rs` `end_idle`/`count_from_here`, `Ctx::reroot`),
-so an idle connection after its second request still counts as idle. `crates/nvs-server/src/shed.rs`
-is the per-core list, the choice (heads first, then largest) and the warning; `serve_connection`
-lists each connection and drops a shed one with no answer. The three server tests run in a process
-of their own (`in_a_process_of_its_own`). `every_core_publishes...`, `an_unfinished_head...` and
-`a_connection_with_a_request_in_flight...` pass. **`unfinished_heads_past_...` is red**: peak about
-66 MB against a 33 MB bound, about 50 of 167 heads closed.
-
-**Traced cause:** chosen connections are woken, but none runs until the client closes its sockets
-at the end. Neither the `Waker` nor `nvs_host::Wake` resumed a drive parked in `block_on`'s
-`Route::Core` (`block_on.rs:301`). Check that `Scheduler::wake` (`scheduler.rs:1151`) finds the task
-in `parked`, and that `Wake::current()` in `Listed::new` names the connection's own task.
+Stage 2 is done and committed: shedding, its four tests (all green, run once by name) and its
+rules. The last red was a run-order fault, not a lost wake: woken connections went behind ready
+ones that each read a whole head. `Wake::wake_next` (`crates/nvs-host/src/scheduler.rs`, with
+`a_task_woken_next_runs_before_the_tasks_already_ready`) and a second `shed_if_due` after the poll
+(`serve.rs`, `serve_connection`'s drive) fixed it; § *Standing decisions* records the bound. The
+admission rule's paragraph and Declined list, `four-idle-waits-all-finite.md`'s head sentence and
+`admit.rs`'s module doc say what is shed. `cargo fmt` also fixed formatting the earlier stage-2
+commits had left in `gauge.rs` and `budget.rs`.
 
 ### Next
 
-1. Fix the wake above, then run the three server tests and `every_core_publishes` once by name.
-   If the peak still passes one `STEP` because the core reads faster than it closes, record the
-   bound that the design holds in § *Standing decisions* with its reason before changing the assert.
-2. Stage 2's rules item: `docs/rules/http-server/admission-is-arithmetic-not-a-number.md`
-   (*A connection between requests is not counted*, the Declined list) and
-   `docs/rules/http-server/four-idle-waits-all-finite.md`'s last sentence. Also state the
-   base-carry fix in the admission rule's paragraph and the `IDLE`-or-balance trigger.
-3. Record in § *Standing decisions*: the list is per connection for its life (not per idle period),
-   the close uses the task's `Wake`, and `held_past_the_limit` re-checks as a shed connection ends.
-4. Then stage 3 or 4.
+1. Stage 3 (`crates/nvs-cli/tests/zero_growth.rs:595` and `serve_isolation.rs:636`), or stage 4
+   (`serve.rs`, `socket.rs`, `multipart.rs`). Stage 3 touches only `crates/nvs-cli/tests/` and
+   needs no shedding. Its flood test waits past `LINGER` (2 s) before it reads the quiet figures.
+2. Stage 5 can run as a side goal at any time (§ *Lanes*).
 
 **Tests that may go red:** the linger change of stage 1 (malformed heads now close after a linger),
-and any test that reads a core's published balance after a keep-alive connection's second request,
-because the base-carry fix moves those bytes from `held` to `idle`.
+any test that reads a core's published balance after a keep-alive connection's second request
+(the base-carry fix moves those bytes from `held` to `idle`), and any scheduler test that assumed
+every wake goes to the back of the queue (only the server's shed uses `wake_next`).
 
 ### Backlog
 
