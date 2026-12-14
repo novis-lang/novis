@@ -9,7 +9,8 @@ What the client sent is `tainted`, because it is untrusted input. If the connect
 `receive()` throws a `RuntimeError`.
 
 **Good to know:** a connection that falls too far behind its topics is closed, and then `receive()`
-returns `null`.
+returns `null`. A message larger than `[server.connection] max_message` also closes the connection.
+The client gets the close code `1009`, and `receive()` returns `null`.
 
 **The examples below** read every message, tell text from binary messages, and run a chat
 connection that reads from its client and from a room with one loop.

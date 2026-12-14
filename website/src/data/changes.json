@@ -1,4 +1,42 @@
 {
-  "entries": [],
+  "entries": [
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "security": true,
+      "features": [
+        "directive:server"
+      ],
+      "text": "Connections that wait between requests can no longer fill the server's memory. Past the server's memory limit, the server closes these connections with no response, unfinished requests first and then the largest. A running request is not closed this way, so a valid request still gets its answer."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "security": true,
+      "features": [
+        "directive:server"
+      ],
+      "text": "`body_idle_timeout` and `write_idle_timeout` now also close a connection while the server stops or reloads. A client that stops reading a streamed response is closed after `write_idle_timeout`. The program's next send then throws an error."
+    },
+    {
+      "kind": "changed",
+      "breaking": true,
+      "features": [
+        "Core\\Socket::receive"
+      ],
+      "text": "A WebSocket message larger than `[server.connection] max_message`, or a frame larger than `max_frame`, now closes the connection with the close code `1009`. `receive()` then returns `null`. Before, `receive()` threw an error and the client got no close code.",
+      "instead": "Stop the loop when `receive()` returns `null`, as for a client that closes. A `catch` for the size error is no longer reached.",
+      "security": true
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "security": true,
+      "features": [
+        "Core\\Request::files"
+      ],
+      "text": "The 16 KB limit for the headers of one upload part is now checked however the body arrives. Before, a part whose headers arrived in one network packet was not checked."
+    }
+  ],
   "unseen": {}
 }

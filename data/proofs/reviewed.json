@@ -1306,6 +1306,7 @@
   "docs/examples/core/Session/setLongLived/about.md": "370bb84b2e7f779b",
   "docs/examples/core/Session/setShortLived/about.md": "ac886cb555c60415",
   "docs/examples/core/Socket-Message/text/03-reading-chat-commands.nvs": "b005ae4a36cd38e5",
+  "docs/examples/core/Socket/receive/about.md": "edb419d95114dd34",
   "docs/examples/core/Socket/upgrade/03-a-chat-for-signed-in-users.nvs": "3a02c2f6f4a7b738",
   "docs/examples/core/Socket/upgrade/about.md": "a9134313e2186e21",
   "docs/examples/core/Sse/current/01-sending-from-a-helper.nvs": "3993e52135f4face",
@@ -3135,7 +3136,10 @@
   "tests/hostile/core/Reflect-PropertyInfo/isReadonly/01-rewrite-the-property-list-then-write.nvs": "996c4a8ab62d2743",
   "tests/hostile/core/Reflect/thisMethod/01-the-method-reference-gives-no-name.nvs": "acfbd195a0bb711e",
   "tests/hostile/core/Request-Mount/name/01-a-request-that-names-its-own-mount.nvs": "17e06186ee0d7c6b",
+  "tests/hostile/core/Request/cookie/02-a-head-of-many-cookies.nvs": "d1f32993484890b3",
+  "tests/hostile/core/Request/formFields/02-a-form-of-many-fields-past-the-memory-limit.nvs": "64247d4ab165cea2",
   "tests/hostile/core/Request/jsonAs/03-a-plain-string-under-a-shape.nvs": "5f6581789af72fc3",
+  "tests/hostile/core/Request/queryParameters/02-a-query-of-many-parameters-past-the-memory-limit.nvs": "e0311826285187a8",
   "tests/hostile/core/Request/queryString/01-a-query-with-broken-escapes.nvs": "457a827a220b8e41",
   "tests/hostile/core/Response/sendFile/01-paths-outside-the-allowed-folder.nvs": "e2eb04ace096c499",
   "tests/hostile/core/Response/sendSlotted/01-fake-fills-and-late-calls.nvs": "8ecded08a0007488",
@@ -3364,7 +3368,7 @@
   "website/src/content/docs/guides/production/docker.mdx": "9fd3876e08d5bd3a",
   "website/src/content/docs/guides/production/encrypted-connections.mdx": "8073c349a7e0ab40",
   "website/src/content/docs/guides/production/index.mdx": "c140ba0aa18dce64",
-  "website/src/content/docs/guides/production/limits-and-logs.mdx": "85646e25a0214066",
+  "website/src/content/docs/guides/production/limits-and-logs.mdx": "13d6b8976fad2c69",
   "website/src/content/docs/guides/production/reverse-proxy.mdx": "c098966df8bc309f",
   "website/src/content/docs/guides/production/run-as-a-service.mdx": "262086bb4e42cab7",
   "website/src/content/docs/guides/simple-programs/form-handler.mdx": "5994aadba47ac8c6",
@@ -3413,5 +3417,5 @@
   "website/src/content/docs/tools/editor/index.mdx": "47f05539a4ad668e",
   "website/src/content/docs/tools/profiler/index.mdx": "38959b30880db87b",
   "website/src/content/docs/tools/test-runner/index.mdx": "6f32f32c27da2ec7",
-  "website/src/data/changes.json": "0904d71ed7b0b270"
+  "website/src/data/changes.json": "a29041abd47cb8a1"
 }

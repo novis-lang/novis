@@ -4564,7 +4564,6 @@
   "docs/examples/core/Socket/receive/01-reading-every-message.nvs": "83d1da5d36ae0fbd",
   "docs/examples/core/Socket/receive/02-text-and-binary-messages.nvs": "5f9b657398049d23",
   "docs/examples/core/Socket/receive/03-a-chat-connection.nvs": "43479a4dba843147",
-  "docs/examples/core/Socket/receive/about.md": "1183b1b1654ab91a",
   "docs/examples/core/Socket/send/01-answering-each-message.nvs": "75b79c37c22b2590",
   "docs/examples/core/Socket/send/02-when-the-client-stops-reading.nvs": "13005ad463d9024c",
   "docs/examples/core/Socket/send/03-forwarding-a-chat-room.nvs": "766e8dc363a3f57c",
