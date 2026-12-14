@@ -287,6 +287,17 @@ rebuilt the record. With no open reader, the record waits for the idle turn, so 
 a turn that only marks and queues. An event with no path (a rescan) is no longer skipped as one over
 unmoved closed sources.
 
+**Every open reader's kept analysis decides the skip too** (`f5ba0ad638`). After `efd9c6f6cb` the
+case was still red once in WSL with no load, a 60 s timeout whose one publish was of the empty
+`Helper.nvs`. A worker can build a file's record from a later read than the one an open reader's
+kept analysis loaded, so the record named the text on disk while the reader showed the text
+before, and the next event started no turn. `Documents::readers_loaded` gives the record's hash
+to `moved_sources` only when each open reader whose last analysis read the file has that analysis
+kept and it loaded the same text. A reader with no kept analysis, after the long idle, never
+agrees, so that event starts a turn. It costs one hash of the file per open reader on a watcher
+event (priority: security and request isolation, since a stale diagnostic is a wrong answer; the
+work is off the request path). After it the WSL load loop was 30 of 30.
+
 ## Stages
 
 ### 1. a macOS run says where the bytes at rest come from
@@ -336,13 +347,14 @@ and the live heap by allocation site, so one macOS CI run names the cause.
   - [x] The last check's lists are freed at rest (`Documents::rested`, `0a4e7948d5`).
   - [x] The −80 is named and fixed: a record's looked-up names are the index's own copy (`share_looked_up`).
   - [x] The ±64 is named and fixed: one copy of each declared name per parse cache (`261ab35600`). The loop read 23 of 30 after it.
-- [ ] The three suites judge growth by the run count, as the standing decision says.
+- [x] The three suites judge growth by the run count, as the standing decision says.
   - [x] One helper reads the heap after runs 2, 52, 102, 152 and 202 and fails above `OFFSET` (`nvs_test::growth`).
   - [x] `zero_growth.rs`, `lsp_zero_growth.rs` and `cold_memory.rs` use it, and each module doc says the shape.
   - [x] A planted leak of one 16-byte block per run turns a case red, and is removed.
   - [x] The rule fragment and the two floor checks are rewritten and renamed.
   - [x] Every red of the loop under the new check is named: a lost disk change, never growth (`efd9c6f6cb`).
-  - [ ] The WSL load loop (`loop-watch.sh 30 16`) is green 30 of 30.
+  - [x] A skip of a disk event also needs each open reader's kept analysis to agree (`f5ba0ad638`).
+  - [x] The WSL load loop (`loop-watch.sh 30 16`) is green 30 of 30.
 - [ ] Under a push run's load, the growth tests are green on macOS, Linux and Windows.
 - [ ] `.github/workflows/heap-at-rest.yml` is deleted.
 - [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
@@ -354,17 +366,15 @@ and the live heap by allocation site, so one macOS CI run names the cause.
 
 ### State
 
-`origin/main` is `9d4a6eb0d1`; local `main` is ahead, not pushed. Nightly 49137129601's reds are
-this goal's growth cases under the old exact-zero check, of `683af853c5`. Nothing in the tree is
-expected to fix them before the push.
+Before this session's push, `origin/main` was `9d4a6eb0d1`. Nightly 49137129601's reds (both
+Linux tests legs and macOS) are this goal's growth cases under the old exact-zero check, of
+`683af853c5`. The push of the run-count check is what fixes them.
 
-**A lost disk change is fixed** (`efd9c6f6cb`, standing decision *A disk change is judged by the
-text its index record was built from*). Before it, the WSL loop under the run-count check was 26
-of 30 and then 16 of 20. Every red was a `wait_for` timeout, never the growth verdict. Clippy is
-green, and the two new unit tests in `server.rs` (`an_event_starts_no_turn_only_over_the_text_its_record_was_built_from`,
-`a_rescan_is_not_an_event_over_closed_sources`) pass. The loop has **not** run since the fix:
-the host's commit charge was exhausted (0.5 GB free of 133 GB, `hw.exe` at 14.8 GB, not the
-loop's), and the WSL VM was killed twice while it compiled `nvs-lsp`.
+**The lost disk change is fixed twice over.** `efd9c6f6cb` judges an event by the record's text,
+and `f5ba0ad638` also needs each open reader's kept analysis to have loaded that text (standing
+decision *Every open reader's kept analysis decides the skip too*). Before the second fix, the
+disk-change case was red once in WSL with no load. After it, `a_disk_change_grows_nothing` is
+green in WSL and the load loop `loop-watch.sh 30 16` is **30 of 30**. Clippy is green.
 
 **The run-count check is built.** `nvs_test::growth` (`crates/nvs-test/src/growth.rs`) has
 `READ_AFTER`, `LAST_RUN`, `OFFSET` and `assert_flat`. `zero_growth.rs`'s and `lsp_zero_growth.rs`'s
@@ -379,17 +389,10 @@ failed, and is removed.
 
 ### Next
 
-1. Check that the host has commit memory free. If `wsl -e true` fails or the VM restarts during a
-   build, wait for memory to free up first. Then run
-   `bun nv linux-test --test lsp_zero_growth a_disk_change_grows_nothing` and
-   `MSYS_NO_PATHCONV=1 wsl -e sh /mnt/e/mwl/.agent-tmp/loop-watch.sh 30 16`. The script takes the
-   newest test binary, prints `run <n> ok|red`, stops at the first red, and keeps that run's
-   panic and publishes in `.agent-tmp/watch-red.log`. Go on when it is 30 of 30. A red that
-   grows with the count is a real leak and stays a fix. A `wait_for` timeout is a lost publish:
-   to trace one, add a temporary `stderr` line in the `DidChangeWatchedFiles` branch of
-   `server.rs` behind an environment variable, as this session did, and never commit it.
-2. `bun nv ci --push` (edit nothing while it runs), confirm with `git ls-remote`, and
-   `gh workflow run heap-at-rest.yml --ref main` once. Watch the per-test time on CI: nextest's
+1. If the push below has not reached GitHub (`git ls-remote origin refs/heads/main` lacks
+   `f5ba0ad638`), run `bun nv ci --push` (edit nothing while it runs) and confirm with
+   `git ls-remote`.
+2. `gh workflow run heap-at-rest.yml --ref main` once, and read it with the push run. Watch the per-test time on CI: nextest's
    `ci` profile stops a test at 30 minutes, and `cold_memory`'s walk cases take about 9 minutes
    here. A Windows runner several times slower may reach that bound; if so, the case's rounds are
    the cost to cut, keeping `16 × extra runs > 2 × OFFSET`.
