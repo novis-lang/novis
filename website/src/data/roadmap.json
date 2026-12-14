@@ -4,13 +4,5 @@
     "values-own-their-references",
     "wire-followups"
   ],
-  "themes": [
-    {
-      "title": "Memory limits for connections",
-      "text": "A client cannot fill the server's memory with open connections or unfinished requests. When the memory is full, the server closes these connections and still answers valid requests.",
-      "goals": [
-        "wire-memory-bounded"
-      ]
-    }
-  ]
+  "themes": []
 }
