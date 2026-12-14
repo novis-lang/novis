@@ -284,7 +284,8 @@ and the live heap by allocation site, so one macOS CI run names the cause.
   - [ ] `lsp_zero_growth` `a_disk_change_grows_nothing` on macOS (`-402`) and Windows (`+24`, 2 of 24 local runs).
     - [x] It reproduces in WSL under CPU load (`.agent-tmp/loop-disk.sh`): red 15 of 20.
     - [x] The last check's lists are freed at rest (`Documents::rested`, `0a4e7948d5`).
-    - [ ] The stale `Uses::missed_member` result a worker files is found and fixed (−80).
+    - [ ] The stale `Uses::missed_member` result a worker files is found and fixed (−80; `6ecc115d21` was not it).
+    - [ ] The two names the open entry's kept analysis declares at the first reading only are named and fixed (−64).
     - [ ] The ±4 / +156 source, which run 1's diff cut at 48 sites, is named and fixed.
     - [ ] The WSL loop is green 30 of 30.
   - [ ] `lsp_zero_growth` `every_edit_kind_grows_nothing`'s body edit and `cold_memory` `walks_of_other_files_leave_the_rest_where_it_was` on Windows.
@@ -298,24 +299,21 @@ and the live heap by allocation site, so one macOS CI run names the cause.
 
 ### State
 
-`origin/main` is `9d4a6eb0d1`; local `main` has `0a4e7948d5` and handoffs, not pushed. Push run
-49178966326 was red in `a_disk_change_grows_nothing` (macOS `+96`, linux-x86_64 `-64`),
-`cold_memory` `a_long_idle…` on macOS and `walks_of_other_files…` on Windows (`+24`). Nightly
-49137129601 is of `683af853c5`, before the lock sweep, and adds no new red.
+`origin/main` is `9d4a6eb0d1`; local `main` is ahead, not pushed. Nightly 49137129601 is of
+`683af853c5`, before the lock sweep, and its nine reds are all this goal's growth cases.
 
-The disk-change case is red in WSL under load, 17 of 30. Traced runs off balance, about 1 in 8:
-- **−80** (`.agent-tmp/odd-16.txt`): two 40-byte `Arc<str>` from `Uses::missed_member`, made on
-  an ended worker, alive at the *first* reading only. The server rested once with a stale missed
-  `Helper::twice`. A correctness bug as well as growth.
-- **−4** (`.agent-tmp/odd-1.txt`): `+156` untraced on the server thread; the 48-site limit cut it.
-- **±64**: two untraced 32-byte blocks on the server thread. Windows `+24` may be the same.
-
-**One suspect order was reached and read old text.** In `keep_green` (`index.rs`), a result whose
-own record of a changed file is taken out keeps its other records, and `requeue_moved`'s
-`or_insert` keeps an older `rows_before` row, so a reach could compare the wrong rows. A test
-(4 workers, `tree(2, 4)`: rename `twice` in `Blog/src/Helper.nvs`, create `Blog/src/Extra.nvs`,
-`advance`, write back, `settle`) reached it, but the job read the old parse of `Helper`, so the
-index matched a cold one. The test was not committed.
+**`6ecc115d21` did not fix the −80.** With it the WSL loop is still red 15 of 30, and the traced
+loop (`TRACE=32,40,48,64,80,96,156,160`) is off balance in 4 of 30 (the balance is `+31`):
+- **−80 still** (`.agent-tmp/odd-7.txt`, `odd-24.txt`): two 40-byte `Arc<str>` from
+  `Uses::missed_member` on an ended worker, alive at the first reading only. The commit stays,
+  because its check only sends a result again.
+- **−64** (`odd-13.txt`, `odd-20.txt`). The entry's index record came from a worker's part turn
+  (`analyse_part`) at the first reading and a whole turn (`analyse_entry`) at the second; those
+  balance. The server thread's analysis of the open entry, kept by `refresh` → `absorb` →
+  `resolve_lent`, does not: two 32-byte names from `Resolver::declare` live at the first
+  reading only, and `declare_extension`'s `NameSet`, `resolve_recording`'s lists and
+  `CheckCache::current`'s `LocalBinding`s differ. So the kept analysis depends on the order of
+  turns, and in content, not only capacity. The diff's 16 frames stop at `Resolver::declare`.
 
 ### Next
 
@@ -327,34 +325,38 @@ index matched a cold one. The test was not committed.
    each run's site total and keeps an unbalanced run as `.agent-tmp/odd-<n>.txt`. At most 8
    sizes; few sizes keep the default build's timing. Check the hash path in `loop-traced.sh`.
 1. The −80: find how a worker's result for an entry can be filed after a change on disk and kept
-   as current. Start at `SymbolIndex::settle_until`'s pool loop (`crates/nvs-lsp/src/index.rs`,
-   `pool.take(&head)` and `file_parts`) and at how a watcher turn queues an entry that is in
-   flight (`server.rs`, the `DidChangeWatchedFiles` branch, then `SymbolIndex::refresh`). A
-   result whose reads are older than the change must be discarded and the entry queued again.
-   The `keep_green` / `requeue_moved` order in § *State* is reached in a test but read the old
-   parse; next, find where a job's `Helper` text comes from (`Documents::share_parses`,
-   `Documents::unmark`, the worker's `Snapshot`) and make the job read the renamed text, for
-   example by refreshing `Helper` with no `advance` between the rename and the job's send, or
-   by `revalidate` before the first `advance`. A failing test there is the proof; then decide
-   the fix: a taken row whose digest differs from `waiting_reach` sends the result again, as an
-   unrecorded read does already. Before that, put `DEBUG` prints only in a scratch copy, and
-   compare the in-server order (`server.rs`, watcher branch) with the test's.
-   Write a Rust test that counts it (an entry analysed again), never a clock. Then loop
-   `loop-traced.sh 30` with `TRACE=32,40` until no run is off balance by −80.
-2. The −4: rerun `loop-traced.sh` with `TRACE=156,160,152,148` (and other sizes near them) and
+   as current, now that `keep_green` drops a result whose taken rows differ from a waiting reach.
+   Look at the paths that do not go through `keep_green`'s taken records: a *part* turn's result
+   (`analyse_part` in `workers::run_jobs`, filed through `file_parts`) whose reads include
+   `Helper` without a record of it, and a result filed by `settle_names` ahead of its turn. Start
+   at `SymbolIndex::settle_until`'s pool loop (`crates/nvs-lsp/src/index.rs`, `pool.take(&head)`
+   and `file_parts`) and at how a watcher turn queues an entry that is in flight (`server.rs`, the
+   `DidChangeWatchedFiles` branch, then `SymbolIndex::refresh`). Put `DEBUG` prints only in a
+   scratch copy: a print moves the reading (playbook). Write a Rust test that counts it (an entry
+   analysed again), never a clock. Then loop `loop-traced.sh 30` with `TRACE=32,40` until no run is
+   off balance by −80.
+2. The −64: name the two names `Resolver::declare` keeps at the first reading only. In a scratch
+   change, raise the frames `nvs_runtime::blocks::diff` prints from 16 to about 30, rebuild the
+   traced binary, and loop `TRACE=32,64,96,128` until a run reads `-33`. Then check whether the
+   open entry's analysis `absorb` keeps was made from a text of `Helper` that is not the one on
+   disk (the empty or renamed text of the same burst). If so, that is a stale kept analysis: the
+   fix queues the open entry again when a file it read changes after its analysis began. If the
+   names are the same text and only the order differs, the kept analysis is rebuilt at rest in
+   one fixed order. Decide that by the priorities and record it.
+3. The −4: rerun `loop-traced.sh` with `TRACE=156,160,152,148` (and other sizes near them) and
    read the unbalanced run's sites. If the 48-site limit cuts them again, raise it in
    `nvs_runtime::blocks::diff` for the run.
-3. Then `loop-disk.sh 30 16` must be green 30 of 30. Commit each fix, then `bun nv ci --push`
+4. Then `loop-disk.sh 30 16` must be green 30 of 30. Commit each fix, then `bun nv ci --push`
    (edit nothing while it runs), confirm with `git ls-remote`, and `gh workflow run
    heap-at-rest.yml --ref main`.
-4. macOS `+48` (`a plain page`, `nvs reload`): look for a `std::sync` lock or `Condvar` left in a
+5. macOS `+48` (`a plain page`, `nvs reload`): look for a `std::sync` lock or `Condvar` left in a
    dependency the server's request path reaches (`cargo tree -e normal -p nvs-cli`, then grep the
    vendored and registry sources the request path calls). `clippy.toml` bans only our own code's.
-5. The Windows `+24` is not a kept record the index keeps. The next places to count are the kept
+6. The Windows `+24` is not a kept record the index keeps. The next places to count are the kept
    `Analysed` values in `Documents` and the parse cache (`parse_cache::Made`) that `run_jobs`
    returns. Count them with a test-only atomic read beside `at_rest`, never with a print. Loop the
    plain case until red, about 1 in 12.
-6. Once a push run is green on `test / macos-aarch64` and a dispatch on all three legs: delete
+7. Once a push run is green on `test / macos-aarch64` and a dispatch on all three legs: delete
    `heap-at-rest.yml` and the gap record, then close: build, clippy, this goal's tests by name, and
    `bun nv close --goal macos-heap-at-rest`.
 
