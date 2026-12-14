@@ -282,9 +282,32 @@ pub const MAX_HEADER_LINES: usize = 100;
 ///
 /// `hyper`'s own default, 8 KiB plus 4 KiB for each of [`MAX_HEADER_LINES`],
 /// set here by name for that constant's reason: the bound is this server's and
-/// does not move with `hyper`'s version. **What it spends:** up to this many
-/// bytes per open connection while it reads a head.
+/// does not move with `hyper`'s version. A head of exactly this many bytes is
+/// answered, and one byte more is `431`
+/// (`rule:http-server/a-request-head-has-at-most-100-header-lines`).
+///
+/// **What it spends**, as `a_connection_holds_its_read_buffer_as_measured`
+/// reads it on one core on Windows. The buffer's capacity grows by doubling,
+/// so a connection can hold up to twice this limit:
+///
+/// - an idle keep-alive connection after a small request: 24,292 bytes;
+/// - a connection with `MAX_HEAD_BYTES - 1` bytes of an unfinished head:
+///   801,332 bytes more;
+/// - an idle keep-alive connection after a head of `MAX_HEAD_BYTES - 1024`
+///   bytes: 802,404 bytes more. `hyper` keeps the grown buffer between
+///   requests.
+///
+/// The limit is not lowered to bound this, because the same buffer is the
+/// read size of a request body, and a smaller one makes an upload take more
+/// reads.
 pub const MAX_HEAD_BYTES: usize = 8192 + 4096 * MAX_HEADER_LINES;
+
+/// The longest request target a request line may have, in bytes. One byte
+/// more is answered `414` and the connection is closed.
+///
+/// `hyper`'s own limit, which it does not let a server set. It is named here
+/// so a test pins it, and a `hyper` upgrade that moves it fails that test.
+pub const MAX_URI_BYTES: usize = 65_534;
 
 /// The longest a connection that is closing reads and discards what its peer
 /// still sends, after its last response is written:
@@ -3081,13 +3104,19 @@ where
     let framed = driven.unwrap_or(Ok(()));
     let upgrade = pending_socket.borrow_mut().take();
     let kept = upgrade.is_some() || ended_cleanly;
-    // A head `hyper` could not parse was already answered `400` by `hyper`
-    // itself, and its bytes are still at the front of the read buffer. A TLS
-    // handshake is counted for the accept loop's warning. Only this failed path
-    // reads the bytes, so a good request pays nothing. Both paths take the
-    // parts through the one `into_parts` below: a second call is a second
-    // `Parts` in this frame, which stays on every connection's stack while it
-    // waits (`nvs_host::stack`'s *What a waiting request holds*).
+    // A head `hyper` could not parse was already answered by `hyper` itself
+    // (`400`, `414` or `431`), and its bytes are still at the front of the read
+    // buffer. A TLS handshake is counted for the accept loop's warning. Only
+    // this failed path reads the bytes, so a good request pays nothing. Both
+    // paths take the parts through the one `into_parts` below: a second call is
+    // a second `Parts` in this frame, which stays on every connection's stack
+    // while it waits (`nvs_host::stack`'s *What a waiting request holds*).
+    //
+    // The refused connection is closed the way a clean end is
+    // (`rule:http-server/a-response-is-not-lost-to-an-unread-body`): a head
+    // over `MAX_HEAD_BYTES` leaves bytes unread, and a socket closed with bytes
+    // unread is reset, which can take the `431` before the client reads it. Its
+    // read buffer is freed first, so the linger holds the socket and no more.
     let unparsed = !kept && framed.as_ref().is_err_and(hyper::Error::is_parse);
     let parts = if kept || unparsed {
         let parts = connection.into_parts();
@@ -3097,7 +3126,7 @@ where
         if kept {
             Some((parts.io, parts.read_buf))
         } else {
-            None
+            Some((parts.io, Bytes::new()))
         }
     } else {
         drop(connection);
@@ -7486,6 +7515,276 @@ pub(crate) mod tests {
             assert!(
                 answer.starts_with(status),
                 "a head of {lines} header lines: {answer}"
+            );
+        }
+    }
+
+    /// A request head of exactly `length` bytes: a `GET` whose last header
+    /// pads it out. `close` adds `Connection: close`.
+    fn a_head_of(length: usize, close: bool) -> Vec<u8> {
+        let start = if close {
+            "GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nX-Pad: "
+        } else {
+            "GET / HTTP/1.1\r\nHost: localhost\r\nX-Pad: "
+        };
+        let mut head = start.as_bytes().to_vec();
+        let pad = length
+            .checked_sub(head.len() + 4)
+            .expect("a head shorter than its own request line");
+        head.resize(head.len() + pad, b'p');
+        head.extend_from_slice(b"\r\n\r\n");
+        assert_eq!(head.len(), length);
+        head
+    }
+
+    /// Reads one whole response off a keep-alive connection: its head, then
+    /// the `Content-Length` bytes or the chunks it states.
+    fn one_response(socket: &mut TcpStream) -> String {
+        let mut read = Vec::new();
+        let mut byte = [0_u8; 1];
+        let complete = |read: &[u8]| {
+            let Some(end) = read.windows(4).position(|w| w == b"\r\n\r\n") else {
+                return false;
+            };
+            let head = String::from_utf8_lossy(&read[..end]).to_ascii_lowercase();
+            let body = &read[end + 4..];
+            match head
+                .lines()
+                .find_map(|line| line.strip_prefix("content-length: "))
+            {
+                Some(length) => body.len() >= length.trim().parse::<usize>().expect("a length"),
+                None => body.ends_with(b"0\r\n\r\n"),
+            }
+        };
+        while !complete(&read) {
+            match std::io::Read::read(socket, &mut byte) {
+                Ok(1) => read.push(byte[0]),
+                other => panic!(
+                    "the response ended early ({other:?}): {}",
+                    String::from_utf8_lossy(&read)
+                ),
+            }
+        }
+        String::from_utf8_lossy(&read).into_owned()
+    }
+
+    /// What the serving core's thread holds now, read by the probe task
+    /// [`measured_while_served`] runs beside the accept loop.
+    fn probed(probe: std::net::SocketAddr) -> isize {
+        let mut socket = TcpStream::connect(probe).expect("the loopback refused the probe");
+        socket.write_all(b"r").expect("the probe's write");
+        let mut said = String::new();
+        std::io::Read::read_to_string(&mut socket, &mut said).expect("the probe's read");
+        said.trim().parse().expect("the probe answered a number")
+    }
+
+    /// Runs an accept loop for `connections` connections and, beside it on the
+    /// same core, a probe task. Each connection to the probe that sends `r` is
+    /// answered with `thread_live_bytes()` on the serving core; one that sends
+    /// `q` ends the probe. The client gets the server's and the probe's
+    /// addresses.
+    fn measured_while_served<H>(
+        handler: &Rc<H>,
+        connections: usize,
+        client: impl FnOnce(std::net::SocketAddr, std::net::SocketAddr) -> String + Send + 'static,
+    ) -> String
+    where
+        H: Fn(Request<Incoming>, Origin, &Record) -> Reply + 'static,
+    {
+        let any = "127.0.0.1:0".parse().expect("a literal address");
+        let mut listener = NvsListener::bind(any).expect("the OS refused a port");
+        let mut probe = NvsListener::bind(any).expect("the OS refused a port");
+        let addr = listener
+            .local_addr()
+            .expect("a bound listener had no address");
+        let probe_addr = probe.local_addr().expect("a bound listener had no address");
+        let client = std::thread::spawn(move || client(addr, probe_addr));
+        let handler = Rc::clone(handler);
+        let serving = wide_open();
+        let mut sched = nvs_host::Scheduler::new();
+        let _installed =
+            nvs_host::reactor::install(nvs_host::Reactor::new().expect("the OS refused a poll"));
+        sched.spawn(Ctx::new(OutputSink::Sink), TaskRoot::Request, move |_ctx| {
+            let mut accepted = 0_usize;
+            serve_on_this_core(
+                &mut listener,
+                &handler,
+                Waits::default(),
+                &serving,
+                &Draining::detached(),
+                |_note| {},
+                move || {
+                    accepted += 1;
+                    if accepted < connections {
+                        ControlFlow::Continue(())
+                    } else {
+                        ControlFlow::Break(())
+                    }
+                },
+            )
+            .expect("the accept loop failed");
+        });
+        sched.spawn(Ctx::new(OutputSink::Sink), TaskRoot::Request, move |_ctx| {
+            loop {
+                let (mut stream, _) = probe.accept().expect("the probe's accept");
+                let mut asked = [0_u8; 1];
+                let mut got = 0;
+                while got == 0 {
+                    got = std::io::Read::read(&mut stream, &mut asked).expect("the probe's read");
+                }
+                if asked[0] == b'q' {
+                    return;
+                }
+                let held = nvs_runtime::budget::thread_live_bytes();
+                stream
+                    .write_all(held.to_string().as_bytes())
+                    .expect("the probe's write");
+            }
+        });
+        nvs_host::run_until_idle(&mut sched).expect("the loop failed");
+        client.join().expect("the client thread panicked")
+    }
+
+    /// What one connection holds, measured on its core at three points. Each
+    /// figure is the core's balance less its balance before any connection.
+    ///
+    /// The mid-head figure is what bounds the memory a client can hold with an
+    /// unfinished head: `hyper`'s read buffer is capped at [`MAX_HEAD_BYTES`],
+    /// so it is at most that plus the connection's own overhead.
+    #[test]
+    fn a_connection_holds_its_read_buffer_as_measured() {
+        let said = measured_while_served(&ignore_the_body(), 4, |addr, probe| {
+            let base = probed(probe);
+            let mut small = TcpStream::connect(addr).expect("the loopback refused a connection");
+            small
+                .set_read_timeout(Some(CLIENT_PATIENCE))
+                .expect("a read timeout");
+            small
+                .write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
+                .expect("the small request's write");
+            let answer = one_response(&mut small);
+            assert!(answer.starts_with("HTTP/1.1 200 OK\r\n"), "{answer}");
+            let idle = probed(probe) - base;
+            let mut unfinished =
+                TcpStream::connect(addr).expect("the loopback refused a connection");
+            unfinished
+                .set_read_timeout(Some(CLIENT_PATIENCE))
+                .expect("a read timeout");
+            let mut head = a_head_of(MAX_HEAD_BYTES + 4, false);
+            head.truncate(MAX_HEAD_BYTES - 1);
+            unfinished
+                .write_all(&head)
+                .expect("the unfinished head's write");
+            // The server reads the head as the socket says it is readable, so
+            // the probe is asked until the bytes are on the core.
+            let mut mid = probed(probe) - base;
+            for _ in 0..10_000 {
+                if mid >= idle + isize::try_from(MAX_HEAD_BYTES).expect("a small constant") - 1 {
+                    break;
+                }
+                mid = probed(probe) - base;
+            }
+            unfinished
+                .shutdown(std::net::Shutdown::Write)
+                .expect("the unfinished head's shutdown");
+            let mut rest = Vec::new();
+            let _ = std::io::Read::read_to_end(&mut unfinished, &mut rest);
+            drop(unfinished);
+            let mut large = TcpStream::connect(addr).expect("the loopback refused a connection");
+            large
+                .set_read_timeout(Some(CLIENT_PATIENCE))
+                .expect("a read timeout");
+            large
+                .write_all(&a_head_of(MAX_HEAD_BYTES - 1024, false))
+                .expect("the large head's write");
+            let answer = one_response(&mut large);
+            assert!(answer.starts_with("HTTP/1.1 200 OK\r\n"), "{answer}");
+            let after = probed(probe) - base;
+            drop(small);
+            drop(large);
+            end_the_loop(addr);
+            let mut quit = TcpStream::connect(probe).expect("the loopback refused the probe");
+            quit.write_all(b"q").expect("the probe's quit");
+            format!("idle={idle} mid={mid} after={after}")
+        });
+        let figure = |name: &str| -> isize {
+            said.split_whitespace()
+                .find_map(|word| word.strip_prefix(&format!("{name}=")))
+                .and_then(|n| n.parse().ok())
+                .unwrap_or_else(|| panic!("no {name} in {said}"))
+        };
+        let (idle, mid, after) = (figure("idle"), figure("mid"), figure("after"));
+        let bound =
+            isize::try_from(2 * MAX_HEAD_BYTES + CONNECTION_OVERHEAD).expect("a small constant");
+        assert!(
+            idle <= isize::try_from(CONNECTION_OVERHEAD).expect("a small constant"),
+            "an idle connection held more than its overhead: {said}"
+        );
+        assert!(
+            mid - idle <= bound,
+            "an unfinished head held more than twice its buffer limit and an overhead: {said}"
+        );
+        assert!(
+            after - idle <= bound,
+            "an idle connection after a large head held more than twice its buffer limit and an overhead: {said}"
+        );
+    }
+
+    /// What a connection holds beside its read buffer, with room for the
+    /// difference between platforms. The run on Windows measured 24,292 bytes
+    /// for an idle connection after a small request.
+    const CONNECTION_OVERHEAD: usize = 64 * 1024;
+
+    /// `rule:http-server/a-request-head-has-at-most-100-header-lines`'s byte
+    /// limit: a head of exactly [`MAX_HEAD_BYTES`] is answered, and one byte
+    /// more is `431` and a close.
+    #[test]
+    fn a_head_one_byte_over_its_byte_limit_is_a_431_that_closes() {
+        for (length, status) in [
+            (MAX_HEAD_BYTES, "HTTP/1.1 200 OK\r\n"),
+            (
+                MAX_HEAD_BYTES + 1,
+                "HTTP/1.1 431 Request Header Fields Too Large\r\n",
+            ),
+        ] {
+            let listener = NvsListener::bind("127.0.0.1:0".parse().expect("a literal address"))
+                .expect("the OS refused a port");
+            let addr = listener
+                .local_addr()
+                .expect("a bound listener had no address");
+            let head = a_head_of(length, true);
+            let client = std::thread::spawn(move || written_whole_then_read(addr, head));
+            let answer = served_by(listener, &ignore_the_body(), client);
+            assert!(
+                answer.starts_with(status) && !answer.contains("[the read failed"),
+                "a head of {length} bytes: {answer}"
+            );
+        }
+    }
+
+    /// A request line whose target is one byte past [`MAX_URI_BYTES`] is
+    /// refused and the connection is closed. One at the limit is answered.
+    #[test]
+    fn a_request_line_over_the_uri_limit_is_refused_and_closes() {
+        for (length, status) in [
+            (MAX_URI_BYTES, "HTTP/1.1 200 OK\r\n"),
+            (MAX_URI_BYTES + 1, "HTTP/1.1 414 URI Too Long\r\n"),
+        ] {
+            let listener = NvsListener::bind("127.0.0.1:0".parse().expect("a literal address"))
+                .expect("the OS refused a port");
+            let addr = listener
+                .local_addr()
+                .expect("a bound listener had no address");
+            let mut target = String::from("/");
+            target.push_str(&"u".repeat(length - 1));
+            let request =
+                format!("GET {target} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+            let client =
+                std::thread::spawn(move || written_whole_then_read(addr, request.into_bytes()));
+            let answer = served_by(listener, &ignore_the_body(), client);
+            assert!(
+                answer.starts_with(status) && !answer.contains("[the read failed"),
+                "a target of {length} bytes: {answer}"
             );
         }
     }
