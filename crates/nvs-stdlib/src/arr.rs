@@ -91,7 +91,8 @@
 //! which gives up the element typing every other member here is checked by.
 
 use nvs_runtime::{
-    Ctx, Decimal, Fault, NvsArray, NvsStr, OwnedSubject, SlotKey, Tag, ThrownClass, Value,
+    Ctx, Decimal, Fault, NvsArray, NvsStr, OwnedSubject, OwnedValue, SlotKey, Tag, ThrownClass,
+    Value,
 };
 
 use crate::ordering::compare_values;
@@ -2596,30 +2597,21 @@ nvs_runtime::nvs_helper! {
                 // One reference for the duration of the call, released right
                 // after: `call_callable` takes its own.
                 let key_arg = want.at(&base, slot);
-                let verdict = nvs_runtime::call_callable(ctx, args[1], &[value, key_arg]);
-                #[expect(
-                    unsafe_code,
-                    reason = "this frame owns exactly the reference \
-                              `KeyArg::at` just produced"
-                )]
-                unsafe {
-                    key_arg.release();
-                }
+                let verdict = nvs_runtime::call_callable(ctx, args[1], &[value, key_arg.get()]);
+                drop(key_arg);
                 verdict
             } else {
                 nvs_runtime::call_callable(ctx, args[1], &[value])
             };
-            let verdict = verdict?;
-            let truthy = nvs_runtime::value_truthy(verdict);
             #[expect(
                 unsafe_code,
                 reason = "the verdict is a fresh value this frame owns; a \
                           predicate returning a heap value would otherwise \
                           leak one reference per entry"
             )]
-            unsafe {
-                verdict.release();
-            }
+            let verdict = unsafe { OwnedValue::from_raw(verdict?) };
+            let truthy = nvs_runtime::value_truthy(verdict.get());
+            drop(verdict);
             mask.push(truthy);
         }
         Ok(mask)
@@ -2685,15 +2677,8 @@ nvs_runtime::nvs_helper! {
                 // One reference for the duration of the call, released right
                 // after — `call_callable` takes its own.
                 let key_arg = want.at(&base, slot);
-                let mapped = nvs_runtime::call_callable(ctx, args[1], &[value, key_arg]);
-                #[expect(
-                    unsafe_code,
-                    reason = "this frame owns exactly the reference \
-                              `KeyArg::at` just produced"
-                )]
-                unsafe {
-                    key_arg.release();
-                }
+                let mapped = nvs_runtime::call_callable(ctx, args[1], &[value, key_arg.get()]);
+                drop(key_arg);
                 mapped
             } else {
                 nvs_runtime::call_callable(ctx, args[1], &[value])
@@ -2785,16 +2770,8 @@ nvs_runtime::nvs_helper! {
             })?;
             // Copied into the new key before the release below ends the
             // bytes' owner — [`key_bytes`] borrows.
-            let fresh = key_bytes(&named, "mapKeys").map(|key| NvsStr::new(&key));
-            #[expect(
-                unsafe_code,
-                reason = "the new key is a fresh value this frame owns; a \
-                          callback returning a string would otherwise leak one \
-                          reference per entry"
-            )]
-            unsafe {
-                named.release();
-            }
+            let fresh = key_bytes(&named.get(), "mapKeys").map(|key| NvsStr::new(&key));
+            drop(named);
             let fresh = fresh?;
             // A key named before shares the first copy, so a callback that
             // names one long key for every entry holds one copy of it.
@@ -2828,10 +2805,8 @@ nvs_runtime::nvs_helper! {
                           outlives this call, so the copy stored here needs a \
                           reference of its own"
             )]
-            unsafe {
-                value.retain();
-            }
-            out.set(key, value);
+            let value = unsafe { OwnedValue::retained(value) };
+            out.set(key, value.into_raw());
             at = subject.next_slot(slot + 1);
         }
         Value::array(out)
@@ -2892,7 +2867,7 @@ nvs_runtime::nvs_helper! {
                     .expect("next_slot only names live entries")
             })?;
             // Read before the release below — [`key_bytes`] borrows.
-            let position = key_bytes(&named, "groupBy").map(|bucket| {
+            let position = key_bytes(&named.get(), "groupBy").map(|bucket| {
                 if let Some(&position) = index_of.get(&*bucket) {
                     return position;
                 }
@@ -2901,15 +2876,7 @@ nvs_runtime::nvs_helper! {
                 buckets.push((NvsStr::new(&bucket), NvsArray::new()));
                 position
             });
-            #[expect(
-                unsafe_code,
-                reason = "the bucket name is a fresh value this frame owns; a \
-                          callback returning a string would otherwise leak one \
-                          reference per entry"
-            )]
-            unsafe {
-                named.release();
-            }
+            drop(named);
             let position = position?;
 
             #[expect(
@@ -2918,13 +2885,11 @@ nvs_runtime::nvs_helper! {
                           outlives this call, so the copy stored here needs a \
                           reference of its own"
             )]
-            unsafe {
-                value.retain();
-            }
+            let value = unsafe { OwnedValue::retained(value) };
             let key = base
                 .slot_key(slot)
                 .expect("next_slot only names live entries");
-            store_at(&mut buckets[position].1, key, value);
+            store_at(&mut buckets[position].1, key, value.into_raw());
         }
 
         let mut out = NvsArray::with_capacity(buckets.len());
@@ -3056,7 +3021,8 @@ pub(crate) fn borrowed(array: *mut nvs_runtime::ArrayHeader) -> std::mem::Manual
 /// the handle every member that calls back into Novis code walks, per this
 /// module's § *A member that calls back holds what it walks*.
 struct Held {
-    value: Value,
+    /// The reference this frame took, released when the handle drops.
+    _value: OwnedValue,
     array: std::mem::ManuallyDrop<NvsArray>,
 }
 
@@ -3066,13 +3032,14 @@ impl Held {
         #[expect(
             unsafe_code,
             reason = "a Tag::Array argument owns a reference to a live \
-                      allocation, so taking a second one is sound, and `drop` \
-                      gives it back"
+                      allocation, so taking a second one is sound, and the \
+                      handle's drop gives it back"
         )]
-        unsafe {
-            value.retain();
+        let value = unsafe { OwnedValue::retained(value) };
+        Self {
+            _value: value,
+            array,
         }
-        Self { value, array }
     }
 }
 
@@ -3081,18 +3048,6 @@ impl std::ops::Deref for Held {
 
     fn deref(&self) -> &NvsArray {
         &self.array
-    }
-}
-
-impl Drop for Held {
-    fn drop(&mut self) {
-        #[expect(
-            unsafe_code,
-            reason = "exactly the reference `Held::new` took, released once"
-        )]
-        unsafe {
-            self.value.release();
-        }
     }
 }
 
@@ -3172,10 +3127,8 @@ fn append_borrowed(out: &mut NvsArray, value: Value) {
                   outlives this call, so each copy stored here needs a \
                   reference of its own"
     )]
-    unsafe {
-        value.retain();
-    }
-    out.append(value);
+    let value = unsafe { OwnedValue::retained(value) };
+    out.append(value.into_raw());
 }
 
 /// [`append_borrowed`] for a result that may already hold `i64::MAX` as a key,
@@ -3196,18 +3149,15 @@ fn append_borrowed_or_refuse(out: &mut NvsArray, value: Value) -> Result<(), Fau
                   reference of its own — and a refusal hands that \
                   reference straight back, so it is released again"
     )]
-    unsafe {
-        value.retain();
-    }
-    out.try_append(value).map_err(|refused| {
+    let value = unsafe { OwnedValue::retained(value) };
+    out.try_append(value.into_raw()).map_err(|refused| {
         #[expect(
             unsafe_code,
             reason = "the refusal handed back the reference retained above, \
                       which nothing else holds"
         )]
-        unsafe {
-            refused.release();
-        }
+        let refused = unsafe { OwnedValue::from_raw(refused) };
+        drop(refused);
         Fault::thrown_as(
             ThrownClass::Logic,
             "Cannot add element to the array as the next element is already occupied",
@@ -3241,10 +3191,8 @@ fn append_values(subject: &NvsArray, out: &mut NvsArray) -> Result<(), Fault> {
                       this call, so the copy stored here needs a reference of \
                       its own"
         )]
-        unsafe {
-            value.retain();
-        }
-        out.append(value);
+        let value = unsafe { OwnedValue::retained(value) };
+        out.append(value.into_raw());
         from = slot + 1;
     }
     Ok(())
@@ -3287,10 +3235,8 @@ fn copy_entry(subject: &NvsArray, slot: usize, out: &mut NvsArray) {
         reason = "the entry is owned by the subject array, which outlives this \
                   call, so the copy stored here needs a reference of its own"
     )]
-    unsafe {
-        value.retain();
-    }
-    store_at(out, key, value);
+    let value = unsafe { OwnedValue::retained(value) };
+    store_at(out, key, value.into_raw());
 }
 
 nvs_runtime::nvs_helper! {
@@ -3615,16 +3561,15 @@ impl Retained {
             values.push(value);
             Ok(())
         })?;
-        for value in &values {
+        for value in &mut values {
             #[expect(
                 unsafe_code,
                 reason = "each value belongs to the tail array, which outlives \
                           the call, and the copy kept here needs a reference of \
                           its own"
             )]
-            unsafe {
-                value.retain();
-            }
+            let owned = unsafe { OwnedValue::retained(*value) };
+            *value = owned.into_raw();
         }
         Ok(Self(values))
     }
@@ -3643,10 +3588,8 @@ impl Retained {
                           outlives the call, and the copy kept here needs a \
                           reference of its own"
             )]
-            unsafe {
-                value.retain();
-            }
-            values.push(value);
+            let value = unsafe { OwnedValue::retained(value) };
+            values.push(value.into_raw());
             at = array.next_slot(slot + 1);
         }
         Self(values)
@@ -3690,9 +3633,8 @@ fn release_all(values: Vec<Value>) {
             unsafe_code,
             reason = "the caller passes references it owns and stores nowhere"
         )]
-        unsafe {
-            value.release();
-        }
+        let value = unsafe { OwnedValue::from_raw(value) };
+        drop(value);
     }
 }
 
@@ -4257,10 +4199,8 @@ fn retained_copy(value: Value) -> Value {
         reason = "the value is live for the length of the call, and the copy \
                   returned here is stored with a reference of its own"
     )]
-    unsafe {
-        value.retain();
-    }
-    value
+    let copy = unsafe { OwnedValue::retained(value) };
+    copy.into_raw()
 }
 
 nvs_runtime::nvs_helper! {
@@ -4513,10 +4453,8 @@ nvs_runtime::nvs_helper! {
                                   outlives this call, so the copy stored here \
                                   needs a reference of its own"
                     )]
-                    unsafe {
-                        cell.retain();
-                    }
-                    out.set(key, cell);
+                    let cell = unsafe { OwnedValue::retained(cell) };
+                    out.set(key, cell.into_raw());
                 }
                 None => append_borrowed(&mut out, cell),
             }
@@ -4632,10 +4570,8 @@ nvs_runtime::nvs_helper! {
                           outlives this call, so each copy stored here needs a \
                           reference of its own"
             )]
-            unsafe {
-                args[1].retain();
-            }
-            out.set(NvsStr::new(&bytes), args[1]);
+            let value = unsafe { OwnedValue::retained(args[1]) };
+            out.set(NvsStr::new(&bytes), value.into_raw());
         }
         Ok(Value::array(out))
     } apply(result, _subject) {
@@ -4813,10 +4749,8 @@ nvs_runtime::nvs_helper! {
                           this call, so the copy stored here needs a reference \
                           of its own"
             )]
-            unsafe {
-                value.retain();
-            }
-            out.set(NvsStr::new(&bytes), value);
+            let value = unsafe { OwnedValue::retained(value) };
+            out.set(NvsStr::new(&bytes), value.into_raw());
             key_from = key_slot + 1;
             value_from = value_slot + 1;
         }
@@ -4874,17 +4808,9 @@ nvs_runtime::nvs_helper! {
                     })?;
                     // Counted before the release below — [`key_bytes`]
                     // borrows.
-                    let counted = key_bytes(&named, "groupCounts")
+                    let counted = key_bytes(&named.get(), "groupCounts")
                         .map(|bucket| count_into(&mut out, &bucket));
-                    #[expect(
-                        unsafe_code,
-                        reason = "the bucket name is a fresh value this frame \
-                                  owns; a callback returning a string would \
-                                  otherwise leak one reference per entry"
-                    )]
-                    unsafe {
-                        named.release();
-                    }
+                    drop(named);
                     counted?;
                 }
             }
@@ -4956,10 +4882,8 @@ nvs_runtime::nvs_helper! {
             reason = "`$initial` belongs to the caller, and what this frame \
                       hands back is a reference of its own"
         )]
-        unsafe {
-            args[2].retain();
-        }
-        let mut carry = Extracted(vec![args[2]]);
+        let initial = unsafe { OwnedValue::retained(args[2]) };
+        let mut carry = Extracted(vec![initial.into_raw()]);
 
         // Read once for the whole fold: the key sits at the third position, so
         // a callback declaring `($carry, $value)` — the shape a sum is written
@@ -4986,16 +4910,13 @@ nvs_runtime::nvs_helper! {
                 // after — `call_callable` takes its own. Nothing else in a fold
                 // wants the key, so this is the only place it is built.
                 let key_arg = want.at(&base, slot);
-                let next =
-                    nvs_runtime::call_callable_giving(ctx, args[1], &[given, value, key_arg], 0);
-                #[expect(
-                    unsafe_code,
-                    reason = "this frame owns exactly the reference \
-                              `KeyArg::at` just produced"
-                )]
-                unsafe {
-                    key_arg.release();
-                }
+                let next = nvs_runtime::call_callable_giving(
+                    ctx,
+                    args[1],
+                    &[given, value, key_arg.get()],
+                    0,
+                );
+                drop(key_arg);
                 next
             } else {
                 nvs_runtime::call_callable_giving(ctx, args[1], &[given, value], 0)
@@ -5035,9 +4956,8 @@ impl Drop for Extracted {
                 reason = "each of these is exactly the one reference \
                           `call_callable` returned to this frame"
             )]
-            unsafe {
-                value.release();
-            }
+            let value = unsafe { OwnedValue::from_raw(value) };
+            drop(value);
         }
     }
 }
@@ -5181,15 +5101,8 @@ nvs_runtime::nvs_helper! {
             for (index, value) in values.iter().enumerate() {
                 let extracted = if needs_keys {
                     let key_arg = by_wants_key.build(&keys[index]);
-                    let extracted = nvs_runtime::call_callable(ctx, by, &[*value, key_arg]);
-                    #[expect(
-                        unsafe_code,
-                        reason = "this frame owns exactly the reference \
-                                  `KeyArg::build` just produced"
-                    )]
-                    unsafe {
-                        key_arg.release();
-                    }
+                    let extracted = nvs_runtime::call_callable(ctx, by, &[*value, key_arg.get()]);
+                    drop(key_arg);
                     extracted
                 } else {
                     nvs_runtime::call_callable(ctx, by, &[*value])
@@ -5221,7 +5134,6 @@ nvs_runtime::nvs_helper! {
                         comparator,
                         &[compared[left], compared[right]],
                     )?;
-                    let sign = comparator_sign(verdict, "sort");
                     #[expect(
                         unsafe_code,
                         reason = "the verdict is a fresh value this frame \
@@ -5229,9 +5141,9 @@ nvs_runtime::nvs_helper! {
                                   would otherwise leak one reference per \
                                   comparison"
                     )]
-                    unsafe {
-                        verdict.release();
-                    }
+                    let verdict = unsafe { OwnedValue::from_raw(verdict) };
+                    let sign = comparator_sign(verdict.get(), "sort");
+                    drop(verdict);
                     sign?
                 }
                 None => {
@@ -5406,22 +5318,16 @@ nvs_runtime::nvs_helper! {
                     // keys belong to `keys`, and a comparator called
                     // `n log n` times would otherwise leak that many.
                     #[expect(clippy::disallowed_methods, reason = "an array key is a `string`")]
-                    let left_arg = Value::str(keys[left].clone());
+                    let left_arg = OwnedValue::str(keys[left].clone());
                     #[expect(clippy::disallowed_methods, reason = "an array key is a `string`")]
-                    let right_arg = Value::str(keys[right].clone());
-                    let verdict =
-                        nvs_runtime::call_callable(ctx, comparator, &[left_arg, right_arg]);
-                    #[expect(
-                        unsafe_code,
-                        reason = "this frame owns exactly the two references \
-                                  the clones above just produced"
-                    )]
-                    unsafe {
-                        left_arg.release();
-                        right_arg.release();
-                    }
-                    let verdict = verdict?;
-                    let sign = comparator_sign(verdict, "sortByKey");
+                    let right_arg = OwnedValue::str(keys[right].clone());
+                    let verdict = nvs_runtime::call_callable(
+                        ctx,
+                        comparator,
+                        &[left_arg.get(), right_arg.get()],
+                    );
+                    drop(left_arg);
+                    drop(right_arg);
                     #[expect(
                         unsafe_code,
                         reason = "the verdict is a fresh value this frame \
@@ -5429,9 +5335,9 @@ nvs_runtime::nvs_helper! {
                                   would otherwise leak one reference per \
                                   comparison"
                     )]
-                    unsafe {
-                        verdict.release();
-                    }
+                    let verdict = unsafe { OwnedValue::from_raw(verdict?) };
+                    let sign = comparator_sign(verdict.get(), "sortByKey");
+                    drop(verdict);
                     sign?
                 }
                 None => keys[left].as_bytes().cmp(keys[right].as_bytes()),
@@ -5657,10 +5563,8 @@ fn owned_value_at(subject: &NvsArray, slot: usize) -> Value {
         reason = "the entry is owned by the subject array, which outlives this \
                   call, so the value handed back needs a reference of its own"
     )]
-    unsafe {
-        value.retain();
-    }
-    value
+    let value = unsafe { OwnedValue::retained(value) };
+    value.into_raw()
 }
 
 /// The key at `slot` as a `?string` answer — already a fresh reference, since
@@ -5719,18 +5623,24 @@ impl KeyArg {
 
     /// `key` as the callback takes it, as one reference the caller owns. A
     /// case allocates nothing. A `string` key of a list renders its decimal.
-    fn build(self, key: &SlotKey) -> Value {
+    fn build(self, key: &SlotKey) -> OwnedValue {
         if let Self::Case(tag) = self
             && let Some(case) = key.as_case(tag)
         {
+            #[expect(
+                unsafe_code,
+                reason = "an enum case is a fresh value with no heap payload, \
+                          so this frame owns all of it"
+            )]
+            let case = unsafe { OwnedValue::from_raw(case) };
             return case;
         }
         #[expect(clippy::disallowed_methods, reason = "an array key is a `string`")]
-        Value::str(key.to_str())
+        OwnedValue::str(key.to_str())
     }
 
     /// The key at `slot` of `subject`, as [`Self::build`] gives it.
-    fn at(self, subject: &NvsArray, slot: usize) -> Value {
+    fn at(self, subject: &NvsArray, slot: usize) -> OwnedValue {
         self.build(
             &subject
                 .slot_key(slot)
@@ -5750,22 +5660,24 @@ fn call_with_key(
     want: KeyArg,
     value: Value,
     key: impl FnOnce() -> SlotKey,
-) -> Result<Value, Fault> {
-    if !want.wanted() {
-        return nvs_runtime::call_callable(ctx, callback, &[value]);
-    }
-    // One reference for the duration of the call, released right after:
-    // `call_callable` takes its own.
-    let key_arg = want.build(&key());
-    let answer = nvs_runtime::call_callable(ctx, callback, &[value, key_arg]);
+) -> Result<OwnedValue, Fault> {
+    let answer = if want.wanted() {
+        // One reference for the duration of the call, released right after:
+        // `call_callable` takes its own.
+        let key_arg = want.build(&key());
+        let answer = nvs_runtime::call_callable(ctx, callback, &[value, key_arg.get()]);
+        drop(key_arg);
+        answer
+    } else {
+        nvs_runtime::call_callable(ctx, callback, &[value])
+    };
     #[expect(
         unsafe_code,
-        reason = "this frame owns exactly the reference `key` just built"
+        reason = "`call_callable` returns one fresh reference, which this \
+                  frame owns"
     )]
-    unsafe {
-        key_arg.release();
-    }
-    answer
+    let answer = unsafe { OwnedValue::from_raw(answer?) };
+    Ok(answer)
 }
 
 /// The first slot `predicate` answers truthily for, or `None`.
@@ -5798,16 +5710,8 @@ fn find_slot(
                 .slot_key(slot)
                 .expect("next_slot only names live entries")
         })?;
-        let truthy = nvs_runtime::value_truthy(verdict);
-        #[expect(
-            unsafe_code,
-            reason = "the verdict is a fresh value this frame owns; a \
-                      predicate returning a heap value would otherwise leak \
-                      one reference per entry"
-        )]
-        unsafe {
-            verdict.release();
-        }
+        let truthy = nvs_runtime::value_truthy(verdict.get());
+        drop(verdict);
         if truthy != negate {
             return Ok(Some(slot));
         }
@@ -6052,7 +5956,8 @@ nvs_runtime::nvs_helper! {
                         subject
                             .slot_key(slot)
                             .expect("next_slot only names live entries")
-                    })?;
+                    })?
+                    .into_raw();
                     extracted.0.push(named);
                     named
                 }
@@ -6239,10 +6144,8 @@ fn write_one(out: &mut NvsArray, layer: &NvsArray, from: &mut usize, deep: bool)
         reason = "the entry is owned by the layer, which outlives this \
                   call, so the copy stored here needs a reference of its own"
     )]
-    unsafe {
-        value.retain();
-    }
-    out.set(key, value);
+    let value = unsafe { OwnedValue::retained(value) };
+    out.set(key, value.into_raw());
     Step::Stored
 }
 
@@ -6468,12 +6371,12 @@ fn comparison_subject(
         if on != On::Keys {
             return Ok(value);
         }
-        let held = KeyArg::Text.build(&key());
+        let held = KeyArg::Text.build(&key()).into_raw();
         extracted.0.push(held);
         return Ok(held);
     };
 
-    let answer = call_with_key(ctx, by, by_wants_key, value, key)?;
+    let answer = call_with_key(ctx, by, by_wants_key, value, key)?.into_raw();
     extracted.0.push(answer);
     Ok(answer)
 }
@@ -6597,7 +6500,6 @@ fn set_member(
                         continue;
                     }
                     let verdict = nvs_runtime::call_callable(ctx, comparator, &[mine, *compared])?;
-                    let sign = comparator_sign(verdict, member);
                     #[expect(
                         unsafe_code,
                         reason = "the verdict is a fresh value this frame \
@@ -6605,9 +6507,9 @@ fn set_member(
                                   would otherwise leak one reference per \
                                   comparison"
                     )]
-                    unsafe {
-                        verdict.release();
-                    }
+                    let verdict = unsafe { OwnedValue::from_raw(verdict) };
+                    let sign = comparator_sign(verdict.get(), member);
+                    drop(verdict);
                     if sign? == std::cmp::Ordering::Equal {
                         found = true;
                         break;
@@ -7078,9 +6980,7 @@ nvs_runtime::nvs_helper! {
             reason = "the caller holds this array for the length of the call, so \
                       a second reference to it is sound, and the callee releases it"
         )]
-        unsafe {
-            args[3].retain();
-        }
+        let subject = unsafe { OwnedValue::retained(args[3]) };
         #[expect(
             unsafe_code,
             reason = "the same descriptor, still owned by the compiled unit"
@@ -7090,7 +6990,7 @@ nvs_runtime::nvs_helper! {
                 ctx,
                 class,
                 shape,
-                args[3],
+                subject.into_raw(),
                 list,
                 crate::json::Reading::Values,
                 "Core\\Arr::shapeAs",

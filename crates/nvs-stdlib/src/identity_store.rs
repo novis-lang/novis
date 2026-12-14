@@ -175,7 +175,7 @@ use std::hash::{BuildHasher, Hasher};
 use std::io::Write as _;
 use std::mem::ManuallyDrop;
 
-use nvs_runtime::{Fault, NvsArray, NvsStr, ObjHeader, Tag, Value};
+use nvs_runtime::{Fault, NvsArray, NvsStr, ObjHeader, OwnedValue, Tag, Value};
 
 use crate::registry::CoreClass;
 
@@ -330,11 +330,9 @@ pub(crate) fn edit<R>(
     #[expect(
         unsafe_code,
         reason = "the slot owns a reference to a live allocation, and this \
-                  retain is the one the owning handle below gives up"
+                  retain is the one the owning handle below takes over"
     )]
-    unsafe {
-        held.retain();
-    }
+    let held = unsafe { OwnedValue::retained(held) }.into_raw();
     let ptr = held.array_ptr().expect("`borrow` just read an array here");
     #[expect(
         unsafe_code,
@@ -374,10 +372,8 @@ pub(crate) fn listed(store: &NvsArray) -> NvsArray {
                           call, so the copy stored here needs a reference of \
                           its own"
             )]
-            unsafe {
-                value.retain();
-            }
-            out.append(value);
+            let value = unsafe { OwnedValue::retained(value) };
+            out.append(value.into_raw());
         }
         from = slot + 1;
     }
@@ -582,7 +578,8 @@ pub(crate) fn put(store: &mut NvsArray, place: &Place, present: bool, value: Val
                           and that reference is the one the handle below owns"
             )]
             let shared = unsafe {
-                key.retain();
+                // The retained reference passes to the handle made from `ptr`.
+                let _ = OwnedValue::retained(*key).into_raw();
                 NvsStr::from_raw(ptr)
             };
             store.set(shared, value);
@@ -667,10 +664,8 @@ pub(crate) fn rebuild_members(store: &NvsArray, keying: Keying) -> NvsArray {
             reason = "the member is owned by the old store, so the copy the new \
                       store keeps needs a reference of its own"
         )]
-        unsafe {
-            member.retain();
-        }
-        put(&mut out, &place, false, member);
+        let member = unsafe { OwnedValue::retained(member) };
+        put(&mut out, &place, false, member.into_raw());
     }
     out
 }
@@ -706,12 +701,9 @@ pub(crate) fn rebuild_pairs(
             reason = "the key and the value are owned by the old stores, so the \
                       copies the new stores keep need references of their own"
         )]
-        unsafe {
-            key.retain();
-            value.retain();
-        }
-        put(&mut out_keys, &place, false, key);
-        put(&mut out_values, &place, false, value);
+        let (key, value) = unsafe { (OwnedValue::retained(key), OwnedValue::retained(value)) };
+        put(&mut out_keys, &place, false, key.into_raw());
+        put(&mut out_values, &place, false, value.into_raw());
     }
     (out_keys, out_values)
 }
@@ -734,11 +726,9 @@ pub(crate) fn rechain_pairs(store: &NvsArray, keying: Keying) -> (NvsArray, NvsA
             reason = "the value is owned by the old store, so the copy the new \
                       store keeps needs a reference of its own"
         )]
-        unsafe {
-            value.retain();
-        }
+        let value = unsafe { OwnedValue::retained(value) };
         keys.set(NvsStr::new(&chain), key);
-        values.set(NvsStr::new(&chain), value);
+        values.set(NvsStr::new(&chain), value.into_raw());
     }
     (keys, values)
 }

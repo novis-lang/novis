@@ -106,7 +106,7 @@ use nvs_config::capability::{Cap, Scope};
 use nvs_runtime::Tag;
 use nvs_runtime::host::{Completion, Entry, Narrowing, Output, Placement, StartError};
 use nvs_runtime::script::ResolveError;
-use nvs_runtime::{Fault, NvsObj, ThrownClass, Value};
+use nvs_runtime::{Fault, NvsObj, OwnedValue, ThrownClass, Value};
 
 use crate::registry::{
     CaseDoc, ClassDoc, CoreClass, CoreMethod, CoreTy, EnumDoc, MethodDoc, ParamDoc, TextOrigin,
@@ -542,19 +542,16 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
 /// `i64::MAX` saturates rather than wrapping negative.
 fn report_of(reason: i64, status: i64, error: Option<&nvs_runtime::Thrown>, peak: usize) -> Value {
     let error = error.map_or_else(Value::null, |thrown| {
-        let value = thrown.as_value();
         #[expect(
             unsafe_code,
             reason = "the report keeps this object past the call that built it, \
-                      so it needs a reference of its own — which the release \
-                      below then gives back"
+                      so it needs a reference of its own — which the report's \
+                      release below then gives back"
         )]
         // SAFETY: the caller's `Thrown` owns a reference for the whole of the
         // ending, so the object is live at the moment this second one is taken.
-        unsafe {
-            value.retain();
-        }
-        value
+        let value = unsafe { OwnedValue::retained(thrown.as_value()) };
+        value.into_raw()
     });
     let peak = Value::int(i64::try_from(peak).unwrap_or(i64::MAX));
     crate::instance::build(
@@ -612,17 +609,16 @@ pub fn run_exit_hooks(
         Err(status) if status == nvs_runtime::THROWN => report_of(UNCAUGHT_THROW, 1, thrown, peak),
         Err(_) => return,
     };
-    ctx.run_exit_hooks(report);
     #[expect(
         unsafe_code,
         reason = "the report was built by this frame and handed to every hook \
                   borrowed, so this frame still owns the only reference to it"
     )]
     // SAFETY: `Ctx::run_exit_hooks` borrows the report and releases nothing of
-    // it; releasing this reference releases the `Throwable` slot's with it.
-    unsafe {
-        report.release();
-    }
+    // it; dropping this handle releases the `Throwable` slot's reference with it.
+    let report = unsafe { OwnedValue::from_raw(report) };
+    ctx.run_exit_hooks(report.get());
+    drop(report);
 }
 
 /// [`EXIT_REASON`]'s cases, as the integers a report's slot holds.
@@ -646,13 +642,11 @@ fn slot_of(args: &[Value], index: usize, member: &str) -> Result<Value, Fault> {
         unsafe_code,
         reason = "the slot's reference belongs to the receiver, which is live for \
                   the length of the call, and this value is being handed to the \
-                  caller — which is exactly `Value::retain`'s obligation"
+                  caller — which is exactly `OwnedValue::retained`'s obligation"
     )]
     // SAFETY: the receiver owns the slot's reference and outlives this call.
-    unsafe {
-        held.retain();
-    }
-    Ok(held)
+    let held = unsafe { OwnedValue::retained(held) };
+    Ok(held.into_raw())
 }
 
 /// Decodes the `output:` option, which arrives as the string the program wrote.
@@ -1183,10 +1177,8 @@ nvs_runtime::nvs_helper! {
         )]
         // SAFETY: `Ctx::isolate_argument` borrows and hands over nothing; the
         // context keeps its own reference until the isolate's wholesale release.
-        unsafe {
-            held.retain();
-        }
-        Ok(held)
+        let held = unsafe { OwnedValue::retained(held) };
+        Ok(held.into_raw())
     }
 }
 
@@ -1219,10 +1211,8 @@ nvs_runtime::nvs_helper! {
         // SAFETY: the value is owned by the caller's argument slot, which
         // outlives this call; the reference taken here is the one the context
         // releases when the queue drains or the request ends.
-        unsafe {
-            args[0].retain();
-        }
-        ctx.push_exit_hook(args[0]);
+        let hook = unsafe { OwnedValue::retained(args[0]) };
+        ctx.push_exit_hook(hook.into_raw());
         // The routing half of the same registration, and the reason it is here
         // rather than at either ending: `nvs-host`'s isolate teardown is where
         // a served request ends and it may not name this crate, so the seam is
@@ -1367,10 +1357,10 @@ fn result_of(ctx: &nvs_runtime::Ctx, completion: Completion) -> Result<Value, Fa
                           and the shape that would have taken them is not built"
             )]
             // SAFETY: as above, and nothing reads either after this.
-            unsafe {
-                error.release();
-                value.release();
-            }
+            let (error, value) =
+                unsafe { (OwnedValue::from_raw(error), OwnedValue::from_raw(value)) };
+            drop(error);
+            drop(value);
             return Err(fault);
         }
     };

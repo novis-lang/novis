@@ -61,7 +61,7 @@
 use std::cmp::Ordering;
 
 use nvs_runtime::revoke::{self, MembershipKind};
-use nvs_runtime::{Ctx, Fault, NvsArray, ObjHeader, Tag, Value};
+use nvs_runtime::{Ctx, Fault, NvsArray, ObjHeader, OwnedValue, Tag, Value};
 
 use crate::identity_store as store;
 use crate::ordering::{compare_values, sign_of};
@@ -398,6 +398,12 @@ fn precedes(
     left: usize,
     right: usize,
 ) -> Result<bool, Fault> {
+    #[expect(
+        unsafe_code,
+        reason = "both values are borrowed from the store, which a \
+                  comparison may re-enter and empty, so each needs a \
+                  reference of this frame's own for the call's length"
+    )]
     let (a, b) = {
         let entries = store::borrow(receiver, ENTRIES, &CLASS, member)?;
         let (Some(a), Some(b)) = (entries.get_index(at(left)), entries.get_index(at(right))) else {
@@ -406,35 +412,18 @@ fn precedes(
                  out of the heap it compares"
             )));
         };
-        #[expect(
-            unsafe_code,
-            reason = "both values are borrowed from the store, which a \
-                      comparison may re-enter and empty, so each needs a \
-                      reference of this frame's own for the call's length"
-        )]
-        unsafe {
-            a.retain();
-            b.retain();
-        }
-        (a, b)
+        unsafe { (OwnedValue::retained(a), OwnedValue::retained(b)) }
     };
-    let verdict = match revoked_first(a, b) {
+    let verdict = match revoked_first(a.get(), b.get()) {
         Some(first) => Ok(if first {
             Ordering::Less
         } else {
             Ordering::Greater
         }),
-        None => compare(ctx, receiver, a, b, member),
+        None => compare(ctx, receiver, a.get(), b.get(), member),
     };
-    #[expect(
-        unsafe_code,
-        reason = "this frame owns exactly the two references the retains above \
-                  produced"
-    )]
-    unsafe {
-        a.release();
-        b.release();
-    }
+    drop(a);
+    drop(b);
     Ok(verdict? == Ordering::Less)
 }
 
@@ -480,12 +469,9 @@ fn swap(receiver: *mut ObjHeader, member: &str, left: usize, right: usize) -> Re
                       over a reference — so each write is handed one of this \
                       frame's own and the store's own is what `set` releases"
         )]
-        unsafe {
-            a.retain();
-            b.retain();
-        }
-        entries.set_index(left, b);
-        entries.set_index(right, a);
+        let (a, b) = unsafe { (OwnedValue::retained(a), OwnedValue::retained(b)) };
+        entries.set_index(left, b.into_raw());
+        entries.set_index(right, a.into_raw());
     })
 }
 
@@ -572,10 +558,8 @@ fn root(receiver: *mut ObjHeader, member: &str) -> Result<Value, Fault> {
         reason = "the value is owned by the store, and a helper's result is a \
                   reference of its caller's own"
     )]
-    unsafe {
-        top.retain();
-    }
-    Ok(top)
+    let top = unsafe { OwnedValue::retained(top) };
+    Ok(top.into_raw())
 }
 
 /// Every element in `pop` order, as a fresh list, without disturbing the heap
@@ -609,10 +593,8 @@ fn sorted(ctx: &mut Ctx, receiver: *mut ObjHeader) -> Result<NvsArray, Fault> {
                           call, and the copy below is walked across comparisons \
                           that may re-enter the heap"
             )]
-            unsafe {
-                value.retain();
-            }
-            pending.push(value);
+            let value = unsafe { OwnedValue::retained(value) };
+            pending.push(value.into_raw());
         }
         pending
     };
@@ -625,9 +607,8 @@ fn sorted(ctx: &mut Ctx, receiver: *mut ObjHeader) -> Result<NvsArray, Fault> {
             reason = "a throw out of a comparison leaves this frame owning \
                       every element it has not handed to `out`"
         )]
-        unsafe {
-            held.release();
-        }
+        let held = unsafe { OwnedValue::from_raw(held) };
+        drop(held);
     }
     drained?;
     Ok(out)
@@ -649,9 +630,8 @@ fn drain_into(
                 unsafe_code,
                 reason = "this frame owns the reference `sorted` took for the copy"
             )]
-            unsafe {
-                value.release();
-            }
+            let value = unsafe { OwnedValue::from_raw(value) };
+            drop(value);
         } else {
             out.append(value);
         }
@@ -736,10 +716,8 @@ fn take_root(ctx: &mut Ctx, receiver: *mut ObjHeader, member: &str) -> Result<()
                           takes over a reference — the store's own is \
                           released by the `unset` below"
             )]
-            unsafe {
-                tail.retain();
-            }
-            entries.set_index(0, tail);
+            let tail = unsafe { OwnedValue::retained(tail) };
+            entries.set_index(0, tail.into_raw());
         }
         with_key(last, |key| entries.unset(key));
     })?;
@@ -824,12 +802,10 @@ nvs_runtime::nvs_helper! {
             reason = "the argument is borrowed from the caller's frame, so the \
                       copy the new instance keeps needs a reference of its own"
         )]
-        unsafe {
-            comparator.retain();
-        }
+        let comparator = unsafe { OwnedValue::retained(comparator) };
         Ok(crate::instance::build(
             &CLASS,
-            [Value::array(NvsArray::new()), comparator, Value::int(0)],
+            [Value::array(NvsArray::new()), comparator.into_raw(), Value::int(0)],
         ))
     }
 }
@@ -858,10 +834,8 @@ nvs_runtime::nvs_helper! {
                 reason = "the argument is borrowed from the caller's frame, so \
                           the copy the store keeps needs a reference of its own"
             )]
-            unsafe {
-                value.retain();
-            }
-            entries.set_index(at(position), value);
+            let stored = unsafe { OwnedValue::retained(value) };
+            entries.set_index(at(position), stored.into_raw());
             // A write the memory ceiling refused leaves the heap as it was,
             // so it links nothing.
             let landed = entries
@@ -899,22 +873,23 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_heap_pop(ctx, args: [1]) {
         let receiver = heap_of(args[0], "pop")?;
         settle(ctx, receiver, "pop")?;
-        let top = root(receiver, "pop")?;
-        revoke::unlink(top, receiver, MembershipKind::HeapEntry, Value::null());
-        take_root(ctx, receiver, "pop")
-        .map(|()| top)
-        .inspect_err(|_| {
-            // The root is already out of the store, so a throw from re-ordering
-            // what remains leaves this frame holding the only reference to it.
-            #[expect(
-                unsafe_code,
-                reason = "`root` retained the value for this frame, and the \
-                          caller never receives it on this edge"
-            )]
-            unsafe {
-                top.release();
+        #[expect(
+            unsafe_code,
+            reason = "`root` retained the value for this frame, which owns \
+                      that one reference"
+        )]
+        let top = unsafe { OwnedValue::from_raw(root(receiver, "pop")?) };
+        revoke::unlink(top.get(), receiver, MembershipKind::HeapEntry, Value::null());
+        match take_root(ctx, receiver, "pop") {
+            Ok(()) => Ok(top.into_raw()),
+            Err(fault) => {
+                // The root is already out of the store, so a throw from
+                // re-ordering what remains leaves this frame holding the only
+                // reference to it.
+                drop(top);
+                Err(fault)
             }
-        })
+        }
     }
 }
 

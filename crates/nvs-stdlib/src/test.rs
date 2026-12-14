@@ -2604,9 +2604,8 @@ nvs_runtime::nvs_helper! {
             reason = "`call_callable` hands back a value the caller owns, and this one is \
                       never handed on"
         )]
-        unsafe {
-            answered.release();
-        }
+        let answered = unsafe { nvs_runtime::OwnedValue::from_raw(answered) };
+        drop(answered);
         let left = nvs_host::children_still_running().saturating_sub(before);
         if left > 0 {
             let budget = nvs_syntax::duration::render(within);
@@ -3196,13 +3195,12 @@ nvs_runtime::nvs_helper! {
             unsafe_code,
             reason = "`NvsArray::get` borrows the entry's reference from the receiver's own \
                       slot, which is live for the length of the call, and this value is being \
-                      handed to the caller — which is exactly `Value::retain`'s obligation"
+                      handed to the caller — which is exactly `OwnedValue::retained`'s \
+                      obligation"
         )]
         // SAFETY: the receiver owns the entry's reference and outlives this call.
-        unsafe {
-            value.retain();
-        }
-        Ok(value)
+        let value = unsafe { nvs_runtime::OwnedValue::retained(value) };
+        Ok(value.into_raw())
     } apply(result, _subject) {
         result
     }
@@ -3217,13 +3215,11 @@ fn sent_slot(args: &[Value], index: usize, member: &str) -> Result<Value, Fault>
         unsafe_code,
         reason = "the slot's reference belongs to the receiver, which is live for \
                   the length of the call, and this value is being handed to the \
-                  caller — which is exactly `Value::retain`'s obligation"
+                  caller — which is exactly `OwnedValue::retained`'s obligation"
     )]
     // SAFETY: the receiver owns the slot's reference and outlives this call.
-    unsafe {
-        held.retain();
-    }
-    Ok(held)
+    let held = unsafe { nvs_runtime::OwnedValue::retained(held) };
+    Ok(held.into_raw())
 }
 
 /// The address of one of *this* module's symbols, or `None` for a symbol that
@@ -3785,9 +3781,9 @@ nvs_runtime::nvs_helper! {
             #[expect(
                 unsafe_code,
                 reason = "the receiver owns a reference for the length of the call, so the \
-                          body slot it holds is live, which is `Value::retain`'s whole \
-                          obligation, and the payload the fresh reference belongs to was \
-                          just checked to be well-formed UTF-8, which is `NvsStr`'s own \
+                          body slot it holds is live, which is `OwnedValue::retained`'s \
+                          whole obligation, and the payload the fresh reference belongs to \
+                          was just checked to be well-formed UTF-8, which is `NvsStr`'s own \
                           invariant for a `Tag::Str`"
             )]
             #[expect(
@@ -3795,7 +3791,8 @@ nvs_runtime::nvs_helper! {
                 reason = "`body_text` checked these bytes above"
             )]
             let text = unsafe {
-                body.retain();
+                // The retained reference passes to the handle made from `payload`.
+                let _ = nvs_runtime::OwnedValue::retained(body).into_raw();
                 Value::str(nvs_runtime::NvsStr::from_raw(payload))
             };
             crate::instance::set_slot(object, TEXT_SLOT, text);
@@ -4078,13 +4075,11 @@ fn response_slot(args: &[Value], index: usize, member: &str) -> Result<Value, Fa
         unsafe_code,
         reason = "the slot's reference belongs to the receiver, which is live for \
                   the length of the call, and this value is being handed to the \
-                  caller — which is exactly `Value::retain`'s obligation"
+                  caller — which is exactly `OwnedValue::retained`'s obligation"
     )]
     // SAFETY: the receiver owns the slot's reference and outlives this call.
-    unsafe {
-        held.retain();
-    }
-    Ok(held)
+    let held = unsafe { nvs_runtime::OwnedValue::retained(held) };
+    Ok(held.into_raw())
 }
 
 nvs_runtime::nvs_helper! {
@@ -4430,9 +4425,8 @@ nvs_runtime::nvs_helper! {
                     reason = "`call_callable` hands back a value the caller owns, and \
                               this one is never handed on"
                 )]
-                unsafe {
-                    result.release();
-                }
+                let result = unsafe { nvs_runtime::OwnedValue::from_raw(result) };
+                drop(result);
                 Err(failed(
                     ctx,
                     "assertThrows",
@@ -4498,9 +4492,8 @@ nvs_runtime::nvs_helper! {
                     reason = "`call_callable` hands back a value the caller owns, and \
                               this one is never handed on"
                 )]
-                unsafe {
-                    result.release();
-                }
+                let result = unsafe { nvs_runtime::OwnedValue::from_raw(result) };
+                drop(result);
                 Ok(held(ctx, "assertDoesNotThrow"))
             }
             Err(Fault::Pending(nvs_runtime::THROWN)) => {
@@ -4551,9 +4544,8 @@ nvs_runtime::nvs_helper! {
                 reason = "`call_callable` hands back a value the caller owns, and \
                           this one is never handed on"
             )]
-            unsafe {
-                result.release();
-            }
+            let result = unsafe { nvs_runtime::OwnedValue::from_raw(result) };
+            drop(result);
         } else if discharged == 0
             || ctx.pending_class().as_deref() != Some(ThrownClass::TestFailure.name())
         {
@@ -5258,10 +5250,8 @@ nvs_runtime::nvs_helper! {
                       arguments, and the double below takes over the reference \
                       this adds"
         )]
-        unsafe {
-            real.retain();
-        }
-        Ok(double_of(class, real, retained(given)))
+        let real = unsafe { nvs_runtime::OwnedValue::retained(real) };
+        Ok(double_of(class, real.into_raw(), retained(given)))
     }
 }
 
@@ -5665,7 +5655,7 @@ fn callable_shape(callable: Value) -> (u32, u64) {
 
 /// `given`, with a reference taken on each callable for [`double_of`] to hand
 /// over to the double's own slot.
-fn retained(given: Vec<Given>) -> Vec<Given> {
+fn retained(mut given: Vec<Given>) -> Vec<Given> {
     #[expect(
         unsafe_code,
         reason = "each value is a slot of the shape argument, which this frame \
@@ -5673,8 +5663,8 @@ fn retained(given: Vec<Given>) -> Vec<Given> {
                   the reference this adds"
     )]
     unsafe {
-        for (_, callable) in &given {
-            callable.retain();
+        for (_, callable) in &mut given {
+            *callable = nvs_runtime::OwnedValue::retained(*callable).into_raw();
         }
     }
     given
@@ -5908,7 +5898,7 @@ fn answer(slot: usize, ctx: &mut Ctx, args: &[Value]) -> nvs_runtime::HelperResu
     )]
     unsafe {
         for value in args {
-            value.release();
+            drop(nvs_runtime::OwnedValue::from_raw(*value));
         }
     }
     outcome
@@ -6037,10 +6027,8 @@ fn record(receiver: *mut nvs_runtime::ObjHeader, method: &str, args: &[Value]) {
                       for each slot and passes it on borrowed, so the entry \
                       below needs one of its own"
         )]
-        unsafe {
-            value.retain();
-        }
-        entry.append(*value);
+        let value = unsafe { nvs_runtime::OwnedValue::retained(*value) };
+        entry.append(value.into_raw());
     }
     let call = Value::array(entry);
     let mut ledger = crate::arr::borrowed(ledger);
