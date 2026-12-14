@@ -2634,9 +2634,16 @@ impl SymbolIndex {
     /// compares, and the reach, which sees no move, would leave its records
     /// stale for good.
     ///
+    /// The same holds for a changed file the result did record. Its record is
+    /// taken out, and the rows it had are where the file's reach starts. A
+    /// reach of that file that already waits starts from its own rows, so a
+    /// result whose taken rows differ from them is not kept.
+    ///
     /// `None` when a result is not kept: no record is left once the changed
-    /// files' are taken out, or it read a changed file it did not record in
-    /// rows that no waiting reach compares, so its next turn sends it again.
+    /// files' are taken out, or it read a changed file in rows that no
+    /// waiting reach compares, so its next turn sends it again. **Cost:** one
+    /// digest comparison per taken record, and in that rare order one more
+    /// analysis of the entry.
     fn keep_green(
         &self,
         entry: &Path,
@@ -2677,7 +2684,18 @@ impl SymbolIndex {
                     })
             })
         });
-        (left && unrecorded_reach_is_waiting).then_some((parts, taken))
+        // A taken record is reached once its file is indexed again, from the
+        // rows `requeue_moved` keeps. A reach that already waits keeps its own
+        // rows, and where those differ from the rows this result read, the
+        // reach compares rows the kept records never read. A write and a
+        // write back during the job do that: the reach sees no move, and a
+        // use the result missed stays missed. Such a result is sent again.
+        let taken_reach_is_the_same = taken.iter().all(|(key, rows)| {
+            self.waiting_reach(key)
+                .is_none_or(|before| before.digest() == rows.digest())
+        });
+        (left && unrecorded_reach_is_waiting && taken_reach_is_the_same)
+            .then_some((parts, taken))
     }
 
     /// The rows the waiting reach of the changed file `key` compares with its
