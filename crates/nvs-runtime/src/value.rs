@@ -1023,7 +1023,7 @@ impl Value {
         clippy::indexing_slicing,
         clippy::arithmetic_side_effects
     )]
-    pub unsafe fn retain(self) {
+    pub(crate) unsafe fn retain(self) {
         // `buffer_ptr`, not `str_ptr`: a `bytes` is refcounted through the
         // very same primitive, so the pair takes one branch here exactly as it
         // takes one arm in `crate::release`.
@@ -1084,7 +1084,7 @@ impl Value {
         clippy::indexing_slicing,
         clippy::arithmetic_side_effects
     )]
-    pub unsafe fn release(self) {
+    pub(crate) unsafe fn release(self) {
         #[expect(
             unsafe_code,
             reason = "the caller guarantees this value owns exactly the \
