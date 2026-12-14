@@ -75,7 +75,10 @@ use std::ops::Range;
 
 use nvs_runtime::RequestBody;
 
-/// The most one part's header block may hold before it is refused.
+/// The most one part's header block may hold before it is refused: its header
+/// lines, without the blank line that ends them. The limit is the same
+/// however the wire split the block, and the buffer holds at most three bytes
+/// more of an unfinished block before it refuses.
 ///
 /// Not a directive of its own: it is the shape of `rule:errors/multipart-part-count`'s per-part
 /// accounting applied to the one thing in a part that is read into memory
@@ -623,14 +626,21 @@ impl Multipart {
             if let Some(off) = found {
                 break self.at + searched + off;
             }
-            if held > PART_HEADERS {
-                return Err(format!("a part's headers hold more than {PART_HEADERS} bytes").into());
+            // Three held bytes may be the start of the blank line, so a block
+            // still within the limit holds at most three more than it.
+            if held > PART_HEADERS + 3 {
+                return Err(over_part_headers());
             }
             searched = held.saturating_sub(3);
             if !self.fill(body)? {
                 return Err("the body ended inside a part's headers".into());
             }
         };
+        // A block that arrived inside one wire chunk was never measured above,
+        // so the limit is checked here as well, the same for every chunking.
+        if end - self.at > PART_HEADERS {
+            return Err(over_part_headers());
+        }
         let head = head_of(&self.buf[self.at..end])?;
         self.at = end + 2;
         Ok(head)
@@ -833,6 +843,11 @@ pub(crate) fn boundary_of(content_type: &[u8]) -> Result<Vec<u8>, Box<str>> {
 }
 
 /// One header block's lines, read as the file-or-field question.
+/// The refusal of a header block over [`PART_HEADERS`].
+fn over_part_headers() -> Box<str> {
+    format!("a part's headers hold more than {PART_HEADERS} bytes").into()
+}
+
 fn head_of(lines: &[u8]) -> Result<Head, Box<str>> {
     let mut disposition: Option<&[u8]> = None;
     let mut content_type: Option<&[u8]> = None;
@@ -1302,6 +1317,35 @@ mod tests {
                 walked.is_ok(),
                 accepted,
                 "a body of {parts} parts against a cap of {cap}"
+            );
+        }
+    }
+
+    /// A part's header lines may hold [`PART_HEADERS`] bytes, and one byte
+    /// more is refused. Both hold a byte at a time and with the whole block
+    /// in one wire chunk.
+    #[test]
+    fn a_part_header_block_one_byte_over_its_limit_is_refused() {
+        let start = b"Content-Disposition: form-data; name=\"f\"\r\nX-Pad: ";
+        let with_lines = |bytes: usize| {
+            let mut wire = b"--bnd\r\n".to_vec();
+            wire.extend_from_slice(start);
+            wire.resize(wire.len() + bytes - start.len(), b'x');
+            wire.extend_from_slice(b"\r\n\r\nv\r\n--bnd--\r\n");
+            wire
+        };
+        for piece in [1, 64 * 1024] {
+            let (_, parse) = walk(&with_lines(PART_HEADERS), piece).unwrap_or_else(|err| {
+                panic!("a block at the limit, in {piece}-byte pieces: {err}")
+            });
+            assert_eq!(parse.fields().len(), 1);
+            let refused = walk(&with_lines(PART_HEADERS + 1), piece)
+                .err()
+                .map(|err| err.to_string());
+            assert_eq!(
+                refused.as_deref(),
+                Some(format!("a part's headers hold more than {PART_HEADERS} bytes").as_str()),
+                "a block one byte over the limit, in {piece}-byte pieces"
             );
         }
     }
