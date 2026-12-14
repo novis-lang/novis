@@ -73,6 +73,8 @@ fn a_small_program_starts_within_its_counted_work() {
         .arg(&*data)
         .args(["check", "--count", "small.nvs"])
         .current_dir(&*dir)
+        // Removed, as every counted run here removes it (`counted`).
+        .env_remove("NVS_FOOTPRINT_LOG")
         .output()
         .expect("the `nvs` binary this test was built beside runs");
     let stderr = String::from_utf8_lossy(&output.stderr);
@@ -314,6 +316,10 @@ fn sweep(dir: &Path, n: usize, c: usize) -> Vec<Swept> {
 }
 
 /// `nvs` with `args` in `dir` over `data`, printing its `work:` line.
+///
+/// Every counted run here removes the footprint log. A recorded run of this test binary sets it, and
+/// its recorder allocates for each line it keeps. That added 640 allocations to a cold `nvs code
+/// refs`, which put the run over its bound at a gate and nowhere else.
 fn counted(dir: &Path, data: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_nvs"))
         .arg("--data")
@@ -321,6 +327,7 @@ fn counted(dir: &Path, data: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("NOVIS_COUNT_WORK", "1")
+        .env_remove("NVS_FOOTPRINT_LOG")
         .stdin(Stdio::null())
         .output()
         .expect("the `nvs` binary this test was built beside runs")
@@ -589,6 +596,7 @@ fn cold_refs(dir: &Path, workers: Option<&str>) -> (String, Output) {
         .args(["code", "refs", "Shop3\\Book"])
         .current_dir(dir)
         .env("NOVIS_COUNT_WORK", "1")
+        .env_remove("NVS_FOOTPRINT_LOG")
         .stdin(Stdio::null());
     match workers {
         Some(count) => command.env("NOVIS_INDEX_WORKERS", count),
@@ -776,6 +784,7 @@ fn check_lowering(dir: &Path, case: &str, whole: bool) -> Output {
         .args(["check", "app.nvs"])
         .current_dir(dir)
         .env("NOVIS_COUNT_WORK", "1")
+        .env_remove("NVS_FOOTPRINT_LOG")
         .stdin(Stdio::null());
     if whole {
         command.env("NOVIS_CHECK_LOWERS_WHOLE", "1");
