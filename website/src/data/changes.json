@@ -38,5 +38,1382 @@
       "text": "The 16 KB limit for the headers of one upload part is now checked however the body arrives. Before, a part whose headers arrived in one network packet was not checked."
     }
   ],
-  "unseen": {}
+  "unseen": {
+    "Core\\Arr::appendAll": {
+      "hash": "f05f03cc783c90b8",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Arr::average": {
+      "hash": "322b8d2aac31b547",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Arr::difference": {
+      "hash": "bf00a615a5929992",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Arr::flattenDeep": {
+      "hash": "6928858a01728439",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Arr::from": {
+      "hash": "bc0504ab8654397c",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Arr::groupBy": {
+      "hash": "d07ace481209a5d5",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Arr::intersection": {
+      "hash": "192cdcf47d21a0dc",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Arr::isList": {
+      "hash": "d99dee509f84731c",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Arr::max": {
+      "hash": "d256198010db4fd3",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Arr::min": {
+      "hash": "d256198010db4fd3",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Arr::overlay": {
+      "hash": "e5d4576c8bcc5ce9",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Arr::overlayDeep": {
+      "hash": "9b1cfb3936c6849d",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Arr::product": {
+      "hash": "9ef041facd2a1969",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Arr::sort": {
+      "hash": "83c30dfc52540ebd",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Arr::sortByKey": {
+      "hash": "abd50d61e7438a06",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Arr::sum": {
+      "hash": "041e4ba4ea2c2045",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Arr::underlay": {
+      "hash": "2ea048dc12b2861d",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Arr::unique": {
+      "hash": "eb3cee465b40b6d2",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ast::parse": {
+      "hash": "da6844096aa155fc",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ast\\Node::children": {
+      "hash": "23b74fc55b9e37f1",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ast\\Node::column": {
+      "hash": "ac54d7cd3a917bf2",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ast\\Node::kind": {
+      "hash": "28126a60c9fde0c9",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ast\\Node::line": {
+      "hash": "505e75fc3d3b17a8",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ast\\Node::nodes": {
+      "hash": "caddbf21c6eb2eaf",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ast\\Node::offset": {
+      "hash": "669df2a740b94348",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Bytes::unpack": {
+      "hash": "f9c9b44d1c6b56ea",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Cache\\SecretEntry::of": {
+      "hash": "6189e0b605475333",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Cli::arguments": {
+      "hash": "f59f75e753fe5f17",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Cli::ask": {
+      "hash": "0182391c6178f104",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Cli::askSecret": {
+      "hash": "eebb7d4d5b72713f",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Cli::confirm": {
+      "hash": "2c30f8337ccd36a5",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Cli::displayWidth": {
+      "hash": "217d458601a0753c",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Cli::select": {
+      "hash": "322f14cd6f26fa56",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Cli::selectMany": {
+      "hash": "6b9889ecb8da2e35",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Cli::showProgress": {
+      "hash": "f2f4e6c952a99b1d",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Cli::write": {
+      "hash": "2b99c22b647bc511",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Cli\\Color::index": {
+      "hash": "52168de8a6e48f75",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Cli\\Color::rgb": {
+      "hash": "fe039639be99a90c",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Cli\\Live::set": {
+      "hash": "529a2fe4239ebd2a",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Cli\\Progress::advance": {
+      "hash": "4c4c93dc87b24f80",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Cli\\Style::of": {
+      "hash": "5e2e83370478c263",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Cli\\Text::plain": {
+      "hash": "e58461cb388b5da7",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Cli\\Text::styled": {
+      "hash": "c529ea798daa2255",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Cli\\Text::text": {
+      "hash": "cdfc0ad2525b4620",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Crypto::generateKeyPair": {
+      "hash": "11e429a4a5ba293a",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Crypto::sign": {
+      "hash": "5b56c09878973fdc",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Crypto::verify": {
+      "hash": "fb67a4b7923fabd0",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Crypto\\KeyPair::publicKey": {
+      "hash": "30a065a220bc778c",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Crypto\\KeyPair::read": {
+      "hash": "3d22fa5e5a211381",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Crypto\\KeyPair::write": {
+      "hash": "56583e8331824b79",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Crypto\\PublicKey::kind": {
+      "hash": "0b82d1b9c3027365",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Crypto\\PublicKey::read": {
+      "hash": "08f0f7973c28abe2",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Crypto\\PublicKey::write": {
+      "hash": "06f6fac885773de3",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Db::inList": {
+      "hash": "e37dafa2976bfc0c",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Db\\Connection::isOpen": {
+      "hash": "01efbe46c7f1a0c3",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Db\\Connection::queryEach": {
+      "hash": "e3a121b9ddf795c1",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Db\\Plan::steps": {
+      "hash": "3d0f37c1c16439be",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Db\\Plan\\Step::isRefused": {
+      "hash": "b54fd80f651468fc",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Db\\Plan\\Step::reason": {
+      "hash": "9ebaa260ac8fb9c9",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Db\\Plan\\Step::sql": {
+      "hash": "84cc210633c3bde5",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Db\\Transaction::executeMany": {
+      "hash": "255ec1ea0175a36e",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Db\\Transaction::query": {
+      "hash": "c8e3cc5e18971beb",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Debug::coverage": {
+      "hash": "6a8297c6fc826131",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Debug::dump": {
+      "hash": "3e00e05afa9ea06f",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Debug::startCoverage": {
+      "hash": "c0b65163f1e89ef3",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Debug::startProfile": {
+      "hash": "9776d31b912a6cb3",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Debug::stopCoverage": {
+      "hash": "cfc0be7e02d322ac",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Debug::stopProfile": {
+      "hash": "3fd820face39724c",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Debug::stopTrace": {
+      "hash": "50b202a9475879cc",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Encoding::decodeText": {
+      "hash": "e155569524769dac",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Encoding::encodeText": {
+      "hash": "5011761bb6471865",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Encoding::fromBase32": {
+      "hash": "379567d7fec762b9",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Encoding::fromBase64": {
+      "hash": "e5b83d241690fd42",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Encoding::fromBase64Url": {
+      "hash": "44ea2220d9010c1a",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Encoding::fromHex": {
+      "hash": "71798dc1318754a7",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Encoding::isValidText": {
+      "hash": "ba934eb3378086f3",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Encoding::toBase32": {
+      "hash": "345abf591029e523",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Encoding::toBase64": {
+      "hash": "73a211d420084d33",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Encoding::toBase64Url": {
+      "hash": "198f620b332e9b28",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Encoding::toHex": {
+      "hash": "aabe2f01d632b69e",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Hash::equals": {
+      "hash": "a9fa5c797212ef87",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Html::escape": {
+      "hash": "754eab2d38136d9f",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Html::fromSource": {
+      "hash": "39438711c42ea237",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Html::join": {
+      "hash": "37972f174cb786d3",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Html::parse": {
+      "hash": "6b0c25bde5a77200",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Html::sanitize": {
+      "hash": "60aa635f979f9e48",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Html::toSource": {
+      "hash": "8535d8f21f52128d",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Http::allowUrl": {
+      "hash": "d006f45be6107d0d",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Http::methodName": {
+      "hash": "8339d03d497693dd",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Http\\Client::openSocket": {
+      "hash": "284c54931c2235f3",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Http\\Client::openStream": {
+      "hash": "bb4f00abba8d9f8d",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Http\\Client::patch": {
+      "hash": "35c419a01245bf29",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Http\\Client::post": {
+      "hash": "87a738e3b3e90b1f",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Http\\Client::put": {
+      "hash": "9482f44dad123bc5",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Http\\Identity::read": {
+      "hash": "bd553ca9ec1a73f7",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Http\\Part::bytes": {
+      "hash": "291c214619dba297",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Http\\Part::file": {
+      "hash": "bcce5502c3f87f2a",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Http\\Response::bytes": {
+      "hash": "cf5d45f202a4ec1a",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Http\\Response::header": {
+      "hash": "47fb072701174b3b",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Http\\Response::headers": {
+      "hash": "df21718ee1f842eb",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Http\\Response::jsonAs": {
+      "hash": "33a93e4548a1452b",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Http\\Response::status": {
+      "hash": "78cbe95a87d46f21",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Http\\Response::text": {
+      "hash": "2071579f6c962da6",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Http\\Response::tls": {
+      "hash": "8bbdc08c9055c9d8",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Http\\Stream::headers": {
+      "hash": "5a727860c3ed9b1d",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Http\\TlsInfo::cipher": {
+      "hash": "eec9b3f79cbdce17",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Http\\TlsInfo::expiry": {
+      "hash": "19360a4011cb6961",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Http\\TlsInfo::isVerified": {
+      "hash": "94af656fa61a064d",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Http\\TlsInfo::issuer": {
+      "hash": "663efc20646acacf",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Http\\TlsInfo::peerChain": {
+      "hash": "5acbc13984c1b839",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Http\\TlsInfo::subject": {
+      "hash": "91854619ba8c2ddc",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Http\\TlsInfo::version": {
+      "hash": "224893a61e19083b",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\IO::canonicalize": {
+      "hash": "f60c25c6e63e418d",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\IO::createTemporaryDirectory": {
+      "hash": "49fa4b4159d5ab60",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\IO::metadata": {
+      "hash": "2f9e6a772a15b134",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\IO::modifiedAt": {
+      "hash": "01de1266d74d4d7d",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\IO::read": {
+      "hash": "2c2c13a818ebc41e",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\IO::readText": {
+      "hash": "e315877901d68881",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\IO::stdin": {
+      "hash": "20dbe2640f80cc3e",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\IO::stdinStream": {
+      "hash": "a0007d1dbba758e8",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\IO::walk": {
+      "hash": "e2e17a27cb095446",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\IO::within": {
+      "hash": "781052296e12b6c7",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\IO\\File::close": {
+      "hash": "3c360b66f5923833",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\IO\\File::flush": {
+      "hash": "fea5f2b02738cef7",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\IO\\File::readLine": {
+      "hash": "dd60269d7fc76410",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\IO\\File::truncate": {
+      "hash": "425157bab01beaaf",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\IO\\File::write": {
+      "hash": "2ff87648419686d5",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Imap\\Folder::fetch": {
+      "hash": "40d4a524ebf5c543",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Json::decode": {
+      "hash": "7707bea2492c7d80",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Json::decodeAs": {
+      "hash": "79ac1076fc58ef4b",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Json::encode": {
+      "hash": "70acb1ba682576d1",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Json::isValid": {
+      "hash": "82c813a9e8a1b9be",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Jwe::decrypt": {
+      "hash": "26ed9c6b43860305",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Jwe::encrypt": {
+      "hash": "f7b54cae2f2965a3",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Jwe\\Key::own": {
+      "hash": "9ecd2ad210c6ee5f",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Jwe\\Key::password": {
+      "hash": "e11c5c794e45d1bf",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Jwe\\Key::recipient": {
+      "hash": "5880f1f0ced52d04",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Jwe\\Key::shared": {
+      "hash": "6e1dea5040dc9b1d",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Jwt::sign": {
+      "hash": "ccb876cddba91742",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Jwt::signObject": {
+      "hash": "c77685cf6e3a7e4e",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Jwt::verifyIssued": {
+      "hash": "be1f6f915b2a1d38",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Jwt\\KeySet::read": {
+      "hash": "fb03e4771547878f",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::allowsReversibleEncryption": {
+      "hash": "42f5b1970931a788",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::bits": {
+      "hash": "42f5b1970931a788",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::hasLogonScript": {
+      "hash": "42f5b1970931a788",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::hasNonExpiringPassword": {
+      "hash": "42f5b1970931a788",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isDisabled": {
+      "hash": "42f5b1970931a788",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isHomeDirectoryRequired": {
+      "hash": "42f5b1970931a788",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isInterdomainTrustAccount": {
+      "hash": "42f5b1970931a788",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isLockedOut": {
+      "hash": "372e269c0ae9989c",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isMnsLogonAccount": {
+      "hash": "42f5b1970931a788",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isNormalAccount": {
+      "hash": "42f5b1970931a788",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isNotDelegated": {
+      "hash": "42f5b1970931a788",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isPartialSecretsAccount": {
+      "hash": "42f5b1970931a788",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isPasswordExpired": {
+      "hash": "372e269c0ae9989c",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isPasswordNotRequired": {
+      "hash": "42f5b1970931a788",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isPreauthNotRequired": {
+      "hash": "42f5b1970931a788",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isServerTrustAccount": {
+      "hash": "42f5b1970931a788",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isSmartcardRequired": {
+      "hash": "42f5b1970931a788",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isTemporaryDuplicateAccount": {
+      "hash": "42f5b1970931a788",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isTrustedForDelegation": {
+      "hash": "42f5b1970931a788",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isTrustedToAuthenticateForDelegation": {
+      "hash": "42f5b1970931a788",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isWorkstationTrustAccount": {
+      "hash": "42f5b1970931a788",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::mustChangePassword": {
+      "hash": "205c194db43ad20d",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::usesDesKeyOnly": {
+      "hash": "42f5b1970931a788",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::with": {
+      "hash": "ed5a2a02f3b03d81",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\GroupType::bits": {
+      "hash": "4751a0ccbba727ab",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\GroupType::isAppBasicGroup": {
+      "hash": "f66d29fc3a74676f",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\GroupType::isAppQueryGroup": {
+      "hash": "f66d29fc3a74676f",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\GroupType::isDomainLocal": {
+      "hash": "5cd8c3df536dea8d",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\GroupType::isGlobal": {
+      "hash": "09fc953b0b48c3ed",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\GroupType::isSecurityGroup": {
+      "hash": "4751a0ccbba727ab",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\GroupType::isSystemGroup": {
+      "hash": "09fc953b0b48c3ed",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\GroupType::isUniversal": {
+      "hash": "5cd8c3df536dea8d",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Ad\\GroupType::with": {
+      "hash": "07460a7d7d6b0dad",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Entry::dn": {
+      "hash": "04dc6ecc25dc2eae",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Entry::has": {
+      "hash": "04dc6ecc25dc2eae",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Ldap\\Entry::isDeleted": {
+      "hash": "63477fb3ddfd0355",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Mail::send": {
+      "hash": "211c1eb9210d0ce7",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Mail\\Address::of": {
+      "hash": "7a3b0ced25a7f526",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Mail\\Attachment::fromBytes": {
+      "hash": "8602844d99f7eed7",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Mail\\Attachment::inlineBytes": {
+      "hash": "886df195be67b463",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Mail\\Attachment::src": {
+      "hash": "1f26526c2107d1e3",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Mail\\Message::raw": {
+      "hash": "87431b8b30d33ba6",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Mail\\Message::uid": {
+      "hash": "53dcb66105a47888",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Math::format": {
+      "hash": "9f10c9dd18c821b3",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Math::fromBase": {
+      "hash": "fc1b91d8520f1706",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Math::toBase": {
+      "hash": "7a228a6a459afabc",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Net::connectLocal": {
+      "hash": "27baed236ba95b8c",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Net::listen": {
+      "hash": "c1b7268106f1d071",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Net::listenLocal": {
+      "hash": "27baed236ba95b8c",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\ObjectMap::clear": {
+      "hash": "b80dad48a5d56a03",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\ObjectMap::count": {
+      "hash": "813d1b39303ad66f",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\ObjectMap::get": {
+      "hash": "6733f1a824663799",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\ObjectMap::has": {
+      "hash": "a55c5071ea26c7f7",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\ObjectMap::isEmpty": {
+      "hash": "ad51651877a7c4f7",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\ObjectMap::keys": {
+      "hash": "8e10444c4b254f9d",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\ObjectMap::remove": {
+      "hash": "faadda0933f2c671",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\ObjectMap::set": {
+      "hash": "8e10444c4b254f9d",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\ObjectMap::values": {
+      "hash": "8ce98ee8c37395cf",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\ObjectSet::has": {
+      "hash": "ed0b9e7c6a16d51f",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Out::capture": {
+      "hash": "bdc3b4edc00beffe",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Path::fromWorkingDirectory": {
+      "hash": "98cb96eec57e1295",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Process::run": {
+      "hash": "574bff726638cadb",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Process::spawn": {
+      "hash": "19280108f2382a8a",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Process\\Handle::kill": {
+      "hash": "6d4434ac3089ab88",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Process\\Handle::readStderr": {
+      "hash": "97b1923d5532f374",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Process\\Handle::readStdout": {
+      "hash": "0daa264d9cfa878c",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Process\\Handle::wait": {
+      "hash": "dade38558964b6eb",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Process\\Handle::writeStdin": {
+      "hash": "d4323b788443a54a",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Process\\Result::exitCode": {
+      "hash": "6f1a1d6241dde0fa",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Process\\Result::stderr": {
+      "hash": "b7677bf066044d11",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Process\\Result::stdout": {
+      "hash": "ef934aef5f544769",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Program::id": {
+      "hash": "78d855930a1a9376",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Queue::push": {
+      "hash": "e21cf3d04886031f",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Queue\\AttemptError::errorClass": {
+      "hash": "8cf5188131676c2b",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Queue\\AttemptError::message": {
+      "hash": "bc8ccb5db64da066",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Queue\\AttemptError::retryAfter": {
+      "hash": "8cf5188131676c2b",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Queue\\AttemptError::startedAt": {
+      "hash": "8cf5188131676c2b",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Queue\\Id::format": {
+      "hash": "099a26ff5d45183b",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect::forClass": {
+      "hash": "3c0229ca70b7dca3",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect::forObject": {
+      "hash": "3aee8fd0107c8f6d",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect::steps": {
+      "hash": "ea25a5b7f5c9791b",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect::typeOf": {
+      "hash": "ef1077ea5b60b7c6",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\AttributeInfo::field": {
+      "hash": "87eb37b2659cf9b8",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\AttributeInfo::fields": {
+      "hash": "a09714c8ddd3411a",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\AttributeInfo::name": {
+      "hash": "c4ebb7ff47c2a95a",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\AttributeInfo::parameter": {
+      "hash": "2e8f4b0e25a526cb",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\AttributeInfo::target": {
+      "hash": "4cbe9d3596d2b800",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\ClassInfo::attributes": {
+      "hash": "45f0b49e66a7b07d",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\ClassInfo::call": {
+      "hash": "56813e02417b0f41",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\ClassInfo::constant": {
+      "hash": "d130035388100645",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\ClassInfo::constants": {
+      "hash": "34337bed736b304a",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\ClassInfo::construct": {
+      "hash": "d8e3a65333715f28",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\ClassInfo::get": {
+      "hash": "3214d6a568b34dba",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\ClassInfo::hasMethod": {
+      "hash": "63f0809e6650238a",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\ClassInfo::hasProperty": {
+      "hash": "d3ee761df725ca2a",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\ClassInfo::methods": {
+      "hash": "742ada17b93169d3",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\ClassInfo::name": {
+      "hash": "a5691578ba5f1db7",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\ClassInfo::parent": {
+      "hash": "e334c29297a62c91",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\ClassInfo::properties": {
+      "hash": "3b0117674a4f68b4",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\ClassInfo::readableProperties": {
+      "hash": "f65b35bbae3d4cd1",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\ClassInfo::set": {
+      "hash": "e5a5dfe48c116091",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\ConstantInfo::hasValue": {
+      "hash": "bb68a855e585c96d",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\ConstantInfo::isPublic": {
+      "hash": "ed6cecb0eb189b28",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\ConstantInfo::name": {
+      "hash": "f96400e4610a9368",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\EnumInfo::cases": {
+      "hash": "8fed011e462b8e9d",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\EnumInfo::isUnsigned": {
+      "hash": "fdafc6e2468ef918",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\EnumInfo::name": {
+      "hash": "265accf94669bce5",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\EnumInfo::of": {
+      "hash": "9435b27c3cc3070a",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\EnumInfo::valueOf": {
+      "hash": "246fbeeb1589a34f",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\MethodInfo::parameters": {
+      "hash": "ad7e928bb40e28fe",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\PropertyInfo::isPublic": {
+      "hash": "291cdcbd2c688485",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\PropertyInfo::name": {
+      "hash": "a9c5ddb601bbb526",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Reflect\\PropertyInfo::type": {
+      "hash": "f96c228e7905e0bc",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Regex::compile": {
+      "hash": "d83a2d835f1e5522",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Regex::match": {
+      "hash": "505237f07e980338",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Regex::matchAll": {
+      "hash": "c2d2348dd98b04e9",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Regex::matches": {
+      "hash": "0d033d9e4ce3f3d5",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Regex::quote": {
+      "hash": "7139825e78187311",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Regex::replace": {
+      "hash": "70dd1a4d4cd11ec1",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Regex::replaceWith": {
+      "hash": "5bbbcf15548f2e08",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Regex::split": {
+      "hash": "d10a92a1812375da",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Regex\\Match::group": {
+      "hash": "503e1a9707c00419",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Regex\\Match::groups": {
+      "hash": "7e08627e29e64ccd",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Regex\\Match::offset": {
+      "hash": "fbdff7db47674fe1",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Regex\\Match::text": {
+      "hash": "503e1a9707c00419",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Request::body": {
+      "hash": "e774b4272fc4b67c",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Request::bytes": {
+      "hash": "6f05f25030a6de73",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Request::queryParameter": {
+      "hash": "1f2f6698a6f9a91d",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Request::queryParameters": {
+      "hash": "37934e7582cd55d8",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Script::arguments": {
+      "hash": "1987d995c9c5f24d",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Script\\ExitReport::error": {
+      "hash": "69b8f2b353b280dd",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Serialize::decode": {
+      "hash": "145930e10eebf26b",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Serialize::encode": {
+      "hash": "74ad5994fdc91145",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Str::chunk": {
+      "hash": "33e59859abc17369",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Str::codePoints": {
+      "hash": "c3d8ef8fc3564552",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Str::graphemes": {
+      "hash": "a67fcec27441d465",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Str::lines": {
+      "hash": "caf38954d33b9723",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Str::normalize": {
+      "hash": "95d7db19f1f7eab2",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Str::replaceAll": {
+      "hash": "9215d758dea41aee",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Str::split": {
+      "hash": "a531d7a0c8037002",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Str::wrap": {
+      "hash": "768b76b41e7e2fed",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Taint::assertTrusted": {
+      "hash": "01500f018b2e2b45",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Taint::assertTrustedBytes": {
+      "hash": "12c528a5a987194a",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Task::all": {
+      "hash": "570f1c916b311c65",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Task::map": {
+      "hash": "41d7b2afe0e8862b",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Task::runAfterResponse": {
+      "hash": "7e5566a723f37ec9",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Test::answerCli": {
+      "hash": "8b33db14f979ddd5",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Test::assertCompletes": {
+      "hash": "fc6a476247aa2677",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Test::assertDoesNotThrow": {
+      "hash": "fc6a476247aa2677",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Test::assertThrows": {
+      "hash": "fc6a476247aa2677",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Test::assertTrue": {
+      "hash": "d203e25bb66a91a5",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Test::expectFailure": {
+      "hash": "9b99abea0780aa11",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Test\\PushedJob::arguments": {
+      "hash": "27327dd12e20074a",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Test\\SentMail::bcc": {
+      "hash": "95c17bb69f1c27bf",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Test\\SentMail::cc": {
+      "hash": "95c17bb69f1c27bf",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Test\\SentMail::endpoint": {
+      "hash": "95c17bb69f1c27bf",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Test\\SentMail::html": {
+      "hash": "06006f41ee019fa0",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Test\\SentMail::replyTo": {
+      "hash": "95c17bb69f1c27bf",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Test\\SentMail::subject": {
+      "hash": "95c17bb69f1c27bf",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Test\\SentMail::text": {
+      "hash": "95c17bb69f1c27bf",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Test\\SentMail::to": {
+      "hash": "95c17bb69f1c27bf",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Time\\Date::compareTo": {
+      "hash": "c0d8a7034edeeed5",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Time\\DateTime::toInstant": {
+      "hash": "27f969b8cafb718b",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Time\\Duration::compareTo": {
+      "hash": "b2414ed95990e599",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Time\\Duration::minus": {
+      "hash": "a7761299d270f8df",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Time\\Duration::multipliedBy": {
+      "hash": "a7761299d270f8df",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Time\\Duration::nanoseconds": {
+      "hash": "a7761299d270f8df",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Time\\Duration::negated": {
+      "hash": "a7761299d270f8df",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Time\\Duration::parse": {
+      "hash": "677c5fff81776053",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Time\\Duration::plus": {
+      "hash": "a7761299d270f8df",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Time\\Duration::toMicroseconds": {
+      "hash": "ebe903ddac358175",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Time\\Duration::toMilliseconds": {
+      "hash": "ebe903ddac358175",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Time\\Duration::toNanoseconds": {
+      "hash": "ebe903ddac358175",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Time\\Duration::toSeconds": {
+      "hash": "ebe903ddac358175",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Time\\Duration::toString": {
+      "hash": "6d2c3fba50ad7a20",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Time\\Instant::compareTo": {
+      "hash": "648f5c0d89178c16",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Time\\Instant::fromIso": {
+      "hash": "7c995f76bcddfcde",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Time\\Instant::in": {
+      "hash": "0e2e39bcaae3b5da",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Time\\Instant::minus": {
+      "hash": "6715c511f523ac6f",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Time\\Instant::plus": {
+      "hash": "868708185532544c",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Time\\Instant::since": {
+      "hash": "4271f269ca57fcd4",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Time\\Instant::toEpochMicros": {
+      "hash": "9749e491d7680592",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Time\\Instant::toEpochMillis": {
+      "hash": "9749e491d7680592",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Time\\Instant::toEpochSeconds": {
+      "hash": "9749e491d7680592",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Time\\Instant::toIso": {
+      "hash": "33d357df77f5c389",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Time\\Zone::fixed": {
+      "hash": "265ea266bda04758",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Time\\Zone::of": {
+      "hash": "fc02b0d2730d90f9",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Time\\Zone::offsetAt": {
+      "hash": "f0b3231d5b0a3bcd",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Time\\Zone::system": {
+      "hash": "b0938ad3a10c41d5",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Uri::buildQuery": {
+      "hash": "1cf81631a1421d29",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Uri::tryParse": {
+      "hash": "231e8ff934f992f4",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Uri::withQueryParameter": {
+      "hash": "f270b1b595e7f49d",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Uuid::format": {
+      "hash": "df3b5898b336e22c",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Uuid::parse": {
+      "hash": "8af9461994f5967c",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Uuid::toString": {
+      "hash": "c4614ee8c06a0ed2",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Validate::isAscii": {
+      "hash": "790b7de8148f40cc",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Validate::isIp": {
+      "hash": "e70201ae61be76c0",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Validate::isPrintable": {
+      "hash": "1a1c92a31f5c4328",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Xml::parse": {
+      "hash": "818cc332650dfb7c",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Xml\\Node::namespaceUri": {
+      "hash": "a3fef8fca0a17e2f",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Xml\\Reader::read": {
+      "hash": "f00196230e021cb9",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "lang:classes/revocable-objects": {
+      "hash": "41a6991a4890d35d",
+      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    }
+  }
 }

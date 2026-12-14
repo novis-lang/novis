@@ -222,10 +222,10 @@
     "Core\\Arr::append": "0a08ff53dee5d4e9"
   },
   "docs/examples/core/Arr/appendAll/about.md": {
-    "Core\\Arr::appendAll": "e01ed259b6862c33"
+    "Core\\Arr::appendAll": "caa45803a670fcc2"
   },
   "docs/examples/core/Arr/average/about.md": {
-    "Core\\Arr::average": "2fd0c014b283569e"
+    "Core\\Arr::average": "df00a4cb2b433cba"
   },
   "docs/examples/core/Arr/chunk/about.md": {
     "Core\\Arr::chunk": "54307a3d2746d4fb"
@@ -240,7 +240,7 @@
     "Core\\Arr::count": "8152ce538c3e99ad"
   },
   "docs/examples/core/Arr/difference/about.md": {
-    "Core\\Arr::difference": "7e64eed1ae46f1ee"
+    "Core\\Arr::difference": "b9e2b37626f74a70"
   },
   "docs/examples/core/Arr/fill/about.md": {
     "Core\\Arr::fill": "368670e1564a5848"
@@ -267,19 +267,19 @@
     "Core\\Arr::flatten": "5fcc9f67e823a55d"
   },
   "docs/examples/core/Arr/flattenDeep/about.md": {
-    "Core\\Arr::flattenDeep": "772b6af1a70445a2"
+    "Core\\Arr::flattenDeep": "ccc712654fe25b5a"
   },
   "docs/examples/core/Arr/flip/about.md": {
     "Core\\Arr::flip": "c72638fe57899461"
   },
   "docs/examples/core/Arr/from/about.md": {
-    "Core\\Arr::from": "163fa1f3fbc53fdf"
+    "Core\\Arr::from": "da50c7f6e0b7717a"
   },
   "docs/examples/core/Arr/fromKeysAndValues/about.md": {
     "Core\\Arr::fromKeysAndValues": "5d45e7e840738983"
   },
   "docs/examples/core/Arr/groupBy/about.md": {
-    "Core\\Arr::groupBy": "488628a5400fd81e"
+    "Core\\Arr::groupBy": "72c3068c87fc9646"
   },
   "docs/examples/core/Arr/groupCounts/about.md": {
     "Core\\Arr::groupCounts": "9b8e154b49f1cab0"
@@ -288,13 +288,13 @@
     "Core\\Arr::hasKey": "a19ea86312757229"
   },
   "docs/examples/core/Arr/intersection/about.md": {
-    "Core\\Arr::intersection": "9c4bd25ad179ba95"
+    "Core\\Arr::intersection": "ffd7478548f491a5"
   },
   "docs/examples/core/Arr/isEmpty/about.md": {
     "Core\\Arr::isEmpty": "9b038ccf889389d1"
   },
   "docs/examples/core/Arr/isList/about.md": {
-    "Core\\Arr::isList": "bd7d0770b58f6000"
+    "Core\\Arr::isList": "fa027c5e8c9a88c7"
   },
   "docs/examples/core/Arr/keyOf/about.md": {
     "Core\\Arr::keyOf": "2919d2a1104f702c"
@@ -315,16 +315,16 @@
     "Core\\Arr::mapKeys": "39d02faa7d085dbf"
   },
   "docs/examples/core/Arr/max/about.md": {
-    "Core\\Arr::max": "b4e60e6ab8e8493d"
+    "Core\\Arr::max": "f9077de43cd87cca"
   },
   "docs/examples/core/Arr/min/about.md": {
-    "Core\\Arr::min": "bc71f3cfdc526d0f"
+    "Core\\Arr::min": "eb58f29bfa97323c"
   },
   "docs/examples/core/Arr/overlay/about.md": {
-    "Core\\Arr::overlay": "0ed469bc3783a3c2"
+    "Core\\Arr::overlay": "7c3be25abd123441"
   },
   "docs/examples/core/Arr/overlayDeep/about.md": {
-    "Core\\Arr::overlayDeep": "4ad9f2b174ed795f"
+    "Core\\Arr::overlayDeep": "d864c5d70862cf2b"
   },
   "docs/examples/core/Arr/padEnd/about.md": {
     "Core\\Arr::padEnd": "ea5202aca06543c4"
@@ -336,7 +336,7 @@
     "Core\\Arr::prepend": "d8fef72c9e9246f9"
   },
   "docs/examples/core/Arr/product/about.md": {
-    "Core\\Arr::product": "8da9c2edb1ff6ae7"
+    "Core\\Arr::product": "9a8c9cba1e2b6710"
   },
   "docs/examples/core/Arr/range/about.md": {
     "Core\\Arr::range": "3f1894c612936703"
@@ -357,19 +357,19 @@
     "Core\\Arr::slice": "593b47e7334f2af7"
   },
   "docs/examples/core/Arr/sort/about.md": {
-    "Core\\Arr::sort": "c3394e4dfa2316e6"
+    "Core\\Arr::sort": "a560bb62707ab424"
   },
   "docs/examples/core/Arr/sortByKey/about.md": {
-    "Core\\Arr::sortByKey": "e2d16361b3ac2696"
+    "Core\\Arr::sortByKey": "241806f165cd1cd4"
   },
   "docs/examples/core/Arr/sum/about.md": {
-    "Core\\Arr::sum": "7f28b433cfe25da9"
+    "Core\\Arr::sum": "83b19329228ef574"
   },
   "docs/examples/core/Arr/underlay/about.md": {
-    "Core\\Arr::underlay": "b26d7ef470c793e4"
+    "Core\\Arr::underlay": "23a9e86712b2bf2f"
   },
   "docs/examples/core/Arr/unique/about.md": {
-    "Core\\Arr::unique": "5aa1a6d2266b4f2a"
+    "Core\\Arr::unique": "7399b5f91d2af447"
   },
   "docs/examples/core/Arr/values/about.md": {
     "Core\\Arr::values": "b46bae7649f4ea72"
@@ -384,25 +384,25 @@
     "Core\\Arr::withoutNull": "b2424ad2e40a4a9d"
   },
   "docs/examples/core/Ast/parse/about.md": {
-    "Core\\Ast::parse": "f095cf3b67752f56"
+    "Core\\Ast::parse": "2c9d5b290cc03aee"
   },
   "docs/examples/core/Ast-Node/children/about.md": {
-    "Core\\Ast\\Node::children": "908cd6914827ea4e"
+    "Core\\Ast\\Node::children": "b09981950087f273"
   },
   "docs/examples/core/Ast-Node/column/about.md": {
-    "Core\\Ast\\Node::column": "63afef898005ed2f"
+    "Core\\Ast\\Node::column": "ec4f9cfd87d7dbba"
   },
   "docs/examples/core/Ast-Node/kind/about.md": {
-    "Core\\Ast\\Node::kind": "f0b2ae84d2fd78aa"
+    "Core\\Ast\\Node::kind": "1004b835a4c56ec6"
   },
   "docs/examples/core/Ast-Node/line/about.md": {
-    "Core\\Ast\\Node::line": "335d19ef38794bd7"
+    "Core\\Ast\\Node::line": "4f7d524248f697a1"
   },
   "docs/examples/core/Ast-Node/nodes/about.md": {
-    "Core\\Ast\\Node::nodes": "8682221792f9ca9a"
+    "Core\\Ast\\Node::nodes": "0ccfc5161a153573"
   },
   "docs/examples/core/Ast-Node/offset/about.md": {
-    "Core\\Ast\\Node::offset": "2e7649be58ce1906"
+    "Core\\Ast\\Node::offset": "83e23eda2e37a8a2"
   },
   "docs/examples/core/Attributes/all/about.md": {
     "Core\\Attributes::all": "e7dd9e949692f4c3"
@@ -528,7 +528,7 @@
     "Core\\Bytes::startsWith": "2a4ec5107f8c7d85"
   },
   "docs/examples/core/Bytes/unpack/about.md": {
-    "Core\\Bytes::unpack": "af24e0c9022a84e3"
+    "Core\\Bytes::unpack": "5abaf2d2df6786a4"
   },
   "docs/examples/core/Cache/memory/about.md": {
     "Core\\Cache::memory": "0d57f69f192323fe"
@@ -537,7 +537,7 @@
     "Core\\Cache::shared": "85db8fb0f4306526"
   },
   "docs/examples/core/Cache-SecretEntry/of/about.md": {
-    "Core\\Cache\\SecretEntry::of": "68b643e3f704513b"
+    "Core\\Cache\\SecretEntry::of": "77d70869f4c5e19d"
   },
   "docs/examples/core/Cache-Store/forget/about.md": {
     "Core\\Cache\\Store::forget": "690d8711410996e1"
@@ -564,22 +564,22 @@
     "Core\\Cldr::pluralCategory": "1414713fd316a199"
   },
   "docs/examples/core/Cli/arguments/about.md": {
-    "Core\\Cli::arguments": "607e2e0c74b7866f"
+    "Core\\Cli::arguments": "b1bdc26f747575f8"
   },
   "docs/examples/core/Cli/ask/about.md": {
-    "Core\\Cli::ask": "5c3e2115ce4fa0fa"
+    "Core\\Cli::ask": "9d7eb22350a980c0"
   },
   "docs/examples/core/Cli/askSecret/about.md": {
-    "Core\\Cli::askSecret": "b4c99157f0f77182"
+    "Core\\Cli::askSecret": "5a17f1be05b54f5d"
   },
   "docs/examples/core/Cli/colorDepth/about.md": {
     "Core\\Cli::colorDepth": "9ed3854711bdffdd"
   },
   "docs/examples/core/Cli/confirm/about.md": {
-    "Core\\Cli::confirm": "58ba5fc5352be4e8"
+    "Core\\Cli::confirm": "10be59962c7772b6"
   },
   "docs/examples/core/Cli/displayWidth/about.md": {
-    "Core\\Cli::displayWidth": "27ea64d108d599c3"
+    "Core\\Cli::displayWidth": "e1a8da779ef3394e"
   },
   "docs/examples/core/Cli/escape/about.md": {
     "Core\\Cli::escape": "26c3839f62673995"
@@ -591,46 +591,46 @@
     "Core\\Cli::isTty": "caa90ea916d633c7"
   },
   "docs/examples/core/Cli/select/about.md": {
-    "Core\\Cli::select": "1dc0ca6480bbdadc"
+    "Core\\Cli::select": "c5bc2d107fbe55f6"
   },
   "docs/examples/core/Cli/selectMany/about.md": {
-    "Core\\Cli::selectMany": "849b7bcb5b87aad4"
+    "Core\\Cli::selectMany": "20eac4f362d189fd"
   },
   "docs/examples/core/Cli/showLive/about.md": {
     "Core\\Cli::showLive": "6dd3ea13b8ef40e0"
   },
   "docs/examples/core/Cli/showProgress/about.md": {
-    "Core\\Cli::showProgress": "df258b4ae3b0e232"
+    "Core\\Cli::showProgress": "ba83bbe353097297"
   },
   "docs/examples/core/Cli/width/about.md": {
     "Core\\Cli::width": "817e3b9ed8e60cbd"
   },
   "docs/examples/core/Cli/write/about.md": {
-    "Core\\Cli::write": "695dd1f5116835b4"
+    "Core\\Cli::write": "d8f17c373d3a700c"
   },
   "docs/examples/core/Cli-Color/index/about.md": {
-    "Core\\Cli\\Color::index": "5200b1abf1ae7e72"
+    "Core\\Cli\\Color::index": "f8cb4a826a1fe6e7"
   },
   "docs/examples/core/Cli-Color/rgb/about.md": {
-    "Core\\Cli\\Color::rgb": "6ce079adbb4d20c3"
+    "Core\\Cli\\Color::rgb": "69fe69bfe03bf72d"
   },
   "docs/examples/core/Cli-Live/set/about.md": {
-    "Core\\Cli\\Live::set": "6a544eb96cf57b01"
+    "Core\\Cli\\Live::set": "8bdca9ea04d39e34"
   },
   "docs/examples/core/Cli-Progress/advance/about.md": {
-    "Core\\Cli\\Progress::advance": "f0014a36aff4bf74"
+    "Core\\Cli\\Progress::advance": "d4043393447c1534"
   },
   "docs/examples/core/Cli-Style/of/about.md": {
-    "Core\\Cli\\Style::of": "9f4bbcace0fdde4f"
+    "Core\\Cli\\Style::of": "893189aebfac0e27"
   },
   "docs/examples/core/Cli-Text/plain/about.md": {
-    "Core\\Cli\\Text::plain": "88c3a7e88b291ebe"
+    "Core\\Cli\\Text::plain": "76ff0d587fb940dd"
   },
   "docs/examples/core/Cli-Text/styled/about.md": {
-    "Core\\Cli\\Text::styled": "36a94ea063e5c68c"
+    "Core\\Cli\\Text::styled": "844d066c5ee24cc4"
   },
   "docs/examples/core/Cli-Text/text/about.md": {
-    "Core\\Cli\\Text::text": "e3cc9d7bb009a471"
+    "Core\\Cli\\Text::text": "b8fead745019d670"
   },
   "docs/examples/core/Command/completions/about.md": {
     "Core\\Command::completions": "97417daa7b42f87d"
@@ -696,7 +696,7 @@
     "Core\\Crypto::generateKey": "b8b0b3934d22f72f"
   },
   "docs/examples/core/Crypto/generateKeyPair/about.md": {
-    "Core\\Crypto::generateKeyPair": "89de59ecd853e374"
+    "Core\\Crypto::generateKeyPair": "c8fe38ca9034b289"
   },
   "docs/examples/core/Crypto/open/about.md": {
     "Core\\Crypto::open": "8b9136806952f267"
@@ -705,28 +705,28 @@
     "Core\\Crypto::seal": "3b305b3c86801a40"
   },
   "docs/examples/core/Crypto/sign/about.md": {
-    "Core\\Crypto::sign": "cb9e35374d535718"
+    "Core\\Crypto::sign": "46e136ab8a5fc3ab"
   },
   "docs/examples/core/Crypto/verify/about.md": {
-    "Core\\Crypto::verify": "b94277cb478503e6"
+    "Core\\Crypto::verify": "36230da3d593eb44"
   },
   "docs/examples/core/Crypto-KeyPair/publicKey/about.md": {
-    "Core\\Crypto\\KeyPair::publicKey": "4b1f64da2e025cdc"
+    "Core\\Crypto\\KeyPair::publicKey": "82ad0de273922ba9"
   },
   "docs/examples/core/Crypto-KeyPair/read/about.md": {
-    "Core\\Crypto\\KeyPair::read": "a2ba490ca4fd550e"
+    "Core\\Crypto\\KeyPair::read": "3fd0477ac95376a3"
   },
   "docs/examples/core/Crypto-KeyPair/write/about.md": {
-    "Core\\Crypto\\KeyPair::write": "51e377b4c26f50d7"
+    "Core\\Crypto\\KeyPair::write": "41cb402d1256bd33"
   },
   "docs/examples/core/Crypto-PublicKey/kind/about.md": {
-    "Core\\Crypto\\PublicKey::kind": "b788a2deabaae50d"
+    "Core\\Crypto\\PublicKey::kind": "dfe0e2a4fd50f576"
   },
   "docs/examples/core/Crypto-PublicKey/read/about.md": {
-    "Core\\Crypto\\PublicKey::read": "8233e67dfc9dcdaf"
+    "Core\\Crypto\\PublicKey::read": "c56008b9b4eced8b"
   },
   "docs/examples/core/Crypto-PublicKey/write/about.md": {
-    "Core\\Crypto\\PublicKey::write": "ea9f5573255e482e"
+    "Core\\Crypto\\PublicKey::write": "20c8b8cd2c2c8534"
   },
   "docs/examples/core/Csrf/issue/about.md": {
     "Core\\Csrf::issue": "5771b0f2ff302dfa"
@@ -750,7 +750,7 @@
     "Core\\Db::connect": "de06dbd87348e607"
   },
   "docs/examples/core/Db/inList/about.md": {
-    "Core\\Db::inList": "02d54a3e4d9a7aa5"
+    "Core\\Db::inList": "142240b3f20289e3"
   },
   "docs/examples/core/Db/open/about.md": {
     "Core\\Db::open": "021996e483b34ad8"
@@ -783,7 +783,7 @@
     "Core\\Db\\Connection::executeMany": "aa554114ef060962"
   },
   "docs/examples/core/Db-Connection/isOpen/about.md": {
-    "Core\\Db\\Connection::isOpen": "741ea5eb6d1ca822"
+    "Core\\Db\\Connection::isOpen": "d31be4af2a178c2c"
   },
   "docs/examples/core/Db-Connection/query/about.md": {
     "Core\\Db\\Connection::query": "dd1e11ffdbdf2e9d"
@@ -792,7 +792,7 @@
     "Core\\Db\\Connection::queryAs": "5b722b71697ac3cf"
   },
   "docs/examples/core/Db-Connection/queryEach/about.md": {
-    "Core\\Db\\Connection::queryEach": "a3b031eb5125d755"
+    "Core\\Db\\Connection::queryEach": "ba456f7f753b1816"
   },
   "docs/examples/core/Db-Connection/queryEachAs/about.md": {
     "Core\\Db\\Connection::queryEachAs": "ab5accbe39674d44"
@@ -804,19 +804,19 @@
     "Core\\Db\\Connection::serverVersion": "511cbad9ce7b97f9"
   },
   "docs/examples/core/Db-Plan/steps/about.md": {
-    "Core\\Db\\Plan::steps": "322d886d24c6d6e3"
+    "Core\\Db\\Plan::steps": "3d34cb8d51550bc0"
   },
   "docs/examples/core/Db-Plan-Step/grade/about.md": {
     "Core\\Db\\Plan\\Step::grade": "8e21f4bd51f7b13d"
   },
   "docs/examples/core/Db-Plan-Step/isRefused/about.md": {
-    "Core\\Db\\Plan\\Step::isRefused": "d1eaae2ba3a2dd5c"
+    "Core\\Db\\Plan\\Step::isRefused": "03780108f18f3fcc"
   },
   "docs/examples/core/Db-Plan-Step/reason/about.md": {
-    "Core\\Db\\Plan\\Step::reason": "be170b65dddf5799"
+    "Core\\Db\\Plan\\Step::reason": "99e152cdd82339cd"
   },
   "docs/examples/core/Db-Plan-Step/sql/about.md": {
-    "Core\\Db\\Plan\\Step::sql": "17d2e09039578bb2"
+    "Core\\Db\\Plan\\Step::sql": "9571097deefd8b3e"
   },
   "docs/examples/core/Db-Row/bool/about.md": {
     "Core\\Db\\Row::bool": "3986c9f6a2acc4ac"
@@ -897,10 +897,10 @@
     "Core\\Db\\Transaction::execute": "6525b3efbe7ee00a"
   },
   "docs/examples/core/Db-Transaction/executeMany/about.md": {
-    "Core\\Db\\Transaction::executeMany": "37e4c40f3caecc45"
+    "Core\\Db\\Transaction::executeMany": "583d9a9140439b17"
   },
   "docs/examples/core/Db-Transaction/query/about.md": {
-    "Core\\Db\\Transaction::query": "aaee139f544d2043"
+    "Core\\Db\\Transaction::query": "fab623b24e2c4a3d"
   },
   "docs/examples/core/Db-Transaction/queryAs/about.md": {
     "Core\\Db\\Transaction::queryAs": "a274e6a24a9e171f"
@@ -927,10 +927,10 @@
     "Core\\Db\\Write::lastId": "f92e77bd45a08441"
   },
   "docs/examples/core/Debug/coverage/about.md": {
-    "Core\\Debug::coverage": "30d8ebb9dee46d45"
+    "Core\\Debug::coverage": "0d90b1df98d960bc"
   },
   "docs/examples/core/Debug/dump/about.md": {
-    "Core\\Debug::dump": "9765a5f85a45a3d4"
+    "Core\\Debug::dump": "bfc0cebb5cc6f20f"
   },
   "docs/examples/core/Debug/recordIfArmed/about.md": {
     "Core\\Debug::recordIfArmed": "1b9e47d7ad179bf6"
@@ -939,22 +939,22 @@
     "Core\\Debug::render": "3e1cc6a46a136e9f"
   },
   "docs/examples/core/Debug/startCoverage/about.md": {
-    "Core\\Debug::startCoverage": "8c6d1b9972ab2b4a"
+    "Core\\Debug::startCoverage": "1a2734ba4d8edafd"
   },
   "docs/examples/core/Debug/startProfile/about.md": {
-    "Core\\Debug::startProfile": "10836a70643e8ecb"
+    "Core\\Debug::startProfile": "f7d318a6a193f8e7"
   },
   "docs/examples/core/Debug/startTrace/about.md": {
     "Core\\Debug::startTrace": "9f82fe6bd1622b0d"
   },
   "docs/examples/core/Debug/stopCoverage/about.md": {
-    "Core\\Debug::stopCoverage": "99a9b5010d9c9b58"
+    "Core\\Debug::stopCoverage": "4bfc3d6831e1b921"
   },
   "docs/examples/core/Debug/stopProfile/about.md": {
-    "Core\\Debug::stopProfile": "db88d755404387e1"
+    "Core\\Debug::stopProfile": "2e2f15e4edb9acb0"
   },
   "docs/examples/core/Debug/stopTrace/about.md": {
-    "Core\\Debug::stopTrace": "eab2fe77a404ba66"
+    "Core\\Debug::stopTrace": "95dddf3f8dfbcfe4"
   },
   "docs/examples/core/Decimal/allocate/about.md": {
     "Core\\Decimal::allocate": "acba342212c6d918"
@@ -981,37 +981,37 @@
     "Core\\Decimal::truncate": "673e8a0fb60b3ccd"
   },
   "docs/examples/core/Encoding/decodeText/about.md": {
-    "Core\\Encoding::decodeText": "4f3b62fa68f44757"
+    "Core\\Encoding::decodeText": "757e0e87e3a3bca8"
   },
   "docs/examples/core/Encoding/encodeText/about.md": {
-    "Core\\Encoding::encodeText": "a66e4f3c66e06176"
+    "Core\\Encoding::encodeText": "b35b60385d601d82"
   },
   "docs/examples/core/Encoding/fromBase32/about.md": {
-    "Core\\Encoding::fromBase32": "73e65323b10d26eb"
+    "Core\\Encoding::fromBase32": "92547c307daa9183"
   },
   "docs/examples/core/Encoding/fromBase64/about.md": {
-    "Core\\Encoding::fromBase64": "345e01ef6fe82d0b"
+    "Core\\Encoding::fromBase64": "e9c90d3fa1d2bc05"
   },
   "docs/examples/core/Encoding/fromBase64Url/about.md": {
-    "Core\\Encoding::fromBase64Url": "8b5ba9493a6305f2"
+    "Core\\Encoding::fromBase64Url": "2f274f739c208700"
   },
   "docs/examples/core/Encoding/fromHex/about.md": {
-    "Core\\Encoding::fromHex": "a4690769f088ff7f"
+    "Core\\Encoding::fromHex": "89cbb139cfb90e48"
   },
   "docs/examples/core/Encoding/isValidText/about.md": {
-    "Core\\Encoding::isValidText": "6ae8e1851696cf46"
+    "Core\\Encoding::isValidText": "4359a24a9459b239"
   },
   "docs/examples/core/Encoding/toBase32/about.md": {
-    "Core\\Encoding::toBase32": "fc66735d9e454d9e"
+    "Core\\Encoding::toBase32": "e10ea0c30b5240ed"
   },
   "docs/examples/core/Encoding/toBase64/about.md": {
-    "Core\\Encoding::toBase64": "f5c68c2bd0ba0b35"
+    "Core\\Encoding::toBase64": "0d20de1243cfd6e1"
   },
   "docs/examples/core/Encoding/toBase64Url/about.md": {
-    "Core\\Encoding::toBase64Url": "aa2b160cb7e3e282"
+    "Core\\Encoding::toBase64Url": "dfd23a02059f28d2"
   },
   "docs/examples/core/Encoding/toHex/about.md": {
-    "Core\\Encoding::toHex": "8562b262ec057633"
+    "Core\\Encoding::toHex": "6f334d46c765000b"
   },
   "docs/examples/core/Env/all/about.md": {
     "Core\\Env::all": "02c1abe7cb367e43"
@@ -1110,7 +1110,7 @@
     "Core\\FileTransfer\\Entry::size": "82d92806af7af01e"
   },
   "docs/examples/core/Hash/equals/about.md": {
-    "Core\\Hash::equals": "70235e0681472802"
+    "Core\\Hash::equals": "e137816f25230648"
   },
   "docs/examples/core/Hash/hmac/about.md": {
     "Core\\Hash::hmac": "e375102be84532f1"
@@ -1146,13 +1146,13 @@
     "Core\\Html::attributes": "57bb7277fa7cd7d7"
   },
   "docs/examples/core/Html/escape/about.md": {
-    "Core\\Html::escape": "dcdb23796016d764"
+    "Core\\Html::escape": "6a2aa1e64c6a9cf6"
   },
   "docs/examples/core/Html/fromSource/about.md": {
-    "Core\\Html::fromSource": "f37a06fe0f5c3c39"
+    "Core\\Html::fromSource": "84ba30c90e632838"
   },
   "docs/examples/core/Html/join/about.md": {
-    "Core\\Html::join": "75e33c2af219ad27"
+    "Core\\Html::join": "b7472bf3f8aee711"
   },
   "docs/examples/core/Html/later/about.md": {
     "Core\\Html::later": "095acb9dc5cdd0da"
@@ -1161,19 +1161,19 @@
     "Core\\Html::mergeAttributes": "0394e774887e89e2"
   },
   "docs/examples/core/Html/parse/about.md": {
-    "Core\\Html::parse": "c0e81f4dfc66e1d2"
+    "Core\\Html::parse": "b5c4ed747c1396e9"
   },
   "docs/examples/core/Html/sanitize/about.md": {
-    "Core\\Html::sanitize": "ec4cdd7bd125b19a"
+    "Core\\Html::sanitize": "8a754c287d404fa5"
   },
   "docs/examples/core/Html/toSource/about.md": {
-    "Core\\Html::toSource": "1bab0e4c3ab8af3c"
+    "Core\\Html::toSource": "4a1f691c4ff2e184"
   },
   "docs/examples/core/Http/allowUrl/about.md": {
-    "Core\\Http::allowUrl": "85e1fc0131804421"
+    "Core\\Http::allowUrl": "e42384283bc8362b"
   },
   "docs/examples/core/Http/methodName/about.md": {
-    "Core\\Http::methodName": "f81a84dd36fcc295"
+    "Core\\Http::methodName": "c5a2d879b8239d69"
   },
   "docs/examples/core/Http-Client/delete/about.md": {
     "Core\\Http\\Client::delete": "54a91f7c537dee5e"
@@ -1185,19 +1185,19 @@
     "Core\\Http\\Client::head": "f98d807cd0618101"
   },
   "docs/examples/core/Http-Client/openSocket/about.md": {
-    "Core\\Http\\Client::openSocket": "e7d2ed1b5a67905a"
+    "Core\\Http\\Client::openSocket": "363a5ee84bc5464e"
   },
   "docs/examples/core/Http-Client/openStream/about.md": {
-    "Core\\Http\\Client::openStream": "40c4d7b1ea9bc16c"
+    "Core\\Http\\Client::openStream": "60b8b337dfd0854f"
   },
   "docs/examples/core/Http-Client/patch/about.md": {
-    "Core\\Http\\Client::patch": "a1da464056c9ac10"
+    "Core\\Http\\Client::patch": "ec8548b974e63e6b"
   },
   "docs/examples/core/Http-Client/post/about.md": {
-    "Core\\Http\\Client::post": "984c18c78abc3347"
+    "Core\\Http\\Client::post": "c13b6f7c36f74780"
   },
   "docs/examples/core/Http-Client/put/about.md": {
-    "Core\\Http\\Client::put": "323a07b49b4fb26e"
+    "Core\\Http\\Client::put": "514f8dcee9cd0ce5"
   },
   "docs/examples/core/Http-Client/request/about.md": {
     "Core\\Http\\Client::request": "133e8aeb93c8c86a"
@@ -1212,37 +1212,37 @@
     "Core\\Http\\Event::name": "a3d9a5cebf8c3d70"
   },
   "docs/examples/core/Http-Identity/read/about.md": {
-    "Core\\Http\\Identity::read": "15416a9b3d869722"
+    "Core\\Http\\Identity::read": "995defbf00f26478"
   },
   "docs/examples/core/Http-Part/bytes/about.md": {
-    "Core\\Http\\Part::bytes": "ce0802ca67e8bf13"
+    "Core\\Http\\Part::bytes": "d170d252272f8bf3"
   },
   "docs/examples/core/Http-Part/file/about.md": {
-    "Core\\Http\\Part::file": "3481165634d9f391"
+    "Core\\Http\\Part::file": "dd6f726070865960"
   },
   "docs/examples/core/Http-Response/bytes/about.md": {
-    "Core\\Http\\Response::bytes": "1afd00ece87ca434"
+    "Core\\Http\\Response::bytes": "f6b256245b14cff8"
   },
   "docs/examples/core/Http-Response/header/about.md": {
-    "Core\\Http\\Response::header": "f4b16111897001ce"
+    "Core\\Http\\Response::header": "30eb03457bf18187"
   },
   "docs/examples/core/Http-Response/headers/about.md": {
-    "Core\\Http\\Response::headers": "19e835230f71236f"
+    "Core\\Http\\Response::headers": "22fda8b6b9128184"
   },
   "docs/examples/core/Http-Response/jsonAs/about.md": {
-    "Core\\Http\\Response::jsonAs": "0f148094560ce116"
+    "Core\\Http\\Response::jsonAs": "b47af31f4a58742e"
   },
   "docs/examples/core/Http-Response/retryAfter/about.md": {
     "Core\\Http\\Response::retryAfter": "75230a5e95e3db9f"
   },
   "docs/examples/core/Http-Response/status/about.md": {
-    "Core\\Http\\Response::status": "cf86c1a401aedc26"
+    "Core\\Http\\Response::status": "66fcd1d37a0d1eaa"
   },
   "docs/examples/core/Http-Response/text/about.md": {
-    "Core\\Http\\Response::text": "a6661f994d311a30"
+    "Core\\Http\\Response::text": "54f360016512ab18"
   },
   "docs/examples/core/Http-Response/tls/about.md": {
-    "Core\\Http\\Response::tls": "689cd22b63681545"
+    "Core\\Http\\Response::tls": "f39a9e793bffe4b9"
   },
   "docs/examples/core/Http-Socket/close/about.md": {
     "Core\\Http\\Socket::close": "6ab7e41657975bf0"
@@ -1269,7 +1269,7 @@
     "Core\\Http\\Stream::header": "9d138d1a67c497f2"
   },
   "docs/examples/core/Http-Stream/headers/about.md": {
-    "Core\\Http\\Stream::headers": "720925689719b291"
+    "Core\\Http\\Stream::headers": "3a5b8abfaa606141"
   },
   "docs/examples/core/Http-Stream/lines/about.md": {
     "Core\\Http\\Stream::lines": "3c0b9013eae59384"
@@ -1281,25 +1281,25 @@
     "Core\\Http\\Stream::status": "cba698da678a2474"
   },
   "docs/examples/core/Http-TlsInfo/cipher/about.md": {
-    "Core\\Http\\TlsInfo::cipher": "54ec601e1db0419c"
+    "Core\\Http\\TlsInfo::cipher": "15b8abf3faaeee92"
   },
   "docs/examples/core/Http-TlsInfo/expiry/about.md": {
-    "Core\\Http\\TlsInfo::expiry": "15513e21458e3e97"
+    "Core\\Http\\TlsInfo::expiry": "d87c0b28ca2b27fd"
   },
   "docs/examples/core/Http-TlsInfo/issuer/about.md": {
-    "Core\\Http\\TlsInfo::issuer": "772e80dc8e827a7d"
+    "Core\\Http\\TlsInfo::issuer": "02ee0c80391ce988"
   },
   "docs/examples/core/Http-TlsInfo/isVerified/about.md": {
-    "Core\\Http\\TlsInfo::isVerified": "852b1d73433d8f37"
+    "Core\\Http\\TlsInfo::isVerified": "285038019b78d997"
   },
   "docs/examples/core/Http-TlsInfo/peerChain/about.md": {
-    "Core\\Http\\TlsInfo::peerChain": "f6e64dddaeeae561"
+    "Core\\Http\\TlsInfo::peerChain": "87c59e5cad21241c"
   },
   "docs/examples/core/Http-TlsInfo/subject/about.md": {
-    "Core\\Http\\TlsInfo::subject": "ce8cd257c705e11c"
+    "Core\\Http\\TlsInfo::subject": "c568b65019973c85"
   },
   "docs/examples/core/Http-TlsInfo/version/about.md": {
-    "Core\\Http\\TlsInfo::version": "adb2256401e19c1e"
+    "Core\\Http\\TlsInfo::version": "0dc4e5a2a6e79c5b"
   },
   "docs/examples/core/Imap/open/about.md": {
     "Core\\Imap::open": "664528f7fab901fb"
@@ -1308,7 +1308,7 @@
     "Core\\Imap\\Folder::delete": "b99c1d73bfd6ee4a"
   },
   "docs/examples/core/Imap-Folder/fetch/about.md": {
-    "Core\\Imap\\Folder::fetch": "f2e5b9f078393c60"
+    "Core\\Imap\\Folder::fetch": "e2ecd444ca4889cb"
   },
   "docs/examples/core/Imap-Folder/flag/about.md": {
     "Core\\Imap\\Folder::flag": "0106732fbdad30e9"
@@ -1341,13 +1341,13 @@
     "Core\\IO::append": "502d7b44cc05d56d"
   },
   "docs/examples/core/IO/canonicalize/about.md": {
-    "Core\\IO::canonicalize": "dfc0052a708dc9d4"
+    "Core\\IO::canonicalize": "17a7ab0f6ac04aa2"
   },
   "docs/examples/core/IO/copy/about.md": {
     "Core\\IO::copy": "4403d9ca35536c5b"
   },
   "docs/examples/core/IO/createTemporaryDirectory/about.md": {
-    "Core\\IO::createTemporaryDirectory": "6cbcdf66b7eeea3b"
+    "Core\\IO::createTemporaryDirectory": "93300cb80ad77e3c"
   },
   "docs/examples/core/IO/exists/about.md": {
     "Core\\IO::exists": "07556f1d6fe4fa90"
@@ -1374,10 +1374,10 @@
     "Core\\IO::makeDirectory": "fabdd3abd6991e09"
   },
   "docs/examples/core/IO/metadata/about.md": {
-    "Core\\IO::metadata": "0e9ab8ef4fa43f32"
+    "Core\\IO::metadata": "05badd0106c81051"
   },
   "docs/examples/core/IO/modifiedAt/about.md": {
-    "Core\\IO::modifiedAt": "07e345335b1e521f"
+    "Core\\IO::modifiedAt": "40317aba32c19aee"
   },
   "docs/examples/core/IO/move/about.md": {
     "Core\\IO::move": "4e0adaf6e770daee"
@@ -1386,13 +1386,13 @@
     "Core\\IO::open": "4906b2047e4daa23"
   },
   "docs/examples/core/IO/read/about.md": {
-    "Core\\IO::read": "a0b0a4d6cbc3dc96"
+    "Core\\IO::read": "69a9d1471c383d1c"
   },
   "docs/examples/core/IO/readBytes/about.md": {
     "Core\\IO::readBytes": "bf081db32f190664"
   },
   "docs/examples/core/IO/readText/about.md": {
-    "Core\\IO::readText": "1f5c53ca641dff65"
+    "Core\\IO::readText": "c2f63a115f06faf9"
   },
   "docs/examples/core/IO/remove/about.md": {
     "Core\\IO::remove": "015e28a97bb56176"
@@ -1404,16 +1404,16 @@
     "Core\\IO::size": "843dcbf8f1a9eca2"
   },
   "docs/examples/core/IO/stdin/about.md": {
-    "Core\\IO::stdin": "a24a5925a33b289d"
+    "Core\\IO::stdin": "b1bb55807ead7783"
   },
   "docs/examples/core/IO/stdinStream/about.md": {
-    "Core\\IO::stdinStream": "aad6a2e52223ffe0"
+    "Core\\IO::stdinStream": "34d46c28afd9e2c8"
   },
   "docs/examples/core/IO/walk/about.md": {
-    "Core\\IO::walk": "54f416fcf037be95"
+    "Core\\IO::walk": "34c1b95d5c85a170"
   },
   "docs/examples/core/IO/within/about.md": {
-    "Core\\IO::within": "576c7d3863357954"
+    "Core\\IO::within": "0299c7caf1ab0214"
   },
   "docs/examples/core/IO/write/about.md": {
     "Core\\IO::write": "92f1f970244c4c8e"
@@ -1440,10 +1440,10 @@
     "Core\\IO\\Entry::relativePath": "7944330eaa177b50"
   },
   "docs/examples/core/IO-File/close/about.md": {
-    "Core\\IO\\File::close": "087fcfa537851ab1"
+    "Core\\IO\\File::close": "a686a9b465e1969e"
   },
   "docs/examples/core/IO-File/flush/about.md": {
-    "Core\\IO\\File::flush": "cd48d0cdf4ca8c77"
+    "Core\\IO\\File::flush": "c18cefc1374166dc"
   },
   "docs/examples/core/IO-File/lock/about.md": {
     "Core\\IO\\File::lock": "164e22198e18a813"
@@ -1455,7 +1455,7 @@
     "Core\\IO\\File::readBytes": "46493bbcf8201d34"
   },
   "docs/examples/core/IO-File/readLine/about.md": {
-    "Core\\IO\\File::readLine": "38797bf2041738f6"
+    "Core\\IO\\File::readLine": "d4ae5ae4feff9429"
   },
   "docs/examples/core/IO-File/seek/about.md": {
     "Core\\IO\\File::seek": "d68bce5cd306a566"
@@ -1464,10 +1464,10 @@
     "Core\\IO\\File::tell": "bc5ffb70c5e7d7cb"
   },
   "docs/examples/core/IO-File/truncate/about.md": {
-    "Core\\IO\\File::truncate": "91c85192ce4222d6"
+    "Core\\IO\\File::truncate": "6cddd24177aac2e2"
   },
   "docs/examples/core/IO-File/write/about.md": {
-    "Core\\IO\\File::write": "dd125e76e88e15df"
+    "Core\\IO\\File::write": "bdf64fc5f8bd7355"
   },
   "docs/examples/core/IO-Metadata/isDirectory/about.md": {
     "Core\\IO\\Metadata::isDirectory": "e2bba58b228291de"
@@ -1482,55 +1482,55 @@
     "Core\\IO\\Metadata::size": "ef74cc93cb87a56e"
   },
   "docs/examples/core/Json/decode/about.md": {
-    "Core\\Json::decode": "77c5f2f26e675315"
+    "Core\\Json::decode": "119ec808b624303c"
   },
   "docs/examples/core/Json/decodeAs/about.md": {
-    "Core\\Json::decodeAs": "9f665cb680f5fcc9"
+    "Core\\Json::decodeAs": "0e8d2acb55d07539"
   },
   "docs/examples/core/Json/decodeEach/about.md": {
     "Core\\Json::decodeEach": "f86cb0049ec8dbf0"
   },
   "docs/examples/core/Json/encode/about.md": {
-    "Core\\Json::encode": "182653434913f0cd"
+    "Core\\Json::encode": "d7618bd0c326fa7f"
   },
   "docs/examples/core/Json/encodeEach/about.md": {
     "Core\\Json::encodeEach": "0c551b3354ab6449"
   },
   "docs/examples/core/Json/isValid/about.md": {
-    "Core\\Json::isValid": "4a0b0988af48bf0d"
+    "Core\\Json::isValid": "478b554cb669fba8"
   },
   "docs/examples/core/Jwe/decrypt/about.md": {
-    "Core\\Jwe::decrypt": "25bd088ce9312ddc"
+    "Core\\Jwe::decrypt": "ad2777816d0885ed"
   },
   "docs/examples/core/Jwe/encrypt/about.md": {
-    "Core\\Jwe::encrypt": "b00b0331e71ef91f"
+    "Core\\Jwe::encrypt": "c27bdcd478f4ecad"
   },
   "docs/examples/core/Jwe-Key/own/about.md": {
-    "Core\\Jwe\\Key::own": "a0e176f04cd3e5fe"
+    "Core\\Jwe\\Key::own": "fe18faea77197028"
   },
   "docs/examples/core/Jwe-Key/password/about.md": {
-    "Core\\Jwe\\Key::password": "19941f759a1cf36c"
+    "Core\\Jwe\\Key::password": "cde388f68d088006"
   },
   "docs/examples/core/Jwe-Key/recipient/about.md": {
-    "Core\\Jwe\\Key::recipient": "a486e21614ca06ff"
+    "Core\\Jwe\\Key::recipient": "483ed2dd95a214fa"
   },
   "docs/examples/core/Jwe-Key/shared/about.md": {
-    "Core\\Jwe\\Key::shared": "c92f5b194f321f66"
+    "Core\\Jwe\\Key::shared": "0921359ff4e30343"
   },
   "docs/examples/core/Jwt/sign/about.md": {
-    "Core\\Jwt::sign": "17a0869ff89eceb0"
+    "Core\\Jwt::sign": "a4fb53810f1be09c"
   },
   "docs/examples/core/Jwt/signObject/about.md": {
-    "Core\\Jwt::signObject": "7e552770d1242515"
+    "Core\\Jwt::signObject": "84ea46870f8a8ee5"
   },
   "docs/examples/core/Jwt/verify/about.md": {
     "Core\\Jwt::verify": "712a51e5183855f7"
   },
   "docs/examples/core/Jwt/verifyIssued/about.md": {
-    "Core\\Jwt::verifyIssued": "81fbfcada350f7c5"
+    "Core\\Jwt::verifyIssued": "48713ac835b8cef3"
   },
   "docs/examples/core/Jwt-KeySet/read/about.md": {
-    "Core\\Jwt\\KeySet::read": "cb9730412976739d"
+    "Core\\Jwt\\KeySet::read": "77cf3d5c9bad7eb5"
   },
   "docs/examples/core/Ldap/connect/about.md": {
     "Core\\Ldap::connect": "317c04af7831ab57"
@@ -1554,103 +1554,103 @@
     "Core\\Ldap\\Ad::memberOf": "b697d58c81b8b68b"
   },
   "docs/examples/core/Ldap-Ad-AccountFlags/allowsReversibleEncryption/about.md": {
-    "Core\\Ldap\\Ad\\AccountFlags::allowsReversibleEncryption": "634a0bef40b29f70"
+    "Core\\Ldap\\Ad\\AccountFlags::allowsReversibleEncryption": "c86705ab87432c8b"
   },
   "docs/examples/core/Ldap-Ad-AccountFlags/bits/about.md": {
-    "Core\\Ldap\\Ad\\AccountFlags::bits": "95082a100ed4512a"
+    "Core\\Ldap\\Ad\\AccountFlags::bits": "0c034eddc4444845"
   },
   "docs/examples/core/Ldap-Ad-AccountFlags/hasLogonScript/about.md": {
-    "Core\\Ldap\\Ad\\AccountFlags::hasLogonScript": "f084306f0c928f99"
+    "Core\\Ldap\\Ad\\AccountFlags::hasLogonScript": "a4189f7ba3eb62c3"
   },
   "docs/examples/core/Ldap-Ad-AccountFlags/hasNonExpiringPassword/about.md": {
-    "Core\\Ldap\\Ad\\AccountFlags::hasNonExpiringPassword": "80ad48b5368f46a9"
+    "Core\\Ldap\\Ad\\AccountFlags::hasNonExpiringPassword": "060ff10e60d2ffb5"
   },
   "docs/examples/core/Ldap-Ad-AccountFlags/isDisabled/about.md": {
-    "Core\\Ldap\\Ad\\AccountFlags::isDisabled": "a9aa9f2f573c8d97"
+    "Core\\Ldap\\Ad\\AccountFlags::isDisabled": "ca6770ec5dd87d6d"
   },
   "docs/examples/core/Ldap-Ad-AccountFlags/isHomeDirectoryRequired/about.md": {
-    "Core\\Ldap\\Ad\\AccountFlags::isHomeDirectoryRequired": "f35b987b9b7c854d"
+    "Core\\Ldap\\Ad\\AccountFlags::isHomeDirectoryRequired": "ea1f41abb8ef99d0"
   },
   "docs/examples/core/Ldap-Ad-AccountFlags/isInterdomainTrustAccount/about.md": {
-    "Core\\Ldap\\Ad\\AccountFlags::isInterdomainTrustAccount": "0809a6552edfe13a"
+    "Core\\Ldap\\Ad\\AccountFlags::isInterdomainTrustAccount": "ed2b14dfe8527909"
   },
   "docs/examples/core/Ldap-Ad-AccountFlags/isLockedOut/about.md": {
-    "Core\\Ldap\\Ad\\AccountFlags::isLockedOut": "9e326a2bff625234"
+    "Core\\Ldap\\Ad\\AccountFlags::isLockedOut": "7c5d33a3f5208fd1"
   },
   "docs/examples/core/Ldap-Ad-AccountFlags/isMnsLogonAccount/about.md": {
-    "Core\\Ldap\\Ad\\AccountFlags::isMnsLogonAccount": "64f0399619ce2855"
+    "Core\\Ldap\\Ad\\AccountFlags::isMnsLogonAccount": "15492bf189b6d66b"
   },
   "docs/examples/core/Ldap-Ad-AccountFlags/isNormalAccount/about.md": {
-    "Core\\Ldap\\Ad\\AccountFlags::isNormalAccount": "7caec49c33416a7e"
+    "Core\\Ldap\\Ad\\AccountFlags::isNormalAccount": "16dd64564ed80319"
   },
   "docs/examples/core/Ldap-Ad-AccountFlags/isNotDelegated/about.md": {
-    "Core\\Ldap\\Ad\\AccountFlags::isNotDelegated": "0ceb729809606c2c"
+    "Core\\Ldap\\Ad\\AccountFlags::isNotDelegated": "ad74dfe185eae367"
   },
   "docs/examples/core/Ldap-Ad-AccountFlags/isPartialSecretsAccount/about.md": {
-    "Core\\Ldap\\Ad\\AccountFlags::isPartialSecretsAccount": "89b99ba50bf8604b"
+    "Core\\Ldap\\Ad\\AccountFlags::isPartialSecretsAccount": "4a3d4a3126205e55"
   },
   "docs/examples/core/Ldap-Ad-AccountFlags/isPasswordExpired/about.md": {
-    "Core\\Ldap\\Ad\\AccountFlags::isPasswordExpired": "fcac6ab74d3b74bd"
+    "Core\\Ldap\\Ad\\AccountFlags::isPasswordExpired": "987a981eda3ec322"
   },
   "docs/examples/core/Ldap-Ad-AccountFlags/isPasswordNotRequired/about.md": {
-    "Core\\Ldap\\Ad\\AccountFlags::isPasswordNotRequired": "cf8beaf683e1ef1d"
+    "Core\\Ldap\\Ad\\AccountFlags::isPasswordNotRequired": "c3a10317b820747b"
   },
   "docs/examples/core/Ldap-Ad-AccountFlags/isPreauthNotRequired/about.md": {
-    "Core\\Ldap\\Ad\\AccountFlags::isPreauthNotRequired": "03f5ff020befdec1"
+    "Core\\Ldap\\Ad\\AccountFlags::isPreauthNotRequired": "749df98854ca60ae"
   },
   "docs/examples/core/Ldap-Ad-AccountFlags/isServerTrustAccount/about.md": {
-    "Core\\Ldap\\Ad\\AccountFlags::isServerTrustAccount": "80ea56af1270acb9"
+    "Core\\Ldap\\Ad\\AccountFlags::isServerTrustAccount": "ce559d9b1b906547"
   },
   "docs/examples/core/Ldap-Ad-AccountFlags/isSmartcardRequired/about.md": {
-    "Core\\Ldap\\Ad\\AccountFlags::isSmartcardRequired": "7dd220de08bed323"
+    "Core\\Ldap\\Ad\\AccountFlags::isSmartcardRequired": "c6d7ce4c00b1b477"
   },
   "docs/examples/core/Ldap-Ad-AccountFlags/isTemporaryDuplicateAccount/about.md": {
-    "Core\\Ldap\\Ad\\AccountFlags::isTemporaryDuplicateAccount": "1d9651eb4d4e9bd4"
+    "Core\\Ldap\\Ad\\AccountFlags::isTemporaryDuplicateAccount": "d25230c9c3e9d244"
   },
   "docs/examples/core/Ldap-Ad-AccountFlags/isTrustedForDelegation/about.md": {
-    "Core\\Ldap\\Ad\\AccountFlags::isTrustedForDelegation": "8663466d9606d6ce"
+    "Core\\Ldap\\Ad\\AccountFlags::isTrustedForDelegation": "c8c0d4cff64cd1cd"
   },
   "docs/examples/core/Ldap-Ad-AccountFlags/isTrustedToAuthenticateForDelegation/about.md": {
-    "Core\\Ldap\\Ad\\AccountFlags::isTrustedToAuthenticateForDelegation": "08dd60a3e34a56b7"
+    "Core\\Ldap\\Ad\\AccountFlags::isTrustedToAuthenticateForDelegation": "38e8d10868405252"
   },
   "docs/examples/core/Ldap-Ad-AccountFlags/isWorkstationTrustAccount/about.md": {
-    "Core\\Ldap\\Ad\\AccountFlags::isWorkstationTrustAccount": "064e3ee01339d1b3"
+    "Core\\Ldap\\Ad\\AccountFlags::isWorkstationTrustAccount": "861f0246042f7df2"
   },
   "docs/examples/core/Ldap-Ad-AccountFlags/mustChangePassword/about.md": {
-    "Core\\Ldap\\Ad\\AccountFlags::mustChangePassword": "e9fde7d20ee7fe6b"
+    "Core\\Ldap\\Ad\\AccountFlags::mustChangePassword": "fac02382dedcd84b"
   },
   "docs/examples/core/Ldap-Ad-AccountFlags/usesDesKeyOnly/about.md": {
-    "Core\\Ldap\\Ad\\AccountFlags::usesDesKeyOnly": "ccb6d8c0a374a009"
+    "Core\\Ldap\\Ad\\AccountFlags::usesDesKeyOnly": "1932a8fbe0d6e009"
   },
   "docs/examples/core/Ldap-Ad-AccountFlags/with/about.md": {
-    "Core\\Ldap\\Ad\\AccountFlags::with": "023729bef0e6fad0"
+    "Core\\Ldap\\Ad\\AccountFlags::with": "b197e4f1d4cc57a2"
   },
   "docs/examples/core/Ldap-Ad-GroupType/bits/about.md": {
-    "Core\\Ldap\\Ad\\GroupType::bits": "284150d9d9354dd4"
+    "Core\\Ldap\\Ad\\GroupType::bits": "6e8abc23a1bdf7d6"
   },
   "docs/examples/core/Ldap-Ad-GroupType/isAppBasicGroup/about.md": {
-    "Core\\Ldap\\Ad\\GroupType::isAppBasicGroup": "08d07668e7bdd649"
+    "Core\\Ldap\\Ad\\GroupType::isAppBasicGroup": "5972d41a7a264b0e"
   },
   "docs/examples/core/Ldap-Ad-GroupType/isAppQueryGroup/about.md": {
-    "Core\\Ldap\\Ad\\GroupType::isAppQueryGroup": "d6774e86a1042c84"
+    "Core\\Ldap\\Ad\\GroupType::isAppQueryGroup": "b6c9b62c9c480c54"
   },
   "docs/examples/core/Ldap-Ad-GroupType/isDomainLocal/about.md": {
-    "Core\\Ldap\\Ad\\GroupType::isDomainLocal": "45f8d6d1ecb00ef3"
+    "Core\\Ldap\\Ad\\GroupType::isDomainLocal": "e7314658ccf19110"
   },
   "docs/examples/core/Ldap-Ad-GroupType/isGlobal/about.md": {
-    "Core\\Ldap\\Ad\\GroupType::isGlobal": "4353ad02c21ee78b"
+    "Core\\Ldap\\Ad\\GroupType::isGlobal": "9146ca9df33d2d08"
   },
   "docs/examples/core/Ldap-Ad-GroupType/isSecurityGroup/about.md": {
-    "Core\\Ldap\\Ad\\GroupType::isSecurityGroup": "5922f55e6489a839"
+    "Core\\Ldap\\Ad\\GroupType::isSecurityGroup": "7a675324ae0377b1"
   },
   "docs/examples/core/Ldap-Ad-GroupType/isSystemGroup/about.md": {
-    "Core\\Ldap\\Ad\\GroupType::isSystemGroup": "47b4615543b6422c"
+    "Core\\Ldap\\Ad\\GroupType::isSystemGroup": "3d088eeb97d362db"
   },
   "docs/examples/core/Ldap-Ad-GroupType/isUniversal/about.md": {
-    "Core\\Ldap\\Ad\\GroupType::isUniversal": "760b5d567b538308"
+    "Core\\Ldap\\Ad\\GroupType::isUniversal": "4fe05f3c819532b4"
   },
   "docs/examples/core/Ldap-Ad-GroupType/with/about.md": {
-    "Core\\Ldap\\Ad\\GroupType::with": "50fd4beda8c035b0"
+    "Core\\Ldap\\Ad\\GroupType::with": "51a56c0139b5e313"
   },
   "docs/examples/core/Ldap-Change/add/about.md": {
     "Core\\Ldap\\Change::add": "23514ec31ed228c6"
@@ -1746,7 +1746,7 @@
     "Core\\Ldap\\Entry::bytes": "140268c93a80aea4"
   },
   "docs/examples/core/Ldap-Entry/dn/about.md": {
-    "Core\\Ldap\\Entry::dn": "279066c62c640d7e"
+    "Core\\Ldap\\Entry::dn": "e47b3e68d64a36dc"
   },
   "docs/examples/core/Ldap-Entry/duration/about.md": {
     "Core\\Ldap\\Entry::duration": "90ec6d2f8db6a6d7"
@@ -1755,7 +1755,7 @@
     "Core\\Ldap\\Entry::groupType": "3747c147263e3669"
   },
   "docs/examples/core/Ldap-Entry/has/about.md": {
-    "Core\\Ldap\\Entry::has": "a6eb166debd3331f"
+    "Core\\Ldap\\Entry::has": "8503a7bf43aca86c"
   },
   "docs/examples/core/Ldap-Entry/instant/about.md": {
     "Core\\Ldap\\Entry::instant": "a14381c6b1a98808"
@@ -1764,7 +1764,7 @@
     "Core\\Ldap\\Entry::int": "3a0808875240a52f"
   },
   "docs/examples/core/Ldap-Entry/isDeleted/about.md": {
-    "Core\\Ldap\\Entry::isDeleted": "58ea15d37eadf027"
+    "Core\\Ldap\\Entry::isDeleted": "442658cb3f3c0cca"
   },
   "docs/examples/core/Ldap-Entry/sid/about.md": {
     "Core\\Ldap\\Entry::sid": "0257c1e7ea50e2a9"
@@ -1845,7 +1845,7 @@
     "Core\\Mail::preview": "34ec930d664e7332"
   },
   "docs/examples/core/Mail/send/about.md": {
-    "Core\\Mail::send": "bf644c8c9b8d118f"
+    "Core\\Mail::send": "adc04fdab2be16c6"
   },
   "docs/examples/core/Mail-Address/address/about.md": {
     "Core\\Mail\\Address::address": "0b8072bc9496d03a"
@@ -1854,19 +1854,19 @@
     "Core\\Mail\\Address::name": "d2327553463eacf2"
   },
   "docs/examples/core/Mail-Address/of/about.md": {
-    "Core\\Mail\\Address::of": "0db5c6d160ff707e"
+    "Core\\Mail\\Address::of": "2bbcb02b2f153b43"
   },
   "docs/examples/core/Mail-Attachment/bytes/about.md": {
     "Core\\Mail\\Attachment::bytes": "64c285f8bb90d339"
   },
   "docs/examples/core/Mail-Attachment/fromBytes/about.md": {
-    "Core\\Mail\\Attachment::fromBytes": "7678c6648208d172"
+    "Core\\Mail\\Attachment::fromBytes": "a53bc0ebfb5c61c0"
   },
   "docs/examples/core/Mail-Attachment/fromFile/about.md": {
     "Core\\Mail\\Attachment::fromFile": "97038d3a47588f76"
   },
   "docs/examples/core/Mail-Attachment/inlineBytes/about.md": {
-    "Core\\Mail\\Attachment::inlineBytes": "59d20962a9f8bb27"
+    "Core\\Mail\\Attachment::inlineBytes": "e10228a4d9313d10"
   },
   "docs/examples/core/Mail-Attachment/inlineFile/about.md": {
     "Core\\Mail\\Attachment::inlineFile": "33b5f191ab6e3403"
@@ -1878,7 +1878,7 @@
     "Core\\Mail\\Attachment::name": "b75cf4734459d1ee"
   },
   "docs/examples/core/Mail-Attachment/src/about.md": {
-    "Core\\Mail\\Attachment::src": "8e621d0f14547774"
+    "Core\\Mail\\Attachment::src": "7a8ac3cc3cef96ca"
   },
   "docs/examples/core/Mail-Attachment/type/about.md": {
     "Core\\Mail\\Attachment::type": "4fc1f19347039b19"
@@ -1920,7 +1920,7 @@
     "Core\\Mail\\Message::parse": "9611462dd9e849bc"
   },
   "docs/examples/core/Mail-Message/raw/about.md": {
-    "Core\\Mail\\Message::raw": "11ab20b836a037c8"
+    "Core\\Mail\\Message::raw": "d4af11370f079922"
   },
   "docs/examples/core/Mail-Message/references/about.md": {
     "Core\\Mail\\Message::references": "7e169e315e3f19ac"
@@ -1941,7 +1941,7 @@
     "Core\\Mail\\Message::to": "de377d256e30536b"
   },
   "docs/examples/core/Mail-Message/uid/about.md": {
-    "Core\\Mail\\Message::uid": "2f32b7f59112f8ef"
+    "Core\\Mail\\Message::uid": "609b3ca4b8b3ae76"
   },
   "docs/examples/core/Mail-Preview/html/about.md": {
     "Core\\Mail\\Preview::html": "b2c81c0a292483d7"
@@ -2046,10 +2046,10 @@
     "Core\\Math::floor": "53f6d75b75ab133d"
   },
   "docs/examples/core/Math/format/about.md": {
-    "Core\\Math::format": "c8cba3554c7a9905"
+    "Core\\Math::format": "b6e602106e450805"
   },
   "docs/examples/core/Math/fromBase/about.md": {
-    "Core\\Math::fromBase": "b72c043effd4144d"
+    "Core\\Math::fromBase": "149ff313e7182309"
   },
   "docs/examples/core/Math/gcd/about.md": {
     "Core\\Math::gcd": "a84feedb1267a092"
@@ -2103,7 +2103,7 @@
     "Core\\Math::tanh": "894e660c547a5c7a"
   },
   "docs/examples/core/Math/toBase/about.md": {
-    "Core\\Math::toBase": "2883d984159080c5"
+    "Core\\Math::toBase": "9e4f3f6230309789"
   },
   "docs/examples/core/Math/toDegrees/about.md": {
     "Core\\Math::toDegrees": "301163dae604b503"
@@ -2136,13 +2136,13 @@
     "Core\\Net::connect": "85e8dfc5b8879fe9"
   },
   "docs/examples/core/Net/connectLocal/about.md": {
-    "Core\\Net::connectLocal": "89ca55017a408110"
+    "Core\\Net::connectLocal": "37a2fda7b0f52070"
   },
   "docs/examples/core/Net/listen/about.md": {
-    "Core\\Net::listen": "d57463e33a3b7be9"
+    "Core\\Net::listen": "cc87bdb531218383"
   },
   "docs/examples/core/Net/listenLocal/about.md": {
-    "Core\\Net::listenLocal": "1e84513d2e94fe3e"
+    "Core\\Net::listenLocal": "75ffae32a7ca86d8"
   },
   "docs/examples/core/Net-Datagram/close/about.md": {
     "Core\\Net\\Datagram::close": "531170ca979c1957"
@@ -2184,31 +2184,31 @@
     "Core\\Net\\Stream::write": "c2b0a0cd805fd4fd"
   },
   "docs/examples/core/ObjectMap/clear/about.md": {
-    "Core\\ObjectMap::clear": "dbf1b385b9c78826"
+    "Core\\ObjectMap::clear": "71346822d37bf2bc"
   },
   "docs/examples/core/ObjectMap/count/about.md": {
-    "Core\\ObjectMap::count": "c5e0feb2cec3041e"
+    "Core\\ObjectMap::count": "87eda79ae15c4817"
   },
   "docs/examples/core/ObjectMap/get/about.md": {
-    "Core\\ObjectMap::get": "74757b12ec2bddaa"
+    "Core\\ObjectMap::get": "4070ec3d5ca05346"
   },
   "docs/examples/core/ObjectMap/has/about.md": {
-    "Core\\ObjectMap::has": "a0e2dfeba9abb95d"
+    "Core\\ObjectMap::has": "3e0affb544ae0789"
   },
   "docs/examples/core/ObjectMap/isEmpty/about.md": {
-    "Core\\ObjectMap::isEmpty": "096e42695f7c469c"
+    "Core\\ObjectMap::isEmpty": "38ab22bed83b3b58"
   },
   "docs/examples/core/ObjectMap/keys/about.md": {
-    "Core\\ObjectMap::keys": "69b08e0b443643bf"
+    "Core\\ObjectMap::keys": "128b4993c46ffa76"
   },
   "docs/examples/core/ObjectMap/remove/about.md": {
-    "Core\\ObjectMap::remove": "e9e6739618f750e1"
+    "Core\\ObjectMap::remove": "c9ec8773504ca492"
   },
   "docs/examples/core/ObjectMap/set/about.md": {
-    "Core\\ObjectMap::set": "e79b99410243bbce"
+    "Core\\ObjectMap::set": "37d3d5cc84866bc3"
   },
   "docs/examples/core/ObjectMap/values/about.md": {
-    "Core\\ObjectMap::values": "ee2b62a0f0c63110"
+    "Core\\ObjectMap::values": "d07ef2ba488b579b"
   },
   "docs/examples/core/ObjectSet/add/about.md": {
     "Core\\ObjectSet::add": "8f066b80a548bc31"
@@ -2223,7 +2223,7 @@
     "Core\\ObjectSet::difference": "98587554dc3eb7f0"
   },
   "docs/examples/core/ObjectSet/has/about.md": {
-    "Core\\ObjectSet::has": "2df4a4ac3cd6c058"
+    "Core\\ObjectSet::has": "ed948f6e4676b130"
   },
   "docs/examples/core/ObjectSet/intersection/about.md": {
     "Core\\ObjectSet::intersection": "fbadeadda03adcbb"
@@ -2253,7 +2253,7 @@
     "Core\\Os::residentBytes": "8f69d83c8f10fc4e"
   },
   "docs/examples/core/Out/capture/about.md": {
-    "Core\\Out::capture": "6933bb44ee81ff36"
+    "Core\\Out::capture": "4a98cb1af7f14eb3"
   },
   "docs/examples/core/Passkey/credentialId/about.md": {
     "Core\\Passkey::credentialId": "734738f3f18e11d2"
@@ -2301,7 +2301,7 @@
     "Core\\Path::fileName": "e2c80d55a3f7369f"
   },
   "docs/examples/core/Path/fromWorkingDirectory/about.md": {
-    "Core\\Path::fromWorkingDirectory": "90d2950759096a93"
+    "Core\\Path::fromWorkingDirectory": "1dc37d73caa64532"
   },
   "docs/examples/core/Path/isAbsolute/about.md": {
     "Core\\Path::isAbsolute": "97a880bf64f2ebe0"
@@ -2334,40 +2334,40 @@
     "Core\\Path::withExtension": "a9283beb03bc06bc"
   },
   "docs/examples/core/Process/run/about.md": {
-    "Core\\Process::run": "f969cb3aa97ef002"
+    "Core\\Process::run": "c72f7894eb4a2b19"
   },
   "docs/examples/core/Process/spawn/about.md": {
-    "Core\\Process::spawn": "9c2436983978c467"
+    "Core\\Process::spawn": "575beaf3e8f6e18b"
   },
   "docs/examples/core/Process-Handle/kill/about.md": {
-    "Core\\Process\\Handle::kill": "62a17bf052b5dedc"
+    "Core\\Process\\Handle::kill": "06c410a5fd9aa3fe"
   },
   "docs/examples/core/Process-Handle/readStderr/about.md": {
-    "Core\\Process\\Handle::readStderr": "ddb7f2967a567170"
+    "Core\\Process\\Handle::readStderr": "c732d823da31530e"
   },
   "docs/examples/core/Process-Handle/readStdout/about.md": {
-    "Core\\Process\\Handle::readStdout": "c13cc223249cedf9"
+    "Core\\Process\\Handle::readStdout": "1ad9111425561e17"
   },
   "docs/examples/core/Process-Handle/wait/about.md": {
-    "Core\\Process\\Handle::wait": "2512fd92b638f23e"
+    "Core\\Process\\Handle::wait": "0897c974b6b08a03"
   },
   "docs/examples/core/Process-Handle/writeStdin/about.md": {
-    "Core\\Process\\Handle::writeStdin": "64f38adfb059a91c"
+    "Core\\Process\\Handle::writeStdin": "5181feeecdf1183e"
   },
   "docs/examples/core/Process-Result/exitCode/about.md": {
-    "Core\\Process\\Result::exitCode": "009c1d8f9257036f"
+    "Core\\Process\\Result::exitCode": "6f7692f54e6518f3"
   },
   "docs/examples/core/Process-Result/stderr/about.md": {
-    "Core\\Process\\Result::stderr": "bc35467f22affa61"
+    "Core\\Process\\Result::stderr": "9db594c51de800d1"
   },
   "docs/examples/core/Process-Result/stdout/about.md": {
-    "Core\\Process\\Result::stdout": "61951031b63855c5"
+    "Core\\Process\\Result::stdout": "6d84d4121a88b044"
   },
   "docs/examples/core/Program/constructors/about.md": {
     "Core\\Program::constructors": "dd6b8e8033522a05"
   },
   "docs/examples/core/Program/id/about.md": {
-    "Core\\Program::id": "1968df2b1f5082bc"
+    "Core\\Program::id": "c74e85a24d57f107"
   },
   "docs/examples/core/Program/implementing/about.md": {
     "Core\\Program::implementing": "29cadbcb08149697"
@@ -2388,7 +2388,7 @@
     "Core\\Queue::purge": "0bdedda03938454f"
   },
   "docs/examples/core/Queue/push/about.md": {
-    "Core\\Queue::push": "5eb5d6ea491bb8f2"
+    "Core\\Queue::push": "a9983831fbb055cb"
   },
   "docs/examples/core/Queue/retry/about.md": {
     "Core\\Queue::retry": "367fb52f3faf432b"
@@ -2400,19 +2400,19 @@
     "Core\\Queue::status": "43d3fd7acee19e7f"
   },
   "docs/examples/core/Queue-AttemptError/errorClass/about.md": {
-    "Core\\Queue\\AttemptError::errorClass": "f7939acc4efe96a0"
+    "Core\\Queue\\AttemptError::errorClass": "716b84afcb740601"
   },
   "docs/examples/core/Queue-AttemptError/message/about.md": {
-    "Core\\Queue\\AttemptError::message": "398ec109b4a7e4c4"
+    "Core\\Queue\\AttemptError::message": "db26a301b2007183"
   },
   "docs/examples/core/Queue-AttemptError/retryAfter/about.md": {
-    "Core\\Queue\\AttemptError::retryAfter": "8bb8b0d3f20c8189"
+    "Core\\Queue\\AttemptError::retryAfter": "e4d4ffd48e89be68"
   },
   "docs/examples/core/Queue-AttemptError/startedAt/about.md": {
-    "Core\\Queue\\AttemptError::startedAt": "eebc4d0d6afc3318"
+    "Core\\Queue\\AttemptError::startedAt": "5ad9ce0cc2487cf2"
   },
   "docs/examples/core/Queue-Id/format/about.md": {
-    "Core\\Queue\\Id::format": "aca4252509dfee3c"
+    "Core\\Queue\\Id::format": "0affb3cb4a91c07b"
   },
   "docs/examples/core/Queue-Id/parse/about.md": {
     "Core\\Queue\\Id::parse": "4f4d64db4bbdf063"
@@ -2523,100 +2523,100 @@
     "Core\\RateLimit\\Decision::retryAfter": "4309b9f32d6ba80e"
   },
   "docs/examples/core/Reflect/forClass/about.md": {
-    "Core\\Reflect::forClass": "da45ce653a9245b6"
+    "Core\\Reflect::forClass": "92977eb14766a588"
   },
   "docs/examples/core/Reflect/forObject/about.md": {
-    "Core\\Reflect::forObject": "216f712f85b529c5"
+    "Core\\Reflect::forObject": "7ad69e9dfbc52731"
   },
   "docs/examples/core/Reflect/steps/about.md": {
-    "Core\\Reflect::steps": "c9354ab9281fac1a"
+    "Core\\Reflect::steps": "3cedddd614bb969f"
   },
   "docs/examples/core/Reflect/thisMethod/about.md": {
     "Core\\Reflect::thisMethod": "4ccfc4b23931e666"
   },
   "docs/examples/core/Reflect/typeOf/about.md": {
-    "Core\\Reflect::typeOf": "b4d8257e49e2d855"
+    "Core\\Reflect::typeOf": "a7607345159aab40"
   },
   "docs/examples/core/Reflect-AttributeInfo/field/about.md": {
-    "Core\\Reflect\\AttributeInfo::field": "b97766e116a86da4"
+    "Core\\Reflect\\AttributeInfo::field": "5e2685340d6e2174"
   },
   "docs/examples/core/Reflect-AttributeInfo/fields/about.md": {
-    "Core\\Reflect\\AttributeInfo::fields": "864eb14e02aae26f"
+    "Core\\Reflect\\AttributeInfo::fields": "873f6842756a9876"
   },
   "docs/examples/core/Reflect-AttributeInfo/name/about.md": {
-    "Core\\Reflect\\AttributeInfo::name": "e656f20e64b8198d"
+    "Core\\Reflect\\AttributeInfo::name": "aeb7a4b51ed75119"
   },
   "docs/examples/core/Reflect-AttributeInfo/parameter/about.md": {
-    "Core\\Reflect\\AttributeInfo::parameter": "8d810ba4ee405665"
+    "Core\\Reflect\\AttributeInfo::parameter": "f9b823e8d509ea3a"
   },
   "docs/examples/core/Reflect-AttributeInfo/target/about.md": {
-    "Core\\Reflect\\AttributeInfo::target": "c53e5cdac32662bb"
+    "Core\\Reflect\\AttributeInfo::target": "59301e35920c2e40"
   },
   "docs/examples/core/Reflect-ClassInfo/attributes/about.md": {
-    "Core\\Reflect\\ClassInfo::attributes": "9d6f51ae21a08112"
+    "Core\\Reflect\\ClassInfo::attributes": "e2c8626c4c4f1b57"
   },
   "docs/examples/core/Reflect-ClassInfo/call/about.md": {
-    "Core\\Reflect\\ClassInfo::call": "e3dd7ad567de92ee"
+    "Core\\Reflect\\ClassInfo::call": "54c961b592383812"
   },
   "docs/examples/core/Reflect-ClassInfo/constant/about.md": {
-    "Core\\Reflect\\ClassInfo::constant": "c429996cd3a3f587"
+    "Core\\Reflect\\ClassInfo::constant": "4a0552edff934d00"
   },
   "docs/examples/core/Reflect-ClassInfo/constants/about.md": {
-    "Core\\Reflect\\ClassInfo::constants": "755426d8641e22e4"
+    "Core\\Reflect\\ClassInfo::constants": "9d5d83d3a41ff771"
   },
   "docs/examples/core/Reflect-ClassInfo/construct/about.md": {
-    "Core\\Reflect\\ClassInfo::construct": "b5835ac750779b1b"
+    "Core\\Reflect\\ClassInfo::construct": "939be2d6dbd9c566"
   },
   "docs/examples/core/Reflect-ClassInfo/get/about.md": {
-    "Core\\Reflect\\ClassInfo::get": "1136727127776d4b"
+    "Core\\Reflect\\ClassInfo::get": "c937b975651c0877"
   },
   "docs/examples/core/Reflect-ClassInfo/hasMethod/about.md": {
-    "Core\\Reflect\\ClassInfo::hasMethod": "9eb1bbaf2edb749f"
+    "Core\\Reflect\\ClassInfo::hasMethod": "1b1aaf576e9d406b"
   },
   "docs/examples/core/Reflect-ClassInfo/hasProperty/about.md": {
-    "Core\\Reflect\\ClassInfo::hasProperty": "358634bd475d9e66"
+    "Core\\Reflect\\ClassInfo::hasProperty": "ec81cb10f93f2120"
   },
   "docs/examples/core/Reflect-ClassInfo/methods/about.md": {
-    "Core\\Reflect\\ClassInfo::methods": "20361e430f5bcaaf"
+    "Core\\Reflect\\ClassInfo::methods": "6bd7986e7f8a3adb"
   },
   "docs/examples/core/Reflect-ClassInfo/name/about.md": {
-    "Core\\Reflect\\ClassInfo::name": "9a6d76382870c4e1"
+    "Core\\Reflect\\ClassInfo::name": "39daa81e452f6110"
   },
   "docs/examples/core/Reflect-ClassInfo/parent/about.md": {
-    "Core\\Reflect\\ClassInfo::parent": "0b27bfae1df8bc83"
+    "Core\\Reflect\\ClassInfo::parent": "e2b87eccf7e82971"
   },
   "docs/examples/core/Reflect-ClassInfo/properties/about.md": {
-    "Core\\Reflect\\ClassInfo::properties": "63e6d32e56f0ccdf"
+    "Core\\Reflect\\ClassInfo::properties": "472db4f4791c3a1a"
   },
   "docs/examples/core/Reflect-ClassInfo/readableProperties/about.md": {
-    "Core\\Reflect\\ClassInfo::readableProperties": "953750871cba3573"
+    "Core\\Reflect\\ClassInfo::readableProperties": "f7c8b20f22b61224"
   },
   "docs/examples/core/Reflect-ClassInfo/set/about.md": {
-    "Core\\Reflect\\ClassInfo::set": "949af570447fc8c4"
+    "Core\\Reflect\\ClassInfo::set": "2b9066debff6d51e"
   },
   "docs/examples/core/Reflect-ConstantInfo/hasValue/about.md": {
-    "Core\\Reflect\\ConstantInfo::hasValue": "ad63514471b41e33"
+    "Core\\Reflect\\ConstantInfo::hasValue": "2c462a78e20b4421"
   },
   "docs/examples/core/Reflect-ConstantInfo/isPublic/about.md": {
-    "Core\\Reflect\\ConstantInfo::isPublic": "9ad9da8b4fbdda1f"
+    "Core\\Reflect\\ConstantInfo::isPublic": "27f01bcc05739fa2"
   },
   "docs/examples/core/Reflect-ConstantInfo/name/about.md": {
-    "Core\\Reflect\\ConstantInfo::name": "c9bf68e849874521"
+    "Core\\Reflect\\ConstantInfo::name": "40cc59f398d1ecd6"
   },
   "docs/examples/core/Reflect-EnumInfo/cases/about.md": {
-    "Core\\Reflect\\EnumInfo::cases": "25d33c590b5080ae"
+    "Core\\Reflect\\EnumInfo::cases": "3814d7ecd166dc66"
   },
   "docs/examples/core/Reflect-EnumInfo/isUnsigned/about.md": {
-    "Core\\Reflect\\EnumInfo::isUnsigned": "3d5f0595fb2466c2"
+    "Core\\Reflect\\EnumInfo::isUnsigned": "cf0a5032261a3513"
   },
   "docs/examples/core/Reflect-EnumInfo/name/about.md": {
-    "Core\\Reflect\\EnumInfo::name": "1e8c75e9247a57aa"
+    "Core\\Reflect\\EnumInfo::name": "1d7c80f897d2d253"
   },
   "docs/examples/core/Reflect-EnumInfo/of/about.md": {
-    "Core\\Reflect\\EnumInfo::of": "aa6d01bcbb375f03"
+    "Core\\Reflect\\EnumInfo::of": "ca851632da90d6cb"
   },
   "docs/examples/core/Reflect-EnumInfo/valueOf/about.md": {
-    "Core\\Reflect\\EnumInfo::valueOf": "02d4bae107d251ac"
+    "Core\\Reflect\\EnumInfo::valueOf": "6c099ccc02793955"
   },
   "docs/examples/core/Reflect-MethodInfo/isPublic/about.md": {
     "Core\\Reflect\\MethodInfo::isPublic": "7a946a5de298bc03"
@@ -2628,7 +2628,7 @@
     "Core\\Reflect\\MethodInfo::parameterCount": "37fa35b7b7428f39"
   },
   "docs/examples/core/Reflect-MethodInfo/parameters/about.md": {
-    "Core\\Reflect\\MethodInfo::parameters": "984fd2a3a7220dd1"
+    "Core\\Reflect\\MethodInfo::parameters": "dbc34cfa03f32e00"
   },
   "docs/examples/core/Reflect-ParameterInfo/name/about.md": {
     "Core\\Reflect\\ParameterInfo::name": "5dc5033219939e9f"
@@ -2640,61 +2640,61 @@
     "Core\\Reflect\\PropertyInfo::isLateInit": "7d67404595847ef0"
   },
   "docs/examples/core/Reflect-PropertyInfo/isPublic/about.md": {
-    "Core\\Reflect\\PropertyInfo::isPublic": "1528948aab64c852"
+    "Core\\Reflect\\PropertyInfo::isPublic": "90b261db74186672"
   },
   "docs/examples/core/Reflect-PropertyInfo/isReadonly/about.md": {
     "Core\\Reflect\\PropertyInfo::isReadonly": "1a291d1dd2bb41a4"
   },
   "docs/examples/core/Reflect-PropertyInfo/name/about.md": {
-    "Core\\Reflect\\PropertyInfo::name": "3bc0884861993f61"
+    "Core\\Reflect\\PropertyInfo::name": "ff7902dc9dcb92ab"
   },
   "docs/examples/core/Reflect-PropertyInfo/type/about.md": {
-    "Core\\Reflect\\PropertyInfo::type": "0c065f30d425892e"
+    "Core\\Reflect\\PropertyInfo::type": "cd2af3529aa727aa"
   },
   "docs/examples/core/Regex/compile/about.md": {
-    "Core\\Regex::compile": "51961d9961acff42"
+    "Core\\Regex::compile": "640859df9796565e"
   },
   "docs/examples/core/Regex/match/about.md": {
-    "Core\\Regex::match": "edcf52857991d526"
+    "Core\\Regex::match": "659c76bbc7a34abd"
   },
   "docs/examples/core/Regex/matchAll/about.md": {
-    "Core\\Regex::matchAll": "b1e128dac6203fbc"
+    "Core\\Regex::matchAll": "9a98a0e545238ada"
   },
   "docs/examples/core/Regex/matches/about.md": {
-    "Core\\Regex::matches": "092528fb2f91a71c"
+    "Core\\Regex::matches": "4e25d31fc062ed16"
   },
   "docs/examples/core/Regex/quote/about.md": {
-    "Core\\Regex::quote": "394d695cab62698b"
+    "Core\\Regex::quote": "5f35c016b3188eb3"
   },
   "docs/examples/core/Regex/replace/about.md": {
-    "Core\\Regex::replace": "98351daaa3c51498"
+    "Core\\Regex::replace": "88faa44f33aee163"
   },
   "docs/examples/core/Regex/replaceWith/about.md": {
-    "Core\\Regex::replaceWith": "bb0221ebd7c7e44b"
+    "Core\\Regex::replaceWith": "749426fa3f2155f8"
   },
   "docs/examples/core/Regex/split/about.md": {
-    "Core\\Regex::split": "baa17b7bf04b7bef"
+    "Core\\Regex::split": "bad68eab911b1b57"
   },
   "docs/examples/core/Regex-Match/group/about.md": {
-    "Core\\Regex\\Match::group": "7f6f058b579a9557"
+    "Core\\Regex\\Match::group": "0ebc745bf369644a"
   },
   "docs/examples/core/Regex-Match/groups/about.md": {
-    "Core\\Regex\\Match::groups": "6bfa98ae5894878e"
+    "Core\\Regex\\Match::groups": "53501e4e95994108"
   },
   "docs/examples/core/Regex-Match/offset/about.md": {
-    "Core\\Regex\\Match::offset": "84a1d7c2798a3a29"
+    "Core\\Regex\\Match::offset": "cceb36e6fc6a583f"
   },
   "docs/examples/core/Regex-Match/text/about.md": {
-    "Core\\Regex\\Match::text": "3d691d8d79d2a18c"
+    "Core\\Regex\\Match::text": "f3b889271a378496"
   },
   "docs/examples/core/Request/body/about.md": {
-    "Core\\Request::body": "0195717012b35066"
+    "Core\\Request::body": "75a61a946ee318bc"
   },
   "docs/examples/core/Request/bodyStream/about.md": {
     "Core\\Request::bodyStream": "44cc86d2453dcc38"
   },
   "docs/examples/core/Request/bytes/about.md": {
-    "Core\\Request::bytes": "1536e121ffb38147"
+    "Core\\Request::bytes": "2bbe3e4c0c22189b"
   },
   "docs/examples/core/Request/clientIp/about.md": {
     "Core\\Request::clientIp": "9c830cd3a164422d"
@@ -2742,10 +2742,10 @@
     "Core\\Request::path": "b2dc188fecc498ae"
   },
   "docs/examples/core/Request/queryParameter/about.md": {
-    "Core\\Request::queryParameter": "35d810c657030bf3"
+    "Core\\Request::queryParameter": "55ae2b1724a5206e"
   },
   "docs/examples/core/Request/queryParameters/about.md": {
-    "Core\\Request::queryParameters": "b69f3272e5275fa6"
+    "Core\\Request::queryParameters": "697e343e8b83d0ff"
   },
   "docs/examples/core/Request/queryParametersAs/about.md": {
     "Core\\Request::queryParametersAs": "57e47769b0c93736"
@@ -2880,7 +2880,7 @@
     "Core\\Router\\Match::parameters": "772eaf0235780cdf"
   },
   "docs/examples/core/Script/arguments/about.md": {
-    "Core\\Script::arguments": "afd8e45376f358ca"
+    "Core\\Script::arguments": "583de354d9239f02"
   },
   "docs/examples/core/Script/finish/about.md": {
     "Core\\Script::finish": "7f975c5ea1953eeb"
@@ -2889,7 +2889,7 @@
     "Core\\Script::onExit": "2ff273c03b876122"
   },
   "docs/examples/core/Script-ExitReport/error/about.md": {
-    "Core\\Script\\ExitReport::error": "d15f94acd9bb6460"
+    "Core\\Script\\ExitReport::error": "b2a3fdb62bf224a1"
   },
   "docs/examples/core/Script-ExitReport/memoryPeak/about.md": {
     "Core\\Script\\ExitReport::memoryPeak": "cbd06f55836bf47f"
@@ -2907,10 +2907,10 @@
     "Core\\Secret::revealBytes": "1328534397b8251a"
   },
   "docs/examples/core/Serialize/decode/about.md": {
-    "Core\\Serialize::decode": "bdcc834ec734f6e2"
+    "Core\\Serialize::decode": "c6fba5697c7ab343"
   },
   "docs/examples/core/Serialize/encode/about.md": {
-    "Core\\Serialize::encode": "305cf92affef1299"
+    "Core\\Serialize::encode": "3c460e5beacf5c77"
   },
   "docs/examples/core/Server/isDraining/about.md": {
     "Core\\Server::isDraining": "7b5a5e919e400ecf"
@@ -3048,10 +3048,10 @@
     "Core\\Str::beforeSuffix": "42717a55ce1e165b"
   },
   "docs/examples/core/Str/chunk/about.md": {
-    "Core\\Str::chunk": "3e1e697927aa3003"
+    "Core\\Str::chunk": "78b59366bcedf1aa"
   },
   "docs/examples/core/Str/codePoints/about.md": {
-    "Core\\Str::codePoints": "c3effdf9a2d44e22"
+    "Core\\Str::codePoints": "dbd9cd04ac674817"
   },
   "docs/examples/core/Str/compare/about.md": {
     "Core\\Str::compare": "dcff801e2271ac61"
@@ -3081,7 +3081,7 @@
     "Core\\Str::fromCodePoints": "65ac88eef825936b"
   },
   "docs/examples/core/Str/graphemes/about.md": {
-    "Core\\Str::graphemes": "5ba58b6a546387e1"
+    "Core\\Str::graphemes": "cd95f99aa0c5d11e"
   },
   "docs/examples/core/Str/indexOf/about.md": {
     "Core\\Str::indexOf": "ace89a36332ca484"
@@ -3099,7 +3099,7 @@
     "Core\\Str::length": "316107b28ed5851a"
   },
   "docs/examples/core/Str/lines/about.md": {
-    "Core\\Str::lines": "2a4bdfd17a2be6a7"
+    "Core\\Str::lines": "cc31b0bb989cabab"
   },
   "docs/examples/core/Str/lower/about.md": {
     "Core\\Str::lower": "d5e99ebaca949245"
@@ -3108,7 +3108,7 @@
     "Core\\Str::lowerFirst": "2caaef4f5edccdc6"
   },
   "docs/examples/core/Str/normalize/about.md": {
-    "Core\\Str::normalize": "22776eaa88970998"
+    "Core\\Str::normalize": "36ee799ceae1311d"
   },
   "docs/examples/core/Str/padEnd/about.md": {
     "Core\\Str::padEnd": "89fb2aad01de1bb3"
@@ -3126,7 +3126,7 @@
     "Core\\Str::replace": "74c5d2fb9cb1e55f"
   },
   "docs/examples/core/Str/replaceAll/about.md": {
-    "Core\\Str::replaceAll": "85f594143bda2613"
+    "Core\\Str::replaceAll": "8a787e400e480260"
   },
   "docs/examples/core/Str/replaceRange/about.md": {
     "Core\\Str::replaceRange": "846bcef5cf83a148"
@@ -3138,7 +3138,7 @@
     "Core\\Str::slice": "7e2b69844fe2daf6"
   },
   "docs/examples/core/Str/split/about.md": {
-    "Core\\Str::split": "ed54ba0c4205d70e"
+    "Core\\Str::split": "a8ffbea73c9b0c8f"
   },
   "docs/examples/core/Str/startsWith/about.md": {
     "Core\\Str::startsWith": "10b25c9a7710ac65"
@@ -3159,22 +3159,22 @@
     "Core\\Str::upperFirst": "fa36ee89266d94db"
   },
   "docs/examples/core/Str/wrap/about.md": {
-    "Core\\Str::wrap": "0aacd03d91b6103e"
+    "Core\\Str::wrap": "9a6d90485b258be8"
   },
   "docs/examples/core/Taint/assertTrusted/about.md": {
-    "Core\\Taint::assertTrusted": "6106b27154e9c3a0"
+    "Core\\Taint::assertTrusted": "390c753fcfa87f9d"
   },
   "docs/examples/core/Taint/assertTrustedBytes/about.md": {
-    "Core\\Taint::assertTrustedBytes": "6cabc6efe1ca61f6"
+    "Core\\Taint::assertTrustedBytes": "d94f27b05a080b28"
   },
   "docs/examples/core/Task/all/about.md": {
-    "Core\\Task::all": "11e767be7a3b21f7"
+    "Core\\Task::all": "4340d0af706dbc97"
   },
   "docs/examples/core/Task/map/about.md": {
-    "Core\\Task::map": "6c9bc737c83959b3"
+    "Core\\Task::map": "77aa21a645bbae7f"
   },
   "docs/examples/core/Task/runAfterResponse/about.md": {
-    "Core\\Task::runAfterResponse": "ade77c923a835524"
+    "Core\\Task::runAfterResponse": "38aef1d01d5ba460"
   },
   "docs/examples/core/Task-Channel/close/about.md": {
     "Core\\Task\\Channel::close": "82184fbc5ea00bb7"
@@ -3186,7 +3186,7 @@
     "Core\\Test::advance": "0aa32006276dea9a"
   },
   "docs/examples/core/Test/answerCli/about.md": {
-    "Core\\Test::answerCli": "009209289ef11d1c"
+    "Core\\Test::answerCli": "e252c3204b2939d4"
   },
   "docs/examples/core/Test/answerHttp/about.md": {
     "Core\\Test::answerHttp": "53b3d510019702bd"
@@ -3204,7 +3204,7 @@
     "Core\\Test::assertCalled": "68b9e9d711e3d053"
   },
   "docs/examples/core/Test/assertCompletes/about.md": {
-    "Core\\Test::assertCompletes": "5f91bc0276176a62"
+    "Core\\Test::assertCompletes": "6c3d3a21ede12a1d"
   },
   "docs/examples/core/Test/assertContains/about.md": {
     "Core\\Test::assertContains": "19a2ae5812631936"
@@ -3213,7 +3213,7 @@
     "Core\\Test::assertCount": "ea1c40f8f45949d4"
   },
   "docs/examples/core/Test/assertDoesNotThrow/about.md": {
-    "Core\\Test::assertDoesNotThrow": "c0b1797b53d470d3"
+    "Core\\Test::assertDoesNotThrow": "7775813b90b5893a"
   },
   "docs/examples/core/Test/assertEquals/about.md": {
     "Core\\Test::assertEquals": "b02c1ed3d9976247"
@@ -3234,16 +3234,16 @@
     "Core\\Test::assertSame": "5811be9e5b4d0b02"
   },
   "docs/examples/core/Test/assertThrows/about.md": {
-    "Core\\Test::assertThrows": "72d67aeb84edc17b"
+    "Core\\Test::assertThrows": "8c167188a5e0a8a1"
   },
   "docs/examples/core/Test/assertTrue/about.md": {
-    "Core\\Test::assertTrue": "ac8acfc748c87073"
+    "Core\\Test::assertTrue": "eb9ded63817d223f"
   },
   "docs/examples/core/Test/double/about.md": {
     "Core\\Test::double": "93d1ee90edb2d851"
   },
   "docs/examples/core/Test/expectFailure/about.md": {
-    "Core\\Test::expectFailure": "9d7b16ebe2e8355b"
+    "Core\\Test::expectFailure": "23c3a5f52e6f74b6"
   },
   "docs/examples/core/Test/logs/about.md": {
     "Core\\Test::logs": "3d397e2d62a75721"
@@ -3303,7 +3303,7 @@
     "Core\\Test\\Outcome::name": "da1191f08543e43c"
   },
   "docs/examples/core/Test-PushedJob/arguments/about.md": {
-    "Core\\Test\\PushedJob::arguments": "b9fcde3a83ab2312"
+    "Core\\Test\\PushedJob::arguments": "5986e0b1db946c9a"
   },
   "docs/examples/core/Test-PushedJob/id/about.md": {
     "Core\\Test\\PushedJob::id": "efcdc43e96f09241"
@@ -3372,22 +3372,22 @@
     "Core\\Test\\SentMail::attachments": "007e79d403772e76"
   },
   "docs/examples/core/Test-SentMail/bcc/about.md": {
-    "Core\\Test\\SentMail::bcc": "d7c0cf3e9eaa7126"
+    "Core\\Test\\SentMail::bcc": "fd468ef3b682c614"
   },
   "docs/examples/core/Test-SentMail/bounceTag/about.md": {
     "Core\\Test\\SentMail::bounceTag": "29f40add512b15e8"
   },
   "docs/examples/core/Test-SentMail/cc/about.md": {
-    "Core\\Test\\SentMail::cc": "6c102091ff6d3ac6"
+    "Core\\Test\\SentMail::cc": "be2c4c658d927012"
   },
   "docs/examples/core/Test-SentMail/endpoint/about.md": {
-    "Core\\Test\\SentMail::endpoint": "48f8a9d926f476ba"
+    "Core\\Test\\SentMail::endpoint": "99f01eb2e3a1f5da"
   },
   "docs/examples/core/Test-SentMail/fromName/about.md": {
     "Core\\Test\\SentMail::fromName": "7875c72797d0973e"
   },
   "docs/examples/core/Test-SentMail/html/about.md": {
-    "Core\\Test\\SentMail::html": "7b145c413b5e36d9"
+    "Core\\Test\\SentMail::html": "cdb1fee115ecc3d9"
   },
   "docs/examples/core/Test-SentMail/inReplyTo/about.md": {
     "Core\\Test\\SentMail::inReplyTo": "6cd986a4bf8d90cb"
@@ -3402,16 +3402,16 @@
     "Core\\Test\\SentMail::references": "9e8a1e7617ab7124"
   },
   "docs/examples/core/Test-SentMail/replyTo/about.md": {
-    "Core\\Test\\SentMail::replyTo": "380eb4774a4f4c8b"
+    "Core\\Test\\SentMail::replyTo": "1648764dd8bd1c79"
   },
   "docs/examples/core/Test-SentMail/subject/about.md": {
-    "Core\\Test\\SentMail::subject": "ddee234c23f53df3"
+    "Core\\Test\\SentMail::subject": "18f1f8a42da850d6"
   },
   "docs/examples/core/Test-SentMail/text/about.md": {
-    "Core\\Test\\SentMail::text": "8176700e29e5cdde"
+    "Core\\Test\\SentMail::text": "0d586c2d105e9f74"
   },
   "docs/examples/core/Test-SentMail/to/about.md": {
-    "Core\\Test\\SentMail::to": "dcd1c4837f5de777"
+    "Core\\Test\\SentMail::to": "c57e0f90b6bda4a6"
   },
   "docs/examples/core/Test-SentMail/unsubscribe/about.md": {
     "Core\\Test\\SentMail::unsubscribe": "87bc92eafa8009fb"
@@ -3459,7 +3459,7 @@
     "Core\\Time\\Date::at": "7c5c2c4f1ee14d44"
   },
   "docs/examples/core/Time-Date/compareTo/about.md": {
-    "Core\\Time\\Date::compareTo": "adc8997ae9ecae1b"
+    "Core\\Time\\Date::compareTo": "0c4948fcb9e2d1c6"
   },
   "docs/examples/core/Time-Date/day/about.md": {
     "Core\\Time\\Date::day": "d3b9b290be5db154"
@@ -3609,7 +3609,7 @@
     "Core\\Time\\DateTime::timeOfDay": "4145c7a062d41910"
   },
   "docs/examples/core/Time-DateTime/toInstant/about.md": {
-    "Core\\Time\\DateTime::toInstant": "0325994425c3fa44"
+    "Core\\Time\\DateTime::toInstant": "78eae81523c10936"
   },
   "docs/examples/core/Time-DateTime/toIso/about.md": {
     "Core\\Time\\DateTime::toIso": "6d03b5d11342313d"
@@ -3630,7 +3630,7 @@
     "Core\\Time\\DateTime::zone": "c12606861f10b310"
   },
   "docs/examples/core/Time-Duration/compareTo/about.md": {
-    "Core\\Time\\Duration::compareTo": "89d515192e3343ef"
+    "Core\\Time\\Duration::compareTo": "81632d2ec08b0308"
   },
   "docs/examples/core/Time-Duration/days/about.md": {
     "Core\\Time\\Duration::days": "502a49bf50a12db2"
@@ -3648,25 +3648,25 @@
     "Core\\Time\\Duration::milliseconds": "b900eb6efdfdd645"
   },
   "docs/examples/core/Time-Duration/minus/about.md": {
-    "Core\\Time\\Duration::minus": "4d23a04dac887dae"
+    "Core\\Time\\Duration::minus": "c00512c41bd68ce1"
   },
   "docs/examples/core/Time-Duration/minutes/about.md": {
     "Core\\Time\\Duration::minutes": "44ee5f1137e38426"
   },
   "docs/examples/core/Time-Duration/multipliedBy/about.md": {
-    "Core\\Time\\Duration::multipliedBy": "4ef68f674405e9b0"
+    "Core\\Time\\Duration::multipliedBy": "60acd959d19a2efc"
   },
   "docs/examples/core/Time-Duration/nanoseconds/about.md": {
-    "Core\\Time\\Duration::nanoseconds": "4fac7666596ca59d"
+    "Core\\Time\\Duration::nanoseconds": "60228307f1dddd31"
   },
   "docs/examples/core/Time-Duration/negated/about.md": {
-    "Core\\Time\\Duration::negated": "ae6fcaf9a038b365"
+    "Core\\Time\\Duration::negated": "9f14733a6a7d342c"
   },
   "docs/examples/core/Time-Duration/parse/about.md": {
-    "Core\\Time\\Duration::parse": "c0cb83e31b610d47"
+    "Core\\Time\\Duration::parse": "c5932215b779dbfe"
   },
   "docs/examples/core/Time-Duration/plus/about.md": {
-    "Core\\Time\\Duration::plus": "c90df40a5261f7f6"
+    "Core\\Time\\Duration::plus": "d5f7189b5fd50081"
   },
   "docs/examples/core/Time-Duration/seconds/about.md": {
     "Core\\Time\\Duration::seconds": "5928982353871d45"
@@ -3675,55 +3675,55 @@
     "Core\\Time\\Duration::toClock": "5e3fc7fee3869bb7"
   },
   "docs/examples/core/Time-Duration/toMicroseconds/about.md": {
-    "Core\\Time\\Duration::toMicroseconds": "6d398c09170e5db6"
+    "Core\\Time\\Duration::toMicroseconds": "26875ee0300c6fd7"
   },
   "docs/examples/core/Time-Duration/toMilliseconds/about.md": {
-    "Core\\Time\\Duration::toMilliseconds": "fd2975718de5a437"
+    "Core\\Time\\Duration::toMilliseconds": "d243700669e389c4"
   },
   "docs/examples/core/Time-Duration/toNanoseconds/about.md": {
-    "Core\\Time\\Duration::toNanoseconds": "7e56125364d96afe"
+    "Core\\Time\\Duration::toNanoseconds": "856567b4686a23d9"
   },
   "docs/examples/core/Time-Duration/toSeconds/about.md": {
-    "Core\\Time\\Duration::toSeconds": "2dbbb8413ca83d8d"
+    "Core\\Time\\Duration::toSeconds": "61a314c814345e46"
   },
   "docs/examples/core/Time-Duration/toString/about.md": {
-    "Core\\Time\\Duration::toString": "7b2bd2dc30210ba8"
+    "Core\\Time\\Duration::toString": "bb9c8cf3e4f68c73"
   },
   "docs/examples/core/Time-Duration/weeks/about.md": {
     "Core\\Time\\Duration::weeks": "d8342e8509435036"
   },
   "docs/examples/core/Time-Instant/compareTo/about.md": {
-    "Core\\Time\\Instant::compareTo": "266ea420dfcb418f"
+    "Core\\Time\\Instant::compareTo": "4a20c2110507c9ad"
   },
   "docs/examples/core/Time-Instant/fromEpoch/about.md": {
     "Core\\Time\\Instant::fromEpoch": "73fb8caddb7567f5"
   },
   "docs/examples/core/Time-Instant/fromIso/about.md": {
-    "Core\\Time\\Instant::fromIso": "49fc6dac57a843f3"
+    "Core\\Time\\Instant::fromIso": "d6be276ea0f79ba2"
   },
   "docs/examples/core/Time-Instant/in/about.md": {
-    "Core\\Time\\Instant::in": "cfdc2e3f261cac10"
+    "Core\\Time\\Instant::in": "08b265a3321d68a0"
   },
   "docs/examples/core/Time-Instant/minus/about.md": {
-    "Core\\Time\\Instant::minus": "77ac17b312471170"
+    "Core\\Time\\Instant::minus": "ec4ef09759642331"
   },
   "docs/examples/core/Time-Instant/plus/about.md": {
-    "Core\\Time\\Instant::plus": "d026e47840f16491"
+    "Core\\Time\\Instant::plus": "94ed921abe3fd00a"
   },
   "docs/examples/core/Time-Instant/since/about.md": {
-    "Core\\Time\\Instant::since": "1723ae08b51a073f"
+    "Core\\Time\\Instant::since": "6816e2e88a91010d"
   },
   "docs/examples/core/Time-Instant/toEpochMicros/about.md": {
-    "Core\\Time\\Instant::toEpochMicros": "6112a2e5fece0495"
+    "Core\\Time\\Instant::toEpochMicros": "594cc21953235b79"
   },
   "docs/examples/core/Time-Instant/toEpochMillis/about.md": {
-    "Core\\Time\\Instant::toEpochMillis": "11da4ef673e3e5c7"
+    "Core\\Time\\Instant::toEpochMillis": "0a67a310a42527ab"
   },
   "docs/examples/core/Time-Instant/toEpochSeconds/about.md": {
-    "Core\\Time\\Instant::toEpochSeconds": "44383a4c0a615d85"
+    "Core\\Time\\Instant::toEpochSeconds": "4cddc38e250439b8"
   },
   "docs/examples/core/Time-Instant/toIso/about.md": {
-    "Core\\Time\\Instant::toIso": "3c0885bbaac166df"
+    "Core\\Time\\Instant::toIso": "df5ff7587fc23439"
   },
   "docs/examples/core/Time-TimeOfDay/at/about.md": {
     "Core\\Time\\TimeOfDay::at": "448af125eb852277"
@@ -3762,16 +3762,16 @@
     "Core\\Time\\TimeOfDay::with": "d602d37f7eda439b"
   },
   "docs/examples/core/Time-Zone/fixed/about.md": {
-    "Core\\Time\\Zone::fixed": "9ebb2e01302dd6a7"
+    "Core\\Time\\Zone::fixed": "8b38c69bdc6f1206"
   },
   "docs/examples/core/Time-Zone/of/about.md": {
-    "Core\\Time\\Zone::of": "a54fd2a4a9ffddb7"
+    "Core\\Time\\Zone::of": "e33181c8f231d822"
   },
   "docs/examples/core/Time-Zone/offsetAt/about.md": {
-    "Core\\Time\\Zone::offsetAt": "706f5397fc3b0a46"
+    "Core\\Time\\Zone::offsetAt": "a02c88223cf3085c"
   },
   "docs/examples/core/Time-Zone/system/about.md": {
-    "Core\\Time\\Zone::system": "fc1b44b6416800a1"
+    "Core\\Time\\Zone::system": "c15e72c5be99c2b9"
   },
   "docs/examples/core/Topic/publish/about.md": {
     "Core\\Topic::publish": "834f60a9b62e7dd2"
@@ -3789,7 +3789,7 @@
     "Core\\Totp::code": "956450550e910d76"
   },
   "docs/examples/core/Uri/buildQuery/about.md": {
-    "Core\\Uri::buildQuery": "4607a63ae4ad9a0e"
+    "Core\\Uri::buildQuery": "ef43c7f3631a4469"
   },
   "docs/examples/core/Uri/compareTo/about.md": {
     "Core\\Uri::compareTo": "51f5a4967574bf9f"
@@ -3843,7 +3843,7 @@
     "Core\\Uri::toString": "a88ffb275a04119c"
   },
   "docs/examples/core/Uri/tryParse/about.md": {
-    "Core\\Uri::tryParse": "93aa96f20d00d7d4"
+    "Core\\Uri::tryParse": "f157c4cd8f3e7439"
   },
   "docs/examples/core/Uri/userInfo/about.md": {
     "Core\\Uri::userInfo": "bbb1473535dc0879"
@@ -3855,22 +3855,22 @@
     "Core\\Uri::with": "20e3026e4f042b17"
   },
   "docs/examples/core/Uri/withQueryParameter/about.md": {
-    "Core\\Uri::withQueryParameter": "8ee432e155e6238b"
+    "Core\\Uri::withQueryParameter": "3b76bcb029bdb720"
   },
   "docs/examples/core/Uuid/format/about.md": {
-    "Core\\Uuid::format": "f8f9cfddb3beb040"
+    "Core\\Uuid::format": "87b7760fdc356206"
   },
   "docs/examples/core/Uuid/fromBytes/about.md": {
     "Core\\Uuid::fromBytes": "bf8f24d0205c40c6"
   },
   "docs/examples/core/Uuid/parse/about.md": {
-    "Core\\Uuid::parse": "9d8e089868cd4ea6"
+    "Core\\Uuid::parse": "09a9e24a8a7d5e5b"
   },
   "docs/examples/core/Uuid/toBytes/about.md": {
     "Core\\Uuid::toBytes": "27c05b6293f0d152"
   },
   "docs/examples/core/Uuid/toString/about.md": {
-    "Core\\Uuid::toString": "8a2f4b5dac147160"
+    "Core\\Uuid::toString": "195d6dfb4cb97707"
   },
   "docs/examples/core/Uuid/tryParse/about.md": {
     "Core\\Uuid::tryParse": "b77af650d8b0e697"
@@ -3882,7 +3882,7 @@
     "Core\\Uuid::v7": "eda26b5dfdf09fbe"
   },
   "docs/examples/core/Validate/isAscii/about.md": {
-    "Core\\Validate::isAscii": "a266c344870d0f0e"
+    "Core\\Validate::isAscii": "ad1ac0351420b156"
   },
   "docs/examples/core/Validate/isDomain/about.md": {
     "Core\\Validate::isDomain": "30f256ff0499c92d"
@@ -3891,13 +3891,13 @@
     "Core\\Validate::isEmail": "3d41aaa82266f058"
   },
   "docs/examples/core/Validate/isIp/about.md": {
-    "Core\\Validate::isIp": "ce32ce44ced9ac8d"
+    "Core\\Validate::isIp": "c098259e35234b7e"
   },
   "docs/examples/core/Validate/isMac/about.md": {
     "Core\\Validate::isMac": "f613e4c1d4787ae7"
   },
   "docs/examples/core/Validate/isPrintable/about.md": {
-    "Core\\Validate::isPrintable": "4e1a3df86bf0eb77"
+    "Core\\Validate::isPrintable": "612943d4e6e67946"
   },
   "docs/examples/core/WebPush/applicationServerKey/about.md": {
     "Core\\WebPush::applicationServerKey": "180930d1c52dcbdf"
@@ -3918,7 +3918,7 @@
     "Core\\WebPush\\Subscription::endpoint": "ca3b85b4f75f97c0"
   },
   "docs/examples/core/Xml/parse/about.md": {
-    "Core\\Xml::parse": "82c7254f6739cc2b"
+    "Core\\Xml::parse": "15caacf4a810ba56"
   },
   "docs/examples/core/Xml/reader/about.md": {
     "Core\\Xml::reader": "4be947b1b7cf9364"
@@ -3939,7 +3939,7 @@
     "Core\\Xml\\Node::name": "d942261d1fa48b40"
   },
   "docs/examples/core/Xml-Node/namespaceUri/about.md": {
-    "Core\\Xml\\Node::namespaceUri": "ff57e1fbba3d9db3"
+    "Core\\Xml\\Node::namespaceUri": "f0cc314268c21028"
   },
   "docs/examples/core/Xml-Node/source/about.md": {
     "Core\\Xml\\Node::source": "9c32a5810ff568dd"
@@ -3951,7 +3951,7 @@
     "Core\\Xml\\Reader::depth": "dea96c9f8c064974"
   },
   "docs/examples/core/Xml-Reader/read/about.md": {
-    "Core\\Xml\\Reader::read": "62c7e560eb28d385"
+    "Core\\Xml\\Reader::read": "6056338834a7d029"
   },
   "docs/examples/core/Xml-Writer/endDocument/about.md": {
     "Core\\Xml\\Writer::endDocument": "13efa6bb62d81692"
@@ -4077,7 +4077,7 @@
     "lang:classes/propertyobserver": "f0d934f68a6b7ca4"
   },
   "docs/examples/lang/classes/revocable-objects/about.md": {
-    "lang:classes/revocable-objects": "98470ab5463dce36"
+    "lang:classes/revocable-objects": "ebf424ee119eba8c"
   },
   "docs/examples/lang/classes/stringable/about.md": {
     "lang:classes/stringable": "3ccc9a5c650887ad"
@@ -5474,7 +5474,7 @@
   "guides/how-to-use/receiving-mail.mdx": {
     "Core\\Imap::open": "4b0772bcd0e545a9",
     "Core\\Imap\\Folder::delete": "9936d33eac887cba",
-    "Core\\Imap\\Folder::fetch": "7fe48a23d642d2d7",
+    "Core\\Imap\\Folder::fetch": "3bd2681c3390d6de",
     "Core\\Imap\\Folder::flag": "6d7e95f87cd220ba",
     "Core\\Imap\\Folder::markSeen": "31f54cf7d083895e",
     "Core\\Imap\\Folder::markUnseen": "d184ac4354d9e254",
@@ -5499,12 +5499,12 @@
   },
   "guides/how-to-use/sending-mail.mdx": {
     "Core\\Mail::preview": "9cbfa28c0be8a922",
-    "Core\\Mail::send": "371192f0536bdac0",
-    "Core\\Mail\\Address::of": "3bea18434d849b66",
-    "Core\\Mail\\Attachment::fromBytes": "e66e04c2e9b3562d",
+    "Core\\Mail::send": "11aebedeac1909ed",
+    "Core\\Mail\\Address::of": "23ef1b8eed037377",
+    "Core\\Mail\\Attachment::fromBytes": "394bfd08340ab7df",
     "Core\\Mail\\Attachment::fromFile": "6d36b14e34ba1d3b",
     "Core\\Mail\\Attachment::inlineFile": "6312d4b75c7042aa",
-    "Core\\Mail\\Attachment::src": "5089b3311aa99dfe",
+    "Core\\Mail\\Attachment::src": "deab56b34ccbfaf9",
     "Core\\Mail\\Preview::html": "3684792f9adcf9b9",
     "Core\\Mail\\Preview::keptCss": "537cd22d346181be",
     "Core\\Mail\\Preview::unusedCss": "07d1c16129bee713",
@@ -5561,10 +5561,10 @@
     "Core\\Arr::append": "3dae89de936edcb8"
   },
   "help:Core\\Arr::appendAll": {
-    "Core\\Arr::appendAll": "297bad8fa82d9c38"
+    "Core\\Arr::appendAll": "395aca87f1b95ee8"
   },
   "help:Core\\Arr::average": {
-    "Core\\Arr::average": "5f0c3ed80b8d43b7"
+    "Core\\Arr::average": "85df46bea6aab1d5"
   },
   "help:Core\\Arr::chunk": {
     "Core\\Arr::chunk": "86b1dfd9adfcb9bf"
@@ -5579,7 +5579,7 @@
     "Core\\Arr::count": "b05c7cbe69b3ef82"
   },
   "help:Core\\Arr::difference": {
-    "Core\\Arr::difference": "eed51c42ebd7e4ac"
+    "Core\\Arr::difference": "d9dbf52f234389db"
   },
   "help:Core\\Arr::fill": {
     "Core\\Arr::fill": "37a0998031848941"
@@ -5606,19 +5606,19 @@
     "Core\\Arr::flatten": "8807e57ce9198381"
   },
   "help:Core\\Arr::flattenDeep": {
-    "Core\\Arr::flattenDeep": "d4c50ba28833fdd2"
+    "Core\\Arr::flattenDeep": "41a1a867159c0ae0"
   },
   "help:Core\\Arr::flip": {
     "Core\\Arr::flip": "debab2375a94ed09"
   },
   "help:Core\\Arr::from": {
-    "Core\\Arr::from": "cb937d388a5e18ec"
+    "Core\\Arr::from": "1d948b01287ea65f"
   },
   "help:Core\\Arr::fromKeysAndValues": {
     "Core\\Arr::fromKeysAndValues": "64e30403754a959d"
   },
   "help:Core\\Arr::groupBy": {
-    "Core\\Arr::groupBy": "3c61858674100162"
+    "Core\\Arr::groupBy": "ebf4c7bcb0cad59b"
   },
   "help:Core\\Arr::groupCounts": {
     "Core\\Arr::groupCounts": "bee1c52c4f464298"
@@ -5627,13 +5627,13 @@
     "Core\\Arr::hasKey": "059a182aeb0bda3f"
   },
   "help:Core\\Arr::intersection": {
-    "Core\\Arr::intersection": "ba4c3ead9bdb713b"
+    "Core\\Arr::intersection": "c8292f64577ef3f8"
   },
   "help:Core\\Arr::isEmpty": {
     "Core\\Arr::isEmpty": "f69782eb5c7ea86f"
   },
   "help:Core\\Arr::isList": {
-    "Core\\Arr::isList": "7e5138b2c409a713"
+    "Core\\Arr::isList": "ee2ae8f3fadd7018"
   },
   "help:Core\\Arr::keyOf": {
     "Core\\Arr::keyOf": "1bf68ca35c2e3297"
@@ -5654,19 +5654,19 @@
     "Core\\Arr::mapKeys": "4ce823240a9ddaa6"
   },
   "help:Core\\Arr::max": {
-    "Core\\Arr::max": "7426200d65a5b5f0"
+    "Core\\Arr::max": "7c408a998776fd43"
   },
   "help:Core\\Arr::min": {
-    "Core\\Arr::min": "4b04cf927ece1a8d"
+    "Core\\Arr::min": "029b5cca21525f5a"
   },
   "help:Core\\Arr::Order": {
     "Core\\Arr::Order": "c80ce094b32507ba"
   },
   "help:Core\\Arr::overlay": {
-    "Core\\Arr::overlay": "ef0f08d087ea1e3b"
+    "Core\\Arr::overlay": "538a835bb7597323"
   },
   "help:Core\\Arr::overlayDeep": {
-    "Core\\Arr::overlayDeep": "5852c5fce283e6e9"
+    "Core\\Arr::overlayDeep": "167fd32e0d604f3b"
   },
   "help:Core\\Arr::padEnd": {
     "Core\\Arr::padEnd": "9f57c620d6566374"
@@ -5678,7 +5678,7 @@
     "Core\\Arr::prepend": "3bfcb40c93cc0b97"
   },
   "help:Core\\Arr::product": {
-    "Core\\Arr::product": "8e4902cbf1c4504c"
+    "Core\\Arr::product": "a4ab45f7d3e6dbcf"
   },
   "help:Core\\Arr::range": {
     "Core\\Arr::range": "1b62c5471487bea9"
@@ -5702,19 +5702,19 @@
     "Core\\Arr::slice": "593f93223d9082c2"
   },
   "help:Core\\Arr::sort": {
-    "Core\\Arr::sort": "d36f379b50fda87c"
+    "Core\\Arr::sort": "b2e315ee94b8cc4f"
   },
   "help:Core\\Arr::sortByKey": {
-    "Core\\Arr::sortByKey": "52047be17fb3f072"
+    "Core\\Arr::sortByKey": "27f37ddcde1f8bce"
   },
   "help:Core\\Arr::sum": {
-    "Core\\Arr::sum": "0a13dc10018162dc"
+    "Core\\Arr::sum": "e635da0c75f45878"
   },
   "help:Core\\Arr::underlay": {
-    "Core\\Arr::underlay": "c84c42ee93998407"
+    "Core\\Arr::underlay": "c6d4e738216b67ae"
   },
   "help:Core\\Arr::unique": {
-    "Core\\Arr::unique": "c04bc03c418607a6"
+    "Core\\Arr::unique": "47b8caa33c83a578"
   },
   "help:Core\\Arr::values": {
     "Core\\Arr::values": "db27228551cc385f"
@@ -5729,25 +5729,25 @@
     "Core\\Arr::withoutNull": "d54d78e3b7c5219e"
   },
   "help:Core\\Ast::parse": {
-    "Core\\Ast::parse": "3f1b273714365c6f"
+    "Core\\Ast::parse": "4f06b63d2a0422af"
   },
   "help:Core\\Ast\\Node::children": {
-    "Core\\Ast\\Node::children": "b50071cdfee43a66"
+    "Core\\Ast\\Node::children": "485aadb8b7c98f68"
   },
   "help:Core\\Ast\\Node::column": {
-    "Core\\Ast\\Node::column": "4c74b54dc70fa09c"
+    "Core\\Ast\\Node::column": "eda3434973c5d4c1"
   },
   "help:Core\\Ast\\Node::kind": {
-    "Core\\Ast\\Node::kind": "165ea9a80b8033f7"
+    "Core\\Ast\\Node::kind": "182bfdd9307f70de"
   },
   "help:Core\\Ast\\Node::line": {
-    "Core\\Ast\\Node::line": "b4a2d9c6be296d66"
+    "Core\\Ast\\Node::line": "f3abc79c9741846a"
   },
   "help:Core\\Ast\\Node::nodes": {
-    "Core\\Ast\\Node::nodes": "29522e0571480eb7"
+    "Core\\Ast\\Node::nodes": "68a8c8b69b21b772"
   },
   "help:Core\\Ast\\Node::offset": {
-    "Core\\Ast\\Node::offset": "fa90777192f3f999"
+    "Core\\Ast\\Node::offset": "3e2bbc85adb5052e"
   },
   "help:Core\\Attributes::all": {
     "Core\\Attributes::all": "132c714ffd26191a"
@@ -5876,7 +5876,7 @@
     "Core\\Bytes::startsWith": "e2a3e2a7251dabec"
   },
   "help:Core\\Bytes::unpack": {
-    "Core\\Bytes::unpack": "7fadc8e6fa4ccb78"
+    "Core\\Bytes::unpack": "fbbf457579ad96c0"
   },
   "help:Core\\Cache::memory": {
     "Core\\Cache::memory": "6282aafcc6f30c1a"
@@ -5885,7 +5885,7 @@
     "Core\\Cache::shared": "938111878ecbdf78"
   },
   "help:Core\\Cache\\SecretEntry::of": {
-    "Core\\Cache\\SecretEntry::of": "3aeb98934358d4f1"
+    "Core\\Cache\\SecretEntry::of": "0bd2073fb24804f1"
   },
   "help:Core\\Cache\\Store::forget": {
     "Core\\Cache\\Store::forget": "b565bfa1356b6f8d"
@@ -5918,13 +5918,13 @@
     "Core\\Cldr::PluralCategory": "b10747880432bc72"
   },
   "help:Core\\Cli::arguments": {
-    "Core\\Cli::arguments": "4fffc74c52fa976f"
+    "Core\\Cli::arguments": "27e996c5d9eab847"
   },
   "help:Core\\Cli::ask": {
-    "Core\\Cli::ask": "d98abfc554c84015"
+    "Core\\Cli::ask": "f26cbfd7d26720f6"
   },
   "help:Core\\Cli::askSecret": {
-    "Core\\Cli::askSecret": "e687008cf9c09c6c"
+    "Core\\Cli::askSecret": "237850b262dc0c84"
   },
   "help:Core\\Cli::colorDepth": {
     "Core\\Cli::colorDepth": "15bf86897bc7e708"
@@ -5933,10 +5933,10 @@
     "Core\\Cli::ColorDepth": "6d0ba8a030c5e78f"
   },
   "help:Core\\Cli::confirm": {
-    "Core\\Cli::confirm": "cd16d48541fe9109"
+    "Core\\Cli::confirm": "c040e9c7527527ce"
   },
   "help:Core\\Cli::displayWidth": {
-    "Core\\Cli::displayWidth": "f0693871b3aab816"
+    "Core\\Cli::displayWidth": "e88855723ba27d9f"
   },
   "help:Core\\Cli::escape": {
     "Core\\Cli::escape": "2777140c69762975"
@@ -5948,16 +5948,16 @@
     "Core\\Cli::isTty": "e1f037508efb9e08"
   },
   "help:Core\\Cli::select": {
-    "Core\\Cli::select": "f152423709fe33e5"
+    "Core\\Cli::select": "34326e7d3d21e6df"
   },
   "help:Core\\Cli::selectMany": {
-    "Core\\Cli::selectMany": "4c35a37b7f5c954e"
+    "Core\\Cli::selectMany": "e515ad1cd1941514"
   },
   "help:Core\\Cli::showLive": {
     "Core\\Cli::showLive": "b61b05b417dc079d"
   },
   "help:Core\\Cli::showProgress": {
-    "Core\\Cli::showProgress": "2901576f5c411b00"
+    "Core\\Cli::showProgress": "49ad3380a00b4305"
   },
   "help:Core\\Cli::Stream": {
     "Core\\Cli::Stream": "06dec3e7aaf51a24"
@@ -5966,34 +5966,34 @@
     "Core\\Cli::width": "fb29e9244e8578b9"
   },
   "help:Core\\Cli::write": {
-    "Core\\Cli::write": "c158e87b71f686ac"
+    "Core\\Cli::write": "0dc7be74a2deefb5"
   },
   "help:Core\\Cli\\Color::index": {
-    "Core\\Cli\\Color::index": "98c38a2004f2e9f4"
+    "Core\\Cli\\Color::index": "d065b7f402f81186"
   },
   "help:Core\\Cli\\Color::rgb": {
-    "Core\\Cli\\Color::rgb": "d06baba7efe911ee"
+    "Core\\Cli\\Color::rgb": "e0d5e0199f72b629"
   },
   "help:Core\\Cli\\Live::set": {
-    "Core\\Cli\\Live::set": "ec5700d8ca80592a"
+    "Core\\Cli\\Live::set": "192de9ee16d66290"
   },
   "help:Core\\Cli\\NotInteractive": {
     "Core\\Cli\\NotInteractive": "dce70c778c4bcd74"
   },
   "help:Core\\Cli\\Progress::advance": {
-    "Core\\Cli\\Progress::advance": "b5f084626ead4497"
+    "Core\\Cli\\Progress::advance": "5f038209cd2b61ee"
   },
   "help:Core\\Cli\\Style::of": {
-    "Core\\Cli\\Style::of": "4017aec155464d04"
+    "Core\\Cli\\Style::of": "16fb323f4df96568"
   },
   "help:Core\\Cli\\Text::plain": {
-    "Core\\Cli\\Text::plain": "38dc1135f32080d0"
+    "Core\\Cli\\Text::plain": "4378b6c29eda53eb"
   },
   "help:Core\\Cli\\Text::styled": {
-    "Core\\Cli\\Text::styled": "9b500e3fe4bb7c17"
+    "Core\\Cli\\Text::styled": "ca81f7e1adacf017"
   },
   "help:Core\\Cli\\Text::text": {
-    "Core\\Cli\\Text::text": "5a7ad8134c33b4e5"
+    "Core\\Cli\\Text::text": "5838d907b0a4215d"
   },
   "help:Core\\Command::completions": {
     "Core\\Command::completions": "9c7cff3b89670ba2"
@@ -6068,7 +6068,7 @@
     "Core\\Crypto::generateKey": "157f8a1a6045f229"
   },
   "help:Core\\Crypto::generateKeyPair": {
-    "Core\\Crypto::generateKeyPair": "5c3e4048452dfe1a"
+    "Core\\Crypto::generateKeyPair": "639219ab7b9306ed"
   },
   "help:Core\\Crypto::open": {
     "Core\\Crypto::open": "d047da3793eb53e6"
@@ -6077,34 +6077,34 @@
     "Core\\Crypto::seal": "6e19bb2ab3ad5448"
   },
   "help:Core\\Crypto::sign": {
-    "Core\\Crypto::sign": "7c7dd453a9ee1493"
+    "Core\\Crypto::sign": "9e098088850de22c"
   },
   "help:Core\\Crypto::verify": {
-    "Core\\Crypto::verify": "4dec36a6f55dcd98"
+    "Core\\Crypto::verify": "bbf55a5545f61732"
   },
   "help:Core\\Crypto\\KeyKind": {
     "Core\\Crypto\\KeyKind": "220488e3cf5d17fe"
   },
   "help:Core\\Crypto\\KeyPair::publicKey": {
-    "Core\\Crypto\\KeyPair::publicKey": "8c3c0e297d73f233"
+    "Core\\Crypto\\KeyPair::publicKey": "685dab89cd60c61c"
   },
   "help:Core\\Crypto\\KeyPair::read": {
-    "Core\\Crypto\\KeyPair::read": "b851ae233cd70fb5"
+    "Core\\Crypto\\KeyPair::read": "cda954e3c94c9ef6"
   },
   "help:Core\\Crypto\\KeyPair::write": {
-    "Core\\Crypto\\KeyPair::write": "53158cc65d34054a"
+    "Core\\Crypto\\KeyPair::write": "d2d291ecfbeb10fd"
   },
   "help:Core\\Crypto\\PublicKey::Format": {
     "Core\\Crypto\\PublicKey::Format": "f5205968f8461c61"
   },
   "help:Core\\Crypto\\PublicKey::kind": {
-    "Core\\Crypto\\PublicKey::kind": "d15b7d00f598016d"
+    "Core\\Crypto\\PublicKey::kind": "56deb486315a1d3d"
   },
   "help:Core\\Crypto\\PublicKey::read": {
-    "Core\\Crypto\\PublicKey::read": "c1f8e0de975db784"
+    "Core\\Crypto\\PublicKey::read": "4d4997046cdd5cd8"
   },
   "help:Core\\Crypto\\PublicKey::write": {
-    "Core\\Crypto\\PublicKey::write": "07e2acaa7d93a900"
+    "Core\\Crypto\\PublicKey::write": "45c2d4b86fdc81d7"
   },
   "help:Core\\Csrf::issue": {
     "Core\\Csrf::issue": "6a95783072898c64"
@@ -6128,7 +6128,7 @@
     "Core\\Db::connect": "4eef99d865d5ae68"
   },
   "help:Core\\Db::inList": {
-    "Core\\Db::inList": "5b2ed6f14e3825f3"
+    "Core\\Db::inList": "03917a3da67fac24"
   },
   "help:Core\\Db::open": {
     "Core\\Db::open": "0f50517843a6767e"
@@ -6167,7 +6167,7 @@
     "Core\\Db\\Connection::executeMany": "943173c0a7099f13"
   },
   "help:Core\\Db\\Connection::isOpen": {
-    "Core\\Db\\Connection::isOpen": "65906f61f229e8f9"
+    "Core\\Db\\Connection::isOpen": "fc5ee0fe4d04b50b"
   },
   "help:Core\\Db\\Connection::query": {
     "Core\\Db\\Connection::query": "50abaadef6792737"
@@ -6176,7 +6176,7 @@
     "Core\\Db\\Connection::queryAs": "93d6d506001dd09d"
   },
   "help:Core\\Db\\Connection::queryEach": {
-    "Core\\Db\\Connection::queryEach": "5a991c715dca528c"
+    "Core\\Db\\Connection::queryEach": "77fb9230a5a352a6"
   },
   "help:Core\\Db\\Connection::queryEachAs": {
     "Core\\Db\\Connection::queryEachAs": "5425542b6c9b05bc"
@@ -6200,7 +6200,7 @@
     "Core\\Db\\Isolation": "026a3b8894d8b4e0"
   },
   "help:Core\\Db\\Plan::steps": {
-    "Core\\Db\\Plan::steps": "dc67a36a85852c8f"
+    "Core\\Db\\Plan::steps": "1487fb07e2a00492"
   },
   "help:Core\\Db\\Plan\\Step::grade": {
     "Core\\Db\\Plan\\Step::grade": "50c67a2a9e28f1b3"
@@ -6209,13 +6209,13 @@
     "Core\\Db\\Plan\\Step::Grade": "d88ec8dd10ab6545"
   },
   "help:Core\\Db\\Plan\\Step::isRefused": {
-    "Core\\Db\\Plan\\Step::isRefused": "2dd7feec97ba5170"
+    "Core\\Db\\Plan\\Step::isRefused": "4fca92e1715f4346"
   },
   "help:Core\\Db\\Plan\\Step::reason": {
-    "Core\\Db\\Plan\\Step::reason": "025333ca0b3ca96c"
+    "Core\\Db\\Plan\\Step::reason": "c4eff1ba8d7c96ea"
   },
   "help:Core\\Db\\Plan\\Step::sql": {
-    "Core\\Db\\Plan\\Step::sql": "11befacf82c6ec34"
+    "Core\\Db\\Plan\\Step::sql": "b0fc59e0e5212dde"
   },
   "help:Core\\Db\\RolledBack": {
     "Core\\Db\\RolledBack": "b6728dbaa5ad2f44"
@@ -6299,10 +6299,10 @@
     "Core\\Db\\Transaction::execute": "b2db1ae4ac45b6b3"
   },
   "help:Core\\Db\\Transaction::executeMany": {
-    "Core\\Db\\Transaction::executeMany": "28adc5ba54459161"
+    "Core\\Db\\Transaction::executeMany": "f79761491014eef6"
   },
   "help:Core\\Db\\Transaction::query": {
-    "Core\\Db\\Transaction::query": "1f8e64131091ed76"
+    "Core\\Db\\Transaction::query": "75a1b767c66bc919"
   },
   "help:Core\\Db\\Transaction::queryAs": {
     "Core\\Db\\Transaction::queryAs": "5d7bc9fa3a6ff38e"
@@ -6329,10 +6329,10 @@
     "Core\\Db\\Write::lastId": "8e3018ba7e1b9467"
   },
   "help:Core\\Debug::coverage": {
-    "Core\\Debug::coverage": "d3e41d2bb7300a43"
+    "Core\\Debug::coverage": "7dcd4a7f35686a7f"
   },
   "help:Core\\Debug::dump": {
-    "Core\\Debug::dump": "6937fb8f231b7278"
+    "Core\\Debug::dump": "386f4db4dc1277ef"
   },
   "help:Core\\Debug::recordIfArmed": {
     "Core\\Debug::recordIfArmed": "8d6892a0f8a98c2d"
@@ -6341,22 +6341,22 @@
     "Core\\Debug::render": "d19db7bacfce724f"
   },
   "help:Core\\Debug::startCoverage": {
-    "Core\\Debug::startCoverage": "e3a0964df830967b"
+    "Core\\Debug::startCoverage": "eab7498cd7af10e0"
   },
   "help:Core\\Debug::startProfile": {
-    "Core\\Debug::startProfile": "f5b46d9951bb27c7"
+    "Core\\Debug::startProfile": "76052b97434d980f"
   },
   "help:Core\\Debug::startTrace": {
     "Core\\Debug::startTrace": "30c5bca940438f3d"
   },
   "help:Core\\Debug::stopCoverage": {
-    "Core\\Debug::stopCoverage": "67bbe12141d473f9"
+    "Core\\Debug::stopCoverage": "a17f01d886a0527e"
   },
   "help:Core\\Debug::stopProfile": {
-    "Core\\Debug::stopProfile": "5000d42fe6284a6b"
+    "Core\\Debug::stopProfile": "d46c41f4dee2c56b"
   },
   "help:Core\\Debug::stopTrace": {
-    "Core\\Debug::stopTrace": "f9021c7678eadbf6"
+    "Core\\Debug::stopTrace": "a1940020b407e0e0"
   },
   "help:Core\\Decimal::allocate": {
     "Core\\Decimal::allocate": "69ae4b7cd31672a7"
@@ -6386,37 +6386,37 @@
     "Core\\DeprecatedError": "2583149d203ec7cb"
   },
   "help:Core\\Encoding::decodeText": {
-    "Core\\Encoding::decodeText": "971a45486fc83da2"
+    "Core\\Encoding::decodeText": "396a9f5aec8c7098"
   },
   "help:Core\\Encoding::encodeText": {
-    "Core\\Encoding::encodeText": "1f3a3a147b438b48"
+    "Core\\Encoding::encodeText": "ffa6601e6ce496dd"
   },
   "help:Core\\Encoding::fromBase32": {
-    "Core\\Encoding::fromBase32": "df7dd3d75205600c"
+    "Core\\Encoding::fromBase32": "dbe905f7dd5d814d"
   },
   "help:Core\\Encoding::fromBase64": {
-    "Core\\Encoding::fromBase64": "f3684bcad3983021"
+    "Core\\Encoding::fromBase64": "95dd2f134e55adb4"
   },
   "help:Core\\Encoding::fromBase64Url": {
-    "Core\\Encoding::fromBase64Url": "e297abe36e197f04"
+    "Core\\Encoding::fromBase64Url": "84887f962979dc9c"
   },
   "help:Core\\Encoding::fromHex": {
-    "Core\\Encoding::fromHex": "b92e023b9d2ec245"
+    "Core\\Encoding::fromHex": "f6cd449bfec176f1"
   },
   "help:Core\\Encoding::isValidText": {
-    "Core\\Encoding::isValidText": "374a63ffa1ef5d0b"
+    "Core\\Encoding::isValidText": "043331c5cf260e33"
   },
   "help:Core\\Encoding::toBase32": {
-    "Core\\Encoding::toBase32": "8c652b1922434ff6"
+    "Core\\Encoding::toBase32": "26451cd7e5f0f343"
   },
   "help:Core\\Encoding::toBase64": {
-    "Core\\Encoding::toBase64": "345e802922cc5776"
+    "Core\\Encoding::toBase64": "d8ecb45bc5d09197"
   },
   "help:Core\\Encoding::toBase64Url": {
-    "Core\\Encoding::toBase64Url": "bf7bd2130356bd56"
+    "Core\\Encoding::toBase64Url": "962f5b4ca400dceb"
   },
   "help:Core\\Encoding::toHex": {
-    "Core\\Encoding::toHex": "106b4f4763a2ccc0"
+    "Core\\Encoding::toHex": "8125f912512110aa"
   },
   "help:Core\\Env::all": {
     "Core\\Env::all": "83f6c7d1896000fc"
@@ -6527,7 +6527,7 @@
     "Core\\Hash::Digest": "5d2d6f688ea0665c"
   },
   "help:Core\\Hash::equals": {
-    "Core\\Hash::equals": "467186afd14054db"
+    "Core\\Hash::equals": "03ca16f6caeae3d3"
   },
   "help:Core\\Hash::hmac": {
     "Core\\Hash::hmac": "d1aaf2e52ef0cb0d"
@@ -6563,13 +6563,13 @@
     "Core\\Html::attributes": "5df2366742c1dd44"
   },
   "help:Core\\Html::escape": {
-    "Core\\Html::escape": "1a37e9868c4d2e8b"
+    "Core\\Html::escape": "b1406746c2b07015"
   },
   "help:Core\\Html::fromSource": {
-    "Core\\Html::fromSource": "af9d1cb33a12c764"
+    "Core\\Html::fromSource": "6c98029a06e37145"
   },
   "help:Core\\Html::join": {
-    "Core\\Html::join": "73ffc0f13e25ea7a"
+    "Core\\Html::join": "b0845cbcd48c5e51"
   },
   "help:Core\\Html::later": {
     "Core\\Html::later": "dfe0c7e099d4b14e"
@@ -6578,19 +6578,19 @@
     "Core\\Html::mergeAttributes": "a35770c3c0bd941e"
   },
   "help:Core\\Html::parse": {
-    "Core\\Html::parse": "98470a5bb7f044f2"
+    "Core\\Html::parse": "ac4b83bb707c0fa4"
   },
   "help:Core\\Html::sanitize": {
-    "Core\\Html::sanitize": "ac50d664d90c0fbb"
+    "Core\\Html::sanitize": "e5f504be799652dc"
   },
   "help:Core\\Html::toSource": {
-    "Core\\Html::toSource": "8dce1f0455ee49ee"
+    "Core\\Html::toSource": "b64b3ed3eec21176"
   },
   "help:Core\\Http::allowUrl": {
-    "Core\\Http::allowUrl": "77b6195faab0e269"
+    "Core\\Http::allowUrl": "26d70fdd1a1aeed0"
   },
   "help:Core\\Http::methodName": {
-    "Core\\Http::methodName": "b9e4508d40df23d1"
+    "Core\\Http::methodName": "61f036f994e8e68e"
   },
   "help:Core\\Http\\Client::delete": {
     "Core\\Http\\Client::delete": "272df949acf915fd"
@@ -6602,19 +6602,19 @@
     "Core\\Http\\Client::head": "69ed3bfa82e5e0ae"
   },
   "help:Core\\Http\\Client::openSocket": {
-    "Core\\Http\\Client::openSocket": "c9f7596d6bdcc508"
+    "Core\\Http\\Client::openSocket": "76e3396fcf1b9f65"
   },
   "help:Core\\Http\\Client::openStream": {
-    "Core\\Http\\Client::openStream": "f70952c3a24dc423"
+    "Core\\Http\\Client::openStream": "cf5674b7608f1d90"
   },
   "help:Core\\Http\\Client::patch": {
-    "Core\\Http\\Client::patch": "a711bb92b236bce1"
+    "Core\\Http\\Client::patch": "3c1ebf8d184d5210"
   },
   "help:Core\\Http\\Client::post": {
-    "Core\\Http\\Client::post": "490e2b12ce5ffd9d"
+    "Core\\Http\\Client::post": "5b434fa47d2b2720"
   },
   "help:Core\\Http\\Client::put": {
-    "Core\\Http\\Client::put": "05855c2558292a63"
+    "Core\\Http\\Client::put": "dae962e5e9edeec9"
   },
   "help:Core\\Http\\Client::request": {
     "Core\\Http\\Client::request": "8955df0bfb923ed0"
@@ -6629,40 +6629,40 @@
     "Core\\Http\\Event::name": "eacb29c1dabd8f59"
   },
   "help:Core\\Http\\Identity::read": {
-    "Core\\Http\\Identity::read": "2720b44dcf34e63c"
+    "Core\\Http\\Identity::read": "6c37c3daafb47e16"
   },
   "help:Core\\Http\\Method": {
     "Core\\Http\\Method": "12658baf6a431401"
   },
   "help:Core\\Http\\Part::bytes": {
-    "Core\\Http\\Part::bytes": "99b11621c438180d"
+    "Core\\Http\\Part::bytes": "6a60541e4c039f25"
   },
   "help:Core\\Http\\Part::file": {
-    "Core\\Http\\Part::file": "b3b06f496dc544a0"
+    "Core\\Http\\Part::file": "d859db78b093e406"
   },
   "help:Core\\Http\\Response::bytes": {
-    "Core\\Http\\Response::bytes": "6f4463b0bfba39fd"
+    "Core\\Http\\Response::bytes": "7a0eed2f925cceb2"
   },
   "help:Core\\Http\\Response::header": {
-    "Core\\Http\\Response::header": "e11ba20f1b221508"
+    "Core\\Http\\Response::header": "e3189cad352fddcf"
   },
   "help:Core\\Http\\Response::headers": {
-    "Core\\Http\\Response::headers": "607bf75a8ea36822"
+    "Core\\Http\\Response::headers": "c88140136519cb14"
   },
   "help:Core\\Http\\Response::jsonAs": {
-    "Core\\Http\\Response::jsonAs": "6e6c661481e05e79"
+    "Core\\Http\\Response::jsonAs": "659b3f109e8284be"
   },
   "help:Core\\Http\\Response::retryAfter": {
     "Core\\Http\\Response::retryAfter": "b0d32c6ea0399ab4"
   },
   "help:Core\\Http\\Response::status": {
-    "Core\\Http\\Response::status": "8cf089a90075ff95"
+    "Core\\Http\\Response::status": "20d55cf310bf697b"
   },
   "help:Core\\Http\\Response::text": {
-    "Core\\Http\\Response::text": "d3be87ceceae18e7"
+    "Core\\Http\\Response::text": "e0b87a8bf3395fb2"
   },
   "help:Core\\Http\\Response::tls": {
-    "Core\\Http\\Response::tls": "1553aec330fb5f8e"
+    "Core\\Http\\Response::tls": "adb6ac2e83ea1260"
   },
   "help:Core\\Http\\Socket::close": {
     "Core\\Http\\Socket::close": "357fe48e8dcb29f1"
@@ -6689,7 +6689,7 @@
     "Core\\Http\\Stream::header": "08d7d255dcda0a8a"
   },
   "help:Core\\Http\\Stream::headers": {
-    "Core\\Http\\Stream::headers": "8fb014db76ffd838"
+    "Core\\Http\\Stream::headers": "0a357dc5754f8134"
   },
   "help:Core\\Http\\Stream::lines": {
     "Core\\Http\\Stream::lines": "35dc5664d8231045"
@@ -6701,25 +6701,25 @@
     "Core\\Http\\Stream::status": "761baa931a132cfe"
   },
   "help:Core\\Http\\TlsInfo::cipher": {
-    "Core\\Http\\TlsInfo::cipher": "8a60503d1126472b"
+    "Core\\Http\\TlsInfo::cipher": "5eadfe5bd0b2e4f8"
   },
   "help:Core\\Http\\TlsInfo::expiry": {
-    "Core\\Http\\TlsInfo::expiry": "8f5836dd6fab4ef8"
+    "Core\\Http\\TlsInfo::expiry": "e06c192c3aeb4040"
   },
   "help:Core\\Http\\TlsInfo::issuer": {
-    "Core\\Http\\TlsInfo::issuer": "d8b90cdccd294b52"
+    "Core\\Http\\TlsInfo::issuer": "5c072695fc6df278"
   },
   "help:Core\\Http\\TlsInfo::isVerified": {
-    "Core\\Http\\TlsInfo::isVerified": "d7e6ed4a02bcea6a"
+    "Core\\Http\\TlsInfo::isVerified": "0692efe45b405711"
   },
   "help:Core\\Http\\TlsInfo::peerChain": {
-    "Core\\Http\\TlsInfo::peerChain": "a21f66ebd79604a7"
+    "Core\\Http\\TlsInfo::peerChain": "2bf11af12d9c2ebd"
   },
   "help:Core\\Http\\TlsInfo::subject": {
-    "Core\\Http\\TlsInfo::subject": "30000c528ad14de4"
+    "Core\\Http\\TlsInfo::subject": "ff126b1c750740d7"
   },
   "help:Core\\Http\\TlsInfo::version": {
-    "Core\\Http\\TlsInfo::version": "0786be10d3e251ac"
+    "Core\\Http\\TlsInfo::version": "abcab50b75a86618"
   },
   "help:Core\\Imap::open": {
     "Core\\Imap::open": "a9d7d61d49673a6f"
@@ -6728,7 +6728,7 @@
     "Core\\Imap\\Folder::delete": "c75af193c07fc166"
   },
   "help:Core\\Imap\\Folder::fetch": {
-    "Core\\Imap\\Folder::fetch": "c780030898c9477e"
+    "Core\\Imap\\Folder::fetch": "8ee96d0d9cda52c5"
   },
   "help:Core\\Imap\\Folder::flag": {
     "Core\\Imap\\Folder::flag": "12db29d5834b814b"
@@ -6761,13 +6761,13 @@
     "Core\\IO::append": "0138971f1a1d2957"
   },
   "help:Core\\IO::canonicalize": {
-    "Core\\IO::canonicalize": "a836147768a532ea"
+    "Core\\IO::canonicalize": "658a7c87c1d2776f"
   },
   "help:Core\\IO::copy": {
     "Core\\IO::copy": "11f01dd17a4b9b62"
   },
   "help:Core\\IO::createTemporaryDirectory": {
-    "Core\\IO::createTemporaryDirectory": "75933bb731221f46"
+    "Core\\IO::createTemporaryDirectory": "b25f3f051cb425ba"
   },
   "help:Core\\IO::exists": {
     "Core\\IO::exists": "fc856fe5bdee669a"
@@ -6797,10 +6797,10 @@
     "Core\\IO::makeDirectory": "29100aba3f360b41"
   },
   "help:Core\\IO::metadata": {
-    "Core\\IO::metadata": "02c4d7485d751871"
+    "Core\\IO::metadata": "88d8eac4688867c8"
   },
   "help:Core\\IO::modifiedAt": {
-    "Core\\IO::modifiedAt": "b56e8e39117c3dd1"
+    "Core\\IO::modifiedAt": "ef6f34815d195818"
   },
   "help:Core\\IO::move": {
     "Core\\IO::move": "df026148f465b240"
@@ -6809,13 +6809,13 @@
     "Core\\IO::open": "befce50d05e9b6cd"
   },
   "help:Core\\IO::read": {
-    "Core\\IO::read": "76eb5262fbf2cbdb"
+    "Core\\IO::read": "3dfad3e580862fa2"
   },
   "help:Core\\IO::readBytes": {
     "Core\\IO::readBytes": "e62cfdc22c8661a3"
   },
   "help:Core\\IO::readText": {
-    "Core\\IO::readText": "5117e6524c4ff525"
+    "Core\\IO::readText": "08226caf35dd77bb"
   },
   "help:Core\\IO::remove": {
     "Core\\IO::remove": "8501b7283c4ef68b"
@@ -6827,16 +6827,16 @@
     "Core\\IO::size": "d2988fb169938ca9"
   },
   "help:Core\\IO::stdin": {
-    "Core\\IO::stdin": "dba0c8d78687d4f2"
+    "Core\\IO::stdin": "bf50bf1e2da3466a"
   },
   "help:Core\\IO::stdinStream": {
-    "Core\\IO::stdinStream": "03789a2f99e5dde2"
+    "Core\\IO::stdinStream": "67fd7700876dadb2"
   },
   "help:Core\\IO::walk": {
-    "Core\\IO::walk": "bbaef70681fbbf5f"
+    "Core\\IO::walk": "58df683d61d95bf9"
   },
   "help:Core\\IO::within": {
-    "Core\\IO::within": "ac79e5b8d34c20d5"
+    "Core\\IO::within": "7c3b47491925e312"
   },
   "help:Core\\IO::write": {
     "Core\\IO::write": "be70ab2561e209e2"
@@ -6863,10 +6863,10 @@
     "Core\\IO\\Entry::relativePath": "bd5c371943905302"
   },
   "help:Core\\IO\\File::close": {
-    "Core\\IO\\File::close": "7d40e78ea3245ace"
+    "Core\\IO\\File::close": "47faf0a614a38916"
   },
   "help:Core\\IO\\File::flush": {
-    "Core\\IO\\File::flush": "e21b42bb66a32ca4"
+    "Core\\IO\\File::flush": "3c3b6eac82af946f"
   },
   "help:Core\\IO\\File::lock": {
     "Core\\IO\\File::lock": "1d9165fc6e658247"
@@ -6878,7 +6878,7 @@
     "Core\\IO\\File::readBytes": "265535d478d87999"
   },
   "help:Core\\IO\\File::readLine": {
-    "Core\\IO\\File::readLine": "fba8278bb6e578a7"
+    "Core\\IO\\File::readLine": "c4e2b75652ed79b8"
   },
   "help:Core\\IO\\File::seek": {
     "Core\\IO\\File::seek": "0d613c00214debf4"
@@ -6887,10 +6887,10 @@
     "Core\\IO\\File::tell": "7b13605663f13e19"
   },
   "help:Core\\IO\\File::truncate": {
-    "Core\\IO\\File::truncate": "159837a1c7166808"
+    "Core\\IO\\File::truncate": "b97b0283366a099b"
   },
   "help:Core\\IO\\File::write": {
-    "Core\\IO\\File::write": "1ef41c3fb2eacf6d"
+    "Core\\IO\\File::write": "6293a0d3b2ac4f10"
   },
   "help:Core\\IO\\Metadata::isDirectory": {
     "Core\\IO\\Metadata::isDirectory": "935b0e09cb8a7843"
@@ -6905,55 +6905,55 @@
     "Core\\IO\\Metadata::size": "f44e6d0aa61b04c7"
   },
   "help:Core\\Json::decode": {
-    "Core\\Json::decode": "cf227c34d66949d2"
+    "Core\\Json::decode": "04f4e0c711793c57"
   },
   "help:Core\\Json::decodeAs": {
-    "Core\\Json::decodeAs": "e2e6426b21c10395"
+    "Core\\Json::decodeAs": "48dd90567ba46977"
   },
   "help:Core\\Json::decodeEach": {
     "Core\\Json::decodeEach": "eb5658e4a56df1bd"
   },
   "help:Core\\Json::encode": {
-    "Core\\Json::encode": "76d162d9613fc696"
+    "Core\\Json::encode": "f3f8a4b79448e04d"
   },
   "help:Core\\Json::encodeEach": {
     "Core\\Json::encodeEach": "9191c61bae0feaa4"
   },
   "help:Core\\Json::isValid": {
-    "Core\\Json::isValid": "9c6bf2817e351902"
+    "Core\\Json::isValid": "50e54729c6eb4f97"
   },
   "help:Core\\Jwe::decrypt": {
-    "Core\\Jwe::decrypt": "843605cf49a35528"
+    "Core\\Jwe::decrypt": "2ea47d613532bf1f"
   },
   "help:Core\\Jwe::encrypt": {
-    "Core\\Jwe::encrypt": "772847aa14d46752"
+    "Core\\Jwe::encrypt": "82419ad545035f48"
   },
   "help:Core\\Jwe\\Key::own": {
-    "Core\\Jwe\\Key::own": "000d4a1d32c0f583"
+    "Core\\Jwe\\Key::own": "bd371fda7cb4fab9"
   },
   "help:Core\\Jwe\\Key::password": {
-    "Core\\Jwe\\Key::password": "f6013a5ca1ef5476"
+    "Core\\Jwe\\Key::password": "361813bd2601c830"
   },
   "help:Core\\Jwe\\Key::recipient": {
-    "Core\\Jwe\\Key::recipient": "1fd65bb1d585d3b4"
+    "Core\\Jwe\\Key::recipient": "61b85e9d1d307df4"
   },
   "help:Core\\Jwe\\Key::shared": {
-    "Core\\Jwe\\Key::shared": "852764ae9fcd6308"
+    "Core\\Jwe\\Key::shared": "0adfe69a5c6cb509"
   },
   "help:Core\\Jwt::sign": {
-    "Core\\Jwt::sign": "4ddf7b49e2886c08"
+    "Core\\Jwt::sign": "f65141e1d4d2a408"
   },
   "help:Core\\Jwt::signObject": {
-    "Core\\Jwt::signObject": "9f92c900931f3a93"
+    "Core\\Jwt::signObject": "006be2a47b30f79e"
   },
   "help:Core\\Jwt::verify": {
     "Core\\Jwt::verify": "ac82f3701efec298"
   },
   "help:Core\\Jwt::verifyIssued": {
-    "Core\\Jwt::verifyIssued": "3f2d829cd539418c"
+    "Core\\Jwt::verifyIssued": "6b603f336ae8ada4"
   },
   "help:Core\\Jwt\\KeySet::read": {
-    "Core\\Jwt\\KeySet::read": "26660fcd392fe6c2"
+    "Core\\Jwt\\KeySet::read": "90e732bc2713fb20"
   },
   "help:Core\\Ldap::connect": {
     "Core\\Ldap::connect": "ea6a935c758c8155"
@@ -6980,103 +6980,103 @@
     "Core\\Ldap\\Ad::memberOf": "e10e701cb747a884"
   },
   "help:Core\\Ldap\\Ad\\AccountFlags::allowsReversibleEncryption": {
-    "Core\\Ldap\\Ad\\AccountFlags::allowsReversibleEncryption": "23cd3e887dd5a7b3"
+    "Core\\Ldap\\Ad\\AccountFlags::allowsReversibleEncryption": "db7597c2d915f8c6"
   },
   "help:Core\\Ldap\\Ad\\AccountFlags::bits": {
-    "Core\\Ldap\\Ad\\AccountFlags::bits": "f86739bfd3dad522"
+    "Core\\Ldap\\Ad\\AccountFlags::bits": "07b019e0bdb7e909"
   },
   "help:Core\\Ldap\\Ad\\AccountFlags::hasLogonScript": {
-    "Core\\Ldap\\Ad\\AccountFlags::hasLogonScript": "22dababd4e5aacad"
+    "Core\\Ldap\\Ad\\AccountFlags::hasLogonScript": "6a241ee7dd6e1745"
   },
   "help:Core\\Ldap\\Ad\\AccountFlags::hasNonExpiringPassword": {
-    "Core\\Ldap\\Ad\\AccountFlags::hasNonExpiringPassword": "5e57e0ae8929057f"
+    "Core\\Ldap\\Ad\\AccountFlags::hasNonExpiringPassword": "75883a5724a573ee"
   },
   "help:Core\\Ldap\\Ad\\AccountFlags::isDisabled": {
-    "Core\\Ldap\\Ad\\AccountFlags::isDisabled": "e67ccdde5bd8b69a"
+    "Core\\Ldap\\Ad\\AccountFlags::isDisabled": "6273f3ac43d45f4a"
   },
   "help:Core\\Ldap\\Ad\\AccountFlags::isHomeDirectoryRequired": {
-    "Core\\Ldap\\Ad\\AccountFlags::isHomeDirectoryRequired": "25dfbb9283017e25"
+    "Core\\Ldap\\Ad\\AccountFlags::isHomeDirectoryRequired": "33a1c940f99952e3"
   },
   "help:Core\\Ldap\\Ad\\AccountFlags::isInterdomainTrustAccount": {
-    "Core\\Ldap\\Ad\\AccountFlags::isInterdomainTrustAccount": "67b3eb96c22d6ae5"
+    "Core\\Ldap\\Ad\\AccountFlags::isInterdomainTrustAccount": "23740f1085733842"
   },
   "help:Core\\Ldap\\Ad\\AccountFlags::isLockedOut": {
-    "Core\\Ldap\\Ad\\AccountFlags::isLockedOut": "56807aa35d697b1b"
+    "Core\\Ldap\\Ad\\AccountFlags::isLockedOut": "07678756a339ff5a"
   },
   "help:Core\\Ldap\\Ad\\AccountFlags::isMnsLogonAccount": {
-    "Core\\Ldap\\Ad\\AccountFlags::isMnsLogonAccount": "803f29693f7a06d4"
+    "Core\\Ldap\\Ad\\AccountFlags::isMnsLogonAccount": "5dbfcfa43a12218b"
   },
   "help:Core\\Ldap\\Ad\\AccountFlags::isNormalAccount": {
-    "Core\\Ldap\\Ad\\AccountFlags::isNormalAccount": "a8d44547fa00612f"
+    "Core\\Ldap\\Ad\\AccountFlags::isNormalAccount": "63fd9a82c8256637"
   },
   "help:Core\\Ldap\\Ad\\AccountFlags::isNotDelegated": {
-    "Core\\Ldap\\Ad\\AccountFlags::isNotDelegated": "eaf0df4f44291edd"
+    "Core\\Ldap\\Ad\\AccountFlags::isNotDelegated": "3062132bed99caa8"
   },
   "help:Core\\Ldap\\Ad\\AccountFlags::isPartialSecretsAccount": {
-    "Core\\Ldap\\Ad\\AccountFlags::isPartialSecretsAccount": "eaaef0adcb68b5f2"
+    "Core\\Ldap\\Ad\\AccountFlags::isPartialSecretsAccount": "4931f136f497a575"
   },
   "help:Core\\Ldap\\Ad\\AccountFlags::isPasswordExpired": {
-    "Core\\Ldap\\Ad\\AccountFlags::isPasswordExpired": "0b9e7e1bd09bf55e"
+    "Core\\Ldap\\Ad\\AccountFlags::isPasswordExpired": "5b21415fdb9949d3"
   },
   "help:Core\\Ldap\\Ad\\AccountFlags::isPasswordNotRequired": {
-    "Core\\Ldap\\Ad\\AccountFlags::isPasswordNotRequired": "31ebc721d1703648"
+    "Core\\Ldap\\Ad\\AccountFlags::isPasswordNotRequired": "584f802d17771368"
   },
   "help:Core\\Ldap\\Ad\\AccountFlags::isPreauthNotRequired": {
-    "Core\\Ldap\\Ad\\AccountFlags::isPreauthNotRequired": "58295034eb48a866"
+    "Core\\Ldap\\Ad\\AccountFlags::isPreauthNotRequired": "e45a42e25edfbfb8"
   },
   "help:Core\\Ldap\\Ad\\AccountFlags::isServerTrustAccount": {
-    "Core\\Ldap\\Ad\\AccountFlags::isServerTrustAccount": "e6f30c7599390493"
+    "Core\\Ldap\\Ad\\AccountFlags::isServerTrustAccount": "5910b84ab7af6da2"
   },
   "help:Core\\Ldap\\Ad\\AccountFlags::isSmartcardRequired": {
-    "Core\\Ldap\\Ad\\AccountFlags::isSmartcardRequired": "2e0c880f43bec0e2"
+    "Core\\Ldap\\Ad\\AccountFlags::isSmartcardRequired": "465a3b6f58a1f3ff"
   },
   "help:Core\\Ldap\\Ad\\AccountFlags::isTemporaryDuplicateAccount": {
-    "Core\\Ldap\\Ad\\AccountFlags::isTemporaryDuplicateAccount": "4e155accf99a864a"
+    "Core\\Ldap\\Ad\\AccountFlags::isTemporaryDuplicateAccount": "133e857df5203b4d"
   },
   "help:Core\\Ldap\\Ad\\AccountFlags::isTrustedForDelegation": {
-    "Core\\Ldap\\Ad\\AccountFlags::isTrustedForDelegation": "2ba51e66c41d00cb"
+    "Core\\Ldap\\Ad\\AccountFlags::isTrustedForDelegation": "ac1ab9263a90c8b1"
   },
   "help:Core\\Ldap\\Ad\\AccountFlags::isTrustedToAuthenticateForDelegation": {
-    "Core\\Ldap\\Ad\\AccountFlags::isTrustedToAuthenticateForDelegation": "9dba44ca62c4fb1d"
+    "Core\\Ldap\\Ad\\AccountFlags::isTrustedToAuthenticateForDelegation": "9bfdcc04d96cbf48"
   },
   "help:Core\\Ldap\\Ad\\AccountFlags::isWorkstationTrustAccount": {
-    "Core\\Ldap\\Ad\\AccountFlags::isWorkstationTrustAccount": "e74a663faf26433a"
+    "Core\\Ldap\\Ad\\AccountFlags::isWorkstationTrustAccount": "2a1cfca74c7c44cc"
   },
   "help:Core\\Ldap\\Ad\\AccountFlags::mustChangePassword": {
-    "Core\\Ldap\\Ad\\AccountFlags::mustChangePassword": "5b8a1a0e33948f5f"
+    "Core\\Ldap\\Ad\\AccountFlags::mustChangePassword": "8f6ef0fd478a5e7a"
   },
   "help:Core\\Ldap\\Ad\\AccountFlags::usesDesKeyOnly": {
-    "Core\\Ldap\\Ad\\AccountFlags::usesDesKeyOnly": "f392a98cc8db772f"
+    "Core\\Ldap\\Ad\\AccountFlags::usesDesKeyOnly": "1b20328901058329"
   },
   "help:Core\\Ldap\\Ad\\AccountFlags::with": {
-    "Core\\Ldap\\Ad\\AccountFlags::with": "8a7f189d1241790d"
+    "Core\\Ldap\\Ad\\AccountFlags::with": "0d7a90dbecd1d7ae"
   },
   "help:Core\\Ldap\\Ad\\GroupType::bits": {
-    "Core\\Ldap\\Ad\\GroupType::bits": "091cffbbf7afc090"
+    "Core\\Ldap\\Ad\\GroupType::bits": "51251d8bbd5d7814"
   },
   "help:Core\\Ldap\\Ad\\GroupType::isAppBasicGroup": {
-    "Core\\Ldap\\Ad\\GroupType::isAppBasicGroup": "033d97c3077fdc73"
+    "Core\\Ldap\\Ad\\GroupType::isAppBasicGroup": "72637d4a403bab6a"
   },
   "help:Core\\Ldap\\Ad\\GroupType::isAppQueryGroup": {
-    "Core\\Ldap\\Ad\\GroupType::isAppQueryGroup": "9d56b2c6082d4dc1"
+    "Core\\Ldap\\Ad\\GroupType::isAppQueryGroup": "130d67bacbc20e70"
   },
   "help:Core\\Ldap\\Ad\\GroupType::isDomainLocal": {
-    "Core\\Ldap\\Ad\\GroupType::isDomainLocal": "4ebd515b26eb7e4d"
+    "Core\\Ldap\\Ad\\GroupType::isDomainLocal": "9f4d2b02d71822e5"
   },
   "help:Core\\Ldap\\Ad\\GroupType::isGlobal": {
-    "Core\\Ldap\\Ad\\GroupType::isGlobal": "5b88036e72d2095a"
+    "Core\\Ldap\\Ad\\GroupType::isGlobal": "d54916dc3bd59b6d"
   },
   "help:Core\\Ldap\\Ad\\GroupType::isSecurityGroup": {
-    "Core\\Ldap\\Ad\\GroupType::isSecurityGroup": "7aaf98222e327113"
+    "Core\\Ldap\\Ad\\GroupType::isSecurityGroup": "3a3eb7822b1a53bc"
   },
   "help:Core\\Ldap\\Ad\\GroupType::isSystemGroup": {
-    "Core\\Ldap\\Ad\\GroupType::isSystemGroup": "27fe7a6c3721df51"
+    "Core\\Ldap\\Ad\\GroupType::isSystemGroup": "55e434c0fb2893f4"
   },
   "help:Core\\Ldap\\Ad\\GroupType::isUniversal": {
-    "Core\\Ldap\\Ad\\GroupType::isUniversal": "3e70e8d1207bed5c"
+    "Core\\Ldap\\Ad\\GroupType::isUniversal": "9c96803fae8670e9"
   },
   "help:Core\\Ldap\\Ad\\GroupType::with": {
-    "Core\\Ldap\\Ad\\GroupType::with": "1d17f9c64470ef4e"
+    "Core\\Ldap\\Ad\\GroupType::with": "6162f7693b2cc9aa"
   },
   "help:Core\\Ldap\\Change::add": {
     "Core\\Ldap\\Change::add": "e4f15eaf275ba86a"
@@ -7178,7 +7178,7 @@
     "Core\\Ldap\\Entry::bytes": "e0475040f9494c83"
   },
   "help:Core\\Ldap\\Entry::dn": {
-    "Core\\Ldap\\Entry::dn": "4f891db0e0cbc1ac"
+    "Core\\Ldap\\Entry::dn": "552424f9ab74996d"
   },
   "help:Core\\Ldap\\Entry::duration": {
     "Core\\Ldap\\Entry::duration": "491f786f62ba852a"
@@ -7187,7 +7187,7 @@
     "Core\\Ldap\\Entry::groupType": "00e9b8b5df5b8e1d"
   },
   "help:Core\\Ldap\\Entry::has": {
-    "Core\\Ldap\\Entry::has": "6ba607ad4507ab39"
+    "Core\\Ldap\\Entry::has": "47c738ceb902db21"
   },
   "help:Core\\Ldap\\Entry::instant": {
     "Core\\Ldap\\Entry::instant": "5126db37909c50ea"
@@ -7196,7 +7196,7 @@
     "Core\\Ldap\\Entry::int": "beb7ab8ec80977c7"
   },
   "help:Core\\Ldap\\Entry::isDeleted": {
-    "Core\\Ldap\\Entry::isDeleted": "cf087425240474e5"
+    "Core\\Ldap\\Entry::isDeleted": "de47e709b398d72e"
   },
   "help:Core\\Ldap\\Entry::sid": {
     "Core\\Ldap\\Entry::sid": "a26c3a34969e6e6d"
@@ -7286,7 +7286,7 @@
     "Core\\Mail::preview": "e7cf9d6315b489d2"
   },
   "help:Core\\Mail::send": {
-    "Core\\Mail::send": "7643347aab4645da"
+    "Core\\Mail::send": "34e20b0ec198c461"
   },
   "help:Core\\Mail\\Address::address": {
     "Core\\Mail\\Address::address": "b3a613ed1c41bcac"
@@ -7295,19 +7295,19 @@
     "Core\\Mail\\Address::name": "d5fc691a90649abd"
   },
   "help:Core\\Mail\\Address::of": {
-    "Core\\Mail\\Address::of": "c5366da23e422a58"
+    "Core\\Mail\\Address::of": "37f8cd85d23c4468"
   },
   "help:Core\\Mail\\Attachment::bytes": {
     "Core\\Mail\\Attachment::bytes": "9238ef48a9e7052a"
   },
   "help:Core\\Mail\\Attachment::fromBytes": {
-    "Core\\Mail\\Attachment::fromBytes": "b0a05a13e0e93c18"
+    "Core\\Mail\\Attachment::fromBytes": "a3610b11b152d53d"
   },
   "help:Core\\Mail\\Attachment::fromFile": {
     "Core\\Mail\\Attachment::fromFile": "82075dc274520159"
   },
   "help:Core\\Mail\\Attachment::inlineBytes": {
-    "Core\\Mail\\Attachment::inlineBytes": "c5733eaa2ca7feec"
+    "Core\\Mail\\Attachment::inlineBytes": "91d9e14f80c2a6e8"
   },
   "help:Core\\Mail\\Attachment::inlineFile": {
     "Core\\Mail\\Attachment::inlineFile": "b1dbae98468acfca"
@@ -7319,7 +7319,7 @@
     "Core\\Mail\\Attachment::name": "c69ad084480394a9"
   },
   "help:Core\\Mail\\Attachment::src": {
-    "Core\\Mail\\Attachment::src": "909a93011b4cf5c1"
+    "Core\\Mail\\Attachment::src": "2f76fe9b67e8bf5e"
   },
   "help:Core\\Mail\\Attachment::type": {
     "Core\\Mail\\Attachment::type": "a3494167969c38ce"
@@ -7364,7 +7364,7 @@
     "Core\\Mail\\Message::parse": "0217c6167835bf08"
   },
   "help:Core\\Mail\\Message::raw": {
-    "Core\\Mail\\Message::raw": "e479002ce940711a"
+    "Core\\Mail\\Message::raw": "dbfec85adbc76670"
   },
   "help:Core\\Mail\\Message::references": {
     "Core\\Mail\\Message::references": "a0c4bed07ab7bba3"
@@ -7385,7 +7385,7 @@
     "Core\\Mail\\Message::to": "61506f424fe31ef8"
   },
   "help:Core\\Mail\\Message::uid": {
-    "Core\\Mail\\Message::uid": "51e30210cacf9b5d"
+    "Core\\Mail\\Message::uid": "49e7954bbbf3135d"
   },
   "help:Core\\Mail\\Preview::html": {
     "Core\\Mail\\Preview::html": "4c290d5e6968d4ff"
@@ -7499,10 +7499,10 @@
     "Core\\Math::floor": "4e8fabaebd2bde60"
   },
   "help:Core\\Math::format": {
-    "Core\\Math::format": "b44227b27ce236d9"
+    "Core\\Math::format": "81f3b394457381c9"
   },
   "help:Core\\Math::fromBase": {
-    "Core\\Math::fromBase": "4efa7f1a8c7ca7d7"
+    "Core\\Math::fromBase": "10abca56092402cf"
   },
   "help:Core\\Math::gcd": {
     "Core\\Math::gcd": "0728ae41883164bd"
@@ -7556,7 +7556,7 @@
     "Core\\Math::tanh": "f6ce155f3b6efbfd"
   },
   "help:Core\\Math::toBase": {
-    "Core\\Math::toBase": "7e699f396dbb34f4"
+    "Core\\Math::toBase": "a826df81e668fbb8"
   },
   "help:Core\\Math::toDegrees": {
     "Core\\Math::toDegrees": "f8c96e4dfccb736b"
@@ -7592,13 +7592,13 @@
     "Core\\Net::connect": "241c559db7ca73ea"
   },
   "help:Core\\Net::connectLocal": {
-    "Core\\Net::connectLocal": "e5d370d3176f81e7"
+    "Core\\Net::connectLocal": "0a1e6ced610fe995"
   },
   "help:Core\\Net::listen": {
-    "Core\\Net::listen": "3e9041afd3a45076"
+    "Core\\Net::listen": "9d0a1deef6129aa8"
   },
   "help:Core\\Net::listenLocal": {
-    "Core\\Net::listenLocal": "6a0ba31e14dd6efe"
+    "Core\\Net::listenLocal": "15633ef656c15d15"
   },
   "help:Core\\Net\\Datagram::close": {
     "Core\\Net\\Datagram::close": "2add724eed9ce53d"
@@ -7640,31 +7640,31 @@
     "Core\\Net\\Stream::write": "9d2a47ddbb50ea01"
   },
   "help:Core\\ObjectMap::clear": {
-    "Core\\ObjectMap::clear": "370d71253f1f8328"
+    "Core\\ObjectMap::clear": "f7c49b5e673c3129"
   },
   "help:Core\\ObjectMap::count": {
-    "Core\\ObjectMap::count": "10bfb208f580e38f"
+    "Core\\ObjectMap::count": "60029eb59b6eb7bc"
   },
   "help:Core\\ObjectMap::get": {
-    "Core\\ObjectMap::get": "c8bea580239f78a5"
+    "Core\\ObjectMap::get": "2c5e3331f47772ac"
   },
   "help:Core\\ObjectMap::has": {
-    "Core\\ObjectMap::has": "842afb233d755d67"
+    "Core\\ObjectMap::has": "5867a237e24f5c79"
   },
   "help:Core\\ObjectMap::isEmpty": {
-    "Core\\ObjectMap::isEmpty": "0e2d4c33683e40c5"
+    "Core\\ObjectMap::isEmpty": "ddcaffa152dd7a82"
   },
   "help:Core\\ObjectMap::keys": {
-    "Core\\ObjectMap::keys": "ec8dbf7deb706e9f"
+    "Core\\ObjectMap::keys": "c03837bf5b27206d"
   },
   "help:Core\\ObjectMap::remove": {
-    "Core\\ObjectMap::remove": "d131e1a71995015e"
+    "Core\\ObjectMap::remove": "e5e53826e75e40fb"
   },
   "help:Core\\ObjectMap::set": {
-    "Core\\ObjectMap::set": "326833df504c4f23"
+    "Core\\ObjectMap::set": "7567997dafa13c0a"
   },
   "help:Core\\ObjectMap::values": {
-    "Core\\ObjectMap::values": "26d3cc6b06ddb978"
+    "Core\\ObjectMap::values": "0b03de7762fcb99c"
   },
   "help:Core\\ObjectSet::add": {
     "Core\\ObjectSet::add": "f12a7a196145322e"
@@ -7679,7 +7679,7 @@
     "Core\\ObjectSet::difference": "cc96194c94d6b571"
   },
   "help:Core\\ObjectSet::has": {
-    "Core\\ObjectSet::has": "f5255df607a73289"
+    "Core\\ObjectSet::has": "4f30885b13ffa52f"
   },
   "help:Core\\ObjectSet::intersection": {
     "Core\\ObjectSet::intersection": "8c2365b5ed6abfac"
@@ -7709,7 +7709,7 @@
     "Core\\Os::residentBytes": "92d27529de68a7c5"
   },
   "help:Core\\Out::capture": {
-    "Core\\Out::capture": "ac83fbe026889f3f"
+    "Core\\Out::capture": "4dfe513ac384b0d9"
   },
   "help:Core\\Passkey::credentialId": {
     "Core\\Passkey::credentialId": "25aa75508d67c71f"
@@ -7760,7 +7760,7 @@
     "Core\\Path::fileName": "5617ab7e562132dd"
   },
   "help:Core\\Path::fromWorkingDirectory": {
-    "Core\\Path::fromWorkingDirectory": "076e5373ecef021b"
+    "Core\\Path::fromWorkingDirectory": "297c37b35bdf5826"
   },
   "help:Core\\Path::isAbsolute": {
     "Core\\Path::isAbsolute": "a6375ef87f2c7509"
@@ -7793,40 +7793,40 @@
     "Core\\Path::withExtension": "047ff0bb940b48e7"
   },
   "help:Core\\Process::run": {
-    "Core\\Process::run": "e69a0232b0db6af5"
+    "Core\\Process::run": "c68ee032352ed2c2"
   },
   "help:Core\\Process::spawn": {
-    "Core\\Process::spawn": "72c4079390437141"
+    "Core\\Process::spawn": "2c035eac90990de4"
   },
   "help:Core\\Process\\Handle::kill": {
-    "Core\\Process\\Handle::kill": "5defe87069f3e29b"
+    "Core\\Process\\Handle::kill": "ca80514771d3ccbe"
   },
   "help:Core\\Process\\Handle::readStderr": {
-    "Core\\Process\\Handle::readStderr": "2f3fcf63dda6c2d2"
+    "Core\\Process\\Handle::readStderr": "8e60bb8c5a3e0f94"
   },
   "help:Core\\Process\\Handle::readStdout": {
-    "Core\\Process\\Handle::readStdout": "2f82e7c53758d256"
+    "Core\\Process\\Handle::readStdout": "490f76db07d24489"
   },
   "help:Core\\Process\\Handle::wait": {
-    "Core\\Process\\Handle::wait": "fa10088aa91a1da7"
+    "Core\\Process\\Handle::wait": "0e4080152e0a1de9"
   },
   "help:Core\\Process\\Handle::writeStdin": {
-    "Core\\Process\\Handle::writeStdin": "edb5033a578f3eaa"
+    "Core\\Process\\Handle::writeStdin": "a2fd24ff2b1f67c4"
   },
   "help:Core\\Process\\Result::exitCode": {
-    "Core\\Process\\Result::exitCode": "ef6e8412bdc9fb77"
+    "Core\\Process\\Result::exitCode": "adb04155df9214ba"
   },
   "help:Core\\Process\\Result::stderr": {
-    "Core\\Process\\Result::stderr": "b2219f64ddc524c1"
+    "Core\\Process\\Result::stderr": "6b3a73fba8d9ee5e"
   },
   "help:Core\\Process\\Result::stdout": {
-    "Core\\Process\\Result::stdout": "79fa3fb3ee5f0ce0"
+    "Core\\Process\\Result::stdout": "880d91736ec69415"
   },
   "help:Core\\Program::constructors": {
     "Core\\Program::constructors": "ffd9fa811380e6e8"
   },
   "help:Core\\Program::id": {
-    "Core\\Program::id": "894ae9e6618b1ae6"
+    "Core\\Program::id": "5a19ebfad76e3fb1"
   },
   "help:Core\\Program::implementing": {
     "Core\\Program::implementing": "02601f2eabb4c462"
@@ -7847,7 +7847,7 @@
     "Core\\Queue::purge": "aae8599c05ccdbd6"
   },
   "help:Core\\Queue::push": {
-    "Core\\Queue::push": "d0c8a23ed530c65d"
+    "Core\\Queue::push": "57dfbe1ccae4def9"
   },
   "help:Core\\Queue::retry": {
     "Core\\Queue::retry": "ba6994025bc8f2ba"
@@ -7859,22 +7859,22 @@
     "Core\\Queue::status": "7b6897d1453ea23e"
   },
   "help:Core\\Queue\\AttemptError::errorClass": {
-    "Core\\Queue\\AttemptError::errorClass": "4fa3d9ac757d8fe7"
+    "Core\\Queue\\AttemptError::errorClass": "bafeaff4d942eafe"
   },
   "help:Core\\Queue\\AttemptError::message": {
-    "Core\\Queue\\AttemptError::message": "a35a2f5cfbe13fd0"
+    "Core\\Queue\\AttemptError::message": "7ba487ccb9f4f563"
   },
   "help:Core\\Queue\\AttemptError::retryAfter": {
-    "Core\\Queue\\AttemptError::retryAfter": "4db6fdfac4bf08ff"
+    "Core\\Queue\\AttemptError::retryAfter": "b2d3a3f0a9a60a4a"
   },
   "help:Core\\Queue\\AttemptError::startedAt": {
-    "Core\\Queue\\AttemptError::startedAt": "af0eb0af84ab7635"
+    "Core\\Queue\\AttemptError::startedAt": "f839b93a85670983"
   },
   "help:Core\\Queue\\GiveUp": {
     "Core\\Queue\\GiveUp": "c2628fee2635528e"
   },
   "help:Core\\Queue\\Id::format": {
-    "Core\\Queue\\Id::format": "b8c8cedfce3649d9"
+    "Core\\Queue\\Id::format": "fd4f7ae154ac5cb4"
   },
   "help:Core\\Queue\\Id::parse": {
     "Core\\Queue\\Id::parse": "4ac45e8e0fb7e28d"
@@ -7991,13 +7991,13 @@
     "Core\\RateLimit\\Decision::retryAfter": "58a20b4fd00e6b94"
   },
   "help:Core\\Reflect::forClass": {
-    "Core\\Reflect::forClass": "ed08b5c5a5162585"
+    "Core\\Reflect::forClass": "b7d41a15c9541e3d"
   },
   "help:Core\\Reflect::forObject": {
-    "Core\\Reflect::forObject": "555ea84c4ac64ab8"
+    "Core\\Reflect::forObject": "7e898be3e92f3316"
   },
   "help:Core\\Reflect::steps": {
-    "Core\\Reflect::steps": "1773ad69a8389f9a"
+    "Core\\Reflect::steps": "9adb248b559bf03b"
   },
   "help:Core\\Reflect::thisMethod": {
     "Core\\Reflect::thisMethod": "843e2e602799b48b"
@@ -8006,88 +8006,88 @@
     "Core\\Reflect::TypeKind": "423c5ce7ef17bb12"
   },
   "help:Core\\Reflect::typeOf": {
-    "Core\\Reflect::typeOf": "ee739ac4ef053b93"
+    "Core\\Reflect::typeOf": "1711e09b7f710ea4"
   },
   "help:Core\\Reflect\\AttributeInfo::field": {
-    "Core\\Reflect\\AttributeInfo::field": "309694f8b40923ee"
+    "Core\\Reflect\\AttributeInfo::field": "e3df1ea420c0b84a"
   },
   "help:Core\\Reflect\\AttributeInfo::fields": {
-    "Core\\Reflect\\AttributeInfo::fields": "7c12c745db081195"
+    "Core\\Reflect\\AttributeInfo::fields": "11e419ee5038627d"
   },
   "help:Core\\Reflect\\AttributeInfo::name": {
-    "Core\\Reflect\\AttributeInfo::name": "15148c12bd09c85c"
+    "Core\\Reflect\\AttributeInfo::name": "789e143c7b1ced9f"
   },
   "help:Core\\Reflect\\AttributeInfo::parameter": {
-    "Core\\Reflect\\AttributeInfo::parameter": "ba54085e61abf846"
+    "Core\\Reflect\\AttributeInfo::parameter": "cecdd7fa25289dfd"
   },
   "help:Core\\Reflect\\AttributeInfo::target": {
-    "Core\\Reflect\\AttributeInfo::target": "ba480cf4dc053db6"
+    "Core\\Reflect\\AttributeInfo::target": "626e70010cd7a6c7"
   },
   "help:Core\\Reflect\\ClassInfo::attributes": {
-    "Core\\Reflect\\ClassInfo::attributes": "a35505069b6414a8"
+    "Core\\Reflect\\ClassInfo::attributes": "fac7346beecc6a6f"
   },
   "help:Core\\Reflect\\ClassInfo::call": {
-    "Core\\Reflect\\ClassInfo::call": "f3c22cc7f15d028d"
+    "Core\\Reflect\\ClassInfo::call": "274b79697ca06229"
   },
   "help:Core\\Reflect\\ClassInfo::constant": {
-    "Core\\Reflect\\ClassInfo::constant": "ed57ddb6adcdee0c"
+    "Core\\Reflect\\ClassInfo::constant": "ee5159df59177834"
   },
   "help:Core\\Reflect\\ClassInfo::constants": {
-    "Core\\Reflect\\ClassInfo::constants": "66d6f5030f128b25"
+    "Core\\Reflect\\ClassInfo::constants": "0ff154392a32dbaf"
   },
   "help:Core\\Reflect\\ClassInfo::construct": {
-    "Core\\Reflect\\ClassInfo::construct": "e30c1c91cda3fea0"
+    "Core\\Reflect\\ClassInfo::construct": "11b19e538fa55d88"
   },
   "help:Core\\Reflect\\ClassInfo::get": {
-    "Core\\Reflect\\ClassInfo::get": "b5abe451dcaf1a0c"
+    "Core\\Reflect\\ClassInfo::get": "b0ad6a4b83ad62bc"
   },
   "help:Core\\Reflect\\ClassInfo::hasMethod": {
-    "Core\\Reflect\\ClassInfo::hasMethod": "63fb395660cf7ef3"
+    "Core\\Reflect\\ClassInfo::hasMethod": "1eeabc03136e601a"
   },
   "help:Core\\Reflect\\ClassInfo::hasProperty": {
-    "Core\\Reflect\\ClassInfo::hasProperty": "edaff6f9ec9d219e"
+    "Core\\Reflect\\ClassInfo::hasProperty": "f99a39976f137c09"
   },
   "help:Core\\Reflect\\ClassInfo::methods": {
-    "Core\\Reflect\\ClassInfo::methods": "c30b31c81f259c01"
+    "Core\\Reflect\\ClassInfo::methods": "de2fc3bd71d9069f"
   },
   "help:Core\\Reflect\\ClassInfo::name": {
-    "Core\\Reflect\\ClassInfo::name": "fe249eb6da519c0f"
+    "Core\\Reflect\\ClassInfo::name": "2c2fd9bff82179f5"
   },
   "help:Core\\Reflect\\ClassInfo::parent": {
-    "Core\\Reflect\\ClassInfo::parent": "a29503e31575e3e8"
+    "Core\\Reflect\\ClassInfo::parent": "ffdbee48f9606560"
   },
   "help:Core\\Reflect\\ClassInfo::properties": {
-    "Core\\Reflect\\ClassInfo::properties": "82d97ca6e57fa25f"
+    "Core\\Reflect\\ClassInfo::properties": "6074580b2a715a5e"
   },
   "help:Core\\Reflect\\ClassInfo::readableProperties": {
-    "Core\\Reflect\\ClassInfo::readableProperties": "9335e3a882d76ce8"
+    "Core\\Reflect\\ClassInfo::readableProperties": "84071bac794559a4"
   },
   "help:Core\\Reflect\\ClassInfo::set": {
-    "Core\\Reflect\\ClassInfo::set": "b3148df5077cd5e6"
+    "Core\\Reflect\\ClassInfo::set": "901f2a7338ac9d12"
   },
   "help:Core\\Reflect\\ConstantInfo::hasValue": {
-    "Core\\Reflect\\ConstantInfo::hasValue": "5d134d4a329fd282"
+    "Core\\Reflect\\ConstantInfo::hasValue": "3a09006953d3ed06"
   },
   "help:Core\\Reflect\\ConstantInfo::isPublic": {
-    "Core\\Reflect\\ConstantInfo::isPublic": "6aceba45580225f9"
+    "Core\\Reflect\\ConstantInfo::isPublic": "ff063879ff509fce"
   },
   "help:Core\\Reflect\\ConstantInfo::name": {
-    "Core\\Reflect\\ConstantInfo::name": "196c0aa108e9109b"
+    "Core\\Reflect\\ConstantInfo::name": "41badcb2a0e1568a"
   },
   "help:Core\\Reflect\\EnumInfo::cases": {
-    "Core\\Reflect\\EnumInfo::cases": "281dcd9d1f67b640"
+    "Core\\Reflect\\EnumInfo::cases": "e0074bbac26384ed"
   },
   "help:Core\\Reflect\\EnumInfo::isUnsigned": {
-    "Core\\Reflect\\EnumInfo::isUnsigned": "3379bc3606c6d3a1"
+    "Core\\Reflect\\EnumInfo::isUnsigned": "0645c5da208e7ba7"
   },
   "help:Core\\Reflect\\EnumInfo::name": {
-    "Core\\Reflect\\EnumInfo::name": "7dc00bc658791455"
+    "Core\\Reflect\\EnumInfo::name": "3fff38c9599c7a59"
   },
   "help:Core\\Reflect\\EnumInfo::of": {
-    "Core\\Reflect\\EnumInfo::of": "aa144d06747735e0"
+    "Core\\Reflect\\EnumInfo::of": "0ab29434510fd7ae"
   },
   "help:Core\\Reflect\\EnumInfo::valueOf": {
-    "Core\\Reflect\\EnumInfo::valueOf": "f78d769b4a04ecf3"
+    "Core\\Reflect\\EnumInfo::valueOf": "c96321db825bbb74"
   },
   "help:Core\\Reflect\\MethodInfo::isPublic": {
     "Core\\Reflect\\MethodInfo::isPublic": "cb84776335290b67"
@@ -8099,7 +8099,7 @@
     "Core\\Reflect\\MethodInfo::parameterCount": "11a8f1c4c6969a20"
   },
   "help:Core\\Reflect\\MethodInfo::parameters": {
-    "Core\\Reflect\\MethodInfo::parameters": "5b9bd00f9c4342f1"
+    "Core\\Reflect\\MethodInfo::parameters": "4bd3ebd855ca7973"
   },
   "help:Core\\Reflect\\ParameterInfo::name": {
     "Core\\Reflect\\ParameterInfo::name": "26b1f5be5231a050"
@@ -8111,61 +8111,61 @@
     "Core\\Reflect\\PropertyInfo::isLateInit": "41f421458a68b6c5"
   },
   "help:Core\\Reflect\\PropertyInfo::isPublic": {
-    "Core\\Reflect\\PropertyInfo::isPublic": "fa4612504902e76a"
+    "Core\\Reflect\\PropertyInfo::isPublic": "163be7e3eb5d0b51"
   },
   "help:Core\\Reflect\\PropertyInfo::isReadonly": {
     "Core\\Reflect\\PropertyInfo::isReadonly": "531086af57d5fde7"
   },
   "help:Core\\Reflect\\PropertyInfo::name": {
-    "Core\\Reflect\\PropertyInfo::name": "ff90c54baa8a16d6"
+    "Core\\Reflect\\PropertyInfo::name": "a9cdf38242cca00b"
   },
   "help:Core\\Reflect\\PropertyInfo::type": {
-    "Core\\Reflect\\PropertyInfo::type": "b4e11deb62ecb926"
+    "Core\\Reflect\\PropertyInfo::type": "a4df4dff50073149"
   },
   "help:Core\\Regex::compile": {
-    "Core\\Regex::compile": "a4cdd728bb23915d"
+    "Core\\Regex::compile": "7f2fe757a210dd73"
   },
   "help:Core\\Regex::match": {
-    "Core\\Regex::match": "6db49160f1566ae3"
+    "Core\\Regex::match": "b88e61e766bf2bdd"
   },
   "help:Core\\Regex::matchAll": {
-    "Core\\Regex::matchAll": "8cdecae09b2949a1"
+    "Core\\Regex::matchAll": "cce8de013552b998"
   },
   "help:Core\\Regex::matches": {
-    "Core\\Regex::matches": "648e139b42c42616"
+    "Core\\Regex::matches": "1b3dfbf7ee598621"
   },
   "help:Core\\Regex::quote": {
-    "Core\\Regex::quote": "e8c558f978b5fd4f"
+    "Core\\Regex::quote": "1cd46478a0590d6f"
   },
   "help:Core\\Regex::replace": {
-    "Core\\Regex::replace": "b2836e36657408e1"
+    "Core\\Regex::replace": "01ed6ba966ea26e9"
   },
   "help:Core\\Regex::replaceWith": {
-    "Core\\Regex::replaceWith": "e23cf48c5719a048"
+    "Core\\Regex::replaceWith": "d47d4c4d76fc6193"
   },
   "help:Core\\Regex::split": {
-    "Core\\Regex::split": "6982aa066e095ac9"
+    "Core\\Regex::split": "ae597c4ac25bbd20"
   },
   "help:Core\\Regex\\Match::group": {
-    "Core\\Regex\\Match::group": "d7c19e60d47e8fbd"
+    "Core\\Regex\\Match::group": "73ce6e4cce152228"
   },
   "help:Core\\Regex\\Match::groups": {
-    "Core\\Regex\\Match::groups": "7cda2086e4c9ee5d"
+    "Core\\Regex\\Match::groups": "e8792f14a8530856"
   },
   "help:Core\\Regex\\Match::offset": {
-    "Core\\Regex\\Match::offset": "c6fdab4a8ef2f4d4"
+    "Core\\Regex\\Match::offset": "5e638850d6ce7633"
   },
   "help:Core\\Regex\\Match::text": {
-    "Core\\Regex\\Match::text": "7a0df70c82ad9701"
+    "Core\\Regex\\Match::text": "a999aba0f3686ea6"
   },
   "help:Core\\Request::body": {
-    "Core\\Request::body": "faeb2797b5e4f7c5"
+    "Core\\Request::body": "ad60f7ba728fd320"
   },
   "help:Core\\Request::bodyStream": {
     "Core\\Request::bodyStream": "41d5449bd841dbf1"
   },
   "help:Core\\Request::bytes": {
-    "Core\\Request::bytes": "d1f84e46a7296031"
+    "Core\\Request::bytes": "d3c9535fb16b915a"
   },
   "help:Core\\Request::clientIp": {
     "Core\\Request::clientIp": "07f573b6038f0704"
@@ -8213,10 +8213,10 @@
     "Core\\Request::path": "caee377589ff88fc"
   },
   "help:Core\\Request::queryParameter": {
-    "Core\\Request::queryParameter": "21f4841eb3074681"
+    "Core\\Request::queryParameter": "b3ca8fe9c73ca57d"
   },
   "help:Core\\Request::queryParameters": {
-    "Core\\Request::queryParameters": "6a30b02abb3d54f1"
+    "Core\\Request::queryParameters": "966ababceb4908d5"
   },
   "help:Core\\Request::queryParametersAs": {
     "Core\\Request::queryParametersAs": "9c537c9ab30e66ae"
@@ -8369,7 +8369,7 @@
     "Core\\Router\\Responder": "c83f5e4ac8112cb1"
   },
   "help:Core\\Script::arguments": {
-    "Core\\Script::arguments": "b91b358b5d5bfb45"
+    "Core\\Script::arguments": "78df766b92179009"
   },
   "help:Core\\Script::finish": {
     "Core\\Script::finish": "52d52242e47a3a98"
@@ -8378,7 +8378,7 @@
     "Core\\Script::onExit": "3b1f15d698fe70c1"
   },
   "help:Core\\Script\\ExitReport::error": {
-    "Core\\Script\\ExitReport::error": "c694f1c534b7d795"
+    "Core\\Script\\ExitReport::error": "e3032e331a957530"
   },
   "help:Core\\Script\\ExitReport::memoryPeak": {
     "Core\\Script\\ExitReport::memoryPeak": "fdf82a37eb186031"
@@ -8402,10 +8402,10 @@
     "Core\\Secret::revealBytes": "d458d6029753efdc"
   },
   "help:Core\\Serialize::decode": {
-    "Core\\Serialize::decode": "4cb2a2aa6e4163b3"
+    "Core\\Serialize::decode": "e288b096e496d6a2"
   },
   "help:Core\\Serialize::encode": {
-    "Core\\Serialize::encode": "100e5ba5d40327ad"
+    "Core\\Serialize::encode": "52715fcf2c2ec510"
   },
   "help:Core\\Server::isDraining": {
     "Core\\Server::isDraining": "37751f81406bd06b"
@@ -8543,10 +8543,10 @@
     "Core\\Str::beforeSuffix": "f563e9bc5f382d27"
   },
   "help:Core\\Str::chunk": {
-    "Core\\Str::chunk": "b0a68a0eaa73512d"
+    "Core\\Str::chunk": "c48d09409087d973"
   },
   "help:Core\\Str::codePoints": {
-    "Core\\Str::codePoints": "980ba7a50767b47b"
+    "Core\\Str::codePoints": "6c89732bbe0a5fd0"
   },
   "help:Core\\Str::compare": {
     "Core\\Str::compare": "850ee1f811775bc7"
@@ -8576,7 +8576,7 @@
     "Core\\Str::fromCodePoints": "06958cc88253d362"
   },
   "help:Core\\Str::graphemes": {
-    "Core\\Str::graphemes": "b562a87ef2d1559b"
+    "Core\\Str::graphemes": "d451f4abf223da42"
   },
   "help:Core\\Str::indexOf": {
     "Core\\Str::indexOf": "e6a82cbeb4992547"
@@ -8594,7 +8594,7 @@
     "Core\\Str::length": "df855cb6b9cdf7fd"
   },
   "help:Core\\Str::lines": {
-    "Core\\Str::lines": "667709993d914281"
+    "Core\\Str::lines": "419c9c27580c69a2"
   },
   "help:Core\\Str::lower": {
     "Core\\Str::lower": "92ab374fdb965d75"
@@ -8606,7 +8606,7 @@
     "Core\\Str::NormalForm": "3ce5ffd676899f59"
   },
   "help:Core\\Str::normalize": {
-    "Core\\Str::normalize": "7f980bb6c493ce67"
+    "Core\\Str::normalize": "ec1fae4e8488f1f0"
   },
   "help:Core\\Str::padEnd": {
     "Core\\Str::padEnd": "86d4cdbd16b88ba7"
@@ -8624,7 +8624,7 @@
     "Core\\Str::replace": "b699dd10a236ec4b"
   },
   "help:Core\\Str::replaceAll": {
-    "Core\\Str::replaceAll": "66ad053434dd3f8f"
+    "Core\\Str::replaceAll": "73d0f42809f2257f"
   },
   "help:Core\\Str::replaceRange": {
     "Core\\Str::replaceRange": "c459f41791de63c7"
@@ -8636,7 +8636,7 @@
     "Core\\Str::slice": "ae2863cbbaadd5cc"
   },
   "help:Core\\Str::split": {
-    "Core\\Str::split": "f03feee9c699267a"
+    "Core\\Str::split": "6e39835c21c566e1"
   },
   "help:Core\\Str::startsWith": {
     "Core\\Str::startsWith": "783b7b41f7d62e76"
@@ -8657,22 +8657,22 @@
     "Core\\Str::upperFirst": "515f3584a1b5cfd8"
   },
   "help:Core\\Str::wrap": {
-    "Core\\Str::wrap": "82d5fa367816da1c"
+    "Core\\Str::wrap": "5fda87a79091bdef"
   },
   "help:Core\\Taint::assertTrusted": {
-    "Core\\Taint::assertTrusted": "64e4d00786908915"
+    "Core\\Taint::assertTrusted": "4aa01aa46a4554d5"
   },
   "help:Core\\Taint::assertTrustedBytes": {
-    "Core\\Taint::assertTrustedBytes": "28d1300b2375e66e"
+    "Core\\Taint::assertTrustedBytes": "e0266db1b83deade"
   },
   "help:Core\\Task::all": {
-    "Core\\Task::all": "da60d266c72592c9"
+    "Core\\Task::all": "11fc068e30575e37"
   },
   "help:Core\\Task::map": {
-    "Core\\Task::map": "8eb69769c1b3fcbe"
+    "Core\\Task::map": "350091e6231502e0"
   },
   "help:Core\\Task::runAfterResponse": {
-    "Core\\Task::runAfterResponse": "27e63f9a4bad72f8"
+    "Core\\Task::runAfterResponse": "82154a74a5727f63"
   },
   "help:Core\\Task\\Channel::close": {
     "Core\\Task\\Channel::close": "2d216338375e4468"
@@ -8684,7 +8684,7 @@
     "Core\\Test::advance": "1eccbefd8199aeeb"
   },
   "help:Core\\Test::answerCli": {
-    "Core\\Test::answerCli": "355b8376a8a9a9b4"
+    "Core\\Test::answerCli": "47f06ab4d1648be8"
   },
   "help:Core\\Test::answerHttp": {
     "Core\\Test::answerHttp": "167f12967f0ab0e2"
@@ -8702,7 +8702,7 @@
     "Core\\Test::assertCalled": "76bec0b9ca57cf3d"
   },
   "help:Core\\Test::assertCompletes": {
-    "Core\\Test::assertCompletes": "9025e70fda9e915a"
+    "Core\\Test::assertCompletes": "afea2d80ed3e06be"
   },
   "help:Core\\Test::assertContains": {
     "Core\\Test::assertContains": "7bac0b14dbe13e1d"
@@ -8711,7 +8711,7 @@
     "Core\\Test::assertCount": "cf4801f51dc1215e"
   },
   "help:Core\\Test::assertDoesNotThrow": {
-    "Core\\Test::assertDoesNotThrow": "f8a323a476eb1188"
+    "Core\\Test::assertDoesNotThrow": "3fccaa221af3e67e"
   },
   "help:Core\\Test::assertEquals": {
     "Core\\Test::assertEquals": "eafe4fd0b00c8406"
@@ -8732,16 +8732,16 @@
     "Core\\Test::assertSame": "51e69a3d356cab8e"
   },
   "help:Core\\Test::assertThrows": {
-    "Core\\Test::assertThrows": "0f6c67fb93169d95"
+    "Core\\Test::assertThrows": "86fccf6dc4eea467"
   },
   "help:Core\\Test::assertTrue": {
-    "Core\\Test::assertTrue": "2a0396d678452779"
+    "Core\\Test::assertTrue": "830436c2096f0b18"
   },
   "help:Core\\Test::double": {
     "Core\\Test::double": "6053be8b444979ff"
   },
   "help:Core\\Test::expectFailure": {
-    "Core\\Test::expectFailure": "40e1397d388c129f"
+    "Core\\Test::expectFailure": "e11f3520244ef3de"
   },
   "help:Core\\Test::logs": {
     "Core\\Test::logs": "7f1822046b4162d1"
@@ -8804,7 +8804,7 @@
     "Core\\Test\\Outcome::name": "270c8a0301c59fc7"
   },
   "help:Core\\Test\\PushedJob::arguments": {
-    "Core\\Test\\PushedJob::arguments": "95820164e972cccf"
+    "Core\\Test\\PushedJob::arguments": "0e28324a92483263"
   },
   "help:Core\\Test\\PushedJob::id": {
     "Core\\Test\\PushedJob::id": "d392d38aa791a560"
@@ -8873,22 +8873,22 @@
     "Core\\Test\\SentMail::attachments": "7c0b4fc02812d843"
   },
   "help:Core\\Test\\SentMail::bcc": {
-    "Core\\Test\\SentMail::bcc": "a80d86713c1d459b"
+    "Core\\Test\\SentMail::bcc": "a1035c38334f54f0"
   },
   "help:Core\\Test\\SentMail::bounceTag": {
     "Core\\Test\\SentMail::bounceTag": "bcd20115aa1a5eec"
   },
   "help:Core\\Test\\SentMail::cc": {
-    "Core\\Test\\SentMail::cc": "83a24e0a978ada7c"
+    "Core\\Test\\SentMail::cc": "6d34866181e9b2e7"
   },
   "help:Core\\Test\\SentMail::endpoint": {
-    "Core\\Test\\SentMail::endpoint": "2d83d7d277550069"
+    "Core\\Test\\SentMail::endpoint": "a22d8c367064e0e3"
   },
   "help:Core\\Test\\SentMail::fromName": {
     "Core\\Test\\SentMail::fromName": "b059073e85d8e692"
   },
   "help:Core\\Test\\SentMail::html": {
-    "Core\\Test\\SentMail::html": "83f1d546d3dc8ade"
+    "Core\\Test\\SentMail::html": "e3c3fac410fdb7c9"
   },
   "help:Core\\Test\\SentMail::inReplyTo": {
     "Core\\Test\\SentMail::inReplyTo": "3f7a9a56ae5e7507"
@@ -8903,16 +8903,16 @@
     "Core\\Test\\SentMail::references": "bfcf03755e9e96e6"
   },
   "help:Core\\Test\\SentMail::replyTo": {
-    "Core\\Test\\SentMail::replyTo": "46f89e25bd5e3c7e"
+    "Core\\Test\\SentMail::replyTo": "b5f7ccf5fda74a5b"
   },
   "help:Core\\Test\\SentMail::subject": {
-    "Core\\Test\\SentMail::subject": "be955f35fbe9229e"
+    "Core\\Test\\SentMail::subject": "ac7b75e5dcd7a9d9"
   },
   "help:Core\\Test\\SentMail::text": {
-    "Core\\Test\\SentMail::text": "3289b2a0cdd791a8"
+    "Core\\Test\\SentMail::text": "1968f5f879b4c546"
   },
   "help:Core\\Test\\SentMail::to": {
-    "Core\\Test\\SentMail::to": "79d182ce601bdd0e"
+    "Core\\Test\\SentMail::to": "85808ed90fa623c7"
   },
   "help:Core\\Test\\SentMail::unsubscribe": {
     "Core\\Test\\SentMail::unsubscribe": "dad4060de664864c"
@@ -8960,7 +8960,7 @@
     "Core\\Time\\Date::at": "ac463eb6705b4f52"
   },
   "help:Core\\Time\\Date::compareTo": {
-    "Core\\Time\\Date::compareTo": "ae344b0f4066741e"
+    "Core\\Time\\Date::compareTo": "c08cf7dd730b42de"
   },
   "help:Core\\Time\\Date::day": {
     "Core\\Time\\Date::day": "14429aff3273edd2"
@@ -9110,7 +9110,7 @@
     "Core\\Time\\DateTime::timeOfDay": "1e551d71d56d0699"
   },
   "help:Core\\Time\\DateTime::toInstant": {
-    "Core\\Time\\DateTime::toInstant": "20966afd96f267f5"
+    "Core\\Time\\DateTime::toInstant": "9e6ee93dcc8f5bba"
   },
   "help:Core\\Time\\DateTime::toIso": {
     "Core\\Time\\DateTime::toIso": "23d90223ac40ef67"
@@ -9131,7 +9131,7 @@
     "Core\\Time\\DateTime::zone": "cbeabc2b6c587314"
   },
   "help:Core\\Time\\Duration::compareTo": {
-    "Core\\Time\\Duration::compareTo": "de6b376f68d91600"
+    "Core\\Time\\Duration::compareTo": "19d58872589f9c44"
   },
   "help:Core\\Time\\Duration::days": {
     "Core\\Time\\Duration::days": "19f39d5946c5b869"
@@ -9149,25 +9149,25 @@
     "Core\\Time\\Duration::milliseconds": "4c53781f5d5e6a88"
   },
   "help:Core\\Time\\Duration::minus": {
-    "Core\\Time\\Duration::minus": "aa510807485b05a3"
+    "Core\\Time\\Duration::minus": "7960ffc5f94f81de"
   },
   "help:Core\\Time\\Duration::minutes": {
     "Core\\Time\\Duration::minutes": "471e912ea62eb9ca"
   },
   "help:Core\\Time\\Duration::multipliedBy": {
-    "Core\\Time\\Duration::multipliedBy": "ed91ebf358654be8"
+    "Core\\Time\\Duration::multipliedBy": "74a85326cf1a2f27"
   },
   "help:Core\\Time\\Duration::nanoseconds": {
-    "Core\\Time\\Duration::nanoseconds": "52c3f54ba081a516"
+    "Core\\Time\\Duration::nanoseconds": "2c37c666c699a820"
   },
   "help:Core\\Time\\Duration::negated": {
-    "Core\\Time\\Duration::negated": "8ee609c18b0e4e99"
+    "Core\\Time\\Duration::negated": "adce31d3fd8f2c74"
   },
   "help:Core\\Time\\Duration::parse": {
-    "Core\\Time\\Duration::parse": "12401f18666e4c09"
+    "Core\\Time\\Duration::parse": "76ca524f1f5e24e7"
   },
   "help:Core\\Time\\Duration::plus": {
-    "Core\\Time\\Duration::plus": "c64c22a89f3f7500"
+    "Core\\Time\\Duration::plus": "b0d3205be71ef54a"
   },
   "help:Core\\Time\\Duration::seconds": {
     "Core\\Time\\Duration::seconds": "f99ba8de34d384ed"
@@ -9176,55 +9176,55 @@
     "Core\\Time\\Duration::toClock": "4816ec46c05e5b7c"
   },
   "help:Core\\Time\\Duration::toMicroseconds": {
-    "Core\\Time\\Duration::toMicroseconds": "dd198c9cad2f651d"
+    "Core\\Time\\Duration::toMicroseconds": "f5207cbb3c4e71c1"
   },
   "help:Core\\Time\\Duration::toMilliseconds": {
-    "Core\\Time\\Duration::toMilliseconds": "e52f5214efa18bb6"
+    "Core\\Time\\Duration::toMilliseconds": "192f1d7ea1bb2244"
   },
   "help:Core\\Time\\Duration::toNanoseconds": {
-    "Core\\Time\\Duration::toNanoseconds": "77c4bbef9614e0c8"
+    "Core\\Time\\Duration::toNanoseconds": "c9a8e1a8aac48f39"
   },
   "help:Core\\Time\\Duration::toSeconds": {
-    "Core\\Time\\Duration::toSeconds": "c44f8f3642291237"
+    "Core\\Time\\Duration::toSeconds": "df717e95553169af"
   },
   "help:Core\\Time\\Duration::toString": {
-    "Core\\Time\\Duration::toString": "be876912673c1d6a"
+    "Core\\Time\\Duration::toString": "d139520ff21ba44d"
   },
   "help:Core\\Time\\Duration::weeks": {
     "Core\\Time\\Duration::weeks": "c55a65e4cad7f744"
   },
   "help:Core\\Time\\Instant::compareTo": {
-    "Core\\Time\\Instant::compareTo": "c3aa13d399a3cc9b"
+    "Core\\Time\\Instant::compareTo": "79dd5c31b5aaac0f"
   },
   "help:Core\\Time\\Instant::fromEpoch": {
     "Core\\Time\\Instant::fromEpoch": "3af1b22ba30255ad"
   },
   "help:Core\\Time\\Instant::fromIso": {
-    "Core\\Time\\Instant::fromIso": "227dab5c90e59297"
+    "Core\\Time\\Instant::fromIso": "e48d72fedbe1b412"
   },
   "help:Core\\Time\\Instant::in": {
-    "Core\\Time\\Instant::in": "bae73c7f643f7a44"
+    "Core\\Time\\Instant::in": "5e29be1f483784cb"
   },
   "help:Core\\Time\\Instant::minus": {
-    "Core\\Time\\Instant::minus": "6497aafbfac06f50"
+    "Core\\Time\\Instant::minus": "3b04d2c22c7c66ff"
   },
   "help:Core\\Time\\Instant::plus": {
-    "Core\\Time\\Instant::plus": "4235252599d950b1"
+    "Core\\Time\\Instant::plus": "8d2049c678c6e19a"
   },
   "help:Core\\Time\\Instant::since": {
-    "Core\\Time\\Instant::since": "b405c0c21d9e8c55"
+    "Core\\Time\\Instant::since": "c6687806b40e20ac"
   },
   "help:Core\\Time\\Instant::toEpochMicros": {
-    "Core\\Time\\Instant::toEpochMicros": "8f03aab4f704965b"
+    "Core\\Time\\Instant::toEpochMicros": "31575367acef071e"
   },
   "help:Core\\Time\\Instant::toEpochMillis": {
-    "Core\\Time\\Instant::toEpochMillis": "ecc53843748bbab2"
+    "Core\\Time\\Instant::toEpochMillis": "751485499ef41436"
   },
   "help:Core\\Time\\Instant::toEpochSeconds": {
-    "Core\\Time\\Instant::toEpochSeconds": "9eb0730f07100285"
+    "Core\\Time\\Instant::toEpochSeconds": "727a49bbe2cd7172"
   },
   "help:Core\\Time\\Instant::toIso": {
-    "Core\\Time\\Instant::toIso": "fd9644fbc2a4b495"
+    "Core\\Time\\Instant::toIso": "dde608ece5f2fff5"
   },
   "help:Core\\Time\\TimeOfDay::at": {
     "Core\\Time\\TimeOfDay::at": "37a4ff8fca4c135b"
@@ -9266,16 +9266,16 @@
     "Core\\Time\\Weekday": "6ac79ea53df0feab"
   },
   "help:Core\\Time\\Zone::fixed": {
-    "Core\\Time\\Zone::fixed": "687a0bd53a534a2a"
+    "Core\\Time\\Zone::fixed": "fec33007d469360d"
   },
   "help:Core\\Time\\Zone::of": {
-    "Core\\Time\\Zone::of": "eb7273ee6c8c7991"
+    "Core\\Time\\Zone::of": "6ceba0fc68c1e4c4"
   },
   "help:Core\\Time\\Zone::offsetAt": {
-    "Core\\Time\\Zone::offsetAt": "cf958de41d2e3fdd"
+    "Core\\Time\\Zone::offsetAt": "cad17c1e658f90e1"
   },
   "help:Core\\Time\\Zone::system": {
-    "Core\\Time\\Zone::system": "37c20d4168068c05"
+    "Core\\Time\\Zone::system": "9e6ea1e25cb484ef"
   },
   "help:Core\\Topic::publish": {
     "Core\\Topic::publish": "cc888219d06611d2"
@@ -9296,7 +9296,7 @@
     "Core\\Unit": "3f5c1c47f4eb4a52"
   },
   "help:Core\\Uri::buildQuery": {
-    "Core\\Uri::buildQuery": "70aa88583b35ba6f"
+    "Core\\Uri::buildQuery": "f20210e5c1fafff0"
   },
   "help:Core\\Uri::compareTo": {
     "Core\\Uri::compareTo": "bfdfe53ba6628d31"
@@ -9350,7 +9350,7 @@
     "Core\\Uri::toString": "6acee2d96e0fd802"
   },
   "help:Core\\Uri::tryParse": {
-    "Core\\Uri::tryParse": "06d0d02660662b04"
+    "Core\\Uri::tryParse": "5e8084d5844ed309"
   },
   "help:Core\\Uri::userInfo": {
     "Core\\Uri::userInfo": "489f948ee36b2022"
@@ -9362,22 +9362,22 @@
     "Core\\Uri::with": "9d92491bc1b98d48"
   },
   "help:Core\\Uri::withQueryParameter": {
-    "Core\\Uri::withQueryParameter": "d6581b9c279d2ad6"
+    "Core\\Uri::withQueryParameter": "9aa18ce64e25c67a"
   },
   "help:Core\\Uuid::format": {
-    "Core\\Uuid::format": "9d31c175112fbb7c"
+    "Core\\Uuid::format": "d3d86d60d180a286"
   },
   "help:Core\\Uuid::fromBytes": {
     "Core\\Uuid::fromBytes": "275ec35689b81282"
   },
   "help:Core\\Uuid::parse": {
-    "Core\\Uuid::parse": "163285a372bade70"
+    "Core\\Uuid::parse": "9992da62065dde80"
   },
   "help:Core\\Uuid::toBytes": {
     "Core\\Uuid::toBytes": "9c4051840ab93f37"
   },
   "help:Core\\Uuid::toString": {
-    "Core\\Uuid::toString": "71bbc58ca2d10e90"
+    "Core\\Uuid::toString": "99d7f7a8f43229a6"
   },
   "help:Core\\Uuid::tryParse": {
     "Core\\Uuid::tryParse": "557fda83752d8e8d"
@@ -9389,7 +9389,7 @@
     "Core\\Uuid::v7": "501898ff53e11f4a"
   },
   "help:Core\\Validate::isAscii": {
-    "Core\\Validate::isAscii": "f96c5be4de9e42fd"
+    "Core\\Validate::isAscii": "aa90a96b09d18d07"
   },
   "help:Core\\Validate::isDomain": {
     "Core\\Validate::isDomain": "00b9afda7b33b08f"
@@ -9398,13 +9398,13 @@
     "Core\\Validate::isEmail": "12f488f31111586b"
   },
   "help:Core\\Validate::isIp": {
-    "Core\\Validate::isIp": "0de3152e8f137272"
+    "Core\\Validate::isIp": "2590dd9bfe3d2fa0"
   },
   "help:Core\\Validate::isMac": {
     "Core\\Validate::isMac": "a2cda2815d1f0b4c"
   },
   "help:Core\\Validate::isPrintable": {
-    "Core\\Validate::isPrintable": "a8f3ea18a3ec6a6e"
+    "Core\\Validate::isPrintable": "5551365379541350"
   },
   "help:Core\\WebPush::applicationServerKey": {
     "Core\\WebPush::applicationServerKey": "18fde5d015daf7c2"
@@ -9425,7 +9425,7 @@
     "Core\\WebPush\\Subscription::endpoint": "31215653f285965f"
   },
   "help:Core\\Xml::parse": {
-    "Core\\Xml::parse": "717329af16cdddbc"
+    "Core\\Xml::parse": "48171df76a63ce4d"
   },
   "help:Core\\Xml::reader": {
     "Core\\Xml::reader": "8580ca2dc0d5c2c8"
@@ -9449,7 +9449,7 @@
     "Core\\Xml\\Node::name": "7d9d9abb621460e1"
   },
   "help:Core\\Xml\\Node::namespaceUri": {
-    "Core\\Xml\\Node::namespaceUri": "ef3160c31ab14ee4"
+    "Core\\Xml\\Node::namespaceUri": "1c15155b6d3a26f7"
   },
   "help:Core\\Xml\\Node::source": {
     "Core\\Xml\\Node::source": "9f3b98ac2bda6938"
@@ -9461,7 +9461,7 @@
     "Core\\Xml\\Reader::depth": "a1150bc94472a8b9"
   },
   "help:Core\\Xml\\Reader::read": {
-    "Core\\Xml\\Reader::read": "7415038c39b90baa"
+    "Core\\Xml\\Reader::read": "a3e05ea8d106d791"
   },
   "help:Core\\Xml\\Writer::endDocument": {
     "Core\\Xml\\Writer::endDocument": "4df170e1514a7cb1"
@@ -10665,7 +10665,7 @@
     "lang:types/strings-with-holes": "643089d2047c6f64"
   },
   "syntax/classes/revocable-objects.mdx": {
-    "lang:classes/revocable-objects": "1026aa1b47498957",
+    "lang:classes/revocable-objects": "93c65a1170d7cde0",
     "Revocable": "c13ce44c06534cf8"
   },
   "syntax/classes/standard-interfaces.mdx": {
