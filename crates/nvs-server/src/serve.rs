@@ -13753,9 +13753,11 @@ pub(crate) mod tests {
     /// `max_in_flight` place comes back when the request ends.
     ///
     /// The other waits keep their defaults, all longer than the client's
-    /// patience, so a close inside it is the body wait's.
+    /// patience, so a close inside it is the body wait's. The accept loop
+    /// stops after this one connection, so the connection is served under a
+    /// drain, and the drain's cut must not replace the body wait's timer
+    /// (`crate::bounds::wake_at`).
     #[test]
-    #[ignore = "red: no answer and no close in 10 s; wire-memory-bounded stage 4 fixes it"]
     fn a_stalled_body_is_closed_at_the_body_wait() {
         let mut listener = NvsListener::bind("127.0.0.1:0".parse().expect("a literal address"))
             .expect("the OS refused a port");
@@ -13819,9 +13821,12 @@ pub(crate) mod tests {
              {seen:?}",
             waits.body_idle
         );
+        // The wait ends the body's read with an error, the program reads that
+        // error, and its answer is still written before the connection closes.
         assert!(
-            seen.starts_with("READ-OFF-A-RUN"),
-            "a stalled body was answered: {seen:?}"
+            seen.starts_with("HTTP/1.1 200 OK")
+                && seen.ends_with("failed: error reading a body from connection"),
+            "a stalled body's program did not see the read fail: {seen:?}"
         );
         assert_eq!(
             admission.in_flight(),
@@ -13839,9 +13844,11 @@ pub(crate) mod tests {
     /// a platform that takes one large write whole still parks a later one.
     /// The drain period is longer than the client's patience, so a close
     /// inside it is the write wait's. The client reads only once the loop has
-    /// ended, so what it reads is less than was offered.
+    /// ended, so what it reads is less than was offered. `hyper` probes the
+    /// read side between chunks, and a probe while a write is parked must not
+    /// put the connection under the keep-alive wait (`crate::io`'s
+    /// `poll_read`).
     #[test]
-    #[ignore = "red on Windows: the loopback took all 256 MiB; wire-memory-bounded stage 4 fixes it"]
     fn a_client_that_reads_no_answer_is_closed_at_the_write_wait() {
         const CHUNK: usize = 64 * 1024;
         const CHUNKS: usize = 4096;
@@ -13943,7 +13950,7 @@ pub(crate) mod tests {
              sent, {read} byte(s) read, and the last send said {failure:?}"
         );
         assert!(
-            failure.contains("READ-OFF-A-RUN"),
+            failure.contains("the client is no longer reading this response body"),
             "the send the closed connection stopped: {failure:?}"
         );
         assert_eq!(

@@ -627,33 +627,43 @@ impl EventStream {
     }
 }
 
-/// Files `at` as this connection task's deadline, so the park that follows a
-/// `Pending` ends in time to write the beat that is due then.
+/// Files `at` as this connection task's deadline when it is earlier than the
+/// entry the task already has, so the park that follows a `Pending` ends in
+/// time for whichever comes first: the beat that is due, the drain's cut or a
+/// disconnect's grace, or the socket's own wait.
 ///
 /// **Called from the connection loop and after the whole poll pass**, which is
 /// the ordering the design rests on rather than a detail: the socket files its
 /// own deadline from inside a poll (`nvs_host::NvsStream::poll_read`), and
-/// `nvs_host::Timers` keeps one deadline per task, so a beat filed mid-pass
-/// would be replaced by whichever poll came after it. Filing last makes the
-/// beat the entry that survives.
+/// `nvs_host::Timers` keeps one deadline per task, so an instant filed
+/// mid-pass would be replaced by whichever poll came after it.
 ///
-/// **Replacing the socket's entry is sound for exactly one reason**:
-/// [`heartbeat`] is strictly under `write_idle`, so the beat is always the
-/// earlier instant and the wake it arranges always comes first. The response
-/// wait is still what closes the connection — the socket re-reads its own
-/// deadline on every poll and refuses one that has passed — and a peer that
-/// stopped reading is discovered by the write a beat itself is.
+/// **The earlier entry wins, never the later one.** A later instant filed over
+/// the socket's entry would leave a park that wait should end with nothing to
+/// end it before the later one. A drain's cut is up to the drain period away,
+/// so a stalled body under a drain waited that long instead of
+/// `body_idle_timeout` (`a_stalled_body_is_closed_at_the_body_wait`). An
+/// earlier entry that is no longer needed costs one extra poll, and the loop
+/// files this instant again after it. This is the scheduler's own rule for
+/// the tree's wall bound (`nvs_host`'s `merge_bound`).
 ///
-/// Nothing is disarmed when the stream ends: [`Heartbeat::ended`] empties the
+/// Nothing is disarmed when a stream ends: [`Heartbeat::ended`] empties the
 /// cell instead, so no further beat is filed, and the deadline already there
 /// costs one extra poll of a connection that is about to be polled anyway.
 /// Taking it back would take the socket's own entry with it, and that one is
 /// what bounds a park nothing else ends.
+///
+/// **Cost:** one map read per filing beside the insert it already made.
 pub fn wake_at(at: Instant) {
     let Some(me) = nvs_host::current_task() else {
         return;
     };
-    let _ = nvs_host::reactor::with_current(|reactor| reactor.timers().arm(me, at));
+    let _ = nvs_host::reactor::with_current(|reactor| {
+        let timers = reactor.timers();
+        if timers.armed_for(me).is_none_or(|filed| at < filed) {
+            timers.arm(me, at);
+        }
+    });
 }
 
 #[cfg(test)]

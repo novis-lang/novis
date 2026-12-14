@@ -427,7 +427,9 @@ Four waits bound every connection — `header_timeout` (`10s`), `body_idle_timeo
 
 The head is the total because a head is small and has no honest reason to be slow, while a body or a response may be any size. A head held open by trickled bytes costs a connection for as long as the client likes, and an idle wait cannot see it.
 
-**The body wait ends with the body.** Once a request's body has been read to its end, or the request had none, no socket wait bounds the connection while its program runs. The request's own `[limits] wall_time` bounds it there ([`concurrency/limit-and-deadline-are-the-only-bounds`](concurrency.md#concurrency-limit-and-deadline-are-the-only-bounds)), and a client that closes is still seen. A program that reads its body and then works for longer than `body_idle_timeout` is answered, and never closed with no reply. The write wait starts when the answer exists.
+**The body wait ends with the body.** Once a request's body has been read to its end, or the request had none, no socket wait bounds the connection while its program runs. The request's own `[limits] wall_time` bounds it there ([`concurrency/limit-and-deadline-are-the-only-bounds`](concurrency.md#concurrency-limit-and-deadline-are-the-only-bounds)), and a client that closes is still seen. A program that reads its body and then works for longer than `body_idle_timeout` is answered, and never closed with no reply. The write wait starts when the answer exists, and a client that stops reading it is closed when it passes, however the answer is streamed.
+
+**A drain only brings a wait closer.** A connection has one timer, and the drain's cut and a disconnect's grace share it with the socket's wait, so the earlier instant is the one kept. A stalled body or an unread answer during a drain is still closed at its own wait.
 
 This is the division of labour with the proxy in one sentence: **a proxy owns size and rate; Novis owns never waiting forever.** Per-IP caps, flood limiting, request-size shedding and a cap on a head's size stay at the edge.
 

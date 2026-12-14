@@ -482,12 +482,14 @@ impl Read for ConnectionIo {
     ) -> Poll<io::Result<()>> {
         // A read attempted in the response phase is taken as the end of that
         // response, because `hyper` goes back for the next request once it is
-        // finished writing. Two shapes read early: a body `hyper` drains after
-        // answering, and the probe `hyper` makes while a large write is
-        // parked. The consequence is the keep-alive wait in place of the write
-        // wait, which with the defaults is the longer one. Under a drain both
-        // end at the drain period's end ([`ConnectionIo::closing`]).
-        if self.phase.get() == Phase::Write {
+        // finished writing. Two shapes read early. A body `hyper` drains after
+        // answering, and a probe between two chunks of a streamed answer, are
+        // given the keep-alive wait. The probe `hyper` makes while a write is
+        // parked ends nothing: that write is the write wait's, and a client
+        // that never reads is closed at `write_idle_timeout`. A write that
+        // parks after a probe moved the phase moves it back
+        // ([`Write::poll_write`] below).
+        if self.phase.get() == Phase::Write && !self.write_parked.get() {
             self.phase.set(Phase::KeepAlive);
         }
         self.arm(false);
@@ -580,7 +582,16 @@ impl Write for ConnectionIo {
         buf: &[u8],
     ) -> Poll<io::Result<usize>> {
         self.arm(false);
-        let written = self.stream.poll_write(buf);
+        let mut written = self.stream.poll_write(buf);
+        // A write that parks is a response the client is not taking, whatever
+        // a probe read between two chunks made of the phase. It is the write
+        // wait's, so the phase goes back and the write is tried once more,
+        // because the park above filed the keep-alive wait's deadline.
+        if written.is_pending() && self.phase.get() == Phase::KeepAlive {
+            self.phase.set(Phase::Write);
+            self.arm(false);
+            written = self.stream.poll_write(buf);
+        }
         self.write_parked.set(written.is_pending());
         if matches!(written, Poll::Ready(Ok(bytes)) if bytes > 0) {
             self.arm(true);
