@@ -1,0 +1,31 @@
+<?nvs
+// Attack: a client fills the largest request head the server accepts with 42,097 cookies.
+// Each read should find its own cookie, and the program should stop at its memory limit.
+// hostile: ends-early 3 FATAL
+
+// 1. Reads the first cookie, the last cookie and one that was not sent.
+echo 'c0: ', Core\Request::cookie('c0') ?? 'null', "\n";
+echo 'session: ', Core\Request::cookie('session') ?? 'null', "\n";
+echo 'missing: ', Core\Request::cookie('missing') ?? 'null', "\n";
+
+// 2. Reads 1,000 cookies by name. Each read returns `v`.
+uint $found = 0;
+uint $i = 0;
+while ($i < 1000) {
+    if (Core\Request::cookie('c' . $i) == 'v') {
+        $found = $found + 1;
+    }
+    $i = $i + 1;
+}
+echo 'found: ', $found, "\n";
+
+// 3. Lowers the memory limit to `256K` and keeps the value of every cookie.
+//    The loop never ends, so this stops at the limit.
+echo "step 3\n";
+echo 'limit lowered: ', Core\Config::set('limits.memory', '256K') ? 'yes' : 'no', "\n";
+array<?tainted string> $kept = [];
+$i = 0;
+while (true) {
+    $kept[] = Core\Request::cookie('c' . ($i % 42096));
+    $i = $i + 1;
+}

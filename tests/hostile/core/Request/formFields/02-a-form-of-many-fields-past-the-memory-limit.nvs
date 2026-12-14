@@ -1,0 +1,20 @@
+<?nvs
+// Attack: a client sends a form of 400 KB, with 44,443 values for `item`.
+// The program reads them many times under a low memory limit.
+// The program should stop at that limit and not crash.
+// hostile: ends-early 3 FATAL
+
+// 1. Reads every value of `item`. The result has 44,443 values.
+echo 'item: ', Core\Arr::count(Core\Request::formFields('item')), "\n";
+
+// 2. Reads a field that is not in the form. The result is an empty array.
+echo 'missing: ', Core\Arr::count(Core\Request::formFields('missing')), "\n";
+
+// 3. Lowers the memory limit to `3M`. Then it reads `item` again and again,
+//    and keeps the values of each read joined into one string. This stops at the limit.
+echo "step 3\n";
+echo 'limit lowered: ', Core\Config::set('limits.memory', '3M') ? 'yes' : 'no', "\n";
+array<tainted string> $kept = [];
+while (true) {
+    $kept[] = Core\Str::join(Core\Request::formFields('item'), ',');
+}

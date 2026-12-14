@@ -1,0 +1,20 @@
+<?nvs
+// Attack: a client sends the longest address the server accepts, with 7,279 values for `item`.
+// The program reads them many times under a low memory limit.
+// The program should stop at that limit and not crash.
+// hostile: ends-early 3 FATAL
+
+// 1. Reads every value of `item`. The result has 7,279 values.
+echo 'item: ', Core\Arr::count(Core\Request::queryParameters('item')), "\n";
+
+// 2. Reads a name that is not in the address. The result is an empty array.
+echo 'missing: ', Core\Arr::count(Core\Request::queryParameters('missing')), "\n";
+
+// 3. Lowers the memory limit to `1M` and keeps every result of reading `item`.
+//    Each result has 7,279 values, so this stops at the limit.
+echo "step 3\n";
+echo 'limit lowered: ', Core\Config::set('limits.memory', '1M') ? 'yes' : 'no', "\n";
+array<array<tainted string>> $kept = [];
+while (true) {
+    $kept[] = Core\Request::queryParameters('item');
+}
