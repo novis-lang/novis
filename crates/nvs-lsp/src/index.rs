@@ -1020,6 +1020,12 @@ pub struct SymbolIndex {
     /// index that was not loaded. [`take_lenders`](Self::take_lenders) takes
     /// them, so a caller that does not survey holds them only until then.
     lenders: Option<Vec<nvs_hir::lenders::Lender>>,
+    /// Whether [`share_looked_up`](Self::share_looked_up) copies a shared name,
+    /// so the heap at rest does not depend on which thread built a record. Only
+    /// the language server reads its heap at rest, and it sets this
+    /// ([`rests`](Self::rests)). A one-shot command such as `nvs code refs`
+    /// leaves it unset and makes no copy.
+    rests: bool,
 }
 
 /// Where one entry of a file's list is: the file's key and the entry's position
@@ -2193,6 +2199,14 @@ impl SymbolIndex {
             })
             .min()
             .cloned()
+    }
+
+    /// Makes this the index of a language server, whose live heap at rest is
+    /// read (`rule:programs/memory-comes-back-to-its-baseline`): each shared
+    /// looked-up name is copied when it is posted
+    /// ([`share_looked_up`](Self::share_looked_up)).
+    pub(crate) const fn rests(&mut self) {
+        self.rests = true;
     }
 
     /// Settles the waiting entries on `count` worker threads from now on
@@ -4106,10 +4120,11 @@ impl SymbolIndex {
     /// kept one copy fewer when the server built it than when a worker did,
     /// and which of them built it last depends on timing. **Cost:** one
     /// allocation per looked-up name new to the index that a kept check output
-    /// also holds, on the indexing path only.
+    /// also holds, on the indexing path only, and only in an index that
+    /// [`rests`](Self::rests).
     fn share_looked_up(&self, name: &mut Arc<str>) {
         self.share_posted(name);
-        if Arc::strong_count(name) > 1 && !self.is_posted(name) {
+        if self.rests && Arc::strong_count(name) > 1 && !self.is_posted(name) {
             *name = Arc::from(&**name);
         }
     }

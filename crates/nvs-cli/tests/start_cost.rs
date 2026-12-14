@@ -431,8 +431,8 @@ struct Ratios {
     loads_per_file: f64,
 }
 
-/// A cold `nvs code refs` at one worker measured 54.19 to 54.53 bytes per source byte and 3.96
-/// allocations per token, 158,608, with 1 parse and 1 load per file.
+/// A cold `nvs code refs` at one worker measured 54.19 to 54.58 bytes per source byte and 3.99
+/// allocations per token, 159,668 on Windows, with 1 parse and 1 load per file.
 const CODE_ONE_WORKER: Ratios = Ratios {
     peak_per_byte: 59.5,
     allocations_per_token: 4.0,

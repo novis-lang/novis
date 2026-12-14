@@ -1403,6 +1403,7 @@ fn start_index(
     // The editor surveyed before the load, through its open buffers, so it
     // keeps no stored lender.
     drop(index.take_lenders());
+    index.rests();
     index.use_workers(0);
     if index.pending().is_empty() {
         index.read_project(root);
@@ -1975,6 +1976,7 @@ fn check_workspace(
     let root = settings.root.as_deref();
     documents.survey(CheckScope::Workspace, root);
     *index = SymbolIndex::planned(documents, CheckScope::Workspace, root);
+    index.rests();
     index.use_workers(0);
     index.settle(documents);
     index.read_project(root);
