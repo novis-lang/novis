@@ -6,7 +6,7 @@ context: [crates/nvs-runtime/src/budget/gauge.rs, crates/nvs-server/src/admit.rs
 stages:
   - id: 1
     title: "what one connection holds is measured, and the head's byte limit is tested one byte over"
-    status: open
+    status: done
     context: [crates/nvs-server/src/io.rs, docs/rules/http-server/a-request-head-has-at-most-100-header-lines.md]
   - id: 2
     title: "connections between requests are closed, largest first, once the server's memory is full"
@@ -138,6 +138,23 @@ bounds the total. Stage 1 measures what a connection really holds and records th
 constant's doc. If the measurement shows `hyper` keeps the grown buffer while idle, that figure is
 written down too; it changes nothing here, because shedding counts the bytes, whatever they are.
 
+**What stage 1 measured, and what it changes.** On Windows, one core: an idle keep-alive
+connection after a small request holds 24,292 bytes; `MAX_HEAD_BYTES - 1` bytes of an unfinished
+head 801,332 more; an idle connection after a head of `MAX_HEAD_BYTES - 1024` 802,404 more.
+`hyper`'s `BytesMut` grows by doubling, so one connection holds up to twice `MAX_HEAD_BYTES`, and
+`hyper` keeps the grown buffer between requests. The test asserts `2 × MAX_HEAD_BYTES` plus a 64 KiB
+overhead, and reads `thread_live_bytes` on the serving core through a probe task, since no public
+reading of a core's idle total exists yet. The limit still stays: shedding counts the bytes,
+whatever they are. Stage 2's sizes in its flood test use these figures (about 800 KB per
+unfinished head).
+
+**A refused head lingers.** The one-byte-over test found that a head `hyper` refuses (`400`, `414`,
+`431`) was closed at once, and the unread byte reset the socket, which can take the `431` from the
+client. It now frees its read buffer and closes in `close_after_the_response`'s two steps
+(`rule:http-server/a-response-is-not-lost-to-an-unread-body`). A malformed connection therefore
+keeps its coroutine for up to `LINGER` (2 s) unless the client closes: stage 3's flood test waits
+past that before it reads the quiet figures.
+
 **Form, query and cookie counts get no new cap.** Each is bounded by the head bytes or by
 `request_body`, and parsed lazily inside the request's own memory limit. Stage 5 adds the attacks
 that prove it.
@@ -166,20 +183,20 @@ and `website/`, and runs as a side goal at any time.
 
 **Does:** measures what a connection holds and pins the two head limits that have no test.
 
-- [ ] `crates/nvs-server/src/serve.rs:7464` (beside it): `a_connection_holds_its_read_buffer_as_measured`.
+- [x] `crates/nvs-server/src/serve.rs:7464` (beside it): `a_connection_holds_its_read_buffer_as_measured`.
   On one core, read `held_by_this_core` plus that core's idle total at three points: idle after a
   small request, mid-head after `MAX_HEAD_BYTES - 1` bytes of a head with no end, and idle again
   after a head of `MAX_HEAD_BYTES - 1024` was answered. Assert the mid-head reading is at most
   `MAX_HEAD_BYTES` plus a fixed overhead the run measures. Write the three figures into the doc at
   `serve.rs:279`.
-- [ ] Same place: `a_head_one_byte_over_its_byte_limit_is_a_431_that_closes`. A head that ends
+- [x] Same place: `a_head_one_byte_over_its_byte_limit_is_a_431_that_closes`. A head that ends
   exactly at `MAX_HEAD_BYTES` is answered, and one byte more gets `431` and a close.
   `rule:http-server/a-request-head-has-at-most-100-header-lines` names the byte limit beside the
   line limit.
-- [ ] Same place: `a_request_line_over_the_uri_limit_is_refused_and_closes`. A request line over
+- [x] Same place: `a_request_line_over_the_uri_limit_is_refused_and_closes`. A request line over
   `hyper`'s URI limit gets the status a run shows, and a close. The constant's doc names the limit
   as `hyper`'s, as `MAX_HEADER_LINES` does.
-- [ ] `cargo test --lib -- a_connection_holds a_head_one_byte a_request_line_over` once.
+- [x] `cargo test --lib -- a_connection_holds a_head_one_byte a_request_line_over` once.
 
 ### 2. connections between requests are closed, largest first, once the server's memory is full
 
@@ -275,14 +292,26 @@ as the model. Its brief names AGENTS.md § *Text an end user reads*. The session
 
 ### State
 
-Written by the interactive session of 2026-12-14 that answered the user's question. Nothing of
-this goal is built. Every anchor above was read that day. The other limits (body caps, multipart
-parts, decompression, WebSocket bounds) were checked and hold; only their tests one step over are
-missing, and stage 4 owns them.
+Stage 1 is done at `0072ef864f`. Its three tests and the header-line test pass by name, and the
+workspace builds clean under `cargo clippy --all-targets -- -D warnings`. `MAX_URI_BYTES`
+(65,534, `hyper`'s) is new beside `MAX_HEAD_BYTES`, whose doc carries the three measured figures.
+A head `hyper` refuses now lingers before its close (§ *A refused head lingers*), and both rule
+fragments say so. The nightly reds of run 49137129601 are on `683af853` and were shown green on
+`deb49be254` by `abb8009ca4`, so no fix was owed. The other limits (body caps, multipart parts,
+decompression, WebSocket bounds) hold; only their tests one step over are missing, and stage 4
+owns them.
+
+**Tests that may go red** from the linger change: any `serve.rs` or `nvs-cli` test that sends a
+malformed head and expects the server's side to end at once, without reading to the close. None
+was run; the gate stage will name them.
 
 ### Next
 
-Stage 1 from its first item. The check `head` is red until its three tests exist.
+Stage 2 from its first item: `crates/nvs-runtime/src/budget/gauge.rs:88` (`Gauge`), `:178`
+(`report`), `:256` (`held_by_cores`), then `crates/nvs-server/src/serve.rs:3027` (the
+`http1::Builder` and the drive loop's `poll_fn`). The new probe helpers `measured_while_served` and
+`probed` (`serve.rs`, after `a_request_head_is_answered_up_to_its_header_line_limit`) can read a
+core's balance in stage 2's tests. Stage 3 can run beside it.
 
 ### Backlog
 
