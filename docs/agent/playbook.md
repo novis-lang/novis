@@ -60,7 +60,7 @@ session the bullets it ranks highest for the live goal, and names how many more 
   builds each package it names on its own first.** In `macos-heap-at-rest`'s stage 1, a push run's
   diagnostic step printed nothing: `cold_memory` failed first, so `cargo test` never ran
   `zero_growth`, and `-p nvs-lsp` did not compile without `nvs-ext`'s `engine`. See
-  `.github/workflows/heap-at-rest.yml`, step `Where the bytes at rest come from`.
+  `crates/nvs-lsp/Cargo.toml`, which names `engine` since commit `62de98f883`.
 - **A `blocks` build under `RUST_BACKTRACE=1` hung at a failing test's own panic.** In
   `macos-heap-at-rest`'s stage 2, two push runs' language server diagnostics printed `running 2
   tests` and nothing for 38 minutes. The panic hook held `std`'s backtrace lock, and the tracer

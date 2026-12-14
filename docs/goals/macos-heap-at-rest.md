@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-cli/src/reload_endpoint.rs, crates/nvs-cli/tests/zero_growth.rs]
   - id: 2
     title: "the cause is fixed, and the goal is verified once"
-    status: open
+    status: done
     gate: true
 checks:
   - id: owners
@@ -298,6 +298,13 @@ agrees, so that event starts a turn. It costs one hash of the file per open read
 event (priority: security and request isolation, since a stale diagnostic is a wrong answer; the
 work is off the request path). After it the WSL load loop was 30 of 30.
 
+**Only the language server's index copies a shared looked-up name** (`82c36a7788`). The copy of
+*A record's looked-up names are the index's own copy* also ran in a one-shot `nvs code refs`, and
+took its 572 allocations over `start_cost`'s bound of 4 per token. Only the server reads its heap
+at rest, so `SymbolIndex::rests` is set where the server makes its index, and a command makes no
+copy (priority: latency and throughput, since a command does less work; the bound is never
+raised).
+
 ## Stages
 
 ### 1. a macOS run says where the bytes at rest come from
@@ -322,7 +329,7 @@ and the live heap by allocation site, so one macOS CI run names the cause.
 
 ### 2. the cause is fixed, and the goal is verified once
 
-- [ ] The cause stage 1 named is fixed in the code that makes it.
+- [x] The cause stage 1 named is fixed in the code that makes it.
   - [x] `enroll` locks its publication list once, so its lock is made with the registration.
   - [x] `blocks::diff` prints 48 sites, so a run names every lock that moved.
   - [x] Each core's share slot locks its wake list at boot (`share.rs` `for_cores`, run 49127450586).
@@ -355,10 +362,11 @@ and the live heap by allocation site, so one macOS CI run names the cause.
   - [x] Every red of the loop under the new check is named: a lost disk change, never growth (`efd9c6f6cb`).
   - [x] A skip of a disk event also needs each open reader's kept analysis to agree (`f5ba0ad638`).
   - [x] The WSL load loop (`loop-watch.sh 30 16`) is green 30 of 30.
-- [ ] Under a push run's load, the growth tests are green on macOS, Linux and Windows.
-- [ ] `.github/workflows/heap-at-rest.yml` is deleted.
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] A push run is green on `test / macos-aarch64`, and the gap record is deleted.
+- [x] Under a push run's load, the growth tests are green on macOS, Linux and Windows (push run 49238479916).
+- [x] `.github/workflows/heap-at-rest.yml` is deleted, after dispatch 49238523779 was green on all three legs.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+  - [x] `start_cost`'s `code refs` bound holds again: only the server's index copies a looked-up name (`82c36a7788`).
+- [x] A push run is green on `test / macos-aarch64`, and the gap record is deleted.
 - [x] The DAP hang record leaves as the standing decision says: fixed from its `HANG:` report, or
   struck in `crates/nvs-cli/src/dap/mod.rs:1`'s prose, and deleted.
 
@@ -366,45 +374,29 @@ and the live heap by allocation site, so one macOS CI run names the cause.
 
 ### State
 
-Before this session's push, `origin/main` was `9d4a6eb0d1`. Nightly 49137129601's reds (both
-Linux tests legs and macOS) are this goal's growth cases under the old exact-zero check, of
-`683af853c5`. The push of the run-count check is what fixes them.
+**The goal is reached.** Push run 49238479916 of `deb49be254` ran every growth case green on
+every test leg. `test / macos-aarch64 (tests)` is green, and `zero_growth`, `cold_memory` and
+`lsp_zero_growth` passed on linux-x86_64, linux-aarch64 and Windows too. Dispatch 49238523779 of
+`heap-at-rest.yml` was green on macos-aarch64, linux-x86_64 and linux-aarch64. The workflow and
+`data/gaps/nvs-cli/on-macos-the-live-heap-at-rest-moves-after-requests.json` are deleted, and
+`bun nv close --goal macos-heap-at-rest` is green.
 
-**The lost disk change is fixed twice over.** `efd9c6f6cb` judges an event by the record's text,
-and `f5ba0ad638` also needs each open reader's kept analysis to have loaded that text (standing
-decision *Every open reader's kept analysis decides the skip too*). Before the second fix, the
-disk-change case was red once in WSL with no load. After it, `a_disk_change_grows_nothing` is
-green in WSL and the load loop `loop-watch.sh 30 16` is **30 of 30**. Clippy is green.
+This session landed:
+- `f5ba0ad638`: a disk event is skipped only when every open reader's kept analysis loaded the
+  text on disk (`Documents::readers_loaded`). The WSL load loop `loop-watch.sh 30 16` was 30 of 30.
+- `82c36a7788`: only the language server's index copies a shared looked-up name
+  (`SymbolIndex::rests`). The copy took `start_cost`'s `code refs` at one worker to 4.01
+  allocations per token on CI, over its bound of 4. It is 3.99 now (159,668 on Windows).
+- `deb49be254`: rustfmt's shape for two files the pre-push check named.
 
-**The run-count check is built.** `nvs_test::growth` (`crates/nvs-test/src/growth.rs`) has
-`READ_AFTER`, `LAST_RUN`, `OFFSET` and `assert_flat`. `zero_growth.rs`'s and `lsp_zero_growth.rs`'s
-`growth` read after each run `READ_AFTER` names, and `cold_memory.rs`'s unload rounds and
-`walk_rests` do the same over rounds. The one-event cases (`a_cores_first_request_grows_nothing`,
-the burst case now named `after_the_long_idle_the_live_heap_is_back_at_the_baseline`, twelve
-programs, the first connection and job) are judged by `OFFSET` once. The rule fragment's
-*Every operation grows nothing* paragraph and the floor ids `serve-heap-flat-over-runs` and
-`lsp-heap-flat-over-runs` say the shape. Build and clippy are green, and all three suites are
-green on Windows in a debug build (303 s, 210 s, 556 s). A planted `didOpen` leak read `+3200` and
-failed, and is removed.
+The push run's other two reds are not this goal's, and each has a gap record for `open-gaps`:
+`incremental`'s burst case on linux-x86_64 (its record already named these figures), and
+`release_soak` on `cost guards / windows-x86_64`, where the late-init retry case printed two
+task lines in the other order once in 76,300 responses (a new record).
 
 ### Next
 
-1. If the push below has not reached GitHub (`git ls-remote origin refs/heads/main` lacks
-   `f5ba0ad638`), run `bun nv ci --push` (edit nothing while it runs) and confirm with
-   `git ls-remote`.
-2. `gh workflow run heap-at-rest.yml --ref main` once, and read it with the push run. Watch the per-test time on CI: nextest's
-   `ci` profile stops a test at 30 minutes, and `cold_memory`'s walk cases take about 9 minutes
-   here. A Windows runner several times slower may reach that bound; if so, the case's rounds are
-   the cost to cut, keeping `16 × extra runs > 2 × OFFSET`.
-3. Green on all three legs: delete `.github/workflows/heap-at-rest.yml` and
-   `data/gaps/nvs-cli/on-macos-the-live-heap-at-rest-moves-after-requests.json`, then close: build,
-   clippy, this goal's tests by name, `bun nv close --goal macos-heap-at-rest`.
-
-On Windows, `cargo test` without `-j 4` ran out of page file while WSL held memory. Build in WSL
-alone, or pass `-j 4`.
-
-No growth test is expected red now. A red is either a real per-run leak or an offset above 1536,
-and its message lists all five readings, which tell the two apart.
+1. Nothing in this goal. The next goal on the chain is `open-gaps`.
 
 ### Backlog
 
@@ -412,3 +404,5 @@ and its message lists all five readings, which tell the two apart.
   `lsp_replace` cases on Linux. They passed, and a LEAK result does not fail the run.
 - `extension / macos-aarch64` timed out once in `editors/vscode` `shadow.test.js` (push run
   49170587076). Rerun it before reading it as a bug.
+- `start_cost`'s `code refs` at one worker has about 450 allocations of room under its bound,
+  and CI reads about 250 more than Windows. The next allocation on the indexing path may reach it.
