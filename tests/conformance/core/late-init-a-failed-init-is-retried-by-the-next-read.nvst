@@ -11,13 +11,22 @@ final class Post implements LateInit {
     public lateinit string $author;
     public int $calls = 0;
 
-    public function constructor(private Log $log) {}
+    public function constructor(
+        private Log $log,
+        private Core\Task\Channel<int> $started,
+        private Core\Task\Channel<int> $reading,
+    ) {}
 
     public function initProperty(string $name): void {
         $this->calls = $this->calls + 1;
         $this->log->lines[] = "call " . $this->calls . " starts";
-        Core\Time::sleep(20ms);
         if ($this->calls == 1) {
+            // The first call tells the second task that it started.
+            // Then it waits until the second task reads the property.
+            $this->started->send(1);
+            foreach ($this->reading as int $signal) {
+                break;
+            }
             $this->log->lines[] = "call 1 throws";
             throw new RuntimeError("the first call fails");
         }
@@ -40,9 +49,12 @@ final class Page implements LateInit {
 }
 
 // The first task's call throws. The second task was waiting for it, so it
-// calls `initProperty` again and reads the value.
+// calls `initProperty` again and reads the value. The two channels fix the
+// order of the lines in `$log`.
 Log $log = new Log();
-Post $p = new Post($log);
+var $started = new Core\Task\Channel<int>(1);
+var $reading = new Core\Task\Channel<int>(1);
+Post $p = new Post($log, $started, $reading);
 var $read = Core\Task::all({
     first: fn (): tainted string => {
         try {
@@ -52,8 +64,11 @@ var $read = Core\Task::all({
         }
     },
     second: fn (): string => {
-        Core\Time::sleep(5ms);
+        foreach ($started as int $signal) {
+            break;
+        }
         $log->lines[] = "second task reads";
+        $reading->send(1);
         return $p->author;
     },
 });
