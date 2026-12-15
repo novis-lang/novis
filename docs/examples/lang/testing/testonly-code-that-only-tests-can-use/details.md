@@ -25,8 +25,8 @@ example. No object of the fake exists when the program runs.
 
 When the program runs, test-only code does not exist. `Core\Reflect::forClass` with the name of a
 test-only class returns `null`, as it does for a class that does not exist. A call on a `mixed`
-value does not find a test-only method. `Core\Program::implementing`, `implementingWith` and
-`constructors` never list a test-only class.
+value does not find a test-only method. `Core\Program::classes` never
+lists a test-only class.
 
 A package's test-only code is test code in your program too. So your tests can use the test
 helpers of a framework.

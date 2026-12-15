@@ -11,5 +11,5 @@ Test code is a method with a testing attribute, such as `#[Test]` or `#[Fixture]
 
 `nvs run` and `nvs build` leave all test-only code out of your program. `nvs test` compiles it.
 
-**Good to know:** `Core\Program::implementing` never lists a test-only class, also under `nvs test`.
+**Good to know:** `Core\Program::classes` never lists a test-only class, also under `nvs test`.
 So your tests see the same classes as your program.

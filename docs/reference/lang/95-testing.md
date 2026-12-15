@@ -1793,7 +1793,7 @@ Test code is a method with a testing attribute, such as `#[Test]` or `#[Fixture]
 
 `nvs run` and `nvs build` leave all test-only code out of your program. `nvs test` compiles it.
 
-**Good to know:** `Core\Program::implementing` never lists a test-only class, also under `nvs test`.
+**Good to know:** `Core\Program::classes` never lists a test-only class, also under `nvs test`.
 So your tests see the same classes as your program.
 
 You write `use Core\TestOnly;` and then `#[TestOnly]` above the declaration. The attribute has no
@@ -1823,8 +1823,8 @@ example. No object of the fake exists when the program runs.
 
 When the program runs, test-only code does not exist. `Core\Reflect::forClass` with the name of a
 test-only class returns `null`, as it does for a class that does not exist. A call on a `mixed`
-value does not find a test-only method. `Core\Program::implementing`, `implementingWith` and
-`constructors` never list a test-only class.
+value does not find a test-only method. `Core\Program::classes` never
+lists a test-only class.
 
 A package's test-only code is test code in your program too. So your tests can use the test
 helpers of a framework.

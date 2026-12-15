@@ -18,7 +18,7 @@ another line. Without it, the program does not compile (`E0342`). `links` does n
 folder with only `links` is read for its routes, and your program cannot call its classes. A link to
 a route of your own program needs `links: true` on that folder too (`E0344`).
 
-A class gets its routes, commands, tests and its place in `implementing<T>()` from its own folder.
+A class gets its routes, commands, tests and its place in `classes<T>()` from its own folder.
 Naming the class in your code does not add them. A file loaded with `require`, and the file you run,
 have every feature.
 

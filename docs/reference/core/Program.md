@@ -1,25 +1,23 @@
 ---
-summary: what the compiler knows about the whole program — every class implementing an interface, enumerated at compile time, each with one attribute read off it — and the one thing only the host knows, its identity
-keywords: implementing, implementingWith, list classes, classes that implement an interface, plugin discovery, registry, autoload, enumerate implementors, service locator, attributes of discovered classes, routes of every page, program id, build id, deployment fingerprint, cache busting, asset version, revision hash
+summary: what the compiler knows about the whole program — every class that matches a query, found at compile time, each able to create an object of its class — and the one thing only the host knows, its identity
+keywords: classes, FoundClass, create, list classes, classes that implement an interface, plugin discovery, registry, autoload, enumerate implementors, service locator, hasMethod, declares, withAttribute, inNamespace, alsoIs, attributes of discovered classes, routes of every page, program id, build id, deployment fingerprint, cache busting, asset version, revision hash
 ---
 
-`Core\Program::implementing<T>()` is written with its type argument — `T` is an interface — and expands
-**at compile time** to an array literal of `new` expressions, one per non-abstract class in the program that
-implements `T`, sorted by fully-qualified name. Nothing is scanned at run time, and every element is a fresh
-instance typed `T`. A class is "in the program" when an `autoload` root reaches it: the compiler parses every
-file under every declared root for this one query, so a class never named by any `require` is still found.
-Abstract classes and the interface itself are not entries; a class reaching `T` through a parent class or
-through an interface that extends `T` is.
+`Core\Program::classes<T>()` returns every class of the program that is a `T`. `T` is an interface or a
+class. Novis finds the classes when it compiles the program, so nothing is searched while it runs. The
+list is sorted by full class name. An abstract class is not in it. A class under an `autoload` folder
+is found when that folder has `discoverable: true`, even when no `require` names its file.
 
-`Core\Program::implementingWith<I, T>($member)` is the same list with one attribute read off each class.
-Every row is `{ instance: I, attribute: ?T }`: the instance, and the one attribute declared as `T` on
-that class's own `$member`, or `null` when there is none. `T` is the name of an `attribute` declaration,
-and an attribute with the same fields but another declaration is not found. `$member` is a method name,
-a property name, or the empty string for the attributes on the class itself. This is how a framework
-finds its pages and their routes in one call: `implementingWith<View, Core\Route>("render")` gives each
-page beside the `#[Core\Route]` on its `render` method, so the path is written once. Everything is
-resolved while compiling, and a member some implementor does not declare, or two attributes declared as
-`T` on one member, do not compile.
+Each row is a `Core\Program\FoundClass`. `$class->name` is the full class name, and `$class->create()`
+creates a new object of the class, typed `T`. A second type argument gives `create()` its parameters:
+`classes<Tab, callable(Db): Tab>()` gives `$class->create($db)`. Novis checks every listed constructor
+against those arguments when it compiles the program.
+
+Filters go in braces after the type, and a class must match all of them:
+`classes<Page>({ inNamespace: 'App\Admin', withAttribute: Core\Route::class })`. The filters are
+`hasMethod`, `declares`, `withAttribute`, `inNamespace` and `alsoIs`. Each value is written directly in
+the call. With `withAttribute`, each row also has `matches`: every place the attribute is written on
+the class, with its values. A framework finds its pages and their routes in one call this way.
 
 `Core\Program::id()` is the other member, and the only one here that runs. It answers this program's
 identity: `BLAKE3` over every compiled unit's content hash, in program order, folded with the digest of the
@@ -69,10 +67,10 @@ class Casual implements Greeter
 <?nvs
 autoload('./lib', { prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
 
-var $greeters = Core\Program::implementing<App\Greeter>();
+var $greeters = Core\Program::classes<App\Greeter>();
 echo 'found ', Core\Arr::count($greeters), "\n";
-foreach ($greeters as App\Greeter $greeter) {
-    echo $greeter->greet(), "\n";
+foreach ($greeters as var $class) {
+    echo $class->name, ': ', $class->create()->greet(), "\n";
 }
 
 // The id is a digest of these very files, so no example can print it and stay
@@ -82,7 +80,7 @@ echo 'id is ', Core\Str::length($id), ' characters, and stable within the run: '
 ```
 ```output
 found 2
-Hey!
-Good day.
+App\Casual: Hey!
+App\Formal: Good day.
 id is 64 characters, and stable within the run: yes
 ```

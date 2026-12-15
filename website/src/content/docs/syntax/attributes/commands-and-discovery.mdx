@@ -1,17 +1,19 @@
 ---
 title: Commands and finding classes
-covers: ['lang:attributes/core-command-and-core-option-the-command-table', 'lang:attributes/core-program-implementing-i-every-class-that-is-an-i', 'lang:attributes/core-program-implementingwith-i-t-member-every-implementor-with-one-attribute']
-description: How #[Core\Command] and #[Core\Option] declare command-line commands, and how Core\Program::implementing finds every class that implements an interface.
+covers: ['lang:attributes/core-command-and-core-option-the-command-table', 'lang:attributes/core-program-classes-t-every-class-that-matches-a-query']
+description: How #[Core\Command] and #[Core\Option] declare command-line commands, and how Core\Program::classes finds every class of a type.
 ---
 import FeatureSection from '@components/FeatureSection.astro'
 
-`Core\Program::implementing<I>()` returns one new object of every class that implements `I`. You
-do not need to list the classes yourself. The compiler finds them while it compiles. A class in an
-`autoload` folder is found only when the line of that folder has `discoverable: true`.
+`Core\Program::classes<I>()` returns one row for every class that implements `I`. You do not need
+to list the classes yourself. The compiler finds them while it compiles. A class in an `autoload`
+folder is found only when the line of that folder has `discoverable: true`.
 
-<FeatureSection examples="lang/attributes/core-program-implementing-i-every-class-that-is-an-i" heading="Every class that implements an interface" id="every-class-that-implements-an-interface" />
+Each row has `name`, the full class name, and `create()`, which creates a new object of the class.
+You can add filters in braces, such as `classes<I>({ hasMethod: 'render' })`. A class must match
+every filter.
 
-<FeatureSection examples="lang/attributes/core-program-implementingwith-i-t-member-every-implementor-with-one-attribute" heading="Classes with an attribute" id="classes-with-an-attribute" />
+<FeatureSection examples="lang/attributes/core-program-classes-t-every-class-that-matches-a-query" heading="Every class that matches a query" id="every-class-that-matches-a-query" />
 
 <FeatureSection examples="lang/attributes/core-command-and-core-option-the-command-table" heading="Commands" id="commands" />
 
@@ -27,8 +29,9 @@ writes it as its ISO text, such as `2026-03-09`. A `DateTime` needs its time zon
 
 ## Do and don't
 
-- Do pass what a class needs through the methods of `I`. Its constructor takes no arguments.
-- Do use `implementingWith` when you need the attribute of each class. `implementing` gives only
-  the objects, without their attributes.
+- Do write the constructor's parameters as a second type when the classes need arguments:
+  `classes<I, callable(Db): I>()`. Then `create($db)` passes `$db` to each constructor.
+- Do use the `withAttribute` filter when you need the attribute of each class. Each row then has
+  `matches`, with the values of every attribute it found.
 - Do declare a positional argument `tainted string`, and check it before you use it.
 - Do call `Core\Command::run()` once, at the top level of the program, and pass its result to `exit`.

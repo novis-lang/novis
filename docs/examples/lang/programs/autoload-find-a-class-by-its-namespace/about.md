@@ -7,7 +7,7 @@ middle parts are folders, and the last part is the file name.
 
 The second argument lists the features that the line adds to the folder. `code` loads its classes
 by name. `routes`, `commands` and `tests` add its `#[Route]`, `#[Command]` and `#[Test]` methods to
-your program. With `discoverable`, `Core\Program::implementing<T>()` lists its classes. With
+your program. With `discoverable`, `Core\Program::classes<T>()` lists its classes. With
 `links`, `Core\Router::url` can link to its routes. An `autoload` line in a package can only use
 `code` and `links`. No prefix can start with `Core`.
 

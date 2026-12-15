@@ -1229,7 +1229,7 @@ middle parts are folders, and the last part is the file name.
 
 The second argument lists the features that the line adds to the folder. `code` loads its classes
 by name. `routes`, `commands` and `tests` add its `#[Route]`, `#[Command]` and `#[Test]` methods to
-your program. With `discoverable`, `Core\Program::implementing<T>()` lists its classes. With
+your program. With `discoverable`, `Core\Program::classes<T>()` lists its classes. With
 `links`, `Core\Router::url` can link to its routes. An `autoload` line in a package can only use
 `code` and `links`. No prefix can start with `Core`.
 
@@ -1259,7 +1259,7 @@ another line. Without it, the program does not compile (`E0342`). `links` does n
 folder with only `links` is read for its routes, and your program cannot call its classes. A link to
 a route of your own program needs `links: true` on that folder too (`E0344`).
 
-A class gets its routes, commands, tests and its place in `implementing<T>()` from its own folder.
+A class gets its routes, commands, tests and its place in `classes<T>()` from its own folder.
 Naming the class in your code does not add them. A file loaded with `require`, and the file you run,
 have every feature.
 

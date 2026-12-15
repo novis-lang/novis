@@ -31,7 +31,8 @@
     "Json\\Field",
     "JsonSerializable",
     "decodeAs",
-    "Program::implementing",
+    "Program::classes",
+    "FoundClass",
     "autoload"
   ]
 }

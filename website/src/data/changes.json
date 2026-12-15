@@ -1,6 +1,35 @@
 {
   "entries": [
     {
+      "kind": "removed",
+      "breaking": true,
+      "features": [
+        "Core\\Program::implementing",
+        "lang:attributes/core-program-implementing-i-every-class-that-is-an-i"
+      ],
+      "text": "`Core\\Program::implementing<T>()` is removed. `Core\\Program::classes<T>()` lists the same classes.",
+      "instead": "Write `foreach (Core\\Program::classes<T>() as var $class)` and call `$class->create()` to get each object."
+    },
+    {
+      "kind": "removed",
+      "breaking": true,
+      "features": [
+        "Core\\Program::implementingWith",
+        "lang:attributes/core-program-implementingwith-i-t-member-every-implementor-with-one-attribute"
+      ],
+      "text": "`Core\\Program::implementingWith<I, T>($member)` is removed. `Core\\Program::classes` with the `withAttribute` filter finds the classes that have an attribute.",
+      "instead": "Write `Core\\Program::classes<I>({ withAttribute: T::class })`. Each row's `matches` lists every place the attribute is written, with its values."
+    },
+    {
+      "kind": "removed",
+      "breaking": true,
+      "features": [
+        "Core\\Program::constructors"
+      ],
+      "text": "`Core\\Program::constructors<T, C>()` is removed. `Core\\Program::classes<T, C>()` gives each class a `create` method with the parameters of `C`.",
+      "instead": "Write `Core\\Program::classes<T, C>()`, and call `$class->create(...)` with the arguments of `C`. `$class->name` is the full class name."
+    },
+    {
       "kind": "new",
       "breaking": false,
       "features": [

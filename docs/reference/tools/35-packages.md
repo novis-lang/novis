@@ -175,8 +175,7 @@ These are uses:
 - `$object->$key`, where `$key` is a `property<T>`. It is a use of every public property of `T`
 - a link to a route or a route test written as a call. It is a use of the method it names
 - a constant or an enum case in a property default, a parameter default or an attribute's arguments
-- `Core\Program::implementing`, `implementingWith` and `constructors`. Each is a use of every class
-  it creates
+- `Core\Program::classes`. It is a use of every class it lists
 - `Core\Reflect\ClassInfo`'s `call`, `get`, `set`, `constant` and `construct`
 
 A type, an `is` test and `catch` are not uses. Allowed code can pass a restricted object to other

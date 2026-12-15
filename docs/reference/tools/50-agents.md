@@ -409,7 +409,7 @@ flag: nvs check --autoload-map
 programs#require-run-another-file-in-this-frame  section: `require`: run another file in this frame
 statements#statement-forms-that-do-not-parse  section: Statement forms that do not parse
 attributes#core-route-and-core-access-the-route-table  section: `#[Core\Route]` and `#[Core\Access]`: the route table
-attributes#core-program-implementing-i-every-class-that-is-an-i  section: `Core\Program::implementing<I>()`: every class that is an `I`
+attributes#core-program-classes-t-every-class-that-matches-a-query  section: `Core\Program::classes<T>()`: every class that matches a query
 testing#running-tests-nvs-test  section: Running tests: `nvs test`
 cli#nvs-check  section: nvs check
 cli#nvs-test  section: nvs test
