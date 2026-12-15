@@ -14,7 +14,7 @@ stages:
     context: [docs/rules/programs/implementing.md, docs/rules/programs/implementing-with.md, docs/rules/programs/constructors.md, crates/nvs-types/src/program.rs, crates/nvs-types/src/expr/calls.rs, crates/nvs-stdlib/src/registry.rs, crates/nvs-hir/src/requires.rs, crates/nvs-types/src/test_code.rs, crates/nvs-diagnostics/src/code/types_e10.rs]
   - id: 3
     title: "create() and matches are typed and checked against every listed class"
-    status: open
+    status: done
     context: [crates/nvs-types/src/program.rs, crates/nvs-types/src/retrieval.rs, crates/nvs-types/src/expr_table.rs, docs/rules/programs/classes.md, docs/rules/attributes/a-retrieval-matches-the-declaration-it-names.md, crates/nvs-diagnostics/src/code/types_e10.rs]
   - id: 4
     title: "a query is one constant array built once per worker, and create() is an ordinary new"
@@ -450,7 +450,7 @@ once the members build. Its brief names AGENTS.md § *Text an end user reads* an
 
 **Split:** none.
 
-- [ ] `crates/nvs-types/src/program.rs:445` and `:565`: `create(...)` on a `FoundClass` receiver is
+- [x] `crates/nvs-types/src/program.rs:445` and `:565`: `create(...)` on a `FoundClass` receiver is
   checked per § *The row class*: `constructor_fitting` for each listed class against `C` (`E0839`),
   visibility (`E0471`), and without `C` the no-argument demand at the `create()` call (`E0744`).
   `docs/rules/programs/classes.md`.
@@ -462,9 +462,9 @@ once the members build. Its brief names AGENTS.md § *Text an end user reads* an
 - [x] `crates/nvs-diagnostics/src/code/types_e10.rs:321`: the two codes for `matches` without
   `withAttribute` and an attribute with no class, method or property site, with cards; the cards of
   `E0744`, `E0838` and `E0839` (`types_e07.rs:864`, `types_e08.rs:661`, `:676`) name `classes`.
-- [ ] `crates/nvs-types/src/program.rs:1161`: the seven tests of the check `created`. Then
+- [x] `crates/nvs-types/src/program.rs:1161`: the seven tests of the check `created`. Then
   `cargo test --lib program_classes_` once.
-- [ ] `tests/conformance/reject/program-classes-needs-a-literal-for-every-filter.nvst:1`,
+- [x] `tests/conformance/reject/program-classes-needs-a-literal-for-every-filter.nvst:1`,
   `program-classes-matches-needs-with-attribute.nvst:1` and
   `program-classes-create-names-the-class-whose-constructor-does-not-fit.nvst:1`: one reject case per
   new or reworded refusal.
@@ -623,42 +623,37 @@ names, and § *Feature proofs*. The session reviews each against prose.md § *A 
 
 ### State
 
-Stage 3's checker is committed and clippy is green; its seven tests have **not run yet**.
+Stage 3 is done: the 14 `program_classes_` tests and its three reject cases pass. Stage 4 has not
+started, and `nvs-ir` reads neither `ExprInfo::ProgramClasses` (tag 42) nor `FoundCreate` (tag 43).
 
-- `expand_classes` (`crates/nvs-types/src/program.rs:478`) gathers each class's matches with
-  `crate::retrieval::places_on_class` (`crates/nvs-types/src/retrieval.rs:648`, which replaces
-  `written_on_class`), folds each payload, and fits every listed constructor with `fit_listed`
-  (`program.rs:629`): `E0471` at the query, `E0839` with a written `C`, and without `C` the classes
-  that need arguments are kept as a `CreateSite::Query` program row.
-- `ProgramClasses` carries `ctors` and `matches`; `FoundCreate` (tag 43) is a `create()`; `FORMAT` 14.
-- `check_create` (`program.rs`) is hooked at the top of `infer_method_call`
-  (`crates/nvs-types/src/expr/calls.rs:80`). It checks the arguments through
-  `check_call_through_signature` against `C` and returns `T`. A `create()` whose `C` takes no
-  parameter is kept as a `CreateSite::Create` row. `check_creates` joins the two kinds of row by row
-  type after `after_walk` (`crates/nvs-types/src/check.rs:562`) and reports `E0744` at each
-  `create()`. This is how a row passed to a function in another file still reaches its query.
-- `Core` class properties are seeded read-only (`crates/nvs-types/src/core_lib.rs`, `seed_class`).
-  `core_property` (`program.rs`, called from `crates/nvs-types/src/expr/members.rs:2615`) puts the
-  receiver's type arguments into them, and reports `E1028` for `matches` on a row whose `A` is `null`.
-- New codes: `E1028` (`E_CLASS_QUERY_MATCHES_WITHOUT_ATTRIBUTE`) and `E1029`
-  (`E_CLASS_QUERY_ATTRIBUTE_NEVER_READ`), raised in `read_filters` through `declaration_named`'s new
-  `bool`. The cards of `E0744`, `E0838` and `E0839` name `classes`. A property's place is read on
-  the listed class alone, as `Core\Attributes::get` reads it.
+- `expand_classes` (`crates/nvs-types/src/program.rs:495`) lists, filters, gathers each class's
+  matches (`crate::retrieval::places_on_class`) and fits every constructor with `fit_listed`
+  (`program.rs:627`): `E0471` and `E0839` at the query.
+- `check_create` (`program.rs:670`), hooked at the top of `infer_method_call`
+  (`crates/nvs-types/src/expr/calls.rs:80`), checks `create()`'s arguments against `C`.
+  `check_creates` (`program.rs:767`) joins each `create()` with every query of its row type after
+  `after_walk` and reports `E0744`. Two queries of one row type share that `E0744`.
+- `core_property` (`program.rs:722`) puts the row's type arguments into `name` and `matches`, and
+  reports `E1028`. `readable` (`crates/nvs-types/src/core_lib.rs:1077`) seeds a `Core` property's
+  shape as a `Ty::Shape`, so `$m->attribute->label` reads.
+- `E1029` is raised in `read_filters`. `FORMAT` is 14.
 
 ### Next
 
-Stage 3, finishing:
+Stage 4, from its first item. `nvs-ir` does not read `ExprInfo::ProgramClasses` (tag 42) or
+`ExprInfo::FoundCreate` (tag 43) yet, so a program with a query compiles in the checker and fails
+in lowering.
 
-- [ ] `crates/nvs-types/src/program.rs:2029`: run `cargo test --lib program_classes_` once, and fix
-  what it shows. The seven new tests start at this line. Guesses that are most likely wrong: the `matches` test's
-  attribute syntax (`attribute Tag on class, method, property repeatable { … }`) and its
-  `$m['attribute']->label` read, and whether a `foreach` row's `create()` reaches `check_create` when
-  the row type is the substituted `FoundClass<…>`.
-- [ ] `docs/rules/programs/classes.md:1`: say that `E0744` is raised at `create()`, `E0839` and
-  `E0471` at the query, and name `E1028` and `E1029`.
-- [ ] `tests/conformance/reject/program-classes-matches-needs-with-attribute.nvst:1` and the other
-  two reject cases the stage's last item names.
-- Then set stage 3 to done and start stage 4 (`nvs-ir` lowers `ProgramClasses` and `FoundCreate`).
+- [ ] `docs/rules/attributes/payload-is-a-compile-time-constant.md:1`: the payload check of § *Speed*.
+  Can a program write to or observe a change in an attribute payload? Start there and at the
+  anonymous object write path in `crates/nvs-types/src/expr/members.rs` (`Ty::Shape` arm, `:2520`). Record the
+  branch in `docs/rules/programs/classes.md`'s **Memory** bullet.
+- [ ] `crates/nvs-runtime/src/object.rs:1139`: the `FieldDefault` recipe for a row.
+- [ ] `crates/nvs-ir/src/lower/expr.rs:403` and `:4142`: lower `ProgramClasses` to one `ConstArray`
+  read; `FoundCreate` to a descriptor read and an indirect call.
+- [ ] `crates/nvs-codegen/src/emit.rs:5423`, `crates/nvs-codegen/src/lib.rs:1922`: the `create`
+  functions per listed class and `C`.
+- The tests and cases the stage names after those.
 
 Tests expected red until the gate looks at them: the reference and `nvs meta` snapshots that list every
 `Core` member (the new `classes` row, `FoundClass` and its card), any registry roster test that walks
