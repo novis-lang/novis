@@ -577,6 +577,22 @@ bun nv against             # the current build's IR, diagnostics and check time 
 
 `tools/nv/cmd/against.ts` owns the corpus, the budget and what it prints.
 
+## Every command's work, in one table
+
+```sh
+bun nv work-matrix                                       # every command and scenario at 1 and 16 copies
+bun nv work-matrix --copies 1,16 --complete              # every row printed every count, and a warm start did no work
+bun nv work-matrix --copies 1,16 --max-flat lsp          # an edit's row counts the same at both sizes
+bun nv work-matrix --copies 1 --order                    # a command after another does no more than after itself
+bun nv work-matrix --steps                               # each compile's step times under the table, as a note
+bun nv work-matrix --linux                               # the same run on one Linux build inside WSL
+bun nv work-matrix --record data/perf/work-matrix.md     # write the table there too, by hand
+```
+
+The module doc of `tools/nv/cmd/work-matrix.ts` is the one home of its scenarios, columns and bounds,
+and `data/perf/work-matrix.md` holds the last recorded matrix. It runs the release binary, and it
+judges counts alone, never a time.
+
 ## The server's throughput, in two legs that are not one series
 
 ```sh

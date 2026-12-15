@@ -22,7 +22,7 @@ stages:
     context: [tools/nv/cmd/serve-mem.ts, tools/nv/cmd/lsp-start.ts, docs/rules/testing/perf-two-mechanisms.md, docs/rules/programs/less-work-is-taken.md, tools/nv/cmd/work-matrix.ts]
   - id: 5
     title: "the commands page names the tool, and the website and the proofs are paid"
-    status: open
+    status: done
     context: [docs/agent/commands.md, docs/agent/prose.md, website/src/data/changes.json, website/src/content/docs/guides/production/deploy.mdx]
   - id: 6
     title: "the goal is verified once, and every failure is fixed"
@@ -537,16 +537,16 @@ runs on another thread there (`thread::scope`, `spawn`), as `file.rs:NN` with on
 
 **Split:** none.
 
-- [ ] `docs/agent/commands.md:571`: a section `## Every command's work, in one table` after *A checker
+- [x] `docs/agent/commands.md:571`: a section `## Every command's work, in one table` after *A checker
   change against a base build*, with the commands only, naming the tool's module doc as the home.
-- [ ] `docs/examples/tools/server/nvs-reload/about.md:1` and
+- [x] `docs/examples/tools/server/nvs-reload/about.md:1` and
   `website/src/content/docs/guides/production/deploy.mdx:60` reread for the record's new fields, and the
   page stamped with `bun nv site --stamp`.
-- [ ] `website/src/data/changes.json:1`: one `changed` entry, not breaking, for
+- [x] `website/src/data/changes.json:1`: one `changed` entry, not breaking, for
   `tools:cli/nvs-check`, `tools:cli/nvs-run`, `tools:cli/nvs-test`, `tools:server/nvs-serve` and
   `tools:server/nvs-reload`: what `--count` and the server's records now count, written to
   AGENTS.md § *Text an end user reads*.
-- [ ] `bun nv proofs --owed --goal work-matrix` names nothing; each proof it names is paid first.
+- [x] `bun nv proofs --owed --goal work-matrix` names nothing; each proof it names is paid first.
   `rule:testing/feature-proofs`, `rule:testing/every-change-reaches-the-website`.
 
 ### 6. the goal is verified once, and every failure is fixed
@@ -560,34 +560,25 @@ runs on another thread there (`thread::scope`, `spawn`), as `file.rs:NN` with on
 
 ### State
 
-Stages 1 to 4 are done. Stage 4's commit is `feat(nv): work-matrix judges its bounds, and the full
-matrix is recorded`. The tool reads `program stored` and `program compile stopped`, runs the server
-at `[log] level = "debug"`, and has `--complete`, `--max-flat`, `--order` and `--steps`, each in its
-module doc. The self-test (`selftest`, 23 cases) is green. `--complete` holds on Windows and Linux,
-and the floor check `flat-lsp` passed once with `looper check --name flat-lsp`.
+Stages 1 to 5 are done. Stage 5 added `## Every command's work, in one table` to
+`docs/agent/commands.md`, the records' new fields to `deploy.mdx` (§ *Make the server use it now*),
+and one `changed` entry atop `changes.json`. The entry names `nvs-check`, `nvs-serve` and
+`nvs-reload` only, since `site --check changes` refuses `nvs-run` and `nvs-test` as unmoved. The
+stale `unseen` record of `tools:editor/nvs-lsp` is deleted: an entry already names it.
+`nvs-reload`'s `about.md` is at its 200-word bound and unchanged. The newcomer review is done and
+stamped. `site --check stale review changes`, `prose` and `proofs --gate` are green.
 
-`data/perf/work-matrix.md` has the full matrix of both platforms, the Linux `stat` differences, the
-three target bounds today, the findings, and the order table. In short: `--order` holds, `lsp` is
-the one flat command, and `serve`, `check`, `test`, `watch` and `run` fail `--max-flat`. `run` fails
-only on `store_reads`, 97 for 32 files, equal at both sizes.
-
-Findings beyond stage 1's, for the later goals: `serve restart+body` parses every file, a server
-edit stats about two to three times per file, and Linux makes 3 to 12 more `stat` calls than Windows
-on each path that checks the disk. All other counts are equal on the two platforms.
+`data/perf/work-matrix.md` has the full matrix of both platforms and the findings for the later
+goals. `--order` holds, `lsp` is the one flat command, and `serve`, `check`, `test`, `watch` and
+`run` fail `--max-flat`. `selftest`, `--complete` and `flat-lsp` were green at stage 4.
 
 ### Next
 
-Stage 5, docs and the website only:
-
-- `docs/agent/commands.md:571`: the section `## Every command's work, in one table`, with the
-  commands alone (`--complete`, `--max-flat`, `--order`, `--steps`, `--linux`), naming
-  `tools/nv/cmd/work-matrix.ts`'s module doc as the home.
-- `docs/examples/tools/server/nvs-reload/about.md` and
-  `website/src/content/docs/guides/production/deploy.mdx:60`: reread for the records' new fields
-  (`parsed`, `stat`, `store_reads`, `store_writes`, `placed_files`, `why`, and the `debug` record
-  `program compile stopped`), then `bun nv site --stamp`.
-- `website/src/data/changes.json`: one `changed` entry for the five features the goal names.
-- `bun nv proofs --owed --goal work-matrix` until it names nothing.
+Stage 6, the gate. Its first item, the newcomer review, is already green (`bun nv site --check
+review`); rerun it only for a text the gate changes. Then run the check the pack names for this
+stage: `looper verify` at a full gate, or a build, this goal's tests by name and
+`bun nv close --goal work-matrix` at a close. Before `DONE`, `bun nv close --goal work-matrix`, and
+at a full gate `bun nv verify --doc` and `bun nv ci --check` too.
 
 Tests that may go red at the gate: any case that reads the order of `nvs test --count`'s standard
 error (`crates/nvs-cli/tests/whole_hit.rs`, `crates/nvs-cli/tests/start_cost.rs`). The floor's

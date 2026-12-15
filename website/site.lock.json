@@ -5034,7 +5034,7 @@
     "tools:editor/nvs-dap": "4b30f2306df7e608"
   },
   "docs/examples/tools/editor/nvs-lsp/about.md": {
-    "tools:editor/nvs-lsp": "be7df9d2ab268e9e"
+    "tools:editor/nvs-lsp": "a6894be53bedb9a2"
   },
   "docs/examples/tools/editor/nvs-lsp-test/about.md": {
     "tools:editor/nvs-lsp-test": "df416dc062c9527f"
@@ -5130,10 +5130,10 @@
     "tools:server/mounts-which-file-answers-a-request": "2d0365173f3f9c55"
   },
   "docs/examples/tools/server/nvs-reload/about.md": {
-    "tools:server/nvs-reload": "d0052a47ec42a750"
+    "tools:server/nvs-reload": "804b3bf99248582b"
   },
   "docs/examples/tools/server/nvs-serve/about.md": {
-    "tools:server/nvs-serve": "4aa4ff8a580b9db0"
+    "tools:server/nvs-serve": "883a54e65d19593f"
   },
   "docs/examples/tools/server/nvs-service/about.md": {
     "tools:server/nvs-service": "7674a95f0e34941f"
@@ -10496,7 +10496,7 @@
     "tools:editor/nvs-dap": "b5dc0d14f31c3914"
   },
   "help:tools:editor/nvs-lsp": {
-    "tools:editor/nvs-lsp": "ad7d365069e1689d"
+    "tools:editor/nvs-lsp": "5cca0958d0c72c0d"
   },
   "help:tools:editor/nvs-lsp-test": {
     "tools:editor/nvs-lsp-test": "cdbb8253b23e08ce"
@@ -10592,10 +10592,10 @@
     "tools:server/mounts-which-file-answers-a-request": "740761033c60fc36"
   },
   "help:tools:server/nvs-reload": {
-    "tools:server/nvs-reload": "0409befa28c36d00"
+    "tools:server/nvs-reload": "bf385e693e018961"
   },
   "help:tools:server/nvs-serve": {
-    "tools:server/nvs-serve": "7f028abe6507260c"
+    "tools:server/nvs-serve": "f190d47b6a0d8744"
   },
   "help:tools:server/nvs-service": {
     "tools:server/nvs-service": "66911d4ea0361d59"
@@ -11018,7 +11018,7 @@
     "tools:editor/nvs-dap": "e7529dc767e5836e"
   },
   "tools/editor/index.mdx": {
-    "tools:editor/nvs-lsp": "184c6cad942f0e3d",
+    "tools:editor/nvs-lsp": "cf27def9b78813b2",
     "tools:editor/the-vs-code-extension": "a66b25df974397fe"
   },
   "tools/formatter/index.mdx": {

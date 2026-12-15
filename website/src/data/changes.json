@@ -4,6 +4,16 @@
       "kind": "changed",
       "breaking": false,
       "features": [
+        "tools:cli/nvs-check",
+        "tools:server/nvs-serve",
+        "tools:server/nvs-reload"
+      ],
+      "text": "The `compile:` line of `nvs check --count`, `nvs run --count` and `nvs test --count` now counts `parsed` files, `stat` calls, `store_reads` and `store_writes`. The server's `program loaded` and `program reloaded` log lines have the same counts, and `program loaded` has a `why` field. It says why the server compiled the program again and did not use its compile cache."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
         "tools:cli/nvs-code",
         "tools:editor/nvs-lsp"
       ],
@@ -1525,10 +1535,6 @@
     "lang:programs/autoload-find-a-class-by-its-namespace": {
       "hash": "1d36cf169400635d",
       "why": "Its tests now use Core\\Program::classes in place of the removed members. No result or error changed."
-    },
-    "tools:editor/nvs-lsp": {
-      "hash": "901a175757063747",
-      "why": "The editor completes and explains Core\\Program::classes as it does every Core member. Nothing else changed."
     }
   }
 }
