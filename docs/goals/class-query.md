@@ -6,7 +6,7 @@ context: [crates/nvs-stdlib/src/program.rs]
 stages:
   - id: 1
     title: "PropertyInfo says which hooks a property has, and MethodInfo names the class that declares a method"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/reflect.rs, crates/nvs-runtime/src/object.rs, crates/nvs-codegen/src/lib.rs, docs/rules/core-classes/reflect.md]
   - id: 2
     title: "Core\\Program::classes is checked: its row class, membership, the five filters and the literal error"
@@ -351,23 +351,23 @@ shared with any chain goal that checks or lowers calls, so a side branch merges 
 **Split:** the three features' examples, attacks, benches and `.nvst` cases go to one writing subagent
 once the members build. Its brief names AGENTS.md § *Text an end user reads* and the directories below.
 
-- [ ] `crates/nvs-stdlib/src/reflect.rs:1625` and `:1636`: rows `hasGetHook` and `hasSetHook` beside
+- [x] `crates/nvs-stdlib/src/reflect.rs:1625` and `:1636`: rows `hasGetHook` and `hasSetHook` beside
   `isReadonly`, two slots after `readonly`, slot constants beside `PROPERTY_READONLY_SLOT` (`:313`),
   cards beside `PROPERTY_IS_READONLY_DOC` (`:1658`), bodies beside `:3806`, `address()` arms beside
   `:2650`. `rule:core-classes/reflect`, `rule:core-api/reference-card`.
-- [ ] `crates/nvs-stdlib/src/reflect.rs:2140`: the row fills both bits from the class's hooks
+- [x] `crates/nvs-stdlib/src/reflect.rs:2140`: the row fills both bits from the class's hooks
   (`crates/nvs-runtime/src/object.rs:2730`, `hook_row`), own and inherited.
-- [ ] `crates/nvs-runtime/src/object.rs:947` and `:3883`: `MethodRow` gains the declaring class's id,
+- [x] `crates/nvs-runtime/src/object.rs:947` and `:3883`: `MethodRow` gains the declaring class's id,
   set at the merge of inherited rows, with the `crates/nvs-codegen/src/lib.rs:1922` and `:4385` callers.
   Then `cargo build` and `cargo clippy --all-targets -- -D warnings`.
-- [ ] `crates/nvs-stdlib/src/reflect.rs:1229` and `:1274`: `MethodInfo::declaringClass` row, slot,
+- [x] `crates/nvs-stdlib/src/reflect.rs:1229` and `:1274`: `MethodInfo::declaringClass` row, slot,
   card, body and `address()` arm; the row is filled at `:2165`.
-- [ ] `crates/nvs-stdlib/src/reflect.rs:8123`: the three tests of the check `hooks`, beside the
+- [x] `crates/nvs-stdlib/src/reflect.rs:8123`: the three tests of the check `hooks`, beside the
   `isReadonly` tests. Then `cargo test --lib property_info_` and `cargo test --lib method_info_names`
   once each.
-- [ ] `docs/rules/core-classes/reflect.md:24` and `:111`: one sentence for the two hook members, one for
+- [x] `docs/rules/core-classes/reflect.md:24` and `:111`: one sentence for the two hook members, one for
   `declaringClass`, and the Declined bullet no longer lists hooks.
-- [ ] Feature proofs for the three members: `docs/examples/core/Reflect-PropertyInfo/hasGetHook/about.md:1`,
+- [x] Feature proofs for the three members: `docs/examples/core/Reflect-PropertyInfo/hasGetHook/about.md:1`,
   `docs/examples/core/Reflect-PropertyInfo/hasSetHook/about.md:1` and
   `docs/examples/core/Reflect-MethodInfo/declaringClass/about.md:1`, each with three examples beside
   it; one attack each under `tests/hostile/core/Reflect-PropertyInfo/` and
@@ -376,7 +376,7 @@ once the members build. Its brief names AGENTS.md § *Text an end user reads* an
   cases each beside
   `tests/conformance/core/reflect-property-info-says-which-properties-are-lateinit-and-readonly.nvst:1`.
   `bun nv proofs --id 'Core\Reflect\PropertyInfo::hasGetHook'` and the two others name nothing.
-- [ ] `website/src/data/changes.json:1`: the two `new` entries of § *Website* for these members.
+- [x] `website/src/data/changes.json:1`: the two `new` entries of § *Website* for these members.
 
 ### 2. Core\Program::classes is checked: its row class, membership, the five filters and the literal error
 
