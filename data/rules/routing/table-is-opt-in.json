@@ -1,8 +1,8 @@
 {
-  "title": "The table is built by the program enumeration, and a program with no `#[Route]` builds none and pays nothing",
+  "title": "The table is built by the discovery scan, and a program with no `#[Route]` builds none and pays nothing",
   "status": "shipped",
   "seeAlso": [
-    "programs/implementing",
+    "programs/classes",
     "programs/no-runtime-autoload",
     "routing/routes-are-compiled-not-registered",
     "routing/matching-is-not-dispatching",

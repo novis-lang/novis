@@ -6,7 +6,7 @@
     "tooling/command-run-dispatches-and-help-is-generated",
     "routing/routes-are-compiled-not-registered",
     "routing/matching-is-not-dispatching",
-    "programs/implementing",
+    "programs/classes",
     "core-classes/cli-arguments",
     "packaging/nvs-build-compile-appends-the-program-to-a-copy-of-the-host"
   ],

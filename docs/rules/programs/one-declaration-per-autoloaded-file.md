@@ -9,7 +9,7 @@ This is not tidiness. Without it, whether `App\Helper` exists in the program dep
 something else happened to reference `App\Thing` declared in the same file first, which makes the
 program's contents depend on resolution order: a non-reproducible build and an unkeyable cache. A file
 declaring a namespace other than its map path does the same thing another way: its name would exist
-only when something probed or `implementing` scanned that path.
+only when something probed or a discovery scan listed that path.
 
 The name compared is the full one the probe or the scan derived, against the declaration's name under
 the namespace in force where it stands. A short-name difference names the file; a namespace

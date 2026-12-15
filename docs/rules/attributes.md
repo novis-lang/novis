@@ -82,7 +82,7 @@ read as `type` is, so no identifier is taken from programs.
   ([`attributes/a-declaration-names-its-class-with-static`](attributes.md#attributes-a-declaration-names-its-class-with-static)).
 - **The declaration is a name of its own kind, not a type.** `#[`, a retrieval's type argument
   ([`attributes/a-retrieval-matches-the-declaration-it-names`](attributes.md#attributes-a-retrieval-matches-the-declaration-it-names)), `Core\Router\Match::attribute<T>` and
-  `Core\Program::implementingWith`'s `T` are the only places that name it. Written in a type position, it
+  the `X::class` of `Core\Program::classes`' `withAttribute` are the only places that name it. Written in a type position, it
   is the ordinary undefined-type `E0303`. In a body, it shares the member names of that body's aliases,
   constants, enums and enum cases, and a second member of one name is `E0304`.
 - **The sites are fixed words:** `class`, `interface`, `enum`, `method` (a constructor included),
@@ -190,13 +190,12 @@ properties. `property<static>` takes one name, and `array<property<static>>` a l
   and `::all` read the declaration's fields with `static` bound to the class the first argument names,
   never to the class the call is written in. A retrieval folds while compiling
   ([`attributes/retrieval-folds-while-checking`](attributes.md#attributes-retrieval-folds-while-checking)), so the target is always known.
-  `Core\Program::implementingWith<I, T>` binds it once per class it joins, and a row's `attribute` has
-  each field's types joined over those classes: `array<property<Post>>|array<property<User>>`. Every
-  class's payload fits that shape. A target that names no declaration is `E0730`, and `static` in the
-  type argument reports nothing more there ([`types/one-mistake-reports-once`](types.md#types-one-mistake-reports-once)).
-  `Core\Router\Match::attribute<T>` does not bind it yet: `static` in `T`'s fields is the error type
-  with no diagnostic. The fix is `implementingWith`'s join over the routed classes
-  (`crate::program::joined_shape`), taken when a route attribute first names `static`.
+  A target that names no declaration is `E0730`, and `static` in the type argument reports nothing
+  more there ([`types/one-mistake-reports-once`](types.md#types-one-mistake-reports-once)).
+  `Core\Router\Match::attribute<T>` and the `withAttribute` filter of `Core\Program::classes`
+  ([`programs/classes`](programs.md#programs-classes)) do not bind it: `static` in the declaration's fields is the error type
+  there, with no diagnostic. The fix is to type each payload once per listed class, with `static`
+  bound to that class, and join the shapes, taken when a listed attribute first names `static`.
 - **A string literal in a payload at a `property<C>` field is read as a written name**, as an array
   element too, exactly as a literal at a key parameter is ([`types/property-key`](types.md#types-property-key)). A public declared
   property of `C`, its ancestors' included, makes it a `property<C>`. Any other name, a `private` one
@@ -375,7 +374,8 @@ each. Every other `Core` attribute, `#[Access]` and `#[Api]` included, is not.
 `Core\Attributes::get<T>` needs `T` supplied at the call site: no argument has a type it could be
 inferred from. An explicit `<T, U>` list written between a member name and the `(` of a call is
 therefore grammar, and it is reserved to members the compiler owns — these two retrievals,
-`Core\Json::decodeAs<User>($body)`, [`programs/implementing`](programs.md#programs-implementing) and their kind. It **does not open
+`Core\Json::decodeAs<User>($body)`, `Core\Program::classes<T, C>()` ([`programs/classes`](programs.md#programs-classes)) and
+their kind. It **does not open
 user-defined generics**: a type variable stays available only to declarations the compiler owns.
 
 The list is genuinely ambiguous with comparison, since `Foo::BAR < X > ($y)` is also two comparisons,
@@ -385,7 +385,7 @@ everything up to a matching `>` parses as a type list with no diagnostic **and**
 against a class-shaped name and immediately followed by a parenthesized operand — parentheses say the
 other thing.
 
-<sub>See also [`attributes/a-retrieval-matches-the-declaration-it-names`](attributes.md#attributes-a-retrieval-matches-the-declaration-it-names), [`programs/implementing`](programs.md#programs-implementing).</sub>
+<sub>See also [`attributes/a-retrieval-matches-the-declaration-it-names`](attributes.md#attributes-a-retrieval-matches-the-declaration-it-names), [`programs/classes`](programs.md#programs-classes).</sub>
 
 <a id="attributes-a-retrieval-matches-the-declaration-it-names"></a>
 

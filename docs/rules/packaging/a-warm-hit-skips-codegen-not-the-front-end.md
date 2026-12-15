@@ -32,7 +32,7 @@ Its payload opens with the magic `NVSM`.
   removed extension or another pin misses, as `carried:<name>`. The pin is in the key as well,
   and the check never trusts the key for the text. It costs one hash per carried file at each
   hit. A lowered part names a carried file by the same name. A scanned folder is listed with the
-  digest of its sorted names, and only where the program scans: it calls `implementing<T>()` or
+  digest of its sorted names, and only where the program scans: it calls `Core\Program::classes` or
   links a route table. A new file in a folder nothing scans keeps the hit.
 - **Its tables** are what a start reads after the unit, in `nvs_types::record`'s format: the route
   and command tables, the module links, the request and directory facts, the query and copy sites,

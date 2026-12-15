@@ -45,8 +45,8 @@ class Posts {
     public function comment(uint $id, uint $comment): string { return "comment"; }
 }
 
-// A second class, because `rule:routing/table-is-opt-in` builds the table out of Stage 0's
-// whole-program enumeration rather than out of one declaration site.
+// A second class, because `rule:routing/table-is-opt-in` builds the table out of the
+// whole-program discovery scan rather than out of one declaration site.
 class Admin {
     #[Core\Route(path: "/admin/users", method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
@@ -120,7 +120,7 @@ for (; $i < $n; ) {
 echo "named=", Core\Router::url(params: ["id" => 7], route: Posts::show), "\n";
 
 // Declared *after* every statement that links to it, which is the whole point
-// of the table being built from the program enumeration (`rule:programs/implementing`'s scan,
+// of the table being built from the discovery scan (`rule:programs/classes`,
 // `rule:routing/table-is-opt-in`): a row exists because the class is in the program, not because
 // it was declared before the call. `{path...}` binds a `string` and nothing
 // else — every remaining segment as one value, its own `/`s left alone while

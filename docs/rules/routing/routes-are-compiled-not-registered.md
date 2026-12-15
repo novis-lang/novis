@@ -1,6 +1,6 @@
 A route is declared where its handler is: `#[Route(path: "/users/{id}", method: Http\Method::Get)]`
-on a method, and the method is the route's identity. The compiler reads every such attribute, through the program
-enumeration `rule:programs/implementing` already built, into a route table baked into the compiled
+on a method, and the method is the route's identity. The compiler reads every such attribute, through the discovery
+scan `rule:programs/classes` reads, into a route table baked into the compiled
 unit. **The table holds the routes of the folders with `routes`** (`rule:programs/autoload`), and of
 the entry and the files it `require`s. A `#[Route]` in a folder whose lines do not add `routes` gets no
 row, even when the class is loaded by name or as a parent class, so a program that uses another

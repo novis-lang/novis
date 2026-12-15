@@ -20,7 +20,7 @@ autoload('../../*/src', { prefix: 'Framework', links: true });  // the same, beh
 | `routes` | Its `#[Route]` methods are served by this program | `code` |
 | `commands` | Its `#[Command]` methods are commands of this program | `code` |
 | `tests` | Its `#[Test]` methods run in this program's `nvs test` | `code` |
-| `discoverable` | Its classes are listed by `implementing<T>()`, `implementingWith` and `constructors` | `code` |
+| `discoverable` | Its classes are listed by `Core\Program::classes` | `code` |
 | `links` | `Core\Router` may link to its routes. `urlSigned` links only to a route this program serves | nothing |
 
 **A package's line adds `code` and `links` alone.** A line written in a file of a package
@@ -85,7 +85,7 @@ in `Blog/public/index.nvs` is `{ prefix: 'App\Blog' }`. That name is held to the
 takes one such segment at most. This is how many modules share one entry file byte for byte while each
 maps only its own folder.
 
-The braced segment is resolved while the map is built, so the map, `implementing<T>()` and
+The braced segment is resolved while the map is built, so the map, `Core\Program::classes` and
 `--autoload-map` see only the result. It produces a namespace segment held to the same test as any
 other, never a path, so it opens no traversal. Where a program writes it, the program's meaning
 depends on a directory's name: renaming the directory renames the namespace, and every class under it
@@ -112,7 +112,7 @@ feature, because `require` names the file directly. A site that cannot tell whic
 from gives it no rows, never every row.
 
 **A scan lists only the folders with `routes`, `commands`, `tests` or `discoverable`**
-(`rule:programs/implementing`). A folder with only `code` or `links` is never listed, so it adds no
+(`rule:programs/classes`). A folder with only `code` or `links` is never listed, so it adds no
 directory to the cache key (`rule:packaging/autoload-probes-fold-into-the-cache-key`), and a program
 whose other modules are code-only scans fewer folders. `nvs build --compile` bundles the files the
 compile loaded and the files of the listed folders.
@@ -181,7 +181,7 @@ interfaces the framework owns, rather than on each other's concrete classes, are
 - **A generated classmap.** A build step producing a file that goes stale is strictly worse than
   resolving from the source the compiler already reads.
 - **A PSR-4 wildcard, `'App\*'` over `'../../*/src'`, to share one entry file.** It maps every module
-  under one prefix with every feature, so each module's `#[Route]` table and `implementing<T>()` hold
+  under one prefix with every feature, so each module's `#[Route]` table and class query hold
   every other module's classes, and two modules that both declare `/` collide. It would also need roots
   that resolve by name without being enumerated, and still a way to name the current module.
 - **`*` instead of `{..}` inside a prefix,** such as `{ prefix: 'Framework\*' }`. A reader coming from
@@ -194,5 +194,5 @@ interfaces the framework owns, rather than on each other's concrete classes, are
   `autoload`. `links` is one feature of the same line.
 - **A missing root as an error.** A deployment leaves a module out by leaving its directory out.
 - **Every feature on a package's line.** A package the program requires would add endpoints,
-  commands and tests to it, and list its classes to `implementing<T>()`, with no line of the program
+  commands and tests to it, and list its classes to `Core\Program::classes`, with no line of the program
   saying so. The program writes those features for the package's folder itself.

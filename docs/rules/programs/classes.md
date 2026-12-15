@@ -14,8 +14,7 @@ foreach ($found as var $class) {
 ```
 
 The compiler answers the query: the list is known before the program starts, so the call is replaced
-with it. It replaces `implementing`, `implementingWith` and `constructors`, whose rules this one
-supersedes once it ships.
+with it. It is the one member that lists a program's classes.
 
 **`<T>` is optional.** Membership is `is`: a class is listed when it implements or extends `T`, and a
 concrete `T` lists itself (`nvs_hir::implementors`). Without `<T>` the query lists every discoverable
@@ -52,7 +51,7 @@ query is answered while compiling, and a value known only at run time would answ
 `#[TestOnly]` class is never listed, under `nvs test` too
 (`rule:testing/a-test-only-declaration-is-test-code`). A query is a use of every class it lists, so a
 `[[restrict]]` row applies to it (`rule:packaging/a-restriction-limits-where-a-declaration-is-used`).
-The scan is opt-in: a program that calls no `classes`, no other enumeration member, no route-table
+The scan is opt-in: a program that calls no `classes`, no route-table
 member of `Core\Router` or `Core\Request` and no `Core\Command::run` performs no scan.
 
 **The row is `Core\Program\FoundClass<T, C, A>`**, invariant in all three. `A` is the declaration
@@ -76,8 +75,8 @@ member of `Core\Router` or `Core\Request` and no `Core\Command::run` performs no
   another file still reaches its query.
 
 Nothing else is on the row: `Core\Reflect\ClassInfo::forClass($class->name)` reads the rest of a
-class, its parent and interfaces included (`rule:core-classes/reflect`). That is why a hierarchy reader
-on `ClassInfo` is no longer declined: a program now has a list to filter.
+class, its parent and interfaces included (`rule:core-classes/reflect`). A hierarchy reader on
+`ClassInfo` is not declined: the query gives a program a list of classes to filter.
 
 - **Memory:** a row of a query without `withAttribute` is built once per compiled unit, as an
   immortal object every worker reads: one object and one string per listed class per distinct query,

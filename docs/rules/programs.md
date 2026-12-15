@@ -3,8 +3,6 @@
 
 # Programs
 
-*1 of 21 rules below are **designed** rather than shipped, and are marked where they appear.*
-
 <a id="programs-audience"></a>
 
 ## Novis is built for web applications of every kind, with command-line tooling second
@@ -577,161 +575,9 @@ example of each: `crates/nvs-runtime/src/ctx/trace.rs:31` `EPOCH`, `crates/nvs-c
 
 <sub>See also [`programs/memory-priority`](programs.md#programs-memory-priority), [`programs/less-work-is-taken`](programs.md#programs-less-work-is-taken), [`config/a-request-keeps-the-unit-it-resolved`](config.md#config-a-request-keeps-the-unit-it-resolved).</sub>
 
-<a id="programs-implementing"></a>
-
-## `Core\Program::implementing<T>()` lists every concrete class that is a `T`, for an interface or a class, and it expands while compiling
-
-`rule:programs/implementing`
-
-```nvs
-function Core\Program::implementing<T>(): array<T>;   // T is an interface or a class
-```
-
-It expands, while compiling, to an array literal of `new` expressions — one per non-abstract class `C`
-in the program for which `$c is T` holds, **sorted by fully-qualified name**, so the order never depends
-on filesystem enumeration. `T` may be an interface or a class, abstract or not, and a concrete `T` is in
-its own list. Each listed class needs a no-argument constructor; a diagnostic names any that does not,
-and a class whose constructor takes arguments is enumerated through [`programs/constructors`](programs.md#programs-constructors)
-instead. Each `new` faces the visibility a written one faces at the call, so a listed class with a
-`private` or `protected` constructor the call cannot reach is `E0471` there, for `implementingWith`
-too. Because the expansion is ordinary `new` evaluated at the call site, the instances are
-per-request like every other object and nothing crosses an isolate boundary.
-
-The selector is a type rather than an attribute because a type is what gives the loop body something to
-call through: `object` is opaque, shape types describe data rather than methods, and bare `callable`
-carries no signature. An interface and a class both give it, so every other type argument is refused
-(`E0743`). A class selector lets a plugin family share an abstract base, with state and a template
-method an interface cannot carry, without declaring an interface beside the base to keep in step
-with it. **Membership is `is`**, so no second notion of "subclass" exists: `nvs_hir::implementors`
-walks `extends` as well as `implements` and counts a declaration as reaching itself. **A
-`#[TestOnly]` class is never listed**, by this member, `implementingWith` or `constructors`, under
-every command, `nvs test` included ([`testing/a-test-only-declaration-is-test-code`](testing.md#testing-a-test-only-declaration-is-test-code)), so a test
-sees the classes production runs.
-
-**Only a class whose folder has `discoverable` is listed** ([`programs/autoload`](programs.md#programs-autoload)), and so is a
-class of the entry or of a file it `require`s. A class loaded by name from a folder without
-`discoverable` is a value the program can create and is still never listed. A class that nothing
-loaded can never be a value, because nothing loads a class at run time
-([`programs/no-runtime-autoload`](programs.md#programs-no-runtime-autoload)).
-
-Answering the query means parsing and collecting declarations from every file under every listed
-folder — a folder with `routes`, `commands`, `tests` or `discoverable`. A folder with only `code` or
-`links` is never listed. This is the one place resolution is not lazy, and the only thing in Novis that makes a compiled unit depend
-on a *directory's contents* rather than a file's bytes. It is therefore opt-in: **a program that calls
-no `Core\Program` enumeration member — this one, `implementingWith` or `constructors` — nor a
-`Core\Router` or `Core\Request` member whose answer comes from the compile-time route table, nor
-`Core\Command::run`, performs no scan at all**, and a program calling any of them pays the
-directory-listing dependency once, however many it calls. `nvs test` scans every program it runs,
-because its tests are the `#[Test]` methods of the folders with `tests`, and no call names them. Type checking and lowering stay lazy regardless — a discovered class nobody calls is
-never checked past its declaration and never reaches codegen.
-
-- **Memory:** the scan's symbol entries are O(declarations under the listed folders), held per host and
-  only by a program that runs a scan. A class selector is compile-time only and adds nothing to the
-  request path.
-
-**Declined:**
-- **An `extending<T>()` member.** It is a second member answering the same walk with a different word,
-  and a program would have to learn which one applies to an abstract base that also implements an
-  interface.
-- **A hierarchy reader on `Core\Reflect\ClassInfo`** (`parent`, `interfaces`, `isAbstract`). It lets a
-  program filter a list it still cannot obtain without a scan.
-
-<sub>See also [`programs/no-runtime-autoload`](programs.md#programs-no-runtime-autoload), [`programs/autoload`](programs.md#programs-autoload), [`programs/constructors`](programs.md#programs-constructors).</sub>
-
-<a id="programs-implementing-with"></a>
-
-## `Core\Program::implementingWith<I, T>($member)` joins the enumeration with one attribute per class, and it expands while compiling
-
-`rule:programs/implementing-with`
-
-```nvs
-function Core\Program::implementingWith<I, T>(string $member = ""): array<{instance: I, attribute: ?T}>;
-```
-
-[`programs/implementing`](programs.md#programs-implementing)'s enumeration joined with [`attributes/a-retrieval-matches-the-declaration-it-names`](attributes.md#attributes-a-retrieval-matches-the-declaration-it-names)'s retrieval
-in one expansion: one row per class the enumeration would instantiate, in its order, each carrying the
-instance and what `Core\Attributes::get<T>` answers for that class's own `$member` — the class itself for
-an empty name, its method for a method name, its property otherwise joined with the constructor
-parameter of that name, so a promoted parameter is read once. A constructor parameter that is not
-promoted is no property, and its name is `E0798`. `T` names an attribute declaration, and `attribute`
-is the one payload written under it, or `null`.
-
-`I` is an interface or a class, selected exactly as `implementing<I>` selects it.
-
-It exists because the two cannot be composed by a program. A retrieval names its target where it is
-written, and inside a loop over the enumeration the variable is typed as `I`, so no listed class is
-written anywhere; a framework could enumerate its classes or read their attributes, and not both. The
-compiler holds both lists at the same moment, and the join is one retrieval fold per class — nothing
-about what a retrieval target may be changes, and no reflection table reaches the compiled unit.
-
-The retrieval's refusals are this member's, each naming the class it was made on: a `$member` some
-implementor does not declare is `E0798`, two payloads of `T` on one class are `E0728`, and a `T` that
-is not an attribute declaration is `E1008`. A `$member` that is not a string literal names no roster, and every row's
-`attribute` is `null`, as the retrieval's computed member folds. The enumeration's own two refusals
-hold unchanged.
-
-A row is a shape rather than two parallel arrays because the loop body reads one class's two facts
-together. The join is not specific to routes: it serves every attribute a framework reads off the
-classes it discovered.
-
-**Memory:** each evaluation makes the allocations `implementing` makes, plus one row object per class
-and one payload object per matched attribute, where the call stands. The join itself is paid while
-checking, and nothing runs that did not run before.
-
-**Declined:**
-- **A retrieval that takes an instance**, `Core\Attributes::get<T>($view, 'render')`, accepted when the
-  receiver's static type is one of the enumerated classes. Inside the loop the variable is typed as the
-  interface, so no call site of that shape could ever be accepted.
-- **A route listing**, `Core\Router::routes()` answering the compiled rows. It removes the duplicated
-  path for routes alone, with a new class and several members, and leaves every other attribute where it
-  was. Listing a program's routes outside a request is a separate routing question.
-- **An interface that requires an attribute**, the compiler checking that every implementor's method
-  carries it. That checks the duplication rather than removing it: the path is still written twice.
-
-<sub>See also [`programs/implementing`](programs.md#programs-implementing), [`attributes/a-retrieval-matches-the-declaration-it-names`](attributes.md#attributes-a-retrieval-matches-the-declaration-it-names), [`attributes/retrieval-folds-while-checking`](attributes.md#attributes-retrieval-folds-while-checking).</sub>
-
-<a id="programs-constructors"></a>
-
-## `Core\Program::constructors<T, C>()` lists the enumeration's classes with one callable each, typed by `C`, and it expands while compiling
-
-`rule:programs/constructors`
-
-```nvs
-function Core\Program::constructors<T, C>(): array<{class: string, make: C}>;   // C is callable(...): T
-```
-
-It expands, while compiling, to an array literal of one row per class [`programs/implementing`](programs.md#programs-implementing)'s
-`implementing<T>()` would list, **in the same order**, so the two can be zipped. `class` is the
-fully-qualified name. `make` is the ordinary anonymous function `fn(<C's parameters>): T => new Class(<the same
-arguments, in order>)`, checked exactly as that anonymous function would be if it were written at the call site —
-argument types, defaults and the visibility `new` faces there. No new calling path and no reflection is
-involved: the rows are what a program could have written by hand, had it known the list.
-
-`C` must be a `callable(...)` type whose return type is `T`, or the call is refused (`E0838`). A class
-whose constructor that anonymous function does not fit — a wrong argument type, a missing required
-parameter, a constructor not visible at the call site — is refused on the call (`E0839`), naming the
-class, with the ordinary error attached as a note. The enumeration's no-argument-constructor demand
-(`E0744`) does not apply here: this member is how a class whose constructor takes dependencies is
-enumerated. Without it, a dependency arrives through a method called after construction, so an object
-is reachable half-built and every class owes a setter its type cannot require.
-
-Nothing is built until `make` is called, and calling `constructors` opts the program into the same
-scan the other enumeration members do.
-
-- **Memory:** each call allocates one callable per listed class, charged to the request and freed with
-  the array, and no listed object until its `make` is called.
-
-**Declined:**
-- **Class names to pass to `Core\Reflect::construct`.** It moves the constructor check from the call
-  site to run time, and the arguments lose their static types.
-- **Keeping the no-argument-constructor limit and documenting the second step.** It leaves an object
-  reachable half-built between construction and the setter call.
-
-<sub>See also [`programs/implementing`](programs.md#programs-implementing), [`programs/implementing-with`](programs.md#programs-implementing-with), [`types/callable-signature`](types.md#types-callable-signature).</sub>
-
 <a id="programs-classes"></a>
 
-## `Core\Program::classes<T, C>()` lists every discoverable class that matches its literal filters, by full name, and the compiler answers it  *(designed — owned by goal class-query)*
+## `Core\Program::classes<T, C>()` lists every discoverable class that matches its literal filters, by full name, and the compiler answers it
 
 `rule:programs/classes`
 
@@ -743,7 +589,7 @@ $found = Core\Program::classes<Plugin>({
     inNamespace: 'App\Admin',
     alsoIs: [Auditable::class],
 });
-foreach ($found as $class) {
+foreach ($found as var $class) {
     $class->name;      // string: the full class name
     $class->matches;   // only with withAttribute
     $class->create();  // T
@@ -751,8 +597,7 @@ foreach ($found as $class) {
 ```
 
 The compiler answers the query: the list is known before the program starts, so the call is replaced
-with it. It replaces `implementing`, `implementingWith` and `constructors`, whose rules this one
-supersedes once it ships.
+with it. It is the one member that lists a program's classes.
 
 **`<T>` is optional.** Membership is `is`: a class is listed when it implements or extends `T`, and a
 concrete `T` lists itself (`nvs_hir::implementors`). Without `<T>` the query lists every discoverable
@@ -789,7 +634,7 @@ query is answered while compiling, and a value known only at run time would answ
 `#[TestOnly]` class is never listed, under `nvs test` too
 ([`testing/a-test-only-declaration-is-test-code`](testing.md#testing-a-test-only-declaration-is-test-code)). A query is a use of every class it lists, so a
 `[[restrict]]` row applies to it ([`packaging/a-restriction-limits-where-a-declaration-is-used`](packaging.md#packaging-a-restriction-limits-where-a-declaration-is-used)).
-The scan is opt-in: a program that calls no `classes`, no other enumeration member, no route-table
+The scan is opt-in: a program that calls no `classes`, no route-table
 member of `Core\Router` or `Core\Request` and no `Core\Command::run` performs no scan.
 
 **The row is `Core\Program\FoundClass<T, C, A>`**, invariant in all three. `A` is the declaration
@@ -800,18 +645,40 @@ member of `Core\Router` or `Core\Request` and no `Core\Command::run` performs no
 - `name` is the full class name, a read-only `string`.
 - `matches` is `array<{member: string, target: string, attribute: A}>`, one entry per place `A` is
   written: the class first, then its own members in the order written, then inherited members from the
-  nearest parent outward. Reading it on a row whose `A` is `null` does not compile.
-- `create(...)` takes `C`'s parameters and returns a new `T`. Each listed constructor is checked at the
-  query as a written `new` would be (`E0839`, `E0471`). Without `C`, a listed class whose constructor
-  needs an argument is `E0744` on the `create()` call, so a query that never creates lists it freely.
+  nearest parent outward. An entry is a shape, read with `->`. Reading `matches` on a row whose `A` is
+  `null` is `E1028`. A `withAttribute` declaration whose sites include none of class, method and
+  property could never be found, and is `E1029` at the query.
+- `create(...)` takes `C`'s parameters and returns a new `T`; its arguments are checked against `C` as
+  a call's are. Each listed constructor is checked at the query as a written `new` would be: one that
+  `C`'s arguments cannot call is `E0839`, naming the class, and one the query cannot see is `E0471`.
+  Both are raised whether or not `create()` is called.
+- Without `C`, a listed class whose constructor needs an argument is `E0744` at each `create()` call,
+  naming the class, so a query that never creates lists it freely. The check joins each `create()` with
+  every query of the row's type once the whole program is checked, so a row passed to a function in
+  another file still reaches its query.
 
 Nothing else is on the row: `Core\Reflect\ClassInfo::forClass($class->name)` reads the rest of a
-class, its parent and interfaces included ([`core-classes/reflect`](core-classes.md#core-classes-reflect)). That is why a hierarchy reader
-on `ClassInfo` is no longer declined: a program now has a list to filter.
+class, its parent and interfaces included ([`core-classes/reflect`](core-classes.md#core-classes-reflect)). A hierarchy reader on
+`ClassInfo` is not declined: the query gives a program a list of classes to filter.
 
-- **Memory:** the rows of a query are one constant array per worker, built once, and reading it costs
-  one reference count. `create()` costs the `new` it runs, one descriptor read and one indirect call.
-  Compiling costs one function per listed class per distinct `C`.
+- **Memory:** a row of a query without `withAttribute` is built once per compiled unit, as an
+  immortal object every worker reads: one object and one string per listed class per distinct query,
+  for the unit's lifetime. The rows are one constant array per worker, and reading it costs one
+  reference count and allocates nothing. A row has no slot a program can write, so a shared row shows
+  a request nothing another request did. `create()` costs the `new` it runs, one descriptor read and
+  one indirect call. Compiling costs one function per listed class per distinct `C`.
+- **A `withAttribute` query builds its rows each time it runs.** A payload is an anonymous object,
+  and a program can write to one: an anonymous object's fields are writable
+  ([`types/shape-type`](types.md#types-shape-type)), and `matches` would hand every request the same payload object. So each
+  evaluation builds one row, one `matches` array and one payload object per match, charged to the
+  request and freed with the array, as `Core\Attributes` builds a payload at each retrieval.
+
+**An edit under a scanned folder reaches the next compile of the query**
+([`config/an-edit-reaches-the-next-request-without-a-restart`](config.md#config-an-edit-reaches-the-next-request-without-a-restart)). A new file changes the listing of
+its folder, which a unit already records. A method added or an attribute removed changes a file the
+query read: the checker reads every listed class's file to test the filters, so that file is in the
+program's read set, and its digest is in the unit's key and the manifest. No digest of its own is kept
+per query. `crates/nvs-cli/tests/live_edit.rs` and the miss case of `whole_hit.rs` hold it.
 
 **Declined:**
 - **An OR or NOT filter.** Two queries and a merge give OR, and a loop that skips gives NOT.
@@ -831,7 +698,7 @@ on `ClassInfo` is no longer declined: a program now has a list to filter.
 - **Class names to pass to `Core\Reflect::construct`.** It moves the constructor check from the query to
   run time, and the arguments lose their static types.
 
-<sub>See also [`programs/autoload`](programs.md#programs-autoload), [`attributes/a-retrieval-matches-the-declaration-it-names`](attributes.md#attributes-a-retrieval-matches-the-declaration-it-names), [`core-classes/reflect`](core-classes.md#core-classes-reflect), [`testing/a-test-only-declaration-is-test-code`](testing.md#testing-a-test-only-declaration-is-test-code), [`packaging/a-restriction-limits-where-a-declaration-is-used`](packaging.md#packaging-a-restriction-limits-where-a-declaration-is-used).</sub>
+<sub>See also [`programs/autoload`](programs.md#programs-autoload), [`programs/no-runtime-autoload`](programs.md#programs-no-runtime-autoload), [`attributes/a-retrieval-matches-the-declaration-it-names`](attributes.md#attributes-a-retrieval-matches-the-declaration-it-names), [`types/callable-signature`](types.md#types-callable-signature), [`core-classes/reflect`](core-classes.md#core-classes-reflect), [`testing/a-test-only-declaration-is-test-code`](testing.md#testing-a-test-only-declaration-is-test-code), [`packaging/a-restriction-limits-where-a-declaration-is-used`](packaging.md#packaging-a-restriction-limits-where-a-declaration-is-used).</sub>
 
 <a id="programs-compile-target"></a>
 
@@ -901,7 +768,7 @@ time, and a name held in a string can never pull in a new file — `Core\Reflect
 reaches only the compiled program. A string *literal* under `as class<T>` is a name written in the
 source, not one held at run time, and is loaded while compiling ([`types/class-reference`](types.md#types-class-reference)).
 
-<sub>See also [`programs/autoload`](programs.md#programs-autoload), [`programs/implementing`](programs.md#programs-implementing), [`programs/one-declaration-per-autoloaded-file`](programs.md#programs-one-declaration-per-autoloaded-file).</sub>
+<sub>See also [`programs/autoload`](programs.md#programs-autoload), [`programs/classes`](programs.md#programs-classes), [`programs/one-declaration-per-autoloaded-file`](programs.md#programs-one-declaration-per-autoloaded-file).</sub>
 
 <a id="programs-autoload"></a>
 
@@ -931,7 +798,7 @@ autoload('../../*/src', { prefix: 'Framework', links: true });  // the same, beh
 | `routes` | Its `#[Route]` methods are served by this program | `code` |
 | `commands` | Its `#[Command]` methods are commands of this program | `code` |
 | `tests` | Its `#[Test]` methods run in this program's `nvs test` | `code` |
-| `discoverable` | Its classes are listed by `implementing<T>()`, `implementingWith` and `constructors` | `code` |
+| `discoverable` | Its classes are listed by `Core\Program::classes` | `code` |
 | `links` | `Core\Router` may link to its routes. `urlSigned` links only to a route this program serves | nothing |
 
 **A package's line adds `code` and `links` alone.** A line written in a file of a package
@@ -996,7 +863,7 @@ in `Blog/public/index.nvs` is `{ prefix: 'App\Blog' }`. That name is held to the
 takes one such segment at most. This is how many modules share one entry file byte for byte while each
 maps only its own folder.
 
-The braced segment is resolved while the map is built, so the map, `implementing<T>()` and
+The braced segment is resolved while the map is built, so the map, `Core\Program::classes` and
 `--autoload-map` see only the result. It produces a namespace segment held to the same test as any
 other, never a path, so it opens no traversal. Where a program writes it, the program's meaning
 depends on a directory's name: renaming the directory renames the namespace, and every class under it
@@ -1023,7 +890,7 @@ feature, because `require` names the file directly. A site that cannot tell whic
 from gives it no rows, never every row.
 
 **A scan lists only the folders with `routes`, `commands`, `tests` or `discoverable`**
-([`programs/implementing`](programs.md#programs-implementing)). A folder with only `code` or `links` is never listed, so it adds no
+([`programs/classes`](programs.md#programs-classes)). A folder with only `code` or `links` is never listed, so it adds no
 directory to the cache key ([`packaging/autoload-probes-fold-into-the-cache-key`](packaging.md#packaging-autoload-probes-fold-into-the-cache-key)), and a program
 whose other modules are code-only scans fewer folders. `nvs build --compile` bundles the files the
 compile loaded and the files of the listed folders.
@@ -1092,7 +959,7 @@ interfaces the framework owns, rather than on each other's concrete classes, are
 - **A generated classmap.** A build step producing a file that goes stale is strictly worse than
   resolving from the source the compiler already reads.
 - **A PSR-4 wildcard, `'App\*'` over `'../../*/src'`, to share one entry file.** It maps every module
-  under one prefix with every feature, so each module's `#[Route]` table and `implementing<T>()` hold
+  under one prefix with every feature, so each module's `#[Route]` table and class query hold
   every other module's classes, and two modules that both declare `/` collide. It would also need roots
   that resolve by name without being enumerated, and still a way to name the current module.
 - **`*` instead of `{..}` inside a prefix,** such as `{ prefix: 'Framework\*' }`. A reader coming from
@@ -1105,7 +972,7 @@ interfaces the framework owns, rather than on each other's concrete classes, are
   `autoload`. `links` is one feature of the same line.
 - **A missing root as an error.** A deployment leaves a module out by leaving its directory out.
 - **Every feature on a package's line.** A package the program requires would add endpoints,
-  commands and tests to it, and list its classes to `implementing<T>()`, with no line of the program
+  commands and tests to it, and list its classes to `Core\Program::classes`, with no line of the program
   saying so. The program writes those features for the package's folder itself.
 
 <sub>See also [`programs/no-runtime-autoload`](programs.md#programs-no-runtime-autoload), [`programs/one-declaration-per-autoloaded-file`](programs.md#programs-one-declaration-per-autoloaded-file), [`programs/path-case`](programs.md#programs-path-case).</sub>
@@ -1127,7 +994,7 @@ This is not tidiness. Without it, whether `App\Helper` exists in the program dep
 something else happened to reference `App\Thing` declared in the same file first, which makes the
 program's contents depend on resolution order: a non-reproducible build and an unkeyable cache. A file
 declaring a namespace other than its map path does the same thing another way: its name would exist
-only when something probed or `implementing` scanned that path.
+only when something probed or a discovery scan listed that path.
 
 The name compared is the full one the probe or the scan derived, against the declaration's name under
 the namespace in force where it stands. A short-name difference names the file; a namespace

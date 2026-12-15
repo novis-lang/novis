@@ -2,7 +2,7 @@
 `Core\Program::classes` takes an interface or a class and no other type argument, an enum and a shape among them (`E0743`), and without `C` each `create()` is `E0744` for a listed class whose constructor needs an argument, under an interface and under a class alike (`rule:programs/classes`)
 --FILE--
 <?nvs
-// covers: lang:attributes/core-program-implementing-i-every-class-that-is-an-i
+// covers: lang:attributes/core-program-classes-t-every-class-that-matches-a-query
 // The accepted queries are first, so a query that stopped working fails here
 // and not as a missing error.
 interface Check {

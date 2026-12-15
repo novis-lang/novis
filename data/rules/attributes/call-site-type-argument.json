@@ -3,7 +3,7 @@
   "status": "shipped",
   "seeAlso": [
     "attributes/a-retrieval-matches-the-declaration-it-names",
-    "programs/implementing"
+    "programs/classes"
   ],
   "guardedBy": [
     "tests/conformance/core/an-attribute-is-retrieved-by-the-declaration-it-was-written-under.nvst",

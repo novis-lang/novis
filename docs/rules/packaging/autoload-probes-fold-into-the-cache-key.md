@@ -9,7 +9,7 @@ folds into the unit's cache key exactly as the target triple does. A program's m
 (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`) reads the same probe trace, each
 probed miss an `absent` read, so a shadowing file misses the manifest as it misses the unit.
 
-A **discovery query** (`rule:programs/implementing`) makes a unit depend on directory *contents*:
+A **discovery query** (`rule:programs/classes`) makes a unit depend on directory *contents*:
 adding a module that nothing references must change the generated list. A scan lists only the folders with
 `routes`, `commands`, `tests` or `discoverable`, so a folder with only `code` or `links` is never a
 listed directory and changes no key by its contents. Every directory listed during the scan — not

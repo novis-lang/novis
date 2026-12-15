@@ -5,7 +5,7 @@
     "routing/table-is-opt-in",
     "routing/matching-is-not-dispatching",
     "routing/link-target-and-params-are-checked",
-    "programs/implementing",
+    "programs/classes",
     "core-classes/derive-attribute",
     "security/route-capture-is-laundered-by-its-type"
   ],

@@ -1,9 +1,11 @@
 {
   "title": "`Core\\Program::classes<T, C>()` lists every discoverable class that matches its literal filters, by full name, and the compiler answers it",
-  "status": "designed",
+  "status": "shipped",
   "seeAlso": [
     "programs/autoload",
+    "programs/no-runtime-autoload",
     "attributes/a-retrieval-matches-the-declaration-it-names",
+    "types/callable-signature",
     "core-classes/reflect",
     "testing/a-test-only-declaration-is-test-code",
     "packaging/a-restriction-limits-where-a-declaration-is-used"
@@ -18,8 +20,8 @@
     "tests/conformance/core/program-classes-create-takes-arguments-as-a-written-new-does.nvst",
     "tests/conformance/reject/program-classes-takes-an-interface-or-a-class-and-creates-only-without-arguments.nvst",
     "tests/conformance/reject/program-classes-names-each-class-whose-constructor-c-cannot-call.nvst",
+    "tests/conformance/lang/a-class-named-only-by-an-attribute-is-autoloaded.nvst",
     "crates/nvs-types/src/program.rs",
     "crates/nvs-hir/src/requires.rs"
-  ],
-  "goal": "class-query"
+  ]
 }

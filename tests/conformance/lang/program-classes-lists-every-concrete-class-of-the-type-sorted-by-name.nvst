@@ -2,7 +2,7 @@
 `Core\Program::classes<T>()` lists every non-abstract class that is a `T`, sorted by full class name, skips a class with the same methods that does not implement `T`, gives `[]` for an interface nothing implements, and `create()` builds a new object at each call (`rule:programs/classes`)
 --FILE--
 <?nvs
-// covers: lang:attributes/core-program-implementing-i-every-class-that-is-an-i
+// covers: lang:attributes/core-program-classes-t-every-class-that-matches-a-query
 // The whole list is printed on one line. A missing, extra or reordered class
 // changes that line.
 interface Check {

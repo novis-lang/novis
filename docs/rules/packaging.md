@@ -280,7 +280,7 @@ Its payload opens with the magic `NVSM`.
   removed extension or another pin misses, as `carried:<name>`. The pin is in the key as well,
   and the check never trusts the key for the text. It costs one hash per carried file at each
   hit. A lowered part names a carried file by the same name. A scanned folder is listed with the
-  digest of its sorted names, and only where the program scans: it calls `implementing<T>()` or
+  digest of its sorted names, and only where the program scans: it calls `Core\Program::classes` or
   links a route table. A new file in a folder nothing scans keeps the hit.
 - **Its tables** are what a start reads after the unit, in `nvs_types::record`'s format: the route
   and command tables, the module links, the request and directory facts, the query and copy sites,
@@ -668,7 +668,7 @@ folds into the unit's cache key exactly as the target triple does. A program's m
 ([`packaging/a-warm-hit-skips-codegen-not-the-front-end`](packaging.md#packaging-a-warm-hit-skips-codegen-not-the-front-end)) reads the same probe trace, each
 probed miss an `absent` read, so a shadowing file misses the manifest as it misses the unit.
 
-A **discovery query** ([`programs/implementing`](programs.md#programs-implementing)) makes a unit depend on directory *contents*:
+A **discovery query** ([`programs/classes`](programs.md#programs-classes)) makes a unit depend on directory *contents*:
 adding a module that nothing references must change the generated list. A scan lists only the folders with
 `routes`, `commands`, `tests` or `discoverable`, so a folder with only `code` or `links` is never a
 listed directory and changes no key by its contents. Every directory listed during the scan — not
@@ -682,7 +682,7 @@ window for N listed directories — tens, not thousands — spent by the backgro
 compiled build and the wasm target the question does not arise; resolution happens once, at build
 time.
 
-<sub>See also [`programs/autoload`](programs.md#programs-autoload), [`programs/implementing`](programs.md#programs-implementing), [`config/an-edit-reaches-the-next-request-without-a-restart`](config.md#config-an-edit-reaches-the-next-request-without-a-restart), [`config/opcache-revalidation-is-system-class`](config.md#config-opcache-revalidation-is-system-class), [`config/the-extension-set-is-in-every-unit-key`](config.md#config-the-extension-set-is-in-every-unit-key), [`packaging/an-artifact-is-one-immutable-content-addressed-file`](packaging.md#packaging-an-artifact-is-one-immutable-content-addressed-file).</sub>
+<sub>See also [`programs/autoload`](programs.md#programs-autoload), [`programs/classes`](programs.md#programs-classes), [`config/an-edit-reaches-the-next-request-without-a-restart`](config.md#config-an-edit-reaches-the-next-request-without-a-restart), [`config/opcache-revalidation-is-system-class`](config.md#config-opcache-revalidation-is-system-class), [`config/the-extension-set-is-in-every-unit-key`](config.md#config-the-extension-set-is-in-every-unit-key), [`packaging/an-artifact-is-one-immutable-content-addressed-file`](packaging.md#packaging-an-artifact-is-one-immutable-content-addressed-file).</sub>
 
 <a id="packaging-a-wasm-module-cache-reuses-the-artifact-cache"></a>
 
@@ -1548,8 +1548,7 @@ read, so a left-out parameter the template uses leaves the help and no fix.
 of the class that declares the method), an enum case, and a reflective act on the member. A route
 link or route test written as a call is a use of the method it names. A call or property access on
 a receiver whose type is a union is a use of the member on every class of the union.
-`Core\Program::implementing`, `implementingWith` and `constructors` are a use of each class they
-construct and its constructor. A property default, a parameter default and an attribute's payload
+`Core\Program::classes` is a use of each class it lists ([`programs/classes`](programs.md#programs-classes)). A property default, a parameter default and an attribute's payload
 are read as a body is, so a constant or a case named there is a use too, on an anonymous function's
 parameter as well. A type position, an `is` test and `catch` are not uses, so allowed
 code can pass a restricted object through typed signatures. The checker keeps one reader for every
@@ -1719,7 +1718,7 @@ autoload('./acme/http/src', { prefix: 'Acme\Http', code: true });
 
 **Each line adds `code` alone** ([`programs/autoload`](programs.md#programs-autoload)): the application calls the package's
 classes, and none of the package's routes, commands or tests join the application, and none of its
-classes is listed by `implementing<T>()`. An application that wants a package's routes or listed
+classes is listed by `Core\Program::classes`. An application that wants a package's routes or listed
 classes writes a second line for the same folder in its own source, such as
 `autoload('../vendor/acme/admin/src', { prefix: 'Acme\Admin', routes: true });`, and the two lines add
 up. The generated file never says more than `code`, so updating a package never makes the

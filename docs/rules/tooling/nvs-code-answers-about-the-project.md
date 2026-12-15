@@ -9,8 +9,8 @@ used when the index holds an occurrence of it, and also when the runtime or a to
 none: a route handler, a test, a matched test request's handler, a declaration with an attribute, a
 constructor, a method the call graph does not follow, a method of an override family where any method
 is used, a method of a class with a type above it outside the index (a `Core` interface the runtime
-calls), a public property (an encoder or a template reads it by name), a class with a type above it
-in a project that calls `Core\Program::implementing`, `implementingWith` or `constructors`, an enum
+calls), a public property (an encoder or a template reads it by name), a class in a
+project that calls `Core\Program::classes` (`rule:programs/classes`), an enum
 case of an enum whose `cases` is called, a name a string literal or an `nvs.toml` writes, and a type
 with a used member. In a project with a `package.toml`, every `public` and `protected` declaration is
 the package's API and is never listed. Each doubtful case counts as a use, so a listed declaration is

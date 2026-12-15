@@ -7,9 +7,9 @@ public static function deploy(
 ): uint
 ```
 
-`#[Command]` builds the command table while compiling, over the same program enumeration
+`#[Command]` builds the command table while compiling, over the same discovery scan
 `rule:routing/routes-are-compiled-not-registered` uses for the route table
-(`rule:programs/implementing`). The three errors every run-time argument parser discovers at the
+(`rule:programs/classes`). The three errors every run-time argument parser discovers at the
 worst moment are **compile errors** here: a duplicate command name, two options of one command sharing
 a short or long spelling, and a parameter whose declared type has no conversion from `string`. That
 last one holds for an `#[Option]` and a positional parameter alike (`E0746`). A `#[Command]` method is

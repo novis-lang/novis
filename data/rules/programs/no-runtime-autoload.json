@@ -3,7 +3,7 @@
   "status": "shipped",
   "seeAlso": [
     "programs/autoload",
-    "programs/implementing",
+    "programs/classes",
     "programs/one-declaration-per-autoloaded-file"
   ],
   "guardedBy": [

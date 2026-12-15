@@ -10,8 +10,8 @@
 `rule:routing/routes-are-compiled-not-registered`
 
 A route is declared where its handler is: `#[Route(path: "/users/{id}", method: Http\Method::Get)]`
-on a method, and the method is the route's identity. The compiler reads every such attribute, through the program
-enumeration [`programs/implementing`](programs.md#programs-implementing) already built, into a route table baked into the compiled
+on a method, and the method is the route's identity. The compiler reads every such attribute, through the discovery
+scan [`programs/classes`](programs.md#programs-classes) reads, into a route table baked into the compiled
 unit. **The table holds the routes of the folders with `routes`** ([`programs/autoload`](programs.md#programs-autoload)), and of
 the entry and the files it `require`s. A `#[Route]` in a folder whose lines do not add `routes` gets no
 row, even when the class is loaded by name or as a parent class, so a program that uses another
@@ -54,7 +54,7 @@ costs nothing.
   on `string`. It brings order-dependence back and makes the duplicate check partial rather than
   total.
 
-<sub>See also [`routing/table-is-opt-in`](routing.md#routing-table-is-opt-in), [`routing/matching-is-not-dispatching`](routing.md#routing-matching-is-not-dispatching), [`routing/link-target-and-params-are-checked`](routing.md#routing-link-target-and-params-are-checked), [`programs/implementing`](programs.md#programs-implementing), [`core-classes/derive-attribute`](core-classes.md#core-classes-derive-attribute), [`security/route-capture-is-laundered-by-its-type`](security.md#security-route-capture-is-laundered-by-its-type).</sub>
+<sub>See also [`routing/table-is-opt-in`](routing.md#routing-table-is-opt-in), [`routing/matching-is-not-dispatching`](routing.md#routing-matching-is-not-dispatching), [`routing/link-target-and-params-are-checked`](routing.md#routing-link-target-and-params-are-checked), [`programs/classes`](programs.md#programs-classes), [`core-classes/derive-attribute`](core-classes.md#core-classes-derive-attribute), [`security/route-capture-is-laundered-by-its-type`](security.md#security-route-capture-is-laundered-by-its-type).</sub>
 
 <a id="routing-route-attribute"></a>
 
@@ -1202,13 +1202,13 @@ shared by every request of a row. Nothing is held per request. Whether a folder 
 
 <a id="routing-table-is-opt-in"></a>
 
-## The table is built by the program enumeration, and a program with no `#[Route]` builds none and pays nothing
+## The table is built by the discovery scan, and a program with no `#[Route]` builds none and pays nothing
 
 `rule:routing/table-is-opt-in`
 
-Finding routes is the question the program enumeration was built for — *what exists that nothing
-names* — and the route table is that enumeration filtered by `#[Route]`, reused wholesale with its
-consequences ([`programs/implementing`](programs.md#programs-implementing)):
+Finding routes is the question the discovery scan answers — *what exists that nothing names* — and
+the route table is that scan filtered by `#[Route]`, with the consequences the class query has
+([`programs/classes`](programs.md#programs-classes)):
 
 - **A program containing no call to a member whose answer comes from the table performs no scan of
   the autoload roots**, the identical opt-in rule a discovery query has, and any one of them alone
@@ -1244,7 +1244,7 @@ program names in code needs `code` on that module's folder, the consequence
 - **Memory:** the table costs O(routes in compiled code) in the artifact, not per request and not
   per object. A program with no `#[Route]` holds none.
 
-<sub>See also [`programs/implementing`](programs.md#programs-implementing), [`programs/no-runtime-autoload`](programs.md#programs-no-runtime-autoload), [`routing/routes-are-compiled-not-registered`](routing.md#routing-routes-are-compiled-not-registered), [`routing/matching-is-not-dispatching`](routing.md#routing-matching-is-not-dispatching), [`routing/api-document-is-generated-from-the-route-table`](routing.md#routing-api-document-is-generated-from-the-route-table).</sub>
+<sub>See also [`programs/classes`](programs.md#programs-classes), [`programs/no-runtime-autoload`](programs.md#programs-no-runtime-autoload), [`routing/routes-are-compiled-not-registered`](routing.md#routing-routes-are-compiled-not-registered), [`routing/matching-is-not-dispatching`](routing.md#routing-matching-is-not-dispatching), [`routing/api-document-is-generated-from-the-route-table`](routing.md#routing-api-document-is-generated-from-the-route-table).</sub>
 
 <a id="routing-api-document-is-generated-from-the-route-table"></a>
 

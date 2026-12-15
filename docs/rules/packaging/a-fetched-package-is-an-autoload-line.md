@@ -10,7 +10,7 @@ autoload('./acme/http/src', { prefix: 'Acme\Http', code: true });
 
 **Each line adds `code` alone** (`rule:programs/autoload`): the application calls the package's
 classes, and none of the package's routes, commands or tests join the application, and none of its
-classes is listed by `implementing<T>()`. An application that wants a package's routes or listed
+classes is listed by `Core\Program::classes`. An application that wants a package's routes or listed
 classes writes a second line for the same folder in its own source, such as
 `autoload('../vendor/acme/admin/src', { prefix: 'Acme\Admin', routes: true });`, and the two lines add
 up. The generated file never says more than `code`, so updating a package never makes the

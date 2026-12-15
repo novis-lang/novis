@@ -32,7 +32,7 @@ read as `type` is, so no identifier is taken from programs.
   (`rule:attributes/a-declaration-names-its-class-with-static`).
 - **The declaration is a name of its own kind, not a type.** `#[`, a retrieval's type argument
   (`rule:attributes/a-retrieval-matches-the-declaration-it-names`), `Core\Router\Match::attribute<T>` and
-  `Core\Program::implementingWith`'s `T` are the only places that name it. Written in a type position, it
+  the `X::class` of `Core\Program::classes`' `withAttribute` are the only places that name it. Written in a type position, it
   is the ordinary undefined-type `E0303`. In a body, it shares the member names of that body's aliases,
   constants, enums and enum cases, and a second member of one name is `E0304`.
 - **The sites are fixed words:** `class`, `interface`, `enum`, `method` (a constructor included),

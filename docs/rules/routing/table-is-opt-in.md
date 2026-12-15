@@ -1,6 +1,6 @@
-Finding routes is the question the program enumeration was built for — *what exists that nothing
-names* — and the route table is that enumeration filtered by `#[Route]`, reused wholesale with its
-consequences (`rule:programs/implementing`):
+Finding routes is the question the discovery scan answers — *what exists that nothing names* — and
+the route table is that scan filtered by `#[Route]`, with the consequences the class query has
+(`rule:programs/classes`):
 
 - **A program containing no call to a member whose answer comes from the table performs no scan of
   the autoload roots**, the identical opt-in rule a discovery query has, and any one of them alone

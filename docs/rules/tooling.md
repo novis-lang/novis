@@ -617,9 +617,9 @@ public static function deploy(
 ): uint
 ```
 
-`#[Command]` builds the command table while compiling, over the same program enumeration
+`#[Command]` builds the command table while compiling, over the same discovery scan
 [`routing/routes-are-compiled-not-registered`](routing.md#routing-routes-are-compiled-not-registered) uses for the route table
-([`programs/implementing`](programs.md#programs-implementing)). The three errors every run-time argument parser discovers at the
+([`programs/classes`](programs.md#programs-classes)). The three errors every run-time argument parser discovers at the
 worst moment are **compile errors** here: a duplicate command name, two options of one command sharing
 a short or long spelling, and a parameter whose declared type has no conversion from `string`. That
 last one holds for an `#[Option]` and a positional parameter alike (`E0746`). A `#[Command]` method is
@@ -643,7 +643,7 @@ command line is [`tooling/a-parameter-is-an-argument-unless-it-is-an-option`](to
 `clap`-shaped builder registered at run time — loses all three compile errors and the generated
 completions, and is the design every other ecosystem already has.
 
-<sub>See also [`tooling/a-parameter-is-an-argument-unless-it-is-an-option`](tooling.md#tooling-a-parameter-is-an-argument-unless-it-is-an-option), [`tooling/command-run-dispatches-and-help-is-generated`](tooling.md#tooling-command-run-dispatches-and-help-is-generated), [`routing/routes-are-compiled-not-registered`](routing.md#routing-routes-are-compiled-not-registered), [`routing/matching-is-not-dispatching`](routing.md#routing-matching-is-not-dispatching), [`programs/implementing`](programs.md#programs-implementing), [`core-classes/cli-arguments`](core-classes.md#core-classes-cli-arguments), [`packaging/nvs-build-compile-appends-the-program-to-a-copy-of-the-host`](packaging.md#packaging-nvs-build-compile-appends-the-program-to-a-copy-of-the-host).</sub>
+<sub>See also [`tooling/a-parameter-is-an-argument-unless-it-is-an-option`](tooling.md#tooling-a-parameter-is-an-argument-unless-it-is-an-option), [`tooling/command-run-dispatches-and-help-is-generated`](tooling.md#tooling-command-run-dispatches-and-help-is-generated), [`routing/routes-are-compiled-not-registered`](routing.md#routing-routes-are-compiled-not-registered), [`routing/matching-is-not-dispatching`](routing.md#routing-matching-is-not-dispatching), [`programs/classes`](programs.md#programs-classes), [`core-classes/cli-arguments`](core-classes.md#core-classes-cli-arguments), [`packaging/nvs-build-compile-appends-the-program-to-a-copy-of-the-host`](packaging.md#packaging-nvs-build-compile-appends-the-program-to-a-copy-of-the-host).</sub>
 
 <a id="tooling-a-parameter-is-an-argument-unless-it-is-an-option"></a>
 
@@ -2622,8 +2622,8 @@ used when the index holds an occurrence of it, and also when the runtime or a to
 none: a route handler, a test, a matched test request's handler, a declaration with an attribute, a
 constructor, a method the call graph does not follow, a method of an override family where any method
 is used, a method of a class with a type above it outside the index (a `Core` interface the runtime
-calls), a public property (an encoder or a template reads it by name), a class with a type above it
-in a project that calls `Core\Program::implementing`, `implementingWith` or `constructors`, an enum
+calls), a public property (an encoder or a template reads it by name), a class in a
+project that calls `Core\Program::classes` ([`programs/classes`](programs.md#programs-classes)), an enum
 case of an enum whose `cases` is called, a name a string literal or an `nvs.toml` writes, and a type
 with a used member. In a project with a `package.toml`, every `public` and `protected` declaration is
 the package's API and is never listed. Each doubtful case counts as a use, so a listed declaration is

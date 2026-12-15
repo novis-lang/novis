@@ -43,10 +43,10 @@ emit no class row, descriptor or layout for a test-only type. `Core\Reflect::for
 test-only class's name returns `null`, as it does for an unknown class, and a dynamic call on a `mixed`
 receiver finds no test-only method. `nvs test` lowers all of it, and `nvs check` checks all of it.
 
-**`Core\Program::implementing`, `implementingWith` and `constructors` never list a test-only class,
-under any command, `nvs test` included.** A test then sees the module set production runs, and a test
+**`Core\Program::classes` never lists a test-only class, under any command, `nvs test` included**
+(`rule:programs/classes`). A test then sees the module set production runs, and a test
 that needs a fake in the list passes it in itself. The filter is
-`crates/nvs-types/src/test_code.rs`'s `listed_implementors`, read by `crates/nvs-types/src/program.rs`.
+`crates/nvs-types/src/test_code.rs`'s `listed_implementors` and `listed_classes`, read by `crates/nvs-types/src/program.rs`.
 
 **A package's test-only code is test code wherever it is used**, so an application's tests may use a
 framework's test helpers. `rule:testing/test-attribute` drops a package's `#[Test]` rows and not its
@@ -76,10 +76,10 @@ declarations), once per compile, and nothing per request.
   always a compile error, so offering it only invites the error.
 - *Test-only properties and constants.* They would change an object's layout and its codec output
   between `nvs test` and `nvs run`, so a test would check a shape production never has.
-- *Listing test-only classes in `implementing` under `nvs test` only.* The tests would then run a
+- *Listing test-only classes in `classes` under `nvs test` only.* The tests would then run a
   different module set from production.
 - *Type positions allowed, as `[[restrict]]` allows them.* A test-only type has no class row in a
   build, and a production signature that names it is a test seam in the public API.
 - *A test-only route or command kept in the tables under `nvs test` only.* The tests would then serve
-  a route set production does not have, the same split as `implementing`'s.
+  a route set production does not have, the same split as a class query's.
 - *A warning instead of an error.* The code is not in the build, so the use cannot run.
