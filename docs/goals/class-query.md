@@ -26,7 +26,7 @@ stages:
     context: [docs/rules/programs/classes.md, crates/nvs-lsp/src/index.rs, crates/nvs-cli/tests/live_edit.rs, crates/nvs-hir/src/autoload.rs, crates/nvs-cli/src/script.rs, crates/nvs-cli/src/cache/per_file/manifest.rs]
   - id: 6
     title: "every caller in the tree moves to Core\\Program::classes"
-    status: open
+    status: done
     context: [docs/rules/programs/classes.md, crates/nvs-cli/tests/test_only_run.rs, crates/nvs-cli/tests/restrict_use_forms.rs, docs/rules/packaging/a-restriction-limits-where-a-declaration-is-used.md]
   - id: 7
     title: "the three old members are gone, and one rule fragment replaces their three"
@@ -565,29 +565,29 @@ conformance cases, (b) the Rust tests and their fixtures, (c) `examples/` and th
 builds; the session builds once they end. The old members' own feature-proof directories are not
 moved here; stage 7 deletes them.
 
-- [ ] `tests/conformance/core/program-implementing-enumerates-every-implementor.nvst:1` and the other
+- [x] `tests/conformance/core/program-implementing-enumerates-every-implementor.nvst:1` and the other
   24 cases that call an old member (10 more under `tests/conformance/core/`, 8 under
   `tests/conformance/lang/`, 6 under `tests/conformance/reject/`): each is rewritten onto `classes`
   and renamed to say the same thing of `classes`, or deleted where stage 3's or 4's cases already pin
   it. Its expected output is never edited to pass.
-- [ ] `crates/nvs-types/src/program.rs:688`: the 13 `program_implementing_*` and
+- [x] `crates/nvs-types/src/program.rs:688`: the 13 `program_implementing_*` and
   `program_constructors_*` tests are deleted where a `program_classes_*` test pins the same fact, and
   moved onto `classes` otherwise.
-- [ ] `crates/nvs-cli/tests/test_only_run.rs:61` and `crates/nvs-cli/tests/restrict_use_forms.rs:97`:
+- [x] `crates/nvs-cli/tests/test_only_run.rs:61` and `crates/nvs-cli/tests/restrict_use_forms.rs:97`:
   the tests of the checks `test-only` and `restrict`, moved and renamed. Then `cargo test --test
   test_only_run classes` and `cargo test --test restrict_use_forms a_class_query` once each.
-- [ ] `crates/nvs-cli/tests/bundle.rs:208`, `crates/nvs-ir/src/lower/tests.rs:8290`, `crates/nvs-lsp/tests/completion.rs:537`,
+- [x] `crates/nvs-cli/tests/bundle.rs:208`, `crates/nvs-ir/src/lower/tests.rs:8290`, `crates/nvs-lsp/tests/completion.rs:537`,
   `crates/nvs-lsp/src/definition.rs:2303`, and the fixtures
   `crates/nvs-cli/tests/fixtures/bundle-autoload/app.nvs:4` and
   `crates/nvs-cli/tests/fixtures/test-only/clock.nvs:32`: each moves to `classes`.
-- [ ] `examples/commands.nvs:5`, `examples/program.nvs:2`, `examples/program/Module.nvs:4` and
+- [x] `examples/commands.nvs:5`, `examples/program.nvs:2`, `examples/program/Module.nvs:4` and
   `examples/routes.nvs:5`: each moves to `classes`.
-- [ ] The four `.lspt` cases that name `implementing`:
+- [x] The four `.lspt` cases that name `implementing`:
   `tests/lsp/completion/an-autoload-bag-offers-the-features-not-yet-written.lspt:16`,
   `tests/lsp/signature/an-autoload-call-shows-every-feature.lspt:21`,
   `tests/lsp/references/an-attribute-declaration-lists-its-uses-and-its-retrievals.lspt:16` and
   `tests/lsp/definition/a-calls-type-argument-answers-the-class-it-names.lspt:10`.
-- [ ] `tests/hostile/lang/programs/autoload-find-a-class-by-its-namespace/03-name-a-class-of-another-module.nvs:43`
+- [x] `tests/hostile/lang/programs/autoload-find-a-class-by-its-namespace/03-name-a-class-of-another-module.nvs:43`
   and `tests/hostile/lang/testing/testonly-code-that-only-tests-can-use/01-production-code-reaches-for-test-only-code.nvs:57`
   move to `classes`. Then `cargo build` and `cargo clippy --all-targets -- -D warnings`.
 
@@ -666,30 +666,38 @@ names, and § *Feature proofs*. The session reviews each against prose.md § *A 
 
 ### State
 
-Stage 5 is done. The three `.lspt` cases pass under `target/debug/nvs lsp-test`: the filters bag
-completes (it needed a `ProgramClasses` branch in `option_key_at`), and hovering a row's `name`
-answers the property and its card (`core_property` in `hover.rs`). The three `reload` tests of
-`live_edit.rs` and the `whole_hit.rs` miss step "a method added to a scanned class" were green before
-any change to the key: every listed class's file is in the program's read set. Standing decisions,
-*How stage 5 met § Incremental reload*, records why no per-query digest exists. `whole_hit.rs`'s
-entry already calls `classes`, so stage 6 no longer lists it.
+Stage 6 is done. No conformance case, Rust test, fixture, example, `.lspt` case or the two attacks
+calls an old member: 22 conformance cases are rewritten onto `classes` and 3 deleted, and in
+`nvs-types/src/program.rs` 8 tests moved and 6 deleted. `classes_never_lists_a_test_only_class` and
+`a_class_query_uses_every_class_it_lists` pass, and every moved case passes under `target/debug/nvs
+test`. A refused class query is now typed `array` of the error type (`refused_rows`,
+`crates/nvs-types/src/program.rs`), so a loop over it, a row's `name` and a count of it report
+nothing more. `crates/nvs-types/src/autoload_features.rs`' `discoverable` help names `classes`. The
+old rules' `data/rules/programs/*.json` keep only paths that exist, and `classes.json` is guarded by
+the moved cases.
 
 ### Next
 
-- [ ] `tests/conformance/core/program-implementing-enumerates-every-implementor.nvst:1`: stage 6, by
-  its `**Split:**` line. An `Explore` subagent lists every call of `implementing`,
-  `implementingWith` and `constructors` outside `crates/**/src` and `docs/goals/`, as `path:line`.
-  Then three writing subagents on disjoint groups: (a) `tests/conformance/`, (b) the Rust tests, (c)
-  `examples/` and the four `.lspt` cases. The session builds once they end.
-- [ ] `crates/nvs-cli/tests/test_only_run.rs:61` and `crates/nvs-cli/tests/restrict_use_forms.rs:97`:
-  run the `test-only` and `restrict` checks once each after the move. Every brief to a writing
-  subagent says a filter is written as the options bag, `{ hasMethod: 'x' }`, never as named
-  arguments (Standing decisions, *How stage 2 built the checker*).
+- [ ] `crates/nvs-stdlib/src/program.rs:126`: stage 7, by its `**Split:**` line. The old members'
+  own proofs under `docs/examples/`, `tests/hostile/core/Program/`, `tests/hostile/lang/attributes/`
+  and `benches/members/` still call them; stage 7 deletes them. `crates/nvs-lsp/src/index.rs:3454`
+  and `:6492` still map `ProgramInstances`, `ProgramInstancesWith` and `ProgramConstructors`, and
+  `crates/nvs-lsp/src/completion.rs:327` and `:1539` name `implementing` in comments.
+- [ ] `tests/conformance/lang/program-classes-lists-every-concrete-class-of-the-type-sorted-by-name.nvst:1`
+  keeps `// covers: lang:attributes/core-program-implementing-i-...`. Stage 7 moves it to the
+  reference section that replaces that one.
 
 Tests expected red until the gate looks at them: the reference and `nvs meta` snapshots that list every
 `Core` member (the new `classes` row, `FoundClass` and its card), any registry roster test that walks
 instance classes and wants a constructor or a dispatch row, any test that pins record `FORMAT` 14 or
 15, the `ExprTypeTable` dump snapshot (its new `found_makers` section), any test that says no `Core`
-class has a property, and `bun nv proofs` for the new members (stage 8 pays them).
+class has a property, and `bun nv proofs` for the new members and for the old members whose
+`// covers:` lines stage 6 removed (stage 7 deletes those members).
 
 ### Backlog
+
+- `$row->create(...)`, the first-class callable of `create`, does not compile (`E0793`: the card row
+  declares a variadic parameter). `constructors`' case that passed a maker as a callable lost that
+  half. Stage 8 either records it in the rule's Declined list, since a closure that calls
+  `$row->create` with its arguments gives the same callable, or makes the row's parameters `C`'s. The ordering favours the Declined
+  entry: it adds no second path.
