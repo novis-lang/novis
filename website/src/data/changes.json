@@ -1,6 +1,23 @@
 {
   "entries": [
     {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Reflect\\PropertyInfo::hasGetHook",
+        "Core\\Reflect\\PropertyInfo::hasSetHook"
+      ],
+      "text": "`Core\\Reflect\\PropertyInfo::hasGetHook()` and `hasSetHook()` tell you whether a property has a `get` or a `set` hook. A hook that a parent class declares counts too."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Reflect\\MethodInfo::declaringClass"
+      ],
+      "text": "`Core\\Reflect\\MethodInfo::declaringClass()` returns the full name of the class that declares a method. For a method that a class inherits, this is the name of the parent class."
+    },
+    {
       "kind": "fixed",
       "breaking": false,
       "features": [
@@ -973,8 +990,8 @@
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
     },
     "Core\\Reflect\\ClassInfo::call": {
-      "hash": "56813e02417b0f41",
-      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+      "hash": "c2d9f5b42e2738ed",
+      "why": "A test fixture's method row gained the declaring class field. Behaviour is unchanged."
     },
     "Core\\Reflect\\ClassInfo::constant": {
       "hash": "d130035388100645",
@@ -985,8 +1002,8 @@
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
     },
     "Core\\Reflect\\ClassInfo::construct": {
-      "hash": "d8e3a65333715f28",
-      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+      "hash": "3cf35df4a6f7d87b",
+      "why": "A test fixture's method row gained the declaring class field. Behaviour is unchanged."
     },
     "Core\\Reflect\\ClassInfo::get": {
       "hash": "3214d6a568b34dba",
@@ -1001,8 +1018,8 @@
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
     },
     "Core\\Reflect\\ClassInfo::methods": {
-      "hash": "742ada17b93169d3",
-      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+      "hash": "8ef279367d817e10",
+      "why": "A test fixture's method row gained the declaring class field. Behaviour is unchanged."
     },
     "Core\\Reflect\\ClassInfo::name": {
       "hash": "a5691578ba5f1db7",
@@ -1227,6 +1244,10 @@
     "Core\\Test::expectFailure": {
       "hash": "9b99abea0780aa11",
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Test::partial": {
+      "hash": "6e7a8c997f30fec5",
+      "why": "A test fixture's method row gained the declaring class field. Behaviour is unchanged."
     },
     "Core\\Test\\PushedJob::arguments": {
       "hash": "27327dd12e20074a",
