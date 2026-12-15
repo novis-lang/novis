@@ -1,8 +1,6 @@
 <?nvs
 namespace Novis\Pdf;
 
-use LogicError;
-
 /// An HTML document to render as a PDF file, with the images, stylesheets, fonts and PDF files it uses.
 /// Each method returns a new `Document` and leaves this one as it was.
 final class Document
