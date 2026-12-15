@@ -1,7 +1,7 @@
 ---
 looper: 1
 title: "A refactoring's check analyses each indexing entry once, not every reader"
-summary: "Reached when a rename's check walks each distinct entry the index filed its checked files under once, so many entry points reading the renamed class add no walk, and the error warning of nvs code prints each file's first error message beside its code."
+summary: "Reached when a rename's check walks each distinct entry the index filed its checked files under once, so many entry points reading the renamed class add no walk, the error warning of nvs code prints each file's first error message beside its code, and every file in a test folder sees the program nvs test compiles for that folder."
 context: [crates/nvs-lsp/src/refactor.rs, docs/rules/ide/a-refactoring-checks-its-edit-before-it-writes.md, docs/rules/tooling/nvs-code-answers-about-the-project.md]
 stages:
   - id: 1
@@ -13,6 +13,10 @@ stages:
     status: open
     context: [crates/nvs-cli/src/code.rs, crates/nvs-lsp/src/disk_index.rs, crates/nvs-cli/tests/code.rs]
   - id: 3
+    title: "a file in a test folder sees the program nvs test compiles for the folder"
+    status: open
+    context: [crates/nvs-hir/src/lenders.rs, docs/rules/ide/an-autoloaded-file-borrows-its-programs-map.md, docs/rules/testing/a-directory-of-programs-is-one-test-program.md, crates/nvs-cli/tests/check_borrow.rs]
+  - id: 4
     title: "the goal is verified once, and every failure is fixed"
     status: open
     gate: true
@@ -34,8 +38,14 @@ checks:
     name: "every feature the goal's work reached has its feature proofs"
     run: [bun, nv, proofs, --gate, --goal, code-writes-fast]
     timeout: 1800
-  - id: close
+  - id: one-test-program
     stage: 3
+    name: "a test file that requires a helper and a plain sibling that uses it check alone as their folder runs, and nvs code counts neither as having errors"
+    run: [cargo, test, --test, check_borrow, --test, code]
+    tests: [a_file_that_requires_sees_its_test_folders_program, a_plain_file_sees_a_class_a_requiring_sibling_requires, a_test_folder_whose_files_require_helpers_has_no_erring_file, a_plain_file_still_reports_a_class_no_sibling_declares]
+    timeout: 1800
+  - id: close
+    stage: 4
     name: "the goal-end check is green: ci --check's checks of the tree's files, the owners and the goal's proofs"
     run: [bun, nv, close, --goal, code-writes-fast]
     timeout: 900
@@ -71,6 +81,17 @@ The same user saw `nvs code` warn about test files that `nvs check` passes. That
 reproduced from four test-folder layouts. The warning prints the code of each file's first error
 (`crates/nvs-cli/src/code.rs:696`) and not its message, so the report could not say which name failed.
 Stage 2 prints the message, so the next report names it.
+
+The user then sent the layout, and it reproduced. A test folder's `bootstrap.nvs` requires the module
+entry, which holds the `autoload` lines. Some test files `require` a helper class from another
+module's tests folder, and a plain test file uses that helper without requiring it. `nvs test` and
+`nvs check` of the folder pass, because they compile the folder as one program. `nvs code` flags
+both kinds of test file with `E0306`, and so does `nvs check` of each file alone. The editor's model
+lends the bootstrap's map and the declarations of **plain** files only
+(`crates/nvs-hir/src/lenders.rs:670`, `lenders.rs:341`), so a file that writes `require` gets no
+map, and what it requires is never lent to a sibling. That breaks the promise of
+`rule:ide/an-autoloaded-file-borrows-its-programs-map` that a file that passes a folder run passes a
+one-file check. Stage 3 fixes it.
 
 ## Standing decisions
 
@@ -127,6 +148,40 @@ counts before the edit come from that analysis. Its Declined list gets two bulle
 `rule:tooling/nvs-code-answers-about-the-project` says the warning names each file's line, code and
 message.
 
+**A file in a test folder sees the program `nvs test` compiles for the folder** (the user's call). The
+test folder is the one `nvs_hir::lenders::test_folder` (`lenders.rs:577`) finds now. Every file
+under it, plain or not, borrows its lender's map, and its `Lent` table holds the declarations of
+every file `nvs test <folder>` compiles: every `.nvs` file under the folder, and every file each of
+their `require` chains reads, the lender's chain included. A file's own declarations and its own
+`require` chain still come first, and the borrowed map and the table come behind them, as for a
+plain file now.
+- `Lender::lends_to_at` (`lenders.rs:341`) lends by the directory test to a file that is not plain
+  too, when the file is under the lender's test folder. A file that declares `autoload` is a lender
+  and still never borrows.
+- `Lent::gather_in` (`lenders.rs:641`) stops skipping a file that is not plain (`lenders.rs:670`). It
+  walks that file's `require` chain with `resolve_chain`, through the `Survey` it already shares, and
+  adds the declarations of every file the chain reads. Each such file joins `read`, so an edit to it
+  frees the table (`Lent::touches`).
+- The gather still runs only when a name is still missing after the borrowed map
+  (`a_sibling_could_declare`, `lenders.rs:561`), in `nvs check <file>` (`crates/nvs-cli/src/main.rs:1759`),
+  in the editor and in `nvs code`'s index (`crates/nvs-lsp/src/document.rs:1821`). The plain test at
+  `document.rs:1378` and `document.rs:1564` no longer decides whether a file in a test folder gathers.
+- **Cost:** for a check that misses a name, one `require`-chain walk per file of the folder that writes
+  `require`, through the shared parse, once per failing check. The editor keeps the table as now. A
+  file that resolves every name pays nothing new.
+- **Rule homes.** `rule:ide/an-autoloaded-file-borrows-its-programs-map` drops "A file that writes
+  `require` or `autoload` is a program of its own: it sees no sibling, and lends none" for a file in a
+  test folder, and its *A plain file sees the program* paragraph becomes *A file in a test folder sees
+  the program `nvs test` builds for it*. Its Declined list gets one bullet: **A file that writes
+  `require` in a test folder as a program of its own.** `nvs test` compiles it with every other file
+  of the folder, so it and the files it requires belong to the folder's program, and a one-file check
+  reported errors the folder run never had. `rule:testing/a-directory-of-programs-is-one-test-program`'s
+  *The editor reads the directory the same way* bullet says every file, not every plain file.
+- `a_file_that_requires_sees_no_sibling` (`crates/nvs-cli/tests/check_borrow.rs:619`) pins the old
+  decision. It is rewritten to the new one and renamed `a_file_that_requires_sees_its_test_folders_program`:
+  `tests/RunTest.nvs` requires `../lib/util.nvs`, uses `Helper` from `tests/Helper.nvs`, and checks
+  with no error.
+
 **Cost.** Tooling only, nothing at runtime. Per refactoring: one walk per distinct indexing entry of
 the files it checks, in place of one per reader. Memory falls with the walks.
 
@@ -136,9 +191,13 @@ the other write commands check their edit faster in a project with many scripts,
 about files with errors now shows each error's message. `nvs code`'s help text changes only if it
 describes the warning's columns.
 
-**Lanes.** Stage 1 touches `crates/nvs-lsp/src/refactor.rs`, its tests and the ide rule. Stage 2
-touches `index.rs`'s `FirstError`, `disk_index.rs`, `crates/nvs-cli/src/code.rs` and its tests. The
-two are disjoint and may run as two writing subagents side by side. The session builds once both end.
+**Lanes.** Stage 1 touches `crates/nvs-lsp/src/refactor.rs`, its tests and the refactoring rule. Stage 2
+touches `index.rs`'s `FirstError`, `disk_index.rs`, `crates/nvs-cli/src/code.rs` and its tests. Stage 3
+touches `crates/nvs-hir/src/lenders.rs`, `crates/nvs-cli/src/main.rs`'s borrow,
+`crates/nvs-lsp/src/document.rs`'s gather, `crates/nvs-cli/tests/check_borrow.rs`, and the two borrow
+and test-folder rules. The three are disjoint, except that stages 2 and 3 each add a test to
+`crates/nvs-cli/tests/code.rs`. Stages 1 and 3 may run as writing subagents side by side, and stage 2
+after stage 3. The session builds once they end.
 
 ## Stages
 
@@ -178,7 +237,36 @@ two are disjoint and may run as two writing subagents side by side. The session 
 - [ ] `website/src/data/changes.json:1`: the entry of § *Website*.
 - [ ] `bun nv proofs --owed --goal code-writes-fast` names nothing.
 
-### 3. the goal is verified once, and every failure is fixed
+### 3. a file in a test folder sees the program nvs test compiles for the folder
+
+**Does:** § *A file in a test folder sees the program `nvs test` compiles for the folder*.
+
+- [ ] `crates/nvs-hir/src/lenders.rs:341`: `lends_to_at` lends to a file in the lender's test folder
+  whether or not it is plain. `lenders.rs:641`: `gather_in` walks each non-plain file's `require`
+  chain and adds what it declares. The module doc (`lenders.rs:1`) says so.
+  `rule:ide/an-autoloaded-file-borrows-its-programs-map`.
+- [ ] `crates/nvs-cli/src/main.rs:1742`: `nvs check <file>` takes the lender and gathers the table for
+  a file in a test folder that is not plain. `crates/nvs-lsp/src/document.rs:1378` and
+  `document.rs:1564`: the editor and the index do the same. Then `cargo build` and
+  `cargo clippy --all-targets -- -D warnings`.
+- [ ] `crates/nvs-cli/tests/check_borrow.rs:619`: the rewrite and rename of the last bullet of § *A
+  file in a test folder*. A new test beside it, `a_plain_file_sees_a_class_a_requiring_sibling_requires`:
+  `tests/bootstrap.nvs` requires the entry that autoloads `src/`, `tests/ATest.nvs` requires
+  `../support/Markup.nvs`, and the plain `tests/BTest.nvs` uses `Markup`. It checks with no error.
+- [ ] `crates/nvs-cli/tests/code.rs:642`: a new test beside
+  `a_test_folder_that_passes_nvs_test_has_no_erring_file`,
+  `a_test_folder_whose_files_require_helpers_has_no_erring_file`. It uses the layout of § *Why*'s last
+  paragraph, runs `nvs test` on the folder (green), then `nvs code refs`, and the warning names no file.
+  Then `cargo test --test check_borrow --test code` once.
+- [ ] `docs/rules/ide/an-autoloaded-file-borrows-its-programs-map.md:13` and
+  `docs/rules/testing/a-directory-of-programs-is-one-test-program.md:38`: the rule text and the
+  Declined bullet of § *A file in a test folder*.
+- [ ] `website/src/data/changes.json:1`: one entry of kind `fixed`, `breaking: false`, for the
+  `nvs code` and `nvs check` features. In plain words: a test file that uses a helper class that
+  another test file of its folder loads with `require` no longer shows an error in the editor, in
+  `nvs code` or in `nvs check <file>`.
+
+### 4. the goal is verified once, and every failure is fixed
 
 - [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
 - [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
@@ -194,9 +282,9 @@ Written on 2026-12-15. Nothing is built. The repro numbers in § *Why* are from 
 
 Stage 1, all four items, in order: `crates/nvs-lsp/src/refactor.rs:253` first, then
 `crates/nvs-lsp/tests/refactor.rs:150` and `refactor.rs:196`, then
-`docs/rules/ide/a-refactoring-checks-its-edit-before-it-writes.md:7`. Stage 2's files are disjoint
-(§ *Lanes*), so a session with room may hand stage 2 to a writing subagent in parallel.
-`the_check_analyses_the_changed_files_and_their_readers_only` is expected to go red until it is
-rewritten.
+`docs/rules/ide/a-refactoring-checks-its-edit-before-it-writes.md:7`. Stage 3's files are disjoint
+from stage 1's (§ *Lanes*), so a session with room may hand stage 3 to a writing subagent in
+parallel. `the_check_analyses_the_changed_files_and_their_readers_only` and
+`a_file_that_requires_sees_no_sibling` are expected to go red until each is rewritten.
 
 ### Backlog
