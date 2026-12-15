@@ -386,6 +386,61 @@ fn a_program_that_uses_a_component_written_in_novis_takes_its_manifest() {
     drop(fs::remove_dir_all(&dir));
 }
 
+/// A program whose `autoload` path has a `*` and a folder after it, such as
+/// `./packages/*/src`, checks that each matched folder exists. Its first run still writes a
+/// manifest, so its second run takes it. Once a matched folder is gone, the next run misses and
+/// names that folder, even where the program uses no class from it.
+#[test]
+fn a_program_that_discovers_its_packages_takes_its_manifest() {
+    let dir = tree("discovered", 1);
+    let src = dir.join("packages").join("Shop").join("src");
+    fs::create_dir_all(&src).expect("the case's directory takes a folder");
+    write(
+        &src,
+        "Cart.nvs",
+        "<?nvs\nnamespace Shop;\n\nclass Cart {\n    public static function total(): int {\n        return 3;\n    }\n}\n",
+    );
+    let unused = dir.join("packages").join("Blog").join("src");
+    fs::create_dir_all(&unused).expect("the case's directory takes a folder");
+    write(
+        &unused,
+        "Post.nvs",
+        "<?nvs\nnamespace Blog;\n\nclass Post {}\n",
+    );
+    write(
+        &dir,
+        "app.nvs",
+        "<?nvs\nautoload('./packages/*/src', { code: true });\n\necho Shop\\Cart::total(), \"\\n\";\n",
+    );
+    let data = nvs_repo::scratch_private("warm-discovered");
+    let run = || nvs(&dir, &data, &["run", "--count", "app.nvs"]);
+    let cold = run();
+    assert_eq!(
+        cold.stdout,
+        b"3\n",
+        "{}",
+        String::from_utf8_lossy(&cold.stderr)
+    );
+    assert_eq!(unwritten(&cold), None, "the cold run writes its manifest");
+    let warm = run();
+    assert_eq!(whole(&warm), "hit", "warm");
+    assert_eq!(compiled(&warm, "lowered"), 0, "warm");
+    assert_eq!(warm.stdout, cold.stdout, "the same output");
+    fs::rename(&unused, dir.join("packages").join("Blog").join("lib"))
+        .expect("the case's folder is renamed");
+    let moved = run();
+    assert_eq!(
+        why(&moved),
+        format!(
+            "file:{}",
+            Path::new("packages").join("Blog").join("src").display()
+        ),
+        "the folder that is gone"
+    );
+    assert_eq!(moved.stdout, cold.stdout, "the same output");
+    drop(fs::remove_dir_all(&dir));
+}
+
 /// A second `nvs build --compile` of the large program, unchanged, checks no file. It names
 /// the entry `./app.nvs`, so it misses the program's manifest, as the warm run above does.
 #[test]

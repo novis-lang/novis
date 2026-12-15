@@ -13,6 +13,7 @@
 //!          | path: str | 1 digest: [u8; 32]  (a source file: its text is in the source map)
 //!          | path: str | 2 digest: [u8; 32]  (another file the start read, such as a package.toml)
 //!          | name: str | 3 digest: [u8; 32]  (a source file a built-in component carries)
+//!          | path: str | 4                   (looked for, and a folder there)
 //! listing  = dir: str | 0 | 1 digest: [u8; 32]   (nothing to list, or the digest of its names)
 //! str, bytes = len: u32 | the bytes
 //! ```
@@ -54,7 +55,7 @@ pub(crate) const MAGIC: [u8; 4] = *b"NVSM";
 
 /// The version of the manifest's format. It moves with every change to the layout above, or to
 /// what either section holds.
-const FORMAT: u32 = 2;
+const FORMAT: u32 = 3;
 
 /// The key the manifest of the program whose entry is `entry`, started as `kind` from `start`,
 /// is stored under in a store of environment `env`. `kind` is `run`, `test`, `build` or
@@ -97,6 +98,10 @@ pub(crate) enum Seen {
     /// A source file a built-in component carries, with the digest of its text. The read's path
     /// is the file's name in the source map, not a path on disk.
     Carried(Digest),
+    /// A folder, where the start looked for one: a path after the `*` of an `autoload` path,
+    /// such as `packages/Shop/src` for `./packages/*/src`. What the folder holds is read by
+    /// other reads, so only that it is a folder is checked.
+    Folder,
 }
 
 /// One path the start read, and what it found there.
@@ -177,7 +182,8 @@ pub(crate) enum Miss {
     Changed(PathBuf),
     /// A configuration file whose bytes moved, or that is gone.
     Config(PathBuf),
-    /// Another file the start read whose bytes moved, or that is gone.
+    /// Another file the start read whose bytes moved, or that is gone, or a folder the start
+    /// found that is no longer a folder.
     File(PathBuf),
     /// A path the start looked for and did not find, which now exists.
     Probe(PathBuf),
@@ -251,6 +257,7 @@ impl Manifest {
                     out.0.push(3);
                     out.0.extend_from_slice(digest.as_bytes());
                 }
+                Seen::Folder => out.0.push(4),
             }
         }
         out.u32(self.listed.len())?;
@@ -286,6 +293,7 @@ impl Manifest {
                 1 => Seen::Source(Digest::from_bytes(input.digest()?)),
                 2 => Seen::File(Digest::from_bytes(input.digest()?)),
                 3 => Seen::Carried(Digest::from_bytes(input.digest()?)),
+                4 => Seen::Folder,
                 _ => return None,
             };
             reads.push(Read { path, seen });
@@ -345,6 +353,11 @@ impl Manifest {
                             sources.push((None, text.to_string()));
                         }
                         _ => return Err(Miss::Changed(read.path.clone())),
+                    }
+                }
+                Seen::Folder => {
+                    if !read.path.is_dir() {
+                        return Err(Miss::File(read.path.clone()));
                     }
                 }
                 Seen::File(digest) => {
@@ -473,6 +486,10 @@ mod tests {
                     path: other,
                     seen: Seen::File(content_hash(b"[grants]\n")),
                 },
+                Read {
+                    path: dir.join("Shop"),
+                    seen: Seen::Folder,
+                },
             ],
             listed: vec![Listed::of(
                 dir.join("Shop"),
@@ -530,6 +547,11 @@ mod tests {
         // A new file in a listed folder.
         std::fs::write(dir.join("Shop").join("New.nvs"), "<?nvs\n").expect("written");
         assert_eq!(written.check(), Err(Miss::Listed(dir.join("Shop"))));
+        // A folder that is gone.
+        std::fs::remove_dir_all(dir.join("Shop")).expect("removed");
+        std::fs::write(dir.join("Shop"), "").expect("written");
+        assert_eq!(written.check(), Err(Miss::File(dir.join("Shop"))));
+        std::fs::remove_file(dir.join("Shop")).expect("removed");
     }
 
     #[test]

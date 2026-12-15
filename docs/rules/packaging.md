@@ -259,7 +259,8 @@ Its payload opens with the magic `NVSM`.
   replaced, and one manifest exists per entry, kind and configuration.
 - **Its reads** are one list: each path is `absent`, `source` (its text goes into the source map,
   in map order) or `file` (another file, such as a `package.toml` or an `nvs.toml` a configuration
-  key came from), with its BLAKE3 digest. So a probed miss
+  key came from), with its BLAKE3 digest, or `folder`, a folder where the start looked for one:
+  the path after the `*` of an `autoload` path, such as `packages/Shop/src`. So a probed miss
   ([`packaging/autoload-probes-fold-into-the-cache-key`](packaging.md#packaging-autoload-probes-fold-into-the-cache-key)), a missing `require` target, a grants
   file and a configuration file share one check. A source file a built-in component carries, such
   as the Novis source of `Novis\Intl`, has no path on disk: it is `carried`, under its name in the
