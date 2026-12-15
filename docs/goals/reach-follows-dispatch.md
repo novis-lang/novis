@@ -22,7 +22,7 @@ stages:
     context: [crates/nvs-cli/src/code.rs, crates/nvs-cli/tests/code.rs, docs/rules/tooling/nvs-code-answers-about-the-project.md]
   - id: 5
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: dispatch
@@ -269,29 +269,25 @@ or one plain `=` in the same method gives it a value.
 
 ### 5. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Written on 2026-12-15. Stages 1 to 4 are done. Stage 4: `REACHES` in `crates/nvs-cli/tests/code.rs`
-reaches a method each way stages 1 to 3 follow, and
-`reach_is_never_lower_than_a_coverage_run` maps each test's covered lines to methods through the
-LCOV `FN:` lines and checks `reach --json` names the test with `atLeast: false`.
-`reach_sets_at_least_only_for_a_call_whose_class_and_name_are_unknown` adds `UNKNOWN_BY_NAME`.
-Green, run once: `cargo test --test code reach` (10 tests). The `reach` help, the `at least` line,
-`docs/reference/tools/10-cli.md`, `about.md`, the rule's `reach` bullet and a `changes.json` entry
-are written; a `reader` newcomer review was run and its `reach` findings fixed; pages and review
-are stamped; `site --check stale|changes|review` and `proofs --gate --goal` are green.
+Written on 2026-12-15. Every stage is done. Stage 5 closed the goal: `cargo build` and `cargo clippy
+--all-targets -- -D warnings` are green, and the goal's 13 tests pass by name (`cargo test --test
+index` 11, `cargo test --test code` 2). The first `bun nv close --goal reach-follows-dispatch` was
+red on stale renders (`docs/rules/ide.md`, `docs/rules/tooling.md`, `website/public/llms-full.txt`)
+and on the `/reference/cli/nvs-code/` questions; those are rendered, rewritten and stamped, and the
+second close is green. The decisions only this file held (one kind of edge, `forClass` counting the
+classes below) are now in `crates/nvs-lsp/src/reach.rs`'s module doc; the rest were already in the
+two rules and `index.rs`.
 
 ### Next
 
-Stage 5: close the goal as the pack says for this chain position (build, this goal's tests by
-name, `bun nv close --goal reach-follows-dispatch`), then move every decision only this file holds
-into the two rules or `crates/nvs-lsp/src/reach.rs`'s module doc before the file is deleted.
-Tests expected to go red: none known.
+Nothing: the goal is reached, and its DONE runs its checks. Tests expected to go red: none known.
 
 ### Backlog
 

@@ -67141,9 +67141,14 @@ the call analyses the whole project and saves nothing, and the line says so.
   methods has a line that starts with `caller` or `callee`. Each call is on an indented line under it, with its position and
   its line of code. A test that sends a request with `Core\Test::request` calls the method that
   handles the route.
-- `reach` prints the routes and the tests that reach a method through a chain of calls. A route is
-  a URL your program handles. Some calls are only known when the program runs. So when there may be
-  more, the last line starts with `at least`.
+- `reach` prints the routes and the tests that can reach a method through a chain of calls. A route
+  is a URL your program handles. `reach` also follows calls through an interface, a parent class, a
+  `mixed` value, a callable and `Core\Reflect` (the API that finds a class or a method by its name).
+  So a test that runs the method is always in the list. The list can also contain a test that never
+  runs the method.
+  A `Core\Reflect` call can get both the class name and the method name from variables. `reach`
+  cannot follow such a call. Then the list can be incomplete, and its last line starts with
+  `at least`.
 
 `calls` and `reach` need the name of a method. For any other name, they exit `1` and list the
 method names that are most similar:

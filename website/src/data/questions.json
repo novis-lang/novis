@@ -1347,14 +1347,14 @@
   },
   "/reference/cli/nvs-code/": {
     "feature": "tools:cli/nvs-code",
-    "hash": "366634856211b0d9",
+    "hash": "308579e7ab72e0f9",
     "questions": [
       "Find every place a method is used in my project",
       "Move a class to another namespace and update every use line",
       "Find the methods and classes nothing uses, and delete them safely",
       "Add a parameter to a method and write a value at every call",
       "Where is the nvs code index saved when the data folder is read-only?",
-      "Which routes and tests reach a method, or several methods at once?"
+      "Which tests can run a method, also through an interface or a callable?"
     ]
   },
   "/reference/cli/nvs-config-check-and-nvs-config-dump/": {

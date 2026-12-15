@@ -2620,7 +2620,9 @@ Eight write: `rename`, `move`, `delete`, `extract`, `implement`, `inline`, `sign
 (`crates/nvs-lsp/src/index.rs`), one line each: position, kind, name. It exits 0. A declaration is
 used when the index holds an occurrence of it, and also when the runtime or a tool may reach it with
 none: a route handler, a test, a matched test request's handler, a declaration with an attribute, a
-constructor, a method the call graph does not follow, a method of an override family where any method
+constructor, a method the call graph does not follow, a method a `Core\Reflect\ClassInfo` `call` or
+`construct` can name (every method while one names neither its class nor its method in a way the index
+can trace), a method of an override family where any method
 is used, a method of a class with a type above it outside the index (a `Core` interface the runtime
 calls), a public property (an encoder or a template reads it by name), a class in a
 project that calls `Core\Program::classes` ([`programs/classes`](programs.md#programs-classes)), an enum
@@ -2862,7 +2864,12 @@ that may not compile.
   to the route's handler. `--json` gives `callers` and `callees`, each a `symbol` and its `sites`.
 - **`reach <method>...`** is the used-by lens, `reach::reach`
   ([`ide/used-by-counts-the-routes-and-tests-that-reach-a-method`](ide.md#ide-used-by-counts-the-routes-and-tests-that-reach-a-method)): a `route` line per route, a
-  `test` line per test, and an `at least` line last when `Reach::at_least` is set. `--json` gives
+  `test` line per test, and an `at least` line last when `Reach::at_least` is set. The answer is
+  never too low: it names every route and test that may reach the method, through dispatch, a
+  `mixed` receiver, a callable value and a `Core\Reflect\ClassInfo` call, so it may name one that
+  never runs it. `at least` is set only while a `ClassInfo` `call` names neither its class nor its
+  method in a way the index can trace. `nvs-cli`'s `reach_is_never_lower_than_a_coverage_run`
+  holds the promise against a coverage run. `--json` gives
   `routes`, `tests` and `atLeast`. For `calls` and `reach`, a name that is not one of the project's
   methods fails as an unknown name does, with the nearest method names from `query::nearest_methods`.
 - **Several methods** in one `calls` or `reach` call answer each name once, in the order given. Each
