@@ -8321,3 +8321,51 @@ fn an_enumeration_of_the_programs_classes_releases_in_proportion_to_its_classes(
         );
     }
 }
+
+/// A class query without `withAttribute` is one constant-array read, whatever
+/// the number of classes it lists, and builds no object: its rows are built
+/// once per unit, so the count is the proof
+/// (`rule:programs/less-work-is-taken`). The recipe has one row per listed
+/// class, in full-name order.
+// covers: Core\Program::classes
+#[test]
+fn a_class_query_lowers_to_one_constant_array_read_and_no_new() {
+    let mut src = String::from("<?nvs\ninterface Check {}\n");
+    for name in ["Shop", "Blog", "Cart"] {
+        src.push_str(&format!("class {name} implements Check {{}}\n"));
+    }
+    src.push_str("abstract class Base implements Check {}\n");
+    src.push_str(
+        "foreach (Core\\Program::classes<Check>() as var $class) {\n  echo $class->name;\n}\n",
+    );
+    let (f, _, _) = lower_script_src(&src);
+    let insts: Vec<&InstKind> = f
+        .blocks
+        .iter()
+        .flat_map(|b| b.insts.iter())
+        .map(|inst| &inst.kind)
+        .collect();
+    let reads: Vec<&nvs_types::FieldDefault> = insts
+        .iter()
+        .filter_map(|kind| match kind {
+            InstKind::ConstArray { recipe } => Some(&**recipe),
+            _ => None,
+        })
+        .collect();
+    let [nvs_types::FieldDefault::Array(rows)] = reads.as_slice() else {
+        panic!("one constant-array read: {reads:?}");
+    };
+    let names: Vec<&str> = rows
+        .iter()
+        .map(|(_, row)| match row {
+            nvs_types::FieldDefault::Found(row) => row.name.as_str(),
+            other => panic!("a row that is not a class query row: {other:?}"),
+        })
+        .collect();
+    assert_eq!(names, ["Blog", "Cart", "Shop"]);
+    let news = insts
+        .iter()
+        .filter(|kind| matches!(kind, InstKind::New { .. } | InstKind::ArrayNew { .. }))
+        .count();
+    assert_eq!(news, 0, "a class query builds nothing: {insts:?}");
+}

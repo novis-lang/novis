@@ -261,6 +261,10 @@ const RUNNING_STATE: &str =
 const THIS_REQUEST: &str =
     "It belongs to the request that made it, and another request cannot use it.";
 
+/// The reason of a class whose slot names a class of the running program.
+const PROGRAM_CLASS: &str =
+    "It refers to a class of the running program, and bytes cannot contain that.";
+
 /// The reason of a class whose slots hold a private key, a shared key or a
 /// password.
 const KEY_MATERIAL: &str = "It contains a key or a password, and those are not written to bytes.";
@@ -294,6 +298,12 @@ const BY_IDENTITY: &str = "It finds a key with `==`, which for most objects mean
 /// slots relies on. Each `CoreTy` a row uses needs an arm in [`slot_type`], and
 /// a row whose length is not the slot count stops the table's build.
 const SLOT_TYPES: &[(&CoreClass, Slots)] = &[
+    // The `class` slot is the descriptor of a class of the running program,
+    // which `create()` reads.
+    (
+        &crate::program::FOUND_CLASS,
+        Slots::NotReadBack(PROGRAM_CLASS),
+    ),
     // `tls_info_of` fills all four from a handshake's session.
     (
         &crate::http::TLS_INFO,

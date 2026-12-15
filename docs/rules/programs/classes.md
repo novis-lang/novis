@@ -79,9 +79,17 @@ Nothing else is on the row: `Core\Reflect\ClassInfo::forClass($class->name)` rea
 class, its parent and interfaces included (`rule:core-classes/reflect`). That is why a hierarchy reader
 on `ClassInfo` is no longer declined: a program now has a list to filter.
 
-- **Memory:** the rows of a query are one constant array per worker, built once, and reading it costs
-  one reference count. `create()` costs the `new` it runs, one descriptor read and one indirect call.
-  Compiling costs one function per listed class per distinct `C`.
+- **Memory:** a row of a query without `withAttribute` is built once per compiled unit, as an
+  immortal object every worker reads: one object and one string per listed class per distinct query,
+  for the unit's lifetime. The rows are one constant array per worker, and reading it costs one
+  reference count and allocates nothing. A row has no slot a program can write, so a shared row shows
+  a request nothing another request did. `create()` costs the `new` it runs, one descriptor read and
+  one indirect call. Compiling costs one function per listed class per distinct `C`.
+- **A `withAttribute` query builds its rows each time it runs.** A payload is an anonymous object,
+  and a program can write to one: an anonymous object's fields are writable
+  (`rule:types/shape-type`), and `matches` would hand every request the same payload object. So each
+  evaluation builds one row, one `matches` array and one payload object per match, charged to the
+  request and freed with the array, as `Core\Attributes` builds a payload at each retrieval.
 
 **Declined:**
 - **An OR or NOT filter.** Two queries and a merge give OR, and a loop that skips gives NOT.

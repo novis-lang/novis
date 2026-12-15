@@ -400,6 +400,23 @@ impl<'a> Lowering<'a> {
                 if let Some(id) = self.exprs.written_zone(expr.span) {
                     return self.emit(*cur, Ty::Object, InstKind::ConstZone(id.to_owned()));
                 }
+                // `rule:programs/classes`' query without `withAttribute`: the
+                // rows are one constant array, read with one count and no `new`.
+                if let Some(ExprInfo::ProgramClasses {
+                    classes,
+                    attribute: None,
+                    ..
+                }) = self.exprs.lookup(expr.span)
+                {
+                    let recipe = found_rows(classes);
+                    return self.emit(
+                        *cur,
+                        Ty::Array,
+                        InstKind::ConstArray {
+                            recipe: Box::new(recipe),
+                        },
+                    );
+                }
                 // `rule:programs/implementing-with`'s join: the same list, each
                 // entry beside the attribute payload the checker folded for it.
                 if let Some(ExprInfo::ProgramInstancesWith {
@@ -9489,6 +9506,28 @@ pub(super) fn test_shape(
         // there being no run-time bit to read.
         _ => return None,
     }))
+}
+
+/// The recipe of a class query's rows (`rule:programs/classes`): one
+/// `Core\Program\FoundClass` row per listed class, keyed `0` upward in the
+/// checker's order, each named by its class's full name. `nvs-codegen` links
+/// each row to the immortal row it builds once per unit.
+fn found_rows(classes: &[impl ToString]) -> nvs_types::FieldDefault {
+    nvs_types::FieldDefault::Array(
+        classes
+            .iter()
+            .enumerate()
+            .map(|(at, class)| {
+                (
+                    at.to_string(),
+                    nvs_types::FieldDefault::Found(nvs_types::FoundRow {
+                        name: class.to_string(),
+                        built: None,
+                    }),
+                )
+            })
+            .collect(),
+    )
 }
 
 /// The test for `label`, and for each `Core` class the checker reads as

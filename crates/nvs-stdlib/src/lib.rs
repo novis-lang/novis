@@ -260,7 +260,9 @@ mod zip;
 /// and `nvs-ir` each produce a stage of it and neither depends on the runtime
 /// directly, so they reach it through this crate, which they already treat as
 /// the home of the `Core` contract.
-pub use nvs_runtime::{AllowedValues, CodecElement, CodecField, CodecTy, EnumCases, FieldDefault};
+pub use nvs_runtime::{
+    AllowedValues, CodecElement, CodecField, CodecTy, EnumCases, FieldDefault, FoundRow,
+};
 
 /// `rule:types/string-holes`'s scanner, re-exported for the reason above: the
 /// checker reads a literal with the same scanner the run-time conversion uses.
@@ -271,6 +273,21 @@ pub use nvs_runtime::holes;
 /// process's one table lives. Re-exported rather than moved, so the roster
 /// stays beside the table it reads.
 pub use instance::class_descriptors;
+
+/// The slot of a `Core` class's read-only property `field`, the position of its
+/// name in the class's slot list: `$class->name` on a `Core\Program\FoundClass`
+/// row is a slot read, as a program's own property is. `None` where `class` is
+/// no `Core` class or has no such property.
+#[must_use]
+pub fn core_property_slot(class: &str, field: &str) -> Option<usize> {
+    let class = registry::class(class)?;
+    class
+        .properties
+        .iter()
+        .any(|property| property.name == field)
+        .then(|| class.slots.iter().position(|slot| *slot == field))
+        .flatten()
+}
 
 /// Every class's and enum's `Core\Reflect` description, written into a unit's
 /// table once before it is shared. `nvs-codegen` calls it from both builders.
@@ -312,7 +329,7 @@ pub use topic::publish_text;
 
 /// `Core\Program\FoundClass`'s full name, the row class of `Core\Program::classes`, whose
 /// answer `nvs_types::program` builds as a type.
-pub use program::FOUND_CLASS_NAME;
+pub use program::{FOUND_CLASS_NAME, found_row};
 
 /// The word that tells `Core\Config::get` its name is a literal secret
 /// directive, which `nvs-types` re-exports for `nvs-ir` beside the regex and

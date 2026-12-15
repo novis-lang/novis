@@ -1843,12 +1843,15 @@ impl Descriptors {
                     .and_then(|default| classes.link_default(default))
             })
             .collect();
+        let constant_arrays = Arc::clone(
+            constants::ConstantSlots::of(program, |recipe| classes.link_constant(recipe)).recipes(),
+        );
         Self {
             classes,
             by_symbol,
             functions,
             statics,
-            constant_arrays: Arc::clone(constants::ConstantSlots::of(program).recipes()),
+            constant_arrays,
             extension_classes: extension_classes(program),
             copies: program.copies.clone().into_boxed_slice(),
         }
@@ -2432,12 +2435,50 @@ impl Classes {
     /// class `nvs_stdlib` publishes. `None` for a label naming neither, or for
     /// a class of this unit not defined yet.
     fn class_addr(&self, label: &str) -> Option<nvs_runtime::ClassAddr> {
-        let desc = self.desc(label).or_else(|| {
+        self.desc_or_core(label).map(nvs_runtime::ClassAddr::of)
+    }
+
+    /// [`Self::class_addr`]'s descriptor, as the pointer.
+    fn desc_or_core(&self, label: &str) -> Option<*const nvs_runtime::ClassDesc> {
+        self.desc(label).or_else(|| {
             nvs_stdlib::class_descriptors()
                 .into_iter()
                 .find_map(|(core, desc)| (core == label).then_some(desc))
-        })?;
-        Some(nvs_runtime::ClassAddr::of(desc))
+        })
+    }
+
+    /// `recipe` with every class query row in it linked to its immortal row
+    /// (`nvs_stdlib::found_row`), at every depth. A row whose class has no
+    /// descriptor stays unlinked and reads as `null`; the checker lists only
+    /// classes the unit declares, so none is.
+    fn link_constant(&self, recipe: &nvs_runtime::FieldDefault) -> nvs_runtime::FieldDefault {
+        use nvs_runtime::FieldDefault as D;
+        match recipe {
+            D::Array(entries) => D::Array(
+                entries
+                    .iter()
+                    .map(|(key, entry)| (key.clone(), self.link_constant(entry)))
+                    .collect(),
+            ),
+            D::Found(row) if row.built.is_none() => {
+                let built = self.desc_or_core(&row.name).map(|desc| {
+                    #[expect(
+                        unsafe_code,
+                        reason = "the descriptor is this unit's own or a `Core` class's, \
+                                  so it outlives the row, which the unit's recipes own"
+                    )]
+                    // SAFETY: as the reason above says.
+                    unsafe {
+                        nvs_stdlib::found_row(desc, &row.name)
+                    }
+                });
+                D::Found(nvs_runtime::FoundRow {
+                    name: row.name.clone(),
+                    built,
+                })
+            }
+            other => other.clone(),
+        }
     }
 
     /// Sets again the constants and attach sites of every class where one of
@@ -2943,12 +2984,15 @@ impl Classes {
         self.shape_codecs.contains_key(key)
     }
 
-    /// The slot `class::field` occupies, or `None` if either is unknown.
+    /// The slot `class::field` occupies, or `None` if either is unknown. A
+    /// `Core` class's slot is its position in the class's own slot list, which
+    /// a program reads through one of its properties
+    /// (`nvs_stdlib::registry::CoreClass::properties`).
     fn slot(&self, class: &str, field: &str) -> Option<usize> {
-        self.by_label
-            .get(class)
-            .and_then(|entry| entry.slots.get(field))
-            .copied()
+        self.by_label.get(class).map_or_else(
+            || nvs_stdlib::core_property_slot(class, field),
+            |entry| entry.slots.get(field).copied(),
+        )
     }
 }
 
@@ -3773,7 +3817,8 @@ impl<M: Backend> UnitBuilder<M> {
                 .and_then(|default| self.classes.link_default(default));
             self.static_defaults.push(default);
         }
-        self.constants = constants::ConstantSlots::of(program);
+        self.constants =
+            constants::ConstantSlots::of(program, |recipe| self.classes.link_constant(recipe));
         for (index, function) in program.functions.iter().enumerate() {
             let symbol = function_symbol(index, &function.name);
             let id = self

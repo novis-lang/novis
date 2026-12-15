@@ -1102,6 +1102,12 @@ impl Codec for nvs_runtime::FieldDefault {
                 w.fail();
                 return;
             }
+            // A linked row holds an address, as a class reference does.
+            Self::Found(row) if row.built.is_some() => {
+                w.fail();
+                return;
+            }
+            Self::Found(_) => 12,
         };
         tag.put(w);
         match self {
@@ -1112,6 +1118,7 @@ impl Codec for nvs_runtime::FieldDefault {
             Self::Decimal(v) => v.put(w),
             Self::Str(v) => v.put(w),
             Self::Array(entries) => entries.put(w),
+            Self::Found(row) => row.name.put(w),
             Self::EmptyArray | Self::Null | Self::Unset | Self::Class(_) => {}
         }
     }
@@ -1129,6 +1136,10 @@ impl Codec for nvs_runtime::FieldDefault {
             9 => Self::Array(Codec::take(r)?),
             10 => Self::Null,
             11 => Self::Unset,
+            12 => Self::Found(nvs_runtime::FoundRow {
+                name: Codec::take(r)?,
+                built: None,
+            }),
             _ => return None,
         })
     }

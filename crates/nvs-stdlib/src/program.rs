@@ -184,6 +184,44 @@ pub(crate) const CLASS: CoreClass = CoreClass {
 /// row class.
 pub const FOUND_CLASS_NAME: &str = r"Core\Program\FoundClass";
 
+/// The immortal `Core\Program\FoundClass` row of the class `class`, whose full
+/// name is `name`: the row a class query without `withAttribute` lists
+/// (`rule:programs/classes`). `nvs-codegen` builds one per listed class per
+/// distinct query when it links the unit's constant arrays.
+///
+/// Its slots are [`FOUND_CLASS`]'s: the name as an immortal string, `matches`
+/// as `null`, which no program reads on such a row (`E1028`), and the class's
+/// descriptor, which `create()` reads.
+///
+/// **What it spends:** one instance and one string, for the unit's lifetime.
+///
+/// # Safety
+///
+/// `class` must be a descriptor that outlives the row: one of the unit's own,
+/// which the unit's table owns, or a `Core` class's, which lives for the
+/// process.
+#[must_use]
+#[expect(
+    unsafe_code,
+    reason = "the caller vouches for the descriptor's lifetime, and the row is \
+              written into its own arena"
+)]
+pub unsafe fn found_row(
+    class: *const nvs_runtime::ClassDesc,
+    name: &str,
+) -> std::sync::Arc<nvs_runtime::descriptions::ImmortalRow> {
+    let mut arena = nvs_runtime::descriptions::ImmortalArena::new();
+    let name = arena.string(name);
+    let row = crate::instance::immortal(
+        &mut arena,
+        &FOUND_CLASS,
+        [name, Value::null(), Value::class_desc(class)],
+    );
+    // SAFETY: `immortal` wrote the row into `arena`, and its class is a `Core`
+    // descriptor, which lives for the process.
+    std::sync::Arc::new(unsafe { nvs_runtime::descriptions::ImmortalRow::new(arena, row) })
+}
+
 /// `classes<T, C>`'s `C`: a `callable(...)` type returning `T`, and
 /// `callable(): T` where the call writes none.
 const QUERY_C: CoreTy = CoreTy::WrittenReturning("C", &T);

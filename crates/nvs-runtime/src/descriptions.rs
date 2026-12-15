@@ -295,3 +295,78 @@ impl Descriptions {
         self.arena.bytes()
     }
 }
+
+/// One `Core\Program\FoundClass` row of a class query (`rule:programs/classes`),
+/// built once per unit and read by every core.
+///
+/// The row is an immortal instance in its own arena: its name is an immortal
+/// string beside it, and its class is a descriptor, which is not counted. A
+/// row has no slot a program can write and no array, so § *Decision: every
+/// object here is immortal, and holds no array* is the whole soundness
+/// argument, as it is for a description. A constant array of the query holds
+/// the row's address, and the recipe holds this, so the arena lives as long as
+/// every core's array that points into it
+/// ([`crate::array::ConstantArrays`] drops its arrays before its recipes).
+///
+/// **What it spends:** one instance and one string per listed class per
+/// distinct query, for the unit's lifetime, shared by every core.
+pub struct ImmortalRow {
+    row: Value,
+    // Declared last, so it is dropped after the value that points into it.
+    arena: ImmortalArena,
+}
+
+impl ImmortalRow {
+    /// The row `row`, which `arena` holds with everything it points to.
+    ///
+    /// # Safety
+    ///
+    /// `row` must be an object [`ImmortalArena::object`] wrote into `arena`,
+    /// whose class outlives the arena.
+    #[expect(
+        unsafe_code,
+        reason = "the caller vouches that the row lives in the arena it hands over"
+    )]
+    #[must_use]
+    pub const unsafe fn new(arena: ImmortalArena, row: Value) -> Self {
+        Self { row, arena }
+    }
+
+    /// The row, which costs nothing to retain or release.
+    #[must_use]
+    pub const fn value(&self) -> Value {
+        self.row
+    }
+
+    /// How many bytes the row and its name take.
+    #[must_use]
+    pub const fn bytes(&self) -> usize {
+        self.arena.bytes()
+    }
+}
+
+impl fmt::Debug for ImmortalRow {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ImmortalRow")
+            .field("bytes", &self.arena.bytes())
+            .finish()
+    }
+}
+
+#[expect(
+    unsafe_code,
+    reason = "an immortal row is written once, before it is shared, and no word of it \
+              is written again; `crate::object`'s § *An immortal instance is on no list \
+              at all* is the argument"
+)]
+// SAFETY: every word of the row and its name was written before the value was
+// wrapped, a retain or release of an immortal compares and writes nothing, and
+// the arena frees its blocks only when the last owner drops it.
+unsafe impl Send for ImmortalRow {}
+
+#[expect(
+    unsafe_code,
+    reason = "shared reads of a row no thread writes, on `Send`'s argument above"
+)]
+// SAFETY: as `Send` above. `&ImmortalRow` exposes reads only.
+unsafe impl Sync for ImmortalRow {}

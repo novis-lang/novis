@@ -1205,6 +1205,25 @@ pub enum FieldDefault {
     /// instance pays one slot write and allocates nothing, because a
     /// descriptor is not counted.
     Class(ClassAddr),
+    /// One `Core\Program\FoundClass` row of a class query
+    /// (`rule:programs/classes`), an entry of the query's constant array.
+    ///
+    /// `nvs-ir` writes it with the class's full name alone, and
+    /// `nvs-codegen` links it to the row it builds once per unit, as it links
+    /// [`Self::Class`]. **Cost:** nothing per read. The row is immortal, so
+    /// putting it in each core's array writes no count.
+    Found(FoundRow),
+}
+
+/// [`FieldDefault::Found`]'s row: the listed class's full name, and the row
+/// built for it once the unit's classes are linked.
+#[derive(Clone, Debug)]
+pub struct FoundRow {
+    /// The full name of the listed class, which is also its label.
+    pub name: String,
+    /// The immortal row, or `None` before `nvs-codegen` linked it. A recipe's
+    /// key is taken before the link, so it never prints an address.
+    pub built: Option<std::sync::Arc<crate::descriptions::ImmortalRow>>,
 }
 
 /// A class descriptor's address, carried as plain data so a
@@ -1262,6 +1281,12 @@ impl FieldDefault {
             Self::Class(addr) => {
                 Value::class_desc(std::ptr::with_exposed_provenance::<ClassDesc>(addr.0))
             }
+            // An immortal row owns no count, so the value is handed out as it
+            // is. A row not linked yet is never materialized.
+            Self::Found(row) => row
+                .built
+                .as_ref()
+                .map_or_else(Value::null, |built| built.value()),
         }
     }
 }

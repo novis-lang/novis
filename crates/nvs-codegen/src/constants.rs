@@ -32,7 +32,11 @@ pub(crate) struct ConstantSlots {
 
 impl ConstantSlots {
     /// Every constant array `program` reads, a stub's recorded ones among them, each once.
-    pub(crate) fn of(program: &Program) -> Self {
+    ///
+    /// Each recipe is keyed as `nvs-ir` wrote it and kept as `link` returns it, which
+    /// links each class query row to the row built for it, so a key never prints an
+    /// address.
+    pub(crate) fn of(program: &Program, link: impl Fn(&FieldDefault) -> FieldDefault) -> Self {
         let mut keyed: std::collections::BTreeMap<String, &FieldDefault> =
             std::collections::BTreeMap::new();
         for function in &program.functions {
@@ -44,7 +48,7 @@ impl ConstantSlots {
         let mut recipes = Vec::with_capacity(keyed.len());
         for (slot, (key, recipe)) in (0_u32..).zip(keyed) {
             by_key.insert(key, slot);
-            recipes.push(recipe.clone());
+            recipes.push(link(recipe));
         }
         Self {
             by_key,
