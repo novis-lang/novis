@@ -26,6 +26,11 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **A refactor across the stdlib owes the website and the perf ledger at its close, even when it
+  moves no feature.** In `values-own-their-references`' close, `close` named 344 moved behaviour
+  hashes, 690 stale stamps and 568 stale perf figures, and the handoff expected no red. Plan the
+  close as a session of its own: `site --changes --unseen --why`, `site --stamp`, then one
+  `--record-perf --only` run of about 45 minutes on the release binary. See `tools/nv/cmd/close.ts`.
 - **A Windows `cargo test` while a WSL loop runs needs `-j 4`.** In `macos-heap-at-rest`'s stage 2,
   `cargo test --lib <name>` failed twice with "the paging file is too small" (os error 1455) while
   WSL held memory, and `bun nv linux-test --lib` over every crate was killed. With `-j 4` it built.

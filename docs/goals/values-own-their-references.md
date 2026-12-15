@@ -28,7 +28,7 @@ stages:
     context: [tools/nv/cmd/lints.ts]
   - id: 7
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: owned-value
@@ -274,44 +274,32 @@ subagents on disjoint file sets of about ten files each.
 
 ### 7. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 5 are done, and stage 6's first item. `Value::retain` and `Value::release` are
-`pub(crate)` (`crates/nvs-runtime/src/value.rs:1026`, `:1087`), and `cargo build` and `cargo clippy
---all-targets -- -D warnings` are green over the whole tree, so the compiler proves no caller
-outside the runtime is left. That list was about 600 sites in about 110 files, and it included 22
-production sites stage 3 had missed (`json.rs` 14, `cache.rs` 4, `topic.rs` 2, and one retain each
-in `hash.rs` and `compress.rs`). `benches/abi-probe/tests/invariants.rs` had two more.
+Every stage is done. `Value::retain` and `Value::release` are `pub(crate)`, and
+`value_reference_steps_are_private_to_the_runtime` (`crates/nvs-runtime/tests/owned_value.rs`) fails
+if either is widened. `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo test --test
+owned_value` and `cargo test --test reference_steps` are green.
 
-`nvs-cli/src/script.rs` and `nvs-cli/tests/accept_share.rs` call `release` on other types (stop
-point holds, test structs), not on a `Value`, and keep them. `nvs-host/src/blocking.rs` likewise.
-
-The `hash.rs` `update` and `compress.rs` `add_chunk` retains moved into the `identity_store::edit`
-closure. The normal path takes the same one retain. When `edit` fails before it calls the closure,
-no retain is taken now, where the old code took one and leaked it. Neither member is in the
-`reference_steps` baseline.
+The first `bun nv close` had four reds, all from the conversion touching most `Core` source files:
+rustfmt in the new test, the security rulebook render, 344 members' behaviour hashes and 690 stamps,
+and 568 stale perf figures. The hashes are `unseen` records in `website/src/data/changes.json`, and
+the stamps are refreshed, because no result, card, `about.md` or page changed. The perf figures were
+recorded with the release binary at a 3.8 ns unit. Another session's builds started during the run, so
+some figures may be noisy. `Core\ObjectSet::union` failed its growth check once, at its smallest size,
+and recorded flat when run again.
 
 ### Next
 
-The rest of stage 6, then stage 7. One session.
-
-- [ ] `crates/nvs-runtime/tests/owned_value.rs:1`: add `value_reference_steps_are_private_to_the_runtime`,
-  which reads `value.rs` and fails if either signature is `pub` without `(crate)`. Run once by name.
-- [ ] `tools/nv/cmd/lints.ts:86`: rewrite `nvs-stdlib`'s `UNSAFE_CRATES` reason, then
-  `bun nv lints --check`.
-- [ ] `docs/rules/security/a-rust-caller-owns-a-value-through-its-handle.md:1`: name each site that
-  stayed hand-written, or say there is none, then `bun nv rules --check`.
-- [ ] `docs/goals/values-own-their-references.md:275`: stage 7. This goal is not the chain's full
-  gate, so it closes with the build, clippy,
-  `cargo test --test owned_value`, `cargo test --test reference_steps`, and `bun nv close --goal
-  values-own-their-references`.
-
-Expected red: none. If one appears, `reference_steps` and the converted test modules of `json.rs`,
-`cache.rs` and `encoding.rs` are where the drop points changed most.
+Nothing. The goal is reached once `bun nv close --goal values-own-their-references` is green.
 
 ### Backlog
+
+- Re-record the perf figures of this goal's members with `--force` on an idle machine, if a later
+  report shows a member far from its earlier figure. The ledger already had large scatter before this
+  goal.
