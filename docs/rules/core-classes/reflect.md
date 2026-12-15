@@ -24,6 +24,16 @@ advisory.
 `PropertyInfo::isReadonly(): bool` for one declared `readonly`, an inherited property included. Each
 reads its own per-slot bit on the class's descriptor. `isLateInit` is not read off a slot that starts
 unset: a constructor may leave a slot unset while an observer runs, and that slot is not `lateinit`.
+`PropertyInfo::hasGetHook(): bool` and `hasSetHook(): bool` are true when the property has that
+hook, its own or one a parent class declares; each reads the class's hook table, which holds the
+inherited hooks too. Two bits per property row, built with the rest of the description.
+
+`MethodInfo::declaringClass(): string` is the full name of the class that declares the method.
+`ClassInfo::methods` lists inherited methods beside the class's own, so the name of the class
+described does not say where a method was written; an override is declared by the class that
+overrides. The runtime method row carries the declaring class's id, set where inherited rows are
+merged, and a row no class is named on (a native one) is declared by the class that holds it. One
+id per method row per class and one immortal string per method row, once per process.
 
 **Memory:** every class's and enum's description, and every row of it, is built once per process,
 when the compiled unit is finished and before it is shared, as immortal objects every core reads.
