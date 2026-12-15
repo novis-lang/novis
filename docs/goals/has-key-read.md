@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-codegen/src/emit.rs, crates/nvs-runtime/src/helpers.rs, crates/nvs-ir/src/print.rs, crates/nvs-ir/src/lower/tests.rs, crates/nvs-codegen/tests/core_arr.rs, crates/nvs-stdlib/src/arr.rs]
   - id: 2
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: lowered
@@ -148,8 +148,8 @@ calls, so its branch merges `main` before it lands.
 
 ### 2. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
@@ -171,16 +171,17 @@ chapter's example 03 (`docs/reference/lang/95-testing.md`, its `.out` under
 is now kind `faster` (a `changed` entry may not name a feature whose behaviour hash did not move) in
 three sentences, reviewed and stamped. These fixes are committed.
 
-The second `looper verify` passed `rules-render` and stopped at `links` (step 10 of 23) on one
-finding that is not this goal's: `docs/goals/README.md:68 -> edit-served-in-200ms.md`. Another
-session added that goal to the chain and left its file untracked, together with uncommitted edits
-under `crates/nvs-cli`, `crates/nvs-runtime`, `crates/nvs-stdlib` and `extensions/pdf`. None of
-them is this goal's, and this session did not touch or commit them.
+This goal is not the chain's full gate (`[loop] gate = "chain"`), so stage 2 closes it without
+`looper verify`. `cargo build` and `cargo clippy --all-targets -- -D warnings` are green,
+`a_has_key_call_is_one_array_read_and_no_core_call` and the three `core_arr` `has_key` tests ran
+once, green. The `links` finding a second `looper verify` hit
+(`docs/goals/README.md:68 -> edit-served-in-200ms.md`) is another session's untracked goal file and
+is left to it, with its uncommitted edits under `crates/nvs-cli`, `crates/nvs-runtime`,
+`crates/nvs-stdlib` and `extensions/pdf`.
 
 ### Next
 
-Once `docs/goals/edit-served-in-200ms.md` is committed, which clears the `links` finding, run
-`looper verify` once more. If it is green, run `bun nv verify --doc` and `bun nv ci --check`, then
-`DONE`. No test of this goal's is expected to go red.
+`DONE`: the driver runs the acceptance checks. A red one reruns alone with `looper check --name
+<its id>`. No test of this goal's is expected to go red.
 
 ### Backlog
