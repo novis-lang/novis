@@ -41,7 +41,9 @@
 // from the process's start, so the `body` row takes the first pass's away from them. For `serve` it is the
 // `program loaded`, `program reloaded` and `program compile stopped` records the scenario wrote, summed.
 // After an edit, the row waits for the watcher's record and then runs `nvs reload`, which returns once
-// every compile the edit started is done. For `lsp` the `start` row adds the two parts of the `index work:`
+// every compile the edit started is done. An edit the watcher writes no record for within a minute
+// prints `whole` as `no-record`, and an idle line that unloads nothing prints `no-unload`; each is a
+// finding, and the scenarios go on. For `lsp` the `start` row adds the two parts of the `index work:`
 // line, the index's and the server thread's. An edit's row adds both parts of every `message work:` line
 // from the edit's `didChange` to the next edit's (`editorWork` in `lsp-start.ts`), as
 // `crates/nvs-lsp/tests/walk.rs` adds them.
@@ -120,6 +122,8 @@ const EDITED = join("src", "C1", "Publish.nvs");
 const READY = "/c1/policy";
 /** The longest wait for one record, pass or answer. */
 const WAIT_MS = 10 * 60 * 1000;
+/** The longest wait for the record of a server's compile after an edit or an idle line, which takes seconds at 16 copies. */
+const RECORD_MS = 60 * 1000;
 
 export interface Args {
   copies: number[];
@@ -386,24 +390,30 @@ async function serveRows(s: Size): Promise<Map<string, Counts> | string> {
   const rows = new Map<string, Counts>();
   let edit = 0;
   let text = s.original;
-  /** One edit the watcher compiles: written, its first record awaited, then `nvs reload`. */
+  /**
+   * One edit the watcher compiles: written, its first record awaited, then `nvs reload`. An edit the
+   * watcher writes no record for in `RECORD_MS` is a finding, so its row is `whole=no-record` and the
+   * scenarios go on.
+   */
   const watched = async (scenario: string, kind: "body" | "comment") => {
     const from = at();
     edit += 1;
     text = edited(text, kind, edit);
     writeFileSync(s.file, text);
-    if (!(await until(from, counted, WAIT_MS))) return `the watcher wrote no record for ${scenario}`;
+    if (!(await until(from, counted, RECORD_MS))) {
+      rows.set(scenario, new Map([["whole", "no-record"]]));
+      return;
+    }
     reload();
     rows.set(scenario, summed(recordsFrom(from)));
-    return null;
   };
   try {
     let from = at();
     if (!(await start())) return `the server did not answer ${READY}; its output is in ${rel(log)}`;
     if (!(await until(from, counted, WAIT_MS))) return "the server's start wrote no `program loaded` record";
     rows.set("cold", summed(recordsFrom(from)));
-    const failed = (await watched("body", "body")) ?? (await watched("comment", "comment"));
-    if (failed) return failed;
+    await watched("body", "body");
+    await watched("comment", "comment");
     from = at();
     edit += 1;
     text = edited(text, "body", edit);
@@ -418,19 +428,17 @@ async function serveRows(s: Size): Promise<Map<string, Counts> | string> {
     if (!(await start())) return `the restarted server did not answer ${READY}`;
     if (!(await until(from, counted, WAIT_MS))) return "the restart wrote no `program loaded` record";
     rows.set("restart", summed(recordsFrom(from)));
-    const restarted = await watched("restart+body", "body");
-    if (restarted) return restarted;
+    await watched("restart+body", "body");
     from = at();
     const idle = await endpointLine(s.data, "idle 1 600");
     if (idle === "") return "the server's endpoint did not answer `idle 1 600`";
-    const unloaded = await until(from, (lines) => lines.some((l) => l.includes('"program unloaded"')), 60_000);
+    const unloaded = await until(from, (lines) => lines.some((l) => l.includes('"program unloaded"')), RECORD_MS);
     from = at();
     await live.server!.probe(READY);
-    await until(from, counted, 60_000);
+    await until(from, counted, RECORD_MS);
     // A program the idle did not unload compiles nothing at the request, and its row says so.
     rows.set("unload", unloaded ? summed(recordsFrom(from)) : new Map([["whole", "no-unload"]]));
-    const after = await watched("unload+body", "body");
-    if (after) return after;
+    await watched("unload+body", "body");
   } finally {
     await stop();
   }
