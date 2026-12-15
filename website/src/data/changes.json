@@ -1,6 +1,14 @@
 {
   "entries": [
     {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "Core\\Arr::hasKey"
+      ],
+      "text": "`Core\\Arr::hasKey($a, $k)` is now as fast as `isset($a[$k])`. Both read the array in the same way. An `int` key on a list reads the entry directly. The result is the same as before."
+    },
+    {
       "kind": "fixed",
       "breaking": false,
       "security": true,

@@ -13,6 +13,14 @@ direct call.** A random read of an upload part holds the part, so it stops at `[
 the error names `saveTo`, a `Core\IO\File` and `readAll({ max })`. The slower way is never the one a
 program meets first and never fails silently.
 
+**`Core\Arr::hasKey` compiles to the array read `isset($a[$k])` makes.** It is the one way to test for
+a key (`rule:core-api/one-paradigm-per-operation`), so it costs what the operator costs: a call written
+with two positional arguments is one `ArrayHasKey` instruction and no `Core` call, and an `int` key on a
+list reads its slot with no decimal text and no hash. A key whose value is `null` still gives `true`. A
+callable reference and a call with named arguments keep the `Core` call. It is not a cheaper-forms row,
+since the written member is the compiled one, so `--no-cheaper-forms` leaves it on. **What it spends:**
+nothing per request; one check of the symbol per `Core` call lowered.
+
 Which values a member that reads bytes takes is
 `rule:core-api/a-member-takes-the-source-the-program-holds`.
 
@@ -22,3 +30,7 @@ Which values a member that reads bytes takes is
   was given.
 - **A size hint the caller passes.** The caller cannot know the size of an upload before it is read, and
   a member that trusted a hint would read what the hint said.
+- **An info that names `isset($a[$k])` where the values cannot be `null`.** The two forms give the same
+  answer there and cost the same, and `hasKey` is the clearer one: an info is raised only for the
+  clearer form (`rule:expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named`). On an
+  array whose values can be `null`, `isset` gives `false` for a key that exists.
