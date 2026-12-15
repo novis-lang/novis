@@ -148,6 +148,13 @@ compare's wall-clock ratio to 0.9..1.1, and under verify's load read 0.87. It no
 timing's shape and that the ratio is the median of every pair. The second run was green, and so
 were `bun nv verify --doc`, `bun nv ci --check` and `bun nv close --goal wire-followups`.
 
+The acceptance sweep then found the floor's `zero-growth-front` red in about 1 run in 20. The
+front's heap stepped by 24 bytes once, in a different round each time. A traced run named
+`parking_lot`'s Windows parker backend, which the first contended lock wait makes and never frees.
+The front now parks once at start (`crates/nvs-lsp/src/front.rs`, `park_once`). The traced loop was
+green 60 of 60, and `looper check --name zero-growth-front` is green. `dump_blocks` takes a
+prefix, and the front writes `front-blocks-<n>.txt` before each rest line.
+
 ### Next
 
 1. Nothing. The driver retires the goal and runs the floor and the `after_gate` hooks.

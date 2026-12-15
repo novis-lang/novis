@@ -332,6 +332,7 @@ pub fn run() -> Result<(), ServerError> {
     // Read before anything else, so a binary replaced from here on is another
     // build.
     let stamp = child::stamp();
+    park_once();
     let (events, received) = crossbeam_channel::unbounded();
     let editor = events.clone();
     std::thread::Builder::new()
@@ -369,6 +370,20 @@ pub fn run() -> Result<(), ServerError> {
         front.start_failed(&error)?;
     }
     front.serve(&received)
+}
+
+/// Parks this thread once, for no time, so `parking_lot` makes its
+/// process-wide state now: its table of parked threads, and on Windows the
+/// parker backend. Both are made once, by the first thread that waits on a
+/// contended lock, and never freed. Without this, the first contention on the
+/// channel's waker lock makes them, in whichever replacement it falls, and the
+/// front's live heap steps once by their size between two rests
+/// (`the_front_grows_nothing_over_ten_replacements`). **What it spends:**
+/// nothing more than the first contention would, made at start.
+fn park_once() {
+    let lock = parking_lot::Mutex::new(());
+    let mut guard = lock.lock();
+    let _ = parking_lot::Condvar::new().wait_for(&mut guard, Duration::ZERO);
 }
 
 /// Reads the editor's messages until its input ends, or until a message the
@@ -557,6 +572,7 @@ impl Front {
             return Ok(());
         }
         self.heap_due = false;
+        crate::server::dump_blocks("front-blocks");
         let live = nvs_runtime::budget::process_live_bytes();
         self.log(&format!(
             "{AT_REST}{live}; generation {}",

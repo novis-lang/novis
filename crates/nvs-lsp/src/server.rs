@@ -608,7 +608,7 @@ fn serve_generation(
                                     // name first, so it dumps the blocks itself.
                                     match counting.as_mut() {
                                         Some(counting) => counting.long_idle(connection, &index)?,
-                                        None => dump_blocks(),
+                                        None => dump_blocks("blocks"),
                                     }
                                     // After the drop, so a front that replaces
                                     // this child ends one that already saved
@@ -1880,9 +1880,11 @@ const SHORT_IDLE: std::time::Duration = std::time::Duration::from_secs(30);
 const LONG_IDLE: std::time::Duration = std::time::Duration::from_secs(600);
 
 /// Under the `blocks` feature with `NVS_BLOCKS_DIR` set, writes every live
-/// block to the next `blocks-<n>.txt` there, from 0, at each long idle and
-/// before its rest line. `bun nv lsp-start --blocks` diffs two of them, to name
-/// the owner of a step between two rests. Otherwise nothing.
+/// block to the next `<prefix>-<n>.txt` there, from 0. The child writes
+/// `blocks` at each long idle and before its rest line, and the front writes
+/// `front-blocks` before each of its own rest lines (`front::AT_REST`).
+/// `bun nv lsp-start --blocks` diffs two of them, to name the owner of a step
+/// between two rests. Otherwise nothing.
 #[cfg_attr(
     feature = "blocks",
     expect(
@@ -1890,16 +1892,18 @@ const LONG_IDLE: std::time::Duration = std::time::Duration::from_secs(600);
         reason = "a diagnostic build's dump that fails says so where its reader looks"
     )
 )]
-pub(crate) fn dump_blocks() {
+pub(crate) fn dump_blocks(prefix: &str) {
     #[cfg(feature = "blocks")]
     if let Some(dir) = std::env::var_os("NVS_BLOCKS_DIR") {
         static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let path = std::path::PathBuf::from(dir).join(format!("blocks-{n}.txt"));
+        let path = std::path::PathBuf::from(dir).join(format!("{prefix}-{n}.txt"));
         if let Err(error) = nvs_runtime::blocks::dump(&path) {
             eprintln!("nvs lsp: no block dump at {}: {error}", path.display());
         }
     }
+    #[cfg(not(feature = "blocks"))]
+    let _ = prefix;
 }
 
 /// The notification that moves the server's idle clock forward by

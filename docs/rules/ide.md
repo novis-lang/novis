@@ -4666,7 +4666,9 @@ child report another stamp. The front's live heap is read as the child's is, thr
 the counting line of `window/logMessage` when `initializationOptions.count.work` is on, under a prefix
 of its own (`front::AT_REST`). The front logs it once per replacement, at its first rest: the new child
 rested, no message waits, and nothing is outstanding either way. So two readings compare to the byte,
-and `the_front_grows_nothing_over_ten_replacements` holds the second and the tenth equal. Each
+and `the_front_grows_nothing_over_ten_replacements` holds the second and the tenth equal. The front
+parks its thread once at start (`front.rs`, `park_once`), so the state `parking_lot` makes at a
+thread's first wait on a contended lock is made before the first reading, not in some later round. Each
 replacement's line also names the new child's process id, which `bun nv lsp-start` reads to print the
 memory of both processes.
 
