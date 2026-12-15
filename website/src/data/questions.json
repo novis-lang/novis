@@ -1207,7 +1207,7 @@
   },
   "/reference/cli/a-worked-session/": {
     "feature": "tools:agents/a-worked-session",
-    "hash": "e98f06a36edbb872",
+    "hash": "792b4dcc181d7af2",
     "questions": [
       "How does an AI coding assistant find the right Novis method?",
       "Example of an AI agent looking up a function step by step",
@@ -12855,7 +12855,7 @@
   },
   "/reference/core/program/": {
     "feature": "Core\\Program",
-    "hash": "46d64e662354bb76",
+    "hash": "476b118fde92a7f6",
     "questions": [
       "How do I find all classes that implement an interface?",
       "Discover plugins automatically without keeping a list",
@@ -12863,15 +12863,16 @@
       "Auto-register commands and handlers in a framework"
     ]
   },
-  "/reference/core/program/constructors/": {
-    "feature": "Core\\Program::constructors",
-    "hash": "296de664096860d2",
+  "/reference/core/program/classes/": {
+    "feature": "Core\\Program::classes",
+    "hash": "8983d181875c1eaf",
     "questions": [
-      "Create objects of every plugin class with constructor arguments",
-      "How do I create a class by its name with arguments?",
-      "Get a factory function for each class of an interface",
-      "List commands without creating any objects",
-      "Create only the plugins that are switched on"
+      "List every class of an interface, sorted by name",
+      "List every class that has a method with a given name",
+      "Find every class with a route attribute on its methods",
+      "List all classes in one namespace",
+      "Why is a class from an autoload folder missing from the list?",
+      "Discover plugins at compile time without a registry"
     ]
   },
   "/reference/core/program/id/": {
@@ -12885,26 +12886,25 @@
       "Tell the browser to load a file again after a deploy"
     ]
   },
-  "/reference/core/program/implementing/": {
-    "feature": "Core\\Program::implementing",
-    "hash": "f780bb6d0a75d51c",
+  "/reference/core/program-foundclass/": {
+    "feature": "Core\\Program\\FoundClass",
+    "hash": "b7249b463aee2a77",
     "questions": [
-      "Get an object of every class that extends a base class",
-      "How do I run every health check class in my app?",
-      "Why is a class from an autoload folder missing from the list?",
-      "Find every class of an interface at compile time",
-      "Print a help page listing every command class"
+      "What is one row of a class query?",
+      "Get the full class name of a found class",
+      "Read the attributes a class query found on a class",
+      "Which properties and methods does a found class have?"
     ]
   },
-  "/reference/core/program/implementingwith/": {
-    "feature": "Core\\Program::implementingWith",
-    "hash": "45c0a6012020bd4a",
+  "/reference/core/program-foundclass/create/": {
+    "feature": "Core\\Program\\FoundClass::create",
+    "hash": "d866bf7366981716",
     "questions": [
-      "How do I read an attribute from every class of an interface?",
-      "Build routes from attributes on page classes",
-      "Find every class that extends a base class, with one attribute each",
-      "Order plugins by an attribute on the class",
-      "Find scheduled jobs and read their schedule attribute"
+      "How do I create an object of every plugin class?",
+      "Create a found class with constructor arguments",
+      "Create only the plugins that are switched on",
+      "Why does create() not compile for one of my classes?",
+      "Pass a found class to a function and create it there"
     ]
   },
   "/reference/core/queue/": {
@@ -13903,12 +13903,23 @@
   },
   "/reference/core/reflect-methodinfo/": {
     "feature": "Core\\Reflect\\MethodInfo",
-    "hash": "0910f9eeaa3cffe8",
+    "hash": "8d0aa1265abc4385",
     "questions": [
       "Information about one method of a class",
       "Describe a method: name, visibility and arguments",
       "Inspect a method signature at runtime",
-      "What does each method of a class take?"
+      "What does each method of a class take?",
+      "Which class declares an inherited method?"
+    ]
+  },
+  "/reference/core/reflect-methodinfo/declaringclass/": {
+    "feature": "Core\\Reflect\\MethodInfo::declaringClass",
+    "hash": "3d171be25024ec37",
+    "questions": [
+      "Which class declares this method?",
+      "Find the parent class an inherited method comes from",
+      "List only the methods a class declares itself",
+      "Does a child class override this method?"
     ]
   },
   "/reference/core/reflect-methodinfo/ispublic/": {
@@ -13983,13 +13994,34 @@
   },
   "/reference/core/reflect-propertyinfo/": {
     "feature": "Core\\Reflect\\PropertyInfo",
-    "hash": "e98eab1a05bf4144",
+    "hash": "832da0b6fc208c2c",
     "questions": [
       "Information about one property of a class",
       "Describe a field: name, type and visibility",
       "Inspect each property of a class",
       "What do I know about a class field at runtime?",
-      "Check whether a property is readonly or lateinit"
+      "Check whether a property is readonly or lateinit",
+      "Does a property have a get or a set hook?"
+    ]
+  },
+  "/reference/core/reflect-propertyinfo/hasgethook/": {
+    "feature": "Core\\Reflect\\PropertyInfo::hasGetHook",
+    "hash": "0967ea8e63e67e6a",
+    "questions": [
+      "Does this property have a get hook?",
+      "Find the properties whose value comes from a hook",
+      "Is a get hook inherited from the parent class?",
+      "Why is the value I read different from the stored value?"
+    ]
+  },
+  "/reference/core/reflect-propertyinfo/hassethook/": {
+    "feature": "Core\\Reflect\\PropertyInfo::hasSetHook",
+    "hash": "8b6422212b3f36cf",
+    "questions": [
+      "Does this property have a set hook?",
+      "Find the properties that check or change a value on write",
+      "Is a set hook inherited from the parent class?",
+      "Why is the stored value different from the value I wrote?"
     ]
   },
   "/reference/core/reflect-propertyinfo/islateinit/": {
@@ -20668,7 +20700,7 @@
   },
   "/syntax/attributes/commands-and-discovery/": {
     "feature": "syntax/attributes/commands-and-discovery.mdx",
-    "hash": "6f0b62c1244f1883",
+    "hash": "9088127abddf6989",
     "questions": [
       "How do I declare a command-line command with options?",
       "Add a --verbose flag to a command in Novis",
@@ -21226,7 +21258,7 @@
   },
   "/syntax/programs/namespaces/": {
     "feature": "syntax/programs/namespaces.mdx",
-    "hash": "da8b2488b77ea9b7",
+    "hash": "aae51678c29de930",
     "questions": [
       "How do I put a class in a namespace?",
       "How do I import a class from another file?",

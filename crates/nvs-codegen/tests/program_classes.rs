@@ -72,7 +72,8 @@ fn a_class_query_allocates_nothing_when_the_program_reads_it() {
     let short = allocations_of_run(&reads(1));
     let long = allocations_of_run(&reads(50));
     assert_eq!(
-        long, short,
+        long,
+        short,
         "reading a class query 49 more times made {} more allocations",
         long.saturating_sub(short)
     );

@@ -697,6 +697,9 @@ per query. `crates/nvs-cli/tests/live_edit.rs` and the miss case of `whole_hit.r
   attribute is read by the query that lists the class.
 - **Class names to pass to `Core\Reflect::construct`.** It moves the constructor check from the query to
   run time, and the arguments lose their static types.
+- **A first-class callable of `create`, `$row->create(...)`.** It is `E0793`, because the card row
+  declares a variadic parameter. A closure that calls `$row->create` with its arguments is the same
+  callable, and a second path to it buys no speed and no safety.
 
 <sub>See also [`programs/autoload`](programs.md#programs-autoload), [`programs/no-runtime-autoload`](programs.md#programs-no-runtime-autoload), [`attributes/a-retrieval-matches-the-declaration-it-names`](attributes.md#attributes-a-retrieval-matches-the-declaration-it-names), [`types/callable-signature`](types.md#types-callable-signature), [`core-classes/reflect`](core-classes.md#core-classes-reflect), [`testing/a-test-only-declaration-is-test-code`](testing.md#testing-a-test-only-declaration-is-test-code), [`packaging/a-restriction-limits-where-a-declaration-is-used`](packaging.md#packaging-a-restriction-limits-where-a-declaration-is-used).</sub>
 

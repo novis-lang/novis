@@ -2989,6 +2989,8 @@ nvs_runtime::nvs_helper! {
                         Value::text(ty),
                         Value::bool(false),
                         Value::bool(false),
+                        Value::bool(false),
+                        Value::bool(false),
                     ],
                 ));
                 continue;

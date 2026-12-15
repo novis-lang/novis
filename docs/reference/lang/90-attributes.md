@@ -3093,14 +3093,12 @@ exit status 0
 # `Core\Program::classes<T>()`: every class that matches a query
 
 `Core\Program::classes<T>()` returns one row for every class in your program that is a `T`. `T` is an
-interface or a class. Novis finds the classes while it compiles your program. You do not write a list
-of classes, and your program does not register them while it runs. A class joins the list when it
+interface or a class. Novis finds the classes while it compiles your program. A class joins the list when it
 implements or extends `T`. A class under an `autoload` folder joins it only when that folder has
 `discoverable: true`.
 
 Each row is a `Core\Program\FoundClass`. `$class->name` is the full class name, and
-`$class->create()` creates a new object of the class. The array is sorted by the full class name. The
-order is the same on every machine. An `abstract` class is not in the list.
+`$class->create()` creates a new object of the class. The array is sorted by the full class name. An `abstract` class is not in the list.
 
 You can add filters in braces after the type: `classes<Plugin>({ hasMethod: 'render' })`. A class
 must match every filter. `hasMethod` and `declares` test for a method. `withAttribute` tests for an

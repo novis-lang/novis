@@ -1533,8 +1533,9 @@ Waiting on a customer
 and never loads a file.
 
 `autoload('./src', { prefix: 'App', code: true });` connects the namespace `App` to the folder
-`./src`. The class `App\Text\Greeter` is read from `./src/Text/Greeter.nvs`. `App` is removed, the
-middle parts are folders, and the last part is the file name.
+`./src`. The class `App\Text\Greeter` is read from `./src/Text/Greeter.nvs`. Novis takes the
+prefix `App` off the front of the name. The middle parts are folders, and the last part is the file
+name.
 
 The second argument lists the features that the line adds to the folder. `code` loads its classes
 by name. `routes`, `commands` and `tests` add its `#[Route]`, `#[Command]` and `#[Test]` methods to
@@ -1543,7 +1544,7 @@ your program. With `discoverable`, `Core\Program::classes<T>()` lists its classe
 `code` and `links`. No prefix can start with `Core`.
 
 A path such as `./*` matches many folders, and each folder name becomes the prefix of its classes.
-So a folder named `Core` does not compile there either.
+A prefix cannot start with `Core`, so a folder named `Core` does not compile there.
 
 Two lines for the same folder add up. A folder has the features of every line for it. So your
 program can use the classes of another module and leave out its routes.
@@ -31238,14 +31239,12 @@ exit status 0
 ### `Core\Program::classes<T>()`: every class that matches a query
 
 `Core\Program::classes<T>()` returns one row for every class in your program that is a `T`. `T` is an
-interface or a class. Novis finds the classes while it compiles your program. You do not write a list
-of classes, and your program does not register them while it runs. A class joins the list when it
+interface or a class. Novis finds the classes while it compiles your program. A class joins the list when it
 implements or extends `T`. A class under an `autoload` folder joins it only when that folder has
 `discoverable: true`.
 
 Each row is a `Core\Program\FoundClass`. `$class->name` is the full class name, and
-`$class->create()` creates a new object of the class. The array is sorted by the full class name. The
-order is the same on every machine. An `abstract` class is not in the list.
+`$class->create()` creates a new object of the class. The array is sorted by the full class name. An `abstract` class is not in the list.
 
 You can add filters in braces after the type: `classes<Plugin>({ hasMethod: 'render' })`. A class
 must match every filter. `hasMethod` and `declares` test for a method. `withAttribute` tests for an
@@ -33272,8 +33271,8 @@ A test-only class may implement an interface of your program. A fake `Clock` for
 example. No object of the fake exists when the program runs.
 
 When the program runs, test-only code does not exist. `Core\Reflect::forClass` with the name of a
-test-only class returns `null`, as it does for a class that does not exist. A call on a `mixed`
-value does not find a test-only method. `Core\Program::classes` never
+test-only class returns `null`, as it does for a class that does not exist. A call of a test-only
+method on a `mixed` value throws a `LogicError`, as it does for a method that does not exist. `Core\Program::classes` never
 lists a test-only class.
 
 A package's test-only code is test code in your program too. So your tests can use the test
@@ -69598,8 +69597,9 @@ replace = 'Framework\Core\Url::signed($route, $params)'
 Novis has no functions outside a class, so the only callable that `use` names is a method.
 
 An entry of `allow` is a namespace, `'Shop'` or `'Shop\*'`, a class, `'Shop\Door'`, or one method
-of a class, `'Shop\Door::open'`. A class entry allows that class only. It does not allow a namespace
-with the same name, such as `Shop\Door\Lock`. Code inside the restricted declaration, its class or
+of a class, `'Shop\Door::open'`. A class entry allows that class only. A namespace can have the
+same name as the class. The entry `'Shop\Door'` does not allow the class `Shop\Door\Lock` in the
+namespace `Shop\Door`. Code inside the restricted declaration, its class or
 its namespace may always use it.
 
 `replace` can use the restricted method's parameters and `$this`. At each use, they are the values
@@ -71473,8 +71473,8 @@ added hook to .cursor/hooks.json
 This example follows a coding agent, which is an AI assistant that writes code. The agent has no
 documentation except the `nvs` program. The `nvs agent` commands let it look up the language in that
 program. Its task is to print the length of a name. First it runs `nvs agent primer` once. This
-command prints a short guide to the language. Then the agent searches for a function by the name it
-knows from another language:
+command prints a short guide to the language. Then the agent searches for `strlen`. This is the PHP
+function that returns the length of a string:
 
 ```text
 $ nvs agent find strlen

@@ -1822,8 +1822,8 @@ A test-only class may implement an interface of your program. A fake `Clock` for
 example. No object of the fake exists when the program runs.
 
 When the program runs, test-only code does not exist. `Core\Reflect::forClass` with the name of a
-test-only class returns `null`, as it does for a class that does not exist. A call on a `mixed`
-value does not find a test-only method. `Core\Program::classes` never
+test-only class returns `null`, as it does for a class that does not exist. A call of a test-only
+method on a `mixed` value throws a `LogicError`, as it does for a method that does not exist. `Core\Program::classes` never
 lists a test-only class.
 
 A package's test-only code is test code in your program too. So your tests can use the test

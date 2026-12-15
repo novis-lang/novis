@@ -535,7 +535,10 @@ fn an_attribute_removed_under_a_discovery_directory_changes_classes_without_a_re
             ("nvs.toml", PRODUCTION),
             ("app.nvs", &querying("{ withAttribute: App\\Tag::class }")),
             ("src/Said.nvs", SAID),
-            ("src/Tag.nvs", "<?nvs\nnamespace App;\nattribute Tag on class {}\n"),
+            (
+                "src/Tag.nvs",
+                "<?nvs\nnamespace App;\nattribute Tag on class {}\n",
+            ),
             ("src/One.nvs", &module("", "One", "one")),
             ("src/Two.nvs", tagged),
         ],
