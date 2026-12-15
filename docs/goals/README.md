@@ -63,7 +63,7 @@ The chain holds 1 goal(s). `has-key-read` is live.
 
 | # | Goal | Reached when | Stages |
 |---|---|---|---|
-| 1 | [`has-key-read`](has-key-read.md) **live** | Reached when every resolved call of Core\Arr::hasKey lowers to one infallible ArrayHasKey instruction and no Core helper call, an int key on a list reads its slot with no decimal text and no hash, and a key whose value is null still gives true. | **1 hasKey lowers to one ArrayHasKey instruction, and its proofs are paid** · 2 the goal is verified once, and every failure is fixed |
+| 1 | [`has-key-read`](has-key-read.md) **live** | Reached when every resolved call of Core\Arr::hasKey lowers to one infallible ArrayHasKey instruction and no Core helper call, an int key on a list reads its slot with no decimal text and no hash, and a key whose value is null still gives true. | 1 ✓ hasKey lowers to one ArrayHasKey instruction, and its proofs are paid · **2 the goal is verified once, and every failure is fixed** |
 
 Off the chain (side goals): [`left-out-routes`](left-out-routes.md), [`property-changes`](property-changes.md), [`release-green`](release-green.md), [`zip-writer`](zip-writer.md).
 

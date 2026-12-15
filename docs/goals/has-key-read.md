@@ -6,7 +6,7 @@ context: [crates/nvs-ir/src/lower/expr.rs, crates/nvs-ir/src/ir.rs, docs/rules/c
 stages:
   - id: 1
     title: "hasKey lowers to one ArrayHasKey instruction, and its proofs are paid"
-    status: open
+    status: done
     context: [crates/nvs-codegen/src/emit.rs, crates/nvs-runtime/src/helpers.rs, crates/nvs-ir/src/print.rs, crates/nvs-ir/src/lower/tests.rs, crates/nvs-codegen/tests/core_arr.rs, crates/nvs-stdlib/src/arr.rs]
   - id: 2
     title: "the goal is verified once, and every failure is fixed"
@@ -61,7 +61,9 @@ nullable values included, and nobody has to change what they wrote.
 ## Standing decisions
 
 **One new instruction, `InstKind::ArrayHasKey { array, key }`** (`crates/nvs-ir/src/ir.rs:2859`,
-beside `ArrayGet`). Its result is `Ty::Bool`. It is infallible and has no error edge. It borrows
+beside `ArrayGet`). Its result is `Ty::Bool`. It never throws, and it carries the error edge every
+helper call carries for an uncatchable fault, as `ArrayGet` under `AbsentKey::Null` does: codegen's
+status check is mandatory for a helper call and fails the compile without an edge. It borrows
 `array` and `key` the way `ArrayGet` does and takes no reference. `key` has the representations
 `ArrayGet`'s doc lists, `Ty::Str`, `Ty::Int` or `Ty::Tagged`, produced by `lower_array_key`
 (`crates/nvs-ir/src/lower/expr.rs:3127`), so a `uint` key and an `int|string` union key take that
@@ -73,21 +75,26 @@ Every exhaustive match on `InstKind` gets the arm the compiler names, and each o
 `nvs_array_optional_get` (`crates/nvs-runtime/src/helpers.rs:692`), registered beside it
 (`helpers.rs:3998`). It is that helper's body with `Value::bool(found.is_some())` as the answer:
 `entry` for a string key, `entry_at_index` for an `int` key, and `false` for a `null` array. Codegen
-emits it through `emit_helper` with `RuntimeSig::Helper` and no error block, as `ArrayGet` does
+emits it through `emit_helper` with `RuntimeSig::Helper`, as `ArrayGet` does
 (`crates/nvs-codegen/src/emit.rs:1755`). The existing `nvs_array_has_key`
 (`crates/nvs-runtime/src/array.rs:3674`) stays, because the stdlib helper and its other callers use it.
 
 **The one lowering site is `lower_core_call`** (`crates/nvs-ir/src/lower/expr.rs:5852`). After it
 resolves `method`, `symbol` and `args`, a call whose `symbol` is `nvs_core_arr_has_key` with two
 positional arguments lowers the subject with `lower_expr`, the key with `lower_array_key`, and emits
-`ArrayHasKey`. A subject or key that is a fresh value is released right after the instruction, as
-`lower_isset_operand` releases a fresh operand (`expr.rs:1895`). Because the `contains-of-keys` row
+`ArrayHasKey`, in `lower_has_key`. Ownership is `lower_index`'s for a subscript read: a fresh subject,
+a borrowed one the key could free, and a rendered key are staged as temporaries and released after the
+read. Because the `contains-of-keys` row
 already calls `lower_core_call` with `hasKey` as its form (`expr.rs:5629`), it gets the instruction
 too, and its `I1001` info is unchanged. A `Core\Arr::hasKey(...)` callable reference and a named-argument
 call keep the `CoreCall`, since the helper stays.
 
 **It is not a cheaper-forms row.** The written form and the compiled form are the same member, so
 `--no-cheaper-forms` does not switch it off, and `crates/nvs-ir/src/forms.rs` gets no row.
+
+**The `hasKey` bench declares `calls 0`.** A `Core` call counts as one bench call, and the
+instruction emits no call probe, so `benches/members/core/Arr/hasKey.nvs` measures zero calls now.
+Its perf figure is owed at the close.
 
 **The proof is a count.** `rule:programs/less-work-is-taken` takes it without a timing: the lowering
 test counts zero `nvs_core_arr_has_key` calls and one `array.has_key` per written call.
@@ -116,28 +123,28 @@ calls, so its branch merges `main` before it lands.
 
 ### 1. hasKey lowers to one ArrayHasKey instruction, and its proofs are paid
 
-- [ ] `crates/nvs-ir/src/ir.rs:2859`: `InstKind::ArrayHasKey` with its doc comment, per § *One new
+- [x] `crates/nvs-ir/src/ir.rs:2859`: `InstKind::ArrayHasKey` with its doc comment, per § *One new
   instruction*. Then every arm the build names, `crates/nvs-ir/src/print.rs:412` among them.
   `rule:core-api/the-first-call-is-the-best-one`.
-- [ ] `crates/nvs-runtime/src/helpers.rs:692` and `helpers.rs:3998`: `nvs_array_has_key_at` and its
+- [x] `crates/nvs-runtime/src/helpers.rs:692` and `helpers.rs:3998`: `nvs_array_has_key_at` and its
   registration, per § *One new runtime helper*.
-- [ ] `crates/nvs-codegen/src/emit.rs:1755`: the `ArrayHasKey` arm, beside `ArrayGet`'s.
-- [ ] `crates/nvs-ir/src/lower/expr.rs:5852`: the `hasKey` branch in `lower_core_call`, per § *The one
+- [x] `crates/nvs-codegen/src/emit.rs:1755`: the `ArrayHasKey` arm, beside `ArrayGet`'s.
+- [x] `crates/nvs-ir/src/lower/expr.rs:5852`: the `hasKey` branch in `lower_core_call`, per § *The one
   lowering site*. Then `cargo build` and `cargo clippy --all-targets -- -D warnings`.
-- [ ] `crates/nvs-ir/src/lower/tests.rs:7158`: `a_contains_of_keys_or_values_reads_the_array_itself`
+- [x] `crates/nvs-ir/src/lower/tests.rs:7158`: `a_contains_of_keys_or_values_reads_the_array_itself`
   now counts no `nvs_core_arr_has_key` and two `array.has_key` with forms on. A new test beside it,
   `a_has_key_call_is_one_array_read_and_no_core_call`, lowers a string, an `int`, a `uint` and an
   `int|string` key call and counts one `array.has_key` each and no `nvs_core_arr_has_key`. Then
   `cargo test --lib a_has_key_call` once.
-- [ ] `crates/nvs-codegen/tests/core_arr.rs:231`: three tests,
+- [x] `crates/nvs-codegen/tests/core_arr.rs:231`: three tests,
   `has_key_answers_every_key_type_on_a_list_and_a_map`, `has_key_is_true_for_a_key_whose_value_is_null`
   (an `array<?int>` with a `null` entry: `hasKey` is `true` and `isset` is `false`) and
   `has_key_on_a_fresh_array_frees_it` (the subject is a call's result, and nothing leaks). Then
   `cargo test --test core_arr has_key` once.
-- [ ] `docs/rules/core-api/the-first-call-is-the-best-one.md:16`: the paragraph and the Declined
+- [x] `docs/rules/core-api/the-first-call-is-the-best-one.md:16`: the paragraph and the Declined
   bullet of § *The rule home*.
-- [ ] `website/src/data/changes.json:1`: the entry of § *Website*.
-- [ ] `bun nv proofs --owed --goal has-key-read` names nothing.
+- [x] `website/src/data/changes.json:1`: the entry of § *Website*.
+- [x] `bun nv proofs --owed --goal has-key-read` names nothing.
 
 ### 2. the goal is verified once, and every failure is fixed
 
@@ -148,11 +155,20 @@ calls, so its branch merges `main` before it lands.
 
 ### State
 
-Written by an interactive session on 2026-12-15, after the user asked for an info that names `isset`
-in place of `hasKey`. Nothing of this goal is built. Every anchor above was read on that day.
+Stage 1 is done and committed. `InstKind::ArrayHasKey` (`crates/nvs-ir/src/ir.rs`, beside
+`ArrayGet`), `nvs_array_has_key_at` (`crates/nvs-runtime/src/helpers.rs`), its codegen arm
+(`crates/nvs-codegen/src/emit.rs`) and `lower_has_key` (`crates/nvs-ir/src/lower/expr.rs`, called
+from `lower_core_call`) are built. `cargo build` and `cargo clippy --all-targets -- -D warnings` are
+green. The two lowering tests, the three `core_arr` tests and `bun nv proofs --gate --goal
+has-key-read` each ran once, green. The rule paragraph, its Declined bullet and the changes entry
+are in. The `hasKey` bench now declares `calls 0`.
 
 ### Next
 
-Stage 1 from its first item. The checks `lowered` and `answers` are red until their new tests exist.
+Stage 2: close the goal as the pack says. `bun nv close --goal has-key-read` is expected to name the
+`hasKey` perf figure as stale (the bench's `calls` moved from 1 to 0) and possibly the hashes and
+stamps of `Core\Arr::hasKey` and the reached `contains` pages: record the one perf figure with
+`--record-perf --only` on the release binary, and stamp what `site --check stale` names. No test is
+expected to go red: no snapshot or test outside this goal's names `nvs_core_arr_has_key`.
 
 ### Backlog
