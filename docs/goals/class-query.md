@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-types/src/program.rs, crates/nvs-types/src/retrieval.rs, crates/nvs-types/src/expr_table.rs, docs/rules/programs/classes.md, docs/rules/attributes/a-retrieval-matches-the-declaration-it-names.md, crates/nvs-diagnostics/src/code/types_e10.rs]
   - id: 4
     title: "a query is one constant array built once per worker, and create() is an ordinary new"
-    status: open
+    status: done
     context: [docs/rules/programs/classes.md, crates/nvs-ir/src/lower/expr.rs, crates/nvs-ir/src/ir.rs, crates/nvs-codegen/src/constants.rs, crates/nvs-codegen/src/emit.rs, crates/nvs-runtime/src/array/constants.rs, docs/rules/attributes/payload-is-a-compile-time-constant.md, docs/rules/programs/less-work-is-taken.md]
   - id: 5
     title: "the editor and incremental reload know the query"
@@ -520,12 +520,12 @@ once the members build. Its brief names AGENTS.md § *Text an end user reads* an
   beside the enumeration's release test. Then `cargo test --lib a_class_query_lowers` once.
 - [x] `crates/nvs-codegen/tests/program_classes.rs:1` (new): the five tests of the check `once`, the
   first counting allocations. Then `cargo test --test program_classes` once.
-- [ ] `tests/conformance/core/program-classes-lists-every-class-that-matches-a-query.nvst:1`,
+- [x] `tests/conformance/core/program-classes-lists-every-class-that-matches-a-query.nvst:1`,
   `program-classes-create-builds-each-class-with-the-arguments-you-pass.nvst:1` and
   `program-classes-matches-gives-each-attribute-with-its-place.nvst:1`, each writing `->create(` or
   `->matches` as its question needs.
   - [x] The `create` and `matches` cases, green under `target/debug/nvs test`.
-  - [ ] The listing case, with its classes in `autoload` folders.
+  - [x] The listing case, with its classes in `autoload` folders.
 
 ### 5. the editor and incremental reload know the query
 

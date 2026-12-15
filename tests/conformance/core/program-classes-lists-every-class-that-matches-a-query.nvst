@@ -1,0 +1,125 @@
+--TEST--
+`Core\Program::classes<T>()` lists every concrete discoverable class that matches all its filters, by full class name, never an abstract class, `inNamespace` by whole segments, `declares` and `alsoIs` together, and an empty list where nothing matches, `rule:programs/classes`
+--FILE--
+<?nvs
+// covers: Core\Program::classes
+autoload('./shared', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./admin', {prefix: 'App\Admin', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./tools', {prefix: 'App\AdminTools', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+
+class Lister {
+    public static function names(array<Core\Program\FoundClass<App\Plugin>> $rows): string {
+        array<string> $names = [];
+        foreach ($rows as var $row) {
+            $names = Core\Arr::append($names, $row->name);
+        }
+        return "[" . Core\Str::join($names, ", ") . "]";
+    }
+}
+
+// Every class that is a `Plugin`, by full class name. `App\Admin\Base` is abstract.
+echo "all: ", Lister::names(Core\Program::classes<App\Plugin>()), "\n";
+// `App\Admin` matches whole namespace segments, so `App\AdminTools\Page` is not listed.
+echo "admin: ", Lister::names(Core\Program::classes<App\Plugin>({ inNamespace: 'App\Admin' })), "\n";
+// A leading `\` gives the same list.
+echo "slash: ", Lister::names(Core\Program::classes<App\Plugin>({ inNamespace: '\App\Admin' })), "\n";
+// `hasMethod` counts an inherited method. `declares` counts only the class's own methods.
+echo "has: ", Lister::names(Core\Program::classes<App\Plugin>({ hasMethod: 'render' })), "\n";
+echo "declares: ", Lister::names(Core\Program::classes<App\Plugin>({ declares: 'render' })), "\n";
+// Every filter must match.
+echo "both: ", Lister::names(Core\Program::classes<App\Plugin>({ declares: 'writableRows', alsoIs: [App\Auditable::class] })), "\n";
+// No class matches, so the list is empty.
+echo "none: ", Lister::names(Core\Program::classes<App\Plugin>({ inNamespace: 'App\Shop' })), "\n";
+--FILE shared/Plugin.nvs--
+<?nvs
+namespace App;
+
+interface Plugin
+{
+    public function render(): string;
+}
+--FILE shared/Auditable.nvs--
+<?nvs
+namespace App;
+
+interface Auditable
+{
+    public function audit(): string;
+}
+--FILE admin/Base.nvs--
+<?nvs
+namespace App\Admin;
+
+use App\Plugin;
+
+abstract class Base implements Plugin
+{
+    public function render(): string
+    {
+        return "base";
+    }
+}
+--FILE admin/Users.nvs--
+<?nvs
+namespace App\Admin;
+
+use App\Auditable;
+
+class Users extends Base implements Auditable
+{
+    public function writableRows(): int
+    {
+        return 3;
+    }
+
+    public function audit(): string
+    {
+        return "users";
+    }
+}
+--FILE admin/Roles.nvs--
+<?nvs
+namespace App\Admin;
+
+class Roles extends Base
+{
+}
+--FILE admin/Zones.nvs--
+<?nvs
+namespace App\Admin;
+
+use App\Plugin;
+
+class Zones implements Plugin
+{
+    public function render(): string
+    {
+        return "zones";
+    }
+
+    public function writableRows(): int
+    {
+        return 1;
+    }
+}
+--FILE tools/Page.nvs--
+<?nvs
+namespace App\AdminTools;
+
+use App\Plugin;
+
+class Page implements Plugin
+{
+    public function render(): string
+    {
+        return "page";
+    }
+}
+--EXPECT--
+all: [App\Admin\Roles, App\Admin\Users, App\Admin\Zones, App\AdminTools\Page]
+admin: [App\Admin\Roles, App\Admin\Users, App\Admin\Zones]
+slash: [App\Admin\Roles, App\Admin\Users, App\Admin\Zones]
+has: [App\Admin\Roles, App\Admin\Users, App\Admin\Zones, App\AdminTools\Page]
+declares: [App\Admin\Zones, App\AdminTools\Page]
+both: [App\Admin\Users]
+none: []
