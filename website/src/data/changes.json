@@ -80,7 +80,7 @@
       "features": [
         "directive:server"
       ],
-      "text": "Connections that wait between requests can no longer fill the server's memory. Past the server's memory limit, the server closes these connections with no response, unfinished requests first and then the largest. A running request is not closed this way, so a valid request still gets its answer."
+      "text": "Connections that wait between requests can no longer fill the server's memory. Past the memory limit, the server closes them, first those with an unfinished request and then those that use the most memory. A running request is not closed this way, so a valid request still gets its answer."
     },
     {
       "kind": "fixed",
@@ -1293,36 +1293,36 @@
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
     },
     "Core\\Test\\SentMail::bcc": {
-      "hash": "95c17bb69f1c27bf",
-      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+      "hash": "6c2b03bf5c6aed7c",
+      "why": "The Rust code and tests now free each value through a handle, and the class lists no properties. No result or error changed."
     },
     "Core\\Test\\SentMail::cc": {
-      "hash": "95c17bb69f1c27bf",
-      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+      "hash": "6c2b03bf5c6aed7c",
+      "why": "The Rust code and tests now free each value through a handle, and the class lists no properties. No result or error changed."
     },
     "Core\\Test\\SentMail::endpoint": {
-      "hash": "95c17bb69f1c27bf",
-      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+      "hash": "6c2b03bf5c6aed7c",
+      "why": "The Rust code and tests now free each value through a handle, and the class lists no properties. No result or error changed."
     },
     "Core\\Test\\SentMail::html": {
-      "hash": "06006f41ee019fa0",
-      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+      "hash": "2a0ac1b687cbe68a",
+      "why": "The Rust code and tests now free each value through a handle, and the class lists no properties. No result or error changed."
     },
     "Core\\Test\\SentMail::replyTo": {
-      "hash": "95c17bb69f1c27bf",
-      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+      "hash": "6c2b03bf5c6aed7c",
+      "why": "The Rust code and tests now free each value through a handle, and the class lists no properties. No result or error changed."
     },
     "Core\\Test\\SentMail::subject": {
-      "hash": "95c17bb69f1c27bf",
-      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+      "hash": "6c2b03bf5c6aed7c",
+      "why": "The Rust code and tests now free each value through a handle, and the class lists no properties. No result or error changed."
     },
     "Core\\Test\\SentMail::text": {
-      "hash": "95c17bb69f1c27bf",
-      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+      "hash": "6c2b03bf5c6aed7c",
+      "why": "The Rust code and tests now free each value through a handle, and the class lists no properties. No result or error changed."
     },
     "Core\\Test\\SentMail::to": {
-      "hash": "95c17bb69f1c27bf",
-      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+      "hash": "6c2b03bf5c6aed7c",
+      "why": "The Rust code and tests now free each value through a handle, and the class lists no properties. No result or error changed."
     },
     "Core\\Time\\Date::compareTo": {
       "hash": "c0d8a7034edeeed5",
@@ -1484,9 +1484,25 @@
       "hash": "f00196230e021cb9",
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
     },
+    "lang:attributes/an-attribute-is-declared-with-the-places-it-may-be-used": {
+      "hash": "d2a0181f3baa87f6",
+      "why": "Its tests now use Core\\Program::classes in place of the removed members. No result or error changed."
+    },
+    "lang:attributes/core-command-and-core-option-the-command-table": {
+      "hash": "74cdc100f020bf8e",
+      "why": "Its tests now use Core\\Program::classes in place of the removed members. No result or error changed."
+    },
     "lang:classes/revocable-objects": {
       "hash": "41a6991a4890d35d",
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "lang:programs/autoload-find-a-class-by-its-namespace": {
+      "hash": "1d36cf169400635d",
+      "why": "Its tests now use Core\\Program::classes in place of the removed members. No result or error changed."
+    },
+    "tools:editor/nvs-lsp": {
+      "hash": "901a175757063747",
+      "why": "The editor completes and explains Core\\Program::classes as it does every Core member. Nothing else changed."
     }
   }
 }

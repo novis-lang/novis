@@ -323,8 +323,8 @@ added hook to .cursor/hooks.json
 This example follows a coding agent, which is an AI assistant that writes code. The agent has no
 documentation except the `nvs` program. The `nvs agent` commands let it look up the language in that
 program. Its task is to print the length of a name. First it runs `nvs agent primer` once. This
-command prints a short guide to the language. Then the agent searches for a function by the name it
-knows from another language:
+command prints a short guide to the language. Then the agent searches for `strlen`. This is the PHP
+function that returns the length of a string:
 
 ```text
 $ nvs agent find strlen

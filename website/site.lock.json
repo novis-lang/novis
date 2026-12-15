@@ -2646,10 +2646,10 @@
     "Core\\Reflect\\ParameterInfo::type": "716405becae6637f"
   },
   "docs/examples/core/Reflect-PropertyInfo/hasGetHook/about.md": {
-    "Core\\Reflect\\PropertyInfo::hasGetHook": "2c1535e7d99d88ba"
+    "Core\\Reflect\\PropertyInfo::hasGetHook": "42981167a64eb3dd"
   },
   "docs/examples/core/Reflect-PropertyInfo/hasSetHook/about.md": {
-    "Core\\Reflect\\PropertyInfo::hasSetHook": "7c149909753f9e4a"
+    "Core\\Reflect\\PropertyInfo::hasSetHook": "0304a1c1bef35097"
   },
   "docs/examples/core/Reflect-PropertyInfo/isLateInit/about.md": {
     "Core\\Reflect\\PropertyInfo::isLateInit": "7d67404595847ef0"
@@ -3387,22 +3387,22 @@
     "Core\\Test\\SentMail::attachments": "007e79d403772e76"
   },
   "docs/examples/core/Test-SentMail/bcc/about.md": {
-    "Core\\Test\\SentMail::bcc": "fd468ef3b682c614"
+    "Core\\Test\\SentMail::bcc": "918b9e1d454bb063"
   },
   "docs/examples/core/Test-SentMail/bounceTag/about.md": {
     "Core\\Test\\SentMail::bounceTag": "29f40add512b15e8"
   },
   "docs/examples/core/Test-SentMail/cc/about.md": {
-    "Core\\Test\\SentMail::cc": "be2c4c658d927012"
+    "Core\\Test\\SentMail::cc": "029e60399b6f61a3"
   },
   "docs/examples/core/Test-SentMail/endpoint/about.md": {
-    "Core\\Test\\SentMail::endpoint": "99f01eb2e3a1f5da"
+    "Core\\Test\\SentMail::endpoint": "a2de78b6804c689b"
   },
   "docs/examples/core/Test-SentMail/fromName/about.md": {
     "Core\\Test\\SentMail::fromName": "7875c72797d0973e"
   },
   "docs/examples/core/Test-SentMail/html/about.md": {
-    "Core\\Test\\SentMail::html": "cdb1fee115ecc3d9"
+    "Core\\Test\\SentMail::html": "58d854e301f84c25"
   },
   "docs/examples/core/Test-SentMail/inReplyTo/about.md": {
     "Core\\Test\\SentMail::inReplyTo": "6cd986a4bf8d90cb"
@@ -3417,16 +3417,16 @@
     "Core\\Test\\SentMail::references": "9e8a1e7617ab7124"
   },
   "docs/examples/core/Test-SentMail/replyTo/about.md": {
-    "Core\\Test\\SentMail::replyTo": "1648764dd8bd1c79"
+    "Core\\Test\\SentMail::replyTo": "e12bb05330881aa1"
   },
   "docs/examples/core/Test-SentMail/subject/about.md": {
-    "Core\\Test\\SentMail::subject": "18f1f8a42da850d6"
+    "Core\\Test\\SentMail::subject": "ff53bc0c4cde8312"
   },
   "docs/examples/core/Test-SentMail/text/about.md": {
-    "Core\\Test\\SentMail::text": "0d586c2d105e9f74"
+    "Core\\Test\\SentMail::text": "f9bdf7ec33d6fbcd"
   },
   "docs/examples/core/Test-SentMail/to/about.md": {
-    "Core\\Test\\SentMail::to": "c57e0f90b6bda4a6"
+    "Core\\Test\\SentMail::to": "b5c988e3d5ba6da5"
   },
   "docs/examples/core/Test-SentMail/unsubscribe/about.md": {
     "Core\\Test\\SentMail::unsubscribe": "87bc92eafa8009fb"
@@ -4011,13 +4011,13 @@
     "lang:attributes/an-attribute-is-an-anonymous-object-attached-to-a-declaration": "6c3d2ddd665398ad"
   },
   "docs/examples/lang/attributes/an-attribute-is-declared-with-the-places-it-may-be-used/about.md": {
-    "lang:attributes/an-attribute-is-declared-with-the-places-it-may-be-used": "97b6cebf88d06bec"
+    "lang:attributes/an-attribute-is-declared-with-the-places-it-may-be-used": "2a26f8c070588404"
   },
   "docs/examples/lang/attributes/core-api-and-the-openapi-document/about.md": {
     "lang:attributes/core-api-and-the-openapi-document": "5aabc6ba0a7ec46f"
   },
   "docs/examples/lang/attributes/core-command-and-core-option-the-command-table/about.md": {
-    "lang:attributes/core-command-and-core-option-the-command-table": "d268dbada7bd507d"
+    "lang:attributes/core-command-and-core-option-the-command-table": "aa0cb64c333c467e"
   },
   "docs/examples/lang/attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec/about.md": {
     "lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec": "0136c3d70460942d"
@@ -4278,7 +4278,7 @@
     "lang:programs/a-program-is-a-file-of-top-level-statements": "ffb015a480bdd740"
   },
   "docs/examples/lang/programs/autoload-find-a-class-by-its-namespace/about.md": {
-    "lang:programs/autoload-find-a-class-by-its-namespace": "b262db73479a9980"
+    "lang:programs/autoload-find-a-class-by-its-namespace": "73f21112ce103bd4"
   },
   "docs/examples/lang/programs/code-mode-and-html-mode/about.md": {
     "lang:programs/code-mode-and-html-mode": "1cd4a4c7e530b7b1"
@@ -4368,7 +4368,7 @@
     "lang:testing/test-options": "4d00d1a295c9d8b4"
   },
   "docs/examples/lang/testing/testonly-code-that-only-tests-can-use/about.md": {
-    "lang:testing/testonly-code-that-only-tests-can-use": "9027b067c7f4f057"
+    "lang:testing/testonly-code-that-only-tests-can-use": "9ebde2a15204ca76"
   },
   "docs/examples/lang/types/a-member-every-class-of-a-union-declares/about.md": {
     "lang:types/a-member-every-class-of-a-union-declares": "36f4cad317cb8424"
@@ -4893,7 +4893,7 @@
     "Novis\\Rest\\Token": "008e114c586cba49"
   },
   "docs/examples/tools/agents/a-worked-session/about.md": {
-    "tools:agents/a-worked-session": "2670c4d6bb73b1a7"
+    "tools:agents/a-worked-session": "6127d04e573b78af"
   },
   "docs/examples/tools/agents/nvs-agent/about.md": {
     "tools:agents/nvs-agent": "864c4f175ccfec76"
@@ -5034,7 +5034,7 @@
     "tools:editor/nvs-dap": "4b30f2306df7e608"
   },
   "docs/examples/tools/editor/nvs-lsp/about.md": {
-    "tools:editor/nvs-lsp": "5b44b424642f5d0e"
+    "tools:editor/nvs-lsp": "be7df9d2ab268e9e"
   },
   "docs/examples/tools/editor/nvs-lsp-test/about.md": {
     "tools:editor/nvs-lsp-test": "df416dc062c9527f"
@@ -5103,7 +5103,7 @@
     "tools:packages/package-toml": "f9f0b35202d0a684"
   },
   "docs/examples/tools/packages/restrictions-where-a-class-or-method-may-be-used/about.md": {
-    "tools:packages/restrictions-where-a-class-or-method-may-be-used": "48e9d1f538be411c"
+    "tools:packages/restrictions-where-a-class-or-method-may-be-used": "c43d4fc225f3045a"
   },
   "docs/examples/tools/packages/the-registry-website/about.md": {
     "tools:packages/the-registry-website": "3df1f62336539529"
@@ -8135,10 +8135,10 @@
     "Core\\Reflect\\ParameterInfo::type": "fff8d2425289662c"
   },
   "help:Core\\Reflect\\PropertyInfo::hasGetHook": {
-    "Core\\Reflect\\PropertyInfo::hasGetHook": "7c058fdf29512f48"
+    "Core\\Reflect\\PropertyInfo::hasGetHook": "faf7a0a14c2ad39b"
   },
   "help:Core\\Reflect\\PropertyInfo::hasSetHook": {
-    "Core\\Reflect\\PropertyInfo::hasSetHook": "850d7f457a57b334"
+    "Core\\Reflect\\PropertyInfo::hasSetHook": "cb01f812a25bef63"
   },
   "help:Core\\Reflect\\PropertyInfo::isLateInit": {
     "Core\\Reflect\\PropertyInfo::isLateInit": "41f421458a68b6c5"
@@ -8906,22 +8906,22 @@
     "Core\\Test\\SentMail::attachments": "7c0b4fc02812d843"
   },
   "help:Core\\Test\\SentMail::bcc": {
-    "Core\\Test\\SentMail::bcc": "a1035c38334f54f0"
+    "Core\\Test\\SentMail::bcc": "bfd85cef1e26cc91"
   },
   "help:Core\\Test\\SentMail::bounceTag": {
     "Core\\Test\\SentMail::bounceTag": "bcd20115aa1a5eec"
   },
   "help:Core\\Test\\SentMail::cc": {
-    "Core\\Test\\SentMail::cc": "6d34866181e9b2e7"
+    "Core\\Test\\SentMail::cc": "102ba2fd4e31b195"
   },
   "help:Core\\Test\\SentMail::endpoint": {
-    "Core\\Test\\SentMail::endpoint": "a22d8c367064e0e3"
+    "Core\\Test\\SentMail::endpoint": "7f10b20e36b612bb"
   },
   "help:Core\\Test\\SentMail::fromName": {
     "Core\\Test\\SentMail::fromName": "b059073e85d8e692"
   },
   "help:Core\\Test\\SentMail::html": {
-    "Core\\Test\\SentMail::html": "e3c3fac410fdb7c9"
+    "Core\\Test\\SentMail::html": "048d517582da5a0f"
   },
   "help:Core\\Test\\SentMail::inReplyTo": {
     "Core\\Test\\SentMail::inReplyTo": "3f7a9a56ae5e7507"
@@ -8936,16 +8936,16 @@
     "Core\\Test\\SentMail::references": "bfcf03755e9e96e6"
   },
   "help:Core\\Test\\SentMail::replyTo": {
-    "Core\\Test\\SentMail::replyTo": "b5f7ccf5fda74a5b"
+    "Core\\Test\\SentMail::replyTo": "acc338ea959775fb"
   },
   "help:Core\\Test\\SentMail::subject": {
-    "Core\\Test\\SentMail::subject": "ac7b75e5dcd7a9d9"
+    "Core\\Test\\SentMail::subject": "46ea7c4db934fd6e"
   },
   "help:Core\\Test\\SentMail::text": {
-    "Core\\Test\\SentMail::text": "1968f5f879b4c546"
+    "Core\\Test\\SentMail::text": "ef2cc30bfd1e0726"
   },
   "help:Core\\Test\\SentMail::to": {
-    "Core\\Test\\SentMail::to": "85808ed90fa623c7"
+    "Core\\Test\\SentMail::to": "66cb138d3338a865"
   },
   "help:Core\\Test\\SentMail::unsubscribe": {
     "Core\\Test\\SentMail::unsubscribe": "dad4060de664864c"
@@ -10496,7 +10496,7 @@
     "tools:editor/nvs-dap": "b5dc0d14f31c3914"
   },
   "help:tools:editor/nvs-lsp": {
-    "tools:editor/nvs-lsp": "52687174ca2917c6"
+    "tools:editor/nvs-lsp": "ad7d365069e1689d"
   },
   "help:tools:editor/nvs-lsp-test": {
     "tools:editor/nvs-lsp-test": "cdbb8253b23e08ce"
@@ -10617,7 +10617,7 @@
   },
   "syntax/attributes/commands-and-discovery.mdx": {
     "lang:attributes/core-command-and-core-option-the-command-table": "62d94100d58c75b2",
-    "lang:attributes/core-program-classes-t-every-class-that-matches-a-query": "d62d0263811c1fee"
+    "lang:attributes/core-program-classes-t-every-class-that-matches-a-query": "700fd083f78480e5"
   },
   "syntax/attributes/json.mdx": {
     "lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec": "a065ad6e467fd341"
@@ -10632,7 +10632,7 @@
     "lang:attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route": "85297b73c9bd13a0"
   },
   "syntax/attributes/writing-and-reading.mdx": {
-    "lang:attributes/an-attribute-is-declared-with-the-places-it-may-be-used": "ce4bd8cfb011f986",
+    "lang:attributes/an-attribute-is-declared-with-the-places-it-may-be-used": "ed18968f8584f2bc",
     "lang:attributes/reading-attributes-back-core-attributes-get-and-all": "e719e21936894ae9",
     "lang:attributes/the-names-the-compiler-acts-on": "5b704cd29bf2a79d"
   },
@@ -10849,7 +10849,7 @@
     "lang:programs/file-paths-a-relative-path-starts-at-the-folder-of-its-file": "838df9c81c7a6e1a"
   },
   "syntax/programs/namespaces.mdx": {
-    "lang:programs/autoload-find-a-class-by-its-namespace": "45ed88d23b983657",
+    "lang:programs/autoload-find-a-class-by-its-namespace": "976572dcef6ad1e3",
     "lang:programs/namespaces-and-use": "931d7294716b845a"
   },
   "syntax/programs/require.mdx": {
@@ -10865,7 +10865,7 @@
     "lang:testing/core-test-property-generated-inputs": "ac1715e807062536",
     "lang:testing/core-test-testwith-data-rows": "25f00bb18f049d76",
     "lang:testing/hooks-beforeclass-afterclass-and-aftereachtest": "49a9e27ffde7d5cf",
-    "lang:testing/testonly-code-that-only-tests-can-use": "9970c66e5b087d9c"
+    "lang:testing/testonly-code-that-only-tests-can-use": "6d79daaf472a1200"
   },
   "syntax/testing/writing-tests.mdx": {
     "lang:testing/a-test-is-a-method-marked-test": "368f1a80f39ee11b",
@@ -11018,7 +11018,7 @@
     "tools:editor/nvs-dap": "e7529dc767e5836e"
   },
   "tools/editor/index.mdx": {
-    "tools:editor/nvs-lsp": "1bbd447bb9a992e5",
+    "tools:editor/nvs-lsp": "184c6cad942f0e3d",
     "tools:editor/the-vs-code-extension": "a66b25df974397fe"
   },
   "tools/formatter/index.mdx": {

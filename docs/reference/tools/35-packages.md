@@ -153,8 +153,9 @@ replace = 'Framework\Core\Url::signed($route, $params)'
 Novis has no functions outside a class, so the only callable that `use` names is a method.
 
 An entry of `allow` is a namespace, `'Shop'` or `'Shop\*'`, a class, `'Shop\Door'`, or one method
-of a class, `'Shop\Door::open'`. A class entry allows that class only. It does not allow a namespace
-with the same name, such as `Shop\Door\Lock`. Code inside the restricted declaration, its class or
+of a class, `'Shop\Door::open'`. A class entry allows that class only. A namespace can have the
+same name as the class. The entry `'Shop\Door'` does not allow the class `Shop\Door\Lock` in the
+namespace `Shop\Door`. Code inside the restricted declaration, its class or
 its namespace may always use it.
 
 `replace` can use the restricted method's parameters and `$this`. At each use, they are the values

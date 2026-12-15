@@ -5,8 +5,8 @@ description: How to put a class in a namespace, import it with use, and let auto
 ---
 import FeatureSection from '@components/FeatureSection.astro'
 
-A namespace is the first part of a class name. `App\Text\Greeter` is the class `Greeter` in the
-namespace `App\Text`. `autoload` finds the file of a class from its name, so a program never names
+A namespace is every part of a class name before the last `\`. `App\Text\Greeter` is the class
+`Greeter` in the namespace `App\Text`. `autoload` finds the file of a class from its name, so a program never names
 the file.
 
 <FeatureSection examples="lang/programs/namespaces-and-use" heading="Namespaces and use" id="namespaces-and-use" />
