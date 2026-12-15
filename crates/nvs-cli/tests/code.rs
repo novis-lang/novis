@@ -2184,6 +2184,376 @@ fn code_reach_says_at_least_when_a_call_is_not_followed() {
     assert!(lines[3].starts_with("at least:"), "{out}");
 }
 
+/// One test per way a call reaches a method that is not a plain resolved
+/// call: an interface, a parent's method, a `mixed` receiver, a `class<T>`
+/// call and `new`, a callable stored in a property and called later, a
+/// callable passed to `Core\Arr::map`, and a `ClassInfo` `call` with a
+/// literal name and one on a known class with a computed name.
+const REACHES: &str = r#"<?nvs
+use Core\Arr;
+use Core\Reflect;
+use Core\Test;
+
+interface Shape
+{
+    public function area(): int;
+}
+
+final class Square implements Shape
+{
+    public function area(): int
+    {
+        return 4;
+    }
+}
+
+class Animal
+{
+    public function sound(): string
+    {
+        return '...';
+    }
+}
+
+class Dog extends Animal
+{
+    public function sound(): string
+    {
+        return 'woof';
+    }
+}
+
+class German
+{
+    public function hello(): string
+    {
+        return 'hallo';
+    }
+}
+
+class Task
+{
+    public int $made = 0;
+
+    public function constructor()
+    {
+        $this->made = 1;
+    }
+
+    public static function kind(): string
+    {
+        return 'task';
+    }
+}
+
+class EmailTask extends Task
+{
+    public function constructor()
+    {
+        parent::constructor();
+        $this->made = 2;
+    }
+
+    public static function kind(): string
+    {
+        return 'email';
+    }
+}
+
+class Jobs
+{
+    public static function double(int $n): int
+    {
+        return $n * 2;
+    }
+
+    public static function three(): int
+    {
+        return 3;
+    }
+}
+
+class Later
+{
+    private callable(): int $job;
+
+    public function constructor(callable(): int $job)
+    {
+        $this->job = $job;
+    }
+
+    public function run(): int
+    {
+        var $job = $this->job;
+        return $job();
+    }
+}
+
+class Invoice
+{
+    public function total(): int
+    {
+        return 3;
+    }
+}
+
+class Order
+{
+    public function count(): int
+    {
+        return 2;
+    }
+}
+
+class Calls
+{
+    public static function area(Shape $shape): int
+    {
+        return $shape->area();
+    }
+
+    public static function hear(Animal $animal): string
+    {
+        return $animal->sound();
+    }
+
+    public static function greet(mixed $value): mixed
+    {
+        return $value->hello();
+    }
+
+    public static function make(class<Task> $cls): Task
+    {
+        return new $cls();
+    }
+
+    public static function kindOf(class<Task> $cls): string
+    {
+        return $cls::kind();
+    }
+
+    public static function later(): Later
+    {
+        return new Later(Jobs::three);
+    }
+
+    public static function mapAll(callable(int): int $f): mixed
+    {
+        return Arr::map([1, 2], $f);
+    }
+}
+
+class ReachTest
+{
+    #[Test]
+    public function measures(): void
+    {
+        Test::assertEquals(Calls::area(new Square()), 4);
+    }
+
+    #[Test]
+    public function hears(): void
+    {
+        Test::assertEquals(Calls::hear(new Dog()), 'woof');
+    }
+
+    #[Test]
+    public function greets(): void
+    {
+        Test::assertEquals(Calls::greet(new German()), 'hallo');
+    }
+
+    #[Test]
+    public function makes(): void
+    {
+        string $name = 'EmailTask';
+        Test::assertEquals(Calls::make($name as class<Task>)->made, 2);
+    }
+
+    #[Test]
+    public function kinds(): void
+    {
+        string $name = 'EmailTask';
+        Test::assertEquals(Calls::kindOf($name as class<Task>), 'email');
+    }
+
+    #[Test]
+    public function runsLater(): void
+    {
+        Test::assertEquals(Calls::later()->run(), 3);
+    }
+
+    #[Test]
+    public function mapsAll(): void
+    {
+        Test::assertEquals(Calls::mapAll(Jobs::double), [2, 4]);
+    }
+
+    #[Test]
+    public function callsTotal(): void
+    {
+        mixed $value = new Invoice();
+        Test::assertEquals(Reflect::forObject($value)->call($value, 'total', []), 3);
+    }
+
+    #[Test]
+    public function callsCount(): void
+    {
+        Order $order = new Order();
+        string $name = 'co' . 'unt';
+        var $info = Reflect::forObject($order);
+        Test::assertEquals($info->call($order, $name, []), 2);
+    }
+}
+"#;
+
+/// A project of one file, [`REACHES`] followed by `extra`, in a scratch
+/// directory.
+fn reaches_project(name: &str, extra: &str) -> nvs_repo::Scratch {
+    let dir = nvs_repo::scratch(&format!("code-{name}"));
+    fs::write(dir.join("nvs.toml"), "").expect("a writable scratch file");
+    fs::write(dir.join("app.nvs"), format!("{REACHES}{extra}")).expect("a writable scratch file");
+    dir
+}
+
+/// Every method [`REACHES`] declares outside its test class.
+const REACHES_METHODS: [&str; 21] = [
+    "Square::area",
+    "Animal::sound",
+    "Dog::sound",
+    "German::hello",
+    "Task::constructor",
+    "Task::kind",
+    "EmailTask::constructor",
+    "EmailTask::kind",
+    "Jobs::double",
+    "Jobs::three",
+    "Later::constructor",
+    "Later::run",
+    "Invoice::total",
+    "Order::count",
+    "Calls::area",
+    "Calls::hear",
+    "Calls::greet",
+    "Calls::make",
+    "Calls::kindOf",
+    "Calls::later",
+    "Calls::mapAll",
+];
+
+/// `nvs code reach --json` over `methods`, as each method's answer by its
+/// name.
+fn reach_answers(dir: &Path, methods: &[&str]) -> std::collections::BTreeMap<String, Value> {
+    let mut args = vec!["reach", "--json"];
+    args.extend_from_slice(methods);
+    let (out, err, ok) = code(dir, &args);
+    assert!(ok, "{err}");
+    parsed(&out)["methods"]
+        .as_array()
+        .expect("a methods list")
+        .iter()
+        .map(|answer| {
+            let symbol = answer["symbol"].as_str().expect("a symbol").to_owned();
+            (symbol, answer.clone())
+        })
+        .collect()
+}
+
+/// A coverage run of [`REACHES`] lists, for each test, the lines it ran. A
+/// method's first statement line, from the LCOV file's `FN:` lines, is in
+/// that list when the test ran the method. For every such pair, `reach`
+/// names the test, and the answer is not "at least".
+#[test]
+fn reach_is_never_lower_than_a_coverage_run() {
+    let dir = reaches_project("reach-coverage", "");
+    let (out, err, ok) = run(
+        &dir,
+        "test",
+        &[
+            "app.nvs",
+            "--format",
+            "json",
+            "--coverage-lcov",
+            "coverage.lcov",
+        ],
+    );
+    assert!(ok, "{out}{err}");
+    let report = parsed(&out);
+    let lcov = fs::read_to_string(dir.join("coverage.lcov")).expect("the LCOV file was written");
+    let first_lines: std::collections::BTreeMap<u64, &str> = lcov
+        .lines()
+        .filter_map(|line| line.strip_prefix("FN:")?.split_once(','))
+        .map(|(line, name)| (line.parse().expect("a line number"), name))
+        .collect();
+
+    let mut ran: std::collections::BTreeMap<&str, Vec<String>> = Default::default();
+    for test in report["tests"].as_array().expect("a tests list") {
+        assert_eq!(test["verdict"], "passed", "{out}");
+        let name = format!(
+            "{}::{}",
+            test["class"].as_str().expect("a class"),
+            test["method"].as_str().expect("a method")
+        );
+        for line in test["coverage"]["app.nvs"]
+            .as_array()
+            .expect("covered lines")
+        {
+            let line = line.as_u64().expect("a line number");
+            if let Some(method) = first_lines
+                .get(&line)
+                .filter(|m| !m.starts_with("ReachTest::"))
+            {
+                ran.entry(method).or_default().push(name.clone());
+            }
+        }
+    }
+    // Every method but `Animal::sound` and `Task::kind`, which `Dog` and
+    // `EmailTask` override, runs in some test.
+    let expected: Vec<&str> = REACHES_METHODS
+        .iter()
+        .copied()
+        .filter(|m| !["Animal::sound", "Task::kind"].contains(m))
+        .collect();
+    let mut seen: Vec<&str> = ran.keys().copied().collect();
+    seen.sort_unstable();
+    let mut wanted = expected.clone();
+    wanted.sort_unstable();
+    assert_eq!(seen, wanted, "{out}");
+
+    let answers = reach_answers(&dir, &expected);
+    for (method, tests) in &ran {
+        let answer = &answers[*method];
+        assert_eq!(answer["atLeast"], false, "{method}: {answer}");
+        let named = answer["tests"].as_array().expect("a tests list");
+        for test in tests {
+            assert!(
+                named.iter().any(|t| t == test.as_str()),
+                "{test} ran {method}, and reach leaves it out: {answer}"
+            );
+        }
+    }
+}
+
+/// A `ClassInfo` call on a `ClassInfo` from a parameter, by a computed name.
+const UNKNOWN_BY_NAME: &str = "\nclass Names {\n    \
+                               public static function run(Core\\Reflect\\ClassInfo $info, Order $o, string $m): mixed {\n        \
+                               return $info->call($o, $m, []);\n    }\n}\n";
+
+/// Without [`UNKNOWN_BY_NAME`], no answer over [`REACHES`] is "at least".
+/// With it, every answer is, because that call may run any method.
+#[test]
+fn reach_sets_at_least_only_for_a_call_whose_class_and_name_are_unknown() {
+    let dir = reaches_project("reach-unknown", "");
+    for (method, answer) in reach_answers(&dir, &REACHES_METHODS) {
+        assert_eq!(answer["atLeast"], false, "{method}: {answer}");
+    }
+    fs::write(dir.join("app.nvs"), format!("{REACHES}{UNKNOWN_BY_NAME}"))
+        .expect("a writable scratch file");
+    for (method, answer) in reach_answers(&dir, &REACHES_METHODS) {
+        assert_eq!(answer["atLeast"], true, "{method}: {answer}");
+    }
+}
+
 #[test]
 fn code_find_calls_and_reach_json_have_every_key() {
     let dir = calls_project("calls-json");
