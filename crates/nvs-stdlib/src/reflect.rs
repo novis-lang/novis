@@ -8336,7 +8336,11 @@ mod tests {
         };
         classes.set_hooks(
             post,
-            vec![hook("title", false), hook("body", false), hook("body", true)],
+            vec![
+                hook("title", false),
+                hook("body", false),
+                hook("body", true),
+            ],
         );
         classes.set_hooks(
             article,
@@ -8404,7 +8408,11 @@ mod tests {
                 post,
                 super::nvs_core_reflect_property_info_has_get_hook::HELPER
             ),
-            vec![owned("title", true), owned("body", true), owned("id", false)],
+            vec![
+                owned("title", true),
+                owned("body", true),
+                owned("id", false)
+            ],
         );
         assert_eq!(
             modifier_rows(
@@ -8412,7 +8420,11 @@ mod tests {
                 post,
                 super::nvs_core_reflect_property_info_has_set_hook::HELPER
             ),
-            vec![owned("title", false), owned("body", true), owned("id", false)],
+            vec![
+                owned("title", false),
+                owned("body", true),
+                owned("id", false)
+            ],
         );
     }
 
