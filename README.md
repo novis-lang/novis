@@ -130,10 +130,11 @@ This section shows what comes next for Novis. There are no dates. The
 <!-- roadmap:start (bun nv site --roadmap writes this list from website/src/data/roadmap.json) -->
 The work is in the order it is planned. The order can change.
 
-1. **Faster key checks.** *Working on it now.* `Core\Arr::hasKey` runs as fast as `isset`. It checks the array directly and calls no function. A key whose value is `null` still gives `true`.
-2. **Finding classes.** `Core\Program::classes()` lists every class that matches a filter. The compiler builds the list, so the call costs nothing at run time. It replaces three older functions.
-3. **Faster editor checks.** A rename in the editor checks each file once, even when many programs use the renamed class. `nvs code` prints the first error of each file. A file in a test folder sees the same program that `nvs test` runs.
-4. **Complete test reach.** `nvs code reach` finds every test that can run a method. It follows calls through interfaces, overrides and callable values.
+1. **Finding classes.** *Working on it now.* `Core\Program::classes()` lists every class that matches a filter. The compiler builds the list, so the call costs nothing at run time. It replaces three older functions.
+2. **Faster editor checks.** A rename in the editor checks each file once, even when many programs use the renamed class. `nvs code` prints the first error of each file. A file in a test folder sees the same program that `nvs test` runs.
+3. **Complete test reach.** `nvs code reach` finds every test that can run a method. It follows calls through interfaces, overrides and callable values.
+4. **Faster reloads.** In development mode, the server serves a changed file within 200 ms of the save. A large program reloads as fast as a small one.
+5. **Debug viewer from the editor.** `nvs debug list` shows every debug viewer that runs. The editor opens the viewer of your workspace, also when the server runs in a container. `nvs debug open` signs your browser in once, and it stays signed in.
 <!-- roadmap:end -->
 
 ## Contributing

@@ -3,13 +3,6 @@
   "internal": [],
   "themes": [
     {
-      "title": "Faster key checks",
-      "text": "`Core\\Arr::hasKey` runs as fast as `isset`. It checks the array directly and calls no function. A key whose value is `null` still gives `true`.",
-      "goals": [
-        "has-key-read"
-      ]
-    },
-    {
       "title": "Finding classes",
       "text": "`Core\\Program::classes()` lists every class that matches a filter. The compiler builds the list, so the call costs nothing at run time. It replaces three older functions.",
       "goals": [
