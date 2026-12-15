@@ -25,6 +25,18 @@
 //! ([`Heads::refused`]). The framings it stops on are the ones `hyper` refuses
 //! too, so a connection that reaches them is already closing.
 //!
+//! # It also measures each head
+//!
+//! `hyper` refuses a head past `max_buf_size` only while the head is still
+//! unfinished. Its read fills the buffer's whole spare room, and that room
+//! grows by doubling, so a head a few bytes over the limit can arrive in one
+//! read and be framed. Whether it does depends on how the bytes arrived. The
+//! scanner counts each head's bytes, the empty lines before its request line
+//! included, as `hyper`'s buffer holds them. A head that ends past
+//! [`crate::serve::MAX_HEAD_BYTES`] is filed in [`Heads::oversized`], and the
+//! service answers it `431` and closes. So a head of exactly the limit is
+//! answered, and one byte more is `431`, however the reads fell.
+//!
 //! **What it spends**, per `rule:programs/memory-priority`: one [`Scanner`]
 //! of about a hundred bytes per connection, held for the connection's life,
 //! and one search per line of a head for the CR or LF that ends it. Only a
@@ -68,9 +80,20 @@ pub struct Heads {
     defect: Cell<Option<u64>>,
     /// The index of the first head the scanner did not read, once it stopped.
     lost: Cell<Option<u64>>,
+    /// The index of the first head that ended past
+    /// [`crate::serve::MAX_HEAD_BYTES`], once one did.
+    over: Cell<Option<u64>>,
 }
 
 impl Heads {
+    /// Whether the request at `index` on this connection, counted from `0`,
+    /// had a head longer than [`crate::serve::MAX_HEAD_BYTES`], and must be
+    /// answered with a `431` that closes the connection.
+    #[must_use]
+    pub fn oversized(&self, index: u64) -> bool {
+        self.over.get() == Some(index)
+    }
+
     /// Whether the request at `index` on this connection, counted from `0`,
     /// must be answered with a `400` that closes the connection.
     ///
@@ -150,6 +173,9 @@ pub struct Scanner {
     /// Its bytes up to its CR or LF are then skipped and not kept.
     plain: bool,
     framing: Framing,
+    /// How many bytes the head being read has so far, from the first byte
+    /// after the message before it.
+    head_bytes: usize,
     /// How many bytes [`Scanner::step`] has read one at a time.
     #[cfg(test)]
     stepped: usize,
@@ -168,6 +194,7 @@ impl Default for Scanner {
             comma: false,
             plain: false,
             framing: Framing::default(),
+            head_bytes: 0,
             #[cfg(test)]
             stepped: 0,
         }
@@ -210,6 +237,9 @@ impl Scanner {
                         .position(|&byte| byte == b'\r' || byte == b'\n')
                         .unwrap_or(bytes.len());
                     if end > 0 {
+                        if self.state == State::Head {
+                            self.head_bytes = self.head_bytes.saturating_add(end);
+                        }
                         bytes = &bytes[end..];
                         continue;
                     }
@@ -279,6 +309,9 @@ impl Scanner {
 
     /// One byte outside a body's data.
     fn step(&mut self, byte: u8) {
+        if matches!(self.state, State::Start | State::Head) {
+            self.head_bytes = self.head_bytes.saturating_add(1);
+        }
         let ends_line = self.cr && byte == b'\n';
         if self.cr && !ends_line {
             // A CR that does not end a line. `httparse` refuses it in a head
@@ -422,6 +455,10 @@ impl Scanner {
     /// The empty line that ends a head: the verdict on it, and the framing of
     /// the body after it.
     fn end_head(&mut self) {
+        if self.head_bytes > crate::serve::MAX_HEAD_BYTES && self.heads.over.get().is_none() {
+            self.heads.over.set(Some(self.heads.clean.get()));
+        }
+        self.head_bytes = 0;
         let framing = std::mem::take(&mut self.framing);
         // Two lengths, or a length beside `Transfer-Encoding`: `hyper` frames
         // the second by the encoding, and a proxy in front may have framed it
@@ -682,6 +719,50 @@ mod tests {
                 outcome(&reference),
                 "{shown:?}, a byte at a time"
             );
+        }
+    }
+
+    /// A head of exactly `MAX_HEAD_BYTES` is not oversized, and one byte more
+    /// is, whether it arrives in one read or a byte at a time. Two empty lines
+    /// before the request line count as `hyper`'s buffer counts them. The
+    /// verdict names the oversized request alone.
+    #[test]
+    fn a_head_one_byte_over_the_limit_is_oversized_however_it_is_read() {
+        use crate::serve::MAX_HEAD_BYTES;
+        let head_of = |length: usize, before: &[u8]| {
+            let mut head = before.to_vec();
+            head.extend_from_slice(b"GET / HTTP/1.1\r\nHost: a\r\nX-Pad: ");
+            let pad = length - head.len() - 4;
+            head.resize(head.len() + pad, b'p');
+            head.extend_from_slice(b"\r\n\r\n");
+            assert_eq!(head.len(), length);
+            head
+        };
+        let plain: &[u8] = b"GET / HTTP/1.1\r\nHost: a\r\n\r\n";
+        let rows = [
+            ("exactly the limit", head_of(MAX_HEAD_BYTES, b""), false),
+            ("one byte over", head_of(MAX_HEAD_BYTES + 1, b""), true),
+            (
+                "one byte over, with two empty lines first",
+                head_of(MAX_HEAD_BYTES + 1, b"\r\n\r\n"),
+                true,
+            ),
+        ];
+        for (name, head, over) in rows {
+            let mut bytes = plain.to_vec();
+            bytes.extend_from_slice(&head);
+            let mut whole = Scanner::default();
+            whole.feed(&bytes);
+            let mut split = Scanner::default();
+            for byte in &bytes {
+                split.feed(std::slice::from_ref(byte));
+            }
+            for scanner in [whole, split] {
+                let heads = scanner.heads();
+                assert!(!heads.oversized(0), "{name}: the plain request before it");
+                assert_eq!(heads.oversized(1), over, "{name}");
+                assert!(!heads.refused(1), "{name}: no defect besides its length");
+            }
         }
     }
 

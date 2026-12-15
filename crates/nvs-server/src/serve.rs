@@ -284,7 +284,9 @@ pub const MAX_HEADER_LINES: usize = 100;
 /// set here by name for that constant's reason: the bound is this server's and
 /// does not move with `hyper`'s version. A head of exactly this many bytes is
 /// answered, and one byte more is `431`
-/// (`rule:http-server/a-request-head-has-at-most-100-header-lines`).
+/// (`rule:http-server/a-request-head-has-at-most-100-header-lines`). `hyper`
+/// alone holds that only while the head arrives in pieces, so
+/// [`crate::heads::Scanner`] measures every head as well.
 ///
 /// **What it spends**, as `a_connection_holds_its_read_buffer_as_measured`
 /// reads it on one core on Windows. The buffer's capacity grows by doubling,
@@ -2233,11 +2235,20 @@ where
         // a dot-segment or an encoded separator. First, so a head two readers
         // read differently reaches nothing else, and closing, because whatever
         // followed it on this connection was read by a proxy that disagreed.
+        // A head past `MAX_HEAD_BYTES` that `hyper` framed in one read is
+        // answered here with the `431` `hyper` gives one it reads in pieces
+        // (`crate::heads`' module doc).
         let index = asked.get();
         asked.set(index + 1);
-        if heads.refused(index) || crate::mount::path_is_refused(request.uri().path()) {
+        let refused = if heads.oversized(index) {
+            Some(head_too_large())
+        } else if heads.refused(index) || crate::mount::path_is_refused(request.uri().path()) {
+            Some(malformed_head())
+        } else {
+            None
+        };
+        if let Some(mut refused) = refused {
             phase.set(Phase::Write);
-            let mut refused = malformed_head();
             policy.secure.fill(refused.headers_mut(), Scheme::Http);
             counted(
                 &mut refused,
@@ -3664,7 +3675,19 @@ fn preflighted(status: StatusCode) -> Response<Answer> {
 }
 
 fn malformed_head() -> Response<Answer> {
-    let mut response = empty(StatusCode::BAD_REQUEST);
+    closing_refusal(StatusCode::BAD_REQUEST)
+}
+
+/// The `431` for a head longer than [`MAX_HEAD_BYTES`] that `hyper` framed,
+/// which closes the connection as `hyper`'s own `431` does.
+fn head_too_large() -> Response<Answer> {
+    closing_refusal(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE)
+}
+
+/// An empty answer with `status` to a head the server could not read, which
+/// closes the connection.
+fn closing_refusal(status: StatusCode) -> Response<Answer> {
+    let mut response = empty(status);
     response.extensions_mut().insert(Refused::Malformed);
     response
         .headers_mut()

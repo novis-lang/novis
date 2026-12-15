@@ -374,6 +374,7 @@ pub enum Refused {
     /// The verb is not one of the eight HTTP methods Novis knows: `501`.
     Method,
     /// The request head could not be read, or its path has a dot segment: `400`.
+    /// A head longer than its limit: `431`.
     Malformed,
     /// The program threw a capability it was not granted, and did not catch it.
     Capability,
