@@ -384,6 +384,21 @@ shared with any chain goal that checks or lowers calls, so a side branch merges 
 **The goal file's edit claim (d40).** The user released the claim the retired interactive session of
 `has-key-read` held on this file, so the loop commits this goal's file and its handoff itself.
 
+**How stage 4 built the rows** (a session's call, by the ordering's security first, then latency).
+- **A row of a query without `withAttribute` is immortal and built once per unit**, not once per
+  core. An object built per core would join the live list of whichever context is current while
+  the set is built, and a teardown sweep would free it under the set. An immortal row is on no
+  list, every core reads it without writing a count, and `Core\Reflect`'s descriptions already
+  stand on the same soundness argument (`crates/nvs-runtime/src/descriptions.rs`). The owner bias
+  of § *Speed* is therefore not needed: a release of an immortal writes nothing.
+- **The recipe owns the row**, `FoundRow.built: Option<Arc<ImmortalRow>>`, so the arena lives as
+  long as every core's set that points into it; a set drops its arrays before its recipes.
+  `ImmortalRow` carries its own `unsafe impl Send` and `Sync`, argued as the descriptions are.
+- **A recipe is keyed before it is linked**, so a key never prints an address and a placed
+  function's recorded `ConstArray` read stays stable across compiles.
+- **The payload branch is the second**: an anonymous object is writable, so a `withAttribute` query
+  builds its rows at each evaluation.
+
 ## Stages
 
 ### 1. PropertyInfo says which hooks a property has, and MethodInfo names the class that declares a method
@@ -473,18 +488,27 @@ once the members build. Its brief names AGENTS.md § *Text an end user reads* an
 
 **Split:** none. The three `.nvst` cases may go to a writing subagent once the codegen test is green.
 
-- [ ] Check of § *Speed*, first: can a program write to or observe a change in an attribute payload
+- [x] Check of § *Speed*, first: can a program write to or observe a change in an attribute payload
   (`rule:attributes/payload-is-a-compile-time-constant`)? Record the branch that holds in
   `docs/rules/programs/classes.md`.
-- [ ] `crates/nvs-runtime/src/object.rs:1139`: the `FieldDefault` recipe for a `FoundClass` row (and
+  - [x] An anonymous object's fields are writable (`rule:types/shape-type`), so the second branch
+    holds, and the rule's **Memory** bullet says so.
+- [x] `crates/nvs-runtime/src/object.rs:1139`: the `FieldDefault` recipe for a `FoundClass` row (and
   for a payload, if the first item proved it immutable), and the owner bias on the row object.
+  - [x] `FieldDefault::Found(FoundRow)`, its codec tag 12, `FORMAT` 15.
+  - [x] The row is immortal (`ImmortalRow`, `crates/nvs-runtime/src/descriptions.rs`), so it needs
+    no owner bias: a retain or release of it writes nothing.
+  - [x] `FoundClass`'s `SLOT_TYPES` row, `NotReadBack(PROGRAM_CLASS)`.
 - [ ] `crates/nvs-ir/src/lower/expr.rs:403` and `:4142`: the query's `ExprInfo` lowers to one
   `ConstArray` read (`crates/nvs-ir/src/ir.rs:2802`), or to a per-evaluation build for a
   `withAttribute` query under the second branch.
+  - [x] Without `withAttribute`: one `ConstArray` of `Found` rows (`found_rows`).
+  - [x] `$class->name` reads the slot (`nvs_stdlib::core_property_slot`).
+  - [ ] With `withAttribute`: a per-evaluation build of rows with `matches`.
 - [ ] `crates/nvs-codegen/src/emit.rs:5423` and `crates/nvs-codegen/src/lib.rs:1922`: the `create`
   functions per listed class and `C`, registered on the class descriptor, and the `create()` call as
   a descriptor read and an indirect call, per § *`create()` dispatch*.
-- [ ] `crates/nvs-ir/src/lower/tests.rs:8290`: `a_class_query_lowers_to_one_constant_array_read_and_no_new`
+- [x] `crates/nvs-ir/src/lower/tests.rs:8290`: `a_class_query_lowers_to_one_constant_array_read_and_no_new`
   beside the enumeration's release test. Then `cargo test --lib a_class_query_lowers` once.
 - [ ] `crates/nvs-codegen/tests/program_classes.rs:1` (new): the five tests of the check `once`, the
   first counting allocations. Then `cargo test --test program_classes` once.
@@ -623,43 +647,49 @@ names, and § *Feature proofs*. The session reviews each against prose.md § *A 
 
 ### State
 
-Stage 3 is done: the 14 `program_classes_` tests and its three reject cases pass. Stage 4 has not
-started, and `nvs-ir` reads neither `ExprInfo::ProgramClasses` (tag 42) nor `FoundCreate` (tag 43).
+Stage 4 is half done. A query without `withAttribute` runs end to end: `foreach
+(Core\Program::classes<Plugin>() as var $class) { echo $class->name; }` prints each class, and
+`a_class_query_lowers_to_one_constant_array_read_and_no_new` passes.
 
-- `expand_classes` (`crates/nvs-types/src/program.rs:495`) lists, filters, gathers each class's
-  matches (`crate::retrieval::places_on_class`) and fits every constructor with `fit_listed`
-  (`program.rs:627`): `E0471` and `E0839` at the query.
-- `check_create` (`program.rs:670`), hooked at the top of `infer_method_call`
-  (`crates/nvs-types/src/expr/calls.rs:80`), checks `create()`'s arguments against `C`.
-  `check_creates` (`program.rs:767`) joins each `create()` with every query of its row type after
-  `after_walk` and reports `E0744`. Two queries of one row type share that `E0744`.
-- `core_property` (`program.rs:722`) puts the row's type arguments into `name` and `matches`, and
-  reports `E1028`. `readable` (`crates/nvs-types/src/core_lib.rs:1077`) seeds a `Core` property's
-  shape as a `Ty::Shape`, so `$m->attribute->label` reads.
-- `E1029` is raised in `read_filters`. `FORMAT` is 14.
+- `nvs-ir` lowers `ExprInfo::ProgramClasses { attribute: None }` to one `ConstArray` whose recipe is
+  `found_rows` (`crates/nvs-ir/src/lower/expr.rs`, beside `class_or_core_implementor`): one
+  `FieldDefault::Found(FoundRow { name, built: None })` per class.
+- `nvs-codegen` keys each recipe as `nvs-ir` wrote it, then links it
+  (`ConstantSlots::of(program, link)`, `crates/nvs-codegen/src/constants.rs`;
+  `Classes::link_constant`, `crates/nvs-codegen/src/lib.rs`). Linking builds the immortal row with
+  `nvs_stdlib::found_row` (`crates/nvs-stdlib/src/program.rs`): slots `name` (immortal string),
+  `matches` (`null`), `class` (`Value::class_desc` of the listed class). The recipe owns the row's
+  `Arc<ImmortalRow>`, so the arena outlives every core's array.
+- `Classes::slot` falls back to `nvs_stdlib::core_property_slot`, so a `FieldGet` on a `Core` class
+  reads a `CoreClass::properties` slot.
+- `withAttribute` queries and `FoundCreate` (tag 43) are not lowered yet: they still reach the
+  aborting body of `classes` and `create`.
 
 ### Next
 
-Stage 4, from its first item. `nvs-ir` does not read `ExprInfo::ProgramClasses` (tag 42) or
-`ExprInfo::FoundCreate` (tag 43) yet, so a program with a query compiles in the checker and fails
-in lowering.
+Stage 4, its two open items, then its tests.
 
-- [ ] `docs/rules/attributes/payload-is-a-compile-time-constant.md:1`: the payload check of § *Speed*.
-  Can a program write to or observe a change in an attribute payload? Start there and at the
-  anonymous object write path in `crates/nvs-types/src/expr/members.rs` (`Ty::Shape` arm, `:2520`). Record the
-  branch in `docs/rules/programs/classes.md`'s **Memory** bullet.
-- [ ] `crates/nvs-runtime/src/object.rs:1139`: the `FieldDefault` recipe for a row. A row object
-  that is built also needs `FoundClass`'s row in `SLOT_TYPES` (`crates/nvs-stdlib/src/instance.rs:296`),
-  three slots: `name`, `matches`, `class`. It has none yet.
-- [ ] `crates/nvs-ir/src/lower/expr.rs:403` and `:4142`: lower `ProgramClasses` to one `ConstArray`
-  read; `FoundCreate` to a descriptor read and an indirect call.
-- [ ] `crates/nvs-codegen/src/emit.rs:5423`, `crates/nvs-codegen/src/lib.rs:1922`: the `create`
-  functions per listed class and `C`.
-- The tests and cases the stage names after those.
+- [ ] `crates/nvs-ir/src/lower/expr.rs:407`: `withAttribute`, per evaluation (the rule's second
+  branch). Beside the `attribute: None` arm, build each row the
+  way `lower_program_instances_with` (`:4285`) builds its shape rows: an `open_enumerated_array`,
+  then per class a `FoundClass` row and a `matches` array of `{member, target, attribute}` shape
+  rows, each payload with `emit_const_arg`. `ProgramClasses.matches` (`FoundMatch`,
+  `crates/nvs-types/src/expr_table.rs:1861`) has the places. The row object is a `Core` class, so
+  `InstKind::New { class: "Core\\Program\\FoundClass" }` must reach `nvs_stdlib`'s descriptor in
+  codegen (`Classes::desc_or_core`, `crates/nvs-codegen/src/lib.rs`); check `emit_new` first. Its
+  `class` slot is a `ConstClass`-style descriptor value.
+- [ ] `crates/nvs-ir/src/lower/expr.rs:4355`: `create()`, § *`create()` dispatch*.
+  `FoundCreate` lowers to a read of the row's `class` slot
+  (slot 2), a lookup of the function registered for `C` on that descriptor, and an indirect call.
+  Codegen emits one function per listed class per distinct `C`
+  (`crates/nvs-codegen/src/lib.rs:1922` registers method rows; `ThunkTarget::Build` in
+  `lower_program_constructors`, `expr.rs:4355`, already writes a `new` from `C`'s parameters).
+- [ ] `crates/nvs-codegen/src/constants.rs:35`: then the new `crates/nvs-codegen/tests/program_classes.rs`
+  with the five `once` tests, the first counting allocations, then the three `.nvst` cases.
 
 Tests expected red until the gate looks at them: the reference and `nvs meta` snapshots that list every
 `Core` member (the new `classes` row, `FoundClass` and its card), any registry roster test that walks
-instance classes and wants a constructor or a dispatch row, any test that pins record `FORMAT` 13,
+instance classes and wants a constructor or a dispatch row, any test that pins record `FORMAT` 14,
 any test that says no `Core` class has a property, and `bun nv proofs` for the new members (stage 8
 pays them).
 
