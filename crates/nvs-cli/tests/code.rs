@@ -701,6 +701,44 @@ fn a_test_folder_that_passes_nvs_test_has_no_erring_file() {
     assert_eq!(err, "");
 }
 
+/// A test folder's bootstrap requires the file with the `autoload` line. One
+/// test file loads a helper class from another folder with `require`, and a
+/// plain test file uses that helper without loading it. `nvs test` compiles
+/// the folder as one program and passes. The index sees the same program, so
+/// `nvs code` counts neither test file as having errors.
+// covers: tools:cli/nvs-code
+#[test]
+fn a_test_folder_whose_files_require_helpers_has_no_erring_file() {
+    let boot = "<?nvs\nautoload('../src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n";
+    let bootstrap = "<?nvs\nrequire '../boot/autoload.nvs';\n";
+    let markup = "<?nvs\nclass Markup {\n    \
+                  public static function tag(): string {\n        return \"p\";\n    }\n}\n";
+    let a_test = "<?nvs\nrequire '../other/tests/Markup.nvs';\n\nuse Core\\Test;\nuse Shop\\Cart;\n\n\
+                  final class ATest {\n    #[Test]\n    public function tags(): void {\n        \
+                  Test::assertEquals(\"p\", Markup::tag());\n        \
+                  Test::assertEquals(10, Cart::MAX);\n    }\n}\n";
+    let b_test = "<?nvs\nuse Core\\Test;\nuse Shop\\Cart;\n\n\
+                  final class BTest {\n    #[Test]\n    public function tags(): void {\n        \
+                  Test::assertEquals(\"p\", Markup::tag());\n        \
+                  Test::assertEquals(10, Cart::MAX);\n    }\n}\n";
+    let dir = project(
+        "test-folder-requires",
+        &[
+            ("boot/autoload.nvs", boot),
+            ("other/tests/Markup.nvs", markup),
+            ("tests/bootstrap.nvs", bootstrap),
+            ("tests/ATest.nvs", a_test),
+            ("tests/BTest.nvs", b_test),
+        ],
+    );
+    let (out, err, ok) = run(&dir, "test", &["tests"]);
+    assert!(ok, "{out}{err}");
+
+    let (_, err, ok) = code(&dir, &["refs", r"Shop\Cart"]);
+    assert!(ok, "{err}");
+    assert_eq!(err, "");
+}
+
 // covers: tools:cli/nvs-code
 #[test]
 fn the_project_is_the_nearest_nvs_toml_at_or_above_the_working_directory() {

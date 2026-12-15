@@ -7,13 +7,15 @@ The server surveys the tree `nvs.check.scope` selects before its first analysis:
 `autoload` or `require` is walked as a program, and one whose `require` chain declares anything is a
 **lender**. A file belongs to a lender when the lender's `require` chain read it, when its path is under a root
 one of the lender's *own* declarations names — wherever that root is, inside the workspace or not — or
-when it lies under the directory of the lender's entry and is **plain**: its code writes neither
-`require` nor `autoload`. The lexer's tokens decide that, so the word in a comment or a string, or a
-member of that name, never counts, and a file without either word is plain without being lexed. The
-last is the editor's half of `rule:testing/a-directory-of-programs-is-one-test-program`: a directory
-`nvs test` runs is one program, so a plain test file beside the file that requires the bootstrap is
-analysed through the bootstrap's map, and a file that requires or declares anything is a program of its
-own. When such a file is analysed, the lender's declarations are placed behind the file's own, each still
+when it lies under the directory of the lender's entry and is either in a **test folder** or
+**plain**. A file is in a test folder unless it lies directly in a folder that holds an `nvs.toml` or
+a `package.toml` (`nvs_hir::lenders::test_folder` finds none there). A plain file's code writes
+neither `require` nor `autoload`. The lexer's tokens decide that, so the word in a comment or a
+string, or a member of that name, never counts, and a file without either word is plain without
+being lexed. The last is the editor's half of `rule:testing/a-directory-of-programs-is-one-test-program`:
+a directory `nvs test` runs is one program, so every test file beside the file that requires the
+bootstrap is analysed through the bootstrap's map, a test file that requires a helper included. A file
+whose `require` chain declares `autoload` is a lender of its own and borrows nothing. When such a file is analysed, the lender's declarations are placed behind the file's own, each still
 resolving against the directory of the file that wrote it, so a name lands on the file the real build
 lands it on.
 
@@ -93,28 +95,30 @@ from the top of a checkout of many projects walks one of them: a project's progr
 files, and a program in another project that loads them by a relative root is the case it gives up,
 which `--root` still reaches. `--root` and the note cost a check that succeeds nothing.
 
-**A plain file sees the program `nvs test` builds for its test folder.** `nvs test <folder>` compiles
-every file of the folder as one program, the bootstrap's `require` chain included
+**A file in a test folder sees the program `nvs test` builds for it.** `nvs test <folder>` compiles
+every file of the folder as one program, with every file their `require` chains read
 (`rule:testing/a-directory-of-programs-is-one-test-program`), so a test file may use a helper class
-another plain file of the folder declares, or one a file the bootstrap requires declares, and the run
-passes. When `nvs check` of a plain file still reports `E0303` or `E0306` for a name outside `Core`,
-one segment included, it gathers the other plain files of the file's test folder and every plain file
-the lender's `require` chain read (`nvs_hir::lenders::Lent`), and checks again. The test folder is the directory
+another file of the folder declares, one a file the bootstrap requires declares, or one another test
+file loads with `require`, and the run passes. When `nvs check` of a file that declares no map still
+reports `E0303` or `E0306` for a name outside `Core`, one segment included, it gathers the other files
+of the file's test folder, every file the lender's `require` chain read, and every file the `require`
+chain of one of those reads (`nvs_hir::lenders::Lent`), and checks again. The test folder is the directory
 of the lender's entry when that is below the project root and holds the file, otherwise the first
 folder below the project root that holds the file; a file directly in the root has none, since the
 root's own program holds it already. The walk loads one of those files only when a name it declares is
 wanted and neither the file's own declarations nor the borrowed map declare it, so the map outranks a
 sibling, and the loaded file is a root of its own that reports what any file the walk reached reports.
-A file that writes `require` or `autoload` is a program of its own: it sees no sibling, and lends
-none. The search for a lender runs first when a name a map could declare is missing, and the siblings
+A file whose chain declares `autoload` gathers nothing, as it borrows nothing. The search for a lender
+runs first when a name a map could declare is missing, and the siblings
 are gathered only when a name is still missing after it, so a class file its lender resolves pays
 nothing new. One definition serves the command and the server, the set `nvs test` compiles, so a file
-that passes a folder run passes a one-file check. It costs one listing of the test folder and one read
-and parse of each plain file in it and each plain file the lender read, once per failing check, and a
-third check of the file at most. The table it keeps is one path per declared name, O(files in the
-folder), for the length of one command. It reads only files of the project the check already reads.
+that passes a folder run passes a one-file check. It costs one listing of the test folder, one read
+and parse of each file in it and each file the lender read, and one `require`-chain walk of each of
+those that writes `require`, through one shared parse, once per failing check, and a third check of
+the file at most. The table it keeps is one path per declared name, O(files the folder's program
+reads), for the length of one command. It reads only files the folder's program reads.
 
-The server and `nvs code` see the same set by the same test. An analysis of a plain file that reports
+The server and `nvs code` see the same set by the same test. An analysis of a file that reports
 such a name gathers the table, with the open buffers in front of the files, and analyses the file again
 through it. The project root is the nearest folder with a manifest at or below the surveyed workspace,
 as for the command. Only a file under the surveyed workspace gathers one: under `nvs.check.scope =
@@ -124,8 +128,8 @@ nothing. Every file the table read is a dependency of the analysis, so an edit t
 republishes the file, and a change to a file the table read or to any file under its test folder frees
 the table, and the next analysis gathers it again. An edit's preview gathers its own table and keeps
 none, since it reads text that is not on disk. A file that reports no such name pays nothing. A file
-that does pays one listing of the folder, one parse of each plain file in it and a second analysis,
-once per change to a file of the folder. The kept table is one path per declared name and per file it
+that does pays one listing of the folder, one parse of each file in it, one chain walk of each that
+writes `require` and a second analysis, once per change to a file of the folder. The kept table is one path per declared name and per file it
 read, for each open or indexed file that needed one, freed with the survey.
 
 `nvs agent hook` checks the edited file as `nvs check` does, in the payload's working directory, but
@@ -139,7 +143,7 @@ read, because a declaration in an autoloaded file, or in a file one of them requ
 (`rule:programs/autoload`). Each autoloaded file is under a root of the map, so the root test owns it.
 A cold index then loads each file into one resolution: the program's own analysis, whose turn comes
 first. The one file this leaves unowned is one only an autoloaded file requires, outside every root.
-It borrows by the directory test when it is plain and under the entry's directory, and otherwise
+It borrows by the directory test when it is under the entry's directory and in a test folder or plain, and otherwise
 analyses as its own entry point.
 
 Nothing is configured for this. Where two lenders own one file, or hold it from one directory, the first
@@ -203,3 +207,6 @@ map for the length of one command.
   path is left out of its table, so a shared one would need that rule carried by every reader of it.
 - **Plain decided by a text search for the two words.** A test file whose comment says `require` was a
   program of its own, and every class its bootstrap maps was reported as unresolved.
+- **A file that writes `require` in a test folder as a program of its own.** `nvs test` compiles it
+  with every other file of the folder, so it and the files it requires belong to the folder's program,
+  and a one-file check reported errors the folder run never had.

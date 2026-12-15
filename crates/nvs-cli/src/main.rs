@@ -1387,10 +1387,11 @@ impl Looked {
 /// with that program's declarations behind the file's own. A file that
 /// declares its own map, or names nothing undeclared, is checked exactly once
 /// and nothing is searched. A file no program lends to keeps the first
-/// check's diagnostics. A plain file whose check still reports an undeclared
-/// name gathers the other plain files of its test folder and the plain files
-/// its lender read ([`nvs_hir::lenders::Lent`]), and is checked once more with
-/// them behind the borrowed map: the program `nvs test` compiles for it.
+/// check's diagnostics. A file that declares no map and whose check still
+/// reports an undeclared name gathers the other files of its test folder, the
+/// files its lender read and the files their `require` chains read
+/// ([`nvs_hir::lenders::Lent`]), and is checked once more with them behind the
+/// borrowed map: the program `nvs test` compiles for it.
 #[expect(
     clippy::too_many_arguments,
     reason = "one parameter per front-end question its four callers answer differently; a struct would be a second spelling of those callers"
@@ -1742,9 +1743,10 @@ fn front_end_in(
         // Both phases report an undeclared name: name resolution for a `use`,
         // an `extends` or the left of `::`, the type phase for a written type,
         // `new` and `::class`. So the search is decided once both have run.
-        // A name a map could declare starts the search for the lender. A plain
-        // file's undeclared name then gathers the other files of its test
-        // folder, the program `nvs test` compiles for it, and checks again.
+        // A name a map could declare starts the search for the lender. An
+        // undeclared name of a file that declares no map then gathers the
+        // other files of its test folder, the program `nvs test` compiles for
+        // it, and checks again.
         let mut again = false;
         if !looked_for_lender
             && let Some(root) = survey
@@ -1759,7 +1761,7 @@ fn front_end_in(
         }
         if !again
             && !gathered
-            && plain
+            && autoload.sites().is_empty()
             && let Some(root) = survey
             && diags.iter().any(nvs_hir::lenders::a_sibling_could_declare)
         {

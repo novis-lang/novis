@@ -16,9 +16,10 @@
 //! searches only the class file's own project. A plain test file sees a class
 //! another plain file of its test folder declares, with or without a bootstrap,
 //! and one a file the bootstrap requires declares, as `nvs test` of the folder
-//! does; a name nothing declares is still reported, a file that writes
-//! `require` sees no sibling, and a file the check reaches reports what a check
-//! of it alone reports.
+//! does; a name nothing declares is still reported. A file that writes
+//! `require` sees its folder's program too, and so does a plain file that uses
+//! a class a requiring sibling loads. A file the check reaches reports what a
+//! check of it alone reports.
 //!
 //! Through the built binary, because the survey's root is the working
 //! directory the command runs in.
@@ -614,26 +615,60 @@ fn a_plain_file_still_reports_a_class_no_sibling_declares() {
     assert!(stderr.contains("Missing"), "{stderr}");
 }
 
-/// A file that writes `require` is a program of its own and sees no sibling.
+/// A file that writes `require` is in its test folder's program too, as
+/// `nvs test tests` compiles it, so it sees a class a sibling declares.
+// covers: tools:cli/nvs-check
 #[test]
-fn a_file_that_requires_sees_no_sibling() {
-    let project = Project::new("requires-no-sibling");
+fn a_file_that_requires_sees_its_test_folders_program() {
+    let project = Project::new("requires-sibling");
     project.write("nvs.toml", "");
     project.write(
         "lib/util.nvs",
-        "<?nvs\nfunction util(): int {\n    return 1;\n}\n",
+        "<?nvs\nclass Util {\n    \
+         public static function one(): int {\n        return 1;\n    }\n}\n",
     );
     project.write("tests/Helper.nvs", HELPER);
     project.write(
         "tests/RunTest.nvs",
         "<?nvs\nrequire '../lib/util.nvs';\n\nfinal class RunTest {\n    \
-         public function counts(): int {\n        return Helper::count() + util();\n    }\n}\n",
+         public function counts(): int {\n        return Helper::count() + Util::one();\n    }\n}\n",
     );
 
-    let output = project.check(&["tests/RunTest.nvs"]);
-    let stderr = stderr(&output);
-    assert_eq!(output.status.code(), Some(1), "{stderr}");
-    assert!(stderr.contains("E0303"), "{stderr}");
+    let checked = project.check(&["tests/RunTest.nvs"]);
+    assert_eq!(checked.status.code(), Some(0), "{}", stderr(&checked));
+}
+
+/// A class that one test file loads with `require` is in the folder's
+/// program, so a plain sibling that uses it checks clean. The folder's
+/// bootstrap lends the program's map to both.
+// covers: tools:cli/nvs-check
+#[test]
+fn a_plain_file_sees_a_class_a_requiring_sibling_requires() {
+    let project = Project::new("requiring-sibling");
+    site(&project);
+    project.write(
+        "support/Markup.nvs",
+        "<?nvs\nnamespace Support;\n\nclass Markup {\n    \
+         public static function tag(): string {\n        return \"p\";\n    }\n}\n",
+    );
+    project.write(
+        "tests/bootstrap.nvs",
+        "<?nvs\nrequire '../site/main.nvs';\n",
+    );
+    project.write(
+        "tests/ATest.nvs",
+        "<?nvs\nrequire '../support/Markup.nvs';\n\nfinal class ATest {\n    \
+         public function tag(): string {\n        return \"a\";\n    }\n}\n",
+    );
+    project.write(
+        "tests/BTest.nvs",
+        "<?nvs\nuse App\\User;\nuse Support\\Markup;\n\nfinal class BTest {\n    \
+         public function tag(): string {\n        new User();\n        \
+         return Markup::tag();\n    }\n}\n",
+    );
+
+    let checked = project.check(&["tests/BTest.nvs"]);
+    assert_eq!(checked.status.code(), Some(0), "{}", stderr(&checked));
 }
 
 /// Every `error[...]` of a rendering whose `-->` location is in `file`, as its

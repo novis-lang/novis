@@ -17,6 +17,12 @@
 //! at the first lender that owns the checked file. It does that only when the
 //! checked file declares no map of its own and names something no file
 //! declares that a map could declare ([`a_map_could_declare`]). Both pick through [`choose`].
+//!
+//! A file in a test folder sees the program `nvs test` compiles for that
+//! folder (`rule:testing/a-directory-of-programs-is-one-test-program`). Its
+//! lender lends it the map whether or not the file writes `require`, and
+//! [`Lent`] adds what every other file of the folder declares, and what every
+//! file their `require` chains read declares.
 
 use std::borrow::Borrow;
 use std::path::{Path, PathBuf};
@@ -139,11 +145,10 @@ pub struct Lender {
     /// edit to one of them, or to a file that is not plain after it, can move
     /// the chain. An editor's index file reads this to keep a stored lender.
     requiring: Vec<PathBuf>,
-    /// The directory of its entry, under `canonical_key`. A plain file under
-    /// it, one whose code writes neither `require` nor `autoload`
-    /// ([`is_plain`]), borrows this map too.
-    /// That is how a directory `nvs test` runs as one program is analysed the
-    /// way it runs.
+    /// The directory of its entry, under `canonical_key`. A file under it
+    /// borrows this map too, when it is in a test folder or is plain: its code
+    /// writes neither `require` nor `autoload` ([`is_plain`]). That is how a
+    /// directory `nvs test` runs as one program is analysed the way it runs.
     dir: PathBuf,
     /// The map those declarations built. It says what the program claims and
     /// carries the sites it lends.
@@ -327,10 +332,14 @@ impl Lender {
 
     /// Whether this program lends its map to `path`: its `require` chain read the file,
     /// the file is under a root one of its own declarations names, or the file
-    /// is under the directory of its entry and is plain.
+    /// is under the directory of its entry and is in a test folder or plain.
     ///
-    /// `plain` says whether the code of `path` writes neither `require` nor
-    /// `autoload` ([`is_plain`]). It is asked only when the directory test
+    /// A file is in a test folder unless it lies directly in a folder that
+    /// holds an `nvs.toml` or a `package.toml`, which is where
+    /// [`test_folder`] finds none. `nvs test` compiles every file of a test
+    /// folder as one program, so a file that writes `require` belongs to it
+    /// too. `plain` says whether the code of `path` writes neither `require`
+    /// nor `autoload` ([`is_plain`]). It is asked only when the directory test
     /// needs it, so a caller can read the text lazily. Whether `path` is itself
     /// a lender is the caller's question: a lender never borrows.
     pub fn lends_to(&self, path: &Path, plain: impl FnOnce() -> bool) -> bool {
@@ -339,7 +348,17 @@ impl Lender {
 
     /// [`lends_to`](Self::lends_to) for a path [`At::of`] already resolved.
     fn lends_to_at(&self, at: &At, plain: impl FnOnce() -> bool) -> bool {
-        self.owns_at(at) || (at.key.starts_with(&self.dir) && plain())
+        self.owns_at(at)
+            || (at.key.starts_with(&self.dir) && (self.in_a_test_folder(&at.key) || plain()))
+    }
+
+    /// Whether `key`, under this program's directory, is in a test folder:
+    /// it does not lie directly in this directory when the directory holds a
+    /// project's manifest. Costs two existence tests for a file in that
+    /// directory, and nothing for any other.
+    fn in_a_test_folder(&self, key: &Path) -> bool {
+        key.parent()
+            .is_some_and(|parent| parent != self.dir || !holds_a_project(&self.dir))
     }
 
     /// Whether `path` belongs to this program by name rather than by place:
@@ -593,30 +612,29 @@ pub fn test_folder(root: &Path, path: &Path, lender: Option<&Lender>) -> Option<
     Some(root.join(first))
 }
 
-/// The files a plain file's check reads besides its own program, by the names
-/// they declare: every other plain file of its test folder ([`test_folder`])
-/// and every plain file its lender's `require` chain read.
+/// The files a check of a file in a test folder reads besides its own
+/// program, by the names they declare: every other file of its test folder
+/// ([`test_folder`]), every file its lender's `require` chain read, and every
+/// file the `require` chain of one of those reads.
 ///
 /// `nvs test` compiles a folder as one program: its entry requires every file
-/// of the folder, and so the bootstrap's `require` chain too. A class one of
-/// them declares resolves in every other one, and a check of one file sees the
-/// same set (`rule:ide/an-autoloaded-file-borrows-its-programs-map`). The walk
-/// loads a file of this table only when a name it declares is wanted and
+/// of the folder, and so every file their `require` chains read. A class one
+/// of them declares resolves in every other one, and a check of one file sees
+/// the same set (`rule:ide/an-autoloaded-file-borrows-its-programs-map`). The
+/// walk loads a file of this table only when a name it declares is wanted and
 /// neither the file's own declarations nor its `autoload` map declare it. Such
 /// a file is a root of its own and reports what any file the walk reached
-/// reports.
+/// reports. Of two files declaring one name, the first in path order is the
+/// one kept.
 ///
-/// A file that writes `require` or `autoload` is a program of its own
-/// ([`is_plain`]) and lends nothing. Of two files declaring one name, the first
-/// in path order is the one kept.
-///
-/// Cost: one listing of the test folder, and one read and parse of each plain
-/// file in it and of each plain file the lender read, done once per check and
-/// only for a plain file whose first check reported an undeclared name. The
-/// table keeps one path per declared name and one per file it read, O(files in
-/// the folder), and lives as long as the check. The editor keeps it for each
-/// file that needed one, until a file it read, or a file under its folder,
-/// changes ([`touches`](Self::touches)).
+/// Cost: one listing of the test folder, one read and parse of each file in it
+/// and of each file the lender read, and one `require`-chain walk of each of
+/// those files that writes `require`, through one shared parse. It is done once
+/// per check and only for a file whose first check reported an undeclared
+/// name. The table keeps one path per declared name and one per file it read,
+/// O(files the folder's program reads), and lives as long as the check. The
+/// editor keeps it for each file that needed one, until a file it read, or a
+/// file under its folder, changes ([`touches`](Self::touches)).
 #[derive(Clone, Debug, Default)]
 pub struct Lent {
     by_name: FxHashMap<QName, PathBuf>,
@@ -628,8 +646,8 @@ pub struct Lent {
 }
 
 impl Lent {
-    /// The table for the plain file `path` under `root`, whose program
-    /// `lender` lends its map to it, if one does.
+    /// The table for the file `path` under `root`, whose program `lender`
+    /// lends its map to it, if one does.
     #[must_use]
     pub fn gather(root: &Path, path: &Path, lender: Option<&Lender>) -> Self {
         Self::gather_in(root, path, lender, SourceMap::new())
@@ -638,12 +656,7 @@ impl Lent {
     /// [`gather`](Self::gather), reading each file through `map`, so a buffer
     /// overlaid on it replaces the file on disk.
     #[must_use]
-    pub fn gather_in(
-        root: &Path,
-        path: &Path,
-        lender: Option<&Lender>,
-        mut map: SourceMap,
-    ) -> Self {
+    pub fn gather_in(root: &Path, path: &Path, lender: Option<&Lender>, map: SourceMap) -> Self {
         let own = canonical_key(path);
         let folder = test_folder(root, path, lender);
         let mut files: Vec<PathBuf> = folder
@@ -661,17 +674,40 @@ impl Lent {
         files.sort();
         files.dedup();
         files.retain(|file| *file != own);
-        let mut by_name = FxHashMap::default();
+        // Each file that writes `require` brings the files its chain reads,
+        // as the entry `nvs test` writes for the folder requires it.
+        let mut survey = Survey::over(map);
+        let mut chained = Vec::new();
         for file in &files {
-            let Ok(id) = map.load(file) else {
+            let Ok(id) = survey.map.load(file) else {
                 continue;
             };
-            let src = map.file(id);
-            if !is_plain(src.text()) {
+            if is_plain(survey.map.file(id).text()) {
                 continue;
             }
-            let stmts = parse_file(src, &mut Diagnostics::new());
-            for name in crate::autoload::declared_names(&stmts, src) {
+            let mut diags = Diagnostics::new();
+            let mut kept = Kept(&mut survey.parsed, None);
+            let stmts = kept.parse(survey.map.file(id), &mut diags);
+            let (_, loaded, _) =
+                resolve_chain(id, stmts, &mut survey.map, &mut diags, Some(&mut kept));
+            chained.extend(
+                loaded
+                    .iter()
+                    .filter_map(|file| survey.map.file(file.id).path().map(canonical_key)),
+            );
+        }
+        files.extend(chained);
+        files.sort();
+        files.dedup();
+        files.retain(|file| *file != own);
+        let mut by_name = FxHashMap::default();
+        for file in &files {
+            let Ok(id) = survey.map.load(file) else {
+                continue;
+            };
+            let mut kept = Kept(&mut survey.parsed, None);
+            let stmts = kept.parse(survey.map.file(id), &mut Diagnostics::new());
+            for name in crate::autoload::declared_names(&stmts, survey.map.file(id)) {
                 by_name.entry(name).or_insert_with(|| file.clone());
             }
         }

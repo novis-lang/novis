@@ -1557,11 +1557,13 @@ impl Analysed {
             .chain(self.manifests.iter().cloned())
     }
 
-    /// Whether the entry is plain and reports a name another plain file of its
-    /// test folder could declare ([`nvs_hir::lenders::a_sibling_could_declare`]),
-    /// which is when [`analyse_through`] gathers that folder's table.
+    /// Whether the entry declares no `autoload` map and reports a name another
+    /// file of its test folder could declare
+    /// ([`nvs_hir::lenders::a_sibling_could_declare`]), which is when
+    /// [`analyse_through`] gathers that folder's table. A lender never
+    /// borrows, and it gathers nothing either.
     fn wants_siblings(&self) -> bool {
-        nvs_hir::lenders::is_plain(self.map.file(self.entry).text())
+        self.autoload.sites().is_empty()
             && self
                 .diags
                 .iter()
@@ -2017,9 +2019,7 @@ fn resolve_lent(
     // program's (`rule:ide/an-open-document-is-its-own-entry-point`).
     let lender = reads.lender_for(key);
     let none = nvs_hir::lenders::Lent::default();
-    let siblings = siblings
-        .filter(|_| nvs_hir::lenders::is_plain(map.file(entry).text()))
-        .unwrap_or(&none);
+    let siblings = siblings.unwrap_or(&none);
     let mut lent = lender.map_or_else(Vec::new, |lender| lender.declaring().to_vec());
     lent.extend(siblings.read().iter().cloned());
     let program = lender.map(|lender| lender.entry().to_path_buf());

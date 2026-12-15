@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-cli/src/code.rs, crates/nvs-lsp/src/disk_index.rs, crates/nvs-cli/tests/code.rs]
   - id: 3
     title: "a file in a test folder sees the program nvs test compiles for the folder"
-    status: open
+    status: done
     context: [crates/nvs-hir/src/lenders.rs, docs/rules/ide/an-autoloaded-file-borrows-its-programs-map.md, docs/rules/testing/a-directory-of-programs-is-one-test-program.md, crates/nvs-cli/tests/check_borrow.rs]
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
@@ -184,6 +184,20 @@ plain file now.
   `tests/RunTest.nvs` requires `../lib/util.nvs`, uses `Helper` from `tests/Helper.nvs`, and checks
   with no error.
 
+**What "in the lender's test folder" is, inside `lends_to_at`.** `lends_to_at` has no project root,
+so it asks `Lender::in_a_test_folder` (`lenders.rs`): a file under the lender's directory is in a test
+folder unless it lies directly in that directory and the directory holds an `nvs.toml` or a
+`package.toml`. That is where `test_folder` finds none when the survey root is the project root. A
+plain file still borrows there, as before. **Cost:** two existence tests for a file directly in the
+lender's directory, nothing for any other.
+
+**A lender gathers nothing, as it borrows nothing.** The gather's gate is now "the file declares no
+map of its own" (`autoload.sites().is_empty()`, own sites only, in `nvs check` and in
+`Analysed::wants_siblings`), in place of "the file is plain". So a web entry that requires the
+bootstrap never sees the other files of its folder, and its missing name stays an error. The
+editor's filter that dropped a kept table for a file that is not plain (`document.rs`, `analyse`) is
+gone: a table is kept only for a file that wanted one.
+
 **Cost.** Tooling only, nothing at runtime. Per refactoring: one walk per distinct indexing entry of
 the files it checks, in place of one per reader. Memory falls with the walks.
 
@@ -243,27 +257,27 @@ after stage 3. The session builds once they end.
 
 **Does:** § *A file in a test folder sees the program `nvs test` compiles for the folder*.
 
-- [ ] `crates/nvs-hir/src/lenders.rs:341`: `lends_to_at` lends to a file in the lender's test folder
+- [x] `crates/nvs-hir/src/lenders.rs:341`: `lends_to_at` lends to a file in the lender's test folder
   whether or not it is plain. `lenders.rs:641`: `gather_in` walks each non-plain file's `require`
   chain and adds what it declares. The module doc (`lenders.rs:1`) says so.
   `rule:ide/an-autoloaded-file-borrows-its-programs-map`.
-- [ ] `crates/nvs-cli/src/main.rs:1742`: `nvs check <file>` takes the lender and gathers the table for
+- [x] `crates/nvs-cli/src/main.rs:1742`: `nvs check <file>` takes the lender and gathers the table for
   a file in a test folder that is not plain. `crates/nvs-lsp/src/document.rs:1378` and
   `document.rs:1564`: the editor and the index do the same. Then `cargo build` and
   `cargo clippy --all-targets -- -D warnings`.
-- [ ] `crates/nvs-cli/tests/check_borrow.rs:619`: the rewrite and rename of the last bullet of § *A
+- [x] `crates/nvs-cli/tests/check_borrow.rs:619`: the rewrite and rename of the last bullet of § *A
   file in a test folder*. A new test beside it, `a_plain_file_sees_a_class_a_requiring_sibling_requires`:
   `tests/bootstrap.nvs` requires the entry that autoloads `src/`, `tests/ATest.nvs` requires
   `../support/Markup.nvs`, and the plain `tests/BTest.nvs` uses `Markup`. It checks with no error.
-- [ ] `crates/nvs-cli/tests/code.rs:642`: a new test beside
+- [x] `crates/nvs-cli/tests/code.rs:642`: a new test beside
   `a_test_folder_that_passes_nvs_test_has_no_erring_file`,
   `a_test_folder_whose_files_require_helpers_has_no_erring_file`. It uses the layout of § *Why*'s last
   paragraph, runs `nvs test` on the folder (green), then `nvs code refs`, and the warning names no file.
   Then `cargo test --test check_borrow --test code` once.
-- [ ] `docs/rules/ide/an-autoloaded-file-borrows-its-programs-map.md:13` and
+- [x] `docs/rules/ide/an-autoloaded-file-borrows-its-programs-map.md:13` and
   `docs/rules/testing/a-directory-of-programs-is-one-test-program.md:38`: the rule text and the
   Declined bullet of § *A file in a test folder*.
-- [ ] `website/src/data/changes.json:1`: one entry of kind `fixed`, `breaking: false`, for the
+- [x] `website/src/data/changes.json:1`: one entry of kind `fixed`, `breaking: false`, for the
   `nvs code` and `nvs check` features. In plain words: a test file that uses a helper class that
   another test file of its folder loads with `require` no longer shows an error in the editor, in
   `nvs code` or in `nvs check <file>`.
@@ -277,24 +291,26 @@ after stage 3. The session builds once they end.
 
 ### State
 
-Stages 1 and 2 are done. Stage 1: `checked_creating` (`crates/nvs-lsp/src/refactor.rs`) analyses
-each distinct indexing entry once per pass; `cargo test --test refactor` is green, 9 of 9.
+Stages 1 to 3 are done. Stage 1: `checked_creating` (`crates/nvs-lsp/src/refactor.rs`) analyses
+each distinct indexing entry once per pass; `cargo test --test refactor` is green, 9 of 9. Stage 2:
+`FirstError::message` (`crates/nvs-lsp/src/index.rs:434`), index `FORMAT` 13, and `Erring`
+(`crates/nvs-cli/src/code.rs:652`) prints `path:line  CODE  message` and adds `"message"` to the JSON.
 
-Stage 2: `FirstError` (`crates/nvs-lsp/src/index.rs:434`) has `message`, built by `FirstError::of`,
-which both the index's `record` and `query::outline_of` call; `one_line` writes each line break as a
-space. `disk_index.rs` writes the message after `start` and reads it through `one_line` again;
-`FORMAT` is 13. `Erring` (`crates/nvs-cli/src/code.rs:652`) keeps it escaped, `shown` prints
-`path:line  CODE  message`, and `json` adds `"message"`. `cargo test --test code error` is green, 4 of
-4, with the new `the_error_warning_prints_each_files_first_error_message`. The rule sentence and the
-`changes.json` entry (for both stage 1 and stage 2) are in; `proofs --owed` names nothing and
-`site --check changes` is ok.
+Stage 3: `Lender::lends_to_at` lends to a file in a test folder whether or not it is plain
+(`Lender::in_a_test_folder`), and `Lent::gather_in` walks each non-plain file's `require` chain
+through one `Survey` and adds what every file it read declares. `nvs check` and the editor gather
+for a file that declares no map of its own, in place of a plain one. `cargo test --test check_borrow
+--test code` is green, 22 and 114, with the renamed
+`a_file_that_requires_sees_its_test_folders_program` and the new
+`a_plain_file_sees_a_class_a_requiring_sibling_requires` and
+`a_test_folder_whose_files_require_helpers_has_no_erring_file`; the two new ones were red with the
+code change stashed. Both rules, the `fixed` entry in `changes.json`, `rules --check` and
+`site --check changes` are done. `crates/nvs-lsp/tests/autoload.rs` was not run; a case there that
+pins a requiring file as a program of its own would go red at the gate.
 
 ### Next
 
-Stage 3. It starts at `crates/nvs-hir/src/lenders.rs:341` (`Lender::lends_to_at`) and
-`lenders.rs:641` (`Lent::gather_in`), then `crates/nvs-cli/src/main.rs:1759` and
-`crates/nvs-lsp/src/document.rs:1378` and `:1564`. `a_file_that_requires_sees_no_sibling`
-(`crates/nvs-cli/tests/check_borrow.rs:619`) is expected to go red until it is rewritten. Then stage
-4 closes the goal with `bun nv close --goal code-writes-fast`.
+Stage 4 closes the goal: `cargo build`, `cargo clippy --all-targets -- -D warnings`, this goal's
+tests by name, and `bun nv close --goal code-writes-fast`, each red it names fixed.
 
 ### Backlog

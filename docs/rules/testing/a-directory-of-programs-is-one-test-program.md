@@ -35,10 +35,10 @@ the same files by hand would.
   was.
 - **The configuration is folded for the directory.** An `[[app]]` block whose `root` contains it
   applies; an `entry` glob names a file and matches no directory.
-- **The editor reads the directory the same way.** A plain file under the directory of a file that
+- **The editor reads the directory the same way.** Every file under the directory of a file that
   requires the bootstrap is analysed through that bootstrap's map
-  (`rule:ide/an-autoloaded-file-borrows-its-programs-map`). `nvs check` of one plain file also sees
-  the classes the other plain files of its folder declare, and those a file the bootstrap requires
+  (`rule:ide/an-autoloaded-file-borrows-its-programs-map`). `nvs check` of one file also sees the
+  classes the other files of its folder declare, and those a file their `require` chains read
   declares, so a file that passes a run of its folder passes a check of the file alone.
 - **The walk skips three kinds of folder below the named one:** a linked folder, a cache a
   `CACHEDIR.TAG` marks, and a folder where `package.toml` is a file, named or not. A package's files

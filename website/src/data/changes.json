@@ -1,6 +1,15 @@
 {
   "entries": [
     {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "tools:cli/nvs-code",
+        "tools:cli/nvs-check"
+      ],
+      "text": "A test file can use a helper class that another test file in its folder loads with `require`. The editor, `nvs code` and `nvs check <file>` no longer show an error for it. A test file that loads a helper with `require` also sees the classes of its folder."
+    },
+    {
       "kind": "changed",
       "breaking": false,
       "features": [
