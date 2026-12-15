@@ -276,13 +276,14 @@ or one plain `=` in the same method gives it a value.
 
 ### State
 
-Written on 2026-12-15. Every stage is done. The DONE was refused: the `dispatch`, `callables` and
-`reflect` checks all run `cargo test --test index`, and two of its index-shape tests were red.
-`the_crate_has_exactly_one_symbol_index_construction_site` refused `reach.rs` naming
-`SymbolIndex::value_call_arity` by value, so the method moved onto `Occurrence`
-(`crates/nvs-lsp/src/index.rs`, `impl Occurrence`). `every_reader_queries_the_one_index` lacked
-`reflected`, `reflection_names` and `value_call_arity` in the call graph's list, and has them now.
-`cargo clippy --all-targets -- -D warnings` is green and `cargo test --test index` is 36 of 36.
+Written on 2026-12-15. Every stage is done. The second DONE was refused because `close` was red.
+`site --check snippets` named three snippets where "`nvs lsp` sent no semantic tokens (exit 0)".
+That check wrote its whole LSP session at once, `exit` included, and the front kills its analysis
+process 2 s after `exit` (`crates/nvs-lsp/src/front.rs`, `KILL_AFTER`). A debug build on a busy
+machine answered the tokens request later than that. `snippetTaint` in `tools/nv/cmd/site.ts` now
+sends the session through `lspTalk`, so `exit` goes out only after `shutdown` is answered.
+`tools/nv/test/tainted-ranges.test.ts` pins this. `bun nv close --goal reach-follows-dispatch`
+is green.
 
 ### Next
 

@@ -26,6 +26,11 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **A tool that talks to `nvs lsp` writes `exit` only after `shutdown` is answered.** In
+  `reach-follows-dispatch`'s close, `site --check snippets` wrote its whole session at once. The
+  front kills its analysis process 2 s after `exit`, so three snippets got no semantic tokens on a
+  busy machine, and were green alone. Send a session with `lspTalk(lspParts(...))`. See
+  `tools/nv/lib/lsp.ts`.
 - **A refactor across the stdlib owes the website and the perf ledger at its close, even when it
   moves no feature.** In `values-own-their-references`' close, `close` named 344 moved behaviour
   hashes, 690 stale stamps and 568 stale perf figures, and the handoff expected no red. Plan the
