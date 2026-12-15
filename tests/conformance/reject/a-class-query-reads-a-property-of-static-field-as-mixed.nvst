@@ -1,0 +1,27 @@
+--TEST--
+A `withAttribute` query does not bind `static` in the attribute's fields: an element of an `array<property<static>>` field is `mixed` in `matches`, so it is not a typed property name there, `rule:attributes/a-declaration-names-its-class-with-static` and `rule:programs/classes`
+--FILE--
+<?nvs
+attribute Search on class { fields: array<property<static>> }
+
+interface Page {}
+
+#[Search(fields: ['title'])]
+class Post implements Page {
+    public string $title = '';
+}
+
+class Probe {
+    public static function wantsInt(int $n): int { return $n; }
+}
+
+foreach (Core\Program::classes<Page>({ withAttribute: Search::class }) as var $row) {
+    echo Probe::wantsInt($row->matches[0]->attribute->fields), "\n";
+}
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0401]: expected `int`, found `array<mixed>`
+%A
+error: aborting due to 1 error
+To read what a code means and how to fix it, run `nvs agent show <code>`.

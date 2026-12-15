@@ -34,10 +34,13 @@ properties. `property<static>` takes one name, and `array<property<static>>` a l
   (`rule:attributes/retrieval-folds-while-checking`), so the target is always known.
   A target that names no declaration is `E0730`, and `static` in the type argument reports nothing
   more there (`rule:types/one-mistake-reports-once`).
-  `Core\Router\Match::attribute<T>` and the `withAttribute` filter of `Core\Program::classes`
-  (`rule:programs/classes`) do not bind it: `static` in the declaration's fields is the error type
-  there, with no diagnostic. The fix is to type each payload once per listed class, with `static`
-  bound to that class, and join the shapes, taken when a listed attribute first names `static`.
+  `Core\Router\Match::attribute<T>` does not bind it: `static` in the declaration's fields is the
+  error type there, with no diagnostic. The `withAttribute` filter of `Core\Program::classes`
+  (`rule:programs/classes`) does not bind it either: an element of a `property<static>` field is
+  `mixed` in `matches`, so a use that needs another type is the ordinary mismatch
+  (`tests/conformance/reject/a-class-query-reads-a-property-of-static-field-as-mixed.nvst`). The fix
+  is to type each payload once per listed class, with `static` bound to that class, and join the
+  shapes, taken when a listed attribute first names `static`.
 - **A string literal in a payload at a `property<C>` field is read as a written name**, as an array
   element too, exactly as a literal at a key parameter is (`rule:types/property-key`). A public declared
   property of `C`, its ancestors' included, makes it a `property<C>`. Any other name, a `private` one

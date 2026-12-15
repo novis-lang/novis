@@ -1548,7 +1548,9 @@ read, so a left-out parameter the template uses leaves the help and no fix.
 of the class that declares the method), an enum case, and a reflective act on the member. A route
 link or route test written as a call is a use of the method it names. A call or property access on
 a receiver whose type is a union is a use of the member on every class of the union.
-`Core\Program::classes` is a use of each class it lists ([`programs/classes`](programs.md#programs-classes)). A property default, a parameter default and an attribute's payload
+`Core\Program::classes` is a use of each class it lists and of each one's constructor, whether or
+not a row's `create()` is called, because a row passed elsewhere no longer knows its query
+([`programs/classes`](programs.md#programs-classes), `crates/nvs-cli/tests/restrict_use_forms.rs`). A property default, a parameter default and an attribute's payload
 are read as a body is, so a constant or a case named there is a use too, on an anonymous function's
 parameter as well. A type position, an `is` test and `catch` are not uses, so allowed
 code can pass a restricted object through typed signatures. The checker keeps one reader for every

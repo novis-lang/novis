@@ -112,6 +112,24 @@ fn a_class_query_uses_every_class_it_lists() {
 }
 
 #[test]
+fn a_class_query_that_creates_uses_each_listed_constructor() {
+    let plugin = "<?nvs\nnamespace Framework;\n\ninterface Plugin\n{\n}\n";
+    let secret = "<?nvs\nnamespace Framework;\n\nclass Secret implements Plugin\n{\n    public function constructor()\n    {}\n}\n";
+    let list = "<?nvs\nnamespace Shop;\n\nclass Plugins\n{\n    public static function count(): uint\n    {\n        foreach (Core\\Program::classes<Framework\\Plugin>() as var $row) {\n            $row->create();\n        }\n        return 1;\n    }\n}\n";
+    let main = entry("echo Shop\\Plugins::count(), \"\\n\";\n");
+    refused_only_when_restricted(
+        &[
+            ("main.nvs", &main),
+            ("framework/Plugin.nvs", plugin),
+            ("framework/Secret.nvs", secret),
+            ("shop/Plugins.nvs", list),
+        ],
+        "Framework\\Secret::constructor",
+        "Plugins.nvs:8",
+    );
+}
+
+#[test]
 fn a_late_static_constant_read_uses_the_constant() {
     let base = "<?nvs\nnamespace Framework;\n\nclass Base\n{\n    public const int LIMIT = 3;\n}\n";
     let child = "<?nvs\nnamespace Shop;\n\nclass Child extends Framework\\Base\n{\n    public static function limit(): int\n    {\n        return static::LIMIT;\n    }\n}\n";

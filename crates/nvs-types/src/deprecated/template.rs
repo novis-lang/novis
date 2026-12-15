@@ -705,11 +705,13 @@ pub(crate) fn resolved_where(
                     out.extend(resolved_where(arm, env, keep));
                 }
             }
-            // A class query is a use of every class it lists. Its `create()`
-            // runs a constructor only once a later stage lowers it.
+            // A class query is a use of every class it lists and of each one's
+            // constructor. A row can reach `create()` far from its query, so the
+            // query is the one place that names every constructor a row may run.
             ExprInfo::ProgramClasses { classes, .. } => {
                 for class in classes {
                     add(&mut out, class, &|| Member::Type, Visibility::Public);
+                    method(class, "constructor", &mut out);
                 }
             }
             // `create()` names no class of its own: the query it came from
