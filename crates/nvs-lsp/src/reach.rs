@@ -174,7 +174,7 @@ pub fn reach(index: &SymbolIndex, method: &str) -> Reach {
 /// (`E0793`), so a count is the most it takes. A method the index has no
 /// declaration of fits every call.
 fn fits(declared: Option<&Declaration>, call: &Occurrence) -> bool {
-    let Some(count) = SymbolIndex::value_call_arity(call) else {
+    let Some(count) = call.value_call_arity() else {
         return true;
     };
     declared.is_none_or(|declared| count <= declared.parameters.len())

@@ -392,6 +392,15 @@ pub struct Occurrence {
     pub caller: Option<Arc<str>>,
 }
 
+impl Occurrence {
+    /// The argument count of an entry of [`SymbolIndex::calls_a_value`], and
+    /// `None` where the value may take any count.
+    #[must_use]
+    pub fn value_call_arity(&self) -> Option<usize> {
+        self.symbol.strip_prefix(VALUE_CALL)?.parse().ok()
+    }
+}
+
 /// One `use` import a file writes.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Import {
@@ -3942,7 +3951,7 @@ impl SymbolIndex {
     /// that is not a method reference or a closure written in the call. Each
     /// one's caller is the method it is written in.
     ///
-    /// [`Self::value_call_arity`] reads the parameter count off an entry, and
+    /// [`Occurrence::value_call_arity`] reads the parameter count off an entry, and
     /// a method taken as a value may run where the count fits it.
     #[must_use]
     pub fn calls_a_value(&self) -> Vec<&Occurrence> {
@@ -3952,13 +3961,6 @@ impl SymbolIndex {
             .flatten()
             .filter_map(|(path, at)| self.files.get(&**path)?.unfollowed.get(*at))
             .collect()
-    }
-
-    /// The argument count of an entry of [`Self::calls_a_value`], and `None`
-    /// where the value may take any count.
-    #[must_use]
-    pub fn value_call_arity(call: &Occurrence) -> Option<usize> {
-        call.symbol.strip_prefix(VALUE_CALL)?.parse().ok()
     }
 
     /// Every `new` that runs the constructor `ctor` by name, in file and then

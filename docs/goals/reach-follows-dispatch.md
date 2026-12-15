@@ -276,14 +276,13 @@ or one plain `=` in the same method gives it a value.
 
 ### State
 
-Written on 2026-12-15. Every stage is done. Stage 5 closed the goal: `cargo build` and `cargo clippy
---all-targets -- -D warnings` are green, and the goal's 13 tests pass by name (`cargo test --test
-index` 11, `cargo test --test code` 2). The first `bun nv close --goal reach-follows-dispatch` was
-red on stale renders (`docs/rules/ide.md`, `docs/rules/tooling.md`, `website/public/llms-full.txt`)
-and on the `/reference/cli/nvs-code/` questions; those are rendered, rewritten and stamped, and the
-second close is green. The decisions only this file held (one kind of edge, `forClass` counting the
-classes below) are now in `crates/nvs-lsp/src/reach.rs`'s module doc; the rest were already in the
-two rules and `index.rs`.
+Written on 2026-12-15. Every stage is done. The DONE was refused: the `dispatch`, `callables` and
+`reflect` checks all run `cargo test --test index`, and two of its index-shape tests were red.
+`the_crate_has_exactly_one_symbol_index_construction_site` refused `reach.rs` naming
+`SymbolIndex::value_call_arity` by value, so the method moved onto `Occurrence`
+(`crates/nvs-lsp/src/index.rs`, `impl Occurrence`). `every_reader_queries_the_one_index` lacked
+`reflected`, `reflection_names` and `value_call_arity` in the call graph's list, and has them now.
+`cargo clippy --all-targets -- -D warnings` is green and `cargo test --test index` is 36 of 36.
 
 ### Next
 
@@ -293,3 +292,6 @@ Nothing: the goal is reached, and its DONE runs its checks. Tests expected to go
 
 - The newcomer review of the `nvs code` reference also named terms outside `reach` that the page
   never explains: `extract`, `implement`, `inline`, `signature`, `schemaVersion` and `nearest`.
+- `never_stale::a_content_checked_load_of_an_unchanged_tree_analyses_nothing` was red once in a
+  whole `cargo test --test index` run that took 16 s on a busy machine. It was green alone and in
+  the next whole run (0.9 s). It may depend on timing; it was not investigated.
