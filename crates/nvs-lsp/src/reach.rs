@@ -45,7 +45,13 @@
 //!
 //! A direct `T::f()` and a `new T()` also count as calls that may run an
 //! override of `T`'s method: the graph does not tell a call that dispatches
-//! from one that does not, and the count stays a bound from above.
+//! from one that does not, and the count stays a bound from above. Telling
+//! them apart would need a flag on every occurrence on disk and a second kind
+//! of edge, for a count that may be too high anyway, so the index keeps one
+//! kind of edge (*Simplicity*). For the same reason a traced
+//! `Reflect::forClass` also counts the classes below it, though the runtime
+//! checks that `call`'s object is exactly that class: only a `forObject` on a
+//! variable is a bound.
 //!
 //! [`Reach::at_least`] is set where a call the walk cannot follow could reach
 //! a visited method: a `ClassInfo` `call` whose class and name the index
