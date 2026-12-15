@@ -399,8 +399,8 @@ fn a_require_added_to_a_required_file_lends_the_map_onward() {
 /// A plain file under the directory of a lender's entry borrows its map,
 /// though nothing requires it and no root claims it: it is what `nvs test`
 /// runs when the directory is named, and the editor reads it the same way. A
-/// file in that directory that requires something is a program of its own
-/// and borrows nothing.
+/// file in that directory that writes `require` is in the folder's program
+/// too, and borrows the same map.
 #[test]
 fn a_plain_file_under_a_lenders_directory_borrows_its_map() {
     let (dir, root) = application("plain");
@@ -419,9 +419,9 @@ fn a_plain_file_under_a_lenders_directory_borrows_its_map() {
     let read = tails(&lent);
     assert!(read.contains(&"public/index.nvs".to_owned()), "{read:?}");
 
-    let alone = analyse(&documents, &dir.uri("app/tests/own.nvs")).expect("it is open");
-    assert!(codes(&alone).contains(&"E0306"), "{:?}", codes(&alone));
-    assert!(alone.lent.is_empty());
+    let requiring = analyse(&documents, &dir.uri("app/tests/own.nvs")).expect("it is open");
+    assert_eq!(codes(&requiring), Vec::<&str>::new());
+    assert!(!requiring.lent.is_empty());
 }
 
 /// A plain test file sees a class another plain file of its test folder
