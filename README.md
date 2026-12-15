@@ -130,10 +130,9 @@ This section shows what comes next for Novis. There are no dates. The
 <!-- roadmap:start (bun nv site --roadmap writes this list from website/src/data/roadmap.json) -->
 The work is in the order it is planned. The order can change.
 
-1. **Complete test reach.** *Working on it now.* `nvs code reach` finds every test that can run a method. It follows calls through interfaces, overrides and callable values.
-2. **One compiler for every command.** `nvs run`, `nvs test`, `nvs check`, the server and the editor compile your code the same way. They reuse each other's results, so no command gets slower because another command ran before it.
-3. **Faster reloads.** In development mode, the server serves a changed file within 200 ms of the save. A large program reloads as fast as a small one.
-4. **Debug viewer from the editor.** `nvs debug list` shows every debug viewer that runs. The editor opens the viewer of your workspace, also when the server runs in a container. `nvs debug open` signs your browser in once, and it stays signed in.
+1. **One compiler for every command.** *Working on it now.* `nvs run`, `nvs test`, `nvs check`, the server and the editor compile your code the same way. They reuse each other's results, so no command gets slower because another command ran before it.
+2. **Faster reloads.** In development mode, the server serves a changed file within 200 ms of the save. A large program reloads as fast as a small one.
+3. **Debug viewer from the editor.** `nvs debug list` shows every debug viewer that runs. The editor opens the viewer of your workspace, also when the server runs in a container. `nvs debug open` signs your browser in once, and it stays signed in.
 <!-- roadmap:end -->
 
 ## Contributing
