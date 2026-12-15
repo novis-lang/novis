@@ -184,10 +184,12 @@ The refused `DONE`'s acceptance found `proofs` and `close` red. `proofs`: 59 sta
 (`crates/nvs-stdlib/src/io.rs`, moved by the lock fix `76ac260f0f`); `bun nv proofs --record-perf
 --goal has-key-read` measured them. `close`'s site part: three testing pages were reread and
 stamped (none quotes the old count), the lock entry in `changes.json` was reviewed and stamped, and
-`code-writes-fast` got the roadmap theme *Faster editor checks*, committed. The theme *Faster
-reloads* for `edit-served-in-200ms` is in `website/src/data/roadmap.json` and `README.md`
-uncommitted, since that goal's file is still the other session's uncommitted work: it commits them
-with its goal.
+`code-writes-fast`, `class-query` and `reach-follows-dispatch` each got a roadmap theme, committed,
+with `docs/rules/ide.md` rendered and `crates/nvs-cli/tests/test_command.rs` formatted (both from
+other sessions' commits). The themes *Faster reloads* (`edit-served-in-200ms`) and *Debug viewer
+from the editor* (`viewer-finds-services`) are in `website/src/data/roadmap.json` and `README.md`
+uncommitted, since those goals are still another session's uncommitted chain entries: it commits
+them with its goals. `bun nv proofs --gate` and `bun nv close --goal has-key-read` are green.
 
 ### Next
 
