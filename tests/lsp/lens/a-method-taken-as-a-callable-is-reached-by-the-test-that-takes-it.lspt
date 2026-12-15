@@ -1,5 +1,5 @@
 --TEST--
-a method that is also taken as a callable value may be reached by a call the graph does not follow, so its counts read at least, `rule:ide/used-by-counts-the-routes-and-tests-that-reach-a-method`
+a method that is also taken as a callable value is reached by the method that takes it, so a test that takes it and calls it counts, and the counts are not at least, `rule:ide/used-by-counts-the-routes-and-tests-that-reach-a-method`
 --FILE--
 <?nvs
 use Core\Http\Method;
@@ -23,13 +23,19 @@ class Shop {
     }
 }
 
-var $f = new Prices()->base(...);
+class PricesTest {
+    #[Core\Test]
+    public function baseLater(): void {
+        var $f = new Prices()->base(...);
+        Core\Test::assertEquals(3, $f());
+    }
+}
 --REQUEST--
 codeLens
 --EXPECT--
-4:7 2 references -> case.nvs:17:22, case.nvs:23:14
-5:21 2 references -> case.nvs:18:18, case.nvs:23:24
-5:21 used by at least 1 route, at least 0 tests (static)
+4:7 2 references -> case.nvs:17:22, case.nvs:26:22
+5:21 2 references -> case.nvs:18:18, case.nvs:26:32
+5:21 used by 1 route, 1 test (static) -> runs PricesTest::baseLater
 8:21 1 reference -> case.nvs:19:18
 8:21 used by 1 route, 0 tests (static)
 13:7 no references

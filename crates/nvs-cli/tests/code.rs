@@ -2008,7 +2008,8 @@ fn code_move_of_a_required_file_keeps_its_names() {
 
 /// A route handler, the methods it calls and two tests: one sends a request
 /// to the route, and one calls a method directly. `Prices::base` is also
-/// taken as a callable value on the last line.
+/// taken as a callable value on the last line, outside every method, so
+/// nothing more reaches it.
 const CALLS: &str = "<?nvs\nuse Core\\Http\\Method;\nuse Core\\Test;\n\n\
                      class Prices {\n    public function base(): int {\n        return 3;\n    }\n    \
                      public function plain(): int {\n        return 5;\n    }\n}\n\n\
@@ -2159,21 +2160,28 @@ fn code_reach_lists_the_routes_and_the_tests() {
     );
 }
 
+/// A call through `Core\Reflect` whose class and method name are both
+/// computed, which no answer can follow.
+const BY_NAME: &str = "\nclass Names {\n    \
+                       public static function run(Core\\Reflect\\ClassInfo $info, Prices $p, string $m): mixed {\n        \
+                       return $info->call($p, $m, []);\n    }\n}\n";
+
 #[test]
 fn code_reach_says_at_least_when_a_call_is_not_followed() {
     let dir = calls_project("reach-at-least");
     let (out, err, ok) = code(&dir, &["reach", "Prices::base"]);
     assert!(ok, "{err}");
-    let lines = words(&out);
     assert_eq!(
-        lines[..2],
+        words(&out),
         ["route GET /cart", "test ShopTest::cartLoads"],
-        "{out}"
+        "a method taken as a value outside every method is followed: {out}"
     );
-    assert_eq!(lines.len(), 3, "{out}");
-    assert!(lines[2].starts_with("at least:"), "{out}");
-    let (out, _, _) = code(&dir, &["reach", "Prices::plain"]);
-    assert!(!out.contains("at least"), "{out}");
+    fs::write(dir.join("app.nvs"), format!("{CALLS}{BY_NAME}")).expect("a writable scratch file");
+    let (out, err, ok) = code(&dir, &["reach", "Prices::plain"]);
+    assert!(ok, "{err}");
+    let lines = words(&out);
+    assert_eq!(lines.len(), 4, "{out}");
+    assert!(lines[3].starts_with("at least:"), "{out}");
 }
 
 #[test]
@@ -2220,7 +2228,7 @@ fn code_find_calls_and_reach_json_have_every_key() {
             "symbol": "Prices::base",
             "routes": ["GET /cart"],
             "tests": ["ShopTest::cartLoads"],
-            "atLeast": true,
+            "atLeast": false,
             "filesWithErrors": [],
         }),
         "{out}"
@@ -2250,12 +2258,10 @@ fn reach_of_several_methods_prints_each_under_its_name() {
         "{out}"
     );
     assert_eq!(
-        lines[5..7],
+        lines[5..],
         ["  route  GET /cart", "  test   ShopTest::cartLoads"],
         "{out}"
     );
-    assert_eq!(lines.len(), 8, "{out}");
-    assert!(lines[7].starts_with("  at least:"), "{out}");
 }
 
 // covers: tools:cli/nvs-code

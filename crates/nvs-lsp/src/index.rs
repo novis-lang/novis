@@ -386,7 +386,8 @@ pub struct Occurrence {
     /// (`rule:ide/used-by-counts-the-routes-and-tests-that-reach-a-method`).
     /// A closure's body belongs to the method that writes it. A method taken
     /// as a callable value is `None` here, because it calls nothing where it
-    /// is written; [`SymbolIndex::unfollowed`] counts it instead. Every use
+    /// is written; [`SymbolIndex::taken_as_value`] names its taker instead,
+    /// and reach follows it with the calls of a callable value. Every use
     /// in one method body shares one copy of the name.
     pub caller: Option<Arc<str>>,
 }
@@ -624,9 +625,14 @@ pub(crate) struct Indexed {
     /// Every call no one resolved method names, in source order, each with
     /// the method it is written in: a method taken as a callable value, by
     /// its symbol, a call by name that the checker did not resolve to one
-    /// method, as `::` and the name, and a `Core\Reflect\ClassInfo` `call` or
-    /// `construct`, as [`NAMED_AT_RUN_TIME`]. [`crate::reach::reach`] follows
-    /// the caller of each `::` entry to every method of that name.
+    /// method, as `::` and the name, a call of a callable value and a callable
+    /// value passed to `Core`, as [`VALUE_CALL`] and an argument count where
+    /// one is known, and a `Core\Reflect\ClassInfo` `call` or `construct`, as
+    /// [`NAMED_AT_RUN_TIME`]. [`crate::reach::reach`] follows the caller of
+    /// each `::` entry to every method of that name, and the caller of a
+    /// method's own entry and of each [`VALUE_CALL`] entry it fits to it.
+    ///
+    /// **Memory:** one entry per such call, for as long as the file is indexed.
     pub(crate) unfollowed: Vec<Occurrence>,
     /// Every `new` written here whose class declares or inherits a
     /// constructor, in source order: the symbol is that constructor, and the
@@ -3849,10 +3855,41 @@ impl SymbolIndex {
             .collect()
     }
 
-    /// Whether `method` is taken as a callable value somewhere.
+    /// Every place `method` is taken as a callable value, in file and then
+    /// source order. Each one's caller is the method that takes it, which
+    /// may run it or hand it on.
     #[must_use]
-    pub fn taken_as_value(&self, method: &str) -> bool {
-        self.by_unfollowed.contains_key(method)
+    pub fn taken_as_value(&self, method: &str) -> Vec<&Occurrence> {
+        self.by_unfollowed
+            .get(method)
+            .into_iter()
+            .flatten()
+            .filter_map(|(path, at)| self.files.get(&**path)?.unfollowed.get(*at))
+            .collect()
+    }
+
+    /// Every call that runs a callable value, in file and then source order:
+    /// `$f()`, and a value passed to a `Core` method's `callable` parameter
+    /// that is not a method reference or a closure written in the call. Each
+    /// one's caller is the method it is written in.
+    ///
+    /// [`Self::value_call_arity`] reads the parameter count off an entry, and
+    /// a method taken as a value may run where the count fits it.
+    #[must_use]
+    pub fn calls_a_value(&self) -> Vec<&Occurrence> {
+        self.by_unfollowed
+            .get(VALUE_CALL)
+            .into_iter()
+            .flatten()
+            .filter_map(|(path, at)| self.files.get(&**path)?.unfollowed.get(*at))
+            .collect()
+    }
+
+    /// The argument count of an entry of [`Self::calls_a_value`], and `None`
+    /// where the value may take any count.
+    #[must_use]
+    pub fn value_call_arity(call: &Occurrence) -> Option<usize> {
+        call.symbol.strip_prefix(VALUE_CALL)?.parse().ok()
     }
 
     /// Every `new` that runs the constructor `ctor` by name, in file and then
@@ -4227,7 +4264,8 @@ impl SymbolIndex {
             }
         }
         for (at, named) in indexed.unfollowed.iter().enumerate() {
-            add(&mut self.by_unfollowed, &named.symbol, (Arc::clone(&key), at));
+            let symbol = unfollowed_key(&named.symbol);
+            add(&mut self.by_unfollowed, symbol, (Arc::clone(&key), at));
         }
         for (at, word) in indexed.written.iter().enumerate() {
             add(&mut self.by_written, word, (Arc::clone(&key), at));
@@ -4329,7 +4367,8 @@ impl SymbolIndex {
             remove(&mut self.by_request, &sent.symbol, &(Arc::clone(&key), at));
         }
         for (at, named) in indexed.unfollowed.iter().enumerate() {
-            remove(&mut self.by_unfollowed, &named.symbol, &(Arc::clone(&key), at));
+            let symbol = unfollowed_key(&named.symbol);
+            remove(&mut self.by_unfollowed, symbol, &(Arc::clone(&key), at));
         }
         for (at, made) in indexed.constructs.iter().enumerate() {
             remove(&mut self.by_construct, &made.symbol, &(Arc::clone(&key), at));
@@ -5958,6 +5997,24 @@ fn occurrences<'a>(
                 caller: caller(node.span),
             });
         }
+        // A call of a callable value, and a callable value passed to `Core`,
+        // may run every method taken as a value that fits it.
+        if let Some(symbol) = value_call(node, info) {
+            unfollowed.push(Occurrence {
+                symbol,
+                site: site(path, flat_named(node)),
+                caller: caller(node.span),
+            });
+        }
+        if let Some(ExprInfo::Call(call)) = info
+            && passes_a_callable_value(analysed, file, node, call)
+        {
+            unfollowed.push(Occurrence {
+                symbol: Arc::from(VALUE_CALL),
+                site: site(path, flat_named(node)),
+                caller: caller(node.span),
+            });
+        }
         // A `new` runs the constructor its class declares or inherits, and a
         // `new $cls(...)` the bound's or an override of it.
         if let Some(
@@ -6357,6 +6414,101 @@ const TEST_CLASS: &str = "Core\\Test";
 /// the program runs. It is neither a symbol nor `::` and a method's name, so
 /// [`SymbolIndex::unfollowed`] never matches it.
 const NAMED_AT_RUN_TIME: &str = "<named at run time>";
+
+/// The entry of [`Indexed::unfollowed`] for a call that runs a callable
+/// value: alone for a value of any parameter count, and followed by the count
+/// for a call through a signature (`()2`). Every such entry is posted under
+/// this key alone ([`unfollowed_key`]), and no symbol starts with it.
+const VALUE_CALL: &str = "()";
+
+/// The key [`SymbolIndex::by_unfollowed`] posts `symbol` under: [`VALUE_CALL`]
+/// for every call of a callable value, so one lookup finds them all.
+fn unfollowed_key(symbol: &str) -> &str {
+    if symbol.starts_with(VALUE_CALL) {
+        VALUE_CALL
+    } else {
+        symbol
+    }
+}
+
+/// The [`Indexed::unfollowed`] symbol of `node` when it calls a callable
+/// value, such as `$f()` or `($this->run)(1)`: [`VALUE_CALL`] and the
+/// argument count where the checker proved the call through a signature, and
+/// [`VALUE_CALL`] alone where the value is a plain `callable` or `mixed`. A
+/// function called by its name and a closure called where it is written are
+/// not such calls.
+fn value_call(node: walk::Flat<'_>, info: Option<&ExprInfo>) -> Option<Arc<str>> {
+    if node.kind != "Call" {
+        return None;
+    }
+    let callee = node.first_child()?;
+    if matches!(callee.kind, "ConstFetch" | "Fn") {
+        return None;
+    }
+    Some(match info {
+        Some(ExprInfo::CallThroughSignature { params, .. }) => {
+            joined([VALUE_CALL, params.len().to_string().as_str()])
+        }
+        _ => Arc::from(VALUE_CALL),
+    })
+}
+
+/// Whether `node`, a call `call` resolved to, passes a `Core` method a value
+/// for a `callable` parameter that is not a method reference or a closure
+/// written in the call. `Core` runs that value, and it may be any method taken
+/// as a value. A named or spread argument may land on any parameter, so it
+/// counts whenever the method has a `callable` parameter at all.
+fn passes_a_callable_value(
+    analysed: &Analysed,
+    file: &SourceFile,
+    node: walk::Flat<'_>,
+    call: &nvs_types::ResolvedCall,
+) -> bool {
+    if !call.class.as_str().starts_with("Core\\")
+        || !matches!(node.kind, "Call" | "MethodCall" | "StaticCall")
+    {
+        return false;
+    }
+    let takes = |ty: &nvs_types::TypeId| takes_a_callable(&analysed.interner, *ty);
+    if !call.param_tys.iter().any(takes) {
+        return false;
+    }
+    let text = file.text();
+    node.children()
+        .skip(1)
+        .filter(|arg| arg.kind != "ShapeType")
+        .enumerate()
+        .any(|(at, arg)| {
+            let fresh = arg.kind == "Fn"
+                || matches!(
+                    analysed.exprs.lookup(arg.span),
+                    Some(ExprInfo::CallableRef(_))
+                );
+            if fresh {
+                return false;
+            }
+            let written = text
+                .get(..arg.span.range().start)
+                .unwrap_or_default()
+                .trim_end();
+            let placed = call
+                .param_tys
+                .get(at)
+                .or_else(|| call.param_tys.last().filter(|_| call.variadic));
+            written.ends_with(':') || written.ends_with("...") || placed.is_some_and(takes)
+        })
+}
+
+/// Whether a value of type `ty` may be a callable that is run.
+fn takes_a_callable(interner: &nvs_types::TypeInterner, ty: nvs_types::TypeId) -> bool {
+    match interner.get(ty) {
+        nvs_types::Ty::Callable | nvs_types::Ty::CallableSig { .. } => true,
+        nvs_types::Ty::Union(members) => members
+            .iter()
+            .any(|member| takes_a_callable(interner, *member)),
+        _ => false,
+    }
+}
 
 /// One occurrence per clause entry, at the name written and against the name it
 /// resolved to.

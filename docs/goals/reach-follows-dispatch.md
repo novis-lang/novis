@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-types/src/expr_table.rs]
   - id: 2
     title: "a method taken as a callable value is reached by its taker and by every function that runs a callable it fits"
-    status: open
+    status: done
     context: [crates/nvs-lsp/src/disk_index.rs]
   - id: 3
     title: "a Core\\Reflect call by name reaches each method it can name, and unused and the refactors count it"
@@ -166,6 +166,18 @@ to the constructor its class declares or inherits, because before this stage no 
 constructor at all. `FORMAT` is 14 after stage 1, so stage 2 sets 15 and stage 3 16 if they change
 what is written.
 
+**A call of a callable value is one more `unfollowed` entry, posted under one key.** Stage 2's
+session decided this. A `Call` node whose callee is not a function name (`ConstFetch`) or a closure
+written in place (`Fn`) records `()`, or `()N` where the checker proved it through a signature of `N`
+parameters (`CallThroughSignature`). A `Core` call whose `callable` parameter gets a value that is not
+a `CallableRef` or a `Fn` node records `()`; a named or spread argument counts on any `Core` call that
+has a `callable` parameter, because the flat walk cannot tell which parameter it lands on. Every such
+entry is posted under the one key `()` (`unfollowed_key`), so `SymbolIndex::calls_a_value` is one
+lookup, and reach reads it once per walk and filters it by `fits`: `()` fits every method, `()N` a
+method with at least `N` parameters. No arity is kept on `Declaration`: a variadic method is never a
+callable value (`E0793`), and a call with fewer arguments than a method requires only makes the count
+higher. This keeps `Occurrence` one shape and `Declaration`'s layout unchanged (*Simplicity*).
+
 ## Stages
 
 ### 1. a call through an interface, an override, a mixed receiver or a dynamic class reaches every method it may run
@@ -191,17 +203,17 @@ what is written.
 
 **Does:** § *What each kind of call reaches*: a callable value.
 
-- [ ] `crates/nvs-lsp/src/index.rs:5876`: a `CallableRef` is an edge from its taker to the method.
+- [x] `crates/nvs-lsp/src/index.rs:5876`: a `CallableRef` is an edge from its taker to the method.
   Each `CallThroughSignature` records its caller and parameter count, and each Core call with a
   `callable` parameter given a value that is not a fresh reference or closure records its caller.
   `crates/nvs-lsp/src/disk_index.rs:106`: `FORMAT` moves by one.
-- [ ] `crates/nvs-lsp/src/reach.rs:53`: a visited method that is taken as a callable value follows
+- [x] `crates/nvs-lsp/src/reach.rs:53`: a visited method that is taken as a callable value follows
   those callers whose parameter count it accepts. It no longer sets `at_least`. Then `cargo build` and
   `cargo clippy --all-targets -- -D warnings`.
-- [ ] `crates/nvs-lsp/tests/index.rs:776`: `a_callable_value_makes_the_count_at_least` is rewritten to
+- [x] `crates/nvs-lsp/tests/index.rs:776`: `a_callable_value_makes_the_count_at_least` is rewritten to
   `a_method_taken_as_a_callable_is_reached_by_its_taker`, and the other two tests of the `callables`
   check go beside it. Then `cargo test --test index callable` once.
-- [ ] `docs/rules/ide/used-by-counts-the-routes-and-tests-that-reach-a-method.md:23`: the callable
+- [x] `docs/rules/ide/used-by-counts-the-routes-and-tests-that-reach-a-method.md:23`: the callable
   sentence of § *What each kind of call reaches*.
 
 ### 3. a Core\Reflect call by name reaches each method it can name, and unused and the refactors count it
@@ -248,25 +260,27 @@ what is written.
 
 ### State
 
-Written on 2026-12-15. Stage 1 is done: `reach` (`crates/nvs-lsp/src/reach.rs`) follows the callers
-of every method the visited one overrides, at any height, every unresolved call by its name
-(`SymbolIndex::called_by_name`) and every `new` that runs a constructor (`SymbolIndex::constructs`,
-`Indexed::constructs`). `Indexed::unfollowed` is a list of `Occurrence`s, so each entry has its
-caller and site, and a callable reference's entry already carries its taker as caller. `FORMAT` is 14.
-`at_least` is set only by `SymbolIndex::taken_as_value` and `named_at_run_time`. The four `dispatch`
-tests and `every_reader_queries_the_one_index` are green; nothing else ran.
+Written on 2026-12-15. Stages 1 and 2 are done. `reach` (`crates/nvs-lsp/src/reach.rs`) now also
+follows, for a visited method or one it overrides that is taken as a value, the taker
+(`SymbolIndex::taken_as_value`, now a list of `Occurrence`s) and every call of a callable value it
+`fits` (`SymbolIndex::calls_a_value`, `SymbolIndex::value_call_arity`). `occurrences` in
+`crates/nvs-lsp/src/index.rs` records those calls through `value_call` and
+`passes_a_callable_value`, as § *A call of a callable value is one more `unfollowed` entry* says.
+`FORMAT` is 15. `at_least` is set only by `named_at_run_time`. Green, each run once by name: the
+three `callables` tests, `every_reader_queries_the_one_index`, the three rewritten `nvs-cli` tests
+(`code_reach_says_at_least_when_a_call_is_not_followed` now appends a `Names` class with a computed
+`ClassInfo::call` to `CALLS`), and `nvs lsp-test tests/lsp/lens` (27 cases).
+`tests/lsp/lens/a-method-taken-as-a-callable-counts-at-least-the-routes-that-reach-it.lspt` is renamed
+`a-method-taken-as-a-callable-is-reached-by-the-test-that-takes-it.lspt` and has a test that takes
+the method.
 
 ### Next
 
-Stage 2, all four items, from `crates/nvs-lsp/src/reach.rs` `reach`, where `taken_as_value` sets
-`at_least`. The taker edge is already on disk: follow the caller of each `unfollowed` entry whose
-symbol is the visited method (add a query beside `called_by_name`, and list it in
-`every_reader_queries_the_one_index`'s "the call graph"). Then the `CallThroughSignature` and
-Core-`callable` records in `occurrences` (`crates/nvs-lsp/src/index.rs`, find `fn occurrences<'a>`).
-`FORMAT` goes to 15. `tests/lsp/lens/a-test-that-passes-a-route-method-to-a-route-target-counts.lspt`
-says "at least" and "a count is never too high"; stage 2 changes its expected lens line and title.
-Tests expected to go red at the gate: none from stage 1 that I know of. `nvs-cli`'s
-`code_reach_says_at_least_when_a_call_is_not_followed`, `reach_of_several_methods_prints_each_under_its_name`
-and `code_find_calls_and_reach_json_have_every_key` read "at least" from a callable reference in `CALLS`, so stage 2 turns them red and must rewrite them.
+Stage 3, all five items, from `crates/nvs-lsp/src/index.rs` `fn occurrences<'a>`, where the
+`Core\Reflect\ClassInfo` `call`/`construct` record pushes `NAMED_AT_RUN_TIME`. `FORMAT`
+(`crates/nvs-lsp/src/disk_index.rs:106`) goes to 16. Keep the new records' symbols out of the `()`
+prefix that `unfollowed_key` posts under one key. `nvs-cli`'s `BY_NAME` in
+`crates/nvs-cli/tests/code.rs` takes its `ClassInfo` from a parameter with a computed name, so it
+stays "at least" through stage 3. Tests expected to go red at the gate: none known.
 
 ### Backlog

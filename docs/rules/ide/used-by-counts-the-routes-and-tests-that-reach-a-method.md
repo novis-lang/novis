@@ -28,14 +28,24 @@ method. A call resolved to an override of the reached method is not followed, be
 that method. A call by name on a `mixed` receiver may run every method of that name. A `new` runs the
 constructor its class declares or inherits, and a `new $cls(...)` also runs every constructor that
 overrides its bound's. A direct `T::f()` and a `new T()` count as calls that may run an override too,
-because the graph does not tell a call that dispatches from one that does not. Each of these is an
-edge read off the index: a reached method costs its own postings, one lookup per method it overrides
-and one for its name.
+because the graph does not tell a call that dispatches from one that does not.
+
+A method taken as a callable value, such as `$p->base(...)` or `Prices::base`, is reached by the
+function that takes it, as a call written in a closure is. Where the reached method or one it
+overrides is taken as a value, it is also reached by every function that calls a callable value it
+fits: `$f()` on a plain `callable` or `mixed` value fits every method, and a call through a
+`callable(...)` signature fits a method with at least as many parameters as the call passes. A method
+with a variadic parameter is never a callable value. A function that passes a value to a `Core`
+method's `callable` parameter calls it too, unless the value is a method reference or a closure
+written in that call, because its taker is already followed.
+
+Each of these is an edge read off the index: a reached method costs its own postings, one lookup per
+method it overrides and one for its name. A walk that reaches a method taken as a value reads the
+list of calls of a callable value once.
 
 The lens puts "at least" before a count read off the graph only where a call it does not follow could
-reach the method. That is the case when the method is taken as a callable value anywhere in the
-workspace. A call by a name known only at run time, through `Core\Reflect\ClassInfo`'s `call` or
-`construct`, may reach any method, so while the workspace writes one, every count is "at least". A
+reach the method. A call by a name known only at run time, through `Core\Reflect\ClassInfo`'s `call`
+or `construct`, may reach any method, so while the workspace writes one, every count is "at least". A
 call written in a closure counts as a call from the method that writes the closure, which is where a
 reader looks for it.
 
@@ -57,7 +67,9 @@ tests as `Class::method`, for a client that names that command.
 
 - **Memory:** one function name per occurrence in the index, held in the editor process for the
   index's life, and one entry with its caller per unresolved call by name, per method taken as a
-  callable value, per Reflect call by name and per `new` that runs a constructor, and the newest report's per-test lines while the server holds it. Each lens request
+  callable value, per call of a callable value, per callable value passed to `Core`, per Reflect
+  call by name and per `new` that runs a constructor, and the newest report's per-test lines while
+  the server holds it. Each lens request
   allocates its visited set and frees it with the answer. Nothing at compile time for running, and
   nothing at run time.
 

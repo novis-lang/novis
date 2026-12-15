@@ -30,24 +30,31 @@
 //! - *A constructor.* The caller of every `new` that runs it
 //!   ([`SymbolIndex::constructs`]), and through dispatch every `new $cls(...)`
 //!   whose bound's constructor it overrides.
+//! - *A callable value.* Where the visited method or one it overrides is taken
+//!   as a callable value ([`SymbolIndex::taken_as_value`]), the method that
+//!   takes it, and the caller of every call of a callable value the visited
+//!   method fits ([`SymbolIndex::calls_a_value`]): `$f()` with a plain
+//!   `callable`, `$f()` through a signature whose parameter count the method
+//!   takes, and a value passed to a `Core` method's `callable` parameter.
 //!
 //! A direct `T::f()` and a `new T()` also count as calls that may run an
 //! override of `T`'s method: the graph does not tell a call that dispatches
 //! from one that does not, and the count stays a bound from above.
 //!
 //! [`Reach::at_least`] is set where a call the walk does not follow yet could
-//! reach a visited method: the method is taken as a callable value, or a
-//! file calls a method by a name known only when the program runs, through
-//! `Core\Reflect\ClassInfo`'s `call` or `construct`.
+//! reach a visited method: a file calls a method by a name known only when
+//! the program runs, through `Core\Reflect\ClassInfo`'s `call` or `construct`.
 //!
 //! **What it costs:** one visited set, one set of the methods above and one
 //! queue of method names per question, freed with the answer. Each visited
 //! method costs its own postings, one lookup per method above it and one for
-//! its name, so a walk costs what it visits.
+//! its name, so a walk costs what it visits. A walk that visits a method
+//! taken as a value also reads the list of calls of a callable value once,
+//! and filters it for each such method.
 
 use rustc_hash::FxHashSet;
 
-use crate::index::{Occurrence, SymbolIndex};
+use crate::index::{Declaration, Occurrence, SymbolIndex};
 
 /// What reaches one method.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -73,6 +80,7 @@ pub fn reach(index: &SymbolIndex, method: &str) -> Reach {
     let mut above_seen: FxHashSet<String> = FxHashSet::default();
     let mut names: FxHashSet<String> = FxHashSet::default();
     let mut pending = vec![method.to_owned()];
+    let mut value_calls: Option<Vec<&Occurrence>> = None;
     let mut found = Reach {
         at_least: index.named_at_run_time(),
         ..Reach::default()
@@ -81,7 +89,8 @@ pub fn reach(index: &SymbolIndex, method: &str) -> Reach {
         if !seen.insert(callee.clone()) {
             continue;
         }
-        if let Some(declared) = index.declaration(&callee) {
+        let declared = index.declaration(&callee);
+        if let Some(declared) = declared {
             found.routes.extend(declared.routes.iter().cloned());
             if declared.test {
                 found.tests.push(callee.clone());
@@ -100,16 +109,22 @@ pub fn reach(index: &SymbolIndex, method: &str) -> Reach {
             }
         }
         let mut edges: Vec<&Occurrence> = Vec::new();
+        let mut taken = false;
         for target in &runs {
-            if index.taken_as_value(target) {
-                found.at_least = true;
-            }
             if target != &callee && seen.contains(target) {
-                // Its callers are already followed.
+                // Its callers are already followed, and its takers too.
+                taken |= !index.taken_as_value(target).is_empty();
                 continue;
             }
+            let takers = index.taken_as_value(target);
+            taken |= !takers.is_empty();
+            edges.extend(takers);
             edges.extend(index.occurrences(target));
             edges.extend(index.constructs(target));
+        }
+        if taken {
+            let calls = value_calls.get_or_insert_with(|| index.calls_a_value());
+            edges.extend(calls.iter().copied().filter(|call| fits(declared, call)));
         }
         edges.extend(index.requests(&callee));
         if let Some((_, name)) = callee.rsplit_once("::")
@@ -129,4 +144,17 @@ pub fn reach(index: &SymbolIndex, method: &str) -> Reach {
     found.routes.dedup();
     found.tests.sort();
     found
+}
+
+/// Whether a call of a callable value, an entry of
+/// [`SymbolIndex::calls_a_value`], may run the method `declared` declares.
+/// It does unless the call passes more arguments than the method has
+/// parameters. A method with a variadic parameter is never a callable value
+/// (`E0793`), so a count is the most it takes. A method the index has no
+/// declaration of fits every call.
+fn fits(declared: Option<&Declaration>, call: &Occurrence) -> bool {
+    let Some(count) = SymbolIndex::value_call_arity(call) else {
+        return true;
+    };
+    declared.is_none_or(|declared| count <= declared.parameters.len())
 }

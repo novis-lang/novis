@@ -292,6 +292,7 @@ fn every_reader_queries_the_one_index() {
                 "unfollowed",
                 "called_by_name",
                 "taken_as_value",
+                "calls_a_value",
                 "constructs",
                 "named_at_run_time",
                 "overridden",
@@ -812,13 +813,177 @@ fn a_recursive_chain_ends() {
     );
 }
 
-/// A method taken as a callable value is reached by nothing the graph
-/// follows, and the answer says the count is at least that.
+/// A method taken as a callable value is reached by the method that takes
+/// it, which may run it or hand it on.
 #[test]
-fn a_callable_value_makes_the_count_at_least() {
-    let dir = temp("at-least");
+fn a_method_taken_as_a_callable_is_reached_by_its_taker() {
+    let dir = temp("taker");
     let index = shop_index(&dir);
-    assert_eq!(reach(&index, "Shop::untouched"), reached(&[], &[], true));
+    assert_eq!(
+        reach(&index, "Shop::untouched"),
+        reached(&[], &["ShopTest::takesACallable"], false)
+    );
+}
+
+/// Methods taken as callable values, and the methods that run a callable
+/// value: with any number of arguments, through a signature of one and of
+/// three parameters, and by passing it on to `Core\Arr::map`.
+const CALLABLES: &str = r#"<?nvs
+use Core\Arr;
+use Core\Test;
+
+final class Jobs
+{
+    public static function none(): int
+    {
+        return 1;
+    }
+
+    public static function mapped(int $n): int
+    {
+        return $n * 2;
+    }
+}
+
+final class Runner
+{
+    public static function anyCount(callable $f): mixed
+    {
+        return $f();
+    }
+
+    public static function withOne(callable(int): int $f): int
+    {
+        return $f(1);
+    }
+
+    public static function withThree(callable(int, int, int): int $f): int
+    {
+        return $f(1, 2, 3);
+    }
+
+    public static function mapAll(callable(int): int $f): mixed
+    {
+        return Arr::map([1, 2], $f);
+    }
+}
+
+final class CallablesTest
+{
+    #[Test]
+    public function takesNone(): void
+    {
+        Test::assertEquals(Runner::anyCount(Jobs::none), 1);
+    }
+
+    #[Test]
+    public function mapsOne(): void
+    {
+        Test::assertEquals(Runner::withOne(Jobs::mapped), 2);
+    }
+
+    #[Test]
+    public function takesAgain(): void
+    {
+        Test::assertEquals(Runner::anyCount(Jobs::none), 1);
+    }
+
+    #[Test]
+    public function threes(): void
+    {
+        Test::assertEquals(Runner::withThree(fn(int $a, int $b, int $c): int => $a + $b + $c), 6);
+    }
+
+    #[Test]
+    public function mapsAll(): void
+    {
+        Test::assertEquals(Runner::mapAll(fn(int $n): int => $n), [1, 2]);
+    }
+
+    #[Test]
+    public function mapsDirectly(): void
+    {
+        Test::assertEquals(Arr::map([1, 2], Jobs::mapped), [2, 4]);
+    }
+}
+"#;
+
+/// The index over [`CALLABLES`], opened as the one document.
+fn callables_index(dir: &TempDir) -> SymbolIndex {
+    dir.write("callables.nvs", CALLABLES);
+    let mut documents = Documents::new();
+    open(dir, &mut documents, "callables.nvs", CALLABLES);
+    SymbolIndex::build(&documents, CheckScope::Open, None)
+}
+
+/// A method taken as a value is reached by every method that calls a
+/// callable value it fits: one of any parameter count, and one through a
+/// signature with no more parameters than the method takes.
+#[test]
+fn a_callable_value_is_reached_by_every_function_that_calls_one_it_fits() {
+    let dir = temp("value-calls");
+    let index = callables_index(&dir);
+    assert_eq!(
+        reach(&index, "Jobs::mapped"),
+        reached(
+            &[],
+            &[
+                "CallablesTest::mapsAll",
+                "CallablesTest::mapsDirectly",
+                "CallablesTest::mapsOne",
+                "CallablesTest::takesAgain",
+                "CallablesTest::takesNone",
+            ],
+            false
+        ),
+        "withThree calls with three arguments, and mapped takes one"
+    );
+    assert_eq!(
+        reach(&index, "Jobs::none"),
+        reached(
+            &[],
+            &[
+                "CallablesTest::mapsAll",
+                "CallablesTest::takesAgain",
+                "CallablesTest::takesNone",
+            ],
+            false
+        ),
+        "withOne and withThree pass arguments that none does not take"
+    );
+}
+
+/// A callable value passed on to a `Core` method's `callable` parameter is a
+/// call of it, and a method reference written in the call is not: its taker
+/// already reaches it.
+#[test]
+fn a_callable_passed_to_core_is_reached_by_the_function_that_passes_it() {
+    let dir = temp("core-callable");
+    let index = callables_index(&dir);
+    let callers: BTreeSet<Option<&str>> = index
+        .calls_a_value()
+        .into_iter()
+        .map(|call| call.caller.as_deref())
+        .collect();
+    assert_eq!(
+        callers,
+        [
+            "Runner::anyCount",
+            "Runner::mapAll",
+            "Runner::withOne",
+            "Runner::withThree",
+        ]
+        .into_iter()
+        .map(Some)
+        .collect(),
+        "mapsDirectly passes a method reference, which is no call of a value"
+    );
+    assert!(
+        reach(&index, "Jobs::none")
+            .tests
+            .contains(&"CallablesTest::mapsAll".to_owned()),
+        "mapAll passes its callable to Arr::map, which runs it"
+    );
 }
 
 /// A test that calls a method by a name it holds in a variable, through
