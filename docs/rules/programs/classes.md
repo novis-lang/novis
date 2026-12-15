@@ -1,0 +1,94 @@
+```nvs
+$found = Core\Program::classes<Plugin>(
+    hasMethod: 'render',
+    declares: 'writableRows',
+    withAttribute: Core\Route::class,
+    inNamespace: 'App\Admin',
+    alsoIs: [Auditable::class],
+);
+foreach ($found as $class) {
+    $class->name;      // string: the full class name
+    $class->matches;   // only with withAttribute
+    $class->create();  // T
+}
+```
+
+The compiler answers the query: the list is known before the program starts, so the call is replaced
+with it. It replaces `implementing`, `implementingWith` and `constructors`, whose rules this one
+supersedes once it ships.
+
+**`<T>` is optional.** Membership is `is`: a class is listed when it implements or extends `T`, and a
+concrete `T` lists itself (`nvs_hir::implementors`). Without `<T>` the query lists every discoverable
+class and the row's `T` is `object`. `T` is an interface or a class, and any other type is `E0743`.
+
+**`C` is a callable type returning `T`**, `callable(): T` where the call writes none:
+`Core\Program::classes<Tab, callable(Db, User): Tab>()` gives `$class->create($db, $user)`. A `C` that
+is not a callable returning `T` is `E0838`.
+
+**The five filters are all optional and all joined with AND**, in a trailing options bag:
+
+- `hasMethod: 'name'`: the class declares or inherits a method of that name, as
+  `Core\Reflect\ClassInfo::hasMethod` answers for it. Any visibility and a static method count, and a
+  property hook is no method.
+- `declares: 'name'`: the class itself declares a method of that name. An inherited one does not count.
+- `withAttribute: X::class`: `X` is written on the class itself, on one of its methods or on one of its
+  properties, a promoted constructor parameter included. A method or property counts where
+  `Core\Attributes::get<X>` would find `X` on it for that class, so an inherited member counts and an
+  attribute on a parent class does not. An `X` that is not an attribute declaration is `E1008`.
+- `inNamespace: 'App\Admin'`: the full class name starts with that namespace followed by `\`. It
+  matches whole segments, so `App\Admin` does not list `App\AdminTools\Page`. A leading `\` is ignored.
+- `alsoIs: [A::class, B::class]`: every listed class is also each of these types, by `is`. The row type
+  stays `T`, and each entry is an interface or a class (`E0743`).
+
+**Every filter value is a literal**: a string literal, an `X::class`, or an array literal of
+`X::class`. A value that is not one, an empty string and an empty array do not compile (`E1027`). The
+query is answered while compiling, and a value known only at run time would answer nothing.
+
+**The order is the full class name, always**, so it never depends on the order a folder is read in.
+
+**The scope is the discovery scan's** (`rule:programs/autoload`): a class in a folder with
+`discoverable`, the entry, and the files it `require`s. An abstract class is never listed, and a
+`#[TestOnly]` class is never listed, under `nvs test` too
+(`rule:testing/a-test-only-declaration-is-test-code`). A query is a use of every class it lists, so a
+`[[restrict]]` row applies to it (`rule:packaging/a-restriction-limits-where-a-declaration-is-used`).
+The scan is opt-in: a program that calls no `classes`, no other enumeration member, no route-table
+member of `Core\Router` or `Core\Request` and no `Core\Command::run` performs no scan.
+
+**The row is `Core\Program\FoundClass<T, C, A>`**, invariant in all three. `A` is the declaration
+`withAttribute` names, or `null` without it. A written row type may leave out trailing parameters:
+`FoundClass<T>` is `FoundClass<T, callable(): T, null>`, and `FoundClass<T, C>` is
+`FoundClass<T, C, null>`.
+
+- `name` is the full class name, a read-only `string`.
+- `matches` is `array<{member: string, target: string, attribute: A}>`, one entry per place `A` is
+  written: the class first, then its own members in the order written, then inherited members from the
+  nearest parent outward. Reading it on a row whose `A` is `null` does not compile.
+- `create(...)` takes `C`'s parameters and returns a new `T`. Each listed constructor is checked at the
+  query as a written `new` would be (`E0839`, `E0471`). Without `C`, a listed class whose constructor
+  needs an argument is `E0744` on the `create()` call, so a query that never creates lists it freely.
+
+Nothing else is on the row: `Core\Reflect\ClassInfo::forClass($class->name)` reads the rest of a
+class, its parent and interfaces included (`rule:core-classes/reflect`). That is why a hierarchy reader
+on `ClassInfo` is no longer declined: a program now has a list to filter.
+
+- **Memory:** the rows of a query are one constant array per worker, built once, and reading it costs
+  one reference count. `create()` costs the `new` it runs, one descriptor read and one indirect call.
+  Compiling costs one function per listed class per distinct `C`.
+
+**Declined:**
+- **An OR or NOT filter.** Two queries and a merge give OR, and a loop that skips gives NOT.
+- **Abstract classes in the list.** An abstract class cannot be created, and `<T>` with an abstract
+  class already lists its concrete classes.
+- **Free functions in the list.** A function has no class to create and no row to read.
+- **A sort option.** The order is the full class name, and any other order is the program's own sort.
+- **An `extending<T>()` member.** `<T>` with `is` covers extending, and a second word for the same walk
+  makes a program learn which one applies.
+- **A route listing, `Core\Router::routes()`.** `classes(withAttribute: Core\Route::class)` gives each
+  route method's `#[Route]`, and a second query gives its `#[Access]`.
+- **A retrieval that takes an instance**, `Core\Attributes::get<T>($view, 'render')`. Inside a loop the
+  variable is typed as the interface, so no call of that shape could be accepted; `matches` carries the
+  payloads instead.
+- **An interface that requires an attribute.** An interface states methods a caller calls, and an
+  attribute is read by the query that lists the class.
+- **Class names to pass to `Core\Reflect::construct`.** It moves the constructor check from the query to
+  run time, and the arguments lose their static types.

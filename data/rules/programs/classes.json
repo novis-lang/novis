@@ -1,0 +1,16 @@
+{
+  "title": "`Core\\Program::classes<T, C>()` lists every discoverable class that matches its literal filters, by full name, and the compiler answers it",
+  "status": "designed",
+  "seeAlso": [
+    "programs/autoload",
+    "attributes/a-retrieval-matches-the-declaration-it-names",
+    "core-classes/reflect",
+    "testing/a-test-only-declaration-is-test-code",
+    "packaging/a-restriction-limits-where-a-declaration-is-used"
+  ],
+  "guardedBy": [
+    "crates/nvs-types/src/program.rs",
+    "crates/nvs-hir/src/requires.rs"
+  ],
+  "goal": "class-query"
+}

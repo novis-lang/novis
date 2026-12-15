@@ -12,6 +12,7 @@
     "programs/implementing",
     "programs/implementing-with",
     "programs/constructors",
+    "programs/classes",
     "programs/compile-target",
     "programs/no-runtime-autoload",
     "programs/autoload",
