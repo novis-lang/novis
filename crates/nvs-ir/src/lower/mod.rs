@@ -2021,6 +2021,39 @@ fn link(
     // exception tree is in every program's class table, so a unit that omitted
     // these would be one where `new LogicError(…)` names a missing target.
     functions.extend(synthesized_exception_constructors());
+    // `rule:programs/classes`' `create` methods, one per listed class and `C`.
+    // Made here and never in a file's part: two files with the same pair make
+    // one method, and every part's range of functions stays where it was.
+    let mut creates: Vec<(String, nvs_types::MethodEntry)> = Vec::new();
+    let mut made: FxHashSet<(String, String)> = FxHashSet::default();
+    for maker in exprs.found_makers() {
+        let class = maker.class.to_string();
+        if !tests.keeps_type(exprs, &class) {
+            continue;
+        }
+        let method = found_create_method(&maker.params, checked_types);
+        if !made.insert((class.clone(), method.clone())) {
+            continue;
+        }
+        let src = files
+            .iter()
+            .find(|file| file.src.id() == maker.span.file)
+            .unwrap_or(&files[0])
+            .src;
+        let (function, shapes) =
+            lower_found_create(maker, &method, src, exprs, checked_types, enums);
+        functions.push(function);
+        synthesized.extend(shapes);
+        let entry: nvs_types::MethodEntry = (
+            method.into(),
+            class.as_str().into(),
+            true,
+            false,
+            std::sync::Arc::from([]),
+            std::sync::Arc::from([]),
+        );
+        creates.push((class, entry));
+    }
 
     // Copied straight across rather than recomputed: `nvs-types` already
     // resolved the slot order and the supertype set against the class graph,
@@ -2167,6 +2200,24 @@ fn link(
             }
         })
         .collect();
+    // Each `create` method joins its class's method table, so a `create()` call
+    // finds it by name on the class a row holds.
+    if !creates.is_empty() {
+        let at: FxHashMap<&str, usize> = classes
+            .iter()
+            .enumerate()
+            .map(|(at, class)| (class.label.as_str(), at))
+            .collect();
+        let at: Vec<Option<usize>> = creates
+            .iter()
+            .map(|(class, _)| at.get(class.as_str()).copied())
+            .collect();
+        for ((_, entry), at) in creates.into_iter().zip(at) {
+            if let Some(at) = at {
+                classes[at].methods.push(entry);
+            }
+        }
+    }
     // `rule:iteration/generators`'s generator state classes have no source declaration and
     // therefore no `nvs_types::layout` entry — `nvs-ir` synthesizes both the
     // class and its methods, so it is the one thing here that adds to the
@@ -3861,6 +3912,21 @@ impl ArgSig {
             variadic: call.variadic,
             defaults: call.defaults.clone(),
             arg_slots: call.arg_slots.clone(),
+            helper: false,
+        }
+    }
+
+    /// The shape of a call with one positional argument per parameter of
+    /// `params` and no defaults: a `create()` call, whose parameters are `C`'s
+    /// (`rule:programs/classes`).
+    fn of_params(params: std::sync::Arc<[TypeId]>) -> Self {
+        let len = params.len();
+        Self {
+            param_tys: params,
+            inout: std::iter::repeat_n(false, len).collect(),
+            variadic: false,
+            defaults: std::iter::repeat_n(None, len).collect(),
+            arg_slots: (0..len).map(ArgSlot::Param).collect(),
             helper: false,
         }
     }

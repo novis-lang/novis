@@ -249,6 +249,12 @@ crate::record::codec_enum!(FoundTarget {
     1 => Method,
     2 => Property,
 });
+crate::record::codec_struct!(FoundMaker {
+    class,
+    params,
+    ctor,
+    span,
+});
 crate::record::codec_enum!(CreateSite {
     0 => Query { found, span, needs },
     1 => Create { found, span },
@@ -2206,6 +2212,31 @@ impl FoundTarget {
     }
 }
 
+/// One class a `Core\Program::classes` query lists, with the `C` its `create()`
+/// takes: what `nvs-ir` makes that class's `create` method from
+/// (`rule:programs/classes`).
+///
+/// A program row, so a reload that decodes none of the query file's per-span
+/// facts still makes the method, and two queries with the same class and `C`
+/// give two equal rows, which the link makes one method of. A class whose
+/// constructor needs arguments `C` does not give has no row: a `create()` call
+/// on such a query does not compile.
+///
+/// **Cost:** one row per listed class per query, per check.
+#[derive(Clone, Debug)]
+pub struct FoundMaker {
+    /// The listed class.
+    pub class: QName,
+    /// `C`'s parameter types, left to right.
+    pub params: std::sync::Arc<[TypeId]>,
+    /// The constructor `create()` calls with them, resolved as
+    /// `new Class(<one argument per parameter of C>)` resolves it, or `None`
+    /// for a class that declares none.
+    pub ctor: Option<ResolvedCall>,
+    /// The query, for the frame label of the method.
+    pub span: Span,
+}
+
 /// One call that `Core\Program::classes`' program-wide `create()` check joins
 /// ([`crate::program::check_creates`]), kept as a program row because a row
 /// may be created in another file than its query.
@@ -2409,6 +2440,9 @@ struct RareRows {
     /// `rule:programs/classes`' queries and `create()` calls, which
     /// [`crate::program::check_creates`] joins once the walk ends.
     create_sites: Vec<CreateSite>,
+    /// `rule:programs/classes`' listed classes with the `C` of their query,
+    /// which `nvs-ir` makes each `create` method from.
+    found_makers: Vec<FoundMaker>,
     shape_field_docs: FxHashMap<(TypeId, String), nvs_syntax::ast::DocComment>,
     /// `rule:classes/revocable-objects`'s set of names that may hold a
     /// revocable object, written once at the end of the check.
@@ -2558,6 +2592,7 @@ impl crate::record::Codec for RareRows {
             commands,
             callable_markers,
             create_sites,
+            found_makers,
             shape_field_docs,
             revocable,
         } = self;
@@ -2587,6 +2622,7 @@ impl crate::record::Codec for RareRows {
         crate::record::Codec::put(commands, w);
         crate::record::Codec::put(callable_markers, w);
         crate::record::Codec::put(create_sites, w);
+        crate::record::Codec::put(found_makers, w);
         crate::record::Codec::put(shape_field_docs, w);
         crate::record::Codec::put(revocable, w);
     }
@@ -2619,6 +2655,7 @@ impl crate::record::Codec for RareRows {
             commands: crate::record::Codec::take(r)?,
             callable_markers: crate::record::Codec::take(r)?,
             create_sites: crate::record::Codec::take(r)?,
+            found_makers: crate::record::Codec::take(r)?,
             shape_field_docs: crate::record::Codec::take(r)?,
             revocable: crate::record::Codec::take(r)?,
         })
@@ -2956,6 +2993,7 @@ impl ExprTypeTable {
             commands,
             callable_markers,
             create_sites,
+            found_makers,
             shape_field_docs,
             revocable: _,
         } = *theirs;
@@ -2985,6 +3023,7 @@ impl ExprTypeTable {
         own.commands.absorb(commands);
         own.callable_markers.extend(callable_markers);
         own.create_sites.extend(create_sites);
+        own.found_makers.extend(found_makers);
         for (key, doc) in shape_field_docs {
             own.shape_field_docs.entry(key).or_insert(doc);
         }
@@ -3293,6 +3332,7 @@ impl ExprTypeTable {
         section("callable_values", sorted(&self.callable_values));
         section("callable_markers", sorted(&self.rare_rows.callable_markers));
         section("create_sites", sorted(&self.rare_rows.create_sites));
+        section("found_makers", sorted(&self.rare_rows.found_makers));
         section(
             "callable_conformance",
             sorted(&self.rare_facts.callable_conformance),
@@ -3729,6 +3769,19 @@ impl ExprTypeTable {
     /// program order.
     pub(crate) fn create_sites(&self) -> &[CreateSite] {
         &self.rare_rows.create_sites
+    }
+
+    /// Records one class a query lists, with the `C` of its query.
+    pub(crate) fn record_found_maker(&mut self, maker: FoundMaker) {
+        self.rare_rows.found_makers.push(maker);
+    }
+
+    /// Every class a `Core\Program::classes` query lists, with the `C` of its
+    /// query, in program order. Two queries with the same class and `C` give
+    /// two equal entries.
+    #[must_use]
+    pub fn found_makers(&self) -> &[FoundMaker] {
+        &self.rare_rows.found_makers
     }
 
     /// Records [`crate::callables`]' answer for one written signature: the

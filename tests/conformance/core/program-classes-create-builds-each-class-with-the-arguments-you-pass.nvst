@@ -1,0 +1,58 @@
+--TEST--
+`create()` on a row of `Core\Program::classes<T, C>()` builds the row's class with the arguments of `C`, the constructor's defaults after them, and a row passed to another function still builds its own class, `rule:programs/classes`
+--FILE--
+<?nvs
+interface Greeter {
+    public function greet(): string;
+}
+
+class Config {
+    public function constructor(public string $name) {}
+}
+
+class Plain implements Greeter {
+    public function constructor(private Config $config, private string $mark = "!") {}
+    public function greet(): string { return "hello " . $this->config->name . $this->mark; }
+}
+
+class Loud implements Greeter {
+    public function constructor(private Config $config) {}
+    public function greet(): string { return "HELLO " . $this->config->name; }
+}
+
+class Builder {
+    public static function build(Core\Program\FoundClass<Greeter, callable(Config): Greeter> $row, string $name): Greeter {
+        return $row->create(new Config($name));
+    }
+}
+
+var $rows = Core\Program::classes<Greeter, callable(Config): Greeter>();
+foreach ($rows as var $row) {
+    echo $row->name, ": ", $row->create(new Config("ada"))->greet(), "\n";
+}
+// Each call builds a new object.
+Greeter $first = $rows[0]->create(new Config("a"));
+Greeter $second = $rows[0]->create(new Config("b"));
+echo $first->greet(), " ", $second->greet(), "\n";
+// The row knows its class, wherever it is passed.
+foreach ($rows as var $row) {
+    echo Builder::build($row, "bob")->greet(), "\n";
+}
+// Without `C`, `create()` takes no arguments.
+interface Shape {
+    public function name(): string;
+}
+class Dot implements Shape {
+    public function name(): string { return "dot"; }
+}
+foreach (Core\Program::classes<Shape>() as var $shape) {
+    echo $shape->name, ": ", $shape->create()->name(), "\n";
+}
+// covers: Core\Program\FoundClass::create
+--EXPECT--
+Loud: HELLO ada
+Plain: hello ada!
+HELLO a HELLO b
+HELLO bob
+hello bob!
+Dot: dot

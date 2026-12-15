@@ -5102,6 +5102,73 @@ impl<'a> Lowering<'a> {
     /// `$match->is(Shop::show)` with the reference folded to `handler`: the
     /// receiver and the label, passed to `nvs_types::CORE_ROUTE_IS`. Both are
     /// borrowed, as every argument to a `Core` member is.
+    /// `$class->create(...)` on a `Core\Program\FoundClass` row —
+    /// `rule:programs/classes`' `create()`.
+    ///
+    /// The row's hidden `class` slot is the listed class's descriptor, and the
+    /// call is a virtual call of that class's static `create` method for `C`
+    /// ([`super::found_create_method`]), which the link made for every class a
+    /// query with this `C` lists. The descriptor is read before any argument
+    /// runs, so a fresh row is released at once. The arguments are transferred,
+    /// as to any compiled method.
+    ///
+    /// It costs the `new` the method runs, one slot read, one method lookup by
+    /// name and one indirect call.
+    fn lower_found_create_call(
+        &mut self,
+        object: &Expr,
+        nullsafe: bool,
+        params: std::sync::Arc<[TypeId]>,
+        args: &CallArgs,
+        env: &mut Env,
+        cur: &mut BlockId,
+    ) -> (ValueId, Ty) {
+        let method: std::sync::Arc<str> =
+            super::found_create_method(&params, self.checked_types).into();
+        let sig = ArgSig::of_params(params);
+        let checked_types = self.checked_types;
+        let mark = self.temporaries_mark();
+        let (row, row_ty, guard) =
+            self.open_nullsafe(object, nullsafe, ReceiverProof::Proven, env, cur);
+        let (lsb, _) = self.emit(
+            *cur,
+            Ty::ClassDesc,
+            InstKind::FieldGet {
+                object: row,
+                class: nvs_stdlib::FOUND_CLASS_NAME.into(),
+                field: "class".into(),
+            },
+        );
+        if row_ty.is_refcounted() && !self.sole_operand_borrowed(object) {
+            self.emit_release(*cur, row);
+        }
+        let values = self
+            .lower_call_args(
+                args,
+                &sig,
+                checked_types,
+                ArgOwnership::Transferred,
+                env,
+                cur,
+            )
+            .values;
+        self.forget_transferred_since(mark);
+        let (v, ty) = self.emit_fallible(
+            *cur,
+            Ty::Object,
+            InstKind::CallVirtual {
+                lsb,
+                method,
+                fallback: None,
+                receiver: None,
+                args: values,
+            },
+            env,
+        );
+        self.release_temporaries_since(mark, *cur);
+        self.close_nullsafe(guard, v, ty, env, cur)
+    }
+
     fn lower_route_is(
         &mut self,
         object: &Expr,
@@ -5179,6 +5246,12 @@ impl<'a> Lowering<'a> {
         if let Some(ExprInfo::CallableRef(call)) = self.member_record(expr.span) {
             let call = call.clone();
             return self.lower_method_ref(&call, Some(object), expr, env, cur);
+        }
+        // `rule:programs/classes`' `create()`, which calls the `create` method
+        // of the class the row holds.
+        if let Some(ExprInfo::FoundCreate { params, .. }) = self.exprs.lookup(expr.span) {
+            let params = params.clone();
+            return self.lower_found_create_call(object, nullsafe, params, args, env, cur);
         }
         // `Core\Router\Match::is` over a written method reference, folded in
         // `nvs check` to the method's label. The reference is not lowered, so

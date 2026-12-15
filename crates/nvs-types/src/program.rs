@@ -562,6 +562,7 @@ pub(crate) fn expand_classes(
     }
     let mut ctors = Vec::with_capacity(classes.len());
     let mut needs = Vec::new();
+    let mut makers = Vec::with_capacity(classes.len());
     for class in &classes {
         match fit_listed(
             class,
@@ -572,7 +573,16 @@ pub(crate) fn expand_classes(
             ctx,
             env,
         ) {
-            Fit::Calls(ctor) => ctors.push(ctor.map(|ctor| *ctor)),
+            Fit::Calls(ctor) => {
+                let ctor = ctor.map(|ctor| *ctor);
+                makers.push(crate::expr_table::FoundMaker {
+                    class: class.clone(),
+                    params: params.clone(),
+                    ctor: ctor.clone(),
+                    span: call.span,
+                });
+                ctors.push(ctor);
+            }
             Fit::NeedsArguments => {
                 needs.push(class.clone());
                 ctors.push(None);
@@ -585,6 +595,9 @@ pub(crate) fn expand_classes(
     }
     if refused {
         return env.interner.mixed();
+    }
+    for maker in makers {
+        env.exprs.record_found_maker(maker);
     }
     let attribute = match &filters.with_attribute {
         Some((_, shape)) => *shape,

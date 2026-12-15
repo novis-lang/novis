@@ -1244,6 +1244,109 @@ fn build_thunk_body(
     v
 }
 
+/// The name of the static method `create()` calls on a class a
+/// `Core\Program::classes` query lists, for a `C` with the parameter types
+/// `params` (`rule:programs/classes`).
+///
+/// The name is `create#` and a digest of each parameter type as
+/// [`TypeInterner::describe`] renders it. A query and a `create()` call in two
+/// files render the same text for the same `C`, whatever ids their types have.
+/// `FxHasher` has no seed, so the name is the same in every compile. A source
+/// declaration never names a method with a `#`, and `Core\Reflect` lists no
+/// method whose name has one.
+pub(crate) fn found_create_method(params: &[TypeId], checked_types: &TypeInterner) -> String {
+    use std::hash::Hasher;
+    let mut hasher = rustc_hash::FxHasher::default();
+    for &param in params {
+        hasher.write(checked_types.describe(param).as_bytes());
+        hasher.write_u8(0);
+    }
+    format!("create#{:016x}", hasher.finish())
+}
+
+/// The static method `create()` calls for one class a query lists and one `C`
+/// (`rule:programs/classes`): `new class(<its arguments>)`, with the
+/// constructor's defaults filling every parameter past them.
+///
+/// Its parameter 0 is the called class, as every static method's is, and its
+/// other parameters are `C`'s. It is [`build_thunk_body`] in a frame of its
+/// own: no callable object, and nothing to check, because every call of it is
+/// a typed `create()` the checker already held to `C`. It returns the shape
+/// classes a default argument made.
+pub(crate) fn lower_found_create(
+    maker: &nvs_types::FoundMaker,
+    method: &str,
+    src: &SourceFile,
+    exprs: &ExprTypeTable,
+    checked_types: &TypeInterner,
+    enums: &EnumTable,
+) -> (Function, Vec<crate::ir::Class>) {
+    let class = maker.class.to_string();
+    let label = super::member_label(&class, method);
+    let mut low = Lowering::of_method(&label, src, Ty::Object, exprs, checked_types, enums);
+    let entry = low.new_block();
+    let mut cur = entry;
+    low.cur_stmt_span = maker.span;
+    let mut env = Env::default();
+    // The called class: a descriptor is not counted, so nothing releases it.
+    low.emit(entry, Ty::ClassDesc, InstKind::Param(0));
+    let mut param_tys = vec![Ty::ClassDesc];
+    let params: Vec<Ty> = maker
+        .params
+        .iter()
+        .map(|&id| erase_checked_ty(id, checked_types))
+        .collect();
+    let mark = low.temporaries_mark();
+    let mut args = crate::ir::Args::with_capacity(params.len());
+    for (i, ty) in params.iter().enumerate() {
+        let index = u32::try_from(i + 1).expect("far more parameters than a call could ever take");
+        let (v, _) = low.emit(entry, *ty, InstKind::Param(index));
+        if ty.is_refcounted() {
+            low.own_temporary(v);
+        }
+        args.push(v);
+        param_tys.push(*ty);
+    }
+    // The entry poll, once every argument is staged, so a stop here releases
+    // them (`rule:errors/stack-depth`).
+    low.emit_safepoint(entry, &env);
+    let value = build_thunk_body(
+        &mut low,
+        &class,
+        maker.ctor.as_ref(),
+        args,
+        &params,
+        mark,
+        &mut env,
+        &mut cur,
+    );
+    low.release_all_locals(cur, &env, None);
+    low.seal(cur, Terminator::Return(Some(value)));
+    let shapes = std::mem::take(&mut low.shapes);
+    let fn_name = std::sync::Arc::clone(&low.fn_label);
+    let (blocks, stmt_spans, edge_spans, debug_slots, debug_catches) = low.finish();
+    (
+        Function {
+            name: fn_name,
+            params: param_tys,
+            ret: Ty::Object,
+            blocks,
+            entry,
+            stmt_spans,
+            edge_spans,
+            debug_slots,
+            debug_catches,
+            own_entry_loops: Vec::new(),
+            form_candidates: Vec::new(),
+            form_infos: Vec::new(),
+            stub: None,
+            param_checks: crate::ir::ParamChecks::default(),
+            debug_returns_secret: false,
+        },
+        shapes,
+    )
+}
+
 /// The class a [`PendingCallable`] synthesizes: [`FN_ARITY`],
 /// [`FN_PARAM_TAGS`] and [`FN_PARAM_NAMES`], [`FCC_RECV`] where the target
 /// takes a receiver, [`FCC_DESC`] where it was reached through a class

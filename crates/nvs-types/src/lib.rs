@@ -244,7 +244,7 @@ pub use expr::members::{
     path_step, string_holes_key,
 };
 pub use expr_table::{
-    Delegation, EnumSpelling, ExprId, ExprInfo, ExprTypeTable, ForeachDrive, FoundMatch,
+    Delegation, EnumSpelling, ExprId, ExprInfo, ExprTypeTable, ForeachDrive, FoundMaker, FoundMatch,
     LocalBinding, ResolvedCall, RouteLinkFacts, UrlPiece,
 };
 pub use layout::{

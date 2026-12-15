@@ -1,0 +1,39 @@
+--TEST--
+With `withAttribute`, each row's `matches` lists every place the attribute is written on the class: the class first, then its own members in written order, then inherited members, each with its payload, `rule:programs/classes`
+--FILE--
+<?nvs
+repeatable attribute Tag on class, method, property { label: string }
+
+class Base {
+    #[Tag(label: 'base')]
+    public function inherited(): void {}
+}
+
+#[Tag(label: 'class')]
+class Page extends Base {
+    #[Tag(label: 'second')]
+    public function second(): void {}
+    #[Tag(label: 'first')]
+    #[Tag(label: 'again')]
+    public string $first = '';
+}
+
+class Plain {}
+
+// `Base` is listed too: its own method has the attribute. `Plain` has none, so it is not listed.
+foreach (Core\Program::classes({ withAttribute: Tag::class }) as var $class) {
+    echo $class->name, "\n";
+    foreach ($class->matches as var $match) {
+        echo "  ", $match->target, " '", $match->member, "' ", $match->attribute->label, "\n";
+    }
+}
+// covers: Core\Program::classes
+--EXPECT--
+Base
+  method 'inherited' base
+Page
+  class '' class
+  method 'second' second
+  property 'first' first
+  property 'first' again
+  method 'inherited' base
