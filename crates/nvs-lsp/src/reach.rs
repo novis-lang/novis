@@ -19,7 +19,9 @@
 //! neither is a call to a method that a reached method overrides, because
 //! which of the two such a call runs is decided when the program runs. Where
 //! one of those could reach a method the walk visited, [`Reach::at_least`] is
-//! set.
+//! set. A call by a name known only when the program runs, through
+//! `Core\Reflect\ClassInfo`'s `call` or `construct`, may reach any method, so
+//! while the index holds one, every answer sets it.
 //!
 //! **What it costs:** one visited set and one queue of method names per
 //! question, freed with the answer. Each step is one lookup in the index's
@@ -51,7 +53,10 @@ pub struct Reach {
 pub fn reach(index: &SymbolIndex, method: &str) -> Reach {
     let mut seen: FxHashSet<String> = FxHashSet::default();
     let mut pending = vec![method.to_owned()];
-    let mut found = Reach::default();
+    let mut found = Reach {
+        at_least: index.named_at_run_time(),
+        ..Reach::default()
+    };
     while let Some(callee) = pending.pop() {
         if !seen.insert(callee.clone()) {
             continue;

@@ -603,8 +603,9 @@ pub(crate) struct Indexed {
     /// handler of the route it matched, and the site is the path's literal.
     pub(crate) requests: Vec<Occurrence>,
     /// Every call the call graph does not follow, in source order: a method
-    /// taken as a callable value, by its symbol, and a call by name that the
-    /// checker did not resolve to one method, as `::` and the name.
+    /// taken as a callable value, by its symbol, a call by name that the
+    /// checker did not resolve to one method, as `::` and the name, and a
+    /// `Core\Reflect\ClassInfo` `call` or `construct`, as [`NAMED_AT_RUN_TIME`].
     pub(crate) unfollowed: Vec<String>,
     /// Every word a string literal here writes, each once and sorted: each
     /// run of letters, digits and underscores that starts with a letter or an
@@ -3785,6 +3786,15 @@ impl SymbolIndex {
         by_name || self.by_unfollowed.contains_key(method)
     }
 
+    /// Whether a file the index holds calls a method or a constructor by a
+    /// name known only when the program runs, through `Core\Reflect\ClassInfo`'s
+    /// `call` or `construct`. Such a call may reach any method, so
+    /// [`crate::reach::reach`] reads it, and [`Self::unfollowed`] does not.
+    #[must_use]
+    pub fn named_at_run_time(&self) -> bool {
+        self.by_unfollowed.contains_key(NAMED_AT_RUN_TIME)
+    }
+
     /// Every `use` import of `symbol`, in file and then source order.
     ///
     /// Apart from [`Self::occurrences`] because an import brings a name into
@@ -5845,6 +5855,12 @@ fn occurrences<'a>(
         {
             queries.push((node.span.start, node.span.end));
         }
+        if let Some(ExprInfo::Call(call)) = info
+            && call.class.as_str() == "Core\\Reflect\\ClassInfo"
+            && matches!(&*call.method, "call" | "construct")
+        {
+            unfollowed.push(NAMED_AT_RUN_TIME.to_owned());
+        }
         let resolved = info.and_then(|info| Some((info, target_in(analysed, info)?)));
         let Some((info, target)) = resolved else {
             // A call by name that resolved to no one method: on a `mixed`
@@ -6199,6 +6215,11 @@ fn request_sent(
 /// The class whose `request` method sends a request through the routes in a
 /// test (`rule:testing/in-process-request`).
 const TEST_CLASS: &str = "Core\\Test";
+
+/// The entry of [`Indexed::unfollowed`] for a call by a name known only when
+/// the program runs. It is neither a symbol nor `::` and a method's name, so
+/// [`SymbolIndex::unfollowed`] never matches it.
+const NAMED_AT_RUN_TIME: &str = "<named at run time>";
 
 /// One occurrence per clause entry, at the name written and against the name it
 /// resolved to.

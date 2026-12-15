@@ -779,6 +779,44 @@ fn a_callable_value_makes_the_count_at_least() {
     assert_eq!(reach(&index, "Shop::untouched"), reached(&[], &[], true));
 }
 
+/// A test that calls a method by a name it holds in a variable, through
+/// `Core\Reflect`.
+const BY_NAME: &str = r#"<?nvs
+use Core\Reflect;
+use Core\Test;
+
+class Report
+{
+    public function total(): int
+    {
+        return 3;
+    }
+}
+
+class ReportTest
+{
+    #[Test]
+    public function callsByName(): void
+    {
+        var $report = new Report();
+        string $name = 'total';
+        Test::assertEquals(Reflect::forObject($report)->call($report, $name, []), 3);
+    }
+}
+"#;
+
+/// A call by name through `Core\Reflect` is no edge of the graph, so every
+/// answer says its count is at least that, never that nothing reaches.
+#[test]
+fn a_call_by_name_through_reflect_makes_every_count_at_least() {
+    let dir = temp("by-name");
+    dir.write("report.nvs", BY_NAME);
+    let mut documents = Documents::new();
+    open(&dir, &mut documents, "report.nvs", BY_NAME);
+    let index = SymbolIndex::build(&documents, CheckScope::Open, None);
+    assert_eq!(reach(&index, "Report::total"), reached(&[], &[], true));
+}
+
 /// Every entry point a workspace index plans is its file's canonical key, so a
 /// file the walk found and the same file reached by `require` are one entry.
 /// The root is named in a form that is not canonical, and a directory has
