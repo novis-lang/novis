@@ -22,7 +22,7 @@ stages:
     context: [docs/rules/programs/classes.md, crates/nvs-ir/src/lower/expr.rs, crates/nvs-ir/src/ir.rs, crates/nvs-codegen/src/constants.rs, crates/nvs-codegen/src/emit.rs, crates/nvs-runtime/src/array/constants.rs, docs/rules/attributes/payload-is-a-compile-time-constant.md, docs/rules/programs/less-work-is-taken.md]
   - id: 5
     title: "the editor and incremental reload know the query"
-    status: open
+    status: done
     context: [docs/rules/programs/classes.md, crates/nvs-lsp/src/index.rs, crates/nvs-cli/tests/live_edit.rs, crates/nvs-hir/src/autoload.rs, crates/nvs-cli/src/script.rs, crates/nvs-cli/src/cache/per_file/manifest.rs]
   - id: 6
     title: "every caller in the tree moves to Core\\Program::classes"
@@ -381,6 +381,16 @@ shared with any chain goal that checks or lowers calls, so a side branch merges 
 - `lower_generic_interface` (`crates/nvs-types/src/lower.rs`) fills a left-out trailing parameter
   from `class_type_defaults`, so `FoundClass<Plugin>` is the type the query returns.
 
+**How stage 5 met § *Incremental reload*** (a session's call, by the ordering's simplicity).
+- **No digest of its own per query.** The checker reads every listed class's file to test the
+  filters, so that file is in the program's read set, and its digest is already in the unit's key
+  and the manifest. A new file changes the listing a unit records. The three `reload` tests and the
+  miss case "a method added to a scanned class" were green before any change to the key. The rule
+  fragment's paragraph *An edit under a scanned folder* records it.
+- **Completion of the filters reads `ExprInfo::ProgramClasses`** as the call of
+  `Core\Program::classes` (`option_key_at`, `crates/nvs-lsp/src/completion.rs`), and hover answers a
+  `Core` class's `properties` row (`core_property`, `crates/nvs-lsp/src/hover.rs`).
+
 **The goal file's edit claim (d40).** The user released the claim the retired interactive session of
 `has-key-read` held on this file, so the loop commits this goal's file and its handoff itself.
 
@@ -534,15 +544,15 @@ once the members build. Its brief names AGENTS.md § *Text an end user reads* an
 - [x] `crates/nvs-lsp/src/index.rs:3467`: `classes` sets `scanned` as the three old members do; a test
   in `crates/nvs-lsp/tests/index.rs:1`, `a_class_query_keeps_every_class_it_can_list_in_use`. Then
   `cargo test --test index a_class_query` once.
-- [ ] `tests/lsp/completion/a-class-query-offers-its-filters.lspt:1`,
+- [x] `tests/lsp/completion/a-class-query-offers-its-filters.lspt:1`,
   `tests/lsp/hover/a-found-class-row-shows-its-properties.lspt:1` and
   `tests/lsp/diagnostics/a-class-query-filter-that-is-not-a-literal.lspt:1`
   (`rule:ide/an-lsp-answer-is-frozen-as-an-lspt-case`).
-- [ ] `crates/nvs-cli/tests/live_edit.rs:480`: the test moves to `classes` under the name
+- [x] `crates/nvs-cli/tests/live_edit.rs:480`: the test moves to `classes` under the name
   `a_new_module_under_a_discovery_directory_joins_classes_without_a_restart`, and the two new tests of
   the check `reload` go beside it. Run `cargo test --test live_edit classes` once before the fix, to see
   which are red.
-- [ ] `crates/nvs-cli/src/script.rs:4097`, `crates/nvs-cli/src/cache/per_file/manifest.rs:261` and
+- [x] `crates/nvs-cli/src/script.rs:4097`, `crates/nvs-cli/src/cache/per_file/manifest.rs:261` and
   `crates/nvs-config/src/cache.rs:389`: per § *Incremental reload*, the digest of what each query
   reads from its listed classes joins the key, so the two new tests go green. A case beside
   `crates/nvs-cli/tests/whole_hit.rs:309`, "a method added to a scanned class", is a miss.
@@ -566,8 +576,7 @@ moved here; stage 7 deletes them.
 - [ ] `crates/nvs-cli/tests/test_only_run.rs:61` and `crates/nvs-cli/tests/restrict_use_forms.rs:97`:
   the tests of the checks `test-only` and `restrict`, moved and renamed. Then `cargo test --test
   test_only_run classes` and `cargo test --test restrict_use_forms a_class_query` once each.
-- [ ] `crates/nvs-cli/tests/bundle.rs:208`, `crates/nvs-cli/tests/whole_hit.rs:309`,
-  `crates/nvs-ir/src/lower/tests.rs:8290`, `crates/nvs-lsp/tests/completion.rs:537`,
+- [ ] `crates/nvs-cli/tests/bundle.rs:208`, `crates/nvs-ir/src/lower/tests.rs:8290`, `crates/nvs-lsp/tests/completion.rs:537`,
   `crates/nvs-lsp/src/definition.rs:2303`, and the fixtures
   `crates/nvs-cli/tests/fixtures/bundle-autoload/app.nvs:4` and
   `crates/nvs-cli/tests/fixtures/test-only/clock.nvs:32`: each moves to `classes`.
@@ -657,30 +666,25 @@ names, and § *Feature proofs*. The session reviews each against prose.md § *A 
 
 ### State
 
-Stage 4 is done, and stage 5's first item too. The listing `.nvst` case is green under
-`target/debug/nvs test`. Its order shows `App\Admin\Zones` before `App\AdminTools\Page`, so the
-compiler's name order is not plain byte order (`'T'` sorts before `'\'`); the case pins what the
-compiler does.
-
-- **The editor's unused check knows the query.** `ExprInfo::ProgramClasses` and the three old
-  enumeration records carry no call, so `target_in` gave them no target and no `Core\Program::<member>`
-  use reached `by_use`: the old `scanned` test never fired. The index walk now records each as a
-  use of its member (`program_scan`, `crates/nvs-lsp/src/index.rs`). `unused` keeps every class
-  in use while the program calls `classes`, a class with no type above it included, since the query
-  without `T` lists every discoverable class. `cargo test --test index a_class_query` is green.
+Stage 5 is done. The three `.lspt` cases pass under `target/debug/nvs lsp-test`: the filters bag
+completes (it needed a `ProgramClasses` branch in `option_key_at`), and hovering a row's `name`
+answers the property and its card (`core_property` in `hover.rs`). The three `reload` tests of
+`live_edit.rs` and the `whole_hit.rs` miss step "a method added to a scanned class" were green before
+any change to the key: every listed class's file is in the program's read set. Standing decisions,
+*How stage 5 met § Incremental reload*, records why no per-query digest exists. `whole_hit.rs`'s
+entry already calls `classes`, so stage 6 no longer lists it.
 
 ### Next
 
-- [ ] `tests/lsp/completion/a-class-query-offers-its-filters.lspt:1` (new), with
-  `tests/lsp/hover/a-found-class-row-shows-its-properties.lspt:1` and
-  `tests/lsp/diagnostics/a-class-query-filter-that-is-not-a-literal.lspt:1`. Copy the shape of a
-  sibling `.lspt` in each folder (`rule:ide/an-lsp-answer-is-frozen-as-an-lspt-case`).
-- [ ] `crates/nvs-cli/tests/live_edit.rs:480`: move the test to `classes` under its new name, write
-  the two new `reload` tests beside it, and run `cargo test --test live_edit classes` once to see
-  which are red.
-- [ ] `crates/nvs-cli/src/script.rs:4097`: then the digest of what each query reads joins the key
-  (§ *Incremental reload*), with `crates/nvs-cli/src/cache/per_file/manifest.rs:261` and
-  `crates/nvs-config/src/cache.rs:389`, and a miss case beside `crates/nvs-cli/tests/whole_hit.rs:309`.
+- [ ] `tests/conformance/core/program-implementing-enumerates-every-implementor.nvst:1`: stage 6, by
+  its `**Split:**` line. An `Explore` subagent lists every call of `implementing`,
+  `implementingWith` and `constructors` outside `crates/**/src` and `docs/goals/`, as `path:line`.
+  Then three writing subagents on disjoint groups: (a) `tests/conformance/`, (b) the Rust tests, (c)
+  `examples/` and the four `.lspt` cases. The session builds once they end.
+- [ ] `crates/nvs-cli/tests/test_only_run.rs:61` and `crates/nvs-cli/tests/restrict_use_forms.rs:97`:
+  run the `test-only` and `restrict` checks once each after the move. Every brief to a writing
+  subagent says a filter is written as the options bag, `{ hasMethod: 'x' }`, never as named
+  arguments (Standing decisions, *How stage 2 built the checker*).
 
 Tests expected red until the gate looks at them: the reference and `nvs meta` snapshots that list every
 `Core` member (the new `classes` row, `FoundClass` and its card), any registry roster test that walks

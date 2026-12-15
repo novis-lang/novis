@@ -316,6 +316,17 @@ fn changes() -> Vec<Change> {
             }),
         ),
         (
+            "a method added to a scanned class",
+            Box::new(|dir: &Path| {
+                write(
+                    dir,
+                    "Shop2/Unused.nvs",
+                    "<?nvs\nnamespace Shop2;\n\nclass Unused\n{\n    public function tag(): int\n    \
+                     {\n        return 1;\n    }\n}\n",
+                );
+            }),
+        ),
+        (
             "a deleted file",
             Box::new(|dir: &Path| {
                 fs::remove_file(dir.join("Over/Probe.nvs")).expect("the shadowing file is removed");
@@ -366,9 +377,10 @@ fn changes() -> Vec<Change> {
 /// After each kind of change, the next run misses the manifest and reports what a run with an
 /// empty data folder reports, and the run after it hits again and reports the same.
 ///
-/// The entry asks for `implementing<T>()`, so the program scans its `routes` and `commands`
-/// folders. A folder only lists its files where a program asks for a scan, and a new file in
-/// a folder nothing scans changes no program.
+/// The entry counts the classes of `Shop2` that have a `tag` method, so the program scans its
+/// `routes` and `commands` folders and reads every class it lists. A folder only lists its
+/// files where a program asks for a scan, and a new file in a folder nothing scans changes no
+/// program. A method added to a listed class changes the count (`rule:programs/classes`).
 #[test]
 fn every_kind_of_change_misses_the_whole_hit() {
     let dir = tree("changes");
@@ -377,7 +389,8 @@ fn every_kind_of_change_misses_the_whole_hit() {
         &dir,
         "app.nvs",
         &format!(
-            "{entry}echo Core\\Arr::count(Core\\Program::implementing<Shop2\\Priced>()), \"\\n\";\n"
+            "{entry}echo Core\\Arr::count(Core\\Program::classes({{ inNamespace: 'Shop2', \
+             hasMethod: 'tag' }})), \"\\n\";\n"
         ),
     );
     let data = nvs_repo::scratch_private("whole-changes");

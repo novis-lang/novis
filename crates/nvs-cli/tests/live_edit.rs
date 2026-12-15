@@ -473,33 +473,90 @@ fn a_file_that_shadows_an_autoload_probe_miss_takes_over_without_a_restart() {
 }
 
 /// A module written into a directory under the root that already holds one
-/// joins what `implementing` returns. Nothing names the new class and no file
+/// joins what a class query lists. Nothing names the new class and no file
 /// the program read changes, so only the listing of that directory can bring
-/// it to a request.
+/// it to a request (`rule:programs/classes`).
 #[test]
-fn a_new_module_under_a_discovery_directory_joins_implementing_without_a_restart() {
+fn a_new_module_under_a_discovery_directory_joins_classes_without_a_restart() {
     let server = Server::start(
         "discovery",
         &[
             ("nvs.toml", PRODUCTION),
-            ("app.nvs", IMPLEMENTING),
+            ("app.nvs", &querying("")),
             ("src/Said.nvs", SAID),
             ("src/One.nvs", &module("", "One", "one")),
             ("src/Plugins/Two.nvs", &module("\\Plugins", "Two", "two")),
         ],
     );
-    server.awaits_body("/", "one;two;");
+    server.awaits_body("/", "found:one;two;");
 
     server.write(
         "src/Plugins/Three.nvs",
         &module("\\Plugins", "Three", "three"),
     );
-    server.awaits_body("/", "one;three;two;");
+    server.awaits_body("/", "found:one;three;two;");
 }
 
-/// An entry file that maps `App` to `./src` and prints what `say` returns for
-/// every class implementing `App\Said`, in the order `implementing` gives them.
-const IMPLEMENTING: &str = "<?nvs\nautoload('./src', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\nforeach (Core\\Program::implementing<App\\Said>() as App\\Said $it) {\n    echo $it->say(), \";\";\n}\n";
+/// A method added to a class the query already scanned changes what a
+/// `hasMethod` query lists. The class's file is under the discovery
+/// directory, and the directory's listing of names does not change, so only
+/// what the query read from the class can bring the edit to a request.
+#[test]
+fn a_method_added_under_a_discovery_directory_changes_classes_without_a_restart() {
+    let server = Server::start(
+        "method-added",
+        &[
+            ("nvs.toml", PRODUCTION),
+            ("app.nvs", &querying("{ hasMethod: 'extra' }")),
+            ("src/Said.nvs", SAID),
+            ("src/One.nvs", &module("", "One", "one")),
+            ("src/Two.nvs", &module("", "Two", "two")),
+        ],
+    );
+    server.awaits_body("/", "found:");
+
+    server.write(
+        "src/Two.nvs",
+        "<?nvs\nnamespace App;\nclass Two implements App\\Said { public function say(): string \
+         { return 'two'; } public function extra(): int { return 2; } }\n",
+    );
+    server.awaits_body("/", "found:two;");
+}
+
+/// An attribute removed from a class the query already scanned changes what
+/// a `withAttribute` query lists, as the method of the case above does.
+#[test]
+fn an_attribute_removed_under_a_discovery_directory_changes_classes_without_a_restart() {
+    let tagged = "<?nvs\nnamespace App;\n#[App\\Tag]\nclass Two implements App\\Said { public \
+                  function say(): string { return 'two'; } }\n";
+    let server = Server::start(
+        "attribute-removed",
+        &[
+            ("nvs.toml", PRODUCTION),
+            ("app.nvs", &querying("{ withAttribute: App\\Tag::class }")),
+            ("src/Said.nvs", SAID),
+            ("src/Tag.nvs", "<?nvs\nnamespace App;\nattribute Tag on class {}\n"),
+            ("src/One.nvs", &module("", "One", "one")),
+            ("src/Two.nvs", tagged),
+        ],
+    );
+    server.awaits_body("/", "found:two;");
+
+    server.write("src/Two.nvs", &module("", "Two", "two"));
+    server.awaits_body("/", "found:");
+}
+
+/// An entry file that maps `App` to `./src` and prints `found:`, then what
+/// `say` returns for every class a query of `App\Said` lists, in the query's
+/// order. `filters` is the query's options bag, or empty for none.
+fn querying(filters: &str) -> String {
+    format!(
+        "<?nvs\nautoload('./src', {{prefix: 'App', code: true, routes: true, commands: true, \
+         tests: true, discoverable: true, links: true}});\necho 'found:';\nforeach \
+         (Core\\Program::classes<App\\Said>({filters}) as var $class) {{\n    echo \
+         $class->create()->say(), \";\";\n}}\n"
+    )
+}
 
 /// The file that declares `App\Said`.
 const SAID: &str = "<?nvs\nnamespace App;\ninterface Said { public function say(): string; }\n";

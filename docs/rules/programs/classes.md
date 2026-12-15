@@ -91,6 +91,13 @@ on `ClassInfo` is no longer declined: a program now has a list to filter.
   evaluation builds one row, one `matches` array and one payload object per match, charged to the
   request and freed with the array, as `Core\Attributes` builds a payload at each retrieval.
 
+**An edit under a scanned folder reaches the next compile of the query**
+(`rule:config/an-edit-reaches-the-next-request-without-a-restart`). A new file changes the listing of
+its folder, which a unit already records. A method added or an attribute removed changes a file the
+query read: the checker reads every listed class's file to test the filters, so that file is in the
+program's read set, and its digest is in the unit's key and the manifest. No digest of its own is kept
+per query. `crates/nvs-cli/tests/live_edit.rs` and the miss case of `whole_hit.rs` hold it.
+
 **Declined:**
 - **An OR or NOT filter.** Two queries and a merge give OR, and a loop that skips gives NOT.
 - **Abstract classes in the list.** An abstract class cannot be created, and `<T>` with an abstract
