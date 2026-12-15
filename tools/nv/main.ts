@@ -77,6 +77,7 @@ const COMMANDS: Record<string, () => Promise<Command>> = {
   scaling: () => import("./cmd/scaling.ts"),
   select: () => import("./cmd/select.ts"),
   "serve-mem": () => import("./cmd/serve-mem.ts"),
+  "work-matrix": () => import("./cmd/work-matrix.ts"),
   selftest: () => import("./cmd/selftest.ts"),
   side: () => import("./cmd/side.ts"),
   site: () => import("./cmd/site.ts"),

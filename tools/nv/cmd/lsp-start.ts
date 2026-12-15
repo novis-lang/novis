@@ -61,8 +61,9 @@
 //     private   changes the value of the private constant `HEX`, which no other file can see
 //     public    changes the value of the public constant `PENDING_DAYS`, which `App.nvs` reads
 //     comment   adds one comment line between two members
+//     body      changes one string inside the body of the method `waitOf`, which no other file can see
 //
-// Each kind is one row of the reach table in `rule:ide/the-index-is-incremental-and-persistent`, and the
+// `body` is the edit `bun nv work-matrix` makes. Each other kind is one row of the reach table in `rule:ide/the-index-is-incremental-and-persistent`, and the
 // `checked` count of its work line is the figure that rule records.
 //
 // `--closes <c>` needs that tree too. After the edits, if any, it opens and closes the first <c> files of
@@ -74,7 +75,8 @@
 //
 // The server runs with a data folder of its own, `.agent-tmp/lsp-start/data/`, so a measurement never
 // reads or writes the data folder an editor uses, and its index file lasts from one run to the next:
-// a run without `--cold` is a warm start. `--cold` deletes that folder's `cache/lsp-index/`. The
+// a run without `--cold` is a warm start. `--data <dir>` runs it on another data folder. `--cold`
+// deletes the data folder's `cache/lsp-index/`. The
 // binary is the release build an editor runs, so `bun nv relink --build` first when the tree changed.
 // `--exe` runs another binary, so one tree measures a build of an earlier commit and the current one.
 //
@@ -163,11 +165,11 @@ import { cargoLines } from "../lib/progress.ts";
 import { linuxArgs, runOnLinux } from "../lib/wsl-run.ts";
 
 export const summary =
-  "time the language server's start on a tree and print its index's work counts and memory: nv lsp-start [<root>] [--open <file>] [--cold] [--copies <n>] [--edits <m>] [--kind member|private|public|comment] [--closes <c>] [--burst] [--walk <w>] [--bursts <b>] [--rest] [--warm <n>] [--every <n>] [--max-growth <MB>] [--max-rise <MB>] [--warn-trend <MB>] [--max-trend <MB>] [--max-live-trend <bytes>] [--blocks <sizes>] [--tokens <t>] [--analysis] [--exe <path>] [--linux]";
+  "time the language server's start on a tree and print its index's work counts and memory: nv lsp-start [<root>] [--open <file>] [--cold] [--copies <n>] [--edits <m>] [--kind member|private|public|comment|body] [--data <dir>] [--closes <c>] [--burst] [--walk <w>] [--bursts <b>] [--rest] [--warm <n>] [--every <n>] [--max-growth <MB>] [--max-rise <MB>] [--warn-trend <MB>] [--max-trend <MB>] [--max-live-trend <bytes>] [--blocks <sizes>] [--tokens <t>] [--analysis] [--exe <path>] [--linux]";
 
 /** What one edit of `--edits` changes in `src/C1/Publish.nvs`. */
-const KINDS = ["member", "private", "public", "comment"] as const;
-type Kind = (typeof KINDS)[number];
+const KINDS = ["member", "private", "public", "comment", "body"] as const;
+export type Kind = (typeof KINDS)[number];
 
 const DATA = join(ROOT, ".agent-tmp", "lsp-start", "data");
 const TREE = join(ROOT, ".agent-tmp", "lsp-start", "tree");
@@ -180,6 +182,8 @@ const STEP_MS = 10 * 1000;
 
 interface Args {
   root: string;
+  /** The server's data folder, `DATA` without `--data`. */
+  data: string;
   open: string | null;
   cold: boolean;
   copies: number | null;
@@ -219,6 +223,7 @@ function count(flag: string, value: string | undefined): number | string {
 
 function parse(args: string[]): Args | string {
   let root: string | null = null;
+  let data = DATA;
   let open: string | null = null;
   let cold = false;
   let copies: number | null = null;
@@ -258,8 +263,11 @@ function parse(args: string[]): Args | string {
       const next = args[++i];
       if (next === undefined || !/^\d+(,\d+)*$/.test(next)) return "--blocks needs sizes in bytes, such as 96,544 or 0";
       blocks = next;
-    }
-    else if (arg === "--open") {
+    } else if (arg === "--data") {
+      const next = args[++i];
+      if (next === undefined) return "--data needs a folder";
+      data = resolve(next);
+    } else if (arg === "--open") {
       const next = args[++i];
       if (next === undefined) return "--open needs a file";
       open = resolve(next);
@@ -320,6 +328,7 @@ function parse(args: string[]): Args | string {
   if (warm >= steps && warm > 0) return `--warm must be below ${walk > 0 ? "every walk" : "--edits"}`;
   return {
     root: root ?? TREE,
+    data,
     open,
     cold,
     copies,
@@ -458,7 +467,7 @@ export async function run(args: string[]): Promise<number> {
     console.error(`nv lsp-start: ${parsed.open} does not exist`);
     return 2;
   }
-  if (parsed.cold) rmSync(join(DATA, "cache", "lsp-index"), { recursive: true, force: true });
+  if (parsed.cold) rmSync(join(parsed.data, "cache", "lsp-index"), { recursive: true, force: true });
   return await measure(exe, parsed);
 }
 
@@ -466,6 +475,8 @@ type Json = Record<string, unknown>;
 
 const HEX = "private const string HEX = '0123456789abcdef';";
 const PENDING = "public const int PENDING_DAYS = 7;";
+/** A string inside the body of the private method `waitOf`, which the `body` kind changes, as first written or after an earlier body edit. */
+const BODY = /' It is pending (?:\(edit \d+\) )?until '/;
 
 /** Replaces `line` in `text`, and throws when `text` has no such line, so a moved anchor stops the run. */
 function replaced(text: string, line: string, by: string): string {
@@ -477,6 +488,10 @@ function replaced(text: string, line: string, by: string): string {
 export function editedText(text: string, kind: Kind, n: number): string {
   if (kind === "private") return replaced(text, HEX, HEX.replace("cdef'", `cdef${"f".repeat(n)}'`));
   if (kind === "public") return replaced(text, PENDING, PENDING.replace("= 7", `= ${7 + n}`));
+  if (kind === "body") {
+    if (!BODY.test(text)) throw new Error("src/C1/Publish.nvs has no string `' It is pending until '` for --kind body to edit");
+    return text.replace(BODY, `' It is pending (edit ${n}) until '`);
+  }
   // A member or a comment goes before the last `}`, which closes the class.
   const end = text.lastIndexOf("}");
   let added = "";
@@ -760,7 +775,7 @@ async function measure(exe: string, args: Args): Promise<number> {
     const signed = (bytes: number) => (bytes >= 0 ? "+" : "") + fixed(bytes);
     report.push(
       `${String(done).padStart(5)}${fixed(priv).padStart(12)}${signed(priv - last).padStart(9)}` +
-        `${signed(priv - first).padStart(13)}${fixed(folderBytes(DATA)).padStart(10)}` +
+        `${signed(priv - first).padStart(13)}${fixed(folderBytes(args.data)).padStart(10)}` +
         `${fixed(heap?.live ?? NaN).padStart(10)}${fixed(heap?.committed ?? NaN).padStart(10)}`,
     );
   };
@@ -1111,7 +1126,7 @@ async function measure(exe: string, args: Args): Promise<number> {
     }
   };
 
-  const command = [exe, "--data", DATA, "lsp", ...(args.analysis ? ["--analysis", "--generation", "1"] : [])];
+  const command = [exe, "--data", args.data, "lsp", ...(args.analysis ? ["--analysis", "--generation", "1"] : [])];
   const result = await runProc(command, {
     cwd: args.root,
     timeoutMs: TIMEOUT_MS + STEP_MS * (args.walk * args.bursts + args.edits + args.closes) + 1000 * args.tokens,
@@ -1151,4 +1166,143 @@ async function measure(exe: string, args: Args): Promise<number> {
     return 1;
   }
   return boundsOk ? 0 : 1;
+}
+
+/** What [`editorWork`] counted: the work line of the first indexing run, and each edit's message lines. */
+export interface EditorWork {
+  /** The `index work:` line the first indexing run ended with. */
+  start: string;
+  /** For each edit in order, the `message work:` lines from its `didChange` to the next edit's. */
+  edits: string[][];
+}
+
+/**
+ * The work of one editor session: `exe lsp` started on `root` with the data folder `data`, which counts
+ * each message's work (`initializationOptions.count.work`). It waits for the first indexing end and its
+ * work line, opens `file` with its text on disk, and sends each of `texts` in turn as the file's new text.
+ * After each change it waits as `--edits` does: for two `documentSymbol` answers, and for the work line
+ * of an indexing run the change began. An edit's lines start at its own `didChange` line, so the answers
+ * this function asks for are counted with the edit before them. `bun nv work-matrix` runs it.
+ *
+ * `measure` keeps its own rounds, because they sample memory and close files between the edits.
+ * Returns why the session stopped when the server did not answer everything.
+ */
+export async function editorWork(exe: string, root: string, data: string, file: string, texts: string[]): Promise<EditorWork | string> {
+  const rootUri = pathToFileURL(root).href;
+  const uri = pathToFileURL(file).href;
+  let pending = Buffer.alloc(0);
+  let stdin: { write(text: string): void; end(): void; pid: number } | null = null;
+  let start = "";
+  let indexed = false;
+  const edits: string[][] = [];
+  // The edit being waited on, from 1, and 0 before the first.
+  let edit = 0;
+  let probed = false;
+  let begun = false;
+  let ranWork = false;
+  let shut = false;
+  const send = (message: Json) => {
+    const body = JSON.stringify({ jsonrpc: "2.0", ...message });
+    stdin?.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
+  };
+  const next = () => {
+    if (edit < texts.length) {
+      edit += 1;
+      probed = false;
+      begun = false;
+      ranWork = false;
+      send({ method: "textDocument/didChange", params: { textDocument: { uri, version: edit + 1 }, contentChanges: [{ text: texts[edit - 1] }] } });
+      send({ id: EDIT_ID + edit, method: "textDocument/documentSymbol", params: { textDocument: { uri } } });
+      return;
+    }
+    send({ id: 99, method: "shutdown" });
+  };
+  const started = () => {
+    if (edit > 0 || !indexed || start === "") return;
+    send({ method: "textDocument/didOpen", params: { textDocument: { uri, languageId: "nvs", version: 1, text: readFileSync(file, "utf8") } } });
+    next();
+  };
+  const handle = (message: Json) => {
+    const method = message.method as string | undefined;
+    if (method !== undefined && message.id !== undefined) {
+      const items = (message.params as Json | undefined)?.items as unknown[] | undefined;
+      send({ id: message.id, result: method === "workspace/configuration" ? (items ?? []).map(() => null) : null });
+      return;
+    }
+    if (method === "$/progress") {
+      const value = (message.params as Json).value as Json;
+      if (value.kind === "end" && !indexed) {
+        indexed = true;
+        started();
+      } else if (value.kind === "begin" && edit > 0) {
+        begun = true;
+        ranWork = false;
+      }
+      return;
+    }
+    if (method === "window/logMessage") {
+      const text = (message.params as Json).message as string;
+      if (text.startsWith("message work: ")) {
+        if (text.startsWith("message work: textDocument/didChange;")) edits.push([]);
+        const counted = workCounts(text).method;
+        if (edits.length > 0 && counted !== "shutdown" && counted !== "exit") edits.at(-1)!.push(text);
+        return;
+      }
+      if (!text.startsWith("index work:")) return;
+      if (start === "") {
+        start = text;
+        started();
+      } else if (edit > 0) {
+        ranWork = true;
+        if (probed) next();
+      }
+      return;
+    }
+    if (method !== undefined) return;
+    if (message.id === 1) send({ method: "initialized", params: {} });
+    else if (message.id === EDIT_ID + edit) send({ id: PROBE_ID + edit, method: "textDocument/documentSymbol", params: { textDocument: { uri } } });
+    else if (message.id === PROBE_ID + edit) {
+      probed = true;
+      if (!begun || ranWork) next();
+    } else if (message.id === 99) {
+      shut = true;
+      send({ method: "exit" });
+      stdin?.end();
+    }
+  };
+  const result = await runProc([exe, "--data", data, "lsp"], {
+    cwd: root,
+    timeoutMs: TIMEOUT_MS + STEP_MS * texts.length,
+    keepStdout: false,
+    onText: (text, stream) => {
+      if (stream !== "stdout") return;
+      pending = Buffer.concat([pending, Buffer.from(text, "utf8")]);
+      for (;;) {
+        const head = pending.indexOf("\r\n\r\n");
+        if (head < 0) return;
+        const length = Number(/Content-Length: (\d+)/i.exec(pending.subarray(0, head).toString("latin1"))?.[1]);
+        if (pending.length < head + 4 + length) return;
+        const body = pending.subarray(head + 4, head + 4 + length).toString("utf8");
+        pending = pending.subarray(head + 4 + length);
+        handle(JSON.parse(body) as Json);
+      }
+    },
+    talk: (writer) => {
+      stdin = writer;
+      send({
+        id: 1,
+        method: "initialize",
+        params: {
+          processId: process.pid,
+          rootUri,
+          workspaceFolders: [{ uri: rootUri, name: "root" }],
+          capabilities: { window: { workDoneProgress: true } },
+          initializationOptions: { count: { work: true } },
+        },
+      });
+    },
+  });
+  if (shut) return { start, edits };
+  const why = result.hung ? "it hung" : result.timedOut ? "it timed out" : `it exited ${result.code}`;
+  return `the language server answered ${edit} of ${texts.length} edits before ${why}`;
 }

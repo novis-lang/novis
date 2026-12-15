@@ -162,7 +162,7 @@ export const summary =
 
 const WORK = join(ROOT, ".agent-tmp", "serve-mem");
 
-interface App {
+export interface App {
   /** The folder copied. */
   src: string;
   /** Entries of `src` left out of the copy: the database and the folders git ignores. */
@@ -273,7 +273,7 @@ const HEAP_BOUND_MS = 60_000;
  * The reply to `line` on the server's reload endpoint in `<data>/run/`, or "" when no endpoint
  * answers. On Windows the endpoint's file holds the name of a named pipe, and elsewhere it is the socket.
  */
-async function endpointLine(data: string, line: string): Promise<string> {
+export async function endpointLine(data: string, line: string): Promise<string> {
   const run = join(data, "run");
   const name = existsSync(run) ? readdirSync(run).find((f) => f.startsWith("serve-") && !f.endsWith(".new")) : undefined;
   if (name === undefined) return "";
@@ -661,7 +661,7 @@ export function parse(args: string[]): Args | string {
 }
 
 /** A port nothing listens on now. */
-async function freePort(): Promise<number> {
+export async function freePort(): Promise<number> {
   return await new Promise((done, fail) => {
     const s = createServer();
     s.once("error", fail);
@@ -897,7 +897,8 @@ function committedSplit(pid: number): string {
 
 const mb = (b: number) => (Number.isNaN(b) ? "?" : (b / 1048576).toFixed(1));
 
-class Server {
+/** One `nvs serve` of the copy in `dir`, its data folder `dir/.data` and its output in `dir/server.log`. `bun nv work-matrix` runs it too. */
+export class Server {
   readonly child: ChildProcess;
   readonly base: string;
   /** The last `jit_units=<n>` the server printed, if it prints one. */
@@ -911,7 +912,7 @@ class Server {
   interner: string = "-";
   /** The wall clock in ms when the server first answered, which `firstScheduledRun` counts from. */
   ready = NaN;
-  constructor(exe: string, dir: string, app: App, port: number, config: string | null) {
+  constructor(exe: string, dir: string, app: Pick<App, "entry">, port: number, config: string | null) {
     const log = join(dir, "server.log");
     const data = join(dir, ".data");
     mkdirSync(data, { recursive: true });
