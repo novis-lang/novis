@@ -955,11 +955,16 @@ pub(crate) fn run(
     // `--mutate` runs the suite with coverage first, to find the tests each mutant needs, and
     // `--since` to write a fresh reached map ([`reach`]).
     let measured = coverage.any() || mutate || since.is_some();
-    let (checked, write, suited, whole) = match input {
+    // `rule:programs/program-id`'s identity of the suite's program, which every context the run
+    // starts is given before any Novis code runs: the suite's, each test's, each mutant's and each
+    // request and run a test makes. A cold start computes it once from the check, as `nvs run`
+    // does, and a start from the manifest reads the one the cold start stored.
+    let (checked, write, suited, whole, program_id) = match input {
         Input::Checked { checked, write } => {
+            let program_id: Arc<str> = checked.program_id(&snapshot.config).into();
             let checked = Rc::new(*checked);
             let suited = Rc::new(Suited::from(Rc::clone(&checked)));
-            (Some(checked), write, suited, None)
+            (Some(checked), write, suited, None, program_id)
         }
         Input::Whole(whole) => {
             let Whole {
@@ -967,12 +972,14 @@ pub(crate) fn run(
                 unit,
                 query_sites,
                 copy_sites,
+                id,
             } = *whole;
             (
                 None,
                 None,
                 Rc::new(suited),
                 Some((Arc::new(unit), query_sites, copy_sites)),
+                id.into(),
             )
         }
     };
@@ -1075,6 +1082,7 @@ pub(crate) fn run(
     ctx.set_test_records(nvs_runtime::test_records::TestRecords::new());
     ctx.set_query_sites(Arc::clone(&query_sites));
     ctx.set_copy_sites(Arc::clone(&copy_sites));
+    ctx.set_program_id(Arc::clone(&program_id));
     // The class hooks and fixtures run on the suite's context, so it stops at a breakpoint too.
     // The session keeps the unit only while something holds it, and the run holds it here.
     let debug: Option<Attached> = debug.zip(sites_of).map(|(debugger, sites)| {
@@ -1361,6 +1369,7 @@ pub(crate) fn run(
             }
             let new_ctx = || {
                 let mut ctx = nvs_runtime::Ctx::new(nvs_runtime::OutputSink::Buffer(Vec::new()));
+                ctx.set_program_id(Arc::clone(&program_id));
                 ctx.set_config(std::sync::Arc::new(snapshot.clone()));
                 if let Some(folder) = snapshot.folder() {
                     ctx.set_app_folder(folder.into());
@@ -1618,6 +1627,8 @@ pub(crate) struct Whole {
     pub(crate) unit: nvs_codegen::Unit,
     pub(crate) query_sites: Arc<nvs_runtime::QuerySites>,
     pub(crate) copy_sites: Arc<nvs_runtime::CopySites>,
+    /// The suite's `Core\Program::id()`, as the start that wrote the manifest computed it.
+    pub(crate) id: String,
 }
 
 impl From<crate::Checked> for Input<'_> {
@@ -2459,6 +2470,7 @@ fn run_suite(
         profile: ctx.run_profile().cloned(),
         query_sites: ctx.query_sites().cloned(),
         copy_sites: ctx.copy_sites().cloned(),
+        program_id: ctx.shared_program_id().cloned(),
         format: shape.format,
         show_output: shape.show_output,
         wall: shape.wall,
@@ -2771,6 +2783,9 @@ struct Shared {
     /// The suite's copy site table, which each test's context is given, so a recorded test counts
     /// its copies by site.
     copy_sites: Option<Arc<nvs_runtime::CopySites>>,
+    /// The suite's `Core\Program::id()`, which each test's context is given. `None` only for a
+    /// suite context no host wrote an id onto.
+    program_id: Option<Arc<str>>,
     format: Format,
     show_output: bool,
     /// [`Shape::wall`].
@@ -2917,6 +2932,9 @@ impl Job {
         }
         if let Some(sites) = &shared.copy_sites {
             ctx.set_copy_sites(Arc::clone(sites));
+        }
+        if let Some(id) = &shared.program_id {
+            ctx.set_program_id(Arc::clone(id));
         }
         if let Some((debugger, sites)) = &shared.debug {
             debugger.attach(&mut ctx, sites);
@@ -4226,6 +4244,8 @@ fn run_the_test(
     // `#[Test(env:)]`'s variables, read here with the other options and made shared inside the
     // child, on the test's own thread (`nvs_runtime::Ctx::test_env`).
     let vars = env_of(case);
+    // The suite's program id, which the test's isolate reads as the program it runs.
+    let program_id = ctx.shared_program_id().cloned();
     let child_unit = Arc::clone(unit);
     let child_routes = Arc::clone(routes);
     let class_name = class.to_owned();
@@ -4253,6 +4273,7 @@ fn run_the_test(
             clock,
             vars: vars.map(Rc::from),
             records: Some(nvs_runtime::test_records::TestRecords::new()),
+            program_id,
         }
         .arm(child, &child_unit, &child_routes);
         // The listener this test bound arms each request it answers from what was just armed.
@@ -4783,27 +4804,30 @@ impl Tree {
 /// The clock is a reading, not the test's clock: a request gets a clock of its
 /// own set from it, so nothing the request does moves the test's. The
 /// variables and the records are the test's own `Rc`s, so what a request logs
-/// or mails is kept for the test. **What it spends:** two reference counts per
-/// context it arms.
+/// or mails is kept for the test. The program id is the suite's, because a
+/// request a test sends runs the same program (`rule:programs/program-id`).
+/// **What it spends:** three reference counts per context it arms.
 #[derive(Clone, Default)]
 struct Armed {
     clock: Option<i128>,
     vars: Option<Rc<[(String, String)]>>,
     records: Option<Rc<nvs_runtime::test_records::TestRecords>>,
+    program_id: Option<Arc<str>>,
 }
 
 impl Armed {
-    /// What `ctx` has: the clock's reading now, and its variables and records.
+    /// What `ctx` has: the clock's reading now, its variables and records, and its program id.
     fn of(ctx: &nvs_runtime::Ctx) -> Self {
         Self {
             clock: ctx.fixed_clock(),
             vars: ctx.test_env().cloned(),
             records: ctx.test_records().cloned(),
+            program_id: ctx.shared_program_id().cloned(),
         }
     }
 
     /// Installs `unit`'s statics on `ctx`, then sets the clock, the variables,
-    /// the records and the route table on it.
+    /// the records, the program id and the route table on it.
     fn arm(
         self,
         ctx: &mut nvs_runtime::Ctx,
@@ -4819,6 +4843,9 @@ impl Armed {
         }
         if let Some(records) = self.records {
             ctx.set_test_records(records);
+        }
+        if let Some(id) = self.program_id {
+            ctx.set_program_id(id);
         }
         if !routes.rows().is_empty() {
             ctx.set_routes(std::sync::Arc::clone(routes));
@@ -4839,15 +4866,19 @@ struct Owner {
     clock: Option<std::rc::Weak<nvs_runtime::test_clock::TestClock>>,
     vars: Option<std::rc::Weak<[(String, String)]>>,
     records: Option<std::rc::Weak<nvs_runtime::test_records::TestRecords>>,
+    /// The suite's program id. It is held strongly: it is the run's one string and keeps nothing
+    /// of the test alive.
+    program_id: Option<Arc<str>>,
 }
 
 impl Owner {
-    /// Weak handles to what the test's armed isolate `ctx` has.
+    /// Weak handles to what the test's armed isolate `ctx` has, and its program id.
     fn of(ctx: &nvs_runtime::Ctx) -> Self {
         Self {
             clock: ctx.test_clock().map(Rc::downgrade),
             vars: ctx.test_env().map(Rc::downgrade),
             records: ctx.test_records().map(Rc::downgrade),
+            program_id: ctx.shared_program_id().cloned(),
         }
     }
 
@@ -4861,6 +4892,7 @@ impl Owner {
                 .map(|clock| clock.now()),
             vars: self.vars.as_ref().and_then(std::rc::Weak::upgrade),
             records: self.records.as_ref().and_then(std::rc::Weak::upgrade),
+            program_id: self.program_id.clone(),
         }
     }
 }

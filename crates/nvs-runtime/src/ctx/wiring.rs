@@ -920,6 +920,14 @@ impl Ctx {
         self.program_id = Some(id);
     }
 
+    /// The identity [`Self::program_id`] reads, as the host wrote it, or `None` for a context no
+    /// host wrote one onto. A host that starts another context for the same program, such as a
+    /// request a test sends, hands the child this same string and copies nothing.
+    #[must_use]
+    pub fn shared_program_id(&self) -> Option<&std::sync::Arc<str>> {
+        self.program_id.as_ref()
+    }
+
     /// `rule:testing/determinism-declared-on-the-test`'s fixed clock in nanoseconds since the Unix epoch, or
     /// `None` for a context that reads the host's — see [`Self::fixed_clock`]'s
     /// field docs.

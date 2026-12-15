@@ -1038,6 +1038,19 @@ impl Checked {
             })
             .collect()
     }
+
+    /// `rule:programs/program-id`'s identity of this program under `config`: every unit's content
+    /// hash in [`Self::program_files`]'s order, folded with the environment digest of `config` and
+    /// the grants it was checked against. `nvs_config::cache::program_id` owns the formula. `nvs run`
+    /// and `nvs test` both compute it here, once per start and never per call, so a suite reads the
+    /// same kind of id the program does.
+    fn program_id(&self, config: &nvs_config::Config) -> String {
+        nvs_config::cache::program_id(
+            &cache::unit_digests(&self.program_files()),
+            nvs_config::cache::env_hash(config, &self.grants),
+        )
+        .to_string()
+    }
 }
 
 /// Parses, resolves and type-checks the program `path` is the entry point of,
@@ -2948,18 +2961,12 @@ fn run_run(
             if let Some(line) = line {
                 eprintln!("{}", with_codegen(line, work));
             }
-            // `rule:programs/no-runtime-autoload`'s program identity, which is a fact about the
-            // whole graph rather than about the entry file: every unit's content hash in
-            // `resolve_program`'s order, folded with `rule:config/the-extension-set-is-in-every-unit-key`'s
-            // environment digest. Computed eagerly, because hashing on the first call bills
-            // one unlucky request for every unit digest in the program.
-            // `nvs_config::cache::program_id` owns the formula and `Ctx::program_id` owns what
-            // the member is allowed to do with the answer, which is nothing but hand it over.
-            let program_id = nvs_config::cache::program_id(
-                &cache::unit_digests(&checked.program_files()),
-                nvs_config::cache::env_hash(&snapshot.config, &checked.grants),
-            )
-            .to_string();
+            // `rule:programs/program-id`'s identity, which is a fact about the whole graph rather
+            // than about the entry file ([`Checked::program_id`]). Computed eagerly, because
+            // hashing on the first call bills one unlucky request for every unit digest in the
+            // program. `Ctx::program_id` owns what the member is allowed to do with the answer,
+            // which is nothing but hand it over.
+            let program_id = checked.program_id(&snapshot.config);
             Started {
                 unit,
                 routes: nvs_types::crossing::runtime_routes(&checked.exprs),
@@ -4268,7 +4275,9 @@ fn run_program_pass(
                             program: lowered,
                             unit: key,
                         }),
-                        id: String::new(),
+                        // The suite's `Core\Program::id()`, so a start from this manifest
+                        // reads the id a cold start computes.
+                        id: checked.program_id(&tree.snapshot.config),
                         tests: runner::test_classes(&checked.exprs),
                         bundled: whole::Bundled::default(),
                         served: None,
@@ -4299,6 +4308,7 @@ fn test_input_of(hit: whole::Hit, entry: &std::path::Path, count: bool) -> runne
     let whole::Hit {
         map,
         mut tables,
+        id,
         unit,
         work,
         line,
@@ -4330,6 +4340,7 @@ fn test_input_of(hit: whole::Hit, entry: &std::path::Path, count: bool) -> runne
             command,
         ),
         unit,
+        id,
     }))
 }
 

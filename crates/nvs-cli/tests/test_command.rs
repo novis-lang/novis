@@ -263,6 +263,74 @@ final class MeterTest {
     assert!(stdout.contains("0 failed, 2 passed"), "{stdout}{stderr}");
 }
 
+/// A program whose test reads `Core\Program::id()` in its own body and through a run of the
+/// program it starts with `Core\Test::run`.
+const IDENTIFIED: &str = "<?nvs
+use Core\\Test;
+
+final class Version {
+    #[Core\\Command(name: 'version', about: 'Print the program id')]
+    public static function version(): uint {
+        echo Core\\Program::id(), \"\\n\";
+        return 0;
+    }
+}
+
+final class VersionTest {
+    #[Test]
+    public function aTestReadsTheProgramId(): void {
+        string $id = Core\\Program::id();
+        echo \"id=\", $id, \"\\n\";
+        Test::assertSame(Core\\Str::length($id), 64);
+        var $run = Test::run(['version']);
+        Test::assertSame($run->stdout(), $id . \"\\n\");
+    }
+}
+
+uint $status = Core\\Command::run();
+exit($status as int);
+";
+
+/// `rule:programs/program-id` under `nvs test`: a test, and a run of the program the test starts,
+/// read the same 64-character id. The second run starts from the manifest the first one wrote,
+/// and reads the same id as the cold start.
+#[test]
+fn nvs_test_gives_every_test_the_programs_id() {
+    let dir = scratch("program-id");
+    fs::write(dir.join("version_test.nvs"), IDENTIFIED).unwrap();
+    let data = nvs_repo::scratch_private("nvsdata");
+    let run = || {
+        let out = nvs_repo::spawn(env!("CARGO_BIN_EXE_nvs"), &[])
+            .arg("--data")
+            .arg(&*data)
+            .args(["test", "--show-output", "--count", "version_test.nvs"])
+            .current_dir(&dir)
+            .output()
+            .expect("the `nvs` binary this test was built beside runs");
+        let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+        let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert_eq!(out.status.code(), Some(0), "{stdout}{stderr}");
+        let id = stdout
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("id="))
+            .unwrap_or_else(|| panic!("the test printed its id: {stdout}{stderr}"))
+            .to_owned();
+        (id, stderr)
+    };
+    let (cold, cold_count) = run();
+    assert!(
+        cold_count.contains("whole=miss"),
+        "the first run checks the program: {cold_count}"
+    );
+    let (warm, warm_count) = run();
+    assert!(
+        !warm_count.contains("whole=miss"),
+        "the second run starts from the manifest: {warm_count}"
+    );
+    assert_eq!(cold.len(), 64, "{cold}");
+    assert_eq!(warm, cold, "a start from the manifest reads the cold start's id");
+}
+
 /// `nvs test` has no `--php` flag: no case is compared against another
 /// language, so the flag is refused like any other it does not know, and no
 /// case runs.
