@@ -204,6 +204,9 @@ fn intern_core_types(interner: &mut TypeInterner) -> Vec<(Arc<str>, Arc<[String]
         if let Some(elem) = nvs_stdlib::registry::iterable_element(class.name) {
             lower(elem, interner);
         }
+        for property in class.properties {
+            lower(&property.ty, interner);
+        }
         if !secret.is_empty() {
             secret.sort();
             secret.dedup();
@@ -325,11 +328,21 @@ fn seed_class(
             sig.core_class = Some(class.name);
             methods.insert(new.name.to_owned(), sig);
         }
-        // No properties, for either kind: a `Core` instance's slots are
-        // `nvs-stdlib`'s layout rather than a surface a program reads, so
-        // `$match->groups` is an unknown member and `$match->groups()` is the
-        // member. `nvs_stdlib::registry::CoreTy::Instance` owns why.
-        table.seed_class(qname.clone(), FxHashMap::default(), methods);
+        // A `Core` instance's slots are `nvs-stdlib`'s layout rather than a
+        // surface a program reads, so `$match->groups` is an unknown member and
+        // `$match->groups()` is the member. The one exception is the class's
+        // `properties` roster, every entry read-only: only
+        // `Core\Program\FoundClass` fills it (`rule:programs/classes`).
+        let properties: FxHashMap<Arc<str>, TypeId> = class
+            .properties
+            .iter()
+            .map(|property| (Arc::from(property.name), lower(&property.ty, interner)))
+            .collect();
+        let read_only = !properties.is_empty();
+        table.seed_class(qname.clone(), properties, methods);
+        if read_only {
+            table.seed_readonly(qname.clone());
+        }
         // `rule:classes/comparable`'s `Comparable`, which a `Core` class satisfies by carrying
         // the member rather than by naming the interface —
         // `nvs_stdlib::registry::implements_comparable` owns why, and seeding

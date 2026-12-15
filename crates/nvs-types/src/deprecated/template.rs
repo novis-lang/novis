@@ -721,6 +721,9 @@ pub(crate) fn resolved_where(
                     add(&mut out, class, &|| Member::Type, Visibility::Public);
                 }
             }
+            // `create()` names no class of its own: the query it came from
+            // is the use of every class it can create.
+            ExprInfo::FoundCreate { .. } => {}
             // `static::NAME` reads the constant the declaring class has; a
             // redeclaration below it is reached only at run time.
             ExprInfo::ClassConstLate { class, name, .. } => {

@@ -1380,8 +1380,9 @@ impl SignatureTable {
     }
 
     /// Records that every property [`seed_class`](Self::seed_class) gave `qname` is `readonly`.
-    /// Only [`crate::error_lib`] calls it: `Throwable`'s properties are written by the synthesized
+    /// [`crate::error_lib`] calls it: `Throwable`'s properties are written by the synthesized
     /// constructor and by nothing after it (`rule:classes/readonly-is-written-once`).
+    /// [`crate::core_lib`] calls it for a `Core` class's properties, which no program writes.
     pub(crate) fn seed_readonly(&mut self, qname: QName) {
         let entry = self.entry(qname);
         entry.readonly_properties = entry

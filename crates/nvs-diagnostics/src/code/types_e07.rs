@@ -862,9 +862,12 @@ codes! {
     /// the implementing class may be in a file this program only reached
     /// through `rule:programs/implementing`'s scan. The class is named in the message and in the help.
     pub const E_PROGRAM_IMPLEMENTOR_NEEDS_NO_ARGUMENT_CONSTRUCTOR: Code = Code::new("E0744").card(
-        "`Core\\Program::implementing` creates each class it finds with no arguments, and this \
-         class has a constructor that takes arguments. Remove the constructor's parameters, and \
-         pass those values through a method of the interface or base class instead.",
+        "`Core\\Program::implementing` and `create()` on a row of `Core\\Program::classes` \
+         create each class with no arguments. This class has a constructor that needs arguments. \
+         For `classes`, the error is on the `create()` call. A query that never calls `create()` \
+         may list the class. To pass arguments, write the function type as the second type \
+         argument: `classes<Plugin, callable(Config): Plugin>()`. Or remove the constructor's \
+         parameters.",
     );
 
     /// Two `#[Option]`s of one `#[Command]` claim the same short or long

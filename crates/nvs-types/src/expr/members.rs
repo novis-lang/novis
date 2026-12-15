@@ -2612,6 +2612,8 @@ pub(crate) fn check_property_member(
             match crate::signatures::resolve_property_owned(&qname, name, env.signatures, env.graph)
             {
                 Some((owner, ty)) => {
+                    let span = object.span.to(*name_span);
+                    let ty = crate::program::core_property(object_ty, name, span, ty, env);
                     if is_unset {
                         report_unset_on_property(object.span.to(*name_span), &qname, name, env);
                     }

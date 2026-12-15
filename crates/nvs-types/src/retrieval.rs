@@ -84,7 +84,7 @@ use rustc_hash::FxHashMap;
 
 use crate::defaults::ConstArg;
 use crate::expr::{check_expr, field_fits, resolve_class};
-use crate::expr_table::ExprInfo;
+use crate::expr_table::{ExprInfo, FoundTarget};
 use crate::locals::{Live, LocalScope};
 use crate::signatures::{resolve_method_ref, resolve_property};
 use crate::ty::{Ty, TypeId};
@@ -633,9 +633,21 @@ pub(crate) fn sites_for<'a>(
     sites
 }
 
-/// Whether the attribute declaration `want` is written on `class` itself, on
-/// one of its methods or on one of its properties — `rule:programs/classes`'
-/// `withAttribute` filter.
+/// One place the attribute declaration a query names is written on a listed
+/// class: `rule:programs/classes`' `matches` entry, before its payload is
+/// folded.
+pub(crate) struct Place<'a> {
+    /// The method or property name, and `''` for the class itself.
+    pub member: String,
+    /// Which kind of place it is.
+    pub target: FoundTarget,
+    /// The attach site, which [`fold_payload`] reads.
+    pub site: Site<'a>,
+}
+
+/// Every place the attribute declaration `want` is written on `class` itself,
+/// on one of its methods or on one of its properties — `rule:programs/classes`'
+/// `withAttribute` filter and its `matches`. A class with none is not listed.
 ///
 /// Each place is read as `Core\Attributes::get<want>` reads it for `class`
 /// ([`sites_for`]): an inherited method is read where it is declared, a
@@ -643,19 +655,36 @@ pub(crate) fn sites_for<'a>(
 /// parent's own attributes do not count. Only names that carry an attribute
 /// somewhere in `class`'s `extends` chain are asked, so a class with no
 /// attribute anywhere costs one lookup per ancestor.
-pub(crate) fn written_on_class<'a>(class: &QName, want: &QName, env: &mut Env<'a>) -> bool {
+///
+/// The order is the rule's: the class first, then the places on members
+/// `class` declares, then the places on members each parent declares, nearest
+/// parent first. Within one class the places are in the order written.
+pub(crate) fn places_on_class<'a>(
+    class: &QName,
+    want: &QName,
+    env: &mut Env<'a>,
+) -> Vec<Place<'a>> {
     let table = env.attributes;
-    let mut sites = sites_for(env, class, "constructor", None);
+    // Each group of sites with its place: the class's depth in the `extends`
+    // chain that declares it, the member and the target. `0` is the class.
+    let mut groups: Vec<(usize, String, FoundTarget, Vec<Site<'a>>)> = vec![(
+        0,
+        String::new(),
+        FoundTarget::Class,
+        sites_for(env, class, "constructor", None),
+    )];
     if let Some(entry) = table.classes.get(class) {
         for name in entry.properties.keys() {
-            sites.extend(sites_for(env, class, "constructor", Some(name)));
+            let sites = sites_for(env, class, "constructor", Some(name));
+            groups.push((1, name.clone(), FoundTarget::Property, sites));
         }
         for (method, name) in entry.params.keys() {
             if method == "constructor"
                 && !entry.properties.contains_key(name)
                 && resolve_property(class, name, env.signatures, env.graph).is_some()
             {
-                sites.extend(sites_for(env, class, "constructor", Some(name)));
+                let sites = sites_for(env, class, "constructor", Some(name));
+                groups.push((1, name.clone(), FoundTarget::Property, sites));
             }
         }
     }
@@ -672,7 +701,8 @@ pub(crate) fn written_on_class<'a>(class: &QName, want: &QName, env: &mut Env<'a
             for method in entry.methods.keys() {
                 if method != "constructor" && !asked.contains(&method.as_str()) {
                     asked.push(method);
-                    sites.extend(sites_for(env, class, method, None));
+                    let sites = sites_for(env, class, method, None);
+                    groups.push((0, method.clone(), FoundTarget::Method, sites));
                 }
             }
         }
@@ -681,7 +711,31 @@ pub(crate) fn written_on_class<'a>(class: &QName, want: &QName, env: &mut Env<'a
             .get(&current)
             .and_then(|links| links.extends.first().cloned());
     }
-    !matching(&sites, want, env).is_empty()
+    let mut places: Vec<(usize, nvs_diagnostics::BytePos, Place<'a>)> = Vec::new();
+    for (depth, member, target, sites) in groups {
+        // A method is placed with the class that declares it, which is where
+        // [`sites_for`] read it.
+        let depth = match target {
+            FoundTarget::Method => {
+                let owner = resolve_method_ref(class, &member, env.signatures, env.graph)
+                    .map(|(owner, _)| owner.clone());
+                1 + owner
+                    .and_then(|owner| walked.iter().position(|class| *class == owner))
+                    .unwrap_or(0)
+            }
+            _ => depth,
+        };
+        for site in matching(&sites, want, env) {
+            let place = Place {
+                member: member.clone(),
+                target,
+                site,
+            };
+            places.push((depth, site.attr.span.start, place));
+        }
+    }
+    places.sort_by_key(|(depth, start, _)| (*depth, *start));
+    places.into_iter().map(|(_, _, place)| place).collect()
 }
 
 /// Every method that carries a `#[Route]`, as its class, its name and its own

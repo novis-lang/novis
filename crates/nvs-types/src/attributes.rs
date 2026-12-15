@@ -620,22 +620,34 @@ pub(crate) fn declaration_at(
 /// `withAttribute` filter, with its payload's shape type. `name` is `X`, and
 /// `member` its `Owner::Name` half where written. Anything that is not an
 /// attribute declaration is `E1008` at `span`, and the answer is `None`.
+///
+/// The `bool` says whether the declaration's `on` list has `class`, `method`
+/// or `property`, the three places the query reads.
 pub(crate) fn declaration_named(
     name: &nvs_syntax::ast::Name,
     member: Option<Span>,
     span: Span,
     ctx: &Ctx<'_>,
     env: &mut Env<'_>,
-) -> Option<(nvs_hir::QName, TypeId)> {
+) -> Option<(nvs_hir::QName, TypeId, bool)> {
+    let read = |sites: &[AttributeSite]| {
+        sites.iter().any(|site| {
+            matches!(
+                site,
+                AttributeSite::Class | AttributeSite::Method | AttributeSite::Property
+            )
+        })
+    };
     let what = match lookup(name, member, ctx, env) {
         Lookup::Declared(def) => {
             env.exprs.record_attribute_name(name.span, def.name.clone());
             let (qname, shape) = (def.name.clone(), def.shape.clone());
-            return Some((qname, crate::lower::lower_type(&shape, ctx, env)));
+            let reads = read(&listed(&def.sites));
+            return Some((qname, crate::lower::lower_type(&shape, ctx, env), reads));
         }
         Lookup::Recognized(doc, qname) => {
             env.exprs.record_attribute_name(name.span, qname.clone());
-            return Some((qname, core_payload_type(doc, env)));
+            return Some((qname, core_payload_type(doc, env), read(doc.sites)));
         }
         Lookup::Reported => return None,
         Lookup::NotAnAttribute(what) => what,

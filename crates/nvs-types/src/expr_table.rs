@@ -236,7 +236,22 @@ crate::record::codec_enum!(ExprInfo {
     39 => RouteLink { call, link },
     40 => RouteIs { call, handler },
     41 => AnonFn { class, captures, return_ty },
-    42 => ProgramClasses { classes, maker, attribute },
+    42 => ProgramClasses { classes, maker, attribute, ctors, matches },
+    43 => FoundCreate { params, ret },
+});
+crate::record::codec_struct!(FoundMatch {
+    member,
+    target,
+    payload,
+});
+crate::record::codec_enum!(FoundTarget {
+    0 => Class,
+    1 => Method,
+    2 => Property,
+});
+crate::record::codec_enum!(CreateSite {
+    0 => Query { found, span, needs },
+    1 => Create { found, span },
 });
 crate::record::codec_struct!(RouteLinkFacts {
     pieces,
@@ -1833,6 +1848,29 @@ pub enum ExprInfo {
         maker: TypeId,
         /// The declaration `withAttribute` names, or `None` without it.
         attribute: Option<QName>,
+        /// One entry per `classes` entry: the `constructor` that `create()`
+        /// calls, resolved as `new Class(<one argument per parameter of C>)`
+        /// resolves it. `None` where the class declares no constructor, and
+        /// where `create()` can never call it: without a written `C`, a
+        /// constructor that needs arguments is an error at every `create()`
+        /// call on a row of this query.
+        ctors: Vec<Option<ResolvedCall>>,
+        /// One entry per `classes` entry: each place `attribute` is written on
+        /// that class, in `matches`' order. Empty lists without
+        /// `withAttribute`.
+        matches: Vec<Vec<FoundMatch>>,
+    },
+    /// `$class->create(...)` on a `Core\Program\FoundClass<T, C, A>` row —
+    /// `rule:programs/classes`' `create()`, its arguments checked against
+    /// `C`'s parameters.
+    ///
+    /// Recorded instead of [`Self::CallThroughSignature`]. `nvs-ir` does not
+    /// lower it yet: the per-class function it calls is a later stage's.
+    FoundCreate {
+        /// `C`'s parameter types, left to right.
+        params: std::sync::Arc<[TypeId]>,
+        /// `T`, the type of the object `create()` returns.
+        ret: TypeId,
     },
     /// `Core\Router::url`/`urlAbsolute`/`urlSigned` over a **literal** name
     /// that resolved to a declared route —
@@ -2132,6 +2170,66 @@ pub(crate) struct CtorAccess {
     pub(crate) before_parent: bool,
 }
 
+/// One entry of a `Core\Program\FoundClass` row's `matches`: one place the
+/// attribute of `withAttribute` is written on the class (`rule:programs/classes`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct FoundMatch {
+    /// The method or property name, and `''` for the class itself.
+    pub member: String,
+    /// Which kind of place the attribute is written on.
+    pub target: FoundTarget,
+    /// The payload, folded as `Core\Attributes::get` folds it.
+    pub payload: ConstArg,
+}
+
+/// [`FoundMatch::target`]: the `target` string a `matches` entry carries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FoundTarget {
+    /// `'class'`: the class itself.
+    Class,
+    /// `'method'`: one of its methods, an inherited one included.
+    Method,
+    /// `'property'`: one of its properties, a promoted constructor parameter
+    /// included.
+    Property,
+}
+
+impl FoundTarget {
+    /// The string a `matches` entry's `target` holds.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Class => "class",
+            Self::Method => "method",
+            Self::Property => "property",
+        }
+    }
+}
+
+/// One call that `Core\Program::classes`' program-wide `create()` check joins
+/// ([`crate::program::check_creates`]), kept as a program row because a row
+/// may be created in another file than its query.
+#[derive(Clone, Debug)]
+pub enum CreateSite {
+    /// A query without a written `C` that lists classes whose constructor
+    /// needs arguments.
+    Query {
+        /// The row type, `Core\Program\FoundClass<T, C, A>`.
+        found: TypeId,
+        /// The query call.
+        span: Span,
+        /// Each listed class whose constructor needs an argument.
+        needs: Vec<QName>,
+    },
+    /// A `create()` call on a row whose `C` takes no parameter.
+    Create {
+        /// The receiver's row type.
+        found: TypeId,
+        /// The `create()` call.
+        span: Span,
+    },
+}
+
 /// A call to a method its receiver's class does not declare, in the types the
 /// checker computed for it, which an editor's *declare the method you called*
 /// writes the declaration from
@@ -2308,6 +2406,9 @@ struct RareRows {
     routes: crate::routes::RouteTable,
     commands: crate::commands::CommandTable,
     callable_markers: Vec<(TypeId, String)>,
+    /// `rule:programs/classes`' queries and `create()` calls, which
+    /// [`crate::program::check_creates`] joins once the walk ends.
+    create_sites: Vec<CreateSite>,
     shape_field_docs: FxHashMap<(TypeId, String), nvs_syntax::ast::DocComment>,
     /// `rule:classes/revocable-objects`'s set of names that may hold a
     /// revocable object, written once at the end of the check.
@@ -2456,6 +2557,7 @@ impl crate::record::Codec for RareRows {
             routes,
             commands,
             callable_markers,
+            create_sites,
             shape_field_docs,
             revocable,
         } = self;
@@ -2484,6 +2586,7 @@ impl crate::record::Codec for RareRows {
         crate::record::Codec::put(routes, w);
         crate::record::Codec::put(commands, w);
         crate::record::Codec::put(callable_markers, w);
+        crate::record::Codec::put(create_sites, w);
         crate::record::Codec::put(shape_field_docs, w);
         crate::record::Codec::put(revocable, w);
     }
@@ -2515,6 +2618,7 @@ impl crate::record::Codec for RareRows {
             routes: crate::record::Codec::take(r)?,
             commands: crate::record::Codec::take(r)?,
             callable_markers: crate::record::Codec::take(r)?,
+            create_sites: crate::record::Codec::take(r)?,
             shape_field_docs: crate::record::Codec::take(r)?,
             revocable: crate::record::Codec::take(r)?,
         })
@@ -2851,6 +2955,7 @@ impl ExprTypeTable {
             routes,
             commands,
             callable_markers,
+            create_sites,
             shape_field_docs,
             revocable: _,
         } = *theirs;
@@ -2879,6 +2984,7 @@ impl ExprTypeTable {
         own.routes.absorb(routes);
         own.commands.absorb(commands);
         own.callable_markers.extend(callable_markers);
+        own.create_sites.extend(create_sites);
         for (key, doc) in shape_field_docs {
             own.shape_field_docs.entry(key).or_insert(doc);
         }
@@ -3186,6 +3292,7 @@ impl ExprTypeTable {
         section("commands", vec![format!("{:?}", self.rare_rows.commands)]);
         section("callable_values", sorted(&self.callable_values));
         section("callable_markers", sorted(&self.rare_rows.callable_markers));
+        section("create_sites", sorted(&self.rare_rows.create_sites));
         section(
             "callable_conformance",
             sorted(&self.rare_facts.callable_conformance),
@@ -3610,6 +3717,18 @@ impl ExprTypeTable {
     /// Every entry the checker recorded, in id order.
     pub(crate) fn infos(&self) -> impl Iterator<Item = &ExprInfo> {
         self.entries.iter().map(|(_, info)| info)
+    }
+
+    /// Records one query or `create()` call for
+    /// [`crate::program::check_creates`].
+    pub(crate) fn record_create_site(&mut self, site: CreateSite) {
+        self.rare_rows.create_sites.push(site);
+    }
+
+    /// Every query and `create()` call [`Self::record_create_site`] kept, in
+    /// program order.
+    pub(crate) fn create_sites(&self) -> &[CreateSite] {
+        &self.rare_rows.create_sites
     }
 
     /// Records [`crate::callables`]' answer for one written signature: the

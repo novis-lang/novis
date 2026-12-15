@@ -560,6 +560,9 @@ fn check_files(
         exprs,
         diags,
     );
+    // `rule:programs/classes`' `create()` calls, joined with the queries their
+    // rows come from, which may be in another file.
+    crate::program::check_creates(exprs, diags);
     // A class in a folder with `links` and no `code` is undeclared to this pass too,
     // so `new` and a type annotation report it as `E0303`. Name hir's reason.
     module.link_targets.mark_links_only(diags);

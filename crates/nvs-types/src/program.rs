@@ -44,7 +44,7 @@ use crate::expr::args::check_args_typed;
 use crate::expr::calls::resolved_call;
 use crate::expr::is_assignable;
 use crate::expr::members::{check_method_visibility, class_qname_of, resolve_class};
-use crate::expr_table::{ArgSlot, ExprInfo, ResolvedCall};
+use crate::expr_table::{ArgSlot, CreateSite, ExprInfo, FoundMatch, ResolvedCall};
 use crate::locals::{Live, LocalScope};
 use crate::retrieval::{fold_payload, matching, sites_for};
 use crate::signatures::{resolve_method, resolve_method_ref, resolve_property};
@@ -475,9 +475,17 @@ struct Filters {
 /// options bag then keeps only the classes it matches, so the order stays the
 /// full class name's. A filter value that is not a non-empty literal is
 /// `E1027`, `T` and each `alsoIs` entry is an interface or a class (`E0743`),
-/// `withAttribute` names an attribute declaration (`E1008`), and a written `C`
-/// is a callable returning `T` (`E0838`). Every filter is read and reported
-/// before the call is refused.
+/// `withAttribute` names an attribute declaration (`E1008`) that may be written
+/// on a class, a method or a property (`E1029`), and a written `C` is a
+/// callable returning `T` (`E0838`). Every filter is read and reported before
+/// the call is refused.
+///
+/// `create()` is checked here against every listed class, as
+/// `new Class(<C's arguments>)` would be at the query: a constructor this call
+/// cannot see is `E0471`, and one a written `C` cannot call is `E0839`. Without
+/// a written `C`, a constructor that needs arguments is reported at each
+/// `create()` call instead ([`check_creates`]), so a query that never creates
+/// lists such a class freely.
 ///
 /// Returns `array<Core\Program\FoundClass<T, C, A>>`: `T` is `object`
 /// without a written one, `C` is `callable(): T` without a written one, and
@@ -498,7 +506,8 @@ pub(crate) fn expand_classes(
         None => (env.interner.object(), None),
     };
     let mut refused = matches!(selector, Some(None));
-    let maker = match written.get(1).copied() {
+    let written_maker = written.get(1).copied();
+    let maker = match written_maker {
         Some(maker) => {
             if !refused && !returns(maker, row, call, env) {
                 refused = true;
@@ -516,26 +525,292 @@ pub(crate) fn expand_classes(
         (None, false) => crate::test_code::listed_classes(env),
     };
     classes.retain(|class| filters.keeps(class, env));
+    let mut matches = Vec::new();
     if let Some((declared, _)) = &filters.with_attribute {
-        classes.retain(|class| crate::retrieval::written_on_class(class, declared, env));
+        let mut kept = Vec::with_capacity(classes.len());
+        for class in classes {
+            let places = crate::retrieval::places_on_class(&class, declared, env);
+            if places.is_empty() {
+                continue;
+            }
+            let mut found = Vec::with_capacity(places.len());
+            for place in places {
+                // `E0731` has been reported for a payload with no constant form.
+                let Some(payload) = fold_payload(place.site, env) else {
+                    refused = true;
+                    continue;
+                };
+                found.push(FoundMatch {
+                    member: place.member,
+                    target: place.target,
+                    payload,
+                });
+            }
+            kept.push(class);
+            matches.push(found);
+        }
+        classes = kept;
+    }
+    let params: std::sync::Arc<[TypeId]> = match env.interner.get(maker) {
+        Ty::CallableSig { params, .. } => params.clone(),
+        _ => std::sync::Arc::from(Vec::new()),
+    };
+    // A parameter type that did not resolve has reported already, and no
+    // constructor can be judged against it (`rule:types/one-mistake-reports-once`).
+    if params.iter().any(|&param| env.interner.is_error(param)) {
+        return env.interner.mixed();
+    }
+    let mut ctors = Vec::with_capacity(classes.len());
+    let mut needs = Vec::new();
+    for class in &classes {
+        match fit_listed(class, &params, maker, written_maker.is_some(), call, ctx, env) {
+            Fit::Calls(ctor) => ctors.push(ctor.map(|ctor| *ctor)),
+            Fit::NeedsArguments => {
+                needs.push(class.clone());
+                ctors.push(None);
+            }
+            Fit::Refused => {
+                refused = true;
+                ctors.push(None);
+            }
+        }
+    }
+    if refused {
+        return env.interner.mixed();
     }
     let attribute = match &filters.with_attribute {
         Some((_, shape)) => *shape,
         None => env.interner.null(),
     };
+    let found = env.interner.generic_class(
+        QName::parse(nvs_stdlib::FOUND_CLASS_NAME),
+        vec![row, maker, attribute],
+    );
+    if !needs.is_empty() {
+        env.exprs.record_create_site(CreateSite::Query {
+            found,
+            span: call.span,
+            needs,
+        });
+    }
     env.exprs.record(
         call.span,
         ExprInfo::ProgramClasses {
             classes,
             maker,
             attribute: filters.with_attribute.map(|(declared, _)| declared),
+            ctors,
+            matches,
         },
     );
-    let found = env.interner.generic_class(
-        QName::parse(nvs_stdlib::FOUND_CLASS_NAME),
-        vec![row, maker, attribute],
-    );
     env.interner.array(found)
+}
+
+/// What `create()` does with one listed class ([`fit_listed`]).
+enum Fit {
+    /// It calls this constructor, `None` for a class that declares none.
+    Calls(Option<Box<ResolvedCall>>),
+    /// Without a written `C`, the constructor needs arguments: each `create()`
+    /// call on a row of the query is `E0744` ([`check_creates`]).
+    NeedsArguments,
+    /// `E0471` or `E0839` has been reported.
+    Refused,
+}
+
+/// Checks one listed class's constructor against `C`'s parameters, as
+/// `new class(<C's arguments>)` would be checked at the query `call`.
+///
+/// A constructor `call` cannot see is `E0471`, by the check a written `new`
+/// runs. With a written `C`, a constructor that does not accept `C`'s
+/// parameters is `E0839`, naming the class. Without one, a constructor that
+/// needs arguments is left to the `create()` calls.
+fn fit_listed(
+    class: &QName,
+    params: &[TypeId],
+    maker: TypeId,
+    written: bool,
+    call: &Expr,
+    ctx: &Ctx<'_>,
+    env: &mut Env<'_>,
+) -> Fit {
+    if let Some((owner, sig)) = resolve_method(class, "constructor", env.signatures, env.graph) {
+        let before = env.diags.len();
+        check_method_visibility(&owner, "constructor", &sig, call.span, ctx, env);
+        if env.diags.len() > before {
+            return Fit::Refused;
+        }
+    }
+    let reason = match constructor_fitting(class, params, maker, call, ctx, env) {
+        Ok(ctor) => return Fit::Calls(ctor.map(Box::new)),
+        Err(_) if !written => return Fit::NeedsArguments,
+        Err(reason) => reason,
+    };
+    let shown = env.interner.describe(maker);
+    env.diags.report(
+        Diagnostic::error(
+            code::E_PROGRAM_CONSTRUCTOR_DOES_NOT_FIT,
+            format!("`{class}`'s constructor cannot be called with `{shown}`'s parameters"),
+        )
+        .with_primary(call.span, format!("this query lists `{class}`"))
+        .with_note(reason)
+        .with_help(format!(
+            "`create()` works like `new {class}(<the arguments of {shown}>)`. Change the \
+             constructor of `{class}`, or the parameters of `{shown}`",
+        )),
+    );
+    Fit::Refused
+}
+
+/// `$class->create(...)` on a `Core\Program\FoundClass<T, C, A>` row: the
+/// arguments are checked against `C`'s parameters, and the call returns `T`.
+/// `None` for any other call, which the ordinary method call checks.
+///
+/// A `C` that takes no parameter keeps the call for [`check_creates`], which
+/// names each class a query lists whose constructor needs arguments.
+pub(crate) fn check_create(
+    expr: &Expr,
+    receiver: TypeId,
+    args: &CallArgs,
+    live: &mut Live,
+    scope: &LocalScope,
+    ctx: &Ctx<'_>,
+    env: &mut Env<'_>,
+) -> Option<TypeId> {
+    let Ty::Class(qname, targs) = env.interner.get(receiver) else {
+        return None;
+    };
+    if qname.as_str() != nvs_stdlib::FOUND_CLASS_NAME {
+        return None;
+    }
+    let [row, maker, _] = targs[..] else {
+        return None;
+    };
+    let Ty::CallableSig { params, .. } = env.interner.get(maker) else {
+        return None;
+    };
+    let params = params.clone();
+    let through = env.interner.callable_sig_shared(params.clone(), row);
+    crate::expr::calls::check_call_through_signature(expr, through, args, live, scope, ctx, env)?;
+    if matches!(
+        env.exprs.lookup(expr.span),
+        Some(ExprInfo::CallThroughSignature { .. })
+    ) {
+        env.exprs.record(
+            expr.span,
+            ExprInfo::FoundCreate {
+                params: params.clone(),
+                ret: row,
+            },
+        );
+    }
+    if params.is_empty() {
+        env.exprs.record_create_site(CreateSite::Create {
+            found: receiver,
+            span: expr.span,
+        });
+    }
+    Some(row)
+}
+
+/// The type of the `Core` property `name`, declared as `declared`, read off a
+/// receiver of type `receiver`: the class's type arguments put in for its
+/// variables, so `$class->matches` on a `FoundClass<T, C, A>` row is a list
+/// of `A` payloads. Every other receiver keeps `declared`.
+///
+/// `matches` on a row whose `A` is `null`, a query without `withAttribute`,
+/// is `E1028` at `span`, and the read is the error type.
+pub(crate) fn core_property(
+    receiver: TypeId,
+    name: &str,
+    span: Span,
+    declared: TypeId,
+    env: &mut Env<'_>,
+) -> TypeId {
+    let Ty::Class(qname, args) = env.interner.get(receiver).clone() else {
+        return declared;
+    };
+    if args.is_empty() || !crate::core_lib::is_registered(&qname) {
+        return declared;
+    }
+    if qname.as_str() == nvs_stdlib::FOUND_CLASS_NAME
+        && name == "matches"
+        && args
+            .get(2)
+            .is_some_and(|&attribute| matches!(env.interner.get(attribute), Ty::Null))
+    {
+        env.diags.report(
+            Diagnostic::error(
+                code::E_CLASS_QUERY_MATCHES_WITHOUT_ATTRIBUTE,
+                "this row has no `matches`, because its query has no `withAttribute`",
+            )
+            .with_primary(span, "read here")
+            .with_help(
+                "add `withAttribute: X::class` to the options of `Core\\Program::classes`. To \
+                 read the attributes of any class, use \
+                 `Core\\Reflect\\ClassInfo::forClass($class->name)`",
+            ),
+        );
+        return env.interner.error();
+    }
+    crate::generics::with_class_args(&qname, &args, declared, env.interner)
+}
+
+/// `E0744` for each `create()` call on a row of a query that lists a class
+/// whose constructor needs arguments, joined over the whole program once
+/// every file is checked: a row may be passed to a function in another file
+/// than its query.
+///
+/// `Core\Program\FoundClass` is invariant and no program can make a row, so a
+/// row of a given type comes from a query of that type. Each `create()` call
+/// is joined with every query of its receiver's type. A program with no
+/// `create()` call on a row whose `C` takes no parameter does no join.
+pub(crate) fn check_creates(
+    exprs: &crate::ExprTypeTable,
+    diags: &mut nvs_diagnostics::Diagnostics,
+) {
+    let sites = exprs.create_sites();
+    if !sites
+        .iter()
+        .any(|site| matches!(site, CreateSite::Create { .. }))
+    {
+        return;
+    }
+    for site in sites {
+        let CreateSite::Create { found, span } = site else {
+            continue;
+        };
+        for query in sites {
+            let CreateSite::Query {
+                found: listed,
+                span: at,
+                needs,
+            } = query
+            else {
+                continue;
+            };
+            if listed != found {
+                continue;
+            }
+            let names: Vec<String> = needs.iter().map(|class| format!("`{class}`")).collect();
+            let names = names.join(", ");
+            diags.report(
+                Diagnostic::error(
+                    code::E_PROGRAM_IMPLEMENTOR_NEEDS_NO_ARGUMENT_CONSTRUCTOR,
+                    format!(
+                        "`create()` passes no arguments, and the constructor of {names} needs \
+                         arguments"
+                    ),
+                )
+                .with_primary(*span, "this creates each class the query lists")
+                .with_secondary(*at, format!("this query lists {names}"))
+                .with_help(
+                    "write the constructor's parameters as the second type argument of the \
+                     query, such as `classes<Plugin, callable(Config): Plugin>()`, and pass \
+                     them to `create()`. Or give the constructor no required parameters",
+                ),
+            );
+        }
+    }
 }
 
 /// Whether `maker` is a `callable(...)` type returning `want`, after reporting
@@ -661,8 +936,12 @@ fn read_filters(args: &CallArgs, ctx: &Ctx<'_>, env: &mut Env<'_>) -> Option<Fil
                 };
                 let span = member.map_or(name.span, |member| name.span.to(member));
                 match crate::attributes::declaration_named(name, member, span, ctx, env) {
-                    Some(found) if !env.interner.is_error(found.1) => {
-                        filters.with_attribute = Some(found);
+                    Some((declared, shape, true)) if !env.interner.is_error(shape) => {
+                        filters.with_attribute = Some((declared, shape));
+                    }
+                    Some((declared, _, false)) => {
+                        report_never_read(&declared, value.span, env);
+                        ok = false;
                     }
                     _ => ok = false,
                 }
@@ -703,6 +982,25 @@ fn read_filters(args: &CallArgs, ctx: &Ctx<'_>, env: &mut Env<'_>) -> Option<Fil
         }
     }
     ok.then_some(filters)
+}
+
+/// `E1029` at `span`: `withAttribute` names `declared`, which may not be
+/// written on a class, a method or a property.
+fn report_never_read(declared: &QName, span: Span, env: &mut Env<'_>) {
+    env.diags.report(
+        Diagnostic::error(
+            code::E_CLASS_QUERY_ATTRIBUTE_NEVER_READ,
+            format!(
+                "`{declared}` may not be written on a class, a method or a property, so \
+                 `withAttribute` never lists a class"
+            ),
+        )
+        .with_primary(span, "no class can match this filter")
+        .with_help(format!(
+            "add `class`, `method` or `property` to the `on` list of `{declared}`, or name \
+             another attribute"
+        )),
+    );
 }
 
 /// The text of a string-literal filter, or `None` after reporting `E1027` for
@@ -1713,5 +2011,208 @@ mod tests {
             ["E1027", "E1027", "E1027", "E1027"],
             "{diags:?}"
         );
+    }
+
+    use crate::defaults::ConstArg;
+
+    /// Two plugins, one of whose constructors needs an argument.
+    const NEEDS_AN_ARGUMENT: &str = "interface Plugin {}\n\
+         class Blog implements Plugin { public function constructor(public int $id) {} }\n\
+         class Shop implements Plugin {}\n";
+
+    /// `rule:programs/classes`: without `C`, a listed class whose constructor
+    /// needs an argument is `E0744` at each `create()` call, naming the class.
+    /// A query that never calls `create()` lists it freely, and a row passed to
+    /// a function still reaches its query.
+    // covers: Core\Program\FoundClass::create
+    #[test]
+    fn program_classes_create_needs_a_no_argument_constructor_only_where_it_is_called() {
+        let (_, _, diags) = check(&format!(
+            "<?nvs\n{NEEDS_AN_ARGUMENT}Core\\Program::classes<Plugin>();\n"
+        ));
+        assert!(!diags.has_errors(), "no create() is called: {diags:?}");
+
+        let (_, _, diags) = check(&format!(
+            "<?nvs\n{NEEDS_AN_ARGUMENT}\
+             foreach (Core\\Program::classes<Plugin>() as $class) {{ $class->create(); }}\n"
+        ));
+        assert_eq!(codes(&diags), ["E0744"], "{diags:?}");
+        let message = &diags.iter().next().expect("one error").message;
+        assert!(message.contains("`Blog`"), "{message}");
+        assert!(!message.contains("`Shop`"), "{message}");
+
+        let (_, _, diags) = check(&format!(
+            "<?nvs\n{NEEDS_AN_ARGUMENT}\
+             class Maker {{\n\
+                 public static function make(Core\\Program\\FoundClass<Plugin> $row): Plugin {{\n\
+                     return $row->create();\n\
+                 }}\n\
+             }}\n\
+             $rows = Core\\Program::classes<Plugin>();\n"
+        ));
+        assert_eq!(codes(&diags), ["E0744"], "a row passed on: {diags:?}");
+    }
+
+    /// `rule:programs/classes`: with `C`, `create()` takes `C`'s arguments,
+    /// each checked against its parameter, and returns `T`. The query records
+    /// the constructor each class's `create()` calls.
+    #[test]
+    fn program_classes_create_takes_the_arguments_c_names() {
+        let decls = "interface Plugin {}\n\
+             class Blog implements Plugin { public function constructor(public int $id) {} }\n\
+             class Shop implements Plugin { public function constructor(int $id, string $name = 'shop') {} }\n";
+        let query = "Core\\Program::classes<Plugin, callable(int): Plugin>()";
+        let (exprs, span, diags) = check(&format!("<?nvs\n{decls}{query};\n"));
+        assert!(!diags.has_errors(), "{diags:?}");
+        let Some(ExprInfo::ProgramClasses { classes, ctors, .. }) = exprs.lookup(span) else {
+            panic!("the call recorded no query: {:?}", exprs.lookup(span));
+        };
+        assert_eq!(classes.len(), 2);
+        assert!(ctors.iter().all(Option::is_some), "{ctors:?}");
+
+        let (_, _, diags) = check(&format!(
+            "<?nvs\n{decls}\
+             foreach ({query} as $class) {{ Plugin $made = $class->create(7); }}\n"
+        ));
+        assert!(!diags.has_errors(), "create(7) returns a Plugin: {diags:?}");
+
+        let (_, _, diags) = check(&format!(
+            "<?nvs\n{decls}\
+             foreach ({query} as $class) {{ $class->create('seven'); }}\n"
+        ));
+        assert!(diags.has_errors(), "a string is not an int");
+        let (_, _, diags) = check(&format!(
+            "<?nvs\n{decls}\
+             foreach ({query} as $class) {{ $class->create(); }}\n"
+        ));
+        assert!(diags.has_errors(), "create() needs the int C names");
+    }
+
+    /// `rule:programs/classes`: with `C`, a listed class whose constructor
+    /// cannot be called with `C`'s arguments is `E0839` at the query, naming
+    /// the class, whether or not `create()` is called.
+    #[test]
+    fn program_classes_create_names_the_class_whose_constructor_does_not_fit() {
+        let (_, _, diags) = check(
+            "<?nvs\n\
+             interface Plugin {}\n\
+             class Blog implements Plugin { public function constructor(public int $id) {} }\n\
+             class Shop implements Plugin { public function constructor(public string $name) {} }\n\
+             Core\\Program::classes<Plugin, callable(int): Plugin>();\n",
+        );
+        assert_eq!(codes(&diags), ["E0839"], "{diags:?}");
+        let message = &diags.iter().next().expect("one error").message;
+        assert!(message.contains("`Shop`"), "{message}");
+    }
+
+    /// `rule:programs/classes`: a constructor the query cannot see is `E0471`,
+    /// as it is for a written `new`, and the same query inside the class is
+    /// allowed.
+    #[test]
+    fn program_classes_create_faces_constructor_visibility() {
+        let vault = "class Vault {\n\
+                 private function constructor() {}\n\
+                 public static function rows(): void { Core\\Program::classes<Vault>(); }\n\
+             }\n";
+        let (_, _, diags) = check(&format!("<?nvs\n{vault}Core\\Program::classes<Vault>();\n"));
+        assert_eq!(codes(&diags), ["E0471"], "{diags:?}");
+        let (_, _, diags) = check(&format!("<?nvs\n{vault}Vault::rows();\n"));
+        assert!(!diags.has_errors(), "allowed inside `Vault`: {diags:?}");
+    }
+
+    /// `rule:programs/classes`: `matches` lists each place the attribute is
+    /// written, the class first, then the class's own members in the order
+    /// written, then inherited members from the nearest parent outward. A
+    /// repeatable attribute written twice is two entries.
+    #[test]
+    fn program_classes_matches_lists_every_place_the_attribute_is_written() {
+        let src = "<?nvs\n\
+             attribute Tag on class, method, property repeatable { label: string }\n\
+             class Base {\n\
+                 #[Tag(label: 'base')]\n\
+                 public function inherited(): void {}\n\
+             }\n\
+             #[Tag(label: 'class')]\n\
+             class Page extends Base {\n\
+                 #[Tag(label: 'second')]\n\
+                 public function second(): void {}\n\
+                 #[Tag(label: 'first')]\n\
+                 #[Tag(label: 'again')]\n\
+                 public string $first = '';\n\
+             }\n\
+             Core\\Program::classes<Page>({ withAttribute: Tag::class });\n";
+        let (exprs, span, diags) = check(src);
+        assert!(!diags.has_errors(), "{diags:?}");
+        let Some(ExprInfo::ProgramClasses { matches, .. }) = exprs.lookup(span) else {
+            panic!("the call recorded no query: {:?}", exprs.lookup(span));
+        };
+        let [page] = matches.as_slice() else {
+            panic!("one class: {matches:?}");
+        };
+        let seen: Vec<(String, &str, String)> = page
+            .iter()
+            .map(|found| {
+                let ConstArg::Shape(fields) = &found.payload else {
+                    panic!("a payload is a shape: {found:?}");
+                };
+                let label = format!("{:?}", fields[0].1);
+                (found.member.clone(), found.target.as_str(), label)
+            })
+            .collect();
+        let want = [
+            ("", "class", "class"),
+            ("second", "method", "second"),
+            ("first", "property", "first"),
+            ("first", "property", "again"),
+            ("inherited", "method", "base"),
+        ];
+        assert_eq!(seen.len(), want.len(), "{seen:?}");
+        for ((member, target, label), (want_member, want_target, want_label)) in
+            seen.iter().zip(want)
+        {
+            assert_eq!((member.as_str(), *target), (want_member, want_target), "{seen:?}");
+            assert!(label.contains(want_label), "{seen:?}");
+        }
+
+        let (_, _, diags) = check(&format!(
+            "{}foreach (Core\\Program::classes<Page>({{ withAttribute: Tag::class }}) as $c) {{\n\
+                 foreach ($c->matches as $m) {{ string $label = $m['attribute']->label; }}\n\
+             }}\n",
+            src.trim_end_matches("Core\\Program::classes<Page>({ withAttribute: Tag::class });\n")
+        ));
+        assert!(!diags.has_errors(), "matches is typed by the attribute: {diags:?}");
+    }
+
+    /// `rule:programs/classes`: reading `matches` on a row of a query without
+    /// `withAttribute` is `E1028`.
+    #[test]
+    fn program_classes_matches_without_with_attribute_does_not_compile() {
+        let (_, _, diags) = check(
+            "<?nvs\n\
+             interface Plugin {}\n\
+             class Blog implements Plugin {}\n\
+             foreach (Core\\Program::classes<Plugin>() as $class) { var $m = $class->matches; }\n",
+        );
+        assert_eq!(codes(&diags), ["E1028"], "{diags:?}");
+        let (_, _, diags) = check(
+            "<?nvs\n\
+             interface Plugin {}\n\
+             class Blog implements Plugin {}\n\
+             foreach (Core\\Program::classes<Plugin>() as $class) { string $n = $class->name; }\n",
+        );
+        assert!(!diags.has_errors(), "`name` is on every row: {diags:?}");
+    }
+
+    /// `rule:programs/classes`: `withAttribute` naming an attribute that may
+    /// be written on none of a class, a method and a property is `E1029`.
+    #[test]
+    fn program_classes_with_attribute_needs_a_site_the_query_reads() {
+        let (_, _, diags) = check(
+            "<?nvs\n\
+             attribute Note on parameter { text: string }\n\
+             class Blog {}\n\
+             Core\\Program::classes({ withAttribute: Note::class });\n",
+        );
+        assert_eq!(codes(&diags), ["E1029"], "{diags:?}");
     }
 }

@@ -83,6 +83,14 @@ pub(crate) fn infer_method_call(
     {
         report_constructor_called_directly(expr.span, false, env);
     }
+    // `rule:programs/classes`' `create()`, whose parameters are the query's `C`.
+    if let MemberName::Ident(name_span) = method
+        && span_text(env.src, *name_span) == "create"
+        && let Some(ty) =
+            crate::program::check_create(expr, receiver_ty, args, live, scope, ctx, env)
+    {
+        return nullsafe_result(nullsafe, object_ty, ty, env);
+    }
     if let Some(ty) = infer_callable_rebind(expr, receiver_ty, method, args, live, scope, ctx, env)
     {
         return nullsafe_result(nullsafe, object_ty, ty, env);

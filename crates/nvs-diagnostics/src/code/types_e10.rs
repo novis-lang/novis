@@ -339,4 +339,27 @@ codes! {
          only when the program runs. An empty string and an empty array are not allowed \
          either. To use no filter, leave the option out.",
     );
+
+    /// A read of `matches` on a `Core\Program\FoundClass` row whose query
+    /// wrote no `withAttribute` (`rule:programs/classes`). The row's `A` is
+    /// `null`, so every entry's `attribute` would be `null` and the list
+    /// would always be empty.
+    pub const E_CLASS_QUERY_MATCHES_WITHOUT_ATTRIBUTE: Code = Code::new("E1028").card(
+        "`matches` lists the places where the attribute of `withAttribute` is written on the \
+         class. This row comes from a `Core\\Program::classes` query without `withAttribute`, so \
+         it has no `matches`. Add the filter to the query, such as \
+         `{ withAttribute: Route::class }`. To read the attributes of any class, use \
+         `Core\\Reflect\\ClassInfo::forClass($class->name)`.",
+    );
+
+    /// A `withAttribute` filter naming an attribute declaration whose `on`
+    /// list has none of `class`, `method` and `property`
+    /// (`rule:programs/classes`). The query reads only those three places,
+    /// so it could never list a class.
+    pub const E_CLASS_QUERY_ATTRIBUTE_NEVER_READ: Code = Code::new("E1029").card(
+        "`withAttribute` lists the classes where the attribute is written on the class, on one \
+         of its methods or on one of its properties. This attribute may not be written on any of \
+         these places, so the list is always empty. Name an attribute whose `on` list has \
+         `class`, `method` or `property`.",
+    );
 }

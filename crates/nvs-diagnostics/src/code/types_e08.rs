@@ -659,9 +659,10 @@ codes! {
     /// Bare `callable` names no parameters to check, and a return type `T`
     /// does not satisfy is a callable the row could not hold.
     pub const E_PROGRAM_CONSTRUCTORS_TYPE_ARG_NOT_A_MAKER: Code = Code::new("E0838").card(
-        "The second type argument of `Core\\Program::constructors` must be a function type with \
-         its parameters and a return type that accepts the first type argument, for example \
-         `constructors<Module, callable(Config): Module>()`.",
+        "The second type argument of `Core\\Program::classes` and `Core\\Program::constructors` \
+         must be a function type with its parameters and a return type that accepts the first \
+         type argument. For example, `classes<Plugin, callable(Config): Plugin>()` gives \
+         `$class->create($config)`.",
     );
 
     /// A class `Core\Program::constructors<T, C>()` lists has a constructor
@@ -674,9 +675,10 @@ codes! {
     /// constructor that is not visible there. The class is named, because the
     /// fix is in that class or in `C`, and the ordinary error is a note.
     pub const E_PROGRAM_CONSTRUCTOR_DOES_NOT_FIT: Code = Code::new("E0839").card(
-        "`Core\\Program::constructors` creates each class it finds with the parameters of its \
-         function type, and this class's constructor does not accept them. Change the \
-         constructor, or change the function type's parameters.",
+        "`create()` on a row of `Core\\Program::classes`, and `Core\\Program::constructors`, \
+         create each listed class with the parameters of the function type `C`. This class's \
+         constructor does not accept them. The error is on the query, because every listed \
+         class must fit. Change the constructor, or change the parameters of `C`.",
     );
 
     /// A path argument that starts with a relative string literal and adds a
