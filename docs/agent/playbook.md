@@ -1671,6 +1671,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
   slot hides this. In `mail-try-later` stage 4, the second `lastError()` call on one
   `Core\Queue\JobStatus` ended the process with heap corruption (`-1073740940`). See
   `crates/nvs-stdlib/src/instance.rs` `read_slot`.
+- **A `CoreTy::Shape` lowers to `Ty::CoreShape`, the options-bag type a call writes, and `->` cannot
+  read it (`E0495`).** In `class-query`'s stage 3, `$m->attribute` on an entry of
+  `FoundClass::matches` failed this way. A type a program reads back is turned into a `Ty::Shape`
+  by `readable` in `crates/nvs-types/src/core_lib.rs`, in both the base and the class build.
+- **A `foreach` row needs its type or `var`: `foreach ($rows as var $row)`.** A test fixture that
+  writes `as $row` fails to parse (`E0101`). See `crates/nvs-types/src/program.rs`'s test module.
 - **A `Core` reader that returns `CoreTy::Blob(Qual::…)` compiles to plain `bytes`, even with
   `TextOrigin::Source`.** `Blob` and `Text` are parameter types, and `has_plain_text` reads only
   `Str` and `Bytes`. In `mail-receive` stage 1, `Core\Mail\Attachment::bytes()` was untainted this

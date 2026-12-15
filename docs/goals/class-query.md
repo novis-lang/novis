@@ -648,7 +648,9 @@ in lowering.
   Can a program write to or observe a change in an attribute payload? Start there and at the
   anonymous object write path in `crates/nvs-types/src/expr/members.rs` (`Ty::Shape` arm, `:2520`). Record the
   branch in `docs/rules/programs/classes.md`'s **Memory** bullet.
-- [ ] `crates/nvs-runtime/src/object.rs:1139`: the `FieldDefault` recipe for a row.
+- [ ] `crates/nvs-runtime/src/object.rs:1139`: the `FieldDefault` recipe for a row. A row object
+  that is built also needs `FoundClass`'s row in `SLOT_TYPES` (`crates/nvs-stdlib/src/instance.rs:296`),
+  three slots: `name`, `matches`, `class`. It has none yet.
 - [ ] `crates/nvs-ir/src/lower/expr.rs:403` and `:4142`: lower `ProgramClasses` to one `ConstArray`
   read; `FoundCreate` to a descriptor read and an indirect call.
 - [ ] `crates/nvs-codegen/src/emit.rs:5423`, `crates/nvs-codegen/src/lib.rs:1922`: the `create`
