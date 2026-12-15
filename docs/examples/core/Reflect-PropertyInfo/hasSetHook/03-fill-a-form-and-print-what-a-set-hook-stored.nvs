@@ -5,7 +5,7 @@ class Signup
 {
     public string $name = '';
     public string $email {
-        set (string $value) {
+        set(string $value) {
             $this->email = Core\Str::lower(Core\Str::trim($value));
         }
     }

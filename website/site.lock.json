@@ -2625,7 +2625,7 @@
     "Core\\Reflect\\EnumInfo::valueOf": "6c099ccc02793955"
   },
   "docs/examples/core/Reflect-MethodInfo/declaringClass/about.md": {
-    "Core\\Reflect\\MethodInfo::declaringClass": "5f7206e908a60579"
+    "Core\\Reflect\\MethodInfo::declaringClass": "9f864c0404027baa"
   },
   "docs/examples/core/Reflect-MethodInfo/isPublic/about.md": {
     "Core\\Reflect\\MethodInfo::isPublic": "7a946a5de298bc03"
@@ -2646,10 +2646,10 @@
     "Core\\Reflect\\ParameterInfo::type": "716405becae6637f"
   },
   "docs/examples/core/Reflect-PropertyInfo/hasGetHook/about.md": {
-    "Core\\Reflect\\PropertyInfo::hasGetHook": "42981167a64eb3dd"
+    "Core\\Reflect\\PropertyInfo::hasGetHook": "1067da5d867a0b79"
   },
   "docs/examples/core/Reflect-PropertyInfo/hasSetHook/about.md": {
-    "Core\\Reflect\\PropertyInfo::hasSetHook": "0304a1c1bef35097"
+    "Core\\Reflect\\PropertyInfo::hasSetHook": "34c3330ef50161da"
   },
   "docs/examples/core/Reflect-PropertyInfo/isLateInit/about.md": {
     "Core\\Reflect\\PropertyInfo::isLateInit": "7d67404595847ef0"
@@ -4893,7 +4893,7 @@
     "Novis\\Rest\\Token": "008e114c586cba49"
   },
   "docs/examples/tools/agents/a-worked-session/about.md": {
-    "tools:agents/a-worked-session": "6127d04e573b78af"
+    "tools:agents/a-worked-session": "3447d2192157a600"
   },
   "docs/examples/tools/agents/nvs-agent/about.md": {
     "tools:agents/nvs-agent": "864c4f175ccfec76"
@@ -5130,7 +5130,7 @@
     "tools:server/mounts-which-file-answers-a-request": "2d0365173f3f9c55"
   },
   "docs/examples/tools/server/nvs-reload/about.md": {
-    "tools:server/nvs-reload": "804b3bf99248582b"
+    "tools:server/nvs-reload": "90fa83f5d1d9209f"
   },
   "docs/examples/tools/server/nvs-serve/about.md": {
     "tools:server/nvs-serve": "883a54e65d19593f"
@@ -8114,7 +8114,7 @@
     "Core\\Reflect\\EnumInfo::valueOf": "c96321db825bbb74"
   },
   "help:Core\\Reflect\\MethodInfo::declaringClass": {
-    "Core\\Reflect\\MethodInfo::declaringClass": "9177e0cc51c6d521"
+    "Core\\Reflect\\MethodInfo::declaringClass": "c6c7aab531930dd5"
   },
   "help:Core\\Reflect\\MethodInfo::isPublic": {
     "Core\\Reflect\\MethodInfo::isPublic": "cb84776335290b67"
@@ -8135,10 +8135,10 @@
     "Core\\Reflect\\ParameterInfo::type": "fff8d2425289662c"
   },
   "help:Core\\Reflect\\PropertyInfo::hasGetHook": {
-    "Core\\Reflect\\PropertyInfo::hasGetHook": "faf7a0a14c2ad39b"
+    "Core\\Reflect\\PropertyInfo::hasGetHook": "8111144fbe65a5c7"
   },
   "help:Core\\Reflect\\PropertyInfo::hasSetHook": {
-    "Core\\Reflect\\PropertyInfo::hasSetHook": "cb01f812a25bef63"
+    "Core\\Reflect\\PropertyInfo::hasSetHook": "2b547ae74b415234"
   },
   "help:Core\\Reflect\\PropertyInfo::isLateInit": {
     "Core\\Reflect\\PropertyInfo::isLateInit": "41f421458a68b6c5"
@@ -10592,7 +10592,7 @@
     "tools:server/mounts-which-file-answers-a-request": "740761033c60fc36"
   },
   "help:tools:server/nvs-reload": {
-    "tools:server/nvs-reload": "bf385e693e018961"
+    "tools:server/nvs-reload": "78fc29a65eb3b725"
   },
   "help:tools:server/nvs-serve": {
     "tools:server/nvs-serve": "f190d47b6a0d8744"

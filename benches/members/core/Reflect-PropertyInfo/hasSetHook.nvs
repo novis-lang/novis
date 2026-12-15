@@ -7,7 +7,7 @@
 class Account
 {
     public string $email {
-        set (string $value) {
+        set(string $value) {
             $this->email = Core\Str::lower($value);
         }
     }

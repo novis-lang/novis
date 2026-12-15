@@ -4,7 +4,7 @@
 class Item
 {
     public int $stock {
-        set (int $value) {
+        set(int $value) {
             $this->stock = $value < 0 ? 0 : $value;
         }
     }
