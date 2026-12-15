@@ -131,7 +131,9 @@ This section shows what comes next for Novis. There are no dates. The
 The work is in the order it is planned. The order can change.
 
 1. **Faster key checks.** *Working on it now.* `Core\Arr::hasKey` runs as fast as `isset`. It checks the array directly and calls no function. A key whose value is `null` still gives `true`.
-2. **Faster editor checks.** A rename in the editor checks each file once, even when many programs use the renamed class. `nvs code` prints the first error of each file. A file in a test folder sees the same program that `nvs test` runs.
+2. **Finding classes.** `Core\Program::classes()` lists every class that matches a filter. The compiler builds the list, so the call costs nothing at run time. It replaces three older functions.
+3. **Faster editor checks.** A rename in the editor checks each file once, even when many programs use the renamed class. `nvs code` prints the first error of each file. A file in a test folder sees the same program that `nvs test` runs.
+4. **Complete test reach.** `nvs code reach` finds every test that can run a method. It follows calls through interfaces, overrides and callable values.
 <!-- roadmap:end -->
 
 ## Contributing

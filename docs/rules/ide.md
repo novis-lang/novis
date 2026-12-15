@@ -2566,6 +2566,8 @@ least" before a count read off the graph. That is the case when the method is ta
 value anywhere in the workspace, or when a call on a `mixed` receiver names a method of the same name.
 A call resolved to a method that the reached method overrides is not followed either, because which
 of the two runs is decided at run time; where such a call exists, the count is "at least" too.
+A call by a name known only at run time, through `Core\Reflect\ClassInfo`'s `call` or `construct`,
+may reach any method, so while the workspace writes one, every count is "at least".
 A count read off the graph is never too high: everything counted reaches the method. A call written
 in a closure counts as a call from the method that writes the closure, which is where a reader looks
 for it.

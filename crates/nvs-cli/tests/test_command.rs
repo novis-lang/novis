@@ -328,7 +328,10 @@ fn nvs_test_gives_every_test_the_programs_id() {
         "the second run starts from the manifest: {warm_count}"
     );
     assert_eq!(cold.len(), 64, "{cold}");
-    assert_eq!(warm, cold, "a start from the manifest reads the cold start's id");
+    assert_eq!(
+        warm, cold,
+        "a start from the manifest reads the cold start's id"
+    );
 }
 
 /// `nvs test` has no `--php` flag: no case is compared against another
