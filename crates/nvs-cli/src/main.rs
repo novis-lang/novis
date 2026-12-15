@@ -1615,7 +1615,7 @@ fn front_end_in(
             let canonical: Vec<Option<std::path::PathBuf>> = if lowers_parts {
                 files
                     .iter()
-                    .map(|file| file.src.canonical().map(std::borrow::Cow::into_owned))
+                    .map(|file| cache::record::part_path(file.src))
                     .collect()
             } else {
                 Vec::new()
@@ -2752,7 +2752,7 @@ fn run_run(
         let files = checked.program_files();
         let canonical: Vec<Option<std::path::PathBuf>> = files
             .iter()
-            .map(|file| file.src.canonical().map(std::borrow::Cow::into_owned))
+            .map(|file| cache::record::part_path(file.src))
             .collect();
         let rows = looked
             .as_ref()

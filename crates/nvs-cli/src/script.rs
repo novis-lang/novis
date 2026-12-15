@@ -3353,7 +3353,7 @@ impl Compiler {
             // lowers the whole program, as a program with no rows hash does.
             let canonical: Vec<Option<PathBuf>> = files
                 .iter()
-                .map(|file| file.src.canonical().map(std::borrow::Cow::into_owned))
+                .map(|file| crate::cache::record::part_path(file.src))
                 .collect();
             let keys = rows
                 .filter(|_| {

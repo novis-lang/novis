@@ -24,8 +24,11 @@
 //! keeps that code for the next compile, and its manifest is written once the unit serves.
 //!
 //! **No manifest is written** for a program with an error, a program whose code the store does
-//! not keep (`cache::listed_key`), a bundled program, a source file with no path on disk, or a
-//! table or load view the codec cannot write. Each of these takes the per-file path at the next
+//! not keep (`cache::listed_key`), a bundled program, a source file with no path on disk that no
+//! built-in component carries, or a table or load view the codec cannot write. A file a built-in
+//! component carries, such as the Novis source of `Novis\Intl`, is a `carried` read under its
+//! name in the source map, so a program that uses one still writes its manifest. A file an
+//! `[[extension]]` entry carries is not: this module does not see the start's extension set. Each of these takes the per-file path at the next
 //! start, which is the safe default.
 //!
 //! **Under `--count` each miss names its cause.** The `compile:` line reads `whole=miss
@@ -242,6 +245,19 @@ fn manifest_of(start: Start<'_>) -> Result<manifest::Manifest, Unwritten> {
     for file in checked.map.files() {
         let Some(canonical) = file.canonical() else {
             if file.text().is_empty() {
+                continue;
+            }
+            // A file a built-in component carries is named by its name in the map, and its
+            // text is this binary's, which the store's environment covers.
+            if crate::extensions::built_in_source(file.name())
+                .is_some_and(|text| *text == *file.text())
+            {
+                files.push(file.id());
+                names.push(file.name().to_owned());
+                reads.push(manifest::Read {
+                    path: PathBuf::from(file.name()),
+                    seen: manifest::Seen::Carried(content_hash(file.text().as_bytes())),
+                });
                 continue;
             }
             return Err(Unwritten::NoPath(file.name().to_owned()));
@@ -488,11 +504,19 @@ pub(crate) fn unchanged(
     let key = manifest::key(&canonical_entry(entry), kind, start.as_ref(), cache.env());
     let manifest = manifest::load(cache, key)?;
     let sources = manifest.check()?;
-    if let Some((path, _)) = sources
+    if let Some((read, _)) = manifest
+        .reads
         .iter()
-        .find(|(_, text)| text.len() > nvs_diagnostics::MAX_SOURCE_LEN)
+        .filter(|read| {
+            matches!(
+                read.seen,
+                manifest::Seen::Source(_) | manifest::Seen::Carried(_)
+            )
+        })
+        .zip(&sources)
+        .find(|(_, (_, text))| text.len() > nvs_diagnostics::MAX_SOURCE_LEN)
     {
-        return Err(Miss::Long(path.clone()));
+        return Err(Miss::Long(read.path.clone()));
     }
     // A fresh map numbers its files from zero in the order they are added. So the ids of a
     // scratch map decode the tables, and the real map, built in the same order, gives the same
@@ -505,7 +529,11 @@ pub(crate) fn unchanged(
     }
     let mut map = nvs_diagnostics::SourceMap::new();
     for ((path, text), (name, id)) in sources.into_iter().zip(tables.names.iter().zip(&files)) {
-        if map.add_read(name.clone(), &path, text) != *id {
+        let added = match path {
+            Some(path) => map.add_read(name.clone(), &path, text),
+            None => map.add(name.clone(), text),
+        };
+        if added != *id {
             return Err(Miss::Start);
         }
     }

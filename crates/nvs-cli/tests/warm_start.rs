@@ -349,6 +349,43 @@ fn a_run_that_writes_no_manifest_says_why() {
     drop(fs::remove_dir_all(&dir));
 }
 
+/// A program that uses a built-in component's class reads that component's Novis source, which
+/// the binary carries and no file on disk holds. Its first run still writes a manifest and a
+/// lowered part for every file, so its second run takes the manifest, and a run after an edit of
+/// the entry lowers the entry alone.
+#[test]
+fn a_program_that_uses_a_component_written_in_novis_takes_its_manifest() {
+    let dir = tree("carried", 1);
+    write(
+        &dir,
+        "app.nvs",
+        "<?nvs\nuse Novis\\Intl\\Collator;\n\necho Core\\Str::join(Collator::sort(['b', 'a'], 'en'), ','), \"\\n\";\n",
+    );
+    let data = nvs_repo::scratch_private("warm-carried");
+    let run = || passes(&dir, &data, &["run", "--count", "app.nvs"]);
+    let cold = run();
+    assert_eq!(unwritten(&cold), None, "the cold run writes its manifest");
+    assert!(
+        compiled(&cold, "lowered") > 1,
+        "the component's source is lowered too"
+    );
+    let warm = run();
+    assert_eq!(whole(&warm), "hit", "warm");
+    assert_eq!(compiled(&warm, "lowered"), 0, "warm");
+    assert_eq!(warm.stdout, cold.stdout, "the same output");
+    write(
+        &dir,
+        "app.nvs",
+        "<?nvs\nuse Novis\\Intl\\Collator;\n\necho Core\\Str::join(Collator::sort(['b', 'a'], 'en'), ';'), \"\\n\";\n",
+    );
+    let edited = run();
+    assert_eq!(why(&edited), "changed:app.nvs", "after the edit");
+    assert_eq!(compiled(&edited, "lowered"), 1, "the entry alone");
+    assert_eq!(edited.stdout, b"a;b\n", "the edited output");
+    assert_eq!(whole(&run()), "hit", "the edited run wrote a new manifest");
+    drop(fs::remove_dir_all(&dir));
+}
+
 /// A second `nvs build --compile` of the large program, unchanged, checks no file. It names
 /// the entry `./app.nvs`, so it misses the program's manifest, as the warm run above does.
 #[test]

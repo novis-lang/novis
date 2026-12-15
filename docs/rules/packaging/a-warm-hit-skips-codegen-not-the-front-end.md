@@ -23,9 +23,13 @@ Its payload opens with the magic `NVSM`.
   in map order) or `file` (another file, such as a `package.toml` or an `nvs.toml` a configuration
   key came from), with its BLAKE3 digest. So a probed miss
   (`rule:packaging/autoload-probes-fold-into-the-cache-key`), a missing `require` target, a grants
-  file and a configuration file share one check. A scanned folder is listed with the digest of its
-  sorted names, and only where the program scans: it calls `implementing<T>()` or links a route
-  table. A new file in a folder nothing scans keeps the hit.
+  file and a configuration file share one check. A source file a built-in component carries, such
+  as the Novis source of `Novis\Intl`, has no path on disk: it is `carried`, under its name in the
+  source map, and a hit hashes the text this binary carries under that name. A file an
+  `[[extension]]` entry carries has no such read, so a program that loads one writes no manifest.
+  A lowered part names a carried file by the same name. A scanned folder is listed with the
+  digest of its sorted names, and only where the program scans: it calls `implementing<T>()` or
+  links a route table. A new file in a folder nothing scans keeps the hit.
 - **Its tables** are what a start reads after the unit, in `nvs_types::record`'s format: the route
   and command tables, the module links, the request and directory facts, the query and copy sites,
   the warnings as `Diagnostic` values, the concealed spans of every `secret` literal, the working

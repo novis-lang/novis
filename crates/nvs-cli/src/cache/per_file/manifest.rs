@@ -12,6 +12,7 @@
 //! read     = path: str | 0                   (looked for, and not there)
 //!          | path: str | 1 digest: [u8; 32]  (a source file: its text is in the source map)
 //!          | path: str | 2 digest: [u8; 32]  (another file the start read, such as a package.toml)
+//!          | name: str | 3 digest: [u8; 32]  (a source file a built-in component carries)
 //! listing  = dir: str | 0 | 1 digest: [u8; 32]   (nothing to list, or the digest of its names)
 //! str, bytes = len: u32 | the bytes
 //! ```
@@ -30,6 +31,9 @@
 //! **A check reads and hashes every file the manifest names** ([`Manifest::check`]). It never
 //! trusts a size or a modification time: on Windows the clock is coarse, so a same-size edit
 //! within one tick would otherwise run old code. The texts it read become the run's source map.
+//! A source file a built-in component carries has no path on disk: the manifest names it by its
+//! name in the source map, and the check hashes the text this binary carries under that name
+//! (`crate::extensions::built_in_source`).
 //! Any difference is a miss. A payload that does not decode is a miss too
 //! (`rule:packaging/a-bad-cache-entry-is-a-miss-never-an-error`), and the next start that
 //! writes a manifest replaces it.
@@ -50,7 +54,7 @@ pub(crate) const MAGIC: [u8; 4] = *b"NVSM";
 
 /// The version of the manifest's format. It moves with every change to the layout above, or to
 /// what either section holds.
-const FORMAT: u32 = 1;
+const FORMAT: u32 = 2;
 
 /// The key the manifest of the program whose entry is `entry`, started as `kind` from `start`,
 /// is stored under in a store of environment `env`. `kind` is `run`, `test`, `build` or
@@ -90,6 +94,9 @@ pub(crate) enum Seen {
     Source(Digest),
     /// Another file the start read, with the digest of its bytes.
     File(Digest),
+    /// A source file a built-in component carries, with the digest of its text. The read's path
+    /// is the file's name in the source map, not a path on disk.
+    Carried(Digest),
 }
 
 /// One path the start read, and what it found there.
@@ -146,8 +153,9 @@ pub(crate) struct Manifest {
     pub(crate) program: Vec<u8>,
 }
 
-/// Each source file a check found unchanged: its path and its text.
-pub(crate) type Sources = Vec<(PathBuf, String)>;
+/// Each source file a check found unchanged: its path, or `None` for a file a built-in
+/// component carries, and its text.
+pub(crate) type Sources = Vec<(Option<PathBuf>, String)>;
 
 /// Why a start did not take its manifest. `--count` prints it after `whole=miss` as `why=`,
 /// so a person whose start misses can say which read moved
@@ -239,6 +247,10 @@ impl Manifest {
                     out.0.push(2);
                     out.0.extend_from_slice(digest.as_bytes());
                 }
+                Seen::Carried(digest) => {
+                    out.0.push(3);
+                    out.0.extend_from_slice(digest.as_bytes());
+                }
             }
         }
         out.u32(self.listed.len())?;
@@ -273,6 +285,7 @@ impl Manifest {
                 0 => Seen::Absent,
                 1 => Seen::Source(Digest::from_bytes(input.digest()?)),
                 2 => Seen::File(Digest::from_bytes(input.digest()?)),
+                3 => Seen::Carried(Digest::from_bytes(input.digest()?)),
                 _ => return None,
             };
             reads.push(Read { path, seen });
@@ -318,10 +331,22 @@ impl Manifest {
                 }
                 Seen::Source(digest) => match std::fs::read_to_string(&read.path) {
                     Ok(text) if content_hash(text.as_bytes()) == *digest => {
-                        sources.push((read.path.clone(), text));
+                        sources.push((Some(read.path.clone()), text));
                     }
                     _ => return Err(Miss::Changed(read.path.clone())),
                 },
+                Seen::Carried(digest) => {
+                    match read
+                        .path
+                        .to_str()
+                        .and_then(crate::extensions::built_in_source)
+                    {
+                        Some(text) if content_hash(text.as_bytes()) == *digest => {
+                            sources.push((None, text.to_string()));
+                        }
+                        _ => return Err(Miss::Changed(read.path.clone())),
+                    }
+                }
                 Seen::File(digest) => {
                     if !std::fs::read(&read.path).is_ok_and(|bytes| content_hash(&bytes) == *digest)
                     {
@@ -461,7 +486,11 @@ mod tests {
     #[test]
     fn a_manifest_decodes_to_what_was_encoded_and_nothing_else_does() {
         let dir = nvs_repo::scratch_private("manifest-round-trip");
-        let written = manifest(&dir);
+        let mut written = manifest(&dir);
+        written.reads.push(Read {
+            path: PathBuf::from("Novis\\Intl\\Icu:Collator.nvs"),
+            seen: Seen::Carried(content_hash(b"<?nvs\n")),
+        });
         let payload = written.encode().expect("the manifest encodes");
         assert_eq!(Manifest::decode(&payload), Some(written));
         assert_eq!(Manifest::decode(&payload[..payload.len() - 1]), None);

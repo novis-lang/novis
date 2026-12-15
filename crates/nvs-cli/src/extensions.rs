@@ -194,6 +194,26 @@ pub(crate) fn with_built_in(manifests: Vec<Manifest>) -> Vec<Arc<Manifest>> {
         .collect()
 }
 
+/// The text of the Novis source file a built-in component carries under `name`, the name the
+/// front end gives it in a source map: the component's class, `:` and the file's path. `None`
+/// for any other name. A carried file has no path on disk, and this binary is its only copy, so
+/// a program's manifest names it by `name` (`crate::whole`).
+///
+/// Cost: the built-in manifests' read on the first call of the process, then one scan of their
+/// source files.
+pub(crate) fn built_in_source(name: &str) -> Option<Arc<str>> {
+    let name = name.trim_start_matches('\\');
+    built_in_manifests().iter().find_map(|manifest| {
+        let class = manifest.class.trim_start_matches('\\');
+        let path = name.strip_prefix(class)?.strip_prefix(':')?;
+        manifest
+            .source
+            .iter()
+            .find(|file| file.path == path)
+            .map(|file| file.text.clone())
+    })
+}
+
 /// The built-in components' manifests, read on the first call from the copies the binary stores.
 fn built_in_manifests() -> &'static [Arc<Manifest>] {
     BUILT_IN_MANIFESTS.get_or_init(|| {

@@ -173,12 +173,26 @@ pub(crate) fn program_key(files: &[PartFile<'_>], env: EnvHash) -> Digest {
     artifact_key(content_hash(&keyed), env)
 }
 
+/// The path a lowered part names `src` by: its canonical path, or for a file a built-in component
+/// carries, which has no path on disk, its name in the source map. That name is relative and a
+/// canonical path is not, so the two never meet, and it is the same in every process of this
+/// binary (`crate::extensions::built_in_source`). `None` for any other file with no path, whose
+/// part is not stored.
+pub(crate) fn part_path(src: &nvs_diagnostics::SourceFile) -> Option<PathBuf> {
+    if let Some(path) = src.canonical() {
+        return Some(path.into_owned());
+    }
+    crate::extensions::built_in_source(src.name())
+        .is_some_and(|text| *text == *src.text())
+        .then(|| PathBuf::from(src.name()))
+}
+
 /// The key of each file's lowered part, one per file of `files` in order: BLAKE3 over `rows`,
-/// the hash of every row of the program, the environment, the file's canonical path from
-/// `canonical`, its text digest from `texts` and whether it is the entry file. A file's lowering
-/// reads its own text and those rows alone, so a file under the same key lowers to the same IR
-/// (`nvs_ir::lower::reuse`), and the key holds in another process. A file with no path is named
-/// by its id, which holds in this process alone.
+/// the hash of every row of the program, the environment, the file's path from `canonical`
+/// ([`part_path`]), its text digest from `texts` and whether it is the entry file. A file's
+/// lowering reads its own text and those rows alone, so a file under the same key lowers to the
+/// same IR (`nvs_ir::lower::reuse`), and the key holds in another process. A file with no such
+/// path is named by its id, which holds in this process alone.
 pub(crate) fn lowering_keys(
     rows: [u8; 32],
     env: EnvHash,
@@ -231,9 +245,9 @@ pub(crate) struct Found {
 }
 
 impl Found {
-    /// The parts `cache` has for `files` under the rows hash `rows`, as
-    /// [`Parts::lower`] would load them. `None` where a file has no path or the program's own
-    /// part is missing, and then every file is lowered.
+    /// The parts `cache` has for `files` under the rows hash `rows`, as [`Parts::lower`] would
+    /// load them. `None` where a file has no [`part_path`] or the program's own part is missing,
+    /// and then every file is lowered.
     pub(crate) fn load(
         rows: [u8; 32],
         cache: &Cache,
@@ -298,11 +312,11 @@ pub(crate) struct Parts {
 
 impl Parts {
     /// `files` lowered from `cache`'s parts by `lower`, and how many files were lowered. `rows`
-    /// is the hash of every row of the program, and `canonical` each file's canonical path.
+    /// is the hash of every row of the program, and `canonical` each file's [`part_path`].
     /// `found` is what the check found in the store, and where given it is the only source of
     /// parts, because the check decoded facts only for the files it does not hold. The program
     /// is `None` where no part is reused: the caller lowers every file then. With no rows, no
-    /// cache or a file with no path, no part is written.
+    /// cache or a file with no [`part_path`], no part is written.
     pub(crate) fn lower(
         files: &[nvs_types::ProgramFile<'_>],
         canonical: &[Option<PathBuf>],
