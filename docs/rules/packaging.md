@@ -262,11 +262,14 @@ Its payload opens with the magic `NVSM`.
   key came from), with its BLAKE3 digest, or `folder`, a folder where the start looked for one:
   the path after the `*` of an `autoload` path, such as `packages/Shop/src`. So a probed miss
   ([`packaging/autoload-probes-fold-into-the-cache-key`](packaging.md#packaging-autoload-probes-fold-into-the-cache-key)), a missing `require` target, a grants
-  file and a configuration file share one check. A source file a built-in component carries, such
-  as the Novis source of `Novis\Intl`, has no path on disk: it is `carried`, under its name in the
-  source map, and a hit hashes the text this binary carries under that name. A file an
-  `[[extension]]` entry carries has no such read, so a program that loads one writes no manifest.
-  A lowered part names a carried file by the same name. A scanned folder is listed with the
+  file and a configuration file share one check. A source file a component carries has no path
+  on disk: the Novis source of a built-in component, such as `Novis\Intl`, and of an
+  `[[extension]]` entry. It is `carried`, under its name in the source map. A hit hashes the text
+  carried under that name by this binary or by the extension set the starting command loaded,
+  which every caller passes in, never a set the process keeps. So an edited extension source, a
+  removed extension or another pin misses, as `carried:<name>`. The pin is in the key as well,
+  and the check never trusts the key for the text. It costs one hash per carried file at each
+  hit. A lowered part names a carried file by the same name. A scanned folder is listed with the
   digest of its sorted names, and only where the program scans: it calls `implementing<T>()` or
   links a route table. A new file in a folder nothing scans keeps the hit.
 - **Its tables** are what a start reads after the unit, in `nvs_types::record`'s format: the route

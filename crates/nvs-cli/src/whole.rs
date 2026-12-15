@@ -25,11 +25,15 @@
 //!
 //! **No manifest is written** for a program with an error, a program whose code the store does
 //! not keep (`cache::listed_key`), a bundled program, a source file with no path on disk that no
-//! built-in component carries, or a table or load view the codec cannot write. A file a built-in
-//! component carries, such as the Novis source of `Novis\Intl`, is a `carried` read under its
-//! name in the source map, so a program that uses one still writes its manifest. A file an
-//! `[[extension]]` entry carries is not: this module does not see the start's extension set. Each of these takes the per-file path at the next
-//! start, which is the safe default.
+//! component carries, or a table or load view the codec cannot write. Each of these takes the
+//! per-file path at the next start, which is the safe default.
+//!
+//! **A file a component carries is a `carried` read** under its name in the source map: the
+//! Novis source of a built-in component such as `Novis\Intl`, and of an `[[extension]]` entry.
+//! The extension set is the start's own, passed in: the writer reads it from
+//! `Checked::extensions`, the set the program was checked against, and [`hit`] and
+//! [`unchanged`] take the set the checking start loaded. So an edit to an extension's source, a
+//! removed extension or another pin misses, as `carried:<name>`.
 //!
 //! **Under `--count` each miss names its cause.** The `compile:` line reads `whole=miss
 //! why=<cause>` ([`Miss`]), and a start that writes no manifest prints `compile: no manifest
@@ -247,9 +251,10 @@ fn manifest_of(start: Start<'_>) -> Result<manifest::Manifest, Unwritten> {
             if file.text().is_empty() {
                 continue;
             }
-            // A file a built-in component carries is named by its name in the map, and its
-            // text is this binary's, which the store's environment covers.
-            if crate::extensions::built_in_source(file.name())
+            // A file a component carries is named by its name in the map. A later start hashes
+            // the text its own set carries under that name, since an `[[extension]]` entry
+            // with no pin puts only its path into the store's environment.
+            if crate::extensions::carried_source(file.name(), &checked.extensions)
                 .is_some_and(|text| *text == *file.text())
             {
                 files.push(file.id());
@@ -493,19 +498,23 @@ pub(crate) struct Unchanged {
 /// ([`Miss`]): no manifest, one that fails its checksum or does not decode, a read that finds
 /// something else, or another working directory or entry as written. `nvs build --compile`
 /// needs nothing more. A miss takes the per-file path, which writes a new manifest.
+/// `extensions` is this start's `[[extension]]` set, which holds the text of each file an
+/// extension carries ([`manifest::Manifest::check`]).
 ///
-/// Cost: one read and one hash per file the manifest names, one listing per listed folder, and
-/// the decode of the tables. Nothing is parsed, checked or lowered.
+/// Cost: one read and one hash per file the manifest names, one hash per carried file, one
+/// listing per listed folder, and the decode of the tables. Nothing is parsed, checked or
+/// lowered.
 pub(crate) fn unchanged(
     cache: &Cache,
     kind: &str,
     entry: &Path,
     count: bool,
+    extensions: &[nvs_ext::manifest::Manifest],
 ) -> Result<Unchanged, Miss> {
     let start = start_of(entry);
     let key = manifest::key(&canonical_entry(entry), kind, start.as_ref(), cache.env());
     let manifest = manifest::load(cache, key)?;
-    let sources = manifest.check()?;
+    let sources = manifest.check(extensions)?;
     if let Some((read, _)) = manifest
         .reads
         .iter()
@@ -581,10 +590,17 @@ pub(crate) struct Hit {
 
 /// The start of `entry` as `kind` from its manifest in `cache`, or the miss: each miss
 /// [`unchanged`] names, a load view that does not decode, or a unit the store no longer lists.
+/// `extensions` is this start's `[[extension]]` set.
 ///
 /// Cost of a hit: [`unchanged`]'s, the decode of the load view, and the load of the unit.
-pub(crate) fn hit(cache: &Cache, kind: &str, entry: &Path, count: bool) -> Result<Hit, Miss> {
-    hit_placed(cache, kind, entry, count, |view, key| {
+pub(crate) fn hit(
+    cache: &Cache,
+    kind: &str,
+    entry: &Path,
+    count: bool,
+    extensions: &[nvs_ext::manifest::Manifest],
+) -> Result<Hit, Miss> {
+    hit_placed(cache, kind, entry, count, extensions, |view, key| {
         let (unit, work) = cache::listed_unit(view, cache, key)?;
         Some((unit, work, None))
     })
@@ -597,6 +613,7 @@ pub(crate) fn hit_placed(
     kind: &str,
     entry: &Path,
     count: bool,
+    extensions: &[nvs_ext::manifest::Manifest],
     place: impl FnOnce(
         &nvs_ir::Program,
         Digest,
@@ -608,7 +625,7 @@ pub(crate) fn hit_placed(
         line,
         manifest,
         files,
-    } = unchanged(cache, kind, entry, count)?;
+    } = unchanged(cache, kind, entry, count, extensions)?;
     let view = nvs_ir::Program::decode_load_view(&manifest.program, &files).ok_or(Miss::Decode)?;
     let (unit, work, kept) = place(&view, Digest::from_bytes(manifest.unit)).ok_or(Miss::Unit)?;
     Ok(Hit {

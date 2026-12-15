@@ -386,6 +386,125 @@ fn a_program_that_uses_a_component_written_in_novis_takes_its_manifest() {
     drop(fs::remove_dir_all(&dir));
 }
 
+/// The `nvsx.toml` of the extension `Shop\Geo`, whose Novis source is in `nvs/`.
+const GEO_NVSX_TOML: &str = r#"class = "Shop\\Geo"
+interface = "shop:geo/api"
+module = "geo.wasm"
+source = "nvs"
+
+[[methods]]
+signature = "distanceKm(string $from, bool $round): float"
+help = "The distance to a place, in kilometres."
+"#;
+
+/// The WIT of the interface [`GEO_NVSX_TOML`] names.
+const GEO_WIT: &str = r"package shop:geo;
+
+interface api {
+    use nvs:ext/types@1.0.0.{error};
+
+    distance-km: func(%from: string, round: bool) -> result<f64, error>;
+}
+";
+
+/// A component exporting `shop:geo/api`, written by hand as a bindings generator would write it.
+/// The program below calls only the extension's Novis source, never this.
+const GEO_COMPONENT: &str = r#"(component
+  (import "nvs:ext/types@1.0.0" (instance $types
+    (type $e (variant (case "invalid" string) (case "parse" string) (case "runtime" string)))
+    (export "error" (type (eq $e)))))
+  (alias export $types "error" (type $error))
+  (core module $m
+    (memory (export "memory") 1)
+    (func (export "realloc") (param i32 i32 i32 i32) (result i32) i32.const 8)
+    (func (export "distance-km") (param i32 i32 i32) (result i32) i32.const 16))
+  (core instance $i (instantiate $m))
+  (alias core export $i "memory" (core memory $mem))
+  (alias core export $i "realloc" (core func $realloc))
+  (func $f (param "from" string) (param "round" bool) (result (result f64 (error $error)))
+    (canon lift (core func $i "distance-km") (memory $mem) (realloc $realloc)))
+  (instance $api (export "distance-km" (func $f)))
+  (export "shop:geo/api" (instance $api)))"#;
+
+/// Packs the extension `Shop\Geo` with `nvs ext build`, its source file `Geo/Units.nvs` holding a
+/// class `Shop\Geo\Units` whose `name()` returns `unit`, puts it into `dir` as `geo.nvsx` by
+/// one rename, and pins it in `dir`'s `nvs.toml`.
+fn geo_extension(dir: &Path, data: &Path, unit: &str) {
+    let project = dir.with_extension("geo");
+    drop(fs::remove_dir_all(&project));
+    fs::create_dir_all(project.join("wit")).expect("the project folder is made");
+    fs::create_dir_all(project.join("nvs").join("Geo")).expect("the source folder is made");
+    write(&project, "nvsx.toml", GEO_NVSX_TOML);
+    write(&project.join("wit"), "geo.wit", GEO_WIT);
+    fs::write(
+        project.join("geo.wasm"),
+        wat::parse_str(GEO_COMPONENT).expect("the test component compiles"),
+    )
+    .expect("the module is written");
+    write(
+        &project.join("nvs").join("Geo"),
+        "Units.nvs",
+        &format!(
+            "<?nvs\nnamespace Shop\\Geo;\n\nclass Units {{\n    public static function name(): string {{\n        return \"{unit}\";\n    }}\n}}\n"
+        ),
+    );
+    passes(&project, data, &["--no-init", "ext", "build"]);
+    let bytes = fs::read(project.join("geo.nvsx")).expect("the `.nvsx` is written");
+    let temp = dir.join(".geo.nvsx.tmp");
+    fs::write(&temp, &bytes).expect("the `.nvsx` is copied");
+    fs::rename(&temp, dir.join("geo.nvsx")).expect("the `.nvsx` is replaced");
+    write(
+        dir,
+        "nvs.toml",
+        &format!(
+            "{CONFIG}\n[[extension]]\npath = 'geo.nvsx'\nsha256 = \"{}\"\n",
+            nvs_ext::load::pin(&bytes)
+        ),
+    );
+    drop(fs::remove_dir_all(&project));
+}
+
+/// A program that uses a class from an `[[extension]]` entry's Novis source reads a file no
+/// path on disk holds. Its first run still writes a manifest and a lowered part for every file,
+/// so its second run takes the manifest. Once the extension's source is edited, the next run
+/// misses and prints the new text, and the run after it hits again.
+#[test]
+fn a_program_that_uses_an_extension_s_novis_source_takes_its_manifest() {
+    let dir = tree("extension-source", 1);
+    let data = nvs_repo::scratch_private("warm-extension-source");
+    write(
+        &dir,
+        "app.nvs",
+        "<?nvs\nuse Shop\\Geo\\Units;\n\necho Units::name(), \"\\n\";\n",
+    );
+    geo_extension(&dir, &data, "km");
+    let run = || passes(&dir, &data, &["run", "--count", "app.nvs"]);
+    let cold = run();
+    assert_eq!(unwritten(&cold), None, "the cold run writes its manifest");
+    assert_eq!(
+        compiled(&cold, "lowered"),
+        2,
+        "the entry and the carried file"
+    );
+    assert_eq!(cold.stdout, b"km\n", "the cold output");
+    let warm = run();
+    assert_eq!(whole(&warm), "hit", "warm");
+    assert_eq!(compiled(&warm, "lowered"), 0, "warm");
+    assert_eq!(warm.stdout, cold.stdout, "the same output");
+    geo_extension(&dir, &data, "mi");
+    // The new `.nvsx` has another pin, and the pin is in the store's key, so the start finds
+    // no manifest under its key and no lowered part. The manifest's own check of the carried
+    // text is the unit test `a_file_an_extension_carries_is_checked_against_the_checking_start_s_set`.
+    let edited = run();
+    assert_eq!(why(&edited), "none", "after the extension's source moved");
+    assert_eq!(compiled(&edited, "lowered"), 2, "every file");
+    assert_eq!(edited.stdout, b"mi\n", "the edited output");
+    let again = run();
+    assert_eq!(whole(&again), "hit", "the edited run wrote a new manifest");
+    assert_eq!(again.stdout, b"mi\n", "the edited output from the manifest");
+    drop(fs::remove_dir_all(&dir));
+}
+
 /// A program whose `autoload` path has a `*` and a folder after it, such as
 /// `./packages/*/src`, checks that each matched folder exists. Its first run still writes a
 /// manifest, so its second run takes it. Once a matched folder is gone, the next run misses and

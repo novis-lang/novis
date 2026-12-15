@@ -12,7 +12,7 @@
 //! read     = path: str | 0                   (looked for, and not there)
 //!          | path: str | 1 digest: [u8; 32]  (a source file: its text is in the source map)
 //!          | path: str | 2 digest: [u8; 32]  (another file the start read, such as a package.toml)
-//!          | name: str | 3 digest: [u8; 32]  (a source file a built-in component carries)
+//!          | name: str | 3 digest: [u8; 32]  (a source file a component carries)
 //!          | path: str | 4                   (looked for, and a folder there)
 //! listing  = dir: str | 0 | 1 digest: [u8; 32]   (nothing to list, or the digest of its names)
 //! str, bytes = len: u32 | the bytes
@@ -32,9 +32,13 @@
 //! **A check reads and hashes every file the manifest names** ([`Manifest::check`]). It never
 //! trusts a size or a modification time: on Windows the clock is coarse, so a same-size edit
 //! within one tick would otherwise run old code. The texts it read become the run's source map.
-//! A source file a built-in component carries has no path on disk: the manifest names it by its
-//! name in the source map, and the check hashes the text this binary carries under that name
-//! (`crate::extensions::built_in_source`).
+//! A source file a component carries has no path on disk: the manifest names it by its name in
+//! the source map. The check hashes the text this binary carries under that name for a built-in
+//! component, and for an `[[extension]]` entry's the text the extension set of the start that
+//! checks carries (`crate::extensions::carried_source`). That set is passed in and read
+//! afresh by every start, so an edit to an extension's source, a removed extension or another
+//! pin misses (`carried:<name>`). An entry with no pin puts only its path into the store's
+//! environment, so the key alone never vouches for the text.
 //! Any difference is a miss. A payload that does not decode is a miss too
 //! (`rule:packaging/a-bad-cache-entry-is-a-miss-never-an-error`), and the next start that
 //! writes a manifest replaces it.
@@ -95,8 +99,8 @@ pub(crate) enum Seen {
     Source(Digest),
     /// Another file the start read, with the digest of its bytes.
     File(Digest),
-    /// A source file a built-in component carries, with the digest of its text. The read's path
-    /// is the file's name in the source map, not a path on disk.
+    /// A source file a built-in component or an `[[extension]]` entry carries, with the digest
+    /// of its text. The read's path is the file's name in the source map, not a path on disk.
     Carried(Digest),
     /// A folder, where the start looked for one: a path after the `*` of an `autoload` path,
     /// such as `packages/Shop/src` for `./packages/*/src`. What the folder holds is read by
@@ -158,8 +162,8 @@ pub(crate) struct Manifest {
     pub(crate) program: Vec<u8>,
 }
 
-/// Each source file a check found unchanged: its path, or `None` for a file a built-in
-/// component carries, and its text.
+/// Each source file a check found unchanged: its path, or `None` for a file a component
+/// carries, and its text.
 pub(crate) type Sources = Vec<(Option<PathBuf>, String)>;
 
 /// Why a start did not take its manifest. `--count` prints it after `whole=miss` as `why=`,
@@ -180,6 +184,9 @@ pub(crate) enum Miss {
     Decode,
     /// A source file whose text moved, or that is gone or not UTF-8.
     Changed(PathBuf),
+    /// A source file a component carries, by its name in the source map, whose text moved, or
+    /// that no component of the start's set carries now: an edited or removed extension.
+    Carried(PathBuf),
     /// A configuration file whose bytes moved, or that is gone.
     Config(PathBuf),
     /// Another file the start read whose bytes moved, or that is gone, or a folder the start
@@ -209,6 +216,7 @@ impl std::fmt::Display for Miss {
             Self::Start => return f.write_str("start"),
             Self::Unit => return f.write_str("unit"),
             Self::Changed(path) => ("changed", path),
+            Self::Carried(name) => ("carried", name),
             Self::Config(path) => ("config", path),
             Self::File(path) => ("file", path),
             Self::Probe(path) => ("probe", path),
@@ -326,9 +334,14 @@ impl Manifest {
     /// same digest, each absent path is still absent, and each listed folder lists the same
     /// names. On a hit, each source file's path and text, in read order. At the first
     /// difference, the read that moved ([`Miss`]); a source file that is not UTF-8 is one.
+    /// A carried file's text is the one the built-in components or `extensions`, the checking
+    /// start's `[[extension]]` set, carry under its name.
     ///
     /// Every file is read and hashed whole. A size or a modification time is never trusted.
-    pub(crate) fn check(&self) -> Result<Sources, Miss> {
+    pub(crate) fn check<M: std::borrow::Borrow<nvs_ext::manifest::Manifest>>(
+        &self,
+        extensions: &[M],
+    ) -> Result<Sources, Miss> {
         let mut sources = Vec::new();
         for read in &self.reads {
             match &read.seen {
@@ -347,12 +360,12 @@ impl Manifest {
                     match read
                         .path
                         .to_str()
-                        .and_then(crate::extensions::built_in_source)
+                        .and_then(|name| crate::extensions::carried_source(name, extensions))
                     {
                         Some(text) if content_hash(text.as_bytes()) == *digest => {
                             sources.push((None, text.to_string()));
                         }
-                        _ => return Err(Miss::Changed(read.path.clone())),
+                        _ => return Err(Miss::Carried(read.path.clone())),
                     }
                 }
                 Seen::Folder => {
@@ -457,6 +470,9 @@ impl std::fmt::Display for Unwritten {
 mod tests {
     use super::*;
 
+    /// A start with no `[[extension]]` entry.
+    const NONE: &[nvs_ext::manifest::Manifest] = &[];
+
     fn env() -> EnvHash {
         nvs_config::cache::env_hash(
             &nvs_config::Config::default(),
@@ -524,34 +540,73 @@ mod tests {
     fn every_kind_of_change_fails_the_check() {
         let dir = nvs_repo::scratch_private("manifest-check");
         let written = manifest(&dir);
-        let sources = written.check().expect("nothing changed");
+        let sources = written.check(NONE).expect("nothing changed");
         assert_eq!(sources.len(), 1);
         assert_eq!(sources[0].1, "<?nvs\necho 1;\n");
         // A same-size edit.
         std::fs::write(dir.join("app.nvs"), "<?nvs\necho 2;\n").expect("written");
-        assert_eq!(written.check(), Err(Miss::Changed(dir.join("app.nvs"))));
+        assert_eq!(written.check(NONE), Err(Miss::Changed(dir.join("app.nvs"))));
         let written = manifest(&dir);
         // A file where a probe found none.
         std::fs::create_dir_all(dir.join("Over")).expect("written");
         std::fs::write(dir.join("Over").join("Probe.nvs"), "<?nvs\n").expect("written");
         assert_eq!(
-            written.check(),
+            written.check(NONE),
             Err(Miss::Probe(dir.join("Over").join("Probe.nvs")))
         );
         std::fs::remove_file(dir.join("Over").join("Probe.nvs")).expect("removed");
-        assert!(written.check().is_ok());
+        assert!(written.check(NONE).is_ok());
         // Another file's bytes.
         std::fs::write(dir.join("package.toml"), "[grants]\nx = 1\n").expect("written");
-        assert_eq!(written.check(), Err(Miss::Config(dir.join("package.toml"))));
+        assert_eq!(
+            written.check(NONE),
+            Err(Miss::Config(dir.join("package.toml")))
+        );
         let written = manifest(&dir);
         // A new file in a listed folder.
         std::fs::write(dir.join("Shop").join("New.nvs"), "<?nvs\n").expect("written");
-        assert_eq!(written.check(), Err(Miss::Listed(dir.join("Shop"))));
+        assert_eq!(written.check(NONE), Err(Miss::Listed(dir.join("Shop"))));
         // A folder that is gone.
         std::fs::remove_dir_all(dir.join("Shop")).expect("removed");
         std::fs::write(dir.join("Shop"), "").expect("written");
-        assert_eq!(written.check(), Err(Miss::File(dir.join("Shop"))));
+        assert_eq!(written.check(NONE), Err(Miss::File(dir.join("Shop"))));
         std::fs::remove_file(dir.join("Shop")).expect("removed");
+    }
+
+    /// The manifest of an `[[extension]]` entry for the class `Shop\Geo`, which carries
+    /// `Geo/Units.nvs` as `text`.
+    fn geo(text: &str) -> nvs_ext::manifest::Manifest {
+        let mut manifest = nvs_ext::manifest::Manifest::parse(
+            br#"{"manifest": 1, "world": "1.0.0", "class": "Shop\\Geo", "interface": "shop:geo/api", "methods": []}"#,
+        )
+        .expect("the manifest parses");
+        manifest.source = vec![nvs_ext::source::SourceFile {
+            path: "Geo/Units.nvs".to_owned(),
+            text: text.into(),
+        }];
+        manifest
+    }
+
+    /// A file an `[[extension]]` entry carries is checked against the extension set of the start
+    /// that checks: the same text hits, and other text or no such extension is a miss that
+    /// names the file.
+    #[test]
+    fn a_file_an_extension_carries_is_checked_against_the_checking_start_s_set() {
+        let dir = nvs_repo::scratch_private("manifest-carried");
+        let mut written = manifest(&dir);
+        let name = PathBuf::from("Shop\\Geo:Geo/Units.nvs");
+        let text = "<?nvs\nnamespace Shop\\Geo;\n";
+        written.reads.push(Read {
+            path: name.clone(),
+            seen: Seen::Carried(content_hash(text.as_bytes())),
+        });
+        let sources = written.check(&[geo(text)]).expect("the same text");
+        assert_eq!(sources.last(), Some(&(None, text.to_owned())));
+        assert_eq!(
+            written.check(&[geo("<?nvs\nnamespace Shop\\Geo;\n\n")]),
+            Err(Miss::Carried(name.clone()))
+        );
+        assert_eq!(written.check(NONE), Err(Miss::Carried(name)));
     }
 
     #[test]

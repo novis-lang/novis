@@ -194,24 +194,34 @@ pub(crate) fn with_built_in(manifests: Vec<Manifest>) -> Vec<Arc<Manifest>> {
         .collect()
 }
 
-/// The text of the Novis source file a built-in component carries under `name`, the name the
-/// front end gives it in a source map: the component's class, `:` and the file's path. `None`
-/// for any other name. A carried file has no path on disk, and this binary is its only copy, so
-/// a program's manifest names it by `name` (`crate::whole`).
+/// The text of the Novis source file a component carries under `name`, the name the front end
+/// gives it in a source map: the component's class, `:` and the file's path. The built-in
+/// components are looked in first, then `extensions`, the `[[extension]]` set of the start that
+/// asks. `None` for any other name. A carried file has no path on disk, so a program's manifest
+/// names it by `name` (`crate::whole`), and a later start finds its text in the set that start
+/// loaded: an edit to an extension's source, a removed extension or another pin finds other
+/// text or none. No process-wide set is read, so two starts never share an answer.
 ///
-/// Cost: the built-in manifests' read on the first call of the process, then one scan of their
-/// source files.
-pub(crate) fn built_in_source(name: &str) -> Option<Arc<str>> {
+/// Cost: the built-in manifests' read on the first call of the process, then one scan of the
+/// source files of the built-in manifests and of `extensions`.
+pub(crate) fn carried_source<M: std::borrow::Borrow<Manifest>>(
+    name: &str,
+    extensions: &[M],
+) -> Option<Arc<str>> {
     let name = name.trim_start_matches('\\');
-    built_in_manifests().iter().find_map(|manifest| {
-        let class = manifest.class.trim_start_matches('\\');
-        let path = name.strip_prefix(class)?.strip_prefix(':')?;
-        manifest
-            .source
-            .iter()
-            .find(|file| file.path == path)
-            .map(|file| file.text.clone())
-    })
+    built_in_manifests()
+        .iter()
+        .map(|manifest| &**manifest)
+        .chain(extensions.iter().map(std::borrow::Borrow::borrow))
+        .find_map(|manifest| {
+            let class = manifest.class.trim_start_matches('\\');
+            let path = name.strip_prefix(class)?.strip_prefix(':')?;
+            manifest
+                .source
+                .iter()
+                .find(|file| file.path == path)
+                .map(|file| file.text.clone())
+        })
 }
 
 /// The built-in components' manifests, read on the first call from the copies the binary stores.

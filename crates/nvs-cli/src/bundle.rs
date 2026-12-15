@@ -449,7 +449,7 @@ fn bundled_sources(
     let whole_store = store.clone().filter(|_| looked.is_some());
     let (hit, miss) = match whole_store
         .as_ref()
-        .map(|store| crate::whole::unchanged(store, "build", entry, count))
+        .map(|store| crate::whole::unchanged(store, "build", entry, count, &manifests))
     {
         Some(Ok(hit)) => (Some(hit), None),
         Some(Err(why)) => (None, Some(why)),

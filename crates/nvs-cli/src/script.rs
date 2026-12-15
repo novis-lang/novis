@@ -3058,18 +3058,26 @@ impl Compiler {
     /// compile's, with no stamp, so the first check reads each file again.
     ///
     /// Cost of a hit: one read and one hash of each file the manifest names, the decode of
-    /// its tables and its load view, and the placement of the stored code.
-    fn whole_hit(&self, written: &Path, real: &Path) -> Option<(Answer, Trace)> {
+    /// its tables and its load view, and the placement of the stored code. `extensions` is
+    /// the extension set this compile types the program against, which holds the text of each
+    /// file an extension carries.
+    fn whole_hit(
+        &self,
+        written: &Path,
+        real: &Path,
+        extensions: &[nvs_ext::manifest::Manifest],
+    ) -> Option<(Answer, Trace)> {
         self.manifests.get()?;
         if !self.reads_whole() || self.kept_for(written).is_some() {
             return None;
         }
         let cache = shared(&self.cache).clone()?;
         let keep = self.revalidation().incremental;
-        let hit = crate::whole::hit_placed(&cache, "serve", written, false, |view, key| {
-            crate::cache::kept_unit(view, &cache, key, keep)
-        })
-        .ok()?;
+        let hit =
+            crate::whole::hit_placed(&cache, "serve", written, false, extensions, |view, key| {
+                crate::cache::kept_unit(view, &cache, key, keep)
+            })
+            .ok()?;
         let crate::whole::Hit {
             map,
             mut tables,
@@ -3202,8 +3210,12 @@ impl Compiler {
         if self.outdated(under) {
             return Err(Stopped);
         }
+        // Typed against the live extension set. A reload installs a new set
+        // before it moves [`Self::env`], so a unit compiled from then on reads
+        // the set its key will name. The manifest's check reads the same set.
+        let extensions = crate::extensions::live_manifests();
         // A program whose manifest's reads are all unchanged parses, checks and lowers nothing.
-        if let Some(hit) = self.whole_hit(written, &real) {
+        if let Some(hit) = self.whole_hit(written, &real, &extensions) {
             return Ok(hit);
         }
         let (session, others, lending) = match self.front_for(written) {
@@ -3229,9 +3241,6 @@ impl Compiler {
             && !self
                 .kept_for(written)
                 .is_some_and(|kept| kept.holds_lowering());
-        // Typed against the live extension set. A reload installs a new set
-        // before it moves [`Self::env`], so a unit compiled from then on reads
-        // the set its key will name.
         // A panic is caught here and in the backend below, where the trace of
         // what the front end read is still in hand. So a panic is recorded as
         // a failure of this content, and an edit to any file it read compiles
@@ -3239,12 +3248,7 @@ impl Compiler {
         let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             #[cfg(test)]
             panic_failpoint::hit(written);
-            crate::front_end_looking(
-                &real,
-                crate::extensions::live_manifests(),
-                *shared(&self.backtracking),
-                &mut looked,
-            )
+            crate::front_end_looking(&real, extensions, *shared(&self.backtracking), &mut looked)
         }));
         let session = looked.session.take();
         let read = std::mem::take(&mut looked.program);
@@ -3353,7 +3357,7 @@ impl Compiler {
             // lowers the whole program, as a program with no rows hash does.
             let canonical: Vec<Option<PathBuf>> = files
                 .iter()
-                .map(|file| crate::cache::record::part_path(file.src))
+                .map(|file| crate::cache::record::part_path(file.src, &checked.extensions))
                 .collect();
             let keys = rows
                 .filter(|_| {

@@ -934,6 +934,12 @@ struct Checked {
     /// The `[grants]` table the program was checked against, which every
     /// unit's key folds in (`nvs_config::cache::env_hash`).
     grants: nvs_config::grants::Grants,
+    /// The extension set the program was checked against: the built-in components, then the
+    /// start's `[[extension]]` entries (`extensions::with_built_in`). A file one of them carries
+    /// has no path on disk, and the program's manifest and lowered parts name it by its name in
+    /// the map and the text this set carries (`whole`, `cache::record::part_path`). Cost: the
+    /// list the check already built, kept for as long as the run holds this.
+    extensions: Vec<std::sync::Arc<nvs_ext::manifest::Manifest>>,
     /// The file a test request runs in place of the entry: a folder's
     /// `public/index.nvs`, the file a tree with no `[[server.mount]]` serves.
     /// `None` for a single file and for a folder without one
@@ -1615,7 +1621,7 @@ fn front_end_in(
             let canonical: Vec<Option<std::path::PathBuf>> = if lowers_parts {
                 files
                     .iter()
-                    .map(|file| cache::record::part_path(file.src))
+                    .map(|file| cache::record::part_path(file.src, &extensions))
                     .collect()
             } else {
                 Vec::new()
@@ -1918,6 +1924,7 @@ fn front_end_in(
         facts,
         lowered: lowered_for_warnings,
         grants: namespace_grants,
+        extensions,
         request: None,
         directory: false,
         warnings,
@@ -2720,7 +2727,7 @@ fn run_run(
     };
     let reads_whole = not_whole.is_none();
     let (hit, miss) = match store.as_ref().filter(|_| reads_whole) {
-        Some(store) => match whole::hit(store, "run", path, count) {
+        Some(store) => match whole::hit(store, "run", path, count, &extensions) {
             Ok(hit) => (Some(hit), None),
             Err(why) => (None, Some(why)),
         },
@@ -2752,7 +2759,7 @@ fn run_run(
         let files = checked.program_files();
         let canonical: Vec<Option<std::path::PathBuf>> = files
             .iter()
-            .map(|file| cache::record::part_path(file.src))
+            .map(|file| cache::record::part_path(file.src, &checked.extensions))
             .collect();
         let rows = looked
             .as_ref()
@@ -4249,7 +4256,7 @@ fn run_program_pass(
     let whole_store = store.as_ref().zip(entry);
     let mut miss = None;
     if let Some((store, entry)) = whole_store {
-        match whole::hit(store, "test", entry, flags.count) {
+        match whole::hit(store, "test", entry, flags.count, &setup.manifests) {
             Ok(hit) => {
                 let input = test_input_of(hit, entry, flags.count);
                 return run_checked_pass(

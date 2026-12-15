@@ -174,15 +174,20 @@ pub(crate) fn program_key(files: &[PartFile<'_>], env: EnvHash) -> Digest {
 }
 
 /// The path a lowered part names `src` by: its canonical path, or for a file a built-in component
-/// carries, which has no path on disk, its name in the source map. That name is relative and a
-/// canonical path is not, so the two never meet, and it is the same in every process of this
-/// binary (`crate::extensions::built_in_source`). `None` for any other file with no path, whose
-/// part is not stored.
-pub(crate) fn part_path(src: &nvs_diagnostics::SourceFile) -> Option<PathBuf> {
+/// or one of `extensions` carries, which has no path on disk, its name in the source map. That
+/// name is relative and a canonical path is not, so the two never meet, and it is the same in
+/// every process (`crate::extensions::carried_source`). The part's key holds the file's text
+/// digest too, so another extension's text under the same name has another key. `None` for any
+/// other file with no path, whose part is not stored. `extensions` is the start's
+/// `[[extension]]` set, the one its program was checked against.
+pub(crate) fn part_path<M: std::borrow::Borrow<nvs_ext::manifest::Manifest>>(
+    src: &nvs_diagnostics::SourceFile,
+    extensions: &[M],
+) -> Option<PathBuf> {
     if let Some(path) = src.canonical() {
         return Some(path.into_owned());
     }
-    crate::extensions::built_in_source(src.name())
+    crate::extensions::carried_source(src.name(), extensions)
         .is_some_and(|text| *text == *src.text())
         .then(|| PathBuf::from(src.name()))
 }
