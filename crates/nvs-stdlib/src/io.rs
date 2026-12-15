@@ -3911,10 +3911,12 @@ nvs_runtime::nvs_helper! {
     /// PHP's `flock($h, LOCK_SH|LOCK_EX|LOCK_UN)` is three unrelated
     /// operations behind one `int`, which is exactly `rule:core-api/shape-rules` R3's refusal —
     /// and one of the three is not an operation on the lock at all. `LOCK_UN`
-    /// is this class's [`nvs_core_io_file_close`]: the lock is the
-    /// descriptor's, so the operating system drops it when the descriptor
-    /// goes, and a release member would be a second spelling for something
-    /// that already happens. What is left is shared against exclusive, and
+    /// is this class's [`nvs_core_io_file_close`]: closing a handle releases
+    /// its lock, so a release member would be a second spelling for something
+    /// that already happens. The close unlocks before the descriptor goes,
+    /// because a child `Core\Process::spawn` is starting holds a copy of the
+    /// descriptor until it runs `exec`, and the `flock` lock lives as long as
+    /// any copy does (`nvs_runtime`'s `OpenFile`). What is left is shared against exclusive, and
     /// this is the exclusive one because it is what a caller reaching for a
     /// lock at all almost always means. A shared lock coordinates readers
     /// against a writer, which is a second question; it would arrive as R11's
@@ -3970,7 +3972,10 @@ nvs_runtime::nvs_helper! {
         // conversion is the one std defines — contention becomes
         // `ErrorKind::WouldBlock` and nothing else does.
         match taken {
-            Ok(()) => Ok(Value::null()),
+            Ok(()) => {
+                ctx.note_open_file_locked(key);
+                Ok(Value::null())
+            }
             Err(refused) => {
                 let refused = std::io::Error::from(refused);
                 if refused.kind() == std::io::ErrorKind::WouldBlock {
@@ -3997,14 +4002,14 @@ nvs_runtime::nvs_helper! {
     /// `Core\IO\File::close(): void` — replacing `fclose`.
     ///
     /// Taking the descriptor out of the request's table *is* the close: nothing
-    /// else holds one, so dropping it here is the syscall. A second `close`
+    /// else holds one, so dropping it is the syscall, with an unlock first when
+    /// the handle took `Core\IO\File::lock`. A second `close`
     /// finds the slot empty and throws, rather than succeeding quietly — the
     /// key is never reused, so this can only be the same handle twice, and that
     /// is a bug worth naming.
     fn nvs_core_io_file_close(ctx, args: [1]) {
         let (key, path) = handle_of(args[0], "close")?;
-        let file = ctx.take_open_file(key).ok_or_else(|| already_closed("close", &path))?;
-        drop(file);
+        ctx.close_open_file(key).ok_or_else(|| already_closed("close", &path))?;
         Ok(Value::null())
     }
 }
@@ -7486,6 +7491,68 @@ mod tests {
         }
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(&other);
+    }
+
+    /// A lock is free once its handle closes, even while another copy of the descriptor is
+    /// open. A child that `Core\Process::spawn` is starting holds such a copy until it runs
+    /// `exec`. The case makes that copy itself, so it does not depend on timing. It checks
+    /// both ways a handle ends: `close`, and the end of the request that opened it.
+    // covers: Core\IO\File::lock
+    #[cfg_attr(
+        miri,
+        ignore = "opens a file with `openat`, which Miri does not emulate"
+    )]
+    #[test]
+    fn core_io_file_lock_is_free_after_close_while_a_copy_of_the_descriptor_is_open() {
+        let (_dir, path) = scratch("file-lock-copy.txt");
+        let mut ctx = handling();
+        let later = handle_on(&mut ctx, &path);
+
+        // `close`.
+        let holder = handle_on(&mut ctx, &path);
+        on_handle(&mut ctx, nvs_core_io_file_lock::HELPER, holder, &[]).expect("a free file locks");
+        let Ok((key, _)) = handle_of(holder, "lock") else {
+            panic!("an open handle has a key");
+        };
+        let copy = ctx
+            .open_file_mut(key)
+            .expect("the handle is open")
+            .expect("nothing was read ahead")
+            .try_clone()
+            .expect("the descriptor copies");
+        on_handle(&mut ctx, nvs_core_io_file_close::HELPER, holder, &[])
+            .expect("the holder closes");
+        on_handle(&mut ctx, nvs_core_io_file_lock::HELPER, later, &[])
+            .expect("closing the holder frees the lock while a copy is open");
+        on_handle(&mut ctx, nvs_core_io_file_close::HELPER, later, &[]).expect("it closes");
+        drop(copy);
+
+        // The end of the request.
+        let mut ending = handling();
+        let held = handle_on(&mut ending, &path);
+        on_handle(&mut ending, nvs_core_io_file_lock::HELPER, held, &[])
+            .expect("the file is free again");
+        let Ok((key, _)) = handle_of(held, "lock") else {
+            panic!("an open handle has a key");
+        };
+        let copy = ending
+            .open_file_mut(key)
+            .expect("the handle is open")
+            .expect("nothing was read ahead")
+            .try_clone()
+            .expect("the descriptor copies");
+        let_go(held);
+        drop(ending);
+        let after = handle_on(&mut ctx, &path);
+        on_handle(&mut ctx, nvs_core_io_file_lock::HELPER, after, &[])
+            .expect("the end of the request frees the lock while a copy is open");
+        on_handle(&mut ctx, nvs_core_io_file_close::HELPER, after, &[]).expect("it closes");
+        drop(copy);
+
+        for file in [later, holder, after] {
+            let_go(file);
+        }
+        let _ = std::fs::remove_file(&path);
     }
 
     /// `Core\IO\File::read(max)` on `handle`: the text it returned, or the message its

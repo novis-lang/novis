@@ -1440,13 +1440,13 @@
     "Core\\IO\\Entry::relativePath": "7944330eaa177b50"
   },
   "docs/examples/core/IO-File/close/about.md": {
-    "Core\\IO\\File::close": "a686a9b465e1969e"
+    "Core\\IO\\File::close": "536e6c9ae2c9ee18"
   },
   "docs/examples/core/IO-File/flush/about.md": {
     "Core\\IO\\File::flush": "c18cefc1374166dc"
   },
   "docs/examples/core/IO-File/lock/about.md": {
-    "Core\\IO\\File::lock": "164e22198e18a813"
+    "Core\\IO\\File::lock": "e45c88aeb6439997"
   },
   "docs/examples/core/IO-File/read/about.md": {
     "Core\\IO\\File::read": "734b6170a50ac99f"
@@ -6863,13 +6863,13 @@
     "Core\\IO\\Entry::relativePath": "bd5c371943905302"
   },
   "help:Core\\IO\\File::close": {
-    "Core\\IO\\File::close": "47faf0a614a38916"
+    "Core\\IO\\File::close": "438ab80a6fcab9fa"
   },
   "help:Core\\IO\\File::flush": {
     "Core\\IO\\File::flush": "3c3b6eac82af946f"
   },
   "help:Core\\IO\\File::lock": {
-    "Core\\IO\\File::lock": "1d9165fc6e658247"
+    "Core\\IO\\File::lock": "56661b36b846ab87"
   },
   "help:Core\\IO\\File::read": {
     "Core\\IO\\File::read": "5326ab3a823a0586"

@@ -1,6 +1,15 @@
 {
   "entries": [
     {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "Core\\IO\\File::lock",
+        "Core\\IO\\File::close"
+      ],
+      "text": "A lock taken with `lock()` is now free as soon as `close()` returns. Before, on Linux and macOS, the lock could stay held for a short time while another request started a program with `Core\\Process::spawn`. A `lock()` in that moment threw an error."
+    },
+    {
       "kind": "faster",
       "breaking": false,
       "features": [
@@ -533,10 +542,6 @@
     },
     "Core\\IO::within": {
       "hash": "781052296e12b6c7",
-      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
-    },
-    "Core\\IO\\File::close": {
-      "hash": "3c360b66f5923833",
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
     },
     "Core\\IO\\File::flush": {

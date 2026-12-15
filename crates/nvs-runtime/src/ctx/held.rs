@@ -51,10 +51,33 @@ fn filed_at<T>(table: &[(u64, T)], key: u64) -> Option<usize> {
 
 /// A `Core\IO\File`'s descriptor and the bytes read ahead of its position —
 /// one entry of [`Ctx::hold_open_file`]'s table.
+///
+/// **A held lock is released before the descriptor closes, on every way out.**
+/// `Core\IO\File::lock` is `flock` on Linux and macOS, and that lock belongs to
+/// the open file description, not to this descriptor. A child that
+/// `Core\Process::spawn` is starting in the same process has a copy of every
+/// descriptor until it runs `exec`, so closing this one alone leaves the lock
+/// held for that moment, and a lock taken right after the close fails. Unlocking
+/// first releases it for every copy. [`Drop`] does it, so `close` and the end of
+/// the request release the lock the same way.
+///
+/// **What it spends:** one `bool` per open file, and one more syscall when a
+/// handle that took the lock closes. A handle that never locked closes as before.
 #[derive(Debug)]
 pub(crate) struct OpenFile {
     file: std::fs::File,
     ahead: ReadAhead,
+    locked: bool,
+}
+
+impl Drop for OpenFile {
+    fn drop(&mut self) {
+        if self.locked {
+            // An unlock that fails leaves the close below as the release, which
+            // is all a failed unlock could leave anyway.
+            let _ = self.file.unlock();
+        }
+    }
 }
 
 /// The bytes `Core\IO\File::readLine` read from a descriptor and has not yet
@@ -517,6 +540,7 @@ impl Ctx {
             Some(OpenFile {
                 file,
                 ahead: ReadAhead::default(),
+                locked: false,
             }),
         ));
         key
@@ -549,17 +573,24 @@ impl Ctx {
         Some((&mut open.file, &mut open.ahead))
     }
 
-    /// Takes the file `key` names back out, or `None` when it has already been
-    /// taken — a `close` of a handle a previous `close` consumed — and for a key
-    /// another task filed. The bytes read ahead go with it.
-    #[must_use]
-    pub fn take_open_file(&mut self, key: u64) -> Option<std::fs::File> {
+    /// Records that the file `key` names holds its `Core\IO\File::lock`, so
+    /// closing it unlocks first ([`OpenFile`]). `None` once it has been closed
+    /// or if it was never this request's.
+    pub fn note_open_file_locked(&mut self, key: u64) -> Option<()> {
         let index = filed_at(&self.open_files, key)?;
-        self.open_files
-            .get_mut(index)?
-            .1
-            .take()
-            .map(|open| open.file)
+        self.open_files.get_mut(index)?.1.as_mut()?.locked = true;
+        Some(())
+    }
+
+    /// Closes the file `key` names, releasing its lock first, or `None` when it
+    /// has already been closed — a `close` of a handle a previous `close`
+    /// consumed — and for a key another task filed. The bytes read ahead go
+    /// with it.
+    #[must_use]
+    pub fn close_open_file(&mut self, key: u64) -> Option<()> {
+        let index = filed_at(&self.open_files, key)?;
+        drop(self.open_files.get_mut(index)?.1.take()?);
+        Some(())
     }
 
     /// Files a spawned child against this task and answers the key that reads
