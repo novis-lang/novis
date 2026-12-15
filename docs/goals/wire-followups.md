@@ -6,7 +6,7 @@ context: [crates/nvs-runtime/src/ctx/inbound.rs, crates/nvs-server/src/body.rs, 
 stages:
   - id: 1
     title: "many cookie reads parse the head's cookies once"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/request.rs]
   - id: 2
     title: "a body cut before its Content-Length is a 400"
@@ -90,9 +90,9 @@ gives. Where the connection is already closed, nothing is answered, as now.
 
 ### 1. many cookie reads parse the head's cookies once
 
-- [ ] `Inbound` keeps a cookie table built on the first `cookie` call, and a test-only count of the
+- [x] `Inbound` keeps a cookie table built on the first `cookie` call, and a test-only count of the
   pairs compared; `many_cookie_reads_compare_each_pair_once` reads many names over many cookies
-- [ ] the gap record is deleted
+- [x] the gap record is deleted
 
 ### 2. a body cut before its Content-Length is a 400
 
@@ -122,14 +122,26 @@ gives. Where the connection is already closed, nothing is answered, as now.
 
 ### State
 
-Nothing is built. The four gap records under `data/gaps/` say what is on disk.
+Stage 1 is done. `Inbound::cookie` builds a table of the head's cookie pairs on its first call,
+sorted by name with a stable sort, as offsets into `Head::bytes`. Every read is a binary search
+of that table. `push_header` empties the table. The test-only thread-local `COOKIE_PAIRS_SPLIT`
+counts the pairs split out of the head, and `many_cookie_reads_compare_each_pair_once` ran green
+once, by name. The three other gap records under `data/gaps/` say what is on disk for stages 2 to 4.
 
 ### Next
 
-1. Stage 1: `crates/nvs-runtime/src/ctx/inbound.rs:1018` (`Inbound::cookie`), read by
-   `crates/nvs-stdlib/src/request.rs:2439` (`cookie_of`).
+1. Stage 2: `data/gaps/nvs-server/a-body-cut-before-its-length-is-a-500.json`. Start at
+   `crates/nvs-server/src/body.rs` (`Supply::pump`, where `Incoming` gives its error) and the
+   kind "a body dropped half-way" in `crates/nvs-cli/tests/malformed/mod.rs`.
+2. Stage 3: `data/gaps/nvs-runtime/after-response-work-keeps-the-connections-buffer-counted.json`,
+   `Ctx::between_requests` and `crates/nvs-runtime/src/budget/gauge.rs`.
+3. Stage 4: `data/gaps/nvs-fuzz-checks/hypers-head-parser-is-not-fuzzed.json`,
+   `crates/nvs-fuzz-checks/src/request_head.rs` and `crates/nvs-server/src/serve.rs`
+   (`serve_connection`).
 
-**Tests that may go red:** none yet.
+**Tests that may go red:** none expected. The stdlib cookie cases (`Core\Request::cookie`, the
+session open and the CSRF door) read through `Inbound::cookie` and should stay green. A red there
+means the table changed a visibility rule.
 
 ### Backlog
 

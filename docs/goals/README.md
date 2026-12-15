@@ -64,7 +64,7 @@ The chain holds 1 goal(s). `wire-followups` is live.
 
 | # | Goal | Reached when | Stages |
 |---|---|---|---|
-| 1 | [`wire-followups`](wire-followups.md) **live** | Reached when many cookie reads parse the head's cookies once, a request body cut before its Content-Length is answered 400, a connection whose request left work running sets its buffer aside as idle, and a fuzz target drives hyper's head parser through serve_connection. | **1 many cookie reads parse the head's cookies once** · 2 a body cut before its Content-Length is a 400 · 3 after-response work leaves the connection's buffer idle · 4 a fuzz target drives hyper's head parser · 5 the goal is verified once, and every failure is fixed |
+| 1 | [`wire-followups`](wire-followups.md) **live** | Reached when many cookie reads parse the head's cookies once, a request body cut before its Content-Length is answered 400, a connection whose request left work running sets its buffer aside as idle, and a fuzz target drives hyper's head parser through serve_connection. | 1 ✓ many cookie reads parse the head's cookies once · **2 a body cut before its Content-Length is a 400** · 3 after-response work leaves the connection's buffer idle · 4 a fuzz target drives hyper's head parser · 5 the goal is verified once, and every failure is fixed |
 
 Off the chain (side goals): [`left-out-routes`](left-out-routes.md), [`property-changes`](property-changes.md), [`release-green`](release-green.md), [`zip-writer`](zip-writer.md).
 

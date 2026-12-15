@@ -493,6 +493,37 @@ pub struct Inbound {
     /// **What it spends:** one pointer per request, plus one small allocation
     /// the connection holds the other reference to.
     stream: Option<crate::stream::BodySlot>,
+    /// The head's cookie pairs, sorted by name, built by the first
+    /// [`Self::cookie`] call and empty until then.
+    ///
+    /// Each entry is three offsets into the head's bytes, so the table copies
+    /// no name and no value. The sort is stable, so pairs of one name stay in
+    /// arrival order and the first value still wins. A later read is a binary
+    /// search, so a program that reads R cookies over P pairs splits the head
+    /// once and compares O(R log P) names (`rule:programs/less-work-is-taken`).
+    /// [`Self::push_header`] empties it, because a new line may be a `Cookie`
+    /// line.
+    ///
+    /// **What it spends:** nothing for a request that reads no cookie, and one
+    /// allocation of three words per pair for one that does, freed with the
+    /// request.
+    cookies: std::cell::OnceCell<Box<[CookiePair]>>,
+}
+
+/// One cookie pair of a head: the name is `bytes[start..equals]` and the value
+/// is `bytes[equals + 1..end]`, in [`Head`]'s buffer.
+#[derive(Clone, Copy, Debug)]
+struct CookiePair {
+    start: usize,
+    equals: usize,
+    end: usize,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many cookie pairs this thread split out of a head, so a test can
+    /// prove the head is split once however many cookies are read.
+    static COOKIE_PAIRS_SPLIT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 impl std::fmt::Debug for Inbound {
@@ -597,6 +628,49 @@ impl Head {
             let name = REQUEST_LINE_PARTS + 2 * line;
             (self.text(name), self.part(name + 1))
         })
+    }
+    /// Every cookie pair of every `Cookie` line, in arrival order.
+    ///
+    /// A pair with no `=` is skipped (RFC 6265 § 5.4). The `"; "` delimiter's
+    /// padding belongs to the delimiter, so only the leading side of a pair is
+    /// trimmed: after the `=` is the value.
+    fn cookie_pairs(&self) -> Vec<CookiePair> {
+        let count = (self.ends.len() - REQUEST_LINE_PARTS) / 2;
+        let mut pairs = Vec::new();
+        for line in 0..count {
+            let name = REQUEST_LINE_PARTS + 2 * line;
+            if !self.text(name).eq_ignore_ascii_case("cookie") {
+                continue;
+            }
+            let line_end = self.ends[name + 1];
+            let mut at = self.ends[name];
+            while at <= line_end {
+                let pair_end = self.bytes[at..line_end]
+                    .iter()
+                    .position(|byte| *byte == b';')
+                    .map_or(line_end, |offset| at + offset);
+                #[cfg(test)]
+                COOKIE_PAIRS_SPLIT.with(|split| split.set(split.get() + 1));
+                let pair = &self.bytes[at..pair_end];
+                let start = at
+                    + pair
+                        .iter()
+                        .position(|byte| *byte != b' ' && *byte != b'\t')
+                        .unwrap_or(pair.len());
+                if let Some(offset) = self.bytes[start..pair_end]
+                    .iter()
+                    .position(|byte| *byte == b'=')
+                {
+                    pairs.push(CookiePair {
+                        start,
+                        equals: start + offset,
+                        end: pair_end,
+                    });
+                }
+                at = pair_end + 1;
+            }
+        }
+        pairs
     }
 }
 
@@ -792,6 +866,8 @@ impl Inbound {
             // instead of refused — the one of the three cells whose absence is
             // a fallback rather than a throw.
             stream: None,
+            // No cookie has been read, so no table is built.
+            cookies: std::cell::OnceCell::new(),
         }
     }
     /// Records who the request came from, as `rule:http-server/trusted-proxies-is-empty-and-empty-reads-nothing`'s walk decided it.
@@ -953,10 +1029,12 @@ impl Inbound {
     ///
     /// It appends to the head's buffer, which may grow. A head another carrier
     /// shares is copied first, so that carrier does not see the new line.
+    /// The cookie table is emptied, so the next read sees the new line.
     pub fn push_header(&mut self, name: &str, value: &[u8]) {
         let head = Rc::make_mut(&mut self.head);
         head.push(name.as_bytes());
         head.push(value);
+        self.cookies = std::cell::OnceCell::new();
     }
     /// A carrier with everything of this request but its body: the line, the
     /// headers, the scheme, the client address, the mount prefix and captures,
@@ -1014,6 +1092,9 @@ impl Inbound {
     /// arrived twice is not visible either: a conforming browser holds one per
     /// host, so a second is a shadowing attempt. Otherwise the **first** value
     /// wins, which RFC 6265 § 5.4 makes the most specific one.
+    ///
+    /// The first call splits the head into a table sorted by name
+    /// ([`Self::cookies`]), and every call is a binary search of it.
     #[must_use]
     pub fn cookie(&self, name: &[u8]) -> Option<&[u8]> {
         const HOST_PREFIX: &[u8] = b"__Host-";
@@ -1022,26 +1103,19 @@ impl Inbound {
         if (host_locked || name.starts_with(SECURE_PREFIX)) && self.scheme != Scheme::Https {
             return None;
         }
-        let mut found = self
-            .headers()
-            .filter(|(field, _)| field.eq_ignore_ascii_case("cookie"))
-            .flat_map(|(_, line)| line.split(|byte| *byte == b';'))
-            .filter_map(|pair| {
-                // The `"; "` delimiter's padding belongs to the delimiter, so
-                // only the leading side is trimmed: after the `=` is the value.
-                let start = pair
-                    .iter()
-                    .position(|byte| *byte != b' ' && *byte != b'\t')
-                    .unwrap_or(pair.len());
-                let pair = &pair[start..];
-                let equals = pair.iter().position(|byte| *byte == b'=')?;
-                (&pair[..equals] == name).then(|| &pair[equals + 1..])
-            });
-        let first = found.next()?;
-        if host_locked && found.next().is_some() {
+        let bytes = &self.head.bytes;
+        let name_of = |pair: &CookiePair| &bytes[pair.start..pair.equals];
+        let table = self.cookies.get_or_init(|| {
+            let mut pairs = self.head.cookie_pairs();
+            pairs.sort_by(|a, b| name_of(a).cmp(name_of(b)));
+            pairs.into_boxed_slice()
+        });
+        let at = table.partition_point(|pair| name_of(pair) < name);
+        let first = table.get(at).filter(|pair| name_of(pair) == name)?;
+        if host_locked && table.get(at + 1).is_some_and(|pair| name_of(pair) == name) {
             return None;
         }
-        Some(first)
+        Some(&bytes[first.equals + 1..first.end])
     }
     /// Gives this carrier the body the peer is still sending, which nothing
     /// has read a byte of yet.
@@ -2814,6 +2888,45 @@ mod tests {
                 ("content-length".to_owned(), "8".to_owned()),
             ]
         );
+    }
+
+    /// Many reads over many cookies split the head's pairs once, and every
+    /// visibility rule still holds: the first value wins, a pair with no `=`
+    /// is skipped, a duplicated `__Host-` name is hidden, and a line pushed
+    /// after a read is seen by the next one.
+    #[test]
+    fn many_cookie_reads_compare_each_pair_once() {
+        const COOKIES: usize = 500;
+        let line: Vec<String> = (0..COOKIES).map(|n| format!("c{n}=v{n}")).collect();
+        let mut inbound = Inbound::new("GET", "/", "");
+        inbound.push_header("cookie", line[..COOKIES / 2].join("; ").as_bytes());
+        inbound.push_header(
+            "cookie",
+            format!("{}; c0=late; bare", line[COOKIES / 2..].join("; ")).as_bytes(),
+        );
+        inbound.push_header("cookie", b"__Host-id=one; __Host-id=two; __Secure-s=yes");
+        inbound.set_peer(None, Scheme::Https);
+        let before = COOKIE_PAIRS_SPLIT.with(std::cell::Cell::get);
+        for _ in 0..4 {
+            for n in 0..COOKIES {
+                assert_eq!(
+                    inbound.cookie(format!("c{n}").as_bytes()),
+                    Some(format!("v{n}").as_bytes())
+                );
+            }
+            assert_eq!(inbound.cookie(b"missing"), None);
+            assert_eq!(inbound.cookie(b"bare"), None);
+            assert_eq!(inbound.cookie(b"__Host-id"), None);
+            assert_eq!(inbound.cookie(b"__Secure-s"), Some(&b"yes"[..]));
+        }
+        let split = COOKIE_PAIRS_SPLIT.with(std::cell::Cell::get) - before;
+        assert_eq!(
+            split,
+            COOKIES + 2 + 3,
+            "each pair of the head is split once"
+        );
+        inbound.push_header("cookie", b"added=1");
+        assert_eq!(inbound.cookie(b"added"), Some(&b"1"[..]));
     }
 
     /// Every cookie a spec names travels as the one `cookie` field line a peer
