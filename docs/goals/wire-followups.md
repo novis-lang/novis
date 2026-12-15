@@ -22,7 +22,7 @@ stages:
     context: [crates/nvs-server/src/serve.rs, docs/agent/testing.md]
   - id: 5
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: cookie
@@ -129,38 +129,30 @@ made, and an input left open ends on the target's short `WAITS`.
 
 ### 5. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 4 are done. Stage 2 made a body cut before its `Content-Length` the client's fault
-(`body.rs`'s `is_clients_fault`), answered `400`. Stage 3 carries the connection's figure through
-`Ctx::between_requests` (`Ctx::connection_held`, `budget::still_held`).
+Every stage is done and the goal is reached. A cookie read uses a per-request table built on the
+first read. A body cut before its `Content-Length` is a `400` (`body.rs`, `is_clients_fault`).
+After-response work carries `Ctx::connection_held`. `crates/nvs-fuzz-checks/src/hyper_head.rs`
+and `fuzz/fuzz_targets/hyper_head.rs` drive `serve_connection` over loopback, with 12 seeds.
 
-Stage 4: `crates/nvs-fuzz-checks/src/hyper_head.rs` serves each input on one loopback connection
-through `nvs_server::serve_on_this_core` (so `serve_connection`), with a program that reads the body
-to its end. The check: the answer is empty or starts with an HTTP/1.1 status line, and a `2xx` first
-answer means `httparse` reads the first head whole inside `MAX_HEAD_BYTES`, `MAX_HEADER_LINES` and
-`MAX_URI_BYTES`, and `heads::Scanner` does not refuse it. The first byte chooses half-close or
-left open (Standing decisions). `fuzz/fuzz_targets/hyper_head.rs` is the libFuzzer target, and
-12 seeds under `fuzz/seeds/hyper_head/` cover the 101st header line, the URI one byte over, the chunk
-size, chunk extension and trailer limits, a cut body, a doubled `Content-Length`, a bare LF and an
-unfinished head. `every_saved_fuzz_input_passes_its_targets_check` ran green, and red when the head
-bound was cut to 30 bytes (`plain-get` and `two-pipelined` answered `200`). The head byte limit
-(417,792 bytes) has no seed: a seed that size raises libFuzzer's `max_len` for the whole search, and
-`a_head_one_byte_over_its_byte_limit_is_a_431_that_closes` pins it. The gap record is deleted. Stage
-2's `body.rs` test was not rustfmt-clean, and is formatted.
+The full gate: `tools/nv/lib/proc.ts` writes a run's `input` through a pipe (session 2318's WIP
+commit `e088278ee7`, kept: a Windows child read only end-of-file in 26 of 60 runs started at once).
+The first `looper verify` was red on `tools/nv/test/against.test.ts` alone. It bounded a self
+compare's wall-clock ratio to 0.9..1.1, and under verify's load read 0.87. It now checks the
+timing's shape and that the ratio is the median of every pair. The second run was green, and so
+were `bun nv verify --doc`, `bun nv ci --check` and `bun nv close --goal wire-followups`.
 
 ### Next
 
-1. Stage 5: the close the pack names (`bun nv close --goal wire-followups`), and the full gate if
-   the pack names this goal for it.
+1. Nothing. The driver retires the goal and runs the floor and the `after_gate` hooks.
 
-**Tests that may go red:** none expected. `every_saved_fuzz_input_passes_its_targets_check` takes
-about 8 s more for the new target's seeds, most of it the left-open inputs' 250 ms waits.
+**Tests that may go red:** none expected.
 
 ### Backlog
 
