@@ -1,0 +1,50 @@
+--TEST--
+A child class in no namespace: `declaringClass` gives the bare class name for its own methods and the parent's, and the child's description has the parent's `get` hook and its own `set` hook — `rule:core-classes/reflect` and `rule:classes/property-hooks`
+--FILE--
+<?nvs
+// covers: Core\Reflect\MethodInfo::declaringClass, Core\Reflect\PropertyInfo::hasGetHook, Core\Reflect\PropertyInfo::hasSetHook
+class Shape {
+    public string $label {
+        get => Core\Str::upper($this->label);
+    }
+
+    public function constructor() {
+        $this->label = "shape";
+    }
+
+    public function area(): int { return 0; }
+    public function name(): string { return $this->label; }
+}
+
+final class Square extends Shape {
+    public int $side {
+        set (int $v) {
+            $this->side = $v;
+        }
+    }
+
+    public function constructor() {
+        $this->side = 2;
+        parent::constructor();
+    }
+
+    public function area(): int { return $this->side * $this->side; }
+}
+
+Core\Reflect\ClassInfo $info = Core\Reflect::forObject(new Square());
+
+// A class in no namespace is named without a backslash.
+foreach ($info->methods() as Core\Reflect\MethodInfo $method) {
+    echo $method->name(), ' ', $method->declaringClass(), "\n";
+}
+
+// The parent's `get` hook and the child's own `set` hook.
+foreach ($info->properties() as Core\Reflect\PropertyInfo $property) {
+    echo $property->name(), ' ', $property->hasGetHook() ? 'g' : '-', $property->hasSetHook() ? 's' : '-', "\n";
+}
+--EXPECT--
+area Square
+constructor Square
+name Shape
+label g-
+side -s

@@ -3070,6 +3070,10 @@ pub const NEEDS_NONE: &[(&str, &str)] = &[
         "reads a finished script's report",
     ),
     (r"Core\Program", "reads the running program's identity"),
+    (
+        r"Core\Program\FoundClass",
+        "reads one of the program's own classes, and builds an object of it",
+    ),
     // The terminal, which the operator connected to the process.
     (
         r"Core\Cli",

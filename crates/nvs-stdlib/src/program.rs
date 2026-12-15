@@ -344,10 +344,10 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_program_id(ctx, _args: [0]) {
         let id = ctx.program_id().to_owned();
         if id.is_empty() {
-            // No program `nvs` starts reaches this. `nvs run`, a served
-            // request, a spawned script and every context `nvs test` starts
-            // write the id onto the context before the program starts. Only a
-            // `Ctx` an embedder builds by hand has none, and
+            // No case can reach this. `nvs run`, a served request, a spawned
+            // script and every context `nvs test` starts write the id onto the
+            // context before the program starts. Only a `Ctx` an embedder
+            // builds by hand has none, and the `#[test]`
             // `id_refuses_a_context_no_host_wrote_an_identity_onto` asserts
             // the throw over one.
             return Err(Fault::thrown_as(

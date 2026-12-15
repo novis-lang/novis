@@ -190,6 +190,7 @@ const REFUSED: &[(&str, &str)] = &[
     ("Core\\Reflect\\ConstantInfo", REFLECT),
     ("Core\\Reflect\\AttributeInfo", REFLECT),
     ("Core\\Reflect\\EnumInfo", REFLECT),
+    ("Core\\Program\\FoundClass", REFLECT),
     ("Core\\Ast\\Node", TREE),
     ("Core\\Db\\Connection", HANDLE),
     ("Core\\Db\\Transaction", HANDLE),
