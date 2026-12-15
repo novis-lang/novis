@@ -2114,7 +2114,15 @@ not logged again, though every later reload reports it in its reply. A `program 
 names the `entry` and the `program`, and counts the compile's work: `checked`, the files whose
 bodies were checked, `compiled` and `reused`, the functions compiled and placed from earlier code,
 and `written`, the source-file entries the store published
-([`config/an-edit-reaches-the-next-request-without-a-restart`](config.md#config-an-edit-reaches-the-next-request-without-a-restart)). They are counts and never a
+([`config/an-edit-reaches-the-next-request-without-a-restart`](config.md#config-an-edit-reaches-the-next-request-without-a-restart)). It also names the kinds the
+`compile:` line of `--count` prints ([`testing/bench-counters`](testing.md#testing-bench-counters)): `parsed`, the source files
+parsed, `stat`, the stamps the check and the compile read, and `store_reads` and `store_writes`,
+the store entries read and written through the swap. `placed_files` counts the source files whose
+code was placed. The writes made after the swap are on the `program stored` record that follows,
+as `store_writes`, so each write is on exactly one record. A compile a newer change stopped, or
+one whose files moved while it ran, writes `program compile stopped` at the `debug` level, with
+`why` (`outdated` or `moved`) and the same four counts of the work it did. The `program loaded`
+record of a start carries the same fields. They are counts and never a
 clock, so a test and an operator read the same work on any machine. Each check that swapped or broke a program,
 and every `nvs reload`, is one reload outcome for `on = "reload"` entries
 ([`config/an-entry-runs-on-a-server-event`](config.md#config-an-entry-runs-on-a-server-event)), and its `failed` count is every loaded program

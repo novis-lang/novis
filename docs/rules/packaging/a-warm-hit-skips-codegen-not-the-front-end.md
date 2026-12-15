@@ -69,6 +69,8 @@ is the proof: a hit's `compile:` line starts `whole=hit` and counts `tokens=0`, 
 `listed:` or `long:` with its path, relative to the working directory where it is under it. A cold
 start that writes no manifest prints `compile: no manifest written: <why>` after it, such as
 `not-stored:no-in-place` or `not-whole:no-store`, so the first start says why the next one misses.
+A server prints no `compile:` line: its `program loaded` record names `whole`, and a miss names
+its cause in `why`, in the same wording.
 
 **A compiled build's manifest names no unit**, since a build compiles none, and lists each file the
 bundle carries in its order. A carried file that is not a source file is a `file` read, and a hit

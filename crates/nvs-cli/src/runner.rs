@@ -1055,6 +1055,7 @@ pub(crate) fn run(
         (None, Some(checked)) => {
             let cache = crate::cache::from_config(&snapshot.config);
             let compiled = compile(checked, cache.as_ref(), measured, debug.is_some());
+            crate::steps::print(&"tests");
             // `--count`'s line, with the files lowered and what code generation did: a test
             // lowers every file of its program.
             if let Some(line) = count_line.take() {

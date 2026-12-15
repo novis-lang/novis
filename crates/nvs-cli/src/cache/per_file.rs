@@ -826,6 +826,7 @@ pub(crate) fn place(
     literals: &[&LiteralPiece],
     resolve: &dyn Fn(&str) -> Option<*const u8>,
 ) -> Result<Loaded, Unloadable> {
+    let _place = crate::steps::start(crate::steps::Step::Place);
     let pieces: Vec<(&str, &Piece)> = functions
         .iter()
         .map(|(_, name, piece)| (*name, *piece))
@@ -1229,6 +1230,7 @@ pub(crate) fn place_files(
     resolve: &dyn Fn(&str) -> Option<*const u8>,
     prior: Option<&Placement>,
 ) -> Result<(Loaded, Placement), Unloadable> {
+    let _place = crate::steps::start(crate::steps::Step::Place);
     let mut placement = Placement::after(prior);
     let shareable = prior.filter(|prior| prior.generation == placement.generation);
     let all: FxHashMap<[u8; 32], &LiteralPiece> = literals
@@ -1491,13 +1493,15 @@ pub(crate) fn compile_and_store(
     let layouts = kept.map_or(&no_layouts, |kept| &kept.layouts);
     // A unit this process keeps is placed per source file, so its code reaches the program's
     // functions through the version's call table.
-    let mut compiled = nvs_codegen::compile_pieces_placed(
-        program,
-        &|key| index.contains_key(key),
-        prior,
-        layouts,
-        keep,
-    )
+    let mut compiled = crate::steps::timed(crate::steps::Step::Codegen, || {
+        nvs_codegen::compile_pieces_placed(
+            program,
+            &|key| index.contains_key(key),
+            prior,
+            layouts,
+            keep,
+        )
+    })
     .map_err(|_| 0_usize)?;
     // A function that was not emitted wrote none of its literals, so they come from the last
     // compile's: the code kept, or the store's entries the hint named.

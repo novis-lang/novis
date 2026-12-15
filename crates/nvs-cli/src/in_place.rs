@@ -76,6 +76,7 @@ pub(crate) fn forms_off() -> bool {
 /// `nvs_ir::lower::without_cheaper_forms` when `--no-cheaper-forms` was, and
 /// as it is otherwise.
 pub(crate) fn lower<R>(lower: impl FnOnce() -> R) -> R {
+    let _lower = crate::steps::start(crate::steps::Step::Lower);
     let in_place = move || {
         if is_off() {
             nvs_ir::lower::without_in_place(lower)

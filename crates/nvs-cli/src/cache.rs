@@ -817,6 +817,7 @@ impl Cache {
     /// A store does not roll for eviction. The caller that ends a compile's writes rolls once
     /// ([`roll`](Self::roll)), so a compile that stores a hundred files rolls once.
     pub(crate) fn store(&self, key: Digest, payload: &[u8]) -> io::Result<Stored> {
+        let _store = crate::steps::start(crate::steps::Step::Store);
         nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::StoreWrite);
         self.publish(key, payload)
     }
@@ -871,6 +872,7 @@ impl Cache {
     /// The [`io::Error`] of the shard, the temp file or the rename. Windows refuses a rename onto
     /// a file another process has open, and the file then stays the old one.
     pub(crate) fn replace(&self, key: Digest, payload: &[u8]) -> io::Result<()> {
+        let _store = crate::steps::start(crate::steps::Step::Store);
         nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::StoreWrite);
         let published = self.path(key);
         let shard = published
@@ -1377,7 +1379,7 @@ pub(crate) fn unit_for_kept(
     keep: bool,
 ) -> Result<Built, nvs_codegen::CodegenError> {
     let whole = |before: usize| {
-        nvs_codegen::compile(program).map(|unit| Built {
+        crate::steps::timed(crate::steps::Step::Codegen, || nvs_codegen::compile(program)).map(|unit| Built {
             unit,
             provenance: Provenance::Compiled,
             work: Work {

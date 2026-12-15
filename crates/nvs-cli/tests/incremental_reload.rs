@@ -619,6 +619,33 @@ fn the_reload_record_counts_lowered_emitted_and_placed_work() {
     );
 }
 
+/// The record of a swap counts the compile's file-system, parse and store work: a body edit
+/// parses its one file, the check takes a `stat` of each file of the program, and the edited
+/// function's code is placed with its own file. The store writes made after the swap are on the
+/// `program stored` record that follows.
+// covers: tools:server/nvs-reload
+#[test]
+fn the_reload_record_counts_parses_stats_store_work_and_placed_files() {
+    let served = Served::start("file-work", &keeping());
+    let stored = served.said().matches("program stored").count();
+    let record = served.edit_and_reload("a.nvs", A_BODY);
+    assert_eq!(count(&record, "parsed"), 1, "the edited file: {record}");
+    assert!(
+        count(&record, "stat") >= 3,
+        "a stat of each of the three files: {record}"
+    );
+    assert_eq!(count(&record, "placed_files"), 1, "the edited file: {record}");
+    let _ = count(&record, "store_reads");
+    let _ = count(&record, "store_writes");
+    served.stored_after(stored);
+    let said = served.said();
+    let line = &said[said.rfind("program stored").expect("a `program stored` record")..];
+    assert!(
+        count(line, "store_writes") >= 1,
+        "the edited file's entry is written: {line}"
+    );
+}
+
 /// A body edit lowers the one file it is in, and none of the files it did not touch.
 // covers: tools:server/nvs-reload
 #[test]

@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-cli/src/main.rs, crates/nvs-cli/src/cache.rs, crates/nvs-cli/src/cache/per_file.rs, crates/nvs-syntax/src/parser/mod.rs, crates/nvs-lsp/src/document.rs, crates/nvs-lsp/src/counting.rs, crates/nvs-cli/tests/whole_hit.rs, crates/nvs-cli/tests/test_watch.rs]
   - id: 3
     title: "the server's records carry the same counts, a stopped compile is counted, and the step times print when asked"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/reload.rs, crates/nvs-cli/src/script.rs, crates/nvs-cli/src/serve.rs, crates/nvs-cli/src/whole.rs, crates/nvs-cli/src/cache/per_file/manifest.rs, docs/rules/config/a-reload-command-checks-now-and-waits.md, docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md, crates/nvs-cli/tests/incremental_reload.rs]
   - id: 4
     title: "the matrix judges its bounds, the full matrix is recorded, and the floor holds what is true today"
@@ -61,9 +61,15 @@ checks:
     timeout: 1800
   - id: records
     stage: 3
-    name: "the program reloaded record counts parses, stat calls, store work and files placed, and a stopped compile writes a debug record of its work"
+    name: "the program reloaded record counts parses, stat calls, store work and files placed"
     run: [cargo, test, --test, incremental_reload]
-    tests: [the_reload_record_counts_parses_stats_store_work_and_placed_files, a_stopped_compile_writes_a_debug_record_of_its_work]
+    tests: [the_reload_record_counts_parses_stats_store_work_and_placed_files]
+    timeout: 1800
+  - id: stopped
+    stage: 3
+    name: "a stopped compile writes a debug record of its work"
+    run: [cargo, test, --bin, nvs]
+    tests: [a_stopped_compile_writes_a_debug_record_of_its_work, the_stopped_record_is_debug_and_counts_its_work]
     timeout: 1800
   - id: why
     stage: 3
@@ -359,6 +365,26 @@ the record. Wall time, a note: 69 s at 1 copy, 127 s at 16, 197 s in all, past a
   `flat-commands` and `flat-serve` will judge.
 - **`lsp` edits are already flat** (2 parsed, 2 checked, 0 read at both sizes).
 
+**What stage 3 settled while building it.** Each is recorded in the module doc or rule named.
+
+- **Each store write is on exactly one record.** `program loaded` and `program reloaded` count the
+  compile through its swap: the look (`stat` of every file the program read), the compile, and
+  the re-check that a file moved. The writes after the swap are `store_writes` on the
+  `program stored` record that follows. Where none is written, such as at the start before the
+  log is the server's, they are added to the unit's counts, which `program loaded` then carries
+  (`Compiler::store_after_swap`). So the matrix sums `program stored`'s `store_writes` too.
+- **`program compile stopped` is written for both ways a compile ends without a unit,** with
+  `why`: `outdated` (a newer change stopped it) or `moved` (its files moved while it ran).
+- **The stopped compile's test is a unit test**, `a_stopped_compile_writes_a_debug_record_of_its_work`
+  in `crates/nvs-cli/src/script.rs`, held at a stop point (`stop_point::hold`), with a record-shape
+  test in `crates/nvs-cli/src/reload.rs`. The `hold 1` line holds the endpoint's check thread,
+  not a compile, so an integration test could only make a stop by timing. The check `stopped`
+  runs both under `cargo test --bin nvs`; `records` keeps the integration test.
+- **The step times are exclusive and thread-local** (`crates/nvs-cli/src/steps.rs`): a timer
+  inside another is taken out of it. The timers sit in the shared functions (`front_end_in`, the
+  two checks, `in_place::lower`, the code generator's two calls, `place`, `place_files`,
+  `Cache::store` and `replace`), and the drivers only print. `nvs test` names its entry `tests`.
+
 ## Stages
 
 ### 1. one tool counts every command and scenario with today's counters, and today's matrix is recorded
@@ -430,24 +456,25 @@ runs on another thread there (`thread::scope`, `spawn`), as `file.rs:NN` with on
 
 **Split:** none.
 
-- [ ] `crates/nvs-cli/src/script.rs:569` and `:3188`: `Rechecked::Swapped` carries `parsed`, `stat`,
+- [x] `crates/nvs-cli/src/script.rs:569` and `:3188`: `Rechecked::Swapped` carries `parsed`, `stat`,
   `store_reads`, `store_writes` and `placed_files`, read as the compile's delta.
-- [ ] `crates/nvs-cli/src/reload.rs:1236` and `:1161`: `program reloaded` and `program loaded` print
+- [x] `crates/nvs-cli/src/reload.rs:1236` and `:1161`: `program reloaded` and `program loaded` print
   them; `program loaded` prints `why` with `whole=miss`, passed from `crates/nvs-cli/src/script.rs:1971`
   and `crates/nvs-cli/src/serve.rs:804`. `crates/nvs-cli/src/whole.rs:479` keeps one wording of the
   cause for both.
-- [ ] `crates/nvs-cli/src/script.rs:778` and `:3211`: `Stopped` carries the work it did, and the caller
+- [x] `crates/nvs-cli/src/script.rs:778` and `:3211`: `Stopped` carries the work it did, and the caller
   writes `program compile stopped` at the `debug` level through `crates/nvs-cli/src/reload.rs:1149`'s
   `Reports`.
-- [ ] `crates/nvs-cli/src/steps.rs:1` (new) and `crates/nvs-cli/src/main.rs:352`: `NOVIS_STEP_TIMES`
+- [x] `crates/nvs-cli/src/steps.rs:1` (new) and `crates/nvs-cli/src/main.rs:352`: `NOVIS_STEP_TIMES`
   and the `steps:` line, timed in each of the three drivers (`crates/nvs-cli/src/main.rs:2646`,
   `crates/nvs-cli/src/script.rs:3188`, `crates/nvs-cli/src/runner.rs:2167`). Then `cargo build` and
   `cargo clippy --all-targets -- -D warnings`.
-- [ ] The tests of the checks `records` (`crates/nvs-cli/tests/incremental_reload.rs:593`, beside
+- [x] The tests of the checks `records` (`crates/nvs-cli/tests/incremental_reload.rs:593`, beside
   `the_reload_record_counts_lowered_emitted_and_placed_work`; the stopped compile made with the
-  endpoint's `hold 1` line, never a clock), `why` (`crates/nvs-cli/tests/whole_hit.rs:253`) and `steps`
+  endpoint's `hold 1` line, never a clock; built as the unit tests of the check `stopped` instead,
+  as § *What stage 3 settled* says), `why` (`crates/nvs-cli/tests/whole_hit.rs:253`) and `steps`
   (`crates/nvs-cli/tests/start_cost.rs:62`), each run once by name.
-- [ ] `docs/rules/config/a-reload-command-checks-now-and-waits.md:109` and
+- [x] `docs/rules/config/a-reload-command-checks-now-and-waits.md:109` and
   `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md:66`: the new fields, the stopped
   record and `why`. Then `bun nv rules --render`.
 
@@ -501,39 +528,33 @@ runs on another thread there (`thread::scope`, `spawn`), as `file.rs:NN` with on
 
 ### State
 
-Stages 1 and 2 are done. Stage 2's commit is `feat(cli): the compile line counts parses, stat calls,
-store work and files placed`. The checks `kinds`, `count-line`, `watch-count` and `editor-count`
-each passed once by name. `cargo build` and `cargo clippy --all-targets -- -D warnings` are green.
+Stages 1 to 3 are done. Stage 3's commit is `feat(serve): the server's records count parses, stat
+calls, store work and files placed`. The checks `records`, `stopped`, `why` and `steps` each
+passed once by name. `cargo build` and `cargo clippy --all-targets -- -D warnings` are green.
 
-What stage 2 built, for stage 3 to build on:
+What stage 3 built, for stage 4 to read:
 
-- `nvs_diagnostics::work` (`crates/nvs-diagnostics/src/work.rs:1`) has eleven kinds. `parsed` is
-  counted in every build. `work::stat` and `work::lstat` replace `fs::metadata` and
-  `symlink_metadata` on the compile path, and each counts one `stat`. `work::counted` and `work::add`
-  carry another thread's delta to the compile's thread. The `Explore` list found no compile thread in
-  `nvs-cli` or `nvs-hir`. The server's `nvs-revalidate` thread (`crates/nvs-cli/src/script.rs:3888`)
-  compiles on its own thread, so stage 3 reads its deltas there.
-- `with_codegen` (`crates/nvs-cli/src/main.rs:970`) reads the file counts again through
-  `with_files_now` (`:991`). So the `compile:` line's `store_reads` and `store_writes` include code
-  generation's.
-- `nvs test --count` and each `--watch` pass print their `compile:` line from the runner, after the
-  suite is compiled (`runner::Input::Checked`'s `line`). The line has `lowered=` (every program file)
-  and the code counts. A listing prints the front end's line alone. So the matrix's `test` and
-  `watch` rows now fill `lowered`, `emitted`, `reused` and `placed`.
-- **Finding:** the editor lowers for its warnings only when no file was left out of the check
-  (`crates/nvs-lsp/src/document.rs:2266`), so an edit of a file of a tree has `lowered=0`.
+- `program loaded` and `program reloaded` (`crates/nvs-cli/src/reload.rs`, `program_record`)
+  end with `placed_files`, `parsed`, `stat`, `store_reads` and `store_writes`. `program loaded`
+  has `why` after `whole` on a miss, in the `compile:` line's wording.
+- `program stored` has `store_writes`, the writes after the swap.
+- `program compile stopped` is at the `debug` level, with `entry`, `why` and the four counts. The
+  matrix's server must run with `[log] level = "debug"` to see it.
+- `NOVIS_STEP_TIMES` prints `steps: entry=<e> front= check= lower= codegen= place= store=` per
+  compile, in milliseconds (`crates/nvs-cli/src/steps.rs`).
 
 ### Next
 
-Stage 3, Rust only, with no split. The anchors are in stage 3's items. `Rechecked::Swapped` is at
-`crates/nvs-cli/src/script.rs:586`, and it is built at `:1516`. `program loaded` is written at
-`crates/nvs-cli/src/reload.rs:1165`, and `program reloaded` at `:1264`. Read the compile's delta with
-`nvs_diagnostics::work::counted` around the compile, on the thread that runs it. The fields are
-`parsed`, `stat`, `store_reads`, `store_writes` and `placed_files` (`cache::Work::placed_files`).
+Stage 4, `tools/nv/` only. `tools/nv/cmd/work-matrix.ts` reads the new record fields: sum
+`program stored`'s `store_writes` into a scenario's `store_writes` (its self-test at
+`tools/nv/test/work-matrix.test.ts:41` expects `recordCounts` of a `program stored` line to be
+`null`, so that case changes), read `program compile stopped`, set the server's log level to
+`debug` in `serve.toml`, and fill `whole` with `miss:<why>` from `program loaded`. Then
+`--steps`, the three bounds, and the full matrix on both platforms with `--record`.
 
 Tests that may go red at the gate: any case that reads the order of `nvs test --count`'s standard
-error. The `compile:` line now prints after the compile, and `no manifest written` follows it on the
-same write. The cases most likely to read it are in `crates/nvs-cli/tests/whole_hit.rs` and
-`crates/nvs-cli/tests/start_cost.rs`.
+error (`crates/nvs-cli/tests/whole_hit.rs`, `crates/nvs-cli/tests/start_cost.rs`). Any case that
+counts `program stored` records is unchanged: it is still written only where code entries were
+written.
 
 ### Backlog

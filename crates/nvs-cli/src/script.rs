@@ -266,10 +266,15 @@ pub(crate) struct Compiled {
     /// writes none.
     manifest: Mutex<Option<(Digest, crate::cache::manifest::Manifest)>>,
     /// Whether this unit came from the program's manifest, with no file parsed, checked or
-    /// lowered (`Some(true)`), or from a compile that read no manifest it could use
-    /// (`Some(false)`). `None` where the compiler reads no manifest. A server's
+    /// lowered ([`Whole::Hit`]), or from a compile that read no manifest it could use
+    /// ([`Whole::Miss`], with why). `None` where the compiler reads no manifest. A server's
     /// `program loaded` record carries it.
-    whole: Option<bool>,
+    whole: Option<Whole>,
+    /// The compile's own file-system, parse and store work, counted on the thread that ran it
+    /// ([`nvs_diagnostics::work::counted`]), which the `program loaded` and `program reloaded`
+    /// records carry. The store writes made after the swap are added where no `program stored`
+    /// record carries them ([`Compiler::store_after_swap`]). Cost: eleven words per unit.
+    files: Mutex<nvs_diagnostics::work::FileWork>,
     /// Set by each program built over this unit ([`program_over`]), and cleared by the compile
     /// check's thread, which reads it to unload a program nobody used for the long idle
     /// ([`Compiler::unload_unused`]). A request reads it and writes it only where it is clear,
@@ -582,8 +587,13 @@ pub(crate) enum Rechecked {
     /// type interner size, its size at its first settle, and how many times it
     /// was dropped for reaching twice that, all `0` without `incremental`.
     /// `editing` is how many files of that graph keep their trivia and syntax
-    /// index, which no reload reads, so it is `0`.
+    /// index, which no reload reads, so it is `0`. `files` is the compile's own
+    /// file-system, parse and store work through its swap
+    /// ([`nvs_diagnostics::work`]), and `placed_files` the source files whose
+    /// code it placed.
     Swapped {
+        files: nvs_diagnostics::work::FileWork,
+        placed_files: usize,
         interner: usize,
         settled: usize,
         rebuilds: usize,
@@ -772,10 +782,22 @@ fn park_on_core() {
 }
 
 /// A background compile a newer change stopped at a stop point
-/// ([`Compiler::outdated`]). It publishes nothing, writes no record and fails
-/// no request. What it finished stays where each piece is kept: each file's
-/// checked result in the path's front-end session.
+/// ([`Compiler::outdated`]). It publishes nothing and fails no request. Its
+/// caller writes `program compile stopped` at the `debug` level with the work
+/// it did before it stopped ([`crate::reload::Reports::stopped`]). What it
+/// finished stays where each piece is kept: each file's checked result in the
+/// path's front-end session.
 struct Stopped;
+
+/// Whether a unit came from its program's manifest: `Hit`, or `Miss` with the cause, in the
+/// wording the `compile:` line prints after `why=` ([`crate::whole::Miss`]). A miss has no
+/// cause where the compile did not look for a manifest: one whose path keeps its code in
+/// memory.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Whole {
+    Hit,
+    Miss(Option<String>),
+}
 
 /// Gives the pages a compile freed back to the system when it is dropped, on
 /// every way out of [`Compiler::take`] once a compile ran: a finished one, a
@@ -1055,10 +1077,13 @@ enum Claim {
     Landed,
 }
 
-/// What one resolve saw of the file behind a path.
+/// What one resolve saw of the file behind a path. `files` is the work the look did: the `stat`
+/// of every file the program read, and the reads it needed. A compile of what it saw adds it to
+/// its own counts, so its record names the check's `stat` calls too.
 struct Observed {
     content_hash: Digest,
     stamp: Option<Stamp>,
+    files: nvs_diagnostics::work::FileWork,
 }
 
 /// The one implementor: the front end and the backend `nvs run` already
@@ -1511,9 +1536,11 @@ impl Compiler {
     /// The swap of `written` to the unit `now` points at, with the work of the
     /// compile that built it.
     fn swapped(&self, written: &Path, now: PathEntry) -> Rechecked {
-        let (work, checked, lowered) = self.work_at(written, now.unit).unwrap_or_default();
+        let (work, checked, lowered, files) = self.work_at(written, now.unit).unwrap_or_default();
         let (interner, settled, rebuilds, editing) = self.front_counts();
         Rechecked::Swapped {
+            files,
+            placed_files: work.placed_files,
             interner,
             settled,
             rebuilds,
@@ -1537,30 +1564,39 @@ impl Compiler {
         }
     }
 
-    /// The back-end work of the compile of `generation`, and the files it
-    /// checked and lowered, where its unit is in the table.
+    /// The back-end work of the compile of `generation`, the files it checked
+    /// and lowered, and its file-system, parse and store work, where its unit is
+    /// in the table.
     fn work_at(
         &self,
         path: &Path,
         generation: Generation,
-    ) -> Option<(crate::cache::Work, usize, usize)> {
+    ) -> Option<(
+        crate::cache::Work,
+        usize,
+        usize,
+        nvs_diagnostics::work::FileWork,
+    )> {
         let key = self.key_of(path, generation);
         match shared(&self.units).get(&key)? {
-            CompileState::Ready(compiled) => {
-                Some((compiled.work, compiled.checked, compiled.lowered))
-            }
+            CompileState::Ready(compiled) => Some((
+                compiled.work,
+                compiled.checked,
+                compiled.lowered,
+                *compiled.files.lock(),
+            )),
             CompileState::Compiling(_) | CompileState::Failed(_) => None,
         }
     }
 
-    /// Whether the unit `written` serves now came from its manifest (`Some(true)`), or from a
-    /// compile that could have read one and did not find it unchanged (`Some(false)`). `None`
+    /// Whether the unit `written` serves now came from its manifest ([`Whole::Hit`]), or from a
+    /// compile that could have read one and did not find it unchanged ([`Whole::Miss`]). `None`
     /// for a compile that does not read a manifest, and for a path with no unit.
-    pub(crate) fn whole_at(&self, written: &Path) -> Option<bool> {
+    pub(crate) fn whole_at(&self, written: &Path) -> Option<Whole> {
         let now = self.pointer(written)?;
         let key = self.key_of(written, now.unit);
         match shared(&self.units).get(&key)? {
-            CompileState::Ready(compiled) => compiled.whole,
+            CompileState::Ready(compiled) => compiled.whole.clone(),
             CompileState::Compiling(_) | CompileState::Failed(_) => None,
         }
     }
@@ -1684,10 +1720,16 @@ impl Compiler {
     }
 
     /// Makes the store writes the unit in force for `written` still owes, and
-    /// logs `program stored` with the entries it wrote, where this compiler
-    /// reports. Called once the unit serves and its swap is logged, on the
-    /// thread that compiled it, so a swap waits on no disk write. A unit that
-    /// owes none, or whose writes were made, writes nothing.
+    /// logs `program stored` with the entries it wrote and every store write it
+    /// made, where this compiler reports. Called once the unit serves and its
+    /// swap is logged, on the thread that compiled it, so a swap waits on no
+    /// disk write. A unit that owes none, or whose writes were made, writes
+    /// nothing.
+    ///
+    /// Where no `program stored` record is written, such as at a server's start
+    /// before its log is the server's, the writes are added to the unit's own
+    /// counts, which its `program loaded` record carries. So every store write
+    /// is on exactly one record.
     ///
     /// **Cost:** the writes the compile used to make before its swap, made
     /// after it; nothing more.
@@ -1696,14 +1738,28 @@ impl Compiler {
             return;
         };
         let key = self.key_of(written, now.unit);
-        let (pending, records, manifest) = match shared(&self.units).get(&key) {
-            Some(CompileState::Ready(compiled)) => (
-                compiled.pending.lock().take(),
-                compiled.records.lock().take(),
-                compiled.manifest.lock().take(),
-            ),
-            _ => (None, None, None),
+        let unit = match shared(&self.units).get(&key) {
+            Some(CompileState::Ready(compiled)) => Some(Arc::clone(compiled)),
+            _ => None,
         };
+        let Some(unit) = unit else {
+            return;
+        };
+        let (entries, work) = nvs_diagnostics::work::counted(|| self.write_owed(&unit));
+        match (self.reports.get(), entries) {
+            (Some(reports), Some(entries)) => reports.stored(written, entries, work.store_writes),
+            _ => *unit.files.lock() += work,
+        }
+    }
+
+    /// The store writes `unit` still owes, made: the records, the code entries and the
+    /// manifest. `Some` with the code entries written where it owed code entries.
+    fn write_owed(&self, unit: &Compiled) -> Option<usize> {
+        let (pending, records, manifest) = (
+            unit.pending.lock().take(),
+            unit.records.lock().take(),
+            unit.manifest.lock().take(),
+        );
         let cache = records
             .as_ref()
             .map(crate::cache::record::Records::cache)
@@ -1718,12 +1774,7 @@ impl Compiler {
         if let Some(records) = records {
             records.write();
         }
-        if let Some(pending) = pending {
-            let entries = pending.write();
-            if let Some(reports) = self.reports.get() {
-                reports.stored(written, entries);
-            }
-        }
+        let entries = pending.map(crate::cache::Pending::write);
         // The manifest goes last: it names the unit's list, which the writes above publish.
         if let (Some((key, manifest)), Some(cache)) = (manifest, cache.as_ref()) {
             // A server prints no count line, so why a write failed is not kept.
@@ -1733,6 +1784,7 @@ impl Compiler {
         if let Some(cache) = cache {
             cache.roll();
         }
+        entries
     }
 
     /// This compiler, building a located coverage table beside each unit where `counts` is set:
@@ -1968,7 +2020,7 @@ impl Compiler {
         if let Some(reports) = self.reports.get()
             && let Some(found) = self.loaded(written)
         {
-            reports.loaded(&found, self.whole_at(written));
+            reports.loaded(&found, self.whole_at(written).as_ref());
         }
     }
 
@@ -2358,7 +2410,8 @@ impl Compiler {
         written: &Path,
         known: Option<PathEntry>,
     ) -> Result<Observed, Answer> {
-        let observed = match observe(written, self.revalidation().validate, known) {
+        let before = nvs_diagnostics::work::so_far();
+        let mut observed = match observe(written, self.revalidation().validate, known) {
             Ok(observed) => observed,
             Err(error) => {
                 if let Some(answer) = known.and_then(|e| self.answer_at(written, e.serving())) {
@@ -2371,6 +2424,7 @@ impl Compiler {
             }
         };
         self.revalidate_trace(written, observed.content_hash);
+        observed.files = nvs_diagnostics::work::so_far() - before;
         Ok(observed)
     }
 
@@ -2527,17 +2581,23 @@ impl Compiler {
         // Dropped on every way out below, after the compile's memory, and on
         // the finished path the unit it replaced, are freed.
         let _return_freed = ReturnFreed::start();
-        // The last stop point is here, before the pointer may move.
-        let compiled = self
-            .compile(path, written, observed.content_hash, under)
-            .ok()
-            .filter(|_| !self.outdated(under));
+        // The last stop point is here, before the pointer may move. The work is
+        // counted on this thread, which runs the whole compile.
+        crate::steps::reset();
+        let (compiled, mut files) = nvs_diagnostics::work::counted(|| {
+            self.compile(path, written, observed.content_hash, under)
+                .ok()
+                .filter(|_| !self.outdated(under))
+        });
+        files += observed.files;
+        crate::steps::print(&written.display());
         let first = crate::take_first_error();
-        // A stopped compile publishes nothing and records nothing. Its waiters
-        // find no unit, and one of them claims the key again.
+        // A stopped compile publishes nothing. Its waiters find no unit, and one
+        // of them claims the key again. Its work is one `debug` record.
         let Some((outcome, trace)) = compiled else {
             self.release(&key, &flight);
             drop(landing);
+            self.report_stopped(written, "outdated", files);
             return Err(format!("`{path}` was outdated while it was compiled"));
         };
         #[cfg(test)]
@@ -2547,13 +2607,21 @@ impl Compiler {
         // throws such a compile away and records nothing, so its next pass
         // looks again and compiles the tree once it is quiet. A request only
         // compiles a path with nothing else to serve, so it keeps what it read.
-        if background && self.moved(written, observed.content_hash, &trace) {
+        let (moved, again) = nvs_diagnostics::work::counted(|| {
+            background && self.moved(written, observed.content_hash, &trace)
+        });
+        files += again;
+        if moved {
             self.release(&key, &flight);
             drop(landing);
+            self.report_stopped(written, "moved", files);
             return Err(format!("`{path}` changed while it was compiled"));
         }
         let state = match outcome {
-            Ok(compiled) => CompileState::Ready(compiled),
+            Ok(compiled) => {
+                *compiled.files.lock() = files;
+                CompileState::Ready(compiled)
+            }
             Err(message) => CompileState::Failed(Failure { message, first }),
         };
         // 4 and 5: the pointer moves only on success. What the table keeps for
@@ -2593,6 +2661,18 @@ impl Compiler {
             self.store_after_swap(written);
         }
         reply
+    }
+
+    /// Writes `program compile stopped` for a compile of `written` that ended
+    /// without a unit, where this compiler reports: `why` is `outdated` for one
+    /// a newer change stopped, and `moved` for one whose files moved while it
+    /// ran. `files` is the work it did.
+    fn report_stopped(&self, written: &Path, why: &str, files: nvs_diagnostics::work::FileWork) {
+        #[cfg(test)]
+        stop_point::stopped(why, files);
+        if let Some(reports) = self.reports.get() {
+            reports.stopped(written, why, files);
+        }
     }
 
     /// What the table holds for `path` at `content`, and `None` where it holds
@@ -3066,18 +3146,20 @@ impl Compiler {
         written: &Path,
         real: &Path,
         extensions: &[nvs_ext::manifest::Manifest],
-    ) -> Option<(Answer, Trace)> {
-        self.manifests.get()?;
-        if !self.reads_whole() || self.kept_for(written).is_some() {
-            return None;
+    ) -> Result<(Answer, Trace), Option<crate::whole::Miss>> {
+        if self.manifests.get().is_none()
+            || !self.reads_whole()
+            || self.kept_for(written).is_some()
+        {
+            return Err(None);
         }
-        let cache = shared(&self.cache).clone()?;
+        let cache = shared(&self.cache).clone().ok_or(None)?;
         let keep = self.revalidation().incremental;
         let hit =
             crate::whole::hit_placed(&cache, "serve", written, false, extensions, |view, key| {
                 crate::cache::kept_unit(view, &cache, key, keep)
             })
-            .ok()?;
+            .map_err(Some)?;
         let crate::whole::Hit {
             map,
             mut tables,
@@ -3087,7 +3169,10 @@ impl Compiler {
             kept,
             ..
         } = hit;
-        let served = tables.served.take()?;
+        let served = tables
+            .served
+            .take()
+            .ok_or(Some(crate::whole::Miss::Decode))?;
         let mut diags = nvs_diagnostics::Diagnostics::new();
         for warning in std::mem::take(&mut tables.warnings) {
             diags.report(warning);
@@ -3145,10 +3230,11 @@ impl Compiler {
             pending: Mutex::new(None),
             records: Mutex::new(None),
             manifest: Mutex::new(None),
-            whole: Some(true),
+            whole: Some(Whole::Hit),
+            files: Mutex::default(),
             used: AtomicBool::new(false),
         });
-        Some((
+        Ok((
             Ok(compiled),
             Trace {
                 program: Digest::from_bytes(served.program),
@@ -3215,9 +3301,11 @@ impl Compiler {
         // the set its key will name. The manifest's check reads the same set.
         let extensions = crate::extensions::live_manifests();
         // A program whose manifest's reads are all unchanged parses, checks and lowers nothing.
-        if let Some(hit) = self.whole_hit(written, &real, &extensions) {
-            return Ok(hit);
-        }
+        // A miss keeps its cause for the `program loaded` record.
+        let why = match self.whole_hit(written, &real, &extensions) {
+            Ok(hit) => return Ok(hit),
+            Err(why) => why.map(|why| why.to_string()),
+        };
         let (session, others, lending) = match self.front_for(written) {
             Some((session, others, lending)) => (Some(session), others, Some(lending)),
             None => (None, HashSet::new(), None),
@@ -3546,7 +3634,8 @@ impl Compiler {
                         pending: Mutex::new(pending),
                         records: Mutex::new(records),
                         manifest: Mutex::new(manifest),
-                        whole: reads_whole.map(|_| false),
+                        whole: reads_whole.map(|_| Whole::Miss(why.clone())),
+                        files: Mutex::default(),
                         used: AtomicBool::new(false),
                     })
                 })
@@ -4477,6 +4566,7 @@ fn observe(path: &Path, validate: Validate, known: Option<PathEntry>) -> std::io
         return Ok(Observed {
             content_hash: known.unit.content,
             stamp: Some(stamp),
+            files: nvs_diagnostics::work::FileWork::default(),
         });
     }
     nvs_footprint::file(path);
@@ -4484,6 +4574,7 @@ fn observe(path: &Path, validate: Validate, known: Option<PathEntry>) -> std::io
     Ok(Observed {
         content_hash: content_hash(&source),
         stamp,
+        files: nvs_diagnostics::work::FileWork::default(),
     })
 }
 
@@ -4924,6 +5015,29 @@ pub(crate) mod stop_point {
             >= times
     }
 
+    /// The compiles that ended without a unit, each with the markers it carried, why it stopped
+    /// and the work it did: what its `program compile stopped` record says.
+    static STOPPED: Mutex<Vec<(Vec<String>, String, nvs_diagnostics::work::FileWork)>> =
+        Mutex::new(Vec::new());
+
+    /// The compile on this thread ended without a unit, for `why`, having done `files`.
+    pub(crate) fn stopped(why: &str, files: nvs_diagnostics::work::FileWork) {
+        let marked = MARKED.with(|current| current.borrow().clone());
+        if !marked.is_empty() {
+            STOPPED.lock().push((marked, why.to_owned(), files));
+        }
+    }
+
+    /// Why each compile marked `marker` ended without a unit, and the work it did, in order.
+    pub(crate) fn stops(marker: &str) -> Vec<(String, nvs_diagnostics::work::FileWork)> {
+        STOPPED
+            .lock()
+            .iter()
+            .filter(|(marked, ..)| marked.iter().any(|known| known == marker))
+            .map(|(_, why, files)| (why.clone(), *files))
+            .collect()
+    }
+
     /// The compile of `written` on this thread is at `point`.
     pub(crate) fn at(written: &std::path::Path, point: Point) {
         if matches!(point, Point::Check | Point::Behind) {
@@ -5354,7 +5468,7 @@ mod tests {
         let next = compiler
             .pointer(&entry)
             .and_then(|now| compiler.work_at(&entry, now.unit))
-            .map(|(_, checked, _)| checked);
+            .map(|(_, checked, ..)| checked);
         held.release();
         drop(reload.join().expect("the reload does not panic"));
 
@@ -5755,7 +5869,7 @@ mod tests {
         let checked = compiler
             .pointer(&entry)
             .and_then(|now| compiler.work_at(&entry, now.unit))
-            .map(|(_, checked, _)| checked);
+            .map(|(_, checked, ..)| checked);
         releaser.join().expect("the releaser does not panic");
         drop(reload.join().expect("the reload does not panic"));
 
@@ -5773,6 +5887,40 @@ mod tests {
             "the second compile checked files the first had checked"
         );
         assert_eq!(said(now), "33", "the second edit is not served");
+    }
+
+    /// A compile a newer change stopped after its front end counts the work it did: the files
+    /// it read and parsed. Its `program compile stopped` record carries
+    /// them, so a reload's work includes the compiles it stopped.
+    // covers: tools:server/nvs-reload
+    #[test]
+    fn a_stopped_compile_writes_a_debug_record_of_its_work() {
+        use super::stop_point::{self, Point};
+        const MARKER: &str = "stopped-counts-1";
+        let (_dir, written) = marked_entry("stopped-counts", "first");
+        let entry = std::path::PathBuf::from(&written);
+        let compiler = Arc::new(incremental());
+        let (first, _routes) = compiler.compiled(&written).expect("the entry compiles");
+        assert_eq!(said(first), "1");
+
+        let held = stop_point::hold(MARKER, Point::Lower);
+        std::fs::write(&entry, format!("<?nvs\n// {MARKER}\necho 2;\n")).expect("an edit");
+        let reload = {
+            let compiler = Arc::clone(&compiler);
+            std::thread::spawn(move || compiler.revalidate_now())
+        };
+        held.reached();
+        std::fs::write(&entry, "<?nvs\necho 3;\n").expect("the newer edit");
+        compiler.revalidate();
+        held.release();
+        drop(reload.join().expect("the reload does not panic"));
+
+        let stops = stop_point::stops(MARKER);
+        let (why, files) = stops.first().expect("the held compile stopped");
+        assert_eq!(why, "outdated", "{stops:?}");
+        assert!(files.parsed >= 1, "the front end parsed the entry: {stops:?}");
+        assert!(files.read >= 1, "the front end read the entry: {stops:?}");
+        assert_eq!(files.store_writes, 0, "a stopped compile stores nothing: {stops:?}");
     }
 
     /// A program whose files move during every compile of a reload is not
@@ -6990,6 +7138,7 @@ mod tests {
         let observed = super::Observed {
             content_hash: stale,
             stamp: None,
+            files: nvs_diagnostics::work::FileWork::default(),
         };
         assert!(
             !compiler.advance(&path, &observed, stale_unit, Some(stale)),

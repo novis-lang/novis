@@ -801,7 +801,7 @@ pub(crate) fn run(
     // whether the timed check or `nvs reload` found it.
     let reports = crate::reload::Reports::new(Arc::clone(&current), Arc::clone(&events));
     for (found, whole) in &loaded {
-        reports.loaded(found, *whole);
+        reports.loaded(found, whole.as_ref());
     }
     drop(loaded);
     compiler.reporting(reports);

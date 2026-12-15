@@ -1053,6 +1053,8 @@ mod tests {
 
     fn swapped(entry: &str) -> Rechecked {
         Rechecked::Swapped {
+            files: nvs_diagnostics::work::FileWork::default(),
+            placed_files: 1,
             entry: PathBuf::from(entry),
             program: nvs_config::cache::Digest::from_bytes([1; 32]),
             checked: 1,
@@ -1199,6 +1201,8 @@ mod tests {
             },
             &[
                 Rechecked::Swapped {
+                    files: nvs_diagnostics::work::FileWork::default(),
+                    placed_files: 1,
                     entry: PathBuf::from("a.nvs"),
                     program: nvs_config::cache::Digest::from_bytes([1; 32]),
                     checked: 1,

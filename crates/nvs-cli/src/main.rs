@@ -279,6 +279,7 @@ mod serve;
 mod server_log;
 mod service;
 mod shared;
+mod steps;
 mod stop;
 mod stubs;
 #[cfg(test)]
@@ -1437,6 +1438,7 @@ fn front_end_in(
     looked: Option<&mut Looked>,
     survey: Option<&std::path::Path>,
 ) -> Result<Checked, ExitCode> {
+    let _front = steps::start(steps::Step::Front);
     let mut looked = looked;
     // A kept session's map loads each file at the id its kept parse and
     // checked output name. A caller that started from the session's map
@@ -1709,6 +1711,7 @@ fn front_end_in(
                 &mut wanted,
                 writer,
                 |bodies, kept, interner, sink| {
+                    let _check = steps::start(steps::Step::Check);
                     nvs_types::check::check_program_partial(
                         &files,
                         &module,
@@ -1751,6 +1754,7 @@ fn front_end_in(
             (enums, interner)
         } else {
             let mut interner = nvs_types::TypeInterner::new();
+            let _check = steps::start(steps::Step::Check);
             let enums = nvs_types::check::check_program_loaded(
                 &files,
                 &module,
@@ -2243,6 +2247,7 @@ fn run_check(
             if flags.count {
                 eprintln!("{}", checked.count_line(None));
             }
+            steps::print(&path.display());
             if flags.autoload_map {
                 let base = match path.parent() {
                     _ if directory.is_some() => path,
@@ -2956,6 +2961,7 @@ fn run_run(
             if let Some(line) = hit.line {
                 eprintln!("{}", with_codegen(line, hit.work));
             }
+            steps::print(&path.display());
             let tables = hit.tables;
             Started {
                 unit: hit.unit,
@@ -3021,6 +3027,7 @@ fn run_run(
             if let Some(line) = line {
                 eprintln!("{}", with_codegen(line, work));
             }
+            steps::print(&path.display());
             // `rule:programs/program-id`'s identity, which is a fact about the whole graph rather
             // than about the entry file ([`Checked::program_id`]). Computed eagerly, because
             // hashing on the first call bills one unlucky request for every unit digest in the
@@ -4416,6 +4423,7 @@ fn test_input_of(hit: whole::Hit, entry: &std::path::Path, count: bool) -> runne
     if count && let Some(line) = line {
         eprintln!("{}", with_codegen(line, work));
     }
+    steps::print(&entry.display());
     let routes = nvs_types::crossing::routes_from(
         &tables.routes,
         tables.links_absolutely,

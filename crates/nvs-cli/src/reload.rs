@@ -1157,20 +1157,33 @@ impl Reports {
     /// `checked`, `lowered` and `emitted` are what it did not take from the
     /// store (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`). Where the compiler
     /// reads manifests, `whole` is `hit` for a start that took the program's manifest and
-    /// parsed, checked and lowered no file, and `miss` for one that did not.
-    pub(crate) fn loaded(&self, found: &crate::script::Rechecked, whole: Option<bool>) {
+    /// parsed, checked and lowered no file, and `miss` for one that did not. A miss names its
+    /// cause in `why`, in the wording of the `compile:` line's `why=`.
+    pub(crate) fn loaded(
+        &self,
+        found: &crate::script::Rechecked,
+        whole: Option<&crate::script::Whole>,
+    ) {
+        use crate::script::Whole;
         let config = nvs_config::Request::new(self.current.load());
         let mut record = program_record(found);
         if matches!(found, crate::script::Rechecked::Swapped { .. }) {
             record.envelope.message = Some(Rendered::new("program loaded"));
             if let Some(whole) = whole {
-                record.envelope.fields.insert(
-                    1,
-                    (
-                        "whole".to_string(),
-                        text(if whole { "hit" } else { "miss" }),
-                    ),
-                );
+                let (said, why) = match whole {
+                    Whole::Hit => ("hit", None),
+                    Whole::Miss(why) => ("miss", why.as_deref()),
+                };
+                record
+                    .envelope
+                    .fields
+                    .insert(1, ("whole".to_string(), text(said)));
+                if let Some(why) = why {
+                    record
+                        .envelope
+                        .fields
+                        .insert(2, ("why".to_string(), text(why)));
+                }
             }
         }
         logged_as(&config, LogSource::Compile, &record);
@@ -1178,7 +1191,9 @@ impl Reports {
 
     /// Writes `program stored`: the store writes a compile owed were made after its swap, and
     /// `written` source-file entries were published for the program whose entry file is `entry`.
-    pub(crate) fn stored(&self, entry: &std::path::Path, written: usize) {
+    /// `store_writes` counts every store entry those writes wrote: the records, the code entries
+    /// and the manifest.
+    pub(crate) fn stored(&self, entry: &std::path::Path, written: usize, store_writes: u64) {
         let config = nvs_config::Request::new(self.current.load());
         let mut record = Record::at(Level::Info);
         record.envelope.message = Some(Rendered::new("program stored"));
@@ -1188,8 +1203,23 @@ impl Reports {
                 "written".to_string(),
                 Node::Scalar(Scalar::Uint(u64::try_from(written).unwrap_or(u64::MAX))),
             ),
+            ("store_writes".to_string(), Node::Scalar(Scalar::Uint(store_writes))),
         ];
         logged_as(&config, LogSource::Compile, &record);
+    }
+
+    /// Writes `program compile stopped` at the `debug` level: a compile of the program whose
+    /// entry file is `entry` ended without a unit, `outdated` by a newer change or with files
+    /// that `moved` while it ran. `files` is the work it did before it stopped. The record is
+    /// formatted only where the log level admits `debug`.
+    pub(crate) fn stopped(
+        &self,
+        entry: &std::path::Path,
+        why: &str,
+        files: nvs_diagnostics::work::FileWork,
+    ) {
+        let config = nvs_config::Request::new(self.current.load());
+        logged_as(&config, LogSource::Compile, &stopped_record(entry, why, &files));
     }
 
     /// Writes `program unloaded`: no request used the program whose entry file is `entry` for
@@ -1228,6 +1258,36 @@ impl Reports {
     }
 }
 
+/// The `program compile stopped` record, at the `debug` level: the entry file, why the compile
+/// stopped, and the work it did ([`Reports::stopped`]).
+fn stopped_record(
+    entry: &std::path::Path,
+    why: &str,
+    files: &nvs_diagnostics::work::FileWork,
+) -> Record {
+    let mut record = Record::at(Level::Debug);
+    record.envelope.message = Some(Rendered::new("program compile stopped"));
+    record.envelope.fields = vec![
+        ("entry".to_string(), text(&entry.display().to_string())),
+        ("why".to_string(), text(why)),
+    ];
+    record.envelope.fields.extend(file_work(files));
+    record
+}
+
+/// The fields of a compile's file-system, parse and store work, in a record: the source files
+/// parsed, the `stat` calls, and the store entries read and written ([`nvs_diagnostics::work`]).
+/// Each is a count, never a clock.
+fn file_work(files: &nvs_diagnostics::work::FileWork) -> [(String, Node); 4] {
+    let count = |n: u64| Node::Scalar(Scalar::Uint(n));
+    [
+        ("parsed".to_string(), count(files.parsed)),
+        ("stat".to_string(), count(files.stat)),
+        ("store_reads".to_string(), count(files.store_reads)),
+        ("store_writes".to_string(), count(files.store_writes)),
+    ]
+}
+
 /// The record of one program a check swapped or found broken. A swap names
 /// the entry file, its new program digest, and the work of the compile: files
 /// checked and lowered, functions emitted, compiled and reused, bytes placed,
@@ -1237,6 +1297,8 @@ fn program_record(found: &crate::script::Rechecked) -> Record {
     use crate::script::Rechecked;
     match found {
         Rechecked::Swapped {
+            files,
+            placed_files,
             entry,
             program,
             checked,
@@ -1310,7 +1372,12 @@ fn program_record(found: &crate::script::Rechecked) -> Record {
                 // The files of that graph that keep their trivia and syntax index, which only
                 // the editor reads: `0`, so the server keeps no part of a parse no reload reads.
                 ("editing".to_string(), count(editing)),
+                // The source files whose code the compile placed, beside `placed`'s bytes.
+                ("placed_files".to_string(), count(placed_files)),
             ];
+            // The compile's own file-system, parse and store work, the kinds the `compile:`
+            // line of `--count` prints.
+            record.envelope.fields.extend(file_work(files));
             record
         }
         Rechecked::Failed {
@@ -1380,6 +1447,30 @@ fn rendered(refusal: &Diagnostic, sources: &SourceMap) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A stopped compile's record is at the `debug` level, so a server's default log level does
+    /// not print it, and it names every count of its work.
+    #[test]
+    fn the_stopped_record_is_debug_and_counts_its_work() {
+        let files = nvs_diagnostics::work::FileWork {
+            parsed: 3,
+            stat: 5,
+            store_reads: 2,
+            ..Default::default()
+        };
+        let record = stopped_record(std::path::Path::new("a.nvs"), "outdated", &files);
+        assert_eq!(record.envelope.level, Level::Debug);
+        let names: Vec<&str> = record
+            .envelope
+            .fields
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect();
+        assert_eq!(
+            names,
+            ["entry", "why", "parsed", "stat", "store_reads", "store_writes"]
+        );
+    }
 
     /// Every reload is written to `Core\Log` with its outcome: a reload that
     /// landed is one `Info` record naming the three answers its report carries,

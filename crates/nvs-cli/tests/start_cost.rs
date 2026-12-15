@@ -57,6 +57,51 @@ fn phase_counts(stderr: &str) -> Vec<(String, u64)> {
         .collect()
 }
 
+/// `NOVIS_STEP_TIMES` prints one `steps:` line per compile, naming the entry and every step.
+/// Without it, nothing prints. The times are never on the `compile:` line.
+#[test]
+fn step_times_print_only_when_asked() {
+    let dir = nvs_repo::scratch_private("step-times");
+    std::fs::write(dir.join("small.nvs"), "<?nvs\necho \"hi\\n\";\n").expect("a scratch file");
+    let data = nvs_repo::scratch_private("step-times-data");
+    let run = |asked: bool| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_nvs"));
+        command
+            .arg("--data")
+            .arg(&*data)
+            .args(["run", "--count", "small.nvs"])
+            .current_dir(&*dir)
+            .env_remove("NOVIS_STEP_TIMES")
+            .stdin(Stdio::null());
+        if asked {
+            command.env("NOVIS_STEP_TIMES", "1");
+        }
+        let output = command
+            .output()
+            .expect("the `nvs` binary this test was built beside runs");
+        let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+        assert_eq!(output.status.code(), Some(0), "{stderr}");
+        stderr
+    };
+    let unasked = run(false);
+    assert!(!unasked.contains("steps:"), "{unasked}");
+    let asked = run(true);
+    let steps: Vec<&str> = asked
+        .lines()
+        .filter(|line| line.starts_with("steps: "))
+        .collect();
+    assert_eq!(steps.len(), 1, "one line for one compile: {asked}");
+    assert!(steps[0].contains("entry=small.nvs"), "{asked}");
+    for step in ["front", "check", "lower", "codegen", "place", "store"] {
+        assert!(steps[0].contains(&format!(" {step}=")), "`{step}`: {asked}");
+    }
+    let compile = asked
+        .lines()
+        .find(|line| line.starts_with("compile: "))
+        .unwrap_or_else(|| panic!("a `compile:` line: {asked}"));
+    assert!(!compile.contains("front="), "{compile}");
+}
+
 /// A one-line program's start stays within each phase's counted bound: its allocations, one
 /// configuration file read, and no source file read by any phase after the entry.
 #[test]

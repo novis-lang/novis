@@ -284,6 +284,29 @@ fn an_unchanged_test_build_and_server_start_parse_no_file() {
     drop(fs::remove_dir_all(&dir));
 }
 
+/// A server start that misses its manifest names why in its `program loaded` record, in the
+/// wording of the `compile:` line's `why=`: `none` with no manifest, and `changed:<file>` after
+/// an edit. A start that takes its manifest names no cause.
+// covers: tools:server/nvs-serve
+#[test]
+fn a_server_start_that_misses_its_manifest_names_why() {
+    let dir = tree("why");
+    let served = nvs_repo::scratch_private_for_socket("w", "run/serve-99999-1700000000000.new");
+    let first = Served::start(&dir, served.path()).loaded();
+    assert!(first.contains("\"why\":\"none\""), "a cold start: {first}");
+    let app = fs::read_to_string(dir.join("app.nvs")).expect("the entry");
+    write(&dir, "app.nvs", &format!("{app}\n// an edit\n"));
+    let edited = Served::start(&dir, served.path()).loaded();
+    assert!(
+        edited.contains("\"why\":\"changed:app.nvs\""),
+        "a start after an edit: {edited}"
+    );
+    let warm = Served::start(&dir, served.path()).loaded();
+    assert!(warm.contains("\"whole\":\"hit\""), "a warm start: {warm}");
+    assert!(!warm.contains("\"why\""), "a hit names no cause: {warm}");
+    drop(fs::remove_dir_all(&dir));
+}
+
 /// The `compile:` line of `nvs run`, `nvs check` and `nvs test` counts the files parsed, the
 /// `stat` calls, the store's reads and writes and the source files whose code was placed. A cold
 /// run parses every file it loads, writes the store and places code. A warm run parses nothing,
