@@ -259,6 +259,7 @@ const CARD: ClassDoc = ClassDoc {
 /// member answers `void` and which options it accepts.
 // rank: 790
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[
@@ -570,6 +571,7 @@ const MESSAGE_VALUE: usize = 3;
 /// is the only thing that produces one.
 // rank: 800
 pub(crate) const MESSAGE: CoreClass = CoreClass {
+    properties: &[],
     name: MESSAGE_NAME,
     doc: Some(&MESSAGE_CARD),
     methods: &[],

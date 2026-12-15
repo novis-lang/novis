@@ -229,6 +229,7 @@ const CARD: ClassDoc = ClassDoc {
 /// and why a verb becomes a `Core\Http\Method` case here and nowhere else.
 // rank: 700
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[
@@ -1185,6 +1186,7 @@ const CAPTURE_SEGMENTS: CoreTy = CoreTy::Array(&CoreTy::TaintedStr);
 /// has no return-position spelling and why the captures carry the mark.
 // rank: 710
 pub(crate) const MOUNT: CoreClass = CoreClass {
+    properties: &[],
     name: MOUNT_NAME,
     doc: Some(&MOUNT_CARD),
     methods: &[],
@@ -1366,6 +1368,7 @@ const BODY_STREAM_PEEK_DOC: MethodDoc = MethodDoc {
 /// dispatch roster, as `Core\Task\Channel`'s do beside its members.
 // rank: 720
 pub(crate) const BODY_STREAM: CoreClass = CoreClass {
+    properties: &[],
     name: BODY_STREAM_NAME,
     doc: Some(&BODY_STREAM_CARD),
     methods: &[],
@@ -1436,6 +1439,7 @@ const FILES_CARD: ClassDoc = ClassDoc {
 /// rather than on it, exactly as the body walk above carries none.
 // rank: 730
 pub(crate) const FILES: CoreClass = CoreClass {
+    properties: &[],
     name: FILES_NAME,
     doc: Some(&FILES_CARD),
     methods: &[],
@@ -1523,6 +1527,7 @@ const PART_ORDINAL: usize = 3;
 /// fourth reader.
 // rank: 740
 pub(crate) const PART: CoreClass = CoreClass {
+    properties: &[],
     name: PART_NAME,
     doc: Some(&PART_CARD),
     methods: &[],
@@ -1865,6 +1870,7 @@ const PART_CONTENT_CARD: ClassDoc = ClassDoc {
 /// over a body does not.
 // rank: 750
 pub(crate) const PART_CONTENT: CoreClass = CoreClass {
+    properties: &[],
     name: PART_CONTENT_NAME,
     doc: Some(&PART_CONTENT_CARD),
     methods: &[],

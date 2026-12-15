@@ -120,6 +120,7 @@ const CARD: ClassDoc = ClassDoc {
 /// doc owns why reporting a grant is not widening one.
 // rank: 660
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[CoreMethod {

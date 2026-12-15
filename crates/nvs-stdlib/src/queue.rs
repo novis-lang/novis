@@ -2609,6 +2609,7 @@ const DEFAULT_PURGE_LIMIT: u64 = 1_000;
 /// [`crate::queue`]'s known gaps say what that surface still owes around them.
 // rank: 1730
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&QUEUE_CARD),
     methods: &[
@@ -3354,6 +3355,7 @@ const STATS_NON_TRANSACTIONAL_DOC: MethodDoc = MethodDoc {
 /// [`id_text`] owns the format, and [`read_id`] is the one parse both statics run.
 // rank: 1740
 pub(crate) const ID: CoreClass = CoreClass {
+    properties: &[],
     name: ID_NAME,
     doc: Some(&ID_CARD),
     methods: &[
@@ -3496,6 +3498,7 @@ const ID_TO_STRING_DOC: MethodDoc = MethodDoc {
 /// counters they are and why the two that sum attempts are disjoint.
 // rank: 1750
 pub(crate) const STATS: CoreClass = CoreClass {
+    properties: &[],
     name: STATS_NAME,
     doc: Some(&STATS_CARD),
     methods: &[],
@@ -3583,6 +3586,7 @@ pub(crate) const STATS: CoreClass = CoreClass {
 /// `errors` entry, whose message [`MESSAGE_CAP`] bounds, and one [`ID`] for the receipt.
 // rank: 1751
 pub(crate) const JOB_STATUS: CoreClass = CoreClass {
+    properties: &[],
     name: JOB_STATUS_NAME,
     doc: Some(&JOB_STATUS_CARD),
     methods: &[],
@@ -3677,6 +3681,7 @@ pub(crate) const JOB_STATUS: CoreClass = CoreClass {
 /// `Core\Mail\SendError`'s reply text is.
 // rank: 1752
 pub(crate) const ATTEMPT_ERROR: CoreClass = CoreClass {
+    properties: &[],
     name: ATTEMPT_ERROR_NAME,
     doc: Some(&ATTEMPT_ERROR_CARD),
     methods: &[],

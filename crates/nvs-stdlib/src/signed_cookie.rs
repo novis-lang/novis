@@ -148,6 +148,7 @@ const CARD: ClassDoc = ClassDoc {
 /// and why its `open` answers `tainted string`.
 // rank: 950
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[

@@ -144,6 +144,7 @@ const CARD: ClassDoc = ClassDoc {
 /// why, and it is the one row of the three that is not compile-time folded.
 // rank: 510
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[

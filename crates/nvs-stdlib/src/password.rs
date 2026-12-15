@@ -242,6 +242,7 @@ fn params() -> Params {
 /// argument for them.
 // rank: 910
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: r"Core\Password",
     doc: Some(&CARD),
     methods: &[

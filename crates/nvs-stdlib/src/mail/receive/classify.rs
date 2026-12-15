@@ -128,6 +128,7 @@ const ACTION_DOC: EnumDoc = EnumDoc {
 /// `Core\Mail\Report` — the recipients of one delivery report.
 // rank: 885
 pub(crate) const REPORT: CoreClass = CoreClass {
+    properties: &[],
     name: REPORT_NAME,
     doc: Some(&REPORT_CARD),
     methods: &[],
@@ -190,6 +191,7 @@ const fn recipient_reader(
 /// `Core\Mail\ReportRecipient` — one recipient of a delivery report.
 // rank: 886
 pub(crate) const RECIPIENT: CoreClass = CoreClass {
+    properties: &[],
     name: RECIPIENT_NAME,
     doc: Some(&RECIPIENT_CARD),
     methods: &[],

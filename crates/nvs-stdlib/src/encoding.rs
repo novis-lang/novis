@@ -345,6 +345,7 @@ const CARD: ClassDoc = ClassDoc {
 /// family and the base32 pair.
 // rank: 110
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[

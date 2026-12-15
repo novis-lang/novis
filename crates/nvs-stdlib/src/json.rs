@@ -428,6 +428,7 @@ use crate::registry::{
 /// is the same decode over a request body and calls [`decode_as`] too.
 // rank: 100
 pub const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: r"Core\Json",
     doc: Some(&CARD),
     methods: &[
@@ -577,6 +578,7 @@ pub(crate) const ELEMENTS_CURRENT_SYMBOL: &str = "nvs_core_json_elements_current
 /// [`each`] owns the walk.
 // rank: 101
 pub(crate) const ELEMENTS: CoreClass = CoreClass {
+    properties: &[],
     name: ELEMENTS_NAME,
     doc: Some(&ELEMENTS_CARD),
     methods: &[],
@@ -611,6 +613,7 @@ pub(crate) const PIECES_CURRENT_SYMBOL: &str = "nvs_core_json_pieces_current";
 /// and the cursor over the items. [`pieces`] owns the walk.
 // rank: 102
 pub(crate) const PIECES: CoreClass = CoreClass {
+    properties: &[],
     name: PIECES_NAME,
     doc: Some(&PIECES_CARD),
     methods: &[],

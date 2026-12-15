@@ -125,6 +125,7 @@ pub(crate) const NEW: CoreMethod = CoreMethod {
 /// [`crate::cursor`] owns the mechanism and what a loop spends.
 // rank: 290
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[],

@@ -237,6 +237,7 @@ const fn reader(
 /// it through the same function `send` reads its body with.
 // rank: 883
 pub(crate) const PREVIEW: CoreClass = CoreClass {
+    properties: &[],
     name: PREVIEW_NAME,
     doc: Some(&PREVIEW_CARD),
     methods: &[],

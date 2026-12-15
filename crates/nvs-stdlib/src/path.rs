@@ -106,6 +106,7 @@ use crate::registry::{
 /// [`CONSTANTS`].
 // rank: 130
 pub const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: r"Core\Path",
     doc: Some(&CARD),
     methods: &[

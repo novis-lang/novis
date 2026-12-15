@@ -183,6 +183,7 @@ const CARD: ClassDoc = ClassDoc {
 /// nothing, and why the rest of `Core\Cli` is not here yet.
 // rank: 570
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: CLASS_NAME,
     doc: Some(&CARD),
     methods: &[
@@ -810,6 +811,7 @@ const LIVE_CARD: ClassDoc = ClassDoc {
 /// `rule:tooling/the-terminal-is-restored-on-every-exit-path` to be enforceable.
 // rank: 610
 pub(crate) const LIVE: CoreClass = CoreClass {
+    properties: &[],
     name: LIVE_NAME,
     doc: Some(&LIVE_CARD),
     methods: &[],
@@ -927,6 +929,7 @@ const PROGRESS_CARD: ClassDoc = ClassDoc {
 /// one is neither — which is why this class has a counter and no `set`.
 // rank: 620
 pub(crate) const PROGRESS: CoreClass = CoreClass {
+    properties: &[],
     name: PROGRESS_NAME,
     doc: Some(&PROGRESS_CARD),
     methods: &[],
@@ -1986,6 +1989,7 @@ const TEXT_CARD: ClassDoc = ClassDoc {
 /// `rule:security/capture-answers-the-carrier`.
 // rank: 580
 pub(crate) const TEXT: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&TEXT_CARD),
     methods: &[
@@ -2494,6 +2498,7 @@ const COLOR_CARD: ClassDoc = ClassDoc {
 /// the `Core\Cli\Text` carrier has something to wear that is not a grammar.
 // rank: 590
 pub(crate) const COLOR: CoreClass = CoreClass {
+    properties: &[],
     name: COLOR_NAME,
     doc: Some(&COLOR_CARD),
     methods: &[
@@ -2734,6 +2739,7 @@ const STYLE_CARD: ClassDoc = ClassDoc {
 /// options, R20's immutability for everything after.
 // rank: 600
 pub(crate) const STYLE: CoreClass = CoreClass {
+    properties: &[],
     name: STYLE_NAME,
     doc: Some(&STYLE_CARD),
     methods: &[CoreMethod {

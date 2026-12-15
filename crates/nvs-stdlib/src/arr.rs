@@ -196,6 +196,7 @@ pub const CASE_KEYS: &[&str] = &["nvs_core_arr_group_by", "nvs_core_arr_flip"];
 /// per member.
 // rank: 20
 pub const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: r"Core\Arr",
     doc: Some(&CARD),
     methods: &[

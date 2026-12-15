@@ -58,6 +58,7 @@ const CARD: ClassDoc = ClassDoc {
 /// `nvs_runtime::graph`'s, shared with the `spawn` boundary.
 // rank: 420
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: r"Core\Serialize",
     doc: Some(&CARD),
     methods: &[

@@ -180,6 +180,7 @@ const KEY_TY: CoreTy = CoreTy::Instance(KEY_NAME);
 /// password holds exactly one key.
 // rank: 1000
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[
@@ -315,6 +316,7 @@ const DECRYPT_DOC: MethodDoc = MethodDoc {
 /// above takes and nothing else produces one.
 // rank: 1010
 pub(crate) const KEY: CoreClass = CoreClass {
+    properties: &[],
     name: KEY_NAME,
     doc: Some(&KEY_CARD),
     methods: &[

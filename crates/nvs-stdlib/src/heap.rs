@@ -114,6 +114,7 @@ const CARD: ClassDoc = ClassDoc {
 /// member at all ([`crate::registry::CONSTRUCTORS`]).
 // rank: 310
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[],

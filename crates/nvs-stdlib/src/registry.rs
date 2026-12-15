@@ -1997,9 +1997,19 @@ pub struct CoreClass {
     ///
     /// Named rather than merely counted so the one file that writes a slot and
     /// the one that reads it agree on more than a number. Empty for a namespace
-    /// class; nothing outside this crate reads it, since a `Core` instance has
-    /// no property a program can reach ([`CoreTy::Instance`]).
+    /// class. Nothing outside this crate reads it: a program reaches a slot
+    /// only through [`Self::properties`].
     pub slots: &'static [&'static str],
+    /// The read-only properties a program reads off an instance —
+    /// `$class->name` on a `Core\Program\FoundClass` row. Each names one of
+    /// [`Self::slots`], and a write to one does not compile, under the code a
+    /// write to any read-only property gets. Completion and hover read this
+    /// roster as they read [`Self::instance`].
+    ///
+    /// `Core\Program\FoundClass` is the only class that fills it
+    /// (`rule:programs/classes`), so every other class carries an empty slice
+    /// and pays nothing.
+    pub properties: &'static [CoreProperty],
     /// Its constants — empty for a class that has none, which is most of them.
     pub constants: &'static [CoreConst],
     /// Its own card, or `None` for a class that landed before classes carried
@@ -2007,6 +2017,22 @@ pub struct CoreClass {
     /// the card's `short` beside the class's name, which is the one place a
     /// reader meets a class before its members.
     pub doc: Option<&'static ClassDoc>,
+}
+
+/// One read-only property of a `Core` instance — [`CoreClass::properties`].
+///
+/// The name is also the slot it reads: it is one of [`CoreClass::slots`],
+/// and `a_core_property_names_one_of_its_slots` holds that.
+#[derive(Clone, Copy, Debug)]
+pub struct CoreProperty {
+    /// The property's name, `camelCase`, as a program writes it after `->`.
+    pub name: &'static str,
+    /// Its type, over the class's own [`GENERIC_CLASSES`] parameters where it
+    /// names one.
+    pub ty: CoreTy,
+    /// Its card: what the value is, in one or two sentences
+    /// (`rule:core-api/reference-card`). Empty means "not written yet".
+    pub desc: &'static str,
 }
 
 /// One class's reference documentation — `rule:core-api/reference-card`'s
@@ -4552,7 +4578,45 @@ pub const GENERIC_CLASSES: &[(&str, &[&str])] = &[
     // `tainted string` for request bytes, so the cells follow the source
     // (`CELL_CLASSES`).
     (crate::csv::ROWS_NAME, &["T"]),
+    // `Core\Program::classes`' row: the listed type, the `create` signature
+    // and the attribute declaration of `withAttribute`. The one entry with
+    // defaults for its trailing parameters, in `GENERIC_DEFAULTS`.
+    (crate::program::FOUND_CLASS_NAME, &["T", "C", "A"]),
 ];
+
+/// What a written type fills in for a generic `Core` class's trailing
+/// parameter it leaves out — [`GENERIC_DEFAULTS`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TypeDefault {
+    /// `callable(): P`, over the type written for the class's parameter `P`.
+    CallableReturning(&'static str),
+    /// `null`.
+    Null,
+}
+
+/// The defaults of a [`GENERIC_CLASSES`] entry's trailing parameters, last
+/// parameter last. A written type may leave out any run of trailing
+/// parameters that has a default, and a parameter without one is always
+/// written.
+///
+/// `Core\Program\FoundClass` is the one entry (`rule:programs/classes`):
+/// `FoundClass<T>` is `FoundClass<T, callable(): T, null>`, and
+/// `FoundClass<T, C>` is `FoundClass<T, C, null>`. A roster beside
+/// [`GENERIC_CLASSES`] rather than a third column on it, so the twelve
+/// readers of that roster's arity stay as they are.
+pub const GENERIC_DEFAULTS: &[(&str, &[TypeDefault])] = &[(
+    crate::program::FOUND_CLASS_NAME,
+    &[TypeDefault::CallableReturning("T"), TypeDefault::Null],
+)];
+
+/// The defaults of `class`'s trailing type parameters, or an empty slice.
+#[must_use]
+pub fn class_type_defaults(class: &str) -> &'static [TypeDefault] {
+    GENERIC_DEFAULTS
+        .iter()
+        .find(|(name, _)| *name == class)
+        .map_or(&[], |(_, defaults)| *defaults)
+}
 
 /// The generic `Core` classes whose type arguments are slices of the bytes a
 /// contagious member read. A tainted argument to that member taints each
@@ -7626,6 +7690,46 @@ mod tests {
             for arm in arms {
                 if let CoreTy::Instance(name) = arm {
                     assert!(class(name).is_some(), "{}: no class {name}", alias.name);
+                }
+            }
+        }
+    }
+
+    /// A [`CoreProperty`] reads the slot of its own name, so every property
+    /// names one of its class's [`CoreClass::slots`], and no two properties of
+    /// a class share a name. A [`GENERIC_DEFAULTS`] entry is a generic class
+    /// with fewer defaults than parameters, and a `CallableReturning` default
+    /// names one of that class's parameters.
+    #[test]
+    fn a_core_property_names_one_of_its_slots() {
+        for class in CLASSES {
+            for (at, property) in class.properties.iter().enumerate() {
+                assert!(
+                    class.slots.contains(&property.name),
+                    "{}::${} names no slot of its class",
+                    class.name,
+                    property.name
+                );
+                assert!(
+                    class.properties[..at]
+                        .iter()
+                        .all(|earlier| earlier.name != property.name),
+                    "{}::${} is declared twice",
+                    class.name,
+                    property.name
+                );
+            }
+        }
+        for (class, defaults) in GENERIC_DEFAULTS {
+            let params = class_type_params(class)
+                .unwrap_or_else(|| panic!("{class} has defaults and is not generic"));
+            assert!(
+                defaults.len() < params.len(),
+                "{class}'s first type parameter is always written"
+            );
+            for default in *defaults {
+                if let TypeDefault::CallableReturning(param) = default {
+                    assert!(params.contains(param), "{class} has no parameter {param}");
                 }
             }
         }

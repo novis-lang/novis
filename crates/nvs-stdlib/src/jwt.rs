@@ -437,6 +437,7 @@ const VERIFY_ISSUED_OPTIONS: &[CoreOption] = &[
 /// comes back as `tainted string`.
 // rank: 980
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[
@@ -828,6 +829,7 @@ const READ_OPTIONS: &[CoreOption] = &[CoreOption {
 /// a document that is wrong is refused whole.
 // rank: 990
 pub(crate) const KEY_SET: CoreClass = CoreClass {
+    properties: &[],
     name: KEY_SET_NAME,
     doc: Some(&KEY_SET_CARD),
     methods: &[CoreMethod {

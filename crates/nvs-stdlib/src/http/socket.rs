@@ -221,6 +221,7 @@ impl Drop for Open {
 /// gets one shape whichever end of the wire it arrived at.
 // rank: 1200
 pub(crate) const SOCKET: CoreClass = CoreClass {
+    properties: &[],
     name: SOCKET_NAME,
     doc: Some(&SOCKET_CARD),
     methods: &[],

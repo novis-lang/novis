@@ -54,6 +54,7 @@ const CARD: ClassDoc = ClassDoc {
 /// callable is held by the request's context and not by the module.
 // rank: 840
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[

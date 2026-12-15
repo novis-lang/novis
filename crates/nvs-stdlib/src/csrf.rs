@@ -140,6 +140,7 @@ const CARD: ClassDoc = ClassDoc {
 /// ways" against `Core\SignedCookie`.
 // rank: 960
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[

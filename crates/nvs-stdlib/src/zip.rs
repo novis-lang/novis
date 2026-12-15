@@ -184,6 +184,7 @@ const CARD: ClassDoc = ClassDoc {
 /// reader rather than in an extraction a caller can decline to use.
 // rank: 1130
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[

@@ -674,6 +674,7 @@ const CARD: ClassDoc = ClassDoc {
 /// language feature, and `Core\Test` is the same `QName` `#[Test]` names.
 // rank: 460
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[
@@ -1140,6 +1141,7 @@ pub(crate) const RESPONSE_NAME: &str = r"Core\Test\Response";
 /// `Core`-owned instance rather than a shape.
 // rank: 470
 pub(crate) const RESPONSE: CoreClass = CoreClass {
+    properties: &[],
     name: RESPONSE_NAME,
     doc: Some(&RESPONSE_CARD),
     methods: &[],
@@ -1318,6 +1320,7 @@ pub(crate) const SENT_REQUEST_NAME: &str = r"Core\Test\SentRequest";
 /// readonly because the call it describes has already been made.
 // rank: 480
 pub(crate) const SENT_REQUEST: CoreClass = CoreClass {
+    properties: &[],
     name: SENT_REQUEST_NAME,
     doc: Some(&SENT_REQUEST_CARD),
     methods: &[],

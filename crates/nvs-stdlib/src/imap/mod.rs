@@ -92,6 +92,7 @@ const VALIDITY: usize = 3;
 /// `Core\Imap` — one static member.
 // rank: 890
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[CoreMethod {
@@ -112,6 +113,7 @@ pub(crate) const CLASS: CoreClass = CoreClass {
 /// `Core\Imap\Mailbox` — one open session.
 // rank: 891
 pub(crate) const MAILBOX: CoreClass = CoreClass {
+    properties: &[],
     name: MAILBOX_NAME,
     doc: Some(&MAILBOX_CARD),
     methods: &[],
@@ -191,6 +193,7 @@ const LIMIT: usize = 6;
 /// `Core\Imap\Folder` — one folder of an open session.
 // rank: 892
 pub(crate) const FOLDER_CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: FOLDER_NAME,
     doc: Some(&FOLDER_CARD),
     methods: &[],

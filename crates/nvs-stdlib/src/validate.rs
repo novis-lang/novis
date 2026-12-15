@@ -176,6 +176,7 @@ pub(crate) const NAME: &str = r"Core\Validate";
 /// class are `examples/collect.nvs` and `conformance_coverage.rs`.
 // rank: 430
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[

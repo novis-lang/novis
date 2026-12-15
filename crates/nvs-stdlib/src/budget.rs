@@ -69,6 +69,7 @@ const CARD: ClassDoc = ClassDoc {
 /// here, and why the process's own memory stays on `Core\Os`.
 // rank: 690
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[

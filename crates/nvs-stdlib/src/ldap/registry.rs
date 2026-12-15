@@ -215,6 +215,7 @@ const CONNECTION_CARD: ClassDoc = ClassDoc {
 /// program's settings under `ldap.open`.
 // rank: 1610
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[
@@ -488,6 +489,7 @@ const READ_OPTIONS: &[CoreOption] = &[CoreOption {
 /// table, which [`super::held`] reads back.
 // rank: 1620
 pub(crate) const CONNECTION: CoreClass = CoreClass {
+    properties: &[],
     name: CONNECTION_NAME,
     doc: Some(&CONNECTION_CARD),
     methods: &[],
@@ -1072,6 +1074,7 @@ const CHANGE_ERRORS: &[ErrorDoc] = &[ErrorDoc {
 /// unencoded until `modify` sends it. `super::write`'s module doc says why.
 // rank: 1670
 pub(crate) const CHANGE: CoreClass = CoreClass {
+    properties: &[],
     name: CHANGE_NAME,
     doc: Some(&CHANGE_CARD),
     methods: &[
@@ -1168,6 +1171,7 @@ const ENTRIES_CARD: ClassDoc = ClassDoc {
 /// calls. `super::search`'s module doc says what each slot is.
 // rank: 1630
 pub(crate) const ENTRIES: CoreClass = CoreClass {
+    properties: &[],
     name: ENTRIES_NAME,
     doc: Some(&ENTRIES_CARD),
     methods: &[],
@@ -1208,6 +1212,7 @@ const CHANGES_CARD: ClassDoc = ClassDoc {
 /// slot is.
 // rank: 1640
 pub(crate) const CHANGES_SET: CoreClass = CoreClass {
+    properties: &[],
     name: CHANGES_NAME,
     doc: Some(&CHANGES_CARD),
     methods: &[],
@@ -1276,6 +1281,7 @@ const ATTRIBUTE_NAME_PARAM: ParamDoc = ParamDoc {
 /// and `super::value`'s what each typed reader accepts.
 // rank: 1650
 pub(crate) const ENTRY: CoreClass = CoreClass {
+    properties: &[],
     name: ENTRY_NAME,
     doc: Some(&ENTRY_CARD),
     methods: &[],
@@ -1695,6 +1701,7 @@ const fn filter_compare(
 /// slot is.
 // rank: 1660
 pub(crate) const FILTER: CoreClass = CoreClass {
+    properties: &[],
     name: FILTER_NAME,
     doc: Some(&FILTER_CARD),
     methods: &[
@@ -2034,6 +2041,7 @@ const DN_PART_ERRORS: &[ErrorDoc] = &[ErrorDoc {
 /// gives back is `tainted`.
 // rank: 1680
 pub(crate) const DN: CoreClass = CoreClass {
+    properties: &[],
     name: DN_NAME,
     doc: Some(&DN_CARD),
     methods: &[
@@ -2221,6 +2229,7 @@ const SID_CARD: ClassDoc = ClassDoc {
 /// bodies are `super::sid`'s.
 // rank: 1690
 pub(crate) const SID: CoreClass = CoreClass {
+    properties: &[],
     name: SID_NAME,
     doc: Some(&SID_CARD),
     methods: &[CoreMethod {
@@ -2353,6 +2362,7 @@ const AD_BITS: &[CoreTy] = &[CoreTy::Text(Qual::Sink), CoreTy::Int];
 /// The bodies are `super::search`'s, beside the other filter constructors.
 // rank: 1700
 pub(crate) const AD: CoreClass = CoreClass {
+    properties: &[],
     name: AD_NAME,
     doc: Some(&AD_CARD),
     methods: &[
@@ -2520,6 +2530,7 @@ const ACCOUNT_FLAGS_CARD: ClassDoc = ClassDoc {
 /// doc says what its slots are.
 // rank: 1710
 pub(crate) const ACCOUNT_FLAGS: CoreClass = CoreClass {
+    properties: &[],
     name: ACCOUNT_FLAGS_NAME,
     doc: Some(&ACCOUNT_FLAGS_CARD),
     methods: &[],
@@ -2820,6 +2831,7 @@ const GROUP_TYPE_CARD: ClassDoc = ClassDoc {
 /// `nvs_ldap::value::GROUP_TYPE_FLAGS` names, in its order.
 // rank: 1720
 pub(crate) const GROUP_TYPE: CoreClass = CoreClass {
+    properties: &[],
     name: GROUP_TYPE_NAME,
     doc: Some(&GROUP_TYPE_CARD),
     methods: &[],

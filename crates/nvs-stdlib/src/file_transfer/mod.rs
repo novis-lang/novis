@@ -165,6 +165,7 @@ const fn member(
 /// `Core\FileTransfer` — one static member.
 // rank: 893
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[CoreMethod {
@@ -185,6 +186,7 @@ pub(crate) const CLASS: CoreClass = CoreClass {
 /// `Core\FileTransfer\Connection` — one open connection.
 // rank: 894
 pub(crate) const CONNECTION: CoreClass = CoreClass {
+    properties: &[],
     name: CONNECTION_NAME,
     doc: Some(&CONNECTION_CARD),
     methods: &[],
@@ -350,6 +352,7 @@ const fn entry_text_member(
 /// `Core\FileTransfer\Entry` — one file, folder or link on the server.
 // rank: 895
 pub(crate) const ENTRY: CoreClass = CoreClass {
+    properties: &[],
     name: ENTRY_NAME,
     doc: Some(&ENTRY_CARD),
     methods: &[],
@@ -431,6 +434,7 @@ pub(crate) const ENTRY: CoreClass = CoreClass {
 /// members: it is its own iterator, as `Core\IO\Walk` is.
 // rank: 896
 pub(crate) const LISTING: CoreClass = CoreClass {
+    properties: &[],
     name: LISTING_NAME,
     doc: Some(&LISTING_CARD),
     methods: &[],
@@ -442,6 +446,7 @@ pub(crate) const LISTING: CoreClass = CoreClass {
 /// `Core\FileTransfer\Walk` — every entry below a folder, read while the loop runs.
 // rank: 897
 pub(crate) const WALK_CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: WALK_NAME,
     doc: Some(&WALK_CARD),
     methods: &[],
@@ -453,6 +458,7 @@ pub(crate) const WALK_CLASS: CoreClass = CoreClass {
 /// `Core\FileTransfer\Chunks` — the chunks of one download, read while the loop runs.
 // rank: 898
 pub(crate) const CHUNKS: CoreClass = CoreClass {
+    properties: &[],
     name: CHUNKS_NAME,
     doc: Some(&CHUNKS_CARD),
     methods: &[],

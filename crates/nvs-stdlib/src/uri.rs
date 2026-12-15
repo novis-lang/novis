@@ -404,6 +404,7 @@ pub const NAME: &str = r"Core\Uri";
 /// not a regex — and nothing here is a second thing.
 // rank: 370
 pub const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[

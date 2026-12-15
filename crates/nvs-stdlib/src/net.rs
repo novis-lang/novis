@@ -245,6 +245,7 @@ const CARD: ClassDoc = ClassDoc {
 /// doc is the home of what each one asks.
 // rank: 1270
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[
@@ -528,6 +529,7 @@ const LISTEN_LOCAL_DOC: MethodDoc = MethodDoc {
 /// is the same shape over a descriptor and landed first.
 // rank: 1280
 pub(crate) const STREAM: CoreClass = CoreClass {
+    properties: &[],
     name: STREAM_NAME,
     doc: Some(&STREAM_CARD),
     methods: &[],
@@ -672,6 +674,7 @@ const STREAM_CLOSE_DOC: MethodDoc = MethodDoc {
 /// already holds is a member on that socket, not another way to open one.
 // rank: 1290
 pub(crate) const LISTENER: CoreClass = CoreClass {
+    properties: &[],
     name: LISTENER_NAME,
     doc: Some(&LISTENER_CARD),
     methods: &[],
@@ -792,6 +795,7 @@ const LISTENER_CLOSE_DOC: MethodDoc = MethodDoc {
 /// because that is where a datagram's address is named at all.
 // rank: 1300
 pub(crate) const DATAGRAM: CoreClass = CoreClass {
+    properties: &[],
     name: DATAGRAM_NAME,
     doc: Some(&DATAGRAM_CARD),
     methods: &[],
@@ -991,6 +995,7 @@ const DATAGRAM_CLOSE_DOC: MethodDoc = MethodDoc {
 /// and `stream_socket_recvfrom`'s row has to be answered by something.
 // rank: 1310
 pub(crate) const MESSAGE: CoreClass = CoreClass {
+    properties: &[],
     name: MESSAGE_NAME,
     doc: Some(&MESSAGE_CARD),
     methods: &[],

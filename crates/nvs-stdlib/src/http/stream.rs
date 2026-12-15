@@ -184,6 +184,7 @@ const STREAM_CARD: ClassDoc = ClassDoc {
 /// the first of them to name it rather than read by all four.
 // rank: 1210
 pub(crate) const STREAM: CoreClass = CoreClass {
+    properties: &[],
     name: STREAM_NAME,
     doc: Some(&STREAM_CARD),
     methods: &[],
@@ -448,6 +449,7 @@ const SAVE_TO_DOC: MethodDoc = MethodDoc {
 /// One server-sent event, which is what the first of those four frames.
 // rank: 1220
 pub(crate) const EVENT: CoreClass = CoreClass {
+    properties: &[],
     name: EVENT_NAME,
     doc: Some(&EVENT_CARD),
     methods: &[],
@@ -532,6 +534,7 @@ const ID_DOC: MethodDoc = MethodDoc {
 /// implementation.
 // rank: 1230
 pub(crate) const EVENTS: CoreClass = CoreClass {
+    properties: &[],
     name: EVENTS_NAME,
     doc: Some(&EVENTS_CARD),
     methods: &[],
@@ -549,6 +552,7 @@ const EVENTS_CARD: ClassDoc = ClassDoc {
 /// `lines()`' walk. See [`EVENTS`].
 // rank: 1240
 pub(crate) const LINES: CoreClass = CoreClass {
+    properties: &[],
     name: LINES_NAME,
     doc: Some(&LINES_CARD),
     methods: &[],
@@ -566,6 +570,7 @@ const LINES_CARD: ClassDoc = ClassDoc {
 /// `chunks()`' walk. See [`EVENTS`].
 // rank: 1250
 pub(crate) const CHUNKS: CoreClass = CoreClass {
+    properties: &[],
     name: CHUNKS_NAME,
     doc: Some(&CHUNKS_CARD),
     methods: &[],

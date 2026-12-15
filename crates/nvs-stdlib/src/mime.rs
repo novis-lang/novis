@@ -212,6 +212,7 @@ const CARD: ClassDoc = ClassDoc {
 /// language, and why nothing here reads a file name.
 // rank: 1120
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[

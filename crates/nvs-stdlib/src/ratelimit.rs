@@ -176,6 +176,7 @@ const OPTIONS: &[CoreOption] = &[
 /// deployment has one.
 // rank: 1360
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[
@@ -360,6 +361,7 @@ const CONSUME_LOCALLY_DOC: MethodDoc = MethodDoc {
 /// program can reach.
 // rank: 1370
 pub(crate) const DECISION: CoreClass = CoreClass {
+    properties: &[],
     name: DECISION_NAME,
     doc: Some(&DECISION_CARD),
     methods: &[],

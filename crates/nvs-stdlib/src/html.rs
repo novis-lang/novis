@@ -207,6 +207,7 @@ const MARKUP_CARD: ClassDoc = ClassDoc {
 /// [`crate::html`] owns why `sanitize` and the WHATWG parser are not here.
 // rank: 1030
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: r"Core\Html",
     doc: Some(&CARD),
     methods: &[
@@ -364,6 +365,7 @@ pub const MARKUP_NAME: &str = nvs_runtime::CARRIER_HTML_MARKUP;
 /// constructor.
 // rank: 1040
 pub(crate) const MARKUP: CoreClass = CoreClass {
+    properties: &[],
     name: MARKUP_NAME,
     doc: Some(&MARKUP_CARD),
     methods: &[],

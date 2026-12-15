@@ -349,6 +349,7 @@ const PREVIEW_DOC: MethodDoc = MethodDoc {
 /// `mail()`'s fourth argument has no successor here.
 // rank: 880
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[
@@ -412,6 +413,7 @@ const ADDRESS_DISPLAY: usize = 1;
 /// is content and never a header.
 // rank: 881
 pub(crate) const ADDRESS: CoreClass = CoreClass {
+    properties: &[],
     name: ADDRESS_NAME,
     doc: Some(&ADDRESS_CARD),
     methods: &[CoreMethod {

@@ -202,6 +202,7 @@ pub(crate) const WRITER_NAME: &str = r"Core\Xml\Writer";
 /// this one.
 // rank: 1050
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[
@@ -333,6 +334,7 @@ const NAMESPACE_SLOT: usize = 5;
 /// reason: this is the value both parsers answer with.
 // rank: 1060
 pub(crate) const NODE: CoreClass = CoreClass {
+    properties: &[],
     name: NODE_NAME,
     doc: Some(&NODE_CARD),
     methods: &[],
@@ -590,6 +592,7 @@ const KIND_ENUM_DOC: EnumDoc = EnumDoc {
 /// operation is, so which shape a program uses is settled at the door.
 // rank: 1070
 pub(crate) const READER: CoreClass = CoreClass {
+    properties: &[],
     name: READER_NAME,
     doc: Some(&READER_CARD),
     methods: &[],
@@ -729,6 +732,7 @@ const WINDOW_SLOT: usize = 7;
 /// reachable through the other.
 // rank: 1080
 pub(crate) const WRITER: CoreClass = CoreClass {
+    properties: &[],
     name: WRITER_NAME,
     doc: Some(&WRITER_CARD),
     methods: &[],

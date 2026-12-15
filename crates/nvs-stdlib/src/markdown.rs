@@ -116,6 +116,7 @@ const CALLBACK_PARAMS: [CoreTy; 4] = [
 /// later stages of the `markdown` goal add beside it.
 // rank: 1045
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: r"Core\Markdown",
     doc: Some(&CARD),
     methods: &[
@@ -220,6 +221,7 @@ pub(crate) const UPDATE_NAME: &str = r"Core\Markdown\Update";
 /// and the four callbacks. [`live`] owns the state.
 // rank: 1047
 pub(crate) const LIVE: CoreClass = CoreClass {
+    properties: &[],
     name: LIVE_NAME,
     doc: Some(&LIVE_CARD),
     methods: &[],
@@ -254,6 +256,7 @@ pub(crate) const LIVE: CoreClass = CoreClass {
 /// instance has no property a program can read ([`CoreTy::Instance`]).
 // rank: 1048
 pub(crate) const UPDATE: CoreClass = CoreClass {
+    properties: &[],
     name: UPDATE_NAME,
     doc: Some(&UPDATE_CARD),
     methods: &[],
@@ -401,6 +404,7 @@ pub(crate) const GROUPS_CURRENT_SYMBOL: &str = "nvs_core_markdown_groups_current
 /// [`each`] owns the walk.
 // rank: 1046
 pub(crate) const GROUPS: CoreClass = CoreClass {
+    properties: &[],
     name: GROUPS_NAME,
     doc: Some(&GROUPS_CARD),
     methods: &[],

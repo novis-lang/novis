@@ -54,6 +54,7 @@ const CARD: ClassDoc = ClassDoc {
 /// [`crate::secret`] owns why the `bytes` half is a second name.
 // rank: 870
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: r"Core\Secret",
     doc: Some(&CARD),
     methods: &[

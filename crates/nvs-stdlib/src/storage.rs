@@ -184,6 +184,7 @@ const CARD: ClassDoc = ClassDoc {
 /// twice would be the bug.
 // rank: 890
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[

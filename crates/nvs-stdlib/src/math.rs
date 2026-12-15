@@ -92,6 +92,7 @@ pub const INT_DIV_OVERFLOW: &str = "Core\\Math::quotient's answer does not fit a
 /// reason [`crate::arr::CLASS`] states.
 // rank: 40
 pub const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: r"Core\Math",
     doc: Some(&CARD),
     methods: &[

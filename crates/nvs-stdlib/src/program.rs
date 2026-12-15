@@ -51,8 +51,8 @@
 use nvs_runtime::{Fault, ThrownClass, Value};
 
 use crate::registry::{
-    ClassDoc, Const, CoreClass, CoreField, CoreMethod, CoreTy, ErrorDoc, MethodDoc, ParamDoc, Qual,
-    TextOrigin,
+    ClassDoc, Const, CoreClass, CoreField, CoreMethod, CoreOption, CoreProperty, CoreTy, ErrorDoc,
+    MethodDoc, ParamDoc, Qual, TextOrigin,
 };
 
 /// This class's fully-qualified name, in one place so the registry row and
@@ -120,6 +120,7 @@ const MAKER: CoreTy = CoreTy::Shape(&[&[
 /// [`crate::program`] registers a signature and an aborting body.
 // rank: 560
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&PROGRAM_CARD),
     methods: &[
@@ -154,6 +155,16 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             doc: Some(&CONSTRUCTORS_DOC),
         },
         CoreMethod {
+            name: "classes",
+            names: &[],
+            params: &[CoreTy::Options(&QUERY)],
+            defaults: &[],
+            return_ty: CoreTy::Array(&FOUND),
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_program_classes",
+            doc: Some(&CLASSES_DOC),
+        },
+        CoreMethod {
             name: "id",
             names: &[],
             params: &[],
@@ -169,12 +180,185 @@ pub(crate) const CLASS: CoreClass = CoreClass {
     constants: &[],
 };
 
+/// `Core\Program\FoundClass`'s fully-qualified name — `rule:programs/classes`'
+/// row class.
+pub(crate) const FOUND_CLASS_NAME: &str = r"Core\Program\FoundClass";
+
+/// `classes<T, C>`'s `C`: a `callable(...)` type returning `T`, and
+/// `callable(): T` where the call writes none.
+const QUERY_C: CoreTy = CoreTy::WrittenReturning("C", &T);
+
+/// One row of `classes`' answer: `FoundClass<T, C, A>`. `A` is the attribute
+/// declaration `withAttribute` names, which no type argument writes, so the
+/// row spells it `mixed` for the card and `nvs_types::program` builds the
+/// real type from the call.
+const FOUND: CoreTy = CoreTy::InstanceAt(FOUND_CLASS_NAME, &[T, QUERY_C, CoreTy::Mixed]);
+
+/// The text filters' type. Nullable so an omitted filter passes
+/// [`Const::NeverWritten`], but the call is answered while compiling and no
+/// filter value ever reaches a helper: `nvs_types::program` reads each one
+/// as a literal from the call site.
+const FILTER: CoreTy = CoreTy::Nullable(&CoreTy::Text(Qual::Neutral));
+
+/// `classes`' options bag: the five filters of `rule:programs/classes`, each
+/// optional, all joined with AND.
+const QUERY: [CoreOption; 5] = [
+    CoreOption {
+        name: "hasMethod",
+        ty: FILTER,
+        default: Const::NeverWritten,
+    },
+    CoreOption {
+        name: "declares",
+        ty: FILTER,
+        default: Const::NeverWritten,
+    },
+    CoreOption {
+        name: "withAttribute",
+        ty: FILTER,
+        default: Const::NeverWritten,
+    },
+    CoreOption {
+        name: "inNamespace",
+        ty: FILTER,
+        default: Const::NeverWritten,
+    },
+    CoreOption {
+        name: "alsoIs",
+        ty: CoreTy::Nullable(&CoreTy::Array(&CoreTy::Text(Qual::Neutral))),
+        default: Const::NeverWritten,
+    },
+];
+
+/// One entry of a row's `matches`: one place the attribute `A` is written.
+const MATCH: CoreTy = CoreTy::Shape(&[&[
+    CoreField {
+        name: "member",
+        ty: CoreTy::Text(Qual::Neutral),
+        default: None,
+    },
+    CoreField {
+        name: "target",
+        ty: CoreTy::Text(Qual::Neutral),
+        default: None,
+    },
+    CoreField {
+        name: "attribute",
+        ty: CoreTy::Var("A"),
+        default: None,
+    },
+]]);
+
+/// The row class of `classes`: one listed class, read through two read-only
+/// properties and `create`. A program cannot make one; it receives it from
+/// `classes`, whose answer `nvs_types::program` builds, so its members are
+/// signatures with aborting bodies until `rule:programs/classes`' lowering
+/// lands.
+// rank: 565
+pub(crate) const FOUND_CLASS: CoreClass = CoreClass {
+    properties: &[
+        CoreProperty {
+            name: "name",
+            ty: CoreTy::Text(Qual::Neutral),
+            desc: "The full name of the class, such as `App\\Admin\\Page`.",
+        },
+        CoreProperty {
+            name: "matches",
+            ty: CoreTy::Array(&MATCH),
+            desc: "One entry for each place the attribute of `withAttribute` is written on the \
+                   class. `target` is `'class'`, `'method'` or `'property'`. `member` is the name \
+                   of the method or property, and `''` for the class. Only a query with \
+                   `withAttribute` has this property.",
+        },
+    ],
+    name: FOUND_CLASS_NAME,
+    doc: Some(&FOUND_CLASS_CARD),
+    methods: &[],
+    instance: &[CoreMethod {
+        name: "create",
+        names: &["arguments"],
+        params: &[CoreTy::Variadic(&CoreTy::Mixed)],
+        defaults: &[],
+        return_ty: CoreTy::Var("T"),
+        text: TextOrigin::Unmarked,
+        symbol: "nvs_core_program_found_class_create",
+        doc: Some(&CREATE_DOC),
+    }],
+    slots: &["name", "matches", "class"],
+    constants: &[],
+};
+
+/// `Core\Program::classes`' reference card — `rule:core-api/reference-card`.
+const CLASSES_DOC: MethodDoc = MethodDoc {
+    short: "Returns every class of the program that matches a query. You may write an interface \
+            or a class `T` between `<` and `>`: `Core\\Program::classes<Plugin>()`. Then only \
+            classes that are a `T` are in the list. Each filter is optional, and a class must \
+            match all of them. You write each filter value directly in the call. Novis finds the classes when it compiles the program, so nothing \
+            is searched while it runs.",
+    params: &[
+        ParamDoc {
+            name: "hasMethod",
+            desc: "The class has a method of this name. An inherited method counts.",
+            shape: &[],
+        },
+        ParamDoc {
+            name: "declares",
+            desc: "The class itself declares a method of this name. An inherited method does \
+                   not count.",
+            shape: &[],
+        },
+        ParamDoc {
+            name: "withAttribute",
+            desc: "The attribute `X::class` is written on the class, on one of its methods or on \
+                   one of its properties. Each row then has `matches`.",
+            shape: &[],
+        },
+        ParamDoc {
+            name: "inNamespace",
+            desc: "The full class name starts with this namespace. `App\\Admin` lists \
+                   `App\\Admin\\Page` but not `App\\AdminTools\\Page`.",
+            shape: &[],
+        },
+        ParamDoc {
+            name: "alsoIs",
+            desc: "An array of `X::class`. The class must also be each of these interfaces or \
+                   classes.",
+            shape: &[],
+        },
+    ],
+    ret: "An array of `Core\\Program\\FoundClass<T>`, one for each class, sorted by full class \
+          name. Abstract classes are not included. The array is empty when no class matches.",
+    errors: &[],
+};
+
+/// `Core\Program\FoundClass`'s class card — `rule:core-api/reference-card`.
+const FOUND_CLASS_CARD: ClassDoc = ClassDoc {
+    short: "One class that `Core\\Program::classes` found. `name` is the full class name, and \
+            `create` creates a new object of the class.",
+};
+
+/// `Core\Program\FoundClass::create`'s reference card — `rule:core-api/reference-card`.
+const CREATE_DOC: MethodDoc = MethodDoc {
+    short: "Creates a new object of the class. The arguments are the parameters of the function \
+            type `C` of the query: `Core\\Program::classes<Tab, callable(Db): Tab>()` gives \
+            `$class->create($db)`. Without `C`, `create` takes no arguments.",
+    params: &[ParamDoc {
+        name: "arguments",
+        desc: "The arguments for the constructor, in the order `C` names them.",
+        shape: &[],
+    }],
+    ret: "A new object of the class, as a `T`. A class whose constructor does not accept these \
+          arguments does not compile.",
+    errors: &[],
+};
+
 /// `Core\Program`'s class card — `rule:core-api/reference-card`.
 const PROGRAM_CARD: ClassDoc = ClassDoc {
     short: "Information about the whole program. `implementing` returns a new object of every \
             class that implements an interface or extends a class. `implementingWith` returns the \
             same objects, each with one attribute of its class. `constructors` returns a function \
-            for each of these classes, which creates an object with the arguments you pass. Novis \
+            for each of these classes, which creates an object with the arguments you pass. \
+            `classes` returns every class that matches a query. Novis \
             finds these classes when it compiles the program, so nothing is searched while it \
             runs. `id` returns a text that identifies this version of the program.",
 };
@@ -247,7 +431,9 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
         "nvs_core_program_implementing"
         | "nvs_core_program_implementing_with"
-        | "nvs_core_program_constructors" => (expanded_at_compile_time as *const ()).cast(),
+        | "nvs_core_program_constructors"
+        | "nvs_core_program_classes"
+        | "nvs_core_program_found_class_create" => (expanded_at_compile_time as *const ()).cast(),
         "nvs_core_program_id" => (nvs_core_program_id as *const ()).cast(),
         _ => return None,
     }))

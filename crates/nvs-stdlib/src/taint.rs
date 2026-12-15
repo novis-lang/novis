@@ -71,6 +71,7 @@ const CARD: ClassDoc = ClassDoc {
 /// one writes [`Qual::Launder`](crate::registry::Qual::Launder) and names no single sink.
 // rank: 860
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: r"Core\Taint",
     doc: Some(&CARD),
     methods: &[

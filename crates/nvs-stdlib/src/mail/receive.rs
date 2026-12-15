@@ -155,6 +155,7 @@ const fn reader(
 /// `Core\Mail\Message` — one received message.
 // rank: 884
 pub(crate) const MESSAGE: CoreClass = CoreClass {
+    properties: &[],
     name: MESSAGE_NAME,
     doc: Some(&CARD),
     methods: &[CoreMethod {

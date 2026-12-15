@@ -131,6 +131,7 @@ const CARD: ClassDoc = ClassDoc {
 /// in the instance's own slots rather than in the host.
 // rank: 520
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[],

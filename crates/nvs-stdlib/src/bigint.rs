@@ -156,6 +156,7 @@ const CARD: ClassDoc = ClassDoc {
 /// other.
 // rank: 60
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[

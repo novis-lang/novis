@@ -64,6 +64,7 @@ pub(crate) const NEW: CoreMethod = CoreMethod {
 /// spends.
 // rank: 300
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[],

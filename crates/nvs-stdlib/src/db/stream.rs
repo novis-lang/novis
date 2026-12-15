@@ -88,6 +88,7 @@ const STREAM_CARD: ClassDoc = ClassDoc {
 /// exist until the walk asks the server for it.
 // rank: 1530
 pub(crate) const STREAM: CoreClass = CoreClass {
+    properties: &[],
     name: STREAM_NAME,
     doc: Some(&STREAM_CARD),
     methods: &[],

@@ -124,6 +124,7 @@ const CARD: ClassDoc = ClassDoc {
 /// `rule:testing/debug-surface`'s start and stop pair per probe and the coverage read-back.
 // rank: 450
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[

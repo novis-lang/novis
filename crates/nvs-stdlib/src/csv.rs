@@ -242,6 +242,7 @@ const ROWS_CARD: ClassDoc = ClassDoc {
 /// `Core\Csv`'s registry rows.
 // rank: 400
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[
@@ -365,6 +366,7 @@ const ROWS_RECORD_AT: usize = 2;
 /// been read yet cannot be in a snapshot.
 // rank: 410
 pub(crate) const ROWS: CoreClass = CoreClass {
+    properties: &[],
     name: ROWS_NAME,
     doc: Some(&ROWS_CARD),
     methods: &[],

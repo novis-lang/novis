@@ -92,6 +92,7 @@ const CARD: ClassDoc = ClassDoc {
 /// [`CAPABILITIES`](crate::registry::CAPABILITIES), and `rule:security/capability-check-at-the-door`'s doors are what make it need one.
 // rank: 140
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[
@@ -1414,6 +1415,7 @@ const STDIN_STREAM_CARD: ClassDoc = ClassDoc {
 /// what it chose to keep, under the request's memory limit.
 // rank: 160
 pub(crate) const STDIN_STREAM: CoreClass = CoreClass {
+    properties: &[],
     name: STDIN_STREAM_NAME,
     doc: Some(&STDIN_STREAM_CARD),
     methods: &[],
@@ -1560,6 +1562,7 @@ const FILE_CARD: ClassDoc = ClassDoc {
 /// same shape and landed first.
 // rank: 170
 pub(crate) const FILE: CoreClass = CoreClass {
+    properties: &[],
     name: FILE_NAME,
     doc: Some(&FILE_CARD),
     methods: &[],
@@ -1975,6 +1978,7 @@ const LINES_CARD: ClassDoc = ClassDoc {
 /// carries the iteration trio itself.
 // rank: 150
 pub(crate) const LINES: CoreClass = CoreClass {
+    properties: &[],
     name: LINES_NAME,
     doc: Some(&LINES_CARD),
     methods: &[],
@@ -2084,6 +2088,7 @@ const WALK_CARD: ClassDoc = ClassDoc {
 /// and why it carries the iteration trio itself.
 // rank: 160
 pub(crate) const WALK: CoreClass = CoreClass {
+    properties: &[],
     name: WALK_NAME,
     doc: Some(&WALK_CARD),
     methods: &[],
@@ -2214,6 +2219,7 @@ const ENTRY_IS_LINK_DOC: MethodDoc = MethodDoc {
 /// on it.
 // rank: 165
 pub(crate) const ENTRY: CoreClass = CoreClass {
+    properties: &[],
     name: ENTRY_NAME,
     doc: Some(&ENTRY_CARD),
     methods: &[],
@@ -2365,6 +2371,7 @@ const METADATA_CARD: ClassDoc = ClassDoc {
 /// `Core\IO` without that being `rule:core-api/shape-rules` R17's two spellings.
 // rank: 180
 pub(crate) const METADATA: CoreClass = CoreClass {
+    properties: &[],
     name: METADATA_NAME,
     doc: Some(&METADATA_CARD),
     methods: &[],

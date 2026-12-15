@@ -51,6 +51,7 @@ const fn reader(
 /// `tainted`, for the reason `Core\Test\SentRequest` gives: the program wrote it.
 // rank: 481
 pub(crate) const SENT_COMMAND: CoreClass = CoreClass {
+    properties: &[],
     name: SENT_COMMAND_NAME,
     doc: Some(&SENT_COMMAND_CARD),
     methods: &[],

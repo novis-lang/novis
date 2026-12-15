@@ -143,6 +143,7 @@ const CARD: ClassDoc = ClassDoc {
 /// and `all`; [`crate::env`]'s module doc owns why.
 // rank: 650
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: r"Core\Env",
     doc: Some(&CARD),
     methods: &[

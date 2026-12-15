@@ -96,6 +96,7 @@ const CARD: ClassDoc = ClassDoc {
 /// members of the `decimal` scalar.
 // rank: 50
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: r"Core\Decimal",
     doc: Some(&CARD),
     methods: &[

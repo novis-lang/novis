@@ -315,6 +315,7 @@ const CARD: ClassDoc = ClassDoc {
 /// owns why, and owns the enum the `method` parameter takes.
 // rank: 380
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[
@@ -789,6 +790,7 @@ const CAPTURE: &CoreTy = &CoreTy::Union(&[
 /// *request*.
 // rank: 390
 pub(crate) const MATCH: CoreClass = CoreClass {
+    properties: &[],
     name: MATCH_NAME,
     doc: Some(&MATCH_CARD),
     methods: &[],

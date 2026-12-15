@@ -86,6 +86,7 @@ const CARD: ClassDoc = ClassDoc {
 /// of the drain of its own.
 // rank: 680
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[CoreMethod {

@@ -159,6 +159,7 @@ const CARD: ClassDoc = ClassDoc {
 /// that module's own doc gives.
 // rank: 1380
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[

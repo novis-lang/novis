@@ -127,6 +127,7 @@ const CARD: ClassDoc = ClassDoc {
 /// `nvs_runtime::commands` owns why the compiled rows cross into the runtime.
 // rank: 630
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[

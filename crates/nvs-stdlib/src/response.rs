@@ -351,6 +351,7 @@ const CARD: ClassDoc = ClassDoc {
 /// the bytes are `echo`'s output and the member adds the `Content-Type`.
 // rank: 760
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[
@@ -648,6 +649,7 @@ const STREAM_CARD: ClassDoc = ClassDoc {
 /// no slots and why there is no member that closes it.
 // rank: 770
 pub(crate) const STREAM: CoreClass = CoreClass {
+    properties: &[],
     name: STREAM_NAME,
     doc: Some(&STREAM_CARD),
     methods: &[],

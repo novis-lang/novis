@@ -76,6 +76,7 @@ const TYPE_OPTIONS: &[CoreOption] = &[CoreOption {
 /// Content-ID slot is which kind it is. `src()` on an attachment that is not inline throws.
 // rank: 882
 pub(crate) const ATTACHMENT: CoreClass = CoreClass {
+    properties: &[],
     name: ATTACHMENT_NAME,
     doc: Some(&CARD),
     methods: &[

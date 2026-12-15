@@ -144,6 +144,7 @@ pub const NAME: &str = r"Core\Uuid";
 /// two were one predicate and R17 keeps one.
 // rank: 340
 pub const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[

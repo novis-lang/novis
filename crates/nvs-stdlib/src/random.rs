@@ -124,6 +124,7 @@ const RANDOM_CARD: ClassDoc = ClassDoc {
 /// `Core\Random`'s registry rows, all seven members.
 // rank: 320
 pub const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&RANDOM_CARD),
     methods: &[
@@ -377,6 +378,7 @@ const SEEDED_CARD: ClassDoc = ClassDoc {
 /// separation, and [`CONSTRUCTORS`](crate::registry::CONSTRUCTORS) is what makes `new` on it resolve.
 // rank: 330
 pub(crate) const SEEDED: CoreClass = CoreClass {
+    properties: &[],
     name: SEEDED_NAME,
     doc: Some(&SEEDED_CARD),
     methods: &[],

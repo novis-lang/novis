@@ -361,6 +361,7 @@ const STREAM_CARD: ClassDoc = ClassDoc {
 /// `Core\Hash`'s registry rows — `of`/`hmac`/`equals`.
 // rank: 350
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[
@@ -519,6 +520,7 @@ pub(crate) const STREAM_NAME: &str = r"Core\Hash\Stream";
 /// than a compression context, and what that spends.
 // rank: 360
 pub(crate) const STREAM: CoreClass = CoreClass {
+    properties: &[],
     name: STREAM_NAME,
     doc: Some(&STREAM_CARD),
     methods: &[],

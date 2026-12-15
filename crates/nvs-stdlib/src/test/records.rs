@@ -62,6 +62,7 @@ const fn reader(
 /// for the reason `Core\Test\Response` is one.
 // rank: 476
 pub(crate) const LOG_RECORD: CoreClass = CoreClass {
+    properties: &[],
     name: LOG_RECORD_NAME,
     doc: Some(&LOG_RECORD_CARD),
     methods: &[],
@@ -113,6 +114,7 @@ const SENT_MAIL_SLOTS: &[&str] = &[
 /// parameters of `Core\Mail::send`, read back.
 // rank: 477
 pub(crate) const SENT_MAIL: CoreClass = CoreClass {
+    properties: &[],
     name: SENT_MAIL_NAME,
     doc: Some(&SENT_MAIL_CARD),
     methods: &[],
@@ -228,6 +230,7 @@ const PUSHED_JOB_SLOTS: &[&str] = &["id", "queue", "script", "arguments", "key",
 /// read back, and the id it returned.
 // rank: 478
 pub(crate) const PUSHED_JOB: CoreClass = CoreClass {
+    properties: &[],
     name: PUSHED_JOB_NAME,
     doc: Some(&PUSHED_JOB_CARD),
     methods: &[],

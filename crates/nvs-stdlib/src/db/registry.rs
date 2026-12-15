@@ -234,6 +234,7 @@ const STEP_CARD: ClassDoc = ClassDoc {
 /// it needs is a `CoreTy` for a shape parameter, not a body.
 // rank: 1490
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[
@@ -371,6 +372,7 @@ const STATEMENT_OPTIONS: &[CoreOption] = &[CoreOption {
 /// members are declared once, as the `*_ROW` consts both classes list.
 // rank: 1500
 pub(crate) const CONNECTION: CoreClass = CoreClass {
+    properties: &[],
     name: CONNECTION_NAME,
     doc: Some(&CONNECTION_CARD),
     methods: &[],
@@ -798,6 +800,7 @@ pub(super) const TRANSACTION_ROW: CoreMethod = CoreMethod {
 /// transaction's alone.
 // rank: 1510
 pub(crate) const TRANSACTION: CoreClass = CoreClass {
+    properties: &[],
     name: TRANSACTION_NAME,
     doc: Some(&TRANSACTION_CARD),
     methods: &[],
@@ -1242,6 +1245,7 @@ pub(super) const COLUMN_TYPE_DOC: EnumDoc = EnumDoc {
 /// readable before a row is.
 // rank: 1520
 pub(crate) const ROWS: CoreClass = CoreClass {
+    properties: &[],
     name: ROWS_NAME,
     doc: Some(&ROWS_CARD),
     methods: &[],
@@ -1365,6 +1369,7 @@ pub(crate) const ROWS: CoreClass = CoreClass {
 /// readers that rule puts in place of PHP's three fetch modes.
 // rank: 1540
 pub(crate) const ROW: CoreClass = CoreClass {
+    properties: &[],
     name: ROW_NAME,
     doc: Some(&ROW_CARD),
     methods: &[],
@@ -1549,6 +1554,7 @@ pub(crate) const ROW: CoreClass = CoreClass {
 /// program can reach.
 // rank: 1550
 pub(crate) const WRITE: CoreClass = CoreClass {
+    properties: &[],
     name: WRITE_NAME,
     doc: Some(&WRITE_CARD),
     methods: &[],
@@ -1618,6 +1624,7 @@ pub(crate) const WRITE: CoreClass = CoreClass {
 /// `COLUMN_TYPE` a member that answers one.
 // rank: 1560
 pub(crate) const COLUMN: CoreClass = CoreClass {
+    properties: &[],
     name: COLUMN_NAME,
     doc: Some(&COLUMN_CARD),
     methods: &[],
@@ -1675,6 +1682,7 @@ pub(crate) const COLUMN: CoreClass = CoreClass {
 /// `nvs-db`.
 // rank: 1570
 pub(crate) const IN_LIST: CoreClass = CoreClass {
+    properties: &[],
     name: IN_LIST_NAME,
     doc: Some(&IN_LIST_CARD),
     methods: &[],
@@ -1702,6 +1710,7 @@ pub(crate) const IN_LIST: CoreClass = CoreClass {
 /// covers, are the ones that take a `Core\Db\Connection`.
 // rank: 1580
 pub(crate) const SCHEMA: CoreClass = CoreClass {
+    properties: &[],
     name: SCHEMA_NAME,
     doc: Some(&SCHEMA_CARD),
     methods: &[CoreMethod {
@@ -1893,6 +1902,7 @@ const SCHEMA_APPLY_RISKY_DOC: MethodDoc = MethodDoc {
 /// and neither class is reachable except through that member.
 // rank: 1590
 pub(crate) const PLAN: CoreClass = CoreClass {
+    properties: &[],
     name: PLAN_NAME,
     doc: Some(&PLAN_CARD),
     methods: &[],
@@ -1929,6 +1939,7 @@ const PLAN_STEPS_DOC: MethodDoc = MethodDoc {
 /// does with a step is read its grade, print its reason, or run its SQL.
 // rank: 1600
 pub(crate) const STEP: CoreClass = CoreClass {
+    properties: &[],
     name: STEP_NAME,
     doc: Some(&STEP_CARD),
     methods: &[],

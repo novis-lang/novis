@@ -137,6 +137,7 @@ impl Yield {
 /// The cursor's own layout — a [`CoreClass`] like any other, and deliberately
 /// not one of [`crate::registry::CLASSES`].
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: None,
     methods: &[],
@@ -364,6 +365,7 @@ const KEYED_EPOCH: usize = 5;
 /// or identity-keyed map, held for the length of the loop, and nothing per
 /// entry beyond the key and the value it returns.
 pub(crate) const KEYED_CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: KEYED_NAME,
     doc: None,
     methods: &[],

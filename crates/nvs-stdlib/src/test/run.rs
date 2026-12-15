@@ -64,6 +64,7 @@ const fn reader(
 /// `Core\Test\Response` is one.
 // rank: 475
 pub(crate) const RUN_RESULT: CoreClass = CoreClass {
+    properties: &[],
     name: RUN_RESULT_NAME,
     doc: Some(&RUN_RESULT_CARD),
     methods: &[],

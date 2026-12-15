@@ -77,6 +77,7 @@ pub const CLASSES: &[CoreClass] = &[
     crate::script::CLASS,
     crate::script::EXIT_REPORT,
     crate::program::CLASS,
+    crate::program::FOUND_CLASS,
     crate::cli::CLASS,
     crate::cli::TEXT,
     crate::cli::COLOR,

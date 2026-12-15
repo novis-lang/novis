@@ -125,6 +125,7 @@ const CARD: ClassDoc = ClassDoc {
 /// parsing is one question.
 // rank: 1470
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[CoreMethod {
@@ -187,6 +188,7 @@ const NODE_CARD: ClassDoc = ClassDoc {
 /// `rule:core-classes/ast-is-inert`'s inertness structural rather than promised.
 // rank: 1480
 pub(crate) const NODE: CoreClass = CoreClass {
+    properties: &[],
     name: NODE_NAME,
     doc: Some(&NODE_CARD),
     methods: &[],
@@ -273,6 +275,7 @@ macro_rules! productions {
         /// rather than a second surface.
         pub(crate) const PRODUCTIONS: &[CoreClass] = &[
             $(CoreClass {
+                properties: &[],
                 name: concat!(r"Core\Ast\", $kind),
                 doc: None,
                 methods: &[],

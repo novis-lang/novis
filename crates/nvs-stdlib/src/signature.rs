@@ -223,6 +223,7 @@ const CARD: ClassDoc = ClassDoc {
 /// payload value is text.
 // rank: 1020
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[

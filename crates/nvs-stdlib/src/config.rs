@@ -116,6 +116,7 @@ const CARD: ClassDoc = ClassDoc {
 /// owns why every member of it is four lines long.
 // rank: 640
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[

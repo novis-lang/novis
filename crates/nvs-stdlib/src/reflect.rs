@@ -385,6 +385,7 @@ const ENUM_UNSIGNED_SLOT: usize = 3;
 /// ordinary check.
 // rank: 1390
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[
@@ -642,6 +643,7 @@ const TYPE_KIND_DOC: EnumDoc = EnumDoc {
 /// `Core` instance has no property a program can reach.
 // rank: 1400
 pub(crate) const CLASS_INFO: CoreClass = CoreClass {
+    properties: &[],
     name: CLASS_INFO_NAME,
     doc: Some(&CLASS_INFO_CARD),
     methods: &[],
@@ -1236,6 +1238,7 @@ const CONSTRUCT_DOC: MethodDoc = MethodDoc {
 /// descriptions, not of records.
 // rank: 1410
 pub(crate) const METHOD_INFO: CoreClass = CoreClass {
+    properties: &[],
     name: METHOD_INFO_NAME,
     doc: Some(&METHOD_INFO_CARD),
     methods: &[],
@@ -1381,6 +1384,7 @@ const METHOD_PARAMETERS_DOC: MethodDoc = MethodDoc {
 /// it, and a class-wide list would have nothing to align to.
 // rank: 1430
 pub(crate) const PARAMETER_INFO: CoreClass = CoreClass {
+    properties: &[],
     name: PARAMETER_INFO_NAME,
     doc: Some(&PARAMETER_INFO_CARD),
     methods: &[],
@@ -1463,6 +1467,7 @@ const PARAMETER_TYPE_DOC: MethodDoc = MethodDoc {
 /// the shape the compiler carried down.
 // rank: 1460
 pub(crate) const ENUM_INFO: CoreClass = CoreClass {
+    properties: &[],
     name: ENUM_INFO_NAME,
     doc: Some(&ENUM_INFO_CARD),
     methods: &[CoreMethod {
@@ -1610,6 +1615,7 @@ const ENUM_IS_UNSIGNED_DOC: MethodDoc = MethodDoc {
 /// declared type on the other.
 // rank: 1420
 pub(crate) const PROPERTY_INFO: CoreClass = CoreClass {
+    properties: &[],
     name: PROPERTY_INFO_NAME,
     doc: Some(&PROPERTY_INFO_CARD),
     methods: &[],
@@ -1800,6 +1806,7 @@ const CONSTANT_INFO_CARD: ClassDoc = ClassDoc {
 /// row has — whether the declaration folded to a value at all.
 // rank: 1440
 pub(crate) const CONSTANT_INFO: CoreClass = CoreClass {
+    properties: &[],
     name: CONSTANT_INFO_NAME,
     doc: Some(&CONSTANT_INFO_CARD),
     methods: &[],
@@ -1888,6 +1895,7 @@ const CONSTANT_HAS_VALUE_DOC: MethodDoc = MethodDoc {
 /// nothing to be judged by.
 // rank: 1450
 pub(crate) const ATTRIBUTE_INFO: CoreClass = CoreClass {
+    properties: &[],
     name: ATTRIBUTE_INFO_NAME,
     doc: Some(&ATTRIBUTE_CARD),
     methods: &[],

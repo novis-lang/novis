@@ -254,6 +254,7 @@ pub(crate) const NAME: &str = r"Core\Topic";
 /// holds a weak reference.
 // rank: 810
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[

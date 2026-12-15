@@ -1715,6 +1715,7 @@ const CARD: ClassDoc = ClassDoc {
 /// closed roster and why a language outside it is refused.
 // rank: 900
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[

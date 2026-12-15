@@ -50,6 +50,7 @@ const fn reader(
 /// `Core\Test\Response` is.
 // rank: 490
 pub(crate) const OUTCOME: CoreClass = CoreClass {
+    properties: &[],
     name: OUTCOME_NAME,
     doc: Some(&OUTCOME_CARD),
     methods: &[],
@@ -93,6 +94,7 @@ pub(crate) const OUTCOME: CoreClass = CoreClass {
 /// reader each.
 // rank: 500
 pub(crate) const SUMMARY: CoreClass = CoreClass {
+    properties: &[],
     name: SUMMARY_NAME,
     doc: Some(&SUMMARY_CARD),
     methods: &[],

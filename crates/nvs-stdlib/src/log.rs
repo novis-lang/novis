@@ -142,6 +142,7 @@ const LEVEL_DOC: EnumDoc = EnumDoc {
 /// severities and where a record goes when no target is named.
 // rank: 850
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[CoreMethod {

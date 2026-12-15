@@ -185,6 +185,7 @@ const CLIENT_CARD: ClassDoc = ClassDoc {
 /// half of the policy lives in the capability instead.
 // rank: 1140
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[
@@ -280,6 +281,7 @@ pub(crate) const TARGET_NAME: &str = r"Core\Http\Target";
 /// decorative.
 // rank: 1150
 pub(crate) const TARGET: CoreClass = CoreClass {
+    properties: &[],
     name: TARGET_NAME,
     doc: Some(&TARGET_CARD),
     methods: &[],
@@ -335,6 +337,7 @@ pub(crate) const IDENTITY_FINGERPRINT_SLOT: usize = 2;
 /// key back out is not what an identity is for.
 // rank: 1160
 pub(crate) const IDENTITY: CoreClass = CoreClass {
+    properties: &[],
     name: IDENTITY_NAME,
     doc: Some(&IDENTITY_CARD),
     methods: &[CoreMethod {
@@ -1276,6 +1279,7 @@ const PART_BYTES_OPTIONS: &[CoreOption] = &[CoreOption {
 /// [`crate::http::PART`] states.
 // rank: 1260
 pub(crate) const PART: CoreClass = CoreClass {
+    properties: &[],
     name: PART_NAME,
     doc: Some(&PART_CARD),
     methods: &[
@@ -1714,6 +1718,7 @@ const DEFAULT_SEND_TIMEOUT: Duration = nvs_config::defaults::HTTP_CLIENT_SOCKET_
 /// (`rule:http-server/a-non-idempotent-retry-needs-an-idempotency-key`).
 // rank: 1170
 pub(crate) const CLIENT: CoreClass = CoreClass {
+    properties: &[],
     name: CLIENT_NAME,
     doc: Some(&CLIENT_CARD),
     methods: &[
@@ -1870,6 +1875,7 @@ pub(crate) const CLIENT: CoreClass = CoreClass {
 /// the header pair, and the session the reply arrived over.
 // rank: 1180
 pub(crate) const RESPONSE: CoreClass = CoreClass {
+    properties: &[],
     name: RESPONSE_NAME,
     doc: Some(&RESPONSE_CARD),
     methods: &[],
@@ -2143,6 +2149,7 @@ const RESPONSE_CARD: ClassDoc = ClassDoc {
 /// host has no other way to assert that every other call did not.
 // rank: 1190
 pub(crate) const TLS_INFO: CoreClass = CoreClass {
+    properties: &[],
     name: TLS_INFO_NAME,
     doc: Some(&TLS_INFO_CARD),
     methods: &[],

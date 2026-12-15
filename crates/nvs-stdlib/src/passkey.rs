@@ -184,6 +184,7 @@ const LENIENT: GeneralPurpose = GeneralPurpose::new(
 /// reads from.
 // rank: 975
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[
@@ -280,6 +281,7 @@ pub(crate) const CLASS: CoreClass = CoreClass {
 /// through members and built again with `of`.
 // rank: 976
 pub(crate) const CREDENTIAL: CoreClass = CoreClass {
+    properties: &[],
     name: CREDENTIAL_NAME,
     doc: Some(&CREDENTIAL_CARD),
     methods: &[CoreMethod {

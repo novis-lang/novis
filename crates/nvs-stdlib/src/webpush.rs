@@ -132,6 +132,7 @@ const LENIENT: GeneralPurpose = GeneralPurpose::new(
 /// The module doc owns why the encryption takes no parameter.
 // rank: 977
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[
@@ -189,6 +190,7 @@ pub(crate) const CLASS: CoreClass = CoreClass {
 /// `Core\WebPush\Sent`: what the push service answered one message with.
 // rank: 979
 pub(crate) const SENT: CoreClass = CoreClass {
+    properties: &[],
     name: SENT_NAME,
     doc: Some(&SENT_CARD),
     methods: &[],
@@ -223,6 +225,7 @@ pub(crate) const SENT: CoreClass = CoreClass {
 /// The module doc's *a subscription is an instance with three slots* owns what each slot is.
 // rank: 978
 pub(crate) const SUBSCRIPTION: CoreClass = CoreClass {
+    properties: &[],
     name: SUBSCRIPTION_NAME,
     doc: Some(&SUBSCRIPTION_CARD),
     methods: &[],

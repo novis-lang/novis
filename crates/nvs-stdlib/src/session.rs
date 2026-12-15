@@ -173,6 +173,7 @@ const KEY: CoreTy = CoreTy::Text(Qual::Neutral);
 /// validity.
 // rank: 780
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[

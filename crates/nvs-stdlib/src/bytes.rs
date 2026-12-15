@@ -192,6 +192,7 @@ const CARD: ClassDoc = ClassDoc {
 /// [`crate::registry::CLASSES`], which grows one line per *class*.
 // rank: 120
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[

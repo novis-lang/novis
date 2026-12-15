@@ -689,6 +689,7 @@ const KEY_PAIR_CARD: ClassDoc = ClassDoc {
 /// there is no cipher argument.
 // rank: 920
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[
@@ -1166,6 +1167,7 @@ const VERIFY_DOC: MethodDoc = MethodDoc {
 /// kind rather than the octets the program was handed.
 // rank: 930
 pub(crate) const PUBLIC_KEY: CoreClass = CoreClass {
+    properties: &[],
     name: PUBLIC_KEY_NAME,
     doc: Some(&PUBLIC_KEY_CARD),
     methods: &[CoreMethod {
@@ -1323,6 +1325,7 @@ const PUBLIC_KEY_KIND_DOC: MethodDoc = MethodDoc {
 /// the kind, and why there is no cache of parsed keys behind them.
 // rank: 940
 pub(crate) const KEY_PAIR: CoreClass = CoreClass {
+    properties: &[],
     name: KEY_PAIR_NAME,
     doc: Some(&KEY_PAIR_CARD),
     methods: &[CoreMethod {

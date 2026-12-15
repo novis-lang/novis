@@ -246,6 +246,7 @@ const DECOMPRESSOR_CARD: ClassDoc = ClassDoc {
 /// [`crate::compress`].
 // rank: 1090
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[
@@ -439,6 +440,7 @@ pub(crate) const COMPRESSOR_NAME: &str = r"Core\Compress\Compressor";
 /// one class would have to collapse — [`crate::compress`] is the argument.
 // rank: 1100
 pub(crate) const COMPRESSOR: CoreClass = CoreClass {
+    properties: &[],
     name: COMPRESSOR_NAME,
     doc: Some(&COMPRESSOR_CARD),
     methods: &[],
@@ -510,6 +512,7 @@ pub(crate) const DECOMPRESSOR_NAME: &str = r"Core\Compress\Decompressor";
 /// the opening fixed and no later configuration read can raise them.
 // rank: 1110
 pub(crate) const DECOMPRESSOR: CoreClass = CoreClass {
+    properties: &[],
     name: DECOMPRESSOR_NAME,
     doc: Some(&DECOMPRESSOR_CARD),
     methods: &[],

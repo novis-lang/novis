@@ -56,6 +56,7 @@ pub(crate) const NAME: &str = "Core\\Os";
 /// says why.
 // rank: 1320
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[

@@ -247,6 +247,7 @@ pub const FROM_NANOS_SYMBOL: &str = "nvs_core_time_duration_nanoseconds";
 /// the two produce the same value through this class's one slot.
 // rank: 270
 pub const DURATION: CoreClass = CoreClass {
+    properties: &[],
     name: DURATION_NAME,
     doc: Some(&DURATION_CARD),
     methods: &[
@@ -1173,6 +1174,7 @@ pub const ZONE_NAME: &str = r"Core\Time\Zone";
 /// handle ([`crate::instance`] owns why that matters).
 // rank: 280
 pub const ZONE: CoreClass = CoreClass {
+    properties: &[],
     name: ZONE_NAME,
     doc: Some(&ZONE_CARD),
     methods: &[
@@ -1337,6 +1339,7 @@ pub const INSTANT_NAME: &str = r"Core\Time\Instant";
 /// own that trade.
 // rank: 230
 pub const INSTANT: CoreClass = CoreClass {
+    properties: &[],
     name: INSTANT_NAME,
     doc: Some(&INSTANT_CARD),
     methods: &[
@@ -1889,6 +1892,7 @@ const WITH_OPTIONS: &[CoreOption] = &[
 /// asked for in.
 // rank: 240
 pub const DATETIME: CoreClass = CoreClass {
+    properties: &[],
     name: DATETIME_NAME,
     doc: Some(&DATETIME_CARD),
     methods: &[
@@ -2864,6 +2868,7 @@ pub const TIME_NAME: &str = r"Core\Time";
 /// the other classes in this module.
 // rank: 220
 pub const TIME: CoreClass = CoreClass {
+    properties: &[],
     name: TIME_NAME,
     doc: Some(&TIME_CARD),
     methods: &[
@@ -3007,6 +3012,7 @@ const DATE_WITH_OPTIONS: &[CoreOption] = &[
 /// priority ordering spends memory on simplicity, not the reverse.
 // rank: 250
 pub const DATE: CoreClass = CoreClass {
+    properties: &[],
     name: DATE_NAME,
     doc: Some(&DATE_CARD),
     methods: &[
@@ -3839,6 +3845,7 @@ const TIME_OF_DAY_WITH_OPTIONS: &[CoreOption] = &[
 /// that produced it.
 // rank: 260
 pub const TIME_OF_DAY: CoreClass = CoreClass {
+    properties: &[],
     name: TIME_OF_DAY_NAME,
     doc: Some(&TIME_OF_DAY_CARD),
     methods: &[

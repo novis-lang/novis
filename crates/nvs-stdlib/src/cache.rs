@@ -213,6 +213,7 @@ const SECRET_ENTRY_CARD: ClassDoc = ClassDoc {
 /// state, and the one place a value outlives the request that made it.
 // rank: 1330
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[
@@ -337,6 +338,7 @@ const GET_SECRET_OPTIONS: &[CoreOption] = &[
 /// is the home of why an entry is a byte payload rather than a live graph.
 // rank: 1340
 pub(crate) const STORE: CoreClass = CoreClass {
+    properties: &[],
     name: STORE_NAME,
     doc: Some(&STORE_CARD),
     methods: &[],
@@ -729,6 +731,7 @@ const GET_SECRET_DOC: MethodDoc = MethodDoc {
 /// is the home of why it answers nothing back.
 // rank: 1350
 pub(crate) const SECRET_ENTRY: CoreClass = CoreClass {
+    properties: &[],
     name: SECRET_ENTRY_NAME,
     doc: Some(&SECRET_ENTRY_CARD),
     methods: &[CoreMethod {

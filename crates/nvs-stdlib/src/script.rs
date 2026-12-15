@@ -127,6 +127,7 @@ pub const HANDLE_NAME: &str = r"Core\Script\Handle";
 /// with no members at all; [`crate::script`] owns why that is the point.
 // rank: 530
 pub(crate) const HANDLE: CoreClass = CoreClass {
+    properties: &[],
     name: HANDLE_NAME,
     doc: Some(&HANDLE_CARD),
     methods: &[],
@@ -158,6 +159,7 @@ const PENDING: usize = 0;
 /// the handle for the same reason `Core\Time` sits beside `Core\Time\Instant`.
 // rank: 540
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: r"Core\Script",
     doc: Some(&CARD),
     methods: &[
@@ -322,6 +324,7 @@ const THROWABLE: CoreTy = CoreTy::Instance("Throwable");
 /// first hook runs" as structure rather than as a rule.
 // rank: 550
 pub(crate) const EXIT_REPORT: CoreClass = CoreClass {
+    properties: &[],
     name: EXIT_REPORT_NAME,
     doc: Some(&EXIT_REPORT_CARD),
     methods: &[],

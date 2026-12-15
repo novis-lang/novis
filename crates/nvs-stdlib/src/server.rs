@@ -53,6 +53,7 @@ const CARD: ClassDoc = ClassDoc {
 /// why the bit it reads lives in `nvs-runtime`.
 // rank: 670
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: r"Core\Server",
     doc: Some(&CARD),
     methods: &[

@@ -183,6 +183,7 @@ std::thread_local! {
 /// [`CAPABILITIES`](crate::registry::CAPABILITIES) alongside that class's.
 // rank: 190
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[
@@ -459,6 +460,7 @@ const HANDLE_PATH_SLOT: usize = 1;
 /// `try_wait` per child still held when the task ends.
 // rank: 210
 pub(crate) const HANDLE: CoreClass = CoreClass {
+    properties: &[],
     name: HANDLE_NAME,
     doc: Some(&HANDLE_CARD),
     methods: &[],
@@ -674,6 +676,7 @@ const SIGNALLED: i32 = -1;
 /// to compute and nothing left to fail.
 // rank: 200
 pub(crate) const RESULT: CoreClass = CoreClass {
+    properties: &[],
     name: RESULT_NAME,
     doc: Some(&RESULT_CARD),
     methods: &[],

@@ -130,6 +130,7 @@ const SECRET: CoreTy = crate::keyring::KEY;
 /// rather than state this class keeps.
 // rank: 970
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[

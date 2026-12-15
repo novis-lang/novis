@@ -59,6 +59,7 @@ const CAPTURE_OPTIONS: &[CoreOption] = &[CoreOption {
 /// `Core\Out`, which has exactly this one member.
 // rank: 440
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[CoreMethod {

@@ -149,6 +149,7 @@ const CARD: ClassDoc = ClassDoc {
 /// server answers where its sibling is offered only to an upgradable one.
 // rank: 820
 pub(crate) const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: NAME,
     doc: Some(&CARD),
     methods: &[
@@ -509,6 +510,7 @@ const MESSAGE_CARD: ClassDoc = ClassDoc {
 /// rather than the four beside it and why it is a class of its own.
 // rank: 830
 pub(crate) const MESSAGE: CoreClass = CoreClass {
+    properties: &[],
     name: MESSAGE_NAME,
     doc: Some(&MESSAGE_CARD),
     methods: &[],

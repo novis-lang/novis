@@ -217,6 +217,7 @@ const CARD: ClassDoc = ClassDoc {
 ///   variadic arguments it renders stay data.
 // rank: 10
 pub const CLASS: CoreClass = CoreClass {
+    properties: &[],
     name: r"Core\Str",
     doc: Some(&CARD),
     methods: &[
