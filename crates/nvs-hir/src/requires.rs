@@ -983,7 +983,7 @@ pub fn canonicalize(path: &Path) -> Option<PathBuf> {
 fn through_planned(path: &Path) -> Option<PathBuf> {
     use std::path::Component;
     let in_plan = |dir: &Path| {
-        if dir.symlink_metadata().is_ok() {
+        if nvs_diagnostics::work::lstat(dir).is_ok() {
             return false;
         }
         let Some(key) = planned_key(dir) else {

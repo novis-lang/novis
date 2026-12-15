@@ -851,7 +851,7 @@ pub(crate) type Stamp = Option<(SystemTime, u64, Option<(u64, u64)>)>;
 /// The stamp of `path` now, following its links. The remote debug service takes the same stamps
 /// to reload its keys (`crate::debug::listen`).
 pub(crate) fn stamp(path: &Path) -> Stamp {
-    let meta = std::fs::metadata(path).ok()?;
+    let meta = nvs_diagnostics::work::stat(path).ok()?;
     Some((meta.modified().ok()?, meta.len(), identity(path, &meta)))
 }
 

@@ -298,9 +298,11 @@ fn manifest_of(start: Start<'_>) -> Result<manifest::Manifest, Unwritten> {
             continue;
         }
         // A probe that found a folder looked for one: a path after the `*` of an `autoload` path.
-        let seen = match std::fs::symlink_metadata(path) {
+        let seen = match nvs_diagnostics::work::lstat(path) {
             Err(_) => manifest::Seen::Absent,
-            Ok(_) if path.is_dir() => manifest::Seen::Folder,
+            Ok(_) if nvs_diagnostics::work::stat(path).is_ok_and(|meta| meta.is_dir()) => {
+                manifest::Seen::Folder
+            }
             Ok(_) => match std::fs::read(path) {
                 Ok(bytes) => manifest::Seen::File(content_hash(&bytes)),
                 Err(_) => return Err(Unwritten::Probe(path.clone())),

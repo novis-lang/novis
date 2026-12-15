@@ -962,16 +962,45 @@ struct Checked {
 /// `functions=` is the number of functions compiled, `reused=` the number
 /// taken from the compile cache, each counted once per function
 /// (`cache::unit_for_counted`), and `emitted=` the functions whose Cranelift IR
-/// the compile built. The fields go on the `compile:` line itself, before a
-/// debug build's `phases:` line.
-fn with_codegen(mut line: String, work: cache::Work) -> String {
+/// the compile built. `placed_files=` is the source files whose code was placed. The fields go on
+/// the `compile:` line itself, before a debug build's `phases:` line.
+///
+/// The file-system counts are read again here, so they hold the store's reads and writes of code
+/// generation too. Nothing between the lowering and this line reads a source file.
+fn with_codegen(line: String, work: cache::Work) -> String {
+    let mut line = with_files_now(line);
     let fields = format!(
-        " functions={} reused={} emitted={}",
-        work.compiled, work.reused, work.emitted
+        " functions={} placed_files={} reused={} emitted={}",
+        work.compiled, work.placed_files, work.reused, work.emitted
     );
     let end = line.find('\n').unwrap_or(line.len());
     line.insert_str(end, &fields);
     line
+}
+
+/// `line`, a `compile:` line, with `lowered=` added to its first line: the files a command lowered
+/// that [`Checked::count_line`] could not see.
+fn with_lowered(mut line: String, lowered: usize) -> String {
+    let end = line.find('\n').unwrap_or(line.len());
+    line.insert_str(end, &format!(" lowered={lowered}"));
+    line
+}
+
+/// `line`, a `compile:` line, with the file-system counts it printed replaced by this thread's
+/// counts now. The counts run from ` resolved=` to ` records=`.
+fn with_files_now(line: String) -> String {
+    let (Some(start), Some(end)) = (line.find(" resolved="), line.find(" records=")) else {
+        return line;
+    };
+    if end < start {
+        return line;
+    }
+    format!(
+        "{} {}{}",
+        &line[..start],
+        nvs_diagnostics::work::so_far(),
+        &line[end..]
+    )
 }
 
 impl Checked {
@@ -4286,13 +4315,14 @@ fn run_program_pass(
         Ok(checked) => checked,
         Err(code) => return code,
     };
-    // `--count`'s line, as `nvs check --count` prints it: what the front end did.
-    if flags.count {
+    // `--count`'s line, as `nvs check --count` prints it: what the front end did. The runner
+    // prints it once the suite is compiled, with what the lowering and code generation did.
+    let line = flags.count.then(|| {
         let line = checked.count_line(None);
-        match &miss {
-            Some(why) => eprintln!("{}", whole::missed(&line, why)),
-            None => eprintln!("{line}"),
-        }
+        let mut line = match &miss {
+            Some(why) => whole::missed(&line, why),
+            None => line,
+        };
         if whole_store.is_none() {
             let why = if entry.is_none() {
                 "folder"
@@ -4301,9 +4331,13 @@ fn run_program_pass(
             } else {
                 "flags"
             };
-            whole::report_unwritten(true, Err(whole::Unwritten::NotWhole(why)));
+            line.push_str(&format!(
+                "\ncompile: no manifest written: {}",
+                whole::Unwritten::NotWhole(why)
+            ));
         }
-    }
+        line
+    });
     // The manifest, written once the suite's unit is in the store, so the next start of this
     // unchanged program checks nothing.
     let looked = &looked;
@@ -4346,17 +4380,20 @@ fn run_program_pass(
     let input = runner::Input::Checked {
         checked: Box::new(checked),
         write,
+        line,
     };
     run_checked_pass(input, program, tree, setup, format, select, flags, coverage)
 }
 
-/// A `--watch` pass's suite: its check, with `--count`'s line printed, and no manifest, since
-/// the watch keeps its session between passes.
+/// A `--watch` pass's suite: its check, with `--count`'s line, which the runner prints once the
+/// suite is compiled, and no manifest, since the watch keeps its session between passes.
 fn watched_input(checked: Checked, count: bool) -> runner::Input<'static> {
-    if count {
-        eprintln!("{}", checked.count_line(None));
+    let line = count.then(|| checked.count_line(None));
+    runner::Input::Checked {
+        checked: Box::new(checked),
+        write: None,
+        line,
     }
-    checked.into()
 }
 
 /// The suite of `entry` started from its manifest's `hit`: its stored warnings printed as the

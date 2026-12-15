@@ -41,14 +41,20 @@ switch only where they wait. The attribute's options are
 `crates/nvs-types/src/testing.rs`'s `BENCH_OPTIONS`, and a bench's rows are
 `crates/nvs-cli/src/runner.rs`'s `Rows`.
 
-**The compiler counts its file-system work too.** `nvs check --count` and `nvs run --count` print a
-`compile:` line before any run row: what each phase produced (`tokens`, `nodes`, `names`, `exprs`, and
-`ir` for a command that lowers), then `resolved` (paths made canonical), `read` (source files read),
-`listed` (directories listed), `settings` (configuration files read to be parsed) and `programs`
-(programs walked to find which one lends its `autoload` map). `nvs run --count` adds what code
-generation did: `functions` (functions compiled) and `reused` (functions taken from the compile
-cache). The language server's index sums the
-same five per entry in its `Work`, beside the files it parsed and checked. Each is counted in the one
+**The compiler counts its file-system work too.** `nvs check --count`, `nvs run --count` and
+`nvs test --count` print a `compile:` line before any run row: what each phase produced (`tokens`,
+`nodes`, `names`, `exprs`, and `ir` for a command that lowers), then `resolved` (paths made
+canonical), `read` (source files read), `listed` (directories listed), `settings` (configuration
+files read to be parsed), `programs` (programs walked to find which one lends its `autoload` map),
+`loaded`, `visited`, `parsed` (source files parsed, counted in every build), `stat` (`metadata` and
+`symlink_metadata` calls), `store_reads` and `store_writes` (entries read from and written to the
+artifact store). The new kinds follow the older ones, so a reader of those keeps working. A command
+that lowers adds `lowered` and what code generation did: `functions` (functions compiled),
+`placed_files` (source files whose code was placed), `reused` (functions taken from the compile
+cache) and `emitted`. Each pass of `nvs test --watch --count` prints the same line. A count another
+thread did for a compile comes back with that thread's result and is added to the compile's own,
+so two compiles never share one. The language server's index sums the file counts per entry in its
+`Work`, beside the files it parsed, checked and lowered for its copy and form warnings. Each is counted in the one
 function that does the work, on a thread-local counter, and the module doc of `nvs_diagnostics::work`
 names each site. A test reads a delta around its own work, so tests on several threads never share a
 count. A count is the same on every machine, so a test bounds it per file: a path resolved twice is a

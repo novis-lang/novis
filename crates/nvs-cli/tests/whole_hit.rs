@@ -284,6 +284,57 @@ fn an_unchanged_test_build_and_server_start_parse_no_file() {
     drop(fs::remove_dir_all(&dir));
 }
 
+/// The `compile:` line of `nvs run`, `nvs check` and `nvs test` counts the files parsed, the
+/// `stat` calls, the store's reads and writes and the source files whose code was placed. A cold
+/// run parses every file it loads, writes the store and places code. A warm run parses nothing,
+/// writes nothing, and places code from the store it read.
+#[test]
+fn the_count_line_counts_parses_stats_store_work_and_placed_files() {
+    let dir = tree("counted");
+    let run = ["run", "--count", "app.nvs"];
+    let data = nvs_repo::scratch_private("whole-counted-run");
+    let cold = passes(&dir, &data, &run);
+    let loaded = count(&cold, "loaded");
+    assert!(loaded > 1, "a cold run loads the program");
+    assert!(count(&cold, "parsed") >= loaded, "a cold run parses every file it loads");
+    assert!(count(&cold, "stat") > 0, "a cold run stats its probes");
+    assert!(count(&cold, "store_reads") > 0, "a cold run looks in the store");
+    assert!(count(&cold, "store_writes") > 0, "a cold run writes its code");
+    assert!(count(&cold, "placed_files") > 1, "a cold run places each file's code");
+
+    let warm = passes(&dir, &data, &run);
+    hit(&warm, "a warm `nvs run`");
+    assert_eq!(count(&warm, "parsed"), 0, "a warm run parses nothing");
+    assert_eq!(count(&warm, "store_writes"), 0, "a warm run writes nothing");
+    assert!(count(&warm, "stat") > 0, "a warm run stats what its manifest saw absent");
+    assert!(count(&warm, "store_reads") > 0, "a warm run reads its manifest and code");
+    assert_eq!(
+        count(&warm, "placed_files"),
+        count(&cold, "placed_files"),
+        "a warm run places the code of every file a cold run placed"
+    );
+
+    let data = nvs_repo::scratch_private("whole-counted-check");
+    let check = passes(&dir, &data, &["check", "--count", "app.nvs"]);
+    assert!(count(&check, "parsed") >= count(&check, "loaded"));
+    assert!(count(&check, "store_writes") > 0, "a cold check writes its records");
+    count(&check, "store_reads");
+    count(&check, "stat");
+
+    let data = nvs_repo::scratch_private("whole-counted-test");
+    let test = passes(&dir, &data, &["test", "--count", "app_test.nvs"]);
+    assert!(count(&test, "parsed") >= count(&test, "loaded"));
+    assert!(count(&test, "lowered") > 1, "a cold test lowers its program");
+    assert!(count(&test, "emitted") > 0, "a cold test emits its code");
+    assert!(count(&test, "placed_files") > 1, "a cold test places its code");
+    assert!(count(&test, "store_writes") > 0, "a cold test writes its code");
+    count(&test, "functions");
+    count(&test, "reused");
+    count(&test, "stat");
+    count(&test, "store_reads");
+    drop(fs::remove_dir_all(&dir));
+}
+
 /// One kind of change: a name, and what it does to the tree.
 type Change = (&'static str, Box<dyn Fn(&Path)>);
 

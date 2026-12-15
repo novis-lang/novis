@@ -1,6 +1,6 @@
-//! How much file-system and index work this thread did, counted and never timed.
+//! How much file-system, parse, store and index work this thread did, counted and never timed.
 //!
-//! Seven kinds, each counted in the one function that does that work:
+//! Eleven kinds, each counted in the one function that does that work:
 //!
 //! | kind | counted in | one count is |
 //! |---|---|---|
@@ -11,29 +11,35 @@
 //! | `programs` | `nvs_hir::lenders::Lender::walk` | one program's graph walked to learn whether it lends its `autoload` map |
 //! | `loaded` | `nvs_hir::requires`'s walk | one file brought into an analysis, from disk, a buffer or a kept parse |
 //! | `visited` | `nvs_lsp`'s `SymbolIndex::entries` | one file's entry of the language server's index, read by a scan of the whole index |
+//! | `parsed` | `nvs_syntax`'s whole-file parse | one source file parsed |
+//! | `stat` | [`stat`], called where a compile or a watcher reads a file's metadata | one `metadata` or `symlink_metadata` call |
+//! | `store_reads` | `nvs_cli`'s `Cache::load` | one entry read from the artifact store |
+//! | `store_writes` | `nvs_cli`'s `Cache::store` and `Cache::replace` | one entry written to the artifact store |
 //!
-//! Two more kinds are counted only in a debug build's process totals ([`totals`]): `parsed`, in
-//! `nvs_syntax::parse`, one source file parsed, and `walked`, in `nvs_types`'s check, one file's
-//! bodies type-checked.
+//! One more kind is counted only in a debug build's process totals ([`totals`]): `walked`, in
+//! `nvs_types`'s check, one file's bodies type-checked. `parsed` is counted there too.
 //!
-//! `nvs check --count` and `nvs run --count` print them after the compile counts, and the language
-//! server's index sums them per entry (`rule:testing/bench-counters`). The language server also logs
-//! them for each message when its client asks (`nvs_lsp`'s `Settings::count_work`), and
-//! `crates/nvs-lsp/tests/walk.rs` compares them at two project sizes. `loaded` and `visited` say
-//! whether a request reads in proportion to the project: a request whose `loaded` or `visited` grows
-//! with the tree reads the tree. A count is the same on every machine, so a test can bound it per
-//! file. They are a feature of `--count`, not a test hook.
+//! `nvs check --count`, `nvs run --count` and `nvs test --count` print them after the compile
+//! counts, and the language server's index sums them per entry (`rule:testing/bench-counters`). The
+//! language server also logs them for each message when its client asks (`nvs_lsp`'s
+//! `Settings::count_work`), and `crates/nvs-lsp/tests/walk.rs` compares them at two project sizes.
+//! `loaded` and `visited` say whether a request reads in proportion to the project: a request whose
+//! `loaded` or `visited` grows with the tree reads the tree. A count is the same on every machine,
+//! so a test can bound it per file. They are a feature of `--count`, not a test hook.
 //!
 //! **The counters are thread-local.** Tests in one binary run on several threads at once, and each
 //! reads a delta around the work it runs on its own thread, so one test never sees another's work.
-//! A command that runs its work on other threads sums what each thread reports. A read inside a
-//! bundled executable is answered from the payload and is not counted, because it touches no disk.
+//! A command that runs its work on other threads sums what each thread reports: the thread returns
+//! its delta with its result, and the caller adds it with [`add`]. A read inside a bundled
+//! executable is answered from the payload and is not counted, because it touches no disk.
 //!
-//! Cost: one thread-local add per counted call, and seven words per thread. Five kinds sit beside a
-//! syscall that costs about a thousand times more. `loaded` sits beside a file's parse or its copy
-//! out of a cache, and `visited` beside the read of one index entry that the scan already pays.
+//! Cost: one thread-local add per counted call, and eleven words per thread. Eight kinds sit beside
+//! a syscall that costs about a thousand times more. `parsed` sits beside a file's parse, `loaded`
+//! beside a file's parse or its copy out of a cache, and `visited` beside the read of one index
+//! entry that the scan already pays.
 
 use std::cell::Cell;
+use std::path::Path;
 
 /// One kind of counted work.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,13 +58,19 @@ pub enum Kind {
     Loaded,
     /// An index entry read by a scan of the whole index.
     Visited,
-    /// A source file parsed. Counted in the process's totals alone ([`totals`]).
+    /// A source file parsed.
     Parsed,
     /// A source file's bodies walked by the type check. Counted in the process's totals alone.
     Walked,
+    /// One `metadata` or `symlink_metadata` call.
+    Stat,
+    /// One entry read from the artifact store.
+    StoreRead,
+    /// One entry written to the artifact store.
+    StoreWrite,
 }
 
-/// The seven counts, as one thread's running totals or as the delta between two of them.
+/// The eleven counts, as one thread's running totals or as the delta between two of them.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct FileWork {
     /// Paths made canonical.
@@ -75,6 +87,14 @@ pub struct FileWork {
     pub loaded: u64,
     /// Index entries read by a scan of the whole index.
     pub visited: u64,
+    /// Source files parsed.
+    pub parsed: u64,
+    /// `metadata` and `symlink_metadata` calls.
+    pub stat: u64,
+    /// Entries read from the artifact store.
+    pub store_reads: u64,
+    /// Entries written to the artifact store.
+    pub store_writes: u64,
 }
 
 impl FileWork {
@@ -87,7 +107,32 @@ impl FileWork {
         programs: 0,
         loaded: 0,
         visited: 0,
+        parsed: 0,
+        stat: 0,
+        store_reads: 0,
+        store_writes: 0,
     };
+
+    /// The counts spelled as [`Display`](std::fmt::Display) spells them, without `parsed=`, for a
+    /// line that prints a `parsed=` of its own: the language server's lines print the files its
+    /// analyses parsed first.
+    #[must_use]
+    pub fn without_parsed(&self) -> String {
+        format!(
+            "resolved={} read={} listed={} settings={} programs={} loaded={} visited={} stat={} \
+             store_reads={} store_writes={}",
+            self.resolved,
+            self.read,
+            self.listed,
+            self.settings,
+            self.programs,
+            self.loaded,
+            self.visited,
+            self.stat,
+            self.store_reads,
+            self.store_writes
+        )
+    }
 }
 
 thread_local! {
@@ -108,16 +153,58 @@ pub fn count(kind: Kind) {
             Kind::Programs => &mut now.programs,
             Kind::Loaded => &mut now.loaded,
             Kind::Visited => &mut now.visited,
-            Kind::Parsed | Kind::Walked => return,
+            Kind::Parsed => &mut now.parsed,
+            Kind::Stat => &mut now.stat,
+            Kind::StoreRead => &mut now.store_reads,
+            Kind::StoreWrite => &mut now.store_writes,
+            Kind::Walked => return,
         };
         *slot = slot.wrapping_add(1);
         counts.set(now);
     });
 }
 
-/// The work every thread of this process did, in a debug build: the seven kinds and the files
-/// parsed and walked. A command whose work runs on worker threads is counted whole here, where
-/// [`so_far`] sees one thread. A release build keeps no totals and returns `None`.
+/// `std::fs::metadata(path)`, counted as one [`Kind::Stat`].
+///
+/// # Errors
+///
+/// What `std::fs::metadata` returns.
+pub fn stat(path: &Path) -> std::io::Result<std::fs::Metadata> {
+    count(Kind::Stat);
+    std::fs::metadata(path)
+}
+
+/// `std::fs::symlink_metadata(path)`, counted as one [`Kind::Stat`].
+///
+/// # Errors
+///
+/// What `std::fs::symlink_metadata` returns.
+pub fn lstat(path: &Path) -> std::io::Result<std::fs::Metadata> {
+    count(Kind::Stat);
+    std::fs::symlink_metadata(path)
+}
+
+/// Adds `work`, which another thread did for this one and returned as its delta, to this thread's
+/// counts. The process's totals counted it already, on the thread that did it.
+pub fn add(work: FileWork) {
+    COUNTS.with(|counts| {
+        let mut now = counts.get();
+        now += work;
+        counts.set(now);
+    });
+}
+
+/// Runs `work` and returns its result with the counts it added on this thread. A worker thread
+/// returns both, and the thread it works for gives the counts to [`add`].
+pub fn counted<T>(work: impl FnOnce() -> T) -> (T, FileWork) {
+    let before = so_far();
+    let result = work();
+    (result, so_far() - before)
+}
+
+/// The work every thread of this process did, in a debug build: the eleven kinds and the files
+/// walked. A command whose work runs on worker threads is counted whole here, where [`so_far`]
+/// sees one thread. A release build keeps no totals and returns `None`.
 ///
 /// `NOVIS_COUNT_WORK` makes a debug `nvs` print them as one `work:` line on standard error when
 /// any command ends, so a command with no `--count` is counted too
@@ -144,18 +231,28 @@ mod process {
     use super::Kind;
 
     /// Each kind's name on the `work:` line, in [`Kind`]'s order.
-    const NAMES: [&str; 9] = [
-        "resolved", "read", "listed", "settings", "programs", "loaded", "visited", "parsed",
+    const NAMES: [&str; 12] = [
+        "resolved",
+        "read",
+        "listed",
+        "settings",
+        "programs",
+        "loaded",
+        "visited",
+        "parsed",
         "walked",
+        "stat",
+        "store_reads",
+        "store_writes",
     ];
 
-    static TOTALS: [AtomicU64; 9] = [const { AtomicU64::new(0) }; 9];
+    static TOTALS: [AtomicU64; 12] = [const { AtomicU64::new(0) }; 12];
 
     pub(super) fn add(kind: Kind) {
         TOTALS[kind as usize].fetch_add(1, Ordering::Relaxed);
     }
 
-    /// `work: resolved=1 read=2 ... parsed=2 walked=2`.
+    /// `work: resolved=1 read=2 ... parsed=2 walked=2 stat=3 store_reads=1 store_writes=0`.
     pub(super) fn line() -> String {
         let mut line = String::from("work:");
         for (name, total) in NAMES.iter().zip(&TOTALS) {
@@ -184,35 +281,50 @@ impl std::ops::Sub for FileWork {
             programs: self.programs.wrapping_sub(before.programs),
             loaded: self.loaded.wrapping_sub(before.loaded),
             visited: self.visited.wrapping_sub(before.visited),
+            parsed: self.parsed.wrapping_sub(before.parsed),
+            stat: self.stat.wrapping_sub(before.stat),
+            store_reads: self.store_reads.wrapping_sub(before.store_reads),
+            store_writes: self.store_writes.wrapping_sub(before.store_writes),
         }
     }
 }
 
 impl std::ops::AddAssign for FileWork {
     fn add_assign(&mut self, other: Self) {
-        self.resolved += other.resolved;
-        self.read += other.read;
-        self.listed += other.listed;
-        self.settings += other.settings;
-        self.programs += other.programs;
-        self.loaded += other.loaded;
-        self.visited += other.visited;
+        self.resolved = self.resolved.wrapping_add(other.resolved);
+        self.read = self.read.wrapping_add(other.read);
+        self.listed = self.listed.wrapping_add(other.listed);
+        self.settings = self.settings.wrapping_add(other.settings);
+        self.programs = self.programs.wrapping_add(other.programs);
+        self.loaded = self.loaded.wrapping_add(other.loaded);
+        self.visited = self.visited.wrapping_add(other.visited);
+        self.parsed = self.parsed.wrapping_add(other.parsed);
+        self.stat = self.stat.wrapping_add(other.stat);
+        self.store_reads = self.store_reads.wrapping_add(other.store_reads);
+        self.store_writes = self.store_writes.wrapping_add(other.store_writes);
     }
 }
 
 impl std::fmt::Display for FileWork {
-    /// `--count`'s spelling: `resolved=1 read=2 listed=0 settings=0 programs=0 loaded=2 visited=0`.
+    /// `--count`'s spelling: `resolved=1 read=2 listed=0 settings=0 programs=0 loaded=2 visited=0
+    /// parsed=2 stat=3 store_reads=1 store_writes=0`. The first seven keep their places, so a
+    /// reader of those keeps working.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "resolved={} read={} listed={} settings={} programs={} loaded={} visited={}",
+            "resolved={} read={} listed={} settings={} programs={} loaded={} visited={} parsed={} \
+             stat={} store_reads={} store_writes={}",
             self.resolved,
             self.read,
             self.listed,
             self.settings,
             self.programs,
             self.loaded,
-            self.visited
+            self.visited,
+            self.parsed,
+            self.stat,
+            self.store_reads,
+            self.store_writes
         )
     }
 }
@@ -240,7 +352,40 @@ mod tests {
         );
         assert_eq!(
             delta.to_string(),
-            "resolved=2 read=0 listed=1 settings=0 programs=0 loaded=0 visited=1"
+            "resolved=2 read=0 listed=1 settings=0 programs=0 loaded=0 visited=1 parsed=0 stat=0 \
+             store_reads=0 store_writes=0"
         );
+    }
+
+    #[test]
+    fn a_delta_counts_parses_stats_and_store_reads_and_writes() {
+        let before = so_far();
+        count(Kind::Parsed);
+        count(Kind::Walked);
+        let _ = stat(Path::new("."));
+        let _ = lstat(Path::new("."));
+        count(Kind::StoreRead);
+        count(Kind::StoreWrite);
+        count(Kind::StoreWrite);
+        // Another thread's work reaches this one only when it is handed over.
+        let ((), other) = std::thread::spawn(|| counted(|| count(Kind::StoreRead)))
+            .join()
+            .expect("the thread ends");
+        assert_eq!(so_far() - before, FileWork {
+            parsed: 1,
+            stat: 2,
+            store_reads: 1,
+            store_writes: 2,
+            ..FileWork::default()
+        });
+        add(other);
+        let delta = so_far() - before;
+        assert_eq!(delta.store_reads, 2);
+        assert_eq!(
+            delta.without_parsed(),
+            "resolved=0 read=0 listed=0 settings=0 programs=0 loaded=0 visited=0 stat=2 \
+             store_reads=2 store_writes=2"
+        );
+        assert!(delta.to_string().contains(" parsed=1 stat=2 "));
     }
 }

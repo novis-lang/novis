@@ -1393,6 +1393,10 @@ pub struct Work {
     pub parsed: usize,
     /// The files whose bodies the type phase checked.
     pub checked: usize,
+    /// The files lowered to find the copy and form warnings: every file of the
+    /// program, for each analysis that lowered it, and `0` where the warnings
+    /// were kept from an earlier analysis.
+    pub lowered: usize,
     /// The most plans the index's workers ran at once, and `0` where no
     /// worker planned. Summing two counts keeps the larger.
     pub planned: usize,
@@ -1407,6 +1411,7 @@ impl std::ops::AddAssign for Work {
     fn add_assign(&mut self, other: Self) {
         self.parsed += other.parsed;
         self.checked += other.checked;
+        self.lowered += other.lowered;
         self.planned = self.planned.max(other.planned);
         self.files += other.files;
     }
@@ -2258,9 +2263,13 @@ pub(crate) fn check_resolved(
         // program with no error lowers, and only when every file's expressions
         // are in the table, which is `rule:ide/diagnostics-are-phase-gated`'s
         // gate and more.
+
+
         if erring.is_empty() && !diags.has_errors() && session.checks.left_out() == 0 {
             let interner = session.shared_interner();
+            let lowered = &mut work.lowered;
             diags.extend(session.copy_warnings(digests.as_ref(), entry, || {
+                *lowered += files.len();
                 copy_warnings(&files, &module, &exprs, &interner, &enums, &map, entry)
             }));
         }

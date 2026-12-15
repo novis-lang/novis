@@ -5,15 +5,16 @@
 //! off the channel, once the next message is taken:
 //!
 //! ```text
-//! message work: textDocument/hover; index parsed=0 checked=0 resolved=0 … visited=0; thread parsed=0 checked=0 resolved=0 … visited=0
+//! message work: textDocument/hover; index parsed=0 checked=0 lowered=0 resolved=0 … store_writes=0; thread parsed=0 checked=0 lowered=0 resolved=0 … store_writes=0
 //! ```
 //!
 //! The `index` part is what [`SymbolIndex::work`] grew by, which counts the
 //! analyses the index filed, whichever thread ran them. The `thread` part is
 //! every analysis this thread ran, the index's included, with the files it
-//! parsed and checked ([`analysed`]) and what [`nvs_diagnostics::work`]
-//! counted. So an open document's own check is in the `thread` part, and so is
-//! every scan of the index a reader made.
+//! parsed, checked and lowered for its warnings ([`analysed`]) and what
+//! [`nvs_diagnostics::work`] counted. `parsed` is the analyses' own count, so
+//! the file counts follow it without theirs. So an open document's own check
+//! is in the `thread` part, and so is every scan of the index a reader made.
 //! A notification's work runs until the next message is taken, so the work an
 //! edit queued and the loop settled while the server was idle is the edit's. A
 //! request's work ends where the loop next settles on an idle turn, and that
@@ -41,28 +42,30 @@ use crate::{SymbolIndex, Work};
 pub const PREFIX: &str = "message work: ";
 
 thread_local! {
-    /// The files every analysis on this thread parsed, and checked.
-    static ANALYSED: Cell<(usize, usize)> = const { Cell::new((0, 0)) };
+    /// The files every analysis on this thread parsed, checked and lowered.
+    static ANALYSED: Cell<(usize, usize, usize)> = const { Cell::new((0, 0, 0)) };
 }
 
-/// Counts one analysis's parsed and checked files on this thread.
+/// Counts one analysis's parsed, checked and lowered files on this thread.
 pub(crate) fn analysed(work: Work) {
     ANALYSED.with(|counts| {
-        let (parsed, checked) = counts.get();
+        let (parsed, checked, lowered) = counts.get();
         counts.set((
             parsed.wrapping_add(work.parsed),
             checked.wrapping_add(work.checked),
+            lowered.wrapping_add(work.lowered),
         ));
     });
 }
 
-/// What this thread counted so far: its analyses' parsed and checked files,
-/// and its file and index work.
+/// What this thread counted so far: its analyses' parsed, checked and lowered
+/// files, and its file and index work.
 fn thread() -> Work {
-    let (parsed, checked) = ANALYSED.with(Cell::get);
+    let (parsed, checked, lowered) = ANALYSED.with(Cell::get);
     Work {
         parsed,
         checked,
+        lowered,
         planned: 0,
         files: nvs_diagnostics::work::so_far(),
     }
@@ -232,7 +235,7 @@ fn log(connection: &Connection, message: String) -> Result<(), crate::ServerErro
 }
 
 /// What the work grew by from `before` to `after`, spelled
-/// `parsed=… checked=… <the file counts>`. A count of the index that went down
+/// `parsed=… checked=… lowered=… <the file counts>`. A count of the index that went down
 /// belongs to an index built again since `before`, and its whole value is the
 /// growth. This thread's counts never go down.
 fn grown(before: Work, after: Work) -> String {
@@ -244,11 +247,18 @@ fn grown(before: Work, after: Work) -> String {
         .checked
         .checked_sub(before.checked)
         .unwrap_or(after.checked);
+    let lowered = after
+        .lowered
+        .checked_sub(before.lowered)
+        .unwrap_or(after.lowered);
     let files =
         if after.files.loaded >= before.files.loaded && after.files.read >= before.files.read {
             after.files - before.files
         } else {
             after.files
         };
-    format!("parsed={parsed} checked={checked} {files}")
+    format!(
+        "parsed={parsed} checked={checked} lowered={lowered} {}",
+        files.without_parsed()
+    )
 }

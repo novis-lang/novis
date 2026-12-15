@@ -513,6 +513,38 @@ fn every_interactive_request_on_a_settled_tree_does_the_same_work_at_every_proje
     );
 }
 
+/// A body edit of an error-free open file lowers its program to find the
+/// copy and form warnings, and the message's line counts those files as
+/// `lowered`. The file is a program of its own beside the tree, because a file
+/// of the tree is checked alone and its program is not lowered. It is one file
+/// at every size, so the count is `1` at 20 and at 160 files.
+// covers: tools:editor/nvs-lsp
+#[test]
+fn an_edit_counts_the_files_its_warnings_lower() {
+    const ALONE: &str = "<?nvs\nint $n = 2;\necho $n * 2, \"\\n\";\n";
+    for files in [20, 160] {
+        let (dir, mut client, _, _) = settled(files);
+        let path = dir.root().join("alone.nvs");
+        dir.write("alone.nvs", ALONE);
+        client.open(&path, ALONE);
+        let uri = uri(&path);
+        client.change(&path, 2, &ALONE.replace("= 2;", "= 3;"));
+        client.wait_for(|message| match message {
+            Message::Notification(n) if n.method == "textDocument/publishDiagnostics" => {
+                n.params["uri"].as_str() == Some(uri.as_str()) && n.params["version"] == json!(2)
+            }
+            _ => false,
+        });
+        let counts = client.counts_of("textDocument/didChange");
+        assert_eq!(
+            counts.get("thread", "lowered"),
+            1,
+            "an edit of an error-free file lowers its one file at {files} files: {}",
+            counts.0
+        );
+    }
+}
+
 /// The workers check the tree in sessions of their own, freed once the queue
 /// is empty, so the server's thread has not checked the file the first time it
 /// is opened. That first open checks the file alone, the same at every size.

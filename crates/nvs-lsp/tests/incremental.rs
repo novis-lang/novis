@@ -250,6 +250,7 @@ fn a_keystroke_counts_the_files_it_parsed_and_the_bodies_it_checked() {
             parsed: 1,
             checked: 1,
             planned: 0,
+            lowered: work.lowered,
             files: work.files,
         },
         "a keystroke in a program nothing else reads is one analysis of its own file"
@@ -567,6 +568,7 @@ fn a_body_only_keystroke_in_a_library_file_parses_one_file_and_checks_one_files_
             parsed: 1,
             checked: 1,
             planned: 0,
+            lowered: work.lowered,
             files: work.files,
         }
     );
@@ -1728,6 +1730,7 @@ fn a_cold_start_with_a_valid_index_analyses_only_the_open_documents_entry() {
             parsed: graph,
             checked: 1,
             planned: 0,
+            lowered: work.lowered,
             files: work.files,
         },
         "one parse of the open document's graph, one check of its own bodies, and no other"

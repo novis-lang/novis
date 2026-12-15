@@ -473,6 +473,9 @@ pub(crate) struct Loaded {
     /// The bytes this placement mapped: all of [`Self::code`] for one mapping, and the files
     /// placed anew for code placed per source file.
     placed: usize,
+    /// The source files whose code this placement mapped: every file with a function for one
+    /// mapping, and the files placed anew for code placed per source file.
+    placed_files: usize,
 }
 
 /// The code of one [`Loaded`]: the whole program in one mapping, or one mapping per source file,
@@ -487,6 +490,11 @@ impl Loaded {
     /// The bytes this placement mapped: the code, literals and stubs it placed.
     pub(crate) const fn placed(&self) -> usize {
         self.placed
+    }
+
+    /// The source files whose code this placement mapped.
+    pub(crate) const fn placed_files(&self) -> usize {
+        self.placed_files
     }
 
     /// The bytes of code this version runs, placed now or shared.
@@ -748,6 +756,7 @@ impl Cache {
     /// **A verified entry whose modification time is older than [`READ_KEEPS_FOR`] gets now**, so
     /// eviction's oldest-first order is the order of last use.
     pub(crate) fn load(&self, key: Digest) -> Option<Verified> {
+        nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::StoreRead);
         let path = self.path(key);
         let mut file = fs::File::open(&path).ok()?;
         let meta = file.metadata().ok()?;
@@ -808,6 +817,7 @@ impl Cache {
     /// A store does not roll for eviction. The caller that ends a compile's writes rolls once
     /// ([`roll`](Self::roll)), so a compile that stores a hundred files rolls once.
     pub(crate) fn store(&self, key: Digest, payload: &[u8]) -> io::Result<Stored> {
+        nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::StoreWrite);
         self.publish(key, payload)
     }
 
@@ -861,6 +871,7 @@ impl Cache {
     /// The [`io::Error`] of the shard, the temp file or the rename. Windows refuses a rename onto
     /// a file another process has open, and the file then stays the old one.
     pub(crate) fn replace(&self, key: Digest, payload: &[u8]) -> io::Result<()> {
+        nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::StoreWrite);
         let published = self.path(key);
         let shard = published
             .parent()

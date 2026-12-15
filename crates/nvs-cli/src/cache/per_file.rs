@@ -123,6 +123,10 @@ pub(crate) struct Work {
     /// Bytes of code, literals and stubs this call mapped. `0` for a whole-program compile,
     /// whose pages the JIT maps and does not count.
     pub(crate) placed: usize,
+    /// Source files whose code this call mapped: every file with a function for one mapping, and
+    /// the files placed anew for code placed per source file. `0` for a whole-program compile,
+    /// as [`Self::placed`] is.
+    pub(crate) placed_files: usize,
     /// Bytes of code, literals and stubs the unit this call built runs: [`Self::placed`] and
     /// [`Self::shared`]. `0` for a whole-program compile.
     pub(crate) code: usize,
@@ -817,6 +821,7 @@ fn through_stub(reloc: &PieceReloc) -> bool {
 /// mapping the platform refuses. Code that reaches a call table is one too: only
 /// [`place_files`] builds a table.
 pub(crate) fn place(
+    program: &nvs_ir::Program,
     functions: &[(usize, &str, &Piece)],
     literals: &[&LiteralPiece],
     resolve: &dyn Fn(&str) -> Option<*const u8>,
@@ -841,8 +846,13 @@ pub(crate) fn place(
         placed.insert(nvs_codegen::function_symbol(*index, name), (0, *start));
     }
     entry.ok_or(Unloadable::NoEntry)?;
+    let files: FxHashSet<_> = functions
+        .iter()
+        .map(|(index, _, _)| file_of(program, *index))
+        .collect();
     Ok(Loaded {
         placed: pages.len(),
+        placed_files: files.len(),
         code: Code::One(pages),
         functions: placed,
         calls: None,
@@ -1179,11 +1189,7 @@ fn by_file<'a>(
     let mut files: Vec<Vec<(usize, &str, &Piece)>> = Vec::new();
     let mut at_file = FxHashMap::default();
     for function in functions {
-        let file = program
-            .functions
-            .get(function.0)
-            .and_then(|f| f.stmt_spans.first())
-            .map(|span| span.file);
+        let file = file_of(program, function.0);
         let at = *at_file.entry(file).or_insert_with(|| {
             files.push(Vec::new());
             files.len() - 1
@@ -1191,6 +1197,16 @@ fn by_file<'a>(
         files[at].push(function);
     }
     files
+}
+
+/// The source file the function at `index` belongs to: the file of its first statement, and
+/// `None` for a function with none.
+fn file_of(program: &nvs_ir::Program, index: usize) -> Option<nvs_diagnostics::SourceId> {
+    program
+        .functions
+        .get(index)
+        .and_then(|f| f.stmt_spans.first())
+        .map(|span| span.file)
 }
 
 /// Places `functions` (each with its program index and its name in this program) under
@@ -1221,6 +1237,7 @@ pub(crate) fn place_files(
         .collect();
     let mut files = Vec::new();
     let mut placed = 0;
+    let mut placed_files = 0;
     let mut addresses: BTreeMap<String, (usize, usize)> = BTreeMap::new();
     let mut entry = false;
     let mut by_name: FxHashMap<String, *const u8> = FxHashMap::default();
@@ -1254,6 +1271,7 @@ pub(crate) fn place_files(
             slots.dedup();
             MAPPINGS.fetch_add(1, Ordering::Relaxed);
             placed += pages.len();
+            placed_files += 1;
             Arc::new(FileCode {
                 pages,
                 starts: starts.into_boxed_slice(),
@@ -1297,6 +1315,7 @@ pub(crate) fn place_files(
         functions: addresses,
         calls: Some(table),
         placed,
+        placed_files,
     };
     Ok((loaded, placement))
 }
@@ -1375,13 +1394,14 @@ pub(crate) fn warm_list(
         .ok()?;
         (loaded, Some(placement))
     } else {
-        let loaded = place(&functions, &literals, &this_process(&descriptors)).ok()?;
+        let loaded = place(program, &functions, &literals, &this_process(&descriptors)).ok()?;
         (loaded, None)
     };
     let work = Work {
         reused,
         descriptors: descriptors.built(),
         placed: loaded.placed(),
+        placed_files: loaded.placed_files(),
         code: loaded.code(),
         shared: loaded.code() - loaded.placed(),
         ..Work::default()
@@ -1538,11 +1558,12 @@ pub(crate) fn compile_and_store(
             place_files(program, functions, &literals, &resolve, prior).map_err(|_| done)?;
         (loaded, Some(placement))
     } else {
-        let loaded = place(&functions, &literals, &resolve).map_err(|_| done)?;
+        let loaded = place(program, &functions, &literals, &resolve).map_err(|_| done)?;
         (loaded, None)
     };
     drop(resolve);
     let placed = loaded.placed();
+    let placed_files = loaded.placed_files();
     let code = loaded.code();
 
     // Only placed code is stored, so the store never holds an entry this loader refuses.
@@ -1556,6 +1577,7 @@ pub(crate) fn compile_and_store(
         reused: owned.len() - done,
         descriptors: descriptors.built(),
         placed,
+        placed_files,
         code,
         shared: code - placed,
         written: pending.as_ref().map_or(0, |pending| pending.entries.len()),
@@ -1636,7 +1658,7 @@ fn prepare(
         }
         if ask {
             probed += 1;
-            if cache.path(entry).exists() {
+            if nvs_diagnostics::work::stat(&cache.path(entry)).is_ok() {
                 known.insert(entry);
                 continue;
             }

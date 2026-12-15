@@ -10,7 +10,7 @@ stages:
     context: [tools/nv/cmd/serve-mem.ts, tools/nv/cmd/lsp-start.ts, tools/nv/cmd/start-cost.ts, tools/nv/lib/wsl-run.ts, tools/nv/lib/relink.ts, tools/nv/main.ts, docs/rules/programs/less-work-is-taken.md]
   - id: 2
     title: "the compile line counts parses in every build, stat calls, store reads and writes and files placed, for every command and the editor"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/main.rs, crates/nvs-cli/src/cache.rs, crates/nvs-cli/src/cache/per_file.rs, crates/nvs-syntax/src/parser/mod.rs, crates/nvs-lsp/src/document.rs, crates/nvs-lsp/src/counting.rs, crates/nvs-cli/tests/whole_hit.rs, crates/nvs-cli/tests/test_watch.rs]
   - id: 3
     title: "the server's records carry the same counts, a stopped compile is counted, and the step times print when asked"
@@ -396,31 +396,32 @@ editor.
 on the compile path of `crates/nvs-cli/src/` and `crates/nvs-hir/src/`, and every place compile work
 runs on another thread there (`thread::scope`, `spawn`), as `file.rs:NN` with one line each.
 
-- [ ] `crates/nvs-diagnostics/src/work.rs:40` and `:63`: the kinds `Stat`, `StoreRead` and
+- [x] `crates/nvs-diagnostics/src/work.rs:40` and `:63`: the kinds `Stat`, `StoreRead` and
   `StoreWrite`, and `Parsed` moved into `FileWork` with its `Sub`, `AddAssign` and `Display` (new names
   after `visited`); the module doc's table and cost; the test
   `a_delta_counts_parses_stats_and_store_reads_and_writes` beside `:225`.
   `rule:testing/bench-counters`.
-- [ ] `crates/nvs-syntax/src/parser/mod.rs:697`: the parse counts in every build.
-- [ ] `crates/nvs-cli/src/script.rs:4292` and `:4463`, `crates/nvs-cli/src/reload.rs:853`,
+- [x] `crates/nvs-syntax/src/parser/mod.rs:697`: the parse counts in every build.
+- [x] `crates/nvs-cli/src/script.rs:4292` and `:4463`, `crates/nvs-cli/src/reload.rs:853`,
   `crates/nvs-cli/src/whole.rs:301` and `crates/nvs-cli/src/cache/per_file/manifest.rs:349`: each stat
   counts `Stat`, and so does every other site the `Explore` list names.
-- [ ] `crates/nvs-cli/src/cache.rs:750`, `:810` and `:863`: `StoreRead` and `StoreWrite`.
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:113`, `:819` and `:1209`: `placed_files` on `Work`, counted
+- [x] `crates/nvs-cli/src/cache.rs:750`, `:810` and `:863`: `StoreRead` and `StoreWrite`.
+- [x] `crates/nvs-cli/src/cache/per_file.rs:113`, `:819` and `:1209`: `placed_files` on `Work`, counted
   by both placements.
-- [ ] Each fan-out the `Explore` list names, `crates/nvs-cli/src/cache.rs:2131` among them, returns its
-  thread's delta and the compile adds it.
-- [ ] `crates/nvs-cli/src/main.rs:965` and `:986`: the `compile:` line prints `placed_files=` beside
+- [x] Each fan-out the `Explore` list names, `crates/nvs-cli/src/cache.rs:2131` among them, returns its
+  thread's delta and the compile adds it. The `Explore` list found no thread on the compile path
+  of either crate. `nvs_diagnostics::work::counted` and `add` are the means for one that comes.
+- [x] `crates/nvs-cli/src/main.rs:965` and `:986`: the `compile:` line prints `placed_files=` beside
   `functions=`; `crates/nvs-cli/src/main.rs:4343`: a `--watch` pass's line also prints `lowered=`,
   `functions=`, `reused=` and `emitted=`, as `nvs test --count` does. Then `cargo build` and
   `cargo clippy --all-targets -- -D warnings`.
-- [ ] `crates/nvs-lsp/src/document.rs:1391` and `:2327`: the editor's `Work` gains `lowered`, the files
+- [x] `crates/nvs-lsp/src/document.rs:1391` and `:2327`: the editor's `Work` gains `lowered`, the files
   `copy_warnings` lowered, and `crates/nvs-lsp/src/counting.rs:8` prints it.
-- [ ] The tests of the checks `count-line` (`crates/nvs-cli/tests/whole_hit.rs:253`, beside
+- [x] The tests of the checks `count-line` (`crates/nvs-cli/tests/whole_hit.rs:253`, beside
   `an_unchanged_test_build_and_server_start_parse_no_file`), `watch-count`
   (`crates/nvs-cli/tests/test_watch.rs:250`) and `editor-count` (`crates/nvs-lsp/tests/walk.rs:489`),
   each run once by name. A test that reads the `compile:` line and breaks on the new fields is updated.
-- [ ] `docs/rules/testing/bench-counters.md:44`: the paragraph names the new counts and says `parsed`
+- [x] `docs/rules/testing/bench-counters.md:44`: the paragraph names the new counts and says `parsed`
   is counted in every build. Then `bun nv rules --render`.
 
 ### 3. the server's records carry the same counts, a stopped compile is counted, and the step times print when asked
@@ -500,35 +501,39 @@ runs on another thread there (`thread::scope`, `spawn`), as `file.rs:NN` with on
 
 ### State
 
-Stage 1 is done (commit `feat(nv): work-matrix counts every command's compile work by scenario and
-size`, then the stage's goal-file commit). `bun nv work-matrix` runs every row of § *The rows*, and
-`tools/nv/test/work-matrix.test.ts` passes (12 tests). The decisions the tool settled are in
-§ *Standing decisions*, under *What stage 1 settled*. Today's matrix of both platforms, and the
-findings for the later goals, are under *Today's matrix* there. Windows and Linux agree in every
-count. `serve unload+body` is `no-record` some runs, on both platforms: a server race after an unload.
+Stages 1 and 2 are done. Stage 2's commit is `feat(cli): the compile line counts parses, stat calls,
+store work and files placed`. The checks `kinds`, `count-line`, `watch-count` and `editor-count`
+each passed once by name. `cargo build` and `cargo clippy --all-targets -- -D warnings` are green.
+
+What stage 2 built, for stage 3 to build on:
+
+- `nvs_diagnostics::work` (`crates/nvs-diagnostics/src/work.rs:1`) has eleven kinds. `parsed` is
+  counted in every build. `work::stat` and `work::lstat` replace `fs::metadata` and
+  `symlink_metadata` on the compile path, and each counts one `stat`. `work::counted` and `work::add`
+  carry another thread's delta to the compile's thread. The `Explore` list found no compile thread in
+  `nvs-cli` or `nvs-hir`. The server's `nvs-revalidate` thread (`crates/nvs-cli/src/script.rs:3888`)
+  compiles on its own thread, so stage 3 reads its deltas there.
+- `with_codegen` (`crates/nvs-cli/src/main.rs:970`) reads the file counts again through
+  `with_files_now` (`:991`). So the `compile:` line's `store_reads` and `store_writes` include code
+  generation's.
+- `nvs test --count` and each `--watch` pass print their `compile:` line from the runner, after the
+  suite is compiled (`runner::Input::Checked`'s `line`). The line has `lowered=` (every program file)
+  and the code counts. A listing prints the front end's line alone. So the matrix's `test` and
+  `watch` rows now fill `lowered`, `emitted`, `reused` and `placed`.
+- **Finding:** the editor lowers for its warnings only when no file was left out of the check
+  (`crates/nvs-lsp/src/document.rs:2266`), so an edit of a file of a tree has `lowered=0`.
 
 ### Next
 
-Stage 2, Rust only, after its `Explore` split (stage 2's **Split:** line). The tool already reads the
-names stage 2 prints: `parsed`, `stat`, `store_reads`, `store_writes` and `placed_files`, on the
-`compile:` line, the `message work:` and `index work:` lines and the server's records. Under `--watch`
-the tool subtracts the first pass's process totals from every key in `SO_FAR`
-(`tools/nv/cmd/work-matrix.ts`), so a new kind that runs from the process's start goes in that set.
+Stage 3, Rust only, with no split. The anchors are in stage 3's items. `Rechecked::Swapped` is at
+`crates/nvs-cli/src/script.rs:586`, and it is built at `:1516`. `program loaded` is written at
+`crates/nvs-cli/src/reload.rs:1165`, and `program reloaded` at `:1264`. Read the compile's delta with
+`nvs_diagnostics::work::counted` around the compile, on the thread that runs it. The fields are
+`parsed`, `stat`, `store_reads`, `store_writes` and `placed_files` (`cache::Work::placed_files`).
 
-- [ ] `crates/nvs-diagnostics/src/work.rs:40` and `:63`: `Stat`, `StoreRead`, `StoreWrite`, and
-  `Parsed` in `FileWork`; the test `a_delta_counts_parses_stats_and_store_reads_and_writes`.
-- [ ] `crates/nvs-syntax/src/parser/mod.rs:697`: the parse counts in every build.
-- [ ] `crates/nvs-cli/src/script.rs:4292`, `:4463`, `reload.rs:853`, `whole.rs:301`,
-  `cache/per_file/manifest.rs:349` and the `Explore` list's sites: `Stat`.
-- [ ] `crates/nvs-cli/src/cache.rs:750`, `:810`, `:863`: `StoreRead` and `StoreWrite`.
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:113`, `:819`, `:1209`: `placed_files`.
-- [ ] The fan-outs return their deltas; `main.rs:965`, `:986`, `:4343`: the line's new fields.
-- [ ] `crates/nvs-lsp/src/document.rs:1391`, `:2327`, `counting.rs:8`: the editor's `lowered`.
-- [ ] `crates/nvs-cli/tests/whole_hit.rs:253`, `crates/nvs-cli/tests/test_watch.rs:250` and
-  `crates/nvs-lsp/tests/walk.rs:489`: the tests of `count-line`, `watch-count` and `editor-count`,
-  each once by name; `docs/rules/testing/bench-counters.md:44` and `bun nv rules --render`.
-
-The checks `kinds`, `count-line`, `watch-count` and `editor-count` are red until stage 2's tests
-exist, and those of stage 3 until stage 3's do. `selftest` is green.
+Tests that may go red at the gate: any case that reads the order of `nvs test --count`'s standard
+error. The `compile:` line now prints after the compile, and `no manifest written` follows it on the
+same write. The cases most likely to read it are in `crates/nvs-cli/tests/whole_hit.rs` and
+`crates/nvs-cli/tests/start_cost.rs`.
 
 ### Backlog

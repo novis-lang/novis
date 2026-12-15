@@ -228,7 +228,7 @@ impl Indexing {
             work.parsed,
             work.checked,
             work.planned,
-            work.files,
+            work.files.without_parsed(),
             nvs_diagnostics::work::so_far(),
             run.start.elapsed().as_millis()
         );

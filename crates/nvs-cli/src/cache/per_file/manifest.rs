@@ -346,7 +346,7 @@ impl Manifest {
         for read in &self.reads {
             match &read.seen {
                 Seen::Absent => {
-                    if std::fs::symlink_metadata(&read.path).is_ok() {
+                    if nvs_diagnostics::work::lstat(&read.path).is_ok() {
                         return Err(Miss::Probe(read.path.clone()));
                     }
                 }
@@ -369,7 +369,7 @@ impl Manifest {
                     }
                 }
                 Seen::Folder => {
-                    if !read.path.is_dir() {
+                    if !nvs_diagnostics::work::stat(&read.path).is_ok_and(|meta| meta.is_dir()) {
                         return Err(Miss::File(read.path.clone()));
                     }
                 }
@@ -403,7 +403,7 @@ impl Manifest {
 pub(crate) fn load(cache: &super::Cache, key: Digest) -> Result<Manifest, Miss> {
     let Some(found) = cache.load(key) else {
         // Only a miss looks again, to tell a file the store did not read from none.
-        return Err(if cache.path(key).exists() {
+        return Err(if nvs_diagnostics::work::stat(&cache.path(key)).is_ok() {
             Miss::Unread
         } else {
             Miss::None

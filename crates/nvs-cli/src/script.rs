@@ -3651,7 +3651,12 @@ fn looks(looked: &crate::Looked, skip: Option<&Path>, started: SystemTime) -> Lo
     let answers = looked
         .probed
         .iter()
-        .map(|probed| (probed.clone(), probed.exists()))
+        .map(|probed| {
+            (
+                probed.clone(),
+                nvs_diagnostics::work::stat(probed).is_ok(),
+            )
+        })
         .collect();
     let reads = looked
         .read
@@ -4294,7 +4299,7 @@ fn stamp_of(path: &Path) -> Option<Stamp> {
     // The watcher's own looks at the disk are recorded like the compile's, when
     // `NVS_FOOTPRINT_LOG` names a log.
     nvs_footprint::exists(path);
-    let meta = std::fs::metadata(path).ok()?;
+    let meta = nvs_diagnostics::work::stat(path).ok()?;
     Some(Stamp {
         modified: meta.modified().ok()?,
         len: meta.len(),
@@ -4339,7 +4344,9 @@ fn vouching(stamp: Option<Stamp>, started: SystemTime) -> Option<Stamp> {
 fn unmoved(read: &Read, validate: Validate, checked: SystemTime) -> Option<Option<Stamp>> {
     let Some(digest) = read.digest else {
         nvs_footprint::exists(&read.path);
-        return (!read.path.exists()).then_some(None);
+        return nvs_diagnostics::work::stat(&read.path)
+            .is_err()
+            .then_some(None);
     };
     let stamp = stamp_of(&read.path);
     if validate == Validate::Mtime && stamp.is_some() && stamp == read.stamp {
@@ -4379,7 +4386,7 @@ fn describes_the_disk(
     if trace
         .answers
         .iter()
-        .any(|(probed, existed)| probed.exists() != *existed)
+        .any(|(probed, existed)| nvs_diagnostics::work::stat(probed).is_ok() != *existed)
     {
         return None;
     }

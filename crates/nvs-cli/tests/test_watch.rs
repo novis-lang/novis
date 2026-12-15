@@ -53,6 +53,26 @@ struct Watching {
     dir: nvs_repo::Scratch,
     _data: nvs_repo::Scratch,
     out: Arc<Mutex<String>>,
+    /// Everything the run printed on its standard error: `--count`'s lines and the diagnostics.
+    err: Arc<Mutex<String>>,
+}
+
+/// A buffer a thread fills with everything `stream` gives until it ends.
+fn drain(mut stream: impl Read + Send + 'static) -> Arc<Mutex<String>> {
+    let out = Arc::new(Mutex::new(String::new()));
+    let filled = Arc::clone(&out);
+    thread::spawn(move || {
+        let mut chunk = [0u8; 4096];
+        while let Ok(read) = stream.read(&mut chunk) {
+            if read == 0 {
+                break;
+            }
+            filled
+                .lock()
+                .push_str(&String::from_utf8_lossy(&chunk[..read]));
+        }
+    });
+    out
 }
 
 impl Watching {
@@ -73,28 +93,41 @@ impl Watching {
             .current_dir(&*dir)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
+            .stderr(Stdio::piped())
             .spawn()
             .expect("`nvs test --watch` starts");
-        let out = Arc::new(Mutex::new(String::new()));
-        let mut stdout = child.stdout.take().expect("stdout is piped");
-        let filled = Arc::clone(&out);
-        thread::spawn(move || {
-            let mut chunk = [0u8; 4096];
-            while let Ok(read) = stdout.read(&mut chunk) {
-                if read == 0 {
-                    break;
-                }
-                filled
-                    .lock()
-                    .push_str(&String::from_utf8_lossy(&chunk[..read]));
-            }
-        });
+        let out = drain(child.stdout.take().expect("stdout is piped"));
+        let err = drain(child.stderr.take().expect("stderr is piped"));
         Self {
             child,
             dir,
             _data: data,
             out,
+            err,
+        }
+    }
+
+    /// Every `compile:` line the run printed on its standard error, once there are at least
+    /// `times` of them. Standard error is a pipe of its own, so it may arrive after standard
+    /// output.
+    fn compile_lines(&self, times: usize) -> Vec<String> {
+        let started = Instant::now();
+        loop {
+            let lines: Vec<String> = self
+                .err
+                .lock()
+                .lines()
+                .filter(|line| line.starts_with("compile: "))
+                .map(str::to_owned)
+                .collect();
+            if lines.len() >= times {
+                return lines;
+            }
+            assert!(
+                started.elapsed() <= BOUND,
+                "the run did not print {times} `compile:` lines within {BOUND:?}: {lines:?}"
+            );
+            thread::sleep(POLL);
         }
     }
 
@@ -242,6 +275,49 @@ Test::assertTrue(true);\n    }\n}\n";
         signals.join("later").exists(),
         "the next pass runs every test:\n{said}"
     );
+}
+
+/// The value of the count `name` on a `compile:` line, which must have it.
+fn counted(line: &str, name: &str) -> usize {
+    line.split(' ')
+        .find_map(|pair| pair.strip_prefix(&format!("{name}=")))
+        .and_then(|value| value.parse().ok())
+        .unwrap_or_else(|| panic!("a `{name}` count on the line: {line}"))
+}
+
+/// Under `--count`, each pass prints one `compile:` line with the files it lowered and the
+/// functions it compiled, reused and emitted. The first pass emits every function. The pass after
+/// one body edit lowers every file and emits less than the first.
+#[test]
+fn a_watched_pass_counts_its_lowering_and_code_with_count() {
+    let watching = Watching::start(
+        "test-watch-counts",
+        QUICK,
+        &[
+            ("tests.nvs", TESTS),
+            ("shop.nvs", &shop("one")),
+            ("blog.nvs", &blog("post")),
+        ],
+        &["--count"],
+    );
+    watching.awaits("Waiting for a file to change.", 1);
+    watching.write("shop.nvs", &shop("two"));
+    watching.awaits("Waiting for a file to change.", 2);
+    let lines = watching.compile_lines(2);
+    assert_eq!(lines.len(), 2, "one line per pass: {lines:?}");
+    let (first, second) = (&lines[0], &lines[1]);
+    for line in [first, second] {
+        assert_eq!(counted(line, "lowered"), 3, "a pass lowers all three files: {line}");
+        counted(line, "functions");
+        counted(line, "reused");
+        counted(line, "placed_files");
+    }
+    assert!(counted(first, "emitted") > 0, "{first}");
+    assert!(
+        counted(second, "emitted") < counted(first, "emitted"),
+        "a body edit emits less than the first pass: {first}\n{second}"
+    );
+    assert!(counted(second, "reused") > 0, "{second}");
 }
 
 /// Each pass checks the files whose text changed and nothing else: two body edits in one write

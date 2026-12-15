@@ -959,11 +959,17 @@ pub(crate) fn run(
     // starts is given before any Novis code runs: the suite's, each test's, each mutant's and each
     // request and run a test makes. A cold start computes it once from the check, as `nvs run`
     // does, and a start from the manifest reads the one the cold start stored.
+    let mut count_line = None;
     let (checked, write, suited, whole, program_id) = match input {
-        Input::Checked { checked, write } => {
+        Input::Checked {
+            checked,
+            write,
+            line,
+        } => {
             let program_id: Arc<str> = checked.program_id(&snapshot.config).into();
             let checked = Rc::new(*checked);
             let suited = Rc::new(Suited::from(Rc::clone(&checked)));
+            count_line = line;
             (Some(checked), write, suited, None, program_id)
         }
         Input::Whole(whole) => {
@@ -1002,6 +1008,10 @@ pub(crate) fn run(
     // discovery reads is the checked program's own test table, so a listing
     // costs no lowering and can say nothing about how a test would come out.
     if list {
+        // A listing lowers nothing, so its `--count` line is the front end's alone.
+        if let Some(line) = count_line.take() {
+            eprintln!("{line}");
+        }
         let listed = listing(&suited, &select);
         return match format {
             Format::Human => {
@@ -1044,8 +1054,23 @@ pub(crate) fn run(
         ),
         (None, Some(checked)) => {
             let cache = crate::cache::from_config(&snapshot.config);
-            match compile(checked, cache.as_ref(), measured, debug.is_some()) {
-                Ok((unit, probes, sites_of, query_sites, copy_sites, program)) => {
+            let compiled = compile(checked, cache.as_ref(), measured, debug.is_some());
+            // `--count`'s line, with the files lowered and what code generation did: a test
+            // lowers every file of its program.
+            if let Some(line) = count_line.take() {
+                match &compiled {
+                    Ok((.., work, _)) => eprintln!(
+                        "{}",
+                        crate::with_codegen(
+                            crate::with_lowered(line, checked.program_files().len()),
+                            *work
+                        )
+                    ),
+                    Err(_) => eprintln!("{line}"),
+                }
+            }
+            match compiled {
+                Ok((unit, probes, sites_of, query_sites, copy_sites, _, program)) => {
                     // The program's manifest, written once the unit is in the store.
                     if let Some(write) = write {
                         write(checked, &program);
@@ -1615,6 +1640,9 @@ pub(crate) enum Input<'a> {
     Checked {
         checked: Box<crate::Checked>,
         write: Option<Write<'a>>,
+        /// With `--count`, the front end's `compile:` line, printed once the suite is compiled
+        /// with the files lowered and what code generation did.
+        line: Option<String>,
     },
     /// A start from the program's manifest.
     Whole(Box<Whole>),
@@ -1636,6 +1664,7 @@ impl From<crate::Checked> for Input<'_> {
         Self::Checked {
             checked: Box::new(checked),
             write: None,
+            line: None,
         }
     }
 }
@@ -2159,6 +2188,7 @@ type Compiled = (
     Option<Arc<nvs_host::debug::DebugUnit>>,
     Arc<nvs_runtime::QuerySites>,
     Arc<nvs_runtime::CopySites>,
+    crate::cache::Work,
     nvs_ir::Program,
 );
 
@@ -2189,7 +2219,7 @@ fn compile(
         true => crate::coverage::Probes::of(&program),
         false => crate::coverage::Probes::default(),
     };
-    let (unit, _) = crate::cache::unit_for(
+    let (unit, _, work) = crate::cache::unit_for_counted(
         &program,
         crate::cache::test_program_source(&files, &checked.grants),
         cache,
@@ -2204,6 +2234,7 @@ fn compile(
         sites,
         query_sites,
         copy_sites,
+        work,
         program,
     ))
 }

@@ -1591,7 +1591,7 @@ fn is_dir(path: &Path) -> bool {
         return nvs_diagnostics::embedded::is_dir(path);
     }
     nvs_footprint::exists(path);
-    path.is_dir()
+    nvs_diagnostics::work::stat(path).is_ok_and(|meta| meta.is_dir())
 }
 
 /// The features of a file at `path` in a program whose folders are `folders`,
