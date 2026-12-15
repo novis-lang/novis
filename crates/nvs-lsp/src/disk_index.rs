@@ -103,7 +103,7 @@ const MAGIC: &[u8; 6] = b"NVSIDX";
 
 /// The layout's version. A change to what is written raises it, and a file of
 /// another version is discarded.
-pub(crate) const FORMAT: u32 = 12;
+pub(crate) const FORMAT: u32 = 13;
 
 /// The length of a digest on disk.
 const DIGEST: usize = 32;
@@ -846,6 +846,7 @@ impl Writer {
                 self.u8(1);
                 self.opt_str(first.code.as_deref())?;
                 self.u32(first.start);
+                self.str(&first.message)?;
             }
             None => self.u8(0),
         }
@@ -1055,9 +1056,14 @@ impl<'a> Reader<'a> {
         } else {
             None
         };
+        let start = self.u32()?;
+        // A message written by another tool may hold a line break, and a
+        // warning line must not.
+        let message = crate::index::one_line(self.str()?);
         Some(Some(FirstError {
             code,
-            start: self.u32()?,
+            start,
+            message,
         }))
     }
 

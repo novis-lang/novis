@@ -656,6 +656,9 @@ struct Erring {
     line: Option<usize>,
     /// The code of its first error, where it has one.
     code: Option<String>,
+    /// The message of its first error, escaped, where the index knows the
+    /// error.
+    message: Option<String>,
 }
 
 impl Erring {
@@ -670,10 +673,11 @@ impl Erring {
             path: escaped(&relative(path, cwd)),
             line,
             code: first.and_then(|first| first.code.clone()),
+            message: first.map(|first| escaped(&first.message)),
         }
     }
 
-    /// `path:line` and the code, as the warning prints it.
+    /// `path:line`, the code and the message, as the warning prints it.
     fn shown(&self) -> String {
         let mut out = self.path.clone();
         if let Some(line) = self.line {
@@ -682,11 +686,19 @@ impl Erring {
         if let Some(code) = &self.code {
             let _ = write!(out, "  {code}");
         }
+        if let Some(message) = &self.message {
+            let _ = write!(out, "  {message}");
+        }
         out
     }
 
     fn json(&self) -> Value {
-        json!({ "path": self.path, "line": self.line, "code": self.code })
+        json!({
+            "path": self.path,
+            "line": self.line,
+            "code": self.code,
+            "message": self.message,
+        })
     }
 }
 
@@ -1185,6 +1197,7 @@ pub(crate) fn outline(file: &str, json: bool) -> ExitCode {
                         + 1,
                 ),
                 code: first.code.clone(),
+                message: Some(escaped(&first.message)),
             }
         })
         .collect();

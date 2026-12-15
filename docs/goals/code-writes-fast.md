@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-lsp/tests/refactor.rs, crates/nvs-lsp/src/document.rs]
   - id: 2
     title: "the warning prints each file's first error message, and the website and proofs are paid"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/code.rs, crates/nvs-lsp/src/disk_index.rs, crates/nvs-cli/tests/code.rs]
   - id: 3
     title: "a file in a test folder sees the program nvs test compiles for the folder"
@@ -224,20 +224,20 @@ after stage 3. The session builds once they end.
 
 **Does:** § *The warning prints the message* and § *Website*.
 
-- [ ] `crates/nvs-lsp/src/index.rs:434`: `FirstError::message`, filled at `index.rs:4703`.
+- [x] `crates/nvs-lsp/src/index.rs:434`: `FirstError::message`, filled at `index.rs:4703`.
   `crates/nvs-lsp/src/disk_index.rs:1058` writes and reads it, and `disk_index.rs:106` sets `FORMAT`
   to 13.
-- [ ] `crates/nvs-cli/src/code.rs:677`: `Erring` keeps the message, `shown` prints it after the code,
+- [x] `crates/nvs-cli/src/code.rs:677`: `Erring` keeps the message, `shown` prints it after the code,
   and `json` (`code.rs:688`) lists it. Then `cargo build` and `cargo clippy --all-targets -- -D warnings`.
-- [ ] `crates/nvs-cli/tests/code.rs:606`: `a_project_with_errors_still_answers_and_counts_them_on_stderr`
+- [x] `crates/nvs-cli/tests/code.rs:606`: `a_project_with_errors_still_answers_and_counts_them_on_stderr`
   checks the message after the code. A new test beside it,
   `the_error_warning_prints_each_files_first_error_message`, has a test file with an unresolved `use`
   and checks that its warning line ends with the unresolved name, and that `--json` lists the message
   under `filesWithErrors`. Then `cargo test --test code error` once.
-- [ ] `docs/rules/tooling/nvs-code-answers-about-the-project.md:1`: the warning sentence of § *The
+- [x] `docs/rules/tooling/nvs-code-answers-about-the-project.md:1`: the warning sentence of § *The
   rule homes*.
-- [ ] `website/src/data/changes.json:1`: the entry of § *Website*.
-- [ ] `bun nv proofs --owed --goal code-writes-fast` names nothing.
+- [x] `website/src/data/changes.json:1`: the entry of § *Website*.
+- [x] `bun nv proofs --owed --goal code-writes-fast` names nothing.
 
 ### 3. a file in a test folder sees the program nvs test compiles for the folder
 
@@ -277,23 +277,24 @@ after stage 3. The session builds once they end.
 
 ### State
 
-Stage 1 is done. `checked_creating` (`crates/nvs-lsp/src/refactor.rs`, the loop after `owner`)
-groups the checked files by `SymbolIndex::entry_of` (`crates/nvs-lsp/src/index.rs`, beside
-`error_count`) and analyses each distinct entry once per pass; the fallback set comes from
-`SymbolIndex::reads_of`. `cargo test --test refactor` is green, 9 of 9. In
-`many_entries_that_read_a_renamed_method_add_no_walk`, 2 and 20 jobs both give 5 files loaded and 2
-entries analysed: `jobs/job0.nvs`, which indexed `Cart.nvs`, and `src/Checkout.nvs`, which no script
-reads and is its own entry. § *The check analyses each indexing entry once* now records the two
-places the build refined it: a moved file groups under its old key's entry, and an error counts only
-in its file's entry's analysis.
+Stages 1 and 2 are done. Stage 1: `checked_creating` (`crates/nvs-lsp/src/refactor.rs`) analyses
+each distinct indexing entry once per pass; `cargo test --test refactor` is green, 9 of 9.
+
+Stage 2: `FirstError` (`crates/nvs-lsp/src/index.rs:434`) has `message`, built by `FirstError::of`,
+which both the index's `record` and `query::outline_of` call; `one_line` writes each line break as a
+space. `disk_index.rs` writes the message after `start` and reads it through `one_line` again;
+`FORMAT` is 13. `Erring` (`crates/nvs-cli/src/code.rs:652`) keeps it escaped, `shown` prints
+`path:line  CODE  message`, and `json` adds `"message"`. `cargo test --test code error` is green, 4 of
+4, with the new `the_error_warning_prints_each_files_first_error_message`. The rule sentence and the
+`changes.json` entry (for both stage 1 and stage 2) are in; `proofs --owed` names nothing and
+`site --check changes` is ok.
 
 ### Next
 
-Stage 3 (its files are disjoint from stage 2's except `crates/nvs-cli/tests/code.rs`), then stage 2.
-Stage 3 starts at `crates/nvs-hir/src/lenders.rs:341` (`Lender::lends_to_at`) and `lenders.rs:641`
-(`Lent::gather_in`), then `crates/nvs-cli/src/main.rs:1759` and `crates/nvs-lsp/src/document.rs:1378`
-and `:1564`. `a_file_that_requires_sees_no_sibling` (`crates/nvs-cli/tests/check_borrow.rs:619`) is
-expected to go red until it is rewritten. Stage 2 starts at `FirstError`
-(`crates/nvs-lsp/src/index.rs:434`).
+Stage 3. It starts at `crates/nvs-hir/src/lenders.rs:341` (`Lender::lends_to_at`) and
+`lenders.rs:641` (`Lent::gather_in`), then `crates/nvs-cli/src/main.rs:1759` and
+`crates/nvs-lsp/src/document.rs:1378` and `:1564`. `a_file_that_requires_sees_no_sibling`
+(`crates/nvs-cli/tests/check_borrow.rs:619`) is expected to go red until it is rewritten. Then stage
+4 closes the goal with `bun nv close --goal code-writes-fast`.
 
 ### Backlog

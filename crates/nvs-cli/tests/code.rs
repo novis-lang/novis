@@ -623,6 +623,10 @@ fn a_project_with_errors_still_answers_and_counts_them_on_stderr() {
             .is_some_and(|line| line.starts_with("  src/Broken.nvs:6  E")),
         "{err}"
     );
+    // The code is followed by the error's message.
+    let named = lines[1].trim_start().split("  ").collect::<Vec<_>>();
+    assert_eq!(named.len(), 3, "{err}");
+    assert!(!named[2].is_empty(), "{err}");
     assert_eq!(lines.len(), 2, "{err}");
     let (out, _, ok) = code(&dir, &["outline", "src/Broken.nvs"]);
     assert!(ok);
@@ -631,6 +635,43 @@ fn a_project_with_errors_still_answers_and_counts_them_on_stderr() {
     let clean = project("clean", &[]);
     let (_, err, _) = code(&clean, &["refs", r"Shop\Cart"]);
     assert_eq!(err, "");
+}
+
+/// The warning names each file's first error by its line, its code and its
+/// message, and the JSON lists the message under `filesWithErrors`.
+// covers: tools:cli/nvs-code
+#[test]
+fn the_error_warning_prints_each_files_first_error_message() {
+    let broken = "<?nvs\nnamespace Shop;\n\nuse Shop\\Missing\\Gadget;\n\n\
+                  class Uses {\n    public function make(): Gadget {\n        \
+                  return new Gadget();\n    }\n}\n";
+    let dir = project("error-message", &[("src/Uses.nvs", broken)]);
+    let (_, err, ok) = code(&dir, &["refs", r"Shop\Cart::addItem"]);
+    assert!(ok, "{err}");
+    let named = err
+        .lines()
+        .find(|line| line.starts_with("  src/Uses.nvs:"))
+        .unwrap_or_else(|| panic!("{err}"));
+    assert!(named.contains("  E"), "{err}");
+    assert!(named.contains("Gadget"), "{err}");
+
+    let (out, _, ok) = code(&dir, &["refs", r"Shop\Cart::addItem", "--json"]);
+    assert!(ok, "{out}");
+    let document = parsed(&out);
+    let files = document["filesWithErrors"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{out}"));
+    let file = files
+        .iter()
+        .find(|file| file["path"] == "src/Uses.nvs")
+        .unwrap_or_else(|| panic!("{out}"));
+    assert!(file["code"].is_string(), "{out}");
+    assert!(
+        file["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("Gadget")),
+        "{out}"
+    );
 }
 
 /// A test folder whose files use a class another plain file of the folder

@@ -436,6 +436,25 @@ pub struct FirstError {
     pub code: Option<String>,
     /// Where it starts, as a byte offset into the text the analysis read.
     pub start: BytePos,
+    /// Its message, on one line: each line break is written as a space.
+    pub message: String,
+}
+
+impl FirstError {
+    /// The first error of `diag`, which starts at `start`.
+    pub(crate) fn of(diag: &nvs_diagnostics::Diagnostic, start: BytePos) -> Self {
+        Self {
+            code: diag.code.map(|code| code.as_str().to_owned()),
+            start,
+            message: one_line(&diag.message),
+        }
+    }
+}
+
+/// `message` with each line break written as a space, as a warning line and
+/// the index file keep it.
+pub(crate) fn one_line(message: &str) -> String {
+    message.replace("\r\n", " ").replace(['\n', '\r'], " ")
 }
 
 /// One end of a declared name, as the wire counts it in each encoding the
@@ -4720,10 +4739,7 @@ fn record(
                 Some((span.start, diag))
             })
             .min_by_key(|(start, _)| *start)
-            .map(|(start, diag)| FirstError {
-                code: diag.code.map(|code| code.as_str().to_owned()),
-                start,
-            })
+            .map(|(start, diag)| FirstError::of(diag, start))
     } else {
         None
     };

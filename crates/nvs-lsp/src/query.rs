@@ -307,10 +307,7 @@ pub fn outline_of(path: &Path) -> Option<Outlined> {
         .filter(|diag| diag.is_error())
         .filter_map(|diag| Some((diag.primary_span()?.start, diag)))
         .min_by_key(|(start, _)| *start)
-        .map(|(start, diag)| FirstError {
-            code: diag.code.map(|code| code.as_str().to_owned()),
-            start,
-        });
+        .map(|(start, diag)| FirstError::of(diag, start));
     Some(Outlined {
         declarations: parsed_declarations(&parsed.stmts, file, path),
         text,

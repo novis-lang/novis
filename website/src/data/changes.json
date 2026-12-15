@@ -1,6 +1,14 @@
 {
   "entries": [
     {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "tools:cli/nvs-code"
+      ],
+      "text": "`nvs code rename`, `nvs code move` and the other commands that change files now check their changes faster in a project with many scripts. The warning about files with errors now shows the message of each file's first error. The JSON lists it as `message` under `filesWithErrors`."
+    },
+    {
       "kind": "removed",
       "breaking": true,
       "features": [

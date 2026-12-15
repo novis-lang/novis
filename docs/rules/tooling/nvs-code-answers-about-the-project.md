@@ -158,8 +158,11 @@ that may not compile.
   `nearest` on standard output while the exit status is 1.
 - **Code with errors still answers**, from what the analysis recovered, with exit status 0. Standard
   error gets the number of files that have errors, because a use inside one may be missing, then the
-  first five in path order, each with the line and code of its first error, then how many more there
-  are. Every answer's JSON lists all of them as `filesWithErrors`, each a `path`, `line` and `code`.
+  first five in path order, each with the line, code and message of its first error, then how many
+  more there are. Every answer's JSON lists all of them as `filesWithErrors`, each a `path`, `line`,
+  `code` and `message`. The message is on one line: a line break in it is written as a space. The
+  index keeps it beside the code (`nvs_lsp::FirstError`), and in the index file. **Cost:** one
+  message string per file with an error, in memory and on disk.
   A file is flagged only where `nvs check` reports an error in it. An empty answer is exit status 0
   too.
 - **`outline <file>`** reads and parses the one file it names and lists what the parse declares,
