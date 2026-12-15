@@ -653,7 +653,7 @@ pub(crate) fn unit_key(
 ) -> Option<Digest> {
     cache::listed_key(
         program,
-        cache::program_source(&checked.program_files()),
+        cache::program_source(&checked.program_files(), &checked.grants),
         cache,
     )
 }

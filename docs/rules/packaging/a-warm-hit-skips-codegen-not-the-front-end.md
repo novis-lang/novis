@@ -91,8 +91,9 @@ the rows are what the other files' records read. Parsing runs on every core and 
 the check.
 
 **Each source file has a record** (`rule:packaging/an-artifact-is-one-immutable-content-addressed-file`
-gives its key). It is keyed by the file's text digest and the configuration and extension digest
-the check read (`rule:config/the-extension-set-is-in-every-unit-key`). It has three parts, in the
+gives its key). It is keyed by the file's text digest, the configuration and extension digest
+the check read (`rule:config/the-extension-set-is-in-every-unit-key`), and the program's grants
+and `[[restrict]]` entries. It has three parts, in the
 order a caller reads them, so it decodes only what it needs:
 
 1. **What the compare reads:** the file's recorded reads
@@ -112,7 +113,8 @@ shares it. `--count` reports the records decoded as `records=` and the files who
 decoded as `facts=`.
 
 **Each source file also has a lowered part**, under its lowering key: the file's text, its
-canonical path and the hash of every row of the program. It holds each function's stub, which is
+canonical path, the hash of every row of the program, and the program's grants and `[[restrict]]`
+entries. It holds each function's stub, which is
 what the link reads from a function it does not lower again
 (`rule:config/an-edit-reaches-the-next-request-without-a-restart`), and the classes the file's
 lowering made. The program's own part holds each file's lowering key in order and the lent bodies.

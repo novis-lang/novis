@@ -38,7 +38,8 @@
 //! or a change anywhere else in the file keeps every key. It also covers each package's
 //! `optional` list ([`Grants::set_optional`]): an ungranted optional capability compiles to a
 //! guard, and an ungranted required one does not compile. It covers each package's file set
-//! ([`Grants::set_files`]) too, because a read of a file in it compiles with no grant.
+//! ([`Grants::set_files`]) too, because a read of a file in it compiles with no grant, and every
+//! `[[restrict]]` entry, because a use an entry forbids does not compile.
 //!
 //! Cost: one read of the file and one `metadata` per directory walked, once per compiler run, and
 //! a table of a few dozen keys held for that run. Memory: the table is compile-time input, and
@@ -77,7 +78,7 @@ pub struct Grants {
     /// Read by [`Self::digest`] alone.
     files: Vec<(String, Vec<String>)>,
     /// The application file's `[[restrict]]` entries, then each package's
-    /// ([`Self::set_restrictions`]). `crate::cache` folds their digest in beside [`Self::digest`].
+    /// ([`Self::set_restrictions`]). [`Self::digest`] covers them.
     restrictions: Restrictions,
 }
 
@@ -310,11 +311,13 @@ impl Grants {
         self.file.as_deref()
     }
 
-    /// `BLAKE3` over every line, the digest each compiled unit's key carries.
+    /// `BLAKE3` over every line and every `[[restrict]]` entry, the digest each compiled unit's
+    /// key carries: a file's check record, its lowered part, the program's unit and its list.
     ///
     /// Each key and capability name is length-prefixed, so two tables never hash alike by
     /// moving a byte from one field to the next. The file's path is not in it: two checkouts
-    /// that grant the same lines compile the same units.
+    /// that grant the same lines compile the same units. The restrictions are in it because a
+    /// use an entry forbids does not compile ([`Restrictions::digest`]).
     #[must_use]
     pub fn digest(&self) -> [u8; 32] {
         let mut hasher = blake3::Hasher::new();
@@ -358,6 +361,12 @@ impl Grants {
                     hasher.update(file.as_bytes());
                 }
             }
+        }
+        // Only when some `package.toml` has a `[[restrict]]` entry, so a program with none keeps
+        // the key it had.
+        if let Some(restrictions) = self.restrictions.digest() {
+            hasher.update(b"restrict");
+            hasher.update(&restrictions);
         }
         *hasher.finalize().as_bytes()
     }

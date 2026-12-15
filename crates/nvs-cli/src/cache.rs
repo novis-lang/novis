@@ -1154,7 +1154,15 @@ fn key_of(path: &Path) -> Option<Digest> {
 /// folder (`rule:programs/relative-paths-resolve-from-their-file`), so the folder is a compile
 /// input like the text. The folder is [`nvs_types::paths::base_folder`]'s, the exact one the join
 /// used — inside a bundled executable, the folder beside it.
-pub(crate) fn program_digest(files: &[nvs_types::ProgramFile<'_>]) -> Digest {
+///
+/// **`grants` is in it too**, the `[grants]` lines and `[[restrict]]` entries the program was
+/// checked against ([`nvs_config::grants::Grants::digest`]). A `Core\Cap::has` compiles to the
+/// capabilities its namespace holds, and a use an entry forbids does not compile, so the same
+/// files under another table are another unit.
+pub(crate) fn program_digest(
+    files: &[nvs_types::ProgramFile<'_>],
+    grants: &nvs_config::grants::Grants,
+) -> Digest {
     let mut bytes = Vec::new();
     for file in files {
         let folder = nvs_types::paths::base_folder(file.src).unwrap_or_default();
@@ -1163,15 +1171,20 @@ pub(crate) fn program_digest(files: &[nvs_types::ProgramFile<'_>]) -> Digest {
             bytes.extend_from_slice(part.as_bytes());
         }
     }
+    // Fixed length, after every length-prefixed file, so no file set hashes alike with it.
+    bytes.extend_from_slice(&grants.digest());
     content_hash(&bytes)
 }
 
 /// [`program_digest`] for the unit `nvs test` compiles, which lowers the test code `nvs run` and
 /// `nvs build` leave out (`rule:testing/tests-never-reach-a-build`). One program is two units, so it
 /// has two keys, and neither command loads the other one's artifact.
-pub(crate) fn test_program_digest(files: &[nvs_types::ProgramFile<'_>]) -> Digest {
+pub(crate) fn test_program_digest(
+    files: &[nvs_types::ProgramFile<'_>],
+    grants: &nvs_config::grants::Grants,
+) -> Digest {
     let mut bytes = b"nvs test\0".to_vec();
-    bytes.extend_from_slice(program_digest(files).as_bytes());
+    bytes.extend_from_slice(program_digest(files, grants).as_bytes());
     content_hash(&bytes)
 }
 
@@ -1458,17 +1471,23 @@ pub(crate) fn kept_unit(
 }
 
 /// The source a run's unit is keyed on: [`program_digest`], and the program's name for its hint.
-pub(crate) fn program_source(files: &[nvs_types::ProgramFile<'_>]) -> Source {
+pub(crate) fn program_source(
+    files: &[nvs_types::ProgramFile<'_>],
+    grants: &nvs_config::grants::Grants,
+) -> Source {
     Source {
-        digest: program_digest(files),
+        digest: program_digest(files, grants),
         name: per_file::program_name("run", files),
     }
 }
 
 /// [`program_source`] for the unit `nvs test` compiles, keyed on [`test_program_digest`].
-pub(crate) fn test_program_source(files: &[nvs_types::ProgramFile<'_>]) -> Source {
+pub(crate) fn test_program_source(
+    files: &[nvs_types::ProgramFile<'_>],
+    grants: &nvs_config::grants::Grants,
+) -> Source {
     Source {
-        digest: test_program_digest(files),
+        digest: test_program_digest(files, grants),
         name: per_file::program_name("test", files),
     }
 }
@@ -2401,7 +2420,7 @@ mod tests {
     fn lowered(source: &Path) -> (nvs_ir::Program, Digest) {
         let checked = crate::front_end(source).expect("a program with no error diagnostics");
         let files = checked.program_files();
-        let digest = program_digest(&files);
+        let digest = program_digest(&files, &checked.grants);
         let program = nvs_ir::lower::lower_program(
             nvs_ir::lower::ENTRY_SCRIPT_LABEL,
             &files,

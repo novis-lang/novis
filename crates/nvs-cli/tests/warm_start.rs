@@ -913,6 +913,115 @@ fn a_warm_start_reports_what_a_cold_one_does_after_every_kind_of_edit() {
     }
 }
 
+/// The `package.toml` of the grant cases: `Shop` and every namespace below it may read the
+/// environment.
+const GRANTED: &str = "[grants]\n'Shop\\*' = [\"env\"]\n";
+
+/// Each edit of [`GRANTED`] the grant cases make, with its name: the grant taken away, and a
+/// `[[restrict]]` entry that allows `Core\Str::upper` only in a namespace the program does not
+/// have.
+const GRANT_EDITS: [(&str, &str); 2] = [
+    ("a removed grant", "[grants]\n'Shop\\*' = []\n"),
+    (
+        "a new restriction",
+        "[grants]\n'Shop\\*' = [\"env\"]\n\n[[restrict]]\nuse = 'Core\\Str::upper'\nallow = ['Nowhere\\*']\n",
+    ),
+];
+
+/// A tree whose `Shop\Cart::may` returns whether its namespace may read the environment, under
+/// [`GRANTED`]: the program `app.nvs` prints that and an upper-case word, and `app_test.nvs` tests
+/// both. In a fresh directory named for `case`.
+fn shop_tree(case: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("warm-start")
+        .join(case);
+    drop(fs::remove_dir_all(&dir));
+    fs::create_dir_all(&dir).expect("the target's scratch directory is writable");
+    write(
+        &dir,
+        "shop.nvs",
+        "<?nvs\nnamespace Shop;\n\nclass Cart {\n    public static function may(): bool {\n        return Core\\Cap::has('env');\n    }\n}\n",
+    );
+    write(
+        &dir,
+        "app.nvs",
+        "<?nvs\nrequire './shop.nvs';\n\necho Shop\\Cart::may() ? 'true' : 'false', \"\\n\";\necho Core\\Str::upper('ok'), \"\\n\";\n",
+    );
+    write(
+        &dir,
+        "app_test.nvs",
+        "<?nvs\nrequire './shop.nvs';\n\nuse Core\\Test;\n\nfinal class CartTest {\n    #[Test]\n    public function readsTheEnvironment(): void {\n        Test::assertSame(Shop\\Cart::may(), true);\n        Test::assertSame(Core\\Str::upper('ok'), 'OK');\n    }\n}\n",
+    );
+    write(&dir, "package.toml", GRANTED);
+    write(&dir, "nvs.toml", CONFIG);
+    dir
+}
+
+/// What one start reported: its exit status, and its output and diagnostics with every timing
+/// left out, since `nvs test` prints how long each test took.
+fn outcome(out: &Output) -> (Option<i32>, String) {
+    let timed = |word: &str| {
+        word.strip_suffix("ms")
+            .is_some_and(|number| number.is_empty() || number.parse::<f64>().is_ok())
+            || word.parse::<f64>().is_ok()
+    };
+    let text = [&out.stdout, &out.stderr]
+        .iter()
+        .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
+        .collect::<String>()
+        .lines()
+        .map(|line| {
+            line.split_whitespace()
+                .filter(|word| !timed(word))
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    (out.status.code(), text)
+}
+
+/// After a grant is taken away, or a `[[restrict]]` entry is added, an `nvs check`, `nvs run` or
+/// `nvs test` that starts from the records and the manifest the last two starts wrote reports
+/// what a start with an empty data folder reports. The grants and the restrictions are in every
+/// key a start reads, so the store holds no result made under the old table.
+#[test]
+fn a_grant_or_restriction_edit_reaches_a_warm_start() {
+    let commands: [&[&str]; 3] = [
+        &["check", "app.nvs"],
+        &["run", "app.nvs"],
+        &["test", "app_test.nvs"],
+    ];
+    for (at, (kind, edited)) in GRANT_EDITS.iter().enumerate() {
+        for args in commands {
+            let dir = shop_tree(&format!("grants-{at}-{}", args[0]));
+            let warm = nvs_repo::scratch_private("warm-grants");
+            // Twice, so the second start takes what the first one wrote.
+            nvs(&dir, &warm, args);
+            let before = outcome(&nvs(&dir, &warm, args));
+            write(&dir, "package.toml", edited);
+            let cold = nvs_repo::scratch_private("cold-grants");
+            let fresh = outcome(&nvs(&dir, &cold, args));
+            // `Core\Cap::has` compiles under any grant, so `nvs check` reports no change for a
+            // removed grant. Every other start reports one.
+            if at > 0 || args[0] != "check" {
+                assert_ne!(
+                    fresh, before,
+                    "`nvs {}` after {kind} reports something new",
+                    args[0]
+                );
+            }
+            assert_eq!(
+                outcome(&nvs(&dir, &warm, args)),
+                fresh,
+                "a warm `nvs {}` after {kind}",
+                args[0]
+            );
+            drop(fs::remove_dir_all(&dir));
+        }
+    }
+}
+
 /// The size of the store's header, which the record's payload follows: magic, format version,
 /// environment hash, payload length and checksum.
 const HEADER: usize = 4 + 2 + 32 + 8 + 32;

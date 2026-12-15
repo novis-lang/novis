@@ -931,8 +931,10 @@ struct Checked {
     /// `0` where the store had them for this program. `None` for any other command, and where
     /// the check found an error. `--count`'s `lowered` for `nvs check`.
     lowered: Option<usize>,
-    /// The `[grants]` table the program was checked against, which every
-    /// unit's key folds in (`nvs_config::cache::env_hash`).
+    /// The `[grants]` table and `[[restrict]]` entries the program was checked
+    /// against. Every key past the check folds their digest in: each file's
+    /// lowering key (`cache::record::lowering_keys`), the program's unit key
+    /// (`cache::program_digest`) and its id (`nvs_config::cache::env_hash`).
     grants: nvs_config::grants::Grants,
     /// The extension set the program was checked against: the built-in components, then the
     /// start's `[[extension]]` entries (`extensions::with_built_in`). A file one of them carries
@@ -1647,7 +1649,13 @@ fn front_end_in(
                 if !lowers_parts {
                     return None;
                 }
-                let parts = cache::record::Found::load(*rows, store, &files, &canonical)?;
+                let parts = cache::record::Found::load(
+                    *rows,
+                    store,
+                    &namespace_grants,
+                    &files,
+                    &canonical,
+                )?;
                 let wanted = parts.wanted(&files);
                 found = Some(parts);
                 Some(wanted)
@@ -1979,7 +1987,8 @@ fn resolve_entry(
 }
 
 /// What a kept session's checked output depends on beyond the program's own
-/// files: the extension set, the namespace grants and the configuration's
+/// files: the extension set, the namespace grants with every `[[restrict]]`
+/// entry ([`nvs_config::grants::Grants::digest`]), and the configuration's
 /// grants and backtracking policy. A move in any of them checks every body
 /// again.
 ///
@@ -2770,6 +2779,7 @@ fn run_run(
             &files,
             &canonical,
             rows,
+            &checked.grants,
             store.as_ref(),
             found,
             |keys, reusable| {
@@ -2938,7 +2948,7 @@ fn run_run(
             mut parts,
             mut line,
         } => {
-            let source = cache::program_source(&checked.program_files());
+            let source = cache::program_source(&checked.program_files(), &checked.grants);
             let mut built = cache::unit_for_counted(&program, source, store.as_ref());
             // A stub whose code record does not hold must be emitted, and a stub has no
             // instructions: the whole program is lowered and compiled once more.
@@ -4298,7 +4308,7 @@ fn run_program_pass(
     let count = flags.count;
     let write = whole_store.map(|(store, entry)| {
         Box::new(move |checked: &Checked, lowered: &nvs_ir::Program| {
-            let source = cache::test_program_source(&checked.program_files());
+            let source = cache::test_program_source(&checked.program_files(), &checked.grants);
             let written = match cache::listed_key(lowered, source, store) {
                 Some(key) => whole::write(
                     store,

@@ -60,6 +60,8 @@ struct Served {
     data: Arc<nvs_repo::Scratch>,
     addr: SocketAddr,
     stderr: Arc<Mutex<String>>,
+    /// Whether dropping this server leaves its directory, because a restart serves from it.
+    hands_on: bool,
 }
 
 impl Served {
@@ -112,7 +114,62 @@ impl Served {
         for (path, text) in files {
             write_file(&dir.join(path), text);
         }
+        Self::spawn(dir, data)
+    }
 
+    /// Stops this server the way a service manager does, and starts a new one over the same
+    /// directory and data folder, so it starts from what this one stored.
+    fn restart(mut self) -> Self {
+        self.stop();
+        self.hands_on = true;
+        Self::spawn(self.dir.clone(), Arc::clone(&self.data))
+    }
+
+    /// Stops this server, starts a new one over the same directory and data folder, and returns
+    /// what it wrote to standard error once it exits with a failure, for a program that does not
+    /// compile in production.
+    ///
+    /// # Panics
+    ///
+    /// When the new server does not exit within [`BOOT`], or exits with success.
+    fn restart_refused(mut self) -> String {
+        self.stop();
+        let mut child = Command::new(env!("CARGO_BIN_EXE_nvs"))
+            .arg("--data")
+            .arg(self.data.path())
+            .args(["serve", "app.nvs", "--listen", "127.0.0.1:0"])
+            .current_dir(&self.dir)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("the `nvs` binary this test was built beside starts");
+        let mut said = String::new();
+        let mut pipe = child.stderr.take().expect("standard error is piped");
+        // Standard error ends when the process exits, so the read waits on that event.
+        let read = thread::spawn(move || {
+            let _ = pipe.read_to_string(&mut said);
+            said
+        });
+        let started = Instant::now();
+        let status = loop {
+            if let Some(status) = child.try_wait().expect("the server's status is read") {
+                break status;
+            }
+            if started.elapsed() > BOOT {
+                let _ = child.kill();
+                let _ = child.wait();
+                panic!("`nvs serve` kept running over a program that does not compile");
+            }
+            thread::sleep(POLL);
+        };
+        let said = read.join().expect("standard error is read");
+        assert!(!status.success(), "`nvs serve` started: {said}");
+        said
+    }
+
+    /// Starts `nvs serve app.nvs` in `dir`, with `data` as its data folder.
+    fn spawn(dir: PathBuf, data: Arc<nvs_repo::Scratch>) -> Self {
         let mut command = Command::new(env!("CARGO_BIN_EXE_nvs"));
         command
             .arg("--data")
@@ -158,6 +215,7 @@ impl Served {
             data,
             addr: SocketAddr::from(([127, 0, 0, 1], 0)),
             stderr,
+            hands_on: false,
         };
         let Ok(addr) = bound.recv_timeout(BOOT) else {
             panic!(
@@ -327,7 +385,9 @@ impl Drop for Served {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
-        let _ = std::fs::remove_dir_all(&self.dir);
+        if !self.hands_on {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
     }
 }
 
@@ -966,4 +1026,122 @@ fn a_request_longer_than_the_line_is_closed() {
     );
     let reply = reload(&endpoint, || served.said());
     assert_eq!(reply["config"], "unchanged", "the reply after it: {reply}");
+}
+
+/// The `package.toml` of the grant cases: `Shop` and every namespace below it may read the
+/// environment.
+const GRANTED: &str = "[grants]\n'Shop\\*' = [\"env\"]\n";
+
+/// [`GRANTED`] with the grant taken away.
+const REVOKED: &str = "[grants]\n'Shop\\*' = []\n";
+
+/// [`GRANTED`] with a `[[restrict]]` entry that allows `Core\Str::upper` only in a namespace the
+/// program does not have.
+const RESTRICTED: &str = "[grants]\n'Shop\\*' = [\"env\"]\n\n\
+                          [[restrict]]\nuse = 'Core\\Str::upper'\nallow = ['Nowhere\\*']\n";
+
+/// The files of the grant cases: `Shop\Cart::may` returns whether its namespace may read the
+/// environment, and `app.nvs` prints that and an upper-case word.
+const SHOP_FILES: [(&str, &str); 3] = [
+    (
+        "shop.nvs",
+        "<?nvs\nnamespace Shop;\n\nclass Cart {\n    public static function may(): bool {\n        return Core\\Cap::has('env');\n    }\n}\n",
+    ),
+    (
+        "app.nvs",
+        "<?nvs\nrequire './shop.nvs';\n\necho Shop\\Cart::may() ? 'true' : 'false', ' ', Core\\Str::upper('ok');\n",
+    ),
+    ("package.toml", GRANTED),
+];
+
+/// A development server reloaded after a grant is taken away serves the program compiled without
+/// it, and one reloaded after a `[[restrict]]` entry is added refuses the program. Neither keeps
+/// the unit compiled under the old table.
+#[test]
+fn a_reload_applies_a_grant_or_restriction_edit() {
+    let config = format!("[mode]\ndefault = \"development\"\n\n{HOURLY}");
+    let served = Served::launch("grants", &config, &SHOP_FILES, Arc::new(data_folder()));
+    assert_eq!(
+        served.get(),
+        "true OK",
+        "the first request: {}",
+        served.said()
+    );
+
+    write_file(&served.dir.join("package.toml"), REVOKED);
+    let reply = reload(&served.endpoint(), || served.said());
+    assert_eq!(reply["failed"], 0, "the reply: {reply}\n{}", served.said());
+    assert_eq!(
+        reply["programs"],
+        1,
+        "the reply: {reply}\n{}",
+        served.said()
+    );
+    assert_eq!(
+        served.get(),
+        "false OK",
+        "the request after the grant is gone: {}",
+        served.said()
+    );
+
+    write_file(&served.dir.join("package.toml"), RESTRICTED);
+    let reply = reload(&served.endpoint(), || served.said());
+    assert_eq!(reply["failed"], 1, "the reply: {reply}\n{}", served.said());
+    let refusal = &reply["refusals"][0];
+    assert!(
+        refusal["message"]
+            .as_str()
+            .is_some_and(|text| text.contains("Core\\Str::upper")),
+        "the refusal names the restricted use: {refusal}"
+    );
+    let body = served.get();
+    assert!(
+        !body.contains("OK"),
+        "the request after the restriction: {body}\n{}",
+        served.said()
+    );
+}
+
+/// A production server restarted over the store its last start wrote serves what a start with an
+/// empty store serves after a grant is taken away, and refuses the program after a
+/// `[[restrict]]` entry is added.
+#[test]
+fn a_restart_over_a_warm_store_applies_a_grant_or_restriction_edit() {
+    let config =
+        format!("[mode]\ndefault = \"production\"\n\n[log]\nformat = \"json\"\n\n{HOURLY}");
+    let served = Served::launch(
+        "grants-restart",
+        &config,
+        &SHOP_FILES,
+        Arc::new(data_folder()),
+    );
+    assert_eq!(
+        served.get(),
+        "true OK",
+        "the first request: {}",
+        served.said()
+    );
+    let served = served.restart();
+    let loaded = served.record("program loaded");
+    assert!(
+        loaded.contains("\"checked\":0"),
+        "the unchanged restart starts from the store: {loaded}"
+    );
+    assert_eq!(served.get(), "true OK", "unchanged: {}", served.said());
+
+    write_file(&served.dir.join("package.toml"), REVOKED);
+    let served = served.restart();
+    assert_eq!(
+        served.get(),
+        "false OK",
+        "the request after the grant is gone: {}",
+        served.said()
+    );
+
+    write_file(&served.dir.join("package.toml"), RESTRICTED);
+    let said = served.restart_refused();
+    assert!(
+        said.contains("E0664"),
+        "the restart names the restriction: {said}"
+    );
 }

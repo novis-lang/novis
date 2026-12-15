@@ -3305,7 +3305,7 @@ impl Compiler {
         // `rule:packaging/an-artifact-is-one-immutable-content-addressed-file` is over
         // every file the `require`/`autoload` graph reached, which is the same
         // list that was lowered and not the entry file alone.
-        let source = crate::cache::program_source(&checked.program_files());
+        let source = crate::cache::program_source(&checked.program_files(), &checked.grants);
         let program = source.digest;
         let mut checked = checked;
         let backend = || {
@@ -3370,6 +3370,7 @@ impl Compiler {
                     crate::cache::record::lowering_keys(
                         rows,
                         self.env(),
+                        &checked.grants,
                         &files,
                         &texts,
                         &canonical,

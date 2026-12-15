@@ -2189,9 +2189,12 @@ fn compile(
         true => crate::coverage::Probes::of(&program),
         false => crate::coverage::Probes::default(),
     };
-    let (unit, _) =
-        crate::cache::unit_for(&program, crate::cache::test_program_source(&files), cache)
-            .map_err(|error| error.to_string())?;
+    let (unit, _) = crate::cache::unit_for(
+        &program,
+        crate::cache::test_program_source(&files, &checked.grants),
+        cache,
+    )
+    .map_err(|error| error.to_string())?;
     let sites = crate::script::debug_unit(&unit, &program, &checked.map, crate::dap::file_key);
     let query_sites = crate::script::query_sites(&program, &checked.map);
     let copy_sites = crate::script::copy_sites(&program, &checked.map);

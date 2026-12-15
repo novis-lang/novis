@@ -182,9 +182,10 @@ impl fmt::Display for ProgramId {
 /// call, never what a unit compiles to, so narrowing a grant on reload recompiles nothing.
 ///
 /// `grants` is the application's `[grants]` table, which does decide what a unit compiles to:
-/// a `Core` call its namespace was not granted does not compile. Only its lines are hashed
-/// ([`Grants::digest`]), so an edited grant line is an ordinary miss and an edit anywhere else
-/// in `package.toml` keeps every key. The empty table is a caller with no `package.toml`.
+/// a `Core` call its namespace was not granted does not compile, and neither does a use a
+/// `[[restrict]]` entry forbids. Only its lines and entries are hashed ([`Grants::digest`]), so
+/// an edited grant line or entry is an ordinary miss and an edit anywhere else in `package.toml`
+/// keeps every key. The empty table is a caller with no `package.toml`.
 ///
 pub fn env_hash(config: &Config, grants: &Grants) -> EnvHash {
     env_hash_of(config, grants, build_stamp())
@@ -226,14 +227,10 @@ fn env_hash_with(
     hasher.update(built_in.as_bytes());
     hasher.update(extension_set_hash(config).as_bytes());
     hasher.update(&[crate::regex::Backtracking::of_config(config) as u8]);
+    // The grant lines and the `[[restrict]]` entries alike ([`Grants::digest`]).
     hasher.update(&grants.digest());
-    // Only when some `package.toml` has a `[[restrict]]` entry, so a program with none keeps
-    // the key it had.
-    if let Some(restrictions) = grants.restrictions().digest() {
-        hasher.update(&restrictions);
-    }
-    // Only when a switch is on, so a process with neither keeps the key it had. Two bytes, and a
-    // restriction digest is 32, so no input is a prefix of another.
+    // Only when a switch is on, so a process with neither keeps the key it had. Two bytes after
+    // a fixed-length digest, so no input is a prefix of another.
     let switches = LOWERING.load(Ordering::Relaxed);
     if switches != 0 {
         hasher.update(&[2, switches]);

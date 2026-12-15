@@ -193,18 +193,21 @@ pub(crate) fn part_path<M: std::borrow::Borrow<nvs_ext::manifest::Manifest>>(
 }
 
 /// The key of each file's lowered part, one per file of `files` in order: BLAKE3 over `rows`,
-/// the hash of every row of the program, the environment, the file's path from `canonical`
+/// the hash of every row of the program, the environment, the program's grants and
+/// restrictions (`nvs_config::grants::Grants::digest`), the file's path from `canonical`
 /// ([`part_path`]), its text digest from `texts` and whether it is the entry file. A file's
-/// lowering reads its own text and those rows alone, so a file under the same key lowers to the
-/// same IR (`nvs_ir::lower::reuse`), and the key holds in another process. A file with no such
-/// path is named by its id, which holds in this process alone.
+/// lowering reads its own text, those rows and the grants alone, so a file under the same key
+/// lowers to the same IR (`nvs_ir::lower::reuse`), and the key holds in another process. A
+/// file with no such path is named by its id, which holds in this process alone.
 pub(crate) fn lowering_keys(
     rows: [u8; 32],
     env: EnvHash,
+    grants: &nvs_config::grants::Grants,
     files: &[nvs_types::ProgramFile<'_>],
     texts: &[Digest],
     canonical: &[Option<PathBuf>],
 ) -> Vec<[u8; 32]> {
+    let granted = grants.digest();
     files
         .iter()
         .zip(texts)
@@ -215,6 +218,9 @@ pub(crate) fn lowering_keys(
             hasher.update(b"nvs lowered part\0");
             hasher.update(&rows);
             hasher.update(env.digest().as_bytes());
+            // A `Core\Cap::has` lowers to the capabilities its namespace holds, and a
+            // `[[restrict]]` entry decides whether a use compiles at all.
+            hasher.update(&granted);
             match path {
                 Some(path) => {
                     let path = path.as_os_str().as_encoded_bytes();
@@ -250,12 +256,13 @@ pub(crate) struct Found {
 }
 
 impl Found {
-    /// The parts `cache` has for `files` under the rows hash `rows`, as [`Parts::lower`] would
-    /// load them. `None` where a file has no [`part_path`] or the program's own part is missing,
-    /// and then every file is lowered.
+    /// The parts `cache` has for `files` under the rows hash `rows` and `grants`, as
+    /// [`Parts::lower`] would load them. `None` where a file has no [`part_path`] or the
+    /// program's own part is missing, and then every file is lowered.
     pub(crate) fn load(
         rows: [u8; 32],
         cache: &Cache,
+        grants: &nvs_config::grants::Grants,
         files: &[nvs_types::ProgramFile<'_>],
         canonical: &[Option<PathBuf>],
     ) -> Option<Self> {
@@ -265,7 +272,7 @@ impl Found {
             .map(|(file, path)| Some((file.src.id(), path.clone()?)))
             .collect::<Option<_>>()?;
         let texts = crate::cache::unit_digests(files);
-        let keys = lowering_keys(rows, cache.env(), files, &texts, canonical);
+        let keys = lowering_keys(rows, cache.env(), grants, files, &texts, canonical);
         let reusable = reusable(cache, &keys, &borrowed(&part_files))?;
         Some(Self { keys, reusable })
     }
@@ -317,7 +324,8 @@ pub(crate) struct Parts {
 
 impl Parts {
     /// `files` lowered from `cache`'s parts by `lower`, and how many files were lowered. `rows`
-    /// is the hash of every row of the program, and `canonical` each file's [`part_path`].
+    /// is the hash of every row of the program, `grants` the table the program was checked
+    /// against, and `canonical` each file's [`part_path`].
     /// `found` is what the check found in the store, and where given it is the only source of
     /// parts, because the check decoded facts only for the files it does not hold. The program
     /// is `None` where no part is reused: the caller lowers every file then. With no rows, no
@@ -326,6 +334,7 @@ impl Parts {
         files: &[nvs_types::ProgramFile<'_>],
         canonical: &[Option<PathBuf>],
         rows: Option<[u8; 32]>,
+        grants: &nvs_config::grants::Grants,
         cache: Option<&Cache>,
         found: Option<Found>,
         lower: impl FnOnce(&[[u8; 32]], &nvs_ir::lower::Reusable) -> Option<(nvs_ir::Program, usize)>,
@@ -340,7 +349,7 @@ impl Parts {
             .zip(part_files)
             .map(|((rows, cache), part_files)| {
                 let texts = crate::cache::unit_digests(files);
-                let keys = lowering_keys(rows, cache.env(), files, &texts, canonical);
+                let keys = lowering_keys(rows, cache.env(), grants, files, &texts, canonical);
                 (keys, part_files)
             });
         let stored = match found {

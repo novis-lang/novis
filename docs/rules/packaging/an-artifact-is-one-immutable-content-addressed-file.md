@@ -13,7 +13,8 @@ path scheme, the header, the verify and the eviction, and each payload opens wit
   `BLAKE3(BLAKE3("nvs file entry" ‖ each function key) ‖ env_hash)`, so two programs that share a
   file whose functions compile alike share its entry.
 - **The program list** is each entry's key in program order, under the unit's key, `key =
-  BLAKE3(content_hash ‖ env_hash)`.
+  BLAKE3(content_hash ‖ env_hash)`. The content hash covers every file of the program and the
+  grants digest below.
 - **The hint** names the last list written for one program, under a key from its entry file's
   path, its unit kind and its optimisation level. It is the one file the store replaces, by the
   same rename, and it is how a process with nothing in memory reuses functions after an edit.
@@ -21,19 +22,28 @@ path scheme, the header, the verify and the eviction, and each payload opens wit
   its check output and its function keys, with no process's ids in it
   (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end` says what each is for). Its key
   is `BLAKE3(BLAKE3("nvs file record" ‖ canonical path ‖ text digest ‖ front-end key) ‖ env_hash)`.
-  The front-end key is the digest of the configuration, the grants and the extension set the check
-  read. A process that has parsed the file knows every part of the key, so it finds the record
-  without a hint. An edit to the file moves its key, so a record is never replaced, and an old one
-  leaves the store by eviction.
+  The front-end key is the digest of the configuration, the grants digest below and the extension
+  set the check read. A process that has parsed the file knows every part of the key, so it finds
+  the record without a hint. An edit to the file moves its key, so a record is never replaced, and
+  an old one leaves the store by eviction.
 - **A file's lowered part and a program's** are records of the same shape with no reads, under
   `BLAKE3(BLAKE3("nvs lowered part" ‖ lowering key) ‖ env_hash)` and
   `BLAKE3(BLAKE3("nvs lowered program" ‖ each lowering key) ‖ env_hash)`. A lowering key covers
-  the file's text, its canonical path and every row of the program, so these too are never
-  replaced.
+  the file's text, its canonical path, every row of the program and the grants digest below, so
+  these too are never replaced.
 - **A program's manifest** of every read its start made, and **a program's copy and form
   warnings**, are the other two payloads
   (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end` gives their keys and contents). A
   manifest's key is not its content, so a miss replaces it by the same rename, as the hint is.
+
+**The grants digest is in every key a start reads past the parse.** It covers the `[grants]` lines
+and every `[[restrict]]` entry of the application's `package.toml`, and each loaded package's
+`[[restrict]]` entries, `optional` list and file set (`nvs_config::grants::Grants::digest`). A
+`Core\Cap::has` compiles to the capabilities its namespace holds, an ungranted `Core` call and a
+restricted use do not compile, so the same files under another table are another program: the
+front-end key, every lowering key and the program's content hash fold the digest in. A comment or
+any other table of `package.toml` keeps every key. A program's manifest lists each `package.toml`
+the start read as a read, so an edit to one misses there first.
 
 **A function's key is BLAKE3 over the code it would compile to:** the target and its flags, its
 lowered Cranelift IR with each target renumbered by first use, and each target's name free of its

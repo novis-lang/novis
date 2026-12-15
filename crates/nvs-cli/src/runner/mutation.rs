@@ -443,7 +443,7 @@ pub(super) fn score(
     let covering = covering_tests(baseline);
     let wall = limit(baseline);
     let files = checked.program_files();
-    let digest = crate::cache::test_program_digest(&files);
+    let digest = crate::cache::test_program_digest(&files, &checked.grants);
     let mut scored = Vec::with_capacity(mutants.len());
     // The reached mutants: each one's index in `scored`, and its tests.
     let mut reached_at: Vec<(usize, &Listed, BTreeSet<String>)> = Vec::new();
