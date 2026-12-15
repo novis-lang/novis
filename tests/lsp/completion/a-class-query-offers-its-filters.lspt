@@ -1,0 +1,14 @@
+--TEST--
+inside the `{ }` written as the last argument of `Core\Program::classes`, completion offers the five filters the query takes, `rule:programs/classes`
+--FILE--
+<?nvs
+interface Plugin {}
+var $found = Core\Program::classes<Plugin>({ <|> });
+--REQUEST--
+completion
+--EXPECT--
+alsoIs  field     ?array<string>
+declares field     ?string
+hasMethod field     ?string
+inNamespace field     ?string
+withAttribute field     ?string

@@ -1,0 +1,16 @@
+--TEST--
+hovering `name` on a row of a class query answers the property its `Core` class declares, with its type and its card, `rule:programs/classes`
+--FILE--
+<?nvs
+interface Plugin {}
+foreach (Core\Program::classes<Plugin>() as var $class) {
+    echo $class->na<|>me, "\n";
+}
+--REQUEST--
+hover
+--EXPECT--
+```nvs
+class Core\Program\FoundClass { public readonly string $name }
+```
+
+The full name of the class, such as `App\Admin\Page`.

@@ -1,0 +1,11 @@
+--TEST--
+a filter of `Core\Program::classes` written as a variable is published as `E1027` at the value, since the list is built when the program compiles, `rule:programs/classes`
+--FILE--
+<?nvs
+interface Plugin {}
+string $method = 'render';
+var $found = Core\Program::classes<Plugin>({ hasMethod: $method });
+--REQUEST--
+diagnostics
+--EXPECT--
+4:57-4:64 error E1027 the filter `hasMethod` must be written directly in the call

@@ -1673,14 +1673,19 @@ fn option_key_at(
     if !(before.is_empty() || before.ends_with(',')) {
         return None;
     }
-    let (ExprInfo::Call(resolved) | ExprInfo::ClassRefCall(resolved)) =
-        analysed.exprs.lookup(call.span)?
-    else {
-        return None;
+    let recorded = analysed.exprs.lookup(call.span)?;
+    let (class, member) = match recorded {
+        ExprInfo::Call(resolved) | ExprInfo::ClassRefCall(resolved) => {
+            (resolved.class.as_str(), &*resolved.method)
+        }
+        // A class query is recorded instead of its call, and its one
+        // parameter is the bag of filters (`rule:programs/classes`).
+        ExprInfo::ProgramClasses { .. } => ("Core\\Program", "classes"),
+        _ => return None,
     };
-    let method = registry::class(resolved.class.as_str())?
+    let method = registry::class(class)?
         .members()
-        .find(|row| row.name == &*resolved.method)?;
+        .find(|row| row.name == member)?;
     let options = method.options()?;
     let children = analysed.index.children_of(*call);
     let spans: Vec<Span> = children.iter().map(|child| child.span).collect();
@@ -1689,6 +1694,9 @@ fn option_key_at(
         .iter()
         .filter(|span| span.start >= open)
         .position(|span| span == &bag.span)?;
+    let (ExprInfo::Call(resolved) | ExprInfo::ClassRefCall(resolved)) = recorded else {
+        return (argument == 0).then_some((written, options));
+    };
     match resolved.arg_slots.get(argument) {
         Some(nvs_types::expr_table::ArgSlot::Param(index)) if *index + 1 == method.params.len() => {
             Some((written, options))

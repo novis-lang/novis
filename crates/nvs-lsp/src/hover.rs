@@ -1319,7 +1319,8 @@ fn core(analysed: &Analysed, target: &Target<'_>) -> Option<String> {
             return core_type_hover(class.as_str()).or_else(|| revocable(class, None));
         }
         Target::Constant { class, name } => return core_member_hover(class.as_str(), name),
-        Target::Property { .. } | Target::TypeAlias { .. } => return None,
+        Target::Property { class, name } => return core_property(class.as_str(), name),
+        Target::TypeAlias { .. } => return None,
     };
     if let Some(card) = revocable(&call.class, Some(&call.method)) {
         let line = signature(call.class.as_str(), call, &analysed.interner).0;
@@ -1333,6 +1334,27 @@ fn core(analysed: &Analysed, target: &Target<'_>) -> Option<String> {
     );
     if let Some(doc) = member.doc {
         value.push_str(&reference_card(member, doc));
+    }
+    Some(value)
+}
+
+/// A property a `Core` class declares for a program to read, such as
+/// `Core\Program\FoundClass`'s `name`: the property as its class declares it,
+/// read-only, then its card. `None` for a class outside the registry and for
+/// a name its `properties` list does not have.
+fn core_property(class: &str, name: &str) -> Option<String> {
+    let name = name.trim_start_matches('$');
+    let property = registry::class(class)?
+        .properties
+        .iter()
+        .find(|property| property.name == name)?;
+    let mut value = format!(
+        "```nvs\nclass {class} {{ public readonly {} ${name} }}\n```",
+        property.ty.spelled()
+    );
+    if !property.desc.is_empty() {
+        value.push_str("\n\n");
+        value.push_str(property.desc);
     }
     Some(value)
 }
