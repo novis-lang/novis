@@ -551,7 +551,7 @@ runs on another thread there (`thread::scope`, `spawn`), as `file.rs:NN` with on
 
 ### 6. the goal is verified once, and every failure is fixed
 
-- [ ] The newcomer review of `docs/agent/prose.md` § *A newcomer reads it*, over the changes entry and
+- [x] The newcomer review of `docs/agent/prose.md` § *A newcomer reads it*, over the changes entry and
   every page the goal stamped, so `bun nv site --check review` is green.
 - [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
 - [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
@@ -560,28 +560,42 @@ runs on another thread there (`thread::scope`, `spawn`), as `file.rs:NN` with on
 
 ### State
 
-Stages 1 to 5 are done. Stage 5 added `## Every command's work, in one table` to
-`docs/agent/commands.md`, the records' new fields to `deploy.mdx` (§ *Make the server use it now*),
-and one `changed` entry atop `changes.json`. The entry names `nvs-check`, `nvs-serve` and
-`nvs-reload` only, since `site --check changes` refuses `nvs-run` and `nvs-test` as unmoved. The
-stale `unseen` record of `tools:editor/nvs-lsp` is deleted: an entry already names it.
-`nvs-reload`'s `about.md` is at its 200-word bound and unchanged. The newcomer review is done and
-stamped. `site --check stale review changes`, `prose` and `proofs --gate` are green.
+Stages 1 to 5 are done, and stage 6's newcomer review is green. The gate's first `looper verify`
+was red in 8 binaries, all fixed and committed in one pass (`a26fafdccc` to `01481a5861`):
+`check_command` reads the new count columns and skips `why`; `FoundClass` has a `NEEDS_NONE` row
+and a `REFUSED` entry; `Core\Program::id`'s throw says "no case can reach this"; a third
+conformance case asks `declaringClass`, `hasGetHook` and `hasSetHook`; the LSP `autoload` test
+expects a requiring test file to borrow its folder's map (the rule `93cc814d2a` landed); the agents
+chapter's prose no longer names `strlen`, which `nvs agent find` indexed; six corpus files are
+formatted and the site rendered and stamped. The shedding test's overshoot was a real torn read:
+each core's gauge now publishes its memory with its connections in one atomic,
+`held_with_connections` (`crates/nvs-runtime/src/budget/gauge.rs`). Each fix was rerun by name, green.
 
-`data/perf/work-matrix.md` has the full matrix of both platforms and the findings for the later
-goals. `--order` holds, `lsp` is the one flat command, and `serve`, `check`, `test`, `watch` and
-`run` fail `--max-flat`. `selftest`, `--complete` and `flat-lsp` were green at stage 4.
+The second `looper verify` was red in six `nvs-cli` binaries, each "failed beside the other test
+binaries and passed alone" (`.agent-tmp/verify-test.log`): `zero_growth`
+(`every_reload_kind_grows_nothing`: "a stopped compile" grew 178,028 bytes once, readings flat
+before and after), `whole_hit` (`a_server_start_that_misses_its_manifest_names_why`: no
+`program loaded` in 60 s), `live_config` (four cases, no reload logged in 30 s, `:346`),
+`live_edit` (`a_reverted_edit_is_answered_from_the_unit_already_compiled`, `:211`),
+`serve_isolation` (`a_flood_of_malformed_requests_is_survived_and_every_byte_comes_back`:
+`nvs_tasks_in_flight` stayed at 13, `:614`) and `capture_window` (`:369`, records not within 60 s).
 
 ### Next
 
-Stage 6, the gate. Its first item, the newcomer review, is already green (`bun nv site --check
-review`); rerun it only for a text the gate changes. Then run the check the pack names for this
-stage: `looper verify` at a full gate, or a build, this goal's tests by name and
-`bun nv close --goal work-matrix` at a close. Before `DONE`, `bun nv close --goal work-matrix`, and
-at a full gate `bun nv verify --doc` and `bun nv ci --check` too.
+Fix the six load reds' causes, never a longer bound; then `looper verify` once.
 
-Tests that may go red at the gate: any case that reads the order of `nvs test --count`'s standard
-error (`crates/nvs-cli/tests/whole_hit.rs`, `crates/nvs-cli/tests/start_cost.rs`). The floor's
-`complete` and `flat-lsp` take about 4 minutes and 1 minute on Windows, past a release build.
+- `zero_growth`'s "a stopped compile" (`crates/nvs-cli/tests/zero_growth.rs:760`) is the likeliest
+  to be this goal's: stage 3 added the `program compile stopped` record and carries `FileWork` out of
+  `Stopped` (`crates/nvs-cli/src/script.rs`, `Reports::stopped` in `crates/nvs-cli/src/reload.rs`).
+  A one-time 178 KB step looks like something made on first use when a stop first happens under
+  load. Reproduce under CPU load (playbook: busy shell loops beside the test).
+- `serve_isolation`'s flood and the gauge change (`01481a5861`) touch the same shedding: check
+  whether `crates/nvs-server/src/shed.rs`'s readers of `held_between_requests` now tear inside one
+  gauge (it reads `whole - held`, two atomics), and move them to `held_with_connections`.
+- The reload and record waits (`whole_hit`, `live_config`, `live_edit`, `capture_window`) may be
+  one cause: the watcher missing an event under load, as `work-matrix`'s `unload+body` finding
+  shows. Run each under load before deciding.
+
+Then `bun nv close --goal work-matrix`, `bun nv verify --doc` and `bun nv ci --check` before `DONE`.
 
 ### Backlog
