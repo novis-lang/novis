@@ -1257,7 +1257,7 @@ pub(crate) fn panic_message(
 /// `-> Plan, owns Subject`, and `apply` follows it:
 ///
 /// ```
-/// use nvs_runtime::{Ctx, Fault, NvsStr, Value, call, nvs_helper};
+/// use nvs_runtime::{Ctx, Fault, NvsStr, OwnedValue, Value, call, nvs_helper};
 ///
 /// nvs_helper! {
 ///     /// Returns its string unchanged.
@@ -1271,10 +1271,11 @@ pub(crate) fn panic_message(
 ///
 /// # fn main() {
 /// let mut ctx = Ctx::buffered();
-/// let text = Value::str(NvsStr::new(b"kept"));
-/// let same = call(nvs_same::HELPER, &mut ctx, &[text]).unwrap();
-/// assert_eq!(same.as_text(), Some("kept"));
-/// # unsafe { same.release(); text.release() };
+/// let text = OwnedValue::text("kept");
+/// let same = call(nvs_same::HELPER, &mut ctx, &[text.get()]).unwrap();
+/// // SAFETY: the call returns one reference, and nothing else releases it.
+/// let same = unsafe { OwnedValue::from_raw(same) };
+/// assert_eq!(same.get().as_text(), Some("kept"));
 /// # }
 /// ```
 ///
