@@ -60,6 +60,7 @@ const NO_SLOT: &[(&str, &str)] = &[
     (r"Core\Reflect\ConstantInfo", IMMORTAL),
     (r"Core\Reflect\AttributeInfo", IMMORTAL),
     (r"Core\Reflect\EnumInfo", IMMORTAL),
+    (r"Core\Program\FoundClass", IMMORTAL),
 ];
 
 /// The classes that reserve the slot.

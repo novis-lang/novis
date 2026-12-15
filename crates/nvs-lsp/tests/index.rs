@@ -290,6 +290,7 @@ fn every_reader_queries_the_one_index() {
                 "occurrences",
                 "requests",
                 "unfollowed",
+                "named_at_run_time",
                 "overridden",
                 "occurrences_in",
                 "requests_in",

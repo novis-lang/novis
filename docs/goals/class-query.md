@@ -684,6 +684,12 @@ again on the release binary, with every `0.0` row measured again alone. The deci
 file held (the `create#` dispatch, the constructor use, the per-unit row, and two Declined entries)
 are in `docs/rules/programs/classes.md`. The driver deletes this file when it retires the goal.
 
+The first DONE was refused. Two roster tests outside the goal's named list were red:
+`added_slot_every_core_class_with_instances_has_a_decision` (`Core\Program\FoundClass` now has its
+`IMMORTAL` row in `crates/nvs-stdlib/src/added_slot.rs`), and `every_reader_queries_the_one_index`
+(the call graph reader now lists `named_at_run_time` in `crates/nvs-lsp/tests/index.rs`). After the
+fix, `looper check --name hooks` and `--name editor` are green, and so is clippy.
+
 ### Next
 
 - None. The goal is reached.
