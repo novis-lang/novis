@@ -179,6 +179,16 @@ once, green. The `links` finding a second `looper verify` hit
 is left to it, with its uncommitted edits under `crates/nvs-cli`, `crates/nvs-runtime`,
 `crates/nvs-stdlib` and `extensions/pdf`.
 
+The refused `DONE`'s acceptance found `proofs` and `close` red. `proofs`: 59 stale perf figures, the
+`lang:testing/*` features (`docs/reference/lang/95-testing.md` changed) and the `Core\IO*` features
+(`crates/nvs-stdlib/src/io.rs`, moved by the lock fix `76ac260f0f`); `bun nv proofs --record-perf
+--goal has-key-read` measured them. `close`'s site part: three testing pages were reread and
+stamped (none quotes the old count), the lock entry in `changes.json` was reviewed and stamped, and
+`code-writes-fast` got the roadmap theme *Faster editor checks*, committed. The theme *Faster
+reloads* for `edit-served-in-200ms` is in `website/src/data/roadmap.json` and `README.md`
+uncommitted, since that goal's file is still the other session's uncommitted work: it commits them
+with its goal.
+
 ### Next
 
 `DONE`: the driver runs the acceptance checks. A red one reruns alone with `looper check --name
