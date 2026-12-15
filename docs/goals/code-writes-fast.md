@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-hir/src/lenders.rs, docs/rules/ide/an-autoloaded-file-borrows-its-programs-map.md, docs/rules/testing/a-directory-of-programs-is-one-test-program.md, crates/nvs-cli/tests/check_borrow.rs]
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: one-walk
@@ -284,8 +284,8 @@ after stage 3. The session builds once they end.
 
 ### 4. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
@@ -310,7 +310,10 @@ pins a requiring file as a program of its own would go red at the gate.
 
 ### Next
 
-Stage 4 closes the goal: `cargo build`, `cargo clippy --all-targets -- -D warnings`, this goal's
-tests by name, and `bun nv close --goal code-writes-fast`, each red it names fixed.
+Nothing. Stage 4 closed the goal: build, clippy, this goal's tests by name, and `bun nv close --goal
+code-writes-fast` green. Its first run named the rulebook pages, the stale `nvs check` and `nvs code`
+pages, about.md over its word bound, the reviews and the questions; each is fixed and stamped. The
+goal joins the chain's `ungated:` list. At the next full gate, `crates/nvs-lsp/tests/autoload.rs`
+may go red where a case pins a file that writes `require` in a test folder as a program of its own.
 
 ### Backlog

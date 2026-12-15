@@ -7,8 +7,8 @@ exit status is `1`.
 You can also check one class file. The command finds the program that loads it with `autoload` and
 uses its `autoload` lines.
 
-`nvs test <folder>` loads all files of the folder together. So a test file without `require` or
-`autoload` is checked with the other files of its folder, and their classes are found.
+`nvs test <folder>` loads all files of the folder together. So a test file is checked with the
+other files of its folder and the files they load with `require`.
 
 `nvs check <folder>` checks every file in the folder once, even when many programs load it.
 

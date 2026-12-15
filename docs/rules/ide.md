@@ -396,13 +396,15 @@ The server surveys the tree `nvs.check.scope` selects before its first analysis:
 `autoload` or `require` is walked as a program, and one whose `require` chain declares anything is a
 **lender**. A file belongs to a lender when the lender's `require` chain read it, when its path is under a root
 one of the lender's *own* declarations names — wherever that root is, inside the workspace or not — or
-when it lies under the directory of the lender's entry and is **plain**: its code writes neither
-`require` nor `autoload`. The lexer's tokens decide that, so the word in a comment or a string, or a
-member of that name, never counts, and a file without either word is plain without being lexed. The
-last is the editor's half of [`testing/a-directory-of-programs-is-one-test-program`](testing.md#testing-a-directory-of-programs-is-one-test-program): a directory
-`nvs test` runs is one program, so a plain test file beside the file that requires the bootstrap is
-analysed through the bootstrap's map, and a file that requires or declares anything is a program of its
-own. When such a file is analysed, the lender's declarations are placed behind the file's own, each still
+when it lies under the directory of the lender's entry and is either in a **test folder** or
+**plain**. A file is in a test folder unless it lies directly in a folder that holds an `nvs.toml` or
+a `package.toml` (`nvs_hir::lenders::test_folder` finds none there). A plain file's code writes
+neither `require` nor `autoload`. The lexer's tokens decide that, so the word in a comment or a
+string, or a member of that name, never counts, and a file without either word is plain without
+being lexed. The last is the editor's half of [`testing/a-directory-of-programs-is-one-test-program`](testing.md#testing-a-directory-of-programs-is-one-test-program):
+a directory `nvs test` runs is one program, so every test file beside the file that requires the
+bootstrap is analysed through the bootstrap's map, a test file that requires a helper included. A file
+whose `require` chain declares `autoload` is a lender of its own and borrows nothing. When such a file is analysed, the lender's declarations are placed behind the file's own, each still
 resolving against the directory of the file that wrote it, so a name lands on the file the real build
 lands it on.
 
@@ -482,28 +484,30 @@ from the top of a checkout of many projects walks one of them: a project's progr
 files, and a program in another project that loads them by a relative root is the case it gives up,
 which `--root` still reaches. `--root` and the note cost a check that succeeds nothing.
 
-**A plain file sees the program `nvs test` builds for its test folder.** `nvs test <folder>` compiles
-every file of the folder as one program, the bootstrap's `require` chain included
+**A file in a test folder sees the program `nvs test` builds for it.** `nvs test <folder>` compiles
+every file of the folder as one program, with every file their `require` chains read
 ([`testing/a-directory-of-programs-is-one-test-program`](testing.md#testing-a-directory-of-programs-is-one-test-program)), so a test file may use a helper class
-another plain file of the folder declares, or one a file the bootstrap requires declares, and the run
-passes. When `nvs check` of a plain file still reports `E0303` or `E0306` for a name outside `Core`,
-one segment included, it gathers the other plain files of the file's test folder and every plain file
-the lender's `require` chain read (`nvs_hir::lenders::Lent`), and checks again. The test folder is the directory
+another file of the folder declares, one a file the bootstrap requires declares, or one another test
+file loads with `require`, and the run passes. When `nvs check` of a file that declares no map still
+reports `E0303` or `E0306` for a name outside `Core`, one segment included, it gathers the other files
+of the file's test folder, every file the lender's `require` chain read, and every file the `require`
+chain of one of those reads (`nvs_hir::lenders::Lent`), and checks again. The test folder is the directory
 of the lender's entry when that is below the project root and holds the file, otherwise the first
 folder below the project root that holds the file; a file directly in the root has none, since the
 root's own program holds it already. The walk loads one of those files only when a name it declares is
 wanted and neither the file's own declarations nor the borrowed map declare it, so the map outranks a
 sibling, and the loaded file is a root of its own that reports what any file the walk reached reports.
-A file that writes `require` or `autoload` is a program of its own: it sees no sibling, and lends
-none. The search for a lender runs first when a name a map could declare is missing, and the siblings
+A file whose chain declares `autoload` gathers nothing, as it borrows nothing. The search for a lender
+runs first when a name a map could declare is missing, and the siblings
 are gathered only when a name is still missing after it, so a class file its lender resolves pays
 nothing new. One definition serves the command and the server, the set `nvs test` compiles, so a file
-that passes a folder run passes a one-file check. It costs one listing of the test folder and one read
-and parse of each plain file in it and each plain file the lender read, once per failing check, and a
-third check of the file at most. The table it keeps is one path per declared name, O(files in the
-folder), for the length of one command. It reads only files of the project the check already reads.
+that passes a folder run passes a one-file check. It costs one listing of the test folder, one read
+and parse of each file in it and each file the lender read, and one `require`-chain walk of each of
+those that writes `require`, through one shared parse, once per failing check, and a third check of
+the file at most. The table it keeps is one path per declared name, O(files the folder's program
+reads), for the length of one command. It reads only files the folder's program reads.
 
-The server and `nvs code` see the same set by the same test. An analysis of a plain file that reports
+The server and `nvs code` see the same set by the same test. An analysis of a file that reports
 such a name gathers the table, with the open buffers in front of the files, and analyses the file again
 through it. The project root is the nearest folder with a manifest at or below the surveyed workspace,
 as for the command. Only a file under the surveyed workspace gathers one: under `nvs.check.scope =
@@ -513,8 +517,8 @@ nothing. Every file the table read is a dependency of the analysis, so an edit t
 republishes the file, and a change to a file the table read or to any file under its test folder frees
 the table, and the next analysis gathers it again. An edit's preview gathers its own table and keeps
 none, since it reads text that is not on disk. A file that reports no such name pays nothing. A file
-that does pays one listing of the folder, one parse of each plain file in it and a second analysis,
-once per change to a file of the folder. The kept table is one path per declared name and per file it
+that does pays one listing of the folder, one parse of each file in it, one chain walk of each that
+writes `require` and a second analysis, once per change to a file of the folder. The kept table is one path per declared name and per file it
 read, for each open or indexed file that needed one, freed with the survey.
 
 `nvs agent hook` checks the edited file as `nvs check` does, in the payload's working directory, but
@@ -528,7 +532,7 @@ read, because a declaration in an autoloaded file, or in a file one of them requ
 ([`programs/autoload`](programs.md#programs-autoload)). Each autoloaded file is under a root of the map, so the root test owns it.
 A cold index then loads each file into one resolution: the program's own analysis, whose turn comes
 first. The one file this leaves unowned is one only an autoloaded file requires, outside every root.
-It borrows by the directory test when it is plain and under the entry's directory, and otherwise
+It borrows by the directory test when it is under the entry's directory and in a test folder or plain, and otherwise
 analyses as its own entry point.
 
 Nothing is configured for this. Where two lenders own one file, or hold it from one directory, the first
@@ -592,6 +596,9 @@ map for the length of one command.
   path is left out of its table, so a shared one would need that rule carried by every reader of it.
 - **Plain decided by a text search for the two words.** A test file whose comment says `require` was a
   program of its own, and every class its bootstrap maps was reported as unresolved.
+- **A file that writes `require` in a test folder as a program of its own.** `nvs test` compiles it
+  with every other file of the folder, so it and the files it requires belong to the folder's program,
+  and a one-file check reported errors the folder run never had.
 
 <sub>See also [`ide/an-open-document-is-its-own-entry-point`](ide.md#ide-an-open-document-is-its-own-entry-point), [`programs/autoload`](programs.md#programs-autoload), [`ide/check-scope-defaults-to-the-workspace`](ide.md#ide-check-scope-defaults-to-the-workspace).</sub>
 
@@ -1548,10 +1555,12 @@ that adds an error is refused with that error's message and position.
 One function does it, `nvs_lsp::refactor::checked`, and both clients call it: `nvs code` before it
 writes a file and the server before it answers. So the command and the editor refuse the same edit
 with the same message. It takes the refactoring's rewrites and file moves, overlays the changed texts
-on the open buffers, and analyses every entry point whose analysis read a changed or moved file. The
-index already records those readers ([`ide/the-index-is-incremental-and-persistent`](ide.md#ide-the-index-is-incremental-and-persistent)). Errors are
-counted per file and per code. The counts before the edit are the ones the index recorded for each
-file, so they cost no analysis. Each entry is analysed with the edit, and the first error whose count
+on the open buffers, and analyses each entry the index filed a checked file under, once. Every file
+the index holds records the entry whose analysis indexed it
+([`ide/the-index-is-incremental-and-persistent`](ide.md#ide-the-index-is-incremental-and-persistent)). Errors are counted per file and per code. The
+counts before the edit are the ones that analysis recorded for each file, so they cost no analysis,
+and an error counts after the edit only in the analysis of its file's entry, so both counts come from
+the same walk. Each entry is analysed with the edit, and the first error whose count
 grew is the refusal. A message and a position are not compared: an error that
 names a renamed symbol changes its text without being new, and the edit moves the text.
 
@@ -1593,10 +1602,15 @@ names a renamed symbol changes its text without being new, and the edit moves th
 file whose check read a row the edit moved is checked in a second pass. Every other file keeps the
 checked output the session has for it, or is left out, and a file left out adds no error. A moved
 graph row or attribute, a created file and a reader whose uses the index did not record check every
-file of every reader. Each file is parsed and checked once per refactoring, however many readers share
-it, and a list of renames applies every rewrite before one check
-([`ide/one-change-graph-answers-every-caller`](ide.md#ide-one-change-graph-answers-every-caller)). `a_rename_parses_each_file_once_and_checks_only_the_files_its_edit_reaches`
-and `a_list_of_renames_checks_each_reached_file_once` in `crates/nvs-lsp/tests/refactor.rs` count it.
+file that an entry reading a changed file read. Each pass analyses each distinct entry of the files it
+added once, and never one entry per reader. A file the index does not hold, such as a created file, is
+its own entry, and so is a checked file that its entry's walk does not load. A moved file is grouped
+under the entry of its path before the move. Each file is parsed and checked once per refactoring,
+however many readers share it, and a list of renames applies every rewrite before one check
+([`ide/one-change-graph-answers-every-caller`](ide.md#ide-one-change-graph-answers-every-caller)). `a_rename_parses_each_file_once_and_checks_only_the_files_its_edit_reaches`,
+`a_list_of_renames_checks_each_reached_file_once`,
+`the_check_analyses_each_entry_the_index_filed_a_checked_file_under` and
+`many_entries_that_read_a_renamed_method_add_no_walk` in `crates/nvs-lsp/tests/refactor.rs` count it.
 
 **Memory:** nothing at runtime, since only source is edited. Per file the index holds, one key and
 one count per distinct error it has, on disk too. Per refactoring, the parse and the check of each
@@ -1609,6 +1623,11 @@ file, which is untrusted. A count raised there can only let an edit through that
   refactored at all, and the error the edit is meant to fix would refuse it.
 - **Comparing errors by message.** A rename changes the names inside a message, so every error that
   names the renamed symbol would look new.
+- **Analysing every entry that read a changed file.** It walks the whole program once per reader, and a
+  project with many scripts on one bootstrap took a minute.
+- **Analysing each checked file as its own entry.** It loads only what the file names. But a file the
+  index filed under a program's walk would be counted on a different basis before and after the edit,
+  and an error only its own-entry analysis has would refuse a correct rename.
 
 <sub>See also [`ide/no-refactoring-introduces-an-alias`](ide.md#ide-no-refactoring-introduces-an-alias), [`ide/five-features-are-one-reference-index`](ide.md#ide-five-features-are-one-reference-index), [`ide/the-index-is-incremental-and-persistent`](ide.md#ide-the-index-is-incremental-and-persistent), [`tooling/nvs-code-answers-about-the-project`](tooling.md#tooling-nvs-code-answers-about-the-project).</sub>
 

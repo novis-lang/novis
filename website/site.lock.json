@@ -4926,10 +4926,10 @@
     "tools:cli/nvs-cache": "4522ca8d11bebccc"
   },
   "docs/examples/tools/cli/nvs-check/about.md": {
-    "tools:cli/nvs-check": "32b32b6c46433be4"
+    "tools:cli/nvs-check": "343038e1a55859ce"
   },
   "docs/examples/tools/cli/nvs-code/about.md": {
-    "tools:cli/nvs-code": "e33e59595bd3fa73"
+    "tools:cli/nvs-code": "6f9f181c025e7a25"
   },
   "docs/examples/tools/cli/nvs-config-check-and-nvs-config-dump/about.md": {
     "tools:cli/nvs-config-check-and-nvs-config-dump": "f7bd9653f13ddf1b"
@@ -10388,10 +10388,10 @@
     "tools:cli/nvs-cache": "f4a9a6698cc60282"
   },
   "help:tools:cli/nvs-check": {
-    "tools:cli/nvs-check": "cd6bdd0b35610884"
+    "tools:cli/nvs-check": "2c640cc3dec8e6f2"
   },
   "help:tools:cli/nvs-code": {
-    "tools:cli/nvs-code": "1eb9b59ab62d775a"
+    "tools:cli/nvs-code": "455ca62e460f1e68"
   },
   "help:tools:cli/nvs-config-check-and-nvs-config-dump": {
     "tools:cli/nvs-config-check-and-nvs-config-dump": "22faed874f4a87f9"
@@ -11002,8 +11002,8 @@
   },
   "tools/cli/index.mdx": {
     "tools:cli/nvs-cache": "f0f067f57a14eac6",
-    "tools:cli/nvs-check": "678000b8abf3635a",
-    "tools:cli/nvs-code": "51d8131ed0254c25",
+    "tools:cli/nvs-check": "fc923fc76742e994",
+    "tools:cli/nvs-code": "0dfec14d617c7830",
     "tools:cli/nvs-update-check": "971af16ea694d7c2",
     "tools:cli/one-binary": "0df39375b753ae9c",
     "tools:cli/the-compile-cache": "6596006c076a024a"

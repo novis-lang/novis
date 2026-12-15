@@ -1335,7 +1335,7 @@
   },
   "/reference/cli/nvs-check/": {
     "feature": "tools:cli/nvs-check",
-    "hash": "c507d8b5af7b3a2e",
+    "hash": "23f8745e2d1e3eac",
     "questions": [
       "How do I check my code for errors without running it?",
       "Type-check every file in a folder from a pre-commit hook or CI",
@@ -21454,7 +21454,7 @@
   },
   "/tools/cli/": {
     "feature": "tools/cli/index.mdx",
-    "hash": "57b5568f692bf17b",
+    "hash": "f11ea494543a68d7",
     "questions": [
       "How do I check my code for errors from the command line?",
       "Get compiler errors as JSON for a script or CI",

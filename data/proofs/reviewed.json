@@ -2051,7 +2051,7 @@
   "docs/examples/tools/cli/nvs-build-compile/about.md": "6b2d3092d104d44d",
   "docs/examples/tools/cli/nvs-build-openapi/about.md": "e9275056625d9106",
   "docs/examples/tools/cli/nvs-cache/about.md": "e37481669c655474",
-  "docs/examples/tools/cli/nvs-check/about.md": "6af5c38883e694bd",
+  "docs/examples/tools/cli/nvs-check/about.md": "39c6ade3d69524a9",
   "docs/examples/tools/cli/nvs-code/01-who-calls-a-method.nvs": "0d24b131e274651f",
   "docs/examples/tools/cli/nvs-code/03-move-a-class-to-another-namespace.nvs": "fa0c319f9ff2052a",
   "docs/examples/tools/cli/nvs-code/04-delete-unused-code.nvs": "2f12d9a920c65d01",
@@ -3457,10 +3457,10 @@
   "website/src/content/docs/syntax/testing/writing-tests.mdx": "663309b50d56941f",
   "website/src/content/docs/syntax/values/enums.mdx": "0d69a96c0e4a02ce",
   "website/src/content/docs/tools/api-document/index.mdx": "3f87a1064fddeacd",
-  "website/src/content/docs/tools/cli/index.mdx": "e642873865aa826f",
+  "website/src/content/docs/tools/cli/index.mdx": "bf31b4f2b77a3968",
   "website/src/content/docs/tools/debug-viewer/index.mdx": "a8f61ad4e30b89ef",
   "website/src/content/docs/tools/editor/index.mdx": "47f05539a4ad668e",
   "website/src/content/docs/tools/profiler/index.mdx": "38959b30880db87b",
   "website/src/content/docs/tools/test-runner/index.mdx": "6f32f32c27da2ec7",
-  "website/src/data/changes.json": "588bdd3487e46c9b"
+  "website/src/data/changes.json": "499970906e340708"
 }

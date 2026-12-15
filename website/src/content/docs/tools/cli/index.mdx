@@ -56,10 +56,11 @@ When no program loads the class file, each class that the file uses from another
 the folder it searched. [Which files the editor reads](/tools/editor/#which-files-the-editor-reads)
 has the details.
 
-`nvs test <folder>` loads all files of the folder together. So `nvs check` of a test file that has no
-`require` and no `autoload` also reads the other files of its folder. A class that another file of the
-folder declares is not an error. A class from a file that another test file requires is not an error
-either.
+`nvs test <folder>` loads all files of the folder together. So `nvs check` of a test file also reads
+the other files of its folder. A class that another file of the folder declares is not an error. A
+class from a file that another test file loads with `require` is not an error either. This is also
+true when the checked test file uses `require` itself. A bootstrap file, and a file that requires
+one, are checked without the other files of the folder.
 
 ### Diagnostics as JSON
 
@@ -130,7 +131,8 @@ error and changes nothing. If a file changes while the command runs, the command
 names that file. Run the command again.
 
 When files of the project have errors, `nvs code` prints a warning that names the first five of them.
-A use inside such a file may be missing from the result.
+For each file, it prints the line, the code and the message of the first error. A use inside such a
+file may be missing from the result.
 
 `nvs code` saves an index of your project in a file, so the next call reads only the files that
 changed. The file is in the Novis data folder. When that folder cannot be written, the file is in
