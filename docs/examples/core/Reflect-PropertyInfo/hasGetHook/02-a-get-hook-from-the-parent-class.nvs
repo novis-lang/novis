@@ -1,0 +1,31 @@
+<?nvs
+// Shows that `hasGetHook` also returns `true` for a property that a child class inherits with its `get` hook.
+
+class Page
+{
+    public string $title {
+        get => Core\Str::trim($this->title);
+    }
+
+    public function constructor(string $title)
+    {
+        $this->title = $title;
+    }
+}
+
+class Article extends Page
+{
+    public string $author;
+
+    public function constructor(string $title, string $author)
+    {
+        $this->author = $author;
+        parent::constructor($title);
+    }
+}
+
+// `Article` extends `Page`, so it inherits `title` and its `get` hook.
+// This prints `title: yes` and `author: no`.
+foreach (Core\Reflect::forObject(new Article(' News ', 'Ada'))->properties() as Core\Reflect\PropertyInfo $property) {
+    echo $property->name(), ': ', $property->hasGetHook() ? 'yes' : 'no', "\n";
+}

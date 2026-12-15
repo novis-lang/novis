@@ -1,0 +1,50 @@
+--TEST--
+`Core\Reflect\PropertyInfo::hasGetHook` and `hasSetHook` read each property's own declaration: a `get` hook alone, a `set` hook alone, both, and none — `rule:core-classes/reflect` and `rule:classes/property-hooks`
+--FILE--
+<?nvs
+// covers: Core\Reflect\PropertyInfo::hasGetHook, Core\Reflect\PropertyInfo::hasSetHook
+class Post {
+    public string $title {
+        get => $this->title;
+    }
+    public string $slug {
+        set (string $v) {
+            $this->slug = Core\Str::lower($v);
+        }
+    }
+    public string $body {
+        get => $this->body;
+        set (string $v) {
+            $this->body = $v;
+        }
+    }
+    public int $id = 1;
+
+    public function constructor(public string $author) {
+        $this->title = "t";
+        $this->slug = "S";
+        $this->body = "b";
+    }
+}
+
+// A promoted property and a plain one have neither hook.
+foreach (Core\Reflect::forObject(new Post("ada"))->properties() as Core\Reflect\PropertyInfo $property) {
+    echo $property->name(), ' get=', $property->hasGetHook() ? 'yes' : 'no',
+        ' set=', $property->hasSetHook() ? 'yes' : 'no', "\n";
+}
+
+// The description reached by name gives the same answers.
+foreach (Core\Reflect::forClass("Post")?->properties() ?? [] as Core\Reflect\PropertyInfo $property) {
+    echo $property->name(), ' ', $property->hasGetHook() ? 'g' : '-', $property->hasSetHook() ? 's' : '-', "\n";
+}
+--EXPECT--
+title get=yes set=no
+slug get=no set=yes
+body get=yes set=yes
+id get=no set=no
+author get=no set=no
+title g-
+slug -s
+body gs
+id --
+author --

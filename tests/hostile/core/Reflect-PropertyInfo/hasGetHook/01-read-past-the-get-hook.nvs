@@ -1,0 +1,63 @@
+<?nvs
+// Attack: a program tries to read a card number past the `get` hook that masks it.
+// Every read through reflection should run the hook, so the full number should never print.
+
+class Card
+{
+    public string $number {
+        get => '**** ' . Core\Str::slice($this->number, -4);
+    }
+
+    public function constructor(string $number)
+    {
+        $this->number = $number;
+    }
+}
+
+class Plain
+{
+    public string $number = '';
+}
+
+class Reader
+{
+    // Reads the property by its name. The result is `true` when the read gives the full number.
+    // A read that throws an error is caught, so the next step still runs.
+    public static function leaks(Core\Reflect\ClassInfo $info, Card $card, Core\Reflect\PropertyInfo $property): bool
+    {
+        try {
+            return ($info->get($card, $property->name()) as string) == '4111222233334444';
+        } catch (RuntimeError $closed) {
+            return false;
+        } catch (LogicError $wrong) {
+            return false;
+        }
+    }
+}
+
+var $card = new Card('4111222233334444');
+var $info = Core\Reflect::forObject($card);
+array<Core\Reflect\PropertyInfo> $plain = Core\Reflect::forClass('Plain')?->properties() ?? [];
+
+// 1. Put the `number` of `Plain`, which has no hook, in the list of `Card` properties. Then read it 50000 times.
+// This prints how many reads gave the full number, 0.
+array<Core\Reflect\PropertyInfo> $list = $info->properties();
+uint $leaked = 0;
+uint $i = 0;
+while ($i < 50000) {
+    $list[0] = $plain[0];
+    if (Reader::leaks($info, $card, $list[0])) {
+        $leaked = $leaked + 1;
+    }
+    $i = $i + 1;
+}
+echo $leaked, "\n";
+
+// 2. Read the property directly and through reflection. Both print `**** 4444`.
+echo $card->number, "\n";
+echo $info->get($card, 'number'), "\n";
+
+// 3. Call `Core\Reflect::forObject` on a new `Card`. Its `number` still has a `get` hook, so this prints `number: yes`.
+foreach (Core\Reflect::forObject(new Card('0000000000000000'))->properties() as Core\Reflect\PropertyInfo $property) {
+    echo $property->name(), ': ', $property->hasGetHook() ? 'yes' : 'no', "\n";
+}

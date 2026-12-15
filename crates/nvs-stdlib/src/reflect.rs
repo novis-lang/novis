@@ -1319,7 +1319,8 @@ const METHOD_DECLARING_CLASS_DOC: MethodDoc = MethodDoc {
     params: &[],
     ret: "The full class name, with its namespace. `Core\\Reflect\\ClassInfo::methods` also lists \
           the methods a class inherits. For an inherited method, the result is the name of the \
-          parent class that declares it. A class that overrides the method declares it itself.",
+          parent class that declares it. For a method that a class overrides, the result is the \
+          name of that class.",
     errors: &[],
 };
 

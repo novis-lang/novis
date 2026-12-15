@@ -1,0 +1,23 @@
+<?nvs
+// Shows the class that declares each method, for a class that inherits methods from its parent class.
+
+class Post
+{
+    public function publish(): void
+    {}
+
+    public function archive(): void
+    {}
+}
+
+class Article extends Post
+{
+    public function summarize(): void
+    {}
+}
+
+// `Article` inherits `publish` and `archive` from `Post`.
+// This prints `archive: Post`, `publish: Post` and `summarize: Article`.
+foreach (Core\Reflect::forObject(new Article())->methods() as Core\Reflect\MethodInfo $method) {
+    echo $method->name(), ': ', $method->declaringClass(), "\n";
+}

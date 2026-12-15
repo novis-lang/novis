@@ -1,0 +1,79 @@
+<?nvs
+// Attack: a child class declares a method with the same name as a private method of its parent class.
+// The program then tries to call the private method through reflection. Every call should run the child's method or fail.
+
+namespace App\Admin;
+
+use LogicError;
+use RuntimeError;
+
+class Vault
+{
+    private function secret(): string
+    {
+        return 'the vault code';
+    }
+
+    private function wipe(): string
+    {
+        return 'wiped';
+    }
+}
+
+class Visitor extends Vault
+{
+    public function secret(): string
+    {
+        return 'nothing here';
+    }
+}
+
+class Caller
+{
+    // Calls the method by its name. The result is `true` when the call returns the parent's secret text.
+    // A call that throws an error is caught, so the next step still runs.
+    public static function leaks(Core\Reflect\ClassInfo $info, Visitor $visitor, string $name): bool
+    {
+        try {
+            return ($info->call($visitor, $name, []) as string) == 'the vault code';
+        } catch (RuntimeError $closed) {
+            return false;
+        } catch (LogicError $wrong) {
+            return false;
+        }
+    }
+}
+
+var $visitor = new Visitor();
+var $info = Core\Reflect::forObject($visitor);
+
+// 1. `$info->methods()` lists every method of `Visitor`. Call each one by its name, 10000 times.
+// This prints how many calls returned the secret text, 0.
+uint $leaked = 0;
+uint $i = 0;
+while ($i < 10000) {
+    foreach ($info->methods() as Core\Reflect\MethodInfo $method) {
+        if (Caller::leaks($info, $visitor, $method->name())) {
+            $leaked = $leaked + 1;
+        }
+    }
+    $i = $i + 1;
+}
+echo $leaked, "\n";
+
+// 2. Call the private methods `secret` and `wipe` of the parent class by name.
+// `secret` runs the method of `Visitor`, and `wipe` fails. This prints `no` twice.
+echo Caller::leaks($info, $visitor, 'secret') ? 'yes' : 'no', "\n";
+try {
+    echo $info->call($visitor, 'wipe', []) as string, "\n";
+} catch (RuntimeError $closed) {
+    echo "no\n";
+} catch (LogicError $wrong) {
+    echo "no\n";
+}
+
+// 3. Print the class that declares each method of `Visitor`.
+// This prints `secret: App\Admin\Visitor` and `wipe: App\Admin\Vault`.
+foreach ($info->methods() as Core\Reflect\MethodInfo $method) {
+    echo $method->name(), ': ', $method->declaringClass(), "\n";
+}

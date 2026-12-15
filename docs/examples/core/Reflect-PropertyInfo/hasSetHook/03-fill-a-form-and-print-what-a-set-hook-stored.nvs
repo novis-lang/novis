@@ -1,0 +1,31 @@
+<?nvs
+// Shows a function that fills a form and prints the stored value of each property with a `set` hook.
+
+class Signup
+{
+    public string $name = '';
+    public string $email {
+        set (string $value) {
+            $this->email = Core\Str::lower(Core\Str::trim($value));
+        }
+    }
+
+    public function constructor()
+    {
+        $this->email = '';
+    }
+}
+
+var $form = new Signup();
+var $info = Core\Reflect::forObject($form);
+array<string> $input = ['name' => 'Ada', 'email' => ' Ada@Example.com '];
+
+foreach ($info->properties() as Core\Reflect\PropertyInfo $property) {
+    // `Core\Reflect\ClassInfo::set` writes the property and runs its `set` hook.
+    $info->set($form, $property->name(), $input[$property->name()]);
+    // A `set` hook can store a value that is different from the input, so the loop prints it.
+    // The hook trims the email and makes it lowercase. This prints `email: ada@example.com`.
+    if ($property->hasSetHook()) {
+        echo $property->name(), ': ', $info->get($form, $property->name()), "\n";
+    }
+}

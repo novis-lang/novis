@@ -1,0 +1,39 @@
+--TEST--
+`Core\Reflect\MethodInfo::declaringClass` gives the full name of the class whose body declares the method: the parent for an inherited method, the child for an override, the grandparent two levels up — `rule:core-classes/reflect`
+--FILE--
+<?nvs
+// covers: Core\Reflect\MethodInfo::declaringClass
+namespace Shop\Billing;
+
+class Document {
+    public function number(): string { return "1"; }
+    public function total(): int { return 0; }
+}
+
+class Invoice extends Document {
+    public function total(): int { return 100; }
+    public function currency(): string { return "EUR"; }
+}
+
+class Refund extends Invoice {
+    public function currency(): string { return "USD"; }
+    public function reason(): string { return "damaged"; }
+}
+
+// Each method of a `Refund`, three levels deep.
+foreach (Core\Reflect::forObject(new Refund())->methods() as Core\Reflect\MethodInfo $method) {
+    echo $method->name(), ' ', $method->declaringClass(), "\n";
+}
+
+// The parent's own description names itself for its override and the grandparent for the rest.
+foreach (Core\Reflect::forClass("Shop\\Billing\\Invoice")?->methods() ?? [] as Core\Reflect\MethodInfo $method) {
+    echo $method->name(), ' ', $method->declaringClass(), "\n";
+}
+--EXPECT--
+currency Shop\Billing\Refund
+number Shop\Billing\Document
+reason Shop\Billing\Refund
+total Shop\Billing\Invoice
+currency Shop\Billing\Invoice
+number Shop\Billing\Document
+total Shop\Billing\Invoice

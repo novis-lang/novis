@@ -1,0 +1,35 @@
+<?nvs
+// Shows a function that lists only the methods a class declares itself, and skips the inherited ones.
+
+class Controller
+{
+    public function render(): void
+    {}
+}
+
+class BlogController extends Controller
+{
+    public function index(): void
+    {}
+
+    public function show(): void
+    {}
+}
+
+class Routes
+{
+    public static function own(string $class): array<string>
+    {
+        array<string> $names = [];
+        foreach (Core\Reflect::forClass($class)?->methods() ?? [] as Core\Reflect\MethodInfo $method) {
+            // An inherited method names its parent class, so the check skips it.
+            if ($method->declaringClass() == $class) {
+                $names[] = $method->name();
+            }
+        }
+        return $names;
+    }
+}
+
+// `render` comes from `Controller`, so it is not in the list. This prints `index, show`.
+echo Core\Str::join(Routes::own('BlogController'), ', '), "\n";

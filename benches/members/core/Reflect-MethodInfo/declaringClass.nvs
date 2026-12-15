@@ -1,0 +1,45 @@
+<?nvs
+// Reads the class that declares a method, as a router does to skip the methods a controller inherits.
+// bench: iterations 4096
+// bench: allocations 0
+// bench: complexity constant
+
+class Controller
+{
+    public function render(): string
+    {
+        return 'page';
+    }
+}
+
+class BlogController extends Controller
+{
+    public function index(): string
+    {
+        return 'list';
+    }
+
+    public function show(): string
+    {
+        return 'post';
+    }
+}
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        array<Core\Reflect\MethodInfo> $list = Core\Reflect::forObject(new BlogController())->methods();
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            // The total from the last pass of the loop selects the method.
+            // So the compiler cannot reuse the result of an earlier pass.
+            $total = $total + Core\Str::length($list[($total % 3) as int]->declaringClass());
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(4096), "\n";

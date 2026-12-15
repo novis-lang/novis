@@ -2556,7 +2556,7 @@
     "Core\\Reflect\\ClassInfo::attributes": "e2c8626c4c4f1b57"
   },
   "docs/examples/core/Reflect-ClassInfo/call/about.md": {
-    "Core\\Reflect\\ClassInfo::call": "54c961b592383812"
+    "Core\\Reflect\\ClassInfo::call": "9b04f51c5b5995d2"
   },
   "docs/examples/core/Reflect-ClassInfo/constant/about.md": {
     "Core\\Reflect\\ClassInfo::constant": "4a0552edff934d00"
@@ -2565,7 +2565,7 @@
     "Core\\Reflect\\ClassInfo::constants": "9d5d83d3a41ff771"
   },
   "docs/examples/core/Reflect-ClassInfo/construct/about.md": {
-    "Core\\Reflect\\ClassInfo::construct": "939be2d6dbd9c566"
+    "Core\\Reflect\\ClassInfo::construct": "b5308a92720233be"
   },
   "docs/examples/core/Reflect-ClassInfo/get/about.md": {
     "Core\\Reflect\\ClassInfo::get": "c937b975651c0877"
@@ -2577,7 +2577,7 @@
     "Core\\Reflect\\ClassInfo::hasProperty": "ec81cb10f93f2120"
   },
   "docs/examples/core/Reflect-ClassInfo/methods/about.md": {
-    "Core\\Reflect\\ClassInfo::methods": "6bd7986e7f8a3adb"
+    "Core\\Reflect\\ClassInfo::methods": "77ca3be8f61323e1"
   },
   "docs/examples/core/Reflect-ClassInfo/name/about.md": {
     "Core\\Reflect\\ClassInfo::name": "39daa81e452f6110"
@@ -2618,6 +2618,9 @@
   "docs/examples/core/Reflect-EnumInfo/valueOf/about.md": {
     "Core\\Reflect\\EnumInfo::valueOf": "6c099ccc02793955"
   },
+  "docs/examples/core/Reflect-MethodInfo/declaringClass/about.md": {
+    "Core\\Reflect\\MethodInfo::declaringClass": "5f7206e908a60579"
+  },
   "docs/examples/core/Reflect-MethodInfo/isPublic/about.md": {
     "Core\\Reflect\\MethodInfo::isPublic": "7a946a5de298bc03"
   },
@@ -2635,6 +2638,12 @@
   },
   "docs/examples/core/Reflect-ParameterInfo/type/about.md": {
     "Core\\Reflect\\ParameterInfo::type": "716405becae6637f"
+  },
+  "docs/examples/core/Reflect-PropertyInfo/hasGetHook/about.md": {
+    "Core\\Reflect\\PropertyInfo::hasGetHook": "2c1535e7d99d88ba"
+  },
+  "docs/examples/core/Reflect-PropertyInfo/hasSetHook/about.md": {
+    "Core\\Reflect\\PropertyInfo::hasSetHook": "7c149909753f9e4a"
   },
   "docs/examples/core/Reflect-PropertyInfo/isLateInit/about.md": {
     "Core\\Reflect\\PropertyInfo::isLateInit": "7d67404595847ef0"
@@ -3249,7 +3258,7 @@
     "Core\\Test::logs": "3d397e2d62a75721"
   },
   "docs/examples/core/Test/partial/about.md": {
-    "Core\\Test::partial": "edb088b81317aafe"
+    "Core\\Test::partial": "4b9ae0c246bbd903"
   },
   "docs/examples/core/Test/pushedJobs/about.md": {
     "Core\\Test::pushedJobs": "e5b284f3affcb921"
@@ -8027,7 +8036,7 @@
     "Core\\Reflect\\ClassInfo::attributes": "fac7346beecc6a6f"
   },
   "help:Core\\Reflect\\ClassInfo::call": {
-    "Core\\Reflect\\ClassInfo::call": "274b79697ca06229"
+    "Core\\Reflect\\ClassInfo::call": "7f0cf297e8288c3b"
   },
   "help:Core\\Reflect\\ClassInfo::constant": {
     "Core\\Reflect\\ClassInfo::constant": "ee5159df59177834"
@@ -8036,7 +8045,7 @@
     "Core\\Reflect\\ClassInfo::constants": "0ff154392a32dbaf"
   },
   "help:Core\\Reflect\\ClassInfo::construct": {
-    "Core\\Reflect\\ClassInfo::construct": "11b19e538fa55d88"
+    "Core\\Reflect\\ClassInfo::construct": "191ec3601d0d9ff4"
   },
   "help:Core\\Reflect\\ClassInfo::get": {
     "Core\\Reflect\\ClassInfo::get": "b0ad6a4b83ad62bc"
@@ -8048,7 +8057,7 @@
     "Core\\Reflect\\ClassInfo::hasProperty": "f99a39976f137c09"
   },
   "help:Core\\Reflect\\ClassInfo::methods": {
-    "Core\\Reflect\\ClassInfo::methods": "de2fc3bd71d9069f"
+    "Core\\Reflect\\ClassInfo::methods": "b872d017c9140a27"
   },
   "help:Core\\Reflect\\ClassInfo::name": {
     "Core\\Reflect\\ClassInfo::name": "2c2fd9bff82179f5"
@@ -8089,6 +8098,9 @@
   "help:Core\\Reflect\\EnumInfo::valueOf": {
     "Core\\Reflect\\EnumInfo::valueOf": "c96321db825bbb74"
   },
+  "help:Core\\Reflect\\MethodInfo::declaringClass": {
+    "Core\\Reflect\\MethodInfo::declaringClass": "9177e0cc51c6d521"
+  },
   "help:Core\\Reflect\\MethodInfo::isPublic": {
     "Core\\Reflect\\MethodInfo::isPublic": "cb84776335290b67"
   },
@@ -8106,6 +8118,12 @@
   },
   "help:Core\\Reflect\\ParameterInfo::type": {
     "Core\\Reflect\\ParameterInfo::type": "fff8d2425289662c"
+  },
+  "help:Core\\Reflect\\PropertyInfo::hasGetHook": {
+    "Core\\Reflect\\PropertyInfo::hasGetHook": "7c058fdf29512f48"
+  },
+  "help:Core\\Reflect\\PropertyInfo::hasSetHook": {
+    "Core\\Reflect\\PropertyInfo::hasSetHook": "850d7f457a57b334"
   },
   "help:Core\\Reflect\\PropertyInfo::isLateInit": {
     "Core\\Reflect\\PropertyInfo::isLateInit": "41f421458a68b6c5"
@@ -8747,7 +8765,7 @@
     "Core\\Test::logs": "7f1822046b4162d1"
   },
   "help:Core\\Test::partial": {
-    "Core\\Test::partial": "40ab387072447e7b"
+    "Core\\Test::partial": "d4c8550972f95ce9"
   },
   "help:Core\\Test::pushedJobs": {
     "Core\\Test::pushedJobs": "317035c4ba223ebc"

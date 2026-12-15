@@ -1,0 +1,56 @@
+--TEST--
+A property a class inherits keeps the `get` and `set` hooks its parent declares, in a namespaced child's description as in the parent's own — `rule:core-classes/reflect` and `rule:classes/property-hooks`
+--FILE--
+<?nvs
+// covers: Core\Reflect\PropertyInfo::hasGetHook, Core\Reflect\PropertyInfo::hasSetHook
+namespace App\Blog;
+
+class Post {
+    public string $title {
+        get => $this->title;
+    }
+    public string $body {
+        get => $this->body;
+        set (string $v) {
+            $this->body = $v;
+        }
+    }
+    public int $id = 1;
+
+    public function constructor() {
+        $this->title = "t";
+        $this->body = "b";
+    }
+}
+
+class Article extends Post {
+    public string $summary {
+        set (string $v) {
+            $this->summary = $v;
+        }
+    }
+
+    public function constructor() {
+        $this->summary = "s";
+        parent::constructor();
+    }
+}
+
+// The child's description lists the three inherited properties first, with their hooks.
+foreach (Core\Reflect::forObject(new Article())->properties() as Core\Reflect\PropertyInfo $property) {
+    echo $property->name(), ' get=', $property->hasGetHook() ? 'yes' : 'no',
+        ' set=', $property->hasSetHook() ? 'yes' : 'no', "\n";
+}
+
+// The parent's description by its full name agrees, and does not see the child's hook.
+foreach (Core\Reflect::forClass("App\\Blog\\Post")?->properties() ?? [] as Core\Reflect\PropertyInfo $property) {
+    echo $property->name(), ' ', $property->hasGetHook() ? 'g' : '-', $property->hasSetHook() ? 's' : '-', "\n";
+}
+--EXPECT--
+title get=yes set=no
+body get=yes set=yes
+id get=no set=no
+summary get=no set=yes
+title g-
+body gs
+id --

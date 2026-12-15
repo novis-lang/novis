@@ -1,0 +1,2 @@
+currency: Shop\Billing\Invoice
+total: Shop\Billing\Refund

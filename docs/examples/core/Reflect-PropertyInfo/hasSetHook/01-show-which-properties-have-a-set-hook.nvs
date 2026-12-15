@@ -1,0 +1,22 @@
+<?nvs
+// Shows which properties of a class have a `set` hook.
+
+class Account
+{
+    public string $email {
+        set (string $value) {
+            $this->email = Core\Str::lower($value);
+        }
+    }
+    public int $logins = 0;
+
+    public function constructor(string $email)
+    {
+        $this->email = $email;
+    }
+}
+
+// Only `email` has a `set` hook. This prints `email: yes` and `logins: no`.
+foreach (Core\Reflect::forObject(new Account('Ada@Example.com'))->properties() as Core\Reflect\PropertyInfo $property) {
+    echo $property->name(), ': ', $property->hasSetHook() ? 'yes' : 'no', "\n";
+}

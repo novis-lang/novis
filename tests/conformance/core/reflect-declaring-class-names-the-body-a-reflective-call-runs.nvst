@@ -1,0 +1,25 @@
+--TEST--
+The class `Core\Reflect\MethodInfo::declaringClass` names is the class whose body a call through the description runs, and a global class's name has no namespace — `rule:core-classes/reflect`
+--FILE--
+<?nvs
+// covers: Core\Reflect\MethodInfo::declaringClass
+class Controller {
+    public function render(): string { return "Controller::render"; }
+    public function name(): string { return "Controller::name"; }
+}
+
+class BlogController extends Controller {
+    public function name(): string { return "BlogController::name"; }
+}
+
+// Every listed method is called, and the body that runs belongs to the class it names.
+var $controller = new BlogController();
+var $info = Core\Reflect::forObject($controller);
+foreach ($info->methods() as Core\Reflect\MethodInfo $method) {
+    var $ran = $info->call($controller, $method->name(), []) as string;
+    echo $method->declaringClass(), ' ', $ran, ' ',
+        $ran == $method->declaringClass() . "::" . $method->name() ? 'agrees' : 'differs', "\n";
+}
+--EXPECT--
+BlogController BlogController::name agrees
+Controller Controller::render agrees

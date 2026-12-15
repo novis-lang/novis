@@ -1,0 +1,20 @@
+<?nvs
+// Shows which properties of a class have a `get` hook.
+
+class Post
+{
+    public string $title {
+        get => Core\Str::upper($this->title);
+    }
+    public int $views = 0;
+
+    public function constructor(string $title)
+    {
+        $this->title = $title;
+    }
+}
+
+// Only `title` has a `get` hook. This prints `title: yes` and `views: no`.
+foreach (Core\Reflect::forObject(new Post('Hello'))->properties() as Core\Reflect\PropertyInfo $property) {
+    echo $property->name(), ': ', $property->hasGetHook() ? 'yes' : 'no', "\n";
+}

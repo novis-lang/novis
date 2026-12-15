@@ -7,7 +7,7 @@
         "Core\\Reflect\\PropertyInfo::hasGetHook",
         "Core\\Reflect\\PropertyInfo::hasSetHook"
       ],
-      "text": "`Core\\Reflect\\PropertyInfo::hasGetHook()` and `hasSetHook()` tell you whether a property has a `get` or a `set` hook. A hook that a parent class declares counts too."
+      "text": "`Core\\Reflect\\PropertyInfo::hasGetHook()` and `hasSetHook()` tell you whether a property has a `get` or a `set` hook. A hook is code that runs when the property is read or written. The result is also `true` when a parent class declares the hook."
     },
     {
       "kind": "new",
@@ -15,7 +15,7 @@
       "features": [
         "Core\\Reflect\\MethodInfo::declaringClass"
       ],
-      "text": "`Core\\Reflect\\MethodInfo::declaringClass()` returns the full name of the class that declares a method. For a method that a class inherits, this is the name of the parent class."
+      "text": "`Core\\Reflect\\MethodInfo::declaringClass()` returns the full name of the class that declares a method. For a method that a class inherits, the result is the name of the parent class."
     },
     {
       "kind": "fixed",

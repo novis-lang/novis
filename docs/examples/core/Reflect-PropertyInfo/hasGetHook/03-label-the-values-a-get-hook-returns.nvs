@@ -1,0 +1,35 @@
+<?nvs
+// Shows a function that prints every property of an object and labels each value that a `get` hook returns.
+
+class Product
+{
+    public string $name {
+        get => Core\Str::upper($this->name);
+    }
+    public int $price = 30;
+
+    public function constructor(string $name)
+    {
+        $this->name = $name;
+    }
+}
+
+class Dump
+{
+    public static function print(mixed $object): void
+    {
+        var $info = Core\Reflect::forObject($object);
+        foreach ($info->properties() as Core\Reflect\PropertyInfo $property) {
+            // `Core\Reflect\ClassInfo::get` reads a property and runs its `get` hook.
+            // So the printed value can differ from the stored value.
+            echo $property->name(), ' = ', $info->get($object, $property->name());
+            if ($property->hasGetHook()) {
+                echo ' (from a get hook)';
+            }
+            echo "\n";
+        }
+    }
+}
+
+// This prints `name = LAMP (from a get hook)` and `price = 30`.
+Dump::print(new Product('lamp'));

@@ -1,0 +1,44 @@
+<?nvs
+// Checks whether a property has a `set` hook, as a function that fills a form from user input does.
+// bench: iterations 2048
+// bench: allocations 0
+// bench: complexity constant
+
+class Account
+{
+    public string $email {
+        set (string $value) {
+            $this->email = Core\Str::lower($value);
+        }
+    }
+    public string $name = 'Ada';
+    public int $logins = 0;
+
+    public function constructor(string $email)
+    {
+        $this->email = $email;
+    }
+}
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        array<Core\Reflect\PropertyInfo> $list = Core\Reflect::forObject(new Account('ada@example.com'))->properties();
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            // The total from the last pass of the loop selects the property.
+            // So the compiler cannot reuse the result of an earlier pass.
+            if ($list[($total % 3) as int]->hasSetHook()) {
+                $total = $total + 1;
+            } else {
+                $total = $total + 2;
+            }
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(2048), "\n";

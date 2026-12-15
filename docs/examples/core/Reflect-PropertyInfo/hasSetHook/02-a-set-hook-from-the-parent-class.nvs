@@ -1,0 +1,33 @@
+<?nvs
+// Shows that `hasSetHook` also returns `true` for a property that a child class inherits with its `set` hook.
+
+class Item
+{
+    public int $stock {
+        set (int $value) {
+            $this->stock = $value < 0 ? 0 : $value;
+        }
+    }
+
+    public function constructor(int $stock)
+    {
+        $this->stock = $stock;
+    }
+}
+
+class Book extends Item
+{
+    public string $title;
+
+    public function constructor(string $title, int $stock)
+    {
+        $this->title = $title;
+        parent::constructor($stock);
+    }
+}
+
+// `Book` extends `Item`, so it inherits `stock` and its `set` hook.
+// This prints `stock: yes` and `title: no`.
+foreach (Core\Reflect::forObject(new Book('Dune', 4))->properties() as Core\Reflect\PropertyInfo $property) {
+    echo $property->name(), ': ', $property->hasSetHook() ? 'yes' : 'no', "\n";
+}

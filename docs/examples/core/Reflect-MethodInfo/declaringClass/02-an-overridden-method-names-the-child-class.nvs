@@ -1,0 +1,31 @@
+<?nvs
+// Shows that a method a child class overrides names the child class, and the full name includes the namespace.
+
+namespace Shop\Billing;
+
+class Invoice
+{
+    public function total(): int
+    {
+        return 100;
+    }
+
+    public function currency(): string
+    {
+        return 'EUR';
+    }
+}
+
+class Refund extends Invoice
+{
+    public function total(): int
+    {
+        return -100;
+    }
+}
+
+// `Refund` declares its own `total`, so `total` names `Refund`.
+// This prints `currency: Shop\Billing\Invoice` and `total: Shop\Billing\Refund`.
+foreach (Core\Reflect::forObject(new Refund())->methods() as Core\Reflect\MethodInfo $method) {
+    echo $method->name(), ': ', $method->declaringClass(), "\n";
+}

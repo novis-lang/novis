@@ -1,0 +1,60 @@
+<?nvs
+// Attack: a program tries to store a negative stock by writing it through reflection.
+// The `set` hook should run on every write, so the stock should never be below 0.
+
+class Item
+{
+    public int $stock {
+        set (int $value) {
+            $this->stock = $value < 0 ? 0 : $value;
+        }
+    }
+
+    public function constructor(int $stock)
+    {
+        $this->stock = $stock;
+    }
+}
+
+class Plain
+{
+    public int $stock = 0;
+}
+
+class Writer
+{
+    public static function write(Core\Reflect\ClassInfo $info, Item $item, Core\Reflect\PropertyInfo $property, int $value): void
+    {
+        try {
+            $info->set($item, $property->name(), $value);
+        } catch (RuntimeError $closed) {
+            echo "write failed\n";
+        } catch (LogicError $wrong) {
+            echo "write failed\n";
+        }
+    }
+}
+
+var $item = new Item(5);
+var $info = Core\Reflect::forObject($item);
+array<Core\Reflect\PropertyInfo> $plain = Core\Reflect::forClass('Plain')?->properties() ?? [];
+
+// 1. Put the `stock` of `Plain`, which has no hook, in the list of `Item` properties. Then write -1 50000 times.
+// This prints the stock, 0.
+array<Core\Reflect\PropertyInfo> $list = $info->properties();
+uint $i = 0;
+while ($i < 50000) {
+    $list[0] = $plain[0];
+    Writer::write($info, $item, $list[0], -1);
+    $i = $i + 1;
+}
+echo $item->stock, "\n";
+
+// 2. Write the smallest possible `int` value once. This prints 0.
+Writer::write($info, $item, $list[0], Core\Math::INT_MIN);
+echo $item->stock, "\n";
+
+// 3. Call `Core\Reflect::forObject` on a new `Item`. Its `stock` still has a `set` hook, so this prints `stock: yes`.
+foreach (Core\Reflect::forObject(new Item(1))->properties() as Core\Reflect\PropertyInfo $property) {
+    echo $property->name(), ': ', $property->hasSetHook() ? 'yes' : 'no', "\n";
+}
