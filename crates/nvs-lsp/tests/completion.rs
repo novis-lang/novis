@@ -534,7 +534,7 @@ fn sources() -> Vec<Source> {
 /// classes that `nvs_hir::hierarchy::implements_interface` says are a `T`, the
 /// walk the checker answers the same question with. They are the analysis's
 /// classes and the ones `nvs_hir::AutoloadMap::loadable_links` reads from the
-/// files the map lists for `Core\Program::implementing<T>()`, so the arm itself
+/// files the map lists for `Core\Program::classes<T>()`, so the arm itself
 /// reads no file.
 ///
 /// The two route arms read `ExprTypeTable::routes`, the table the checker

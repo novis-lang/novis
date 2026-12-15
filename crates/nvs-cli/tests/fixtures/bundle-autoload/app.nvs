@@ -1,7 +1,7 @@
 <?nvs
 // A bundle's payload is the file set a *re-compilation* reads, and no `require`
 // here names a single one of the files under `modules/`. `App\Widget` is
-// reached by the prefix map alone; `Core\Program::implementing<T>()` then
+// reached by the prefix map alone; `Core\Program::classes<T>()` then
 // reaches `App\Spare`, which nothing names at all — the enumeration of the
 // whole root that a bundle carrying only the `require` graph would answer
 // empty on the machine that runs it.
@@ -9,7 +9,8 @@ autoload('./modules', { prefix: 'App', code: true, routes: true, commands: true,
 
 echo App\Widget::line(), "\n";
 
-var $found = Core\Program::implementing<App\Part>();
-foreach ($found as App\Part $part) {
+var $found = Core\Program::classes<App\Part>();
+foreach ($found as var $row) {
+    App\Part $part = $row->create();
     echo 'part ', $part->tag(), "\n";
 }

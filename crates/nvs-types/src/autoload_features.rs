@@ -104,8 +104,7 @@ pub const FEATURE_DOCS: &[FeatureDoc] = &[
     },
     FeatureDoc {
         feature: Feature::Discoverable,
-        adds: "`Core\\Program::implementing<T>()`, `implementingWith` and `constructors` list \
-               the classes in the folder.",
+        adds: "`Core\\Program::classes<T>()` lists the classes in the folder.",
     },
     FeatureDoc {
         feature: Feature::Links,

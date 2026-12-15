@@ -1,5 +1,5 @@
 //! `rule:testing/a-test-only-declaration-is-test-code`, driven through the built binary:
-//! `nvs run` gives a `#[TestOnly]` class no class row, `Core\Program::implementing` lists it in
+//! `nvs run` gives a `#[TestOnly]` class no class row, `Core\Program::classes` lists it in
 //! no build, and `nvs test` runs the tests that use it, a package's included.
 //!
 //! The fixtures are under `tests/fixtures/test-only/`:
@@ -58,7 +58,7 @@ fn a_run_cannot_find_a_test_only_class_by_name() {
 /// The run lists the production clock alone, and the test that asks the same question under
 /// `nvs test` passes only when it gets the same list.
 #[test]
-fn implementing_never_lists_a_test_only_class() {
+fn classes_never_lists_a_test_only_class() {
     let (output, ok) = nvs("run", "clock.nvs");
     assert!(ok, "the run failed:\n{output}");
     assert!(output.contains("listed: SystemClock \n"), "{output}");

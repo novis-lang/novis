@@ -13,7 +13,7 @@ completion
 commands field     true
   doc: The `#[Command]` methods of the classes in the folder are commands of this program.\n\nIt needs `code: true` for the same folder. This line or another `autoload` line can add it.
 discoverable field     true
-  doc: `Core\Program::implementing<T>()`, `implementingWith` and `constructors` list the classes in the folder.\n\nIt needs `code: true` for the same folder. This line or another `autoload` line can add it.
+  doc: `Core\Program::classes<T>()` lists the classes in the folder.\n\nIt needs `code: true` for the same folder. This line or another `autoload` line can add it.
 links   field     true
   doc: `Core\Router` can link to the routes of the folder. If the folder has no `routes`, the link goes to the program that serves them.
 routes  field     true

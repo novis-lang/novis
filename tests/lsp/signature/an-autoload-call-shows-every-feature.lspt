@@ -18,6 +18,6 @@ param code?: true | Classes in the folder load by their name. Each class is comp
 param routes?: true | This program serves the `#[Route]` methods of the classes in the folder. It needs `code: true` for the same folder. This line or another `autoload` line can add it.
 param commands?: true | The `#[Command]` methods of the classes in the folder are commands of this program. It needs `code: true` for the same folder. This line or another `autoload` line can add it.
 param tests?: true | `nvs test` runs the `#[Test]` methods of the classes in the folder. It needs `code: true` for the same folder. This line or another `autoload` line can add it.
-param discoverable?: true | `Core\Program::implementing<T>()`, `implementingWith` and `constructors` list the classes in the folder. It needs `code: true` for the same folder. This line or another `autoload` line can add it.
+param discoverable?: true | `Core\Program::classes<T>()` lists the classes in the folder. It needs `code: true` for the same folder. This line or another `autoload` line can add it.
 param links?: true | `Core\Router` can link to the routes of the folder. If the folder has no `routes`, the link goes to the program that serves them.
 doc -

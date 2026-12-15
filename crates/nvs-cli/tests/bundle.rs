@@ -19,7 +19,7 @@ use std::process::Command;
 const APP: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/bundle/app.nvs");
 
 /// The program whose file set is its `autoload` root: one class the prefix map
-/// reaches, one only `Core\Program::implementing<T>()` does, and no `require`
+/// reaches, one only `Core\Program::classes<T>()` does, and no `require`
 /// at all.
 const AUTOLOAD_APP: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),

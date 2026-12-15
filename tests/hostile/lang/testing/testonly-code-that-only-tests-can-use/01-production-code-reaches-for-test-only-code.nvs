@@ -54,6 +54,6 @@ echo 'step 1: items ', ($cache as Cache)->items, "\n";
 echo 'step 2: ', Reflect::forClass('FakeClock') == null ? 'not found' : 'found', "\n";
 
 // 3. Lists every class that implements `Clock`.
-foreach (Program::implementing<Clock>() as Clock $clock) {
-    echo 'step 3: ', Reflect::forObject($clock)->name(), "\n";
+foreach (Program::classes<Clock>() as var $class) {
+    echo 'step 3: ', $class->name, "\n";
 }

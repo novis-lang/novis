@@ -75,7 +75,7 @@
 //! covers.
 //!
 //! The walk answers two kinds of name. [`type_name_at`] is the plain class
-//! name — `User $u`, `array<User>`, `implementing<User>()` — resolved the way
+//! name — `User $u`, `array<User>`, `classes<User>()` — resolved the way
 //! the checker resolves one
 //! (`rule:statements/one-function-resolves-every-name`) and answered as the
 //! declaration it names, or as the stub a `Core` class has instead.
@@ -1728,7 +1728,7 @@ pub(crate) fn written_class_name_at(
 /// the span the source wrote it at.
 ///
 /// `User` in `User $u`, in `array<User>`, in `): User`, in `foreach ($rows as
-/// User $row)`, in `$v as User` and in `implementing<User>()` — every
+/// User $row)`, in `$v as User` and in `classes<User>()` — every
 /// position [`written_type_at`] walks. The name goes through the one resolver
 /// ([`resolved_name`]) and is answered as the declaration it names. A name the
 /// symbol table does not hold is answered as its own spelling, owned, so that
@@ -2300,7 +2300,8 @@ mod tests {
     const WRITTEN: &str = "<?nvs\ninterface Shape { public function area(): int; }\n\
                            class Square implements Shape { public function area(): int { return \
                            1; } }\nclass Box {\n  public function of(Shape $s): Shape { return \
-                           $s; }\n}\narray<Shape> $all = Core\\Program::implementing<Shape>();\n\
+                           $s; }\n}\nvar $rows = Core\\Program::classes<Shape>();\n\
+                           array<Shape> $all = [new Square()];\n\
                            foreach ($all as Shape $one) { echo $one->area(); }\nmixed $m = new \
                            Square();\nvar $cast = $m as Shape;\nvar $f = fn(Shape $p): Shape => \
                            $p;\n";
@@ -2314,26 +2315,26 @@ mod tests {
         assert_eq!(jump(WRITTEN, "of(Sha"), "1:10");
         assert_eq!(jump(WRITTEN, "$s): Sha"), "1:10");
         assert_eq!(jump(WRITTEN, "array<Sha"), "1:10");
-        assert_eq!(jump(WRITTEN, "implementing<Sha"), "1:10");
+        assert_eq!(jump(WRITTEN, "classes<Sha"), "1:10");
         assert_eq!(jump(WRITTEN, "($all as Sha"), "1:10");
         assert_eq!(jump(WRITTEN, "$m as Sha"), "1:10");
         assert_eq!(jump(WRITTEN, "fn(Sha"), "1:10");
         assert_eq!(jump(WRITTEN, "$p): Sha"), "1:10");
     }
 
-    /// `Core\Program::constructors<T, C>()` writes a class in both of its type
+    /// `Core\Program::classes<T, C>()` writes a class in both of its type
     /// arguments: `T` itself, and the parameter and return of the
     /// `callable(...)` that `C` is. Each opens its own declaration.
     #[test]
-    fn a_constructors_type_argument_jumps_to_its_class() {
+    fn a_class_query_type_argument_jumps_to_its_class() {
         const MAKERS: &str = "<?nvs\ninterface Shape { public function area(): int; }\n\
                               class Config { public int $side = 1; }\n\
                               class Square implements Shape {\n  public function \
                               constructor(public Config $config) {}\n  public function area(): \
                               int { return 1; }\n}\n\
-                              var $rows = Core\\Program::constructors<Shape, callable(Config): \
+                              var $rows = Core\\Program::classes<Shape, callable(Config): \
                               Shape>();\n";
-        assert_eq!(jump(MAKERS, "constructors<Sha"), "1:10");
+        assert_eq!(jump(MAKERS, "classes<Sha"), "1:10");
         assert_eq!(jump(MAKERS, "callable(Con"), "2:6");
         assert_eq!(jump(MAKERS, "callable(Config): Sha"), "1:10");
     }

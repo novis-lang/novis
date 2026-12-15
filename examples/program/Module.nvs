@@ -1,7 +1,7 @@
 <?nvs
 namespace App;
 
-// The interface that `Core\Program::implementing<T>()` lists. `T` is an
+// The interface that `Core\Program::classes<T>()` lists. `T` is an
 // interface or a class, so you can call methods on each result.
 interface Module
 {

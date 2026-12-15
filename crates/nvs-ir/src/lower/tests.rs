@@ -8277,17 +8277,15 @@ fn no_case_form_fix_is_offered_across_a_comment() {
     ));
 }
 
-/// An enumeration of the program's classes writes each row into its array
-/// as the row is built, so the landing block of each constructor releases
-/// the array and the row in flight, never every row before it. Staging the
-/// rows until one `ArrayNew` gave the script's frame releases that grew with
-/// the classes squared. Here twice the classes give at most twice the
-/// releases.
-// covers: Core\Program::implementing
-// covers: Core\Program::implementingWith
-// covers: Core\Program::constructors
+/// A class query with `withAttribute` builds its rows at each evaluation, and
+/// writes each row into its array as the row is built, so the landing block
+/// of each allocation releases the array and the row in flight, never every
+/// row before it. Staging the rows until one `ArrayNew` gives the script's
+/// frame releases that grow with the classes squared. Here twice the classes
+/// give at most twice the releases. A query without `withAttribute` builds
+/// nothing: `a_class_query_lowers_to_one_constant_array_read_and_no_new`.
 #[test]
-fn an_enumeration_of_the_programs_classes_releases_in_proportion_to_its_classes() {
+fn a_class_query_with_an_attribute_releases_in_proportion_to_its_classes() {
     let releases = |call: &str, classes: usize| {
         let mut src = String::from(
             "<?nvs\nattribute Label on method { text: string }\n\
@@ -8309,17 +8307,12 @@ fn an_enumeration_of_the_programs_classes_releases_in_proportion_to_its_classes(
             .filter(|inst| matches!(inst.kind, InstKind::Release { .. }))
             .count()
     };
-    for call in [
-        "Core\\Program::implementing<Check>()",
-        "Core\\Program::implementingWith<Check, Label>(\"name\")",
-        "Core\\Program::constructors<Check, callable(): Check>()",
-    ] {
-        let (eight, sixteen) = (releases(call, 8), releases(call, 16));
-        assert!(
-            sixteen <= 2 * eight,
-            "{call}: {eight} releases at 8 classes and {sixteen} at 16"
-        );
-    }
+    let call = "Core\\Program::classes<Check>({ withAttribute: Label::class })";
+    let (eight, sixteen) = (releases(call, 8), releases(call, 16));
+    assert!(
+        sixteen <= 2 * eight,
+        "{call}: {eight} releases at 8 classes and {sixteen} at 16"
+    );
 }
 
 /// A class query without `withAttribute` is one constant-array read, whatever

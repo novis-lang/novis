@@ -94,10 +94,10 @@ fn a_union_receiver_uses_the_member_on_every_arm() {
 }
 
 #[test]
-fn an_enumeration_of_implementors_uses_every_class_it_constructs() {
+fn a_class_query_uses_every_class_it_lists() {
     let plugin = "<?nvs\nnamespace Framework;\n\ninterface Plugin\n{\n}\n";
     let secret = "<?nvs\nnamespace Framework;\n\nclass Secret implements Plugin\n{\n}\n";
-    let list = "<?nvs\nnamespace Shop;\n\nclass Plugins\n{\n    public static function count(): uint\n    {\n        return Core\\Arr::count(Core\\Program::implementing<Framework\\Plugin>());\n    }\n}\n";
+    let list = "<?nvs\nnamespace Shop;\n\nclass Plugins\n{\n    public static function count(): uint\n    {\n        return Core\\Arr::count(Core\\Program::classes<Framework\\Plugin>());\n    }\n}\n";
     let main = entry("echo Shop\\Plugins::count(), \"\\n\";\n");
     refused_only_when_restricted(
         &[

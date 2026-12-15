@@ -467,6 +467,14 @@ struct Filters {
     also_is: Vec<QName>,
 }
 
+/// The type of a refused class query: an array whose rows are the error type,
+/// so a loop over it, a read of a row and a count of it report nothing more
+/// (`rule:types/one-mistake-reports-once`).
+fn refused_rows(env: &mut Env<'_>) -> TypeId {
+    let row = env.interner.error();
+    env.interner.array(row)
+}
+
 /// `rule:programs/classes`: the query, answered while compiling and recorded
 /// as [`ExprInfo::ProgramClasses`].
 ///
@@ -490,8 +498,8 @@ struct Filters {
 /// Returns `array<Core\Program\FoundClass<T, C, A>>`: `T` is `object`
 /// without a written one, `C` is `callable(): T` without a written one, and
 /// `A` is the payload's shape with `withAttribute` and `null` without it. No
-/// registry row can state that type, as for [`expand_with`]. `mixed` where the
-/// call was refused.
+/// registry row can state that type, as for [`expand_with`]. Where the call
+/// was refused, [`refused_rows`].
 pub(crate) fn expand_classes(
     call: &Expr,
     written: &[TypeId],
@@ -517,10 +525,10 @@ pub(crate) fn expand_classes(
         None => env.interner.callable_sig(Vec::new(), row),
     };
     let Some(filters) = read_filters(args, ctx, env) else {
-        return env.interner.mixed();
+        return refused_rows(env);
     };
     let mut classes = match (&selector, refused) {
-        (_, true) | (Some(None), _) => return env.interner.mixed(),
+        (_, true) | (Some(None), _) => return refused_rows(env),
         (Some(Some(selector)), false) => crate::test_code::listed_implementors(selector, env),
         (None, false) => crate::test_code::listed_classes(env),
     };
@@ -558,7 +566,7 @@ pub(crate) fn expand_classes(
     // A parameter type that did not resolve has reported already, and no
     // constructor can be judged against it (`rule:types/one-mistake-reports-once`).
     if params.iter().any(|&param| env.interner.is_error(param)) {
-        return env.interner.mixed();
+        return refused_rows(env);
     }
     let mut ctors = Vec::with_capacity(classes.len());
     let mut needs = Vec::new();
@@ -594,7 +602,7 @@ pub(crate) fn expand_classes(
         }
     }
     if refused {
-        return env.interner.mixed();
+        return refused_rows(env);
     }
     for maker in makers {
         env.exprs.record_found_maker(maker);
@@ -1327,14 +1335,12 @@ mod tests {
         (exprs, span, diags)
     }
 
-    /// `rule:programs/implementing`, all four clauses of it at once: the call records the
-    /// expansion rather than a call, the entries are the **non-abstract**
-    /// classes reaching the interface, they are **sorted by fully-qualified
-    /// name**, and each carries the constructor `nvs-ir` is to name — the
-    /// declaring one, or `None` where the class declares none.
-    // covers: Core\Program::implementing
+    /// `rule:programs/classes`: the query records, for each listed class, the
+    /// constructor `create()` calls: the declaring one, or `None` where the
+    /// class declares none. The entries follow the full class name, not the
+    /// source order.
     #[test]
-    fn program_implementing_expands_to_new_expressions() {
+    fn program_classes_records_the_constructor_create_calls_for_each_class() {
         let (exprs, span, diags) = check(
             "<?nvs\n\
              interface Module { public function tag(): string; }\n\
@@ -1344,11 +1350,11 @@ mod tests {
                  public function tag(): string { return \"a\"; }\n\
              }\n\
              abstract class Base implements Module { public function tag(): string { return \"b\"; } }\n\
-             Core\\Program::implementing<Module>();\n",
+             Core\\Program::classes<Module>();\n",
         );
         assert!(!diags.has_errors(), "fixture failed to check: {diags:?}");
-        let Some(ExprInfo::ProgramInstances { classes, ctors }) = exprs.lookup(span) else {
-            panic!("the call recorded no expansion: {:?}", exprs.lookup(span));
+        let Some(ExprInfo::ProgramClasses { classes, ctors, .. }) = exprs.lookup(span) else {
+            panic!("the call recorded no query: {:?}", exprs.lookup(span));
         };
         let names: Vec<String> = classes.iter().map(ToString::to_string).collect();
         // Source order is `Zulu`, `Alpha`; the answer is not.
@@ -1360,14 +1366,14 @@ mod tests {
         assert_eq!(labels, [Some("Alpha::constructor".to_owned()), None]);
     }
 
-    /// `rule:programs/implementing`'s class selector over an abstract base: it
-    /// lists its concrete descendants, a concrete class in the middle is
-    /// listed, and a class two levels down under an abstract one is reached.
-    /// The answer is asserted whole, so a walk that listed the abstract
-    /// classes or stopped at the first level fails here.
+    /// `rule:programs/classes`' `T` as an abstract class: it lists its
+    /// concrete descendants, a concrete class in the middle is listed, and a
+    /// class two levels down under an abstract one is reached. The answer is
+    /// asserted whole, so a walk that listed the abstract classes or stopped
+    /// at the first level fails here.
     #[test]
-    fn program_implementing_takes_an_abstract_class_and_lists_its_concrete_subclasses() {
-        let (exprs, span, diags) = check(
+    fn program_classes_takes_an_abstract_class_and_lists_its_concrete_subclasses() {
+        let classes = listed(
             "<?nvs\n\
              abstract class Exporter {}\n\
              class Csv extends Exporter {}\n\
@@ -1375,46 +1381,35 @@ mod tests {
              abstract class Partial extends Csv {}\n\
              class Wide extends Partial {}\n\
              class Loose {}\n\
-             Core\\Program::implementing<Exporter>();\n",
+             Core\\Program::classes<Exporter>();\n",
         );
-        assert!(!diags.has_errors(), "fixture failed to check: {diags:?}");
-        let Some(ExprInfo::ProgramInstances { classes, .. }) = exprs.lookup(span) else {
-            panic!("the call recorded no expansion: {:?}", exprs.lookup(span));
-        };
-        let names: Vec<String> = classes.iter().map(ToString::to_string).collect();
-        assert_eq!(names, ["Csv", "Tsv", "Wide"]);
+        assert_eq!(classes, ["Csv", "Tsv", "Wide"]);
     }
 
-    /// `rule:programs/implementing`: a concrete `T` is in its own list, ahead
-    /// of its subclasses only because its name sorts first.
+    /// `rule:programs/classes`: a concrete `T` is in its own list, ahead of
+    /// its subclasses only because its name sorts first.
     #[test]
-    fn program_implementing_takes_a_concrete_class_and_lists_it_with_its_subclasses() {
-        let (exprs, span, diags) = check(
+    fn program_classes_takes_a_concrete_class_and_lists_it_with_its_subclasses() {
+        let classes = listed(
             "<?nvs\n\
              class Csv {}\n\
              class Tsv extends Csv {}\n\
-             Core\\Program::implementing<Csv>();\n",
+             Core\\Program::classes<Csv>();\n",
         );
-        assert!(!diags.has_errors(), "fixture failed to check: {diags:?}");
-        let Some(ExprInfo::ProgramInstances { classes, .. }) = exprs.lookup(span) else {
-            panic!("the call recorded no expansion: {:?}", exprs.lookup(span));
-        };
-        let names: Vec<String> = classes.iter().map(ToString::to_string).collect();
-        assert_eq!(names, ["Csv", "Tsv"], "a concrete `T` is in its own list");
+        assert_eq!(classes, ["Csv", "Tsv"], "a concrete `T` is in its own list");
     }
 
-    /// The selector's one refusal, reported where the type argument is
-    /// written, for each kind of type that is neither an interface nor a
-    /// class: an enum is the named type a check for "any named type" would
-    /// let through, a shape is a type with fields, and `int` names no
-    /// declaration at all.
+    /// `rule:programs/classes`: a `T` that is neither an interface nor a
+    /// class is `E0743`, for each kind of such type: an enum is the named
+    /// type a check for "any named type" would let through, a shape is a type
+    /// with fields, and `int` names no declaration at all.
     #[test]
-    fn program_implementing_refuses_an_enum_a_shape_and_a_scalar() {
+    fn program_classes_refuses_an_enum_a_shape_and_a_scalar() {
         for selector in ["Suit", "{name: string}", "int"] {
             let (exprs, span, diags) = check(&format!(
                 "<?nvs\n\
                  enum Suit {{ Hearts = 1 }}\n\
-                 Core\\Program::implementing<{selector}>();\n",
+                 Core\\Program::classes<{selector}>();\n",
             ));
             assert!(
                 diags.iter().any(|d| d.code
@@ -1422,61 +1417,39 @@ mod tests {
                 "expected E0743 for `{selector}`, got: {diags:?}"
             );
             assert!(
-                !matches!(exprs.lookup(span), Some(ExprInfo::ProgramInstances { .. })),
-                "a refused enumeration of `{selector}` must record nothing for `nvs-ir` to lower"
+                !matches!(exprs.lookup(span), Some(ExprInfo::ProgramClasses { .. })),
+                "a refused query of `{selector}` must record nothing for `nvs-ir` to lower"
             );
         }
     }
 
-    /// `rule:programs/implementing`'s second refusal, and the bound it rests on asserted from both
-    /// sides: what the expansion cannot write is `new Needy(8080)`, so the
-    /// test is `required() > 0` rather than "declares a constructor" — the
-    /// same class with the same parameter *defaulted* is enumerated and
-    /// carries its constructor. A member that read the parameter count
-    /// instead would refuse both and still look right on the first half
-    /// alone. The class is named in the message because the fix is in that
-    /// class rather than at the call the diagnostic points at.
+    /// `rule:programs/classes`: without `C`, `E0744` rests on `required() > 0`
+    /// rather than on "declares a constructor". A class whose one parameter is
+    /// *defaulted* is listed, `create()` on its row compiles, and the query
+    /// records its constructor with no written slot, so the default fills the
+    /// parameter. The required case is
+    /// `program_classes_create_needs_a_no_argument_constructor_only_where_it_is_called`.
     #[test]
-    fn an_implementor_without_a_no_argument_constructor_is_named() {
-        let (exprs, span, diags) = check(
-            "<?nvs\n\
-             interface Module { public function tag(): string; }\n\
-             class Needy implements Module {\n\
-                 public function constructor(int $port) {}\n\
-                 public function tag(): string { return \"n\"; }\n\
-             }\n\
-             Core\\Program::implementing<Module>();\n",
-        );
-        let named = diags.iter().find(|d| {
-            d.code
-                == Some(nvs_diagnostics::code::E_PROGRAM_IMPLEMENTOR_NEEDS_NO_ARGUMENT_CONSTRUCTOR)
-        });
-        let named = named.unwrap_or_else(|| panic!("expected E0744, got: {diags:?}"));
-        assert!(
-            named.message.contains("Needy"),
-            "the diagnostic must name the class to fix: {}",
-            named.message
-        );
-        assert!(
-            !matches!(exprs.lookup(span), Some(ExprInfo::ProgramInstances { .. })),
-            "a refused enumeration must record nothing for `nvs-ir` to lower"
-        );
-
-        let (exprs, span, diags) = check(
-            "<?nvs\n\
-             interface Module { public function tag(): string; }\n\
+    fn program_classes_create_leaves_an_optional_constructor_parameter_to_its_default() {
+        let decls = "interface Module { public function tag(): string; }\n\
              class Needy implements Module {\n\
                  public function constructor(int $port = 8080) {}\n\
                  public function tag(): string { return \"n\"; }\n\
-             }\n\
-             Core\\Program::implementing<Module>();\n",
-        );
+             }\n";
+        let (_, _, diags) = check(&format!(
+            "<?nvs\n{decls}\
+             foreach (Core\\Program::classes<Module>() as var $class) {{ $class->create(); }}\n"
+        ));
         assert!(
             !diags.has_errors(),
             "an optional argument is not one: {diags:?}"
         );
-        let Some(ExprInfo::ProgramInstances { classes, ctors }) = exprs.lookup(span) else {
-            panic!("the call recorded no expansion: {:?}", exprs.lookup(span));
+        let (exprs, span, diags) = check(&format!(
+            "<?nvs\n{decls}Core\\Program::classes<Module>();\n"
+        ));
+        assert!(!diags.has_errors(), "{diags:?}");
+        let Some(ExprInfo::ProgramClasses { classes, ctors, .. }) = exprs.lookup(span) else {
+            panic!("the call recorded no query: {:?}", exprs.lookup(span));
         };
         assert_eq!(
             classes.iter().map(ToString::to_string).collect::<Vec<_>>(),
@@ -1489,10 +1462,9 @@ mod tests {
             (ctor.class.to_string().as_str(), &*ctor.method),
             ("Needy", "constructor")
         );
-        // The optional parameter is one the constructor's own default fills:
-        // the call carries the signature `new Needy()` would carry, and no
-        // written slot, which is what makes the instance carry `1` rather
-        // than an unset slot.
+        // The constructor's own default fills the optional parameter: the
+        // call carries the signature `new Needy()` would carry and no written
+        // slot, so the instance reads the default and not an unset slot.
         assert!(
             ctor.arg_slots.is_empty(),
             "nothing was written: {:?}",
@@ -1506,96 +1478,6 @@ mod tests {
         );
     }
 
-    /// `rule:programs/implementing-with`: the joined form records the
-    /// enumeration's list beside one folded payload per class — the matching
-    /// literal as a shape constant, `null` where the class's member carries
-    /// none — in the enumeration's order.
-    // covers: Core\Program::implementingWith
-    #[test]
-    fn program_implementing_with_records_one_payload_per_class() {
-        let (exprs, span, diags) = check(
-            "<?nvs\n\
-             attribute Order on class, method { order: int }\n\
-             interface Module { public function tag(): string; }\n\
-             class Beta implements Module {\n\
-                 #[Order(order: 2)]\n\
-                 public function tag(): string { return \"b\"; }\n\
-             }\n\
-             class Alpha implements Module {\n\
-                 public function tag(): string { return \"a\"; }\n\
-             }\n\
-             Core\\Program::implementingWith<Module, Order>(\"tag\");\n",
-        );
-        assert!(!diags.has_errors(), "the join was refused: {diags:?}");
-        let Some(ExprInfo::ProgramInstancesWith {
-            classes,
-            ctors,
-            payloads,
-        }) = exprs.lookup(span)
-        else {
-            panic!("the call recorded no join: {:?}", exprs.lookup(span));
-        };
-        assert_eq!(
-            classes.iter().map(ToString::to_string).collect::<Vec<_>>(),
-            ["Alpha", "Beta"]
-        );
-        assert!(
-            ctors.iter().all(Option::is_none),
-            "no class declares a constructor: {ctors:?}"
-        );
-        let [alpha, beta] = payloads.as_slice() else {
-            panic!("one payload per class: {payloads:?}");
-        };
-        assert!(
-            matches!(alpha, crate::defaults::ConstArg::Null),
-            "a class whose member carries no match folds to `null`: {alpha:?}"
-        );
-        let crate::defaults::ConstArg::Shape(fields) = beta else {
-            panic!("the matched literal folds to a shape: {beta:?}");
-        };
-        assert_eq!(fields.len(), 1);
-        assert_eq!(fields[0].0, "order");
-        assert!(matches!(fields[0].1, crate::defaults::ConstArg::Int(2)));
-    }
-
-    /// `rule:programs/implementing-with`: `I` selects exactly as
-    /// `implementing<I>` does, so a class selects its concrete classes, itself
-    /// included, and the abstract one in between is not a row.
-    #[test]
-    fn program_implementing_with_takes_a_class() {
-        let (exprs, span, diags) = check(
-            "<?nvs\n\
-             attribute Order on class, method { order: int }\n\
-             class Page {}\n\
-             abstract class Section extends Page {}\n\
-             #[Order(order: 1)]\n\
-             class About extends Section {}\n\
-             Core\\Program::implementingWith<Page, Order>();\n",
-        );
-        assert!(!diags.has_errors(), "the join was refused: {diags:?}");
-        let Some(ExprInfo::ProgramInstancesWith {
-            classes, payloads, ..
-        }) = exprs.lookup(span)
-        else {
-            panic!("the call recorded no join: {:?}", exprs.lookup(span));
-        };
-        assert_eq!(
-            classes.iter().map(ToString::to_string).collect::<Vec<_>>(),
-            ["About", "Page"]
-        );
-        let [about, page] = payloads.as_slice() else {
-            panic!("one payload per class: {payloads:?}");
-        };
-        assert!(
-            matches!(about, crate::defaults::ConstArg::Shape(_)),
-            "`About`'s own attribute is its row's: {about:?}"
-        );
-        assert!(
-            matches!(page, crate::defaults::ConstArg::Null),
-            "`Page` carries no attribute: {page:?}"
-        );
-    }
-
     /// The codes of every error `diags` holds, in report order.
     fn codes(diags: &Diagnostics) -> Vec<&'static str> {
         diags
@@ -1604,94 +1486,12 @@ mod tests {
             .collect()
     }
 
-    /// `rule:programs/constructors`: the call records the list rather than a
-    /// call, one resolved constructor per class, and `C`'s parameter list —
-    /// which is every callable's own, so `nvs-ir` builds one callable per class
-    /// from it.
-    // covers: Core\Program::constructors
-    #[test]
-    fn program_constructors_expands_to_one_typed_callable_per_class() {
-        let (exprs, span, diags) = check(
-            "<?nvs\n\
-             interface Module { public function tag(): string; }\n\
-             class Beta implements Module {\n\
-                 public function constructor(public int $port) {}\n\
-                 public function tag(): string { return \"b\"; }\n\
-             }\n\
-             class Alpha implements Module {\n\
-                 public function constructor(public int $port) {}\n\
-                 public function tag(): string { return \"a\"; }\n\
-             }\n\
-             Core\\Program::constructors<Module, callable(int): Module>();\n",
-        );
-        assert!(!diags.has_errors(), "the call was refused: {diags:?}");
-        let Some(ExprInfo::ProgramConstructors {
-            classes,
-            ctors,
-            params,
-        }) = exprs.lookup(span)
-        else {
-            panic!("the call recorded no expansion: {:?}", exprs.lookup(span));
-        };
-        assert_eq!(params.len(), 1, "one parameter, `C`'s `int`");
-        assert_eq!(
-            classes.iter().map(ToString::to_string).collect::<Vec<_>>(),
-            ["Alpha", "Beta"]
-        );
-        let labels: Vec<String> = ctors
-            .iter()
-            .map(|ctor| {
-                let ctor = ctor.as_ref().expect("both classes declare a constructor");
-                format!("{}::{}", ctor.class, ctor.method)
-            })
-            .collect();
-        assert_eq!(labels, ["Alpha::constructor", "Beta::constructor"]);
-    }
-
-    /// `rule:programs/constructors`: "one row per class `implementing<T>()`
-    /// would list, in the same order". The two lists are asked of one program
-    /// and compared whole, so a member that sorted or filtered on its own
-    /// fails here while still looking right alone.
-    #[test]
-    fn program_constructors_lists_the_classes_implementing_lists_in_its_order() {
-        let declarations = "interface Module { public function tag(): string; }\n\
-             class Zulu implements Module { public function tag(): string { return \"z\"; } }\n\
-             class Mike implements Module { public function tag(): string { return \"m\"; } }\n\
-             abstract class Base implements Module {}\n\
-             class Alpha extends Base { public function tag(): string { return \"a\"; } }\n";
-        let (exprs, span, diags) = check(&format!(
-            "<?nvs\n{declarations}Core\\Program::implementing<Module>();\n"
-        ));
-        assert!(!diags.has_errors(), "{diags:?}");
-        let Some(ExprInfo::ProgramInstances { classes, .. }) = exprs.lookup(span) else {
-            panic!(
-                "`implementing` recorded no expansion: {:?}",
-                exprs.lookup(span)
-            );
-        };
-        let listed: Vec<String> = classes.iter().map(ToString::to_string).collect();
-
-        let (exprs, span, diags) = check(&format!(
-            "<?nvs\n{declarations}Core\\Program::constructors<Module, callable(): Module>();\n"
-        ));
-        assert!(!diags.has_errors(), "{diags:?}");
-        let Some(ExprInfo::ProgramConstructors { classes, .. }) = exprs.lookup(span) else {
-            panic!(
-                "`constructors` recorded no expansion: {:?}",
-                exprs.lookup(span)
-            );
-        };
-        let made: Vec<String> = classes.iter().map(ToString::to_string).collect();
-        assert_eq!(listed, ["Alpha", "Mike", "Zulu"]);
-        assert_eq!(made, listed, "the two lists can be zipped");
-    }
-
-    /// The limit `implementing` has and this member lifts: a constructor with
-    /// a required parameter is enumerated, and its resolved call fills one
-    /// slot per parameter of `C`, leaving the defaulted one after it to the
+    /// `rule:programs/classes`: with `C`, a constructor with a required
+    /// parameter is listed, and its resolved call fills one slot per
+    /// parameter of `C`, leaving the defaulted one after it to the
     /// constructor's own default.
     #[test]
-    fn program_constructors_accepts_a_constructor_that_takes_arguments() {
+    fn program_classes_create_fills_one_slot_per_parameter_of_c() {
         let (exprs, span, diags) = check(
             "<?nvs\n\
              interface Module { public function tag(): string; }\n\
@@ -1699,14 +1499,14 @@ mod tests {
                  public function constructor(public int $port, public string $host = \"local\") {}\n\
                  public function tag(): string { return \"n\"; }\n\
              }\n\
-             Core\\Program::constructors<Module, callable(int): Module>();\n",
+             Core\\Program::classes<Module, callable(int): Module>();\n",
         );
         assert!(
             !diags.has_errors(),
             "a required argument `C` passes is accepted: {diags:?}"
         );
-        let Some(ExprInfo::ProgramConstructors { ctors, .. }) = exprs.lookup(span) else {
-            panic!("the call recorded no expansion: {:?}", exprs.lookup(span));
+        let Some(ExprInfo::ProgramClasses { ctors, .. }) = exprs.lookup(span) else {
+            panic!("the call recorded no query: {:?}", exprs.lookup(span));
         };
         let [Some(ctor)] = ctors.as_slice() else {
             panic!("one resolved constructor: {ctors:?}");
@@ -1719,34 +1519,32 @@ mod tests {
         assert_eq!(ctor.param_tys.len(), 2, "the default fills the second");
     }
 
-    /// `C`'s refusal, `E0838`, for each way it can be wrong: bare `callable`
-    /// names no parameters, a return type a `T` is not assignable to, and a
-    /// type that is not callable at all. Nothing is recorded for `nvs-ir`.
+    /// `rule:programs/classes`: a `C` that is not a callable returning `T` is
+    /// `E0838`, for each way it can be wrong: bare `callable` names no
+    /// parameters, a return type a `T` is not assignable to, and a type that
+    /// is not callable at all. Nothing is recorded for `nvs-ir`.
     #[test]
-    fn program_constructors_needs_a_callable_returning_t() {
+    fn program_classes_needs_a_c_that_is_a_callable_returning_t() {
         for maker in ["callable", "callable(int): string", "int"] {
             let (exprs, span, diags) = check(&format!(
                 "<?nvs\n\
                  interface Module {{ public function tag(): string; }}\n\
-                 Core\\Program::constructors<Module, {maker}>();\n",
+                 Core\\Program::classes<Module, {maker}>();\n",
             ));
             assert_eq!(codes(&diags), ["E0838"], "for `{maker}`: {diags:?}");
             assert!(
-                !matches!(
-                    exprs.lookup(span),
-                    Some(ExprInfo::ProgramConstructors { .. })
-                ),
+                !matches!(exprs.lookup(span), Some(ExprInfo::ProgramClasses { .. })),
                 "a refused call of `{maker}` must record nothing for `nvs-ir` to lower"
             );
         }
     }
 
-    /// `E0839`, one per class that does not fit, each naming its class: one
-    /// argument too few, one too many and one of the wrong type. The class
-    /// that fits between them is not named, so a check that refused the whole
-    /// list for one class fails here.
+    /// `rule:programs/classes`: `E0839`, one per class that does not fit,
+    /// each naming its class: one argument too few, one too many and one of
+    /// the wrong type. The class that fits between them is not named, so a
+    /// check that refused the whole list for one class fails here.
     #[test]
-    fn program_constructors_names_the_class_whose_constructor_does_not_fit() {
+    fn program_classes_create_names_every_class_whose_constructor_does_not_fit() {
         let (exprs, span, diags) = check(
             "<?nvs\n\
              interface Job { public function run(): void; }\n\
@@ -1763,7 +1561,7 @@ mod tests {
                  public function constructor(public string $name) {}\n\
                  public function run(): void {}\n\
              }\n\
-             Core\\Program::constructors<Job, callable(string): Job>();\n",
+             Core\\Program::classes<Job, callable(string): Job>();\n",
         );
         assert_eq!(codes(&diags), ["E0839", "E0839", "E0839"], "{diags:?}");
         let named: Vec<&str> = diags
@@ -1783,45 +1581,9 @@ mod tests {
             "each carries its reason as a note: {diags:?}"
         );
         assert!(
-            !matches!(
-                exprs.lookup(span),
-                Some(ExprInfo::ProgramConstructors { .. })
-            ),
+            !matches!(exprs.lookup(span), Some(ExprInfo::ProgramClasses { .. })),
             "a refused call must record nothing for `nvs-ir` to lower"
         );
-    }
-
-    /// "the visibility `new` faces there": a private constructor is refused
-    /// from outside the class, with the ordinary visibility error as the
-    /// note, and accepted from the class's own body, where `new` reaches it.
-    #[test]
-    fn program_constructors_respects_a_private_constructor() {
-        let vault = "interface Job { public function run(): void; }\n\
-             class Vault implements Job {\n\
-                 private function constructor(public string $key) {}\n\
-                 public function run(): void {}\n\
-                 public static function makers(): array<{class: string, make: callable(string): Job}> {\n\
-                     return Core\\Program::constructors<Job, callable(string): Job>();\n\
-                 }\n\
-             }\n";
-        let (_, _, diags) = check(&format!(
-            "<?nvs\n{vault}Core\\Program::constructors<Job, callable(string): Job>();\n"
-        ));
-        assert_eq!(
-            codes(&diags),
-            ["E0839"],
-            "refused outside `Vault`: {diags:?}"
-        );
-        let refused = diags.iter().next().expect("one diagnostic");
-        assert!(refused.message.contains("Vault"), "{}", refused.message);
-        assert!(
-            refused.notes.iter().any(|note| note.contains("private")),
-            "the note is the visibility error: {:?}",
-            refused.notes
-        );
-
-        let (_, _, diags) = check(&format!("<?nvs\n{vault}Vault::makers();\n"));
-        assert!(!diags.has_errors(), "accepted inside `Vault`: {diags:?}");
     }
 
     /// The classes `rule:programs/classes`' query at `span` recorded, by full

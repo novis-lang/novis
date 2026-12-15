@@ -12,7 +12,7 @@ use std::process::{Command, Output};
 
 /// The interface, and a test that adds up the score of every class that
 /// implements it. It reaches `Extra::score` through
-/// `Core\Program::implementing`, so deleting `Extra`'s file still compiles.
+/// `Core\Program::classes`, so deleting `Extra`'s file still compiles.
 const CHECKS: &str = r#"<?nvs
 use Core\Test;
 
@@ -27,8 +27,8 @@ final class CheckTest
     public function scores(): void
     {
         var $total = 0;
-        foreach (Core\Program::implementing<Check>() as Check $check) {
-            $total += $check->score();
+        foreach (Core\Program::classes<Check>() as var $row) {
+            $total += $row->create()->score();
         }
         Test::assertTrue($total >= 0);
     }

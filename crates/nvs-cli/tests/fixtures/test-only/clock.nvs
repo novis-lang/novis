@@ -29,8 +29,8 @@ class Clocks
     public static function listed(): string
     {
         var $names = '';
-        foreach (Core\Program::implementing<Clock>() as Clock $clock) {
-            $names .= Core\Reflect::forObject($clock)->name() . ' ';
+        foreach (Core\Program::classes<Clock>() as var $clock) {
+            $names .= $clock->name . ' ';
         }
         return $names;
     }

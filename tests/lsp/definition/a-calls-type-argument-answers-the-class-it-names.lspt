@@ -7,7 +7,7 @@ interface View
     public function render(): string;
 }
 
-array<View> $views = Core\Program::implementing<Vi<|>ew>();
+var $views = Core\Program::classes<Vi<|>ew>();
 echo Core\Arr::count($views);
 --REQUEST--
 definition

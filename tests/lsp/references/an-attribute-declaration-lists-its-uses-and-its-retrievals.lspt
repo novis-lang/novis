@@ -1,5 +1,5 @@
 --TEST--
-a cursor on an attribute's own declaration answers the declaration, every `#[Name]` written under it and every retrieval whose type argument names it, `rule:attributes/an-attribute-is-declared-with-its-sites`, `rule:ide/five-features-are-one-reference-index`
+a cursor on an attribute's own declaration answers the declaration, every `#[Name]` written under it and every class query whose `withAttribute` names it, `rule:attributes/an-attribute-is-declared-with-its-sites`, `rule:ide/five-features-are-one-reference-index`
 --FILE--
 <?nvs
 interface Page {
@@ -13,10 +13,10 @@ class Home implements Page {
     public function render(): string { return "home"; }
 }
 
-var $rows = Core\Program::implementingWith<Page, Page::Path>("render");
+var $rows = Core\Program::classes<Page>({ withAttribute: Page::Path::class });
 --REQUEST--
 references
 --EXPECT--
 case.nvs:3:15
 case.nvs:9:7
-case.nvs:13:56
+case.nvs:13:64

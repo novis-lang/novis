@@ -40,9 +40,9 @@ class AnotherModuleTest
         // 2. Creates a Shop plug-in, then lists every plug-in of the program.
         Shop\Plugin $made = new Shop\Export();
         Test::assertEquals($made->name(), 'shop export');
-        array<Shop\Plugin> $listed = Core\Program::implementing<Shop\Plugin>();
+        var $listed = Core\Program::classes<Shop\Plugin>();
         Test::assertCount($listed, 1);
-        Test::assertEquals($listed[0]->name(), 'local export');
+        Test::assertEquals($listed[0]->create()->name(), 'local export');
     }
 
     #[Test]
