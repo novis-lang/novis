@@ -1193,7 +1193,9 @@ are never read as one here. That holds for `Content-Length` with `Transfer-Encod
 the HTTP/1.1 specification lets a server frame it by the encoding: a proxy in front may have framed
 it by the length. A chunked body whose framing is wrong is the same defect found later. The
 program's read throws, and whatever the program then answers is replaced by the `400`, because the
-fault is the client's and a `500` would count it as the server's.
+fault is the client's and a `500` would count it as the server's. A body whose stream ends before its
+`Content-Length` or its last chunk is the client's fault in the same way, and is answered the same
+`400`. Where the connection has closed already, nothing is answered.
 
 **There is no opt-out on the outbound half.** A remote server is an attacker too, and a response's
 body flows straight into program logic. An upstream emitting genuinely ambiguous headers is one

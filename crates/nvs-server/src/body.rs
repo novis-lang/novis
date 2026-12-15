@@ -561,10 +561,18 @@ mod tests {
     #[test]
     fn a_body_cut_before_its_length_is_the_clients_fault() {
         use std::io::ErrorKind;
-        for kind in [ErrorKind::UnexpectedEof, ErrorKind::InvalidInput, ErrorKind::InvalidData] {
+        for kind in [
+            ErrorKind::UnexpectedEof,
+            ErrorKind::InvalidInput,
+            ErrorKind::InvalidData,
+        ] {
             assert!(is_clients_fault(kind), "{kind:?} is the client's");
         }
-        for kind in [ErrorKind::ConnectionReset, ErrorKind::TimedOut, ErrorKind::Other] {
+        for kind in [
+            ErrorKind::ConnectionReset,
+            ErrorKind::TimedOut,
+            ErrorKind::Other,
+        ] {
             assert!(!is_clients_fault(kind), "{kind:?} is not the client's");
         }
     }
