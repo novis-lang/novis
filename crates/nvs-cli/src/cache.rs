@@ -1273,12 +1273,39 @@ pub(crate) fn unit_for_counted(
 /// Whether [`unit_for_kept`] reads and writes the store's code for `program`. The comment at its
 /// one call says why each switch keeps a program out.
 fn stores_pieces(program: &nvs_ir::Program) -> bool {
-    HOST_PUBLISHES
-        && !nvs_codegen::is_checking_types()
-        && !program.is_debug()
-        && !program.mutant_switch
-        && program.in_place
-        && program.cheaper_forms
+    unstored(program).is_none()
+}
+
+/// Why the store does not keep `program`'s code, as one word, or `None` where it does
+/// ([`stores_pieces`]): `host` for a host whose code the store cannot keep, `type-checks`,
+/// `debug`, `mutant`, `no-in-place` or `no-cheaper-forms`.
+fn unstored(program: &nvs_ir::Program) -> Option<&'static str> {
+    if !HOST_PUBLISHES {
+        Some("host")
+    } else if nvs_codegen::is_checking_types() {
+        Some("type-checks")
+    } else if program.is_debug() {
+        Some("debug")
+    } else if program.mutant_switch {
+        Some("mutant")
+    } else if !program.in_place {
+        Some("no-in-place")
+    } else if !program.cheaper_forms {
+        Some("no-cheaper-forms")
+    } else {
+        None
+    }
+}
+
+/// Why [`listed_key`] gives no key for `program`, as one word: [`unstored`]'s, or `per-file`
+/// under per-file placement. `None` where it gives one. `--count` prints it when a start writes
+/// no manifest.
+pub(crate) fn unlisted(program: &nvs_ir::Program) -> Option<&'static str> {
+    unstored(program).or_else(|| {
+        PLACE_PER_FILE
+            .load(std::sync::atomic::Ordering::Relaxed)
+            .then_some("per-file")
+    })
 }
 
 /// The key [`unit_for_counted`] keeps `program`'s list under in `cache`, for a program whose

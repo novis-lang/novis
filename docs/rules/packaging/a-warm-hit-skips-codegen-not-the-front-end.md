@@ -56,7 +56,11 @@ authoritative report. `nvs test` skips it under coverage, `--mutate`, `--since`,
 selection, `--update`, the debugger, `--watch` and a folder of programs, whose generated entry has
 no file a later start could hash. A `--count` run reads it like any other start, because the count
 is the proof: a hit's `compile:` line starts `whole=hit` and counts `tokens=0`, `checked=0`,
-`lowered=0` and `emitted=0`, and a miss starts `whole=miss`.
+`lowered=0` and `emitted=0`, and a miss starts `whole=miss why=<cause>`: `none`, `unread`,
+`decode`, `start`, `unit`, or the read that moved as `changed:`, `config:`, `file:`, `probe:`,
+`listed:` or `long:` with its path, relative to the working directory where it is under it. A cold
+start that writes no manifest prints `compile: no manifest written: <why>` after it, such as
+`not-stored:no-in-place` or `not-whole:no-store`, so the first start says why the next one misses.
 
 **A compiled build's manifest names no unit**, since a build compiles none, and lists each file the
 bundle carries in its order. A carried file that is not a source file is a `file` read, and a hit

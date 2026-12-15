@@ -1726,7 +1726,8 @@ impl Compiler {
         }
         // The manifest goes last: it names the unit's list, which the writes above publish.
         if let (Some((key, manifest)), Some(cache)) = (manifest, cache.as_ref()) {
-            crate::cache::manifest::write(cache, key, &manifest);
+            // A server prints no count line, so why a write failed is not kept.
+            drop(crate::cache::manifest::write(cache, key, &manifest));
         }
         // The roll for eviction comes once, after the unit's last write.
         if let Some(cache) = cache {
@@ -3067,7 +3068,8 @@ impl Compiler {
         let keep = self.revalidation().incremental;
         let hit = crate::whole::hit_placed(&cache, "serve", written, false, |view, key| {
             crate::cache::kept_unit(view, &cache, key, keep)
-        })?;
+        })
+        .ok()?;
         let crate::whole::Hit {
             map,
             mut tables,
@@ -3523,6 +3525,7 @@ impl Compiler {
                                 served: Some(served_of(program, &answers, &reads, &listed)?),
                             },
                         )
+                        .ok()
                     });
                     Arc::new(Compiled {
                         unit: Arc::new(unit),

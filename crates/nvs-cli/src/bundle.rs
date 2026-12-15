@@ -447,10 +447,15 @@ fn bundled_sources(
     // the parse of every file when no read moved.
     let mut looked = super::run_looked(None);
     let whole_store = store.clone().filter(|_| looked.is_some());
-    if let Some(hit) = whole_store
+    let (hit, miss) = match whole_store
         .as_ref()
-        .and_then(|store| crate::whole::unchanged(store, "build", entry, count))
+        .map(|store| crate::whole::unchanged(store, "build", entry, count))
     {
+        Some(Ok(hit)) => (Some(hit), None),
+        Some(Err(why)) => (None, Some(why)),
+        None => (None, None),
+    };
+    if let Some(hit) = hit {
         let mut diags = nvs_diagnostics::Diagnostics::new();
         for warning in hit.tables.warnings {
             diags.report(warning);
@@ -509,8 +514,8 @@ fn bundled_sources(
     let checked = super::front_end_extended(entry, manifests, backtracking, looked.as_mut())?;
     if count {
         let line = checked.count_line(None);
-        match whole_store {
-            Some(_) => eprintln!("{}", line.replacen("compile: ", "compile: whole=miss ", 1)),
+        match &miss {
+            Some(why) => eprintln!("{}", crate::whole::missed(&line, why)),
             None => eprintln!("{line}"),
         }
     }
@@ -553,7 +558,7 @@ fn bundled_sources(
     }
 
     // The manifest the next build of this unchanged program reads.
-    if let (Some(store), Some(looked)) = (&whole_store, &looked) {
+    let written = if let (Some(store), Some(looked)) = (&whole_store, &looked) {
         crate::whole::write(
             store,
             "build",
@@ -575,8 +580,16 @@ fn bundled_sources(
                 },
                 served: None,
             },
-        );
-    }
+        )
+    } else {
+        let why = if looked.is_none() {
+            "bundle"
+        } else {
+            "no-store"
+        };
+        Err(crate::whole::Unwritten::NotWhole(why))
+    };
+    crate::whole::report_unwritten(count, written);
     Ok(sources)
 }
 

@@ -2702,17 +2702,30 @@ fn run_run(
         .as_ref()
         .ok()
         .and_then(|(snapshot, _)| cache::from_config(&snapshot.config));
-    let reads_whole = looked.is_some()
-        && store.is_some()
-        && !dump_ir
-        && !dump_asm
-        && debug.is_none()
-        && fault_inject.is_none()
-        && !coverage;
-    let hit = store
-        .as_ref()
-        .filter(|_| reads_whole)
-        .and_then(|store| whole::hit(store, "run", path, count));
+    // Why this start neither reads nor writes a manifest, as `--count` prints it.
+    let not_whole = if looked.is_none() {
+        Some("bundle")
+    } else if store.is_none() {
+        Some("no-store")
+    } else if dump_ir || dump_asm {
+        Some("dump")
+    } else if debug.is_some() {
+        Some("debugger")
+    } else if fault_inject.is_some() {
+        Some("fault")
+    } else if coverage {
+        Some("coverage")
+    } else {
+        None
+    };
+    let reads_whole = not_whole.is_none();
+    let (hit, miss) = match store.as_ref().filter(|_| reads_whole) {
+        Some(store) => match whole::hit(store, "run", path, count) {
+            Ok(hit) => (Some(hit), None),
+            Err(why) => (None, Some(why)),
+        },
+        None => (None, None),
+    };
     let front = if let Some(mut hit) = hit {
         // The warnings the check printed, rendered as the check rendered them.
         let mut diags = Diagnostics::new();
@@ -2790,10 +2803,9 @@ fn run_run(
         // generation did, and before the program runs, whatever the program then does.
         let count_line = count.then(|| {
             let line = checked.count_line(Some((&program, parts.lowered)));
-            if reads_whole {
-                line.replacen("compile: ", "compile: whole=miss ", 1)
-            } else {
-                line
+            match &miss {
+                Some(why) => whole::missed(&line, why),
+                None => line,
             }
         });
         if dump_ir {
@@ -3196,32 +3208,37 @@ fn run_run(
             .unwrap_or_default(),
     );
     // The program's manifest, written by a cold start that may read one, so the next start of
-    // this unchanged program checks nothing ([`whole`]).
-    if reads_whole
-        && let Some(looked) = &looked
-        && let Some((checked, program)) = &cold
-        && let Some(store) = &store
-        && let Some(key) = whole::unit_key(checked, program, store)
-    {
-        whole::write(
-            store,
-            "run",
-            whole::Start {
-                entry: path,
-                looked,
-                config: &whole::Config {
-                    origins: &for_compiler.origins,
-                    sources: &config_sources,
-                }
-                .files(),
-                checked,
-                compiled: Some(whole::Compiled { program, unit: key }),
-                id: program_id.clone(),
-                tests: Vec::new(),
-                bundled: whole::Bundled::default(),
-                served: None,
+    // this unchanged program checks nothing ([`whole`]). With `--count`, a cold start that
+    // writes none says why.
+    if let Some((checked, program)) = &cold {
+        let written = match (not_whole, &looked, &store) {
+            (None, Some(looked), Some(store)) => match whole::unit_key(checked, program, store) {
+                Some(key) => whole::write(
+                    store,
+                    "run",
+                    whole::Start {
+                        entry: path,
+                        looked,
+                        config: &whole::Config {
+                            origins: &for_compiler.origins,
+                            sources: &config_sources,
+                        }
+                        .files(),
+                        checked,
+                        compiled: Some(whole::Compiled { program, unit: key }),
+                        id: program_id.clone(),
+                        tests: Vec::new(),
+                        bundled: whole::Bundled::default(),
+                        served: None,
+                    },
+                ),
+                None => Err(whole::Unwritten::NotStored(
+                    cache::unlisted(program).unwrap_or("unlisted"),
+                )),
             },
-        );
+            _ => Err(whole::Unwritten::NotWhole(not_whole.unwrap_or("unread"))),
+        };
+        whole::report_unwritten(count, written);
     }
     ctx.set_program_id(program_id.into());
     // `rule:observability/a-query-span-names-its-call-site`: the table a traced query reads the
@@ -4230,11 +4247,17 @@ fn run_program_pass(
         .clone()
         .filter(|_| runner::reads_whole(&flags, select, coverage));
     let whole_store = store.as_ref().zip(entry);
-    if let Some((store, entry)) = whole_store
-        && let Some(hit) = whole::hit(store, "test", entry, flags.count)
-    {
-        let input = test_input_of(hit, entry, flags.count);
-        return run_checked_pass(input, program, tree, setup, format, select, flags, coverage);
+    let mut miss = None;
+    if let Some((store, entry)) = whole_store {
+        match whole::hit(store, "test", entry, flags.count) {
+            Ok(hit) => {
+                let input = test_input_of(hit, entry, flags.count);
+                return run_checked_pass(
+                    input, program, tree, setup, format, select, flags, coverage,
+                );
+            }
+            Err(why) => miss = Some(why),
+        }
     }
     let checked = match program.front_end(
         setup.manifests.clone(),
@@ -4247,19 +4270,30 @@ fn run_program_pass(
     // `--count`'s line, as `nvs check --count` prints it: what the front end did.
     if flags.count {
         let line = checked.count_line(None);
-        match whole_store {
-            Some(_) => eprintln!("{}", line.replacen("compile: ", "compile: whole=miss ", 1)),
+        match &miss {
+            Some(why) => eprintln!("{}", whole::missed(&line, why)),
             None => eprintln!("{line}"),
+        }
+        if whole_store.is_none() {
+            let why = if entry.is_none() {
+                "folder"
+            } else if looked.store.is_none() {
+                "no-store"
+            } else {
+                "flags"
+            };
+            whole::report_unwritten(true, Err(whole::Unwritten::NotWhole(why)));
         }
     }
     // The manifest, written once the suite's unit is in the store, so the next start of this
     // unchanged program checks nothing.
     let looked = &looked;
+    let count = flags.count;
     let write = whole_store.map(|(store, entry)| {
         Box::new(move |checked: &Checked, lowered: &nvs_ir::Program| {
             let source = cache::test_program_source(&checked.program_files());
-            if let Some(key) = cache::listed_key(lowered, source, store) {
-                whole::write(
+            let written = match cache::listed_key(lowered, source, store) {
+                Some(key) => whole::write(
                     store,
                     "test",
                     whole::Start {
@@ -4282,8 +4316,12 @@ fn run_program_pass(
                         bundled: whole::Bundled::default(),
                         served: None,
                     },
-                );
-            }
+                ),
+                None => Err(whole::Unwritten::NotStored(
+                    cache::unlisted(lowered).unwrap_or("unlisted"),
+                )),
+            };
+            whole::report_unwritten(count, written);
         }) as runner::Write<'_>
     });
     let input = runner::Input::Checked {

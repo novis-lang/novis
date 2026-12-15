@@ -28,6 +28,10 @@
 //! table or load view the codec cannot write. Each of these takes the per-file path at the next
 //! start, which is the safe default.
 //!
+//! **Under `--count` each miss names its cause.** The `compile:` line reads `whole=miss
+//! why=<cause>` ([`Miss`]), and a start that writes no manifest prints `compile: no manifest
+//! written: <why>` ([`Unwritten`]), so a person whose second start misses can say why.
+//!
 //! **What it spends:** on disk, the tables and the program's load view per manifest. In memory,
 //! nothing past the write: the tables are encoded from values the start already holds.
 
@@ -207,9 +211,9 @@ pub(crate) struct Start<'a> {
     pub(crate) served: Option<Served>,
 }
 
-/// What `start` read, as a manifest. `None` where a manifest cannot be written for it (this
-/// module's doc says when).
-fn manifest_of(start: Start<'_>) -> Option<manifest::Manifest> {
+/// What `start` read, as a manifest, or why a manifest cannot be written for it (this module's
+/// doc says when).
+fn manifest_of(start: Start<'_>) -> Result<manifest::Manifest, Unwritten> {
     let Start {
         entry,
         looked,
@@ -226,7 +230,7 @@ fn manifest_of(start: Start<'_>) -> Option<manifest::Manifest> {
         .iter()
         .any(|warning| warning.severity == Severity::Error)
     {
-        return None;
+        return Err(Unwritten::Error);
     }
     // Every source file, in the map's order. A pinned map's unused slot has no path and no
     // text, and holds nothing a span names. Any other file with no path is not on disk, so no
@@ -240,7 +244,7 @@ fn manifest_of(start: Start<'_>) -> Option<manifest::Manifest> {
             if file.text().is_empty() {
                 continue;
             }
-            return None;
+            return Err(Unwritten::NoPath(file.name().to_owned()));
         };
         let path = canonical.into_owned();
         files.push(file.id());
@@ -257,7 +261,7 @@ fn manifest_of(start: Start<'_>) -> Option<manifest::Manifest> {
     // Each configuration file a key came from, so an edit to one misses. The check reads only
     // the extension set and the backtracking policy from it, which the store's environment
     // already covers, and a whole file costs one hash.
-    for (path, digest) in config.as_deref()? {
+    for (path, digest) in config.as_deref().ok_or(Unwritten::Config)? {
         if sources.insert(path.clone()) {
             reads.push(manifest::Read {
                 path: path.clone(),
@@ -274,7 +278,10 @@ fn manifest_of(start: Start<'_>) -> Option<manifest::Manifest> {
         }
         let seen = match std::fs::symlink_metadata(path) {
             Err(_) => manifest::Seen::Absent,
-            Ok(_) => manifest::Seen::File(content_hash(&std::fs::read(path).ok()?)),
+            Ok(_) => match std::fs::read(path) {
+                Ok(bytes) => manifest::Seen::File(content_hash(&bytes)),
+                Err(_) => return Err(Unwritten::Probe(path.clone())),
+            },
         };
         reads.push(manifest::Read {
             path: path.clone(),
@@ -292,7 +299,7 @@ fn manifest_of(start: Start<'_>) -> Option<manifest::Manifest> {
                 seen: manifest::Seen::File(content_hash(text.as_bytes())),
             });
         }
-        carried.push(path.to_str()?.to_owned());
+        carried.push(path.to_str().ok_or(Unwritten::Encode)?.to_owned());
     }
     let listed = looked
         .listed
@@ -303,12 +310,16 @@ fn manifest_of(start: Start<'_>) -> Option<manifest::Manifest> {
     let program = compiled.map(|compiled| compiled.program);
     let tables = encode_tables(
         entry, names, checked, program, &files, tests, carried, served,
-    )?;
+    )
+    .ok_or(Unwritten::Encode)?;
     let view = match program {
-        Some(program) => program.load_view(|_| None).encode_load_view(&files)?,
+        Some(program) => program
+            .load_view(|_| None)
+            .encode_load_view(&files)
+            .ok_or(Unwritten::Encode)?,
         None => Vec::new(),
     };
-    Some(manifest::Manifest {
+    Ok(manifest::Manifest {
         unit: compiled.map_or([0; 32], |compiled| *compiled.unit.as_bytes()),
         id,
         reads,
@@ -401,14 +412,14 @@ impl Config<'_> {
 }
 
 /// Writes the manifest of a clean `start` as `kind` into `cache`. A start that cannot write one
-/// writes nothing, and the next start takes the per-file path.
+/// writes nothing, and the next start takes the per-file path. Why it wrote none comes back, for
+/// [`report_unwritten`].
 ///
 /// Cost: one hash of each file the start read past its source files, the encode of the tables
 /// and the load view, and one store write by rename.
-pub(crate) fn write(cache: &Cache, kind: &str, start: Start<'_>) {
-    if let Some((key, manifest)) = prepare(cache, kind, start) {
-        manifest::write(cache, key, &manifest);
-    }
+pub(crate) fn write(cache: &Cache, kind: &str, start: Start<'_>) -> Result<(), Unwritten> {
+    let (key, manifest) = prepare(cache, kind, start)?;
+    manifest::write(cache, key, &manifest)
 }
 
 /// [`write()`]'s manifest and its key, for a caller that writes it later. A server writes it
@@ -417,14 +428,34 @@ pub(crate) fn prepare(
     cache: &Cache,
     kind: &str,
     start: Start<'_>,
-) -> Option<(Digest, manifest::Manifest)> {
+) -> Result<(Digest, manifest::Manifest), Unwritten> {
     let key = manifest::key(
         &canonical_entry(start.entry),
         kind,
         start_of(start.entry).as_ref(),
         cache.env(),
     );
-    Some((key, manifest_of(start)?))
+    Ok((key, manifest_of(start)?))
+}
+
+/// Why a start wrote no manifest ([`manifest::Unwritten`]).
+pub(crate) use manifest::Unwritten;
+
+/// Why a start did not take its manifest ([`manifest::Miss`]).
+pub(crate) use manifest::Miss;
+
+/// With `count`, prints why a start wrote no manifest, on a line of its own after the
+/// `compile:` line: `compile: no manifest written: <why>`. A start that wrote one prints
+/// nothing.
+pub(crate) fn report_unwritten(count: bool, written: Result<(), Unwritten>) {
+    if count && let Err(why) = written {
+        eprintln!("compile: no manifest written: {why}");
+    }
+}
+
+/// `line`, a cold start's `compile:` line, with `whole=miss why=<why>` after its `compile:`.
+pub(crate) fn missed(line: &str, why: &Miss) -> String {
+    line.replacen("compile: ", &format!("compile: whole=miss why={why} "), 1)
 }
 
 /// A manifest whose every read is unchanged, before its unit is loaded ([`unchanged`]).
@@ -440,34 +471,43 @@ pub(crate) struct Unchanged {
     files: Vec<SourceId>,
 }
 
-/// The manifest of `entry` as `kind` in `cache` with every read in it unchanged, or `None` for
-/// a miss: no manifest, one that fails its checksum or does not decode, a read that finds
+/// The manifest of `entry` as `kind` in `cache` with every read in it unchanged, or the miss
+/// ([`Miss`]): no manifest, one that fails its checksum or does not decode, a read that finds
 /// something else, or another working directory or entry as written. `nvs build --compile`
 /// needs nothing more. A miss takes the per-file path, which writes a new manifest.
 ///
 /// Cost: one read and one hash per file the manifest names, one listing per listed folder, and
 /// the decode of the tables. Nothing is parsed, checked or lowered.
-pub(crate) fn unchanged(cache: &Cache, kind: &str, entry: &Path, count: bool) -> Option<Unchanged> {
+pub(crate) fn unchanged(
+    cache: &Cache,
+    kind: &str,
+    entry: &Path,
+    count: bool,
+) -> Result<Unchanged, Miss> {
     let start = start_of(entry);
     let key = manifest::key(&canonical_entry(entry), kind, start.as_ref(), cache.env());
     let manifest = manifest::load(cache, key)?;
     let sources = manifest.check()?;
-    if sources
+    if let Some((path, _)) = sources
         .iter()
-        .any(|(_, text)| text.len() > nvs_diagnostics::MAX_SOURCE_LEN)
+        .find(|(_, text)| text.len() > nvs_diagnostics::MAX_SOURCE_LEN)
     {
-        return None;
+        return Err(Miss::Long(path.clone()));
     }
     // A fresh map numbers its files from zero in the order they are added. So the ids of a
     // scratch map decode the tables, and the real map, built in the same order, gives the same
     // ids. The comparison below makes sure of it.
     let mut scratch = nvs_diagnostics::SourceMap::new();
     let files: Vec<SourceId> = sources.iter().map(|_| scratch.add("", "")).collect();
-    let tables = Tables::decode(&manifest.tables, &files)?;
-    (tables.names.len() == sources.len() && Some(&tables.start) == start.as_ref()).then_some(())?;
+    let tables = Tables::decode(&manifest.tables, &files).ok_or(Miss::Decode)?;
+    if tables.names.len() != sources.len() || Some(&tables.start) != start.as_ref() {
+        return Err(Miss::Start);
+    }
     let mut map = nvs_diagnostics::SourceMap::new();
     for ((path, text), (name, id)) in sources.into_iter().zip(tables.names.iter().zip(&files)) {
-        (map.add_read(name.clone(), &path, text) == *id).then_some(())?;
+        if map.add_read(name.clone(), &path, text) != *id {
+            return Err(Miss::Start);
+        }
     }
     map.conceal(tables.concealed.iter().copied());
     // Read here, so the file-system counts stop where a cold start's stop: before the code.
@@ -482,7 +522,7 @@ pub(crate) fn unchanged(cache: &Cache, kind: &str, entry: &Path, count: bool) ->
         }
         line
     });
-    Some(Unchanged {
+    Ok(Unchanged {
         map,
         tables,
         line,
@@ -509,11 +549,11 @@ pub(crate) struct Hit {
     pub(crate) kept: Option<cache::Kept>,
 }
 
-/// The start of `entry` as `kind` from its manifest in `cache`, or `None` for a miss: each miss
+/// The start of `entry` as `kind` from its manifest in `cache`, or the miss: each miss
 /// [`unchanged`] names, a load view that does not decode, or a unit the store no longer lists.
 ///
 /// Cost of a hit: [`unchanged`]'s, the decode of the load view, and the load of the unit.
-pub(crate) fn hit(cache: &Cache, kind: &str, entry: &Path, count: bool) -> Option<Hit> {
+pub(crate) fn hit(cache: &Cache, kind: &str, entry: &Path, count: bool) -> Result<Hit, Miss> {
     hit_placed(cache, kind, entry, count, |view, key| {
         let (unit, work) = cache::listed_unit(view, cache, key)?;
         Some((unit, work, None))
@@ -531,7 +571,7 @@ pub(crate) fn hit_placed(
         &nvs_ir::Program,
         Digest,
     ) -> Option<(nvs_codegen::Unit, cache::Work, Option<cache::Kept>)>,
-) -> Option<Hit> {
+) -> Result<Hit, Miss> {
     let Unchanged {
         map,
         tables,
@@ -539,9 +579,9 @@ pub(crate) fn hit_placed(
         manifest,
         files,
     } = unchanged(cache, kind, entry, count)?;
-    let view = nvs_ir::Program::decode_load_view(&manifest.program, &files)?;
-    let (unit, work, kept) = place(&view, Digest::from_bytes(manifest.unit))?;
-    Some(Hit {
+    let view = nvs_ir::Program::decode_load_view(&manifest.program, &files).ok_or(Miss::Decode)?;
+    let (unit, work, kept) = place(&view, Digest::from_bytes(manifest.unit)).ok_or(Miss::Unit)?;
+    Ok(Hit {
         map,
         tables,
         id: manifest.id,

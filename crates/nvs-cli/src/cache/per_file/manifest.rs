@@ -149,6 +149,75 @@ pub(crate) struct Manifest {
 /// Each source file a check found unchanged: its path and its text.
 pub(crate) type Sources = Vec<(PathBuf, String)>;
 
+/// Why a start did not take its manifest. `--count` prints it after `whole=miss` as `why=`,
+/// so a person whose start misses can say which read moved
+/// (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`).
+///
+/// **What it costs:** nothing on a hit. A miss carries the one path that moved, and its text is
+/// formatted only under `--count`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Miss {
+    /// The store has no manifest under the start's key, or it deleted one that failed its
+    /// checksum.
+    None,
+    /// The store has a file under the key that it does not read: one larger than the store's
+    /// size cap, or one another build wrote.
+    Unread,
+    /// A manifest, its tables or its load view that does not decode.
+    Decode,
+    /// A source file whose text moved, or that is gone or not UTF-8.
+    Changed(PathBuf),
+    /// A configuration file whose bytes moved, or that is gone.
+    Config(PathBuf),
+    /// Another file the start read whose bytes moved, or that is gone.
+    File(PathBuf),
+    /// A path the start looked for and did not find, which now exists.
+    Probe(PathBuf),
+    /// A folder a discovery scan listed whose names moved.
+    Listed(PathBuf),
+    /// A source file longer than a source map holds.
+    Long(PathBuf),
+    /// The manifest names its files another way: another working directory or entry as
+    /// written, or another number of files than its tables.
+    Start,
+    /// The unit the manifest names, which the store no longer lists.
+    Unit,
+}
+
+impl std::fmt::Display for Miss {
+    /// `none`, `unread`, `decode`, `start` or `unit`, or the cause and the path that moved, as
+    /// `changed:<path>`. A path under the working directory is printed relative to it.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (cause, path) = match self {
+            Self::None => return f.write_str("none"),
+            Self::Unread => return f.write_str("unread"),
+            Self::Decode => return f.write_str("decode"),
+            Self::Start => return f.write_str("start"),
+            Self::Unit => return f.write_str("unit"),
+            Self::Changed(path) => ("changed", path),
+            Self::Config(path) => ("config", path),
+            Self::File(path) => ("file", path),
+            Self::Probe(path) => ("probe", path),
+            Self::Listed(path) => ("listed", path),
+            Self::Long(path) => ("long", path),
+        };
+        write!(f, "{cause}:{}", shown(path))
+    }
+}
+
+/// `path` as a person reads it: relative to the working directory where it is under it, and
+/// whole otherwise. Both are canonical, so a path the start resolved strips the same prefix.
+pub(crate) fn shown(path: &Path) -> String {
+    let cwd = std::env::current_dir()
+        .ok()
+        .map(|cwd| nvs_diagnostics::canonical_key(&cwd));
+    cwd.as_deref()
+        .and_then(|cwd| path.strip_prefix(cwd).ok())
+        .unwrap_or(path)
+        .display()
+        .to_string()
+}
+
 impl Manifest {
     /// The payload of this manifest, or `None` for a length past a `u32` or a path that is not
     /// UTF-8. Such a manifest is not stored, and the next start takes the per-file path.
@@ -234,50 +303,115 @@ impl Manifest {
 
     /// Whether every read still finds what it found: each source file and other file has the
     /// same digest, each absent path is still absent, and each listed folder lists the same
-    /// names. On a hit, each source file's path and text, in read order. `None` at the first
-    /// difference, and for a source file that is not UTF-8.
+    /// names. On a hit, each source file's path and text, in read order. At the first
+    /// difference, the read that moved ([`Miss`]); a source file that is not UTF-8 is one.
     ///
     /// Every file is read and hashed whole. A size or a modification time is never trusted.
-    pub(crate) fn check(&self) -> Option<Sources> {
+    pub(crate) fn check(&self) -> Result<Sources, Miss> {
         let mut sources = Vec::new();
         for read in &self.reads {
             match &read.seen {
                 Seen::Absent => {
                     if std::fs::symlink_metadata(&read.path).is_ok() {
-                        return None;
+                        return Err(Miss::Probe(read.path.clone()));
                     }
                 }
-                Seen::Source(digest) => {
-                    let text = std::fs::read_to_string(&read.path).ok()?;
-                    (content_hash(text.as_bytes()) == *digest).then_some(())?;
-                    sources.push((read.path.clone(), text));
-                }
+                Seen::Source(digest) => match std::fs::read_to_string(&read.path) {
+                    Ok(text) if content_hash(text.as_bytes()) == *digest => {
+                        sources.push((read.path.clone(), text));
+                    }
+                    _ => return Err(Miss::Changed(read.path.clone())),
+                },
                 Seen::File(digest) => {
-                    let bytes = std::fs::read(&read.path).ok()?;
-                    (content_hash(&bytes) == *digest).then_some(())?;
+                    if !std::fs::read(&read.path).is_ok_and(|bytes| content_hash(&bytes) == *digest)
+                    {
+                        let path = read.path.clone();
+                        let config = path.extension().is_some_and(|ext| ext == "toml");
+                        return Err(if config {
+                            Miss::Config(path)
+                        } else {
+                            Miss::File(path)
+                        });
+                    }
                 }
             }
         }
         for listed in &self.listed {
             let now = nvs_hir::autoload::listed_names(&listed.dir);
-            (now.as_deref().map(names_digest) == listed.names).then_some(())?;
+            if now.as_deref().map(names_digest) != listed.names {
+                return Err(Miss::Listed(listed.dir.clone()));
+            }
         }
-        Some(sources)
+        Ok(sources)
     }
 }
 
-/// The manifest the store has under `key`, or `None` where it has none, or one that fails its
-/// checksum (which the store deletes) or does not decode.
-pub(crate) fn load(cache: &super::Cache, key: Digest) -> Option<Manifest> {
-    Manifest::decode(cache.load(key)?.payload())
+/// The manifest the store has under `key`. A miss where the store has none, or one that fails
+/// its checksum (which the store deletes), or a file it does not read, or a payload that does
+/// not decode.
+pub(crate) fn load(cache: &super::Cache, key: Digest) -> Result<Manifest, Miss> {
+    let Some(found) = cache.load(key) else {
+        // Only a miss looks again, to tell a file the store did not read from none.
+        return Err(if cache.path(key).exists() {
+            Miss::Unread
+        } else {
+            Miss::None
+        });
+    };
+    Manifest::decode(found.payload()).ok_or(Miss::Decode)
 }
 
 /// Writes `manifest` over whatever the store has under `key`, by one rename. A manifest that
 /// does not encode, or a write that fails, leaves the store as it was, and the next start takes
-/// the per-file path (`rule:packaging/a-bad-cache-entry-is-a-miss-never-an-error`).
-pub(crate) fn write(cache: &super::Cache, key: Digest, manifest: &Manifest) {
-    if let Some(payload) = manifest.encode() {
-        drop(cache.replace(key, &payload));
+/// the per-file path (`rule:packaging/a-bad-cache-entry-is-a-miss-never-an-error`). Which of the
+/// two happened comes back for `--count` to print.
+pub(crate) fn write(
+    cache: &super::Cache,
+    key: Digest,
+    manifest: &Manifest,
+) -> Result<(), Unwritten> {
+    let payload = manifest.encode().ok_or(Unwritten::Encode)?;
+    cache.replace(key, &payload).map_err(|_| Unwritten::Store)
+}
+
+/// Why a start wrote no manifest. With `--count`, a start prints it on a line of its own,
+/// `compile: no manifest written: <why>`, so the first start of a program says why the next
+/// one will miss.
+///
+/// **What it costs:** nothing on a start that writes its manifest. Its text is formatted only
+/// under `--count`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Unwritten {
+    /// The check reported an error.
+    Error,
+    /// A source file with no path on disk, by its display name.
+    NoPath(String),
+    /// A configuration file whose text the start does not have in hand.
+    Config,
+    /// A path an autoload probe found that the start could not read.
+    Probe(PathBuf),
+    /// Tables, a load view or a manifest the codec cannot write.
+    Encode,
+    /// The store's write failed.
+    Store,
+    /// A program whose code the store does not keep, and why (`cache::unlisted`).
+    NotStored(&'static str),
+    /// A start that neither reads nor writes a manifest, and why.
+    NotWhole(&'static str),
+}
+
+impl std::fmt::Display for Unwritten {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Error => f.write_str("error"),
+            Self::NoPath(name) => write!(f, "no-path:{name}"),
+            Self::Config => f.write_str("config"),
+            Self::Probe(path) => write!(f, "probe:{}", shown(path)),
+            Self::Encode => f.write_str("encode"),
+            Self::Store => f.write_str("store"),
+            Self::NotStored(why) => write!(f, "not-stored:{why}"),
+            Self::NotWhole(why) => write!(f, "not-whole:{why}"),
+        }
     }
 }
 
@@ -349,21 +483,24 @@ mod tests {
         assert_eq!(sources[0].1, "<?nvs\necho 1;\n");
         // A same-size edit.
         std::fs::write(dir.join("app.nvs"), "<?nvs\necho 2;\n").expect("written");
-        assert_eq!(written.check(), None);
+        assert_eq!(written.check(), Err(Miss::Changed(dir.join("app.nvs"))));
         let written = manifest(&dir);
         // A file where a probe found none.
         std::fs::create_dir_all(dir.join("Over")).expect("written");
         std::fs::write(dir.join("Over").join("Probe.nvs"), "<?nvs\n").expect("written");
-        assert_eq!(written.check(), None);
+        assert_eq!(
+            written.check(),
+            Err(Miss::Probe(dir.join("Over").join("Probe.nvs")))
+        );
         std::fs::remove_file(dir.join("Over").join("Probe.nvs")).expect("removed");
-        assert!(written.check().is_some());
+        assert!(written.check().is_ok());
         // Another file's bytes.
         std::fs::write(dir.join("package.toml"), "[grants]\nx = 1\n").expect("written");
-        assert_eq!(written.check(), None);
+        assert_eq!(written.check(), Err(Miss::Config(dir.join("package.toml"))));
         let written = manifest(&dir);
         // A new file in a listed folder.
         std::fs::write(dir.join("Shop").join("New.nvs"), "<?nvs\n").expect("written");
-        assert_eq!(written.check(), None);
+        assert_eq!(written.check(), Err(Miss::Listed(dir.join("Shop"))));
     }
 
     #[test]
@@ -372,16 +509,16 @@ mod tests {
         let cache = super::super::Cache::new(dir.join("store"), env())
             .expect("a scratch directory of this test's own");
         let at = key(&dir.join("app.nvs"), "run", None, env());
-        assert_eq!(load(&cache, at), None);
+        assert_eq!(load(&cache, at), Err(Miss::None));
         let first = manifest(&dir);
-        write(&cache, at, &first);
-        assert_eq!(load(&cache, at).as_ref(), Some(&first));
+        write(&cache, at, &first).expect("the store takes the manifest");
+        assert_eq!(load(&cache, at).as_ref(), Ok(&first));
         let second = Manifest {
             id: "def".to_owned(),
             ..first
         };
-        write(&cache, at, &second);
-        assert_eq!(load(&cache, at), Some(second));
+        write(&cache, at, &second).expect("the store takes the manifest");
+        assert_eq!(load(&cache, at), Ok(second));
         // The last byte of the payload is the program section's; flipping it fails the checksum.
         let path = cache.path(at);
         let mut bytes = std::fs::read(&path).expect("the manifest was written");
@@ -389,7 +526,7 @@ mod tests {
             *last ^= 1;
         }
         std::fs::write(&path, bytes).expect("written");
-        assert_eq!(load(&cache, at), None);
+        assert_eq!(load(&cache, at), Err(Miss::None));
         assert!(
             !path.exists(),
             "a manifest that fails its checksum is deleted"

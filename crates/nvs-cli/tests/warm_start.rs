@@ -269,6 +269,86 @@ fn each_way_of_starting_a_run_takes_its_own_manifest() {
     drop(fs::remove_dir_all(&dir));
 }
 
+/// The `why=` field of the `compile:` line `--count` printed on `out`'s standard error: the
+/// cause of a miss.
+fn why(out: &Output) -> String {
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    stderr
+        .lines()
+        .filter_map(|line| line.strip_prefix("compile: "))
+        .flat_map(|line| line.split(' '))
+        .find_map(|pair| pair.strip_prefix("why="))
+        .unwrap_or_else(|| panic!("a `why=` field on the `compile:` line: {stderr}"))
+        .to_owned()
+}
+
+/// The `compile: no manifest written:` line `--count` printed on `out`'s standard error, past
+/// its prefix, or `None` where the start wrote its manifest.
+fn unwritten(out: &Output) -> Option<String> {
+    String::from_utf8_lossy(&out.stderr)
+        .lines()
+        .find_map(|line| line.strip_prefix("compile: no manifest written: "))
+        .map(str::to_owned)
+}
+
+/// Under `--count`, a run that misses its manifest names the cause: `none` before any start
+/// wrote one, and the source file an edit moved, relative to the working directory, after it.
+#[test]
+fn a_whole_program_miss_names_its_cause() {
+    let parts = 3;
+    let dir = tree("why", parts);
+    let data = nvs_repo::scratch_private("warm-why");
+    let run = || passes(&dir, &data, &["run", "--count", "app.nvs"]);
+    let cold = run();
+    assert_eq!(whole(&cold), "miss", "cold");
+    assert_eq!(why(&cold), "none", "no start wrote a manifest yet");
+    assert_eq!(unwritten(&cold), None, "the cold run writes its manifest");
+    assert_eq!(whole(&run()), "hit", "warm");
+    write(&dir, "part1.nvs", &part(1, 5));
+    let edited = run();
+    assert_eq!(whole(&edited), "miss", "after the edit");
+    assert_eq!(why(&edited), "changed:part1.nvs", "the edited file");
+    assert_eq!(whole(&run()), "hit", "the edited run wrote a new manifest");
+    drop(fs::remove_dir_all(&dir));
+}
+
+/// Under `--count`, a run whose code the store does not keep writes no manifest and says why,
+/// so its next start misses for having none.
+#[test]
+fn a_run_that_writes_no_manifest_says_why() {
+    let dir = tree("unwritten", 2);
+    let scratch = nvs_repo::scratch_private("warm-unwritten");
+    let data: &Path = &scratch;
+    let run = || {
+        let out = Command::new(env!("CARGO_BIN_EXE_nvs"))
+            .arg("--data")
+            .arg(data)
+            .args(["run", "--count", "app.nvs"])
+            .current_dir(&dir)
+            .env("NOVIS_NO_IN_PLACE", "1")
+            .stdin(Stdio::null())
+            .output()
+            .expect("the `nvs` binary this test was built beside runs");
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        out
+    };
+    for pass in ["first", "second"] {
+        let out = run();
+        assert_eq!(why(&out), "none", "{pass} run");
+        assert_eq!(
+            unwritten(&out).as_deref(),
+            Some("not-stored:no-in-place"),
+            "{pass} run"
+        );
+    }
+    drop(fs::remove_dir_all(&dir));
+}
+
 /// A second `nvs build --compile` of the large program, unchanged, checks no file. It names
 /// the entry `./app.nvs`, so it misses the program's manifest, as the warm run above does.
 #[test]
