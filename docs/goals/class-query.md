@@ -30,7 +30,7 @@ stages:
     context: [docs/rules/programs/classes.md, crates/nvs-cli/tests/test_only_run.rs, crates/nvs-cli/tests/restrict_use_forms.rs, docs/rules/packaging/a-restriction-limits-where-a-declaration-is-used.md]
   - id: 7
     title: "the three old members are gone, and one rule fragment replaces their three"
-    status: open
+    status: done
     context: [docs/rules/programs/classes.md, docs/reference/lang/90-attributes.md, website/src/data/changes.json]
   - id: 8
     title: "the new features have their feature proofs, and the website says so"
@@ -189,7 +189,7 @@ foreach ($found as $class) {
   compile (§ *Diagnostics*). `implementingWith` silently gives `null` for a non-literal member today;
   that behaviour goes with it.
 - **The order is by full class name, always.** No sort option.
-- **The listing scope is `implementing`'s, unchanged** (`rule:programs/implementing`): only a class in a
+- **The listing scope is `implementing`'s, unchanged**: only a class in a
   folder with `discoverable` (`rule:programs/autoload`), the entry, and files it `require`s; never an
   abstract class; never a `#[TestOnly]` class, under `nvs test` too
   (`rule:testing/a-test-only-declaration-is-test-code`). A query is a use of every class it lists, so a
@@ -593,28 +593,28 @@ moved here; stage 7 deletes them.
 
 ### 7. the three old members are gone, and one rule fragment replaces their three
 
-**Split:** an `Explore` subagent lists every citation of `rule:programs/implementing`,
-`rule:programs/implementing-with` and `rule:programs/constructors` and every `seeAlso` naming them (64
+**Split:** an `Explore` subagent lists every citation of the three old rules, `programs/implementing`,
+`programs/implementing-with` and `programs/constructors`, and every `seeAlso` naming them (64
 files on 2026-12-15, 21 of them under `crates/`). Two writing subagents then sweep them, one for
 `crates/` and one for `docs/`, `tests/` and `data/`. The reference chapters are the session's own.
 
-- [ ] `crates/nvs-stdlib/src/program.rs:126`, `:136`, `:146`, `:183`, `:197`, `:216`, `:248` and
+- [x] `crates/nvs-stdlib/src/program.rs:126`, `:136`, `:146`, `:183`, `:197`, `:216`, `:248` and
   `:298`: the three rows, their cards, shapes and bodies are deleted. A test beside them,
   `core_program_has_one_class_query_and_no_other_enumeration_member`.
-- [ ] `crates/nvs-types/src/program.rs:90`, `:179`, `:329` and `crates/nvs-types/src/expr_table.rs:1766`,
+- [x] `crates/nvs-types/src/program.rs:90`, `:179`, `:329` and `crates/nvs-types/src/expr_table.rs:1766`,
   `:1790`, `:1807`: the old expansions and their `ExprInfo` variants are deleted; the lowering arms at
   `crates/nvs-ir/src/lower/expr.rs:4142`, `:4268` and `:4338` go with them.
-- [ ] `crates/nvs-hir/src/requires.rs:1322` and `crates/nvs-lsp/src/index.rs:3454`: only `classes` is
+- [x] `crates/nvs-hir/src/requires.rs:1322` and `crates/nvs-lsp/src/index.rs:3454`: only `classes` is
   left in each list; the scan tests at `requires.rs:4149` and `:4180` are deleted.
-- [ ] `docs/rules/programs/implementing.md:1`, `implementing-with.md:1`, `constructors.md:1` and their
+- [x] `docs/rules/programs/implementing.md:1`, `implementing-with.md:1`, `constructors.md:1` and their
   `data/rules/programs/*.json` are deleted; `data/rules/programs/classes.json:1` is `shipped`; every
   citation the subagent listed now names the new fragment's token. Then `bun nv rules --render` and
   `bun nv rules --check`.
-- [ ] `docs/reference/lang/90-attributes.md:3093` and `:3383`: the two sections become one,
+- [x] `docs/reference/lang/90-attributes.md:3093` and `:3383`: the two sections become one,
   `` `Core\Program::classes<T>()`: every class that matches a query ``; `docs/reference/core/Program.md:6`,
   `docs/reference/lang/10-programs.md:1232`, `95-testing.md:1796`, `docs/reference/tools/35-packages.md:178`
   and `docs/reference/tools/50-agents.md:412` name `classes`.
-- [ ] The old features' proofs are deleted: `docs/examples/core/Program/implementing/`,
+- [x] The old features' proofs are deleted: `docs/examples/core/Program/implementing/`,
   `implementingWith/`, `constructors/`,
   `docs/examples/lang/attributes/core-program-implementing-i-every-class-that-is-an-i/`,
   `docs/examples/lang/attributes/core-program-implementingwith-i-t-member-every-implementor-with-one-attribute/`,
@@ -624,7 +624,7 @@ files on 2026-12-15, 21 of them under `crates/`). Two writing subagents then swe
   `docs/examples/lang/programs/autoload-find-a-class-by-its-namespace/about.md:10` and `details.md:21`,
   and `docs/examples/lang/testing/testonly-code-that-only-tests-can-use/about.md:14` and `details.md:28`
   name `classes`.
-- [ ] `website/src/data/changes.json:1`: the three `removed` entries of § *Website*, each with
+- [x] `website/src/data/changes.json:1`: the three `removed` entries of § *Website*, each with
   `instead`. `website/src/content/docs/syntax/attributes/commands-and-discovery.mdx:4` and
   `website/src/content/docs/syntax/programs/namespaces.mdx:29` name `classes`. Then `cargo build`,
   `cargo clippy --all-targets -- -D warnings` and `cargo test --lib core_program_has_one` once.
@@ -666,33 +666,36 @@ names, and § *Feature proofs*. The session reviews each against prose.md § *A 
 
 ### State
 
-Stage 6 is done. No conformance case, Rust test, fixture, example, `.lspt` case or the two attacks
-calls an old member: 22 conformance cases are rewritten onto `classes` and 3 deleted, and in
-`nvs-types/src/program.rs` 8 tests moved and 6 deleted. `classes_never_lists_a_test_only_class` and
-`a_class_query_uses_every_class_it_lists` pass, and every moved case passes under `target/debug/nvs
-test`. A refused class query is now typed `array` of the error type (`refused_rows`,
-`crates/nvs-types/src/program.rs`), so a loop over it, a row's `name` and a count of it report
-nothing more. `crates/nvs-types/src/autoload_features.rs`' `discoverable` help names `classes`. The
-old rules' `data/rules/programs/*.json` keep only paths that exist, and `classes.json` is guarded by
-the moved cases.
+Stage 7 is done, in three commits. `Core\Program` registers `classes` and `id` alone
+(`core_program_has_one_class_query_and_no_other_enumeration_member`, green). The old expansions,
+`ExprInfo` variants (record `FORMAT` is 17), lowering, `ThunkTarget::Build`, scan roster entries and
+the editor's case are deleted. `docs/rules/programs/classes.md` is `shipped`, the three old rules are
+deleted, and `bun nv rules --check` is green. The old proofs are deleted. The two attribute sections
+are one, `docs/examples/lang/attributes/core-program-classes-t-every-class-that-matches-a-query/`,
+with `about.md` and `details.md` and no example yet. `website/src/data/changes.json` has the three
+`removed` entries. `docs/reference/core/Program.md`'s example holds under
+`NVS_BIN=target/debug/nvs.exe bun nv reference --only Program`. `target/release/nvs` is stale and
+does not know `classes` until the next relink.
 
 ### Next
 
-- [ ] `crates/nvs-stdlib/src/program.rs:126`: stage 7, by its `**Split:**` line. The old members'
-  own proofs under `docs/examples/`, `tests/hostile/core/Program/`, `tests/hostile/lang/attributes/`
-  and `benches/members/` still call them; stage 7 deletes them. `crates/nvs-lsp/src/index.rs:3454`
-  and `:6492` still map `ProgramInstances`, `ProgramInstancesWith` and `ProgramConstructors`, and
-  `crates/nvs-lsp/src/completion.rs:327` and `:1539` name `implementing` in comments.
-- [ ] `tests/conformance/lang/program-classes-lists-every-concrete-class-of-the-type-sorted-by-name.nvst:1`
-  keeps `// covers: lang:attributes/core-program-implementing-i-...`. Stage 7 moves it to the
-  reference section that replaces that one.
+- [ ] `docs/examples/lang/attributes/core-program-classes-t-every-class-that-matches-a-query/about.md:1`:
+  stage 8. The section has no `.nvs` example yet; it owes three, and
+  `website/src/content/docs/syntax/attributes/commands-and-discovery.mdx` already points its
+  FeatureSection at it. Then the rest of stage 8's items.
+- [ ] `docs/rules/attributes/a-declaration-names-its-class-with-static.md:1`: the sweep wrote that
+  `static` in a `withAttribute` declaration's fields is the error type with no diagnostic, read from
+  `crates/nvs-types/src/attributes.rs:642` and not from a test. Stage 8 pins it with a case or
+  corrects the fragment.
+- [ ] `docs/rules/packaging/a-restriction-limits-where-a-declaration-is-used.md:69`: the sweep dropped
+  "and its constructor". Stage 8 checks whether a `[[restrict]]` row on a constructor sees a class
+  query, and states it.
 
 Tests expected red until the gate looks at them: the reference and `nvs meta` snapshots that list every
-`Core` member (the new `classes` row, `FoundClass` and its card), any registry roster test that walks
-instance classes and wants a constructor or a dispatch row, any test that pins record `FORMAT` 14 or
-15, the `ExprTypeTable` dump snapshot (its new `found_makers` section), any test that says no `Core`
-class has a property, and `bun nv proofs` for the new members and for the old members whose
-`// covers:` lines stage 6 removed (stage 7 deletes those members).
+`Core` member (the three old rows gone, `classes`, `FoundClass` and its card), any test that pins record
+`FORMAT` 16, the `ExprTypeTable` dump snapshot, the E0743, E0744, E0838, E0839, E1008 and E0728 card
+snapshots (their text names `classes` now), `website/public/llms-full.txt` and `data/perf/members.md`
+(rendered from the binary), and `bun nv proofs` for the new members and the new section.
 
 ### Backlog
 
