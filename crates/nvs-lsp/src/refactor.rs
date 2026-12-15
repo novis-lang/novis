@@ -3,8 +3,8 @@
 //!
 //! A refactoring computes [`Rewrite`]s and file moves and hands them to
 //! [`checked`]. It applies them in memory, over the open buffers, and analyses
-//! every entry point whose analysis read a file the edit changes or moves
-//! ([`SymbolIndex::readers`]), after the edit. An error the edit adds refuses
+//! each entry point the index filed a checked file under, once, after the
+//! edit. An error the edit adds refuses
 //! it with that error's message and position. A warning never refuses it, and
 //! neither does an error the program already had. Both clients call it,
 //! `nvs code` before it writes and the server before it answers, so the two
@@ -29,9 +29,24 @@
 //! an open document's analysis leaves out the files it does not own
 //! (`crate::session`). A file left out reports no body error, so it adds
 //! none. A moved graph row or attribute, a created file and a reader with no
-//! recorded uses check every file of every reader, as before. Each file's
-//! output is filed in the session, so the second reader of a file reuses it,
-//! and each reached file is parsed and checked once per refactoring.
+//! recorded uses check every file that an entry reading a changed file read
+//! (`SymbolIndex::reads_of`). Each file's output is filed in the session, and
+//! each reached file is parsed and checked once per refactoring.
+//!
+//! # Decision: each indexing entry is analysed once, never each reader
+//!
+//! Every checked file is grouped under the entry whose analysis indexed it
+//! (`SymbolIndex::entry_of`), and a pass analyses each distinct entry of the
+//! files it added once. An error counts only in the analysis of its file's
+//! entry, because that is the analysis the counts before the edit come
+//! from. A file the index does not hold, such as a created file, is its own
+//! entry, and so is a checked file its entry's walk does not load. A moved
+//! file is grouped by its key before the move. Analysing every entry that
+//! read a changed file walked the whole program once per reader, so a
+//! project with many scripts on one bootstrap took a minute. Analysing each
+//! checked file as its own entry was declined too: the counts before and
+//! after would come from different walks, and an error only one walk has
+//! would refuse a correct rename.
 //!
 //! The counts come from the index file too, which is untrusted. A count
 //! raised there can only let an edit through that adds an error, and
@@ -51,8 +66,9 @@
 //!
 //! Nothing at runtime, since it only edits source. Per refactoring, one parse
 //! and one check of each file the edit writes and each file whose read rows it
-//! moved, and one or two walks of each entry point that reads a changed file,
-//! on the caller's thread. Per file the index holds, one key and one count per
+//! moved, and one walk of each distinct entry those files are filed under per
+//! pass that adds one of its files, on the caller's thread. Many entries that
+//! read a changed file add no walk. Per file the index holds, one key and one count per
 //! distinct error it has. Everything else is dropped with the answer.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -70,8 +86,9 @@ use crate::{Documents, Site, SymbolIndex};
 pub struct Checked {
     /// The rewrites, unchanged.
     pub rewrites: Vec<Rewrite>,
-    /// Every entry point the check analysed, at its path after the edit, in
-    /// path order, each analysed after the edit.
+    /// Every entry the check analysed, at its path after the edit, in path
+    /// order: each entry the index filed a checked file under, and each
+    /// checked file analysed as its own entry.
     pub analysed: Vec<PathBuf>,
 }
 
@@ -175,14 +192,11 @@ pub fn checked_creating(
     apply(&mut texts, &rewrites);
     let places = places(index, moves, &texts);
 
-    let mut readers: BTreeSet<PathBuf> = BTreeSet::new();
-    for changed in texts.keys().chain(places.keys()) {
-        readers.extend(index.readers(changed));
-        if index.holds(changed) {
-            readers.insert(changed.clone());
-        }
-    }
-    if readers.is_empty() {
+    let read = texts
+        .keys()
+        .chain(places.keys())
+        .any(|changed| index.holds(changed) || !index.readers(changed).is_empty());
+    if !read {
         return Ok(Checked {
             rewrites,
             analysed: Vec::new(),
@@ -242,27 +256,46 @@ pub fn checked_creating(
         moved_here.chain(stayed).map(|count| count as usize).sum()
     };
 
+    // Each file's key before the edit, for a file the edit moved.
+    let was_at: BTreeMap<&Path, &Path> = places
+        .iter()
+        .map(|(old, new)| (new.as_path(), old.as_path()))
+        .collect();
+    // The entry whose analysis counts a file's errors, at its path after the
+    // edit: the one the index filed the file under, so the counts before and
+    // after come from the same walk. A file the index does not hold, and one
+    // in `own`, is its own entry.
+    let owner = |path: &Path, own: &BTreeSet<PathBuf>| -> PathBuf {
+        if own.contains(path) {
+            return path.to_path_buf();
+        }
+        let key = was_at.get(path).copied().unwrap_or(path);
+        index.entry_of(key).map_or_else(|| path.to_path_buf(), &now)
+    };
+
     // The first pass checks the files the edit writes. A file whose check read
-    // a row the edit moved is checked in a second pass, and every other file
-    // keeps the output it has, or is left out.
-    let mut checks: Option<BTreeSet<PathBuf>> = Some(changed.keys().cloned().collect());
+    // a row the edit moved is checked in a later pass, and every other file
+    // keeps the output it has, or is left out. A pass analyses the entries of
+    // the files it added, each once, and never walks once per reader.
+    let mut checks: BTreeSet<PathBuf> = changed.keys().cloned().collect();
+    let mut fresh: BTreeSet<PathBuf> = checks.clone();
+    let mut whole = false;
+    let mut own: BTreeSet<PathBuf> = BTreeSet::new();
     let mut rows: BTreeMap<PathBuf, crate::surface::Rows> = BTreeMap::new();
+    let mut analysed = BTreeSet::new();
+    let mut first: Option<Broken> = None;
     loop {
-        let mut analysed = BTreeSet::new();
-        let mut first: Option<Broken> = None;
-        for entry in &readers {
-            let at = now(entry);
+        let mut entries: BTreeSet<PathBuf> = fresh.iter().map(|file| owner(file, &own)).collect();
+        while let Some(at) = entries.pop_first() {
             let after = nvs_hir::requires::with_planned(planned.clone(), || {
-                analyse_with(documents, &after_reads, &at, checks.as_ref())
+                analyse_with(documents, &after_reads, &at, Some(&checks))
             });
-            let Some(after) = after else {
-                continue;
-            };
-            index.count(after.work);
-            if rows.len() < changed.len() {
+            let mut loaded: BTreeSet<PathBuf> = BTreeSet::new();
+            if let Some(after) = &after {
+                index.count(after.work);
                 let (session, _) = documents.caches();
-                for loaded in after.loaded.iter() {
-                    let src = after.map.file(loaded.id);
+                for file in after.loaded.iter() {
+                    let src = after.map.file(file.id);
                     let Some(key) = src.path().map(Path::to_path_buf) else {
                         continue;
                     };
@@ -270,44 +303,59 @@ pub fn checked_creating(
                         && !rows.contains_key(&key)
                         && let Some((_, file_rows)) = session.parses.hashes(src)
                     {
-                        rows.insert(key, file_rows.clone());
+                        rows.insert(key.clone(), file_rows.clone());
                     }
+                    loaded.insert(key);
                 }
+                analysed.insert(at.clone());
             }
-            analysed.insert(at);
-            if first.is_none() {
-                first = added(&after, &before, &now);
+            // A checked file this entry owns that its walk did not load is
+            // analysed as its own entry.
+            let missed: Vec<PathBuf> = checks
+                .iter()
+                .filter(|file| **file != at && !loaded.contains(*file) && owner(file, &own) == at)
+                .cloned()
+                .collect();
+            for file in missed {
+                own.insert(file.clone());
+                entries.insert(file);
+            }
+            if let Some(after) = &after
+                && first.is_none()
+            {
+                first = added(after, &before, &now, &|path| owner(path, &own) == at);
             }
         }
-        let reached = checks
-            .as_ref()
-            .and_then(|checks| reached(index, (&changed, &rows), checks, &now));
-        match reached {
-            Some(more) if !more.is_empty() => {
-                if let Some(checks) = &mut checks {
-                    checks.extend(more);
-                }
-            }
-            Some(_) => {
-                return match first {
-                    Some(broken) => Err(broken),
-                    None => Ok(Checked {
-                        rewrites,
-                        analysed: analysed.into_iter().collect(),
-                    }),
-                };
-            }
-            None if checks.is_none() => {
-                return match first {
-                    Some(broken) => Err(broken),
-                    None => Ok(Checked {
-                        rewrites,
-                        analysed: analysed.into_iter().collect(),
-                    }),
-                };
-            }
-            None => checks = None,
+        if whole {
+            break;
         }
+        fresh = if let Some(more) = reached(index, (&changed, &rows), &checks, &now) {
+            more
+        } else {
+            // Every file the readers of a changed file read is checked.
+            whole = true;
+            texts
+                .keys()
+                .chain(places.keys())
+                .flat_map(|changed| index.readers(changed))
+                .collect::<BTreeSet<PathBuf>>()
+                .iter()
+                .flat_map(|reader| index.reads_of(reader))
+                .map(|file| now(file))
+                .filter(|file| !checks.contains(file))
+                .collect()
+        };
+        if fresh.is_empty() {
+            break;
+        }
+        checks.extend(fresh.iter().cloned());
+    }
+    match first {
+        Some(broken) => Err(broken),
+        None => Ok(Checked {
+            rewrites,
+            analysed: analysed.into_iter().collect(),
+        }),
     }
 }
 
@@ -372,7 +420,7 @@ pub(crate) fn adds_no_error_in_entry(
             .copied()
             .unwrap_or(0)
     };
-    added(&after, &counted, &same).is_none()
+    added(&after, &counted, &same, &|_| true).is_none()
 }
 
 /// The text of each file `rewrites` edits, by `canonical_key`, as it is now.
@@ -497,15 +545,19 @@ fn errors(
     counts
 }
 
-/// The first error of `after` whose file has more errors of its code than
-/// `before` counted.
+/// The first error of `after`, in a file `counts` takes, whose file has more
+/// errors of its code than `before` counted.
 fn added(
     after: &Analysed,
     before: &dyn Fn(&Path, &str) -> usize,
     now: &impl Fn(&Path) -> PathBuf,
+    counts: &dyn Fn(&Path) -> bool,
 ) -> Option<Broken> {
     let mut seen: BTreeMap<(PathBuf, String), usize> = BTreeMap::new();
     for (path, kind, broken) in error_sites(after, now) {
+        if !counts(&path) {
+            continue;
+        }
         let count = seen.entry((path.clone(), kind.clone())).or_insert(0);
         *count += 1;
         if *count > before(&path, &kind) {

@@ -2859,6 +2859,20 @@ impl SymbolIndex {
         })
     }
 
+    /// The entry point whose analysis indexed the file at the key `path`, or
+    /// `None` for a file the index does not hold. Its `error_counts` come
+    /// from that analysis, so `crate::refactor` analyses this entry to count
+    /// the file's errors after an edit.
+    pub(crate) fn entry_of(&self, path: &Path) -> Option<&Path> {
+        self.files.get(path).map(|indexed| indexed.entry.as_path())
+    }
+
+    /// Every file the analysis of `entry` read, that entry included, or none
+    /// for an entry the index keeps no reads of.
+    pub(crate) fn reads_of(&self, entry: &Path) -> &[PathBuf] {
+        self.reads.get(entry).map_or(&[], Vec::as_slice)
+    }
+
     /// The indexed files whose check read a row that moves when the file under
     /// `key` gets the rows `new`, `key` left out, or `None` where every file of
     /// every entry that read `key` must be checked again. It is `None` for a

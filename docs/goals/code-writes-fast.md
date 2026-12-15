@@ -6,7 +6,7 @@ context: [crates/nvs-lsp/src/refactor.rs, docs/rules/ide/a-refactoring-checks-it
 stages:
   - id: 1
     title: "the check groups the files it checks by the entry the index filed them under"
-    status: open
+    status: done
     context: [crates/nvs-lsp/tests/refactor.rs, crates/nvs-lsp/src/document.rs]
   - id: 2
     title: "the warning prints each file's first error message, and the website and proofs are paid"
@@ -102,11 +102,13 @@ files it checks (the changed files first, then the files `reached` adds), maps e
 `Indexed::entry`, and analyses each distinct entry once with `analyse_with`, passing the whole set as
 `checks`. It never loops over the readers. The counts before and after an edit then come from the
 same analysis of each file, so an error that only another program's walk shows neither refuses an
-edit nor lets one through. A file the index does not hold, such as a created file or a file at the
-path a move gives it, is its own entry and borrows through `Reads::lender_for`
-(`crates/nvs-lsp/src/document.rs:1214`), as an open document does. An entry already analysed in an
-earlier pass is not analysed again. A new pass analyses only the entries of the files it added.
-**Safe fallback** if one entry's walk does not reach a checked file: that file is analysed as its
+edit nor lets one through. A file the index does not hold, such as a created file, is its own entry
+and borrows through `Reads::lender_for` (`crates/nvs-lsp/src/document.rs:1214`), as an open document
+does. A moved file is grouped under the entry of its key before the move, because its counts before
+the edit come from that entry's walk. A new pass analyses only the entries of the files it added; an
+entry that owns an added file is analysed again, because its earlier walk did not check that file's
+body. An error counts only in the analysis of its file's entry (`added`'s `counts` filter). **Safe
+fallback** if one entry's walk does not load a checked file it owns: that file is analysed as its
 own entry, as above.
 
 **The fallback that checks every file checks the files the readers read, grouped the same way.** Where
@@ -205,17 +207,17 @@ after stage 3. The session builds once they end.
 
 **Does:** § *The check analyses each indexing entry once* and § *The fallback*.
 
-- [ ] `crates/nvs-lsp/src/refactor.rs:253`: replace the loop over `readers` with the loop over the
+- [x] `crates/nvs-lsp/src/refactor.rs:253`: replace the loop over `readers` with the loop over the
   distinct `Indexed::entry` of the pass's files, per § *The check analyses each indexing entry once*.
   `SymbolIndex` gets the `pub(crate)` lookup of a file's entry it needs, beside `error_count`
   (`crates/nvs-lsp/src/index.rs:2851`). `rule:ide/a-refactoring-checks-its-edit-before-it-writes`.
-- [ ] `crates/nvs-lsp/src/refactor.rs:178`: `readers` is used only for the fallback set, per § *The
+- [x] `crates/nvs-lsp/src/refactor.rs:178`: `readers` is used only for the fallback set, per § *The
   fallback*. The module doc (`refactor.rs:1`) says what the check now analyses and what it spends.
   Then `cargo build` and `cargo clippy --all-targets -- -D warnings`.
-- [ ] `crates/nvs-lsp/tests/refactor.rs:150`: the rewrite and rename of § *`Checked::analysed`*.
+- [x] `crates/nvs-lsp/tests/refactor.rs:150`: the rewrite and rename of § *`Checked::analysed`*.
   `crates/nvs-lsp/tests/refactor.rs:196`: the new test `many_entries_that_read_a_renamed_method_add_no_walk`
   of § *The proof is a count*. Then `cargo test --test refactor` once.
-- [ ] `docs/rules/ide/a-refactoring-checks-its-edit-before-it-writes.md:7`: the text and the two
+- [x] `docs/rules/ide/a-refactoring-checks-its-edit-before-it-writes.md:7`: the text and the two
   Declined bullets of § *The rule homes*.
 
 ### 2. the warning prints each file's first error message, and the website and proofs are paid
@@ -275,16 +277,23 @@ after stage 3. The session builds once they end.
 
 ### State
 
-Written on 2026-12-15. Nothing is built. The repro numbers in § *Why* are from the release `nvs` at
-`e9d8fa2af`.
+Stage 1 is done. `checked_creating` (`crates/nvs-lsp/src/refactor.rs`, the loop after `owner`)
+groups the checked files by `SymbolIndex::entry_of` (`crates/nvs-lsp/src/index.rs`, beside
+`error_count`) and analyses each distinct entry once per pass; the fallback set comes from
+`SymbolIndex::reads_of`. `cargo test --test refactor` is green, 9 of 9. In
+`many_entries_that_read_a_renamed_method_add_no_walk`, 2 and 20 jobs both give 5 files loaded and 2
+entries analysed: `jobs/job0.nvs`, which indexed `Cart.nvs`, and `src/Checkout.nvs`, which no script
+reads and is its own entry. § *The check analyses each indexing entry once* now records the two
+places the build refined it: a moved file groups under its old key's entry, and an error counts only
+in its file's entry's analysis.
 
 ### Next
 
-Stage 1, all four items, in order: `crates/nvs-lsp/src/refactor.rs:253` first, then
-`crates/nvs-lsp/tests/refactor.rs:150` and `refactor.rs:196`, then
-`docs/rules/ide/a-refactoring-checks-its-edit-before-it-writes.md:7`. Stage 3's files are disjoint
-from stage 1's (§ *Lanes*), so a session with room may hand stage 3 to a writing subagent in
-parallel. `the_check_analyses_the_changed_files_and_their_readers_only` and
-`a_file_that_requires_sees_no_sibling` are expected to go red until each is rewritten.
+Stage 3 (its files are disjoint from stage 2's except `crates/nvs-cli/tests/code.rs`), then stage 2.
+Stage 3 starts at `crates/nvs-hir/src/lenders.rs:341` (`Lender::lends_to_at`) and `lenders.rs:641`
+(`Lent::gather_in`), then `crates/nvs-cli/src/main.rs:1759` and `crates/nvs-lsp/src/document.rs:1378`
+and `:1564`. `a_file_that_requires_sees_no_sibling` (`crates/nvs-cli/tests/check_borrow.rs:619`) is
+expected to go red until it is rewritten. Stage 2 starts at `FirstError`
+(`crates/nvs-lsp/src/index.rs:434`).
 
 ### Backlog

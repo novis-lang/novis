@@ -2,8 +2,8 @@
 //! (`rule:ide/a-refactoring-checks-its-edit-before-it-writes`).
 //!
 //! `nvs_lsp::refactor::checked` applies rewrites in memory and analyses each
-//! entry point that reads a changed file after the edit, against the errors
-//! the index recorded before it. These tests hold it to its three answers: an
+//! entry the index filed a checked file under, once, after the edit, against
+//! the errors the index recorded before it. These tests hold it to its three answers: an
 //! added error refuses the edit and names that error, an edit that adds none
 //! comes back unchanged, and a warning never refuses it. The others count the
 //! entries it analysed and the files it parsed and checked.
@@ -146,9 +146,12 @@ fn a_warning_the_edit_adds_does_not_refuse_it() {
     assert_eq!(checked.rewrites, vec![rewrite]);
 }
 
+/// An edit to `Cart.nvs` analyses the one program the index filed it under,
+/// once, and neither the file itself as an entry nor a program that does not
+/// read it.
 #[test]
-fn the_check_analyses_the_changed_files_and_their_readers_only() {
-    let project = Project::new("readers-only");
+fn the_check_analyses_each_entry_the_index_filed_a_checked_file_under() {
+    let project = Project::new("entries-only");
     let rewrite = project.rewrite(
         "src/Cart.nvs",
         CART,
@@ -160,23 +163,71 @@ fn the_check_analyses_the_changed_files_and_their_readers_only() {
         .checked(vec![rewrite])
         .expect("the edit adds no error");
 
-    assert!(
-        checked.analysed.contains(&project.key("src/Cart.nvs"))
-            && checked.analysed.contains(&project.key("public/index.nvs")),
-        "the changed file and the program that reads it: {:?}",
-        checked.analysed
+    assert_eq!(
+        checked.analysed,
+        vec![project.key("public/index.nvs")],
+        "the program that indexed Cart.nvs, once"
     );
-    for unread in ["src/Wishlist.nvs", "other/main.nvs"] {
-        assert!(
-            !checked.analysed.contains(&project.key(unread)),
-            "{unread} does not read Cart: {:?}",
-            checked.analysed
-        );
-    }
-    assert_eq!(checked.analysed.len(), 2, "{:?}", checked.analysed);
 
     let nothing = project.checked(Vec::new()).expect("an empty edit");
     assert!(nothing.analysed.is_empty(), "{:?}", nothing.analysed);
+}
+
+/// The files a rename of `Cart::addItem` loads in a project whose bootstrap
+/// autoloads `src/`, with `jobs` scripts under `jobs/` that each require the
+/// bootstrap and read `Cart`, and the entries it analysed.
+fn rename_with_jobs(jobs: usize) -> (u64, usize) {
+    let dir = nvs_repo::scratch(&format!("lsp-refactor-jobs-{jobs}"));
+    let bootstrap = "<?nvs\nautoload('../src', {prefix: 'Shop', code: true});\n";
+    let checkout = "<?nvs\nnamespace Shop;\n\nclass Checkout {\n    \
+                    public function run(): int {\n        \
+                    return (new Cart())->addItem(1);\n    }\n}\n";
+    let job = "<?nvs\nrequire '../app/bootstrap.nvs';\nuse Shop\\Cart;\n\n\
+               var $cart = new Cart();\necho $cart->total;\n";
+    let mut files = vec![
+        ("app/bootstrap.nvs".to_owned(), bootstrap.to_owned()),
+        ("src/Cart.nvs".to_owned(), CART.to_owned()),
+        ("src/Checkout.nvs".to_owned(), checkout.to_owned()),
+        ("src/Wishlist.nvs".to_owned(), WISHLIST.to_owned()),
+    ];
+    for n in 0..jobs {
+        files.push((format!("jobs/job{n}.nvs"), job.to_owned()));
+    }
+    for (path, text) in &files {
+        let at = dir.join(path);
+        fs::create_dir_all(at.parent().expect("a file has a directory"))
+            .expect("a writable scratch directory");
+        fs::write(at, text).expect("a writable scratch file");
+    }
+    let project = Project {
+        workspace: workspace(&dir),
+        dir,
+    };
+    let rewrites = vec![
+        project.rewrite("src/Cart.nvs", CART, "addItem", "addItems"),
+        project.rewrite("src/Checkout.nvs", checkout, "addItem", "addItems"),
+    ];
+    let before = project.workspace.index().work();
+    let checked = project.checked(rewrites).expect("both sites are renamed");
+    let after = project.workspace.index().work();
+    (
+        after.files.loaded - before.files.loaded,
+        checked.analysed.len(),
+    )
+}
+
+/// Two scripts or twenty that read `Cart` leave the rename's check with the
+/// same files loaded and the same entries analysed: it walks each entry the
+/// index filed a changed file under, never each reader.
+#[test]
+fn many_entries_that_read_a_renamed_method_add_no_walk() {
+    let few = rename_with_jobs(2);
+    let many = rename_with_jobs(20);
+    assert_eq!(few, many, "(files loaded, entries analysed)");
+    assert_eq!(
+        few.1, 2,
+        "the first job, which indexed Cart.nvs, and Checkout.nvs, which no script reads: {few:?}"
+    );
 }
 
 /// The files `checked` parsed and checked, read as the growth of the

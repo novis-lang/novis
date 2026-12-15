@@ -4,10 +4,12 @@ that adds an error is refused with that error's message and position.
 One function does it, `nvs_lsp::refactor::checked`, and both clients call it: `nvs code` before it
 writes a file and the server before it answers. So the command and the editor refuse the same edit
 with the same message. It takes the refactoring's rewrites and file moves, overlays the changed texts
-on the open buffers, and analyses every entry point whose analysis read a changed or moved file. The
-index already records those readers (`rule:ide/the-index-is-incremental-and-persistent`). Errors are
-counted per file and per code. The counts before the edit are the ones the index recorded for each
-file, so they cost no analysis. Each entry is analysed with the edit, and the first error whose count
+on the open buffers, and analyses each entry the index filed a checked file under, once. Every file
+the index holds records the entry whose analysis indexed it
+(`rule:ide/the-index-is-incremental-and-persistent`). Errors are counted per file and per code. The
+counts before the edit are the ones that analysis recorded for each file, so they cost no analysis,
+and an error counts after the edit only in the analysis of its file's entry, so both counts come from
+the same walk. Each entry is analysed with the edit, and the first error whose count
 grew is the refusal. A message and a position are not compared: an error that
 names a renamed symbol changes its text without being new, and the edit moves the text.
 
@@ -49,10 +51,15 @@ names a renamed symbol changes its text without being new, and the edit moves th
 file whose check read a row the edit moved is checked in a second pass. Every other file keeps the
 checked output the session has for it, or is left out, and a file left out adds no error. A moved
 graph row or attribute, a created file and a reader whose uses the index did not record check every
-file of every reader. Each file is parsed and checked once per refactoring, however many readers share
-it, and a list of renames applies every rewrite before one check
-(`rule:ide/one-change-graph-answers-every-caller`). `a_rename_parses_each_file_once_and_checks_only_the_files_its_edit_reaches`
-and `a_list_of_renames_checks_each_reached_file_once` in `crates/nvs-lsp/tests/refactor.rs` count it.
+file that an entry reading a changed file read. Each pass analyses each distinct entry of the files it
+added once, and never one entry per reader. A file the index does not hold, such as a created file, is
+its own entry, and so is a checked file that its entry's walk does not load. A moved file is grouped
+under the entry of its path before the move. Each file is parsed and checked once per refactoring,
+however many readers share it, and a list of renames applies every rewrite before one check
+(`rule:ide/one-change-graph-answers-every-caller`). `a_rename_parses_each_file_once_and_checks_only_the_files_its_edit_reaches`,
+`a_list_of_renames_checks_each_reached_file_once`,
+`the_check_analyses_each_entry_the_index_filed_a_checked_file_under` and
+`many_entries_that_read_a_renamed_method_add_no_walk` in `crates/nvs-lsp/tests/refactor.rs` count it.
 
 **Memory:** nothing at runtime, since only source is edited. Per file the index holds, one key and
 one count per distinct error it has, on disk too. Per refactoring, the parse and the check of each
@@ -65,3 +72,8 @@ file, which is untrusted. A count raised there can only let an edit through that
   refactored at all, and the error the edit is meant to fix would refuse it.
 - **Comparing errors by message.** A rename changes the names inside a message, so every error that
   names the renamed symbol would look new.
+- **Analysing every entry that read a changed file.** It walks the whole program once per reader, and a
+  project with many scripts on one bootstrap took a minute.
+- **Analysing each checked file as its own entry.** It loads only what the file names. But a file the
+  index filed under a program's walk would be counted on a different basis before and after the edit,
+  and an error only its own-entry analysis has would refuse a correct rename.
