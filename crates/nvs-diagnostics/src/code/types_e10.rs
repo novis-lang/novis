@@ -325,4 +325,18 @@ codes! {
          the name as a string in quotes there. A method reference, `Core\\Reflect::thisMethod` \
          with no `()`, is not allowed either. Call the method, and store the string it returns.",
     );
+
+    /// A `Core\Program::classes` filter whose value is not a non-empty literal
+    /// (`rule:programs/classes`): a variable, a call, an empty string or an
+    /// empty array. The compiler answers the query, so a value known only
+    /// when the program runs could not change the list.
+    pub const E_CLASS_QUERY_FILTER_NOT_LITERAL: Code = Code::new("E1027").card(
+        "Each filter of `Core\\Program::classes` must be written directly in the call. Write a \
+         string in quotes, such as `hasMethod: 'render'`, or `X::class`, such as \
+         `withAttribute: Route::class`. `alsoIs` takes an array of `X::class`, such as \
+         `alsoIs: [Auditable::class]`. A variable or a function call is not allowed. Novis \
+         finds the classes when it compiles the program, and the value of a variable is known \
+         only when the program runs. An empty string and an empty array are not allowed \
+         either. To use no filter, leave the option out.",
+    );
 }

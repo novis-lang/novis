@@ -1318,8 +1318,14 @@ const PROGRAM_CLASS: &str = r"Core\Program";
 /// The `Core\Program` members that expand to the enumeration, and so need
 /// every class the autoload roots declare. Each one alone opts the program
 /// in: a program that calls only `implementingWith` or only `constructors`
-/// lists the same classes `implementing` would.
-const PROGRAM_SCAN_MEMBERS: &[&str] = &["implementing", "implementingWith", "constructors"];
+/// lists the same classes `implementing` would, and `classes`
+/// (`rule:programs/classes`) lists from the same scan.
+const PROGRAM_SCAN_MEMBERS: &[&str] = &[
+    "implementing",
+    "implementingWith",
+    "constructors",
+    "classes",
+];
 const ROUTER_CLASS: &str = r"Core\Router";
 /// The `Core\Router` members whose answer comes from the route table, and so
 /// need the scan that builds it: the three link builders resolve a route name
@@ -4199,6 +4205,35 @@ class Unreached {}
         );
 
         let (module, diags) = resolve_entry(&dir, "make.nvs");
+        assert!(!diags.has_errors(), "{diags:?}");
+        assert!(module.symbols.contains(&QName::parse(r"Framework\Mailer")));
+    }
+
+    /// `rule:programs/classes`' query lists from the same scan, so it opts
+    /// the program in on its own, with no type argument and no filter
+    /// written. A class nothing names is loaded only by the scan.
+    #[test]
+    fn a_program_that_queries_classes_alone_opts_into_the_scan() {
+        let dir = TempDir::new("autoload-scan-classes");
+        fs::create_dir_all(dir.path.join("src")).expect("create root");
+        dir.write(
+            "Bootstrap.nvs",
+            "<?nvs\nautoload('./src', {prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n",
+        );
+        dir.write(
+            "src/Mailer.nvs",
+            "<?nvs\nnamespace Framework;\nclass Mailer {}\n",
+        );
+        dir.write(
+            "list.nvs",
+            concat!(
+                "<?nvs\n",
+                "require './Bootstrap.nvs';\n",
+                "var $found = Core\\Program::classes();\n",
+            ),
+        );
+
+        let (module, diags) = resolve_entry(&dir, "list.nvs");
         assert!(!diags.has_errors(), "{diags:?}");
         assert!(module.symbols.contains(&QName::parse(r"Framework\Mailer")));
     }
