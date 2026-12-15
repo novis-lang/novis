@@ -6,7 +6,7 @@ context: [crates/nvs-diagnostics/src/work.rs, docs/rules/testing/bench-counters.
 stages:
   - id: 1
     title: "one tool counts every command and scenario with today's counters, and today's matrix is recorded"
-    status: open
+    status: done
     context: [tools/nv/cmd/serve-mem.ts, tools/nv/cmd/lsp-start.ts, tools/nv/cmd/start-cost.ts, tools/nv/lib/wsl-run.ts, tools/nv/lib/relink.ts, tools/nv/main.ts, docs/rules/programs/less-work-is-taken.md]
   - id: 2
     title: "the compile line counts parses in every build, stat calls, store reads and writes and files placed, for every command and the editor"
@@ -19,7 +19,7 @@ stages:
   - id: 4
     title: "the matrix judges its bounds, the full matrix is recorded, and the floor holds what is true today"
     status: open
-    context: [tools/nv/cmd/serve-mem.ts, tools/nv/cmd/lsp-start.ts, docs/rules/testing/perf-two-mechanisms.md, docs/rules/programs/less-work-is-taken.md]
+    context: [tools/nv/cmd/serve-mem.ts, tools/nv/cmd/lsp-start.ts, docs/rules/testing/perf-two-mechanisms.md, docs/rules/programs/less-work-is-taken.md, tools/nv/cmd/work-matrix.ts]
   - id: 5
     title: "the commands page names the tool, and the website and the proofs are paid"
     status: open
@@ -49,7 +49,7 @@ checks:
     timeout: 1800
   - id: watch-count
     stage: 2
-    name: "each nvs test --watch pass under --count prints the files it lowered and the functions it emitted and reused"
+    name: each nvs test --watch pass under --count prints the files it lowered and the functions it emitted and reused
     run: [cargo, test, --test, test_watch]
     tests: [a_watched_pass_counts_its_lowering_and_code_with_count]
     timeout: 1800
@@ -67,7 +67,7 @@ checks:
     timeout: 1800
   - id: why
     stage: 3
-    name: "a server start that misses its manifest names why in its program loaded record"
+    name: a server start that misses its manifest names why in its program loaded record
     run: [cargo, test, --test, whole_hit]
     tests: [a_server_start_that_misses_its_manifest_names_why]
     timeout: 1800
@@ -81,7 +81,7 @@ checks:
     stage: 4
     name: "at 1 and 16 copies every command and scenario prints every count, a cold start parses every file it loads, and a warm restart takes its manifest with no work"
     run: [bun, nv, work-matrix, --copies, "1,16", --complete]
-    timeout: 3600
+    timeout: 600
     floor: true
   - id: proofs
     stage: 5
@@ -261,8 +261,9 @@ machine (`rule:testing/bench-counters`), so one platform bounds it. `--linux` ru
 inside WSL in one call, on one Linux build. One call matters: each `--linux` call relinks the Linux
 `nvs` and gives it a new build stamp, which discards its store. Stages 1 and 4 record both platforms.
 A count that differs between them is a finding, written in the Handoff. The matrix is not in CI: it
-needs a release build and 16 copies. Timeout: 3,600 s for `--complete`. Stage 1 measures the wall time
-and sets the check's timeout to about twice that, at most 3,600 s.
+needs a release build and 16 copies. Timeout: 600 s for `--complete`. Stage 1 measured 143 s on
+Windows and 197 s in WSL past the build. A scenario that waits out its one-minute bound for a record
+adds a minute.
 
 **Where the measurements live.** Stage 1 writes today's matrix into `## Handoff`, for this goal's
 sessions. Stage 4 records the full matrix with `--record data/perf/work-matrix.md`, by hand, because
@@ -287,6 +288,77 @@ it, so it runs after it. Stage 4 needs stages 1 to 3. The four goals of this fam
 in sequence, never as side lanes. Another session may be editing `crates/nvs-cli/src/main.rs`: read
 its region again just before an edit, and commit only this slice's files.
 
+**What stage 1 settled while building the tool.** Each is recorded in the tool's module doc.
+
+- **Each command's first row starts on a fresh data folder.** The commands of one size share
+  `<n>/.data`, and every command wipes it before its `cold` (or `first`, or `start`) row. So no row
+  depends on which command ran before it; `--order` is the one place that crosses commands.
+- **The server reads `serve.toml`,** the copy's `nvs.toml` without its `[[schedule]]` tables, plus the
+  mode, the JSON log and `revalidate_freq`. A scheduled job's compile would add records no edit caused.
+  The CLI commands read the copy's `nvs.toml` unchanged.
+- **Each edit is made on the text the one before it left,** so each changes one thing. The body edit's
+  anchor matches the string as written or after an earlier body edit (`BODY` in `lsp-start.ts`).
+- **`editorWork` in `lsp-start.ts` is a function of its own.** `measure` keeps its rounds, since they
+  sample memory and close files between edits. An edit's lines run from its own `didChange` line to the
+  next edit's, both parts added, as `crates/nvs-lsp/tests/walk.rs` adds them.
+- **A server compile that writes no record within a minute is a cell, not a stop:** `whole` prints
+  `no-record`, and the other scenarios go on. An idle line that unloads nothing prints `no-unload`.
+- **The test filter is `\C1\PublishTest::anInvalidTokenIsRefusedBeforeTheBuild`,** a test that passes;
+  `\C1\` matches copy 1 alone.
+
+**Today's matrix, measured by stage 1.** Stage 4 records the full one in `data/perf/work-matrix.md`.
+
+**Today's matrix, Windows** (`bun nv work-matrix`, 1 / 16 copies). The columns `placed`, `stat`,
+`store_reads` and `store_writes` are `-` in every row, and `parsed` is `-` in every row but `lsp`'s.
+Wall time, a note: 8 s at 1 copy, 135 s at 16, 143 s in all, past a release build with nothing to do.
+
+| command | scenario | whole | parsed | read | checked | lowered | emitted | reused | records |
+|---|---|---|---|---|---|---|---|---|---|
+| check | cold | - | - | 81 / 1281 | 81 / 1281 | 81 / 1281 | - | - | 0 / 0 |
+| check | warm | - | - | 81 / 1281 | 0 / 0 | 0 / 0 | - | - | 81 / 1281 |
+| check | body | - | - | 81 / 1281 | 1 / 1 | 81 / 1281 | - | - | 80 / 1280 |
+| check | comment | - | - | 81 / 1281 | 1 / 1 | 81 / 1281 | - | - | 80 / 1280 |
+| run | cold | miss:none | - | 32 / 32 | 32 / 32 | 32 / 32 | 304 / 304 | 0 / 0 | 0 / 0 |
+| run | warm | hit | - | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 304 / 304 | 0 / 0 |
+| run | body | miss:changed:… | - | 32 / 32 | 1 / 1 | 32 / 32 | 1 / 1 | 303 / 303 | 31 / 31 |
+| run | comment | miss:changed:… | - | 32 / 32 | 1 / 1 | 32 / 32 | 19 / 19 | 285 / 285 | 31 / 31 |
+| test | cold | - | - | 86 / 1286 | 87 / 1287 | - | - | - | 0 / 0 |
+| test | warm | - | - | 86 / 1286 | 0 / 0 | - | - | - | 87 / 1287 |
+| test | body | - | - | 86 / 1286 | 1 / 1 | - | - | - | 86 / 1286 |
+| test | comment | - | - | 86 / 1286 | 1 / 1 | - | - | - | 86 / 1286 |
+| watch | first | - | - | 86 / 1286 | 87 / 1287 | - | - | - | 0 / 0 |
+| watch | body | - | - | 86 / 1286 | 1 / 1 | - | - | - | 0 / 0 |
+| serve | cold | miss | - | - | 81 / 1281 | 81 / 1281 | 685 / 10840 | 0 / 0 | - |
+| serve | body | - | - | - | 1 / 1 | 81 / 1281 | 1 / 1 | 684 / 10839 | - |
+| serve | comment | - | - | - | 1 / 1 | 81 / 1281 | 19 / 19 | 666 / 10821 | - |
+| serve | reload | - | - | - | 0 / 0 | 162 / 2562 | 2 / 2 | 1368 / 21678 | - |
+| serve | restart | hit | - | - | 0 / 0 | 0 / 0 | 0 / 0 | 685 / 10840 | - |
+| serve | restart+body | - | - | - | 1 / 1 | 81 / 1281 | 1 / 1 | 684 / 10839 | - |
+| serve | unload | hit | - | - | 0 / 0 | 0 / 0 | 0 / 0 | 685 / 10840 | - |
+| serve | unload+body | - / no-record | - | - | 1 / - | 81 / - | 1 / - | 684 / - | - |
+| lsp | start | - | 100 / 1300 | 192 / 2592 | 86 / 1286 | - | - | - | - |
+| lsp | body | - | 2 / 2 | 0 / 0 | 2 / 2 | - | - | - | - |
+| lsp | comment | - | 2 / 2 | 0 / 0 | 2 / 2 | - | - | - | - |
+
+**Linux** (`--linux`, the same call): every cell equals Windows's but one. `run`'s `why` names the
+path with `/`. The one difference is `serve unload+body`, `no-record / no-record` on Linux. It is not a
+platform difference: the first Windows run also missed it at 1 copy, and an early trial at 1 copy got
+the record. Wall time, a note: 69 s at 1 copy, 127 s at 16, 197 s in all, past a 4.5 min relink.
+
+**Findings for the later goals:**
+
+- **After `program unloaded`, the next edit's watcher compile is often missing.** The request reloads
+  the program from the store (`whole=hit`), and then an edit writes no record within a minute, on
+  both platforms and at both sizes. It looks like a race: the reloaded program's watch is armed late
+  or not at all. `edit-served-in-200ms` owns the server's edit path; the matrix shows it as `no-record`.
+- **`serve reload` compiles twice.** The edit and an immediate `nvs reload` with the watcher on write
+  two `program reloaded` records with the same program digest, so lowering and emitting happen twice.
+- **Every warm and edit row reads every file** (`read` equals the whole tree in `check`, `test` and
+  `watch body`), and `check` and `serve` lower every file on one edit (`lowered` 1281 at 16 copies).
+  `run` stays flat, because `cli.nvs` loads 32 files at any size. These are the rows
+  `flat-commands` and `flat-serve` will judge.
+- **`lsp` edits are already flat** (2 parsed, 2 checked, 0 read at both sizes).
+
 ## Stages
 
 ### 1. one tool counts every command and scenario with today's counters, and today's matrix is recorded
@@ -296,24 +368,24 @@ exist today. A counter not printed yet is `-`.
 
 **Split:** none. The tool is one file and its self-test.
 
-- [ ] `tools/nv/cmd/serve-mem.ts:900` and `:276`: export the `Server` class and `endpointLine`, with no
+- [x] `tools/nv/cmd/serve-mem.ts:900` and `:276`: export the `Server` class and `endpointLine`, with no
   change to what `serve-mem` does.
-- [ ] `tools/nv/cmd/lsp-start.ts:610` and `:477`: split the `--edits` round out of `measure` as an
+- [x] `tools/nv/cmd/lsp-start.ts:610` and `:477`: split the `--edits` round out of `measure` as an
   exported function that takes the tree, the data folder, the binary, the file and the edit; add
   `--data <dir>` and `--kind body`. `lsp-start`'s own output stays the same.
-- [ ] `tools/nv/cmd/work-matrix.ts:1` (new) and `tools/nv/main.ts:79`: the tool, its module doc, its
+- [x] `tools/nv/cmd/work-matrix.ts:1` (new) and `tools/nv/main.ts:79`: the tool, its module doc, its
   argument parser (`--copies`, `--only`, `--linux`, `--exe`, `--record`), the tree with `cli.nvs`, the
   edits, every row of § *The rows*, and the table. `rule:programs/less-work-is-taken`,
   `rule:testing/bench-counters`.
-- [ ] `tools/nv/test/work-matrix.test.ts:1` (new): the parser of a `compile:` line with and without
+- [x] `tools/nv/test/work-matrix.test.ts:1` (new): the parser of a `compile:` line with and without
   `whole=miss why=`, of a `program reloaded` JSON record, and of a `message work:` line; the sum of a
   scenario's records; the argument parser; `-` for an absent counter. Then
   `bun test tools/nv/test/work-matrix.test.ts` once.
-- [ ] Run `bun nv work-matrix` once on Windows and once with `--linux`, each with `run_in_background`
+- [x] Run `bun nv work-matrix` once on Windows and once with `--linux`, each with `run_in_background`
   and its output in a file under `.agent-tmp/`. Write both tables into `## Handoff` § *State*, with each
   run's wall time and every count that differs between the two platforms. Set the timeout of the check
   `complete` from the wall time, as § *Where it runs* says.
-- [ ] `looper goal context add work-matrix tools/nv/cmd/work-matrix.ts --stage 4`.
+- [x] `looper goal context add work-matrix tools/nv/cmd/work-matrix.ts --stage 4`.
 
 ### 2. the compile line counts parses in every build, stat calls, store reads and writes and files placed, for every command and the editor
 
@@ -428,27 +500,35 @@ runs on another thread there (`thread::scope`, `spawn`), as `file.rs:NN` with on
 
 ### State
 
-Written by an interactive session on 2026-12-15 from the shared brief of the four goals. The design
-is settled in § *Standing decisions*. Nothing of this goal is built. Every anchor above was read on
-that day; `crates/nvs-cli/src/main.rs` moves under another session, so read its region again first.
-
-Today's matrix: not measured yet. Stage 1's last items write both platforms' tables here.
+Stage 1 is done (commit `feat(nv): work-matrix counts every command's compile work by scenario and
+size`, then the stage's goal-file commit). `bun nv work-matrix` runs every row of § *The rows*, and
+`tools/nv/test/work-matrix.test.ts` passes (12 tests). The decisions the tool settled are in
+§ *Standing decisions*, under *What stage 1 settled*. Today's matrix of both platforms, and the
+findings for the later goals, are under *Today's matrix* there. Windows and Linux agree in every
+count. `serve unload+body` is `no-record` some runs, on both platforms: a server race after an unload.
 
 ### Next
 
-Stage 1, the tool, files `tools/nv/cmd/serve-mem.ts`, `tools/nv/cmd/lsp-start.ts`,
-`tools/nv/cmd/work-matrix.ts` (new) and `tools/nv/test/work-matrix.test.ts` (new). No gate: it depends
-on no other goal.
+Stage 2, Rust only, after its `Explore` split (stage 2's **Split:** line). The tool already reads the
+names stage 2 prints: `parsed`, `stat`, `store_reads`, `store_writes` and `placed_files`, on the
+`compile:` line, the `message work:` and `index work:` lines and the server's records. Under `--watch`
+the tool subtracts the first pass's process totals from every key in `SO_FAR`
+(`tools/nv/cmd/work-matrix.ts`), so a new kind that runs from the process's start goes in that set.
 
-- [ ] `tools/nv/cmd/serve-mem.ts:900` and `:276`: export `Server` and `endpointLine`.
-- [ ] `tools/nv/cmd/lsp-start.ts:610` and `:477`: the exported edit round, `--data` and `--kind body`.
-- [ ] `tools/nv/cmd/work-matrix.ts:1` and `tools/nv/main.ts:79`: the tool with today's counters.
-  `rule:programs/less-work-is-taken`.
-- [ ] `tools/nv/test/work-matrix.test.ts:1`: the parsers, the sums and the arguments.
-- [ ] `docs/goals/work-matrix.md:1`: both platforms' tables written into § *State*, and the check
-  `complete`'s timeout set from the wall time.
+- [ ] `crates/nvs-diagnostics/src/work.rs:40` and `:63`: `Stat`, `StoreRead`, `StoreWrite`, and
+  `Parsed` in `FileWork`; the test `a_delta_counts_parses_stats_and_store_reads_and_writes`.
+- [ ] `crates/nvs-syntax/src/parser/mod.rs:697`: the parse counts in every build.
+- [ ] `crates/nvs-cli/src/script.rs:4292`, `:4463`, `reload.rs:853`, `whole.rs:301`,
+  `cache/per_file/manifest.rs:349` and the `Explore` list's sites: `Stat`.
+- [ ] `crates/nvs-cli/src/cache.rs:750`, `:810`, `:863`: `StoreRead` and `StoreWrite`.
+- [ ] `crates/nvs-cli/src/cache/per_file.rs:113`, `:819`, `:1209`: `placed_files`.
+- [ ] The fan-outs return their deltas; `main.rs:965`, `:986`, `:4343`: the line's new fields.
+- [ ] `crates/nvs-lsp/src/document.rs:1391`, `:2327`, `counting.rs:8`: the editor's `lowered`.
+- [ ] `crates/nvs-cli/tests/whole_hit.rs:253`, `crates/nvs-cli/tests/test_watch.rs:250` and
+  `crates/nvs-lsp/tests/walk.rs:489`: the tests of `count-line`, `watch-count` and `editor-count`,
+  each once by name; `docs/rules/testing/bench-counters.md:44` and `bun nv rules --render`.
 
-The check `selftest` is red until its test file exists. The checks of stages 2 and 3 are red until
-their tests exist.
+The checks `kinds`, `count-line`, `watch-count` and `editor-count` are red until stage 2's tests
+exist, and those of stage 3 until stage 3's do. `selftest` is green.
 
 ### Backlog
