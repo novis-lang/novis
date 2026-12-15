@@ -155,41 +155,21 @@ calls, so its branch merges `main` before it lands.
 
 ### State
 
-Stage 1 is done and committed. `InstKind::ArrayHasKey` (`crates/nvs-ir/src/ir.rs`, beside
-`ArrayGet`), `nvs_array_has_key_at` (`crates/nvs-runtime/src/helpers.rs`), its codegen arm
-(`crates/nvs-codegen/src/emit.rs`) and `lower_has_key` (`crates/nvs-ir/src/lower/expr.rs`, called
-from `lower_core_call`) are built. `cargo build` and `cargo clippy --all-targets -- -D warnings` are
-green. The two lowering tests, the three `core_arr` tests and `bun nv proofs --gate --goal
-has-key-read` each ran once, green. The rule paragraph, its Declined bullet and the changes entry
-are in. The `hasKey` bench now declares `calls 0`.
+Both stages are done and committed. `InstKind::ArrayHasKey` (`crates/nvs-ir/src/ir.rs`),
+`nvs_array_has_key_at` (`crates/nvs-runtime/src/helpers.rs`), its codegen arm
+(`crates/nvs-codegen/src/emit.rs`) and `lower_has_key` (`crates/nvs-ir/src/lower/expr.rs`) are
+built. The rule paragraph, its Declined bullet, the `faster` changes entry, the `calls 0` bench,
+the testing chapter's `calls=100` example and the perf figures are in.
 
-Stage 2's first `looper verify` and `bun nv close --goal has-key-read` were red on three things, all
-fixed in one pass: `docs/rules/core-api.md` was not rendered (`bun nv rules --render`); the testing
-chapter's example 03 (`docs/reference/lang/95-testing.md`, its `.out` under
-`docs/examples/lang/testing/bench-and-nvs-test-bench/`, and `website/public/llms-full.txt`) counted
-`calls=200` and now counts `calls=100`, since `priceOf`'s `hasKey` is no call; and the changes entry
-is now kind `faster` (a `changed` entry may not name a feature whose behaviour hash did not move) in
-three sentences, reviewed and stamped. These fixes are committed.
+`cargo build` and `cargo clippy --all-targets -- -D warnings` are green. The two lowering tests and
+the three `core_arr` `has_key` tests ran once and passed. `bun nv proofs --gate --goal has-key-read`
+and `bun nv close --goal has-key-read` are green. This goal is not the chain's full gate, so it
+closes without `looper verify`.
 
-This goal is not the chain's full gate (`[loop] gate = "chain"`), so stage 2 closes it without
-`looper verify`. `cargo build` and `cargo clippy --all-targets -- -D warnings` are green,
-`a_has_key_call_is_one_array_read_and_no_core_call` and the three `core_arr` `has_key` tests ran
-once, green. The `links` finding a second `looper verify` hit
-(`docs/goals/README.md:68 -> edit-served-in-200ms.md`) is another session's untracked goal file and
-is left to it, with its uncommitted edits under `crates/nvs-cli`, `crates/nvs-runtime`,
-`crates/nvs-stdlib` and `extensions/pdf`.
-
-The refused `DONE`'s acceptance found `proofs` and `close` red. `proofs`: 59 stale perf figures, the
-`lang:testing/*` features (`docs/reference/lang/95-testing.md` changed) and the `Core\IO*` features
-(`crates/nvs-stdlib/src/io.rs`, moved by the lock fix `76ac260f0f`); `bun nv proofs --record-perf
---goal has-key-read` measured them. `close`'s site part: three testing pages were reread and
-stamped (none quotes the old count), the lock entry in `changes.json` was reviewed and stamped, and
-`code-writes-fast`, `class-query` and `reach-follows-dispatch` each got a roadmap theme, committed,
-with `docs/rules/ide.md` rendered and `crates/nvs-cli/tests/test_command.rs` formatted (both from
-other sessions' commits). The themes *Faster reloads* (`edit-served-in-200ms`) and *Debug viewer
-from the editor* (`viewer-finds-services`) are in `website/src/data/roadmap.json` and `README.md`
-uncommitted, since those goals are still another session's uncommitted chain entries: it commits
-them with its goals. `bun nv proofs --gate` and `bun nv close --goal has-key-read` are green.
+The last refused `DONE` saw `close` red on `rustfmt` and `build`. Both came from another session's
+uncommitted `crates/nvs-cli` edits while that work was in progress. That session committed them as
+`dd0b32f845`, and `close` then reran green with no change from this goal. The roadmap themes for
+`edit-served-in-200ms` and `viewer-finds-services` in `README.md` belong to that session.
 
 ### Next
 
