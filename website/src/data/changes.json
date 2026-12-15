@@ -1,6 +1,15 @@
 {
   "entries": [
     {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "tools:cli/nvs-code",
+        "tools:editor/nvs-lsp"
+      ],
+      "text": "`nvs code reach` and the editor's \"used by\" count now follow calls through an interface, a callable and `Core\\Reflect`. So every test that runs a method is in the list. The last line says `at least` only when a `Core\\Reflect` call gets both its class and method names from variables."
+    },
+    {
       "kind": "fixed",
       "breaking": false,
       "features": [

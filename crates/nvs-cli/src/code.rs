@@ -442,13 +442,19 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Print the routes and the tests that reach a method through a chain of
-    /// calls.
+    /// Print the routes and the tests that can reach a method through a
+    /// chain of calls.
+    ///
+    /// Calls through an interface, a parent class, a `mixed` value, a
+    /// callable and `Core\Reflect` are followed too. So a test that runs the
+    /// method is always in the list. The list can also contain a test that
+    /// never runs the method.
     ///
     /// Each route has a line that starts with `route`, and each test has a
-    /// line that starts with `test`. A last line starts with `at least` when
-    /// a call that is only known when the program runs may also reach the
-    /// method.
+    /// line that starts with `test`. A `Core\Reflect` call can get both the
+    /// class name and the method name from variables. Such a call is not
+    /// followed. Then the list can be incomplete, and a last line starts
+    /// with `at least`.
     ///
     /// With several methods, each method gets a line with its name. Its
     /// own lines follow, indented by two spaces.
@@ -2010,7 +2016,7 @@ fn reach_of(project: &mut Project, symbol: &str) -> Answer {
     lines.extend(tests.iter().map(|test| format!("test   {test}")));
     if found.at_least {
         lines.push(
-            "at least: more routes or tests may reach this method. Some calls are only known when the program runs."
+            "at least: more routes or tests may reach this method. A `Core\\Reflect` call gets its class and method names from variables."
                 .to_owned(),
         );
     }

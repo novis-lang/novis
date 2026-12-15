@@ -2058,7 +2058,7 @@
   "docs/examples/tools/cli/nvs-code/05-inline-a-variable-and-a-method.nvs": "118fb663ebabc580",
   "docs/examples/tools/cli/nvs-code/06-add-a-parameter-to-a-method.nvs": "f9cc048862ac9c17",
   "docs/examples/tools/cli/nvs-code/07-extract-an-interface.nvs": "4e93367237dc1b99",
-  "docs/examples/tools/cli/nvs-code/about.md": "cf58048ff81548dd",
+  "docs/examples/tools/cli/nvs-code/about.md": "5aaa31c1a5dd6303",
   "docs/examples/tools/cli/nvs-code/billing/Cart.nvs": "c196dfac0e596c8c",
   "docs/examples/tools/cli/nvs-code/parts/Priced.nvs": "7f00317956184c42",
   "docs/examples/tools/cli/nvs-debug-link/about.md": "77630b006dc8abb4",
@@ -2896,7 +2896,7 @@
   "help:tools:agents/nvs-agent-primer": "0e3c035f3ab1f3c9",
   "help:tools:cli/nvs-cache": "54274a97aff19162",
   "help:tools:cli/nvs-check": "c1a41a1e81310d16",
-  "help:tools:cli/nvs-code": "29ab7fffbf0bc65a",
+  "help:tools:cli/nvs-code": "949e20e733cb6a95",
   "help:tools:cli/nvs-config-check-and-nvs-config-dump": "e3c64e472318acbe",
   "help:tools:cli/nvs-debug": "e88b70c2079553ec",
   "help:tools:cli/nvs-debug-link": "e99edebec3207766",
@@ -3462,5 +3462,5 @@
   "website/src/content/docs/tools/editor/index.mdx": "47f05539a4ad668e",
   "website/src/content/docs/tools/profiler/index.mdx": "38959b30880db87b",
   "website/src/content/docs/tools/test-runner/index.mdx": "6f32f32c27da2ec7",
-  "website/src/data/changes.json": "499970906e340708"
+  "website/src/data/changes.json": "33ecd2a15e65e0cd"
 }
