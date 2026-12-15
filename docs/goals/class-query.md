@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-stdlib/src/reflect.rs, crates/nvs-runtime/src/object.rs, crates/nvs-codegen/src/lib.rs, docs/rules/core-classes/reflect.md]
   - id: 2
     title: "Core\\Program::classes is checked: its row class, membership, the five filters and the literal error"
-    status: open
+    status: done
     context: [docs/rules/programs/implementing.md, docs/rules/programs/implementing-with.md, docs/rules/programs/constructors.md, crates/nvs-types/src/program.rs, crates/nvs-types/src/expr/calls.rs, crates/nvs-stdlib/src/registry.rs, crates/nvs-hir/src/requires.rs, crates/nvs-types/src/test_code.rs, crates/nvs-diagnostics/src/code/types_e10.rs]
   - id: 3
     title: "create() and matches are typed and checked against every listed class"
@@ -358,6 +358,29 @@ shared with any chain goal that checks or lowers calls, so a side branch merges 
   against `C`.
 - The new code is `E1027` (`E_CLASS_QUERY_FILTER_NOT_LITERAL`), and the rule fragment names it.
 
+**How stage 2 built the checker** (a session's call, by the ordering's simplicity).
+- **The filters are written as the options bag, `classes<Plugin>({ hasMethod: 'render' })`.** A
+  named argument fills a parameter and never an option of a bag (`map_arguments`,
+  `crates/nvs-types/src/expr/args.rs`), so the `hasMethod: 'render'` form of § *The shape* is
+  `E_UNKNOWN_ARG_NAME` there. Every `Core` options bag is written this way
+  (`rule:core-api/shape-rules`). Teaching named arguments to fill a bag for one member was declined:
+  it is a second call grammar for one member. The rule fragment's example and every later stage write
+  the braces.
+- The list without `T` is `nvs_hir::concrete_classes` (every non-abstract class outside `Core`) kept
+  to `SymbolKind::Class`, then the same test-only and `discoverable` filter as `implementing`
+  (`crate::test_code::listed_classes`).
+- `withAttribute` is read by `crate::retrieval::written_on_class`: `sites_for` on the class itself,
+  each own property and promoted parameter, and each method name that carries an attribute anywhere
+  on the `extends` chain, read where it is declared. `X::class` resolves through
+  `crate::attributes::declaration_named`, which reports `E1008` for a name that is not an attribute.
+- A written `C` that is not a callable returning `T` is `E0838` already, in `expand_classes`'
+  `returns`. Stage 3 rewrites its card.
+- The record is `ExprInfo::ProgramClasses { classes, maker, attribute }`, tag 42, recorded instead of
+  `ExprInfo::Call`. `nvs-ir` does not read it yet. A query is a use of each listed class's type in
+  `deprecated::template`, so a `[[restrict]]` row already sees it.
+- `lower_generic_interface` (`crates/nvs-types/src/lower.rs`) fills a left-out trailing parameter
+  from `class_type_defaults`, so `FoundClass<Plugin>` is the type the query returns.
+
 **The goal file's edit claim (d40).** The user released the claim the retired interactive session of
 `has-key-read` held on this file, so the loop commits this goal's file and its handoff itself.
 
@@ -408,18 +431,18 @@ once the members build. Its brief names AGENTS.md § *Text an end user reads* an
   `Core\Program\FoundClass` class (`// rank:` after Program's 560) with `name`, `matches` and the
   `create` instance row, their cards, and aborting bodies as `:298` has for the old members.
   `rule:core-api/reference-card`.
-- [ ] `crates/nvs-types/src/expr/calls.rs:1100` and `crates/nvs-types/src/program.rs:68`: `classes`
+- [x] `crates/nvs-types/src/expr/calls.rs:1100` and `crates/nvs-types/src/program.rs:68`: `classes`
   dispatches to a new `expand_classes` beside `expand` (`:90`). It reuses `selector_of` (`:528`) for
   `T` and each `alsoIs` entry, and `listed_implementors` (`crates/nvs-types/src/test_code.rs:159`) for
   the list, extended to every discoverable class when `T` is absent.
-- [ ] `crates/nvs-types/src/program.rs:90`: the five filters of § *The shape*, the literal check and
+- [x] `crates/nvs-types/src/program.rs:90`: the five filters of § *The shape*, the literal check and
   the row type `FoundClass<T, C, A>`. A new `ExprInfo` variant beside `ProgramInstances`
   (`crates/nvs-types/src/expr_table.rs:1766`) records the listed classes and `C` and `A`.
 - [x] `crates/nvs-diagnostics/src/code/types_e10.rs:321`: the literal-value code with its card.
 - [x] `crates/nvs-hir/src/requires.rs:1322`: `classes` joins `PROGRAM_SCAN_MEMBERS`; a test beside
   `constructors_alone_opts_the_program_into_the_scan` (`:4180`),
   `a_program_that_queries_classes_alone_opts_into_the_scan`.
-- [ ] `crates/nvs-types/src/program.rs:1161`: the seven checker tests of the check `filters`, beside
+- [x] `crates/nvs-types/src/program.rs:1161`: the seven checker tests of the check `filters`, beside
   the `program_implementing_*` tests, on neutral classes (`Plugin`, `App\Admin\Page`). Then
   `cargo test --lib program_classes_` once.
 
@@ -600,38 +623,36 @@ names, and § *Feature proofs*. The session reviews each against prose.md § *A 
 
 ### State
 
-Stage 1 is done. Stage 2 is half built, in three commits: the registry rows (`CoreClass::properties`,
-`Core\Program\FoundClass` at rank 565, the `classes` row with its five-option bag,
-`GENERIC_DEFAULTS`), the rule fragment `docs/rules/programs/classes.md` (designed, goal
-`class-query`), and `E1027` with `classes` in `PROGRAM_SCAN_MEMBERS` and its scan test (green). How
-the rows were built is under § *Standing decisions*, *How stage 2 built the registry rows*.
-Nothing in `nvs-types` knows `classes` yet: a call to it is checked as an ordinary `Core` call with two
-required type arguments, and would lower to the aborting helper.
+Stages 1 and 2 are done. `Core\Program::classes` is checked: zero, one or two type arguments,
+`FoundClass<T>` filled from its defaults, the five filters read as literals off the options bag
+(`E1027`, `E0743`, `E1008`), a written `C` checked (`E0838`), and the answer recorded as
+`ExprInfo::ProgramClasses` (`crates/nvs-types/src/expr_table.rs:1829`) with the type
+`array<FoundClass<T, C, A>>`. The seven `filters` tests are green. The filters are written in braces,
+`classes<Plugin>({ hasMethod: 'render' })`: see § *Standing decisions*, *How stage 2 built the
+checker*. `nvs-ir` does not lower the record yet, and no program in the tree calls `classes`.
 
 ### Next
 
-Stage 2's checker half, all in `crates/nvs-types`:
+Stage 3, all in `crates/nvs-types` and `crates/nvs-diagnostics`:
 
-- [ ] `crates/nvs-types/src/expr/args.rs:2611` (`check_written_type_args`): `Core\Program::classes`
-  takes zero, one or two written type arguments. Skip `report_type_arg_count` for it when fewer are
-  written; an unbound variable already becomes `mixed`.
-- [ ] `crates/nvs-types/src/lower.rs:1161` (`lower_generic_interface`): when fewer arguments than
-  parameters are written and `nvs_stdlib::registry::class_type_defaults` covers the rest, fill them
-  (`CallableReturning(p)` is `callable(): <arg of p>`, `Null` is `null`) before the count check.
-- [ ] `crates/nvs-types/src/expr/calls.rs:1101` and `crates/nvs-types/src/program.rs:68`: `classes`
-  joins `is_enumeration`, and the dispatch returns `expand_classes`'s type, as `expand_with` does.
-- [ ] `crates/nvs-types/src/program.rs:90`: `expand_classes` — `selector_of` for `T` and each `alsoIs`
-  entry, `listed_implementors` (`crates/nvs-types/src/test_code.rs:159`) widened to every discoverable
-  class when `T` is absent, the five filters, `E1027` for a non-literal, empty string or empty array,
-  the row type `array<FoundClass<T, C, A>>`, and a new `ExprInfo` beside `ProgramInstances`
-  (`crates/nvs-types/src/expr_table.rs:1766`) with the classes, `C` and `A`. `nvs-ir` must not lower
-  the new variant yet: a later stage does, and no program calls `classes` before stage 6.
-- [ ] `crates/nvs-types/src/program.rs:1161`: the seven checker tests of the check `filters`, then
-  `cargo test --lib program_classes_` once. Then stage 2's status goes to `done`.
+- [ ] `create(...)` on a `FoundClass` receiver (`crates/nvs-types/src/expr/calls.rs:54`,
+  `infer_method_call`): the receiver's `C` gives the parameters, the result is `T`. The per-class
+  check is at the query, in `expand_classes` (`crates/nvs-types/src/program.rs:487`), reusing
+  `constructor_fitting` (`:772`) for a written `C` (`E0839`, `E0471`). Without `C`, the no-argument
+  demand (`E0744`) is raised at a `create()` call, so the query must record which listed classes need
+  arguments for the call site to name.
+- [ ] `matches`: `crate::retrieval::written_on_class` (`crates/nvs-types/src/retrieval.rs:646`)
+  becomes the gatherer of § *The row class*'s order (class, own members in written order, inherited
+  from the nearest parent outward), with `fold_payload` (`:914`) per place; `ProgramClasses` carries
+  the per-class list. A read of `matches` on a row whose `A` is `null` is a new code.
+- [ ] `crates/nvs-diagnostics/src/code/types_e10.rs:341`: the two new codes after `E1027`, with their
+  cards; the cards of `E0744`, `E0838` and `E0839` name `classes`.
+- [ ] The seven `created` tests beside the `filters` ones (`crates/nvs-types/src/program.rs:1697`),
+  then the three reject `.nvst` cases of stage 3.
 
 Tests expected red until the gate looks at them: the reference and `nvs meta` snapshots that list every
 `Core` member (the new `classes` row, `FoundClass` and its card), any registry roster test that walks
 instance classes and wants a constructor or a dispatch row, and `bun nv proofs` for the new members
-(stage 8 pays them). `E1027` is raised by nothing until `expand_classes` lands.
+(stage 8 pays them).
 
 ### Backlog
