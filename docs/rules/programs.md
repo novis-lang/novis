@@ -632,8 +632,10 @@ query is answered while compiling, and a value known only at run time would answ
 **The scope is the discovery scan's** ([`programs/autoload`](programs.md#programs-autoload)): a class in a folder with
 `discoverable`, the entry, and the files it `require`s. An abstract class is never listed, and a
 `#[TestOnly]` class is never listed, under `nvs test` too
-([`testing/a-test-only-declaration-is-test-code`](testing.md#testing-a-test-only-declaration-is-test-code)). A query is a use of every class it lists, so a
-`[[restrict]]` row applies to it ([`packaging/a-restriction-limits-where-a-declaration-is-used`](packaging.md#packaging-a-restriction-limits-where-a-declaration-is-used)).
+([`testing/a-test-only-declaration-is-test-code`](testing.md#testing-a-test-only-declaration-is-test-code)). A query is a use of every class it lists, and of
+each listed constructor whether or not `create()` is called, so a `[[restrict]]` row on a class or on
+`Class::constructor` applies to it ([`packaging/a-restriction-limits-where-a-declaration-is-used`](packaging.md#packaging-a-restriction-limits-where-a-declaration-is-used)).
+A row passed to another function no longer knows its query, so the use is counted at the query.
 The scan is opt-in: a program that calls no `classes`, no route-table
 member of `Core\Router` or `Core\Request` and no `Core\Command::run` performs no scan.
 
@@ -656,6 +658,12 @@ member of `Core\Router` or `Core\Request` and no `Core\Command::run` performs no
   naming the class, so a query that never creates lists it freely. The check joins each `create()` with
   every query of the row's type once the whole program is checked, so a row passed to a function in
   another file still reaches its query.
+- `create()` dispatches through the row's class. For each listed class and each distinct `C`, codegen
+  emits one static method, `create#<digest of C's parameter types>`, that runs the written `new` with
+  `C`'s arguments and fills defaults as a written `new` does. `$class->create(...)` looks that name up
+  on the descriptor of the row's class. `FoundClass` is invariant and no program can make a row, so
+  every row's `C` is one a query registered, and the lookup always finds it. No code address is ever a
+  value, and no new table or instruction exists for it.
 
 Nothing else is on the row: `Core\Reflect\ClassInfo::forClass($class->name)` reads the rest of a
 class, its parent and interfaces included ([`core-classes/reflect`](core-classes.md#core-classes-reflect)). A hierarchy reader on
@@ -663,7 +671,9 @@ class, its parent and interfaces included ([`core-classes/reflect`](core-classes
 
 - **Memory:** a row of a query without `withAttribute` is built once per compiled unit, as an
   immortal object every worker reads: one object and one string per listed class per distinct query,
-  for the unit's lifetime. The rows are one constant array per worker, and reading it costs one
+  for the unit's lifetime. It is built per unit and not per worker because an object built per
+  worker joins the live list of whichever context is current, and that context's teardown would free
+  it under the array. The rows are one constant array per worker, and reading it costs one
   reference count and allocates nothing. A row has no slot a program can write, so a shared row shows
   a request nothing another request did. `create()` costs the `new` it runs, one descriptor read and
   one indirect call. Compiling costs one function per listed class per distinct `C`.
@@ -697,6 +707,11 @@ per query. `crates/nvs-cli/tests/live_edit.rs` and the miss case of `whole_hit.r
   attribute is read by the query that lists the class.
 - **Class names to pass to `Core\Reflect::construct`.** It moves the constructor check from the query to
   run time, and the arguments lose their static types.
+- **Filters written as named arguments, `classes<Plugin>(hasMethod: 'render')`.** A named argument
+  fills a parameter and never an option of a bag, and teaching it to fill one for this member alone is
+  a second call grammar.
+- **A `switch` on the row's position in its query to dispatch `create()`.** A row passed to another
+  function no longer knows its query.
 - **A first-class callable of `create`, `$row->create(...)`.** It is `E0793`, because the card row
   declares a variadic parameter. A closure that calls `$row->create` with its arguments is the same
   callable, and a second path to it buys no speed and no safety.
