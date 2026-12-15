@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-stdlib/src/request.rs]
   - id: 2
     title: "a body cut before its Content-Length is a 400"
-    status: open
+    status: done
     context: [crates/nvs-cli/tests/malformed/mod.rs]
   - id: 3
     title: "after-response work leaves the connection's buffer idle"
@@ -96,9 +96,9 @@ gives. Where the connection is already closed, nothing is answered, as now.
 
 ### 2. a body cut before its Content-Length is a 400
 
-- [ ] the server answers `400` for a body that ended before its length, and the malformed kind
+- [x] the server answers `400` for a body that ended before its length, and the malformed kind
   "a body dropped half-way" asserts `400` or no answer
-- [ ] the gap record is deleted
+- [x] the gap record is deleted
 
 ### 3. after-response work leaves the connection's buffer idle
 
@@ -122,26 +122,26 @@ gives. Where the connection is already closed, nothing is answered, as now.
 
 ### State
 
-Stage 1 is done. `Inbound::cookie` builds a table of the head's cookie pairs on its first call,
-sorted by name with a stable sort, as offsets into `Head::bytes`. Every read is a binary search
-of that table. `push_header` empties the table. The test-only thread-local `COOKIE_PAIRS_SPLIT`
-counts the pairs split out of the head, and `many_cookie_reads_compare_each_pair_once` ran green
-once, by name. The three other gap records under `data/gaps/` say what is on disk for stages 2 to 4.
+Stages 1 and 2 are done. Stage 2: `body.rs`'s `is_malformed` now counts hyper's `UnexpectedEof`
+(a body cut before its `Content-Length` or its last chunk) as the client's fault, beside
+`InvalidInput` and `InvalidData`, through the new `is_clients_fault`. So `Supply::malformed` is
+true for a cut body, and `serve.rs` answers `malformed_head()`'s `400` that closes in place of the
+program's `500`. `Supply::hang_up` sets no `Incoming` error and stays out of it. The rule
+`rule:errors/http-message-defects` says so, the malformed kind "a body dropped half-way" asserts
+`400` or no answer, and `a_body_cut_before_its_length_is_the_clients_fault` ran green once.
+The `cut-body` check (`zero_growth`) ran once for the stage.
 
 ### Next
 
-1. Stage 2: `data/gaps/nvs-server/a-body-cut-before-its-length-is-a-500.json`. Start at
-   `crates/nvs-server/src/body.rs` (`Supply::pump`, where `Incoming` gives its error) and the
-   kind "a body dropped half-way" in `crates/nvs-cli/tests/malformed/mod.rs`.
-2. Stage 3: `data/gaps/nvs-runtime/after-response-work-keeps-the-connections-buffer-counted.json`,
+1. Stage 3: `data/gaps/nvs-runtime/after-response-work-keeps-the-connections-buffer-counted.json`,
    `Ctx::between_requests` and `crates/nvs-runtime/src/budget/gauge.rs`.
-3. Stage 4: `data/gaps/nvs-fuzz-checks/hypers-head-parser-is-not-fuzzed.json`,
+2. Stage 4: `data/gaps/nvs-fuzz-checks/hypers-head-parser-is-not-fuzzed.json`,
    `crates/nvs-fuzz-checks/src/request_head.rs` and `crates/nvs-server/src/serve.rs`
    (`serve_connection`).
 
-**Tests that may go red:** none expected. The stdlib cookie cases (`Core\Request::cookie`, the
-session open and the CSRF door) read through `Inbound::cookie` and should stay green. A red there
-means the table changed a visibility rule.
+**Tests that may go red:** a server test that sends a body shorter than its `Content-Length`
+and asserts `500` now gets `400`. None was found by name. The stdlib cookie cases read through
+`Inbound::cookie` and should stay green.
 
 ### Backlog
 

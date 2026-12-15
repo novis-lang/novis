@@ -1,6 +1,0 @@
-{
-  "module": "crates/nvs-server/src/body.rs",
-  "title": "A request body that ends before its `Content-Length` reaches the program that reads it as an error, and the request is answered `500`.",
-  "text": "`crates/nvs-cli/tests/malformed/mod.rs`'s kind \"a body dropped half-way\" accepts `500` or no answer: the program reads a body that ends early and fails, and where the connection sees the client's close first, it closes with no answer. The client cut the body, so the fault is the client's: the answer is `400`, given by the server before the program's error is turned into a `500`, and the case then asserts `400` or no answer. The answer may still race the connection's close, because the client has stopped sending.",
-  "goal": "wire-followups"
-}

@@ -2821,7 +2821,8 @@ where
                                     );
                                     ending.read(peer.supply.as_ref().map(Supply::carried));
                                     // `rule:errors/http-message-defects`: a body
-                                    // whose framing the client wrote wrong is a
+                                    // whose framing the client wrote wrong, or
+                                    // that ended before its length, is a
                                     // `400` that closes, whatever the program
                                     // answered after its read failed, and no
                                     // rerun reads it again.

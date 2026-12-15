@@ -192,8 +192,9 @@ pub struct Supply {
     wire: Rc<RefCell<Wire>>,
     /// Whether the [`Incoming`] is finished — ended, failed, or over the cap.
     spent: bool,
-    /// Whether it failed on framing the client wrote wrong, such as a chunk
-    /// size line that is not hex or ends in a bare LF.
+    /// Whether it failed on a fault of the client's: framing written wrong,
+    /// such as a chunk size line that is not hex or ends in a bare LF, or a
+    /// stream that ended before the body did.
     malformed: bool,
     /// Whether [`Supply::prime`] may poll before the program asks: the head
     /// declared a `Content-Length` and sent no `Expect`.
@@ -291,12 +292,16 @@ impl Supply {
         self.wire.borrow_mut().wanted = false;
     }
 
-    /// Whether the body failed on framing the client wrote wrong.
+    /// Whether the body failed on a fault of the client's: framing written
+    /// wrong, or a stream that ended before its `Content-Length` or its last
+    /// chunk.
     ///
     /// `rule:errors/http-message-defects` makes that a `400` that closes, as a
     /// defect in the head is: the program saw a read error, but the fault is
     /// the client's, so the connection answers for it whatever the program
-    /// wrote. A client that went away before its body ended is not a defect.
+    /// wrote. Where the connection is closed already, the answer is never
+    /// sent. A request the connection let go of ([`Supply::hang_up`]) fails
+    /// with no `Incoming` error, and is not counted here.
     #[must_use]
     pub fn malformed(&self) -> bool {
         self.malformed
@@ -481,18 +486,24 @@ pub fn parks_on_this_thread() -> u64 {
     PARKS.with(std::cell::Cell::get)
 }
 
-/// Whether `hyper` ended a body over framing it could not read. Its HTTP/1
+/// Whether `hyper` ended a body on a fault of the client's. Its HTTP/1
 /// decoder fails a malformed chunk with `InvalidInput` or `InvalidData`, and a
-/// body cut short with `UnexpectedEof`, which is a client that went away.
+/// body cut before its `Content-Length` or its last chunk with
+/// `UnexpectedEof`. All three are the client's, so all three answer `400`.
 fn is_malformed(failed: &hyper::Error) -> bool {
     std::error::Error::source(failed)
         .and_then(|source| source.downcast_ref::<std::io::Error>())
-        .is_some_and(|io| {
-            matches!(
-                io.kind(),
-                std::io::ErrorKind::InvalidInput | std::io::ErrorKind::InvalidData
-            )
-        })
+        .is_some_and(|io| is_clients_fault(io.kind()))
+}
+
+/// The read errors [`is_malformed`] counts as the client's.
+fn is_clients_fault(kind: std::io::ErrorKind) -> bool {
+    matches!(
+        kind,
+        std::io::ErrorKind::InvalidInput
+            | std::io::ErrorKind::InvalidData
+            | std::io::ErrorKind::UnexpectedEof
+    )
 }
 
 /// A body crossing `upload_total` with no length declared, which is the case
@@ -520,7 +531,7 @@ mod tests {
     use hyper::body::Bytes;
     use nvs_runtime::RequestBody;
 
-    use super::{HUNG_UP, Pull, Wire};
+    use super::{HUNG_UP, Pull, Wire, is_clients_fault};
 
     /// A read after a wire error returns the same error and does not park. Nothing pumps a
     /// failed body, so a read that parked would wait for a chunk no task reads.
@@ -541,6 +552,20 @@ mod tests {
                 Err(HUNG_UP.into()),
                 "{read} after the wire failed"
             );
+        }
+    }
+
+    /// A body cut before its length is the client's fault, as framing written wrong is, so the
+    /// server answers `400` for it. A read that failed for another reason, such as a reset, is
+    /// not counted.
+    #[test]
+    fn a_body_cut_before_its_length_is_the_clients_fault() {
+        use std::io::ErrorKind;
+        for kind in [ErrorKind::UnexpectedEof, ErrorKind::InvalidInput, ErrorKind::InvalidData] {
+            assert!(is_clients_fault(kind), "{kind:?} is the client's");
+        }
+        for kind in [ErrorKind::ConnectionReset, ErrorKind::TimedOut, ErrorKind::Other] {
+            assert!(!is_clients_fault(kind), "{kind:?} is not the client's");
         }
     }
 }

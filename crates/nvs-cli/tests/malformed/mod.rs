@@ -120,9 +120,9 @@ pub(crate) fn kinds(reads_body: &str) -> Vec<Kind> {
             )
             .into_bytes(),
             then: Then::StopsSending,
-            // The program reads a body that ends early and fails with `500`. Where the connection
-            // sees the client's close before the program reads, it closes with no answer.
-            answers: &[Some(500), None],
+            // The body ends before its length, which is the client's fault, so the server answers
+            // `400`. Where the connection sees the client's close first, it closes with no answer.
+            answers: &[Some(400), None],
         },
         Kind {
             name: "a client that closes before it reads the answer",
