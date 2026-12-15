@@ -34,7 +34,7 @@ stages:
     context: [docs/rules/programs/classes.md, docs/reference/lang/90-attributes.md, website/src/data/changes.json]
   - id: 8
     title: "the new features have their feature proofs, and the website says so"
-    status: open
+    status: done
     context: [docs/rules/programs/classes.md, docs/agent/prose.md, website/src/data/changes.json]
   - id: 9
     title: "the goal is verified once, and every failure is fixed"
@@ -657,10 +657,10 @@ names, and § *Feature proofs*. The session reviews each against prose.md § *A 
 - [x] `benches/members/core/Program/classes.nvs:1` and its `.scale.nvs`: a query read in a loop,
   growing with the listed classes, declaring 0 allocations (or the per-evaluation count of the second
   branch of § *Speed*).
-- [ ] `website/src/data/changes.json:1`: the `new` entry for `classes` and `create`. Each handwritten
+- [x] `website/src/data/changes.json:1`: the `new` entry for `classes` and `create`. Each handwritten
   page that names the query is reread and stamped (`bun nv site --stamp`). Then `bun nv site --check
   stale`, `changes` and `review` are green.
-- [ ] `bun nv proofs --owed --goal class-query` names nothing.
+- [x] `bun nv proofs --owed --goal class-query` names nothing.
 
 ### 9. the goal is verified once, and every failure is fixed
 
@@ -673,7 +673,16 @@ names, and § *Feature proofs*. The session reviews each against prose.md § *A 
 
 ### State
 
-Stage 8's proofs are written, in three commits. `Core\Program::classes`, `FoundClass::create` and the
+Stage 8 is done. `bun nv site --check stale`, `changes` and `review` are green, and
+`bun nv proofs --gate --goal class-query` owes nothing. The members whose tests or Rust code this goal
+moved are `unseen` in `changes.json`: `Core\Test\SentMail::*` (an empty `properties` list), the attribute
+declaration, the command table, autoload and `tools:editor/nvs-lsp` (tests rewritten to `classes`).
+Batch B's review findings are fixed and stamped. A test-only method called on `mixed` throws a
+`LogicError`, checked on the debug binary. The perf records of all 30 stale features are on the
+release binary; 17 rows of a loaded first run read `0.0` and were measured again with `--force --only`
+until each id's latest row has a real figure. The `create` callable is on the rule's Declined list.
+
+Earlier: stage 8's proofs were written in three commits. `Core\Program::classes`, `FoundClass::create` and the
 section `lang:attributes/core-program-classes-t-every-class-that-matches-a-query` each have about.md,
 three examples with `.out`, one attack and one bench; all run green under
 `bun nv proofs --run --nvs target/debug/nvs.exe --id <feature>`. Measured with `nvs run --count`: a
@@ -688,25 +697,13 @@ is now a use of each listed constructor (Standing decisions; `restrict_use_forms
 
 ### Next
 
-- [ ] `docs/goals/class-query.md:653` (stage 8, changes.json item): `bun nv site --check changes` is
-  red on `Core\Test\SentMail::*` behaviour hashes and on "tests moved" for
-  `lang:attributes/an-attribute-is-declared-with-the-places-it-may-be-used`,
-  `core-command-and-core-option-the-command-table`, `lang:programs/autoload-find-a-class-by-its-namespace`
-  and `tools:editor/nvs-lsp`. Find whether this goal moved them (stage 6/7 callers) and give each a
-  `changed` entry or an `unseen` record.
-- [ ] `website/site.lock.json:1`: `bun nv site --check stale` (32 left): the pages and about.md of the features above,
-  `Core\Reflect\PropertyInfo::hasGetHook`/`hasSetHook` (this goal's stage 1), the `TestOnly` section
-  and `tools/editor/index.mdx`. Reread each, then `bun nv site --stamp`.
-- [ ] `data/proofs/reviewed.json:1`: `bun nv site --review` still lists texts from batch B's review whose findings are not fixed:
-  `lang:programs/autoload-…` about.md and details.md ("`App` is removed", "either" pointing at another
-  paragraph), `lang:testing/testonly-…` about.md and details.md (what a call on `mixed` gives),
-  `help:tools:agents/a-worked-session` (`strlen` never said to come from PHP),
-  `help:tools:packages/restrictions-…` (`Shop\Door\Lock` reads as a class), `syntax/programs/namespaces.mdx`
-  ("the first part of a class name" is wrong) and `changes.json` ("the largest" has no noun). Fix,
-  then `bun nv site --review --stamp`.
-- [ ] `data/perf/members.ndjson:1`: `bun nv proofs --owed --goal class-query`: after the above only `perf` is left, the stale or
-  missing perf records, which `bun nv proofs --record-perf` pays on the release binary
-  (`bun nv relink --build` first; `target/release/nvs` does not know `classes`).
+- [ ] `docs/goals/class-query.md:665` (stage 9): `bun nv site --check review` is already green, so
+  tick the review item. This goal is not the chain's full gate unless the pack names it, so close it
+  with `cargo build`, `cargo clippy --all-targets -- -D warnings`, the acceptance tests by name and
+  `bun nv close --goal class-query`, fixing each red it names.
+- [ ] `docs/rules/programs/classes.md:1`: before `DONE`, move every decision only this goal's prose
+  holds into this fragment or a module doc, then delete the goal file and run
+  `bun nv relink --build`.
 
 Tests expected red until the gate looks at them: the reference and `nvs meta` snapshots that list every
 `Core` member, any test that pins record `FORMAT` 16, the `ExprTypeTable` dump snapshot, the E0743,
@@ -715,7 +712,4 @@ restriction snapshot where a class query now also names a constructor.
 
 ### Backlog
 
-- `$row->create(...)`, the first-class callable of `create`, does not compile (`E0793`: the card row
-  declares a variadic parameter). Record it in `docs/rules/programs/classes.md`'s Declined list: a
-  closure that calls `$row->create` with its arguments gives the same callable, and the ordering
-  favours no second path.
+- None.
