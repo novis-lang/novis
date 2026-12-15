@@ -20,17 +20,24 @@ that counts (`rule:testing/in-process-request`), and the lens marks the test cou
 is the server's own matcher, so the lens and the server never disagree about which handler answers a
 path. A path built at run time is not matched.
 
-A call the checker did not resolve to one method is not followed: a call through a `callable` value,
-and a call by name on a `mixed` receiver. Where either could reach the method, the lens puts "at
-least" before a count read off the graph. That is the case when the method is taken as a callable
-value anywhere in the workspace, or when a call on a `mixed` receiver names a method of the same name.
-A call resolved to a method that the reached method overrides is not followed either, because which
-of the two runs is decided at run time; where such a call exists, the count is "at least" too.
-A call by a name known only at run time, through `Core\Reflect\ClassInfo`'s `call` or `construct`,
-may reach any method, so while the workspace writes one, every count is "at least".
-A count read off the graph is never too high: everything counted reaches the method. A call written
-in a closure counts as a call from the method that writes the closure, which is where a reader looks
-for it.
+**The answer is never too low. The user decided this.** A call is followed to every method it may
+run, so a count may be too high, and a test it names may never run the method. A call resolved to a
+method that the reached method overrides, at any height, may run it: a call through an interface, an
+abstract method, a parent's method, or `$cls::f()` on a `class<T>` value, which resolves to `T`'s
+method. A call resolved to an override of the reached method is not followed, because it never runs
+that method. A call by name on a `mixed` receiver may run every method of that name. A `new` runs the
+constructor its class declares or inherits, and a `new $cls(...)` also runs every constructor that
+overrides its bound's. A direct `T::f()` and a `new T()` count as calls that may run an override too,
+because the graph does not tell a call that dispatches from one that does not. Each of these is an
+edge read off the index: a reached method costs its own postings, one lookup per method it overrides
+and one for its name.
+
+The lens puts "at least" before a count read off the graph only where a call it does not follow could
+reach the method. That is the case when the method is taken as a callable value anywhere in the
+workspace. A call by a name known only at run time, through `Core\Reflect\ClassInfo`'s `call` or
+`construct`, may reach any method, so while the workspace writes one, every count is "at least". A
+call written in a closure counts as a call from the method that writes the closure, which is where a
+reader looks for it.
 
 The route count and a static test count are read from the index, so they are current after every edit.
 A test count from a report is as old as its run, and the next coverage run refreshes it. The lens is
@@ -49,7 +56,8 @@ attribute, so "no references" would be true of every test. A click carries `nvs.
 tests as `Class::method`, for a client that names that command.
 
 - **Memory:** one function name per occurrence in the index, held in the editor process for the
-  index's life, and the newest report's per-test lines while the server holds it. Each lens request
+  index's life, and one entry with its caller per unresolved call by name, per method taken as a
+  callable value, per Reflect call by name and per `new` that runs a constructor, and the newest report's per-test lines while the server holds it. Each lens request
   allocates its visited set and frees it with the answer. Nothing at compile time for running, and
   nothing at run time.
 
@@ -57,5 +65,6 @@ tests as `Class::method`, for a client that names that command.
 - **Counting tests by the call graph alone.** A test that reaches the method only through a `callable`
   or a path built at run time would never count, and a test that names the method on a branch it never
   takes would. The coverage run already records what each test reached.
-- **Following a call through a `callable` value or a `mixed` receiver.** Its target is known only at
-  run time, so a count through it is a guess. "at least" says where the count may be low.
+- **A lower bound.** Counting only calls resolved to one method made the answer too low wherever a
+  call dispatches. A tool that selects tests by it skips a test it should run, and "at least" was on
+  almost every answer.

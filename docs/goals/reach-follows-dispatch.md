@@ -6,7 +6,7 @@ context: [crates/nvs-lsp/src/reach.rs, docs/rules/ide/used-by-counts-the-routes-
 stages:
   - id: 1
     title: "a call through an interface, an override, a mixed receiver or a dynamic class reaches every method it may run"
-    status: open
+    status: done
     context: [crates/nvs-types/src/expr_table.rs]
   - id: 2
     title: "a method taken as a callable value is reached by its taker and by every function that runs a callable it fits"
@@ -155,25 +155,36 @@ order. The goal runs after `code-writes-fast`, which changes `index.rs`, `disk_i
 
 **Gate.** Stage 1 starts only when `docs/goals/code-writes-fast.md` is gone.
 
+**Dispatch needs no flag on the call; every call may run an override.** Stage 1's session decided
+this. A `ClassRefCall` resolves to `T`'s method, which is already an occurrence, so dispatch follows it
+from every override below `T`. Telling a call that dispatches (`$x->f()`, `$cls::f()`) from one that
+does not (`T::f()`, `new T()`) would need a flag per occurrence on disk and a second kind of edge, for
+a count that may be too high anyway. So a direct `T::f()` and a `new T()` also count as calls that
+may run an override: the count stays a bound from above, and the index stays one kind of edge
+(*Simplicity*). A `new` is an edge of its own, `Indexed::constructs`, from the method that writes it
+to the constructor its class declares or inherits, because before this stage no `new` reached a
+constructor at all. `FORMAT` is 14 after stage 1, so stage 2 sets 15 and stage 3 16 if they change
+what is written.
+
 ## Stages
 
 ### 1. a call through an interface, an override, a mixed receiver or a dynamic class reaches every method it may run
 
 **Does:** § *What each kind of call reaches*: dispatch, a `mixed` receiver and a dynamic class.
 
-- [ ] `crates/nvs-lsp/src/reach.rs:53`: for each visited method, follow the callers of each method
+- [x] `crates/nvs-lsp/src/reach.rs:53`: for each visited method, follow the callers of each method
   `SymbolIndex::overridden` names, and stop setting `at_least` for an override (`reach.rs:70`). The
   module doc (`reach.rs:1`) says what is followed and what it spends.
   `rule:ide/used-by-counts-the-routes-and-tests-that-reach-a-method`.
-- [ ] `crates/nvs-lsp/src/index.rs:609`: each `unfollowed` entry keeps its caller, filled at
+- [x] `crates/nvs-lsp/src/index.rs:609`: each `unfollowed` entry keeps its caller, filled at
   `index.rs:5871` and `index.rs:5876`; `disk_index.rs` writes and reads it. Reach follows the callers
   of the `::name` entries for the visited method's name.
-- [ ] `crates/nvs-lsp/src/index.rs:5825`: `ExprInfo::ClassRefCall` and `ExprInfo::NewDynamic`
+- [x] `crates/nvs-lsp/src/index.rs:5825`: `ExprInfo::ClassRefCall` and `ExprInfo::NewDynamic`
   (`crates/nvs-types/src/expr_table.rs:197`) record an edge to their target and a flag that the call
   also reaches the target's overriders. Then `cargo build` and `cargo clippy --all-targets -- -D warnings`.
-- [ ] `crates/nvs-lsp/tests/index.rs:776`: the four tests of the `dispatch` check, beside
+- [x] `crates/nvs-lsp/tests/index.rs:776`: the four tests of the `dispatch` check, beside
   `a_callable_value_makes_the_count_at_least`. Then `cargo test --test index reaches_every` once.
-- [ ] `docs/rules/ide/used-by-counts-the-routes-and-tests-that-reach-a-method.md:23`: the rewrite of
+- [x] `docs/rules/ide/used-by-counts-the-routes-and-tests-that-reach-a-method.md:23`: the rewrite of
   § *The answer is never too low*, for dispatch and `mixed` receivers.
 
 ### 2. a method taken as a callable value is reached by its taker and by every function that runs a callable it fits
@@ -237,14 +248,25 @@ order. The goal runs after `code-writes-fast`, which changes `index.rs`, `disk_i
 
 ### State
 
-Written on 2026-12-15. Commit `503fafe34f` landed the reflection stopgap and its test
-`a_call_by_name_through_reflect_makes_every_count_at_least`. Nothing else is built.
+Written on 2026-12-15. Stage 1 is done: `reach` (`crates/nvs-lsp/src/reach.rs`) follows the callers
+of every method the visited one overrides, at any height, every unresolved call by its name
+(`SymbolIndex::called_by_name`) and every `new` that runs a constructor (`SymbolIndex::constructs`,
+`Indexed::constructs`). `Indexed::unfollowed` is a list of `Occurrence`s, so each entry has its
+caller and site, and a callable reference's entry already carries its taker as caller. `FORMAT` is 14.
+`at_least` is set only by `SymbolIndex::taken_as_value` and `named_at_run_time`. The four `dispatch`
+tests and `every_reader_queries_the_one_index` are green; nothing else ran.
 
 ### Next
 
-Gated on `code-writes-fast`: start only when `docs/goals/code-writes-fast.md` is gone. Then stage 1,
-all five items in order, from `crates/nvs-lsp/src/reach.rs:53`. The line anchors in `index.rs` and
-`disk_index.rs` are from before `code-writes-fast`, so find each by its symbol.
-`a_callable_value_makes_the_count_at_least` stays green until stage 2 rewrites it.
+Stage 2, all four items, from `crates/nvs-lsp/src/reach.rs` `reach`, where `taken_as_value` sets
+`at_least`. The taker edge is already on disk: follow the caller of each `unfollowed` entry whose
+symbol is the visited method (add a query beside `called_by_name`, and list it in
+`every_reader_queries_the_one_index`'s "the call graph"). Then the `CallThroughSignature` and
+Core-`callable` records in `occurrences` (`crates/nvs-lsp/src/index.rs`, find `fn occurrences<'a>`).
+`FORMAT` goes to 15. `tests/lsp/lens/a-test-that-passes-a-route-method-to-a-route-target-counts.lspt`
+says "at least" and "a count is never too high"; stage 2 changes its expected lens line and title.
+Tests expected to go red at the gate: none from stage 1 that I know of. `nvs-cli`'s
+`code_reach_says_at_least_when_a_call_is_not_followed`, `reach_of_several_methods_prints_each_under_its_name`
+and `code_find_calls_and_reach_json_have_every_key` read "at least" from a callable reference in `CALLS`, so stage 2 turns them red and must rewrite them.
 
 ### Backlog

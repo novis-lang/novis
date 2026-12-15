@@ -103,7 +103,7 @@ const MAGIC: &[u8; 6] = b"NVSIDX";
 
 /// The layout's version. A change to what is written raises it, and a file of
 /// another version is discarded.
-pub(crate) const FORMAT: u32 = 13;
+pub(crate) const FORMAT: u32 = 14;
 
 /// The length of a digest on disk.
 const DIGEST: usize = 32;
@@ -832,7 +832,8 @@ impl Writer {
             self.site(&linked.site)?;
         }
         self.occurrences(&indexed.requests)?;
-        self.strs(&indexed.unfollowed)?;
+        self.occurrences(&indexed.unfollowed)?;
+        self.occurrences(&indexed.constructs)?;
         self.strs(&indexed.written)?;
         self.len(indexed.queries.len())?;
         for query in &indexed.queries {
@@ -1364,7 +1365,8 @@ impl<'a> Reader<'a> {
             });
         }
         let requests = self.occurrences()?;
-        let unfollowed = self.strings()?;
+        let unfollowed = self.occurrences()?;
+        let constructs = self.occurrences()?;
         let written = self.strings()?;
         let n = self.count(least::SPAN)?;
         let mut queries = Vec::with_capacity(n);
@@ -1385,6 +1387,7 @@ impl<'a> Reader<'a> {
             linked,
             requests,
             unfollowed,
+            constructs,
             written,
             queries,
             sole,

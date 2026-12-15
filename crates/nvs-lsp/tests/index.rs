@@ -290,6 +290,9 @@ fn every_reader_queries_the_one_index() {
                 "occurrences",
                 "requests",
                 "unfollowed",
+                "called_by_name",
+                "taken_as_value",
+                "constructs",
                 "named_at_run_time",
                 "overridden",
                 "occurrences_in",
@@ -854,6 +857,252 @@ fn a_call_by_name_through_reflect_makes_every_count_at_least() {
     open(&dir, &mut documents, "report.nvs", BY_NAME);
     let index = SymbolIndex::build(&documents, CheckScope::Open, None);
     assert_eq!(reach(&index, "Report::total"), reached(&[], &[], true));
+}
+
+/// One test per way a call may run a method it does not name: through an
+/// interface, through a parent's method, on a `mixed` receiver, and through a
+/// `class<T>` value, as a static call and as a `new`.
+const DISPATCH: &str = r#"<?nvs
+use Core\Test;
+
+interface Shape
+{
+    public function area(): int;
+}
+
+final class Square implements Shape
+{
+    public function area(): int
+    {
+        return 4;
+    }
+}
+
+final class Circle implements Shape
+{
+    public function area(): int
+    {
+        return 3;
+    }
+}
+
+class Animal
+{
+    public function sound(): string
+    {
+        return '...';
+    }
+}
+
+class Dog extends Animal
+{
+    public function sound(): string
+    {
+        return 'woof';
+    }
+}
+
+class Puppy extends Dog
+{
+    public function sound(): string
+    {
+        return 'yip';
+    }
+}
+
+class English
+{
+    public function hello(): string
+    {
+        return 'hi';
+    }
+}
+
+class German
+{
+    public function hello(): string
+    {
+        return 'hallo';
+    }
+}
+
+class Task
+{
+    public function constructor()
+    {}
+
+    public static function kind(): string
+    {
+        return 'task';
+    }
+}
+
+class EmailTask extends Task
+{
+    public function constructor()
+    {}
+
+    public static function kind(): string
+    {
+        return 'email';
+    }
+}
+
+final class Calls
+{
+    public static function area(Shape $shape): int
+    {
+        return $shape->area();
+    }
+
+    public static function hear(Animal $animal): string
+    {
+        return $animal->sound();
+    }
+
+    public static function bark(Dog $dog): string
+    {
+        return $dog->sound();
+    }
+
+    public static function greet(mixed $value): mixed
+    {
+        return $value->hello();
+    }
+
+    public static function make(class<Task> $cls): Task
+    {
+        return new $cls();
+    }
+
+    public static function kindOf(class<Task> $cls): string
+    {
+        return $cls::kind();
+    }
+}
+
+final class DispatchTest
+{
+    #[Test]
+    public function measures(): void
+    {
+        Test::assertEquals(Calls::area(new Square()), 4);
+    }
+
+    #[Test]
+    public function hears(): void
+    {
+        Test::assertEquals(Calls::hear(new Dog()), 'woof');
+    }
+
+    #[Test]
+    public function barks(): void
+    {
+        Test::assertEquals(Calls::bark(new Puppy()), 'yip');
+    }
+
+    #[Test]
+    public function greets(): void
+    {
+        Test::assertEquals(Calls::greet(new German()), 'hallo');
+    }
+
+    #[Test]
+    public function makes(): void
+    {
+        string $name = 'EmailTask';
+        Calls::make($name as class<Task>);
+        Test::assertEquals(1, 1);
+    }
+
+    #[Test]
+    public function kinds(): void
+    {
+        string $name = 'EmailTask';
+        Test::assertEquals(Calls::kindOf($name as class<Task>), 'email');
+    }
+}
+"#;
+
+/// The index over [`DISPATCH`], opened as the one document.
+fn dispatch_index(dir: &TempDir) -> SymbolIndex {
+    dir.write("dispatch.nvs", DISPATCH);
+    let mut documents = Documents::new();
+    open(dir, &mut documents, "dispatch.nvs", DISPATCH);
+    SymbolIndex::build(&documents, CheckScope::Open, None)
+}
+
+/// A call resolved to an interface's method may run every class's method that
+/// implements it, so each of them is reached by the test that calls it.
+#[test]
+fn a_call_through_an_interface_reaches_every_implementation() {
+    let dir = temp("interface");
+    let index = dispatch_index(&dir);
+    for method in ["Square::area", "Circle::area"] {
+        assert_eq!(
+            reach(&index, method),
+            reached(&[], &["DispatchTest::measures"], false),
+            "{method} runs when Calls::area calls Shape::area"
+        );
+    }
+}
+
+/// A call resolved to a parent's method may run every override below it, at
+/// any depth, and a call resolved to an override never runs the parent's.
+#[test]
+fn a_call_to_an_overridden_method_reaches_every_override() {
+    let dir = temp("override");
+    let index = dispatch_index(&dir);
+    assert_eq!(
+        reach(&index, "Puppy::sound"),
+        reached(&[], &["DispatchTest::barks", "DispatchTest::hears"], false),
+        "Animal::sound and Dog::sound may both run Puppy's"
+    );
+    assert_eq!(
+        reach(&index, "Dog::sound"),
+        reached(&[], &["DispatchTest::barks", "DispatchTest::hears"], false),
+    );
+    assert_eq!(
+        reach(&index, "Animal::sound"),
+        reached(&[], &["DispatchTest::hears"], false),
+        "a call resolved to Dog::sound never runs Animal's"
+    );
+}
+
+/// A call by name on a `mixed` receiver may run every method of that name.
+#[test]
+fn a_call_on_a_mixed_receiver_reaches_every_method_of_its_name() {
+    let dir = temp("mixed");
+    let index = dispatch_index(&dir);
+    for method in ["English::hello", "German::hello"] {
+        assert_eq!(
+            reach(&index, method),
+            reached(&[], &["DispatchTest::greets"], false),
+            "Calls::greet calls hello on a mixed value"
+        );
+    }
+}
+
+/// `$cls::kind()` and `new $cls()` over a `class<Task>` may run the bound's
+/// method or constructor, or any override of it below the bound.
+#[test]
+fn a_dynamic_class_call_reaches_every_method_below_its_bound() {
+    let dir = temp("dynamic");
+    let index = dispatch_index(&dir);
+    for method in ["Task::kind", "EmailTask::kind"] {
+        assert_eq!(
+            reach(&index, method),
+            reached(&[], &["DispatchTest::kinds"], false),
+            "{method} runs when Calls::kindOf calls $cls::kind()"
+        );
+    }
+    for ctor in ["Task::constructor", "EmailTask::constructor"] {
+        assert_eq!(
+            reach(&index, ctor),
+            reached(&[], &["DispatchTest::makes"], false),
+            "{ctor} runs when Calls::make writes new $cls()"
+        );
+    }
 }
 
 /// Every entry point a workspace index plans is its file's canonical key, so a

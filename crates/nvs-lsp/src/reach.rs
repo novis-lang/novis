@@ -13,23 +13,41 @@
 //! a recursive chain ends. A method it reaches that handles a route adds the
 //! route, and a `#[Test]` method it reaches adds the test.
 //!
-//! **A count is never too high, and "at least" says when it may be too low.**
-//! Only a call the checker resolved to one method is an edge. A call through a
-//! `callable` value and a call by name on a `mixed` receiver are not, and
-//! neither is a call to a method that a reached method overrides, because
-//! which of the two such a call runs is decided when the program runs. Where
-//! one of those could reach a method the walk visited, [`Reach::at_least`] is
-//! set. A call by a name known only when the program runs, through
-//! `Core\Reflect\ClassInfo`'s `call` or `construct`, may reach any method, so
-//! while the index holds one, every answer sets it.
+//! **A count is never too low.** A call is followed to every method it may
+//! run, so a count may be too high, and a test it names may never run the
+//! method. Beside a method's own callers, the walk follows:
 //!
-//! **What it costs:** one visited set and one queue of method names per
-//! question, freed with the answer. Each step is one lookup in the index's
-//! postings, so a walk costs what it visits.
+//! - *Dispatch.* The callers of every method the visited method overrides, up
+//!   each branch to the top ([`SymbolIndex::overridden`]): a call resolved to
+//!   an interface, an abstract or a parent method may run this one. That
+//!   includes `$cls::f()` on a `class<T>` value, which resolves to `T`'s
+//!   method. A call resolved to an override of the visited method is not
+//!   followed, because it never runs this one. A method above is not counted
+//!   as reached itself: a test or a route that *is* that method does not run
+//!   this one.
+//! - *A `mixed` receiver.* The caller of every call by the visited method's
+//!   name that the checker did not resolve ([`SymbolIndex::called_by_name`]).
+//! - *A constructor.* The caller of every `new` that runs it
+//!   ([`SymbolIndex::constructs`]), and through dispatch every `new $cls(...)`
+//!   whose bound's constructor it overrides.
+//!
+//! A direct `T::f()` and a `new T()` also count as calls that may run an
+//! override of `T`'s method: the graph does not tell a call that dispatches
+//! from one that does not, and the count stays a bound from above.
+//!
+//! [`Reach::at_least`] is set where a call the walk does not follow yet could
+//! reach a visited method: the method is taken as a callable value, or a
+//! file calls a method by a name known only when the program runs, through
+//! `Core\Reflect\ClassInfo`'s `call` or `construct`.
+//!
+//! **What it costs:** one visited set, one set of the methods above and one
+//! queue of method names per question, freed with the answer. Each visited
+//! method costs its own postings, one lookup per method above it and one for
+//! its name, so a walk costs what it visits.
 
 use rustc_hash::FxHashSet;
 
-use crate::index::SymbolIndex;
+use crate::index::{Occurrence, SymbolIndex};
 
 /// What reaches one method.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -52,6 +70,8 @@ pub struct Reach {
 #[must_use]
 pub fn reach(index: &SymbolIndex, method: &str) -> Reach {
     let mut seen: FxHashSet<String> = FxHashSet::default();
+    let mut above_seen: FxHashSet<String> = FxHashSet::default();
+    let mut names: FxHashSet<String> = FxHashSet::default();
     let mut pending = vec![method.to_owned()];
     let mut found = Reach {
         at_least: index.named_at_run_time(),
@@ -67,20 +87,39 @@ pub fn reach(index: &SymbolIndex, method: &str) -> Reach {
                 found.tests.push(callee.clone());
             }
         }
-        if index.unfollowed(&callee)
-            || index
-                .overridden(&callee)
-                .iter()
-                .any(|above| !index.occurrences(&above.symbol).is_empty())
-        {
-            found.at_least = true;
+        // The visited method, and every method it overrides at any height:
+        // a call resolved to any of them may run it.
+        let mut runs = vec![callee.clone()];
+        let mut up = vec![callee.clone()];
+        while let Some(below) = up.pop() {
+            for above in index.overridden(&below) {
+                if above_seen.insert(above.symbol.to_string()) {
+                    runs.push(above.symbol.to_string());
+                    up.push(above.symbol.to_string());
+                }
+            }
         }
-        let calls = index.occurrences(&callee);
-        let sent = index.requests(&callee);
+        let mut edges: Vec<&Occurrence> = Vec::new();
+        for target in &runs {
+            if index.taken_as_value(target) {
+                found.at_least = true;
+            }
+            if target != &callee && seen.contains(target) {
+                // Its callers are already followed.
+                continue;
+            }
+            edges.extend(index.occurrences(target));
+            edges.extend(index.constructs(target));
+        }
+        edges.extend(index.requests(&callee));
+        if let Some((_, name)) = callee.rsplit_once("::")
+            && names.insert(name.to_owned())
+        {
+            edges.extend(index.called_by_name(name));
+        }
         pending.extend(
-            calls
+            edges
                 .into_iter()
-                .chain(sent)
                 .filter_map(|edge| edge.caller.as_deref())
                 .filter(|caller| !seen.contains(*caller))
                 .map(str::to_owned),

@@ -621,11 +621,21 @@ pub(crate) struct Indexed {
     /// that the route table matched, in source order: the symbol is the
     /// handler of the route it matched, and the site is the path's literal.
     pub(crate) requests: Vec<Occurrence>,
-    /// Every call the call graph does not follow, in source order: a method
-    /// taken as a callable value, by its symbol, a call by name that the
-    /// checker did not resolve to one method, as `::` and the name, and a
-    /// `Core\Reflect\ClassInfo` `call` or `construct`, as [`NAMED_AT_RUN_TIME`].
-    pub(crate) unfollowed: Vec<String>,
+    /// Every call no one resolved method names, in source order, each with
+    /// the method it is written in: a method taken as a callable value, by
+    /// its symbol, a call by name that the checker did not resolve to one
+    /// method, as `::` and the name, and a `Core\Reflect\ClassInfo` `call` or
+    /// `construct`, as [`NAMED_AT_RUN_TIME`]. [`crate::reach::reach`] follows
+    /// the caller of each `::` entry to every method of that name.
+    pub(crate) unfollowed: Vec<Occurrence>,
+    /// Every `new` written here whose class declares or inherits a
+    /// constructor, in source order: the symbol is that constructor, and the
+    /// caller is the method the `new` is written in. A `new $cls(...)` names
+    /// its bound's constructor. Apart from [`Self::occurrences`] because a
+    /// `new` names the class and not its constructor where it is written: a
+    /// reference list shows the class, and the call graph follows the
+    /// constructor.
+    pub(crate) constructs: Vec<Occurrence>,
     /// Every word a string literal here writes, each once and sorted: each
     /// run of letters, digits and underscores that starts with a letter or an
     /// underscore. [`SymbolIndex::unused`] counts a declaration whose name is
@@ -737,7 +747,8 @@ impl Indexed {
         }
         self.linked.shrink_to_fit();
         shrink_occurrences(&mut self.requests);
-        shrink_strings(&mut self.unfollowed);
+        shrink_occurrences(&mut self.unfollowed);
+        shrink_occurrences(&mut self.constructs);
         shrink_strings(&mut self.written);
         self.queries.shrink_to_fit();
         if let Some(code) = self
@@ -790,7 +801,13 @@ impl SharedNames {
         for declared in &mut indexed.decls {
             self.one(&mut declared.symbol);
         }
-        for occurrence in indexed.occurrences.iter_mut().chain(&mut indexed.requests) {
+        for occurrence in indexed
+            .occurrences
+            .iter_mut()
+            .chain(&mut indexed.requests)
+            .chain(&mut indexed.unfollowed)
+            .chain(&mut indexed.constructs)
+        {
             self.one(&mut occurrence.symbol);
             if let Some(caller) = &mut occurrence.caller {
                 self.one(caller);
@@ -939,6 +956,8 @@ pub struct SymbolIndex {
     by_request: Postings,
     /// Every entry of an indexed file's `unfollowed`, by what it names.
     by_unfollowed: Postings,
+    /// Every entry of an indexed file's `constructs`, by the constructor.
+    by_construct: Postings,
     /// Every entry of an indexed file's `written`, by the word.
     by_written: Postings,
     /// Every name an indexed file's check used ([`LookedUp::used`]), by the
@@ -1623,13 +1642,14 @@ impl SymbolIndex {
     }
 
     /// Every map of postings by name, in field order.
-    fn postings_mut(&mut self) -> [&mut Postings; 12] {
+    fn postings_mut(&mut self) -> [&mut Postings; 13] {
         [
             &mut self.by_symbol,
             &mut self.by_supertype,
             &mut self.by_use,
             &mut self.by_request,
             &mut self.by_unfollowed,
+            &mut self.by_construct,
             &mut self.by_written,
             &mut self.by_used,
             &mut self.by_used_on,
@@ -3815,6 +3835,40 @@ impl SymbolIndex {
         by_name || self.by_unfollowed.contains_key(method)
     }
 
+    /// Every call by `name` that the checker did not resolve to one method,
+    /// such as a call on a `mixed` receiver, in file and then source order.
+    /// Each one may run every method of that name, and its caller is the
+    /// method it is written in.
+    #[must_use]
+    pub fn called_by_name(&self, name: &str) -> Vec<&Occurrence> {
+        self.by_unfollowed
+            .get(format!("::{name}").as_str())
+            .into_iter()
+            .flatten()
+            .filter_map(|(path, at)| self.files.get(&**path)?.unfollowed.get(*at))
+            .collect()
+    }
+
+    /// Whether `method` is taken as a callable value somewhere.
+    #[must_use]
+    pub fn taken_as_value(&self, method: &str) -> bool {
+        self.by_unfollowed.contains_key(method)
+    }
+
+    /// Every `new` that runs the constructor `ctor` by name, in file and then
+    /// source order: a `new` of its class or of a class that inherits it, and
+    /// a `new $cls(...)` whose bound has it. Each one's caller is the method
+    /// the `new` is written in.
+    #[must_use]
+    pub fn constructs(&self, ctor: &str) -> Vec<&Occurrence> {
+        self.by_construct
+            .get(ctor)
+            .into_iter()
+            .flatten()
+            .filter_map(|(path, at)| self.files.get(&**path)?.constructs.get(*at))
+            .collect()
+    }
+
     /// Whether a file the index holds calls a method or a constructor by a
     /// name known only when the program runs, through `Core\Reflect\ClassInfo`'s
     /// `call` or `construct`. Such a call may reach any method, so
@@ -4153,10 +4207,16 @@ impl SymbolIndex {
             self.share_posted(&mut sent.symbol);
             add_shared(&mut self.by_request, &sent.symbol, (Arc::clone(&key), at));
         }
+        for (at, made) in indexed.constructs.iter_mut().enumerate() {
+            self.share_posted(&mut made.symbol);
+            add_shared(&mut self.by_construct, &made.symbol, (Arc::clone(&key), at));
+        }
         for caller in indexed
             .occurrences
             .iter_mut()
             .chain(&mut indexed.requests)
+            .chain(&mut indexed.unfollowed)
+            .chain(&mut indexed.constructs)
             .filter_map(|occurrence| occurrence.caller.as_mut())
         {
             self.share_posted(caller);
@@ -4167,7 +4227,7 @@ impl SymbolIndex {
             }
         }
         for (at, named) in indexed.unfollowed.iter().enumerate() {
-            add(&mut self.by_unfollowed, named, (Arc::clone(&key), at));
+            add(&mut self.by_unfollowed, &named.symbol, (Arc::clone(&key), at));
         }
         for (at, word) in indexed.written.iter().enumerate() {
             add(&mut self.by_written, word, (Arc::clone(&key), at));
@@ -4205,6 +4265,7 @@ impl SymbolIndex {
             &self.by_used,
             &self.by_missed,
             &self.by_request,
+            &self.by_construct,
             &self.types,
         ];
         if let Some((key, _)) = maps.iter().find_map(|map| map.get_key_value(&**name))
@@ -4239,6 +4300,7 @@ impl SymbolIndex {
             &self.by_used,
             &self.by_missed,
             &self.by_request,
+            &self.by_construct,
             &self.types,
         ]
         .iter()
@@ -4267,7 +4329,10 @@ impl SymbolIndex {
             remove(&mut self.by_request, &sent.symbol, &(Arc::clone(&key), at));
         }
         for (at, named) in indexed.unfollowed.iter().enumerate() {
-            remove(&mut self.by_unfollowed, named, &(Arc::clone(&key), at));
+            remove(&mut self.by_unfollowed, &named.symbol, &(Arc::clone(&key), at));
+        }
+        for (at, made) in indexed.constructs.iter().enumerate() {
+            remove(&mut self.by_construct, &made.symbol, &(Arc::clone(&key), at));
         }
         for (at, word) in indexed.written.iter().enumerate() {
             remove(&mut self.by_written, word, &(Arc::clone(&key), at));
@@ -4774,6 +4839,7 @@ fn record(
         linked,
         requests: uses.requests,
         unfollowed: uses.unfollowed,
+        constructs: uses.constructs,
         written: written_words(analysed.map.file(loaded.id)),
         queries: uses.queries,
         sole: sole_declaration(&loaded.stmts, analysed.map.file(loaded.id))
@@ -5858,6 +5924,7 @@ fn occurrences<'a>(
     let mut spelled = Spelled::take();
     let mut requests = Vec::new();
     let mut unfollowed = Vec::new();
+    let mut constructs = Vec::new();
     let mut queries = Vec::new();
     let methods = method_bodies(analysed, scope, loaded);
     let caller = |span: Span| caller_at(&methods, span);
@@ -5885,7 +5952,28 @@ fn occurrences<'a>(
             && call.class.as_str() == "Core\\Reflect\\ClassInfo"
             && matches!(&*call.method, "call" | "construct")
         {
-            unfollowed.push(NAMED_AT_RUN_TIME.to_owned());
+            unfollowed.push(Occurrence {
+                symbol: Arc::from(NAMED_AT_RUN_TIME),
+                site: site(path, flat_named(node)),
+                caller: caller(node.span),
+            });
+        }
+        // A `new` runs the constructor its class declares or inherits, and a
+        // `new $cls(...)` the bound's or an override of it.
+        if let Some(
+            ExprInfo::New {
+                ctor: Some(ctor), ..
+            }
+            | ExprInfo::NewDynamic {
+                ctor: Some(ctor), ..
+            },
+        ) = info
+        {
+            constructs.push(Occurrence {
+                symbol: symbol_of(&Target::Method(ctor), &mut spelled),
+                site: site(path, flat_named(node)),
+                caller: caller(node.span),
+            });
         }
         // A `Core\Program` member the compiler answers records no call, so
         // its use is recorded here: the unused check reads it.
@@ -5904,14 +5992,22 @@ fn occurrences<'a>(
             if matches!(node.kind, "MethodCall" | "StaticCall")
                 && let Some(name) = node.name
             {
-                unfollowed.push(format!("::{}", text_of(file, name)));
+                unfollowed.push(Occurrence {
+                    symbol: joined(["::", text_of(file, name)]),
+                    site: site(path, name),
+                    caller: caller(node.span),
+                });
             }
             continue;
         };
         let symbol = symbol_of(&target, &mut spelled);
         let callable = matches!(info, ExprInfo::CallableRef(_));
         if callable {
-            unfollowed.push(symbol.to_string());
+            unfollowed.push(Occurrence {
+                symbol: Arc::clone(&symbol),
+                site: site(path, flat_named(node)),
+                caller: caller(node.span),
+            });
         }
         if let ExprInfo::Call(call) = info
             && let Some(sent) = request_sent(analysed, file, call, node, &mut table)
@@ -6035,12 +6131,15 @@ fn occurrences<'a>(
     }
     requests.sort();
     requests.dedup();
+    constructs.sort();
+    constructs.dedup();
     queries.sort();
     queries.dedup();
     Uses {
         occurrences,
         requests,
         unfollowed,
+        constructs,
         queries,
         methods,
     }
@@ -6163,9 +6262,11 @@ struct Uses {
     /// Every `Core\Test::request` the route table matched, against the
     /// handler of the route it matched.
     requests: Vec<Occurrence>,
-    /// Every call the call graph does not follow, spelled as
+    /// Every call no one resolved method names, spelled as
     /// [`SymbolIndex::unfollowed`] looks one up.
-    unfollowed: Vec<String>,
+    unfollowed: Vec<Occurrence>,
+    /// Every `new` that runs a constructor, against that constructor.
+    constructs: Vec<Occurrence>,
     /// Every `Core\Db` call that sends a statement, as the call's start and end.
     queries: Vec<(BytePos, BytePos)>,
     /// Every method with a body the file declares, as [`method_bodies`] gives
