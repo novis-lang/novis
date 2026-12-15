@@ -46,8 +46,8 @@ class SettingsTab implements Tab
 Db $db = new Db();
 User $user = new User('Ada');
 
-// The second type is the function type of `create`. Here, `create` takes a `Db`
-// and a `User` and returns a `Tab`. Every listed constructor must accept them.
+// The second type argument is the type of `create`. Here, `create` takes a `Db`
+// and a `User`, and returns a `Tab`. Every listed constructor must accept them.
 foreach (Core\Program::classes<Tab, callable(Db, User): Tab>() as var $class) {
     Tab $tab = $class->create($db, $user);
     echo $tab->label(), "\n";

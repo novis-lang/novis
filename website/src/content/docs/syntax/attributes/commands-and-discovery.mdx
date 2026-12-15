@@ -5,7 +5,7 @@ description: How #[Core\Command] and #[Core\Option] declare command-line command
 ---
 import FeatureSection from '@components/FeatureSection.astro'
 
-`Core\Program::classes<I>()` returns one row for every class that implements `I`. You do not need
+`Core\Program::classes<I>()` returns one row for every class that implements or extends `I`. You do not need
 to list the classes yourself. The compiler finds them while it compiles. A class in an `autoload`
 folder is found only when the line of that folder has `discoverable: true`.
 
@@ -29,8 +29,8 @@ writes it as its ISO text, such as `2026-03-09`. A `DateTime` needs its time zon
 
 ## Do and don't
 
-- Do write the constructor's parameters as a second type when the classes need arguments:
-  `classes<I, callable(Db): I>()`. Then `create($db)` passes `$db` to each constructor.
+- Do write a second type argument when the constructors need arguments. It is the type of
+  `create`: `classes<I, callable(Db): I>()`. Then `create($db)` passes `$db` to each constructor.
 - Do use the `withAttribute` filter when you need the attribute of each class. Each row then has
   `matches`, with the values of every attribute it found.
 - Do declare a positional argument `tainted string`, and check it before you use it.

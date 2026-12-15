@@ -37,7 +37,7 @@ class Admin implements Account
     }
 }
 
-// 2. The program calls `create` on every `Account` with a name that it chooses.
+// 2. The program calls `create` on every `Account` with the name `mallory`.
 //    `Admin` is in the list, so this does not compile.
 foreach (Core\Program::classes<Account, callable(string): Account>() as var $class) {
     echo $class->create('mallory')->owner(), "\n";

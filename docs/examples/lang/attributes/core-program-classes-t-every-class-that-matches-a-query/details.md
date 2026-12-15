@@ -30,8 +30,8 @@ has `member`, `target` and `attribute`. `target` is `'class'`, `'method'` or `'p
 `member` is the method or property name, or `''` for the class itself. `attribute` has the values
 written in the attribute.
 
-`create()` takes no arguments unless you write a second type argument. It is a function type that
-returns `T`: `classes<Tab, callable(Db): Tab>()` gives `$class->create($db)`. Novis checks every
+`create()` takes no arguments unless you write a second type argument. The second type argument is
+a function type that returns `T`: `classes<Tab, callable(Db): Tab>()` gives `$class->create($db)`. Novis checks every
 listed constructor against these arguments, as a written `new` is checked. A constructor that cannot
 take them is `E0839`, and the message names the class. A second type argument that is not a function
 type returning `T` is `E0838`. Without the second type argument, a class whose constructor needs an

@@ -2363,6 +2363,9 @@
   "docs/examples/core/Process-Result/stdout/about.md": {
     "Core\\Process\\Result::stdout": "6d84d4121a88b044"
   },
+  "docs/examples/core/Program/classes/about.md": {
+    "Core\\Program::classes": "a3153740ea3fc215"
+  },
   "docs/examples/core/Program/constructors/about.md": {
     "Core\\Program::constructors": "dd6b8e8033522a05"
   },
@@ -2374,6 +2377,9 @@
   },
   "docs/examples/core/Program/implementingWith/about.md": {
     "Core\\Program::implementingWith": "5ca2df5b152b7b68"
+  },
+  "docs/examples/core/Program-FoundClass/create/about.md": {
+    "Core\\Program\\FoundClass::create": "2c4205e4a6a29014"
   },
   "docs/examples/core/Queue/cancel/about.md": {
     "Core\\Queue::cancel": "1e04cf7979a06822"
@@ -4015,6 +4021,9 @@
   },
   "docs/examples/lang/attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec/about.md": {
     "lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec": "0136c3d70460942d"
+  },
+  "docs/examples/lang/attributes/core-program-classes-t-every-class-that-matches-a-query/about.md": {
+    "lang:attributes/core-program-classes-t-every-class-that-matches-a-query": "3862e0fd3bd7d9fc"
   },
   "docs/examples/lang/attributes/core-program-implementing-i-every-class-that-is-an-i/about.md": {
     "lang:attributes/core-program-implementing-i-every-class-that-is-an-i": "d786b7945c4b17e8"
@@ -7831,6 +7840,9 @@
   "help:Core\\Process\\Result::stdout": {
     "Core\\Process\\Result::stdout": "880d91736ec69415"
   },
+  "help:Core\\Program::classes": {
+    "Core\\Program::classes": "0ce1fd33842b44e6"
+  },
   "help:Core\\Program::constructors": {
     "Core\\Program::constructors": "ffd9fa811380e6e8"
   },
@@ -7842,6 +7854,9 @@
   },
   "help:Core\\Program::implementingWith": {
     "Core\\Program::implementingWith": "a683e3728ed2e00d"
+  },
+  "help:Core\\Program\\FoundClass::create": {
+    "Core\\Program\\FoundClass::create": "0467ed0a340b5f01"
   },
   "help:Core\\Queue::cancel": {
     "Core\\Queue::cancel": "0a2ab68512cf058f"
@@ -10601,9 +10616,8 @@
     "tools:server/when-the-client-goes-away": "0f7101d1cea59208"
   },
   "syntax/attributes/commands-and-discovery.mdx": {
-    "lang:attributes/core-command-and-core-option-the-command-table": "dee7648fcc92fbb3",
-    "lang:attributes/core-program-implementing-i-every-class-that-is-an-i": "84aa9da173f833a1",
-    "lang:attributes/core-program-implementingwith-i-t-member-every-implementor-with-one-attribute": "e4c9ab67937b5dbe"
+    "lang:attributes/core-command-and-core-option-the-command-table": "62d94100d58c75b2",
+    "lang:attributes/core-program-classes-t-every-class-that-matches-a-query": "d62d0263811c1fee"
   },
   "syntax/attributes/json.mdx": {
     "lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec": "a065ad6e467fd341"

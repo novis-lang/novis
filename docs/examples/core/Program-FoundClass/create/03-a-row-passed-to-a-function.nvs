@@ -31,7 +31,7 @@ class Stock implements Report
 
 class Reports
 {
-    // The parameter type names `T` and the function type of `create`.
+    // The parameter type names the type of the query, `Report`, and the type of `create`.
     public static function forYear(Core\Program\FoundClass<Report, callable(int): Report> $class, int $year): Report
     {
         return $class->create($year);

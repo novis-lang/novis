@@ -1,12 +1,12 @@
 Creates a new object of the class that a row of `Core\Program::classes` lists.
 
 `$class->create()` runs the constructor of the row's class, as `new` does, and returns the new object.
-Each call creates a new object. The result has the type `T` of the query.
+Each call creates a new object. In `Core\Program::classes<Plugin>()`, the result has the type `Plugin`.
 
-Without a second type argument, `create()` takes no arguments. With one, `create` takes the arguments
-of that function type: `Core\Program::classes<Tab, callable(Db, User): Tab>()` gives
-`$class->create($db, $user)`. A parameter with a default value that the function type does not list
-gets its default value.
+Without a second type argument, `create()` takes no arguments. The second type argument is the type
+of `create`: `Core\Program::classes<Tab, callable(Db, User): Tab>()` gives `$class->create($db, $user)`.
+A constructor may have more parameters, if each one has a default value. Those parameters get their
+default values.
 
 Novis checks every listed constructor while it compiles your program. A constructor that cannot take
 the arguments does not compile, and the message names the class. A `private` or `protected`

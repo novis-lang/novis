@@ -3,7 +3,7 @@
 // each of its routes.
 namespace App\Admin;
 
-// The `App\Shop\Cart` page is in this file.
+// This file declares the `App\Shop\Cart` page.
 require './shop/Cart.nvs';
 
 class Users

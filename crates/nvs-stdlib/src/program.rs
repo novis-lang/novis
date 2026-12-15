@@ -228,11 +228,12 @@ pub(crate) const FOUND_CLASS: CoreClass = CoreClass {
 
 /// `Core\Program::classes`' reference card — `rule:core-api/reference-card`.
 const CLASSES_DOC: MethodDoc = MethodDoc {
-    short: "Returns every class of the program that matches a query. You may write an interface \
-            or a class `T` between `<` and `>`: `Core\\Program::classes<Plugin>()`. Then only \
-            classes that are a `T` are in the list. Each filter is optional, and a class must \
-            match all of them. You write each filter value directly in the call. Novis finds the classes when it compiles the program, so nothing \
-            is searched while it runs.",
+    short: "Returns every class of the program that matches a query. The first type argument \
+            `T` is an interface or a class: `Core\\Program::classes<Plugin>()` lists only the \
+            classes that are a `Plugin`. The optional second type argument `C` is the type of \
+            `create`, such as `callable(Db): Plugin`. Each filter is optional, and a class must \
+            match all of them. Each filter value must be written in the call. Novis finds the \
+            classes when it compiles the program, so nothing is searched while it runs.",
     params: &[
         ParamDoc {
             name: "hasMethod",
@@ -264,8 +265,9 @@ const CLASSES_DOC: MethodDoc = MethodDoc {
             shape: &[],
         },
     ],
-    ret: "An array of `Core\\Program\\FoundClass<T>`, one for each class, sorted by full class \
-          name. Abstract classes are not included. The array is empty when no class matches.",
+    ret: "An array with one row for each class, sorted by full class name. A row is a \
+          `Core\\Program\\FoundClass` object. Abstract classes are not included. The array is \
+          empty when no class matches.",
     errors: &[],
 };
 
@@ -277,16 +279,17 @@ const FOUND_CLASS_CARD: ClassDoc = ClassDoc {
 
 /// `Core\Program\FoundClass::create`'s reference card — `rule:core-api/reference-card`.
 const CREATE_DOC: MethodDoc = MethodDoc {
-    short: "Creates a new object of the class. The arguments are the parameters of the function \
-            type `C` of the query: `Core\\Program::classes<Tab, callable(Db): Tab>()` gives \
-            `$class->create($db)`. Without `C`, `create` takes no arguments.",
+    short: "Creates a new object of the row's class. The second type argument of the query is \
+            the type of `create`: `Core\\Program::classes<Tab, callable(Db): Tab>()` gives \
+            `$class->create($db)`. Without a second type argument, `create` takes no arguments.",
     params: &[ParamDoc {
         name: "arguments",
-        desc: "The arguments for the constructor, in the order `C` names them.",
+        desc: "The arguments for the constructor, in the order the second type argument \
+               names them.",
         shape: &[],
     }],
-    ret: "A new object of the class, as a `T`. A class whose constructor does not accept these \
-          arguments does not compile.",
+    ret: "A new object of the class. Its type is the first type argument of the query. A \
+          class whose constructor does not accept these arguments does not compile.",
     errors: &[],
 };
 
@@ -317,8 +320,9 @@ const ID_DOC: MethodDoc = MethodDoc {
 /// belongs to another domain. See [`crate::symbols`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_program_classes"
-        | "nvs_core_program_found_class_create" => (expanded_at_compile_time as *const ()).cast(),
+        "nvs_core_program_classes" | "nvs_core_program_found_class_create" => {
+            (expanded_at_compile_time as *const ()).cast()
+        }
         "nvs_core_program_id" => (nvs_core_program_id as *const ()).cast(),
         _ => return None,
     }))

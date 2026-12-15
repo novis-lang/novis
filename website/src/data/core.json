@@ -39434,7 +39434,7 @@
           ],
           "returnType": "array<Core\\Program\\FoundClass<T, C, mixed>>",
           "doc": {
-            "shortHtml": "Returns every class of the program that matches a query. You may write an interface or a class <code>T</code> between <code>&lt;</code> and <code>&gt;</code>: <code>Core\\Program::classes&lt;Plugin&gt;()</code>. Then only classes that are a <code>T</code> are in the list. Each filter is optional, and a class must match all of them. You write each filter value directly in the call. Novis finds the classes when it compiles the program, so nothing is searched while it runs.",
+            "shortHtml": "Returns every class of the program that matches a query. The first type argument <code>T</code> is an interface or a class: <code>Core\\Program::classes&lt;Plugin&gt;()</code> lists only the classes that are a <code>Plugin</code>. The optional second type argument <code>C</code> is the type of <code>create</code>, such as <code>callable(Db): Plugin</code>. Each filter is optional, and a class must match all of them. Each filter value must be written in the call. Novis finds the classes when it compiles the program, so nothing is searched while it runs.",
             "params": [
               {
                 "name": "hasMethod",
@@ -39457,7 +39457,7 @@
                 "descHtml": "An array of <code>X::class</code>. The class must also be each of these interfaces or classes."
               }
             ],
-            "returnHtml": "An array of <code>Core\\Program\\FoundClass&lt;T&gt;</code>, one for each class, sorted by full class name. Abstract classes are not included. The array is empty when no class matches."
+            "returnHtml": "An array with one row for each class, sorted by full class name. A row is a <code>Core\\Program\\FoundClass</code> object. Abstract classes are not included. The array is empty when no class matches."
           },
           "slug": "classes",
           "url": "/reference/core/program/classes/",
@@ -39546,14 +39546,14 @@
           "options": [],
           "returnType": "T",
           "doc": {
-            "shortHtml": "Creates a new object of the class. The arguments are the parameters of the function type <code>C</code> of the query: <code>Core\\Program::classes&lt;Tab, callable(Db): Tab&gt;()</code> gives <code>$class-&gt;create($db)</code>. Without <code>C</code>, <code>create</code> takes no arguments.",
+            "shortHtml": "Creates a new object of the row's class. The second type argument of the query is the type of <code>create</code>: <code>Core\\Program::classes&lt;Tab, callable(Db): Tab&gt;()</code> gives <code>$class-&gt;create($db)</code>. Without a second type argument, <code>create</code> takes no arguments.",
             "params": [
               {
                 "name": "arguments",
-                "descHtml": "The arguments for the constructor, in the order <code>C</code> names them."
+                "descHtml": "The arguments for the constructor, in the order the second type argument names them."
               }
             ],
-            "returnHtml": "A new object of the class, as a <code>T</code>. A class whose constructor does not accept these arguments does not compile."
+            "returnHtml": "A new object of the class. Its type is the first type argument of the query. A class whose constructor does not accept these arguments does not compile."
           },
           "slug": "create",
           "url": "/reference/core/program-foundclass/create/",

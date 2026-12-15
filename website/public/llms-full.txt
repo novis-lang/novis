@@ -31238,8 +31238,8 @@ exit status 0
 ### `Core\Program::classes<T>()`: every class that matches a query
 
 `Core\Program::classes<T>()` returns one row for every class in your program that is a `T`. `T` is an
-interface or a class. Novis finds the classes while it compiles your program. Nothing is registered
-while the program runs, and no list of classes is written anywhere. A class joins the list when it
+interface or a class. Novis finds the classes while it compiles your program. You do not write a list
+of classes, and your program does not register them while it runs. A class joins the list when it
 implements or extends `T`. A class under an `autoload` folder joins it only when that folder has
 `discoverable: true`.
 
@@ -31249,8 +31249,9 @@ order is the same on every machine. An `abstract` class is not in the list.
 
 You can add filters in braces after the type: `classes<Plugin>({ hasMethod: 'render' })`. A class
 must match every filter. `hasMethod` and `declares` test for a method. `withAttribute` tests for an
-attribute on the class, on a method or on a property. `inNamespace` tests the namespace, and `alsoIs`
-tests for more interfaces or classes. Each filter value is written directly in the call.
+attribute on the class, on a method or on a property. `inNamespace` tests the namespace. `alsoIs` tests
+that the class is also each of the interfaces or classes you list. Each filter value must be
+written in the call, such as `'render'`. A variable is not allowed.
 
 With `withAttribute`, each row also has `matches`. It lists every place the attribute is written,
 with the attribute's values.
@@ -31287,8 +31288,8 @@ has `member`, `target` and `attribute`. `target` is `'class'`, `'method'` or `'p
 `member` is the method or property name, or `''` for the class itself. `attribute` has the values
 written in the attribute.
 
-`create()` takes no arguments unless you write a second type argument. It is a function type that
-returns `T`: `classes<Tab, callable(Db): Tab>()` gives `$class->create($db)`. Novis checks every
+`create()` takes no arguments unless you write a second type argument. The second type argument is
+a function type that returns `T`: `classes<Tab, callable(Db): Tab>()` gives `$class->create($db)`. Novis checks every
 listed constructor against these arguments, as a written `new` is checked. A constructor that cannot
 take them is `E0839`, and the message names the class. A second type argument that is not a function
 type returning `T` is `E0838`. Without the second type argument, a class whose constructor needs an
@@ -47019,7 +47020,7 @@ id is 64 characters, and stable within the run: yes
 Core\Program::classes<T, C>({ hasMethod?: ?string, declares?: ?string, withAttribute?: ?string, inNamespace?: ?string, alsoIs?: ?array<string> }): array<Core\Program\FoundClass<T, C, mixed>>
 ```
 
-Returns every class of the program that matches a query. You may write an interface or a class `T` between `<` and `>`: `Core\Program::classes<Plugin>()`. Then only classes that are a `T` are in the list. Each filter is optional, and a class must match all of them. You write each filter value directly in the call. Novis finds the classes when it compiles the program, so nothing is searched while it runs.
+Returns every class of the program that matches a query. The first type argument `T` is an interface or a class: `Core\Program::classes<Plugin>()` lists only the classes that are a `Plugin`. The optional second type argument `C` is the type of `create`, such as `callable(Db): Plugin`. Each filter is optional, and a class must match all of them. Each filter value must be written in the call. Novis finds the classes when it compiles the program, so nothing is searched while it runs.
 
 | Parameter | Type | Meaning |
 |---|---|---|
@@ -47029,7 +47030,7 @@ Returns every class of the program that matches a query. You may write an interf
 | `{ inNamespace: … }` | `?string` (default `(omitted)`, neutral) | The full class name starts with this namespace. `App\Admin` lists `App\Admin\Page` but not `App\AdminTools\Page`. |
 | `{ alsoIs: … }` | `?array<string>` (default `(omitted)`, neutral) | An array of `X::class`. The class must also be each of these interfaces or classes. |
 
-**Returns** `array<Core\Program\FoundClass<T, C, mixed>>` — An array of `Core\Program\FoundClass<T>`, one for each class, sorted by full class name. Abstract classes are not included. The array is empty when no class matches.
+**Returns** `array<Core\Program\FoundClass<T, C, mixed>>` — An array with one row for each class, sorted by full class name. A row is a `Core\Program\FoundClass` object. Abstract classes are not included. The array is empty when no class matches.
 
 <a id="core-core-program-id"></a>
 #### `Core\Program::id`
@@ -47060,13 +47061,13 @@ Keywords: create
 $foundClass->create(mixed ...$arguments): T
 ```
 
-Creates a new object of the class. The arguments are the parameters of the function type `C` of the query: `Core\Program::classes<Tab, callable(Db): Tab>()` gives `$class->create($db)`. Without `C`, `create` takes no arguments.
+Creates a new object of the row's class. The second type argument of the query is the type of `create`: `Core\Program::classes<Tab, callable(Db): Tab>()` gives `$class->create($db)`. Without a second type argument, `create` takes no arguments.
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `...$arguments` | `mixed` | The arguments for the constructor, in the order `C` names them. |
+| `...$arguments` | `mixed` | The arguments for the constructor, in the order the second type argument names them. |
 
-**Returns** `T` — A new object of the class, as a `T`. A class whose constructor does not accept these arguments does not compile.
+**Returns** `T` — A new object of the class. Its type is the first type argument of the query. A class whose constructor does not accept these arguments does not compile.
 
 <a id="core-core-cli"></a>
 ### `Core\Cli`
