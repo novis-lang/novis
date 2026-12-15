@@ -205,7 +205,8 @@ fn intern_core_types(interner: &mut TypeInterner) -> Vec<(Arc<str>, Arc<[String]
             lower(elem, interner);
         }
         for property in class.properties {
-            lower(&property.ty, interner);
+            let ty = lower(&property.ty, interner);
+            readable(ty, interner);
         }
         if !secret.is_empty() {
             secret.sort();
@@ -336,7 +337,10 @@ fn seed_class(
         let properties: FxHashMap<Arc<str>, TypeId> = class
             .properties
             .iter()
-            .map(|property| (Arc::from(property.name), lower(&property.ty, interner)))
+            .map(|property| {
+                let ty = lower(&property.ty, interner);
+                (Arc::from(property.name), readable(ty, interner))
+            })
             .collect();
         let read_only = !properties.is_empty();
         table.seed_class(qname.clone(), properties, methods);
@@ -1065,6 +1069,33 @@ fn named(
 /// One registry type into an interned one. The registry's enum is
 /// deliberately smaller than [`crate::ty::Ty`] — see its own docs — so this
 /// is a total match with no failure case.
+/// A `Core` property's type as a program reads it: each [`CoreTy::Shape`],
+/// which lowers to the call-site [`crate::ty::Ty::CoreShape`], becomes the
+/// [`crate::ty::Ty::Shape`] a value is read through, so `$m->member` reads a
+/// field of an entry of `FoundClass::matches`. A shape inside an `array<…>`
+/// is reached; every other type is returned unchanged.
+fn readable(ty: TypeId, interner: &mut TypeInterner) -> TypeId {
+    match interner.get(ty).clone() {
+        crate::ty::Ty::CoreShape(shape) => {
+            let fields = shape
+                .fields
+                .iter()
+                .map(|field| crate::ty::ShapeField {
+                    name: field.name.clone(),
+                    ty: field.ty,
+                    required: field.required,
+                })
+                .collect();
+            interner.shape(fields)
+        }
+        crate::ty::Ty::Array(elem, None) => {
+            let elem = readable(elem, interner);
+            interner.array(elem)
+        }
+        _ => ty,
+    }
+}
+
 fn lower(ty: &CoreTy, interner: &mut TypeInterner) -> TypeId {
     match ty {
         CoreTy::Bool => interner.bool_ty(),

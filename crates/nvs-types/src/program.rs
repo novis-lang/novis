@@ -1272,10 +1272,10 @@ mod tests {
     use crate::expr_table::{ExprInfo, ExprTypeTable};
     use crate::ty::TypeInterner;
 
-    /// Checks `src` and hands back the table plus the span of its **first
-    /// expression statement** — which every fixture below writes as the
-    /// enumeration and nothing else, so there is no ambiguity about which
-    /// entry is being read.
+    /// Checks `src` and returns the table plus the span of its **first
+    /// expression statement**, which every fixture that reads the table
+    /// writes as the enumeration and nothing else. A fixture that only reads
+    /// the diagnostics may write none, and gets its last statement's span.
     fn check(src: &str) -> (ExprTypeTable, nvs_diagnostics::Span, Diagnostics) {
         let mut map = SourceMap::new();
         let file = map.add("t.nvs", src);
@@ -1301,7 +1301,8 @@ mod tests {
                 StmtKind::Expr(expr) => Some(expr.span),
                 _ => None,
             })
-            .expect("fixture must write the call as an expression statement");
+            .or_else(|| stmts.last().map(|stmt| stmt.span))
+            .expect("fixture must write a statement");
         (exprs, span, diags)
     }
 
@@ -2034,7 +2035,7 @@ mod tests {
 
         let (_, _, diags) = check(&format!(
             "<?nvs\n{NEEDS_AN_ARGUMENT}\
-             foreach (Core\\Program::classes<Plugin>() as $class) {{ $class->create(); }}\n"
+             foreach (Core\\Program::classes<Plugin>() as var $class) {{ $class->create(); }}\n"
         ));
         assert_eq!(codes(&diags), ["E0744"], "{diags:?}");
         let message = &diags.iter().next().expect("one error").message;
@@ -2048,7 +2049,7 @@ mod tests {
                      return $row->create();\n\
                  }}\n\
              }}\n\
-             $rows = Core\\Program::classes<Plugin>();\n"
+             var $rows = Core\\Program::classes<Plugin>();\n"
         ));
         assert_eq!(codes(&diags), ["E0744"], "a row passed on: {diags:?}");
     }
@@ -2072,18 +2073,18 @@ mod tests {
 
         let (_, _, diags) = check(&format!(
             "<?nvs\n{decls}\
-             foreach ({query} as $class) {{ Plugin $made = $class->create(7); }}\n"
+             foreach ({query} as var $class) {{ Plugin $made = $class->create(7); }}\n"
         ));
         assert!(!diags.has_errors(), "create(7) returns a Plugin: {diags:?}");
 
         let (_, _, diags) = check(&format!(
             "<?nvs\n{decls}\
-             foreach ({query} as $class) {{ $class->create('seven'); }}\n"
+             foreach ({query} as var $class) {{ $class->create('seven'); }}\n"
         ));
         assert!(diags.has_errors(), "a string is not an int");
         let (_, _, diags) = check(&format!(
             "<?nvs\n{decls}\
-             foreach ({query} as $class) {{ $class->create(); }}\n"
+             foreach ({query} as var $class) {{ $class->create(); }}\n"
         ));
         assert!(diags.has_errors(), "create() needs the int C names");
     }
@@ -2127,7 +2128,7 @@ mod tests {
     #[test]
     fn program_classes_matches_lists_every_place_the_attribute_is_written() {
         let src = "<?nvs\n\
-             attribute Tag on class, method, property repeatable { label: string }\n\
+             repeatable attribute Tag on class, method, property { label: string }\n\
              class Base {\n\
                  #[Tag(label: 'base')]\n\
                  public function inherited(): void {}\n\
@@ -2175,8 +2176,8 @@ mod tests {
         }
 
         let (_, _, diags) = check(&format!(
-            "{}foreach (Core\\Program::classes<Page>({{ withAttribute: Tag::class }}) as $c) {{\n\
-                 foreach ($c->matches as $m) {{ string $label = $m['attribute']->label; }}\n\
+            "{}foreach (Core\\Program::classes<Page>({{ withAttribute: Tag::class }}) as var $c) {{\n\
+                 foreach ($c->matches as var $m) {{ string $label = $m->attribute->label; }}\n\
              }}\n",
             src.trim_end_matches("Core\\Program::classes<Page>({ withAttribute: Tag::class });\n")
         ));
@@ -2191,14 +2192,14 @@ mod tests {
             "<?nvs\n\
              interface Plugin {}\n\
              class Blog implements Plugin {}\n\
-             foreach (Core\\Program::classes<Plugin>() as $class) { var $m = $class->matches; }\n",
+             foreach (Core\\Program::classes<Plugin>() as var $class) { var $m = $class->matches; }\n",
         );
         assert_eq!(codes(&diags), ["E1028"], "{diags:?}");
         let (_, _, diags) = check(
             "<?nvs\n\
              interface Plugin {}\n\
              class Blog implements Plugin {}\n\
-             foreach (Core\\Program::classes<Plugin>() as $class) { string $n = $class->name; }\n",
+             foreach (Core\\Program::classes<Plugin>() as var $class) { string $n = $class->name; }\n",
         );
         assert!(!diags.has_errors(), "`name` is on every row: {diags:?}");
     }
