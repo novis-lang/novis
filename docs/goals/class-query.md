@@ -344,6 +344,23 @@ so if stage 1 runs on a side branch it merges `main` before it lands. Stages 2 t
 builds on the last. `crates/nvs-types/src/expr/calls.rs` and `crates/nvs-ir/src/lower/expr.rs` are
 shared with any chain goal that checks or lowers calls, so a side branch merges `main` before it lands.
 
+**How stage 2 built the registry rows** (a session's call, by the ordering's simplicity).
+- `FoundClass`'s defaults are a sibling roster, `GENERIC_DEFAULTS` with `TypeDefault`
+  (`crates/nvs-stdlib/src/registry.rs`, beside `GENERIC_CLASSES`), read through
+  `class_type_defaults`. A third column on `GENERIC_CLASSES` would change its twelve readers, and
+  `CoreTy` has no `null` type to state a default with.
+- Each filter option is typed `?string` (`alsoIs` `?array<string>`) with default
+  `Const::NeverWritten`. The checker reads each value off the call's AST as a literal, so the
+  option types only let the argument check pass; no value reaches a helper.
+- `classes`' registry return type is `array<FoundClass<T, C, mixed>>`, for the card. The checker
+  builds the real type, as `expand_with` does.
+- `create`'s row is `create(mixed ...$arguments): T`, for the card. Stage 3 checks the arguments
+  against `C`.
+- The new code is `E1027` (`E_CLASS_QUERY_FILTER_NOT_LITERAL`), and the rule fragment names it.
+
+**The goal file's edit claim (d40).** The user released the claim the retired interactive session of
+`has-key-read` held on this file, so the loop commits this goal's file and its handoff itself.
+
 ## Stages
 
 ### 1. PropertyInfo says which hooks a property has, and MethodInfo names the class that declares a method
@@ -382,12 +399,12 @@ once the members build. Its brief names AGENTS.md § *Text an end user reads* an
 
 **Split:** none. The checker work shares `crates/nvs-types/src/program.rs` throughout.
 
-- [ ] `docs/rules/programs/classes.md:1` and `data/rules/programs/classes.json:1` (new): the fragment
+- [x] `docs/rules/programs/classes.md:1` and `data/rules/programs/classes.json:1` (new): the fragment
   of § *The rule home*, status `designed`, owner `class-query`. Then `bun nv rules --render`.
-- [ ] `crates/nvs-stdlib/src/registry.rs:1978` and `:4528`: the `properties` field of § *`Core`
+- [x] `crates/nvs-stdlib/src/registry.rs:1978` and `:4528`: the `properties` field of § *`Core`
   properties a program reads* (empty on every existing class), and the `FoundClass` roster entry
   with its defaults.
-- [ ] `crates/nvs-stdlib/src/program.rs:118` and `:173`: the `classes` row with its options bag, the
+- [x] `crates/nvs-stdlib/src/program.rs:118` and `:173`: the `classes` row with its options bag, the
   `Core\Program\FoundClass` class (`// rank:` after Program's 560) with `name`, `matches` and the
   `create` instance row, their cards, and aborting bodies as `:298` has for the old members.
   `rule:core-api/reference-card`.
@@ -398,8 +415,8 @@ once the members build. Its brief names AGENTS.md § *Text an end user reads* an
 - [ ] `crates/nvs-types/src/program.rs:90`: the five filters of § *The shape*, the literal check and
   the row type `FoundClass<T, C, A>`. A new `ExprInfo` variant beside `ProgramInstances`
   (`crates/nvs-types/src/expr_table.rs:1766`) records the listed classes and `C` and `A`.
-- [ ] `crates/nvs-diagnostics/src/code/types_e10.rs:321`: the literal-value code with its card.
-- [ ] `crates/nvs-hir/src/requires.rs:1322`: `classes` joins `PROGRAM_SCAN_MEMBERS`; a test beside
+- [x] `crates/nvs-diagnostics/src/code/types_e10.rs:321`: the literal-value code with its card.
+- [x] `crates/nvs-hir/src/requires.rs:1322`: `classes` joins `PROGRAM_SCAN_MEMBERS`; a test beside
   `constructors_alone_opts_the_program_into_the_scan` (`:4180`),
   `a_program_that_queries_classes_alone_opts_into_the_scan`.
 - [ ] `crates/nvs-types/src/program.rs:1161`: the seven checker tests of the check `filters`, beside
@@ -583,24 +600,38 @@ names, and § *Feature proofs*. The session reviews each against prose.md § *A 
 
 ### State
 
-Written by an interactive session on 2026-12-15. The design is the user's and is settled in
-§ *Standing decisions*. Nothing of this goal is built. Every anchor above was read on that day.
+Stage 1 is done. Stage 2 is half built, in three commits: the registry rows (`CoreClass::properties`,
+`Core\Program\FoundClass` at rank 565, the `classes` row with its five-option bag,
+`GENERIC_DEFAULTS`), the rule fragment `docs/rules/programs/classes.md` (designed, goal
+`class-query`), and `E1027` with `classes` in `PROGRAM_SCAN_MEMBERS` and its scan test (green). How
+the rows were built is under § *Standing decisions*, *How stage 2 built the registry rows*.
+Nothing in `nvs-types` knows `classes` yet: a call to it is checked as an ordinary `Core` call with two
+required type arguments, and would lower to the aborting helper.
 
 ### Next
 
-Stage 1, the reflection members, files `crates/nvs-stdlib/src/reflect.rs`,
-`crates/nvs-runtime/src/object.rs` and `crates/nvs-codegen/src/lib.rs`. No gate: it depends on no other
-goal.
+Stage 2's checker half, all in `crates/nvs-types`:
 
-- [ ] `crates/nvs-stdlib/src/reflect.rs:1625`, `:1636`, `:1658`, `:2140`, `:2650` and `:3806`:
-  `PropertyInfo::hasGetHook` and `hasSetHook`, filled from `crates/nvs-runtime/src/object.rs:2730`.
-  `rule:core-classes/reflect`.
-- [ ] `crates/nvs-runtime/src/object.rs:947` and `:3883`: the declaring class's id on `MethodRow`;
-  then `crates/nvs-stdlib/src/reflect.rs:1229`, `:1274` and `:2165`: `MethodInfo::declaringClass`.
-- [ ] `crates/nvs-stdlib/src/reflect.rs:8123`: the three tests of the check `hooks`.
-- [ ] `docs/rules/core-classes/reflect.md:24` and `:111`, the feature proofs and the two
-  `website/src/data/changes.json:1` entries, as stage 1 lists them.
+- [ ] `crates/nvs-types/src/expr/args.rs:2611` (`check_written_type_args`): `Core\Program::classes`
+  takes zero, one or two written type arguments. Skip `report_type_arg_count` for it when fewer are
+  written; an unbound variable already becomes `mixed`.
+- [ ] `crates/nvs-types/src/lower.rs:1161` (`lower_generic_interface`): when fewer arguments than
+  parameters are written and `nvs_stdlib::registry::class_type_defaults` covers the rest, fill them
+  (`CallableReturning(p)` is `callable(): <arg of p>`, `Null` is `null`) before the count check.
+- [ ] `crates/nvs-types/src/expr/calls.rs:1101` and `crates/nvs-types/src/program.rs:68`: `classes`
+  joins `is_enumeration`, and the dispatch returns `expand_classes`'s type, as `expand_with` does.
+- [ ] `crates/nvs-types/src/program.rs:90`: `expand_classes` — `selector_of` for `T` and each `alsoIs`
+  entry, `listed_implementors` (`crates/nvs-types/src/test_code.rs:159`) widened to every discoverable
+  class when `T` is absent, the five filters, `E1027` for a non-literal, empty string or empty array,
+  the row type `array<FoundClass<T, C, A>>`, and a new `ExprInfo` beside `ProgramInstances`
+  (`crates/nvs-types/src/expr_table.rs:1766`) with the classes, `C` and `A`. `nvs-ir` must not lower
+  the new variant yet: a later stage does, and no program calls `classes` before stage 6.
+- [ ] `crates/nvs-types/src/program.rs:1161`: the seven checker tests of the check `filters`, then
+  `cargo test --lib program_classes_` once. Then stage 2's status goes to `done`.
 
-The check `hooks` is red until its three tests exist.
+Tests expected red until the gate looks at them: the reference and `nvs meta` snapshots that list every
+`Core` member (the new `classes` row, `FoundClass` and its card), any registry roster test that walks
+instance classes and wants a constructor or a dispatch row, and `bun nv proofs` for the new members
+(stage 8 pays them). `E1027` is raised by nothing until `expand_classes` lands.
 
 ### Backlog
