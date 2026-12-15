@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-stdlib/src/reflect.rs, crates/nvs-lsp/src/inline.rs, crates/nvs-lsp/src/signature_change.rs]
   - id: 4
     title: "a coverage run finds no test reach leaves out, and the website and proofs are paid"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/code.rs, crates/nvs-cli/tests/code.rs, docs/rules/tooling/nvs-code-answers-about-the-project.md]
   - id: 5
     title: "the goal is verified once, and every failure is fixed"
@@ -256,16 +256,16 @@ or one plain `=` in the same method gives it a value.
 
 **Does:** § *The proof is a coverage run*, and what the goal owes the website.
 
-- [ ] `crates/nvs-cli/tests/code.rs:1`: the two tests of the `never-too-low` check, per § *The proof
+- [x] `crates/nvs-cli/tests/code.rs:1`: the two tests of the `never-too-low` check, per § *The proof
   is a coverage run*. Then `cargo test --test code reach` once.
-- [ ] `crates/nvs-cli/src/code.rs:445`: the help text of `reach` says the answer names every route and
+- [x] `crates/nvs-cli/src/code.rs:445`: the help text of `reach` says the answer names every route and
   test that may reach the method, and when `at least` is printed. `crates/nvs-cli/src/code.rs:2000`:
   the `at least` line says that a call by a name known only when the program runs may reach more.
-- [ ] `docs/rules/tooling/nvs-code-answers-about-the-project.md:247`: the `reach` bullet says what the
+- [x] `docs/rules/tooling/nvs-code-answers-about-the-project.md:247`: the `reach` bullet says what the
   answer promises.
-- [ ] `website/src/content/docs/tools/cli/index.mdx:92`: reread and stamp (`bun nv site --stamp`).
+- [x] `website/src/content/docs/tools/cli/index.mdx:92`: reread and stamp (`bun nv site --stamp`).
   `website/src/data/changes.json:1`: a `changed` entry for `nvs code reach` and the used-by lens.
-- [ ] `bun nv proofs --owed --goal reach-follows-dispatch` names nothing.
+- [x] `bun nv proofs --owed --goal reach-follows-dispatch` names nothing.
 
 ### 5. the goal is verified once, and every failure is fixed
 
@@ -276,26 +276,24 @@ or one plain `=` in the same method gives it a value.
 
 ### State
 
-Written on 2026-12-15. Stages 1 to 3 are done. Stage 3: `occurrences` in
-`crates/nvs-lsp/src/index.rs` writes each `ClassInfo` `call`/`construct` through `reflected_symbol`
-(with `described_class`, `assigned_once`, `positional_arg`, `written_text`, `class_of`), as
-§ *A `ClassInfo` call is one `unfollowed` entry of one of four shapes* says. `SymbolIndex::reflected`
-and `SymbolIndex::reflection_names` read the `<reflect>` entries; `reach` follows them and
-`SymbolIndex::unfollowed` counts them, and every method while `named_at_run_time`. `FORMAT` is 16.
-Both rules say it. Green, run once by name: `cargo test --test index reflect` (4 tests; `BY_NAME`'s
-`ClassInfo` now comes from a parameter of `Caller::run`, and the test also checks `unused` lists no
-method). Build and clippy are green.
+Written on 2026-12-15. Stages 1 to 4 are done. Stage 4: `REACHES` in `crates/nvs-cli/tests/code.rs`
+reaches a method each way stages 1 to 3 follow, and
+`reach_is_never_lower_than_a_coverage_run` maps each test's covered lines to methods through the
+LCOV `FN:` lines and checks `reach --json` names the test with `atLeast: false`.
+`reach_sets_at_least_only_for_a_call_whose_class_and_name_are_unknown` adds `UNKNOWN_BY_NAME`.
+Green, run once: `cargo test --test code reach` (10 tests). The `reach` help, the `at least` line,
+`docs/reference/tools/10-cli.md`, `about.md`, the rule's `reach` bullet and a `changes.json` entry
+are written; a `reader` newcomer review was run and its `reach` findings fixed; pages and review
+are stamped; `site --check stale|changes|review` and `proofs --gate --goal` are green.
 
 ### Next
 
-Stage 4, all five items, from `crates/nvs-cli/tests/code.rs`: the two `never-too-low` tests per
-§ *The proof is a coverage run*. `REFLECT` in `crates/nvs-lsp/tests/index.rs` shows the receiver
-shapes that trace (`forObject` on a typed local assigned once, `forClass(X::class)?->call`,
-`forClass('X')?->construct`). `ClassInfo::call` throws unless the object is exactly the described
-class, so the coverage fixture's computed-name call must pass an object of that exact class. Then
-the `reach` help text at `crates/nvs-cli/src/code.rs:445` and `:2000`, the rule's `reach` bullet,
-the website stamp and `changes.json`, and `bun nv proofs --owed --goal reach-follows-dispatch`.
-Tests expected to go red at the gate: none known; `code_reach_says_at_least_when_a_call_is_not_followed`
-in `nvs-cli` was not rerun, and its `ClassInfo` comes from a parameter, so it should stay "at least".
+Stage 5: close the goal as the pack says for this chain position (build, this goal's tests by
+name, `bun nv close --goal reach-follows-dispatch`), then move every decision only this file holds
+into the two rules or `crates/nvs-lsp/src/reach.rs`'s module doc before the file is deleted.
+Tests expected to go red: none known.
 
 ### Backlog
+
+- The newcomer review of the `nvs code` reference also named terms outside `reach` that the page
+  never explains: `extract`, `implement`, `inline`, `signature`, `schemaVersion` and `nearest`.
