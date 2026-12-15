@@ -6,6 +6,10 @@
 //     bun nv work-matrix --only <commands>  only those commands, comma-separated: check, run, test, watch, serve, lsp
 //     bun nv work-matrix --exe <path>       run the binary at <path> and build nothing
 //     bun nv work-matrix --record <file>    also write the table to <file>, as Markdown
+//     bun nv work-matrix --complete         exit 1 unless every row printed every count, and the counts agree
+//     bun nv work-matrix --max-flat <commands>  only those commands, and exit 1 when an edit's row grows with the size
+//     bun nv work-matrix --copies 1 --order exit 1 when a command after another does more than after itself
+//     bun nv work-matrix --steps            print each compile's step times under the table, as a note
 //     bun nv work-matrix --linux            run the same command on a Linux build inside WSL
 //
 // **The tree.** For each size n it writes `.agent-tmp/work-matrix/<n>/`, the one-program tree of
@@ -48,6 +52,11 @@
 // from the edit's `didChange` to the next edit's (`editorWork` in `lsp-start.ts`), as
 // `crates/nvs-lsp/tests/walk.rs` adds them.
 //
+// The server's log is at the `debug` level, so a compile a newer change stopped writes its
+// `program compile stopped` record, and the row adds its work. A swap's store writes are made after
+// its record, and logged on the `program stored` record that follows it, so a row adds that record's
+// `store_writes` and waits for it after a `program reloaded` that emitted code (`storedAll`).
+//
 // **The columns** are `whole` (`hit`, or `miss:<why>`), `parsed`, `read`, `checked`, `lowered`,
 // `emitted`, `reused`, `placed` (source files whose code was placed), `stat`, `store_reads`,
 // `store_writes` and `records`. A counter the command does not print is `-`, never `0`. With two sizes,
@@ -56,11 +65,46 @@
 // (`rule:programs/less-work-is-taken`). The tool prints the wall time of each size as a note and never
 // judges a time.
 //
+// **The bounds.** Each is judged on counts alone (`rule:testing/perf-two-mechanisms`), and prints
+// `holds` or `fails` with every failure under the table.
+//
+// - `--complete`: every row ran at every size and printed every counter its command has (`PRINTED`);
+//   a `cold`, `first` or `start` row parsed at least as many files as it checked, so a thread whose
+//   parses were not counted shows; and a `warm` or `restart` row that prints `whole` is `whole=hit`,
+//   with `parsed`, `checked`, `lowered` and `emitted` all `0`. `check` and `test` keep no manifest and
+//   print no `whole`, so their warm rows parse and lower what they read, and are not judged on it.
+//   A server row whose record did
+//   not come (`no-record`, `no-unload`) is printed as a finding and not judged, since the race behind
+//   it belongs to the server's edit path.
+// - `--max-flat <commands>`: runs only those commands, needs two sizes, and judges their `body` and
+//   `comment` rows. A new process (`check`, `run`, `test`) keeps `checked`, `lowered`, `emitted` and
+//   `store_writes` equal at both sizes, and counts `parsed`, `read`, `stat`, `store_reads`, `records`
+//   and `placed` at most once per loaded file and listed directory. A long-lived process (`serve`,
+//   `watch`, `lsp`) keeps every column equal but `stat`, which is at most once per loaded file and
+//   listed directory: the check a watcher takes because it can drop events. A row that prints no
+//   `loaded` is bounded by the files its command's first row checked at that size, which is the
+//   program the server loads.
+// - `--order`: runs at the first size alone, and in place of the matrix. For each ordered pair of
+//   `check`, `run`, `test`, `serve` and `lsp`, on a fresh data folder, it runs B, then A, then B, and
+//   compares that last B with B run twice on another fresh folder. The columns compared are
+//   `checked`, `lowered`, `emitted` and `store_writes`: the records, the parts and the code. `whole`
+//   is printed and never judged, since a manifest is kept for each way of starting a program. The run
+//   of B after A alone, on a fresh folder, prints as a note: whether B reused A's records. One run of
+//   `serve` is a start to its first request, and one run of `lsp` is a start to its first index.
+//
+// **The step times.** `--steps` sets `NOVIS_STEP_TIMES` for every command it starts, and prints the
+// `steps:` lines each row's compiles printed under the table, as a note: the front end, the check,
+// the lowering, the code generation, the placement and the store writes, in milliseconds
+// (`crates/nvs-cli/src/steps.rs`). The editor compiles none of these, so `lsp` prints none. No bound
+// reads them.
+//
 // The binary is the release build of the tree, built first with `relink`'s cargo line as
 // `bun nv serve-mem` does. `--exe` runs another binary and builds nothing. `--linux` runs every size in
 // one WSL call (`lib/wsl-run.ts`), because each call relinks the Linux `nvs` and gives it a new build
-// stamp, which discards its store. What it spends: at 16 copies about 1,360 files on disk, and a few
-// minutes, most of them in the editor's first index and the server's cold start.
+// stamp, which discards its store. The full matrix of both platforms, the three target bounds and the
+// order runs are recorded by hand in `data/perf/work-matrix.md`, with `--record`. What it spends: at
+// 16 copies about 1,360 files on disk, and a few minutes, most of them in the editor's first index and
+// the server's cold start.
 
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -74,7 +118,7 @@ import { endpointLine, freePort, Server, writeCopies } from "./serve-mem.ts";
 import { editedText, editorWork, workCounts } from "./lsp-start.ts";
 
 export const summary =
-  "count the compile work of every command after a cold start, a warm store and an edit: nv work-matrix [--copies n[,m]] [--only check,run,test,watch,serve,lsp] [--exe path] [--record file] [--linux]";
+  "count the compile work of every command after a cold start, a warm store and an edit: nv work-matrix [--copies n[,m]] [--only check,run,test,watch,serve,lsp] [--exe path] [--record file] [--complete] [--max-flat commands] [--order] [--steps] [--linux]";
 
 const WORK = join(ROOT, ".agent-tmp", "work-matrix");
 
@@ -132,10 +176,26 @@ export interface Args {
   exe: string;
   /** The file the table is also written to, "" for none. */
   record: string;
+  /** Judge `--complete`'s bound. */
+  complete: boolean;
+  /** The commands whose edit rows `--max-flat` judges, and the only ones run; empty without it. */
+  maxFlat: Command[];
+  /** Run `--order`'s runs in place of the matrix. */
+  order: boolean;
+  /** Set `NOVIS_STEP_TIMES` and print the step times under the table. */
+  steps: boolean;
+}
+
+/** A comma-separated list of commands among `among`, or a message naming them. */
+function commandList(value: string | undefined, flag: string, among: readonly Command[]): Command[] | string {
+  const names = (value ?? "").split(",");
+  const unknown = names.find((n) => !among.includes(n as Command));
+  if (value === undefined || unknown !== undefined) return `${flag} needs commands among ${among.join(", ")}`;
+  return among.filter((c) => names.includes(c));
 }
 
 export function parseArgs(args: string[]): Args | string {
-  const a: Args = { copies: [1, 16], only: [...COMMANDS], exe: "", record: "" };
+  const a: Args = { copies: [1, 16], only: [...COMMANDS], exe: "", record: "", complete: false, maxFlat: [], order: false, steps: false };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     const value = args[i + 1];
@@ -146,12 +206,14 @@ export function parseArgs(args: string[]): Args | string {
       }
       a.copies = sizes;
       i++;
-    } else if (arg === "--only") {
-      const names = (value ?? "").split(",");
-      const unknown = names.find((n) => !COMMANDS.includes(n as Command));
-      if (value === undefined || unknown !== undefined) return `--only needs commands among ${COMMANDS.join(", ")}`;
-      a.only = COMMANDS.filter((c) => names.includes(c));
+    } else if (arg === "--only" || arg === "--max-flat") {
+      const list = commandList(value, arg, COMMANDS);
+      if (typeof list === "string") return list;
+      if (arg === "--max-flat") a.maxFlat = list;
+      a.only = list;
       i++;
+    } else if (arg === "--complete" || arg === "--order" || arg === "--steps") {
+      a[arg.slice(2) as "complete" | "order" | "steps"] = true;
     } else if (arg === "--exe" || arg === "--record") {
       if (value === undefined || value.startsWith("--")) return `${arg} needs a file`;
       if (arg === "--exe") a.exe = value;
@@ -159,6 +221,8 @@ export function parseArgs(args: string[]): Args | string {
       i++;
     } else return `unknown argument ${arg}`;
   }
+  if (a.maxFlat.length > 0 && a.copies.length !== 2) return "--max-flat needs two sizes, such as --copies 1,16";
+  if (a.order && (a.complete || a.maxFlat.length > 0)) return "--order runs its own runs, so it takes neither --complete nor --max-flat";
   return a;
 }
 
@@ -175,18 +239,44 @@ export function compileCounts(line: string): Counts {
   return counts;
 }
 
-/** The records whose counts a `serve` row sums. */
-const COUNTED_RECORDS = /"(program loaded|program reloaded|program compile stopped)"/;
+/** The records that end a compile: a `serve` row waits for one. */
+const COMPILE_RECORDS = /"msg":\s*"(program loaded|program reloaded|program compile stopped)"/;
+/** The record of the store writes a compile made after its swap: a `serve` row sums its `store_writes` alone. */
+const STORED_RECORD = /"msg":\s*"program stored"/;
+
+/** Whether one JSON log line is a record that ends a compile. */
+export function compileRecord(line: string): boolean {
+  return COMPILE_RECORDS.test(line);
+}
 
 /** The counts of one JSON log line, when it is a record a `serve` row sums, and null otherwise. */
 export function recordCounts(line: string): Counts | null {
-  if (!COUNTED_RECORDS.test(line)) return null;
+  if (STORED_RECORD.test(line)) {
+    const writes = /"store_writes":(\d+)/.exec(line)?.[1];
+    return writes === undefined ? null : new Map([["store_writes", writes]]);
+  }
+  if (!COMPILE_RECORDS.test(line)) return null;
   const counts: Counts = new Map();
   for (const m of line.matchAll(/"(\w+)":(\d+)/g)) counts.set(m[1]!, m[2]!);
   const whole = /"whole":"(\w+)"/.exec(line)?.[1];
-  const why = /"why":"([^"]*)"/.exec(line)?.[1];
+  // `program compile stopped` has a `why` and no `whole`: its why is not a miss.
+  const why = whole === undefined ? undefined : /"why":"([^"]*)"/.exec(line)?.[1];
   if (whole !== undefined) counts.set("whole", why === undefined ? whole : `${whole}:${why}`);
   return counts;
+}
+
+/**
+ * Whether a scenario's log lines are complete: the last `program reloaded` that emitted code is
+ * followed by its `program stored`. The writes after a swap are logged after the swap's record, so
+ * a row read between the two would miss them.
+ */
+export function storedAll(lines: string[]): boolean {
+  let owed = false;
+  for (const line of lines) {
+    if (STORED_RECORD.test(line)) owed = false;
+    else if (/"msg":\s*"program reloaded"/.test(line)) owed = Number(/"emitted":(\d+)/.exec(line)?.[1] ?? 0) > 0;
+  }
+  return !owed;
 }
 
 /** The sum of several lines' or records' counts: each count over the ones that have it, and the first `whole`. */
@@ -252,6 +342,176 @@ export function tableLines(rows: Map<string, Map<number, Counts>>, sizes: number
   return [line(head), `|${width.map((w) => "-".repeat(w + 2)).join("|")}|`, ...body.map(line)];
 }
 
+/** The rows of a run: each command and scenario's counts by size. */
+export type Rows = Map<string, Map<number, Counts>>;
+
+/** The `whole` of a server row whose record or unload did not come: a finding, printed, never a failure. */
+const FINDINGS = new Set(["no-record", "no-unload"]);
+/** The scenarios that start from a fresh data folder. */
+const FIRST = new Set(["cold", "first", "start"]);
+/** The scenarios that start a new process on a warm store. */
+const WARM = new Set(["warm", "restart"]);
+/** The counts a warm start does none of. */
+const NO_WORK = ["parsed", "checked", "lowered", "emitted"] as const;
+
+/**
+ * The columns each command prints in every row, `whole` aside: a counter the binary has and a row
+ * does not print fails `--complete`.
+ */
+export const PRINTED: Record<Command, readonly Column[]> = {
+  check: ["parsed", "read", "checked", "lowered", "stat", "store_reads", "store_writes", "records"],
+  run: ["parsed", "read", "checked", "lowered", "emitted", "reused", "placed", "stat", "store_reads", "store_writes", "records"],
+  test: ["parsed", "read", "checked", "lowered", "emitted", "reused", "placed", "stat", "store_reads", "store_writes", "records"],
+  watch: ["parsed", "read", "checked", "lowered", "emitted", "reused", "placed", "stat", "store_reads", "store_writes", "records"],
+  serve: ["parsed", "checked", "lowered", "emitted", "reused", "placed", "stat", "store_reads", "store_writes"],
+  lsp: ["parsed", "read", "checked", "stat", "store_reads", "store_writes"],
+};
+
+/** A count of `counts` as a number, or null where it is not printed. */
+function num(counts: Counts, column: Column | "loaded" | "listed"): number | null {
+  const key = column === "loaded" || column === "listed" ? column : KEY[column];
+  return counts.has(key) ? Number(counts.get(key)) : null;
+}
+
+/** The command of a row's name. */
+const commandOf = (row: string) => row.split(" ")[0] as Command;
+
+/**
+ * `--complete`'s bound: every row ran at every size and printed every counter its command has, a
+ * cold start parsed at least every file it checked, and a warm start took its manifest and did no
+ * work. A server row whose record did not come is a finding and is not judged.
+ */
+export function completeFailures(rows: Rows, sizes: number[]): { failures: string[]; findings: string[] } {
+  const failures: string[] = [];
+  const findings: string[] = [];
+  for (const [row, bySize] of rows) {
+    const scenario = row.split(" ")[1]!;
+    for (const n of sizes) {
+      const at = `${row} at ${n}`;
+      const counts = bySize.get(n);
+      if (counts === undefined) {
+        failures.push(`${at}: the row did not run`);
+        continue;
+      }
+      const whole = counts.get("whole");
+      if (whole !== undefined && FINDINGS.has(whole)) {
+        findings.push(`${at}: ${whole}`);
+        continue;
+      }
+      const missing = PRINTED[commandOf(row)].filter((c) => !counts.has(KEY[c]));
+      if (missing.length > 0) failures.push(`${at}: no ${missing.join(", ")}`);
+      const [parsed, checked] = [num(counts, "parsed"), num(counts, "checked")];
+      if (FIRST.has(scenario) && parsed !== null && checked !== null && parsed < checked) {
+        failures.push(`${at}: parsed ${parsed} files and checked ${checked}, so some parses were not counted`);
+      }
+      // `check` and `test` keep no manifest, so they print no `whole`, and their warm row
+      // parses and lowers what it reads. A row that prints `whole` took its manifest or not.
+      if (WARM.has(scenario) && whole !== undefined) {
+        if (whole !== "hit") failures.push(`${at}: whole is ${whole}, not hit`);
+        for (const c of NO_WORK) {
+          const v = num(counts, c);
+          if (v !== null && v !== 0) failures.push(`${at}: ${c} is ${v}, not 0`);
+        }
+      }
+    }
+  }
+  return { failures, findings };
+}
+
+/** The commands that start a new process for each row. The others are one long-lived process. */
+const NEW_PROCESS = new Set<Command>(["check", "run", "test"]);
+/** The columns a new process keeps equal at both sizes after an edit: the records, the parts and the code. */
+const NEW_EQUAL: readonly Column[] = ["checked", "lowered", "emitted", "store_writes"];
+/** The columns a new process may count once per loaded file and listed directory. */
+const NEW_PER_FILE: readonly Column[] = ["parsed", "read", "stat", "store_reads", "records", "placed"];
+
+/**
+ * The files and directories a row may count once each: `loaded` and `listed` where the row prints
+ * them, and otherwise the files its command's first row checked at that size, which is the
+ * program a server loads.
+ */
+function allowance(counts: Counts, first: Counts | undefined): number | null {
+  const loaded = num(counts, "loaded");
+  if (loaded !== null) return loaded + (num(counts, "listed") ?? 0);
+  return first === undefined ? null : num(first, "checked");
+}
+
+/**
+ * `--max-flat`'s bound on `commands`' `body` and `comment` rows at the two sizes. A new process keeps
+ * `NEW_EQUAL` equal, and counts each of `NEW_PER_FILE` at most once per loaded file and listed
+ * directory. A long-lived process keeps every column equal but `stat`, which is at most once per
+ * loaded file and listed directory.
+ */
+export function flatFailures(rows: Rows, sizes: number[], commands: readonly Command[]): string[] {
+  const failures: string[] = [];
+  for (const command of commands) {
+    const first = rows.get(`${command} ${SCENARIOS[command][0]}`);
+    for (const scenario of SCENARIOS[command].filter((x) => x === "body" || x === "comment")) {
+      const row = `${command} ${scenario}`;
+      const per = sizes.map((n) => rows.get(row)?.get(n));
+      const lost = per.findIndex((c) => c === undefined || FINDINGS.has(c.get("whole") ?? ""));
+      if (lost >= 0) {
+        failures.push(`${row} at ${sizes[lost]}: ${per[lost]?.get("whole") ?? "the row did not run"}`);
+        continue;
+      }
+      const [a, b] = per as [Counts, Counts];
+      const equal = NEW_PROCESS.has(command) ? NEW_EQUAL : COLUMNS.filter((c) => c !== "stat");
+      for (const c of equal) {
+        const [x, y] = [a.get(KEY[c]) ?? "-", b.get(KEY[c]) ?? "-"];
+        if (x !== y) failures.push(`${row}: ${c} is ${x} at ${sizes[0]} and ${y} at ${sizes[1]}`);
+      }
+      const perFile = NEW_PROCESS.has(command) ? NEW_PER_FILE : (["stat"] as const);
+      sizes.forEach((n, i) => {
+        const counts = per[i]!;
+        const most = allowance(counts, first?.get(n));
+        for (const c of perFile) {
+          const v = num(counts, c);
+          if (v === null) continue;
+          if (most === null) failures.push(`${row} at ${n}: ${c} has no file count to be bounded by`);
+          else if (v > most) failures.push(`${row} at ${n}: ${c} is ${v}, above one per loaded file and listed directory (${most})`);
+        }
+      });
+    }
+  }
+  return failures;
+}
+
+/** The commands `--order` crosses. */
+export const ORDERED: readonly Command[] = ["check", "run", "test", "serve", "lsp"];
+/** The columns `--order` compares: the records, the parts and the code. */
+const ORDER_COLUMNS: readonly Column[] = ["checked", "lowered", "emitted", "store_writes"];
+
+/** One ordered pair's runs: `then` after `then` and `first` (`last`), after itself (`twice`), and after `first` alone (`alone`). */
+export interface OrderRun {
+  first: Command;
+  then: Command;
+  last: Counts;
+  twice: Counts;
+  alone: Counts;
+}
+
+/** `--order`'s bound: each command's counts after any other command equal its counts after itself. */
+export function orderFailures(runs: OrderRun[]): string[] {
+  const failures: string[] = [];
+  for (const r of runs) {
+    for (const c of ORDER_COLUMNS) {
+      const [x, y] = [r.last.get(KEY[c]) ?? "-", r.twice.get(KEY[c]) ?? "-"];
+      if (x !== y) failures.push(`${r.then} after ${r.first}: ${c} is ${x}, and ${y} after itself`);
+    }
+  }
+  return failures;
+}
+
+/** `--order`'s table: for each pair, `whole` and the compared columns of `last`, `twice` and, as a note, `alone`. */
+export function orderLines(runs: OrderRun[]): string[] {
+  const cells = (counts: Counts) => [counts.get("whole") ?? "-", ...ORDER_COLUMNS.map((c) => counts.get(KEY[c]) ?? "-")].join(" ");
+  const head = ["command", "after", `after it and itself (whole ${ORDER_COLUMNS.join(" ")})`, "after itself", "after it alone, a note"];
+  const body = runs.map((r) => [r.then, r.first, cells(r.last), cells(r.twice), cells(r.alone)]);
+  const width = head.map((h, i) => Math.max(h.length, ...body.map((row) => row[i]!.length)));
+  const line = (row: string[]) => `| ${row.map((c, i) => c.padEnd(width[i]!)).join(" | ")} |`;
+  return [line(head), `|${width.map((w) => "-".repeat(w + 2)).join("|")}|`, ...body.map(line)];
+}
+
 /** `text` after one edit: `body` changes a string in `waitOf`'s body, `comment` adds a line above the first method. Edit `n` differs from every other. */
 export function edited(text: string, edit: "body" | "comment", n: number): string {
   if (edit === "body") return editedText(text, "body", n);
@@ -268,7 +528,7 @@ export function serveConfig(toml: string): string {
     if (line.startsWith("[")) skipping = line.startsWith("[[schedule]]");
     if (!skipping) kept.push(line);
   }
-  return `${kept.join("\n")}\n[mode]\ndefault = "development"\n\n[log]\nformat = "json"\n\n[opcache]\nrevalidate_freq = "1h"\n`;
+  return `${kept.join("\n")}\n[mode]\ndefault = "development"\n\n[log]\nformat = "json"\nlevel = "debug"\n\n[opcache]\nrevalidate_freq = "1h"\n`;
 }
 
 /** Writes the tree of `copies` copies into `dir`, with `cli.nvs` and `serve.toml`. */
@@ -287,6 +547,8 @@ interface Size {
   data: string;
   file: string;
   original: string;
+  /** Keeps the `steps:` lines of `text` as a note of the row `row` at this size, under `--steps`. */
+  steps: (row: string, text: string) => void;
 }
 
 /** The argument list of `check`, `run` or `test`. */
@@ -306,6 +568,7 @@ async function oneShot(command: "check" | "run" | "test", s: Size): Promise<Map<
     const text = texts[scenario];
     if (text) writeFileSync(s.file, text);
     const r = await runProc([s.exe, ...argvOf(command, s.data)], { cwd: s.dir, timeoutMs: WAIT_MS });
+    s.steps(`${command} ${scenario}`, r.stderr);
     const line = compileLine(`${r.stderr}\n${r.stdout}`);
     if (line === null) return `\`nvs ${command}\` ${scenario} printed no compile line (exit ${r.code}):\n${(r.stderr + r.stdout).slice(-2000)}`;
     rows.set(scenario, compileCounts(line));
@@ -340,6 +603,9 @@ async function watchRows(s: Size): Promise<Map<string, Counts> | string> {
     child.kill();
     await child.exited;
   }
+  const [firstPass, bodyPass] = out.split("Waiting for a file to change");
+  s.steps("watch first", firstPass ?? "");
+  s.steps("watch body", bodyPass ?? "");
   const lines = out.split(/\r?\n/).filter((l) => l.startsWith("compile: ") && !l.startsWith("compile: no manifest"));
   if (lines.length < 2) return `\`nvs test --watch\` printed ${lines.length} compile lines in two passes`;
   const first = compileCounts(lines[0]!);
@@ -361,7 +627,6 @@ async function serveRows(s: Size): Promise<Map<string, Counts> | string> {
     const text = readFileSync(log).subarray(from).toString("utf8");
     return text.slice(0, text.lastIndexOf("\n") + 1).split("\n");
   };
-  const recordsFrom = (from: number) => linesFrom(from).map(recordCounts).filter((c): c is Counts => c !== null);
   const reloadArgv = ["reload", "--data", s.data, "--config", "serve.toml"];
   // A holder, so the closures below read the server the last start made.
   const live: { server: Server | null } = { server: null };
@@ -374,7 +639,14 @@ async function serveRows(s: Size): Promise<Map<string, Counts> | string> {
     }
     return seen(linesFrom(from));
   };
-  const counted = (lines: string[]) => lines.some((l) => recordCounts(l) !== null);
+  const counted = (lines: string[]) => lines.some(compileRecord);
+  /** The row of the records from `from`, once the last swap's `program stored` is in, or after `RECORD_MS` without it. */
+  const rowFrom = async (scenario: string, from: number) => {
+    await until(from, storedAll, RECORD_MS);
+    const lines = linesFrom(from);
+    s.steps(`serve ${scenario}`, lines.join("\n"));
+    return summed(lines.map(recordCounts).filter((c): c is Counts => c !== null));
+  };
   const start = async () => {
     live.server = new Server(s.exe, s.dir, { entry: "public/index.nvs" }, await freePort(), "serve.toml");
     return await live.server.up(READY);
@@ -405,13 +677,13 @@ async function serveRows(s: Size): Promise<Map<string, Counts> | string> {
       return;
     }
     reload();
-    rows.set(scenario, summed(recordsFrom(from)));
+    rows.set(scenario, await rowFrom(scenario, from));
   };
   try {
     let from = at();
     if (!(await start())) return `the server did not answer ${READY}; its output is in ${rel(log)}`;
     if (!(await until(from, counted, WAIT_MS))) return "the server's start wrote no `program loaded` record";
-    rows.set("cold", summed(recordsFrom(from)));
+    rows.set("cold", await rowFrom("cold", from));
     await watched("body", "body");
     await watched("comment", "comment");
     from = at();
@@ -422,12 +694,12 @@ async function serveRows(s: Size): Promise<Map<string, Counts> | string> {
     if (r.status !== 0) return `\`nvs reload\` exited ${r.status ?? r.signal}:\n${r.stdout}${r.stderr}`;
     // The record can reach the log after `nvs reload` has returned.
     if (!(await until(from, counted, WAIT_MS))) return "the edit and `nvs reload` wrote no record";
-    rows.set("reload", summed(recordsFrom(from)));
+    rows.set("reload", await rowFrom("reload", from));
     await stop();
     from = at();
     if (!(await start())) return `the restarted server did not answer ${READY}`;
     if (!(await until(from, counted, WAIT_MS))) return "the restart wrote no `program loaded` record";
-    rows.set("restart", summed(recordsFrom(from)));
+    rows.set("restart", await rowFrom("restart", from));
     await watched("restart+body", "body");
     from = at();
     const idle = await endpointLine(s.data, "idle 1 600");
@@ -437,7 +709,7 @@ async function serveRows(s: Size): Promise<Map<string, Counts> | string> {
     await live.server!.probe(READY);
     await until(from, counted, RECORD_MS);
     // A program the idle did not unload compiles nothing at the request, and its row says so.
-    rows.set("unload", unloaded ? summed(recordsFrom(from)) : new Map([["whole", "no-unload"]]));
+    rows.set("unload", unloaded ? await rowFrom("unload", from) : new Map([["whole", "no-unload"]]));
     await watched("unload+body", "body");
   } finally {
     await stop();
@@ -457,6 +729,72 @@ async function lspRows(s: Size): Promise<Map<string, Counts> | string> {
     ["body", summed(work.edits[0]!.map(messageCounts))],
     ["comment", summed(work.edits[1]!.map(messageCounts))],
   ]);
+}
+
+/** One server start on `s`'s data folder to its first request: the records it wrote, summed. */
+async function serveOnce(s: Size): Promise<Counts | string> {
+  const log = join(s.dir, "server.log");
+  rmSync(log, { force: true });
+  const lines = () => {
+    if (!existsSync(log)) return [];
+    const text = readFileSync(log, "utf8");
+    return text.slice(0, text.lastIndexOf("\n") + 1).split("\n");
+  };
+  const server = new Server(s.exe, s.dir, { entry: "public/index.nvs" }, await freePort(), "serve.toml");
+  try {
+    if (!(await server.up(READY))) return `the server did not answer ${READY}; its output is in ${rel(log)}`;
+    const end = performance.now() + WAIT_MS;
+    const done = () => lines().some(compileRecord) && storedAll(lines());
+    while (!done() && server.child.exitCode === null && performance.now() < end) await Bun.sleep(100);
+    if (!lines().some(compileRecord)) return "the server's start wrote no `program loaded` record";
+    return summed(lines().map(recordCounts).filter((c): c is Counts => c !== null));
+  } finally {
+    server.child.kill();
+    if (server.child.exitCode === null) await new Promise((r) => server.child.once("exit", r));
+  }
+}
+
+/** One run of `command` on `s`'s data folder, as `--order` runs it: a one-shot command, a server's start, or the editor's first index. */
+async function once(command: Command, s: Size): Promise<Counts | string> {
+  if (command === "check" || command === "run" || command === "test") {
+    const r = await runProc([s.exe, ...argvOf(command, s.data)], { cwd: s.dir, timeoutMs: WAIT_MS });
+    const line = compileLine(`${r.stderr}\n${r.stdout}`);
+    return line === null ? `\`nvs ${command}\` printed no compile line (exit ${r.code})` : compileCounts(line);
+  }
+  if (command === "serve") return await serveOnce(s);
+  const work = await editorWork(s.exe, s.dir, s.data, s.file, []);
+  return typeof work === "string" ? work : indexCounts(work.start);
+}
+
+/** `--order`'s runs at one size: each command after itself, then each ordered pair, each on a fresh data folder. */
+async function orderRuns(s: Size): Promise<OrderRun[] | string> {
+  const fresh = async (commands: Command[]) => {
+    rmSync(s.data, { recursive: true, force: true });
+    let last: Counts | string = new Map();
+    for (const c of commands) {
+      last = await once(c, s);
+      if (typeof last === "string") return `${commands.join(", then ")}: ${c}: ${last}`;
+    }
+    return last;
+  };
+  const twice = new Map<Command, Counts>();
+  for (const c of ORDERED) {
+    const got = await fresh([c, c]);
+    if (typeof got === "string") return got;
+    twice.set(c, got);
+  }
+  const runs: OrderRun[] = [];
+  for (const then of ORDERED) {
+    for (const first of ORDERED.filter((c) => c !== then)) {
+      console.log(`work-matrix: ${then} after ${first}`);
+      const last = await fresh([then, first, then]);
+      if (typeof last === "string") return last;
+      const alone = await fresh([first, then]);
+      if (typeof alone === "string") return alone;
+      runs.push({ first, then, last, twice: twice.get(then)!, alone });
+    }
+  }
+  return runs;
 }
 
 async function rowsOf(command: Command, s: Size): Promise<Map<string, Counts> | string> {
@@ -495,17 +833,27 @@ export async function run(args: string[]): Promise<number> {
     console.error(`nv work-matrix: ${rel(exe)} does not exist${a.exe === "" ? "; run `bun nv relink --build` first" : ""}`);
     return 1;
   }
-  const rows = new Map<string, Map<number, Counts>>();
+  if (a.steps) process.env.NOVIS_STEP_TIMES = "1";
+  const sizeOf = (n: number): Size => {
+    const dir = join(WORK, String(n));
+    writeTree(dir, n);
+    const file = join(dir, EDITED);
+    const steps = (row: string, text: string) => {
+      for (const line of text.split(/\r?\n/)) if (line.startsWith("steps: ")) stepNotes.push(`${row} at ${n}: ${line.slice(7)}`);
+    };
+    return { exe, dir, data: join(dir, ".data"), file, original: readFileSync(file, "utf8"), steps };
+  };
+  const stepNotes: string[] = [];
+  if (a.order) return await orderRun(sizeOf, a);
+  const rows: Rows = new Map();
   for (const command of a.only) for (const scenario of SCENARIOS[command]) rows.set(`${command} ${scenario}`, new Map());
   const notes: string[] = [];
   let code = 0;
   const began = performance.now();
   for (const n of a.copies) {
-    const dir = join(WORK, String(n));
     const sizeBegan = performance.now();
-    writeTree(dir, n);
-    const file = join(dir, EDITED);
-    const s: Size = { exe, dir, data: join(dir, ".data"), file, original: readFileSync(file, "utf8") };
+    const s = sizeOf(n);
+    const dir = s.dir;
     try {
       for (const command of a.only) {
         console.log(`work-matrix: ${command} at ${n} ${n === 1 ? "copy" : "copies"}`);
@@ -528,10 +876,54 @@ export async function run(args: string[]): Promise<number> {
   console.log(`\nCopies: ${a.copies.join(" / ")}, on ${process.platform}.\n`);
   for (const line of table) console.log(line);
   console.log(`\n${wall}`);
-  if (a.record !== "") {
-    const path = resolve(a.record);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, `Copies: ${a.copies.join(" / ")}, on ${process.platform}.\n\n${table.join("\n")}\n\n${wall}\n`);
+  if (a.steps) {
+    console.log("\nStep times in milliseconds, a note:");
+    for (const line of stepNotes) console.log(`  ${line}`);
   }
+  const verdicts: string[] = [];
+  const judged = (name: string, failures: string[]) => {
+    verdicts.push(failures.length === 0 ? `${name}: holds` : `${name}: fails`, ...failures.map((f) => `  ${f}`));
+    if (failures.length > 0) code = 1;
+  };
+  if (a.complete) {
+    const { failures, findings } = completeFailures(rows, a.copies);
+    judged("--complete", failures);
+    verdicts.push(...findings.map((f) => `  a finding, not judged: ${f}`));
+  }
+  if (a.maxFlat.length > 0) judged(`--max-flat ${a.maxFlat.join(",")}`, flatFailures(rows, a.copies, a.maxFlat));
+  if (verdicts.length > 0) console.log(`\n${verdicts.join("\n")}`);
+  record(a, `Copies: ${a.copies.join(" / ")}, on ${process.platform}.\n\n${table.join("\n")}\n\n${wall}\n`);
   return code;
+}
+
+/** Writes `text` to `--record`'s file, when there is one. */
+function record(a: Args, text: string): void {
+  if (a.record === "") return;
+  const path = resolve(a.record);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text);
+}
+
+/** `--order`: its runs at the first size, its table, and its bound. */
+async function orderRun(sizeOf: (n: number) => Size, a: Args): Promise<number> {
+  const n = a.copies[0]!;
+  const s = sizeOf(n);
+  let runs: OrderRun[] | string;
+  try {
+    runs = await orderRuns(s);
+  } finally {
+    rmSync(WORK, { recursive: true, force: true });
+  }
+  if (typeof runs === "string") {
+    console.error(`nv work-matrix: --order at ${n} copies: ${runs}`);
+    return 1;
+  }
+  const table = orderLines(runs);
+  const failures = orderFailures(runs);
+  console.log(`\nOrder, at ${n} ${n === 1 ? "copy" : "copies"}, on ${process.platform}.\n`);
+  for (const line of table) console.log(line);
+  console.log(`\n--order: ${failures.length === 0 ? "holds" : "fails"}`);
+  for (const f of failures) console.log(`  ${f}`);
+  record(a, `Order, at ${n} ${n === 1 ? "copy" : "copies"}, on ${process.platform}.\n\n${table.join("\n")}\n`);
+  return failures.length === 0 ? 0 : 1;
 }

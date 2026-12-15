@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-cli/src/reload.rs, crates/nvs-cli/src/script.rs, crates/nvs-cli/src/serve.rs, crates/nvs-cli/src/whole.rs, crates/nvs-cli/src/cache/per_file/manifest.rs, docs/rules/config/a-reload-command-checks-now-and-waits.md, docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md, crates/nvs-cli/tests/incremental_reload.rs]
   - id: 4
     title: "the matrix judges its bounds, the full matrix is recorded, and the floor holds what is true today"
-    status: open
+    status: done
     context: [tools/nv/cmd/serve-mem.ts, tools/nv/cmd/lsp-start.ts, docs/rules/testing/perf-two-mechanisms.md, docs/rules/programs/less-work-is-taken.md, tools/nv/cmd/work-matrix.ts]
   - id: 5
     title: "the commands page names the tool, and the website and the proofs are paid"
@@ -87,6 +87,12 @@ checks:
     stage: 4
     name: "at 1 and 16 copies every command and scenario prints every count, a cold start parses every file it loads, and a warm restart takes its manifest with no work"
     run: [bun, nv, work-matrix, --copies, "1,16", --complete]
+    timeout: 600
+    floor: true
+  - id: flat-lsp
+    stage: 4
+    name: "one body edit and one comment edit in the editor count the same work at 1 and 16 copies"
+    run: [bun, nv, work-matrix, --copies, "1,16", --max-flat, lsp]
     timeout: 600
     floor: true
   - id: proofs
@@ -385,6 +391,32 @@ the record. Wall time, a note: 69 s at 1 copy, 127 s at 16, 197 s in all, past a
   two checks, `in_place::lower`, the code generator's two calls, `place`, `place_files`,
   `Cache::store` and `replace`), and the drivers only print. `nvs test` names its entry `tests`.
 
+**What stage 4 settled while building the bounds.** Each is recorded in the tool's module doc.
+
+- **The server's log key is `msg`.** A record is matched by `"msg":"<message>"`, so a field that
+  names a message is never taken for one.
+- **A row that ends with a `program reloaded` that emitted code waits for its `program stored`**
+  (`storedAll`), up to a minute, since the writes after a swap are logged after it. A server's start
+  carries its writes on `program loaded`, so nothing waits there.
+- **`--complete`'s no-work rule judges only a row that prints `whole`.** `check` and `test` keep no
+  manifest, so their warm rows parse and lower every file they read (81 / 1281), and that is what
+  today's code does, not a missed count. `run warm`, `serve restart` and `serve unload` are judged.
+- **`--complete` prints `no-record` and `no-unload` as findings and does not fail on them.** The race
+  behind `serve unload+body` belongs to `edit-served-in-200ms`, and a floor check must be green
+  today. `--max-flat` does fail on them, since the row's counts are unknown.
+- **`--complete`'s parse rule is `parsed` at least `checked`** on a `cold`, `first` or `start` row,
+  not `n` times one copy's files: `run` loads 32 files at any size, and a thread whose parses were
+  lost shows as `parsed` below `checked` at either size.
+- **`--max-flat`'s per-file allowance is `loaded + listed`** where the row prints them, and the
+  files the command's first row checked where it does not (the server's records). `run` fails it
+  today on `store_reads` alone, 97 for 32 loaded files, equal at both sizes.
+- **`--order` runs in place of the matrix, at the first size.** It takes neither `--complete` nor
+  `--max-flat`. One run of `serve` is a start to its first request, and one of `lsp` a start to its
+  first index. It holds today, so `one-key-set` adds the `order` floor check as the table says, and
+  the note column is the figure that goal moves.
+- **`flat-lsp` is the one flat command,** and joined the floor with this goal. The goal whose check
+  covers `lsp` (`flat-commands`, `one-back-end`) removes it in the same slice.
+
 ## Stages
 
 ### 1. one tool counts every command and scenario with today's counters, and today's matrix is recorded
@@ -484,18 +516,18 @@ runs on another thread there (`thread::scope`, `spawn`), as `file.rs:NN` with on
 
 **Split:** none.
 
-- [ ] `tools/nv/cmd/work-matrix.ts:1`: the columns stages 2 and 3 added, `program compile stopped`
+- [x] `tools/nv/cmd/work-matrix.ts:1`: the columns stages 2 and 3 added, `program compile stopped`
   summed into its scenario, `--complete`, `--max-flat <commands>`, `--order` and `--steps`, each in the
   module doc. `rule:programs/less-work-is-taken`, `rule:testing/perf-two-mechanisms`.
-- [ ] `tools/nv/test/work-matrix.test.ts:1`: each bound judged on fixed rows, one that holds and one
+- [x] `tools/nv/test/work-matrix.test.ts:1`: each bound judged on fixed rows, one that holds and one
   that fails for each, with a `stat` per file allowed and a second `checked` not. Then
   `bun test tools/nv/test/work-matrix.test.ts` once.
-- [ ] Run `bun nv work-matrix --copies 1,16 --complete --steps` on Windows and with `--linux`, then
+- [x] Run `bun nv work-matrix --copies 1,16 --complete --steps` on Windows and with `--linux`, then
   `--max-flat serve`, `--max-flat run,check,test,watch,lsp` and `--copies 1 --order` once on Windows,
   each with `run_in_background`. `--complete` is green; fix the tool or the counter until it is.
-- [ ] `data/perf/work-matrix.md:1` (new): the full matrix, recorded with `--record`, both platforms,
+- [x] `data/perf/work-matrix.md:1` (new): the full matrix, recorded with `--record`, both platforms,
   and which commands each of the three target bounds fails on today.
-- [ ] A command whose `body` and `comment` rows the run found flat gets a floor check in this goal's
+- [x] A command whose `body` and `comment` rows the run found flat gets a floor check in this goal's
   front matter, `flat-<command>`, with `floor: true` and `--max-flat <command>`. No command that
   failed gets one.
 
@@ -528,33 +560,37 @@ runs on another thread there (`thread::scope`, `spawn`), as `file.rs:NN` with on
 
 ### State
 
-Stages 1 to 3 are done. Stage 3's commit is `feat(serve): the server's records count parses, stat
-calls, store work and files placed`. The checks `records`, `stopped`, `why` and `steps` each
-passed once by name. `cargo build` and `cargo clippy --all-targets -- -D warnings` are green.
+Stages 1 to 4 are done. Stage 4's commit is `feat(nv): work-matrix judges its bounds, and the full
+matrix is recorded`. The tool reads `program stored` and `program compile stopped`, runs the server
+at `[log] level = "debug"`, and has `--complete`, `--max-flat`, `--order` and `--steps`, each in its
+module doc. The self-test (`selftest`, 23 cases) is green. `--complete` holds on Windows and Linux,
+and the floor check `flat-lsp` passed once with `looper check --name flat-lsp`.
 
-What stage 3 built, for stage 4 to read:
+`data/perf/work-matrix.md` has the full matrix of both platforms, the Linux `stat` differences, the
+three target bounds today, the findings, and the order table. In short: `--order` holds, `lsp` is
+the one flat command, and `serve`, `check`, `test`, `watch` and `run` fail `--max-flat`. `run` fails
+only on `store_reads`, 97 for 32 files, equal at both sizes.
 
-- `program loaded` and `program reloaded` (`crates/nvs-cli/src/reload.rs`, `program_record`)
-  end with `placed_files`, `parsed`, `stat`, `store_reads` and `store_writes`. `program loaded`
-  has `why` after `whole` on a miss, in the `compile:` line's wording.
-- `program stored` has `store_writes`, the writes after the swap.
-- `program compile stopped` is at the `debug` level, with `entry`, `why` and the four counts. The
-  matrix's server must run with `[log] level = "debug"` to see it.
-- `NOVIS_STEP_TIMES` prints `steps: entry=<e> front= check= lower= codegen= place= store=` per
-  compile, in milliseconds (`crates/nvs-cli/src/steps.rs`).
+Findings beyond stage 1's, for the later goals: `serve restart+body` parses every file, a server
+edit stats about two to three times per file, and Linux makes 3 to 12 more `stat` calls than Windows
+on each path that checks the disk. All other counts are equal on the two platforms.
 
 ### Next
 
-Stage 4, `tools/nv/` only. `tools/nv/cmd/work-matrix.ts` reads the new record fields: sum
-`program stored`'s `store_writes` into a scenario's `store_writes` (its self-test at
-`tools/nv/test/work-matrix.test.ts:41` expects `recordCounts` of a `program stored` line to be
-`null`, so that case changes), read `program compile stopped`, set the server's log level to
-`debug` in `serve.toml`, and fill `whole` with `miss:<why>` from `program loaded`. Then
-`--steps`, the three bounds, and the full matrix on both platforms with `--record`.
+Stage 5, docs and the website only:
+
+- `docs/agent/commands.md:571`: the section `## Every command's work, in one table`, with the
+  commands alone (`--complete`, `--max-flat`, `--order`, `--steps`, `--linux`), naming
+  `tools/nv/cmd/work-matrix.ts`'s module doc as the home.
+- `docs/examples/tools/server/nvs-reload/about.md` and
+  `website/src/content/docs/guides/production/deploy.mdx:60`: reread for the records' new fields
+  (`parsed`, `stat`, `store_reads`, `store_writes`, `placed_files`, `why`, and the `debug` record
+  `program compile stopped`), then `bun nv site --stamp`.
+- `website/src/data/changes.json`: one `changed` entry for the five features the goal names.
+- `bun nv proofs --owed --goal work-matrix` until it names nothing.
 
 Tests that may go red at the gate: any case that reads the order of `nvs test --count`'s standard
-error (`crates/nvs-cli/tests/whole_hit.rs`, `crates/nvs-cli/tests/start_cost.rs`). Any case that
-counts `program stored` records is unchanged: it is still written only where code entries were
-written.
+error (`crates/nvs-cli/tests/whole_hit.rs`, `crates/nvs-cli/tests/start_cost.rs`). The floor's
+`complete` and `flat-lsp` take about 4 minutes and 1 minute on Windows, past a release build.
 
 ### Backlog
