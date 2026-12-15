@@ -413,6 +413,13 @@ shared with any chain goal that checks or lowers calls, so a side branch merges 
   names: the method table already maps a name to code, and `CallVirtual` already looks a name up
   on a `ClassDesc`. No new table and no new instruction.
 
+**A class query is a use of each listed constructor** (a session's call, by security first). A
+`[[restrict]]` row on `Class::constructor` did not see a query, so a row's `create()` ran a restricted
+constructor with no error. The query names each listed constructor in `deprecated::template`
+`resolved`, whether or not `create()` is called, because a row passed to another function no longer
+knows its query. Cost: a query that never calls `create()` is refused by a constructor row too
+(`a_class_query_that_creates_uses_each_listed_constructor`).
+
 ## Stages
 
 ### 1. PropertyInfo says which hooks a property has, and MethodInfo names the class that declares a method
@@ -636,18 +643,18 @@ writing subagent per feature writes its about.md, three examples, attack and ben
 their directories are disjoint. Each brief names AGENTS.md § *Text an end user reads*, the neutral
 names, and § *Feature proofs*. The session reviews each against prose.md § *A newcomer reads it*.
 
-- [ ] `docs/examples/core/Program/classes/about.md:1` and three examples beside it: plugins that have
+- [x] `docs/examples/core/Program/classes/about.md:1` and three examples beside it: plugins that have
   a `render` method, every page under `App\Admin` with its `#[Route]` methods read from `matches`, and
   tabs created with `create($db, $user)`.
-- [ ] `docs/examples/core/Program-FoundClass/create/about.md:1` and three examples beside it.
-- [ ] The reference section of `docs/reference/lang/90-attributes.md:3093` gets its example directory
+- [x] `docs/examples/core/Program-FoundClass/create/about.md:1` and three examples beside it.
+- [x] The reference section of `docs/reference/lang/90-attributes.md:3093` gets its example directory
   under `docs/examples/lang/attributes/`, as `bun nv proofs --owed` names it.
-- [ ] `tests/hostile/core/Program/classes/01-reach-a-hidden-class-through-a-filter.nvs:1`: an attack
+- [x] `tests/hostile/core/Program/classes/01-reach-a-hidden-class-through-a-filter.nvs:1`: an attack
   that tries to reach a `#[TestOnly]` class, an abstract class and a class outside a `discoverable`
   folder through every filter, and gets none.
   `tests/hostile/core/Program-FoundClass/create/01-create-a-class-with-a-private-constructor.nvs:1`:
   an attack that tries a private constructor through `create()`, and the program does not compile.
-- [ ] `benches/members/core/Program/classes.nvs:1` and its `.scale.nvs`: a query read in a loop,
+- [x] `benches/members/core/Program/classes.nvs:1` and its `.scale.nvs`: a query read in a loop,
   growing with the listed classes, declaring 0 allocations (or the per-evaluation count of the second
   branch of § *Speed*).
 - [ ] `website/src/data/changes.json:1`: the `new` entry for `classes` and `create`. Each handwritten
@@ -666,41 +673,49 @@ names, and § *Feature proofs*. The session reviews each against prose.md § *A 
 
 ### State
 
-Stage 7 is done, in three commits. `Core\Program` registers `classes` and `id` alone
-(`core_program_has_one_class_query_and_no_other_enumeration_member`, green). The old expansions,
-`ExprInfo` variants (record `FORMAT` is 17), lowering, `ThunkTarget::Build`, scan roster entries and
-the editor's case are deleted. `docs/rules/programs/classes.md` is `shipped`, the three old rules are
-deleted, and `bun nv rules --check` is green. The old proofs are deleted. The two attribute sections
-are one, `docs/examples/lang/attributes/core-program-classes-t-every-class-that-matches-a-query/`,
-with `about.md` and `details.md` and no example yet. `website/src/data/changes.json` has the three
-`removed` entries. `docs/reference/core/Program.md`'s example holds under
-`NVS_BIN=target/debug/nvs.exe bun nv reference --only Program`. `target/release/nvs` is stale and
-does not know `classes` until the next relink.
+Stage 8's proofs are written, in three commits. `Core\Program::classes`, `FoundClass::create` and the
+section `lang:attributes/core-program-classes-t-every-class-that-matches-a-query` each have about.md,
+three examples with `.out`, one attack and one bench; all run green under
+`bun nv proofs --run --nvs target/debug/nvs.exe --id <feature>`. Measured with `nvs run --count`: a
+plain query reads with 0 allocations (`classes.nvs`, with a `.scale.nvs` that grows the classes),
+`create` costs 1, and a `withAttribute` query 12 per evaluation (the section's bench). `changes.json`
+has the `new` entry. All 25 texts of the three features and `commands-and-discovery.mdx` had the
+newcomer review; every finding is fixed and stamped, and the help cards of `classes` and `create`
+now name the second type argument. The `static` fragment is corrected (a `property<static>` element
+is `mixed` in `matches`, pinned by
+`tests/conformance/reject/a-class-query-reads-a-property-of-static-field-as-mixed.nvst`), and a query
+is now a use of each listed constructor (Standing decisions; `restrict_use_forms`, two tests green).
 
 ### Next
 
-- [ ] `docs/examples/lang/attributes/core-program-classes-t-every-class-that-matches-a-query/about.md:1`:
-  stage 8. The section has no `.nvs` example yet; it owes three, and
-  `website/src/content/docs/syntax/attributes/commands-and-discovery.mdx` already points its
-  FeatureSection at it. Then the rest of stage 8's items.
-- [ ] `docs/rules/attributes/a-declaration-names-its-class-with-static.md:1`: the sweep wrote that
-  `static` in a `withAttribute` declaration's fields is the error type with no diagnostic, read from
-  `crates/nvs-types/src/attributes.rs:642` and not from a test. Stage 8 pins it with a case or
-  corrects the fragment.
-- [ ] `docs/rules/packaging/a-restriction-limits-where-a-declaration-is-used.md:69`: the sweep dropped
-  "and its constructor". Stage 8 checks whether a `[[restrict]]` row on a constructor sees a class
-  query, and states it.
+- [ ] `docs/goals/class-query.md:653` (stage 8, changes.json item): `bun nv site --check changes` is
+  red on `Core\Test\SentMail::*` behaviour hashes and on "tests moved" for
+  `lang:attributes/an-attribute-is-declared-with-the-places-it-may-be-used`,
+  `core-command-and-core-option-the-command-table`, `lang:programs/autoload-find-a-class-by-its-namespace`
+  and `tools:editor/nvs-lsp`. Find whether this goal moved them (stage 6/7 callers) and give each a
+  `changed` entry or an `unseen` record.
+- [ ] `website/site.lock.json:1`: `bun nv site --check stale` (32 left): the pages and about.md of the features above,
+  `Core\Reflect\PropertyInfo::hasGetHook`/`hasSetHook` (this goal's stage 1), the `TestOnly` section
+  and `tools/editor/index.mdx`. Reread each, then `bun nv site --stamp`.
+- [ ] `data/proofs/reviewed.json:1`: `bun nv site --review` still lists texts from batch B's review whose findings are not fixed:
+  `lang:programs/autoload-…` about.md and details.md ("`App` is removed", "either" pointing at another
+  paragraph), `lang:testing/testonly-…` about.md and details.md (what a call on `mixed` gives),
+  `help:tools:agents/a-worked-session` (`strlen` never said to come from PHP),
+  `help:tools:packages/restrictions-…` (`Shop\Door\Lock` reads as a class), `syntax/programs/namespaces.mdx`
+  ("the first part of a class name" is wrong) and `changes.json` ("the largest" has no noun). Fix,
+  then `bun nv site --review --stamp`.
+- [ ] `data/perf/members.ndjson:1`: `bun nv proofs --owed --goal class-query`: after the above only `perf` is left, the stale or
+  missing perf records, which `bun nv proofs --record-perf` pays on the release binary
+  (`bun nv relink --build` first; `target/release/nvs` does not know `classes`).
 
 Tests expected red until the gate looks at them: the reference and `nvs meta` snapshots that list every
-`Core` member (the three old rows gone, `classes`, `FoundClass` and its card), any test that pins record
-`FORMAT` 16, the `ExprTypeTable` dump snapshot, the E0743, E0744, E0838, E0839, E1008 and E0728 card
-snapshots (their text names `classes` now), `website/public/llms-full.txt` and `data/perf/members.md`
-(rendered from the binary), and `bun nv proofs` for the new members and the new section.
+`Core` member, any test that pins record `FORMAT` 16, the `ExprTypeTable` dump snapshot, the E0743,
+E0744, E0838, E0839, E1008 and E0728 card snapshots, `data/perf/members.md`, and any deprecation or
+restriction snapshot where a class query now also names a constructor.
 
 ### Backlog
 
 - `$row->create(...)`, the first-class callable of `create`, does not compile (`E0793`: the card row
-  declares a variadic parameter). `constructors`' case that passed a maker as a callable lost that
-  half. Stage 8 either records it in the rule's Declined list, since a closure that calls
-  `$row->create` with its arguments gives the same callable, or makes the row's parameters `C`'s. The ordering favours the Declined
-  entry: it adds no second path.
+  declares a variadic parameter). Record it in `docs/rules/programs/classes.md`'s Declined list: a
+  closure that calls `$row->create` with its arguments gives the same callable, and the ordering
+  favours no second path.
