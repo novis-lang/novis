@@ -133,8 +133,9 @@ The work is in the order it is planned. The order can change.
 1. **Finding classes.** *Working on it now.* `Core\Program::classes()` lists every class that matches a filter. The compiler builds the list, so the call costs nothing at run time. It replaces three older functions.
 2. **Faster editor checks.** A rename in the editor checks each file once, even when many programs use the renamed class. `nvs code` prints the first error of each file. A file in a test folder sees the same program that `nvs test` runs.
 3. **Complete test reach.** `nvs code reach` finds every test that can run a method. It follows calls through interfaces, overrides and callable values.
-4. **Faster reloads.** In development mode, the server serves a changed file within 200 ms of the save. A large program reloads as fast as a small one.
-5. **Debug viewer from the editor.** `nvs debug list` shows every debug viewer that runs. The editor opens the viewer of your workspace, also when the server runs in a container. `nvs debug open` signs your browser in once, and it stays signed in.
+4. **One compiler for every command.** `nvs run`, `nvs test`, `nvs check`, the server and the editor compile your code the same way. They reuse each other's results, so no command gets slower because another command ran before it.
+5. **Faster reloads.** In development mode, the server serves a changed file within 200 ms of the save. A large program reloads as fast as a small one.
+6. **Debug viewer from the editor.** `nvs debug list` shows every debug viewer that runs. The editor opens the viewer of your workspace, also when the server runs in a container. `nvs debug open` signs your browser in once, and it stays signed in.
 <!-- roadmap:end -->
 
 ## Contributing
