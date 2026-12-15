@@ -1,5 +1,13 @@
 {
   "comment": "The public roadmap. `bun nv site --check roadmap` keeps it in step with the goal chain, and `bun nv site --roadmap` copies it into README.md. `internal` lists the goals that are not public work.",
   "internal": [],
-  "themes": []
+  "themes": [
+    {
+      "title": "Faster key checks",
+      "text": "`Core\\Arr::hasKey` runs as fast as `isset`. It checks the array directly and calls no function. A key whose value is `null` still gives `true`.",
+      "goals": [
+        "has-key-read"
+      ]
+    }
+  ]
 }
