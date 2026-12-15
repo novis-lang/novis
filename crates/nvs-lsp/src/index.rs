@@ -3452,6 +3452,9 @@ impl SymbolIndex {
     ///   name;
     /// - it is a class with a type above it while the project calls
     ///   `Core\Program::implementing`, `implementingWith` or `constructors`;
+    /// - it is a class while the project calls `Core\Program::classes`, which
+    ///   without a type lists every discoverable class
+    ///   (`rule:programs/classes`);
     /// - it is an enum case and the project calls `cases` on its enum;
     /// - a string literal of an indexed file, or a word in
     ///   [`Unused::configured`], writes its own name;
@@ -3471,6 +3474,7 @@ impl SymbolIndex {
                 self.by_use
                     .contains_key(format!("Core\\Program::{member}").as_str())
             });
+        let queried = self.by_use.contains_key("Core\\Program::classes");
         let decls = self.declarations_in(path);
         decls
             .iter()
@@ -3496,6 +3500,7 @@ impl SymbolIndex {
                     | DeclKind::Enum
                     | DeclKind::TypeAlias => {
                         !(scanned && !declared.supertypes.is_empty())
+                            && !(queried && declared.kind == DeclKind::Class)
                             && !decls.iter().any(|member| {
                                 owner_of(&member.symbol) == Some(&*declared.symbol)
                                     && (self.used(member, scope)
@@ -5861,6 +5866,16 @@ fn occurrences<'a>(
         {
             unfollowed.push(NAMED_AT_RUN_TIME.to_owned());
         }
+        // A `Core\Program` member the compiler answers records no call, so
+        // its use is recorded here: the unused check reads it.
+        if let Some(member) = info.and_then(program_scan) {
+            found.push(Occurrence {
+                symbol: spelled.of(["Core\\Program::", member]),
+                site: site(path, flat_named(node)),
+                caller: caller(node.span),
+            });
+            continue;
+        }
         let resolved = info.and_then(|info| Some((info, target_in(analysed, info)?)));
         let Some((info, target)) = resolved else {
             // A call by name that resolved to no one method: on a `mixed`
@@ -6467,6 +6482,18 @@ fn flat_named(node: walk::Flat<'_>) -> Span {
     }
     .unwrap_or(node);
     written.name.unwrap_or(written.span)
+}
+
+/// The `Core\Program` member a recorded scan names: the class query and the
+/// three enumeration members, each recorded in place of its call.
+fn program_scan(info: &ExprInfo) -> Option<&'static str> {
+    Some(match info {
+        ExprInfo::ProgramClasses { .. } => "classes",
+        ExprInfo::ProgramInstances { .. } => "implementing",
+        ExprInfo::ProgramInstancesWith { .. } => "implementingWith",
+        ExprInfo::ProgramConstructors { .. } => "constructors",
+        _ => return None,
+    })
 }
 
 /// Every `use` import one file of an analysis writes.

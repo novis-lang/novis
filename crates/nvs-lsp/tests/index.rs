@@ -19,7 +19,7 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 use nvs_lsp::reach::{Reach, reach};
-use nvs_lsp::{CheckScope, DeclKind, Documents, SymbolIndex, Visibility, path_of, uri_of};
+use nvs_lsp::{CheckScope, DeclKind, Documents, SymbolIndex, Unused, Visibility, path_of, uri_of};
 use nvs_test::temp::TempDir;
 
 /// A new scratch directory for the case `name`.
@@ -597,6 +597,44 @@ fn check_scope_selects_the_tree_and_never_the_construction_site() {
     assert_eq!(
         open.occurrences_in(&dir.at("lib.nvs")),
         workspace.occurrences_in(&dir.at("lib.nvs")),
+    );
+}
+
+/// The classes of a file that nothing names, before and after the program
+/// writes a class query: the query may list any class, so it keeps every
+/// class in use, one with no type above it too (`rule:programs/classes`).
+// covers: tools:editor/nvs-lsp
+#[test]
+fn a_class_query_keeps_every_class_it_can_list_in_use() {
+    const PLAIN: &str = "<?nvs\nclass Plain {\n    public function hello(): string {\n        \
+                         return \"h\";\n    }\n}\n";
+    let unused_classes = |main: &str| -> Vec<String> {
+        let dir = temp("class-query");
+        dir.write("plain.nvs", PLAIN);
+        dir.write("main.nvs", main);
+        let mut documents = Documents::new();
+        open(&dir, &mut documents, "main.nvs", main);
+        let index = SymbolIndex::build(&documents, CheckScope::Open, None);
+        index
+            .unused(&dir.at("plain.nvs"), &Unused::default())
+            .into_iter()
+            .filter(|declared| declared.kind == DeclKind::Class)
+            .map(|declared| declared.symbol.to_string())
+            .collect()
+    };
+
+    assert_eq!(
+        unused_classes("<?nvs\nrequire 'plain.nvs';\necho 1;\n"),
+        vec!["Plain".to_owned()],
+        "nothing names `Plain` and nothing lists it"
+    );
+    assert_eq!(
+        unused_classes(
+            "<?nvs\nrequire 'plain.nvs';\n\
+             foreach (Core\\Program::classes() as var $found) {\n    echo $found->name;\n}\n"
+        ),
+        Vec::<String>::new(),
+        "a class query may list `Plain`, so it is in use"
     );
 }
 

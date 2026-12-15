@@ -531,7 +531,7 @@ once the members build. Its brief names AGENTS.md § *Text an end user reads* an
 
 **Split:** none. The two groups share no file: the editor items, then the reload items.
 
-- [ ] `crates/nvs-lsp/src/index.rs:3467`: `classes` sets `scanned` as the three old members do; a test
+- [x] `crates/nvs-lsp/src/index.rs:3467`: `classes` sets `scanned` as the three old members do; a test
   in `crates/nvs-lsp/tests/index.rs:1`, `a_class_query_keeps_every_class_it_can_list_in_use`. Then
   `cargo test --test index a_class_query` once.
 - [ ] `tests/lsp/completion/a-class-query-offers-its-filters.lspt:1`,
@@ -657,36 +657,30 @@ names, and § *Feature proofs*. The session reviews each against prose.md § *A 
 
 ### State
 
-Stage 4 has one item left: the listing `.nvst` case. Everything else of the stage is done, and
-`cargo test --test program_classes` is green (5 tests).
+Stage 4 is done, and stage 5's first item too. The listing `.nvst` case is green under
+`target/debug/nvs test`. Its order shows `App\Admin\Zones` before `App\AdminTools\Page`, so the
+compiler's name order is not plain byte order (`'T'` sorts before `'\'`); the case pins what the
+compiler does.
 
-- **`create()` works end to end.** The checker records one `FoundMaker` program row per listed
-  class whose constructor fits `C` (`crates/nvs-types/src/program.rs`, `record_found_maker`). It is
-  a row and not a per-span fact, so a reload that decodes no fact of the query's file still makes
-  the method. Record `FORMAT` is 16.
-- `link` (`crates/nvs-ir/src/lower/mod.rs`, after `synthesized_exception_constructors`) makes one
-  static method per distinct `(class, C)` with `anon_fn::lower_found_create`, and pushes its
-  `MethodEntry` onto the class. Its name is `found_create_method`: `create#` and an `FxHasher`
-  digest of `C`'s parameter types as `describe` renders them. The `#` is a change from the plan's
-  `$`: `Core\Reflect`'s `class_rows` skips a method whose name has a `#`, so reflection and
-  `ClassInfo::hasMethod` never see it. An erased call of a static method is refused, so no program
-  reaches it by name.
-- The call is `Lowering::lower_found_create_call` (`crates/nvs-ir/src/lower/expr.rs`): it reads the
-  row's `class` slot, releases a fresh row, lowers the arguments transferred against
-  `ArgSig::of_params`, and makes a `CallVirtual` with no fallback.
+- **The editor's unused check knows the query.** `ExprInfo::ProgramClasses` and the three old
+  enumeration records carry no call, so `target_in` gave them no target and no `Core\Program::<member>`
+  use reached `by_use`: the old `scanned` test never fired. The index walk now records each as a
+  use of its member (`program_scan`, `crates/nvs-lsp/src/index.rs`). `unused` keeps every class
+  in use while the program calls `classes`, a class with no type above it included, since the query
+  without `T` lists every discoverable class. `cargo test --test index a_class_query` is green.
 
 ### Next
 
-- [ ] `tests/conformance/core/program-classes-lists-every-class-that-matches-a-query.nvst:1`
-  (new): one namespace per file, so the classes go in `--FILE admin/Users.nvs--` style files
-  under `autoload('./admin', {prefix: 'App\Admin', code: true, routes: true, commands: true,
-  tests: true, discoverable: true, links: true});`, and a second folder for `App\AdminTools\Page`.
-  Show the order by full name, an abstract class left out, `inNamespace` by whole segments,
-  `declares` with `alsoIs`, and an empty result. `// covers: Core\Program::classes`. Run it with
-  `target/debug/nvs test <file>` after `cargo build`: `bun nv try` runs the stale release binary.
-- [ ] `docs/goals/class-query.md:1`: then stage 4 is done. Set its status in the front matter, and
-  start stage 5 (`a_class_query_keeps_every_class_it_can_list_in_use` in `crates/nvs-lsp`, then
-  the three `live_edit` reload tests).
+- [ ] `tests/lsp/completion/a-class-query-offers-its-filters.lspt:1` (new), with
+  `tests/lsp/hover/a-found-class-row-shows-its-properties.lspt:1` and
+  `tests/lsp/diagnostics/a-class-query-filter-that-is-not-a-literal.lspt:1`. Copy the shape of a
+  sibling `.lspt` in each folder (`rule:ide/an-lsp-answer-is-frozen-as-an-lspt-case`).
+- [ ] `crates/nvs-cli/tests/live_edit.rs:480`: move the test to `classes` under its new name, write
+  the two new `reload` tests beside it, and run `cargo test --test live_edit classes` once to see
+  which are red.
+- [ ] `crates/nvs-cli/src/script.rs:4097`: then the digest of what each query reads joins the key
+  (§ *Incremental reload*), with `crates/nvs-cli/src/cache/per_file/manifest.rs:261` and
+  `crates/nvs-config/src/cache.rs:389`, and a miss case beside `crates/nvs-cli/tests/whole_hit.rs:309`.
 
 Tests expected red until the gate looks at them: the reference and `nvs meta` snapshots that list every
 `Core` member (the new `classes` row, `FoundClass` and its card), any registry roster test that walks
