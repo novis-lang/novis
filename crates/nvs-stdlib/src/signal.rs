@@ -285,6 +285,7 @@ mod tests {
                 param_checks: Vec::new(),
                 is_static: false,
                 by_reference: false,
+                declaring: None,
             }],
         );
         table.set_callable(id);

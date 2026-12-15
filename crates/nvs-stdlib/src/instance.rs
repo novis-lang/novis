@@ -704,6 +704,7 @@ const SLOT_TYPES: &[(&CoreClass, Slots)] = &[
             CoreTy::Int,
             CoreTy::Uint,
             CoreTy::Uint,
+            CoreTy::Str,
         ]),
     ),
     (
@@ -712,6 +713,8 @@ const SLOT_TYPES: &[(&CoreClass, Slots)] = &[
             CoreTy::Str,
             CoreTy::Bool,
             CoreTy::Nullable(&CoreTy::Str),
+            CoreTy::Bool,
+            CoreTy::Bool,
             CoreTy::Bool,
             CoreTy::Bool,
         ]),
@@ -1272,6 +1275,7 @@ fn dispatch_table(class: &str) -> Vec<nvs_runtime::MethodRow> {
                     param_checks: Vec::new(),
                     is_static: false,
                     by_reference: false,
+                    declaring: None,
                 })
                 .collect()
         })

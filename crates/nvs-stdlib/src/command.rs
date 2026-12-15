@@ -1900,6 +1900,7 @@ mod tests {
             param_checks: Vec::new(),
             is_static: true,
             by_reference: false,
+            declaring: None,
         }
     }
 
@@ -1978,6 +1979,7 @@ mod tests {
             param_checks: Vec::new(),
             is_static: true,
             by_reference: false,
+            declaring: None,
         }
     }
 

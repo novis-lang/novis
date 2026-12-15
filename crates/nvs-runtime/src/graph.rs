@@ -1754,6 +1754,7 @@ mod tests {
                 param_checks: Vec::new(),
                 is_static: false,
                 by_reference: false,
+                declaring: None,
             }],
         );
         callables.set_callable(id);
@@ -1820,6 +1821,7 @@ mod tests {
                 param_checks: Vec::new(),
                 is_static: false,
                 by_reference: false,
+                declaring: None,
             }],
         );
         #[expect(unsafe_code, reason = "the table outlives the object")]

@@ -1888,6 +1888,7 @@ impl Descriptors {
     /// the call correct regardless.
     pub fn bind(&mut self, code: &dyn Placed) {
         let functions = &self.functions;
+        let ids = &self.classes.ids;
         for entry in self.classes.by_label.values() {
             let methods = entry
                 .methods
@@ -1915,6 +1916,7 @@ impl Descriptors {
                             param_checks: shape.param_checks.clone(),
                             is_static: shape.is_static,
                             by_reference: shape.by_reference,
+                            declaring: ids.get(&**declaring).copied(),
                         })
                     },
                 )
@@ -4378,6 +4380,9 @@ impl UnitBuilder<JitPages> {
                             param_checks: shape.param_checks,
                             is_static: shape.is_static,
                             by_reference: shape.by_reference,
+                            // The declaring class's id in this unit's table, so
+                            // `Core\Reflect\MethodInfo::declaringClass` can name it.
+                            declaring: self.classes.ids.get(&**declaring).copied(),
                         })
                     },
                 )

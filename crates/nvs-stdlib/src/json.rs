@@ -7147,6 +7147,7 @@ pub(crate) mod tests {
                 param_checks: Vec::new(),
                 is_static: false,
                 by_reference: false,
+                declaring: None,
             }],
         );
         let table = kept(table);
@@ -7640,6 +7641,7 @@ pub(crate) mod tests {
                 param_checks: Vec::new(),
                 is_static: false,
                 by_reference: false,
+                declaring: None,
             }],
         );
         let table = kept(table);
@@ -8919,6 +8921,7 @@ pub(crate) mod tests {
                 param_checks: Vec::new(),
                 is_static: false,
                 by_reference: false,
+                declaring: None,
             }],
         )
     }

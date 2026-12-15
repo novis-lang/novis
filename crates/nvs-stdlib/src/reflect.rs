@@ -312,6 +312,14 @@ const PROPERTY_LATEINIT_SLOT: usize = 3;
 /// `readonly` — [`nvs_runtime::ClassDesc::field_is_readonly`].
 const PROPERTY_READONLY_SLOT: usize = 4;
 
+/// [`PROPERTY_INFO`]'s slot holding whether the property has a `get` hook, its
+/// own or inherited — [`nvs_runtime::ClassDesc::hook_row`].
+const PROPERTY_GET_HOOK_SLOT: usize = 5;
+
+/// [`PROPERTY_INFO`]'s slot holding whether the property has a `set` hook, its
+/// own or inherited — [`nvs_runtime::ClassDesc::hook_row`].
+const PROPERTY_SET_HOOK_SLOT: usize = 6;
+
 /// [`CONSTANT_INFO`]'s slot holding the constant's name.
 const CONSTANT_NAME_SLOT: usize = 0;
 
@@ -341,6 +349,11 @@ const METHOD_STAMP_SLOT: usize = 4;
 /// [`METHOD_INFO`]'s slot holding the method's position in its class's method
 /// roster, which is where its parameter rows are.
 const METHOD_INDEX_SLOT: usize = 5;
+
+/// [`METHOD_INFO`]'s slot holding the full name of the class that declares the
+/// method — [`nvs_runtime::MethodRow::declaring`], resolved when the
+/// description is built.
+const METHOD_DECLARING_CLASS_SLOT: usize = 6;
 
 /// [`PARAMETER_INFO`]'s slot holding the parameter's name.
 const PARAMETER_NAME_SLOT: usize = 0;
@@ -1270,6 +1283,16 @@ pub(crate) const METHOD_INFO: CoreClass = CoreClass {
             symbol: "nvs_core_reflect_method_info_parameters",
             doc: Some(&METHOD_PARAMETERS_DOC),
         },
+        CoreMethod {
+            name: "declaringClass",
+            names: &[],
+            params: &[],
+            defaults: &[],
+            return_ty: CoreTy::Str,
+            text: TextOrigin::Clean("The text is a name the program declared."),
+            symbol: "nvs_core_reflect_method_info_declaring_class",
+            doc: Some(&METHOD_DECLARING_CLASS_DOC),
+        },
     ],
     slots: &[
         "name",
@@ -1278,6 +1301,7 @@ pub(crate) const METHOD_INFO: CoreClass = CoreClass {
         "class",
         "stamp",
         "index",
+        "declaringClass",
     ],
     constants: &[],
 };
@@ -1286,7 +1310,17 @@ pub(crate) const METHOD_INFO: CoreClass = CoreClass {
 const METHOD_INFO_CARD: ClassDoc = ClassDoc {
     short: "One method of a class, as `Core\\Reflect\\ClassInfo::methods` returns it. `name` and \
             `isPublic` describe the declaration. `parameterCount` and `parameters` describe what \
-            the method takes.",
+            the method takes. `declaringClass` returns the class that declares the method.",
+};
+
+/// `Core\Reflect\MethodInfo::declaringClass`'s reference card — `rule:core-api/reference-card`.
+const METHOD_DECLARING_CLASS_DOC: MethodDoc = MethodDoc {
+    short: "Returns the full name of the class that declares the method.",
+    params: &[],
+    ret: "The full class name, with its namespace. `Core\\Reflect\\ClassInfo::methods` also lists \
+          the methods a class inherits. For an inherited method, the result is the name of the \
+          parent class that declares it. A class that overrides the method declares it itself.",
+    errors: &[],
 };
 
 /// `Core\Reflect\MethodInfo::name`'s reference card — `rule:core-api/reference-card`.
@@ -1632,8 +1666,30 @@ pub(crate) const PROPERTY_INFO: CoreClass = CoreClass {
             symbol: "nvs_core_reflect_property_info_is_readonly",
             doc: Some(&PROPERTY_IS_READONLY_DOC),
         },
+        CoreMethod {
+            name: "hasGetHook",
+            names: &[],
+            params: &[],
+            defaults: &[],
+            return_ty: CoreTy::Bool,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_reflect_property_info_has_get_hook",
+            doc: Some(&PROPERTY_HAS_GET_HOOK_DOC),
+        },
+        CoreMethod {
+            name: "hasSetHook",
+            names: &[],
+            params: &[],
+            defaults: &[],
+            return_ty: CoreTy::Bool,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_reflect_property_info_has_set_hook",
+            doc: Some(&PROPERTY_HAS_SET_HOOK_DOC),
+        },
     ],
-    slots: &["name", "public", "type", "lateinit", "readonly"],
+    slots: &[
+        "name", "public", "type", "lateinit", "readonly", "getHook", "setHook",
+    ],
     constants: &[],
 };
 
@@ -1641,7 +1697,26 @@ pub(crate) const PROPERTY_INFO: CoreClass = CoreClass {
 const PROPERTY_INFO_CARD: ClassDoc = ClassDoc {
     short: "One property of a class, as `Core\\Reflect\\ClassInfo::properties` returns it. `name`, \
             `isPublic`, `isLateInit` and `isReadonly` describe the declaration. `type` returns the \
-            type the property is declared with.",
+            type the property is declared with. `hasGetHook` and `hasSetHook` tell you which hooks \
+            the property has.",
+};
+
+/// `Core\Reflect\PropertyInfo::hasGetHook`'s reference card — `rule:core-api/reference-card`.
+const PROPERTY_HAS_GET_HOOK_DOC: MethodDoc = MethodDoc {
+    short: "Tells you whether the property has a `get` hook.",
+    params: &[],
+    ret: "`true` for a property with a `get` hook, also when a parent class declares the hook. \
+          Every read of the property runs the hook.",
+    errors: &[],
+};
+
+/// `Core\Reflect\PropertyInfo::hasSetHook`'s reference card — `rule:core-api/reference-card`.
+const PROPERTY_HAS_SET_HOOK_DOC: MethodDoc = MethodDoc {
+    short: "Tells you whether the property has a `set` hook.",
+    params: &[],
+    ret: "`true` for a property with a `set` hook, also when a parent class declares the hook. \
+          Every write to the property runs the hook.",
+    errors: &[],
 };
 
 /// `Core\Reflect\PropertyInfo::isLateInit`'s reference card — `rule:core-api/reference-card`.
@@ -2064,11 +2139,13 @@ pub fn build_descriptions(table: &mut nvs_runtime::ClassTable) {
     let mut arena = nvs_runtime::descriptions::ImmortalArena::new();
     let (classes, enums) = {
         let mut make = Immortal(&mut arena);
+        let names: &nvs_runtime::ClassTable = table;
+        let named = |id: nvs_runtime::ClassId| names.desc_by_id(id).map(ClassDesc::name);
         let classes = (0..table.len())
             .filter_map(|index| table.class_at(index).map(|desc| (index, desc)))
             .map(|(index, desc)| {
                 let index = i64::try_from(index).expect("a unit has fewer than `i64::MAX` classes");
-                class_rows(desc, index, stamp, &mut make)
+                class_rows(desc, index, stamp, &mut make, &named)
             })
             .collect();
         let enums = table
@@ -2112,11 +2189,16 @@ pub fn build_descriptions(table: &mut nvs_runtime::ClassTable) {
 ///
 /// The attach-site rows are copied in the order the descriptor holds them,
 /// which is source order, and [`constant_value`] gives each payload value.
-fn class_rows(
+///
+/// `named` gives the name of a class of `desc`'s own table, which is where a
+/// method row's [`nvs_runtime::MethodRow::declaring`] points. A row that names
+/// no class, or one `named` does not find, is declared by `desc` itself.
+fn class_rows<'t>(
     desc: &ClassDesc,
     index: i64,
     stamp: u64,
     make: &mut impl Maker,
+    named: &dyn Fn(nvs_runtime::ClassId) -> Option<&'t str>,
 ) -> nvs_runtime::descriptions::ClassRows {
     let class = Value::int(index);
     let stamp = Value::uint(stamp);
@@ -2129,6 +2211,8 @@ fn class_rows(
             Some(ty) => make.text(ty),
             None => Value::null(),
         };
+        let get_hook = desc.hook_row(name, false).is_some();
+        let set_hook = desc.hook_row(name, true).is_some();
         let name = make.text(name);
         properties.push(make.row(
             &PROPERTY_INFO,
@@ -2138,6 +2222,8 @@ fn class_rows(
                 ty,
                 Value::bool(desc.field_is_lateinit(slot)),
                 Value::bool(desc.field_is_readonly(slot)),
+                Value::bool(get_hook),
+                Value::bool(set_hook),
             ],
         ));
     }
@@ -2162,6 +2248,7 @@ fn class_rows(
         }
         let position = Value::uint(methods.len() as u64);
         let name = make.text(&row.name);
+        let declaring = make.text(row.declaring.and_then(named).unwrap_or(desc.name()));
         let info = make.row(
             &METHOD_INFO,
             [
@@ -2171,6 +2258,7 @@ fn class_rows(
                 class,
                 stamp,
                 position,
+                declaring,
             ],
         );
         methods.push(nvs_runtime::descriptions::MethodRows { info, parameters });
@@ -2398,7 +2486,9 @@ fn rows_of<'a>(
             .map(|desc| unsafe { &*desc })
             .filter(|desc| desc.is_core());
         let rows = match desc {
-            Some(desc) => class_rows(desc, -1, 0, &mut Mortal),
+            // A `Core` method row names no declaring class, so `desc` declares
+            // every method it lists.
+            Some(desc) => class_rows(desc, -1, 0, &mut Mortal, &|_| None),
             // A `Core` class's method and attach-site rows name no class: no
             // `Core` method declares a parameter name and no attribute is
             // written on a `Core` class, so their rosters are empty.
@@ -2650,6 +2740,12 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
         "nvs_core_reflect_property_info_is_readonly" => {
             (nvs_core_reflect_property_info_is_readonly as *const ()).cast()
         }
+        "nvs_core_reflect_property_info_has_get_hook" => {
+            (nvs_core_reflect_property_info_has_get_hook as *const ()).cast()
+        }
+        "nvs_core_reflect_property_info_has_set_hook" => {
+            (nvs_core_reflect_property_info_has_set_hook as *const ()).cast()
+        }
         "nvs_core_reflect_method_info_name" => {
             (nvs_core_reflect_method_info_name as *const ()).cast()
         }
@@ -2661,6 +2757,9 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
         }
         "nvs_core_reflect_method_info_parameters" => {
             (nvs_core_reflect_method_info_parameters as *const ()).cast()
+        }
+        "nvs_core_reflect_method_info_declaring_class" => {
+            (nvs_core_reflect_method_info_declaring_class as *const ()).cast()
         }
         "nvs_core_reflect_parameter_info_name" => {
             (nvs_core_reflect_parameter_info_name as *const ()).cast()
@@ -2917,6 +3016,8 @@ nvs_runtime::nvs_helper! {
                     ty,
                     Value::bool(desc.field_is_lateinit(slot)),
                     Value::bool(desc.field_is_readonly(slot)),
+                    Value::bool(desc.hook_row(name, false).is_some()),
+                    Value::bool(desc.hook_row(name, true).is_some()),
                 ],
             ));
         }
@@ -3572,6 +3673,15 @@ nvs_runtime::nvs_helper! {
 }
 
 nvs_runtime::nvs_helper! {
+    /// `Core\Reflect\MethodInfo::declaringClass(): string` — the full name of
+    /// the class that declares the method, from
+    /// [`nvs_runtime::MethodRow::declaring`].
+    fn nvs_core_reflect_method_info_declaring_class(_ctx, args: [1]) {
+        slot_of(args, &METHOD_INFO, METHOD_DECLARING_CLASS_SLOT, "declaringClass")
+    }
+}
+
+nvs_runtime::nvs_helper! {
     /// `Core\Reflect\MethodInfo::parameters(): array<Core\Reflect\ParameterInfo>`
     /// — `rule:core-classes/reflect`'s parameter roster, off the names
     /// [`nvs_runtime::MethodRow::param_names`] carried down from the
@@ -3805,6 +3915,24 @@ nvs_runtime::nvs_helper! {
     /// [`nvs_runtime::ClassDesc::field_is_readonly`].
     fn nvs_core_reflect_property_info_is_readonly(_ctx, args: [1]) {
         slot_of(args, &PROPERTY_INFO, PROPERTY_READONLY_SLOT, "isReadonly")
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Reflect\PropertyInfo::hasGetHook(): bool` — whether the property
+    /// has a `get` hook, its own or inherited, from
+    /// [`nvs_runtime::ClassDesc::hook_row`].
+    fn nvs_core_reflect_property_info_has_get_hook(_ctx, args: [1]) {
+        slot_of(args, &PROPERTY_INFO, PROPERTY_GET_HOOK_SLOT, "hasGetHook")
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Reflect\PropertyInfo::hasSetHook(): bool` — whether the property
+    /// has a `set` hook, its own or inherited, from
+    /// [`nvs_runtime::ClassDesc::hook_row`].
+    fn nvs_core_reflect_property_info_has_set_hook(_ctx, args: [1]) {
+        slot_of(args, &PROPERTY_INFO, PROPERTY_SET_HOOK_SLOT, "hasSetHook")
     }
 }
 
@@ -4225,6 +4353,7 @@ mod tests {
             param_checks: Vec::new(),
             is_static: false,
             by_reference: false,
+            declaring: None,
         };
         classes.set_methods(id, vec![row("open", true), row("sealed", false)]);
         let classes = described(classes);
@@ -4389,6 +4518,7 @@ mod tests {
             param_checks: Vec::new(),
             is_static: false,
             by_reference: false,
+            declaring: None,
         };
         // A row's owner is its code address, so `sealed` takes one reified
         // pointer: Miri gives each `vault_open as NvsFn` an address of its own.
@@ -4601,6 +4731,7 @@ mod tests {
                 param_checks: Vec::new(),
                 is_static: false,
                 by_reference: false,
+                declaring: None,
             }],
         );
         let classes = described(classes);
@@ -4765,6 +4896,7 @@ mod tests {
                     param_checks: Vec::new(),
                     is_static: false,
                     by_reference: false,
+                    declaring: None,
                 }],
             );
         }
@@ -5925,6 +6057,7 @@ mod tests {
             param_checks: Vec::new(),
             is_static: false,
             by_reference: false,
+            declaring: None,
         };
         classes.set_methods(
             router,
@@ -7393,6 +7526,7 @@ mod tests {
             param_checks: Vec::new(),
             is_static: false,
             by_reference: false,
+            declaring: None,
         };
         classes.set_methods(
             mailer,
@@ -8171,6 +8305,199 @@ mod tests {
                 owned("author", false),
                 owned("id", true),
                 owned("summary", false)
+            ],
+        );
+    }
+
+    /// A `Post` whose `title` has a `get` hook and whose `body` has both, and
+    /// an `Article` that extends it and adds `summary` with a `set` hook. The
+    /// lowering flattens every inherited hook and method onto the subclass's
+    /// own tables, so `Article`'s tables hold `Post`'s rows too, each method
+    /// row naming the class that declares it. `Article` overrides `publish`.
+    fn hook_family() -> (Ctx, [Value; 2]) {
+        let mut classes = ClassTable::new();
+        let post = classes.define("Post", &["title", "body", "id"], &[]);
+        classes.set_public_fields(post, vec![true, true, true]);
+        let article = classes.define("Article", &["title", "body", "id", "summary"], &[post]);
+        classes.set_public_fields(article, vec![true, true, true, true]);
+        let hook = |property: &str, set: bool| nvs_runtime::HookRow {
+            property: property.to_owned(),
+            set,
+            code: (vault_open as NvsFn) as *const u8,
+        };
+        classes.set_hooks(
+            post,
+            vec![hook("title", false), hook("body", false), hook("body", true)],
+        );
+        classes.set_hooks(
+            article,
+            vec![
+                hook("title", false),
+                hook("body", false),
+                hook("body", true),
+                hook("summary", true),
+            ],
+        );
+        let method = |name: &str, declaring| MethodRow {
+            name: name.to_owned(),
+            code: (vault_open as NvsFn) as *const u8,
+            arity: 0,
+            param_tags: 0,
+            param_names: Vec::new(),
+            param_types: Vec::new(),
+            public: true,
+            protected: false,
+            native: false,
+            param_classes: Vec::new(),
+            param_checks: Vec::new(),
+            is_static: false,
+            by_reference: false,
+            declaring,
+        };
+        classes.set_methods(
+            post,
+            vec![method("publish", Some(post)), method("archive", Some(post))],
+        );
+        classes.set_methods(
+            article,
+            vec![
+                method("publish", Some(article)),
+                method("archive", Some(post)),
+                method("summarize", Some(article)),
+            ],
+        );
+        let classes = described(classes);
+        #[expect(
+            unsafe_code,
+            reason = "each descriptor belongs to `classes`, which is alive for the whole call, \
+                      and `describe` copies what it reads rather than keeping the descriptor"
+        )]
+        let described = [post, article].map(|id| {
+            super::description_of(unsafe { &*classes.desc(id) }, "a test")
+                .expect("the unit is described")
+        });
+        let mut ctx = Ctx::new(OutputSink::Sink);
+        ctx.set_runtime_error_class(ErrorClass::new(classes, post));
+        (ctx, described)
+    }
+
+    /// `hasGetHook` and `hasSetHook` each give the hook their name says, for
+    /// every property of the class that declares the hooks.
+    // covers: Core\Reflect\PropertyInfo::hasGetHook
+    // covers: Core\Reflect\PropertyInfo::hasSetHook
+    #[test]
+    fn property_info_says_whether_a_property_has_a_get_or_a_set_hook() {
+        let (mut ctx, [post, _]) = hook_family();
+        let owned = |name: &str, bit: bool| (name.to_owned(), bit);
+        assert_eq!(
+            modifier_rows(
+                &mut ctx,
+                post,
+                super::nvs_core_reflect_property_info_has_get_hook::HELPER
+            ),
+            vec![owned("title", true), owned("body", true), owned("id", false)],
+        );
+        assert_eq!(
+            modifier_rows(
+                &mut ctx,
+                post,
+                super::nvs_core_reflect_property_info_has_set_hook::HELPER
+            ),
+            vec![owned("title", false), owned("body", true), owned("id", false)],
+        );
+    }
+
+    /// A subclass's description gives the hooks it inherits, and its own.
+    // covers: Core\Reflect\PropertyInfo::hasGetHook
+    // covers: Core\Reflect\PropertyInfo::hasSetHook
+    #[test]
+    fn property_info_counts_an_inherited_hook() {
+        let (mut ctx, [_, article]) = hook_family();
+        let owned = |name: &str, bit: bool| (name.to_owned(), bit);
+        assert_eq!(
+            modifier_rows(
+                &mut ctx,
+                article,
+                super::nvs_core_reflect_property_info_has_get_hook::HELPER
+            ),
+            vec![
+                owned("title", true),
+                owned("body", true),
+                owned("id", false),
+                owned("summary", false)
+            ],
+        );
+        assert_eq!(
+            modifier_rows(
+                &mut ctx,
+                article,
+                super::nvs_core_reflect_property_info_has_set_hook::HELPER
+            ),
+            vec![
+                owned("title", false),
+                owned("body", true),
+                owned("id", false),
+                owned("summary", true)
+            ],
+        );
+    }
+
+    /// Every method row of a description, as its name and the class
+    /// `declaringClass` gives.
+    fn declaring_rows(ctx: &mut Ctx, info: Value) -> Vec<(String, String)> {
+        let listed = call(
+            super::nvs_core_reflect_class_info_methods::HELPER,
+            ctx,
+            &[info],
+        )
+        .expect("the roster always answers");
+        #[expect(
+            unsafe_code,
+            reason = "`methods` answered an array this frame owns one reference to, and the \
+                      `ManuallyDrop` borrows it without taking that reference over"
+        )]
+        let roster = std::mem::ManuallyDrop::new(unsafe {
+            NvsArray::from_raw(listed.array_ptr().expect("`methods` answers an array"))
+        });
+        let mut read = Vec::new();
+        for at in 0..roster.count() {
+            let row = roster.value_at(at).expect("every position holds a row");
+            read.push((
+                attribute_text(ctx, super::nvs_core_reflect_method_info_name::HELPER, row),
+                attribute_text(
+                    ctx,
+                    super::nvs_core_reflect_method_info_declaring_class::HELPER,
+                    row,
+                ),
+            ));
+        }
+        #[expect(
+            unsafe_code,
+            reason = "this frame owns the one reference `methods` handed back"
+        )]
+        unsafe {
+            drop(OwnedValue::from_raw(listed));
+        }
+        read
+    }
+
+    /// `declaringClass` names the parent for an inherited method and the
+    /// class itself for its own method and for an override.
+    // covers: Core\Reflect\MethodInfo::declaringClass
+    #[test]
+    fn method_info_names_the_class_that_declares_each_method() {
+        let (mut ctx, [post, article]) = hook_family();
+        let owned = |name: &str, class: &str| (name.to_owned(), class.to_owned());
+        assert_eq!(
+            declaring_rows(&mut ctx, post),
+            vec![owned("archive", "Post"), owned("publish", "Post")],
+        );
+        assert_eq!(
+            declaring_rows(&mut ctx, article),
+            vec![
+                owned("archive", "Post"),
+                owned("publish", "Article"),
+                owned("summarize", "Article")
             ],
         );
     }

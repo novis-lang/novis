@@ -383,6 +383,7 @@ fn callable_desc(invoke: nvs_runtime::NvsFn) -> *const nvs_runtime::ClassDesc {
                     param_checks: Vec::new(),
                     is_static: false,
                     by_reference: false,
+                    declaring: None,
                 }],
             );
             table.set_callable(id);
@@ -709,6 +710,7 @@ fn a_successful_call_by_name_allocates_nothing() {
         param_checks: Vec::new(),
         is_static: false,
         by_reference: false,
+        declaring: None,
     };
     let mut classes = ClassTable::new();
     let id = classes.define("Counter", &[] as &[&str], &[]);

@@ -336,6 +336,7 @@ fn callable_taking(invoke: nvs_runtime::NvsFn, arity: i64) -> Value {
             param_checks: Vec::new(),
             is_static: false,
             by_reference: false,
+            declaring: None,
         }],
     );
     table.set_callable(id);

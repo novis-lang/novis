@@ -4182,6 +4182,7 @@ mod tests {
                 param_checks: Vec::new(),
                 is_static: true,
                 by_reference: false,
+                declaring: None,
             }],
         );
         let mut ctx = Ctx::new(OutputSink::Sink);
@@ -5121,6 +5122,7 @@ mod tests {
                 // `parse` hooks, are called through `call_static`.
                 is_static: matches!(name, "show" | "list" | "search" | "tagged" | "parse"),
                 by_reference: false,
+                declaring: None,
             }
         }
 

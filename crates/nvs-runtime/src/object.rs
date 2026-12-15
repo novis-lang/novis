@@ -996,6 +996,18 @@ pub struct MethodRow {
     /// [`Self::param_names`] beside it spends, and a row nothing spelled holds
     /// an empty vector's header alone.
     pub param_types: Vec<String>,
+    /// The class that declares the method, in this row's own table, or `None`
+    /// for the class whose descriptor holds the row.
+    ///
+    /// A descriptor's table lists every inherited method beside the class's
+    /// own, so the row alone cannot say where a method was written.
+    /// `Core\Reflect\MethodInfo::declaringClass` is what asks. `nvs-codegen`
+    /// sets it for every compiled row, and a native row, which no class
+    /// inherits, leaves it `None`.
+    ///
+    /// **Cost:** one word and its tag per method per class, once per process
+    /// and never per instance.
+    pub declaring: Option<ClassId>,
     /// Whether the member is `public` — the one visibility question a receiver
     /// that names no class can ask, since such a site is outside every class
     /// by construction. Answered at the declaration by `nvs_types::layout` and
@@ -8356,6 +8368,7 @@ mod tests {
             param_checks: Vec::new(),
             is_static: false,
             by_reference: false,
+            declaring: None,
         }
     }
 
@@ -8618,6 +8631,7 @@ mod tests {
                     param_checks: Vec::new(),
                     is_static: false,
                     by_reference: false,
+                    declaring: None,
                 },
                 // The superclass's own `greet`, appended after it exactly as
                 // `nvs_types::layout` flattens a chain — the override wins.
@@ -8635,6 +8649,7 @@ mod tests {
                     param_checks: Vec::new(),
                     is_static: false,
                     by_reference: false,
+                    declaring: None,
                 },
                 MethodRow {
                     name: "hidden".to_owned(),
@@ -8650,6 +8665,7 @@ mod tests {
                     param_checks: Vec::new(),
                     is_static: false,
                     by_reference: false,
+                    declaring: None,
                 },
             ],
         );
