@@ -289,6 +289,19 @@ pub fn core_property_slot(class: &str, field: &str) -> Option<usize> {
         .flatten()
 }
 
+/// The slot named `field` of the `Core` class `class`, a hidden slot included:
+/// the slot a lowered write of a `Core\Program\FoundClass` row's `class`
+/// fills. The checker lets a program read only
+/// [`core_property_slot`]'s slots, so codegen may resolve any name the IR
+/// writes. `None` where `class` is no `Core` class or has no such slot.
+#[must_use]
+pub fn core_slot(class: &str, field: &str) -> Option<usize> {
+    registry::class(class)?
+        .slots
+        .iter()
+        .position(|slot| *slot == field)
+}
+
 /// Every class's and enum's `Core\Reflect` description, written into a unit's
 /// table once before it is shared. `nvs-codegen` calls it from both builders.
 pub use reflect::build_descriptions;

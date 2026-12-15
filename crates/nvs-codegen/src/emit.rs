@@ -4041,11 +4041,35 @@ impl Emitter<'_, '_> {
     /// relocation — see [`crate::Classes`] for why it is not an immediate.
     fn class_desc_const(&mut self, class: &str) -> Result<Value, CodegenError> {
         if self.classes.desc(class).is_none() {
+            // A `Core` class's descriptor lives for the process and never moves,
+            // so it is a direct import, never a call-table slot: a lowered class
+            // query row is one (`rule:programs/classes`).
+            if nvs_stdlib::class_descriptors()
+                .into_iter()
+                .any(|(core, _)| core == class)
+            {
+                return self.desc_import(class);
+            }
             return Err(CodegenError::Unsupported(format!(
                 "a reference to class `{class}`, which this unit declares no descriptor for"
             )));
         }
         self.class_desc_value(class)
+    }
+
+    /// One descriptor address as a `symbol_value` against the import
+    /// [`crate::class_desc_symbol`] names, never through the call table: a
+    /// `Core` class's, which every builder resolves to the address `nvs_stdlib`
+    /// leaked it at, and [`Self::class_desc_value`]'s outside the table.
+    fn desc_import(&mut self, class: &str) -> Result<Value, CodegenError> {
+        if let Some(global) = self.desc_globals.get(class) {
+            return Ok(self.b.ins().symbol_value(types::I64, *global));
+        }
+        let data = self.class_desc_data(class)?;
+        let global = self.module.declare_data_in_func(data, self.b.func);
+        clear_colocated(self.b.func, global);
+        self.desc_globals.insert(class.to_owned(), global);
+        Ok(self.b.ins().symbol_value(types::I64, global))
     }
 
     /// One descriptor address, as a `symbol_value` against the imported symbol
@@ -4065,14 +4089,7 @@ impl Emitter<'_, '_> {
         if self.through_table {
             return self.table_value(crate::table_slot_symbol(&crate::class_desc_symbol(class)));
         }
-        if let Some(global) = self.desc_globals.get(class) {
-            return Ok(self.b.ins().symbol_value(types::I64, *global));
-        }
-        let data = self.class_desc_data(class)?;
-        let global = self.module.declare_data_in_func(data, self.b.func);
-        clear_colocated(self.b.func, global);
-        self.desc_globals.insert(class.to_owned(), global);
-        Ok(self.b.ins().symbol_value(types::I64, global))
+        self.desc_import(class)
     }
 
     /// The imported data object one descriptor's address arrives through —

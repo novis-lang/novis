@@ -2985,12 +2985,13 @@ impl Classes {
     }
 
     /// The slot `class::field` occupies, or `None` if either is unknown. A
-    /// `Core` class's slot is its position in the class's own slot list, which
-    /// a program reads through one of its properties
-    /// (`nvs_stdlib::registry::CoreClass::properties`).
+    /// `Core` class's slot is its position in the class's own slot list. A
+    /// program reads one through one of its properties
+    /// (`nvs_stdlib::registry::CoreClass::properties`), and a lowered class
+    /// query row writes its hidden `class` slot too.
     fn slot(&self, class: &str, field: &str) -> Option<usize> {
         self.by_label.get(class).map_or_else(
-            || nvs_stdlib::core_property_slot(class, field),
+            || nvs_stdlib::core_slot(class, field),
             |entry| entry.slots.get(field).copied(),
         )
     }

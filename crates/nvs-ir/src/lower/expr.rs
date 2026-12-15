@@ -417,6 +417,19 @@ impl<'a> Lowering<'a> {
                         },
                     );
                 }
+                // With `withAttribute`, a payload is a writable anonymous
+                // object, so the rows are built at each evaluation.
+                if let Some(ExprInfo::ProgramClasses {
+                    classes,
+                    attribute: Some(_),
+                    matches,
+                    ..
+                }) = self.exprs.lookup(expr.span)
+                {
+                    let classes: Vec<String> = classes.iter().map(ToString::to_string).collect();
+                    let matches = matches.clone();
+                    return self.lower_found_rows_with(&classes, &matches, env, cur);
+                }
                 // `rule:programs/implementing-with`'s join: the same list, each
                 // entry beside the attribute payload the checker folded for it.
                 if let Some(ExprInfo::ProgramInstancesWith {
@@ -4335,6 +4348,111 @@ impl<'a> Lowering<'a> {
         }
         self.forget_temporary(slot);
         self.record_shape_class(label, fields, vec![Ty::Tagged, Ty::Object]);
+        (array, Ty::Array)
+    }
+
+    /// `Core\Program::classes` with `withAttribute` — `rule:programs/classes`'
+    /// rows built at each evaluation: one `Core\Program\FoundClass` per listed
+    /// class, whose `matches` is one `{attribute, member, target}` shape row
+    /// per place the attribute is written, in the checker's order.
+    ///
+    /// A payload is an anonymous object a program can write to, so no row is
+    /// shared between evaluations. Every value is staged until the object that
+    /// takes it exists, and each row goes into its array as it is built
+    /// ([`Self::open_enumerated_array`]), so an allocation that fails releases
+    /// what was built before it.
+    ///
+    /// It spends, per evaluation and charged to the request: one row, one name
+    /// and one `matches` array per listed class, and one shape row, two
+    /// strings and one payload object per match. All are freed with the array.
+    fn lower_found_rows_with(
+        &mut self,
+        classes: &[String],
+        matches: &[Vec<nvs_types::FoundMatch>],
+        env: &mut Env,
+        cur: &mut BlockId,
+    ) -> (ValueId, Ty) {
+        let fields = vec![
+            "attribute".to_owned(),
+            "member".to_owned(),
+            "target".to_owned(),
+        ];
+        let label = super::shape_class_label(&fields);
+        let found: std::sync::Arc<str> = nvs_stdlib::FOUND_CLASS_NAME.into();
+        let (mut array, slot) = self.open_enumerated_array(*cur);
+        for ((index, class), key) in classes.iter().enumerate().zip(0_i64..) {
+            let row_mark = self.temporaries_mark();
+            let (mut list, list_slot) = self.open_enumerated_array(*cur);
+            let places = matches.get(index).map_or(&[][..], Vec::as_slice);
+            for (place, at) in places.iter().zip(0_i64..) {
+                let place_mark = self.temporaries_mark();
+                let (member, _) =
+                    self.emit(*cur, Ty::Str, InstKind::ConstStr(place.member.clone()));
+                self.own_transferred_temporary(member);
+                let (target, _) = self.emit(
+                    *cur,
+                    Ty::Str,
+                    InstKind::ConstStr(place.target.as_str().to_owned()),
+                );
+                self.own_transferred_temporary(target);
+                let (payload, payload_ty) = self.emit_const_arg(&place.payload, None, env, *cur);
+                if payload_ty.is_refcounted() {
+                    self.own_transferred_temporary(payload);
+                }
+                let (entry, _) = self.emit_fallible(
+                    *cur,
+                    Ty::Object,
+                    InstKind::New {
+                        class: label.as_str().into(),
+                        ctor: None,
+                        args: crate::ir::Args::new(),
+                    },
+                    env,
+                );
+                self.forget_transferred_since(place_mark);
+                self.emit_field_set(
+                    *cur,
+                    entry,
+                    label.as_str().into(),
+                    "attribute".into(),
+                    payload,
+                );
+                self.emit_field_set(*cur, entry, label.as_str().into(), "member".into(), member);
+                self.emit_field_set(*cur, entry, label.as_str().into(), "target".into(), target);
+                self.record_shape_class(
+                    label.clone(),
+                    fields.clone(),
+                    vec![payload_ty, Ty::Str, Ty::Str],
+                );
+                list = self.put_enumerated_row(*cur, list_slot, list, at, entry);
+            }
+            let (name, _) = self.emit(*cur, Ty::Str, InstKind::ConstStr(class.clone()));
+            self.own_transferred_temporary(name);
+            let (desc, _) = self.emit(
+                *cur,
+                Ty::ClassDesc,
+                InstKind::ClassDescConst {
+                    class: class.as_str().into(),
+                },
+            );
+            let (row, _) = self.emit_fallible(
+                *cur,
+                Ty::Object,
+                InstKind::New {
+                    class: found.clone(),
+                    ctor: None,
+                    args: crate::ir::Args::new(),
+                },
+                env,
+            );
+            self.forget_temporary(list_slot);
+            self.forget_transferred_since(row_mark);
+            self.emit_field_set(*cur, row, found.clone(), "name".into(), name);
+            self.emit_field_set(*cur, row, found.clone(), "matches".into(), list);
+            self.emit_field_set(*cur, row, found.clone(), "class".into(), desc);
+            array = self.put_enumerated_row(*cur, slot, array, key, row);
+        }
+        self.forget_temporary(slot);
         (array, Ty::Array)
     }
 
