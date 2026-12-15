@@ -7,7 +7,7 @@
         "Core\\IO\\File::lock",
         "Core\\IO\\File::close"
       ],
-      "text": "A lock taken with `lock()` is now free as soon as `close()` returns. Before, on Linux and macOS, the lock could stay held for a short time while another request started a program with `Core\\Process::spawn`. A `lock()` in that moment threw an error."
+      "text": "A lock taken with `lock()` is now free as soon as `close()` returns. Before, on Linux and macOS, the lock could stay held for a short time while another request started a program with `Core\\Process::spawn`. A `lock()` call at that time threw an error."
     },
     {
       "kind": "faster",

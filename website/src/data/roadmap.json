@@ -8,6 +8,13 @@
       "goals": [
         "has-key-read"
       ]
+    },
+    {
+      "title": "Faster editor checks",
+      "text": "A rename in the editor checks each file once, even when many programs use the renamed class. `nvs code` prints the first error of each file. A file in a test folder sees the same program that `nvs test` runs.",
+      "goals": [
+        "code-writes-fast"
+      ]
     }
   ]
 }
