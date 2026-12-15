@@ -163,12 +163,24 @@ green. The two lowering tests, the three `core_arr` tests and `bun nv proofs --g
 has-key-read` each ran once, green. The rule paragraph, its Declined bullet and the changes entry
 are in. The `hasKey` bench now declares `calls 0`.
 
+Stage 2's first `looper verify` and `bun nv close --goal has-key-read` were red on three things, all
+fixed in one pass: `docs/rules/core-api.md` was not rendered (`bun nv rules --render`); the testing
+chapter's example 03 (`docs/reference/lang/95-testing.md`, its `.out` under
+`docs/examples/lang/testing/bench-and-nvs-test-bench/`, and `website/public/llms-full.txt`) counted
+`calls=200` and now counts `calls=100`, since `priceOf`'s `hasKey` is no call; and the changes entry
+is now kind `faster` (a `changed` entry may not name a feature whose behaviour hash did not move) in
+three sentences, reviewed and stamped. These fixes are committed.
+
+The second `looper verify` passed `rules-render` and stopped at `links` (step 10 of 23) on one
+finding that is not this goal's: `docs/goals/README.md:68 -> edit-served-in-200ms.md`. Another
+session added that goal to the chain and left its file untracked, together with uncommitted edits
+under `crates/nvs-cli`, `crates/nvs-runtime`, `crates/nvs-stdlib` and `extensions/pdf`. None of
+them is this goal's, and this session did not touch or commit them.
+
 ### Next
 
-Stage 2: close the goal as the pack says. `bun nv close --goal has-key-read` is expected to name the
-`hasKey` perf figure as stale (the bench's `calls` moved from 1 to 0) and possibly the hashes and
-stamps of `Core\Arr::hasKey` and the reached `contains` pages: record the one perf figure with
-`--record-perf --only` on the release binary, and stamp what `site --check stale` names. No test is
-expected to go red: no snapshot or test outside this goal's names `nvs_core_arr_has_key`.
+Once `docs/goals/edit-served-in-200ms.md` is committed, which clears the `links` finding, run
+`looper verify` once more. If it is green, run `bun nv verify --doc` and `bun nv ci --check`, then
+`DONE`. No test of this goal's is expected to go red.
 
 ### Backlog
