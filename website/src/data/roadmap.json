@@ -39,7 +39,7 @@
     },
     {
       "title": "Debug viewer from the editor",
-      "text": "`nvs debug list` shows every debug viewer that runs. The editor opens the viewer of your workspace, also when the server runs in a container.",
+      "text": "`nvs debug list` shows every debug viewer that runs. The editor opens the viewer of your workspace, also when the server runs in a container. `nvs debug open` signs your browser in once, and it stays signed in.",
       "goals": [
         "viewer-finds-services"
       ]
