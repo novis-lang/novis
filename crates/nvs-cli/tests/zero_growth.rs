@@ -428,9 +428,15 @@ impl Served {
             .to_owned()
     }
 
-    /// Writes `text` to `name` in the program's directory.
+    /// Replaces `name` in the program's directory with `text` whole: written beside it, then
+    /// renamed over it. Written in place, the file is empty or half written for a moment, and
+    /// the server's watcher can reload it then. A half-written `nvs.toml` drops the job's
+    /// capabilities, and the job that reload runs fails. A rename swaps the whole file at once.
     fn write(&self, name: &str, text: &str) {
-        std::fs::write(self.dir.join(name), text).expect("the file is written");
+        let path = self.dir.join(name);
+        let part = self.dir.join(format!("{name}.part"));
+        std::fs::write(&part, text).expect("the file is written");
+        std::fs::rename(&part, &path).expect("the written file replaces the old one");
     }
 }
 
