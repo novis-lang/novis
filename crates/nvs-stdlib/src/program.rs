@@ -182,7 +182,7 @@ pub(crate) const CLASS: CoreClass = CoreClass {
 
 /// `Core\Program\FoundClass`'s fully-qualified name — `rule:programs/classes`'
 /// row class.
-pub(crate) const FOUND_CLASS_NAME: &str = r"Core\Program\FoundClass";
+pub const FOUND_CLASS_NAME: &str = r"Core\Program\FoundClass";
 
 /// `classes<T, C>`'s `C`: a `callable(...)` type returning `T`, and
 /// `callable(): T` where the call writes none.

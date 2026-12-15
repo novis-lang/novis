@@ -236,6 +236,7 @@ crate::record::codec_enum!(ExprInfo {
     39 => RouteLink { call, link },
     40 => RouteIs { call, handler },
     41 => AnonFn { class, captures, return_ty },
+    42 => ProgramClasses { classes, maker, attribute },
 });
 crate::record::codec_struct!(RouteLinkFacts {
     pieces,
@@ -1817,6 +1818,21 @@ pub enum ExprInfo {
         /// `C`'s parameter types, left to right — every `make` callable's own
         /// parameter list.
         params: Vec<TypeId>,
+    },
+    /// `Core\Program::classes<T, C>(…)` — `rule:programs/classes`' query,
+    /// already answered.
+    ///
+    /// Recorded instead of [`ExprInfo::Call`], as [`Self::ProgramInstances`]
+    /// is. `nvs-ir` does not lower it yet: the constant array of
+    /// `Core\Program\FoundClass` rows is a later stage's, and the registered
+    /// body aborts if a call ever reaches it.
+    ProgramClasses {
+        /// Every listed class, matching every filter, sorted by full name.
+        classes: Vec<QName>,
+        /// `C`, the callable type `create()` takes its arguments from.
+        maker: TypeId,
+        /// The declaration `withAttribute` names, or `None` without it.
+        attribute: Option<QName>,
     },
     /// `Core\Router::url`/`urlAbsolute`/`urlSigned` over a **literal** name
     /// that resolved to a declared route —

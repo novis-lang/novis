@@ -616,6 +616,47 @@ pub(crate) fn declaration_at(
     found
 }
 
+/// The attribute declaration `X::class` names in `Core\Program::classes`'
+/// `withAttribute` filter, with its payload's shape type. `name` is `X`, and
+/// `member` its `Owner::Name` half where written. Anything that is not an
+/// attribute declaration is `E1008` at `span`, and the answer is `None`.
+pub(crate) fn declaration_named(
+    name: &nvs_syntax::ast::Name,
+    member: Option<Span>,
+    span: Span,
+    ctx: &Ctx<'_>,
+    env: &mut Env<'_>,
+) -> Option<(nvs_hir::QName, TypeId)> {
+    let what = match lookup(name, member, ctx, env) {
+        Lookup::Declared(def) => {
+            env.exprs.record_attribute_name(name.span, def.name.clone());
+            let (qname, shape) = (def.name.clone(), def.shape.clone());
+            return Some((qname, crate::lower::lower_type(&shape, ctx, env)));
+        }
+        Lookup::Recognized(doc, qname) => {
+            env.exprs.record_attribute_name(name.span, qname.clone());
+            return Some((qname, core_payload_type(doc, env)));
+        }
+        Lookup::Reported => return None,
+        Lookup::NotAnAttribute(what) => what,
+    };
+    let written = span_text(env.src, span).to_owned();
+    env.diags.report(
+        Diagnostic::error(
+            code::E_ATTRIBUTE_TYPE_ARG_NOT_DECLARED,
+            format!(
+                "`withAttribute` must name an attribute declaration, and `{written}` is {what}"
+            ),
+        )
+        .with_primary(span, "not an attribute declaration")
+        .with_help(
+            "declare the attribute with `attribute Name on … { … }`, and write `Name::class` \
+             here. The query then lists the classes where that attribute is written",
+        ),
+    );
+    None
+}
+
 /// One type argument that names an attribute declaration
 /// ([`declaration_arg`]). The answer is the declaration's fields as a shape
 /// type. Anything else is `E1008`, and the answer is the error type.

@@ -35,15 +35,15 @@
 //! where `C`'s parameters cannot call it (`E0839`), or where `C` is not a
 //! callable returning `T` (`E0838`).
 
-use nvs_diagnostics::{Diagnostic, code};
+use nvs_diagnostics::{Diagnostic, Span, code};
 use nvs_hir::{QName, SymbolKind};
-use nvs_syntax::ast::{CallArgs, Expr, ExprKind, Type};
+use nvs_syntax::ast::{CallArgs, ClassTarget, Expr, ExprKind, Type};
 
 use crate::defaults::ConstArg;
 use crate::expr::args::check_args_typed;
 use crate::expr::calls::resolved_call;
 use crate::expr::is_assignable;
-use crate::expr::members::{check_method_visibility, class_qname_of};
+use crate::expr::members::{check_method_visibility, class_qname_of, resolve_class};
 use crate::expr_table::{ArgSlot, ExprInfo, ResolvedCall};
 use crate::locals::{Live, LocalScope};
 use crate::retrieval::{fold_payload, matching, sites_for};
@@ -60,13 +60,30 @@ const WITH: &str = "implementingWith";
 /// The typed constructors, `rule:programs/constructors`' member.
 const CONSTRUCTORS: &str = "constructors";
 
+/// The class query, `rule:programs/classes`' member.
+const CLASSES: &str = "classes";
+
 /// Whether `owner::member` is an enumeration — the same nominal test
 /// [`crate::retrieval::is_retrieval`] makes, against a resolved [`QName`]
-/// rather than against what the call site spelled. Three members answer:
+/// rather than against what the call site spelled. Four members answer:
 /// `implementing`, expanded by [`expand`], `implementingWith`, expanded by
-/// [`expand_with`], and `constructors`, expanded by [`expand_constructors`].
+/// [`expand_with`], `constructors`, expanded by [`expand_constructors`], and
+/// `classes`, expanded by [`expand_classes`].
 pub(crate) fn is_enumeration(owner: &QName, member: &str) -> bool {
-    owner.as_str() == OWNER && matches!(member, "implementing" | WITH | CONSTRUCTORS)
+    owner.as_str() == OWNER && matches!(member, "implementing" | WITH | CONSTRUCTORS | CLASSES)
+}
+
+/// Whether `member` is the class query, which [`expand_classes`] answers with
+/// a type of its own.
+pub(crate) fn is_classes(member: &str) -> bool {
+    member == CLASSES
+}
+
+/// Whether the call `label` names may leave out its type arguments.
+/// `Core\Program::classes` takes zero, one or two: without `T` it lists every
+/// class, and without `C` its `create()` takes no arguments.
+pub(crate) fn optional_type_args(label: Option<(&QName, &str)>) -> bool {
+    label.is_some_and(|(owner, member)| owner.as_str() == OWNER && member == CLASSES)
 }
 
 /// Whether `member` is the typed-constructor form, which
@@ -432,6 +449,316 @@ pub(crate) fn expand_constructors(
     let made = env.interner.callable_sig_shared(params, want);
     env.exprs.record_callable_value(call.span, made);
     answer
+}
+
+/// One filter of `classes`' options bag, read off the call as the literal it
+/// must be ([`read_filters`]).
+#[derive(Default)]
+struct Filters {
+    /// `hasMethod`: a method the class declares or inherits.
+    has_method: Option<String>,
+    /// `declares`: a method the class itself declares.
+    declares: Option<String>,
+    /// `withAttribute`: the declaration, and its payload's shape type.
+    with_attribute: Option<(QName, TypeId)>,
+    /// `inNamespace`, with no leading `\`.
+    in_namespace: Option<String>,
+    /// `alsoIs`: each type every listed class also is.
+    also_is: Vec<QName>,
+}
+
+/// `rule:programs/classes`: the query, answered while compiling and recorded
+/// as [`ExprInfo::ProgramClasses`].
+///
+/// The list is [`crate::test_code::listed_implementors`]' for a written `T`,
+/// and [`crate::test_code::listed_classes`]' without one. Each filter of the
+/// options bag then keeps only the classes it matches, so the order stays the
+/// full class name's. A filter value that is not a non-empty literal is
+/// `E1027`, `T` and each `alsoIs` entry is an interface or a class (`E0743`),
+/// `withAttribute` names an attribute declaration (`E1008`), and a written `C`
+/// is a callable returning `T` (`E0838`). Every filter is read and reported
+/// before the call is refused.
+///
+/// Returns `array<Core\Program\FoundClass<T, C, A>>`: `T` is `object`
+/// without a written one, `C` is `callable(): T` without a written one, and
+/// `A` is the payload's shape with `withAttribute` and `null` without it. No
+/// registry row can state that type, as for [`expand_with`]. `mixed` where the
+/// call was refused.
+pub(crate) fn expand_classes(
+    call: &Expr,
+    written: &[TypeId],
+    args: &CallArgs,
+    ctx: &Ctx<'_>,
+    env: &mut Env<'_>,
+) -> TypeId {
+    // `selector` is `None` without a written `T`, and `Some(None)` where the
+    // written one was refused.
+    let (row, selector) = match written.first().copied() {
+        Some(want) => (want, Some(selector_of(call, CLASSES, want, env))),
+        None => (env.interner.object(), None),
+    };
+    let mut refused = matches!(selector, Some(None));
+    let maker = match written.get(1).copied() {
+        Some(maker) => {
+            if !refused && !returns(maker, row, call, env) {
+                refused = true;
+            }
+            maker
+        }
+        None => env.interner.callable_sig(Vec::new(), row),
+    };
+    let Some(filters) = read_filters(args, ctx, env) else {
+        return env.interner.mixed();
+    };
+    let mut classes = match (&selector, refused) {
+        (_, true) | (Some(None), _) => return env.interner.mixed(),
+        (Some(Some(selector)), false) => crate::test_code::listed_implementors(selector, env),
+        (None, false) => crate::test_code::listed_classes(env),
+    };
+    classes.retain(|class| filters.keeps(class, env));
+    if let Some((declared, _)) = &filters.with_attribute {
+        classes.retain(|class| crate::retrieval::written_on_class(class, declared, env));
+    }
+    let attribute = match &filters.with_attribute {
+        Some((_, shape)) => *shape,
+        None => env.interner.null(),
+    };
+    env.exprs.record(
+        call.span,
+        ExprInfo::ProgramClasses {
+            classes,
+            maker,
+            attribute: filters.with_attribute.map(|(declared, _)| declared),
+        },
+    );
+    let found = env.interner.generic_class(
+        QName::parse(nvs_stdlib::FOUND_CLASS_NAME),
+        vec![row, maker, attribute],
+    );
+    env.interner.array(found)
+}
+
+/// Whether `maker` is a `callable(...)` type returning `want`, after reporting
+/// `E0838` where it is not.
+fn returns(maker: TypeId, want: TypeId, call: &Expr, env: &mut Env<'_>) -> bool {
+    if env.interner.is_error(maker) {
+        return false;
+    }
+    let ret = match env.interner.get(maker) {
+        Ty::CallableSig { ret, .. } => Some(*ret),
+        _ => None,
+    };
+    if ret.is_some_and(|ret| is_assignable(want, ret, env.interner, env.graph, env.signatures)) {
+        return true;
+    }
+    let (found, wanted) = (env.interner.describe(maker), env.interner.describe(want));
+    env.diags.report(
+        Diagnostic::error(
+            code::E_PROGRAM_CONSTRUCTORS_TYPE_ARG_NOT_A_MAKER,
+            format!(
+                "`Core\\Program::{CLASSES}` needs a `callable(...)` type that returns \
+                 `{wanted}`, and `{found}` is not one"
+            ),
+        )
+        .with_primary(call.span, format!("`{found}` written here"))
+        .with_help(format!(
+            "each row's `create()` takes the parameters of this type and returns a new \
+             `{wanted}`. Write it as `callable(<the constructor's parameters>): {wanted}`"
+        )),
+    );
+    false
+}
+
+impl Filters {
+    /// Whether `class` matches every filter but `withAttribute`, which
+    /// [`crate::retrieval::written_on_class`] reads.
+    fn keeps(&self, class: &QName, env: &Env<'_>) -> bool {
+        if let Some(name) = &self.has_method
+            && resolve_method_ref(class, name, env.signatures, env.graph).is_none()
+        {
+            return false;
+        }
+        if let Some(name) = &self.declares
+            && !env
+                .signatures
+                .get(class)
+                .is_some_and(|own| own.methods.contains_key(name.as_str()))
+        {
+            return false;
+        }
+        if let Some(namespace) = &self.in_namespace {
+            let full = class.as_str();
+            let inside = full.len() > namespace.len()
+                && full.starts_with(namespace.as_str())
+                && full.as_bytes()[namespace.len()] == b'\\';
+            if !inside {
+                return false;
+            }
+        }
+        self.also_is
+            .iter()
+            .all(|also| nvs_hir::implements_interface(class, also, env.graph))
+    }
+}
+
+/// The five filters of `classes`' options bag, each read as the literal it
+/// must be. Reports `E1027` for each value that is not a non-empty literal,
+/// and `E0743` and `E1008` for a literal that names the wrong kind of
+/// declaration. `None` once anything was reported.
+///
+/// The bag's own type check has run already: an argument that is not a bag
+/// written in the call, and an option the bag does not have, were refused
+/// there, and are skipped here.
+fn read_filters(args: &CallArgs, ctx: &Ctx<'_>, env: &mut Env<'_>) -> Option<Filters> {
+    let mut filters = Filters::default();
+    let CallArgs::List(list) = args else {
+        return Some(filters);
+    };
+    let Some(fields) = list.iter().find_map(|arg| match &arg.value.kind {
+        ExprKind::AnonObject(fields) => Some(fields),
+        _ => None,
+    }) else {
+        return Some(filters);
+    };
+    let mut ok = true;
+    for field in fields {
+        let option = crate::span_text(env.src, field.name).to_owned();
+        let value = &field.value;
+        match option.as_str() {
+            "hasMethod" | "declares" | "inNamespace" => {
+                let Some(text) = literal_text(&option, value, env) else {
+                    ok = false;
+                    continue;
+                };
+                match option.as_str() {
+                    "hasMethod" => filters.has_method = Some(text),
+                    "declares" => filters.declares = Some(text),
+                    _ => {
+                        filters.in_namespace = Some(text.trim_start_matches('\\').to_owned());
+                    }
+                }
+            }
+            "withAttribute" => {
+                let named = match &value.kind {
+                    ExprKind::ClassNameConst {
+                        class: ClassTarget::Name(name),
+                    } => Some((name, None)),
+                    ExprKind::ClassNameConst {
+                        class: ClassTarget::Expr(owner),
+                    } => match &owner.kind {
+                        ExprKind::ClassConstAccess {
+                            class: ClassTarget::Name(name),
+                            name: member,
+                        } => Some((name, Some(*member))),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                let Some((name, member)) = named else {
+                    report_not_literal(&option, value.span, NotLiteral::Value, env);
+                    ok = false;
+                    continue;
+                };
+                let span = member.map_or(name.span, |member| name.span.to(member));
+                match crate::attributes::declaration_named(name, member, span, ctx, env) {
+                    Some(found) if !env.interner.is_error(found.1) => {
+                        filters.with_attribute = Some(found);
+                    }
+                    _ => ok = false,
+                }
+            }
+            "alsoIs" => {
+                let ExprKind::ArrayLiteral(items) = &value.kind else {
+                    report_not_literal(&option, value.span, NotLiteral::Value, env);
+                    ok = false;
+                    continue;
+                };
+                if items.is_empty() {
+                    report_not_literal(&option, value.span, NotLiteral::EmptyArray, env);
+                    ok = false;
+                    continue;
+                }
+                for item in items {
+                    let class = match &item.value.kind {
+                        ExprKind::ClassNameConst { class }
+                            if item.key.is_none() && !item.spread && !item.by_ref =>
+                        {
+                            resolve_class(class, ctx, env)
+                        }
+                        _ => None,
+                    };
+                    let Some(class) = class else {
+                        report_not_literal(&option, item.span, NotLiteral::Value, env);
+                        ok = false;
+                        continue;
+                    };
+                    let ty = env.interner.class(class);
+                    match selector_of(&item.value, CLASSES, ty, env) {
+                        Some(also) => filters.also_is.push(also),
+                        None => ok = false,
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    ok.then_some(filters)
+}
+
+/// The text of a string-literal filter, or `None` after reporting `E1027` for
+/// a value that is not one or an empty one.
+fn literal_text(option: &str, value: &Expr, env: &mut Env<'_>) -> Option<String> {
+    let ExprKind::Str(span) = &value.kind else {
+        report_not_literal(option, value.span, NotLiteral::Value, env);
+        return None;
+    };
+    let text = crate::string_lit::cook_string_literal(env.src, *span);
+    if text.is_empty() {
+        report_not_literal(option, value.span, NotLiteral::EmptyString, env);
+        return None;
+    }
+    Some(text)
+}
+
+/// Why a filter value is `E1027`.
+enum NotLiteral {
+    /// A variable, a call, or any other value that is not a literal.
+    Value,
+    /// `''`.
+    EmptyString,
+    /// `[]`.
+    EmptyArray,
+}
+
+/// `E1027` at `span`, for the filter `option`.
+fn report_not_literal(option: &str, span: Span, why: NotLiteral, env: &mut Env<'_>) {
+    let (message, label) = match why {
+        NotLiteral::Value => (
+            format!("the filter `{option}` must be written directly in the call"),
+            "the value of this is known only when the program runs",
+        ),
+        NotLiteral::EmptyString => (
+            format!("the filter `{option}` is an empty string"),
+            "an empty string is not allowed",
+        ),
+        NotLiteral::EmptyArray => (
+            format!("the filter `{option}` is an empty array"),
+            "an empty array is not allowed",
+        ),
+    };
+    let help = if option == "alsoIs" {
+        "write an array of `X::class`, such as `[Auditable::class]`. To use no filter, leave the \
+         option out"
+    } else if option == "withAttribute" {
+        "write `X::class`, such as `Route::class`. To use no filter, leave the option out"
+    } else {
+        "write a string in quotes, such as `'render'`. To use no filter, leave the option out"
+    };
+    env.diags.report(
+        Diagnostic::error(code::E_CLASS_QUERY_FILTER_NOT_LITERAL, message)
+            .with_primary(span, label)
+            .with_help(help),
+    );
 }
 
 /// The constructor `make` calls for one listed class, already resolved as
@@ -1175,5 +1502,216 @@ mod tests {
 
         let (_, _, diags) = check(&format!("<?nvs\n{vault}Vault::makers();\n"));
         assert!(!diags.has_errors(), "accepted inside `Vault`: {diags:?}");
+    }
+
+    /// The classes `rule:programs/classes`' query at `span` recorded, by full
+    /// name, after asserting `src` checked clean.
+    fn listed(src: &str) -> Vec<String> {
+        let (exprs, span, diags) = check(src);
+        assert!(!diags.has_errors(), "the query was refused: {diags:?}");
+        let Some(ExprInfo::ProgramClasses { classes, .. }) = exprs.lookup(span) else {
+            panic!("the call recorded no query: {:?}", exprs.lookup(span));
+        };
+        classes.iter().map(ToString::to_string).collect()
+    }
+
+    /// `rule:programs/classes`: without `T` the query lists every class the
+    /// program declares. An interface, an abstract class and an enum are not
+    /// listed. The `#[TestOnly]` filter is `listed_implementors`', shared, and
+    /// `nvs-cli`'s `test_only_run` runs it on a whole program.
+    // covers: Core\Program::classes
+    #[test]
+    fn program_classes_without_a_type_lists_every_discoverable_class() {
+        let classes = listed(
+            "<?nvs\n\
+             interface Plugin { public function render(): void; }\n\
+             abstract class Base {}\n\
+             enum Mode { On, Off }\n\
+             class Shop extends Base {}\n\
+             class Blog implements Plugin { public function render(): void {} }\n\
+             Core\\Program::classes();\n",
+        );
+        assert_eq!(classes, ["Blog", "Shop"]);
+    }
+
+    /// `rule:programs/classes`: membership is `is`, the order is the full
+    /// class name, and an abstract class in between is not listed.
+    #[test]
+    fn program_classes_lists_by_full_class_name_and_never_an_abstract_class() {
+        let classes = listed(
+            "<?nvs\n\
+             interface Plugin { public function render(): void; }\n\
+             abstract class Base implements Plugin { public function render(): void {} }\n\
+             class Zed extends Base {}\n\
+             class Ant implements Plugin { public function render(): void {} }\n\
+             class Other {}\n\
+             Core\\Program::classes<Plugin>();\n",
+        );
+        assert_eq!(classes, ["Ant", "Zed"]);
+    }
+
+    /// `rule:programs/classes`: every filter is joined with AND.
+    #[test]
+    fn program_classes_ands_every_filter() {
+        let classes = listed(
+            "<?nvs\n\
+             attribute Order on class, method { order: int }\n\
+             interface Plugin {}\n\
+             class Both implements Plugin {\n\
+                 #[Order(order: 1)]\n\
+                 public function render(): void {}\n\
+             }\n\
+             class MethodOnly implements Plugin { public function render(): void {} }\n\
+             #[Order(order: 2)]\n\
+             class AttributeOnly implements Plugin {}\n\
+             Core\\Program::classes<Plugin>({ hasMethod: 'render', withAttribute: Order::class });\n",
+        );
+        assert_eq!(classes, ["Both"]);
+    }
+
+    /// `rule:programs/classes`: `hasMethod` counts an inherited method, and
+    /// `declares` counts only a method the class itself declares.
+    #[test]
+    fn program_classes_has_method_counts_an_inherited_method_and_declares_does_not() {
+        let fixture = |filter: &str| {
+            format!(
+                "<?nvs\n\
+                 interface Plugin {{}}\n\
+                 class Base implements Plugin {{ public function render(): void {{}} }}\n\
+                 class Child extends Base {{}}\n\
+                 class Other implements Plugin {{ public static function render(): void {{}} }}\n\
+                 class Silent implements Plugin {{}}\n\
+                 Core\\Program::classes<Plugin>({{ {filter}: 'render' }});\n"
+            )
+        };
+        assert_eq!(listed(&fixture("hasMethod")), ["Base", "Child", "Other"]);
+        assert_eq!(listed(&fixture("declares")), ["Base", "Other"]);
+    }
+
+    /// `rule:programs/classes`: `inNamespace` matches whole namespace
+    /// segments, and a leading `\` is ignored.
+    #[test]
+    fn program_classes_in_namespace_matches_whole_namespace_segments() {
+        let files = [
+            ("admin.nvs", "<?nvs\nnamespace App\\Admin;\nclass Page {}\n"),
+            (
+                "tools.nvs",
+                "<?nvs\nnamespace App\\AdminTools;\nclass Page {}\n",
+            ),
+            ("app.nvs", "<?nvs\nnamespace App;\nclass Admin {}\n"),
+        ];
+        let query = |namespace: &str| {
+            format!("Core\\Program::classes({{ inNamespace: '{namespace}' }});\n")
+        };
+        let scratch = "program-classes-namespace";
+        assert_eq!(
+            listed_from_files(scratch, &query("App\\\\Admin"), &files),
+            ["App\\Admin\\Page"]
+        );
+        assert_eq!(
+            listed_from_files(scratch, &query("\\\\App\\\\Admin"), &files),
+            ["App\\Admin\\Page"]
+        );
+        assert_eq!(
+            listed_from_files(scratch, &query("App"), &files),
+            ["App\\Admin", "App\\Admin\\Page", "App\\AdminTools\\Page"]
+        );
+    }
+
+    /// The classes the query in `entry` lists, with each of `files` written
+    /// beside it in a scratch folder and `require`d by it: a file has one
+    /// namespace, so a fixture with several needs several files.
+    fn listed_from_files(name: &str, entry: &str, files: &[(&str, &str)]) -> Vec<String> {
+        let dir = nvs_repo::scratch(name);
+        let mut requires = String::new();
+        for (path, text) in files {
+            std::fs::write(dir.join(path), text).expect("write a file");
+            requires.push_str(&format!("require './{path}';\n"));
+        }
+        let entry_path = dir.join("main.nvs");
+        std::fs::write(&entry_path, format!("<?nvs\n{requires}{entry}")).expect("write the entry");
+        let mut map = SourceMap::new();
+        let mut diags = Diagnostics::new();
+        let entry_id = map.load(&entry_path).expect("load the entry");
+        let stmts = nvs_syntax::parse_file(map.file(entry_id), &mut diags);
+        assert!(!diags.has_errors(), "the entry failed to parse: {diags:?}");
+        // A `require` is an expression statement too, so the query is the last.
+        let span = stmts
+            .iter()
+            .rev()
+            .find_map(|stmt| match &stmt.kind {
+                StmtKind::Expr(expr) => Some(expr.span),
+                _ => None,
+            })
+            .expect("the entry writes the query as an expression statement");
+        let (module, loaded, _) = nvs_hir::resolve_program(
+            entry_id,
+            stmts,
+            &mut map,
+            nvs_hir::CoreRoster::Trusted,
+            &mut diags,
+        );
+        let program: Vec<_> = loaded
+            .iter()
+            .map(|file| crate::ProgramFile {
+                src: map.file(file.id),
+                stmts: &file.stmts,
+            })
+            .collect();
+        let mut interner = TypeInterner::new();
+        let mut exprs = ExprTypeTable::new();
+        crate::check_program(&program, &module, &mut interner, &mut exprs, &mut diags);
+        assert!(!diags.has_errors(), "the query was refused: {diags:?}");
+        let Some(ExprInfo::ProgramClasses { classes, .. }) = exprs.lookup(span) else {
+            panic!("the call recorded no query: {:?}", exprs.lookup(span));
+        };
+        classes.iter().map(ToString::to_string).collect()
+    }
+
+    /// `rule:programs/classes`: `alsoIs` keeps only the classes that are
+    /// also each type it lists, and the row type stays `T`.
+    #[test]
+    fn program_classes_also_is_keeps_the_row_type() {
+        let decls = "interface Plugin {}\n\
+             interface Auditable {}\n\
+             class Audited implements Plugin, Auditable {}\n\
+             class Plain implements Plugin {}\n\
+             class Sink {\n\
+                 public static function plugins(array<Core\\Program\\FoundClass<Plugin>> $rows): void {}\n\
+                 public static function audited(array<Core\\Program\\FoundClass<Auditable>> $rows): void {}\n\
+             }\n";
+        let query = "Core\\Program::classes<Plugin>({ alsoIs: [Auditable::class] })";
+        assert_eq!(listed(&format!("<?nvs\n{decls}{query};\n")), ["Audited"]);
+        let (_, _, diags) = check(&format!("<?nvs\n{decls}Sink::plugins({query});\n"));
+        assert!(
+            !diags.has_errors(),
+            "the row is a FoundClass<Plugin>: {diags:?}"
+        );
+        let (_, _, diags) = check(&format!("<?nvs\n{decls}Sink::audited({query});\n"));
+        assert!(diags.has_errors(), "the row is not a FoundClass<Auditable>");
+    }
+
+    /// `rule:programs/classes`: a filter value that is not a literal, an
+    /// empty string and an empty array are `E1027`, each reported.
+    #[test]
+    fn program_classes_needs_a_non_empty_literal_for_every_filter() {
+        let (_, _, diags) = check(
+            "<?nvs\n\
+             interface Plugin {}\n\
+             class Blog implements Plugin {}\n\
+             string $name = 'render';\n\
+             Core\\Program::classes<Plugin>({\n\
+                 hasMethod: $name,\n\
+                 declares: '',\n\
+                 withAttribute: $name,\n\
+                 inNamespace: 'App',\n\
+                 alsoIs: [],\n\
+             });\n",
+        );
+        assert_eq!(
+            codes(&diags),
+            ["E1027", "E1027", "E1027", "E1027"],
+            "{diags:?}"
+        );
     }
 }

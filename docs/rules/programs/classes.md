@@ -1,11 +1,11 @@
 ```nvs
-$found = Core\Program::classes<Plugin>(
+$found = Core\Program::classes<Plugin>({
     hasMethod: 'render',
     declares: 'writableRows',
     withAttribute: Core\Route::class,
     inNamespace: 'App\Admin',
     alsoIs: [Auditable::class],
-);
+});
 foreach ($found as $class) {
     $class->name;      // string: the full class name
     $class->matches;   // only with withAttribute
@@ -25,7 +25,8 @@ class and the row's `T` is `object`. `T` is an interface or a class, and any oth
 `Core\Program::classes<Tab, callable(Db, User): Tab>()` gives `$class->create($db, $user)`. A `C` that
 is not a callable returning `T` is `E0838`.
 
-**The five filters are all optional and all joined with AND**, in a trailing options bag:
+**The five filters are all optional and all joined with AND**, in a trailing options bag written in the
+call, `{ hasMethod: 'render' }`, as every `Core` options bag is (`rule:core-api/shape-rules`):
 
 - `hasMethod: 'name'`: the class declares or inherits a method of that name, as
   `Core\Reflect\ClassInfo::hasMethod` answers for it. Any visibility and a static method count, and a
@@ -83,7 +84,7 @@ on `ClassInfo` is no longer declined: a program now has a list to filter.
 - **A sort option.** The order is the full class name, and any other order is the program's own sort.
 - **An `extending<T>()` member.** `<T>` with `is` covers extending, and a second word for the same walk
   makes a program learn which one applies.
-- **A route listing, `Core\Router::routes()`.** `classes(withAttribute: Core\Route::class)` gives each
+- **A route listing, `Core\Router::routes()`.** `classes({ withAttribute: Core\Route::class })` gives each
   route method's `#[Route]`, and a second query gives its `#[Access]`.
 - **A retrieval that takes an instance**, `Core\Attributes::get<T>($view, 'render')`. Inside a loop the
   variable is typed as the interface, so no call of that shape could be accepted; `matches` carries the

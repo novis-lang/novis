@@ -2647,7 +2647,7 @@ pub(crate) fn check_written_type_args(
     else {
         // Nothing written. Only a member that *requires* one has anything to
         // say about that; every other call takes this path and is unchanged.
-        if !sig.rare().type_params.is_empty() {
+        if !sig.rare().type_params.is_empty() && !crate::program::optional_type_args(label) {
             report_type_arg_count(&sig, &member(), call_span, env);
         }
         return (Some(sig), written);
@@ -2666,7 +2666,9 @@ pub(crate) fn check_written_type_args(
         );
         return (Some(sig), written);
     }
-    if written.len() != sig.rare().type_params.len() {
+    let short =
+        written.len() < sig.rare().type_params.len() && crate::program::optional_type_args(label);
+    if written.len() != sig.rare().type_params.len() && !short {
         report_type_arg_count(&sig, &member(), span, env);
     }
     let bindings: crate::generics::Bindings = sig

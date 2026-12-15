@@ -164,7 +164,23 @@ pub(crate) fn record_type(qname: &QName, env: &mut Env<'_>) {
 /// entry and a file a `require` names have every feature. A class whose declaration cannot be
 /// found is not listed.
 pub(crate) fn listed_implementors(selector: &QName, env: &Env<'_>) -> Vec<QName> {
-    let mut classes = nvs_hir::implementors(selector, env.graph);
+    listed(nvs_hir::implementors(selector, env.graph), env)
+}
+
+/// The classes `Core\Program::classes` lists for a query with no type: every non-abstract
+/// class the program declares, filtered as [`listed_implementors`] filters.
+pub(crate) fn listed_classes(env: &Env<'_>) -> Vec<QName> {
+    let mut classes = nvs_hir::concrete_classes(env.graph);
+    classes.retain(|class| {
+        env.symbols
+            .get(class)
+            .is_some_and(|symbol| matches!(symbol.kind, nvs_hir::SymbolKind::Class))
+    });
+    listed(classes, env)
+}
+
+/// `classes` without the test-only ones and the ones whose file has no `discoverable`.
+fn listed(mut classes: Vec<QName>, env: &Env<'_>) -> Vec<QName> {
     classes.retain(|class| !env.test_code.is_test_only_type(class) && discoverable(class, env));
     classes
 }

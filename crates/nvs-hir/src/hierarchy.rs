@@ -1783,6 +1783,22 @@ pub fn implementors(target: &QName, graph: &ClassGraph) -> Vec<QName> {
     found
 }
 
+/// Every non-abstract class in `graph` outside `Core`, sorted as
+/// [`implementors`] sorts. It is `rule:programs/classes`' list for a query
+/// that names no type. The `Core` exception tree is in the graph and is not
+/// a class the program declares, so it is left out.
+#[must_use]
+pub fn concrete_classes(graph: &ClassGraph) -> Vec<QName> {
+    let mut found: Vec<QName> = graph
+        .links
+        .iter()
+        .filter(|(qname, links)| links.concrete && !qname.is_core())
+        .map(|(qname, _)| qname.clone())
+        .collect();
+    found.sort_by(QName::cmp_segments);
+    found
+}
+
 /// Every declaration in `graph` that has `target` above it, at any distance,
 /// sorted. `target` itself is not one.
 #[must_use]

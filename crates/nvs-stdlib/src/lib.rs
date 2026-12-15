@@ -310,6 +310,10 @@ pub use mail::limits_notes as mail_limits_notes;
 /// rest of `Core\Topic` is reached through [`registry`] like every other class.
 pub use topic::publish_text;
 
+/// `Core\Program\FoundClass`'s full name, the row class of `Core\Program::classes`, whose
+/// answer `nvs_types::program` builds as a type.
+pub use program::FOUND_CLASS_NAME;
+
 /// The word that tells `Core\Config::get` its name is a literal secret
 /// directive, which `nvs-types` re-exports for `nvs-ir` beside the regex and
 /// CLDR words. Re-exported rather than made public with its module, for

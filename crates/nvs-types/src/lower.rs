@@ -1158,13 +1158,36 @@ fn generic_params(qname: &nvs_hir::QName) -> Option<&'static [&'static str]> {
 /// argument the author did not write has no honest value, and `Iterator` with
 /// an empty list is already the shape every non-generic name has, so nothing
 /// downstream meets a case it has no rule for.
+///
+/// A `Core` class with defaults for its trailing parameters
+/// ([`nvs_stdlib::registry::class_type_defaults`]) has the ones left out filled
+/// first, so `Core\Program\FoundClass<T>` is `FoundClass<T, callable(): T, null>`.
 fn lower_generic_interface(
     qname: nvs_hir::QName,
     params: &'static [&'static str],
-    args: Vec<TypeId>,
+    mut args: Vec<TypeId>,
     span: Span,
     env: &mut Env<'_>,
 ) -> TypeId {
+    let defaults = nvs_stdlib::registry::class_type_defaults(qname.as_str());
+    if !args.is_empty() && args.len() < params.len() && params.len() - args.len() <= defaults.len()
+    {
+        let first_default = params.len() - defaults.len();
+        for index in args.len()..params.len() {
+            let filled = match defaults[index - first_default] {
+                nvs_stdlib::registry::TypeDefault::CallableReturning(name) => {
+                    let ret = params
+                        .iter()
+                        .position(|param| *param == name)
+                        .and_then(|at| args.get(at).copied())
+                        .unwrap_or_else(|| env.interner.mixed());
+                    env.interner.callable_sig(Vec::new(), ret)
+                }
+                nvs_stdlib::registry::TypeDefault::Null => env.interner.null(),
+            };
+            args.push(filled);
+        }
+    }
     if args.len() == params.len() {
         return env.interner.generic_class(qname, args);
     }

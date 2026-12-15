@@ -633,6 +633,57 @@ pub(crate) fn sites_for<'a>(
     sites
 }
 
+/// Whether the attribute declaration `want` is written on `class` itself, on
+/// one of its methods or on one of its properties — `rule:programs/classes`'
+/// `withAttribute` filter.
+///
+/// Each place is read as `Core\Attributes::get<want>` reads it for `class`
+/// ([`sites_for`]): an inherited method is read where it is declared, a
+/// property and a promoted constructor parameter on `class` alone, and a
+/// parent's own attributes do not count. Only names that carry an attribute
+/// somewhere in `class`'s `extends` chain are asked, so a class with no
+/// attribute anywhere costs one lookup per ancestor.
+pub(crate) fn written_on_class<'a>(class: &QName, want: &QName, env: &mut Env<'a>) -> bool {
+    let table = env.attributes;
+    let mut sites = sites_for(env, class, "constructor", None);
+    if let Some(entry) = table.classes.get(class) {
+        for name in entry.properties.keys() {
+            sites.extend(sites_for(env, class, "constructor", Some(name)));
+        }
+        for (method, name) in entry.params.keys() {
+            if method == "constructor"
+                && !entry.properties.contains_key(name)
+                && resolve_property(class, name, env.signatures, env.graph).is_some()
+            {
+                sites.extend(sites_for(env, class, "constructor", Some(name)));
+            }
+        }
+    }
+    let mut asked: Vec<&str> = Vec::new();
+    let mut at = Some(class.clone());
+    // A cycle in `extends` has been reported already, and the walk stops at it.
+    let mut walked: Vec<QName> = Vec::new();
+    while let Some(current) = at {
+        if walked.contains(&current) {
+            break;
+        }
+        walked.push(current.clone());
+        if let Some(entry) = table.classes.get(&current) {
+            for method in entry.methods.keys() {
+                if method != "constructor" && !asked.contains(&method.as_str()) {
+                    asked.push(method);
+                    sites.extend(sites_for(env, class, method, None));
+                }
+            }
+        }
+        at = env
+            .graph
+            .get(&current)
+            .and_then(|links| links.extends.first().cloned());
+    }
+    !matching(&sites, want, env).is_empty()
+}
+
 /// Every method that carries a `#[Route]`, as its class, its name and its own
 /// attach sites, sorted by class and then by method.
 ///

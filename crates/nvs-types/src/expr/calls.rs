@@ -1103,6 +1103,11 @@ pub(crate) fn infer_static_call(
         // The joined form's type is built from its two written arguments —
         // no registry row can spell `array<{ instance: I, attribute: ?T }>`
         // as a lowered type — so it answers the type itself.
+        // The class query builds its row type from what it lists and its
+        // filters, for the same reason.
+        if crate::program::is_classes(name) {
+            return crate::program::expand_classes(expr, &written, args, ctx, env);
+        }
         if crate::program::is_joined(name) {
             return crate::program::expand_with(
                 expr,

@@ -714,6 +714,13 @@ pub(crate) fn resolved_where(
                     construct(class, ctor.as_ref(), &mut out);
                 }
             }
+            // A class query is a use of every class it lists. Its `create()`
+            // runs a constructor only once a later stage lowers it.
+            ExprInfo::ProgramClasses { classes, .. } => {
+                for class in classes {
+                    add(&mut out, class, &|| Member::Type, Visibility::Public);
+                }
+            }
             // `static::NAME` reads the constant the declaring class has; a
             // redeclaration below it is reached only at run time.
             ExprInfo::ClassConstLate { class, name, .. } => {
