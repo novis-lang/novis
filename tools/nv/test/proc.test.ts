@@ -38,6 +38,18 @@ describe("proc", () => {
     expect(r).toMatchObject({ aborted: true, code: 130, stdout: "" });
   });
 
+  test("each of many runs started at once reads its whole input", async () => {
+    const READ = ["-e", "let n = 0; for await (const c of process.stdin) n += c.length; console.log(n)"];
+    const input = "x".repeat(4096);
+    const runs = await Promise.all(Array.from({ length: 40 }, () => run([process.execPath, ...READ], { input })));
+    expect(runs.map((r) => `${r.code} ${r.stdout.trim()}`)).toEqual(runs.map(() => `0 ${input.length}`));
+  }, 120000);
+
+  test("a program that exits before it reads its input is not an error", async () => {
+    const r = await run([process.execPath, "-e", "0"], { input: "y".repeat(1 << 20) });
+    expect(r.code).toBe(0);
+  });
+
   test("a run that ends before its signal is aborted is not aborted", async () => {
     const stop = new AbortController();
     const r = await run([process.execPath, "-e", "0"], { signal: stop.signal });

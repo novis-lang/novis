@@ -100,11 +100,21 @@ export async function run(argv: string[], opts: RunOptions = {}): Promise<RunRes
   const child = Bun.spawn(resolved(argv, env), {
     cwd: opts.cwd ?? ROOT,
     env,
-    stdin: opts.talk ? "pipe" : opts.input === undefined ? "ignore" : new TextEncoder().encode(opts.input),
+    // `input` goes through a pipe this side writes. Handed to `Bun.spawn` as bytes, it reached a
+    // Windows child empty in 26 of 60 runs started at once, and the child read only end-of-file.
+    stdin: opts.talk || opts.input !== undefined ? "pipe" : "ignore",
     stdout: "pipe",
     stderr: "pipe",
   });
   const tree = new Tree(child);
+  if (!opts.talk && opts.input !== undefined) {
+    const sink = child.stdin as import("bun").FileSink;
+    // A child that exits before it reads closes the pipe, and that is the child's result, not an error.
+    try {
+      sink.write(opts.input);
+      void Promise.resolve(sink.end()).catch(() => {});
+    } catch {}
+  }
   if (opts.talk) {
     const sink = child.stdin as import("bun").FileSink;
     let open = true;
