@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-lsp/src/disk_index.rs]
   - id: 3
     title: "a Core\\Reflect call by name reaches each method it can name, and unused and the refactors count it"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/reflect.rs, crates/nvs-lsp/src/inline.rs, crates/nvs-lsp/src/signature_change.rs]
   - id: 4
     title: "a coverage run finds no test reach leaves out, and the website and proofs are paid"
@@ -178,6 +178,22 @@ method with at least `N` parameters. No arity is kept on `Declaration`: a variad
 callable value (`E0793`), and a call with fewer arguments than a method requires only makes the count
 higher. This keeps `Occurrence` one shape and `Declaration`'s layout unchanged (*Simplicity*).
 
+**A `ClassInfo` call is one `unfollowed` entry of one of four shapes.** Stage 3's session decided
+this. `reflected_symbol` (`crates/nvs-lsp/src/index.rs`) writes `<reflect>Class::name` with both
+known, `<reflect>Class` with the class alone, `::name` with the name alone (the entry a `mixed`
+receiver's call already is, so reach and `unfollowed` need nothing new for it), and
+`NAMED_AT_RUN_TIME` with neither. A `construct` always knows its name, `constructor`, so it never
+sets `atLeast`: with its class unknown it may run every constructor, which `::constructor` says.
+Every `<reflect>` entry is posted under one key, as `()` is, and `SymbolIndex::reflection_names`
+judges an entry against a method: its name fits, and the method's class is the traced class, a type
+above it (an inherited method) or a class below it (a `forObject` on a variable is a bound). The
+runtime checks that `call`'s object is exactly the described class, so the "below" half only counts
+for `forObject`; it is kept for both, since the count may be too high (*Simplicity*).
+`SymbolIndex::unfollowed` reads both lists, and is true for every method while a
+`NAMED_AT_RUN_TIME` entry exists, so `unused`, `inline`, `signature` and `typed_parameter` follow
+without a change of their own. A variable receiver is traced only when one `LocalDecl` with a value
+or one plain `=` in the same method gives it a value.
+
 ## Stages
 
 ### 1. a call through an interface, an override, a mixed receiver or a dynamic class reaches every method it may run
@@ -221,18 +237,18 @@ higher. This keeps `Occurrence` one shape and `Declaration`'s layout unchanged (
 **Does:** § *What each kind of call reaches*: reflection, and § *`unused`, `delete`, `inline` and
 `signature` count a method a by-name call can name as used*.
 
-- [ ] `crates/nvs-lsp/src/index.rs:5862`: record each `ClassInfo` `call` or `construct` with its
+- [x] `crates/nvs-lsp/src/index.rs:5862`: record each `ClassInfo` `call` or `construct` with its
   caller, its class when the receiver traces to one, and its name when it is a string literal. Only
   the call with neither keeps the `NAMED_AT_RUN_TIME` entry (`index.rs:6222`).
-- [ ] `crates/nvs-lsp/src/reach.rs:53`: a visited method that such a call can name follows its caller.
+- [x] `crates/nvs-lsp/src/reach.rs:53`: a visited method that such a call can name follows its caller.
   Then `cargo build` and `cargo clippy --all-targets -- -D warnings`.
-- [ ] `crates/nvs-lsp/src/index.rs:3536`, `crates/nvs-lsp/src/inline.rs:484` and
+- [x] `crates/nvs-lsp/src/index.rs:3536`, `crates/nvs-lsp/src/inline.rs:484` and
   `crates/nvs-lsp/src/signature_change.rs:208`: a method a recorded call can name counts as used, and
   every method does while a `NAMED_AT_RUN_TIME` entry exists.
-- [ ] `crates/nvs-lsp/tests/index.rs:811`: the three new tests of the `reflect` check beside
+- [x] `crates/nvs-lsp/tests/index.rs:811`: the three new tests of the `reflect` check beside
   `a_call_by_name_through_reflect_makes_every_count_at_least`, whose fixture's `ClassInfo` comes from
   a parameter so both stay unknown. Then `cargo test --test index reflect` once.
-- [ ] `docs/rules/ide/used-by-counts-the-routes-and-tests-that-reach-a-method.md:29`: the reflection
+- [x] `docs/rules/ide/used-by-counts-the-routes-and-tests-that-reach-a-method.md:29`: the reflection
   sentence becomes § *What each kind of call reaches*'s reflection bullet. The `unused` sentence of
   `docs/rules/tooling/nvs-code-answers-about-the-project.md:8` names a method a by-name call can name.
 
@@ -260,27 +276,26 @@ higher. This keeps `Occurrence` one shape and `Declaration`'s layout unchanged (
 
 ### State
 
-Written on 2026-12-15. Stages 1 and 2 are done. `reach` (`crates/nvs-lsp/src/reach.rs`) now also
-follows, for a visited method or one it overrides that is taken as a value, the taker
-(`SymbolIndex::taken_as_value`, now a list of `Occurrence`s) and every call of a callable value it
-`fits` (`SymbolIndex::calls_a_value`, `SymbolIndex::value_call_arity`). `occurrences` in
-`crates/nvs-lsp/src/index.rs` records those calls through `value_call` and
-`passes_a_callable_value`, as § *A call of a callable value is one more `unfollowed` entry* says.
-`FORMAT` is 15. `at_least` is set only by `named_at_run_time`. Green, each run once by name: the
-three `callables` tests, `every_reader_queries_the_one_index`, the three rewritten `nvs-cli` tests
-(`code_reach_says_at_least_when_a_call_is_not_followed` now appends a `Names` class with a computed
-`ClassInfo::call` to `CALLS`), and `nvs lsp-test tests/lsp/lens` (27 cases).
-`tests/lsp/lens/a-method-taken-as-a-callable-counts-at-least-the-routes-that-reach-it.lspt` is renamed
-`a-method-taken-as-a-callable-is-reached-by-the-test-that-takes-it.lspt` and has a test that takes
-the method.
+Written on 2026-12-15. Stages 1 to 3 are done. Stage 3: `occurrences` in
+`crates/nvs-lsp/src/index.rs` writes each `ClassInfo` `call`/`construct` through `reflected_symbol`
+(with `described_class`, `assigned_once`, `positional_arg`, `written_text`, `class_of`), as
+§ *A `ClassInfo` call is one `unfollowed` entry of one of four shapes* says. `SymbolIndex::reflected`
+and `SymbolIndex::reflection_names` read the `<reflect>` entries; `reach` follows them and
+`SymbolIndex::unfollowed` counts them, and every method while `named_at_run_time`. `FORMAT` is 16.
+Both rules say it. Green, run once by name: `cargo test --test index reflect` (4 tests; `BY_NAME`'s
+`ClassInfo` now comes from a parameter of `Caller::run`, and the test also checks `unused` lists no
+method). Build and clippy are green.
 
 ### Next
 
-Stage 3, all five items, from `crates/nvs-lsp/src/index.rs` `fn occurrences<'a>`, where the
-`Core\Reflect\ClassInfo` `call`/`construct` record pushes `NAMED_AT_RUN_TIME`. `FORMAT`
-(`crates/nvs-lsp/src/disk_index.rs:106`) goes to 16. Keep the new records' symbols out of the `()`
-prefix that `unfollowed_key` posts under one key. `nvs-cli`'s `BY_NAME` in
-`crates/nvs-cli/tests/code.rs` takes its `ClassInfo` from a parameter with a computed name, so it
-stays "at least" through stage 3. Tests expected to go red at the gate: none known.
+Stage 4, all five items, from `crates/nvs-cli/tests/code.rs`: the two `never-too-low` tests per
+§ *The proof is a coverage run*. `REFLECT` in `crates/nvs-lsp/tests/index.rs` shows the receiver
+shapes that trace (`forObject` on a typed local assigned once, `forClass(X::class)?->call`,
+`forClass('X')?->construct`). `ClassInfo::call` throws unless the object is exactly the described
+class, so the coverage fixture's computed-name call must pass an object of that exact class. Then
+the `reach` help text at `crates/nvs-cli/src/code.rs:445` and `:2000`, the rule's `reach` bullet,
+the website stamp and `changes.json`, and `bun nv proofs --owed --goal reach-follows-dispatch`.
+Tests expected to go red at the gate: none known; `code_reach_says_at_least_when_a_call_is_not_followed`
+in `nvs-cli` was not rerun, and its `ClassInfo` comes from a parameter, so it should stay "at least".
 
 ### Backlog

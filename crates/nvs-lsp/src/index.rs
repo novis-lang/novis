@@ -628,9 +628,10 @@ pub(crate) struct Indexed {
     /// method, as `::` and the name, a call of a callable value and a callable
     /// value passed to `Core`, as [`VALUE_CALL`] and an argument count where
     /// one is known, and a `Core\Reflect\ClassInfo` `call` or `construct`, as
-    /// [`NAMED_AT_RUN_TIME`]. [`crate::reach::reach`] follows the caller of
-    /// each `::` entry to every method of that name, and the caller of a
-    /// method's own entry and of each [`VALUE_CALL`] entry it fits to it.
+    /// [`reflected_symbol`] writes it. [`crate::reach::reach`] follows the
+    /// caller of each `::` entry to every method of that name, the caller of
+    /// a method's own entry and of each [`VALUE_CALL`] entry it fits to it,
+    /// and the caller of each [`REFLECTED`] entry to every method it can name.
     ///
     /// **Memory:** one entry per such call, for as long as the file is indexed.
     pub(crate) unfollowed: Vec<Occurrence>,
@@ -3504,7 +3505,10 @@ impl SymbolIndex {
     /// - it handles a route, is a test, is the handler a matched test request
     ///   names, or carries an attribute, which `Core` reads;
     /// - it is a constructor, a method the call graph does not follow
-    ///   ([`Self::unfollowed`]), a method of an override family where any
+    ///   ([`Self::unfollowed`]), which includes every method a
+    ///   `Core\Reflect\ClassInfo` call can name, and every method while a
+    ///   file calls one by a name the index cannot trace, a method of an
+    ///   override family where any
     ///   method is used, or a method of a class with a type above it that the
     ///   index does not hold, such as a `Core` interface the runtime calls;
     /// - it is a public property, which an encoder or a template may read by
@@ -3830,15 +3834,80 @@ impl SymbolIndex {
     }
 
     /// Whether a call the call graph does not follow could reach `method`:
-    /// the method is taken as a callable value somewhere, or a call the
-    /// checker did not resolve names a method of the same name.
+    /// the method is taken as a callable value somewhere, a call the checker
+    /// did not resolve names a method of the same name, a
+    /// `Core\Reflect\ClassInfo` call can name it ([`Self::reflection_names`]),
+    /// or a file calls a method by a name known only when the program runs
+    /// ([`Self::named_at_run_time`]), which may be any method.
     #[must_use]
     pub fn unfollowed(&self, method: &str) -> bool {
         let by_name = method.rsplit_once("::").is_some_and(|(_, name)| {
             self.by_unfollowed
                 .contains_key(format!("::{name}").as_str())
         });
-        by_name || self.by_unfollowed.contains_key(method)
+        by_name
+            || self.by_unfollowed.contains_key(method)
+            || self.named_at_run_time()
+            || self
+                .reflected()
+                .into_iter()
+                .any(|call| self.reflection_names(call, method))
+    }
+
+    /// Every `Core\Reflect\ClassInfo` `call` or `construct` whose class the
+    /// index traced, in file and then source order. Each one's caller is the
+    /// method it is written in. A call whose class is not known is an entry
+    /// of [`Self::called_by_name`] where its name is known, and makes
+    /// [`Self::named_at_run_time`] true where it is not.
+    #[must_use]
+    pub fn reflected(&self) -> Vec<&Occurrence> {
+        self.by_unfollowed
+            .get(REFLECTED)
+            .into_iter()
+            .flatten()
+            .filter_map(|(path, at)| self.files.get(&**path)?.unfollowed.get(*at))
+            .collect()
+    }
+
+    /// Whether `call`, an entry of [`Self::reflected`], can run `method`.
+    ///
+    /// It can when the name it was given is `method`'s own, or it was given
+    /// none, and `method`'s class is the class the call describes, a type
+    /// above it, whose methods it inherits, or a class below it, which an
+    /// object of that class may be.
+    #[must_use]
+    pub fn reflection_names(&self, call: &Occurrence, method: &str) -> bool {
+        let Some(named) = call.symbol.strip_prefix(REFLECTED) else {
+            return false;
+        };
+        let (class, name) = named
+            .rsplit_once("::")
+            .map_or((named, None), |(class, name)| (class, Some(name)));
+        let Some((owner, own)) = method.rsplit_once("::") else {
+            return false;
+        };
+        name.is_none_or(|name| name == own)
+            && (self.at_or_above(class, owner) || self.at_or_above(owner, class))
+    }
+
+    /// Whether `ty` is `class` or a type above it, at any depth.
+    fn at_or_above(&self, class: &str, ty: &str) -> bool {
+        let mut seen = FxHashSet::from_iter([class.to_owned()]);
+        let mut pending = vec![class.to_owned()];
+        while let Some(current) = pending.pop() {
+            if current == ty {
+                return true;
+            }
+            let Some(declared) = self.declaration(&current) else {
+                continue;
+            };
+            for above in &declared.supertypes {
+                if seen.insert(above.clone()) {
+                    pending.push(above.clone());
+                }
+            }
+        }
+        false
     }
 
     /// Every call by `name` that the checker did not resolve to one method,
@@ -3908,8 +3977,10 @@ impl SymbolIndex {
 
     /// Whether a file the index holds calls a method or a constructor by a
     /// name known only when the program runs, through `Core\Reflect\ClassInfo`'s
-    /// `call` or `construct`. Such a call may reach any method, so
-    /// [`crate::reach::reach`] reads it, and [`Self::unfollowed`] does not.
+    /// `call` or `construct`, and the index traced neither its class nor its
+    /// name. Such a call may reach any method, so [`crate::reach::reach`]
+    /// reads it, and [`Self::unfollowed`] is true for every method while it
+    /// is.
     #[must_use]
     pub fn named_at_run_time(&self) -> bool {
         self.by_unfollowed.contains_key(NAMED_AT_RUN_TIME)
@@ -4371,7 +4442,11 @@ impl SymbolIndex {
             remove(&mut self.by_unfollowed, symbol, &(Arc::clone(&key), at));
         }
         for (at, made) in indexed.constructs.iter().enumerate() {
-            remove(&mut self.by_construct, &made.symbol, &(Arc::clone(&key), at));
+            remove(
+                &mut self.by_construct,
+                &made.symbol,
+                &(Arc::clone(&key), at),
+            );
         }
         for (at, word) in indexed.written.iter().enumerate() {
             remove(&mut self.by_written, word, &(Arc::clone(&key), at));
@@ -5992,7 +6067,7 @@ fn occurrences<'a>(
             && matches!(&*call.method, "call" | "construct")
         {
             unfollowed.push(Occurrence {
-                symbol: Arc::from(NAMED_AT_RUN_TIME),
+                symbol: reflected_symbol(analysed, loaded, &nodes, &methods, node, &call.method),
                 site: site(path, flat_named(node)),
                 caller: caller(node.span),
             });
@@ -6426,8 +6501,210 @@ const VALUE_CALL: &str = "()";
 fn unfollowed_key(symbol: &str) -> &str {
     if symbol.starts_with(VALUE_CALL) {
         VALUE_CALL
+    } else if symbol.starts_with(REFLECTED) {
+        REFLECTED
     } else {
         symbol
+    }
+}
+
+/// The start of the [`Indexed::unfollowed`] entry of a `Core\Reflect\ClassInfo`
+/// `call` or `construct` whose class is known: `<reflect>Shop` where the name
+/// is not known, and `<reflect>Shop::total` where it is. Every such entry is
+/// posted under this key alone ([`unfollowed_key`]), and no symbol starts
+/// with it.
+const REFLECTED: &str = "<reflect>";
+
+/// The [`Indexed::unfollowed`] symbol of `node`, a `Core\Reflect\ClassInfo`
+/// call of `method`, `call` or `construct`.
+///
+/// The name is the string literal `call` passes as its `name`, and
+/// `constructor` for `construct`. The class is the one the receiver describes
+/// ([`described_class`]). With both, the entry is [`REFLECTED`], the class and
+/// the name. With the class alone, [`REFLECTED`] and the class. With the name
+/// alone, `::` and the name, as a call on a `mixed` receiver is. With neither,
+/// [`NAMED_AT_RUN_TIME`].
+fn reflected_symbol(
+    analysed: &Analysed,
+    loaded: &Loaded,
+    nodes: &[walk::FlatNode],
+    methods: &[(Span, Arc<str>)],
+    node: walk::Flat<'_>,
+    method: &str,
+) -> Arc<str> {
+    let file = analysed.map.file(loaded.id);
+    let name = if method == "construct" {
+        Some("constructor".to_owned())
+    } else {
+        positional_arg(file, node, 1).and_then(|arg| written_text(analysed, file, arg))
+    };
+    let class = described_class(analysed, loaded, nodes, methods, node);
+    match (class, name) {
+        (Some(class), Some(name)) => joined([REFLECTED, &class, "::", &name]),
+        (Some(class), None) => joined([REFLECTED, &class]),
+        (None, Some(name)) => joined(["::", &name]),
+        (None, None) => Arc::from(NAMED_AT_RUN_TIME),
+    }
+}
+
+/// The class a `ClassInfo` call's receiver describes, when the index can
+/// trace it: `Core\Reflect::forClass` with `X::class` or a string literal,
+/// or `Core\Reflect::forObject` with `$this` or a variable of a class type,
+/// written as the receiver or as the value of a variable assigned once in
+/// the same method. A variable's class is a bound: the object may be of a
+/// class below it.
+fn described_class(
+    analysed: &Analysed,
+    loaded: &Loaded,
+    nodes: &[walk::FlatNode],
+    methods: &[(Span, Arc<str>)],
+    node: walk::Flat<'_>,
+) -> Option<String> {
+    let file = analysed.map.file(loaded.id);
+    let mut receiver = node.first_child()?;
+    if receiver.kind == "Variable" {
+        receiver = assigned_once(file, nodes, methods, receiver)?;
+    }
+    let Some(ExprInfo::Call(made)) = analysed.exprs.lookup(receiver.span) else {
+        return None;
+    };
+    if made.class.as_str() != "Core\\Reflect" {
+        return None;
+    }
+    let arg = positional_arg(file, receiver, 0)?;
+    match &*made.method {
+        "forClass" => written_text(analysed, file, arg),
+        "forObject" if arg.kind == "Variable" => {
+            let written = text_of(file, arg.span);
+            if written == "$this" {
+                let caller = caller_at(methods, arg.span)?;
+                return owner_of(&caller).map(str::to_owned);
+            }
+            let ty =
+                analysed
+                    .exprs
+                    .local_ty(loaded.id, written.strip_prefix('$')?, arg.span.start)?;
+            class_of(&analysed.interner, ty)
+        }
+        _ => None,
+    }
+    .map(|class| class.trim_start_matches('\\').to_owned())
+}
+
+/// The value of the variable `read`, when one declaration with a value or
+/// one plain `=` in the same method gives it a value, and nothing else there
+/// assigns it.
+fn assigned_once<'a>(
+    file: &SourceFile,
+    nodes: &'a [walk::FlatNode],
+    methods: &[(Span, Arc<str>)],
+    read: walk::Flat<'a>,
+) -> Option<walk::Flat<'a>> {
+    let name = text_of(file, read.span);
+    let caller = caller_at(methods, read.span);
+    let text = file.text();
+    let mut found = None;
+    for node in walk::Flat::each(nodes) {
+        // The variable's span, the value's, and whether `=` alone is
+        // written between them.
+        let (target, value) = match node.kind {
+            "LocalDecl" => {
+                let Some(target) = node.name else {
+                    continue;
+                };
+                let value = node
+                    .children()
+                    .last()
+                    .filter(|value| value.span.start >= target.end);
+                (target, value.map(|value| (value, value.span)))
+            }
+            "Assign" => {
+                let mut sides = node.children();
+                let Some(target) = sides.next().filter(|side| side.kind == "Variable") else {
+                    continue;
+                };
+                (target.span, sides.next().map(|value| (value, value.span)))
+            }
+            _ => continue,
+        };
+        if text_of(file, target) != name || caller_at(methods, node.span) != caller {
+            continue;
+        }
+        let Some((value, at)) = value else {
+            if node.kind == "LocalDecl" {
+                continue;
+            }
+            return None;
+        };
+        let between = text
+            .get(target.range().end..at.range().start)
+            .unwrap_or_default();
+        if found.is_some() || between.trim() != "=" {
+            return None;
+        }
+        found = Some(value);
+    }
+    found
+}
+
+/// The argument at `at` of the call `node`, when every argument is written
+/// in its place: a named or a spread argument may land anywhere.
+fn positional_arg<'a>(
+    file: &SourceFile,
+    node: walk::Flat<'a>,
+    at: usize,
+) -> Option<walk::Flat<'a>> {
+    let text = file.text();
+    let mut args = node
+        .children()
+        .skip(1)
+        .filter(|arg| arg.kind != "ShapeType");
+    let placed = args.all(|arg| {
+        let written = text
+            .get(..arg.span.range().start)
+            .unwrap_or_default()
+            .trim_end();
+        !written.ends_with(':') && !written.ends_with("...")
+    });
+    if !placed {
+        return None;
+    }
+    node.children()
+        .skip(1)
+        .filter(|arg| arg.kind != "ShapeType")
+        .nth(at)
+}
+
+/// The text `arg` always is: a string literal with no holes, `X::class`, or
+/// a constant whose value is a string.
+fn written_text(analysed: &Analysed, file: &SourceFile, arg: walk::Flat<'_>) -> Option<String> {
+    if arg.kind == "Str" {
+        return Some(nvs_syntax::string_lit::cook_string_literal(file, arg.span));
+    }
+    match analysed.exprs.lookup(arg.span)? {
+        ExprInfo::CoreConst { value } | ExprInfo::ClassConst { value, .. } => match value {
+            nvs_types::ConstArg::Str(text) => Some(text.clone()),
+            nvs_types::ConstArg::ClassRef(class) => Some(class.to_string()),
+            _ => None,
+        },
+        ExprInfo::ClassRefConst { class } => Some(class.to_string()),
+        _ => None,
+    }
+}
+
+/// The class `ty` names, alone or beside `null`.
+fn class_of(interner: &nvs_types::TypeInterner, ty: nvs_types::TypeId) -> Option<String> {
+    match interner.get(ty) {
+        nvs_types::Ty::Class(class, _) => Some(class.to_string()),
+        nvs_types::Ty::Union(members) => {
+            let mut classes = members
+                .iter()
+                .filter(|member| !matches!(interner.get(**member), nvs_types::Ty::Null))
+                .map(|member| class_of(interner, *member));
+            let class = classes.next()??;
+            classes.next().is_none().then_some(class)
+        }
+        _ => None,
     }
 }
 

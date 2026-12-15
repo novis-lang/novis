@@ -39,13 +39,22 @@ with a variadic parameter is never a callable value. A function that passes a va
 method's `callable` parameter calls it too, unless the value is a method reference or a closure
 written in that call, because its taker is already followed.
 
+A `Core\Reflect\ClassInfo` `call` names its method by its `name` argument, and a `construct` names the
+constructor. A string literal name is a call by that name, as on a `mixed` receiver. A `ClassInfo` the
+index can trace to its class names every method of that class, the methods it inherits, and the methods
+of every class below it, and only the one method of that name where the name is a literal too. The
+receiver is traced when it is `Reflect::forClass(X::class)`, `Reflect::forClass('X')`, or
+`Reflect::forObject($x)` with `$x` of a class type or `$this`, written in the call or as the value of a
+variable given a value once in the same method.
+
 Each of these is an edge read off the index: a reached method costs its own postings, one lookup per
 method it overrides and one for its name. A walk that reaches a method taken as a value reads the
-list of calls of a callable value once.
+list of calls of a callable value once, and every walk reads the list of `ClassInfo` calls with a
+traced class once.
 
-The lens puts "at least" before a count read off the graph only where a call it does not follow could
-reach the method. A call by a name known only at run time, through `Core\Reflect\ClassInfo`'s `call`
-or `construct`, may reach any method, so while the workspace writes one, every count is "at least". A
+The lens puts "at least" before a count read off the graph only where a call it cannot follow could
+reach the method: a `ClassInfo` `call` whose class and name the index traces neither of may reach any
+method, so while the workspace writes one, every count is "at least". A
 call written in a closure counts as a call from the method that writes the closure, which is where a
 reader looks for it.
 

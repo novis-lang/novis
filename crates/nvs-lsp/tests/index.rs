@@ -990,6 +990,7 @@ fn a_callable_passed_to_core_is_reached_by_the_function_that_passes_it() {
 /// `Core\Reflect`.
 const BY_NAME: &str = r#"<?nvs
 use Core\Reflect;
+use Core\Reflect\ClassInfo;
 use Core\Test;
 
 class Report
@@ -1000,28 +1001,204 @@ class Report
     }
 }
 
+class Caller
+{
+    public static function run(ClassInfo $info, mixed $object, string $name): mixed
+    {
+        return $info->call($object, $name, []);
+    }
+}
+
 class ReportTest
 {
     #[Test]
     public function callsByName(): void
     {
         var $report = new Report();
-        string $name = 'total';
-        Test::assertEquals(Reflect::forObject($report)->call($report, $name, []), 3);
+        Test::assertEquals(Caller::run(Reflect::forObject($report), $report, 'to' . 'tal'), 3);
     }
 }
 "#;
 
-/// A call by name through `Core\Reflect` is no edge of the graph, so every
-/// answer says its count is at least that, never that nothing reaches.
+/// The index over `text`, written as `name` and opened as the one document.
+fn index_of(dir: &TempDir, name: &str, text: &str) -> SymbolIndex {
+    dir.write(name, text);
+    let mut documents = Documents::new();
+    open(dir, &mut documents, name, text);
+    SymbolIndex::build(&documents, CheckScope::Open, None)
+}
+
+/// A call through `Core\Reflect` whose class and name are both unknown may
+/// run any method, so every answer says its count is at least that, and
+/// `unused` lists no method.
 #[test]
 fn a_call_by_name_through_reflect_makes_every_count_at_least() {
     let dir = temp("by-name");
-    dir.write("report.nvs", BY_NAME);
-    let mut documents = Documents::new();
-    open(&dir, &mut documents, "report.nvs", BY_NAME);
-    let index = SymbolIndex::build(&documents, CheckScope::Open, None);
+    let index = index_of(&dir, "report.nvs", BY_NAME);
     assert_eq!(reach(&index, "Report::total"), reached(&[], &[], true));
+    let methods: Vec<String> = index
+        .unused(&dir.at("report.nvs"), &Unused::default())
+        .into_iter()
+        .filter(|declared| declared.kind == DeclKind::Method)
+        .map(|declared| declared.symbol.to_string())
+        .collect();
+    assert!(methods.is_empty(), "no method is unused: {methods:?}");
+}
+
+/// One test per way a `ClassInfo` call can name a method: by a literal name
+/// on an object of a class nothing traces, by a computed name on a class a
+/// variable's type gives, by a literal name on `X::class`, and a `construct`
+/// on a class written as a string.
+const REFLECT: &str = r#"<?nvs
+use Core\Reflect;
+use Core\Test;
+
+class Invoice
+{
+    public function total(): int
+    {
+        return 3;
+    }
+
+    public function tax(): int
+    {
+        return 1;
+    }
+}
+
+class Receipt
+{
+    public function constructor()
+    {
+    }
+
+    public function total(): int
+    {
+        return 5;
+    }
+}
+
+class Order
+{
+    public function count(): int
+    {
+        return 2;
+    }
+}
+
+class SpecialOrder extends Order
+{
+    public function label(): string
+    {
+        return 'special';
+    }
+}
+
+class Unrelated
+{
+    public function count(): int
+    {
+        return 9;
+    }
+
+    public function other(): int
+    {
+        return 1;
+    }
+}
+
+class ReflectTest
+{
+    #[Test]
+    public function callsTotal(): void
+    {
+        mixed $value = new Invoice();
+        Test::assertEquals(Reflect::forObject($value)->call($value, 'total', []), 3);
+    }
+
+    #[Test]
+    public function callsOnOrder(): void
+    {
+        Order $order = new SpecialOrder();
+        string $name = 'co' . 'unt';
+        var $info = Reflect::forObject($order);
+        Test::assertEquals($info->call($order, $name, []), 2);
+    }
+
+    #[Test]
+    public function callsTax(): void
+    {
+        var $invoice = new Invoice();
+        Test::assertEquals(Reflect::forClass(Invoice::class)?->call($invoice, 'tax', []), 1);
+    }
+
+    #[Test]
+    public function builds(): void
+    {
+        Test::assertEquals(Reflect::forClass('Receipt')?->construct([]) === null, false);
+    }
+}
+"#;
+
+/// A `ClassInfo` call with a literal name on an object of an unknown class
+/// may run every method of that name.
+#[test]
+fn a_reflect_call_with_a_literal_name_reaches_each_method_of_that_name() {
+    let dir = temp("reflect-literal");
+    let index = index_of(&dir, "reflect.nvs", REFLECT);
+    for method in ["Invoice::total", "Receipt::total"] {
+        assert_eq!(
+            reach(&index, method),
+            reached(&[], &["ReflectTest::callsTotal"], false),
+            "callsTotal calls total by a literal name"
+        );
+    }
+}
+
+/// A `ClassInfo` call on a class the index traces may run every method of
+/// that class and of the classes below it, and only the one method where
+/// the name is a literal too. A `construct` runs the class's constructor.
+#[test]
+fn a_reflect_call_on_a_known_class_reaches_each_of_its_methods() {
+    let dir = temp("reflect-class");
+    let index = index_of(&dir, "reflect.nvs", REFLECT);
+    for method in ["Order::count", "SpecialOrder::label"] {
+        assert_eq!(
+            reach(&index, method),
+            reached(&[], &["ReflectTest::callsOnOrder"], false),
+            "callsOnOrder calls a method of an Order by a computed name"
+        );
+    }
+    assert_eq!(
+        reach(&index, "Unrelated::count"),
+        reached(&[], &[], false),
+        "no call can name a method of Unrelated"
+    );
+    assert_eq!(
+        reach(&index, "Invoice::tax"),
+        reached(&[], &["ReflectTest::callsTax"], false),
+        "callsTax calls Invoice::tax by its class and name"
+    );
+    assert_eq!(
+        reach(&index, "Receipt::constructor"),
+        reached(&[], &["ReflectTest::builds"], false),
+        "builds constructs a Receipt"
+    );
+}
+
+/// `unused` counts a method a `ClassInfo` call can name as used, and still
+/// lists a method no call can name.
+#[test]
+fn unused_lists_no_method_a_reflect_call_can_name() {
+    let dir = temp("reflect-unused");
+    let index = index_of(&dir, "reflect.nvs", REFLECT);
+    let methods: Vec<String> = index
+        .unused(&dir.at("reflect.nvs"), &Unused::default())
+        .into_iter()
+        .filter(|declared| declared.kind == DeclKind::Method)
+        .map(|declared| declared.symbol.to_string())
+        .collect();
+    assert_eq!(methods, ["Unrelated::count", "Unrelated::other"]);
 }
 
 /// One test per way a call may run a method it does not name: through an

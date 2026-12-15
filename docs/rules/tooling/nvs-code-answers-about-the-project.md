@@ -7,7 +7,9 @@ Eight write: `rename`, `move`, `delete`, `extract`, `implement`, `inline`, `sign
 (`crates/nvs-lsp/src/index.rs`), one line each: position, kind, name. It exits 0. A declaration is
 used when the index holds an occurrence of it, and also when the runtime or a tool may reach it with
 none: a route handler, a test, a matched test request's handler, a declaration with an attribute, a
-constructor, a method the call graph does not follow, a method of an override family where any method
+constructor, a method the call graph does not follow, a method a `Core\Reflect\ClassInfo` `call` or
+`construct` can name (every method while one names neither its class nor its method in a way the index
+can trace), a method of an override family where any method
 is used, a method of a class with a type above it outside the index (a `Core` interface the runtime
 calls), a public property (an encoder or a template reads it by name), a class in a
 project that calls `Core\Program::classes` (`rule:programs/classes`), an enum

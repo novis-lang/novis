@@ -36,21 +36,29 @@
 //!   method fits ([`SymbolIndex::calls_a_value`]): `$f()` with a plain
 //!   `callable`, `$f()` through a signature whose parameter count the method
 //!   takes, and a value passed to a `Core` method's `callable` parameter.
+//! - *Reflection.* The caller of every `Core\Reflect\ClassInfo` `call` or
+//!   `construct` that can name the visited method. A string literal name is
+//!   a call by name, as on a `mixed` receiver. A class the index traced
+//!   ([`SymbolIndex::reflected`]) names that class's methods, the methods it
+//!   inherits and the methods of every class below it, and only the one of
+//!   them with the name where that is known too.
 //!
 //! A direct `T::f()` and a `new T()` also count as calls that may run an
 //! override of `T`'s method: the graph does not tell a call that dispatches
 //! from one that does not, and the count stays a bound from above.
 //!
-//! [`Reach::at_least`] is set where a call the walk does not follow yet could
-//! reach a visited method: a file calls a method by a name known only when
-//! the program runs, through `Core\Reflect\ClassInfo`'s `call` or `construct`.
+//! [`Reach::at_least`] is set where a call the walk cannot follow could reach
+//! a visited method: a `ClassInfo` `call` whose class and name the index
+//! could trace neither of.
 //!
 //! **What it costs:** one visited set, one set of the methods above and one
 //! queue of method names per question, freed with the answer. Each visited
 //! method costs its own postings, one lookup per method above it and one for
 //! its name, so a walk costs what it visits. A walk that visits a method
 //! taken as a value also reads the list of calls of a callable value once,
-//! and filters it for each such method.
+//! and filters it for each such method. The list of reflection calls with a
+//! traced class is read once per walk and checked against each visited
+//! method, one walk up the types of each side per entry.
 
 use rustc_hash::FxHashSet;
 
@@ -81,6 +89,7 @@ pub fn reach(index: &SymbolIndex, method: &str) -> Reach {
     let mut names: FxHashSet<String> = FxHashSet::default();
     let mut pending = vec![method.to_owned()];
     let mut value_calls: Option<Vec<&Occurrence>> = None;
+    let reflected = index.reflected();
     let mut found = Reach {
         at_least: index.named_at_run_time(),
         ..Reach::default()
@@ -126,6 +135,12 @@ pub fn reach(index: &SymbolIndex, method: &str) -> Reach {
             let calls = value_calls.get_or_insert_with(|| index.calls_a_value());
             edges.extend(calls.iter().copied().filter(|call| fits(declared, call)));
         }
+        edges.extend(
+            reflected
+                .iter()
+                .copied()
+                .filter(|call| index.reflection_names(call, &callee)),
+        );
         edges.extend(index.requests(&callee));
         if let Some((_, name)) = callee.rsplit_once("::")
             && names.insert(name.to_owned())
