@@ -418,7 +418,12 @@ pub(crate) fn prepare(
     kind: &str,
     start: Start<'_>,
 ) -> Option<(Digest, manifest::Manifest)> {
-    let key = manifest::key(&canonical_entry(start.entry), kind, cache.env());
+    let key = manifest::key(
+        &canonical_entry(start.entry),
+        kind,
+        start_of(start.entry).as_ref(),
+        cache.env(),
+    );
     Some((key, manifest_of(start)?))
 }
 
@@ -443,7 +448,8 @@ pub(crate) struct Unchanged {
 /// Cost: one read and one hash per file the manifest names, one listing per listed folder, and
 /// the decode of the tables. Nothing is parsed, checked or lowered.
 pub(crate) fn unchanged(cache: &Cache, kind: &str, entry: &Path, count: bool) -> Option<Unchanged> {
-    let key = manifest::key(&canonical_entry(entry), kind, cache.env());
+    let start = start_of(entry);
+    let key = manifest::key(&canonical_entry(entry), kind, start.as_ref(), cache.env());
     let manifest = manifest::load(cache, key)?;
     let sources = manifest.check()?;
     if sources
@@ -458,8 +464,7 @@ pub(crate) fn unchanged(cache: &Cache, kind: &str, entry: &Path, count: bool) ->
     let mut scratch = nvs_diagnostics::SourceMap::new();
     let files: Vec<SourceId> = sources.iter().map(|_| scratch.add("", "")).collect();
     let tables = Tables::decode(&manifest.tables, &files)?;
-    (tables.names.len() == sources.len() && Some(&tables.start) == start_of(entry).as_ref())
-        .then_some(())?;
+    (tables.names.len() == sources.len() && Some(&tables.start) == start.as_ref()).then_some(())?;
     let mut map = nvs_diagnostics::SourceMap::new();
     for ((path, text), (name, id)) in sources.into_iter().zip(tables.names.iter().zip(&files)) {
         (map.add_read(name.clone(), &path, text) == *id).then_some(())?;

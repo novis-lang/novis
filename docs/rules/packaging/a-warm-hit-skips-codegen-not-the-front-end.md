@@ -39,7 +39,11 @@ clock is coarse, and a same-size edit within one tick would otherwise run old co
 for the hash become the run's source map, so a runtime error renders as after a cold start. A hit
 prints the stored warnings as a cold start renders them, hides each `secret` literal by the stored
 spans, and runs. A start from another working directory or with the entry typed another way
-misses, so a hit never prints file names a cold start from there would not. **Any difference is a
+misses, so a hit never prints file names a cold start from there would not. **Each way of
+starting a program has its own manifest**, keyed by the working directory and the entry as typed
+as well as the entry's path, so two callers that start one program differently both hit once each
+has started once. One manifest per entry made them overwrite each other, and every start missed.
+It spends one manifest on disk per way a program has been started. **Any difference is a
 miss**, takes the per-file path below and writes a new manifest, and a case this rule does not
 cover is a miss too. A manifest that fails its
 checksum, is truncated, names another environment or does not decode is a miss

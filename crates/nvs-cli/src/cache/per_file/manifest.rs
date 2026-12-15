@@ -52,13 +52,32 @@ pub(crate) const MAGIC: [u8; 4] = *b"NVSM";
 /// what either section holds.
 const FORMAT: u32 = 1;
 
-/// The key the manifest of the program whose entry is `entry`, started as `kind`, is stored
-/// under in a store of environment `env`. `kind` is `run`, `test`, `build` or `serve`.
-pub(crate) fn key(entry: &Path, kind: &str, env: EnvHash) -> Digest {
+/// The key the manifest of the program whose entry is `entry`, started as `kind` from `start`,
+/// is stored under in a store of environment `env`. `kind` is `run`, `test`, `build` or
+/// `serve`, and `start` is the working directory and the entry as the command line gave it
+/// (`crate::whole::start_of`).
+///
+/// **Each way of starting a program has its own manifest.** A start from another working
+/// directory, or with the entry written another way, cannot take a manifest another start wrote.
+/// With one manifest per entry, two callers that start the same program differently overwrote
+/// each other's manifest, and every start of both missed. What it spends: one manifest on disk
+/// per way a program has been started.
+pub(crate) fn key(
+    entry: &Path,
+    kind: &str,
+    start: Option<&(String, String)>,
+    env: EnvHash,
+) -> Digest {
     let mut keyed = b"nvs manifest\0".to_vec();
     keyed.extend_from_slice(kind.as_bytes());
     keyed.push(0);
     keyed.extend_from_slice(entry.as_os_str().as_encoded_bytes());
+    if let Some((cwd, typed)) = start {
+        for part in [cwd, typed] {
+            keyed.push(0);
+            keyed.extend_from_slice(part.as_bytes());
+        }
+    }
     artifact_key(content_hash(&keyed), env)
 }
 
@@ -352,7 +371,7 @@ mod tests {
         let dir = nvs_repo::scratch_private("manifest-store");
         let cache = super::super::Cache::new(dir.join("store"), env())
             .expect("a scratch directory of this test's own");
-        let at = key(&dir.join("app.nvs"), "run", env());
+        let at = key(&dir.join("app.nvs"), "run", None, env());
         assert_eq!(load(&cache, at), None);
         let first = manifest(&dir);
         write(&cache, at, &first);
@@ -378,13 +397,29 @@ mod tests {
     }
 
     #[test]
-    fn the_key_names_the_entry_and_the_command_kind() {
+    fn the_key_names_the_entry_the_command_kind_and_the_start() {
         let env = env();
         let entry = Path::new("/app/app.nvs");
-        assert_ne!(key(entry, "run", env), key(entry, "test", env));
+        assert_ne!(key(entry, "run", None, env), key(entry, "test", None, env));
         assert_ne!(
-            key(entry, "run", env),
-            key(Path::new("/app/b.nvs"), "run", env)
+            key(entry, "run", None, env),
+            key(Path::new("/app/b.nvs"), "run", None, env)
+        );
+        let start = |cwd: &str, typed: &str| (cwd.to_owned(), typed.to_owned());
+        let plain = start("/app", "app.nvs");
+        let dotted = start("/app", "./app.nvs");
+        let elsewhere = start("/", "app/app.nvs");
+        assert_ne!(
+            key(entry, "run", Some(&plain), env),
+            key(entry, "run", Some(&dotted), env)
+        );
+        assert_ne!(
+            key(entry, "run", Some(&plain), env),
+            key(entry, "run", Some(&elsewhere), env)
+        );
+        assert_eq!(
+            key(entry, "run", Some(&plain), env),
+            key(entry, "run", Some(&start("/app", "app.nvs")), env)
         );
     }
 }

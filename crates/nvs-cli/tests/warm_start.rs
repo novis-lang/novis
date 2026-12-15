@@ -211,8 +211,8 @@ fn passes(dir: &Path, data: &Path, args: &[&str]) -> Output {
 /// A second `nvs run` of the large program, unchanged, checks no file: the store gives every
 /// file's record, and the program prints what the cold run printed.
 ///
-/// The second run names the entry `./app.nvs`. The program's manifest records the entry as the
-/// first run wrote it, so this run misses it and starts from the records alone.
+/// The second run names the entry `./app.nvs`. That way of starting the program has no manifest
+/// yet, so this run misses it and starts from the records alone.
 #[test]
 fn a_warm_run_checks_no_file() {
     let (dir, files) = large_tree("run");
@@ -228,6 +228,44 @@ fn a_warm_run_checks_no_file() {
         "one record per file, warm"
     );
     assert_eq!(warm.stdout, b"ready\n", "the same output");
+    drop(fs::remove_dir_all(&dir));
+}
+
+/// The `whole=` field of the `compile:` line `--count` printed on `out`'s standard error.
+fn whole(out: &Output) -> String {
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    stderr
+        .lines()
+        .find_map(|line| line.strip_prefix("compile: whole="))
+        .and_then(|rest| rest.split(' ').next())
+        .unwrap_or_else(|| panic!("a `compile: whole=` line on stderr: {stderr}"))
+        .to_owned()
+}
+
+/// A repeated `nvs run` of an unchanged program takes its manifest, and parses, checks and
+/// lowers nothing. Each way of writing the entry has its own manifest, so two callers that
+/// write it differently both hit once each has started once, in any order.
+#[test]
+fn each_way_of_starting_a_run_takes_its_own_manifest() {
+    let parts = 3;
+    let dir = tree("starts", parts);
+    let data = nvs_repo::scratch_private("warm-starts");
+    let run = |entry| passes(&dir, &data, &["run", "--count", entry]);
+    let cold = run("app.nvs");
+    assert_eq!(whole(&cold), "miss", "cold");
+    assert_eq!(
+        whole(&run("./app.nvs")),
+        "miss",
+        "the first start written this way"
+    );
+    for entry in ["app.nvs", "./app.nvs", "app.nvs", "./app.nvs"] {
+        let warm = run(entry);
+        assert_eq!(whole(&warm), "hit", "{entry}, warm");
+        for field in ["tokens", "checked", "lowered"] {
+            assert_eq!(compiled(&warm, field), 0, "{field} of {entry}, warm");
+        }
+        assert_eq!(warm.stdout, cold.stdout, "the same output");
+    }
     drop(fs::remove_dir_all(&dir));
 }
 
