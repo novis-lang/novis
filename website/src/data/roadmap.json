@@ -3,13 +3,6 @@
   "internal": [],
   "themes": [
     {
-      "title": "Finding classes",
-      "text": "`Core\\Program::classes()` lists every class that matches a filter. The compiler builds the list, so the call costs nothing at run time. It replaces three older functions.",
-      "goals": [
-        "class-query"
-      ]
-    },
-    {
       "title": "Faster editor checks",
       "text": "A rename in the editor checks each file once, even when many programs use the renamed class. `nvs code` prints the first error of each file. A file in a test folder sees the same program that `nvs test` runs.",
       "goals": [
