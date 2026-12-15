@@ -510,17 +510,22 @@ once the members build. Its brief names AGENTS.md § *Text an end user reads* an
   - [x] `$class->name` reads the slot (`nvs_stdlib::core_property_slot`).
   - [x] With `withAttribute`: a per-evaluation build of rows with `matches`
     (`lower_found_rows_with`).
-- [ ] `crates/nvs-codegen/src/emit.rs:5423` and `crates/nvs-codegen/src/lib.rs:1922`: the `create`
+- [x] `crates/nvs-codegen/src/emit.rs:5423` and `crates/nvs-codegen/src/lib.rs:1922`: the `create`
   functions per listed class and `C`, registered on the class descriptor, and the `create()` call as
   a descriptor read and an indirect call, per § *`create()` dispatch*.
+  - [x] `ExprTypeTable::found_makers`, a program row recorded at the query (`FORMAT` 16).
+  - [x] `link` makes one static `create#<key>` per class and `C` (`lower_found_create`).
+  - [x] The call: `Lowering::lower_found_create_call`, a `CallVirtual` on the row's `class` slot.
 - [x] `crates/nvs-ir/src/lower/tests.rs:8290`: `a_class_query_lowers_to_one_constant_array_read_and_no_new`
   beside the enumeration's release test. Then `cargo test --lib a_class_query_lowers` once.
-- [ ] `crates/nvs-codegen/tests/program_classes.rs:1` (new): the five tests of the check `once`, the
+- [x] `crates/nvs-codegen/tests/program_classes.rs:1` (new): the five tests of the check `once`, the
   first counting allocations. Then `cargo test --test program_classes` once.
 - [ ] `tests/conformance/core/program-classes-lists-every-class-that-matches-a-query.nvst:1`,
   `program-classes-create-builds-each-class-with-the-arguments-you-pass.nvst:1` and
   `program-classes-matches-gives-each-attribute-with-its-place.nvst:1`, each writing `->create(` or
   `->matches` as its question needs.
+  - [x] The `create` and `matches` cases, green under `target/debug/nvs test`.
+  - [ ] The listing case, with its classes in `autoload` folders.
 
 ### 5. the editor and incremental reload know the query
 
@@ -652,57 +657,41 @@ names, and § *Feature proofs*. The session reviews each against prose.md § *A 
 
 ### State
 
-Stage 4 has `create()` and its tests left. Both kinds of query run end to end, `name` and
-`matches` included; `FoundCreate` (tag 43) still reaches `create`'s aborting body.
+Stage 4 has one item left: the listing `.nvst` case. Everything else of the stage is done, and
+`cargo test --test program_classes` is green (5 tests).
 
-- Without `withAttribute`: one `ConstArray` of `found_rows`, linked in codegen to immortal rows
-  (`Classes::link_constant`, `nvs_stdlib::found_row`; slots `name`, `matches`, `class`).
-- With it: `Lowering::lower_found_rows_with` (`crates/nvs-ir/src/lower/expr.rs`) builds per
-  evaluation a `New` of `nvs_stdlib::FOUND_CLASS_NAME`, its `matches` array of
-  `{attribute, member, target}` shape rows, and `class` from a `ClassDescConst`.
-- `Emitter::class_desc_const` takes a `Core` class as a direct import (`Emitter::desc_import`).
-  `Classes::slot` falls back to the new `nvs_stdlib::core_slot`, which finds the hidden `class`
-  slot too; `core_property_slot` has no caller left, so stage 7 may delete it.
+- **`create()` works end to end.** The checker records one `FoundMaker` program row per listed
+  class whose constructor fits `C` (`crates/nvs-types/src/program.rs`, `record_found_maker`). It is
+  a row and not a per-span fact, so a reload that decodes no fact of the query's file still makes
+  the method. Record `FORMAT` is 16.
+- `link` (`crates/nvs-ir/src/lower/mod.rs`, after `synthesized_exception_constructors`) makes one
+  static method per distinct `(class, C)` with `anon_fn::lower_found_create`, and pushes its
+  `MethodEntry` onto the class. Its name is `found_create_method`: `create#` and an `FxHasher`
+  digest of `C`'s parameter types as `describe` renders them. The `#` is a change from the plan's
+  `$`: `Core\Reflect`'s `class_rows` skips a method whose name has a `#`, so reflection and
+  `ClassInfo::hasMethod` never see it. An erased call of a static method is refused, so no program
+  reaches it by name.
+- The call is `Lowering::lower_found_create_call` (`crates/nvs-ir/src/lower/expr.rs`): it reads the
+  row's `class` slot, releases a fresh row, lowers the arguments transferred against
+  `ArgSig::of_params`, and makes a `CallVirtual` with no fallback.
 
 ### Next
 
-Stage 4's `create()` item, then its tests. The plan below is checked against the code; follow it.
-
-- [ ] `crates/nvs-ir/src/lower/mod.rs:2023`: **the method per class and `C`.** A static method `create$<key>` on each listed class is the
-  registration of § *`create()` dispatch*: the descriptor's method table already dispatches a
-  `CallVirtual` by name. `<key>` is a stable hex digest (`rustc_hash::FxHasher`, which has no seed)
-  of `C`'s parameter types, each rendered with `TypeInterner::describe`
-  (`crates/nvs-types/src/ty.rs:990`). The query's `maker` and `FoundCreate.params` render the same.
-  - [ ] `crates/nvs-ir/src/lower/mod.rs:2023`: **make them in `link`, never per file part**,
-    beside `functions.extend(synthesized_exception_constructors())`. Two files with the same
-    `(class, C)` would write one label twice, and deduping parts shifts `reuse::PartShape`'s
-    `methods` ranges. Appended after the parts, the functions move no range.
-  - [ ] `crates/nvs-types/src/expr_table.rs:2348`: `ExprTypeTable` has no iterator over its
-    `entries`. Add one that yields each `ExprInfo::ProgramClasses` with its span.
-    The span's `file` picks the `SourceFile` out of `link`'s `files` for the frame label.
-  - [ ] `crates/nvs-ir/src/lower/anon_fn.rs:845`: the body, a variant of `lower_callable`'s
-    `ThunkTarget::Build` arm (`build_thunk_body`) labelled
-    `member_label(class, "create$<key>")`, whose param 0 is `Ty::ClassDesc` (a static method's
-    `lsb`), not `FN_SELF`, and that pushes no `thunk_class`. `ctors[i]` of the query is the
-    constructor; `C`'s parameters come from `maker`.
-  - [ ] `crates/nvs-ir/src/lower/mod.rs:2030`: push one `MethodEntry`
-    `(name, class, true, false, names, types)` onto that class's
-    `crate::ir::Class::methods` in `link`'s `classes`, so `Classes::bind`
-    (`crates/nvs-codegen/src/lib.rs:1897`) registers it. Check `bind`'s `shape.is_static`.
-- [ ] `crates/nvs-ir/src/lower/expr.rs:4368`: **the call**, beside `lower_found_rows_with`. Lower the
-  receiver, `FieldGet` its `class` slot as `Ty::ClassDesc`, then `InstKind::CallVirtual { lsb,
-  method: "create$<key>", fallback: None, receiver: None, args }` with `lsb` as argument 0, as a
-  `$cls::make()` call through a `class<T>` writes it (`expr.rs`, the `CallVirtual` at `:1382`).
-  Arguments are transferred.
-- [ ] `crates/nvs-codegen/tests/program_classes.rs:1` (new): the five `once` tests, the
-  first counting allocations, then the three `.nvst` cases (a writing subagent may take those).
-  `matches_gives_each_payload_with_its_member_and_target` can be written now: `withAttribute`
-  works.
+- [ ] `tests/conformance/core/program-classes-lists-every-class-that-matches-a-query.nvst:1`
+  (new): one namespace per file, so the classes go in `--FILE admin/Users.nvs--` style files
+  under `autoload('./admin', {prefix: 'App\Admin', code: true, routes: true, commands: true,
+  tests: true, discoverable: true, links: true});`, and a second folder for `App\AdminTools\Page`.
+  Show the order by full name, an abstract class left out, `inNamespace` by whole segments,
+  `declares` with `alsoIs`, and an empty result. `// covers: Core\Program::classes`. Run it with
+  `target/debug/nvs test <file>` after `cargo build`: `bun nv try` runs the stale release binary.
+- [ ] `docs/goals/class-query.md:1`: then stage 4 is done. Set its status in the front matter, and
+  start stage 5 (`a_class_query_keeps_every_class_it_can_list_in_use` in `crates/nvs-lsp`, then
+  the three `live_edit` reload tests).
 
 Tests expected red until the gate looks at them: the reference and `nvs meta` snapshots that list every
 `Core` member (the new `classes` row, `FoundClass` and its card), any registry roster test that walks
-instance classes and wants a constructor or a dispatch row, any test that pins record `FORMAT` 14,
-any test that says no `Core` class has a property, and `bun nv proofs` for the new members (stage 8
-pays them).
+instance classes and wants a constructor or a dispatch row, any test that pins record `FORMAT` 14 or
+15, the `ExprTypeTable` dump snapshot (its new `found_makers` section), any test that says no `Core`
+class has a property, and `bun nv proofs` for the new members (stage 8 pays them).
 
 ### Backlog
