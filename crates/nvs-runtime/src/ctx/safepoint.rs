@@ -269,11 +269,6 @@ impl Ctx {
     /// only holder and allocated anew where it is not. O(in-flight), per
     /// `rule:programs/memory-priority`.
     pub fn reroot(&mut self) {
-        debug_assert!(
-            self.on_root_core && self.tree_share.is_none(),
-            "a context publishing a share into a tree rooted on another core has \
-             a share to give back, which re-rooting it would drop on the floor"
-        );
         // The connection is serving a request again, so what its tree set
         // aside while it waited counts from here (`Self::between_requests`).
         // Those bytes are the connection's, so the fresh tree's base leaves
@@ -283,7 +278,20 @@ impl Ctx {
         } else {
             0
         };
-        // A fresh tree, for the reason the doc above gives. The handle on the
+        self.connection_held = carried;
+        self.replace_tree(carried);
+    }
+
+    /// The part of [`Self::reroot`] that both of its callers share: a fresh
+    /// tree for this context, counted as a request's from a base `carried`
+    /// bytes under the balance as it stands.
+    fn replace_tree(&mut self, carried: isize) {
+        debug_assert!(
+            self.on_root_core && self.tree_share.is_none(),
+            "a context publishing a share into a tree rooted on another core has \
+             a share to give back, which re-rooting it would drop on the floor"
+        );
+        // A fresh tree, for the reason [`Self::reroot`]'s doc gives. The handle on the
         // old one is dropped at the end of this block, so what that frees is
         // gone before the fresh tree's base is read below.
         {
@@ -358,12 +366,17 @@ impl Ctx {
     ///
     /// Where other work still holds the tree, such as after-response work or a
     /// child placed on another core, the connection leaves the tree to that
-    /// work and waits on a fresh one ([`Self::reroot`]). The tree then ends
+    /// work and waits on a fresh one. That tree's base leaves below it what the
+    /// connection held as its last request started, less what the request
+    /// freed of it since, so `hyper`'s buffers are set aside as idle there as
+    /// they are where the connection keeps its tree. The bytes the work holds
+    /// stay on the old tree and stay counted. The tree then ends
     /// when its last work ends, and its instances with it, however long the
     /// connection waits. The connection's own turns are charged to the fresh
     /// tree, so they spend none of the CPU time that work has left.
     ///
-    /// **What it spends:** nothing per request beyond the tree's three words, a
+    /// **What it spends:** nothing per request beyond the tree's three words and
+    /// one word of the connection's context, a
     /// thread-local read and a reference count read per finished request, and a
     /// thread-local add at each park of an idle tree. A request that leaves
     /// work behind pays one more [`TreeState`], allocated here and freed when
@@ -374,7 +387,18 @@ impl Ctx {
         if std::sync::Arc::strong_count(&self.tree) == connection_holders {
             drop(self.tree.end_extensions());
         } else {
-            self.reroot();
+            // The fresh tree's base sits under the balance by what the
+            // connection held as its last request started, so `hyper`'s
+            // buffers are set aside as idle here as they are on the path above.
+            // What the request freed of them since is not carried. A tree
+            // already idle counts as a request's again first, and carries
+            // what it held.
+            let carried = if std::mem::take(&mut self.idles_tree) {
+                crate::budget::end_idle(&self.tree)
+            } else {
+                crate::budget::still_held(&self.tree, self.connection_held)
+            };
+            self.replace_tree(carried);
         }
         self.idles_tree = crate::budget::begin_idle(&self.tree) || self.idles_tree;
     }

@@ -20,7 +20,9 @@
 //! while a request is in flight on the connection, and its base leaves them below it, so they are
 //! set aside again once that request ends. A tree with a child still running moves nothing,
 //! because that child is a request's work. After-response work runs in the tree its request left,
-//! which the connection is no longer in, so its bytes stay counted.
+//! which the connection is no longer in, so its bytes stay counted. The fresh tree the connection
+//! waits on starts its base under what the connection held as that request started, so its own
+//! buffers are set aside there all the same.
 //!
 //! **Past the server's limit, connections between requests are shed.** Each gauge publishes
 //! [`IDLE`] beside the balance, and [`held_between_requests`] is their sum. A publish where the
@@ -564,6 +566,53 @@ mod tests {
         assert!(
             again >= bytes,
             "the buffer that grew before a request was not set aside after it: {again}"
+        );
+    }
+
+    /// A request that leaves after-response work running sends its connection to wait on a fresh
+    /// tree. The buffer the connection held as that request started is set aside there, and the
+    /// gauge's idle figure counts it, as it does where the connection keeps its tree.
+    #[test]
+    fn after_response_work_leaves_the_connections_buffer_idle() {
+        const BYTES: usize = 8 * 1024 * 1024;
+        let bytes = isize::try_from(BYTES).expect("a small constant");
+        let (in_flight, again, read) = std::thread::spawn(move || {
+            let _core = CoreGauge::claim();
+            let (mut connection, buffer) = an_idle_connection(BYTES);
+            connection.reroot();
+            publish_held();
+            let in_flight = idle_here();
+            // The request leaves work running in its tree, so the connection waits on a fresh one.
+            let mut deferred = connection.isolate(OutputSink::Buffer(Vec::new()));
+            deferred.leave_this_stack();
+            let left = connection.tree_key();
+            connection.between_requests();
+            assert_ne!(
+                connection.tree_key(),
+                left,
+                "a connection whose request left work running kept that request's tree"
+            );
+            super::super::ArmedStack::take().resume();
+            publish_held();
+            let again = idle_here();
+            let read = connection.held_between_requests().unwrap_or(0);
+            drop((deferred, buffer, connection));
+            (in_flight, again, read)
+        })
+        .join()
+        .expect("the core thread panicked");
+        assert!(
+            in_flight < bytes,
+            "a connection with a request in flight was still published as idle: {in_flight}"
+        );
+        assert!(
+            again >= bytes,
+            "the connection's buffer was counted as a request's while after-response work ran: \
+             the core published {again} bytes idle"
+        );
+        assert!(
+            read >= bytes,
+            "the connection read {read} bytes between requests while after-response work ran"
         );
     }
 }

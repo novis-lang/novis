@@ -1,6 +1,0 @@
-{
-  "module": "crates/nvs-runtime/src/ctx/safepoint.rs",
-  "title": "A connection whose request left after-response work running counts its read buffer as a request's bytes until the connection closes.",
-  "text": "`Ctx::between_requests` (`crates/nvs-runtime/src/ctx/safepoint.rs`) reroots the connection to a fresh tree where other work still holds the old one. The fresh tree starts with a carried figure of `0`, so the bytes `hyper` already holds for the connection stay in the core's published balance and are not set aside as idle, and admission counts them (a reading of the code by `wire-memory-bounded`, not yet a test). The fix carries the connection's figure into the fresh tree, and a test reads the core's idle figure after a request that leaves work running.",
-  "goal": "wire-followups"
-}

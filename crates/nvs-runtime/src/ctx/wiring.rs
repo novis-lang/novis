@@ -321,6 +321,7 @@ impl Ctx {
             // core the child was placed on.
             on_root_core: true,
             idles_tree: false,
+            connection_held: 0,
             tree_root: true,
             tree_share: None,
             memory_limit: 0,

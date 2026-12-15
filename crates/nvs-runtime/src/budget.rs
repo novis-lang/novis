@@ -1222,6 +1222,23 @@ pub(crate) fn end_idle(tree: &std::sync::Arc<crate::TreeState>) -> isize {
     0
 }
 
+/// How much of `carried`, what a connection held between requests as its last
+/// request started, `tree` still holds above its base: `carried` less what that
+/// request freed below it, and never under zero. `0` where the running stack is
+/// not `tree`'s turn, because only a turn keeps the balance current.
+///
+/// [`Ctx::between_requests`](crate::Ctx::between_requests) carries it into the
+/// fresh tree a connection waits on while after-response work keeps the old
+/// one. What the work allocated is above `carried` and is not carried, so it
+/// stays counted.
+pub(crate) fn still_held(tree: &std::sync::Arc<crate::TreeState>, carried: isize) -> isize {
+    if !turn_holds(tree) {
+        return 0;
+    }
+    let above = live_bytes().wrapping_sub(tree.base.load(std::sync::atomic::Ordering::Relaxed));
+    carried.min(above).max(0)
+}
+
 /// What an idle `tree` holds between requests, or `None` where it is not idle.
 ///
 /// Where the running stack is the tree's turn the figure is read from the

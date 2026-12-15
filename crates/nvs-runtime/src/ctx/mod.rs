@@ -560,6 +560,12 @@ pub struct Ctx {
     /// ([`Self::between_requests`]), so [`Self::reroot`] and its drop count the
     /// tree as a request's again. Only a connection's context sets it.
     idles_tree: bool,
+    /// What this connection held between requests as its last request started
+    /// ([`Self::reroot`]), in bytes. [`Self::between_requests`] carries it into
+    /// the fresh tree it waits on where after-response work keeps the old one,
+    /// so `hyper`'s buffers are set aside as idle there too. `0` on every
+    /// context that is not a connection's.
+    connection_held: isize,
     /// Whether this context states its request tree's CPU ceiling, which is
     /// every context until it joins another's tree, and the served request's
     /// own isolate after it does.

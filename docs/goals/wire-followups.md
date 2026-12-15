@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-cli/tests/malformed/mod.rs]
   - id: 3
     title: "after-response work leaves the connection's buffer idle"
-    status: open
+    status: done
     context: [crates/nvs-runtime/src/budget/gauge.rs]
   - id: 4
     title: "a fuzz target drives hyper's head parser"
@@ -84,6 +84,12 @@ a count of pairs compared, never a timing (`rule:programs/less-work-is-taken`).
 `400` where the body's stream ended before its length, in place of the `500` the program's error
 gives. Where the connection is already closed, nothing is answered, as now.
 
+**After-response work carries the connection's figure, not the tree's.** Where after-response work
+keeps the old tree, the fresh tree's base sits under the balance by what the connection held as its
+last request started (`Ctx::connection_held`, one word per context), less what that request freed of
+it. Carrying the whole old tree's figure was declined: it holds the work's bytes, and those must stay
+counted for admission.
+
 **Lanes.** Stages 1 to 4 share no file and can run side by side.
 
 ## Stages
@@ -102,9 +108,9 @@ gives. Where the connection is already closed, nothing is answered, as now.
 
 ### 3. after-response work leaves the connection's buffer idle
 
-- [ ] `Ctx::between_requests` carries the connection's figure into the fresh tree, and
+- [x] `Ctx::between_requests` carries the connection's figure into the fresh tree, and
   `after_response_work_leaves_the_connections_buffer_idle` reads the core's idle figure
-- [ ] the gap record is deleted
+- [x] the gap record is deleted
 
 ### 4. a fuzz target drives hyper's head parser
 
@@ -122,26 +128,27 @@ gives. Where the connection is already closed, nothing is answered, as now.
 
 ### State
 
-Stages 1 and 2 are done. Stage 2: `body.rs`'s `is_malformed` now counts hyper's `UnexpectedEof`
-(a body cut before its `Content-Length` or its last chunk) as the client's fault, beside
-`InvalidInput` and `InvalidData`, through the new `is_clients_fault`. So `Supply::malformed` is
-true for a cut body, and `serve.rs` answers `malformed_head()`'s `400` that closes in place of the
-program's `500`. `Supply::hang_up` sets no `Incoming` error and stays out of it. The rule
-`rule:errors/http-message-defects` says so, the malformed kind "a body dropped half-way" asserts
-`400` or no answer, and `a_body_cut_before_its_length_is_the_clients_fault` ran green once.
-The `cut-body` check (`zero_growth`) ran once for the stage.
+Stages 1, 2 and 3 are done. Stage 2 made a body cut before its `Content-Length` the client's
+fault (`body.rs`'s `is_clients_fault`), answered `400`.
+
+Stage 3: `Ctx::reroot` records what the connection held between requests as the request started
+(`Ctx::connection_held`, `crates/nvs-runtime/src/ctx/mod.rs`). `Ctx::between_requests`
+(`crates/nvs-runtime/src/ctx/safepoint.rs`), where other work keeps the tree, now builds the fresh
+tree through the new `Ctx::replace_tree(carried)` with `budget::still_held` (`budget.rs`): that
+figure, less what the request freed below it. An already-idle tree takes `end_idle`'s figure, as
+`reroot` did. `after_response_work_leaves_the_connections_buffer_idle` (`budget/gauge.rs` tests)
+ran green, and red (24 bytes idle) with the carry disabled. The gap record is deleted.
 
 ### Next
 
-1. Stage 3: `data/gaps/nvs-runtime/after-response-work-keeps-the-connections-buffer-counted.json`,
-   `Ctx::between_requests` and `crates/nvs-runtime/src/budget/gauge.rs`.
-2. Stage 4: `data/gaps/nvs-fuzz-checks/hypers-head-parser-is-not-fuzzed.json`,
+1. Stage 4: `data/gaps/nvs-fuzz-checks/hypers-head-parser-is-not-fuzzed.json`,
    `crates/nvs-fuzz-checks/src/request_head.rs` and `crates/nvs-server/src/serve.rs`
    (`serve_connection`).
 
 **Tests that may go red:** a server test that sends a body shorter than its `Content-Length`
-and asserts `500` now gets `400`. None was found by name. The stdlib cookie cases read through
-`Inbound::cookie` and should stay green.
+and asserts `500` now gets `400`. None was found by name. The gauge and safepoint tests that
+reroot a connection (`every_core_publishes_what_its_idle_connections_hold`,
+`after_response_work_keeps_the_extension_instances_until_it_ends`) should stay green.
 
 ### Backlog
 
