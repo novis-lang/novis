@@ -1,0 +1,60 @@
+<?nvs
+// Measures creating an object from a row of a class query, as a framework does
+// when it creates the handler for each request.
+// bench: iterations 256
+// bench: allocations 1
+// bench: complexity constant
+
+class Config
+{
+    public function constructor(public int $size)
+    {}
+}
+
+interface Handler
+{
+    public function weight(): int;
+}
+
+class Small implements Handler
+{
+    public function constructor(private Config $config)
+    {}
+
+    public function weight(): int
+    {
+        return $this->config->size;
+    }
+}
+
+class Large implements Handler
+{
+    public function constructor(private Config $config)
+    {}
+
+    public function weight(): int
+    {
+        return $this->config->size * 2;
+    }
+}
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        Config $config = new Config(3);
+        var $rows = Core\Program::classes<Handler, callable(Config): Handler>();
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            // Chained: the row used this round depends on the total carried
+            // out of the round before.
+            Handler $handler = $rows[($total % 2) as int]->create($config);
+            $total = $total + ($handler->weight() as uint);
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(256), "\n";

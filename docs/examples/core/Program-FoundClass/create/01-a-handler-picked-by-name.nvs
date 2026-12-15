@@ -1,0 +1,34 @@
+<?nvs
+// Shows how to create the one handler whose class name a caller gives you.
+
+interface Handler
+{
+    public function handle(string $text): string;
+}
+
+class Upper implements Handler
+{
+    public function handle(string $text): string
+    {
+        return Core\Str::upper($text);
+    }
+}
+
+class Reverse implements Handler
+{
+    public function handle(string $text): string
+    {
+        return Core\Str::reverse($text);
+    }
+}
+
+string $wanted = 'Upper';
+
+// `create` is called only for the matching row, so only one object is created.
+foreach (Core\Program::classes<Handler>() as var $class) {
+    if ($class->name == $wanted) {
+        Handler $handler = $class->create();
+        // This prints `HELLO`.
+        echo $handler->handle('hello'), "\n";
+    }
+}

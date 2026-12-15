@@ -39396,80 +39396,72 @@
     {
       "id": "Program",
       "name": "Core\\Program",
-      "summary": "Information about the whole program. `implementing` returns a new object of every class that implements an interface or extends a class. `implementingWith` returns the same objects, each with one attribute of its class. `constructors` returns a function for each of these classes, which creates an object with the arguments you pass. Novis finds these classes when it compiles the program, so nothing is searched while it runs. `id` returns a text that identifies this version of the program.",
+      "summary": "Information about the whole program. `classes` returns every class that matches a query, and each result can create a new object of its class. Novis finds these classes when it compiles the program, so nothing is searched while it runs. `id` returns a text that identifies this version of the program.",
       "enums": [],
       "types": [],
       "constants": [],
       "properties": [],
       "members": [
         {
-          "id": "Program.implementing",
-          "name": "implementing",
-          "static": true,
-          "receiver": null,
-          "generics": "<T>",
-          "signature": "implementing<T>(): array<T>",
-          "params": [],
-          "options": [],
-          "returnType": "array<T>",
-          "doc": {
-            "shortHtml": "Returns a new object of every class that is a <code>T</code>. <code>T</code> is an interface or a class, and you write it between <code>&lt;</code> and <code>&gt;</code>: <code>Core\\Program::implementing&lt;Module&gt;()</code>. When <code>T</code> is a class that is not abstract, <code>T</code> itself is in the list. Abstract classes are not included. Each class needs a constructor without arguments, or the program does not compile. Novis finds the classes when it compiles the program, so nothing is searched while it runs.",
-            "returnHtml": "An <code>array&lt;T&gt;</code> with one new object per class, sorted by class name. Every call creates new objects. The array is empty when no class is a <code>T</code>."
-          },
-          "slug": "implementing",
-          "url": "/reference/core/program/implementing/",
-          "examples": "core/Program/implementing"
-        },
-        {
-          "id": "Program.implementingWith",
-          "name": "implementingWith",
-          "static": true,
-          "receiver": null,
-          "generics": "<I, T>",
-          "signature": "implementingWith<I, T>(string $member = \"\"): array<{ instance: I, attribute: ?T }>",
-          "params": [
-            {
-              "kind": "param",
-              "name": "member",
-              "type": "string",
-              "default": "\"\"",
-              "optional": true,
-              "variadic": false
-            }
-          ],
-          "options": [],
-          "returnType": "array<{ instance: I, attribute: ?T }>",
-          "doc": {
-            "shortHtml": "Returns the same objects as <code>implementing&lt;I&gt;()</code>, each with one attribute of its class. You write the interface or class <code>I</code> and the shape <code>T</code> of the attribute between <code>&lt;</code> and <code>&gt;</code>: <code>Core\\Program::implementingWith&lt;Page, { path: string }&gt;(&quot;render&quot;)</code>. Novis reads the attributes when it compiles the program, so nothing is searched while it runs.",
-            "params": [
-              {
-                "name": "member",
-                "descHtml": "The name of the method, property or constructor parameter that has the attribute. An empty string reads the attributes of the class itself."
-              }
-            ],
-            "returnHtml": "An array with one row per class, sorted by class name. Each row is <code>{ instance: I, attribute: ?T }</code>. <code>attribute</code> is <code>null</code> when the class has no attribute of the shape <code>T</code>. Two matching attributes on one class do not compile."
-          },
-          "slug": "implementingwith",
-          "url": "/reference/core/program/implementingwith/",
-          "examples": "core/Program/implementingWith"
-        },
-        {
-          "id": "Program.constructors",
-          "name": "constructors",
+          "id": "Program.classes",
+          "name": "classes",
           "static": true,
           "receiver": null,
           "generics": "<T, C>",
-          "signature": "constructors<T, C>(): array<{ class: string, make: C }>",
+          "signature": "classes<T, C>({ hasMethod?: ?string, declares?: ?string, withAttribute?: ?string, inNamespace?: ?string, alsoIs?: ?array<string> }): array<Core\\Program\\FoundClass<T, C, mixed>>",
           "params": [],
-          "options": [],
-          "returnType": "array<{ class: string, make: C }>",
+          "options": [
+            {
+              "name": "hasMethod",
+              "type": "?string"
+            },
+            {
+              "name": "declares",
+              "type": "?string"
+            },
+            {
+              "name": "withAttribute",
+              "type": "?string"
+            },
+            {
+              "name": "inNamespace",
+              "type": "?string"
+            },
+            {
+              "name": "alsoIs",
+              "type": "?array<string>"
+            }
+          ],
+          "returnType": "array<Core\\Program\\FoundClass<T, C, mixed>>",
           "doc": {
-            "shortHtml": "Returns a function for every class that <code>implementing&lt;T&gt;()</code> lists, in the same order. You write the interface or class <code>T</code> and a function type <code>C</code> between <code>&lt;</code> and <code>&gt;</code>: <code>Core\\Program::constructors&lt;Module, callable(Config): Module&gt;()</code>. Each function creates a new object of its class with the arguments you pass. A class whose constructor does not accept these arguments does not compile.",
-            "returnHtml": "An array with one row per class, sorted by class name. Each row is <code>{ class: string, make: C }</code>. <code>class</code> is the full class name. No object is created until you call <code>make</code>."
+            "shortHtml": "Returns every class of the program that matches a query. You may write an interface or a class <code>T</code> between <code>&lt;</code> and <code>&gt;</code>: <code>Core\\Program::classes&lt;Plugin&gt;()</code>. Then only classes that are a <code>T</code> are in the list. Each filter is optional, and a class must match all of them. You write each filter value directly in the call. Novis finds the classes when it compiles the program, so nothing is searched while it runs.",
+            "params": [
+              {
+                "name": "hasMethod",
+                "descHtml": "The class has a method of this name. An inherited method counts."
+              },
+              {
+                "name": "declares",
+                "descHtml": "The class itself declares a method of this name. An inherited method does not count."
+              },
+              {
+                "name": "withAttribute",
+                "descHtml": "The attribute <code>X::class</code> is written on the class, on one of its methods or on one of its properties. Each row then has <code>matches</code>."
+              },
+              {
+                "name": "inNamespace",
+                "descHtml": "The full class name starts with this namespace. <code>App\\Admin</code> lists <code>App\\Admin\\Page</code> but not <code>App\\AdminTools\\Page</code>."
+              },
+              {
+                "name": "alsoIs",
+                "descHtml": "An array of <code>X::class</code>. The class must also be each of these interfaces or classes."
+              }
+            ],
+            "returnHtml": "An array of <code>Core\\Program\\FoundClass&lt;T&gt;</code>, one for each class, sorted by full class name. Abstract classes are not included. The array is empty when no class matches."
           },
-          "slug": "constructors",
-          "url": "/reference/core/program/constructors/",
-          "examples": "core/Program/constructors"
+          "slug": "classes",
+          "url": "/reference/core/program/classes/",
+          "examples": "core/Program/classes"
         },
         {
           "id": "Program.id",
@@ -39500,7 +39492,7 @@
       "url": "/reference/core/program/",
       "summaryBlocks": [
         {
-          "html": "<p>Information about the whole program. <code>implementing</code> returns a new object of every class that implements an interface or extends a class. <code>implementingWith</code> returns the same objects, each with one attribute of its class. <code>constructors</code> returns a function for each of these classes, which creates an object with the arguments you pass. Novis finds these classes when it compiles the program, so nothing is searched while it runs. <code>id</code> returns a text that identifies this version of the program.</p>\n<p><code>Core\\Program::implementing&lt;T&gt;()</code> is written with its type argument — <code>T</code> is an interface — and expands <strong>at compile time</strong> to an array literal of <code>new</code> expressions, one per non-abstract class in the program that implements <code>T</code>, sorted by fully-qualified name. Nothing is scanned at run time, and every element is a fresh instance typed <code>T</code>. A class is &quot;in the program&quot; when an <code>autoload</code> root reaches it: the compiler parses every file under every declared root for this one query, so a class never named by any <code>require</code> is still found. Abstract classes and the interface itself are not entries; a class reaching <code>T</code> through a parent class or through an interface that extends <code>T</code> is.</p>\n<p><code>Core\\Program::implementingWith&lt;I, T&gt;($member)</code> is the same list with one attribute read off each class. Every row is <code>{ instance: I, attribute: ?T }</code>: the instance, and the one attribute declared as <code>T</code> on that class's own <code>$member</code>, or <code>null</code> when there is none. <code>T</code> is the name of an <code>attribute</code> declaration, and an attribute with the same fields but another declaration is not found. <code>$member</code> is a method name, a property name, or the empty string for the attributes on the class itself. This is how a framework finds its pages and their routes in one call: <code>implementingWith&lt;View, Core\\Route&gt;(&quot;render&quot;)</code> gives each page beside the <code>#[Core\\Route]</code> on its <code>render</code> method, so the path is written once. Everything is resolved while compiling, and a member some implementor does not declare, or two attributes declared as <code>T</code> on one member, do not compile.</p>\n<p><code>Core\\Program::id()</code> is the other member, and the only one here that runs. It answers this program's identity: <code>BLAKE3</code> over every compiled unit's content hash, in program order, folded with the digest of the environment they were compiled for — so the same code on the same host answers the same 64 lowercase hex characters on every run, and any edit to any file in the program answers something else. All 32 bytes are returned; take a prefix if a shorter one is wanted, because a caller handed eight characters cannot get the other fifty-six back. It is computed once, before the program starts, so calling it in a loop costs nothing. Use it to bust a cache, version an asset URL, or tell one deployment's log lines from another's — it is a digest, so it is safe to echo and reveals no source, though a reader who watches it learns when the deployment last changed. It cannot be a constant: writing the id directly into a file would change that file's bytes, and so the id it just wrote down.</p>"
+          "html": "<p>Information about the whole program. <code>classes</code> returns every class that matches a query, and each result can create a new object of its class. Novis finds these classes when it compiles the program, so nothing is searched while it runs. <code>id</code> returns a text that identifies this version of the program.</p>\n<p><code>Core\\Program::classes&lt;T&gt;()</code> returns every class of the program that is a <code>T</code>. <code>T</code> is an interface or a class. Novis finds the classes when it compiles the program, so nothing is searched while it runs. The list is sorted by full class name. An abstract class is not in it. A class under an <code>autoload</code> folder is found when that folder has <code>discoverable: true</code>, even when no <code>require</code> names its file.</p>\n<p>Each row is a <code>Core\\Program\\FoundClass</code>. <code>$class-&gt;name</code> is the full class name, and <code>$class-&gt;create()</code> creates a new object of the class, typed <code>T</code>. A second type argument gives <code>create()</code> its parameters: <code>classes&lt;Tab, callable(Db): Tab&gt;()</code> gives <code>$class-&gt;create($db)</code>. Novis checks every listed constructor against those arguments when it compiles the program.</p>\n<p>Filters go in braces after the type, and a class must match all of them: <code>classes&lt;Page&gt;({ inNamespace: 'App\\Admin', withAttribute: Core\\Route::class })</code>. The filters are <code>hasMethod</code>, <code>declares</code>, <code>withAttribute</code>, <code>inNamespace</code> and <code>alsoIs</code>. Each value is written directly in the call. With <code>withAttribute</code>, each row also has <code>matches</code>: every place the attribute is written on the class, with its values. A framework finds its pages and their routes in one call this way.</p>\n<p><code>Core\\Program::id()</code> is the other member, and the only one here that runs. It answers this program's identity: <code>BLAKE3</code> over every compiled unit's content hash, in program order, folded with the digest of the environment they were compiled for — so the same code on the same host answers the same 64 lowercase hex characters on every run, and any edit to any file in the program answers something else. All 32 bytes are returned; take a prefix if a shorter one is wanted, because a caller handed eight characters cannot get the other fifty-six back. It is computed once, before the program starts, so calling it in a loop costs nothing. Use it to bust a cache, version an asset URL, or tell one deployment's log lines from another's — it is a digest, so it is safe to echo and reveals no source, though a reader who watches it learns when the deployment last changed. It cannot be a constant: writing the id directly into a file would change that file's bytes, and so the id it just wrote down.</p>"
         },
         {
           "code": "<?nvs\nnamespace App;\n\ninterface Greeter\n{\n    public function greet(): string;\n}",
@@ -39515,12 +39507,64 @@
           "lang": "nvs"
         },
         {
-          "code": "<?nvs\nautoload('./lib', { prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });\n\nvar $greeters = Core\\Program::implementing<App\\Greeter>();\necho 'found ', Core\\Arr::count($greeters), \"\\n\";\nforeach ($greeters as App\\Greeter $greeter) {\n    echo $greeter->greet(), \"\\n\";\n}\n\n// The id is a digest of these very files, so no example can print it and stay\n// reproducible. Its shape is what holds from run to run.\nstring $id = Core\\Program::id();\necho 'id is ', Core\\Str::length($id), ' characters, and stable within the run: ', Core\\Program::id() == $id ? 'yes' : 'no', \"\\n\";",
+          "code": "<?nvs\nautoload('./lib', { prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });\n\nvar $greeters = Core\\Program::classes<App\\Greeter>();\necho 'found ', Core\\Arr::count($greeters), \"\\n\";\nforeach ($greeters as var $class) {\n    echo $class->name, ': ', $class->create()->greet(), \"\\n\";\n}\n\n// The id is a digest of these very files, so no example can print it and stay\n// reproducible. Its shape is what holds from run to run.\nstring $id = Core\\Program::id();\necho 'id is ', Core\\Str::length($id), ' characters, and stable within the run: ', Core\\Program::id() == $id ? 'yes' : 'no', \"\\n\";",
           "lang": "nvs"
         },
         {
-          "code": "found 2\nHey!\nGood day.\nid is 64 characters, and stable within the run: yes",
+          "code": "found 2\nApp\\Casual: Hey!\nApp\\Formal: Good day.\nid is 64 characters, and stable within the run: yes",
           "lang": "output"
+        }
+      ],
+      "returnedBy": []
+    },
+    {
+      "id": "Program.FoundClass",
+      "name": "Core\\Program\\FoundClass",
+      "summary": "One class that `Core\\Program::classes` found. `name` is the full class name, and `create` creates a new object of the class.",
+      "enums": [],
+      "types": [],
+      "constants": [],
+      "properties": [],
+      "members": [
+        {
+          "id": "Program.FoundClass.create",
+          "name": "create",
+          "static": false,
+          "receiver": "foundClass",
+          "generics": null,
+          "signature": "create(mixed ...$arguments): T",
+          "params": [
+            {
+              "kind": "param",
+              "name": "arguments",
+              "type": "mixed",
+              "default": null,
+              "optional": false,
+              "variadic": true
+            }
+          ],
+          "options": [],
+          "returnType": "T",
+          "doc": {
+            "shortHtml": "Creates a new object of the class. The arguments are the parameters of the function type <code>C</code> of the query: <code>Core\\Program::classes&lt;Tab, callable(Db): Tab&gt;()</code> gives <code>$class-&gt;create($db)</code>. Without <code>C</code>, <code>create</code> takes no arguments.",
+            "params": [
+              {
+                "name": "arguments",
+                "descHtml": "The arguments for the constructor, in the order <code>C</code> names them."
+              }
+            ],
+            "returnHtml": "A new object of the class, as a <code>T</code>. A class whose constructor does not accept these arguments does not compile."
+          },
+          "slug": "create",
+          "url": "/reference/core/program-foundclass/create/",
+          "examples": "core/Program-FoundClass/create"
+        }
+      ],
+      "slug": "program-foundclass",
+      "url": "/reference/core/program-foundclass/",
+      "summaryBlocks": [
+        {
+          "html": "<p>One class that <code>Core\\Program::classes</code> found. <code>name</code> is the full class name, and <code>create</code> creates a new object of the class.</p>"
         }
       ],
       "returnedBy": []
@@ -42484,7 +42528,7 @@
     {
       "id": "Reflect.MethodInfo",
       "name": "Core\\Reflect\\MethodInfo",
-      "summary": "One method of a class, as `Core\\Reflect\\ClassInfo::methods` returns it. `name` and `isPublic` describe the declaration. `parameterCount` and `parameters` describe what the method takes.",
+      "summary": "One method of a class, as `Core\\Reflect\\ClassInfo::methods` returns it. `name` and `isPublic` describe the declaration. `parameterCount` and `parameters` describe what the method takes. `declaringClass` returns the class that declares the method.",
       "enums": [],
       "types": [],
       "constants": [],
@@ -42561,13 +42605,31 @@
           "slug": "parameters",
           "url": "/reference/core/reflect-methodinfo/parameters/",
           "examples": "core/Reflect-MethodInfo/parameters"
+        },
+        {
+          "id": "Reflect.MethodInfo.declaringClass",
+          "name": "declaringClass",
+          "static": false,
+          "receiver": "methodInfo",
+          "generics": null,
+          "signature": "declaringClass(): string",
+          "params": [],
+          "options": [],
+          "returnType": "string",
+          "doc": {
+            "shortHtml": "Returns the full name of the class that declares the method.",
+            "returnHtml": "The full class name, with its namespace. <code>Core\\Reflect\\ClassInfo::methods</code> also lists the methods a class inherits. For an inherited method, the result is the name of the parent class that declares it. For a method that a class overrides, the result is the name of that class."
+          },
+          "slug": "declaringclass",
+          "url": "/reference/core/reflect-methodinfo/declaringclass/",
+          "examples": "core/Reflect-MethodInfo/declaringClass"
         }
       ],
       "slug": "reflect-methodinfo",
       "url": "/reference/core/reflect-methodinfo/",
       "summaryBlocks": [
         {
-          "html": "<p>One method of a class, as <code>Core\\Reflect\\ClassInfo::methods</code> returns it. <code>name</code> and <code>isPublic</code> describe the declaration. <code>parameterCount</code> and <code>parameters</code> describe what the method takes.</p>"
+          "html": "<p>One method of a class, as <code>Core\\Reflect\\ClassInfo::methods</code> returns it. <code>name</code> and <code>isPublic</code> describe the declaration. <code>parameterCount</code> and <code>parameters</code> describe what the method takes. <code>declaringClass</code> returns the class that declares the method.</p>"
         }
       ],
       "returnedBy": []
@@ -42630,7 +42692,7 @@
     {
       "id": "Reflect.PropertyInfo",
       "name": "Core\\Reflect\\PropertyInfo",
-      "summary": "One property of a class, as `Core\\Reflect\\ClassInfo::properties` returns it. `name`, `isPublic`, `isLateInit` and `isReadonly` describe the declaration. `type` returns the type the property is declared with.",
+      "summary": "One property of a class, as `Core\\Reflect\\ClassInfo::properties` returns it. `name`, `isPublic`, `isLateInit` and `isReadonly` describe the declaration. `type` returns the type the property is declared with. `hasGetHook` and `hasSetHook` tell you which hooks the property has.",
       "enums": [],
       "types": [],
       "constants": [],
@@ -42725,13 +42787,49 @@
           "slug": "isreadonly",
           "url": "/reference/core/reflect-propertyinfo/isreadonly/",
           "examples": "core/Reflect-PropertyInfo/isReadonly"
+        },
+        {
+          "id": "Reflect.PropertyInfo.hasGetHook",
+          "name": "hasGetHook",
+          "static": false,
+          "receiver": "propertyInfo",
+          "generics": null,
+          "signature": "hasGetHook(): bool",
+          "params": [],
+          "options": [],
+          "returnType": "bool",
+          "doc": {
+            "shortHtml": "Tells you whether the property has a <code>get</code> hook.",
+            "returnHtml": "<code>true</code> for a property with a <code>get</code> hook, also when a parent class declares the hook. Every read of the property runs the hook."
+          },
+          "slug": "hasgethook",
+          "url": "/reference/core/reflect-propertyinfo/hasgethook/",
+          "examples": "core/Reflect-PropertyInfo/hasGetHook"
+        },
+        {
+          "id": "Reflect.PropertyInfo.hasSetHook",
+          "name": "hasSetHook",
+          "static": false,
+          "receiver": "propertyInfo",
+          "generics": null,
+          "signature": "hasSetHook(): bool",
+          "params": [],
+          "options": [],
+          "returnType": "bool",
+          "doc": {
+            "shortHtml": "Tells you whether the property has a <code>set</code> hook.",
+            "returnHtml": "<code>true</code> for a property with a <code>set</code> hook, also when a parent class declares the hook. Every write to the property runs the hook."
+          },
+          "slug": "hassethook",
+          "url": "/reference/core/reflect-propertyinfo/hassethook/",
+          "examples": "core/Reflect-PropertyInfo/hasSetHook"
         }
       ],
       "slug": "reflect-propertyinfo",
       "url": "/reference/core/reflect-propertyinfo/",
       "summaryBlocks": [
         {
-          "html": "<p>One property of a class, as <code>Core\\Reflect\\ClassInfo::properties</code> returns it. <code>name</code>, <code>isPublic</code>, <code>isLateInit</code> and <code>isReadonly</code> describe the declaration. <code>type</code> returns the type the property is declared with.</p>"
+          "html": "<p>One property of a class, as <code>Core\\Reflect\\ClassInfo::properties</code> returns it. <code>name</code>, <code>isPublic</code>, <code>isLateInit</code> and <code>isReadonly</code> describe the declaration. <code>type</code> returns the type the property is declared with. <code>hasGetHook</code> and <code>hasSetHook</code> tell you which hooks the property has.</p>"
         }
       ],
       "returnedBy": []

@@ -1,0 +1,5 @@
+App\Admin\Orders
+  index /admin/orders
+App\Admin\Users
+  index /admin/users
+  show /admin/users/{id}

@@ -1,0 +1,51 @@
+<?nvs
+// Shows how to find every plugin that has a `render` method.
+
+interface Plugin
+{
+    public function title(): string;
+}
+
+class Clock implements Plugin
+{
+    public function title(): string
+    {
+        return 'Clock';
+    }
+
+    public function render(): string
+    {
+        return '<time>12:00</time>';
+    }
+}
+
+class Weather implements Plugin
+{
+    public function title(): string
+    {
+        return 'Weather';
+    }
+
+    public function render(): string
+    {
+        return '<p>Sunny</p>';
+    }
+}
+
+// This plugin has no `render` method, so the query below does not list it.
+class Logger implements Plugin
+{
+    public function title(): string
+    {
+        return 'Logger';
+    }
+}
+
+// The list is sorted by class name. This prints `Clock` first, then `Weather`.
+foreach (Core\Program::classes<Plugin>({ hasMethod: 'render' }) as var $class) {
+    var $plugin = $class->create();
+    echo $class->name, ': ', $plugin->title(), "\n";
+}
+
+// Without the filter, the list has all three plugins. This prints `3`.
+echo Core\Arr::count(Core\Program::classes<Plugin>()), "\n";

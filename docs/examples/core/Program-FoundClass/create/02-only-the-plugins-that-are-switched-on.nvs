@@ -1,0 +1,57 @@
+<?nvs
+// Shows how to create only the plugins that a setting switches on. Each plugin
+// gets the same settings object in its constructor.
+
+class Settings
+{
+    public function constructor(public array<string> $enabled, public string $site)
+    {}
+}
+
+interface Plugin
+{
+    public function greet(): string;
+}
+
+class Banner implements Plugin
+{
+    public function constructor(private Settings $settings)
+    {}
+
+    public function greet(): string
+    {
+        return 'Banner for ' . $this->settings->site;
+    }
+}
+
+class Chat implements Plugin
+{
+    public function constructor(private Settings $settings)
+    {}
+
+    public function greet(): string
+    {
+        return 'Chat for ' . $this->settings->site;
+    }
+}
+
+class Search implements Plugin
+{
+    public function constructor(private Settings $settings)
+    {}
+
+    public function greet(): string
+    {
+        return 'Search for ' . $this->settings->site;
+    }
+}
+
+Settings $settings = new Settings(['Banner', 'Search'], 'example.com');
+
+// `create` takes a `Settings`, because the second type says so.
+// `Chat` is not switched on, so it is never created.
+foreach (Core\Program::classes<Plugin, callable(Settings): Plugin>() as var $class) {
+    if (Core\Arr::contains($settings->enabled, $class->name)) {
+        echo $class->create($settings)->greet(), "\n";
+    }
+}

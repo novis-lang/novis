@@ -3157,3 +3157,150 @@ before `Zed\Apple`. The list has the classes of the entry file and of every file
 has the classes under each `autoload` folder with `discoverable: true`, even when no code names those
 classes or their files. A class under a folder without `discoverable` is not in the list. A
 `#[TestOnly]` class is never in the list, not even under `nvs test`.
+
+## Example 01: every class that is a type
+
+```nvs
+<?nvs
+// Shows which classes `Core\Program::classes<T>()` lists for an interface.
+
+interface Shape
+{
+    public function area(): float;
+}
+
+class Square implements Shape
+{
+    public function area(): float
+    {
+        return 4.0;
+    }
+}
+
+// An `abstract` class is never in the list.
+abstract class Round implements Shape
+{
+}
+
+// `Circle` extends a class that implements `Shape`, so it is a `Shape` too.
+class Circle extends Round
+{
+    public function area(): float
+    {
+        return 3.14;
+    }
+}
+
+// The list is sorted by class name. This prints `Circle`, then `Square`.
+foreach (Core\Program::classes<Shape>() as var $class) {
+    echo $class->name, ': ', $class->create()->area(), "\n";
+}
+```
+
+```output
+Circle: 3.14
+Square: 4
+```
+
+## Example 02: two filters together
+
+```nvs
+<?nvs
+// Shows the difference between `hasMethod` and `declares`, and how two filters
+// work together.
+
+interface Job
+{
+    public function run(): string;
+}
+
+interface Logged
+{
+}
+
+class BaseJob implements Job
+{
+    public function run(): string
+    {
+        return 'run';
+    }
+
+    public function retry(): string
+    {
+        return 'retry';
+    }
+}
+
+// `Cleanup` inherits `retry` from `BaseJob`.
+class Cleanup extends BaseJob implements Logged
+{
+}
+
+// `Export` declares its own `retry`.
+class Export extends BaseJob implements Logged
+{
+    public function retry(): string
+    {
+        return 'retry export';
+    }
+}
+
+// `hasMethod` counts an inherited method. This prints `BaseJob`, `Cleanup` and `Export`.
+foreach (Core\Program::classes<Job>({ hasMethod: 'retry' }) as var $class) {
+    echo $class->name, "\n";
+}
+
+// `declares` counts only a method the class writes itself. A class must match
+// every filter, so this prints `Export`.
+foreach (Core\Program::classes<Job>({ declares: 'retry', alsoIs: [Logged::class] }) as var $class) {
+    echo $class->name, "\n";
+}
+```
+
+```output
+BaseJob
+Cleanup
+Export
+Export
+```
+
+## Example 03: a setting read off a property
+
+```nvs
+<?nvs
+// Shows how to read an attribute that is written on a property. Each entry of
+// `matches` says where the attribute is written.
+
+attribute Setting on property { key: string }
+
+class Mail
+{
+    #[Setting(key: 'mail.host')]
+    public string $host = 'localhost';
+
+    public int $retries = 3;
+}
+
+class Cache
+{
+    #[Setting(key: 'cache.size')]
+    public int $size = 64;
+}
+
+// `Plain` has no `#[Setting]`, so the query does not list it.
+class Plain
+{
+}
+
+// `target` is `property` here, and `member` is the name of the property.
+foreach (Core\Program::classes({ withAttribute: Setting::class }) as var $class) {
+    foreach ($class->matches as var $match) {
+        echo $class->name, '::$', $match->member, ' (', $match->target, ') = ', $match->attribute->key, "\n";
+    }
+}
+```
+
+```output
+Cache::$size (property) = cache.size
+Mail::$host (property) = mail.host
+```

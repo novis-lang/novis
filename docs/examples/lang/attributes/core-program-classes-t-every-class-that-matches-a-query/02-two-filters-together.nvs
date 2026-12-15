@@ -1,0 +1,50 @@
+<?nvs
+// Shows the difference between `hasMethod` and `declares`, and how two filters
+// work together.
+
+interface Job
+{
+    public function run(): string;
+}
+
+interface Logged
+{
+}
+
+class BaseJob implements Job
+{
+    public function run(): string
+    {
+        return 'run';
+    }
+
+    public function retry(): string
+    {
+        return 'retry';
+    }
+}
+
+// `Cleanup` inherits `retry` from `BaseJob`.
+class Cleanup extends BaseJob implements Logged
+{
+}
+
+// `Export` declares its own `retry`.
+class Export extends BaseJob implements Logged
+{
+    public function retry(): string
+    {
+        return 'retry export';
+    }
+}
+
+// `hasMethod` counts an inherited method. This prints `BaseJob`, `Cleanup` and `Export`.
+foreach (Core\Program::classes<Job>({ hasMethod: 'retry' }) as var $class) {
+    echo $class->name, "\n";
+}
+
+// `declares` counts only a method the class writes itself. A class must match
+// every filter, so this prints `Export`.
+foreach (Core\Program::classes<Job>({ declares: 'retry', alsoIs: [Logged::class] }) as var $class) {
+    echo $class->name, "\n";
+}

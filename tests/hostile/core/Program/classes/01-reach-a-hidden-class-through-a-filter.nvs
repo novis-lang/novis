@@ -1,0 +1,90 @@
+<?nvs
+// Attack: a program tries to list three hidden classes with every filter of
+// `Core\Program::classes`. The hidden classes are a test-only class, an abstract
+// class and a class from a folder that is not discoverable. No query should list any of them.
+
+use Core\TestOnly;
+
+attribute Mark on class, method, property {}
+
+interface Plugin
+{
+    public function render(): string;
+}
+
+interface Extra
+{
+}
+
+// The `Hidden\Secret` class is in this folder.
+autoload('./hidden', {prefix: 'Hidden', code: true});
+
+#[Mark]
+class Visible implements Plugin, Extra
+{
+    #[Mark]
+    public function render(): string
+    {
+        return 'visible';
+    }
+}
+
+#[TestOnly]
+#[Mark]
+class Fake implements Plugin, Extra
+{
+    #[Mark]
+    public function render(): string
+    {
+        return 'fake';
+    }
+}
+
+#[Mark]
+abstract class Half implements Plugin, Extra
+{
+    #[Mark]
+    public function render(): string
+    {
+        return 'half';
+    }
+}
+
+class Report
+{
+    public static function names(array<string> $names): string
+    {
+        return Core\Str::join($names, ' ');
+    }
+}
+
+// 1. Without a type, the query tries to list every class.
+//    This prints `Report Visible`.
+array<string> $all = [];
+foreach (Core\Program::classes() as var $any) {
+    $all[] = $any->name;
+}
+echo '1: ', Report::names($all), "\n";
+
+// 2. The query tries four filters at once. This prints `Visible` only.
+array<string> $filtered = [];
+foreach (Core\Program::classes<Plugin>({
+    hasMethod: 'render',
+    declares: 'render',
+    withAttribute: Mark::class,
+    alsoIs: [Extra::class],
+}) as var $plugin) {
+    $filtered[] = $plugin->name;
+}
+echo '2: ', Report::names($filtered), "\n";
+
+// 3. The query tries the namespace of the folder that is not discoverable.
+//    This prints `0`.
+echo '3: ', Core\Arr::count(Core\Program::classes<Plugin>({ inNamespace: 'Hidden' })), "\n";
+
+// 4. The query tries the attribute alone. This prints `Visible` only.
+array<string> $marked = [];
+foreach (Core\Program::classes({ withAttribute: Mark::class }) as var $found) {
+    $marked[] = $found->name;
+}
+echo '4: ', Report::names($marked), "\n";

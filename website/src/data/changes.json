@@ -33,6 +33,16 @@
       "kind": "new",
       "breaking": false,
       "features": [
+        "Core\\Program::classes",
+        "Core\\Program\\FoundClass::create",
+        "lang:attributes/core-program-classes-t-every-class-that-matches-a-query"
+      ],
+      "text": "`Core\\Program::classes<T>()` returns every class of your program that implements or extends `T`. Filters such as `hasMethod`, `withAttribute` and `inNamespace` keep only the classes you need. `$class->create()` creates a new object of a listed class, and Novis checks every constructor while it compiles."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
         "Core\\Reflect\\PropertyInfo::hasGetHook",
         "Core\\Reflect\\PropertyInfo::hasSetHook"
       ],

@@ -1,0 +1,31 @@
+<?nvs
+// Shows how to read an attribute that is written on a property. Each entry of
+// `matches` says where the attribute is written.
+
+attribute Setting on property { key: string }
+
+class Mail
+{
+    #[Setting(key: 'mail.host')]
+    public string $host = 'localhost';
+
+    public int $retries = 3;
+}
+
+class Cache
+{
+    #[Setting(key: 'cache.size')]
+    public int $size = 64;
+}
+
+// `Plain` has no `#[Setting]`, so the query does not list it.
+class Plain
+{
+}
+
+// `target` is `property` here, and `member` is the name of the property.
+foreach (Core\Program::classes({ withAttribute: Setting::class }) as var $class) {
+    foreach ($class->matches as var $match) {
+        echo $class->name, '::$', $match->member, ' (', $match->target, ') = ', $match->attribute->key, "\n";
+    }
+}

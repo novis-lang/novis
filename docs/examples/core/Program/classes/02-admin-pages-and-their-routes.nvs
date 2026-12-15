@@ -1,0 +1,48 @@
+<?nvs
+// Shows how to list every page in the `App\Admin` namespace, with the path of
+// each of its routes.
+namespace App\Admin;
+
+// The `App\Shop\Cart` page is in this file.
+require './shop/Cart.nvs';
+
+class Users
+{
+    #[Core\Route(path: '/admin/users', method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function index(): string
+    {
+        return 'all users';
+    }
+
+    #[Core\Route(path: '/admin/users/{id}', method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function show(uint $id): string
+    {
+        return 'user ' . $id;
+    }
+}
+
+class Orders
+{
+    #[Core\Route(path: '/admin/orders', method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function index(): string
+    {
+        return 'all orders';
+    }
+}
+
+var $pages = Core\Program::classes({
+    withAttribute: Core\Route::class,
+    inNamespace: 'App\Admin',
+});
+
+// `matches` has one entry for each method with a `#[Core\Route]`.
+// `member` is the method name, and `attribute` has the values of the route.
+foreach ($pages as var $page) {
+    echo $page->name, "\n";
+    foreach ($page->matches as var $match) {
+        echo '  ', $match->member, ' ', $match->attribute->path, "\n";
+    }
+}

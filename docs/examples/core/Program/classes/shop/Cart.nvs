@@ -1,0 +1,13 @@
+<?nvs
+namespace App\Shop;
+
+// This class is not in `App\Admin`, so the query in the example does not list it.
+class Cart
+{
+    #[Core\Route(path: '/cart', method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function show(): string
+    {
+        return 'your cart';
+    }
+}

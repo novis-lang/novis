@@ -1,0 +1,54 @@
+<?nvs
+// Measures reading the list of every plugin class, as a framework does when it
+// collects its plugins or its commands.
+// bench: iterations 256
+// bench: calls 1
+// bench: allocations 0
+// bench: complexity constant
+
+interface Plugin
+{
+    public function name(): string;
+}
+
+class Clock implements Plugin
+{
+    public function name(): string
+    {
+        return 'clock';
+    }
+}
+
+class Search implements Plugin
+{
+    public function name(): string
+    {
+        return 'search';
+    }
+}
+
+class Weather implements Plugin
+{
+    public function name(): string
+    {
+        return 'weather';
+    }
+}
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            // Chained: the count of this round is added to the total
+            // carried out of the round before.
+            $total = $total + Core\Arr::count(Core\Program::classes<Plugin>({ hasMethod: 'name' })) + $total % 2;
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(256), "\n";

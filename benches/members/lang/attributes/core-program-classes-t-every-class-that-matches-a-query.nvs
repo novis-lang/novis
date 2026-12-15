@@ -1,0 +1,51 @@
+<?nvs
+// Measures reading a class query with `withAttribute`, as a framework does when
+// it reads the route of each page.
+// bench: iterations 256
+// bench: allocations 12
+// bench: complexity constant
+
+attribute Path on method { path: string }
+
+interface Page
+{
+    public function render(): string;
+}
+
+class Contact implements Page
+{
+    #[Path(path: '/contact')]
+    public function render(): string
+    {
+        return 'contact';
+    }
+}
+
+class Home implements Page
+{
+    #[Path(path: '/')]
+    public function render(): string
+    {
+        return 'home';
+    }
+}
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            foreach (Core\Program::classes<Page>({ withAttribute: Path::class }) as var $class) {
+                // Chained: the length counted this round is added to the total
+                // carried out of the round before.
+                $total = $total + Core\Str::length($class->matches[0]->attribute->path) + $total % 2;
+            }
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(256), "\n";

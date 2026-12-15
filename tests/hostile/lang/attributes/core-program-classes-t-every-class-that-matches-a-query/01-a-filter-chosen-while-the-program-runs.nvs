@@ -1,0 +1,19 @@
+<?nvs
+// Attack: a program tries to choose the namespace of a class query while it
+// runs, from text it reads. A filter value must be written in the call itself,
+// so the program should not compile.
+// hostile: expect-refusal
+
+namespace App\Admin;
+
+class Users
+{
+}
+
+// 1. The namespace comes from a variable. Its value could come from a request.
+string $wanted = 'App\\' . 'Admin';
+
+// 2. The query uses the variable as its filter. This does not compile.
+foreach (Core\Program::classes({ inNamespace: $wanted }) as var $class) {
+    echo $class->name, "\n";
+}

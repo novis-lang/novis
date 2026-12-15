@@ -1,0 +1,43 @@
+<?nvs
+// Shows that a row can be passed to a function. `create` there still creates
+// the class of the row.
+
+interface Report
+{
+    public function title(): string;
+}
+
+class Sales implements Report
+{
+    public function constructor(private int $year)
+    {}
+
+    public function title(): string
+    {
+        return 'Sales ' . $this->year;
+    }
+}
+
+class Stock implements Report
+{
+    public function constructor(private int $year)
+    {}
+
+    public function title(): string
+    {
+        return 'Stock ' . $this->year;
+    }
+}
+
+class Reports
+{
+    // The parameter type names `T` and the function type of `create`.
+    public static function forYear(Core\Program\FoundClass<Report, callable(int): Report> $class, int $year): Report
+    {
+        return $class->create($year);
+    }
+}
+
+foreach (Core\Program::classes<Report, callable(int): Report>() as var $class) {
+    echo Reports::forYear($class, 2026)->title(), "\n";
+}

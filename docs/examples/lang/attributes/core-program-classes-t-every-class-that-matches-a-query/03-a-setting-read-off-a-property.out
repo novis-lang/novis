@@ -1,0 +1,2 @@
+Cache::$size (property) = cache.size
+Mail::$host (property) = mail.host

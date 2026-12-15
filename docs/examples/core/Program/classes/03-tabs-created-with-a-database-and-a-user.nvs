@@ -1,0 +1,54 @@
+<?nvs
+// Shows how to create every tab of a profile page with the arguments that each
+// tab's constructor needs.
+
+class Db
+{
+    public function orderCount(): int
+    {
+        return 3;
+    }
+}
+
+class User
+{
+    public function constructor(public string $name)
+    {}
+}
+
+interface Tab
+{
+    public function label(): string;
+}
+
+class OrdersTab implements Tab
+{
+    public function constructor(private Db $db, private User $user)
+    {}
+
+    public function label(): string
+    {
+        return 'Orders of ' . $this->user->name . ': ' . $this->db->orderCount();
+    }
+}
+
+class SettingsTab implements Tab
+{
+    public function constructor(private Db $db, private User $user)
+    {}
+
+    public function label(): string
+    {
+        return 'Settings of ' . $this->user->name;
+    }
+}
+
+Db $db = new Db();
+User $user = new User('Ada');
+
+// The second type is the function type of `create`. Here, `create` takes a `Db`
+// and a `User` and returns a `Tab`. Every listed constructor must accept them.
+foreach (Core\Program::classes<Tab, callable(Db, User): Tab>() as var $class) {
+    Tab $tab = $class->create($db, $user);
+    echo $tab->label(), "\n";
+}

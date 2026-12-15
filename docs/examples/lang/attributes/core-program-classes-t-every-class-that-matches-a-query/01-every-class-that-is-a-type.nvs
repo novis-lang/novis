@@ -1,0 +1,34 @@
+<?nvs
+// Shows which classes `Core\Program::classes<T>()` lists for an interface.
+
+interface Shape
+{
+    public function area(): float;
+}
+
+class Square implements Shape
+{
+    public function area(): float
+    {
+        return 4.0;
+    }
+}
+
+// An `abstract` class is never in the list.
+abstract class Round implements Shape
+{
+}
+
+// `Circle` extends a class that implements `Shape`, so it is a `Shape` too.
+class Circle extends Round
+{
+    public function area(): float
+    {
+        return 3.14;
+    }
+}
+
+// The list is sorted by class name. This prints `Circle`, then `Square`.
+foreach (Core\Program::classes<Shape>() as var $class) {
+    echo $class->name, ': ', $class->create()->area(), "\n";
+}
