@@ -454,12 +454,12 @@ once the members build. Its brief names AGENTS.md § *Text an end user reads* an
   checked per § *The row class*: `constructor_fitting` for each listed class against `C` (`E0839`),
   visibility (`E0471`), and without `C` the no-argument demand at the `create()` call (`E0744`).
   `docs/rules/programs/classes.md`.
-- [ ] `crates/nvs-types/src/program.rs:221` and `crates/nvs-types/src/retrieval.rs:863`: `matches`
+- [x] `crates/nvs-types/src/program.rs:221` and `crates/nvs-types/src/retrieval.rs:863`: `matches`
   gathers every place `A` is written on each listed class, in the order of § *The row class*, with
   `fold_payload` per place.
-- [ ] `crates/nvs-types/src/expr_table.rs:1790`: the `ExprInfo` of stage 2 carries the per-class
+- [x] `crates/nvs-types/src/expr_table.rs:1790`: the `ExprInfo` of stage 2 carries the per-class
   matches.
-- [ ] `crates/nvs-diagnostics/src/code/types_e10.rs:321`: the two codes for `matches` without
+- [x] `crates/nvs-diagnostics/src/code/types_e10.rs:321`: the two codes for `matches` without
   `withAttribute` and an attribute with no class, method or property site, with cards; the cards of
   `E0744`, `E0838` and `E0839` (`types_e07.rs:864`, `types_e08.rs:661`, `:676`) name `classes`.
 - [ ] `crates/nvs-types/src/program.rs:1161`: the seven tests of the check `created`. Then
@@ -623,36 +623,47 @@ names, and § *Feature proofs*. The session reviews each against prose.md § *A 
 
 ### State
 
-Stages 1 and 2 are done. `Core\Program::classes` is checked: zero, one or two type arguments,
-`FoundClass<T>` filled from its defaults, the five filters read as literals off the options bag
-(`E1027`, `E0743`, `E1008`), a written `C` checked (`E0838`), and the answer recorded as
-`ExprInfo::ProgramClasses` (`crates/nvs-types/src/expr_table.rs:1829`) with the type
-`array<FoundClass<T, C, A>>`. The seven `filters` tests are green. The filters are written in braces,
-`classes<Plugin>({ hasMethod: 'render' })`: see § *Standing decisions*, *How stage 2 built the
-checker*. `nvs-ir` does not lower the record yet, and no program in the tree calls `classes`.
+Stage 3's checker is committed and clippy is green; its seven tests have **not run yet**.
+
+- `expand_classes` (`crates/nvs-types/src/program.rs:478`) gathers each class's matches with
+  `crate::retrieval::places_on_class` (`crates/nvs-types/src/retrieval.rs:648`, which replaces
+  `written_on_class`), folds each payload, and fits every listed constructor with `fit_listed`
+  (`program.rs:629`): `E0471` at the query, `E0839` with a written `C`, and without `C` the classes
+  that need arguments are kept as a `CreateSite::Query` program row.
+- `ProgramClasses` carries `ctors` and `matches`; `FoundCreate` (tag 43) is a `create()`; `FORMAT` 14.
+- `check_create` (`program.rs`) is hooked at the top of `infer_method_call`
+  (`crates/nvs-types/src/expr/calls.rs:80`). It checks the arguments through
+  `check_call_through_signature` against `C` and returns `T`. A `create()` whose `C` takes no
+  parameter is kept as a `CreateSite::Create` row. `check_creates` joins the two kinds of row by row
+  type after `after_walk` (`crates/nvs-types/src/check.rs:562`) and reports `E0744` at each
+  `create()`. This is how a row passed to a function in another file still reaches its query.
+- `Core` class properties are seeded read-only (`crates/nvs-types/src/core_lib.rs`, `seed_class`).
+  `core_property` (`program.rs`, called from `crates/nvs-types/src/expr/members.rs:2615`) puts the
+  receiver's type arguments into them, and reports `E1028` for `matches` on a row whose `A` is `null`.
+- New codes: `E1028` (`E_CLASS_QUERY_MATCHES_WITHOUT_ATTRIBUTE`) and `E1029`
+  (`E_CLASS_QUERY_ATTRIBUTE_NEVER_READ`), raised in `read_filters` through `declaration_named`'s new
+  `bool`. The cards of `E0744`, `E0838` and `E0839` name `classes`. A property's place is read on
+  the listed class alone, as `Core\Attributes::get` reads it.
 
 ### Next
 
-Stage 3, all in `crates/nvs-types` and `crates/nvs-diagnostics`:
+Stage 3, finishing:
 
-- [ ] `create(...)` on a `FoundClass` receiver (`crates/nvs-types/src/expr/calls.rs:54`,
-  `infer_method_call`): the receiver's `C` gives the parameters, the result is `T`. The per-class
-  check is at the query, in `expand_classes` (`crates/nvs-types/src/program.rs:487`), reusing
-  `constructor_fitting` (`:772`) for a written `C` (`E0839`, `E0471`). Without `C`, the no-argument
-  demand (`E0744`) is raised at a `create()` call, so the query must record which listed classes need
-  arguments for the call site to name.
-- [ ] `matches`: `crate::retrieval::written_on_class` (`crates/nvs-types/src/retrieval.rs:646`)
-  becomes the gatherer of § *The row class*'s order (class, own members in written order, inherited
-  from the nearest parent outward), with `fold_payload` (`:914`) per place; `ProgramClasses` carries
-  the per-class list. A read of `matches` on a row whose `A` is `null` is a new code.
-- [ ] `crates/nvs-diagnostics/src/code/types_e10.rs:341`: the two new codes after `E1027`, with their
-  cards; the cards of `E0744`, `E0838` and `E0839` name `classes`.
-- [ ] The seven `created` tests beside the `filters` ones (`crates/nvs-types/src/program.rs:1697`),
-  then the three reject `.nvst` cases of stage 3.
+- [ ] `crates/nvs-types/src/program.rs:2029`: run `cargo test --lib program_classes_` once, and fix
+  what it shows. The seven new tests start at this line. Guesses that are most likely wrong: the `matches` test's
+  attribute syntax (`attribute Tag on class, method, property repeatable { … }`) and its
+  `$m['attribute']->label` read, and whether a `foreach` row's `create()` reaches `check_create` when
+  the row type is the substituted `FoundClass<…>`.
+- [ ] `docs/rules/programs/classes.md:1`: say that `E0744` is raised at `create()`, `E0839` and
+  `E0471` at the query, and name `E1028` and `E1029`.
+- [ ] `tests/conformance/reject/program-classes-matches-needs-with-attribute.nvst:1` and the other
+  two reject cases the stage's last item names.
+- Then set stage 3 to done and start stage 4 (`nvs-ir` lowers `ProgramClasses` and `FoundCreate`).
 
 Tests expected red until the gate looks at them: the reference and `nvs meta` snapshots that list every
 `Core` member (the new `classes` row, `FoundClass` and its card), any registry roster test that walks
-instance classes and wants a constructor or a dispatch row, and `bun nv proofs` for the new members
-(stage 8 pays them).
+instance classes and wants a constructor or a dispatch row, any test that pins record `FORMAT` 13,
+any test that says no `Core` class has a property, and `bun nv proofs` for the new members (stage 8
+pays them).
 
 ### Backlog
