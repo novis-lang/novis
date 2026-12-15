@@ -634,12 +634,18 @@ fn the_reload_record_counts_parses_stats_store_work_and_placed_files() {
         count(&record, "stat") >= 3,
         "a stat of each of the three files: {record}"
     );
-    assert_eq!(count(&record, "placed_files"), 1, "the edited file: {record}");
+    assert_eq!(
+        count(&record, "placed_files"),
+        1,
+        "the edited file: {record}"
+    );
     let _ = count(&record, "store_reads");
     let _ = count(&record, "store_writes");
     served.stored_after(stored);
     let said = served.said();
-    let line = &said[said.rfind("program stored").expect("a `program stored` record")..];
+    let line = &said[said
+        .rfind("program stored")
+        .expect("a `program stored` record")..];
     assert!(
         count(line, "store_writes") >= 1,
         "the edited file's entry is written: {line}"

@@ -1379,7 +1379,10 @@ pub(crate) fn unit_for_kept(
     keep: bool,
 ) -> Result<Built, nvs_codegen::CodegenError> {
     let whole = |before: usize| {
-        crate::steps::timed(crate::steps::Step::Codegen, || nvs_codegen::compile(program)).map(|unit| Built {
+        crate::steps::timed(crate::steps::Step::Codegen, || {
+            nvs_codegen::compile(program)
+        })
+        .map(|unit| Built {
             unit,
             provenance: Provenance::Compiled,
             work: Work {

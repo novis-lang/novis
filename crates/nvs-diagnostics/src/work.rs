@@ -371,13 +371,16 @@ mod tests {
         let ((), other) = std::thread::spawn(|| counted(|| count(Kind::StoreRead)))
             .join()
             .expect("the thread ends");
-        assert_eq!(so_far() - before, FileWork {
-            parsed: 1,
-            stat: 2,
-            store_reads: 1,
-            store_writes: 2,
-            ..FileWork::default()
-        });
+        assert_eq!(
+            so_far() - before,
+            FileWork {
+                parsed: 1,
+                stat: 2,
+                store_reads: 1,
+                store_writes: 2,
+                ..FileWork::default()
+            }
+        );
         add(other);
         let delta = so_far() - before;
         assert_eq!(delta.store_reads, 2);

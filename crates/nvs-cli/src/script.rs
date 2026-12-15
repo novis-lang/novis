@@ -3147,9 +3147,7 @@ impl Compiler {
         real: &Path,
         extensions: &[nvs_ext::manifest::Manifest],
     ) -> Result<(Answer, Trace), Option<crate::whole::Miss>> {
-        if self.manifests.get().is_none()
-            || !self.reads_whole()
-            || self.kept_for(written).is_some()
+        if self.manifests.get().is_none() || !self.reads_whole() || self.kept_for(written).is_some()
         {
             return Err(None);
         }
@@ -3740,12 +3738,7 @@ fn looks(looked: &crate::Looked, skip: Option<&Path>, started: SystemTime) -> Lo
     let answers = looked
         .probed
         .iter()
-        .map(|probed| {
-            (
-                probed.clone(),
-                nvs_diagnostics::work::stat(probed).is_ok(),
-            )
-        })
+        .map(|probed| (probed.clone(), nvs_diagnostics::work::stat(probed).is_ok()))
         .collect();
     let reads = looked
         .read
@@ -5918,9 +5911,15 @@ mod tests {
         let stops = stop_point::stops(MARKER);
         let (why, files) = stops.first().expect("the held compile stopped");
         assert_eq!(why, "outdated", "{stops:?}");
-        assert!(files.parsed >= 1, "the front end parsed the entry: {stops:?}");
+        assert!(
+            files.parsed >= 1,
+            "the front end parsed the entry: {stops:?}"
+        );
         assert!(files.read >= 1, "the front end read the entry: {stops:?}");
-        assert_eq!(files.store_writes, 0, "a stopped compile stores nothing: {stops:?}");
+        assert_eq!(
+            files.store_writes, 0,
+            "a stopped compile stores nothing: {stops:?}"
+        );
     }
 
     /// A program whose files move during every compile of a reload is not

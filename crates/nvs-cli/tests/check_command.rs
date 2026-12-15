@@ -319,8 +319,8 @@ fn compile_counts(stderr: &str) -> Vec<(String, u64)> {
         .unwrap_or_else(|| panic!("a `compile:` line on stderr: {stderr}"));
     line.split(' ')
         .map(|pair| pair.split_once('=').expect("`name=value`"))
-        // `whole=hit` or `whole=miss` is a verdict, not a count.
-        .filter(|(name, _)| *name != "whole")
+        // `whole=hit` or `whole=miss` is a verdict, and `why=` names its cause.
+        .filter(|(name, _)| *name != "whole" && *name != "why")
         .map(|(name, value)| (name.to_owned(), value.parse().expect("a whole number")))
         .collect()
 }
@@ -349,7 +349,8 @@ fn check_count_prints_what_each_phase_produced() {
         names,
         [
             "tokens", "nodes", "names", "exprs", "resolved", "read", "listed", "settings",
-            "programs", "loaded", "visited", "records", "facts", "checked", "lowered"
+            "programs", "loaded", "visited", "parsed", "stat", "store_reads", "store_writes",
+            "records", "facts", "checked", "lowered"
         ],
         "{stderr}"
     );
@@ -426,6 +427,10 @@ fn count_reports_file_system_work() {
             ("programs", 0),
             ("loaded", 2),
             ("visited", 0),
+            ("parsed", 2),
+            ("stat", 0),
+            ("store_reads", 3),
+            ("store_writes", 3),
             ("records", 0),
             ("facts", 0),
             ("checked", 2),

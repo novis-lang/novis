@@ -2264,7 +2264,6 @@ pub(crate) fn check_resolved(
         // are in the table, which is `rule:ide/diagnostics-are-phase-gated`'s
         // gate and more.
 
-
         if erring.is_empty() && !diags.has_errors() && session.checks.left_out() == 0 {
             let interner = session.shared_interner();
             let lowered = &mut work.lowered;

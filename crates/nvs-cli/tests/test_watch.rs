@@ -307,7 +307,11 @@ fn a_watched_pass_counts_its_lowering_and_code_with_count() {
     assert_eq!(lines.len(), 2, "one line per pass: {lines:?}");
     let (first, second) = (&lines[0], &lines[1]);
     for line in [first, second] {
-        assert_eq!(counted(line, "lowered"), 3, "a pass lowers all three files: {line}");
+        assert_eq!(
+            counted(line, "lowered"),
+            3,
+            "a pass lowers all three files: {line}"
+        );
         counted(line, "functions");
         counted(line, "reused");
         counted(line, "placed_files");

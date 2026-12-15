@@ -1203,7 +1203,10 @@ impl Reports {
                 "written".to_string(),
                 Node::Scalar(Scalar::Uint(u64::try_from(written).unwrap_or(u64::MAX))),
             ),
-            ("store_writes".to_string(), Node::Scalar(Scalar::Uint(store_writes))),
+            (
+                "store_writes".to_string(),
+                Node::Scalar(Scalar::Uint(store_writes)),
+            ),
         ];
         logged_as(&config, LogSource::Compile, &record);
     }
@@ -1219,7 +1222,11 @@ impl Reports {
         files: nvs_diagnostics::work::FileWork,
     ) {
         let config = nvs_config::Request::new(self.current.load());
-        logged_as(&config, LogSource::Compile, &stopped_record(entry, why, &files));
+        logged_as(
+            &config,
+            LogSource::Compile,
+            &stopped_record(entry, why, &files),
+        );
     }
 
     /// Writes `program unloaded`: no request used the program whose entry file is `entry` for
@@ -1468,7 +1475,14 @@ mod tests {
             .collect();
         assert_eq!(
             names,
-            ["entry", "why", "parsed", "stat", "store_reads", "store_writes"]
+            [
+                "entry",
+                "why",
+                "parsed",
+                "stat",
+                "store_reads",
+                "store_writes"
+            ]
         );
     }
 
