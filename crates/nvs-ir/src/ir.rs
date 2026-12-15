@@ -2865,6 +2865,28 @@ pub enum InstKind {
         /// What this read answers when `key` names no entry.
         absent: AbsentKey,
     },
+    /// Tests whether `array` has an entry at `key` — a resolved
+    /// `Core\Arr::hasKey($a, $k)` call. The result is [`crate::ty::Ty::Bool`],
+    /// and a key whose stored value is `null` still gives `true`.
+    ///
+    /// `key` has the representations [`InstKind::ArrayGet`]'s doc lists, made
+    /// by `crate::lower::Lowering::lower_array_key`, so an `int` key on a list
+    /// reads its slot with no decimal and no hash. It borrows `array` and
+    /// `key` the way `ArrayGet` does, takes no reference, and the result owns
+    /// nothing. It never throws: its error edge is the one every helper call
+    /// carries for an uncatchable fault, as `ArrayGet` under
+    /// [`AbsentKey::Null`] carries it. A `null` array gives `false`.
+    ///
+    /// `hasKey` is the one way to test for a key, so it compiles to the same
+    /// read `isset($a[$k])` makes (`rule:core-api/the-first-call-is-the-best-one`).
+    /// **What it spends:** nothing per request; it does less work than the
+    /// `Core` helper call it replaces.
+    ArrayHasKey {
+        /// The array, already lowered.
+        array: ValueId,
+        /// The key, already lowered — `Ty::Str`, `Ty::Int` or `Ty::Tagged`.
+        key: ValueId,
+    },
     /// Writes `value` at `key` into `array` — `$arr[$i] = expr;`, inserting a
     /// fresh entry when `key` isn't already present and overwriting (per
     /// `rule:types/arrays`' copy-on-write value semantics, releasing whatever it
@@ -4919,7 +4941,9 @@ impl InstKind {
                     f(value);
                 }
             }
-            InstKind::ArrayGet { array, key, .. } | InstKind::ArrayUnset { array, key } => {
+            InstKind::ArrayGet { array, key, .. }
+            | InstKind::ArrayHasKey { array, key }
+            | InstKind::ArrayUnset { array, key } => {
                 f(*array);
                 f(*key);
             }
@@ -5155,6 +5179,7 @@ impl InstKind {
             | InstKind::TagIs { .. }
             | InstKind::ArrayNew { .. }
             | InstKind::ArrayGet { .. }
+            | InstKind::ArrayHasKey { .. }
             | InstKind::ArraySet { .. }
             | InstKind::ArraySole { .. }
             | InstKind::ArrayAppend { .. }

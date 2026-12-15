@@ -7155,7 +7155,8 @@ fn a_contains_of_keys_or_values_reads_the_array_itself() {
     let built =
         |calls: &[&str], member: &str| calls.iter().filter(|call| call.starts_with(member)).count();
     let (on, off) = core_calls_both_ways(src);
-    assert_eq!(count_of(&on, "nvs_core_arr_has_key"), 2, "{on:?}");
+    assert_eq!(count_of(&on, "nvs_core_arr_has_key"), 0, "{on:?}");
+    assert_eq!(has_key_reads_both_ways(src), (2, 0));
     assert_eq!(built(&on, "nvs_core_arr_keys"), 1, "{on:?}");
     assert_eq!(built(&on, "nvs_core_arr_values"), 0, "{on:?}");
     assert_eq!(count_of(&on, "nvs_core_arr_contains"), 2, "{on:?}");
@@ -7163,6 +7164,38 @@ fn a_contains_of_keys_or_values_reads_the_array_itself() {
     assert_eq!(built(&off, "nvs_core_arr_keys"), 3, "{off:?}");
     assert_eq!(built(&off, "nvs_core_arr_values"), 1, "{off:?}");
     assert_eq!(count_of(&off, "nvs_core_arr_contains"), 4, "{off:?}");
+}
+
+/// The `array.has_key` lines of `src` lowered with the cheaper forms on, then
+/// off.
+fn has_key_reads_both_ways(src: &str) -> (usize, usize) {
+    let reads = |program: &crate::ir::Program, map: &SourceMap, file: SourceId| {
+        print_program(program, map.file(file))
+            .matches("array.has_key ")
+            .count()
+    };
+    let (on, map, file) = lower_whole_file_with_src(src);
+    let (off, off_map, off_file) =
+        crate::lower::without_cheaper_forms(|| lower_whole_file_with_src(src));
+    (reads(&on, &map, file), reads(&off, &off_map, off_file))
+}
+
+/// `Core\Arr::hasKey` written with two positional arguments is one
+/// `array.has_key` read and no `Core` call, for a `string`, an `int`, a `uint`
+/// and an `int|string` key. The cheaper forms do not switch it off.
+/// `rule:core-api/the-first-call-is-the-best-one`.
+#[test]
+fn a_has_key_call_is_one_array_read_and_no_core_call() {
+    let src = "<?nvs\nfinal class T {\n  \
+               public static function m(array<int> $a, string $s, int $i, uint $u, int|string $k): void {\n    \
+               echo Core\\Arr::hasKey($a, $s) ? 1 : 0;\n    \
+               echo Core\\Arr::hasKey($a, $i) ? 1 : 0;\n    \
+               echo Core\\Arr::hasKey($a, $u) ? 1 : 0;\n    \
+               echo Core\\Arr::hasKey($a, $k) ? 1 : 0;\n  }\n}\n";
+    let (on, off) = core_calls_both_ways(src);
+    assert_eq!(count_of(&on, "nvs_core_arr_has_key"), 0, "{on:?}");
+    assert_eq!(count_of(&off, "nvs_core_arr_has_key"), 0, "{off:?}");
+    assert_eq!(has_key_reads_both_ways(src), (4, 4));
 }
 
 /// Rows `caught-conversion` and `caught-parse`: a `try` that converts a

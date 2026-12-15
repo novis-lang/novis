@@ -229,3 +229,98 @@ echo $seen;
 ";
     assert_eq!(output_of(source), "30000");
 }
+
+/// `Core\Arr::hasKey` compiles to one array read, and its answer is the
+/// helper's for every key type: a `string`, an `int`, a `uint` (one that fits
+/// an `int` and one above `i64::MAX`) and an `int|string`, on a list and on a
+/// map. An `int` and its decimal text find the same entry.
+#[test]
+fn has_key_answers_every_key_type_on_a_list_and_a_map() {
+    let source = "<?nvs
+class Probe {
+    public static function either(array<int> $a, int|string $k): string {
+        return Core\\Arr::hasKey($a, $k) ? \"y\" : \"n\";
+    }
+    public static function all(array<int> $a, string $s, int $i, uint $u): string {
+        return (Core\\Arr::hasKey($a, $s) ? \"y\" : \"n\")
+            . (Core\\Arr::hasKey($a, $i) ? \"y\" : \"n\")
+            . (Core\\Arr::hasKey($a, $u) ? \"y\" : \"n\");
+    }
+}
+
+array<int> $list = [10, 20, 30];
+array<int> $map = [\"a\" => 1, \"7\" => 2, \"18446744073709551615\" => 3];
+uint $big = 18446744073709551615;
+echo Probe::all($list, \"1\", 2, 0), \"|\";
+echo Probe::all($list, \"a\", 3, $big), \"|\";
+echo Probe::all($map, \"a\", 7, $big), \"|\";
+echo Probe::all($map, \"b\", 8, 7), \"|\";
+echo Probe::either($list, 1), Probe::either($list, \"2\"), Probe::either($list, 5), \"|\";
+echo Probe::either($map, 7), Probe::either($map, \"a\"), Probe::either($map, \"z\");
+";
+    assert_eq!(output_of(source), "yyy|nnn|yyy|nny|yyn|yyn");
+}
+
+/// A key whose value is `null` is a key: `hasKey` gives `true` there and
+/// `isset` gives `false`, on a map and on a list.
+#[test]
+fn has_key_is_true_for_a_key_whose_value_is_null() {
+    let source = "<?nvs
+array<?int> $map = [\"x\" => null, \"y\" => 1];
+array<?int> $list = [null, 5];
+echo Core\\Arr::hasKey($map, \"x\") ? \"y\" : \"n\";
+echo isset($map[\"x\"]) ? \"y\" : \"n\";
+echo Core\\Arr::hasKey($list, 0) ? \"y\" : \"n\";
+echo isset($list[0]) ? \"y\" : \"n\";
+echo Core\\Arr::hasKey($map, \"z\") ? \"y\" : \"n\";
+";
+    assert_eq!(output_of(source), "ynynn");
+}
+
+/// The bytes a run of `source` allocated and did not free. Compiling and
+/// installing happen outside the window, since what is under test is what
+/// compiled code spends. Debug builds only: the bound below is measured there.
+#[cfg(debug_assertions)]
+fn live_bytes_of_run(source: &str) -> isize {
+    let unit = compile(source).expect("the fixture compiles");
+    let mut ctx = Ctx::buffered();
+    unit.install_in(&mut ctx);
+    let entry = unit.script().expect("the script frame was compiled");
+    let before = nvs_runtime::budget::live_bytes();
+    entry.call(&mut ctx).expect("the script ran to completion");
+    nvs_runtime::budget::live_bytes() - before
+}
+
+/// The subject is a call's result and the key is rendered text, so the read
+/// owns both and frees them after. Measured as a slope: ten times the rounds
+/// must not hold ten times the bytes.
+#[test]
+#[cfg(debug_assertions)]
+fn has_key_on_a_fresh_array_frees_it() {
+    let source = |rounds: u32| {
+        format!(
+            "<?nvs
+class Make {{
+    public static function rows(int $i): array<string> {{
+        return [\"k\" . $i => \"v\" . $i, \"x\" => \"y\"];
+    }}
+}}
+var $i = 0;
+var $found = 0;
+while ($i < {rounds}) {{
+    if (Core\\Arr::hasKey(Make::rows($i), \"k\" . $i)) {{ $found = $found + 1; }}
+    if (Core\\Arr::hasKey(Make::rows($i), 1)) {{ $found = $found + 100000; }}
+    $i = $i + 1;
+}}
+echo $found;
+"
+        )
+    };
+    assert_eq!(output_of(&source(200)), "200");
+    let short = live_bytes_of_run(&source(200));
+    let long = live_bytes_of_run(&source(2000));
+    assert!(
+        long - short < 4096,
+        "a fresh subject or key leaks: 200 rounds held {short} bytes, 2000 held {long}"
+    );
+}

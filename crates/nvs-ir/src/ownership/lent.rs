@@ -203,7 +203,9 @@ fn use_of(kind: &InstKind, p: ValueId) -> Option<Option<Use>> {
             }
         }
         InstKind::HelperCall { helper, .. } if !helper.may_run_user_code() => Use::Borrow,
-        InstKind::ArrayGet { array, .. } if *array == p => Use::Borrow,
+        InstKind::ArrayGet { array, .. } | InstKind::ArrayHasKey { array, .. } if *array == p => {
+            Use::Borrow
+        }
         _ => return None,
     }))
 }

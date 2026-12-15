@@ -1771,6 +1771,19 @@ impl Emitter<'_, '_> {
                     0,
                 );
             }
+            InstKind::ArrayHasKey { array, key } => {
+                // Infallible, so `inst.on_error` is `None` and the status
+                // check emits no branch. The key's tag picks the lookup.
+                return self.emit_helper(
+                    cur,
+                    inst,
+                    "nvs_array_has_key_at",
+                    &[*array, *key],
+                    RuntimeSig::Helper,
+                    None,
+                    0,
+                );
+            }
             InstKind::ArraySole { array } => {
                 let (array, _) = self.value(*array)?;
                 let callee = self.runtime_ref("nvs_array_sole", RuntimeSig::PtrToPtr)?;

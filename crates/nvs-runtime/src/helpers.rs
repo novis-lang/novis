@@ -28,8 +28,9 @@
 //! Every `nvs_ir::Helper` variant has an entry point here. The entry points
 //! that back no `Helper` variant at all are [`nvs_array_required_get()`] and
 //! [`nvs_array_optional_get()`], the two halves of `nvs_ir::InstKind::ArrayGet`,
-//! which names one of them directly off its own `absent` field. That
-//! instruction's doc comment says why a subscript read rather than a conversion
+//! which names one of them directly off its own `absent` field, and
+//! [`nvs_array_has_key_at()`], which backs `nvs_ir::InstKind::ArrayHasKey`.
+//! `ArrayGet`'s doc comment says why a subscript read rather than a conversion
 //! needs this signature at all.
 
 use subtle::ConstantTimeEq;
@@ -718,6 +719,42 @@ crate::nvs_helper! {
             }
         };
         Ok(found.unwrap_or(Value::null()))
+    }
+}
+
+crate::nvs_helper! {
+    /// `nvs_ir::InstKind::ArrayHasKey` — whether `args[0]` has an entry at
+    /// `args[1]`, as a `bool`. It is the same **borrowed** read as
+    /// [`nvs_array_optional_get()`]: a string key is looked up by its text, an
+    /// `int` key reads its slot with no decimal and no hash, and a `null`
+    /// array gives `false`. A stored `null` is an entry, so it gives `true`.
+    ///
+    /// Infallible: the only status it returns is `OK`, so `nvs-ir` emits it
+    /// with no error edge. The stdlib's `nvs_core_arr_has_key` gives the same
+    /// answer for a `Core\Arr::hasKey` reached as a callable.
+    fn nvs_array_has_key_at(_ctx, args: [2]) {
+        if args[0].tag() == Some(Tag::Null) {
+            return Ok(Value::bool(false));
+        }
+        let array = args[0]
+            .array_ptr()
+            .ok_or_else(|| wrong_tag("nvs_array_has_key_at", Tag::Array, args[0]))?;
+        #[expect(
+            unsafe_code,
+            reason = "a Tag::Array argument owns a reference to a live \
+                      allocation, so it is live for this read, and so is the \
+                      Tag::Str key beside it"
+        )]
+        let found = unsafe {
+            if let Some(key) = args[1].str_ptr() {
+                crate::array::entry(array, key)
+            } else if let Some(index) = args[1].as_int() {
+                crate::array::entry_at_index(array, index)
+            } else {
+                return Err(wrong_tag("nvs_array_has_key_at", Tag::Str, args[1]));
+            }
+        };
+        Ok(Value::bool(found.is_some()))
     }
 }
 
@@ -3996,6 +4033,7 @@ pub fn symbols() -> Vec<(&'static str, *const u8)> {
         ("nvs_guard_key_path", address(nvs_guard_key_path)),
         ("nvs_array_required_get", address(nvs_array_required_get)),
         ("nvs_array_optional_get", address(nvs_array_optional_get)),
+        ("nvs_array_has_key_at", address(nvs_array_has_key_at)),
         ("nvs_value_to_array_key", address(nvs_value_to_array_key)),
         ("nvs_value_index_get", address(nvs_value_index_get)),
         (

@@ -5842,6 +5842,59 @@ impl<'a> Lowering<'a> {
         ))
     }
 
+    /// `Core\Arr::hasKey($a, $k)` written with two positional arguments: one
+    /// [`InstKind::ArrayHasKey`] and no `Core` helper call
+    /// (`rule:core-api/the-first-call-is-the-best-one`). The key goes through
+    /// [`Self::lower_array_key`], so an `int` key on a list reads its slot with
+    /// no decimal and no hash.
+    ///
+    /// Ownership is [`Self::lower_index`]'s for a subscript read: a subject that
+    /// is a fresh value, or a borrowed one the key could free, and a rendered
+    /// key are staged as temporaries and released after the read. The result
+    /// is a `bool`, so nothing is retained.
+    pub(crate) fn lower_has_key(
+        &mut self,
+        subject: &Expr,
+        key: &Expr,
+        env: &mut Env,
+        cur: &mut BlockId,
+    ) -> (ValueId, Ty) {
+        let mark = self.temporaries_mark();
+        let (array_v, array_ty) = self.lower_expr(subject, None, env, cur);
+        let subject_is_temporary = array_ty.is_refcounted()
+            && self.borrowed_operand(
+                OperandSite::IndexBase,
+                subject,
+                (array_v, array_ty),
+                Later::exprs(&[key]),
+                *cur,
+            ) != OperandOwner::Slot;
+        if subject_is_temporary {
+            self.own_temporary(array_v);
+        }
+        let (key_v, key_ty, key_aliasing) = self.lower_array_key(key, env, cur);
+        let key_is_temporary = key_ty.is_refcounted() && !key_aliasing;
+        if key_is_temporary {
+            self.own_temporary(key_v);
+        }
+        // It never throws. The error edge is the one every helper call
+        // carries, for an uncatchable fault, as `ArrayGet` under
+        // `AbsentKey::Null` carries it.
+        let result = self.emit_fallible(
+            *cur,
+            Ty::Bool,
+            InstKind::ArrayHasKey {
+                array: array_v,
+                key: key_v,
+            },
+            env,
+        );
+        if subject_is_temporary || key_is_temporary {
+            self.release_temporaries_since(mark, *cur);
+        }
+        result
+    }
+
     /// A `Core` member's call: its arguments borrowed, the prepared and
     /// trailing constants its rosters name, and one `InstKind::CoreCall`.
     ///
@@ -5872,6 +5925,15 @@ impl<'a> Lowering<'a> {
             ),
             None => (&*call.method, symbol, args),
         };
+        if symbol == "nvs_core_arr_has_key"
+            && let CallArgs::List(list) = args
+            && let [subject, key] = list.as_slice()
+            && [subject, key]
+                .iter()
+                .all(|arg| arg.name.is_none() && !arg.spread && !arg.inout)
+        {
+            return self.lower_has_key(&subject.value, &key.value, env, cur);
+        }
         let class = call.class.as_str();
         let sig = ArgSig::of_helper(call);
         let return_ty = form
