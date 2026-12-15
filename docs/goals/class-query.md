@@ -38,7 +38,7 @@ stages:
     context: [docs/rules/programs/classes.md, docs/agent/prose.md, website/src/data/changes.json]
   - id: 9
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: hooks
@@ -664,51 +664,34 @@ names, and § *Feature proofs*. The session reviews each against prose.md § *A 
 
 ### 9. the goal is verified once, and every failure is fixed
 
-- [ ] The newcomer review of `docs/agent/prose.md` § *A newcomer reads it*, over every page, about.md
+- [x] The newcomer review of `docs/agent/prose.md` § *A newcomer reads it*, over every page, about.md
   and example the goal wrote, so `bun nv site --check review` is green.
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stage 8 is done. `bun nv site --check stale`, `changes` and `review` are green, and
-`bun nv proofs --gate --goal class-query` owes nothing. The members whose tests or Rust code this goal
-moved are `unseen` in `changes.json`: `Core\Test\SentMail::*` (an empty `properties` list), the attribute
-declaration, the command table, autoload and `tools:editor/nvs-lsp` (tests rewritten to `classes`).
-Batch B's review findings are fixed and stamped. A test-only method called on `mixed` throws a
-`LogicError`, checked on the debug binary. The perf records of all 30 stale features are on the
-release binary; 17 rows of a loaded first run read `0.0` and were measured again with `--force --only`
-until each id's latest row has a real figure. The `create` callable is on the rule's Declined list.
-
-Earlier: stage 8's proofs were written in three commits. `Core\Program::classes`, `FoundClass::create` and the
-section `lang:attributes/core-program-classes-t-every-class-that-matches-a-query` each have about.md,
-three examples with `.out`, one attack and one bench; all run green under
-`bun nv proofs --run --nvs target/debug/nvs.exe --id <feature>`. Measured with `nvs run --count`: a
-plain query reads with 0 allocations (`classes.nvs`, with a `.scale.nvs` that grows the classes),
-`create` costs 1, and a `withAttribute` query 12 per evaluation (the section's bench). `changes.json`
-has the `new` entry. All 25 texts of the three features and `commands-and-discovery.mdx` had the
-newcomer review; every finding is fixed and stamped, and the help cards of `classes` and `create`
-now name the second type argument. The `static` fragment is corrected (a `property<static>` element
-is `mixed` in `matches`, pinned by
-`tests/conformance/reject/a-class-query-reads-a-property-of-static-field-as-mixed.nvst`), and a query
-is now a use of each listed constructor (Standing decisions; `restrict_use_forms`, two tests green).
+Stage 9 is done, and the goal is reached. The build and `cargo clippy --all-targets -- -D warnings`
+are green, and every acceptance test ran green by name (31 lib tests, 12 integration tests).
+`bun nv close --goal class-query` is green. Its first run found six reds, all fixed:
+`Core\Reflect::steps` built an array step's `PropertyInfo` row with five of its seven slots (both
+hook slots are now `false`); rustfmt; the three rendered chapters, the rulebook and `llms-full.txt`;
+and the search questions (three removed pages dropped, six new pages written and stamped, three
+reworded pages restamped). Rendering the chapters made 28 perf figures stale, and each was measured
+again on the release binary, with every `0.0` row measured again alone. The decisions only this
+file held (the `create#` dispatch, the constructor use, the per-unit row, and two Declined entries)
+are in `docs/rules/programs/classes.md`. The driver deletes this file when it retires the goal.
 
 ### Next
 
-- [ ] `docs/goals/class-query.md:665` (stage 9): `bun nv site --check review` is already green, so
-  tick the review item. This goal is not the chain's full gate unless the pack names it, so close it
-  with `cargo build`, `cargo clippy --all-targets -- -D warnings`, the acceptance tests by name and
-  `bun nv close --goal class-query`, fixing each red it names.
-- [ ] `docs/rules/programs/classes.md:1`: before `DONE`, move every decision only this goal's prose
-  holds into this fragment or a module doc, then delete the goal file and run
-  `bun nv relink --build`.
+- None. The goal is reached.
 
-Tests expected red until the gate looks at them: the reference and `nvs meta` snapshots that list every
-`Core` member, any test that pins record `FORMAT` 16, the `ExprTypeTable` dump snapshot, the E0743,
-E0744, E0838, E0839, E1008 and E0728 card snapshots, `data/perf/members.md`, and any deprecation or
-restriction snapshot where a class query now also names a constructor.
+Tests expected red until the full gate looks at them: the reference and `nvs meta` snapshots that
+list every `Core` member, any test that pins record `FORMAT` 16, the `ExprTypeTable` dump snapshot,
+the E0743, E0744, E0838, E0839, E1008 and E0728 card snapshots, `data/perf/members.md`, and any
+deprecation or restriction snapshot where a class query now also names a constructor.
 
 ### Backlog
 
