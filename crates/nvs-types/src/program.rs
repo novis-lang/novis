@@ -563,7 +563,15 @@ pub(crate) fn expand_classes(
     let mut ctors = Vec::with_capacity(classes.len());
     let mut needs = Vec::new();
     for class in &classes {
-        match fit_listed(class, &params, maker, written_maker.is_some(), call, ctx, env) {
+        match fit_listed(
+            class,
+            &params,
+            maker,
+            written_maker.is_some(),
+            call,
+            ctx,
+            env,
+        ) {
             Fit::Calls(ctor) => ctors.push(ctor.map(|ctor| *ctor)),
             Fit::NeedsArguments => {
                 needs.push(class.clone());
@@ -2171,7 +2179,11 @@ mod tests {
         for ((member, target, label), (want_member, want_target, want_label)) in
             seen.iter().zip(want)
         {
-            assert_eq!((member.as_str(), *target), (want_member, want_target), "{seen:?}");
+            assert_eq!(
+                (member.as_str(), *target),
+                (want_member, want_target),
+                "{seen:?}"
+            );
             assert!(label.contains(want_label), "{seen:?}");
         }
 
@@ -2181,7 +2193,10 @@ mod tests {
              }}\n",
             src.trim_end_matches("Core\\Program::classes<Page>({ withAttribute: Tag::class });\n")
         ));
-        assert!(!diags.has_errors(), "matches is typed by the attribute: {diags:?}");
+        assert!(
+            !diags.has_errors(),
+            "matches is typed by the attribute: {diags:?}"
+        );
     }
 
     /// `rule:programs/classes`: reading `matches` on a row of a query without
