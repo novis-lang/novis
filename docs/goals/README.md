@@ -1,6 +1,6 @@
 ---
 looper: 1
-chain: [has-key-read, code-writes-fast]
+chain: [has-key-read, code-writes-fast, reach-follows-dispatch]
 floor:
   - id: ci-check
     name: "every check the full gate's push runs is green"
@@ -59,12 +59,13 @@ floor:
 
 # Goals
 
-The chain holds 2 goal(s). `has-key-read` is live.
+The chain holds 3 goal(s). `has-key-read` is live.
 
 | # | Goal | Reached when | Stages |
 |---|---|---|---|
 | 1 | [`has-key-read`](has-key-read.md) **live** | Reached when every resolved call of Core\Arr::hasKey lowers to one infallible ArrayHasKey instruction and no Core helper call, an int key on a list reads its slot with no decimal text and no hash, and a key whose value is null still gives true. | 1 ✓ hasKey lowers to one ArrayHasKey instruction, and its proofs are paid · **2 the goal is verified once, and every failure is fixed** |
 | 2 | [`code-writes-fast`](code-writes-fast.md) | Reached when a rename's check walks each distinct entry the index filed its checked files under once, so many entry points reading the renamed class add no walk, the error warning of nvs code prints each file's first error message beside its code, and every file in a test folder sees the program nvs test compiles for that folder. | **1 the check groups the files it checks by the entry the index filed them under** · 2 the warning prints each file's first error message, and the website and proofs are paid · 3 a file in a test folder sees the program nvs test compiles for the folder · 4 the goal is verified once, and every failure is fixed |
+| 3 | [`reach-follows-dispatch`](reach-follows-dispatch.md) | Reached when nvs code reach follows calls through interfaces, overrides, mixed receivers, callable values and Core\Reflect calls by name to every method they may run, sets atLeast only where a by-name call's class and name are both unknown, and a coverage run of a fixture that reaches a method each such way finds no test that reach leaves out. | **1 a call through an interface, an override, a mixed receiver or a dynamic class reaches every method it may run** · 2 a method taken as a callable value is reached by its taker and by every function that runs a callable it fits · 3 a Core\Reflect call by name reaches each method it can name, and unused and the refactors count it · 4 a coverage run finds no test reach leaves out, and the website and proofs are paid · 5 the goal is verified once, and every failure is fixed |
 
 Off the chain (side goals): [`left-out-routes`](left-out-routes.md), [`property-changes`](property-changes.md), [`release-green`](release-green.md), [`zip-writer`](zip-writer.md).
 
