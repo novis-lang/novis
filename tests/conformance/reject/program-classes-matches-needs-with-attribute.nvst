@@ -1,0 +1,36 @@
+--TEST--
+A `Core\Program::classes` row has `matches` only when its query has `withAttribute` (`E1028`), and `withAttribute` naming an attribute that no class, method or property may carry is `E1029` (`rule:programs/classes`)
+--FILE--
+<?nvs
+attribute Tag on class { label: string }
+
+attribute Note on parameter { text: string }
+
+interface Plugin {}
+
+#[Tag(label: 'blog')]
+class Blog implements Plugin {}
+
+// With `withAttribute`, each row has `matches`, and each entry's `attribute` is a `Tag`.
+foreach (Core\Program::classes<Plugin>({ withAttribute: Tag::class }) as var $row) {
+    foreach ($row->matches as var $match) {
+        echo $match->attribute->label, "\n";
+    }
+}
+
+// Without `withAttribute`, a row has no `matches`.
+foreach (Core\Program::classes<Plugin>() as var $plain) {
+    var $matches = $plain->matches;
+}
+
+// `Note` is only written on a parameter, so no class, method or property has it.
+var $notes = Core\Program::classes<Plugin>({ withAttribute: Note::class });
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E1028]: this row has no `matches`, because its query has no `withAttribute`
+%A
+error[E1029]: `Note` may not be written on a class, a method or a property, so `withAttribute` never lists a class
+%A
+error: aborting due to 2 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

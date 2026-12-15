@@ -6,7 +6,7 @@ $found = Core\Program::classes<Plugin>({
     inNamespace: 'App\Admin',
     alsoIs: [Auditable::class],
 });
-foreach ($found as $class) {
+foreach ($found as var $class) {
     $class->name;      // string: the full class name
     $class->matches;   // only with withAttribute
     $class->create();  // T
@@ -63,10 +63,17 @@ member of `Core\Router` or `Core\Request` and no `Core\Command::run` performs no
 - `name` is the full class name, a read-only `string`.
 - `matches` is `array<{member: string, target: string, attribute: A}>`, one entry per place `A` is
   written: the class first, then its own members in the order written, then inherited members from the
-  nearest parent outward. Reading it on a row whose `A` is `null` does not compile.
-- `create(...)` takes `C`'s parameters and returns a new `T`. Each listed constructor is checked at the
-  query as a written `new` would be (`E0839`, `E0471`). Without `C`, a listed class whose constructor
-  needs an argument is `E0744` on the `create()` call, so a query that never creates lists it freely.
+  nearest parent outward. An entry is a shape, read with `->`. Reading `matches` on a row whose `A` is
+  `null` is `E1028`. A `withAttribute` declaration whose sites include none of class, method and
+  property could never be found, and is `E1029` at the query.
+- `create(...)` takes `C`'s parameters and returns a new `T`; its arguments are checked against `C` as
+  a call's are. Each listed constructor is checked at the query as a written `new` would be: one that
+  `C`'s arguments cannot call is `E0839`, naming the class, and one the query cannot see is `E0471`.
+  Both are raised whether or not `create()` is called.
+- Without `C`, a listed class whose constructor needs an argument is `E0744` at each `create()` call,
+  naming the class, so a query that never creates lists it freely. The check joins each `create()` with
+  every query of the row's type once the whole program is checked, so a row passed to a function in
+  another file still reaches its query.
 
 Nothing else is on the row: `Core\Reflect\ClassInfo::forClass($class->name)` reads the rest of a
 class, its parent and interfaces included (`rule:core-classes/reflect`). That is why a hierarchy reader

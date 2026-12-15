@@ -1,0 +1,46 @@
+--TEST--
+`Core\Program::classes` checks every listed constructor: without `C`, a constructor that needs arguments is `E0744` at `create()`; with `C`, one that `C`'s arguments cannot call is `E0839` and one the query cannot see is `E0471` at the query; a `C` that does not return `T` is `E0838` (`rule:programs/classes`)
+--FILE--
+<?nvs
+interface Plugin {}
+
+class Blog implements Plugin {
+    public function constructor(public int $id) {}
+}
+
+class Shop implements Plugin {}
+
+// `create()` passes no arguments, and `Blog` needs one.
+foreach (Core\Program::classes<Plugin>() as var $row) {
+    var $made = $row->create();
+}
+
+interface Job {}
+
+// Takes an `int`, and `C` passes a `string`.
+class Timer implements Job {
+    public function constructor(public int $seconds) {}
+}
+
+// The constructor is private, so `new Vault(...)` is not allowed here.
+class Vault implements Job {
+    private function constructor(public string $key) {}
+}
+
+var $jobs = Core\Program::classes<Job, callable(string): Job>();
+
+// `C` must return `Job`.
+var $wrong = Core\Program::classes<Job, callable(string): string>();
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0744]: `create()` passes no arguments, and the constructor of `Blog` needs arguments
+%A
+error[E0839]: `Timer`'s constructor cannot be called with `callable(string): Job`'s parameters
+%A
+error[E0471]: `Vault::constructor()` is `private`, so only `Vault`'s own bodies reach it
+%A
+error[E0838]: `Core\Program::classes` needs a `callable(...)` type that returns `Job`, and `callable(string): string` is not one
+%A
+error: aborting due to 4 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

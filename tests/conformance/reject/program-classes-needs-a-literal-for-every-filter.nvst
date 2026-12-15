@@ -1,0 +1,32 @@
+--TEST--
+`Core\Program::classes` needs every filter written as a non-empty literal in the call: a variable, an empty string and an empty array are each `E1027` at the value (`rule:programs/classes`)
+--FILE--
+<?nvs
+// The accepted query is first, so a member that stopped taking a literal
+// fails here and not as a missing error.
+interface Plugin {}
+
+class Blog implements Plugin {}
+
+var $listed = Core\Program::classes<Plugin>({ hasMethod: 'render' });
+
+// A variable is not a literal.
+string $method = 'render';
+var $byVariable = Core\Program::classes<Plugin>({ hasMethod: $method });
+
+// An empty string names no method.
+var $empty = Core\Program::classes<Plugin>({ declares: '' });
+
+// An empty array names no type.
+var $none = Core\Program::classes<Plugin>({ alsoIs: [] });
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E1027]: the filter `hasMethod` must be written directly in the call
+%A
+error[E1027]: the filter `declares` is an empty string
+%A
+error[E1027]: the filter `alsoIs` is an empty array
+%A
+error: aborting due to 3 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.
