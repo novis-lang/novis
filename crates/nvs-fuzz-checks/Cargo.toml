@@ -28,6 +28,10 @@ nvs-ir.workspace = true
 nvs-types.workspace = true
 nvs-runtime.workspace = true
 nvs-server.workspace = true
+# The `hyper_head` check serves one loopback connection on a scheduler of its
+# own, under a configuration that grants nothing.
+nvs-host.workspace = true
+nvs-config.workspace = true
 # The `ssh_packet` and `sftp_message` checks read the SSH transport and the
 # SFTP session.
 nvs-ssh.workspace = true

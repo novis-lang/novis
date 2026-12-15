@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-runtime/src/budget/gauge.rs]
   - id: 4
     title: "a fuzz target drives hyper's head parser"
-    status: open
+    status: done
     context: [crates/nvs-server/src/serve.rs, docs/agent/testing.md]
   - id: 5
     title: "the goal is verified once, and every failure is fixed"
@@ -90,6 +90,14 @@ last request started (`Ctx::connection_held`, one word per context), less what t
 it. Carrying the whole old tree's figure was declined: it holds the work's bytes, and those must stay
 counted for admission.
 
+**The `hyper_head` target serves a loopback socket, not an in-memory stream.** `ConnectionIo` is
+concrete over `NvsConnection`, which has only a TCP and a Unix kind, and its doc declines a type
+parameter. An in-memory kind added for a fuzz target would put a fake transport in the enum every
+request goes through (security and request isolation over a faster search). What it spends: one
+loopback connection per input, which bounds a search's rate. The first input byte chooses whether
+the client half-closes: `hyper`'s `half_close` is off, so a half-close drops an answer still being
+made, and an input left open ends on the target's short `WAITS`.
+
 **Lanes.** Stages 1 to 4 share no file and can run side by side.
 
 ## Stages
@@ -114,10 +122,10 @@ counted for admission.
 
 ### 4. a fuzz target drives hyper's head parser
 
-- [ ] a target in `crates/nvs-fuzz-checks/` feeds its bytes to `serve_connection` over an in-memory
+- [x] a target in `crates/nvs-fuzz-checks/` feeds its bytes to `serve_connection` over a loopback
   stream, and its check holds each input to an answer or a close inside the head limit
-- [ ] a few saved inputs, one per wire limit, replay green
-- [ ] the gap record is deleted
+- [x] a few saved inputs, one per wire limit, replay green
+- [x] the gap record is deleted
 
 ### 5. the goal is verified once, and every failure is fixed
 
@@ -128,28 +136,34 @@ counted for admission.
 
 ### State
 
-Stages 1, 2 and 3 are done. Stage 2 made a body cut before its `Content-Length` the client's
-fault (`body.rs`'s `is_clients_fault`), answered `400`.
+Stages 1 to 4 are done. Stage 2 made a body cut before its `Content-Length` the client's fault
+(`body.rs`'s `is_clients_fault`), answered `400`. Stage 3 carries the connection's figure through
+`Ctx::between_requests` (`Ctx::connection_held`, `budget::still_held`).
 
-Stage 3: `Ctx::reroot` records what the connection held between requests as the request started
-(`Ctx::connection_held`, `crates/nvs-runtime/src/ctx/mod.rs`). `Ctx::between_requests`
-(`crates/nvs-runtime/src/ctx/safepoint.rs`), where other work keeps the tree, now builds the fresh
-tree through the new `Ctx::replace_tree(carried)` with `budget::still_held` (`budget.rs`): that
-figure, less what the request freed below it. An already-idle tree takes `end_idle`'s figure, as
-`reroot` did. `after_response_work_leaves_the_connections_buffer_idle` (`budget/gauge.rs` tests)
-ran green, and red (24 bytes idle) with the carry disabled. The gap record is deleted.
+Stage 4: `crates/nvs-fuzz-checks/src/hyper_head.rs` serves each input on one loopback connection
+through `nvs_server::serve_on_this_core` (so `serve_connection`), with a program that reads the body
+to its end. The check: the answer is empty or starts with an HTTP/1.1 status line, and a `2xx` first
+answer means `httparse` reads the first head whole inside `MAX_HEAD_BYTES`, `MAX_HEADER_LINES` and
+`MAX_URI_BYTES`, and `heads::Scanner` does not refuse it. The first byte chooses half-close or
+left open (Standing decisions). `fuzz/fuzz_targets/hyper_head.rs` is the libFuzzer target, and
+12 seeds under `fuzz/seeds/hyper_head/` cover the 101st header line, the URI one byte over, the chunk
+size, chunk extension and trailer limits, a cut body, a doubled `Content-Length`, a bare LF and an
+unfinished head. `every_saved_fuzz_input_passes_its_targets_check` ran green, and red when the head
+bound was cut to 30 bytes (`plain-get` and `two-pipelined` answered `200`). The head byte limit
+(417,792 bytes) has no seed: a seed that size raises libFuzzer's `max_len` for the whole search, and
+`a_head_one_byte_over_its_byte_limit_is_a_431_that_closes` pins it. The gap record is deleted. Stage
+2's `body.rs` test was not rustfmt-clean, and is formatted.
 
 ### Next
 
-1. Stage 4: `data/gaps/nvs-fuzz-checks/hypers-head-parser-is-not-fuzzed.json`,
-   `crates/nvs-fuzz-checks/src/request_head.rs` and `crates/nvs-server/src/serve.rs`
-   (`serve_connection`).
+1. Stage 5: the close the pack names (`bun nv close --goal wire-followups`), and the full gate if
+   the pack names this goal for it.
 
-**Tests that may go red:** a server test that sends a body shorter than its `Content-Length`
-and asserts `500` now gets `400`. None was found by name. The gauge and safepoint tests that
-reroot a connection (`every_core_publishes_what_its_idle_connections_hold`,
-`after_response_work_keeps_the_extension_instances_until_it_ends`) should stay green.
+**Tests that may go red:** none expected. `every_saved_fuzz_input_passes_its_targets_check` takes
+about 8 s more for the new target's seeds, most of it the left-open inputs' 250 ms waits.
 
 ### Backlog
 
-- Nothing beyond the stages.
+- `hyper`'s `half_close` is off in `serve_connection`'s `http1::Builder`, so a client that sends a
+  request and half-closes gets no answer (`plain-get-half-closed` reads nothing). A goal of its own
+  could decide whether the server answers it.

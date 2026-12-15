@@ -165,6 +165,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "hyper_head"
+path = "fuzz_targets/hyper_head.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "request_head"
 path = "fuzz_targets/request_head.rs"
 test = false
