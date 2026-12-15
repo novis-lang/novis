@@ -19,7 +19,7 @@
 //! which is why the routed methods are found in the attribute table rather
 //! than in [`crate::routes::RouteTable`].
 //!
-//! The refusals are [`crate::program::expand_with`]'s, for the same mistakes:
+//! The refusals are those of an attribute retrieval, for the same mistakes:
 //! `T` that is not an attribute declaration is `E1008`, reported where the type
 //! argument is lowered ([`crate::attributes::lower_retrieval_arg`]), and two
 //! payloads of `T` on one routed method are `E0728` naming it. A method with no

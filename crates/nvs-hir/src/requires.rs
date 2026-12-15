@@ -444,7 +444,7 @@ pub struct Asked {
     /// the walk loaded, not the entry point alone, since the program is what a
     /// package publishes.
     pub strict_docs: bool,
-    /// `rule:programs/implementing`'s scan, whether or not a call in the
+    /// The discovery scan (`rule:programs/autoload`), whether or not a call in the
     /// program asks for it. `nvs test` asks, because the tests it runs are the
     /// `#[Test]` methods of the folders with `tests`, and no call in the
     /// program names them. It costs the program the directory listing.
@@ -521,8 +521,8 @@ fn walk(
     // already probed, so a miss costs one probe rather than one per mention.
     let mut sites: Vec<Site> = Vec::new();
     let mut wanted: Vec<(QName, Span)> = Vec::new();
-    // `rule:programs/implementing`'s opt-in: the first `implementing<T>()` site
-    // seen, and `None` once the scan it asked for has run. A program writing no
+    // `rule:programs/classes`'s opt-in: the first call site that asks for the
+    // scan seen, such as `Core\Program::classes<T>()`, and `None` once the scan it asked for has run. A program writing no
     // such call leaves it `None` for the whole walk and never lists a
     // directory, unless the caller asked for the scan, which starts at the
     // entry.
@@ -709,8 +709,8 @@ fn walk(
             break;
         }
 
-        // `rule:programs/implementing`'s scan: for a program that asked for it —
-        // `implementing<T>()`
+        // The discovery scan (`rule:programs/autoload`): for a program that asked
+        // for it — `Core\Program::classes<T>()`
         // or an `rule:routing/table-is-opt-in` router link — every
         // name the roots declare becomes a file to load, whether or not
         // anything mentions it — the one place resolution is not lazy. It
@@ -1195,7 +1195,7 @@ struct Harvest<'s> {
     /// declares them.
     names: Vec<(QName, Span)>,
     /// Every call site written in this file that asks for the scan — see
-    /// [`is_program_scan`] for which those are. `rule:programs/implementing`'s opt-in lives
+    /// [`is_program_scan`] for which those are. `rule:programs/classes`'s opt-in lives
     /// here rather than in the checker
     /// because the scan has to happen while the walk can still load files —
     /// by the time `nvs-types` reaches the call, the graph it expands
@@ -1298,12 +1298,12 @@ fn record_written_class_name(operand: &Expr, ty: &Type, src: &SourceFile, out: &
     }
 }
 
-/// `rule:programs/implementing`'s enumeration, spelled out: the calls whose appearance
+/// `rule:programs/classes`'s opt-in, spelled out: the calls whose appearance
 /// anywhere in the program turn every autoload root's whole tree into files
 /// to load.
 ///
-/// Four classes ask for the same scan. `Core\Program`'s enumeration members
-/// are the enumeration's own query. `Core\Router`'s and `Core\Request`'s route readers
+/// Four classes ask for the same scan. `Core\Program::classes` is the
+/// enumeration's own query. `Core\Router`'s and `Core\Request`'s route readers
 /// need the compile-time route table, which `rule:routing/table-is-opt-in`
 /// builds by filtering *this* enumeration by a `#[Core\Route]` attribute
 /// rather than by an implemented interface. `Core\Command::run` needs the
@@ -1315,17 +1315,9 @@ fn record_written_class_name(operand: &Expr, ty: &Type, src: &SourceFile, out: &
 /// calling none of them
 /// performs no scan.
 const PROGRAM_CLASS: &str = r"Core\Program";
-/// The `Core\Program` members that expand to the enumeration, and so need
-/// every class the autoload roots declare. Each one alone opts the program
-/// in: a program that calls only `implementingWith` or only `constructors`
-/// lists the same classes `implementing` would, and `classes`
-/// (`rule:programs/classes`) lists from the same scan.
-const PROGRAM_SCAN_MEMBERS: &[&str] = &[
-    "implementing",
-    "implementingWith",
-    "constructors",
-    "classes",
-];
+/// The `Core\Program` member that lists classes, and so needs every class the
+/// autoload roots declare: the class query, `rule:programs/classes`.
+const PROGRAM_SCAN_MEMBERS: &[&str] = &["classes"];
 const ROUTER_CLASS: &str = r"Core\Router";
 /// The `Core\Router` members whose answer comes from the route table, and so
 /// need the scan that builds it: the three link builders resolve a route name
@@ -1361,7 +1353,7 @@ const COMMAND_SCAN_MEMBERS: &[&str] = &["run"];
 /// [`REQUEST_SCAN_MEMBERS`] or [`COMMAND_SCAN_MEMBERS`] call.
 ///
 /// Matched nominally against the *resolved* class name, so a `use Core;` plus
-/// `Program::implementing<Module>()` is the same call as the fully written
+/// `Program::classes<Module>()` is the same call as the fully written
 /// one and a userland class named `Program` is not any of them. The member
 /// name is compared as written: a computed `::{$m}()` is not this call, and
 /// treating it as one would mean scanning the tree for a program that may
@@ -4000,7 +3992,7 @@ class Unreached {}
         );
     }
 
-    /// `rule:programs/implementing`'s scan, asserted whole: every name the roots declare, in
+    /// The discovery scan (`rule:programs/autoload`), asserted whole: every name the roots declare, in
     /// one fully-qualified order, with a nested directory becoming a
     /// namespace segment the same way [`AutoloadMap::resolve`] turns one back
     /// into a directory. The fixture holds every entry the walk must pass
@@ -4100,8 +4092,8 @@ class Unreached {}
         }
     }
 
-    /// `rule:programs/implementing`'s opt-in, asserted as the difference it makes: one
-    /// program writes `implementing<T>()` and collects a class nothing
+    /// `rule:programs/classes`'s opt-in, asserted as the difference it makes: one
+    /// program writes `Core\Program::classes<T>()` and collects a class nothing
     /// requires and nothing names, and the other differs only by not writing
     /// the call and never sees that class at all. Asserted as a pair because
     /// either half alone is satisfied by a walk that always scans, or by one
@@ -4124,7 +4116,7 @@ class Unreached {}
                 "<?nvs\n",
                 "require './Bootstrap.nvs';\n",
                 "interface Module {}\n",
-                "var $modules = Core\\Program::implementing<Module>();\n",
+                "var $modules = Core\\Program::classes<Module>();\n",
             ),
         );
         dir.write(
@@ -4145,68 +4137,6 @@ class Unreached {}
         let (quiet, diags) = resolve_entry(&dir, "quiet.nvs");
         assert!(!diags.has_errors(), "{diags:?}");
         assert!(!quiet.symbols.contains(&mailer));
-    }
-
-    /// `rule:programs/implementing-with` is the same enumeration as
-    /// `implementing`, so it opts the program into the same scan on its own.
-    /// The program below writes no `implementing` call, and still collects a
-    /// class nothing requires and nothing names.
-    #[test]
-    fn implementing_with_alone_opts_the_program_into_the_scan() {
-        let dir = TempDir::new("autoload-scan-with");
-        fs::create_dir_all(dir.path.join("src")).expect("create root");
-        dir.write(
-            "Bootstrap.nvs",
-            "<?nvs\nautoload('./src', {prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n",
-        );
-        dir.write(
-            "src/Mailer.nvs",
-            "<?nvs\nnamespace Framework;\nclass Mailer {}\n",
-        );
-        dir.write(
-            "with.nvs",
-            concat!(
-                "<?nvs\n",
-                "require './Bootstrap.nvs';\n",
-                "interface Module {}\n",
-                "var $rows = Core\\Program::implementingWith<Module, {path: string}>();\n",
-            ),
-        );
-
-        let (module, diags) = resolve_entry(&dir, "with.nvs");
-        assert!(!diags.has_errors(), "{diags:?}");
-        assert!(module.symbols.contains(&QName::parse(r"Framework\Mailer")));
-    }
-
-    /// `rule:programs/constructors` lists the classes `implementing` would, so
-    /// it opts the program into the same scan on its own, as
-    /// `implementing_with_alone_opts_the_program_into_the_scan` pins for
-    /// `implementingWith`.
-    #[test]
-    fn constructors_alone_opts_the_program_into_the_scan() {
-        let dir = TempDir::new("autoload-scan-constructors");
-        fs::create_dir_all(dir.path.join("src")).expect("create root");
-        dir.write(
-            "Bootstrap.nvs",
-            "<?nvs\nautoload('./src', {prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n",
-        );
-        dir.write(
-            "src/Mailer.nvs",
-            "<?nvs\nnamespace Framework;\nclass Mailer {}\n",
-        );
-        dir.write(
-            "make.nvs",
-            concat!(
-                "<?nvs\n",
-                "require './Bootstrap.nvs';\n",
-                "interface Module {}\n",
-                "var $rows = Core\\Program::constructors<Module, callable(): Module>();\n",
-            ),
-        );
-
-        let (module, diags) = resolve_entry(&dir, "make.nvs");
-        assert!(!diags.has_errors(), "{diags:?}");
-        assert!(module.symbols.contains(&QName::parse(r"Framework\Mailer")));
     }
 
     /// `rule:programs/classes`' query lists from the same scan, so it opts
@@ -4238,7 +4168,7 @@ class Unreached {}
         assert!(module.symbols.contains(&QName::parse(r"Framework\Mailer")));
     }
 
-    /// `rule:routing/table-is-opt-in`'s opt-in is `rule:programs/implementing`'s, reused: every
+    /// `rule:routing/table-is-opt-in`'s opt-in is `rule:programs/classes`'s, reused: every
     /// `Core\Router` or `Core\Request` member whose answer comes from the route
     /// table needs the scan, and the table is built from this same
     /// enumeration. Each member is asserted alone, because a member list is the
@@ -4303,7 +4233,7 @@ class Unreached {}
     }
 
     /// The two directions have to agree about which file declares a name, or
-    /// `rule:programs/implementing`'s enumeration would instantiate a class the
+    /// a `rule:programs/classes` row's `create()` would instantiate a class the
     /// rest of the compiler
     /// resolves somewhere else. A name under two roots of one prefix is the
     /// case where they could part: `resolve` probes in declaration order and
@@ -4708,7 +4638,7 @@ class Unreached {}
         }
     }
 
-    /// `rule:programs/implementing`'s scan lists only the folders with
+    /// The discovery scan (`rule:programs/autoload`) lists only the folders with
     /// `routes`, `commands`, `tests` or `discoverable`. Each case writes a
     /// bootstrap file with its lines and a route, and an entry whose router
     /// call asks for the scan.

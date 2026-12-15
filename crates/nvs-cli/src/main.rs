@@ -1276,7 +1276,7 @@ pub(crate) struct Looked {
     /// the run stopped before the graph walk.
     probed: Vec<std::path::PathBuf>,
     /// Every directory a discovery scan listed, with the names it held — a
-    /// glob's base and every directory `implementing` walked.
+    /// glob's base and every directory a `Core\Program::classes` scan walked.
     listed: Vec<nvs_hir::autoload::Listing>,
     /// Under `[opcache] incremental`, the parses and checked outputs of this
     /// program's last compile, which the run reuses where a file's text and

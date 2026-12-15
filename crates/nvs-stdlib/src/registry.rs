@@ -639,8 +639,8 @@ pub enum CoreTy {
     /// from gaining a second, unchecked spelling.
     Written(&'static str),
     /// [`Self::Written`] for a type argument that names a `callable(...)` type
-    /// returning the second field — `Core\Program::constructors<T, C>`'s `C`,
-    /// whose every row's `make` is a callable returning a `T`.
+    /// returning the second field — `Core\Program::classes<T, C>`'s `C`,
+    /// whose every row's `create(...)` takes `C`'s parameters and returns a `T`.
     ///
     /// Spelled and interned exactly as [`Self::Written`] is, by its name. The
     /// return type is here for [`CoreMethod::written`]'s order alone: it is
@@ -5665,15 +5665,8 @@ mod tests {
         }
         for class in CLASSES {
             for method in class.members() {
-                // The two rows a helper never answers: `nvs_types::program`
-                // expands `implementingWith` and `constructors` and builds
-                // each row of their answer itself, and the row spells the
-                // shape so the card prints what the call answers. See
-                // `crate::program::ROW`.
-                let expanded = class.name == crate::program::NAME
-                    && matches!(method.name, "implementingWith" | "constructors");
                 assert!(
-                    expanded || !nests_one(&method.return_ty),
+                    !nests_one(&method.return_ty),
                     "{}::{} returns a shape, which has no runtime representation to answer with",
                     class.name,
                     method.name

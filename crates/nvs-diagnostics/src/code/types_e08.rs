@@ -492,7 +492,7 @@ codes! {
     /// never dispatches through.
     ///
     /// [`E_PROGRAM_TYPE_ARG_NOT_A_CLASS_OR_INTERFACE`] is the nearest demand,
-    /// at `rule:programs/implementing`'s enumeration, and it accepts a class:
+    /// at `rule:programs/classes`'s query, and it accepts a class:
     /// that one wants only the static type its answers carry, which a class
     /// gives too, and this one wants the contract an interface's declarations
     /// are.
@@ -650,35 +650,35 @@ codes! {
          For a path the program builds, write `Core\\Path::join(Core\\Path::thisDirectory(), $part)`.",
     );
 
-    /// A `Core\Program::constructors<T, C>()` whose `C` is not a `callable`
-    /// type naming its parameters, or names a return type other than `T`.
+    /// A `Core\Program::classes<T, C>()` whose `C` is not a `callable` type
+    /// naming its parameters, or names a return type other than `T`.
     ///
-    /// `rule:programs/constructors`: each row's `make` is a callable taking
-    /// `C`'s parameters and returning a new `T`, so `C` is what decides both
-    /// what every constructor is checked against and what the caller may pass.
+    /// `rule:programs/classes`: each row's `create(...)` takes `C`'s
+    /// parameters and returns a new `T`, so `C` is what decides both what
+    /// every constructor is checked against and what the caller may pass.
     /// Bare `callable` names no parameters to check, and a return type `T`
-    /// does not satisfy is a callable the row could not hold.
+    /// does not satisfy is one `create()` could not return.
     pub const E_PROGRAM_CONSTRUCTORS_TYPE_ARG_NOT_A_MAKER: Code = Code::new("E0838").card(
-        "The second type argument of `Core\\Program::classes` and `Core\\Program::constructors` \
-         must be a function type with its parameters and a return type that accepts the first \
-         type argument. For example, `classes<Plugin, callable(Config): Plugin>()` gives \
-         `$class->create($config)`.",
+        "The second type argument of `Core\\Program::classes` must be a function type with its \
+         parameters and a return type that accepts the first type argument. For example, \
+         `classes<Plugin, callable(Config): Plugin>()` gives `$class->create($config)`.",
     );
 
-    /// A class `Core\Program::constructors<T, C>()` lists has a constructor
+    /// A class a `Core\Program::classes<T, C>()` query lists has a constructor
     /// that `C`'s parameters cannot call.
     ///
-    /// `rule:programs/constructors`: the row's `make` is
-    /// `fn(<C's parameters>): T => new Class(<the same arguments>)`, so it is
-    /// checked as that `new` would be where the call is written — too few
-    /// parameters, too many, a type the constructor does not accept and a
-    /// constructor that is not visible there. The class is named, because the
-    /// fix is in that class or in `C`, and the ordinary error is a note.
+    /// `rule:programs/classes`: a row's `create(...)` runs
+    /// `new Class(<C's arguments>)`, so each listed constructor is checked as
+    /// that `new` would be where the query is written: too few parameters,
+    /// too many, or a type the constructor does not accept. A constructor
+    /// the query cannot see is `E0471` instead. It is reported whether or not `create()` is
+    /// called. The class is named, because the fix is in that class or in `C`,
+    /// and the ordinary error is a note.
     pub const E_PROGRAM_CONSTRUCTOR_DOES_NOT_FIT: Code = Code::new("E0839").card(
-        "`create()` on a row of `Core\\Program::classes`, and `Core\\Program::constructors`, \
-         create each listed class with the parameters of the function type `C`. This class's \
-         constructor does not accept them. The error is on the query, because every listed \
-         class must fit. Change the constructor, or change the parameters of `C`.",
+        "`create()` on a row of `Core\\Program::classes` creates each listed class with the \
+         parameters of the function type `C`. This class's constructor does not accept them. \
+         The error is on the query, because every listed class must fit. Change the \
+         constructor, or change the parameters of `C`.",
     );
 
     /// A path argument that starts with a relative string literal and adds a

@@ -6,9 +6,9 @@
 //!
 //! `rule:tooling/commands-are-compiled` says `Core\Command::help` and `::run` are **generated from the table**,
 //! and the table is a compile product — `nvs_types::commands::CommandTable`,
-//! built by the same `rule:programs/implementing` scan `rule:routing/routes-are-compiled-not-registered`'s routes are. The alternative
-//! this rejects is expanding those members while checking, which is what
-//! [`crate::script`]'s sibling `Core\Program::implementing` does: `help` takes a
+//! built by the same discovery scan (`rule:programs/autoload`) `rule:routing/routes-are-compiled-not-registered`'s routes are. The alternative
+//! this rejects is answering those members while checking, which is what
+//! `Core\Program::classes` does: `help` takes a
 //! `?string $name` a program is free to compute, so an expansion would have to
 //! fold every page the program could ask for and index them, and `run` reads
 //! the process's own argument vector, which no compile-time answer can hold.

@@ -267,7 +267,7 @@ const PROGRAM: &str = "<?nvs\nuse Core\\Command;\nuse Core\\Option;\nclass Deplo
 fn a_command_table_is_built_from_the_program_enumeration() {
     // The command table is `rule:routing/routes-are-compiled-not-registered`'s
     // table with the route swapped for a command, over the same
-    // `rule:programs/implementing` enumeration, so what is asserted is what the
+    // discovery scan (`rule:programs/autoload`), so what is asserted is what the
     // route table's own case asserts: the rows exist, they are in load order, and
     // they are reachable through `ExprTypeTable` — the channel every
     // whole-program fact crosses to `nvs-ir` by. Nothing reads them back yet;

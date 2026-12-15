@@ -705,15 +705,6 @@ pub(crate) fn resolved_where(
                     out.extend(resolved_where(arm, env, keep));
                 }
             }
-            // The enumeration is an array literal of `new` expressions, so it
-            // constructs every class it lists.
-            ExprInfo::ProgramInstances { classes, ctors }
-            | ExprInfo::ProgramInstancesWith { classes, ctors, .. }
-            | ExprInfo::ProgramConstructors { classes, ctors, .. } => {
-                for (class, ctor) in classes.iter().zip(ctors) {
-                    construct(class, ctor.as_ref(), &mut out);
-                }
-            }
             // A class query is a use of every class it lists. Its `create()`
             // runs a constructor only once a later stage lowers it.
             ExprInfo::ProgramClasses { classes, .. } => {

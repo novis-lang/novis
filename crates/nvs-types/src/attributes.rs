@@ -562,16 +562,12 @@ pub(crate) fn lookup<'e>(
 
 /// Which written type argument of `owner::member` names an attribute
 /// declaration: the `T` of `Core\Attributes::get` and `::all`, of
-/// `Core\Router\Match::attribute` and of `Core\Program::implementingWith`.
-/// [`lower_retrieval_arg`] lowers that argument.
+/// and of `Core\Router\Match::attribute`. [`lower_retrieval_arg`] lowers that
+/// argument.
 pub(crate) fn declaration_arg(owner: &nvs_hir::QName, member: &str) -> Option<usize> {
-    if crate::retrieval::is_retrieval(owner, member)
-        || nvs_stdlib::registry::takes_route_attributes(owner.as_str(), member)
-    {
-        return Some(0);
-    }
-    (crate::program::is_enumeration(owner, member) && crate::program::is_joined(member))
-        .then_some(1)
+    (crate::retrieval::is_retrieval(owner, member)
+        || nvs_stdlib::registry::takes_route_attributes(owner.as_str(), member))
+    .then_some(0)
 }
 
 /// The full name of the attribute declaration a type argument names, a

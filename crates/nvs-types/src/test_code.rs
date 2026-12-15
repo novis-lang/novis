@@ -156,11 +156,11 @@ pub(crate) fn record_type(qname: &QName, env: &mut Env<'_>) {
     }
 }
 
-/// The classes `Core\Program::implementing`, `implementingWith` and `constructors` list for
-/// `selector`: [`nvs_hir::implementors`] without the test-only ones, in every build. A program
-/// then lists the same classes under `nvs test` as in production.
+/// The classes `Core\Program::classes<T>` lists for `selector`, before its filters:
+/// [`nvs_hir::implementors`] without the test-only ones, in every build. A program then lists
+/// the same classes under `nvs test` as in production.
 ///
-/// Only a class whose file has `discoverable` is listed (`rule:programs/implementing`). The
+/// Only a class whose file has `discoverable` is listed (`rule:programs/classes`). The
 /// entry and a file a `require` names have every feature. A class whose declaration cannot be
 /// found is not listed.
 pub(crate) fn listed_implementors(selector: &QName, env: &Env<'_>) -> Vec<QName> {

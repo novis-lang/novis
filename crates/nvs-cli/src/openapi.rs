@@ -23,8 +23,8 @@
 //! [`BTreeMap`] built here rather than left to the JSON map's own: paths
 //! sorted by their written text, and the operations within a path sorted by
 //! lowercased verb. Everything else is a fixed member list or the row order the
-//! table was built in, which `rule:programs/implementing` already makes independent of
-//! filesystem enumeration.
+//! table was built in, which follows the full class name as `rule:programs/classes`'s
+//! listing does, and so never depends on filesystem enumeration.
 //!
 //! ## Bounds
 //!

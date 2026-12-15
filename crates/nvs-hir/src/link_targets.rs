@@ -10,7 +10,7 @@
 //! and keeps what [`read`] takes out of it: the class's methods, and each
 //! `#[Route]` with its path and the parameters it binds. Nothing in the file is
 //! collected into the symbol table, so its classes never join the route table,
-//! `implementing<T>()` or any lowering. The file is in the program's
+//! `Core\Program::classes<T>()` or any lowering. The file is in the program's
 //! [`nvs_diagnostics::SourceMap`], so its content joins the unit's revalidation
 //! set exactly as a compiled file's does.
 //!

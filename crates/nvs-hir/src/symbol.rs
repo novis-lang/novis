@@ -31,7 +31,7 @@ pub enum SymbolKind {
     /// An `attribute Name on … { … }` declaration at file or namespace
     /// scope (`rule:attributes/an-attribute-is-declared-with-its-sites`). It
     /// is a name of its own kind, not a type: only `#[`, a retrieval's type
-    /// argument and an `implementingWith` argument name it.
+    /// argument and a `Core\Program::classes` `withAttribute` value name it.
     Attribute,
     /// An `extend T as Name { … }` block
     /// (`rule:classes/an-extend-block-adds-members-to-a-type`). It is a name of

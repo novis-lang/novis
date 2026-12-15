@@ -2211,8 +2211,8 @@ fn produced(text: &str) -> HelperResult {
 /// is either a prepared path in [`link`]'s symbols or a compile error.
 ///
 /// A throw rather than an abort, and that is the difference from
-/// [`crate::program`]: `implementing<T>()` is expanded away in `nvs check`, so
-/// reaching its helper is a compiler bug. These are ordinary runtime members,
+/// [`crate::program`]: `Core\Program::classes<T>()` is answered in `nvs check`,
+/// so reaching its helper is a compiler bug. These are ordinary runtime members,
 /// so the throw is a real answer a program can catch
 /// (`rule:routing/link-target-and-params-are-checked`).
 fn no_such_route(member: &str) -> Fault {

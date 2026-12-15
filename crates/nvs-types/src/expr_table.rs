@@ -230,9 +230,6 @@ crate::record::codec_enum!(ExprInfo {
     33 => PropertyPath { class, nodes },
     34 => StringHoles { whole, nodes },
     35 => KeyedProperty { class, ty },
-    36 => ProgramInstances { classes, ctors },
-    37 => ProgramInstancesWith { classes, ctors, payloads },
-    38 => ProgramConstructors { classes, ctors, params },
     39 => RouteLink { call, link },
     40 => RouteIs { call, handler },
     41 => AnonFn { class, captures, return_ty },
@@ -1769,84 +1766,13 @@ pub enum ExprInfo {
         /// public property at all, a class whose keys have no value.
         ty: TypeId,
     },
-    /// `Core\Program::implementing<T>()`, keyed by the call's own span —
-    /// `rule:programs/implementing`'s enumeration, already answered.
-    ///
-    /// The sibling of [`ExprInfo::CoreConst`] for a fold whose answer is not a
-    /// constant: the rule expands the call "to an array literal of `new`
-    /// expressions", and a `new` allocates. So what is recorded is the *list*
-    /// rather than a value, and `nvs-ir` emits one `InstKind::New` per entry
-    /// into one `InstKind::ArrayNew` — exactly the instructions the array
-    /// literal a program could have written by hand lowers to, which is what
-    /// makes the instances per-request like any other object
-    /// (`rule:security/isolate-shares-nothing`).
-    ///
-    /// Recorded *instead of* [`ExprInfo::Call`] for the same span, for
-    /// [`crate::retrieval`]'s reason: one span carries one entry, and
-    /// `nvs-ir` would otherwise lower the call it was told to replace.
-    /// `nvs_stdlib::program` registers a body that aborts if one ever does.
-    ProgramInstances {
-        /// Every non-abstract class implementing the written interface, sorted
-        /// by fully-qualified name — `nvs_hir::implementors`' answer verbatim,
-        /// so the order is `rule:programs/implementing`'s rather than the filesystem's.
-        classes: Vec<QName>,
-        /// Each entry's resolved `constructor` call, or `None` where the class
-        /// declares none — [`ExprInfo::New`]'s `ctor` exactly, and resolved
-        /// here for its reason: `nvs-ir` cannot re-walk the hierarchy to find
-        /// the declaring class, and it materializes the defaults an empty
-        /// argument list leaves to the constructor from the call's slots. One
-        /// entry per `classes` entry, in the same order.
-        ctors: Vec<Option<ResolvedCall>>,
-    },
-    /// `Core\Program::implementingWith<I, T>($member)` —
-    /// `rule:programs/implementing-with`'s join of [`Self::ProgramInstances`]
-    /// with one attribute retrieval per class, already answered.
-    ///
-    /// The same list as the enumeration, plus what
-    /// `rule:attributes/retrieval-folds-while-checking`'s `get<T>` folds for
-    /// each class's named member: the one matching payload as a
-    /// [`ConstArg::Shape`], or [`ConstArg::Null`]. `nvs-ir` emits one
-    /// `{instance, attribute}` shape row per entry into one array, so the
-    /// instances are per-request exactly as the enumeration's are and the
-    /// payloads are the constants a `get<T>` call would have been replaced by.
-    ProgramInstancesWith {
-        /// [`Self::ProgramInstances`]'s `classes`.
-        classes: Vec<QName>,
-        /// [`Self::ProgramInstances`]'s `ctors`.
-        ctors: Vec<Option<ResolvedCall>>,
-        /// One entry per `classes` entry, in the same order: that class's
-        /// folded payload, or `null`.
-        payloads: Vec<ConstArg>,
-    },
-    /// `Core\Program::constructors<T, C>()` — `rule:programs/constructors`'
-    /// typed constructors, already answered.
-    ///
-    /// The enumeration's list, each class beside the constructor its `make`
-    /// callable calls. `nvs-ir` emits one `{class, make}` shape row per entry
-    /// into one array, and each `make` is a callable object of a class
-    /// synthesized for it, whose `invoke` takes `params` and writes the `new`.
-    /// Nothing is built until a `make` is called.
-    ProgramConstructors {
-        /// [`Self::ProgramInstances`]' `classes`.
-        classes: Vec<QName>,
-        /// Each entry's `constructor`, resolved as `new C(<one argument per
-        /// entry of params>)` resolves it — so `arg_slots` names one
-        /// parameter per entry of `params`, and `nvs-ir` fills the rest from
-        /// `defaults` as for any call that stops short. `None` where the
-        /// class declares no constructor, which the checker allows only for
-        /// an empty `params`.
-        ctors: Vec<Option<ResolvedCall>>,
-        /// `C`'s parameter types, left to right — every `make` callable's own
-        /// parameter list.
-        params: Vec<TypeId>,
-    },
     /// `Core\Program::classes<T, C>(…)` — `rule:programs/classes`' query,
     /// already answered.
     ///
-    /// Recorded instead of [`ExprInfo::Call`], as [`Self::ProgramInstances`]
-    /// is. `nvs-ir` does not lower it yet: the constant array of
-    /// `Core\Program\FoundClass` rows is a later stage's, and the registered
-    /// body aborts if a call ever reaches it.
+    /// Recorded *instead of* [`ExprInfo::Call`] for the same span, for
+    /// [`crate::retrieval`]'s reason: one span carries one entry, and `nvs-ir`
+    /// would otherwise lower the call it was told to replace.
+    /// `nvs_stdlib::program` registers a body that aborts if one ever does.
     ProgramClasses {
         /// Every listed class, matching every filter, sorted by full name.
         classes: Vec<QName>,
@@ -1885,7 +1811,7 @@ pub enum ExprInfo {
     ///
     /// Recorded *over* the [`ExprInfo::Call`] the same span already carries,
     /// rather than instead of it, and that is the difference from
-    /// [`ExprInfo::ProgramInstances`]: the fold cannot run where the call is
+    /// [`ExprInfo::ProgramClasses`]: the fold cannot run where the call is
     /// typed, because the route it names may be declared in a file the table's
     /// scan has not reached yet. So [`crate::links`] records the site during the
     /// walk and resolves it against the finished table afterwards, and the

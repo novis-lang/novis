@@ -25,7 +25,7 @@
 //! The graph answers in two directions. [`implements_interface`] asks it
 //! downward — does this one name reach that one — and every member lookup in
 //! `nvs-types` rides on that. [`implementors`] asks it upward — which names
-//! reach *this* one — which is `rule:programs/implementing`'s `Core\Program::implementing<T>()`
+//! reach *this* one — which is `rule:programs/classes`'s `Core\Program::classes<T>()`
 //! and, through the same enumeration, `rule:routing/routes-are-compiled-not-registered`'s route table. The upward
 //! question is why a link record carries [`ClassLinks::concrete`]: it is the
 //! only one whose answer excludes an abstract class.
@@ -234,8 +234,8 @@ pub struct ClassLinks {
     /// one.
     ///
     /// It lives on the edge record rather than on [`crate::Symbol`] because
-    /// the one question that asks it — [`implementors`], `rule:programs/implementing`'s
-    /// "non-abstract classes implementing `T`" — is already walking this
+    /// the one question that asks it — [`implementors`], `rule:programs/classes`'s
+    /// "an abstract class is never listed" — is already walking this
     /// graph for the `implements` half of the same answer, and a second
     /// table consulted per candidate would be a second place for the two to
     /// disagree.
@@ -1748,11 +1748,10 @@ fn find_in_ancestors_rec<'a, T>(
 }
 
 /// Every non-abstract class in `graph` that satisfies `target`, sorted by
-/// fully-qualified name — `rule:programs/implementing`'s enumeration, and the list
-/// `Core\Program::implementing<T>()` expands to one `new` expression per
-/// entry of.
+/// fully-qualified name — the membership of `rule:programs/classes`'s query:
+/// `Core\Program::classes<T>()` gives one row per entry, before its filters.
 ///
-/// The sort is what `rule:programs/implementing` asks for by name: the order must not depend on
+/// The sort is what `rule:programs/classes` asks for by name: the order must not depend on
 /// filesystem enumeration, since the same program compiled on two machines
 /// otherwise runs its modules in two orders. It compares segments rather
 /// than the rendered string, matching [`crate::AutoloadMap::render`]'s own
@@ -1768,7 +1767,7 @@ fn find_in_ancestors_rec<'a, T>(
 ///
 /// The answer is over the declarations the graph *holds*. What makes that
 /// "every class the program declares" rather than "every class something
-/// required" is `rule:programs/implementing`'s scan: [`crate::AutoloadMap::enumerate`] names the
+/// required" is the discovery scan (`rule:programs/autoload`): [`crate::AutoloadMap::enumerate`] names the
 /// files, `crate::requires` loads them, and this runs over the graph that
 /// results.
 #[must_use]
@@ -2287,8 +2286,8 @@ mod tests {
         );
     }
 
-    /// `rule:programs/implementing`'s three words, one assertion each: *non-abstract*,
-    /// *classes*, *implementing `T`*. The fixture declares one of everything
+    /// `rule:programs/classes`'s membership, one assertion each: never
+    /// abstract, a class, and `is` a `T`. The fixture declares one of everything
     /// the filter has to drop — an abstract implementor, the interface
     /// itself, an unrelated class — and the answer is asserted whole rather
     /// than by membership, so a filter that lets one through fails here.
@@ -2309,7 +2308,7 @@ mod tests {
         );
     }
 
-    /// The sort is `rule:programs/implementing`'s own requirement and not a convenience: the
+    /// The sort is `rule:programs/classes`'s own requirement and not a convenience: the
     /// order must not depend on filesystem enumeration, and a `FxHashMap`
     /// iteration order is exactly the kind of thing that varies. Declaration
     /// order here is the reverse of the answer's, so an implementation that
@@ -2344,9 +2343,9 @@ mod tests {
     /// over segments compares `Sub` against `SubA` and answers the other
     /// way. The cross-namespace case above cannot pin this: every pair in it
     /// sorts identically under either key, so both implementations pass it.
-    /// `rule:programs/implementing` asks only that the order not depend on filesystem
-    /// enumeration; which of the two candidate orders is the answer is
-    /// decided here, on the ground that a qualified name is a path and a
+    /// `rule:programs/classes` orders by the full class name so that the order
+    /// never depends on filesystem enumeration; which of the two candidate
+    /// orders that name gives is decided here, on the ground that a qualified name is a path and a
     /// path orders by segment.
     #[test]
     fn an_interface_enumeration_is_sorted_by_qualified_name() {
@@ -2377,9 +2376,9 @@ mod tests {
     /// dropped. The [`ClassLinks::concrete`] flags are asserted beside the
     /// enumeration because they are what the filter reads, so a graph that
     /// recorded `abstract` wrongly fails here on the field rather than on the
-    /// answer three steps later. `rule:programs/implementing` expands to `new`
-    /// expressions, which is
-    /// why an abstract class in the answer is a program that cannot run.
+    /// answer three steps later. A row of `rule:programs/classes`'s query can
+    /// `create()` its class, which is why an abstract class in the answer is
+    /// a program that cannot run.
     #[test]
     fn an_abstract_class_is_not_enumerated() {
         let (graph, diags) = resolve(concat!(
@@ -2428,7 +2427,7 @@ mod tests {
         );
     }
 
-    /// `rule:programs/implementing` over an abstract class: the class itself
+    /// `rule:programs/classes` over an abstract class: the class itself
     /// and the abstract class below it are dropped, and the concrete class
     /// reached only through that abstract one is listed. The answer is
     /// asserted whole, so a walk that stopped at the abstract intermediate
@@ -2450,7 +2449,7 @@ mod tests {
         );
     }
 
-    /// `rule:programs/implementing`: a concrete `T` is in its own list,
+    /// `rule:programs/classes`: a concrete `T` is in its own list,
     /// beside its subclasses, and a class with no subclasses lists itself
     /// alone.
     #[test]

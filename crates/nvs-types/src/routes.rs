@@ -778,7 +778,8 @@ pub struct EnumCapture {
 /// `rule:routing/precedence-is-structural` makes the path key a shape rather than
 /// the written text. Order is what makes the pair deterministic — a duplicate is
 /// always reported at the row that arrives second, and the load order it arrives
-/// in does not depend on filesystem enumeration (`rule:programs/implementing`).
+/// in does not depend on filesystem enumeration: the scan loads files sorted by
+/// full name, the order `rule:programs/classes` lists classes in.
 ///
 /// The table also carries the unit's one mark about how it is served: whether
 /// the program calls `Core\Router::dispatch` anywhere

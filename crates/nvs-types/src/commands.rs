@@ -4,7 +4,7 @@
 //! # Why these are recognized names rather than shape aliases
 //!
 //! `rule:tooling/commands-are-compiled` builds a *table* from them while compiling — the same
-//! `rule:programs/implementing` scan `rule:routing/routes-are-compiled-not-registered`'s route table is built by — so a userland
+//! discovery scan (`rule:programs/autoload`) `rule:routing/routes-are-compiled-not-registered`'s route table is built by — so a userland
 //! `type Command = { name: string };` must not contribute a command however it is
 //! spelled. That is exactly
 //! `rule:core-classes/derive-attribute`'s rule, so both
@@ -37,7 +37,7 @@
 //!
 //! **The whole program at once**, from the end of [`crate::check::check_program`]:
 //! [`check_table`] reports `rule:tooling/commands-are-compiled`'s duplicate command name. It is a
-//! question about the enumeration rather than about a declaration — `rule:programs/implementing`'s scan is what brings two files' commands into one program — so it waits
+//! question about the enumeration rather than about a declaration — the discovery scan (`rule:programs/autoload`) is what brings two files' commands into one program — so it waits
 //! for every file, exactly as [`crate::routes::check_table`] does.
 //!
 //! **Every method, from [`crate::attributes`]' own walk:**
@@ -444,7 +444,8 @@ pub struct Command {
 /// attached to it, and a map would drop the row that error is reported
 /// against. Order is what makes the pair deterministic — the collision is
 /// always reported at the row that arrives second, and the load order does not
-/// depend on filesystem enumeration (`rule:programs/implementing`).
+/// depend on filesystem enumeration: the scan loads files sorted by full name,
+/// the order `rule:programs/classes` lists classes in.
 #[derive(Clone, Debug, Default)]
 pub struct CommandTable {
     rows: Vec<Command>,
@@ -646,7 +647,7 @@ fn collect_command(attr: &Attribute, handler: &str, args: &[CommandArg], env: &m
 /// name.
 ///
 /// Run once at the end of [`crate::check::check_program`] rather than as each
-/// class is walked, because `rule:programs/implementing`'s scan is what puts two files'
+/// class is walked, because the discovery scan (`rule:programs/autoload`) is what puts two files'
 /// commands in the same program — the same reason
 /// [`crate::routes::check_table`] waits, and the reason the table accumulates
 /// across the files rather than per file.

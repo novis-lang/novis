@@ -2,7 +2,7 @@
 //!
 //! `rule:tooling/commands-are-compiled`
 //! builds the table *while compiling*, from the `#[Command]` methods the
-//! `rule:programs/implementing` scan found, and this class is the whole of what a program does with
+//! discovery scan (`rule:programs/autoload`) found, and this class is the whole of what a program does with
 //! it. `nvs_runtime::commands` is the table as a running program holds it, and
 //! its module doc owns why the rows cross the boundary at all rather than being
 //! folded while checking — the short version is that `help`'s `?string $name`

@@ -569,9 +569,8 @@ codes! {
     /// A declaration's attached-attribute list is fully static, so "which one
     /// did I get?" is a question this compiler answers rather than one a test
     /// run answers. `::all<T>` is the member that wants every match, and the
-    /// help names it. `Core\Program::implementingWith` and
-    /// `Core\Router\Match::attribute` report it for the same mistake on one
-    /// listed class or one routed method.
+    /// help names it. `Core\Router\Match::attribute` reports it for the same
+    /// mistake on one routed method.
     pub const E_ATTRIBUTE_RETRIEVAL_AMBIGUOUS: Code = Code::new("E0728").card(
         "This declaration has more than one attribute of the kind you asked for, so `get` cannot \
          choose one. Call `Core\\Attributes::all` to get every one.",
@@ -828,46 +827,42 @@ codes! {
          have either type, and a variable cannot store the result of a `void` call.",
     );
 
-    /// `Core\Program::implementing<T>()`'s type argument is neither an
-    /// interface nor a class.
+    /// `Core\Program::classes<T>()`'s type argument, or one of its `alsoIs`
+    /// entries, is neither an interface nor a class.
     ///
-    /// `rule:programs/implementing`: the type argument is what gives
-    /// `$module->register($this)` a static type, where
+    /// `rule:programs/classes`: `T` is the type of `$class->create()`, which
+    /// gives `$class->create()->register($this)` a static type, where
     /// [`E_METHOD_ON_ERASED_RECEIVER`]'s `object` is opaque and a shape
     /// describes data rather than methods. An interface and a class both give
-    /// one. An enum, a shape or a scalar written here would enumerate
-    /// something nothing could then be *called* on, so the answer would be an
-    /// array nobody can use.
+    /// one, and membership is `is` for both. An enum, a shape or a scalar
+    /// written here would list nothing a program could create or call.
     ///
-    /// Reported where the type argument is written, in the same pass that
-    /// expands the call, because the expansion needs the answer anyway.
+    /// Reported where the type argument or the `alsoIs` entry is written, in
+    /// the pass that answers the query, because the answer needs it anyway.
     pub const E_PROGRAM_TYPE_ARG_NOT_A_CLASS_OR_INTERFACE: Code = Code::new("E0743").card(
-        "The type argument of `Core\\Program::implementing` must be an interface or a class. \
-         Write the interface the classes implement or the class they extend, for example \
-         `implementing<Module>()`.",
+        "The type argument of `Core\\Program::classes`, and each entry of its `alsoIs` filter, \
+         must be an interface or a class. Write the interface the classes implement or the class \
+         they extend, for example `classes<Module>()`.",
     );
 
-    /// A class the enumeration would instantiate declares a constructor that
-    /// takes arguments.
+    /// A `create()` on a row of a `Core\Program::classes` query without a
+    /// written `C` reaches a listed class whose constructor needs arguments.
     ///
-    /// `rule:programs/implementing`: "Each such class needs a no-argument constructor; a
-    /// diagnostic names any that does not, and dependencies arrive through the
-    /// type argument's own methods instead." The call expands to one `new`
-    /// expression per listed class and there is no call site to write arguments
-    /// at, so this is refused rather than defaulted — a constructor parameter
-    /// with a default would otherwise make the enumeration silently pick it.
+    /// `rule:programs/classes`: without `C`, `create()` takes no arguments, so
+    /// a constructor that needs one could not be called. The check joins each `create()` with every query of the row's type once
+    /// the whole program is checked, so a query that never creates lists such
+    /// a class freely.
     ///
-    /// The primary span is the *call*, not the offending declaration: the
-    /// program being compiled is the one that asked for the enumeration, and
-    /// the implementing class may be in a file this program only reached
-    /// through `rule:programs/implementing`'s scan. The class is named in the message and in the help.
+    /// The primary span is the `create()` call, not the offending declaration:
+    /// that is where the program asked for an instance, and the class may be in
+    /// a file this program only reached through the query's scan. The class is
+    /// named in the message and in the help.
     pub const E_PROGRAM_IMPLEMENTOR_NEEDS_NO_ARGUMENT_CONSTRUCTOR: Code = Code::new("E0744").card(
-        "`Core\\Program::implementing` and `create()` on a row of `Core\\Program::classes` \
-         create each class with no arguments. This class has a constructor that needs arguments. \
-         For `classes`, the error is on the `create()` call. A query that never calls `create()` \
-         may list the class. To pass arguments, write the function type as the second type \
-         argument: `classes<Plugin, callable(Config): Plugin>()`. Or remove the constructor's \
-         parameters.",
+        "`create()` on a row of `Core\\Program::classes` creates each class with no arguments. \
+         This class has a constructor that needs arguments. The error is on the `create()` call. \
+         A query that never calls `create()` may list the class. To pass arguments, write the \
+         function type as the second type argument: \
+         `classes<Plugin, callable(Config): Plugin>()`. Or remove the constructor's parameters.",
     );
 
     /// Two `#[Option]`s of one `#[Command]` claim the same short or long
@@ -1022,7 +1017,7 @@ codes! {
     /// reference is. The table it is checked against is the whole program's,
     /// which is why the check runs after every file has been walked and not
     /// where the call is typed: the route may be declared in a file
-    /// `rule:programs/implementing`'s scan reaches later.
+    /// the discovery scan (`rule:programs/autoload`) reaches later.
     pub const E_LINK_METHOD_HAS_NO_ROUTE: Code = Code::new("E0754").card(
         "The method given to `Core\\Router::url` has no `#[Route]`. Pass the method that has \
          the route, or add a `#[Route]` to this method.",

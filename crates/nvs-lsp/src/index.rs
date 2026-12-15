@@ -3450,8 +3450,6 @@ impl SymbolIndex {
     ///   index does not hold, such as a `Core` interface the runtime calls;
     /// - it is a public property, which an encoder or a template may read by
     ///   name;
-    /// - it is a class with a type above it while the project calls
-    ///   `Core\Program::implementing`, `implementingWith` or `constructors`;
     /// - it is a class while the project calls `Core\Program::classes`, which
     ///   without a type lists every discoverable class
     ///   (`rule:programs/classes`);
@@ -3468,12 +3466,6 @@ impl SymbolIndex {
     /// safe to delete.
     #[must_use]
     pub fn unused(&self, path: &Path, scope: &Unused) -> Vec<&Declaration> {
-        let scanned = ["implementing", "implementingWith", "constructors"]
-            .iter()
-            .any(|member| {
-                self.by_use
-                    .contains_key(format!("Core\\Program::{member}").as_str())
-            });
         let queried = self.by_use.contains_key("Core\\Program::classes");
         let decls = self.declarations_in(path);
         decls
@@ -3499,8 +3491,7 @@ impl SymbolIndex {
                     | DeclKind::Interface
                     | DeclKind::Enum
                     | DeclKind::TypeAlias => {
-                        !(scanned && !declared.supertypes.is_empty())
-                            && !(queried && declared.kind == DeclKind::Class)
+                        !(queried && declared.kind == DeclKind::Class)
                             && !decls.iter().any(|member| {
                                 owner_of(&member.symbol) == Some(&*declared.symbol)
                                     && (self.used(member, scope)
@@ -5868,9 +5859,9 @@ fn occurrences<'a>(
         }
         // A `Core\Program` member the compiler answers records no call, so
         // its use is recorded here: the unused check reads it.
-        if let Some(member) = info.and_then(program_scan) {
+        if info.is_some_and(|info| matches!(info, ExprInfo::ProgramClasses { .. })) {
             found.push(Occurrence {
-                symbol: spelled.of(["Core\\Program::", member]),
+                symbol: spelled.of(["Core\\Program::", "classes"]),
                 site: site(path, flat_named(node)),
                 caller: caller(node.span),
             });
@@ -6482,18 +6473,6 @@ fn flat_named(node: walk::Flat<'_>) -> Span {
     }
     .unwrap_or(node);
     written.name.unwrap_or(written.span)
-}
-
-/// The `Core\Program` member a recorded scan names: the class query and the
-/// three enumeration members, each recorded in place of its call.
-fn program_scan(info: &ExprInfo) -> Option<&'static str> {
-    Some(match info {
-        ExprInfo::ProgramClasses { .. } => "classes",
-        ExprInfo::ProgramInstances { .. } => "implementing",
-        ExprInfo::ProgramInstancesWith { .. } => "implementingWith",
-        ExprInfo::ProgramConstructors { .. } => "constructors",
-        _ => return None,
-    })
 }
 
 /// Every `use` import one file of an analysis writes.

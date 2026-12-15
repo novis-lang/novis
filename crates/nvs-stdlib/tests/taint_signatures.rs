@@ -238,7 +238,7 @@ const KEYS_FROM: &[(&str, &str, KeysFrom)] = {
         (r"Core\Router", "methodsFor", Positions),
         (r"Core\Csv", "parse", Text),
         (r"Core\Task", "map", Subject),
-        (r"Core\Program", "implementingWith", Positions),
+        (r"Core\Program", "classes", Positions),
         (r"Core\Cli", "selectMany", Positions),
         (r"Core\Config", "setting", Text),
         (r"Core\Request", "queryParameters", Text),

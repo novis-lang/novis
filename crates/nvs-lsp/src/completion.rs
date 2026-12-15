@@ -324,7 +324,7 @@
 //! The directory is listed through
 //! `nvs_hir::autoload::entries_of` rather than by a filesystem call here, for
 //! two reasons. It is the listing the compiler resolves an `autoload` glob and
-//! the `implementing` scan with, so a name offered is a name resolution would
+//! the discovery scan of `Core\Program::classes` with, so a name offered is a name resolution would
 //! find, spelled as the disk spells it. And it keeps this module free of every
 //! direct filesystem read, which is what
 //! `rule:ide/completion-offers-only-what-the-compiler-derived` holds it to. The
@@ -1536,7 +1536,7 @@ fn prefixes(cursor: &Cursor<'_>, text_start: BytePos) -> Vec<CompletionItem> {
 /// A loaded class is read off the analysis, the same declarations and
 /// hierarchy the checker reads. A loadable one is read by
 /// [`nvs_hir::AutoloadMap::loadable_links`], from the files the map lists for
-/// `Core\Program::implementing<T>()`, and the same hierarchy walk decides
+/// `Core\Program::classes<T>()`, and the same hierarchy walk decides
 /// whether it is a `T`. Each request inside the literal lists every root and
 /// parses every file it lists that the program has not loaded. A class-name
 /// parameter offers no loadable class, because nothing loads the class its

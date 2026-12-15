@@ -335,7 +335,7 @@ pub(crate) fn run(bundle: Bundle) -> ExitCode {
 /// bundle and nothing at all on the machine that runs it
 /// (`rule:programs/no-runtime-autoload`: the file graph closes while
 /// compiling). A file under a root that no name reaches is carried as well,
-/// since that is what the source tree offers `Core\Program::implementing<T>()`
+/// since that is what the source tree offers `Core\Program::classes<T>()`
 /// and `rule:routing/routes-are-compiled-not-registered`'s route table. What it
 /// spends is the source bytes of every `.nvs` file under a declared root, once,
 /// in the artifact — a program autoloading a directory it does not use ships

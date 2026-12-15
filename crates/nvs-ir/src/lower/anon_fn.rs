@@ -609,8 +609,7 @@ pub(crate) struct PendingCallable {
 }
 
 /// What a [`PendingCallable`]'s `invoke` does: forward to the member a
-/// `(...)` named, or build one class, which is what each row's `make` of
-/// `rule:programs/constructors` does.
+/// `(...)` named.
 pub(crate) enum ThunkTarget {
     /// `rule:types/callable-values`'s forwarding call.
     Forward {
@@ -623,18 +622,6 @@ pub(crate) enum ThunkTarget {
         /// Whether the class side was a `class<T>` value, so [`FCC_DESC`]
         /// exists and the thunk dispatches on the descriptor it holds.
         through_class_reference: bool,
-    },
-    /// `new class(<the thunk's arguments>)`, with the constructor's own
-    /// defaults filling every parameter past them.
-    Build {
-        /// The class to allocate.
-        class: String,
-        /// Its constructor, resolved for exactly as many arguments as the
-        /// thunk takes, or `None` for a class that declares none.
-        ctor: Option<ResolvedCall>,
-        /// The thunk's parameter types as the checker holds them — `C`'s,
-        /// which is what a class-declared parameter is checked against.
-        param_tys: Vec<TypeId>,
     },
 }
 
@@ -685,13 +672,6 @@ pub(crate) enum ThunkTarget {
 /// it is passed. The callable object itself is bound under [`FN_SELF`], which
 /// is what makes [`Lowering::release_all_locals`] release it at every exit.
 ///
-/// # A thunk that builds
-///
-/// [`ThunkTarget::Build`] is the same object and the same frame, with a `new`
-/// where the forwarding call is: each argument is widened into the
-/// constructor's slot and transferred to it, the constructor's defaults fill
-/// the parameters past the thunk's own, and the frame answers the object.
-///
 /// # What a `void` target hands back
 ///
 /// Nothing, by the same seal every other `void` frame uses — a
@@ -723,31 +703,24 @@ pub(crate) fn lower_callable(
         params,
         span,
     } = pending;
-    let (ret, takes_receiver, through_class_reference) = match target {
-        ThunkTarget::Forward {
-            call,
-            takes_receiver,
-            through_class_reference,
-        } => (
-            erase_checked_ty(call.return_ty, checked_types),
-            *takes_receiver,
-            *through_class_reference,
-        ),
-        ThunkTarget::Build { .. } => (Ty::Object, false, false),
-    };
+    let ThunkTarget::Forward {
+        call,
+        takes_receiver,
+        through_class_reference,
+    } = target;
+    let (ret, takes_receiver, through_class_reference) = (
+        erase_checked_ty(call.return_ty, checked_types),
+        *takes_receiver,
+        *through_class_reference,
+    );
     // A method of an enum takes the case's integer as its receiver, and a `0`
     // in slot 0 when it is static (`super::lower_method_of`).
-    let enum_receiver = match target {
-        ThunkTarget::Forward { call, .. } => {
-            enums
-                .get(call.receiver_class())
-                .map(|info| match info.backing {
-                    nvs_types::EnumBacking::Int => crate::ty::EnumRepr::Int,
-                    nvs_types::EnumBacking::Uint => crate::ty::EnumRepr::Uint,
-                })
-        }
-        ThunkTarget::Build { .. } => None,
-    };
+    let enum_receiver = enums
+        .get(call.receiver_class())
+        .map(|info| match info.backing {
+            nvs_types::EnumBacking::Int => crate::ty::EnumRepr::Int,
+            nvs_types::EnumBacking::Uint => crate::ty::EnumRepr::Uint,
+        });
     let label = super::member_label(class, FN_INVOKE);
     let mut low = Lowering::of_method(&label, src, ret, exprs, checked_types, enums);
     let entry = low.new_block();
@@ -789,12 +762,10 @@ pub(crate) fn lower_callable(
         // `rule:classes/revocable-objects`: a method reference checks its
         // object each time it is called, not when it is made. `revoke` and
         // `isRevoked` check nothing, as a direct call of either does.
-        if let ThunkTarget::Forward { call, .. } = target {
-            let class = call.receiver_class().as_str();
-            let intrinsic = class == "Revocable" && matches!(&*call.method, "revoke" | "isRevoked");
-            if !intrinsic {
-                low.emit_revoked_check(entry, v, Ty::Object, class, &env);
-            }
+        let class = call.receiver_class().as_str();
+        let intrinsic = class == "Revocable" && matches!(&*call.method, "revoke" | "isRevoked");
+        if !intrinsic {
+            low.emit_revoked_check(entry, v, Ty::Object, class, &env);
         }
         v
     });
@@ -808,17 +779,9 @@ pub(crate) fn lower_callable(
     for (i, ty) in params.iter().enumerate() {
         let index = u32::try_from(i + 1).expect("far more parameters than a call could ever take");
         let (v, _) = low.emit(entry, *ty, InstKind::Param(index));
-        let declared = match target {
-            ThunkTarget::Forward { call, .. } => call.param_tys[i],
-            ThunkTarget::Build { param_tys, .. } => param_tys[i],
-        };
-        let checked = match target {
-            ThunkTarget::Forward { call, .. } => {
-                !(call.variadic && i + 1 >= call.param_tys.len())
-                    && !call.covariant.get(i).copied().unwrap_or(false)
-            }
-            ThunkTarget::Build { .. } => true,
-        };
+        let declared = call.param_tys[i];
+        let checked = !(call.variadic && i + 1 >= call.param_tys.len())
+            && !call.covariant.get(i).copied().unwrap_or(false);
         pending.push(checked.then_some(declared));
         if let Some(class) = checked_class(declared, checked_types) {
             class_checks.push((i, v, class));
@@ -840,53 +803,6 @@ pub(crate) fn lower_callable(
         cur = check_param_class(&mut low, cur, i, value, &class, *span, &mut env);
     }
 
-    let call = match target {
-        ThunkTarget::Forward { call, .. } => call,
-        ThunkTarget::Build {
-            class: built, ctor, ..
-        } => {
-            let value = build_thunk_body(
-                &mut low,
-                built,
-                ctor.as_ref(),
-                args,
-                params,
-                mark,
-                &mut env,
-                &mut cur,
-            );
-            low.release_all_locals(cur, &env, None);
-            low.seal(cur, Terminator::Return(Some(value)));
-            let mut classes = vec![thunk_class(class, false, false, None, *span, exprs)];
-            classes.append(&mut low.shapes);
-            // The frame label is this function's name, so the two share one string.
-            let fn_name = std::sync::Arc::clone(&low.fn_label);
-            let (blocks, stmt_spans, edge_spans, debug_slots, debug_catches) = low.finish();
-            return (
-                Function {
-                    name: fn_name,
-                    params: param_tys,
-                    ret,
-                    blocks,
-                    entry,
-                    stmt_spans,
-                    edge_spans,
-                    debug_slots,
-                    debug_catches,
-                    own_entry_loops: Vec::new(),
-                    form_candidates: Vec::new(),
-                    form_infos: Vec::new(),
-                    stub: None,
-                    param_checks: crate::ir::ParamChecks {
-                        pending,
-                        ..crate::ir::ParamChecks::default()
-                    },
-                    debug_returns_secret: true,
-                },
-                classes,
-            );
-        }
-    };
     let core_symbol = nvs_types::core_symbol_of(&call.class, &call.method);
     // The parameters the reference left out, a `Core` options bag and
     // anything after it, pass the defaults a direct call that omits them
@@ -1171,8 +1087,8 @@ fn pass_omitted_defaults(
     args.extend(rest.values);
 }
 
-/// [`ThunkTarget::Build`]'s body: `new built(<args>)`, with `ctor`'s defaults
-/// past them, answering the object.
+/// The body of `create()`'s function: `new built(<args>)`, with `ctor`'s
+/// defaults past them, answering the object.
 ///
 /// Each argument is the thunk's own parameter, staged as an owned temporary
 /// since `mark`, and is widened into the constructor's slot the way

@@ -1102,38 +1102,14 @@ pub(crate) fn infer_static_call(
         let name: &str = name;
         crate::zones::fold_builder(expr, name, args, env);
     }
-    // `rule:programs/implementing`'s enumeration, which is not a call at all once it has been
-    // answered — the arm above's reasoning, for a fold whose answer allocates.
-    // See [`crate::program`].
+    // `rule:programs/classes`' query, which is not a call at all once it has been
+    // answered — the arm above's reasoning, for a fold whose answer is a list of
+    // rows. It builds its row type from what it lists and its filters, since no
+    // registry row can state that type. See [`crate::program`].
     if let Some((qname, name, _)) = &resolved
-        && crate::program::is_enumeration(qname, name)
+        && crate::program::is_classes(qname, name)
     {
-        // The joined form's type is built from its two written arguments —
-        // no registry row can spell `array<{ instance: I, attribute: ?T }>`
-        // as a lowered type — so it answers the type itself.
-        // The class query builds its row type from what it lists and its
-        // filters, for the same reason.
-        if crate::program::is_classes(name) {
-            return crate::program::expand_classes(expr, &written, args, ctx, env);
-        }
-        if crate::program::is_joined(name) {
-            return crate::program::expand_with(
-                expr,
-                (&written, type_args),
-                args,
-                live,
-                scope,
-                ctx,
-                env,
-            );
-        }
-        // `constructors`' type is built from its written arguments too, for
-        // the same reason.
-        if crate::program::is_constructors(name) {
-            return crate::program::expand_constructors(expr, &written, ctx, env);
-        }
-        crate::program::expand(expr, &written, live, scope, ctx, env);
-        return sig.map_or_else(|| env.interner.mixed(), |s| s.return_ty);
+        return crate::program::expand_classes(expr, &written, args, ctx, env);
     }
     // `rule:routing/link-target-and-params-are-checked`'s link, and the one fold that is *not*
     // made here: the route a name written in the code asks for may be declared in a file the

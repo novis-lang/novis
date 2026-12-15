@@ -49,12 +49,13 @@
 //!   file is never compiled (`crate::link_targets`).
 //! - [`AutoloadMap::features_at`] gives a file the features of every folder
 //!   it lies in. A class gets route, command and test rows and a place in
-//!   `implementing<T>()` only from these.
-//! - [`AutoloadMap::enumerate_listed`] is the scan of
-//!   `rule:programs/implementing`: every name under the folders with `code`
+//!   `Core\Program::classes<T>()` only from these.
+//! - [`AutoloadMap::enumerate_listed`] is the discovery scan of
+//!   `rule:programs/autoload`: every name under the folders with `code`
 //!   and one of `routes`, `commands`, `tests` or `discoverable`. A folder with
 //!   only `code` or `links` is never listed. Only a program that calls
-//!   `Core\Program::implementing<T>()` or uses the route table pays for it.
+//!   `Core\Program::classes<T>()` or uses the route table pays for it
+//!   (`rule:programs/classes`).
 //!
 //! **The file name is compared exactly.** A case-insensitive file system
 //! opens `mailer.nvs` for `Mailer`. That is a miss here, not a diagnostic,
@@ -126,7 +127,7 @@ pub enum Feature {
     Commands,
     /// Its `#[Test]` methods run in this program's `nvs test`.
     Tests,
-    /// Its classes are listed by `implementing<T>()` and its siblings.
+    /// Its classes are listed by `Core\Program::classes<T>()`.
     Discoverable,
     /// `Core\Router` may link to its routes.
     Links,
@@ -227,7 +228,7 @@ impl Features {
 
     /// Whether a scan lists the folder: it has `routes`, `commands`, `tests`
     /// or `discoverable`. A folder with only `code` or `links` is never
-    /// listed (`rule:programs/implementing`).
+    /// listed (`rule:programs/autoload`).
     #[must_use]
     pub const fn is_listed(self) -> bool {
         self.has(Feature::Routes)
@@ -271,7 +272,7 @@ impl FromIterator<Feature> for Features {
 
 /// The features of each file a program loaded out of an `autoload` folder
 /// (`rule:programs/autoload`). A class gets route, command and test rows, and
-/// a place in `implementing<T>()`, only from the features of its file.
+/// a place in `Core\Program::classes<T>()`, only from the features of its file.
 ///
 /// A file that is not here has every feature: the entry, and each file a
 /// `require` names, since `require` names the file directly. So does a file of
@@ -1218,10 +1219,10 @@ impl AutoloadMap {
 
     /// Every name the roots declare, sorted by fully-qualified name —
     /// [`Self::resolve`] run in the other direction, and the one place
-    /// resolution is not lazy (`rule:programs/implementing`).
+    /// resolution is not lazy (`rule:programs/autoload`).
     ///
-    /// `Core\Program::implementing<T>()` and `rule:routing/routes-are-compiled-not-registered`'s compile-time route
-    /// table are its only callers, under `rule:programs/implementing`'s opt-in rule: a program
+    /// `Core\Program::classes<T>()` and `rule:routing/routes-are-compiled-not-registered`'s compile-time route
+    /// table are its only callers, under `rule:programs/classes`'s opt-in rule: a program
     /// writing neither never calls this and never pays the directory
     /// listing. What comes back is the *file* set. Which of those files
     /// declares a class satisfying anything is
@@ -1536,7 +1537,7 @@ pub fn listed_names(dir: &Path) -> Option<Vec<String>> {
 /// directory, sorted by name, or `None` for a directory there is nothing to
 /// list.
 ///
-/// This is the listing a path with a `*` and `rule:programs/implementing`'s scan read,
+/// This is the listing a path with a `*` and the discovery scan (`rule:programs/autoload`) read,
 /// unfiltered. An
 /// editor offers names out of it while a `require` or `autoload` written path
 /// is being written, so what it offers is what resolution would find.

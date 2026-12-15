@@ -561,7 +561,7 @@ pub(crate) struct Env<'a> {
     ///
     /// Beside [`Self::routes`] and threaded exactly as it is, for its reason:
     /// the error [`crate::commands::check_table`] reports is a collision
-    /// *between* declarations, and `rule:programs/implementing`'s scan is what puts the two
+    /// *between* declarations, and the discovery scan (`rule:programs/autoload`) is what puts the two
     /// colliding files in the same program.
     pub commands: &'a mut crate::commands::CommandTable,
     /// `rule:routing/link-target-and-params-are-checked`'s `Core\Router::url`/`urlAbsolute` sites, as the walk

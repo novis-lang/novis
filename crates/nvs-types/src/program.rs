@@ -1,17 +1,12 @@
-//! `rule:programs/implementing`: `Core\Program::implementing<T>()`, answered
-//! here rather than at run time.
+//! `rule:programs/classes`: `Core\Program::classes<T, C>()`, answered here
+//! rather than at run time.
 //!
 //! The sibling of [`crate::retrieval`], and the same pass shape for the same
 //! reason: the question has an answer before the program starts, so the call
-//! is **replaced** with it. What differs is that the answer is not a constant.
-//! The rule expands the call to an array literal of `new` expressions — one per
-//! non-abstract class in the program implementing `T`, sorted by
-//! fully-qualified name — and a `new` allocates. So this records
-//! [`ExprInfo::ProgramInstances`] — the list — where retrieval records
-//! [`crate::expr_table::ExprInfo::CoreConst`], and `nvs-ir` emits the `new`s
-//! and the array. The instances are therefore per-request like any other
-//! object and nothing crosses an isolate boundary
-//! (`rule:security/isolate-shares-nothing`).
+//! is **replaced** with it. [`expand_classes`] lists every matching class and
+//! records [`ExprInfo::ProgramClasses`] where an ordinary call records
+//! [`ExprInfo::Call`]. `nvs-ir` lowers a query without `withAttribute` to one
+//! constant-array read, and one with it to rows built where the call stands.
 //!
 //! # The scan already happened
 //!
@@ -21,62 +16,40 @@
 //! opt-in: a program that calls no discovery member performs no scan at all —
 //! and `nvs_hir::implementors` filters the resulting class graph. By the
 //! time this pass runs, `Env::graph` holds every declaration the answer is
-//! drawn from, so the whole of this module is a lookup and two refusals.
+//! drawn from, so this module is a lookup, the filters and the checks of
+//! `create()` and `matches`.
 //!
-//! The two refusals are each reported at the call: `T` must be an interface
-//! or a class (`E0743`), and every class the enumeration would instantiate
-//! needs a no-argument constructor (`E0744`). A constructor the call's site
-//! cannot see is `E0471`, as a written `new` is. Their own `Code` doc comments
-//! own why each is refused rather than worked around.
-//!
-//! `rule:programs/constructors`' `constructors<T, C>()` is the third member,
-//! and the one that lifts the second refusal: it builds nothing, so it lists
-//! the same classes with one callable each, and a constructor is refused only
-//! where `C`'s parameters cannot call it (`E0839`), or where `C` is not a
-//! callable returning `T` (`E0838`).
+//! Each check is reported at the call: `T` must be an interface or a class
+//! (`E0743`), `C` must be a callable returning `T` (`E0838`), every filter is
+//! a non-empty literal (`E1027`), and a `create()` call fits every listed
+//! constructor (`E0744`, `E0839`, `E0471`).
 
 use nvs_diagnostics::{Diagnostic, Span, code};
 use nvs_hir::{QName, SymbolKind};
-use nvs_syntax::ast::{CallArgs, ClassTarget, Expr, ExprKind, Type};
+use nvs_syntax::ast::{CallArgs, ClassTarget, Expr, ExprKind};
 
-use crate::defaults::ConstArg;
-use crate::expr::args::check_args_typed;
 use crate::expr::calls::resolved_call;
 use crate::expr::is_assignable;
 use crate::expr::members::{check_method_visibility, class_qname_of, resolve_class};
 use crate::expr_table::{ArgSlot, CreateSite, ExprInfo, FoundMatch, ResolvedCall};
 use crate::locals::{Live, LocalScope};
-use crate::retrieval::{fold_payload, matching, sites_for};
-use crate::signatures::{resolve_method, resolve_method_ref, resolve_property};
-use crate::ty::{ShapeField, Ty, TypeId};
+use crate::retrieval::fold_payload;
+use crate::signatures::{resolve_method, resolve_method_ref};
+use crate::ty::{Ty, TypeId};
 use crate::{Ctx, Env};
 
 /// The one class this pass answers for.
 const OWNER: &str = r"Core\Program";
 
-/// The joined enumeration, `rule:programs/implementing-with`'s member.
-const WITH: &str = "implementingWith";
-
-/// The typed constructors, `rule:programs/constructors`' member.
-const CONSTRUCTORS: &str = "constructors";
-
 /// The class query, `rule:programs/classes`' member.
 const CLASSES: &str = "classes";
 
-/// Whether `owner::member` is an enumeration — the same nominal test
+/// Whether `owner::member` is the class query — the same nominal test
 /// [`crate::retrieval::is_retrieval`] makes, against a resolved [`QName`]
-/// rather than against what the call site spelled. Four members answer:
-/// `implementing`, expanded by [`expand`], `implementingWith`, expanded by
-/// [`expand_with`], `constructors`, expanded by [`expand_constructors`], and
-/// `classes`, expanded by [`expand_classes`].
-pub(crate) fn is_enumeration(owner: &QName, member: &str) -> bool {
-    owner.as_str() == OWNER && matches!(member, "implementing" | WITH | CONSTRUCTORS | CLASSES)
-}
-
-/// Whether `member` is the class query, which [`expand_classes`] answers with
-/// a type of its own.
-pub(crate) fn is_classes(member: &str) -> bool {
-    member == CLASSES
+/// rather than against what the call site spelled. [`expand_classes`]
+/// answers it with a type of its own.
+pub(crate) fn is_classes(owner: &QName, member: &str) -> bool {
+    owner.as_str() == OWNER && member == CLASSES
 }
 
 /// Whether the call `label` names may leave out its type arguments.
@@ -84,371 +57,6 @@ pub(crate) fn is_classes(member: &str) -> bool {
 /// class, and without `C` its `create()` takes no arguments.
 pub(crate) fn optional_type_args(label: Option<(&QName, &str)>) -> bool {
     label.is_some_and(|(owner, member)| owner.as_str() == OWNER && member == CLASSES)
-}
-
-/// Whether `member` is the typed-constructor form, which
-/// [`expand_constructors`] answers with a type of its own.
-pub(crate) fn is_constructors(member: &str) -> bool {
-    member == CONSTRUCTORS
-}
-
-/// Whether `member` is the joined form, which [`expand_with`] answers with a
-/// type of its own rather than the registry row's.
-pub(crate) fn is_joined(member: &str) -> bool {
-    member == WITH
-}
-
-/// Resolves one enumeration and records its answer against the call's own
-/// span, as the [`ExprInfo::ProgramInstances`] `nvs-ir` materializes the
-/// array literal from.
-///
-/// Records nothing where the call is refused: a diagnostic has been reported,
-/// and `nvs-ir` never reaches a unit that failed to check.
-pub(crate) fn expand(
-    call: &Expr,
-    written: &[TypeId],
-    live: &mut Live,
-    scope: &LocalScope,
-    ctx: &Ctx<'_>,
-    env: &mut Env<'_>,
-) {
-    let Some(want) = written.first().copied() else {
-        // The type-argument count is `check_written_type_args`' refusal and
-        // has already been made; a second one names the same mistake twice.
-        return;
-    };
-    let Some(selector) = selector_of(call, "implementing", want, env) else {
-        return;
-    };
-    let classes = crate::test_code::listed_implementors(&selector, env);
-    let Some(ctors) = constructors_of(&classes, &selector, call, live, scope, ctx, env) else {
-        return;
-    };
-    env.exprs
-        .record(call.span, ExprInfo::ProgramInstances { classes, ctors });
-}
-
-/// The shape a row's `attribute` has. `static` in `T`'s fields names each
-/// joined class (`rule:attributes/a-declaration-names-its-class-with-static`),
-/// so `T` is lowered once per class, and the shapes are joined field by field:
-/// each field's type is the union of that field's type on every class. Every
-/// class's payload fits the joined shape. A declaration that names no `static`
-/// lowers to one shape, which is `want`. The first lowering reported every
-/// mistake in `T`, so a lowering here reports nothing.
-fn joined_shape(
-    want: TypeId,
-    classes: &[QName],
-    declared: Option<&Type>,
-    ctx: &Ctx<'_>,
-    env: &mut Env<'_>,
-) -> TypeId {
-    let Some(declared) = declared else {
-        return want;
-    };
-    let mut shapes = Vec::with_capacity(classes.len());
-    for class in classes {
-        let before = env.diags.len();
-        let binding = crate::lower::AttributeStatic::Class(class.clone());
-        let shape = crate::lower::with_attribute_static(binding, env, |env| {
-            crate::attributes::lower_retrieval_arg(declared, ctx, env)
-        });
-        env.diags.truncate(before);
-        if !shapes.contains(&shape) {
-            shapes.push(shape);
-        }
-    }
-    let [first, rest @ ..] = shapes.as_slice() else {
-        return want;
-    };
-    let Ty::Shape(fields) = env.interner.get(*first) else {
-        return want;
-    };
-    let mut fields = fields.to_vec();
-    for other in rest {
-        let Ty::Shape(other) = env.interner.get(*other).clone() else {
-            return want;
-        };
-        for (field, theirs) in fields.iter_mut().zip(other.iter()) {
-            field.ty = env.interner.make_union([field.ty, theirs.ty]);
-        }
-    }
-    env.interner.shape(fields)
-}
-
-/// `rule:programs/implementing-with`: [`expand`]'s list, joined with one
-/// `rule:attributes/retrieval-folds-while-checking` retrieval per class, and
-/// recorded as [`ExprInfo::ProgramInstancesWith`].
-///
-/// Per class the retrieval is exactly what `Core\Attributes::get<T>` would
-/// answer for that class's own declaration of `$member`: the class itself for
-/// an empty name, its method for a method name, its property or constructor
-/// parameter otherwise — [`sites_for`]'s two rosters, joined the same way. A
-/// name no class declares is `E0798` naming the class, and two matches on one
-/// class are `E0728` naming it, both the retrieval's own codes for the same
-/// mistakes. A `$member` that is not a string literal names no roster and
-/// every row's `attribute` is `null`, as `get<T>`'s computed member folds.
-///
-/// Returns the call's type — `array<{ instance: I, attribute: ?T }>` over the
-/// written arguments, with `T` joined over the classes by [`joined_shape`] —
-/// because no registry row can state it: the row spells the shape for the
-/// card, and its return type is not lowered for this member. `mixed` where the
-/// call was refused.
-pub(crate) fn expand_with(
-    call: &Expr,
-    (written, type_args): (&[TypeId], &[Type]),
-    args: &CallArgs,
-    live: &mut Live,
-    scope: &LocalScope,
-    ctx: &Ctx<'_>,
-    env: &mut Env<'_>,
-) -> TypeId {
-    let (Some(want_selector), Some(want_shape)) =
-        (written.first().copied(), written.get(1).copied())
-    else {
-        // The type-argument count is `check_written_type_args`' refusal.
-        return env.interner.mixed();
-    };
-    let Some(selector) = selector_of(call, WITH, want_selector, env) else {
-        return env.interner.mixed();
-    };
-    // `E1008` or the name's own error has been reported where `T` was lowered
-    // ([`crate::attributes::lower_retrieval_arg`]).
-    if env.interner.is_error(want_shape) || !matches!(env.interner.get(want_shape), Ty::Shape(_)) {
-        return env.interner.mixed();
-    }
-    let Some(declared) = type_args
-        .get(1)
-        .and_then(|ty| crate::attributes::declaration_of(ty, ctx, env))
-    else {
-        return env.interner.mixed();
-    };
-    let member_arg = match args {
-        CallArgs::List(list) => list.first().map(|arg| &arg.value),
-        _ => None,
-    };
-    let member_name = member_arg.and_then(|value| match &value.kind {
-        ExprKind::Str(span) => Some((
-            value.span,
-            crate::string_lit::cook_string_literal(env.src, *span),
-        )),
-        _ => None,
-    });
-    let computed_member = member_arg.is_some() && member_name.is_none();
-
-    let classes = crate::test_code::listed_implementors(&selector, env);
-    let Some(ctors) = constructors_of(&classes, &selector, call, live, scope, ctx, env) else {
-        return env.interner.mixed();
-    };
-    let mut payloads = Vec::with_capacity(classes.len());
-    for class in &classes {
-        // Which of `sites_for`'s two rosters the name selects on *this* class:
-        // a method's own sites, or the constructor's joined with a property's.
-        let (method, property) = match &member_name {
-            Some((_, name)) if !name.is_empty() => {
-                if resolve_method_ref(class, name, env.signatures, env.graph).is_some() {
-                    (name.clone(), None)
-                } else if resolve_property(class, name, env.signatures, env.graph).is_some() {
-                    ("constructor".to_owned(), Some(name.as_str()))
-                } else {
-                    let span = member_name.as_ref().map_or(call.span, |(span, _)| *span);
-                    env.diags.report(
-                        Diagnostic::error(
-                            code::E_ATTRIBUTE_MEMBER_NOT_DECLARED,
-                            format!(
-                                "`Core\\Program::{WITH}` names `{name}`, which `{class}` does not \
-                                 declare"
-                            ),
-                        )
-                        .with_primary(span, "no method, parameter or property of that name")
-                        .with_help(format!(
-                            "the name is checked against every class that implements \
-                             `{selector}`. Write a method or property that `{selector}` declares. \
-                             Write an empty string for the attributes of the class itself"
-                        )),
-                    );
-                    return env.interner.mixed();
-                }
-            }
-            _ => ("constructor".to_owned(), None),
-        };
-        let sites = if computed_member {
-            Vec::new()
-        } else {
-            sites_for(env, class, &method, property)
-        };
-        let matched = matching(&sites, &declared, env);
-        let value = match matched.len() {
-            0 => ConstArg::Null,
-            1 => match fold_payload(matched[0], env) {
-                Some(value) => value,
-                None => return env.interner.mixed(),
-            },
-            count => {
-                env.diags.report(
-                    Diagnostic::error(
-                        code::E_ATTRIBUTE_RETRIEVAL_AMBIGUOUS,
-                        format!("`{class}::{method}` has {count} `{}` attributes", declared),
-                    )
-                    .with_primary(call.span, "each row's `attribute` holds at most one")
-                    .with_help(format!(
-                        "read `{class}` with `Core\\Attributes::all<T>(…)`, which returns every one"
-                    )),
-                );
-                return env.interner.mixed();
-            }
-        };
-        payloads.push(value);
-    }
-    let joined = joined_shape(want_shape, &classes, type_args.get(1), ctx, env);
-    let null = env.interner.null();
-    let attribute = env.interner.make_union([joined, null]);
-    env.exprs.record(
-        call.span,
-        ExprInfo::ProgramInstancesWith {
-            classes,
-            ctors,
-            payloads,
-        },
-    );
-    let row = env.interner.shape(vec![
-        ShapeField {
-            name: "instance".to_owned(),
-            ty: want_selector,
-            required: true,
-        },
-        ShapeField {
-            name: "attribute".to_owned(),
-            ty: attribute,
-            required: true,
-        },
-    ]);
-    env.interner.array(row)
-}
-
-/// `rule:programs/constructors`: [`expand`]'s list, each class beside the
-/// constructor its `make` callable calls, recorded as
-/// [`ExprInfo::ProgramConstructors`].
-///
-/// `C` must be a `callable(...)` type naming its parameters, with a return
-/// type a `T` is assignable to — anything else is `E0838`. Each listed class
-/// is then checked as `fn(<C's parameters>): T => new Class(<the same
-/// arguments>)` would be at the call: the constructor visible here, every
-/// parameter of `C` assignable to the constructor's parameter at its place,
-/// and every constructor parameter past them defaulted. A class that fails is
-/// `E0839` naming it, with the reason as a note, and every such class is
-/// reported before the call is refused.
-///
-/// Returns `array<{ class: string, make: C }>`, refused or not, so a refusal is
-/// reported once rather than again by whatever reads the answer. The
-/// callables' own signature, `callable(<C's parameters>): T`, is recorded
-/// against the call's span so a `$f is callable(...)` test sees the classes
-/// `nvs-ir` builds for them.
-pub(crate) fn expand_constructors(
-    call: &Expr,
-    written: &[TypeId],
-    ctx: &Ctx<'_>,
-    env: &mut Env<'_>,
-) -> TypeId {
-    let (Some(want), Some(maker)) = (written.first().copied(), written.get(1).copied()) else {
-        // The type-argument count is `check_written_type_args`' refusal.
-        return env.interner.mixed();
-    };
-    let text = env.interner.string();
-    let row = env.interner.shape(vec![
-        ShapeField {
-            name: "class".to_owned(),
-            ty: text,
-            required: true,
-        },
-        ShapeField {
-            name: "make".to_owned(),
-            ty: maker,
-            required: true,
-        },
-    ]);
-    let answer = env.interner.array(row);
-    let Some(selector) = selector_of(call, CONSTRUCTORS, want, env) else {
-        return answer;
-    };
-    let shape = match env.interner.get(maker) {
-        Ty::CallableSig { params, ret } => Some((params.clone(), *ret)),
-        _ => None,
-    };
-    let params = match shape {
-        Some((params, ret))
-            if is_assignable(want, ret, env.interner, env.graph, env.signatures) =>
-        {
-            params
-        }
-        _ => {
-            let found = env.interner.describe(maker);
-            env.diags.report(
-                Diagnostic::error(
-                    code::E_PROGRAM_CONSTRUCTORS_TYPE_ARG_NOT_A_MAKER,
-                    format!(
-                        "`Core\\Program::{CONSTRUCTORS}` needs a `callable(...)` type returning \
-                         `{selector}`, and `{found}` is not one"
-                    ),
-                )
-                .with_primary(call.span, format!("`{found}` written here"))
-                .with_help(format!(
-                    "each row's `make` takes the parameters of this type and returns a new \
-                     `{selector}`. Write it as `callable(<the constructor's parameters>): {selector}`"
-                )),
-            );
-            return answer;
-        }
-    };
-
-    // A parameter type that did not resolve has reported already, and no
-    // constructor can be judged against it (`rule:types/one-mistake-reports-once`).
-    if params.iter().any(|&param| env.interner.is_error(param)) {
-        return answer;
-    }
-    let classes = crate::test_code::listed_implementors(&selector, env);
-    let mut ctors = Vec::with_capacity(classes.len());
-    let mut refused = false;
-    for class in &classes {
-        match constructor_fitting(class, &params, maker, call, ctx, env) {
-            Ok(ctor) => ctors.push(ctor),
-            Err(reason) => {
-                let shown = env.interner.describe(maker);
-                env.diags.report(
-                    Diagnostic::error(
-                        code::E_PROGRAM_CONSTRUCTOR_DOES_NOT_FIT,
-                        format!(
-                            "`{class}`'s constructor cannot be called with `{shown}`'s parameters"
-                        ),
-                    )
-                    .with_primary(
-                        call.span,
-                        format!("this lists `{class}`, which is a `{selector}`"),
-                    )
-                    .with_note(reason)
-                    .with_help(format!(
-                        "each row's `make` works like `fn(<{shown}'s parameters>): {selector} => \
-                         new {class}(<the same arguments>)`. Change the constructor of `{class}`, \
-                         or the parameters of `{shown}`",
-                    )),
-                );
-                refused = true;
-            }
-        }
-    }
-    if refused {
-        return answer;
-    }
-    env.exprs.record(
-        call.span,
-        ExprInfo::ProgramConstructors {
-            classes,
-            ctors,
-            params: params.to_vec(),
-        },
-    );
-    let made = env.interner.callable_sig_shared(params, want);
-    env.exprs.record_callable_value(call.span, made);
-    answer
 }
 
 /// One filter of `classes`' options bag, read off the call as the literal it
@@ -498,8 +106,8 @@ fn refused_rows(env: &mut Env<'_>) -> TypeId {
 /// Returns `array<Core\Program\FoundClass<T, C, A>>`: `T` is `object`
 /// without a written one, `C` is `callable(): T` without a written one, and
 /// `A` is the payload's shape with `withAttribute` and `null` without it. No
-/// registry row can state that type, as for [`expand_with`]. Where the call
-/// was refused, [`refused_rows`].
+/// registry row can state that type, so the checker builds it here. Where the
+/// call was refused, [`refused_rows`].
 pub(crate) fn expand_classes(
     call: &Expr,
     written: &[TypeId],
@@ -1148,8 +756,8 @@ fn constructor_fitting(
         let name = &sig.param_names[index];
         if sig.inout.get(index).copied().unwrap_or(false) {
             return Err(format!(
-                "`{owner}::constructor`'s `${name}` is `inout`, and the `make` callable has no \
-                 variable to pass there"
+                "`{owner}::constructor`'s `${name}` is `inout`, and `create()` has no variable \
+                 to pass there"
             ));
         }
         let wanted = sig.params[index];
@@ -1173,10 +781,10 @@ fn constructor_fitting(
 }
 
 /// The interface or class a written type argument names, or `None` after
-/// reporting `E0743` — the selector's one refusal, shared by both
-/// enumerations. An error type gives `None` with no report.
+/// reporting `E0743`. The query's `T` and each of its `alsoIs` entries are
+/// read here. An error type gives `None` with no report.
 ///
-/// A class is accepted abstract or not. What the enumeration then lists is
+/// A class is accepted abstract or not. What the query then lists is
 /// [`nvs_hir::implementors`]' answer for it: every non-abstract class that is
 /// a `T`, the class itself included when it is concrete.
 fn selector_of(call: &Expr, member: &str, want: TypeId, env: &mut Env<'_>) -> Option<QName> {
@@ -1205,92 +813,6 @@ fn selector_of(call: &Expr, member: &str, want: TypeId, env: &mut Env<'_>) -> Op
         );
     }
     found
-}
-
-/// Each class's resolved `constructor` call, or `None` after reporting
-/// `E0744` — `rule:programs/implementing`'s second refusal, shared by both
-/// enumerations.
-///
-/// The entry is the one a written `new C()` records ([`ExprInfo::New`]'s
-/// `ctor`): the constructor's signature plus the slots an empty argument list
-/// leaves to its defaults, which `nvs-ir` materializes through its ordinary
-/// argument lowering. A bare label allocated with no arguments at all, which
-/// left every optional parameter unset — a `float $value = 1013.0` read `0`.
-fn constructors_of(
-    classes: &[QName],
-    selector: &QName,
-    call: &Expr,
-    live: &mut Live,
-    scope: &LocalScope,
-    ctx: &Ctx<'_>,
-    env: &mut Env<'_>,
-) -> Option<Vec<Option<ResolvedCall>>> {
-    let mut ctors = Vec::with_capacity(classes.len());
-    let mut hidden = false;
-    for class in classes {
-        // A class declaring no `constructor` at all is the common case and the
-        // one `rule:programs/implementing` is written for; `ExprInfo::New`'s own
-        // `ctor` is `None` there too, and `nvs-ir` allocates without calling
-        // anything.
-        let Some((owner, sig)) = resolve_method(class, "constructor", env.signatures, env.graph)
-        else {
-            ctors.push(None);
-            continue;
-        };
-        // The visibility a written `new` faces at this call, so a class that
-        // hides its constructor is not built from outside it. Every such
-        // class is reported before the enumeration is refused.
-        let before = env.diags.len();
-        check_method_visibility(&owner, "constructor", &sig, call.span, ctx, env);
-        if env.diags.len() > before {
-            hidden = true;
-            continue;
-        }
-        if sig.required() > 0 {
-            env.diags.report(
-                Diagnostic::error(
-                    code::E_PROGRAM_IMPLEMENTOR_NEEDS_NO_ARGUMENT_CONSTRUCTOR,
-                    format!(
-                        "`{class}` is a `{selector}` and its constructor takes {} \
-                         required argument(s)",
-                        sig.required()
-                    ),
-                )
-                .with_primary(
-                    call.span,
-                    format!("this enumeration would write `new {class}()`"),
-                )
-                .with_help(format!(
-                    "every class in the result is created with no arguments. Give `{class}` a \
-                     `constructor` with no required parameters. Or use \
-                     `Core\\Program::constructors<{selector}, callable(...): {selector}>()`, \
-                     which passes the arguments you give it",
-                )),
-            );
-            return None;
-        }
-        let (_, slots, checked) = check_args_typed(
-            &CallArgs::List(Vec::new()),
-            Some(sig.clone()),
-            call.span,
-            live,
-            scope,
-            ctx,
-            env,
-        );
-        let Some(checked) = checked else {
-            ctors.push(None);
-            continue;
-        };
-        ctors.push(Some(resolved_call(
-            owner,
-            "constructor",
-            &checked,
-            slots,
-            env.signatures,
-        )));
-    }
-    (!hidden).then_some(ctors)
 }
 
 #[cfg(test)]

@@ -22,7 +22,7 @@
 //!   `Core` the caller's [`CoreRoster`] does not list — and a circular
 //!   `extends` chain.
 //!   [`implementors`] asks that graph the other way — which non-abstract
-//!   classes reach one interface — which is `rule:programs/implementing`'s enumeration.
+//!   classes reach one interface or class — which is `rule:programs/classes`'s membership.
 //! - [`members`] — [`MemberResolver`]: resolves every `Class::member`
 //!   reference (a static call, a class constant, an enum case, a static
 //!   property) and every `$this->name` property access to something
@@ -39,7 +39,8 @@
 //!   diagnoses a missing target or a require cycle. Hands back a [`Loaded`]
 //!   per file, entry first, so the phases after this one do not re-parse the
 //!   graph to find out what is in it. A program writing
-//!   `Core\Program::implementing<T>()` also gets `rule:programs/implementing`'s scan here:
+//!   `Core\Program::classes<T>()` also gets the discovery scan here
+//!   (`rule:programs/autoload`, opted into by `rule:programs/classes`):
 //!   every file
 //!   [`AutoloadMap::enumerate`] names is loaded, once, whether or not
 //!   anything mentions it.

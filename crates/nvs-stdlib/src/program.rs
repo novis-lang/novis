@@ -1,38 +1,16 @@
-//! `Core\Program` — `rule:programs/implementing`'s program enumeration beside `rule:programs/program-id`'s program identity: one member the
-//! compiler answers and one that is the only reason this module runs at all.
+//! `Core\Program` — `rule:programs/classes`' class query beside `rule:programs/program-id`'s program
+//! identity: one member the compiler answers and one that is the only reason this module runs at all.
 //!
-//! # Why `implementing<T>()` never runs
+//! # Why `classes()` never runs
 //!
-//! [`crate::attributes`] is the other class the compiler answers for, and the
-//! reason is the same one stated
-//! twice: `rule:programs/implementing` says `implementing<T>()` "expands, at compile time, to an array
-//! literal of `new` expressions — one per non-abstract class in the program
-//! implementing `T`". The answer is decided by `nvs_hir::implementors` over a
-//! graph the whole program is already in, so there is no lookup left for a
-//! helper to perform and `nvs_types::program` is where the expansion happens.
-//! The symbol below therefore names a body that exists only so
-//! [`crate::symbols`] — `crate::address_of`, in fact — can hand the JIT an
-//! address for every registered member without a second rule about which rows
-//! are exempt. Reaching it is a compiler bug, and the body says so and aborts
-//! rather than answering plausibly.
-//!
-//! # Why `implementing`'s row declares no parameter at all
-//!
-//! `implementing<T>()` takes nothing. Its whole input is the type argument,
-//! which is why [`CoreTy::Written`] rather than [`crate::registry::CoreTy::Var`]
-//! is the variant: a variable inferred from an argument needs a parameter
-//! position holding the answer, and this member has none. That makes it the
-//! only registered member whose `params` is empty *and* whose signature is
-//! generic, so the call spelling a program writes is
-//! `Core\Program::implementing<Module>()` and never the bare one — a written
-//! type-argument list is not optional on a member that declares one
-//! (`E_TYPE_ARGS_MISSING`).
-//!
-//! It is **not** one of [`crate::registry::WRITTEN_CLASS_MEMBERS`], which
-//! `Core\Json::decodeAs` is: that roster puts the *written class's* descriptor
-//! in argument slot 0 for a helper to hydrate against, and this member has no
-//! helper to hand anything to. What `T` names here is an interface or a class,
-//! and the expansion writes its `new`s without either one's descriptor.
+//! [`crate::attributes`] is the other class the compiler answers for, and the reason is the same:
+//! `rule:programs/classes` says the compiler answers the query, because the list is known before the
+//! program starts. The answer is decided by `nvs_hir::implementors` over a graph the whole program is
+//! already in, so there is no lookup left for a helper to perform, and `nvs_types::program` is where
+//! the query is checked. The symbols below therefore name a body that exists only so
+//! [`crate::symbols`] — `crate::address_of`, in fact — can hand the JIT an address for every
+//! registered member without a second rule about which rows are exempt. Reaching it is a compiler
+//! bug, and the body says so and aborts rather than answering plausibly.
 //!
 //! # Why `id()` is the one member here that cannot be folded
 //!
@@ -65,58 +43,10 @@ pub(crate) const NAME: &str = "Core\\Program";
 /// has to be supplied there.
 const T: CoreTy = CoreTy::Written("T");
 
-/// `I` — `implementingWith`'s interface or class, the same type argument `implementing`
-/// calls `T`, renamed because that member's second variable is the shape.
-const I: CoreTy = CoreTy::Written("I");
-
-/// One row of `implementingWith<I, T>`'s answer: the instance and the one
-/// attribute payload satisfying `T`, or `null`.
-///
-/// A shape in a return type, which `a_shape_is_only_ever_a_whole_parameter`
-/// refuses for every other row because no helper can answer with one. This
-/// member is expanded by `nvs_types::program`, which builds every row itself,
-/// so the row spells the shape for the one reason the registry's return types
-/// exist: the card, `nvs meta` and `nvs agent` print what the call answers.
-const ROW: CoreTy = CoreTy::Shape(&[&[
-    CoreField {
-        name: "instance",
-        ty: I,
-        default: None,
-    },
-    CoreField {
-        name: "attribute",
-        ty: CoreTy::Nullable(&T),
-        default: None,
-    },
-]]);
-
-/// `C` — `constructors`' written `callable(...): T` type, the type every
-/// row's `make` callable has. [`CoreTy::WrittenReturning`] is what makes `T`
-/// the first type argument, though the row mentions it nowhere else.
-const C: CoreTy = CoreTy::WrittenReturning("C", &T);
-
-/// One row of `constructors<T, C>`'s answer: the class's fully-qualified name
-/// and the callable that builds it.
-///
-/// [`ROW`]'s exemption, for [`ROW`]'s reason: `nvs_types::program` builds
-/// every row itself, and the shape is spelled here for the card.
-const MAKER: CoreTy = CoreTy::Shape(&[&[
-    CoreField {
-        name: "class",
-        ty: CoreTy::Text(Qual::Neutral),
-        default: None,
-    },
-    CoreField {
-        name: "make",
-        ty: C,
-        default: None,
-    },
-]]);
-
 /// The registry row. See [`crate::registry::CLASSES`].
 ///
 /// The second row after `Core\Attributes` whose members never
-/// run: `rule:programs/implementing` expands `implementing<T>()` while checking, so
+/// run: `rule:programs/classes` answers `classes<T>()` while checking, so
 /// [`crate::program`] registers a signature and an aborting body.
 // rank: 560
 pub(crate) const CLASS: CoreClass = CoreClass {
@@ -124,36 +54,6 @@ pub(crate) const CLASS: CoreClass = CoreClass {
     name: NAME,
     doc: Some(&PROGRAM_CARD),
     methods: &[
-        CoreMethod {
-            name: "implementing",
-            names: &[],
-            params: &[],
-            defaults: &[],
-            return_ty: CoreTy::Array(&T),
-            text: TextOrigin::Unmarked,
-            symbol: "nvs_core_program_implementing",
-            doc: Some(&IMPLEMENTING_DOC),
-        },
-        CoreMethod {
-            name: "implementingWith",
-            names: &["member"],
-            params: &[CoreTy::Text(Qual::Neutral)],
-            defaults: &[Const::Str("")],
-            return_ty: CoreTy::Array(&ROW),
-            text: TextOrigin::Unmarked,
-            symbol: "nvs_core_program_implementing_with",
-            doc: Some(&IMPLEMENTING_WITH_DOC),
-        },
-        CoreMethod {
-            name: "constructors",
-            names: &[],
-            params: &[],
-            defaults: &[],
-            return_ty: CoreTy::Array(&MAKER),
-            text: TextOrigin::Unmarked,
-            symbol: "nvs_core_program_constructors",
-            doc: Some(&CONSTRUCTORS_DOC),
-        },
         CoreMethod {
             name: "classes",
             names: &[],
@@ -392,60 +292,10 @@ const CREATE_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Program`'s class card — `rule:core-api/reference-card`.
 const PROGRAM_CARD: ClassDoc = ClassDoc {
-    short: "Information about the whole program. `implementing` returns a new object of every \
-            class that implements an interface or extends a class. `implementingWith` returns the \
-            same objects, each with one attribute of its class. `constructors` returns a function \
-            for each of these classes, which creates an object with the arguments you pass. \
-            `classes` returns every class that matches a query. Novis \
-            finds these classes when it compiles the program, so nothing is searched while it \
-            runs. `id` returns a text that identifies this version of the program.",
-};
-
-/// `Core\Program::implementing`'s reference card — `rule:core-api/reference-card`.
-const IMPLEMENTING_DOC: MethodDoc = MethodDoc {
-    short: "Returns a new object of every class that is a `T`. `T` is an interface or a class, \
-            and you write it between `<` and `>`: `Core\\Program::implementing<Module>()`. When \
-            `T` is a class that is not abstract, `T` itself is in the list. Abstract classes are \
-            not included. Each class needs a constructor without arguments, or the program does \
-            not compile. Novis finds the classes when it compiles the program, so nothing is \
-            searched while it runs.",
-    params: &[],
-    ret: "An `array<T>` with one new object per class, sorted by class name. Every call creates \
-          new objects. The array is empty when no class is a `T`.",
-    errors: &[],
-};
-
-/// `Core\Program::implementingWith`'s reference card — `rule:core-api/reference-card`.
-const IMPLEMENTING_WITH_DOC: MethodDoc = MethodDoc {
-    short: "Returns the same objects as `implementing<I>()`, each with one attribute of its class. \
-            You write the interface or class `I` and the shape `T` of the attribute between `<` \
-            and `>`: \
-            `Core\\Program::implementingWith<Page, { path: string }>(\"render\")`. Novis reads the \
-            attributes when it compiles the program, so nothing is searched while it runs.",
-    params: &[ParamDoc {
-        name: "member",
-        desc: "The name of the method, property or constructor parameter that has the attribute. \
-               An empty string reads the attributes of the class itself.",
-        shape: &[],
-    }],
-    ret: "An array with one row per class, sorted by class name. Each row is \
-          `{ instance: I, attribute: ?T }`. `attribute` is `null` when the class has no attribute \
-          of the shape `T`. Two matching attributes on one class do not compile.",
-    errors: &[],
-};
-
-/// `Core\Program::constructors`' reference card — `rule:core-api/reference-card`.
-const CONSTRUCTORS_DOC: MethodDoc = MethodDoc {
-    short: "Returns a function for every class that `implementing<T>()` lists, in the same order. \
-            You write the interface or class `T` and a function type `C` between `<` and `>`: \
-            `Core\\Program::constructors<Module, callable(Config): Module>()`. Each function \
-            creates a new object of its class with the arguments you pass. A class whose \
-            constructor does not accept these arguments does not compile.",
-    params: &[],
-    ret: "An array with one row per class, sorted by class name. Each row is \
-          `{ class: string, make: C }`. `class` is the full class name. No object is created until \
-          you call `make`.",
-    errors: &[],
+    short: "Information about the whole program. `classes` returns every class that matches a \
+            query, and each result can create a new object of its class. Novis finds these \
+            classes when it compiles the program, so nothing is searched while it runs. `id` \
+            returns a text that identifies this version of the program.",
 };
 
 /// `Core\Program::id`'s reference card — `rule:core-api/reference-card`.
@@ -467,10 +317,7 @@ const ID_DOC: MethodDoc = MethodDoc {
 /// belongs to another domain. See [`crate::symbols`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_program_implementing"
-        | "nvs_core_program_implementing_with"
-        | "nvs_core_program_constructors"
-        | "nvs_core_program_classes"
+        "nvs_core_program_classes"
         | "nvs_core_program_found_class_create" => (expanded_at_compile_time as *const ()).cast(),
         "nvs_core_program_id" => (nvs_core_program_id as *const ()).cast(),
         _ => return None,
@@ -511,7 +358,7 @@ nvs_runtime::nvs_helper! {
 }
 
 /// The body the row names, and the one this crate hopes is never entered:
-/// `rule:programs/implementing` expands the call in `nvs check`, so a call reaching a helper
+/// `rule:programs/classes` answers the query in `nvs check`, so a call reaching a helper
 /// means `nvs-ir` lowered one it should have replaced.
 extern "C" fn expanded_at_compile_time() {
     // Written through the handle rather than with `eprintln!`, which this
@@ -519,10 +366,9 @@ extern "C" fn expanded_at_compile_time() {
     // it is the last thing a process does before aborting.
     use std::io::Write as _;
     let _ = std::io::stderr().write_all(
-        b"nvs: a `Core\\Program` enumeration reached a runtime helper - `rule:programs/implementing` \
-          expands `implementing`, `implementingWith` and `constructors` in `nvs check`, so this \
-          is a bug in \
-          `nvs-ir`'s lowering rather than in the program\n",
+        b"nvs: a `Core\\Program` class query reached a runtime helper - `rule:programs/classes` \
+          answers `classes` and `create` in `nvs check`, so this is a bug in `nvs-ir`'s lowering \
+          rather than in the program\n",
     );
     std::process::abort();
 }
@@ -530,6 +376,28 @@ extern "C" fn expanded_at_compile_time() {
 #[cfg(test)]
 mod tests {
     use nvs_runtime::{Ctx, OutputSink, call};
+
+    /// `rule:programs/classes` replaced three enumeration members with one query. What
+    /// `Core\Program` registers is that query and the identity, and nothing else: an
+    /// `implementing`, `implementingWith` or `constructors` row back in the list would be a
+    /// second way to list classes.
+    // covers: Core\Program::classes
+    #[test]
+    fn core_program_has_one_class_query_and_no_other_enumeration_member() {
+        let names: Vec<&str> = super::CLASS.methods.iter().map(|m| m.name).collect();
+        assert_eq!(names, ["classes", "id"], "Core\\Program's members");
+        for symbol in [
+            "nvs_core_program_implementing",
+            "nvs_core_program_implementing_with",
+            "nvs_core_program_constructors",
+        ] {
+            assert!(
+                super::address(symbol).is_none(),
+                "{symbol} still has an address"
+            );
+        }
+        assert!(super::address("nvs_core_program_classes").is_some());
+    }
 
     /// The one path in this module the `.nvst` corpus cannot reach, and the
     /// reason it cannot is the feature working: a `nvs run` writes the identity
