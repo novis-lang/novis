@@ -1,0 +1,454 @@
+---
+looper: 1
+title: "Every command's work is counted, and one edit costs the same at any size"
+summary: "Reached when one tool counts the work of every command after a cold start, a warm store, a one-file edit and another command, and the floor holds a one-file edit's counts equal at 1 and 16 copies and a command's counts after any other command equal to its counts after itself."
+context: [crates/nvs-diagnostics/src/work.rs, docs/rules/testing/bench-counters.md]
+stages:
+  - id: 1
+    title: "one tool counts every command and scenario with today's counters, and today's matrix is recorded"
+    status: open
+    context: [tools/nv/cmd/serve-mem.ts, tools/nv/cmd/lsp-start.ts, tools/nv/cmd/start-cost.ts, tools/nv/lib/wsl-run.ts, tools/nv/lib/relink.ts, tools/nv/main.ts, docs/rules/programs/less-work-is-taken.md]
+  - id: 2
+    title: "the compile line counts parses in every build, stat calls, store reads and writes and files placed, for every command and the editor"
+    status: open
+    context: [crates/nvs-cli/src/main.rs, crates/nvs-cli/src/cache.rs, crates/nvs-cli/src/cache/per_file.rs, crates/nvs-syntax/src/parser/mod.rs, crates/nvs-lsp/src/document.rs, crates/nvs-lsp/src/counting.rs, crates/nvs-cli/tests/whole_hit.rs, crates/nvs-cli/tests/test_watch.rs]
+  - id: 3
+    title: "the server's records carry the same counts, a stopped compile is counted, and the step times print when asked"
+    status: open
+    context: [crates/nvs-cli/src/reload.rs, crates/nvs-cli/src/script.rs, crates/nvs-cli/src/serve.rs, crates/nvs-cli/src/whole.rs, crates/nvs-cli/src/cache/per_file/manifest.rs, docs/rules/config/a-reload-command-checks-now-and-waits.md, docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md, crates/nvs-cli/tests/incremental_reload.rs]
+  - id: 4
+    title: "the matrix judges its bounds, the full matrix is recorded, and the floor holds what is true today"
+    status: open
+    context: [tools/nv/cmd/serve-mem.ts, tools/nv/cmd/lsp-start.ts, docs/rules/testing/perf-two-mechanisms.md, docs/rules/programs/less-work-is-taken.md]
+  - id: 5
+    title: "the commands page names the tool, and the website and the proofs are paid"
+    status: open
+    context: [docs/agent/commands.md, docs/agent/prose.md, website/src/data/changes.json, website/src/content/docs/guides/production/deploy.mdx]
+  - id: 6
+    title: "the goal is verified once, and every failure is fixed"
+    status: open
+    gate: true
+checks:
+  - id: selftest
+    stage: 1
+    name: "the work matrix reads every count line and record it is given, sums a scenario's records, and judges its bounds on fixed rows"
+    run: [bun, test, tools/nv/test/work-matrix.test.ts]
+    timeout: 600
+    floor: true
+  - id: kinds
+    stage: 2
+    name: "a thread's work delta counts parses, stat calls and store reads and writes in every build"
+    run: [cargo, test, --lib]
+    tests: [a_delta_counts_parses_stats_and_store_reads_and_writes]
+    timeout: 1800
+  - id: count-line
+    stage: 2
+    name: "the compile line of nvs run, nvs check and nvs test counts parses, stat calls, store reads and writes and files placed"
+    run: [cargo, test, --test, whole_hit]
+    tests: [the_count_line_counts_parses_stats_store_work_and_placed_files]
+    timeout: 1800
+  - id: watch-count
+    stage: 2
+    name: "each nvs test --watch pass under --count prints the files it lowered and the functions it emitted and reused"
+    run: [cargo, test, --test, test_watch]
+    tests: [a_watched_pass_counts_its_lowering_and_code_with_count]
+    timeout: 1800
+  - id: editor-count
+    stage: 2
+    name: "the editor's message work line counts the files its warnings lowered"
+    run: [cargo, test, --test, walk]
+    tests: [an_edit_counts_the_files_its_warnings_lower]
+    timeout: 1800
+  - id: records
+    stage: 3
+    name: "the program reloaded record counts parses, stat calls, store work and files placed, and a stopped compile writes a debug record of its work"
+    run: [cargo, test, --test, incremental_reload]
+    tests: [the_reload_record_counts_parses_stats_store_work_and_placed_files, a_stopped_compile_writes_a_debug_record_of_its_work]
+    timeout: 1800
+  - id: why
+    stage: 3
+    name: "a server start that misses its manifest names why in its program loaded record"
+    run: [cargo, test, --test, whole_hit]
+    tests: [a_server_start_that_misses_its_manifest_names_why]
+    timeout: 1800
+  - id: steps
+    stage: 3
+    name: "the step times print only under NOVIS_STEP_TIMES, one line per compile, and never on the count line"
+    run: [cargo, test, --test, start_cost]
+    tests: [step_times_print_only_when_asked]
+    timeout: 1800
+  - id: complete
+    stage: 4
+    name: "at 1 and 16 copies every command and scenario prints every count, a cold start parses every file it loads, and a warm restart takes its manifest with no work"
+    run: [bun, nv, work-matrix, --copies, "1,16", --complete]
+    timeout: 3600
+    floor: true
+  - id: proofs
+    stage: 5
+    name: "every feature the goal's work reached has its feature proofs"
+    run: [bun, nv, proofs, --gate, --goal, work-matrix]
+    timeout: 1800
+  - id: close
+    stage: 6
+    name: "the goal-end check is green: ci --check's checks of the tree's files, the owners and the goal's proofs"
+    run: [bun, nv, close, --goal, work-matrix]
+    timeout: 900
+---
+
+# Every command's work is counted, and one edit costs the same at any size
+
+## Why
+
+A user reported that one saved file took seconds to reach a development server on a large program.
+We reproduced it with `bun nv serve-mem --copies 16 --mode development --reloads 6 --edit body`,
+about 1,360 files: `nvs reload` after one method-body edit took a median of 2.1 s on Windows (the
+first 3.1 s), and 5.4 s under `--linux`. That is about 4.2 s of CPU on the revalidate thread and
+1.4 s on the reload thread per round, so the time is CPU on one thread, not I/O.
+
+The user then asked for a review with one aim: `nvs check`, `nvs run`, `nvs serve`, `nvs test` and
+the editor use one pipeline, so no command is slow, or slow after another command, and a guard
+catches a split before a reporter does. The review (a code read, not timed) found three back-end
+drivers, five lowering entries, check-record keys that differ per command, order effects in the
+store, whole-program work on every incremental step, and a warm load that keeps nothing the next
+edit needs. Its findings are the brief of the four goals that follow this one on the chain:
+`one-back-end`, `one-key-set` and `edit-served-in-200ms`.
+
+The user's rule is that a review's cost findings are all measured before any code changes. Today
+nothing measures them together. The `--count` `compile:` line covers `nvs run`, `nvs check` and
+`nvs test`; the server's `program loaded` and `program reloaded` records cover some of the server's
+work; the editor logs `message work:` lines; `nvs test --watch` prints a line without its back end.
+No count exists for stat calls, store reads and writes, files placed, or a compile a newer change
+stopped, and `parsed` exists only in a debug build. No tool runs every command and every scenario at
+two sizes and puts the counts side by side.
+
+This goal is the keystone of the four. It builds the tool, adds the missing counters, records
+today's matrix, and holds in the floor what is true today. The two target bounds are written here as
+exact commands, and the later goals turn each on once their code makes it green.
+
+## Standing decisions
+
+Every decision below is the user's or follows from one of theirs. None is reopened.
+
+**The tool is a new command, `bun nv work-matrix`** (`tools/nv/cmd/work-matrix.ts`, new, registered in
+`tools/nv/main.ts:79`'s table). It is not a mode of `serve-mem`, `scaling` or `start-cost`:
+`serve-mem` samples one server's memory over many rounds, `scaling` fits growth slopes to benches, and
+`start-cost` times one start and counts its phases. None of them crosses commands with scenarios, and
+a fourth mode in the 1,434-line `serve-mem.ts` would share only its tree writer and its server class.
+So the tool imports those instead of copying them: `writeCopies` (`tools/nv/cmd/serve-mem.ts:192`),
+the `Server` class (`:900`, exported by stage 1) and `endpointLine` (`:276`, exported), and the
+editor's edit round of `tools/nv/cmd/lsp-start.ts` (`measure`, `:610`), which stage 1 splits into an
+exported function. The tool builds the release binary with `relink`'s cargo line, as `serve-mem`
+does, and `--exe` runs another binary and builds nothing. Its module doc is the one home of its
+scenarios, columns and bounds. The self-test is `tools/nv/test/work-matrix.test.ts` (new), which
+`bun nv selftest` runs too.
+
+**The tree.** `--copies <n>[,<m>]` writes `writeCopies`'s one-program tree under
+`.agent-tmp/work-matrix/<n>/`, `1,16` by default, so `16` is about 1,360 files. Beside it the tool
+writes `cli.nvs`, an entry with the same `autoload` line as `public/index.nvs` and one line that
+prints a constant of `src/C1/`. So `nvs run` and `nvs check` read the whole program, run almost
+nothing, and share their library with the served program. Each size has its own data folder, passed
+as `--data` to every command, so the commands of one size share one store. The tree and the data
+folders are deleted when the run ends.
+
+**The edits are one function, used by every command.** Each edit changes `src/C1/Publish.nvs`:
+
+- `body`: one literal inside one method body, a different value each time. The session picks the
+  method and anchors the line as a constant, as `lsp-start`'s `HEX` is (`tools/nv/cmd/lsp-start.ts:467`).
+- `comment`: one comment line added above the class's first method, so every function below it moves
+  by one line.
+
+`lsp-start`'s `--kind` gains `body`, which is the same function.
+
+**The rows.** One row per command, scenario and size:
+
+| Command | Scenarios |
+|---|---|
+| `nvs serve` | `cold` (a fresh data folder, the first request), `body` and `comment` (the watcher's compile of the edit), `reload` (the edit, then `nvs reload` at once with the watcher on: every compile until the reply, a stopped one included), `restart` (a new process on the same data folder), `restart+body` (the first body edit after it), `unload` (the endpoint's `idle 1 600` line, then one request), `unload+body` (the first body edit after it) |
+| `nvs run --count cli.nvs` | `cold`, `warm`, `body`, `comment` |
+| `nvs check --count public/index.nvs` | `cold`, `warm`, `body`, `comment` |
+| `nvs test --count --filter <one test of src/C1/>` | `cold`, `warm`, `body`, `comment` |
+| `nvs test --watch --count` | `first` (the first pass), `body` (the pass after one edit) |
+| `nvs lsp` | `start` (to the indexing end), `body`, `comment` |
+
+The server runs in `development` mode with a JSON log, `--probe`, and `revalidate_freq = "1h"`, so only
+the watcher, `nvs reload` and the requests compile. A row's counts are read from what the command
+already prints: the `compile:` line of `--count`, each pass's line under `--watch`, the server's
+`program loaded`, `program reloaded` and `program compile stopped` records (summed over a scenario), and
+the editor's `message work:` lines (`lsp-start`'s `workCounts`, `tools/nv/cmd/lsp-start.ts:560`).
+
+**The columns** are `whole` (`hit`, or `miss:<why>`), `parsed`, `read`, `checked`, `lowered`,
+`emitted`, `reused`, `placed` (source files whose code was placed), `stat`, `store_reads`,
+`store_writes` and `records`. A counter a command does not print is `-`, never `0`. With two sizes, a
+row's two sizes print side by side.
+
+**The counters are the ones that exist, extended; there is no second counter.** The thread-local kinds
+of `nvs_diagnostics::work` (`crates/nvs-diagnostics/src/work.rs:40`) gain `Stat` (one `metadata` or
+`symlink_metadata` call on the compile path), `StoreRead` (one `Cache::load`,
+`crates/nvs-cli/src/cache.rs:750`) and `StoreWrite` (one `Cache::store` or `Cache::replace`,
+`cache.rs:810`, `:863`). `Parsed` moves from the debug-only process totals into `FileWork`, so a
+release build counts it. Files placed is a count `place` and `place_files` return
+(`crates/nvs-cli/src/cache/per_file.rs:819`, `:1209`) on `per_file::Work` (`per_file.rs:113`), beside
+`placed`, which stays the bytes. The new kinds print after the seven existing ones, so every parser of
+the line keeps working. Cost: one thread-local add per counted call, each beside a system call or a
+parse that costs about a thousand times more, and four more words per thread. Nothing is counted on a
+request path, and no counter is added to a request path for a test.
+
+**A compile's counts are its own, in every build.** Where a compile runs part of its work on another
+thread, that thread's delta comes back with its result and the compile adds it, as the module doc of
+`nvs_diagnostics::work` says. No process-wide total is read in a release build, so two programs that
+compile at once never share a count. Safe fallback, if a fan-out cannot return its delta: the
+`compile:` line of a CLI command reads process totals that a release build then keeps too, one relaxed
+atomic add per counted call. The server keeps per-compile deltas whatever happens.
+
+**The server's count output is its records.** `program loaded` and `program reloaded`
+(`crates/nvs-cli/src/reload.rs:1236`) gain `parsed`, `stat`, `store_reads`, `store_writes` and
+`placed_files`. `program loaded` gains `why` beside `whole=miss`, the same cause the `compile:` line
+prints (`crates/nvs-cli/src/cache/per_file/manifest.rs:176`). A compile a newer change stops writes
+`program compile stopped` at the `debug` level, with the counts of the work it did before it stopped.
+Every field is a count and never a clock, as `rule:config/a-reload-command-checks-now-and-waits`
+requires of these records. Cost: the stopped compile carries its counts out (`Stopped`,
+`crates/nvs-cli/src/script.rs:778`), and a record is formatted only when the log level admits it.
+
+**The step times are for diagnosis only.** `NOVIS_STEP_TIMES`, read once beside `NOVIS_COUNT_WORK`
+(`crates/nvs-cli/src/main.rs:352`), makes every compile print one `steps:` line on standard error: the
+entry, and the milliseconds of the front end, the check, the lowering, the code generation, the
+placement and the store writes. It works in every build. The server prints it on its standard error,
+which `serve-mem`'s log captures. It never goes on the `compile:` line, which promises the same numbers
+on every machine, and never into a record. No check or bound reads it. The module doc of
+`crates/nvs-cli/src/steps.rs` (new) is its home. Cost when unset: one cached flag read per compile.
+`bun nv work-matrix --steps` sets it and prints the times under the table as a note.
+
+**The bounds.** Each is a flag of the tool, judged on counts alone:
+
+- `--complete`: every row ran and printed every counter the binary has; at `n` copies, a `cold` row's
+  `parsed` is at least `n` times one copy's files, so a thread whose work was missed shows; and a
+  `warm` or `restart` row is `whole=hit` with `parsed`, `checked`, `lowered` and `emitted` all `0`.
+  This holds today and joins the floor with this goal.
+- `--max-flat <commands>`: runs only those commands' rows, and fails when a `body` or `comment` row
+  differs between the two sizes. A new process (`run`, `check`, `test`) must keep `checked`, `lowered`,
+  `emitted` and `store_writes` equal, and may read, parse, stat, read the store, decode records and
+  place code at most once per loaded file and listed directory. A long-lived process (`serve`,
+  `watch`, `lsp`) must keep every column equal except `stat`, which is at most one per loaded file and
+  listed directory, the stat a check takes because a watcher can drop events.
+- `--order`: at one copy, for each ordered pair of distinct commands A and B among `check`, `run`,
+  `test`, `serve` and `lsp`, on a fresh data folder, run B, A, then B again. Compare that last B with B
+  run twice on another fresh folder. The columns compared are `checked`, `lowered`, `emitted` and
+  `store_writes`: the records, the parts and the code. `whole` is printed and is never a failure by
+  itself, because manifests are kept per way of starting a program. The first B after A alone prints
+  as a note, which shows whether B reused A's records.
+
+Each is a count proof under `rule:programs/less-work-is-taken`: a change that lowers a cell is taken
+without a timing, and the tool never judges a time.
+
+**The two target bounds, which later goals turn on.** Neither is in this goal's checks, because
+neither is green today, and a check must be green when its goal lands. Each later goal adds its floor
+check, with `floor: true` and `from: work-matrix`, in the stage whose code makes it green:
+
+| Floor check | Command | Made green by |
+|---|---|---|
+| `flat-serve` | `bun nv work-matrix --copies 1,16 --max-flat serve` | `edit-served-in-200ms` |
+| `flat-commands` | `bun nv work-matrix --copies 1,16 --max-flat run,check,test,watch,lsp` | `one-back-end` (one driver; tests, the editor's warnings and `nvs check`'s warnings lower per file) |
+| `order` | `bun nv work-matrix --copies 1 --order` | `one-key-set` |
+
+Each later goal uses the command above exactly, check id and flags alike. Where a later goal's own file
+assigns a command to another goal, that file wins. A command this goal's stage 4 finds already flat
+joins a floor check of this goal then (stage 4's items), as a guard while the later goals change its
+code. When the later goal's check that covers the command joins the floor, that goal removes this
+goal's `flat-<command>` check in the same slice, so no row is judged twice.
+
+**Where it runs.** The floor checks run on Windows, the loop's machine. A count is the same on every
+machine (`rule:testing/bench-counters`), so one platform bounds it. `--linux` runs the whole matrix
+inside WSL in one call, on one Linux build. One call matters: each `--linux` call relinks the Linux
+`nvs` and gives it a new build stamp, which discards its store. Stages 1 and 4 record both platforms.
+A count that differs between them is a finding, written in the Handoff. The matrix is not in CI: it
+needs a release build and 16 copies. Timeout: 3,600 s for `--complete`. Stage 1 measures the wall time
+and sets the check's timeout to about twice that, at most 3,600 s.
+
+**Where the measurements live.** Stage 1 writes today's matrix into `## Handoff`, for this goal's
+sessions. Stage 4 records the full matrix with `--record data/perf/work-matrix.md`, by hand, because
+this goal's file is deleted when it is reached and the next three goals start from those figures.
+
+**Rule homes.** `rule:testing/bench-counters` names the new counters (stage 2).
+`rule:config/a-reload-command-checks-now-and-waits` names the records' new fields and the stopped
+record, and `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end` names `why` on `program
+loaded` (stage 3). Each fragment edit is followed by `bun nv rules --render` in the same commit. The
+module docs of `nvs_diagnostics::work`, `crates/nvs-cli/src/steps.rs` and the tool are the homes of
+what they count. `docs/agent/commands.md` gets one section with the commands only (stage 5).
+
+**What the goal owes the website.** The `compile:` line of `nvs check`, `nvs run` and `nvs test`, and
+the server's records, are output a user reads, so the goal moves `tools:cli/nvs-check`,
+`tools:cli/nvs-run`, `tools:cli/nvs-test`, `tools:server/nvs-serve` and `tools:server/nvs-reload`.
+`bun nv proofs --owed --goal work-matrix` is the list; stage 5 pays it and writes one `changed` entry.
+
+**Lanes.** Stage 1 edits only `tools/nv/`, and stages 2 and 3 only Rust and rule fragments, so stage 2
+may run as a side goal beside stage 1. Stage 3 builds on stage 2's kinds and shares `script.rs` with
+it, so it runs after it. Stage 4 needs stages 1 to 3. The four goals of this family all edit
+`main.rs`, `script.rs`, `whole.rs`, `manifest.rs`, `cache/per_file*.rs` and `document.rs`, so they run
+in sequence, never as side lanes. Another session may be editing `crates/nvs-cli/src/main.rs`: read
+its region again just before an edit, and commit only this slice's files.
+
+## Stages
+
+### 1. one tool counts every command and scenario with today's counters, and today's matrix is recorded
+
+**Does:** § *The tool*, *The tree*, *The edits*, *The rows* and *The columns*, with the counters that
+exist today. A counter not printed yet is `-`.
+
+**Split:** none. The tool is one file and its self-test.
+
+- [ ] `tools/nv/cmd/serve-mem.ts:900` and `:276`: export the `Server` class and `endpointLine`, with no
+  change to what `serve-mem` does.
+- [ ] `tools/nv/cmd/lsp-start.ts:610` and `:477`: split the `--edits` round out of `measure` as an
+  exported function that takes the tree, the data folder, the binary, the file and the edit; add
+  `--data <dir>` and `--kind body`. `lsp-start`'s own output stays the same.
+- [ ] `tools/nv/cmd/work-matrix.ts:1` (new) and `tools/nv/main.ts:79`: the tool, its module doc, its
+  argument parser (`--copies`, `--only`, `--linux`, `--exe`, `--record`), the tree with `cli.nvs`, the
+  edits, every row of § *The rows*, and the table. `rule:programs/less-work-is-taken`,
+  `rule:testing/bench-counters`.
+- [ ] `tools/nv/test/work-matrix.test.ts:1` (new): the parser of a `compile:` line with and without
+  `whole=miss why=`, of a `program reloaded` JSON record, and of a `message work:` line; the sum of a
+  scenario's records; the argument parser; `-` for an absent counter. Then
+  `bun test tools/nv/test/work-matrix.test.ts` once.
+- [ ] Run `bun nv work-matrix` once on Windows and once with `--linux`, each with `run_in_background`
+  and its output in a file under `.agent-tmp/`. Write both tables into `## Handoff` § *State*, with each
+  run's wall time and every count that differs between the two platforms. Set the timeout of the check
+  `complete` from the wall time, as § *Where it runs* says.
+- [ ] `looper goal context add work-matrix tools/nv/cmd/work-matrix.ts --stage 4`.
+
+### 2. the compile line counts parses in every build, stat calls, store reads and writes and files placed, for every command and the editor
+
+**Does:** § *The counters* and § *A compile's counts are its own*, for the CLI commands and the
+editor.
+
+**Split:** an `Explore` subagent first lists every `metadata`, `symlink_metadata` and `read_dir` call
+on the compile path of `crates/nvs-cli/src/` and `crates/nvs-hir/src/`, and every place compile work
+runs on another thread there (`thread::scope`, `spawn`), as `file.rs:NN` with one line each.
+
+- [ ] `crates/nvs-diagnostics/src/work.rs:40` and `:63`: the kinds `Stat`, `StoreRead` and
+  `StoreWrite`, and `Parsed` moved into `FileWork` with its `Sub`, `AddAssign` and `Display` (new names
+  after `visited`); the module doc's table and cost; the test
+  `a_delta_counts_parses_stats_and_store_reads_and_writes` beside `:225`.
+  `rule:testing/bench-counters`.
+- [ ] `crates/nvs-syntax/src/parser/mod.rs:697`: the parse counts in every build.
+- [ ] `crates/nvs-cli/src/script.rs:4292` and `:4463`, `crates/nvs-cli/src/reload.rs:853`,
+  `crates/nvs-cli/src/whole.rs:301` and `crates/nvs-cli/src/cache/per_file/manifest.rs:349`: each stat
+  counts `Stat`, and so does every other site the `Explore` list names.
+- [ ] `crates/nvs-cli/src/cache.rs:750`, `:810` and `:863`: `StoreRead` and `StoreWrite`.
+- [ ] `crates/nvs-cli/src/cache/per_file.rs:113`, `:819` and `:1209`: `placed_files` on `Work`, counted
+  by both placements.
+- [ ] Each fan-out the `Explore` list names, `crates/nvs-cli/src/cache.rs:2131` among them, returns its
+  thread's delta and the compile adds it.
+- [ ] `crates/nvs-cli/src/main.rs:965` and `:986`: the `compile:` line prints `placed_files=` beside
+  `functions=`; `crates/nvs-cli/src/main.rs:4343`: a `--watch` pass's line also prints `lowered=`,
+  `functions=`, `reused=` and `emitted=`, as `nvs test --count` does. Then `cargo build` and
+  `cargo clippy --all-targets -- -D warnings`.
+- [ ] `crates/nvs-lsp/src/document.rs:1391` and `:2327`: the editor's `Work` gains `lowered`, the files
+  `copy_warnings` lowered, and `crates/nvs-lsp/src/counting.rs:8` prints it.
+- [ ] The tests of the checks `count-line` (`crates/nvs-cli/tests/whole_hit.rs:253`, beside
+  `an_unchanged_test_build_and_server_start_parse_no_file`), `watch-count`
+  (`crates/nvs-cli/tests/test_watch.rs:250`) and `editor-count` (`crates/nvs-lsp/tests/walk.rs:489`),
+  each run once by name. A test that reads the `compile:` line and breaks on the new fields is updated.
+- [ ] `docs/rules/testing/bench-counters.md:44`: the paragraph names the new counts and says `parsed`
+  is counted in every build. Then `bun nv rules --render`.
+
+### 3. the server's records carry the same counts, a stopped compile is counted, and the step times print when asked
+
+**Does:** § *The server's count output is its records* and § *The step times are for diagnosis only*.
+
+**Split:** none.
+
+- [ ] `crates/nvs-cli/src/script.rs:569` and `:3188`: `Rechecked::Swapped` carries `parsed`, `stat`,
+  `store_reads`, `store_writes` and `placed_files`, read as the compile's delta.
+- [ ] `crates/nvs-cli/src/reload.rs:1236` and `:1161`: `program reloaded` and `program loaded` print
+  them; `program loaded` prints `why` with `whole=miss`, passed from `crates/nvs-cli/src/script.rs:1971`
+  and `crates/nvs-cli/src/serve.rs:804`. `crates/nvs-cli/src/whole.rs:479` keeps one wording of the
+  cause for both.
+- [ ] `crates/nvs-cli/src/script.rs:778` and `:3211`: `Stopped` carries the work it did, and the caller
+  writes `program compile stopped` at the `debug` level through `crates/nvs-cli/src/reload.rs:1149`'s
+  `Reports`.
+- [ ] `crates/nvs-cli/src/steps.rs:1` (new) and `crates/nvs-cli/src/main.rs:352`: `NOVIS_STEP_TIMES`
+  and the `steps:` line, timed in each of the three drivers (`crates/nvs-cli/src/main.rs:2646`,
+  `crates/nvs-cli/src/script.rs:3188`, `crates/nvs-cli/src/runner.rs:2167`). Then `cargo build` and
+  `cargo clippy --all-targets -- -D warnings`.
+- [ ] The tests of the checks `records` (`crates/nvs-cli/tests/incremental_reload.rs:593`, beside
+  `the_reload_record_counts_lowered_emitted_and_placed_work`; the stopped compile made with the
+  endpoint's `hold 1` line, never a clock), `why` (`crates/nvs-cli/tests/whole_hit.rs:253`) and `steps`
+  (`crates/nvs-cli/tests/start_cost.rs:62`), each run once by name.
+- [ ] `docs/rules/config/a-reload-command-checks-now-and-waits.md:109` and
+  `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md:66`: the new fields, the stopped
+  record and `why`. Then `bun nv rules --render`.
+
+### 4. the matrix judges its bounds, the full matrix is recorded, and the floor holds what is true today
+
+**Does:** § *The bounds*, § *Where it runs* and § *Where the measurements live*.
+
+**Split:** none.
+
+- [ ] `tools/nv/cmd/work-matrix.ts:1`: the columns stages 2 and 3 added, `program compile stopped`
+  summed into its scenario, `--complete`, `--max-flat <commands>`, `--order` and `--steps`, each in the
+  module doc. `rule:programs/less-work-is-taken`, `rule:testing/perf-two-mechanisms`.
+- [ ] `tools/nv/test/work-matrix.test.ts:1`: each bound judged on fixed rows, one that holds and one
+  that fails for each, with a `stat` per file allowed and a second `checked` not. Then
+  `bun test tools/nv/test/work-matrix.test.ts` once.
+- [ ] Run `bun nv work-matrix --copies 1,16 --complete --steps` on Windows and with `--linux`, then
+  `--max-flat serve`, `--max-flat run,check,test,watch,lsp` and `--copies 1 --order` once on Windows,
+  each with `run_in_background`. `--complete` is green; fix the tool or the counter until it is.
+- [ ] `data/perf/work-matrix.md:1` (new): the full matrix, recorded with `--record`, both platforms,
+  and which commands each of the three target bounds fails on today.
+- [ ] A command whose `body` and `comment` rows the run found flat gets a floor check in this goal's
+  front matter, `flat-<command>`, with `floor: true` and `--max-flat <command>`. No command that
+  failed gets one.
+
+### 5. the commands page names the tool, and the website and the proofs are paid
+
+**Does:** § *What the goal owes the website*.
+
+**Split:** none.
+
+- [ ] `docs/agent/commands.md:571`: a section `## Every command's work, in one table` after *A checker
+  change against a base build*, with the commands only, naming the tool's module doc as the home.
+- [ ] `docs/examples/tools/server/nvs-reload/about.md:1` and
+  `website/src/content/docs/guides/production/deploy.mdx:60` reread for the record's new fields, and the
+  page stamped with `bun nv site --stamp`.
+- [ ] `website/src/data/changes.json:1`: one `changed` entry, not breaking, for
+  `tools:cli/nvs-check`, `tools:cli/nvs-run`, `tools:cli/nvs-test`, `tools:server/nvs-serve` and
+  `tools:server/nvs-reload`: what `--count` and the server's records now count, written to
+  AGENTS.md § *Text an end user reads*.
+- [ ] `bun nv proofs --owed --goal work-matrix` names nothing; each proof it names is paid first.
+  `rule:testing/feature-proofs`, `rule:testing/every-change-reaches-the-website`.
+
+### 6. the goal is verified once, and every failure is fixed
+
+- [ ] The newcomer review of `docs/agent/prose.md` § *A newcomer reads it*, over the changes entry and
+  every page the goal stamped, so `bun nv site --check review` is green.
+- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+
+## Handoff
+
+### State
+
+Written by an interactive session on 2026-12-15 from the shared brief of the four goals. The design
+is settled in § *Standing decisions*. Nothing of this goal is built. Every anchor above was read on
+that day; `crates/nvs-cli/src/main.rs` moves under another session, so read its region again first.
+
+Today's matrix: not measured yet. Stage 1's last items write both platforms' tables here.
+
+### Next
+
+Stage 1, the tool, files `tools/nv/cmd/serve-mem.ts`, `tools/nv/cmd/lsp-start.ts`,
+`tools/nv/cmd/work-matrix.ts` (new) and `tools/nv/test/work-matrix.test.ts` (new). No gate: it depends
+on no other goal.
+
+- [ ] `tools/nv/cmd/serve-mem.ts:900` and `:276`: export `Server` and `endpointLine`.
+- [ ] `tools/nv/cmd/lsp-start.ts:610` and `:477`: the exported edit round, `--data` and `--kind body`.
+- [ ] `tools/nv/cmd/work-matrix.ts:1` and `tools/nv/main.ts:79`: the tool with today's counters.
+  `rule:programs/less-work-is-taken`.
+- [ ] `tools/nv/test/work-matrix.test.ts:1`: the parsers, the sums and the arguments.
+- [ ] `docs/goals/work-matrix.md:1`: both platforms' tables written into § *State*, and the check
+  `complete`'s timeout set from the wall time.
+
+The check `selftest` is red until its test file exists. The checks of stages 2 and 3 are red until
+their tests exist.
+
+### Backlog
