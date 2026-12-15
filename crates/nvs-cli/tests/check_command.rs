@@ -348,9 +348,25 @@ fn check_count_prints_what_each_phase_produced() {
     assert_eq!(
         names,
         [
-            "tokens", "nodes", "names", "exprs", "resolved", "read", "listed", "settings",
-            "programs", "loaded", "visited", "parsed", "stat", "store_reads", "store_writes",
-            "records", "facts", "checked", "lowered"
+            "tokens",
+            "nodes",
+            "names",
+            "exprs",
+            "resolved",
+            "read",
+            "listed",
+            "settings",
+            "programs",
+            "loaded",
+            "visited",
+            "parsed",
+            "stat",
+            "store_reads",
+            "store_writes",
+            "records",
+            "facts",
+            "checked",
+            "lowered"
         ],
         "{stderr}"
     );

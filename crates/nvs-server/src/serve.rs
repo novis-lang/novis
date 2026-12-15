@@ -14925,9 +14925,7 @@ pub(crate) mod tests {
             std::thread::spawn(move || {
                 let mut most = 0_isize;
                 while !stop.load(Ordering::Relaxed) {
-                    let now = nvs_runtime::budget::held_by_cores()
-                        + nvs_runtime::budget::held_between_requests();
-                    most = most.max(now);
+                    most = most.max(nvs_runtime::budget::held_with_connections());
                     std::thread::yield_now();
                 }
                 most

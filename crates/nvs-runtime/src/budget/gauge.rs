@@ -26,8 +26,10 @@
 //!
 //! **Past the server's limit, connections between requests are shed.** Each gauge publishes
 //! [`IDLE`] beside the balance, and [`held_between_requests`] is their sum. A publish where the
-//! balance or [`IDLE`] grew, while a limit is set, compares [`held_by_cores`] plus that sum with
-//! the limit. Where it is past, the core records the excess, and the server takes it
+//! balance or [`IDLE`] grew, while a limit is set, compares [`held_with_connections`] with the
+//! limit: each gauge's balance and [`IDLE`] together, written by one store, so a park that moves
+//! bytes between the two while another thread reads is never counted twice or not at all. Where it
+//! is past, the core records the excess, and the server takes it
 //! ([`take_shed`]) on its next connection turn on that core. The server then closes that core's
 //! connections between requests until they have freed the excess: a connection part-way through a
 //! head first, then the largest idle one. A connection with a request in flight is never closed
@@ -76,10 +78,11 @@
 //! tree's park pays two relaxed loads, a swap and a compare. Each tree carries three words for it.
 //! [`SHARES`] is one more thread-local cell, and admitting or ending a request one more publish.
 //! [`OUTSIDE`] is one shared atomic and [`FOLDED`] one more thread-local cell; a thread that is
-//! not a core pays one relaxed add per publish, and a core nothing. Shedding adds one padded
-//! atomic per gauge for [`IDLE`], one relaxed store per publish, and [`SHED`], one thread-local
-//! cell. While a limit is set, a publish where the balance or [`IDLE`] grew loads one more atomic
-//! per core. A server with no limit set pays the store alone. Nothing is added to the allocation path.
+//! not a core pays one relaxed add per publish, and a core nothing. Shedding adds one atomic
+//! per gauge, on the gauge's own cache line, for the balance with [`IDLE`], one relaxed store per
+//! publish, and [`SHED`], one thread-local cell. While a limit is set, a publish where the balance
+//! or [`IDLE`] grew loads that atomic on every core. A server with no limit set pays the store
+//! alone. Nothing is added to the allocation path.
 
 use super::{POLLED, REFUSED, Refusal, with_counters};
 use std::cell::Cell;
@@ -104,8 +107,11 @@ struct Gauge {
     /// The owning thread's balance at its last publish, less what its connections hold between
     /// requests.
     held: AtomicIsize,
-    /// What the owning thread's connections held between requests at its last publish: [`IDLE`].
-    idle: AtomicIsize,
+    /// `held` plus what the owning thread's connections held between requests ([`IDLE`]) at the
+    /// same publish. One atomic, so a reader on another thread never pairs one publish's `held`
+    /// with another's [`IDLE`]: a park moves bytes from one to the other, and such a pair counts
+    /// them twice or not at all.
+    whole: AtomicIsize,
     /// Whether a live core owns this gauge.
     owned: AtomicBool,
 }
@@ -114,7 +120,7 @@ impl Gauge {
     const fn new() -> Self {
         Self {
             held: AtomicIsize::new(0),
-            idle: AtomicIsize::new(0),
+            whole: AtomicIsize::new(0),
             owned: AtomicBool::new(false),
         }
     }
@@ -221,13 +227,11 @@ pub(super) fn report(grew: bool) {
         return;
     };
     let shares = SHARES.with(Cell::get).wrapping_mul(STEP);
-    gauge.held.store(
-        live.wrapping_add(detached)
-            .wrapping_sub(idle)
-            .wrapping_add(shares),
-        Ordering::Relaxed,
-    );
-    gauge.idle.store(idle, Ordering::Relaxed);
+    let whole = live.wrapping_add(detached).wrapping_add(shares);
+    gauge
+        .held
+        .store(whole.wrapping_sub(idle), Ordering::Relaxed);
+    gauge.whole.store(whole, Ordering::Relaxed);
     if grew || idle > idle_before {
         full(grew);
     }
@@ -241,13 +245,10 @@ fn full(grew: bool) {
     if limit == NO_LIMIT {
         return;
     }
-    let held = held_by_cores();
     if grew {
-        stop_if_full(held, limit, super::live_bytes());
+        stop_if_full(held_by_cores(), limit, super::live_bytes());
     }
-    let excess = held
-        .wrapping_add(held_between_requests())
-        .wrapping_sub(limit);
+    let excess = held_with_connections().wrapping_sub(limit);
     if excess > 0 {
         SHED.with(|shed| shed.set(shed.get().max(excess)));
     }
@@ -265,10 +266,7 @@ pub fn held_past_the_limit() -> isize {
         return 0;
     }
     report(false);
-    held_by_cores()
-        .wrapping_add(held_between_requests())
-        .wrapping_sub(limit)
-        .max(0)
+    held_with_connections().wrapping_sub(limit).max(0)
 }
 
 /// How many bytes this core's connections between requests should free now, and `0` once taken.
@@ -343,8 +341,9 @@ pub fn held_by_cores() -> isize {
 
 /// What every core's connections hold between requests, as each core last published it, in bytes.
 ///
-/// [`held_by_cores`] leaves these bytes out, and the sum of the two is what the process holds. Each
-/// gauge is stale by at most [`STEP`].
+/// [`held_by_cores`] leaves these bytes out. Each gauge is stale by at most [`STEP`]. A publish on
+/// another core can land between this read and a read of [`held_by_cores`], so the two do not add
+/// up to what the process holds: [`held_with_connections`] is that sum.
 #[must_use]
 pub fn held_between_requests() -> isize {
     let mut left = SPAN.load(Ordering::Relaxed);
@@ -352,7 +351,31 @@ pub fn held_between_requests() -> isize {
     let mut sum: isize = 0;
     loop {
         for gauge in chunk.gauges.iter().take(left) {
-            sum = sum.wrapping_add(gauge.idle.load(Ordering::Relaxed));
+            let whole = gauge.whole.load(Ordering::Relaxed);
+            sum = sum.wrapping_add(whole.wrapping_sub(gauge.held.load(Ordering::Relaxed)));
+        }
+        left = left.saturating_sub(CHUNK);
+        match chunk.next.get() {
+            Some(next) if left > 0 => chunk = next,
+            _ => return sum,
+        }
+    }
+}
+
+/// What every core holds plus what its connections hold between requests, as each core last
+/// published it, in bytes. This is the sum the server's limit is compared with.
+///
+/// Each core's term is one atomic written by one publish, so a park that moves bytes from
+/// [`held_by_cores`] to [`held_between_requests`] never counts them twice. Each gauge is stale by
+/// at most [`STEP`].
+#[must_use]
+pub fn held_with_connections() -> isize {
+    let mut left = SPAN.load(Ordering::Relaxed);
+    let mut chunk = &FIRST;
+    let mut sum: isize = 0;
+    loop {
+        for gauge in chunk.gauges.iter().take(left) {
+            sum = sum.wrapping_add(gauge.whole.load(Ordering::Relaxed));
         }
         left = left.saturating_sub(CHUNK);
         match chunk.next.get() {
@@ -446,7 +469,7 @@ impl Drop for CoreGauge {
         };
         GAUGE.with(|mine| mine.set(None));
         gauge.held.store(0, Ordering::Relaxed);
-        gauge.idle.store(0, Ordering::Relaxed);
+        gauge.whole.store(0, Ordering::Relaxed);
         gauge.owned.store(false, Ordering::Release);
     }
 }
@@ -478,9 +501,9 @@ mod tests {
 
     /// What this thread's gauge last published for its connections between requests.
     fn idle_here() -> isize {
-        GAUGE
-            .with(Cell::get)
-            .map_or(0, |gauge| gauge.idle.load(Ordering::Relaxed))
+        GAUGE.with(Cell::get).map_or(0, |gauge| {
+            gauge.whole.load(Ordering::Relaxed) - gauge.held.load(Ordering::Relaxed)
+        })
     }
 
     /// A connection on this core, armed on this stack as a spawn arms it, that holds a buffer of

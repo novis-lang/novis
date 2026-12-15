@@ -323,8 +323,8 @@ pub use registry::process_live_bytes;
 
 pub use gauge::{
     CoreGauge, STEP as GAUGE_STEP, give_share_back, held_between_requests, held_by_cores,
-    held_by_this_core, held_outside_cores, held_past_the_limit, hold_share, process_limit,
-    publish_held, set_process_limit, take_shed,
+    held_by_this_core, held_outside_cores, held_past_the_limit, held_with_connections, hold_share,
+    process_limit, publish_held, set_process_limit, take_shed,
 };
 
 /// What [`Accounting`] forwards to: the calling thread's block cache wherever
