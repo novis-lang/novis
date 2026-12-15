@@ -1,0 +1,31 @@
+--TEST--
+A `Core\Program::classes` query with `withAttribute` binds `static` in the attribute's fields to each listed class, so each match's payload has that class's property names, and every row is read with the same code, `rule:attributes/a-declaration-names-its-class-with-static` and `rule:programs/classes`
+--FILE--
+<?nvs
+// covers: Core\Program::classes
+interface Page {
+    attribute Search on class { fields: array<property<static>> }
+
+    public function render(): string;
+}
+
+#[Page::Search(fields: ['title'])]
+class Post implements Page {
+    public string $title = '';
+    public function render(): string { return "post"; }
+}
+
+#[Page::Search(fields: ['email', 'name'])]
+class User implements Page {
+    public string $email = '';
+    public string $name = '';
+    public function render(): string { return "user"; }
+}
+
+// Each class lists its own property names in `fields`.
+foreach (Core\Program::classes<Page>({ withAttribute: Page::Search::class }) as var $row) {
+    echo $row->create()->render(), ": ", Core\Arr::count($row->matches[0]->attribute->fields), "\n";
+}
+--EXPECT--
+post: 1
+user: 2

@@ -1,8 +1,8 @@
 --TEST--
-An array literal, a variadic argument list and `Core\Program::implementing<T>()` free the elements already built when a later element throws, `rule:programs/implementing`
+An array literal, a variadic argument list and a loop that calls `create()` on each row of `Core\Program::classes<T>()` free the objects already built when a later one throws, `rule:programs/classes`
 --FILE--
 <?nvs
-// covers: Core\Program::implementing
+// covers: Core\Program::classes
 // Each `Big` holds 64 KiB. 5000 rounds that each kept one would pass the
 // 256 MiB request limit, so a count printed at the end means every round freed it.
 interface Part {}
@@ -51,7 +51,11 @@ while ($round < 5000) {
         $variadic = $variadic + 1;
     }
     try {
-        echo Core\Arr::count(Core\Program::implementing<Part>()), "\n";
+        array<Part> $made = [];
+        foreach (Core\Program::classes<Part>() as var $row) {
+            $made = Core\Arr::append($made, $row->create());
+        }
+        echo Core\Arr::count($made), "\n";
     } catch (RuntimeError $error) {
         $enumerated = $enumerated + 1;
     }

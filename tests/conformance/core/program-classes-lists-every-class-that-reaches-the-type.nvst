@@ -1,0 +1,145 @@
+--TEST--
+`Core\Program::classes<T>()` lists every concrete class that is a `T`: directly, through a parent class, through an abstract parent, through an interface that extends `T`, and in a nested folder, and nothing that is not, `rule:programs/classes`
+--FILE--
+<?nvs
+// covers: Core\Program::classes
+// Each class reaches `App\Module` in a different way. Each `tag()` names that way.
+autoload('./modules', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+
+var $found = Core\Program::classes<App\Module>();
+
+array<string> $tags = [];
+foreach ($found as var $row) {
+    $tags = Core\Arr::append($tags, $row->create()->tag());
+}
+
+// The tags the list should give, one for each way.
+array<string> $routes = [
+    "direct",
+    "through-a-class",
+    "through-an-abstract",
+    "through-an-interface",
+    "nested",
+];
+
+// The first count is 0 when no class is missing. The second is 0 when no extra class is listed.
+// Interfaces, the abstract `App\Base` and `App\Unrelated` are not listed.
+echo "unreached=", Core\Arr::count(Core\Arr::difference($routes, $tags)), "\n";
+echo "unexpected=", Core\Arr::count(Core\Arr::difference($tags, $routes)), "\n";
+echo "enumerated=", Core\Arr::count($found), "\n";
+--FILE modules/Module.nvs--
+<?nvs
+namespace App;
+
+interface Module
+{
+    public function tag(): string;
+}
+--FILE modules/Extended.nvs--
+<?nvs
+namespace App;
+
+// A class that implements this interface is also a `Module`.
+interface Extended extends Module
+{
+    public function extra(): string;
+}
+--FILE modules/Direct.nvs--
+<?nvs
+namespace App;
+
+class Direct implements Module
+{
+    public function tag(): string
+    {
+        return "direct";
+    }
+}
+--FILE modules/Derived.nvs--
+<?nvs
+namespace App;
+
+// This class does not name `Module`. Its parent implements it.
+class Derived extends Direct
+{
+    public function tag(): string
+    {
+        return "through-a-class";
+    }
+}
+--FILE modules/Base.nvs--
+<?nvs
+namespace App;
+
+// An abstract class is not listed. Its concrete child is.
+abstract class Base implements Module
+{
+    public function tag(): string
+    {
+        return "base";
+    }
+}
+--FILE modules/Concrete.nvs--
+<?nvs
+namespace App;
+
+class Concrete extends Base
+{
+    public function tag(): string
+    {
+        return "through-an-abstract";
+    }
+}
+--FILE modules/Refined.nvs--
+<?nvs
+namespace App;
+
+class Refined implements Extended
+{
+    public function tag(): string
+    {
+        return "through-an-interface";
+    }
+
+    public function extra(): string
+    {
+        return "extra";
+    }
+}
+--FILE modules/Other.nvs--
+<?nvs
+namespace App;
+
+interface Other
+{
+    public function label(): string;
+}
+--FILE modules/Unrelated.nvs--
+<?nvs
+namespace App;
+
+// This class is in the same folder, but it is not a `Module`.
+class Unrelated implements Other
+{
+    public function label(): string
+    {
+        return "unrelated";
+    }
+}
+--FILE modules/Sub/Nested.nvs--
+<?nvs
+namespace App\Sub;
+
+use App\Module;
+
+class Nested implements Module
+{
+    public function tag(): string
+    {
+        return "nested";
+    }
+}
+--EXPECT--
+unreached=0
+unexpected=0
+enumerated=5

@@ -1,5 +1,5 @@
 --TEST--
-`Core\Program::implementing<I>()` lists a class only when its folder has `discoverable`, even when the program loads the class by name — `rule:programs/implementing`
+`Core\Program::classes<T>()` lists a class only when its folder has `discoverable`, even when the program loads the class by name — `rule:programs/classes`
 --FILE--
 <?nvs
 // `Plain\Square` is created by name, so it is loaded, but `plain` has no
@@ -14,7 +14,8 @@ Listed\Shape $square = new Plain\Square();
 echo $square->name(), "\n";
 
 string $out = "";
-foreach (Core\Program::implementing<Listed\Shape>() as Listed\Shape $shape) {
+foreach (Core\Program::classes<Listed\Shape>() as var $row) {
+    Listed\Shape $shape = $row->create();
     $out = $out == "" ? $shape->name() : $out . "," . $shape->name();
 }
 echo $out, "\n";

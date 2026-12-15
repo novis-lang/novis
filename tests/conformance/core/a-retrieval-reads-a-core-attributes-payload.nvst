@@ -45,8 +45,13 @@ class Home implements Page {
 }
 var $route = Core\Attributes::get<Core\Route>(Home::show);
 echo "route: ", $route?->path ?? "none", ", get ", $route?->method == Core\Http\Method::Get ? "yes" : "no", "\n";
-foreach (Core\Program::implementingWith<Page, Core\Route>("show") as var $row) {
-    echo "page route: ", $row->attribute?->path ?? "none", "\n";
+// A class query with `withAttribute` gives the same payload for each place it is written.
+foreach (Core\Program::classes<Page>({ withAttribute: Core\Route::class }) as var $row) {
+    foreach ($row->matches as var $match) {
+        if ($match->member == "show") {
+            echo "page route: ", $match->attribute->path, "\n";
+        }
+    }
 }
 --EXPECT--
 seed: Load the fixtures

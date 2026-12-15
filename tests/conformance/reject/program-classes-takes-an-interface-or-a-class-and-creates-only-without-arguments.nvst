@@ -1,0 +1,77 @@
+--TEST--
+`Core\Program::classes` takes an interface or a class and no other type argument, an enum and a shape among them (`E0743`), and without `C` each `create()` is `E0744` for a listed class whose constructor needs an argument, under an interface and under a class alike (`rule:programs/classes`)
+--FILE--
+<?nvs
+// covers: lang:attributes/core-program-implementing-i-every-class-that-is-an-i
+// The accepted queries are first, so a query that stopped working fails here
+// and not as a missing error.
+interface Check {
+    public function name(): string;
+}
+
+class Fine implements Check {
+    public function name(): string { return "fine"; }
+}
+
+class Plain {
+    public function name(): string { return "plain"; }
+}
+
+enum Level { Low = 1, High = 2 }
+
+interface Needful {
+    public function label(): string;
+}
+
+class Needy implements Needful {
+    public string $label;
+    public function constructor(string $label) { $this->label = $label; }
+    public function label(): string { return $this->label; }
+}
+
+class Sender {}
+
+class NeedySender extends Sender {
+    public int $port;
+    public function constructor(int $port) { $this->port = $port; }
+}
+
+foreach (Core\Program::classes<Check>() as var $check) {
+    echo $check->create()->name(), "\n";
+}
+
+// A concrete class is accepted, and is in its own list.
+foreach (Core\Program::classes<Plain>() as var $plain) {
+    echo $plain->create()->name(), "\n";
+}
+
+// An enum is neither an interface nor a class.
+var $levels = Core\Program::classes<Level>();
+
+// A shape is neither an interface nor a class.
+var $shapes = Core\Program::classes<{name: string}>();
+
+// `create()` passes no arguments, and `Needy` and `NeedySender` each need one.
+foreach (Core\Program::classes<Needful>() as var $needful) {
+    echo $needful->create()->label(), "\n";
+}
+foreach (Core\Program::classes<Sender>() as var $sender) {
+    var $made = $sender->create();
+}
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0743]: `Core\Program::classes` enumerates an interface or a class, and `Level` is neither
+   --> case.nvs:46:15
+%A
+error[E0743]: `Core\Program::classes` enumerates an interface or a class, and `{ name: string }` is neither
+   --> case.nvs:49:15
+%A
+error[E0744]: `create()` passes no arguments, and the constructor of `Needy` needs arguments
+   --> case.nvs:52:10
+%A
+error[E0744]: `create()` passes no arguments, and the constructor of `NeedySender` needs arguments
+   --> case.nvs:55:10
+%A
+error: aborting due to 4 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

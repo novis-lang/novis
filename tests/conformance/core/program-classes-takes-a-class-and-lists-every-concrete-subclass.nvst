@@ -1,0 +1,62 @@
+--TEST--
+`Core\Program::classes<T>()` takes a class as `T`: an abstract base lists its concrete descendants, a concrete base is in its own list, a class two levels down is listed, all sorted by full class name, and `withAttribute` filters the same list, `rule:programs/classes`
+--FILE--
+<?nvs
+// covers: Core\Program::classes
+// `Partial` is abstract, so it is not listed. `Wide` is listed. `Loose` is not an `Exporter`.
+// The classes are declared out of order, so the printed order is the sort.
+attribute Label on class { label: string }
+
+abstract class Exporter {
+    public function name(): string { return "exporter"; }
+}
+
+#[Label(label: 'fancy')]
+class Pretty extends Json {
+    public function name(): string { return "pretty"; }
+}
+
+class Json extends Exporter {
+    public function name(): string { return "json"; }
+}
+
+abstract class Partial extends Exporter {}
+
+class Wide extends Partial {
+    public function name(): string { return "wide"; }
+}
+
+class Csv extends Exporter {
+    public function name(): string { return "csv"; }
+}
+
+class Loose {
+    public function name(): string { return "loose"; }
+}
+
+// An abstract base: every concrete class below it, at any depth.
+foreach (Core\Program::classes<Exporter>() as var $row) {
+    echo $row->name, " ", $row->create()->name(), "\n";
+}
+echo "--\n";
+
+// A concrete base: the class itself, then its subclasses.
+foreach (Core\Program::classes<Json>() as var $sub) {
+    echo $sub->name, " ", $sub->create()->name(), "\n";
+}
+echo "--\n";
+
+// `withAttribute` keeps only the classes of that list that have `Label`.
+foreach (Core\Program::classes<Json>({ withAttribute: Label::class }) as var $tagged) {
+    echo $tagged->name, " ", $tagged->matches[0]->attribute->label, "\n";
+}
+--EXPECT--
+Csv csv
+Json json
+Pretty pretty
+Wide wide
+--
+Json json
+Pretty pretty
+--
+Pretty fancy

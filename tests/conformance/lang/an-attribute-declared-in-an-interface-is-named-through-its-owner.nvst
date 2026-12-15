@@ -24,11 +24,16 @@ class News implements Page {
     public function render(): string { return "news"; }
 }
 
-foreach (Core\Program::implementingWith<Page, Page::Meta>("render") as var $row) {
-    echo $row->instance->render(), " ", $row->attribute?->title ?? "none", "\n";
+foreach (Core\Program::classes<Page>({ withAttribute: Page::Meta::class }) as var $row) {
+    foreach ($row->matches as var $match) {
+        echo $row->create()->render(), " ", $match->attribute->title, "\n";
+    }
 }
-foreach (Core\Program::implementingWith<Page, Blog\Section>("render") as var $section) {
-    echo $section->instance->render(), " ", $section->attribute?->heading ?? "none", "\n";
+// Only `News` has `Blog\Section`, so it is the only class listed.
+foreach (Core\Program::classes<Page>({ withAttribute: Blog\Section::class }) as var $section) {
+    foreach ($section->matches as var $heading) {
+        echo $section->create()->render(), " ", $heading->attribute->heading, "\n";
+    }
 }
 --FILE lib/Section.nvs--
 <?nvs
@@ -38,5 +43,4 @@ attribute Section on method { heading: string }
 --EXPECT--
 home Home
 news News
-home none
 news Latest

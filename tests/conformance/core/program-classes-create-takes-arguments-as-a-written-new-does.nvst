@@ -1,0 +1,26 @@
+--TEST--
+`create()` on a row of `Core\Program::classes<T, C>()` takes its arguments as a written `new` does: an `int` widens into a `float` constructor parameter, and a parameter `C` leaves out takes its default, `rule:programs/classes`
+--FILE--
+<?nvs
+// covers: Core\Program\FoundClass::create
+interface Gauge {
+    public function read(): string;
+}
+
+class Meter implements Gauge {
+    public function constructor(public float $value) {}
+    public function read(): string { return "meter " . $this->value; }
+}
+
+class Dial implements Gauge {
+    public function constructor(public float $value, public string $unit = "kg") {}
+    public function read(): string { return "dial " . $this->value . " " . $this->unit; }
+}
+
+// The `int` widens into the constructor's `float` parameter. `Dial` uses its default `unit`.
+foreach (Core\Program::classes<Gauge, callable(int): Gauge>() as var $row) {
+    echo $row->name, ": ", $row->create(3)->read(), "\n";
+}
+--EXPECT--
+Dial: dial 3 kg
+Meter: meter 3

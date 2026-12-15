@@ -1,0 +1,73 @@
+--TEST--
+`Core\Program::classes<T, C>()` does not compile a `C` that is not a `callable(...)` type returning `T` (`E0838`), and names each listed class whose constructor `C`'s parameters cannot call (`E0839`), for too few, too many, a wrong type and a private constructor, at the query (`rule:programs/classes`)
+--FILE--
+<?nvs
+// The accepted query is first. `Clock` has a default for its second parameter,
+// so `callable(int): Plugin` fits it.
+interface Plugin {
+    public function name(): string;
+}
+
+class Clock implements Plugin {
+    public function constructor(public int $hour, public string $zone = "UTC") {}
+    public function name(): string { return "clock"; }
+}
+
+echo Core\Arr::count(Core\Program::classes<Plugin, callable(int): Plugin>()), "\n";
+
+// `callable` alone has no parameters to check each constructor against.
+var $bare = Core\Program::classes<Plugin, callable>();
+
+// `create()` returns a new `Plugin`, and `string` is not a `Plugin`.
+var $wrong = Core\Program::classes<Plugin, callable(int): string>();
+
+// Not a function type at all.
+var $number = Core\Program::classes<Plugin, int>();
+
+interface Job {
+    public function run(): void;
+}
+
+// Needs two arguments, and the function type passes one.
+class Mailer implements Job {
+    public function constructor(public string $host, public int $port) {}
+    public function run(): void {}
+}
+
+// Takes no arguments, and the function type passes one.
+class Sweeper implements Job {
+    public function run(): void {}
+}
+
+// Takes an `int`, and the function type passes a `string`.
+class Timer implements Job {
+    public function constructor(public int $seconds) {}
+    public function run(): void {}
+}
+
+// The constructor is private, so `new Vault(...)` is not allowed here.
+class Vault implements Job {
+    private function constructor(public string $key) {}
+    public function run(): void {}
+}
+
+var $jobs = Core\Program::classes<Job, callable(string): Job>();
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0838]: `Core\Program::classes` needs a `callable(...)` type that returns `Plugin`, and `callable` is not one
+%A
+error[E0838]: `Core\Program::classes` needs a `callable(...)` type that returns `Plugin`, and `callable(int): string` is not one
+%A
+error[E0838]: `Core\Program::classes` needs a `callable(...)` type that returns `Plugin`, and `int` is not one
+%A
+error[E0839]: `Mailer`'s constructor cannot be called with `callable(string): Job`'s parameters
+%A
+error[E0839]: `Sweeper`'s constructor cannot be called with `callable(string): Job`'s parameters
+%A
+error[E0839]: `Timer`'s constructor cannot be called with `callable(string): Job`'s parameters
+%A
+error[E0471]: `Vault::constructor()` is `private`, so only `Vault`'s own bodies reach it
+%A
+error: aborting due to 7 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

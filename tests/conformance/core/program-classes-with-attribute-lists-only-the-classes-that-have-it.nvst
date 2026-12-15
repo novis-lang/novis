@@ -1,0 +1,43 @@
+--TEST--
+`Core\Program::classes<T>({ withAttribute: X::class })` lists only the concrete `T` classes that have `X`, sorted by full class name, with each payload, and an empty array when no class is a `T`, `rule:programs/classes`
+--FILE--
+<?nvs
+// covers: Core\Program::classes
+interface Page {
+    attribute Path on method { path: string }
+
+    public function render(): string;
+}
+
+class Index implements Page {
+    #[Path(path: "/")]
+    public function render(): string { return "index"; }
+}
+
+class About implements Page {
+    public function render(): string { return "about"; }
+}
+
+class Contact implements Page {
+    // A payload with a field the declaration does not list still compiles.
+    #[Path(path: "/contact", title: "Contact")]
+    public function render(): string { return "contact"; }
+}
+
+abstract class Layout implements Page {}
+
+// `About` has no `Path`, and `Layout` is abstract. Neither is listed.
+foreach (Core\Program::classes<Page>({ withAttribute: Page::Path::class }) as var $row) {
+    foreach ($row->matches as var $match) {
+        echo $row->create()->render(), " ", $match->member, " ", $match->attribute->path, "\n";
+    }
+}
+// No class implements `Widget`, so the result is an empty array.
+interface Widget {
+    public function draw(): string;
+}
+echo Core\Arr::count(Core\Program::classes<Widget>({ withAttribute: Page::Path::class })), "\n";
+--EXPECT--
+contact render /contact
+index render /
+0

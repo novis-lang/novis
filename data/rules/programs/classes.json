@@ -9,6 +9,15 @@
     "packaging/a-restriction-limits-where-a-declaration-is-used"
   ],
   "guardedBy": [
+    "tests/conformance/core/program-classes-lists-every-class-that-reaches-the-type.nvst",
+    "tests/conformance/core/program-classes-create-runs-the-constructor-at-each-call.nvst",
+    "tests/conformance/core/program-classes-takes-a-class-and-lists-every-concrete-subclass.nvst",
+    "tests/conformance/core/program-classes-with-attribute-lists-only-the-classes-that-have-it.nvst",
+    "tests/conformance/core/program-classes-matches-finds-a-class-property-or-promoted-parameter.nvst",
+    "tests/conformance/core/program-classes-with-attribute-finds-autoloaded-classes.nvst",
+    "tests/conformance/core/program-classes-create-takes-arguments-as-a-written-new-does.nvst",
+    "tests/conformance/reject/program-classes-takes-an-interface-or-a-class-and-creates-only-without-arguments.nvst",
+    "tests/conformance/reject/program-classes-names-each-class-whose-constructor-c-cannot-call.nvst",
     "crates/nvs-types/src/program.rs",
     "crates/nvs-hir/src/requires.rs"
   ],

@@ -1,0 +1,49 @@
+--TEST--
+A `Core\Program::classes` query with `withAttribute` alone starts the autoload scan, so it lists a class that only an autoload folder declares, `rule:programs/classes`
+--FILE--
+<?nvs
+// covers: Core\Program::classes
+// No line here names `Blog\Home` or `Blog\About`. Only the scan of the `Blog` folder can find them.
+// `Blog\About` has no `Path` attribute, so it is not listed.
+autoload('./lib', {prefix: 'Blog', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+
+foreach (Core\Program::classes<Blog\Page>({ withAttribute: Blog\Page::Path::class }) as var $row) {
+    echo $row->name, " ", $row->create()->render(), " ", $row->matches[0]->attribute->path, "\n";
+}
+echo "rows: ", Core\Arr::count(Core\Program::classes<Blog\Page>({ withAttribute: Blog\Page::Path::class })), "\n";
+--FILE lib/Page.nvs--
+<?nvs
+namespace Blog;
+
+interface Page
+{
+    attribute Path on method { path: string }
+
+    public function render(): string;
+}
+--FILE lib/Home.nvs--
+<?nvs
+namespace Blog;
+
+class Home implements Page
+{
+    #[Path(path: "/")]
+    public function render(): string
+    {
+        return "home";
+    }
+}
+--FILE lib/About.nvs--
+<?nvs
+namespace Blog;
+
+class About implements Page
+{
+    public function render(): string
+    {
+        return "about";
+    }
+}
+--EXPECT--
+Blog\Home home /
+rows: 1

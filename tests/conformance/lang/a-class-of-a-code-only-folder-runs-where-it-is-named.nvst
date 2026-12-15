@@ -4,11 +4,11 @@ A class in a folder with only `code` loads and runs where the program names it, 
 <?nvs
 // `Tools\Hammer` is named here, so it loads and runs. `Tools\Saw` implements
 // the same interface, but nothing names it and `tools` has no `discoverable`.
-// So `implementing<Tools\Tool>()` is empty, and no `Tools\Saw` is ever created.
+// So `classes<Tools\Tool>()` is empty, and no `Tools\Saw` is ever created.
 require './bootstrap.nvs';
 
 echo Tools\Hammer::make()->name(), "\n";
-echo Core\Arr::count(Core\Program::implementing<Tools\Tool>()), "\n";
+echo Core\Arr::count(Core\Program::classes<Tools\Tool>()), "\n";
 --FILE bootstrap.nvs--
 <?nvs
 autoload('./tools', {prefix: 'Tools', code: true});

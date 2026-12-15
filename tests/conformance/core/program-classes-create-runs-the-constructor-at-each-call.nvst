@@ -1,0 +1,87 @@
+--TEST--
+`Core\Program::classes<T>()` lists the concrete classes sorted by full class name, the query itself builds no object, and each `create()` runs the class's constructor again, `rule:programs/classes`
+--FILE--
+<?nvs
+// covers: Core\Program\FoundClass::create
+// No line here names a module class. Only the autoload folder can find them.
+autoload('./modules', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+
+// `App\Sub\Aardvark` is listed after `App\Beta`, because the order is the full class name.
+var $first = Core\Program::classes<App\Module>();
+foreach ($first as var $row) {
+    echo $row->create()->tag(), " ";
+}
+echo "\n";
+
+// `App\Base` is abstract and `App\Module` is the interface, so the count is 3.
+echo "count=", Core\Arr::count($first), "\n";
+
+// A second query runs no constructor. Each `create()` runs it again.
+var $second = Core\Program::classes<App\Module>();
+echo "count=", Core\Arr::count($second), "\n";
+echo $second[0]->create()->tag(), "\n";
+--FILE modules/Module.nvs--
+<?nvs
+namespace App;
+
+interface Module
+{
+    public function tag(): string;
+}
+--FILE modules/Alpha.nvs--
+<?nvs
+namespace App;
+
+class Alpha implements Module
+{
+    // This prints each time the constructor runs.
+    public function constructor()
+    {
+        echo "+alpha ";
+    }
+
+    public function tag(): string
+    {
+        return "alpha";
+    }
+}
+--FILE modules/Beta.nvs--
+<?nvs
+namespace App;
+
+class Beta implements Module
+{
+    public function tag(): string
+    {
+        return "beta";
+    }
+}
+--FILE modules/Base.nvs--
+<?nvs
+namespace App;
+
+abstract class Base implements Module
+{
+    public function tag(): string
+    {
+        return "base";
+    }
+}
+--FILE modules/Sub/Aardvark.nvs--
+<?nvs
+namespace App\Sub;
+
+use App\Module;
+
+class Aardvark implements Module
+{
+    public function tag(): string
+    {
+        return "aardvark";
+    }
+}
+--EXPECT--
++alpha alpha beta aardvark
+count=3
+count=3
++alpha alpha

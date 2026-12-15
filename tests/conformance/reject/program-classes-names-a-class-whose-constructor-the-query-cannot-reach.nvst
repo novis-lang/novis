@@ -1,10 +1,10 @@
 --TEST--
-`Core\Program::implementing` and `implementingWith` refuse a listed class whose `private` or `protected` constructor the call cannot reach, as a written `new` there is refused (`rule:programs/implementing`)
+`Core\Program::classes` is `E0471` for a listed class whose `private` or `protected` constructor the query cannot reach, as a written `new` there is, with and without `withAttribute` (`rule:programs/classes`)
 --FILE--
 <?nvs
-// `Open` has a public constructor and is accepted. `Hidden` and `Guarded` hide
-// their constructors, so each call that lists them is refused where it is
-// written: two classes for `implementing` and one for `implementingWith`.
+// `Open` has a public constructor, so it is accepted. `Hidden` and `Guarded`
+// hide their constructors, so the first query names both. The second query
+// lists `Lonely`, which also hides its constructor.
 interface Plugin {
     public function name(): string;
 }
@@ -30,13 +30,14 @@ interface Single {
     public function name(): string;
 }
 
+#[Order(order: 1)]
 class Lonely implements Single {
     private function constructor() { }
     public function name(): string { return "lonely"; }
 }
 
-echo Core\Arr::count(Core\Program::implementing<Plugin>()), "\n";
-var $rows = Core\Program::implementingWith<Single, Order>();
+var $plugins = Core\Program::classes<Plugin>();
+var $singles = Core\Program::classes<Single>({ withAttribute: Order::class });
 --EXPECT--
 
 --EXPECTF-ERROR--

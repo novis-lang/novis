@@ -1,5 +1,5 @@
 --TEST--
-every `#[Command]` and every `#[Option]` a program declares is on the compiled table and reads back by naming `Core\Command` or `Core\Option` — `rule:tooling/commands-are-compiled`, `rule:programs/implementing`
+every `#[Command]` and every `#[Option]` a program declares is on the compiled table and reads back by naming `Core\Command` or `Core\Option` — `rule:tooling/commands-are-compiled`, `rule:programs/classes`
 --FILE--
 <?nvs
 // covers: lang:attributes/core-command-and-core-option-the-command-table
@@ -98,8 +98,9 @@ foreach ($options as string $about) {
 var $positional = Core\Attributes::get<Core\Option>(Greet::greet, "name");
 echo "positional=", $positional == null ? "none" : "something", "\n";
 
-foreach (Core\Program::implementing<Command>() as Command $command) {
-    echo $command->usage(), "\n";
+// A class query lists the two classes that implement `Command`, by full class name.
+foreach (Core\Program::classes<Command>() as var $row) {
+    echo $row->create()->usage(), "\n";
 }
 --EXPECT--
 commands=3

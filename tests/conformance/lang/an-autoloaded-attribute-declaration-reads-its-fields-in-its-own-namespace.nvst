@@ -7,9 +7,11 @@ An attribute declaration in an autoloaded file checks an attribute's payload wit
 // the declaration from that file.
 autoload('./lib', {prefix: 'Blog', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
-foreach (Core\Program::implementingWith<Blog\Page, Blog\Meta>("render") as var $row) {
-    echo $row->instance->render(), " ", $row->attribute?->path ?? "none", "\n";
-    echo $row->attribute?->layout == Blog\Layout::Wide ? "wide" : "other", "\n";
+foreach (Core\Program::classes<Blog\Page>({ withAttribute: Blog\Meta::class }) as var $row) {
+    foreach ($row->matches as var $match) {
+        echo $row->create()->render(), " ", $match->attribute->path, "\n";
+        echo $match->attribute->layout == Blog\Layout::Wide ? "wide" : "other", "\n";
+    }
 }
 --FILE lib/Meta.nvs--
 <?nvs

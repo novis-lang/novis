@@ -1,0 +1,47 @@
+--TEST--
+A `Core\Program::classes` query with `withAttribute` finds an attribute on the class itself, on a declared property and on a promoted constructor parameter, and a class without it is not listed, `rule:programs/classes`
+--FILE--
+<?nvs
+// covers: Core\Program::classes
+interface Plugin {
+    attribute Priority on class { priority: int }
+    attribute Setting on property, parameter { label: string }
+
+    public function name(): string;
+}
+
+#[Priority(priority: 2)]
+class Late implements Plugin {
+    public function constructor(#[Setting(label: "promoted")] public string $when = "later") {}
+    public function name(): string { return "late"; }
+}
+
+#[Priority(priority: 1)]
+class Early implements Plugin {
+    #[Setting(label: "declared")]
+    public string $when = "soon";
+    public function name(): string { return "early"; }
+}
+
+class Plain implements Plugin {
+    public string $when = "whenever";
+    public function name(): string { return "plain"; }
+}
+
+// An attribute on the class. `Plain` has none, so it is not listed.
+foreach (Core\Program::classes<Plugin>({ withAttribute: Plugin::Priority::class }) as var $row) {
+    foreach ($row->matches as var $match) {
+        echo $row->name, " ", $match->target, " ", $match->attribute->priority, "\n";
+    }
+}
+// An attribute on a declared property and on a promoted parameter. Both are a property `when`.
+foreach (Core\Program::classes<Plugin>({ withAttribute: Plugin::Setting::class }) as var $set) {
+    foreach ($set->matches as var $place) {
+        echo $set->name, " ", $place->target, " ", $place->member, " ", $place->attribute->label, "\n";
+    }
+}
+--EXPECT--
+Early class 1
+Late class 2
+Early property when declared
+Late property when promoted

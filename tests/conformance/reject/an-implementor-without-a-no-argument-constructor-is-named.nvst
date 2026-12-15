@@ -1,23 +1,14 @@
 --TEST--
-`Core\Program::implementing<T>()` refuses an implementor whose constructor takes a required argument, and names the class rather than the call — `rule:programs/implementing`
+`create()` on a row of `Core\Program::classes<T>()` without `C` is `E0744` when a listed constructor needs an argument, and names that class; a constructor whose only parameter has a default is accepted — `rule:programs/classes`
 --FILE--
 <?nvs
-// `rule:programs/implementing`: "Each listed class needs a no-argument
-// constructor; a diagnostic names any that does not". The expansion is an array literal of `new` expressions, so a class
-// the call site would have to write `new App\Needy(8080)` for is not one it can
-// enumerate at all.
 autoload('./modules', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
-// Both sides of the bound in one file, which is what makes this more than a
-// restatement of the error. The refused test is `required() > 0`, not "declares
-// a constructor" and not "takes a parameter": `App\Ambient` declares one whose
-// only parameter is *defaulted*, sorts before `App\Needy` in the
-// name-ordered walk, and is therefore examined and accepted before the refusal
-// below is reached. A rule reading the parameter count instead would name both
-// classes and still look right on the second half alone.
-var $found = Core\Program::implementing<App\Module>();
-
-echo "unreachable ", Core\Arr::count($found), "\n";
+// `App\Ambient` has a constructor parameter with a default, so `create()` can
+// build it. `App\Needy` needs an argument, so only `App\Needy` is named.
+foreach (Core\Program::classes<App\Module>() as var $row) {
+    echo $row->create()->tag(), "\n";
+}
 --FILE modules/Module.nvs--
 <?nvs
 namespace App;
@@ -30,8 +21,7 @@ interface Module
 <?nvs
 namespace App;
 
-// Accepted: a defaulted parameter is not a required one, so the enumeration can
-// still write `new App\Ambient()`.
+// The parameter has a default, so `new Ambient()` works.
 class Ambient implements Module
 {
     public function constructor(int $port = 8080) {}
@@ -45,8 +35,7 @@ class Ambient implements Module
 <?nvs
 namespace App;
 
-// Refused: the enumeration has no argument to supply. A class like this one is
-// enumerated through `rule:programs/constructors` instead.
+// The parameter has no default, so `create()` without arguments cannot build it.
 class Needy implements Module
 {
     public function constructor(int $port) {}
@@ -59,8 +48,8 @@ class Needy implements Module
 --EXPECT--
 
 --EXPECTF-ERROR--
-error[E0744]: `App\Needy` is a `App\Module` and its constructor takes 1 required argument(s)
-   --> case.nvs:15:14
+error[E0744]: `create()` passes no arguments, and the constructor of `App\Needy` needs arguments
+  --> case.nvs:6:10
 %A
 error: aborting due to 1 error
 To read what a code means and how to fix it, run `nvs agent show <code>`.

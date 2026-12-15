@@ -7,11 +7,6 @@
     "attributes/retrieval-folds-while-checking"
   ],
   "guardedBy": [
-    "tests/conformance/core/program-implementing-with-joins-each-instance-with-its-attribute.nvst",
-    "tests/conformance/core/program-implementing-with-reads-the-class-or-a-property-by-name.nvst",
-    "tests/conformance/reject/program-implementing-with-names-a-member-every-implementor-declares.nvst",
-    "tests/conformance/reject/program-implementing-with-answers-at-most-one-attribute-per-class.nvst",
-    "crates/nvs-types/src/program.rs",
-    "tests/conformance/core/program-implementing-with-alone-finds-autoloaded-classes.nvst"
+    "crates/nvs-types/src/program.rs"
   ]
 }

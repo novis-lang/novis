@@ -4,14 +4,14 @@ a file an autoload root reaches declares the name the map finds it by, namespace
 <?nvs
 // covers: lang:programs/autoload-find-a-class-by-its-namespace
 // The root is mapped as `Shop`, and the file under it declares
-// `Blog\View\Index`. The scan `implementing` runs loads every file under the
+// `Blog\View\Index`. The scan `classes` runs loads every file under the
 // root, so if the namespace were not compared, `Blog\View\Index` would exist
 // in this program only because something enumerated the root: a lookup by
 // that name without the scan finds nothing. That is the order dependence the
 // rule exists to rule out, so the file does not compile either way.
 autoload('./src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
-echo Core\Arr::count(Core\Program::implementing<Shop\View\Page>()), "\n";
+echo Core\Arr::count(Core\Program::classes<Shop\View\Page>()), "\n";
 --FILE src/View/Page.nvs--
 <?nvs
 namespace Shop\View;

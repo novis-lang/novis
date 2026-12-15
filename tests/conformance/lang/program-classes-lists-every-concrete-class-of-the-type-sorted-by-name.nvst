@@ -1,0 +1,80 @@
+--TEST--
+`Core\Program::classes<T>()` lists every non-abstract class that is a `T`, sorted by full class name, skips a class with the same methods that does not implement `T`, gives `[]` for an interface nothing implements, and `create()` builds a new object at each call (`rule:programs/classes`)
+--FILE--
+<?nvs
+// covers: lang:attributes/core-program-implementing-i-every-class-that-is-an-i
+// The whole list is printed on one line. A missing, extra or reordered class
+// changes that line.
+interface Check {
+    public function name(): string;
+    public function mark(): uint;
+}
+
+interface Rule {
+    public function apply(): string;
+}
+
+// An abstract class is not listed. A class that extends it is a `Check`, so
+// it is listed.
+abstract class BaseCheck implements Check {
+    public uint $seen = 0;
+
+    public function name(): string { return "base"; }
+
+    public function mark(): uint {
+        $this->seen = $this->seen + 1;
+        return $this->seen;
+    }
+}
+
+class Zebra extends BaseCheck {
+    public function name(): string { return "zebra"; }
+}
+
+class Apple implements Check {
+    public uint $seen = 0;
+
+    public function name(): string { return "apple"; }
+
+    public function mark(): uint {
+        $this->seen = $this->seen + 1;
+        return $this->seen;
+    }
+}
+
+// This class has the same methods but no `implements`, so it is not listed.
+class Unrelated {
+    public function name(): string { return "unrelated"; }
+}
+
+class Names {
+    public static function of(array<Core\Program\FoundClass<Check>> $rows): string {
+        string $out = "";
+        foreach ($rows as var $row) {
+            Check $check = $row->create();
+            $out = $out == "" ? $check->name() : $out . "," . $check->name();
+        }
+        return $out == "" ? "(none)" : $out;
+    }
+}
+
+echo "roster: ", Names::of(Core\Program::classes<Check>()), "\n";
+echo "empty: ", Core\Arr::count(Core\Program::classes<Rule>()), "\n";
+
+uint $agreed = 0;
+
+// Each `create()` builds a new object. The second object starts with its own count.
+var $rows = Core\Program::classes<Check>();
+Check $first = $rows[0]->create();
+if ($first->mark() == 1) { $agreed = $agreed + 1; }
+if ($first->mark() == 2) { $agreed = $agreed + 1; }
+
+Check $second = $rows[0]->create();
+if ($second->mark() == 1) { $agreed = $agreed + 1; }
+if ($first->mark() == 3) { $agreed = $agreed + 1; }
+
+echo "agreed: ", $agreed, " of 4\n";
+--EXPECT--
+roster: apple,zebra
+empty: 0
+agreed: 4 of 4
