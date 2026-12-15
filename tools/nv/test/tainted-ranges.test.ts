@@ -63,8 +63,12 @@ describe("nv site: a snippet's .tainted", () => {
   });
 
   test("the session opens the snippet, asks for its tokens as request 2 and shuts down", () => {
-    const sent = lspMessages(taintScript("file:///a.nvs", CODE));
+    const parts = taintScript("file:///a.nvs", CODE);
+    const sent = lspMessages(parts.map((part) => part.frames).join(""));
     expect(sent.map((m) => m.method)).toEqual(["initialize", "initialized", "textDocument/didOpen", "textDocument/semanticTokens/full", "shutdown", "exit"]);
+    // `exit` is a part of its own, written only after the answer to `shutdown`.
+    expect(parts.map((part) => part.answer)).toEqual([1, 2, 3, null]);
+    expect(lspMessages(parts.at(-1)!.frames).map((m) => m.method)).toEqual(["exit"]);
     expect(sent[3]).toMatchObject({ id: 2, params: { textDocument: { uri: "file:///a.nvs" } } });
     expect(sent[2]).toMatchObject({ params: { textDocument: { text: CODE } } });
   });

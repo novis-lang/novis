@@ -344,7 +344,7 @@ import { availableParallelism } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { newestNvs } from "../lib/nvs-binary.ts";
-import { type LspPart, lspFrame, lspMessages, lspTalk } from "../lib/lsp.ts";
+import { type LspPart, lspMessages, lspParts, lspTalk } from "../lib/lsp.ts";
 import { rel, ROOT } from "../lib/paths.ts";
 import { parseDap, recordDap } from "../lib/dap-replay.ts";
 import { parseReplay, recordReplay } from "../lib/replay.ts";
@@ -1242,19 +1242,19 @@ export function errVerdict(p: string, result: Ran, want: string): string | null 
 /** The extension of the file beside a snippet that lists its tainted variables: the header's § *A snippet*. */
 export const TAINTED = "tainted";
 
-/** The session `nvs lsp` is sent for one snippet, as one stream on its stdin: the handshake, the snippet
- * opened at `uri`, its semantic tokens as request 2, then shutdown and exit. */
-export function taintScript(uri: string, text: string): string {
-  return [
+/** The session `nvs lsp` is sent for one snippet, a part at a time through `lspTalk`: the handshake, the
+ * snippet opened at `uri`, its semantic tokens as request 2, then shutdown and exit. `exit` is written
+ * only once `shutdown` is answered, as LSP asks of a client: the server kills its analysis process 2 s
+ * after `exit`, and a debug build on a busy machine can take longer than that to answer request 2. */
+export function taintScript(uri: string, text: string): LspPart[] {
+  return lspParts([
     { id: 1, method: "initialize", params: { processId: null, rootUri: null, capabilities: {} } },
     { method: "initialized", params: {} },
     { method: "textDocument/didOpen", params: { textDocument: { uri, languageId: "nvs", version: 1, text } } },
     { id: 2, method: "textDocument/semanticTokens/full", params: { textDocument: { uri } } },
     { id: 3, method: "shutdown", params: null },
     { method: "exit", params: null },
-  ]
-    .map(lspFrame)
-    .join("");
+  ]);
 }
 
 /** The names a server's semantic tokens index, as its `initialize` result declares them. */
@@ -1395,7 +1395,7 @@ const outputFiles = (p: string) => {
  * null when it owes none. A string inside `failure` is why the session gave no tokens. */
 async function snippetTaint(p: string, nvs: string): Promise<{ owed: string | null } | { failure: string }> {
   const text = readAt(ROOT, p);
-  const ran = await runProc([nvs, "lsp"], { cwd: ROOT, input: taintScript(pathToFileURL(join(ROOT, p)).href, text), timeoutMs: SNIPPET_MS });
+  const ran = await runProc([nvs, "lsp"], { cwd: ROOT, timeoutMs: SNIPPET_MS, ...lspTalk(taintScript(pathToFileURL(join(ROOT, p)).href, text)) });
   const messages = lspMessages(ran.stdout);
   const answer = (id: number) => messages.find((m) => m.id === id && !("method" in m));
   const legend = (answer(1)?.result as { capabilities?: { semanticTokensProvider?: { legend?: Legend } } } | undefined)?.capabilities?.semanticTokensProvider?.legend;
