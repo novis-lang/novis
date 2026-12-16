@@ -10,8 +10,13 @@
 //                      [--memory <size>]          `[limits] memory` for the copy, such as `1G`; `html` only
 //                      [--mode development|production] start the copy in that mode
 //                      [--reloads <n>]            n rounds of one edit, `nvs reload` and three requests
-//                      [--edit method|body]       what each reload round changes, `method` by default
+//                      [--edit method|body|comment] what each round changes, `method` by default
 //                      [--copies <n>]             serve one program of n copies of the registry's library
+//                      [--served <n>]             n rounds of one save, timed to the first request that shows it
+//                      [--reload-on-save]         run `nvs reload` right after each save of --served
+//                      [--max-served <ms>]        exit 1 when the median of --served is above it
+//                      [--after-idle <n>]         n rounds of the idle unload, then one timed request
+//                      [--max-first <ms>]         exit 1 when the median of --after-idle is above it
 //                      [--bursts <n>]             n rounds of --burst-edits edits, each with an `nvs reload`
 //                      [--burst-edits <k>]        the edits of one burst, 5 by default
 //                      [--rest]                   sample the server at rest after every burst, live heap included
@@ -128,6 +133,28 @@
 // deploy starts once an answer shows the last one. The old releases stay until the run ends, because
 // a compile that started before a switch still reads them.
 //
+// The served phase runs with `--served`, `--copies` and `--edit body` or `--edit comment`. It times a
+// save to the first request that runs the saved code. Each edit rewrites `App::policyPage` in
+// `src/C1/App.nvs`, the method the ready path runs. Every edit sets the header `x-serve-mem` to the
+// edit's number above the line that sends the page. `--edit comment` also adds one comment line above
+// that header on every odd edit, so every function below it moves by one line at each edit, and
+// `--edit body` adds none. A round writes the file, takes the time when the write's close returns,
+// and sends requests back to back on one keep-alive connection until an answer carries the edit's
+// number. `--reload-on-save` also starts `nvs reload` right after the write, as an editor's on-save
+// hook does, and prints when its reply came. An attempt is one warm round, which is not counted, and
+// then `--served` rounds. It prints each round, the median and the maximum.
+//
+// The after-idle phase runs with `--after-idle` and `--copies`. Each round moves the idle clock past
+// the long idle with the endpoint's `idle 1 600` line, waits for the server's `program unloaded`
+// record, and times one request on a new connection.
+//
+// Both phases strip the copy's scheduled jobs, so a job's compile never lands in a round, and they run
+// without the other phases. Each attempt sits between two readings of a yardstick, a fixed scalar
+// loop, and is labelled `noisy` when they differ by more than 25% of the faster one and `steady`
+// otherwise (`rule:testing/perf-two-mechanisms`). `--max-served` and `--max-first` judge the median,
+// since one slow round on a loaded machine is noise. A median past its bound is measured again, up to
+// three attempts, and only the last attempt is judged.
+//
 // `--linux` runs the same command, without `--linux`, on a Linux release build of the tree inside WSL
 // (`lib/wsl-run.ts`). That is how a Windows machine measures glibc's heap.
 //
@@ -158,7 +185,7 @@ import { folderBytes, liveTrend, privateBytes, restTrend } from "../lib/memory.t
 import { linuxArgs, runOnLinux } from "../lib/wsl-run.ts";
 
 export const summary =
-  "measure nvs serve's memory per recompile and its answers under edits: nv serve-mem [--app html|registry] [--copies n] [--fails n] [--oks n] [--load conns] [--edits n] [--memory size] [--mode development|production] [--reloads n] [--edit method|body] [--bursts n] [--burst-edits k] [--rest] [--warn-trend MB] [--max-trend MB] [--max-live-trend bytes] [--blocks sizes] [--deploys n] [--warm n] [--max-growth MB] [--max-rise MB] [--incremental true|false] [--workers n] [--exe path] [--linux]";
+  "measure nvs serve's memory per recompile and its answers under edits: nv serve-mem [--app html|registry] [--copies n] [--fails n] [--oks n] [--load conns] [--edits n] [--memory size] [--mode development|production] [--reloads n] [--edit method|body|comment] [--served n] [--reload-on-save] [--max-served ms] [--after-idle n] [--max-first ms] [--bursts n] [--burst-edits k] [--rest] [--warn-trend MB] [--max-trend MB] [--max-live-trend bytes] [--blocks sizes] [--deploys n] [--warm n] [--max-growth MB] [--max-rise MB] [--incremental true|false] [--workers n] [--exe path] [--linux]";
 
 const WORK = join(ROOT, ".agent-tmp", "serve-mem");
 
@@ -544,8 +571,18 @@ interface Args {
   memory: string;
   mode: string;
   reloads: number;
-  edit: "method" | "body";
+  edit: "method" | "body" | "comment";
   copies: number;
+  /** The timed rounds of the served phase, after its warm round. */
+  served: number;
+  /** Whether each served round also runs `nvs reload` right after its save. */
+  reloadOnSave: boolean;
+  /** The median of the served rounds that fails the run, in ms. */
+  maxServed: number;
+  /** The rounds of the after-idle phase. */
+  afterIdle: number;
+  /** The median of the after-idle rounds that fails the run, in ms. */
+  maxFirst: number;
   bursts: number;
   burstEdits: number;
   /** Whether the burst phase samples the server at rest after every burst. */
@@ -581,6 +618,11 @@ export function parse(args: string[]): Args | string {
     reloads: 0,
     edit: "method",
     copies: 0,
+    served: 0,
+    reloadOnSave: false,
+    maxServed: NaN,
+    afterIdle: 0,
+    maxFirst: NaN,
     bursts: 0,
     burstEdits: 5,
     rest: false,
@@ -600,8 +642,9 @@ export function parse(args: string[]): Args | string {
     const arg = args[i]!;
     const key = arg.replace(/^--/, "").replace(/-(\w)/g, (_, c: string) => c.toUpperCase());
     if (!arg.startsWith("--") || !(key in out)) return `unknown argument ${arg}`;
-    if (key === "rest") {
-      out.rest = true;
+    if (key === "rest" || key === "reloadOnSave") {
+      if (key === "rest") out.rest = true;
+      else out.reloadOnSave = true;
       continue;
     }
     const value = args[++i];
@@ -624,7 +667,7 @@ export function parse(args: string[]): Args | string {
       if (value !== "true" && value !== "false") return "--incremental is true or false";
       out.incremental = value;
     } else if (key === "edit") {
-      if (value !== "method" && value !== "body") return "--edit is method or body";
+      if (value !== "method" && value !== "body" && value !== "comment") return "--edit is method, body or comment";
       out.edit = value;
     } else {
       const n = Number(value);
@@ -632,9 +675,19 @@ export function parse(args: string[]): Args | string {
       (out as unknown as Record<string, number>)[key] = n;
     }
   }
-  if (out.fails === 0 && out.oks === 0 && out.load === 0 && out.reloads === 0 && out.bursts === 0 && out.deploys === 0) {
-    return "nothing to do: give --fails, --oks, --reloads, --bursts, --deploys or --load";
+  const timed = out.served + out.afterIdle;
+  if (out.fails === 0 && out.oks === 0 && out.load === 0 && out.reloads === 0 && out.bursts === 0 && out.deploys === 0 && timed === 0) {
+    return "nothing to do: give --fails, --oks, --reloads, --bursts, --deploys, --load, --served or --after-idle";
   }
+  if (timed > 0) {
+    if (out.copies === 0) return "--served and --after-idle need --copies, whose edited class has the ready path's method";
+    if (out.fails + out.oks + out.load + out.reloads + out.bursts + out.deploys > 0) return "--served and --after-idle run without the other phases";
+  }
+  if (out.served > 0 && out.edit === "method") return "--served needs --edit body or --edit comment, which change the ready path's answer";
+  if (out.edit === "comment" && out.served === 0) return "--edit comment needs --served";
+  if (out.reloadOnSave && out.served === 0) return "--reload-on-save needs --served";
+  if (!Number.isNaN(out.maxServed) && out.served === 0) return "--max-served needs --served";
+  if (!Number.isNaN(out.maxFirst) && out.afterIdle === 0) return "--max-first needs --after-idle";
   if (out.deploys > 0) {
     if (out.copies < 8) return "--deploys needs --copies 8 or more, for its eight version files";
     if (out.mode !== "production") return "--deploys measures a production server; give --mode production";
@@ -912,6 +965,8 @@ export class Server {
   interner: string = "-";
   /** The wall clock in ms when the server first answered, which `firstScheduledRun` counts from. */
   ready = NaN;
+  /** How many `program unloaded` records the server wrote, which the after-idle phase waits on. */
+  unloaded = 0;
   constructor(exe: string, dir: string, app: Pick<App, "entry">, port: number, config: string | null) {
     const log = join(dir, "server.log");
     const data = join(dir, ".data");
@@ -933,6 +988,7 @@ export class Server {
       if (traces) this.traces = traces[1]!;
       const interner = [...d.toString().matchAll(/"interner":(\d+),"settled":(\d+),"rebuilds":(\d+)/g)].pop();
       if (interner) this.interner = `${interner[1]}/${interner[2]}/${interner[3]}`;
+      this.unloaded += d.toString().split("program unloaded").length - 1;
     };
     this.child.stdout!.on("data", read);
     this.child.stderr!.on("data", read);
@@ -1225,6 +1281,15 @@ function rawClient(port: number) {
     buf += d.toString("latin1");
     const head = buf.indexOf("\r\n\r\n");
     if (head < 0) return;
+    // A chunked answer ends at its last, empty chunk.
+    if (/transfer-encoding: chunked/i.test(buf.slice(0, head))) {
+      const end = buf.indexOf("\r\n0\r\n\r\n", head);
+      if (end < 0) return;
+      const resp = buf.slice(0, end + 7);
+      buf = buf.slice(end + 7);
+      waiting?.(resp);
+      return;
+    }
     const len = Number(buf.slice(0, head).match(/content-length: (\d+)/i)?.[1] ?? 0);
     if (buf.length >= head + 4 + len) {
       const resp = buf.slice(0, head + 4 + len);
@@ -1243,6 +1308,180 @@ function rawClient(port: number) {
       }),
     close: () => sock.destroy(),
   };
+}
+
+/** The line of `App::policyPage` that sends the page, which a served edit writes its header above. */
+const POLICY_LINE = "        App::html(PolicyPage::page());";
+
+/**
+ * The copy's source after served edit `n`: the header `x-serve-mem: n` above the line that sends the
+ * policy page, and with `--edit comment` one comment line above it on every odd edit.
+ */
+export function servedEdit(original: string, kind: Args["edit"], n: number): string {
+  const at = original.indexOf(POLICY_LINE);
+  if (at < 0) throw new Error("the edited file has no `App::html(PolicyPage::page());` line");
+  const comment = kind === "comment" && n % 2 === 1 ? `        // serve-mem edit ${n}\n` : "";
+  return `${original.slice(0, at)}${comment}        Response::setHeader('x-serve-mem', '${n}');\n${original.slice(at)}`;
+}
+
+/** The milliseconds of a fixed scalar loop, the yardstick each timed attempt sits between. */
+function yardstick(): number {
+  const started = performance.now();
+  let x = 0;
+  for (let i = 0; i < 50_000_000; i++) x = (x * 31 + i) | 0;
+  const ms = performance.now() - started;
+  // The result is read, so the loop is not removed.
+  return x === 0.5 ? NaN : ms;
+}
+
+/** `noisy` when the two yardstick readings differ by more than 25% of the faster one, `steady` otherwise. */
+export function noiseLabel(before: number, after: number): string {
+  return Math.abs(before - after) > 0.25 * Math.min(before, after) ? "noisy" : "steady";
+}
+
+function median(xs: number[]): number {
+  const s = [...xs].sort((p, q) => p - q);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 === 1 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
+}
+
+/** How long a round waits for its answer before the run fails. */
+const ROUND_BOUND_MS = 60_000;
+
+/**
+ * Runs `attempt` up to three times, each between two yardstick readings, and judges the median of the
+ * last against `bound` (`NaN` for none). False when the last median is past it.
+ */
+async function judged(what: string, bound: number, attempt: () => Promise<number[] | null>): Promise<boolean> {
+  for (let tries = 1; tries <= 3; tries++) {
+    const before = yardstick();
+    const times = await attempt();
+    const after = yardstick();
+    if (times === null) return false;
+    const mid = median(times);
+    const most = Math.max(...times);
+    const ratio = (ms: number) => (ms / Math.min(before, after)).toFixed(2);
+    console.log(
+      `${what}: median ${mid.toFixed(1)} ms (${ratio(mid)} yardsticks), maximum ${most.toFixed(1)} ms; ` +
+        `attempt ${tries} ${noiseLabel(before, after)}, yardstick ${before.toFixed(0)} and ${after.toFixed(0)} ms`,
+    );
+    if (Number.isNaN(bound) || mid <= bound) return true;
+    if (tries < 3) console.log(`${what}: the median is past ${bound} ms, so it is measured again`);
+    else console.error(`nv serve-mem: the median ${what} time ${mid.toFixed(1)} ms is past ${bound} ms on the last attempt`);
+  }
+  return false;
+}
+
+/** The served phase: `--served` saves, each timed to the first answer that carries it. */
+async function servedPhase(exe: string, dir: string, config: string | null, port: number, file: string, original: string, a: Args): Promise<boolean> {
+  const reloadArgv = ["reload", "--data", join(dir, ".data")];
+  if (config) reloadArgv.push("--config", config);
+  const client = rawClient(port);
+  await client.ready;
+  let edit = 0;
+  const path = APPS.copies!.ready;
+  const round = async (label: string): Promise<number | null> => {
+    edit++;
+    writeFileSync(file, servedEdit(original, a.edit, edit));
+    const saved = performance.now();
+    let replied = NaN;
+    const reload = a.reloadOnSave
+      ? new Promise<number | null>((done) => {
+          const child = spawn(exe, reloadArgv, { cwd: dir, stdio: "ignore" });
+          child.once("exit", (code) => {
+            replied = performance.now() - saved;
+            done(code);
+          });
+        })
+      : Promise.resolve(0);
+    const shows = new RegExp(`\\r\\nx-serve-mem: ${edit}\\r\\n`, "i");
+    let answers = 0;
+    let ms = NaN;
+    while (performance.now() - saved < ROUND_BOUND_MS) {
+      const answer = await client.get(path);
+      answers++;
+      if (answer === "ERROR" || answer === "CLOSED") {
+        console.error(`nv serve-mem: the served connection ended in round ${label}: ${answer}`);
+        return null;
+      }
+      if (shows.test(answer)) {
+        ms = performance.now() - saved;
+        break;
+      }
+    }
+    const code = await reload;
+    if (Number.isNaN(ms)) {
+      console.error(`nv serve-mem: no answer showed edit ${edit} within ${ROUND_BOUND_MS} ms`);
+      return null;
+    }
+    if (code !== 0) {
+      console.error(`nv serve-mem: \`nvs reload\` in round ${label} exited ${code}`);
+      return null;
+    }
+    const reply = a.reloadOnSave ? `  reload replied at ${replied.toFixed(1)} ms` : "";
+    console.log(`round ${label.padStart(5)}: served at ${ms.toFixed(1).padStart(8)} ms after ${String(answers).padStart(4)} answers${reply}`);
+    // The store writes and the watch set's update run after the swap, so the next save waits for them.
+    await Bun.sleep(1000);
+    return ms;
+  };
+  const how = a.reloadOnSave ? "with `nvs reload` on save" : "with the watcher alone";
+  try {
+    return await judged(`served (${a.edit} edit, ${how})`, a.maxServed, async () => {
+      if ((await round("warm")) === null) return null;
+      const times: number[] = [];
+      for (let i = 1; i <= a.served; i++) {
+        const ms = await round(String(i));
+        if (ms === null) return null;
+        times.push(ms);
+      }
+      return times;
+    });
+  } finally {
+    client.close();
+  }
+}
+
+/** The after-idle phase: `--after-idle` rounds of the idle unload, each followed by one timed request. */
+async function afterIdlePhase(server: Server, dir: string, a: Args): Promise<boolean> {
+  const data = join(dir, ".data");
+  const path = APPS.copies!.ready;
+  return await judged("first request after the idle unload", a.maxFirst, async () => {
+    const times: number[] = [];
+    for (let i = 1; i <= a.afterIdle; i++) {
+      const before = server.unloaded;
+      if ((await longIdle(data)) === "no reply") {
+        console.error("nv serve-mem: the endpoint did not answer the `idle 1` line");
+        return null;
+      }
+      const until = performance.now() + ROUND_BOUND_MS;
+      while (server.unloaded === before && performance.now() < until) await Bun.sleep(50);
+      if (server.unloaded === before) {
+        console.error(`nv serve-mem: no \`program unloaded\` record within ${ROUND_BOUND_MS} ms of the idle line`);
+        return null;
+      }
+      const started = performance.now();
+      const answer = await server.probe(path);
+      const ms = performance.now() - started;
+      if (!answer.startsWith("200 ")) {
+        console.error(`nv serve-mem: the first request after the unload answered ${answer}`);
+        return null;
+      }
+      console.log(`round ${String(i).padStart(5)}: served at ${ms.toFixed(1).padStart(8)} ms`);
+      times.push(ms);
+    }
+    return times;
+  });
+}
+
+/** `toml` without its `[[schedule]]` tables, so no scheduled job compiles during a timed round. */
+export function withoutSchedules(toml: string): string {
+  const kept: string[] = [];
+  let skipping = false;
+  for (const line of toml.split("\n")) {
+    if (line.startsWith("[")) skipping = line.startsWith("[[schedule]]");
+    if (!skipping) kept.push(line);
+  }
+  return kept.join("\n");
 }
 
 interface Round {
@@ -1371,8 +1610,14 @@ export async function run(args: string[]): Promise<number> {
   const original = readFileSync(file, "utf8");
   // `--edit body` changes a method the copy starts with.
   if (a.reloads > 0 && a.edit === "body") writeFileSync(file, reloadEdit(app, original, "body", 0));
+  // The served phase starts from edit 0, so its first save changes one line.
+  if (a.served > 0) writeFileSync(file, servedEdit(original, a.edit, 0));
   const port = await freePort();
   let config = app.config;
+  if (config && a.served + a.afterIdle > 0) {
+    const path = join(root, config);
+    writeFileSync(path, withoutSchedules(readFileSync(path, "utf8")));
+  }
   if (a.memory) {
     config = "nvs.toml";
     writeFileSync(join(root, config), `[limits]\nmemory = "${a.memory}"\n`);
@@ -1422,6 +1667,8 @@ export async function run(args: string[]): Promise<number> {
       if (!(await loadPhase(server, app, file, original, port, a))) code = 1;
     }
     if (a.deploys > 0 && !(await deployPhase(server, dir, root, a))) code = 1;
+    if (a.served > 0 && !(await servedPhase(exe, dir, config, port, file, original, a))) code = 1;
+    if (a.afterIdle > 0 && !(await afterIdlePhase(server, dir, a))) code = 1;
   } finally {
     server.child.kill();
     await new Promise((r) => (server.child.exitCode !== null ? r(null) : server.child.once("exit", r)));
