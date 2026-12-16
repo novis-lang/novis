@@ -421,6 +421,21 @@ used, and `looks` and `Compiler::moved` treat any other stamp as a move, so a ke
 a missed write is never served. Cost: one path and 32 bytes per confirmed file for one compile, one
 `Stamp` per traced file, and one copy of each file's text in the program's session.
 
+**A kept resolution holds by a span-free shape and the rows** (stage 4's own decision, under
+*Security*, *Latency* and *Simplicity*). The walk's result is kept per program in the session, with
+each file's `nvs_hir::WalkShape`. It holds for a compile where the entry, `Asked`, the lent and
+borrowed inputs and the extension set are the same, the round moved no probe, listing or
+`package.toml`, the kept walk reported no diagnostic, and each file whose text moved has the same
+shape and the same surface rows. Then the walk would load the same files in the same order, and
+only the moved files' spans differ, so those files' parts are spliced: their `symbols` entries,
+`imports`, `use_maps`, member rows, aliases, `uses`, `doc_targets` and `Loaded` entry. The tables
+are keyed by name, so a splice replaces entries and moves no order. A file that declares an
+`autoload` has no shape, so an edit of the bootstrap file walks again: it is one file per program,
+and its spans are in every `autoload` site. Declined: replaying the walk with its file-system
+answers kept, which still pays the 70 ms of in-memory passes and counts an entry resolve. Cost:
+one name per class reference and one path per `require` per file, plus the walk's result, which
+the compile builds today and frees.
+
 ## Stages
 
 ### 1. every reload step is counted and timed at 1 and 16 copies, and serve-mem times a save to the request that runs it
@@ -612,6 +627,13 @@ named was not taken: the step times name every step but that one.
 - [ ] `crates/nvs-cli/src/main.rs:1467` (`Grants::read`), `:1531` (`resolve_entry`) and `:1538`
   (`package::check`): kept per program and run again only when a `require`, a probe, a listing or a
   `package.toml` moved. `rule:config/an-edit-reaches-the-next-request-without-a-restart`.
+  - [x] the walk measured at 16 copies (Windows, release): see § *Handoff*
+  - [x] `nvs_hir::walk_shape`: the span-free part of what the walk reads from one file
+    (`3e28f5490a`), with three unit tests
+  - [ ] `nvs_hir::KeptWalk` in the session: the last walk's result and each file's shape, and the
+    splice of a moved file's span-bearing parts, checked by an oracle test against a fresh walk
+  - [ ] `front_end` takes the kept walk, grants and packages where they hold;
+    `a_body_edit_resolves_no_entry_and_checks_no_package` green, run once
 - [x] `crates/nvs-cli/src/cache.rs:1185` (`unit_digests`), `crates/nvs-cli/src/script.rs:3308`
   (`program_source`) and `:3347`, and `crates/nvs-cli/src/cache/per_file/record.rs:201`: each file
   hashed once per round, from the digest its read made.
@@ -778,30 +800,23 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 4 in progress, build green. Landed: `hashed` (`8a49433787`), one text hash per round
-(`6d771ea216`), `--watch` reads only moved files (`8daa4e1f21`; `flat-watch` red on `reused`
-alone, stage 6), kept texts by confirmed hash (`ddc86c2860`; `a_body_edit_hashes_only_the_file_it_changed`
-green), the kinds `entries`, `grants`, `packages`, `surfaces` (`e4399104e9`), and kept
-surfaces (`b90ce371b5`: `Surfaces::refit`; `a_body_edit_builds_the_surfaces_of_its_own_file_alone`
-green). `a_body_edit_resolves_no_entry_and_checks_no_package` is red as expected:
-`entries=1 grants=1 packages=1` at 20 files.
+Stage 4 in progress, build and clippy green. Landed: one text hash per round, `--watch` reads
+only moved files (`flat-watch` red on `reused` alone, stage 6), kept texts by confirmed hash,
+the kinds `entries grants packages surfaces`, kept surfaces (`Surfaces::refit`), and
+`nvs_hir::walk_shape` (`3e28f5490a`). `a_body_edit_resolves_no_entry_and_checks_no_package`
+is red as expected: `entries=1 grants=1 packages=1` at 20 files.
 
-**Grants and packages ride with the resolution:** 0.0 and 0.3 ms, and both read only the
-resolution's files and the `package.toml` files. Where the kept resolution holds, the kept grant
-table (before `set_optional`) and `Packages` hold. A skipped read still puts each `package.toml`
-and each missed candidate into the source map, or the trace stops watching them (*Security*).
+**The walk at 16 copies** (1,281 files, Windows, release, comment edit): `resolve` 124 ms. The
+autoload loop after the `require` chain 44 to 64 ms (probes, `load_keyed`, `check_file_shape`),
+`members.check_recording` 32 to 44, `find_in_file` 21 to 30, per-file collection 6 to 9, imports,
+class graph and `require` targets 1 ms each. Grants 0.0 and packages 0.3 ms ride with it: where
+the kept walk holds, the kept grant table (before `set_optional`) and `Packages` hold, and a
+skipped read still puts each `package.toml` and missed candidate into the source map
+(*Security*). `rest` 81 ms is not `looks`, the fact decode or `Held::give_back`.
 
-**`rest` (69 to 101 ms on Windows) is not `looks`, the fact decode or `Held::give_back`.**
-
-`nvs-hir`, `file_key.rs` and `graph.rs` are free. Other sessions write in `nvs-lsp/src/parse_cache.rs`,
-`nvs-codegen/src/emit.rs` and `nvs-runtime/src/source.rs`: stage only your paths. Clippy is
-green. Nightly 49812671706 is covered (two `start_cost` fixed since, one conformance timeout
-below); the acceptance sweep named it again, with nothing new. Re-run only if red again.
-
-Tests that may be red from `b90ce371b5`: one that counts `surfaces=` after a body edit and
-expects every file (it is now the files whose text moved), and an editor test that frees a
-graph's tables and reads its heap, since the graph keeps its last surfaces and a copy of its
-class graph until the next check builds its own.
+`nvs-hir`, `file_key.rs` and `graph.rs` are free. Other sessions write in `parse_cache.rs`,
+`emit.rs` and `nvs-runtime/src/source.rs`: stage only your paths. Nightly 49812671706 is
+covered; re-run it only if red again.
 
 ### Next
 
@@ -809,10 +824,15 @@ Stage 4, in its item order. Re-find each anchor with `bun nv peek --locate <symb
 
 - [ ] `crates/nvs-cli/src/main.rs:2100` (`resolve_entry`), `:1544` (`Grants::read`) and
   `package::check` beside the `Step::Resolve` call: kept per program, run again only
-  when a `require`, a probe, a listing or a `package.toml` moved. Start from
-  `nvs_hir::KeptLinks` (`crates/nvs-hir/src/hierarchy.rs:815`), which already keeps each file's
-  part of the class graph. A body edit still swaps the edited file's statements into the kept
-  `Loaded` and `Module`. Then `a_body_edit_resolves_no_entry_and_checks_no_package` turns green.
+  when a `require`, a probe, a listing or a `package.toml` moved. Build it as § *A kept
+  resolution holds by a span-free shape and the rows* says, on `nvs_hir::walk_shape`
+  (`crates/nvs-hir/src/requires.rs`, before `struct Harvest`). Keep it beside
+  `nvs_hir::KeptLinks` (`crates/nvs-hir/src/hierarchy.rs:815`), which the session already lends
+  the walk through `Parses::kept_links`; a `Parses::kept_walk` is the same road. The surface rows'
+  sameness is what `Surfaces::refit` already tests (`crates/nvs-lsp/src/file_key.rs`). How the
+  round says no probe, listing or `package.toml` moved: the evented pass's paths, or the trace's
+  look; a compile after a missed write walks again. Then
+  `a_body_edit_resolves_no_entry_and_checks_no_package` turns green.
   What the walk (`crates/nvs-hir/src/requires.rs:459`) writes from one file, each of which a
   splice must replace for the edited file: its `symbols` entries and `imports` (spans), its
   `use_maps` (positions), its `members` rows (spans), its aliases, its `uses` and `doc_targets`
@@ -837,6 +857,10 @@ Stage 4, in its item order. Re-find each anchor with `bun nv peek --locate <symb
 A test that compares a `--count` line, a `work:` line or a record's field list whole may be red,
 since `entries= grants= packages= surfaces=` now follow `hashed=` (`check_command` and the
 `reload.rs` unit test were updated; `start_cost` reads the `work:` line by name).
+
+Tests that may be red from `b90ce371b5`: one that counts `surfaces=` after a body edit and
+expects every file, and an editor test that frees a graph's tables and reads its heap, since the
+graph keeps its last surfaces and a copy of its class graph until the next check.
 
 Tests that may be red from `ddc86c2860`: a server test that edits a file and expects the
 next compile to see it, where the round's look did not see the edit move the stamp. The compare
