@@ -872,7 +872,7 @@ fn lower_class_const_type(
             }
         };
     }
-    match env.consts.get(qname, name, env.graph) {
+    match env.consts.get(qname, name, env.signatures, env.graph) {
         Some(crate::consts::ConstValue::Str(value)) => {
             let value = value.clone();
             env.interner.single_value_string(value)

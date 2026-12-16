@@ -884,31 +884,6 @@ pub struct ConstSig {
     pub visibility: Visibility,
 }
 
-/// The member lookups of the file a partial check is walking on this thread,
-/// while it records, and the address of the [`SignatureTable`] they are
-/// recorded for. Every lookup goes through [`resolve_method_ref`],
-/// [`resolve_property_owned`] or [`resolve_const_owned`], so recording there
-/// sees every one without a caller passing anything.
-///
-/// It lives with the thread and not in the table, because the language
-/// server's workers read one table at once (`crate::partial::Signatures`), and
-/// each records the lookups of its own walk. A lookup in another table on the
-/// same thread records nothing, as it did when each table kept its own.
-/// **Cost:** one thread-local read per lookup, and nothing kept.
-struct Recording {
-    table: std::cell::Cell<usize>,
-    uses: std::cell::RefCell<Option<nvs_hir::Uses>>,
-}
-
-thread_local! {
-    static RECORDING: Recording = const {
-        Recording {
-            table: std::cell::Cell::new(0),
-            uses: std::cell::RefCell::new(None),
-        }
-    };
-}
-
 /// A table is read by every worker of the language server at once.
 const _: () = {
     const fn shared<T: Send + Sync>() {}
@@ -969,43 +944,37 @@ impl SignatureTable {
         Self::default()
     }
 
-    /// Starts recording member lookups, for the walk of one file.
-    pub(crate) fn record_lookups(&self) {
-        let me = self.address();
-        RECORDING.with(|recording| {
-            recording.table.set(me);
-            *recording.uses.borrow_mut() = Some(nvs_hir::Uses::recording());
-        });
+    /// Starts recording every read of this table, of `enums` and of
+    /// `module`'s class graph, symbol table and alias table, for the walk of
+    /// one file ([`nvs_hir::uses::start_recording`]). Every member lookup goes through
+    /// [`resolve_method_ref`], [`resolve_property_owned`] or
+    /// [`resolve_const_owned`], and every other read through a method that
+    /// records, so no caller passes anything.
+    ///
+    /// The recording lives with the thread and not in the table, because the
+    /// language server's workers read one table at once
+    /// (`crate::partial::Signatures`), and each records the reads of its own
+    /// walk. A read of another table on the same thread records nothing.
+    /// **Cost:** one thread-local read and one compare per read, and nothing
+    /// kept.
+    pub(crate) fn record_lookups(&self, enums: &crate::EnumTable, module: &nvs_hir::Module) {
+        nvs_hir::uses::start_recording(
+            nvs_hir::uses::address(self),
+            nvs_hir::uses::address(enums),
+            module,
+        );
     }
 
-    /// Stops recording member lookups, and returns what was recorded since
+    /// Stops recording, and returns what was read since
     /// [`Self::record_lookups`].
     pub(crate) fn take_lookups(&self) -> Option<nvs_hir::Uses> {
-        let me = self.address();
-        RECORDING.with(|recording| {
-            if recording.table.get() != me {
-                return None;
-            }
-            recording.table.set(0);
-            recording.uses.borrow_mut().take()
-        })
+        nvs_hir::uses::stop_recording(nvs_hir::uses::address(self))
     }
 
-    /// This table's address, which names it in [`RECORDING`].
-    fn address(&self) -> usize {
-        std::ptr::from_ref(self).addr()
-    }
-
-    /// Runs `record` on the lookups this thread records for this table, and
+    /// Runs `record` on the reads this thread records for this table, and
     /// returns `None` when it records none.
     fn recording<R>(&self, record: impl FnOnce(&mut nvs_hir::Uses) -> R) -> Option<R> {
-        let me = self.address();
-        RECORDING.with(|recording| {
-            if recording.table.get() != me {
-                return None;
-            }
-            recording.uses.borrow_mut().as_mut().map(record)
-        })
+        nvs_hir::uses::record_read(nvs_hir::uses::Table::Signatures, self, record)
     }
 
     /// The text `Owner::name` of `owner`'s member `name` as one shared string:
@@ -1026,7 +995,13 @@ impl SignatureTable {
 
     /// Records a lookup of `member` on `receiver` that found it on `owner`,
     /// or found nothing. `sigil` is `$` for a property and empty otherwise.
-    fn note_lookup(&self, receiver: &QName, owner: Option<&QName>, sigil: &str, member: &str) {
+    pub(crate) fn note_lookup(
+        &self,
+        receiver: &QName,
+        owner: Option<&QName>,
+        sigil: &str,
+        member: &str,
+    ) {
         self.recording(|uses| {
             let bare = member.trim_start_matches('$');
             nvs_hir::qname::with_joined([sigil, bare].into_iter(), |member| match owner {
@@ -1090,7 +1065,10 @@ impl SignatureTable {
     /// A `Core` class is here only once this table has copied it. It has no
     /// properties and no supertype a program declares, and its `secret`
     /// returns are [`Self::core_secret_returns`].
+    ///
+    /// It records a read of every class ([`nvs_hir::Uses::every_class`]).
     pub fn iter(&self) -> impl Iterator<Item = (&QName, &ClassSignature)> {
+        self.record_every_class();
         let base = self
             .base
             .into_iter()
@@ -2985,8 +2963,8 @@ pub fn resolve_property_owned(
 /// `rule:types/constant-in-type-position`'s fold is what a use in *type*
 /// position gets, and a read is an ordinary expression.
 fn folded_const_ty(qname: &QName, name: &str, env: &mut Env<'_>) -> TypeId {
-    let (consts, graph) = (env.consts, env.graph);
-    match consts.get(qname, name, graph) {
+    let (consts, signatures, graph) = (env.consts, env.signatures, env.graph);
+    match consts.get(qname, name, signatures, graph) {
         Some(crate::consts::ConstValue::Str(_)) => env.interner.string(),
         Some(crate::consts::ConstValue::Int(_)) => env.interner.int(),
         Some(crate::consts::ConstValue::Bool(_)) => env.interner.bool_ty(),

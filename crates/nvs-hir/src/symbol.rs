@@ -15,6 +15,7 @@ use nvs_diagnostics::Span;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::qname::QName;
+use crate::uses::{Table, Uses, record_read};
 
 /// What kind of declaration a [`Symbol`] names.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -122,11 +123,48 @@ pub struct SymbolTable {
     added: FxHashMap<String, QName>,
 }
 
+/// Every public read of the table that answers about a declaration records
+/// it while a file's walk records reads of this table
+/// ([`crate::uses::record_read`]): a lookup of one name records that
+/// declaration's header, or its absence, and a view of every entry records
+/// every class. A `Core` name is not recorded, because the binary fixes it.
+/// **Cost:** one thread-local read and one compare per read.
+///
+/// A [`Symbol::decl_span`] is in no recorded row, because a row leaves out
+/// every span. So a checker that keeps one in a file's output must take it
+/// only from the walked file's own declarations.
 impl SymbolTable {
     /// An empty table.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Records a read of `qname`'s header, unless it is a `Core` name.
+    fn record_class(&self, qname: &QName) {
+        record_read(Table::Symbols, self, |uses| {
+            if !qname.is_core() {
+                uses.class(qname);
+            }
+        });
+    }
+
+    /// Records a read of the declaration `name` that `found` is, or of its
+    /// absence, unless it is a `Core` name.
+    fn record_text(&self, name: &str, found: Option<&Symbol>) {
+        record_read(Table::Symbols, self, |uses| {
+            if !QName::text_is_core(name) {
+                match found {
+                    Some(symbol) => uses.class(&symbol.qname),
+                    None => uses.class_text(name),
+                }
+            }
+        });
+    }
+
+    /// Records a read of every declaration.
+    fn record_every_class(&self) {
+        record_read(Table::Symbols, self, Uses::every_class);
     }
 
     /// Registers a declaration.
@@ -147,6 +185,7 @@ impl SymbolTable {
     /// Looks up a declaration by its fully-qualified name.
     #[must_use]
     pub fn get(&self, qname: &QName) -> Option<&Symbol> {
+        self.record_class(qname);
         self.by_name.get(qname.as_str())
     }
 
@@ -154,14 +193,20 @@ impl SymbolTable {
     /// caller that has only the text builds no name to ask.
     #[must_use]
     pub fn get_text(&self, name: &str) -> Option<&Symbol> {
-        self.by_name.get(name)
+        let found = self.by_name.get(name);
+        self.record_text(name, found);
+        found
     }
 
     /// The name written as `text`: the declaration's own name where one is declared, so a
     /// clone of it allocates nothing, and a name parsed from `text` otherwise.
+    ///
+    /// It records no read: the name has the same text either way, and only
+    /// where its text is kept depends on the table.
     #[must_use]
     pub fn name_of(&self, text: &str) -> QName {
-        self.get_text(text)
+        self.by_name
+            .get(text)
             .map_or_else(|| QName::parse(text), |symbol| symbol.qname.clone())
     }
 
@@ -173,7 +218,8 @@ impl SymbolTable {
     }
 
     /// [`Self::joined_name`] where a pass may have no table: with `None` the
-    /// name is built, as [`QName::join`] builds it.
+    /// name is built, as [`QName::join`] builds it. It records no read, as
+    /// [`Self::name_of`] records none.
     #[must_use]
     pub fn declared_name(symbols: Option<&Self>, namespace: &[String], short_name: &str) -> QName {
         let Some(symbols) = symbols else {
@@ -184,7 +230,7 @@ impl SymbolTable {
             .flat_map(|segment| [segment.as_str(), "\\"])
             .chain([short_name]);
         crate::qname::with_joined(parts, |text| {
-            symbols.get_text(text).map(|symbol| symbol.qname.clone())
+            symbols.by_name.get(text).map(|symbol| symbol.qname.clone())
         })
         .unwrap_or_else(|| QName::join(namespace, short_name))
     }
@@ -199,7 +245,9 @@ impl SymbolTable {
     }
 
     /// Whether a loaded extension declares `qname`. A class a built-in
-    /// component declares is a use of that component.
+    /// component declares is a use of that component. It records no read:
+    /// the loaded extension set is part of every file's key, so a change to
+    /// it checks every file again.
     #[must_use]
     pub fn is_extension(&self, qname: &QName) -> bool {
         self.extension(qname.as_str())
@@ -212,9 +260,10 @@ impl SymbolTable {
     }
 
     /// Whether a declaration exists under this fully-qualified name, in source
-    /// or in a loaded extension.
+    /// or in a loaded extension. It records a read of the name's header.
     #[must_use]
     pub fn contains(&self, qname: &QName) -> bool {
+        self.record_class(qname);
         let name = qname.as_str();
         self.by_name.contains_key(name) || self.extension(name)
     }
@@ -238,9 +287,12 @@ impl SymbolTable {
     }
 
     /// Whether a `use` imports `qname` and was reported for resolving to
-    /// nothing ([`Self::note_unresolved_import`]).
+    /// nothing ([`Self::note_unresolved_import`]). A walk asks it of a short
+    /// name its own file's `use` line imports, so the line is in the file's
+    /// text, and whether `qname` resolves is the read it records.
     #[must_use]
     pub fn is_unresolved_import(&self, qname: &QName) -> bool {
+        self.record_class(qname);
         self.unresolved_imports.contains(qname.as_str())
     }
 
@@ -249,26 +301,35 @@ impl SymbolTable {
         self.added.insert(key.to_string(), block.clone());
     }
 
-    /// The `extend` block that declares the enum `key`, if a block does.
+    /// The `extend` block that declares the enum `key`, if a block does. It
+    /// records a read of `key` and of the block's header.
     #[must_use]
     pub fn added_by(&self, key: &QName) -> Option<&QName> {
-        self.added.get(key.as_str())
+        let block = self.added.get(key.as_str());
+        self.record_class(key);
+        if let Some(block) = block {
+            self.record_class(block);
+        }
+        block
     }
 
     /// Every declared symbol, in no particular order.
     pub fn iter(&self) -> impl Iterator<Item = &Symbol> {
+        self.record_every_class();
         self.by_name.values()
     }
 
     /// How many symbols are declared.
     #[must_use]
     pub fn len(&self) -> usize {
+        self.record_every_class();
         self.by_name.len()
     }
 
     /// Whether nothing has been declared.
     #[must_use]
     pub fn is_empty(&self) -> bool {
+        self.record_every_class();
         self.by_name.is_empty()
     }
 }

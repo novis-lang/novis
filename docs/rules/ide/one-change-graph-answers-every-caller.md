@@ -34,7 +34,8 @@ of invalidation. A row is one member's signature, never a whole class, so a new 
 that a reader of another member read.
 
 **A result's recorded reads** are what `crates/nvs-lsp/src/file_key.rs`'s key folds in: the file's own
-text, the hash of every row it used, whether each name it failed to find resolves now, the rows of the
+text, the hash of every row it used with the graph row of that row's file, whose `namespace` and `use`
+lines decide which class each name in the row is, whether each name it failed to find resolves now, the rows of the
 classes above the classes it declares, the classes below each class it read the classes below of, and
 the part of the record's key every file shares, which `nvs_lsp::records::front` builds for the CLI and
 the editor alike: the extension set and the restrictions. A result whose reads are all green is
@@ -63,6 +64,21 @@ which records the header rows of every class it visits, and a class a `#[Core\De
 `RuntimeError` moves the read. A test fails on any other ancestor walk outside its commented list:
 member lookups that record through `SignatureTable::get`, the whole-table mark passes, the runtime's
 visibility test, and the guard table built once every class is checked.
+
+**The tables a check reads record their own reads.** While a file's walk records, every public read
+of the class graph, the symbol table, the alias table, the signature table, the enum table and the
+constant table that answers about a declaration records it (`nvs_hir::uses::record_read`): a lookup of
+one name records that declaration's header, or its absence, a case or constant its row, and a view of
+a whole table records `::<`. So a walk up `extends` written by hand records every header it reads, and
+a constant found two classes up records the constant and every read its value was folded from. A read
+of another instance of a table records nothing. `nvs_hir`'s own walks read the graph's map and record
+nothing, so their callers in `nvs_types::below` and `nvs_types::above` record the coarser read. A name
+whose text is the same whether or not it is declared (`SymbolTable::name_of`) records nothing. A cache
+one file's walk builds and every file reads is built with recording paused
+(`nvs_hir::uses::unrecorded`) and records what it read at each read. The test
+`every_public_read_of_a_table_records` in `nvs_hir::uses` fails on a public read of the graph, the
+symbol table or the alias table that records nothing and is not listed with its reason. Cost: one
+thread-local read and one compare per read of a table, recording or not.
 
 **A check that answers from what another file's text never says records that read too.** The list of
 refused acts a reflective call or a call through `mixed` carries, which the runtime enforces, names

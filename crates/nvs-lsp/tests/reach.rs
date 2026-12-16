@@ -448,8 +448,9 @@ fn a_removed_member_reaches_its_users() {
 }
 
 /// A new `use` line queues every entry whose graph read the file. Each of
-/// them is analysed again, and no name any of them used moved, so the edited
-/// file is the only one checked.
+/// them is analysed again. A `use` line decides which class each name in the
+/// file's declarations is, so every program that used `Lone` is checked again
+/// with the edited file.
 #[test]
 fn a_graph_edit_reaches_every_reader() {
     let dir = tree("graph");
@@ -461,5 +462,6 @@ fn a_graph_edit_reaches_every_reader() {
         )
     });
     let readers: Vec<usize> = (TWICE..ROLES).collect();
-    assert_reached(&queued, work, &programs(&dir, &readers), 1);
+    let expected = programs(&dir, &readers);
+    assert_reached(&queued, work, &expected, 1 + expected.len());
 }

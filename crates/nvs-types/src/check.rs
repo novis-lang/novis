@@ -462,7 +462,7 @@ fn check_files(
                 }
                 let mut file_diags = Diagnostics::new();
                 if output.uses.is_on() {
-                    signatures.record_lookups();
+                    signatures.record_lookups(&enums, module);
                 }
                 walk_file(file, &shared, &mut output, interner, &mut file_diags);
                 if let Some(lookups) = signatures.take_lookups() {

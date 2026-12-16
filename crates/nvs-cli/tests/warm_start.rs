@@ -2466,7 +2466,11 @@ fn a_file_a_doc_tag_names_reaches_a_warm_start() {
 /// A check that asks about every class above a class reads the header of each class on the way.
 /// After a class two files up stops extending `RuntimeError`, a `catch` of the class below it, an
 /// `assertThrows` of it and a `#[Core\Deprecated]` `replace` that names a deleted class each
-/// report from a warm start what they report from an empty data folder.
+/// report from a warm start what they report from an empty data folder. So does a constant in a
+/// type position that is declared two classes up, after the class between stops extending the
+/// one that declares it, and after its value changes: the walk up reads the class graph and the
+/// table of constant values, and both reads are recorded too. And so does a constant found through
+/// a parent after the parent's file changes the `use` line its `extends` resolves through.
 #[test]
 fn a_change_above_a_class_reaches_a_warm_check() {
     /// A case: its name, its files, the file it edits with the new text, and the file it checks.
@@ -2479,7 +2483,11 @@ fn a_change_above_a_class_reaches_a_warm_check() {
     const ERROR: &str = "<?nvs\nclass ShopError extends RuntimeError {}\n";
     const SHOP: &str = "<?nvs\nrequire './error.nvs';\nclass Shop extends ShopError {}\n";
     const PLAIN: &str = "<?nvs\nclass ShopError {}\n";
-    let cases: [Case; 3] = [
+    const BASE: &str = "<?nvs\nclass Base {\n    public const string KIND = 'a';\n}\n";
+    const MIDDLE: &str = "<?nvs\nrequire './base.nvs';\nclass Middle extends Base {}\n";
+    const CHILD: &str = "<?nvs\nrequire './middle.nvs';\nclass Child extends Middle {}\n";
+    const KIND: &str = "<?nvs\nrequire './child.nvs';\nvar $kind = fn(Child::KIND $kind): string => $kind;\necho $kind('a');\n";
+    let cases: [Case; 6] = [
         (
             "catch",
             &[
@@ -2516,6 +2524,60 @@ fn a_change_above_a_class_reaches_a_warm_check() {
                 ),
             ],
             ("store.nvs", "<?nvs\nclass Shop {}\n"),
+            "app.nvs",
+        ),
+        (
+            "constant",
+            &[
+                ("base.nvs", BASE),
+                ("middle.nvs", MIDDLE),
+                ("child.nvs", CHILD),
+                ("app.nvs", KIND),
+            ],
+            (
+                "middle.nvs",
+                "<?nvs\nrequire './base.nvs';\nclass Middle {}\n",
+            ),
+            "app.nvs",
+        ),
+        (
+            "value",
+            &[
+                ("base.nvs", BASE),
+                ("middle.nvs", MIDDLE),
+                ("child.nvs", CHILD),
+                ("app.nvs", KIND),
+            ],
+            (
+                "base.nvs",
+                "<?nvs\nclass Base {\n    public const string KIND = 'b';\n}\n",
+            ),
+            "app.nvs",
+        ),
+        (
+            "use",
+            &[
+                (
+                    "shop.nvs",
+                    "<?nvs\nnamespace Shop;\n\nclass Base {\n    public const string KIND = 'a';\n}\n",
+                ),
+                (
+                    "blog.nvs",
+                    "<?nvs\nnamespace Blog;\n\nclass Base {\n    public const string KIND = 'b';\n}\n",
+                ),
+                (
+                    "middle.nvs",
+                    "<?nvs\nrequire './shop.nvs';\nrequire './blog.nvs';\nuse Shop\\Base;\n\nclass Middle extends Base {}\n",
+                ),
+                (
+                    "app.nvs",
+                    "<?nvs\nrequire './middle.nvs';\nvar $kind = fn(Middle::KIND $kind): string => $kind;\necho $kind('a');\n",
+                ),
+            ],
+            (
+                "middle.nvs",
+                "<?nvs\nrequire './shop.nvs';\nrequire './blog.nvs';\nuse Blog\\Base;\n\nclass Middle extends Base {}\n",
+            ),
             "app.nvs",
         ),
     ];

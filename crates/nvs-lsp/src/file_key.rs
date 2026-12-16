@@ -14,7 +14,9 @@
 //! - **The file's own canonical path and text.** Its `use`, `require` and
 //!   `autoload` lines are in its text.
 //! - **Each name the check used**, with the rows that have it: each row's
-//!   file, text and attributes. A member brings its class's header row with
+//!   file, text and attributes, and the graph row of its file, whose
+//!   `namespace` and `use` lines decide which class each name in the row
+//!   is. A member brings its class's header row with
 //!   it. A class brings its header and cases rows. `Owner::$` is the class's
 //!   property list, which a derived codec reads, so it brings the properties
 //!   row, and `Owner::*` is its list of members, which a class query's
@@ -247,6 +249,11 @@ pub(crate) struct Surfaces {
     names: FxHashMap<SourceId, [u8; 32]>,
     /// Each file the parse cache holds, with its rows, in graph order.
     files: Vec<(SourceId, Arc<Rows>)>,
+    /// The hash of each file's graph row, in the order of `files`: its
+    /// `namespace`, `use`, `autoload` and `require` text. A row's names are
+    /// resolved through it, so a read of any row reads it too ([`Self::rows`]).
+    /// **What it spends:** 32 bytes per file.
+    graph_rows: Vec<[u8; 32]>,
     /// The classes, interfaces, enums and aliases each file declares at file
     /// scope, by the file, sorted by the file's id and then in row order.
     declares: Vec<At>,
@@ -301,6 +308,7 @@ impl Surfaces {
             texts: Arc::default(),
             names: FxHashMap::default(),
             files: Vec::new(),
+            graph_rows: Vec::new(),
             declares: Vec::new(),
             by_symbol: Vec::new(),
             owners: Vec::new(),
@@ -331,8 +339,11 @@ impl Surfaces {
             whole.update(&name);
             whole.update(rows.digest().as_bytes());
             let file = u32::try_from(surfaces.files.len()).unwrap_or(u32::MAX);
+            let mut graph_row = blake3::Hasher::new();
             for (row, item) in rows.as_slice().iter().enumerate() {
                 if item.kind == Kind::Graph {
+                    graph_row.update(item.text.as_bytes());
+                    graph_row.update(&[0]);
                     continue;
                 }
                 let at = At {
@@ -347,6 +358,7 @@ impl Surfaces {
                 }
             }
             surfaces.files.push((id, Arc::clone(rows)));
+            surfaces.graph_rows.push(*graph_row.finalize().as_bytes());
         }
         surfaces.ids = ids.into_boxed_slice();
         surfaces.texts = Arc::new(texts);
@@ -874,14 +886,19 @@ impl Surfaces {
         }
     }
 
-    /// Hashes each of `rows`: its file's canonical path, symbol, kind, text
-    /// and attributes, and then how many there were.
+    /// Hashes each of `rows`: its file's canonical path and graph row, and its
+    /// symbol, kind, text and attributes, and then how many there were. The
+    /// graph row is in because a row's text names classes as written, and the
+    /// file's `namespace` and `use` lines decide which class each name is: a
+    /// changed `use` line changes what `extends Base` means, and no row of
+    /// the class says so.
     fn rows(&self, hasher: &mut blake3::Hasher, rows: impl Iterator<Item = At>) {
         let mut count: u32 = 0;
         for at in rows {
             let file = self.files[at.file as usize].0;
             let row = self.row(at);
             hasher.update(self.names.get(&file).unwrap_or(&[0; 32]));
+            hasher.update(&self.graph_rows[at.file as usize]);
             hasher.update(row.symbol.as_bytes());
             hasher.update(&[0, row.kind as u8]);
             hasher.update(row.text.as_bytes());

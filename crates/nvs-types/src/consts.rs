@@ -151,9 +151,10 @@ impl ConstTable {
         &self,
         qname: &QName,
         name: &str,
+        signatures: &crate::SignatureTable,
         graph: &nvs_hir::ClassGraph,
     ) -> Option<&ConstValue> {
-        self.lookup(qname, name, graph)
+        self.lookup(qname, name, signatures, graph)
             .map(|(_, entry)| &entry.value)
     }
 
@@ -163,8 +164,14 @@ impl ConstTable {
     /// inferred type. `false` for a name no declaration in the chain has, the
     /// undeclared name being someone else's diagnostic.
     #[must_use]
-    pub fn is_secret(&self, qname: &QName, name: &str, graph: &nvs_hir::ClassGraph) -> bool {
-        self.lookup(qname, name, graph)
+    pub fn is_secret(
+        &self,
+        qname: &QName,
+        name: &str,
+        signatures: &crate::SignatureTable,
+        graph: &nvs_hir::ClassGraph,
+    ) -> bool {
+        self.lookup(qname, name, signatures, graph)
             .is_some_and(|(_, entry)| entry.secret)
     }
 
@@ -175,14 +182,33 @@ impl ConstTable {
         &self,
         qname: &QName,
         name: &str,
+        signatures: &crate::SignatureTable,
         graph: &nvs_hir::ClassGraph,
     ) -> Option<&QName> {
-        self.lookup(qname, name, graph).map(|(class, _)| class)
+        self.lookup(qname, name, signatures, graph)
+            .map(|(class, _)| class)
     }
 
     /// The one ancestor walk both public questions are asked through, so they
-    /// cannot disagree about *which* declaration a name means.
+    /// cannot disagree about *which* declaration a name means. It records the
+    /// lookup the way `signatures` records a member lookup: the constant it
+    /// found and every read its value was folded from, or a miss on `qname`.
+    /// A file's walk then reads a constant again when its value, or the class
+    /// that declares it, changes.
     fn lookup(
+        &self,
+        qname: &QName,
+        name: &str,
+        signatures: &crate::SignatureTable,
+        graph: &nvs_hir::ClassGraph,
+    ) -> Option<(&QName, &ConstEntry)> {
+        let found = self.walk(qname, name, graph);
+        signatures.note_lookup(qname, found.map(|(class, _)| class), "", name);
+        found
+    }
+
+    /// The walk of [`Self::lookup`], which records only the headers it reads.
+    fn walk(
         &self,
         qname: &QName,
         name: &str,

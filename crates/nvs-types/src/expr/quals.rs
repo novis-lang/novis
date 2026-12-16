@@ -2864,7 +2864,10 @@ pub(crate) fn reject_secret_attribute_constant(
         return false;
     };
     let constant = span_text(env.src, *name).to_owned();
-    if !env.consts.is_secret(&qname, &constant, env.graph) {
+    if !env
+        .consts
+        .is_secret(&qname, &constant, env.signatures, env.graph)
+    {
         return false;
     }
     env.diags.report(

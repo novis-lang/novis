@@ -31,11 +31,27 @@
 //!   `::greet`, and a class name that resolves to nothing is the name the
 //!   lookup resolved it to.
 //!
+//! # Who records
+//!
+//! The tables record their own reads. While the walk of one file records
+//! ([`start_recording`]), every public read of the [`crate::ClassGraph`], of
+//! the [`crate::SymbolTable`], of the [`crate::aliases::AliasTable`] and of
+//! `nvs_types`' signature and enum tables that answers
+//! about a declaration adds it to the file's set ([`record_read`]): a lookup of
+//! one name records its header ([`Uses::class`]), and a view of the whole table
+//! records [`Uses::every_class`]. So a checker that reads a table directly
+//! records what it read, and no caller has to remember to. The walks in
+//! [`crate::hierarchy`] read the graph's own map, so a walk does not record
+//! every class it passes: its caller records the read its answer depends on.
+//! The test `every_public_read_of_a_table_records` below fails on a public
+//! read that does not record and has no reason not to.
+//!
 //! # What it costs
 //!
 //! Nothing for a check that does not record: [`Uses::off`] stores nothing,
 //! and every caller checks [`Uses::is_on`] before it builds a name. `nvs check`
-//! and every compile record nothing. A recording check keeps one string per
+//! and every compile record nothing. A read of a table that records its reads
+//! costs one thread-local read and one compare all the same ([`record_read`]). A recording check keeps one string per
 //! distinct name per file, for as long as the check's output is kept. Each
 //! name is an `Arc<str>`, so a copy of a set shares its names. **What it
 //! spends:** a 16-byte reference-count header per name.
@@ -171,6 +187,14 @@ impl Uses {
     pub fn class(&mut self, name: &QName) {
         if self.on && !self.used.contains(name.as_str()) {
             self.used.insert(name.shared());
+        }
+    }
+
+    /// [`Self::class`] for the text of a name. It shares nothing, so a use of
+    /// a name the set does not have yet copies the text once.
+    pub fn class_text(&mut self, name: &str) {
+        if self.on && !self.used.contains(name) {
+            self.used.insert(Arc::from(name));
         }
     }
 
@@ -342,6 +366,114 @@ impl Uses {
     }
 }
 
+/// A table a file's check reads, each of which records its own reads while
+/// the walk of one file records ([`start_recording`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Table {
+    /// `nvs_types`' table of every declaration's signatures.
+    Signatures,
+    /// The [`crate::ClassGraph`], each class's `extends` and `implements`.
+    Graph,
+    /// The [`crate::SymbolTable`], each declared name and its kind.
+    Symbols,
+    /// The [`crate::aliases::AliasTable`], each `type` alias and `attribute`
+    /// declaration.
+    Aliases,
+    /// `nvs_types`' table of every enum's backing type and case values.
+    Enums,
+}
+
+/// How many kinds of [`Table`] record.
+const TABLES: usize = 5;
+
+/// The reads of the file whose walk records on this thread, and the address
+/// of each [`Table`] they are recorded for, `0` where none is.
+///
+/// It lives with the thread and not in a table, because the language
+/// server's workers read one set of tables at once, and each records the
+/// reads of its own walk. A read of another instance of a table on the same
+/// thread records nothing, as a read of a table no walk reads.
+struct Recorder {
+    tables: std::cell::Cell<[usize; TABLES]>,
+    uses: RefCell<Option<Uses>>,
+}
+
+thread_local! {
+    static RECORDER: Recorder = const {
+        Recorder {
+            tables: std::cell::Cell::new([0; TABLES]),
+            uses: RefCell::new(None),
+        }
+    };
+}
+
+/// The address that names `table` to the recorder.
+#[must_use]
+pub fn address<T>(table: &T) -> usize {
+    std::ptr::from_ref(table).addr()
+}
+
+/// Starts recording, on this thread, every read of the signature table at
+/// address `signatures`, of the enum table at address `enums` and of
+/// `module`'s class graph, symbol table and alias table, for the walk of one
+/// file. A recording already started on this thread is dropped.
+pub fn start_recording(signatures: usize, enums: usize, module: &crate::Module) {
+    RECORDER.with(|recorder| {
+        recorder.tables.set([
+            signatures,
+            address(&module.graph),
+            address(&module.symbols),
+            address(&module.aliases),
+            enums,
+        ]);
+        *recorder.uses.borrow_mut() = Some(Uses::recording());
+    });
+}
+
+/// Stops recording, and returns what was read since [`start_recording`], or
+/// `None` when this thread records for no signature table at `signatures`.
+pub fn stop_recording(signatures: usize) -> Option<Uses> {
+    RECORDER.with(|recorder| {
+        if recorder.tables.get()[Table::Signatures as usize] != signatures {
+            return None;
+        }
+        recorder.tables.set([0; TABLES]);
+        recorder.uses.borrow_mut().take()
+    })
+}
+
+/// Runs `record` on the reads this thread records, when `table` is the
+/// instance of `kind` they are recorded for, and returns `None` otherwise.
+/// `record` must not read a recording table itself.
+///
+/// **Cost:** one thread-local read and one compare per read of a table,
+/// recording or not, and nothing kept where nothing records.
+pub fn record_read<T, R>(kind: Table, table: &T, record: impl FnOnce(&mut Uses) -> R) -> Option<R> {
+    let me = address(table);
+    RECORDER.with(|recorder| {
+        if recorder.tables.get()[kind as usize] != me {
+            return None;
+        }
+        recorder.uses.borrow_mut().as_mut().map(record)
+    })
+}
+
+/// Runs `build` with this thread's recording paused, and starts it again
+/// after. A cache that one file's walk builds and every file reads records
+/// what it read at each read, so its build records nothing into the file
+/// that happened to build it.
+pub fn unrecorded<R>(build: impl FnOnce() -> R) -> R {
+    /// Starts the paused recording again, also when `build` panics.
+    struct Resume([usize; TABLES]);
+    impl Drop for Resume {
+        fn drop(&mut self) {
+            RECORDER.with(|recorder| recorder.tables.set(self.0));
+        }
+    }
+    let _resume = Resume(RECORDER.with(|recorder| recorder.tables.replace([0; TABLES])));
+    build()
+}
+
 /// Frees this thread's spare `used` and `missed` tables. A language server
 /// calls it at its long idle, through `nvs_types::free_thread_spares`, so its
 /// live heap at rest does not depend on which files it checked last.
@@ -468,5 +600,239 @@ mod tests {
         uses.missed_member(None, "LIMIT");
         assert_eq!(uses.used_sorted(), ["App\\Base::$name", "App\\Base::greet"]);
         assert_eq!(uses.missed_sorted(), ["::LIMIT", "App\\Child::greet"]);
+    }
+
+    /// A module whose graph has `Shop\Child extends Shop\Base`.
+    fn module() -> crate::Module {
+        let mut module = crate::Module::default();
+        let links = |extends: &[&str]| crate::ClassLinks {
+            extends: extends.iter().map(|name| QName::parse(name)).collect(),
+            implements: Vec::new(),
+            concrete: true,
+        };
+        module
+            .graph
+            .insert(QName::parse("Shop\\Child"), links(&["Shop\\Base"]));
+        module.graph.insert(QName::parse("Shop\\Base"), links(&[]));
+        module
+    }
+
+    #[test]
+    fn a_read_of_an_armed_table_records_and_a_walk_records_nothing() {
+        let module = module();
+        let other = crate::Module::default();
+        let signatures = 1;
+        start_recording(signatures, 2, &module);
+        let child = QName::parse("Shop\\Child");
+        assert!(module.graph.get(&child).is_some());
+        assert!(module.symbols.get_text("Shop\\Missing").is_none());
+        let _ = module.symbols.get(&QName::parse("Core\\Str"));
+        let _ = module.aliases.get_member(&child, "Money");
+        // Another instance of the table, the walks and the name of a text record nothing.
+        let _ = other.graph.get(&QName::parse("Blog\\Post"));
+        assert!(crate::hierarchy::implements_interface_named(
+            &child,
+            "Shop\\Base",
+            &module.graph
+        ));
+        let _ = module.symbols.name_of("Blog\\Page");
+        let paused = unrecorded(|| module.graph.get(&QName::parse("Blog\\Draft")).is_none());
+        assert!(paused);
+        let uses = stop_recording(signatures).expect("this thread records");
+        assert_eq!(
+            uses.used_sorted(),
+            ["Shop\\Child", "Shop\\Child::Money", "Shop\\Missing"]
+        );
+        assert!(stop_recording(signatures).is_none(), "it stopped");
+    }
+
+    /// Each method of the `impl` of `table` in `text`: its name, whether it is
+    /// public, and whether its body records a read, directly through
+    /// `record_read` or by calling a method of the same `impl` that does.
+    fn reads(text: &str, table: &str) -> Vec<(String, bool, bool)> {
+        let start = format!("impl {table} {{");
+        let mut lines = text.lines().skip_while(|line| *line != start).skip(1);
+        let mut fns: Vec<(String, bool, String)> = Vec::new();
+        for line in lines.by_ref() {
+            if line == "}" {
+                break;
+            }
+            let head = line
+                .strip_prefix("    pub fn ")
+                .map(|rest| (rest, true))
+                .or_else(|| line.strip_prefix("    fn ").map(|rest| (rest, false)));
+            if let Some((rest, public)) = head {
+                let name: String = rest
+                    .chars()
+                    .take_while(|c| c.is_alphanumeric() || *c == '_')
+                    .collect();
+                fns.push((name, public, String::new()));
+            } else if let Some((_, _, body)) = fns.last_mut() {
+                body.push_str(line.split("//").next().unwrap_or_default());
+                body.push('\n');
+            }
+        }
+        let mut records: Vec<bool> = fns
+            .iter()
+            .map(|(_, _, body)| body.contains("record_read("))
+            .collect();
+        loop {
+            let mut grew = false;
+            for (at, (_, _, body)) in fns.iter().enumerate() {
+                if records[at] {
+                    continue;
+                }
+                let calls = fns.iter().zip(&records).any(|((name, _, _), on)| {
+                    *on && (body.contains(&format!("self.{name}("))
+                        || body.contains(&format!("Self::{name}(")))
+                });
+                if calls {
+                    records[at] = true;
+                    grew = true;
+                }
+            }
+            if !grew {
+                break;
+            }
+        }
+        fns.into_iter()
+            .zip(records)
+            .map(|((name, public, _), on)| (name, public, on))
+            .collect()
+    }
+
+    /// The tables whose public reads record, by file.
+    const TABLES_READ: [(&str, &str); 3] = [
+        ("hierarchy.rs", "ClassGraph"),
+        ("symbol.rs", "SymbolTable"),
+        ("aliases.rs", "AliasTable"),
+    ];
+
+    /// The public methods of a table that record no read, each with its
+    /// reason.
+    const UNRECORDED: [(&str, &str, &str); 13] = [
+        ("ClassGraph", "insert", "a write, which no walk makes"),
+        ("SymbolTable", "new", "makes an empty table"),
+        ("SymbolTable", "declare", "a write, which no walk makes"),
+        (
+            "SymbolTable",
+            "name_of",
+            "the name has the same text whether or not it is declared",
+        ),
+        (
+            "SymbolTable",
+            "joined_name",
+            "the name has the same text whether or not it is declared",
+        ),
+        (
+            "SymbolTable",
+            "declared_name",
+            "the name has the same text whether or not it is declared",
+        ),
+        (
+            "SymbolTable",
+            "declare_extension",
+            "a write, which no walk makes",
+        ),
+        (
+            "SymbolTable",
+            "is_extension",
+            "the loaded extension set is part of every file's key",
+        ),
+        (
+            "SymbolTable",
+            "is_extension_text",
+            "the loaded extension set is part of every file's key",
+        ),
+        (
+            "SymbolTable",
+            "note_unresolved_import",
+            "a write, which no walk makes",
+        ),
+        ("SymbolTable", "note_added", "a write, which no walk makes"),
+        ("AliasTable", "new", "makes an empty table"),
+        (
+            "AliasTable",
+            "site",
+            "its span is a node of an expansion a recorded lookup returned",
+        ),
+    ];
+
+    /// A checker that reads a table without recording it keeps a stale
+    /// answer in a stored output. So every public read of a table records,
+    /// or is on [`UNRECORDED`] with its reason.
+    #[test]
+    fn every_public_read_of_a_table_records() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut found = Vec::new();
+        let mut allowed = Vec::new();
+        for (file, table) in TABLES_READ {
+            let text = std::fs::read_to_string(root.join(file)).expect("a source file is readable");
+            let read = reads(&text, table);
+            assert!(!read.is_empty(), "`impl {table}` is in {file}");
+            for (name, public, records) in read {
+                let listed = UNRECORDED
+                    .iter()
+                    .any(|(owner, kept, _)| *owner == table && *kept == name);
+                if listed {
+                    allowed.push((table, name.clone()));
+                }
+                if public && !records && !listed {
+                    found.push(format!("{file}: `{table}::{name}` records no read"));
+                }
+                if listed && records {
+                    found.push(format!(
+                        "{file}: `{table}::{name}` records, so it leaves `UNRECORDED`"
+                    ));
+                }
+            }
+        }
+        for (table, name, _) in UNRECORDED {
+            if !allowed
+                .iter()
+                .any(|(owner, kept)| *owner == table && kept == name)
+            {
+                found.push(format!("`{table}::{name}` is on `UNRECORDED` and is gone"));
+            }
+        }
+        assert!(
+            found.is_empty(),
+            "record each read with `record_read`, or list the method with its reason:\n{}",
+            found.join("\n")
+        );
+    }
+
+    #[test]
+    fn a_read_that_records_is_found_through_a_helper_and_one_that_does_not_is_not() {
+        let text = "\
+impl Table {
+    pub fn get(&self, q: &QName) -> Option<&Row> {
+        self.note(q);
+        self.rows.get(q)
+    }
+
+    pub fn find(&self, q: &QName) -> Option<&Row> {
+        self.rows.get(q) // self.note(q)
+    }
+
+    pub fn first(&self) -> Option<&Row> {
+        self.get(&FIRST)
+    }
+
+    fn note(&self, q: &QName) {
+        record_read(Table::Graph, self, |uses| uses.class(q));
+    }
+}
+";
+        let read = reads(text, "Table");
+        let records = |name: &str| {
+            read.iter()
+                .find(|(found, _, _)| found == name)
+                .map(|(_, _, records)| *records)
+        };
+        assert_eq!(records("get"), Some(true), "through a helper");
+        assert_eq!(records("first"), Some(true), "through a recording read");
+        assert_eq!(records("find"), Some(false), "a comment is not a call");
+        assert_eq!(records("note"), Some(true));
     }
 }

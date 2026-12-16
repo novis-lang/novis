@@ -383,7 +383,11 @@ fn record_acts(restricted: &Restricted<'_>, place: &Place<'_>, mark: usize, env:
     if sites.is_empty() {
         return;
     }
-    let acts = restricted.acts.get_or_init(|| restricted.held_acts(env));
+    // The list is built once and read by every file, and `record_reads` records what it read at
+    // each read. So its build records nothing into the file that happened to build it.
+    let acts = restricted
+        .acts
+        .get_or_init(|| nvs_hir::uses::unrecorded(|| restricted.held_acts(env)));
     restricted.record_reads(acts, env);
     let held = &acts.held;
     for (span, site) in sites {

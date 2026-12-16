@@ -7,6 +7,9 @@
 //! stored output is checked again when a class on the walked path changes its
 //! parents (`rule:ide/one-change-graph-answers-every-caller`). A walk that
 //! stops at its answer records the path it took, which is all the answer read.
+//! `nvs_hir`'s walk reads the graph's own map and records nothing by itself,
+//! so the visit here is the one place a walk records. A direct read of the
+//! graph, such as `graph.get`, records the class it reads by itself.
 //!
 //! No other module calls `nvs_hir`'s `implements_interface`,
 //! `implements_interface_named` or `find_in_ancestors`, except the few lines

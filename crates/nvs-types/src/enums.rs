@@ -121,11 +121,34 @@ pub struct EnumTable {
     built_in: Option<&'static FxHashMap<QName, EnumInfo>>,
 }
 
+/// Every public read of the table records it while a file's walk records
+/// reads of this table ([`nvs_hir::uses::record_read`]): an entry read whole
+/// records the enum's header and cases and the value of each case, one case's
+/// value records that case, and a view of every entry records every class. A
+/// `Core` enum is not recorded, because the binary fixes it. **Cost:** one
+/// thread-local read and one compare per read.
 impl EnumTable {
     /// The entry for `qname`, or `None` if it names no declared enum.
     #[must_use]
     pub fn get(&self, qname: &QName) -> Option<&EnumInfo> {
-        self.entry(qname)
+        let info = self.entry(qname);
+        self.record(qname, |uses| {
+            for case in info.into_iter().flat_map(|info| info.cases.keys()) {
+                uses.member(qname, case);
+            }
+        });
+        info
+    }
+
+    /// Records a read of `qname`'s header and cases, and what `more` adds,
+    /// unless `qname` is a `Core` name.
+    fn record(&self, qname: &QName, more: impl FnOnce(&mut nvs_hir::Uses)) {
+        nvs_hir::uses::record_read(nvs_hir::uses::Table::Enums, self, |uses| {
+            if !qname.is_core() {
+                uses.class(qname);
+                more(uses);
+            }
+        });
     }
 
     /// The entry for `qname`. A `Core` enum's entry is its registry row, seeded from the whole
@@ -149,6 +172,7 @@ impl EnumTable {
     /// diagnosed where the reference is, not here).
     #[must_use]
     pub fn backing_of(&self, qname: &QName) -> EnumBacking {
+        self.record(qname, |_| {});
         self.entry(qname)
             .map_or(EnumBacking::Int, |info| info.backing)
     }
@@ -156,6 +180,7 @@ impl EnumTable {
     /// The constant value of `qname::case`, or `None` if either names nothing.
     #[must_use]
     pub fn case(&self, qname: &QName, case: &str) -> Option<EnumValue> {
+        self.record(qname, |uses| uses.member(qname, case));
         self.entry(qname)?.cases.get(case).copied()
     }
 
@@ -166,6 +191,11 @@ impl EnumTable {
     /// below the parser, so the order a reader sees is settled once, by
     /// `nvs_runtime::ClassTable::define_enum`, rather than half here.
     pub fn iter(&self) -> impl Iterator<Item = (&QName, &EnumInfo)> {
+        nvs_hir::uses::record_read(
+            nvs_hir::uses::Table::Enums,
+            self,
+            nvs_hir::Uses::every_class,
+        );
         let built_in = self.built_in.into_iter().flatten();
         let shared = built_in
             .chain(

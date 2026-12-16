@@ -581,7 +581,9 @@ fn const_reference_default(
     let folded = if qname.is_core() {
         crate::core_lib::constant(&qname, &member, env.interner).map(|(_, value)| value)
     } else {
-        if env.consts.is_secret(&qname, &member, env.graph)
+        if env
+            .consts
+            .is_secret(&qname, &member, env.signatures, env.graph)
             && !crate::expr::type_is_secret(declared, env.interner)
         {
             let reported = reported?;
@@ -606,11 +608,11 @@ fn const_reference_default(
         }
         // The value is inlined, so the constant is a use wherever it is read.
         let consts = env.consts;
-        match consts.declaring(&qname, &member, env.graph) {
+        match consts.declaring(&qname, &member, env.signatures, env.graph) {
             Some(owner) => env.uses.member_through(&qname, owner, &member),
             None => env.uses.missed_member(Some(&qname), &member),
         }
-        match env.consts.get(&qname, &member, env.graph) {
+        match env.consts.get(&qname, &member, env.signatures, env.graph) {
             Some(crate::consts::ConstValue::Bool(value)) => Some(ConstArg::Bool(*value)),
             Some(crate::consts::ConstValue::Int(value)) => Some(ConstArg::Int(*value)),
             Some(crate::consts::ConstValue::Float(value)) => Some(ConstArg::Float(*value)),

@@ -10,7 +10,9 @@
 //! records the same read and which classes below declare the member asked
 //! about ([`nvs_hir::Uses::below_member`]).
 //!
-//! No other module calls `nvs_hir::implementors`, `nvs_hir::descendants` or
+//! `nvs_hir`'s walks read the graph's own map and record nothing by
+//! themselves, so a walk records only the one read here, not every class it
+//! passes. No other module calls `nvs_hir::implementors`, `nvs_hir::descendants` or
 //! `nvs_hir::concrete_classes`, and none reads a table's marks directly. The
 //! test `downward_reads_go_through_the_recording_walks` below fails on a new
 //! one. Its sibling `upward_reads_go_through_the_recording_walks` does the

@@ -58,6 +58,7 @@ use crate::qname::QName;
 use crate::resolve::name_text;
 use crate::symbol::{SymbolKind, SymbolTable};
 use crate::use_maps::{UseMap, UseMaps};
+use crate::uses::{Table, Uses};
 
 /// Which names the `Core` namespace declares, as the link pass is told them.
 ///
@@ -256,17 +257,27 @@ pub struct ClassGraph {
     blocks: FxHashMap<QName, QName>,
 }
 
+/// Every public read of the graph that answers about a declaration records
+/// it while a file's walk records reads of this graph
+/// ([`crate::uses::record_read`]): a lookup of one name records that class's
+/// header, which has its kind, its modifiers, its `extends` and its
+/// `implements`, or a block's target, and a view of every entry records every
+/// class. A `Core` name is not recorded, because the binary fixes it. The
+/// walks in this module read the map itself, and their callers record.
+/// **Cost:** one thread-local read and one compare per read.
 impl ClassGraph {
     /// The type an `extend` block adds members to, if `block` names one whose
     /// target resolved.
     #[must_use]
     pub fn block_target(&self, block: &QName) -> Option<&QName> {
+        self.record_class(block);
         self.blocks.get(block)
     }
 
     /// Every `extend` block whose target resolved, with that target, in no
     /// particular order.
     pub fn blocks(&self) -> impl Iterator<Item = (&QName, &QName)> {
+        self.record_every_class();
         self.blocks.iter()
     }
 
@@ -274,6 +285,7 @@ impl ClassGraph {
     /// those kinds (an enum has no entry).
     #[must_use]
     pub fn get(&self, qname: &QName) -> Option<&ClassLinks> {
+        self.record_class(qname);
         self.links.get(qname)
     }
 
@@ -281,7 +293,30 @@ impl ClassGraph {
     /// text builds no name to ask.
     #[must_use]
     pub fn get_text(&self, name: &str) -> Option<&ClassLinks> {
-        self.links.get(name)
+        let found = self.links.get_key_value(name);
+        crate::uses::record_read(Table::Graph, self, |uses| {
+            if !QName::text_is_core(name) {
+                match found {
+                    Some((qname, _)) => uses.class(qname),
+                    None => uses.class_text(name),
+                }
+            }
+        });
+        found.map(|(_, links)| links)
+    }
+
+    /// Records a read of `qname`'s header, unless it is a `Core` name.
+    fn record_class(&self, qname: &QName) {
+        crate::uses::record_read(Table::Graph, self, |uses| {
+            if !qname.is_core() {
+                uses.class(qname);
+            }
+        });
+    }
+
+    /// Records a read of every class the program declares.
+    fn record_every_class(&self) {
+        crate::uses::record_read(Table::Graph, self, Uses::every_class);
     }
 
     /// Records one name's links, replacing any already there.
@@ -298,12 +333,14 @@ impl ClassGraph {
     /// How many declarations have a links entry.
     #[must_use]
     pub fn len(&self) -> usize {
+        self.record_every_class();
         self.links.len()
     }
 
     /// Whether nothing has been resolved.
     #[must_use]
     pub fn is_empty(&self) -> bool {
+        self.record_every_class();
         self.links.is_empty()
     }
 }
@@ -1139,11 +1176,8 @@ pub fn resolve_ref_in(
     {
         return target.clone();
     }
-    with_resolved(text, namespace, imports, |name| {
-        symbols
-            .get_text(name)
-            .map_or_else(|| QName::parse(name), |symbol| symbol.qname.clone())
-    })
+    // The name has the same text whether or not it is declared, so it records no read.
+    with_resolved(text, namespace, imports, |name| symbols.name_of(name))
 }
 
 /// Calls `f` with the text of [`resolve_ref`]'s name, and builds no name: a
@@ -1739,7 +1773,8 @@ fn find_in_ancestors_rec<'a, T>(
     if let Some(found) = visit(qname) {
         return Some(found);
     }
-    let links = graph.get(qname)?;
+    // The map itself: the caller records the read the answer depends on.
+    let links = graph.links.get(qname)?;
     links
         .extends
         .iter()
@@ -1853,7 +1888,7 @@ fn visit(
     }
 
     stack.push(qname.clone());
-    if let Some(links) = graph.get(qname) {
+    if let Some(links) = graph.links.get(qname) {
         for parent in &links.extends {
             visit(parent, graph, symbols, done, stack, diags);
         }

@@ -73,6 +73,7 @@ use std::sync::Arc;
 pub type Imports = Arc<FxHashMap<String, QName>>;
 use crate::resolve::name_text;
 use crate::use_maps::UseMaps;
+use crate::uses::{Table, Uses, record_read};
 
 /// What one alias is filed under — the two sites `rule:types/type-alias` lets
 /// a `type` declaration be written at.
@@ -170,6 +171,13 @@ pub struct AliasSite {
     pub attribute: bool,
 }
 
+/// Every public read of the table that answers about a declaration records
+/// it while a file's walk records reads of this table
+/// ([`crate::uses::record_read`]): a lookup of one alias or attribute records
+/// its header row, which is the whole declaration, or its absence, and a view
+/// of every entry records every class. A `Core` name is not recorded, because
+/// the binary fixes it. **Cost:** one thread-local read and one compare per
+/// read.
 impl AliasTable {
     /// An empty table.
     #[must_use]
@@ -177,10 +185,29 @@ impl AliasTable {
         Self::default()
     }
 
+    /// Records a read of the declaration `name`, unless it is a `Core` name.
+    fn record_name(&self, name: &str) {
+        record_read(Table::Aliases, self, |uses| {
+            if !QName::text_is_core(name) {
+                uses.class_text(name);
+            }
+        });
+    }
+
+    /// Records a read of every declaration.
+    fn record_every_class(&self) {
+        record_read(Table::Aliases, self, Uses::every_class);
+    }
+
     /// The fully-substituted expansion for one file-scope alias, if this name
     /// is one.
     #[must_use]
     pub fn get(&self, qname: &QName) -> Option<&Type> {
+        record_read(Table::Aliases, self, |uses| {
+            if !qname.is_core() {
+                uses.class(qname);
+            }
+        });
         self.by_name.get(qname)
     }
 
@@ -188,6 +215,7 @@ impl AliasTable {
     /// text builds no name to ask.
     #[must_use]
     pub fn get_text(&self, name: &str) -> Option<&Type> {
+        self.record_name(name);
         self.by_name.get(name)
     }
 
@@ -197,6 +225,9 @@ impl AliasTable {
     /// (`rule:types/type-alias`).
     #[must_use]
     pub fn get_member(&self, owner: &QName, name: &str) -> Option<&Type> {
+        crate::qname::with_joined([owner.as_str(), "::", name].into_iter(), |key| {
+            self.record_name(key);
+        });
         self.by_owner.get(owner)?.get(name)
     }
 
@@ -204,6 +235,9 @@ impl AliasTable {
     /// node of an expansion with this span, and everything below it down to
     /// the next node that has a site of its own, is read in this scope and in
     /// this declaration's file, never in the scope of the file using it.
+    ///
+    /// It records no read: `span` is a node of an expansion that a recorded
+    /// lookup returned, and the site is part of that declaration's row.
     #[must_use]
     pub fn site(&self, span: Span) -> Option<&AliasSite> {
         self.sites.get(&span)
@@ -213,17 +247,20 @@ impl AliasTable {
     /// own name, an owned one by [`QName::member`] of its owner.
     #[must_use]
     pub fn attribute(&self, qname: &QName) -> Option<&AttributeDef> {
+        self.record_name(qname.as_str());
         self.attributes.get(qname)
     }
 
     /// Every `attribute` declaration, in no fixed order.
     pub fn attributes(&self) -> impl Iterator<Item = &AttributeDef> {
+        self.record_every_class();
         self.attributes.values()
     }
 
     /// How many aliases were resolved, both sites together.
     #[must_use]
     pub fn len(&self) -> usize {
+        self.record_every_class();
         self.by_name.len() + self.by_owner.values().map(FxHashMap::len).sum::<usize>()
     }
 

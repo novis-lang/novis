@@ -146,22 +146,18 @@ pub fn resolve_ref_in(
     {
         return target.clone();
     }
+    // The name has the same text whether or not it is declared, so it records no read.
     nvs_hir::with_resolved(text, namespace, imports, |name| {
-        if let Some(symbol) = symbols.get_text(name) {
-            return symbol.qname.clone();
+        if !QName::text_is_core(name) {
+            return symbols.name_of(name);
         }
-        if QName::text_is_core(name) {
-            let natives = &base().classes;
-            let shared = natives
-                .core
-                .get_key_value(name)
-                .map(|(qname, _)| qname)
-                .or_else(|| natives.eager.get_key_value(name).map(|(qname, _)| qname));
-            if let Some(qname) = shared {
-                return qname.clone();
-            }
-        }
-        QName::parse(name)
+        let natives = &base().classes;
+        let shared = natives
+            .core
+            .get_key_value(name)
+            .map(|(qname, _)| qname)
+            .or_else(|| natives.eager.get_key_value(name).map(|(qname, _)| qname));
+        shared.map_or_else(|| symbols.name_of(name), QName::clone)
     })
 }
 
