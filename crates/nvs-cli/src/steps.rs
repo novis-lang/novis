@@ -57,7 +57,7 @@
 use std::cell::Cell;
 use std::fmt::Write as _;
 use std::sync::OnceLock;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 /// The variable that turns the step times on. It works on presence.
 pub(crate) const STEP_TIMES: &str = "NOVIS_STEP_TIMES";
@@ -115,13 +115,14 @@ const ROUND: [(Round, &str); 4] = [
 ];
 
 thread_local! {
-    /// The time this thread spent in each step since its last line, exclusive of the steps
-    /// nested in it.
-    static SPENT: Cell<[Duration; 13]> = const { Cell::new([Duration::ZERO; 13]) };
+    /// The nanoseconds this thread spent in each step since its last line, exclusive of the
+    /// steps nested in it. They are signed: a nested step ends first and takes its time out of
+    /// the outer step, which adds its whole time only when it ends.
+    static SPENT: Cell<[i64; 13]> = const { Cell::new([0; 13]) };
     /// The step this thread is timing now, which a nested step takes its time out of.
     static CURRENT: Cell<Option<Step>> = const { Cell::new(None) };
     /// [`SPENT`] for the round's steps.
-    static ROUND_SPENT: Cell<[Duration; 4]> = const { Cell::new([Duration::ZERO; 4]) };
+    static ROUND_SPENT: Cell<[i64; 4]> = const { Cell::new([0; 4]) };
     /// [`CURRENT`] for the round's steps.
     static ROUND_CURRENT: Cell<Option<Round>> = const { Cell::new(None) };
 }
@@ -162,13 +163,13 @@ impl Drop for Timer {
         let Some(started) = self.started else {
             return;
         };
-        let elapsed = started.elapsed();
+        let elapsed = nanos(started);
         CURRENT.with(|current| current.set(self.outer));
         SPENT.with(|spent| {
             let mut times = spent.get();
             times[self.step as usize] += elapsed;
             if let Some(outer) = self.outer {
-                times[outer as usize] = times[outer as usize].saturating_sub(elapsed);
+                times[outer as usize] -= elapsed;
             }
             spent.set(times);
         });
@@ -209,17 +210,22 @@ impl Drop for RoundTimer {
         let Some(started) = self.started else {
             return;
         };
-        let elapsed = started.elapsed();
+        let elapsed = nanos(started);
         ROUND_CURRENT.with(|current| current.set(self.outer));
         ROUND_SPENT.with(|spent| {
             let mut times = spent.get();
             times[self.step as usize] += elapsed;
             if let Some(outer) = self.outer {
-                times[outer as usize] = times[outer as usize].saturating_sub(elapsed);
+                times[outer as usize] -= elapsed;
             }
             spent.set(times);
         });
     }
+}
+
+/// The nanoseconds since `started`, which a step of a compile never takes 292 years to reach.
+fn nanos(started: Instant) -> i64 {
+    i64::try_from(started.elapsed().as_nanos()).unwrap_or(i64::MAX)
 }
 
 /// Runs `work`, a compile a round started or waited for, as the round's `compile` step, and
@@ -233,7 +239,7 @@ pub(crate) fn round_compile<T>(work: impl FnOnce() -> T) {
 /// compiles many programs, such as a server's, calls it before each.
 pub(crate) fn reset() {
     if enabled() {
-        SPENT.with(|spent| spent.set([Duration::ZERO; 13]));
+        SPENT.with(|spent| spent.set([0; 13]));
     }
 }
 
@@ -243,7 +249,7 @@ pub(crate) fn print(entry: &dyn std::fmt::Display) {
     if !enabled() {
         return;
     }
-    let times = SPENT.with(|spent| spent.replace([Duration::ZERO; 13]));
+    let times = SPENT.with(|spent| spent.replace([0; 13]));
     eprintln!("{}", line("steps", entry, &STEPS, &times));
 }
 
@@ -254,8 +260,8 @@ pub(crate) fn print_round(entry: &str, always: bool) {
     if !enabled() {
         return;
     }
-    let times = ROUND_SPENT.with(|spent| spent.replace([Duration::ZERO; 4]));
-    if always || !times[Round::Compile as usize].is_zero() {
+    let times = ROUND_SPENT.with(|spent| spent.replace([0; 4]));
+    if always || times[Round::Compile as usize] != 0 {
         eprintln!("{}", line("round", &entry, &ROUND, &times));
     }
 }
@@ -265,11 +271,16 @@ fn line<S: Copy + Into<usize>, const N: usize>(
     label: &str,
     entry: &dyn std::fmt::Display,
     steps: &[(S, &str); N],
-    times: &[Duration; N],
+    times: &[i64; N],
 ) -> String {
     let mut line = format!("{label}: entry={entry}");
     for (step, name) in steps {
-        let ms = times[(*step).into()].as_secs_f64() * 1000.0;
+        // A step whose open timer was cut off by a reset can read below zero.
+        #[allow(
+            clippy::cast_precision_loss,
+            reason = "a step's time is far below 2^52 ns"
+        )]
+        let ms = times[(*step).into()].max(0) as f64 / 1_000_000.0;
         let _ = write!(line, " {name}={ms:.1}");
     }
     line
@@ -293,8 +304,8 @@ mod tests {
 
     #[test]
     fn the_line_names_every_step_in_order() {
-        let mut times = [Duration::ZERO; 13];
-        times[Step::Check as usize] = Duration::from_micros(1500);
+        let mut times = [0; 13];
+        times[Step::Check as usize] = 1_500_000;
         assert_eq!(
             line("steps", &"a.nvs", &STEPS, &times),
             "steps: entry=a.nvs front=0.0 resolve=0.0 grants=0.0 package=0.0 check=1.5 \
@@ -302,10 +313,44 @@ mod tests {
         );
     }
 
+    /// A nested step ends first, and its time comes out of the outer step's, which adds its
+    /// own whole time later. The outer step keeps only the time in no nested step.
+    #[test]
+    fn a_nested_step_takes_its_time_out_of_the_outer_one() {
+        // Started in the past, so nothing waits: the outer step 10 s ago, the nested one 8 s ago.
+        let now = Instant::now();
+        let ago = |secs| now.checked_sub(std::time::Duration::from_secs(secs));
+        let (Some(outer), Some(inner)) = (ago(10), ago(8)) else {
+            return;
+        };
+        CURRENT.with(|current| current.set(None));
+        SPENT.with(|spent| spent.set([0; 13]));
+        {
+            let _rest = Timer {
+                step: Step::Rest,
+                outer: CURRENT.with(|current| current.replace(Some(Step::Rest))),
+                started: Some(outer),
+            };
+            let _front = Timer {
+                step: Step::Front,
+                outer: CURRENT.with(|current| current.replace(Some(Step::Front))),
+                started: Some(inner),
+            };
+        }
+        let times = SPENT.with(|spent| spent.replace([0; 13]));
+        let secs = |step: Step| times[step as usize] / 1_000_000_000;
+        assert_eq!(secs(Step::Front), 8, "{times:?}");
+        assert_eq!(
+            secs(Step::Rest),
+            2,
+            "the outer step kept the nested one's time: {times:?}"
+        );
+    }
+
     #[test]
     fn the_round_line_names_every_round_step_in_order() {
-        let mut times = [Duration::ZERO; 4];
-        times[Round::After as usize] = Duration::from_micros(2500);
+        let mut times = [0; 4];
+        times[Round::After as usize] = 2_500_000;
         assert_eq!(
             line("round", &"reload", &ROUND, &times),
             "round: entry=reload stat=0.0 compile=0.0 after=2.5 rewatch=0.0"
