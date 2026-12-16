@@ -698,7 +698,7 @@ pub(crate) fn reject_unthrowable(ty: TypeId, span: Span, env: &mut Env<'_>) {
 /// or interface are not.
 fn may_be_thrown(ty: TypeId, env: &Env<'_>) -> bool {
     match env.interner.get(ty) {
-        Ty::Class(qname, _) => is_throwable_shaped(qname, env.graph),
+        Ty::Class(qname, _) => is_throwable_shaped(qname, env.signatures, env.graph),
         Ty::Mixed | Ty::Error | Ty::Object | Ty::Never | Ty::TypeVar(_) => true,
         Ty::Union(members) => {
             let mut thrown = members
@@ -721,7 +721,7 @@ fn may_be_thrown(ty: TypeId, env: &Env<'_>) -> bool {
 pub(crate) fn reject_uncatchable_arm(ty: TypeId, span: Span, env: &mut Env<'_>) {
     let catchable = match env.interner.get(ty) {
         Ty::Class(qname, _) => {
-            is_throwable_shaped(qname, env.graph)
+            is_throwable_shaped(qname, env.signatures, env.graph)
                 || qname.as_str() == nvs_hir::errors::FINISH_MARKER
                 || qname.is_reserved_global_interface()
                 || env.symbols.get(qname).map(|symbol| symbol.kind)
@@ -2354,9 +2354,10 @@ fn is_mutable_property(object: &Expr, env: &Env<'_>) -> bool {
 /// resolution names no compiled function, which is
 /// [`ObserverCalls`](crate::expr_table::ObserverCalls)' own convention.
 fn observer_calls(qname: &QName, env: &Env<'_>) -> Option<Box<ObserverCalls>> {
-    if !nvs_hir::hierarchy::implements_interface_named(
+    if !crate::above::implements_interface_named(
         qname,
         nvs_hir::interfaces::PROPERTY_OBSERVER,
+        env.signatures,
         env.graph,
     ) {
         return None;
@@ -2376,9 +2377,10 @@ fn observer_calls(qname: &QName, env: &Env<'_>) -> Option<Box<ObserverCalls>> {
 /// that class implements no `PropertyGuard`. Resolved exactly as
 /// [`observer_calls`] resolves its pair, and for the same reasons.
 fn guard_calls(qname: &QName, env: &Env<'_>) -> Option<Box<GuardCalls>> {
-    if !nvs_hir::hierarchy::implements_interface_named(
+    if !crate::above::implements_interface_named(
         qname,
         nvs_hir::interfaces::PROPERTY_GUARD,
+        env.signatures,
         env.graph,
     ) {
         return None;

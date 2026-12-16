@@ -160,6 +160,7 @@
 //!   statements: a `switch` and a `try`/`catch` intersect their arms' live sets
 //!   the way an `if` does.
 
+pub(crate) mod above;
 pub(crate) mod attributes;
 pub mod autoload_features;
 pub(crate) mod below;

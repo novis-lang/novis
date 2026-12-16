@@ -147,7 +147,7 @@ pub(crate) fn expand_classes(
         for class in classes {
             // The places are read from the attributes written on the class, on
             // its members and on its ancestors' methods, so the check uses each.
-            nvs_hir::find_in_ancestors(&class, env.graph, |above| {
+            crate::above::find_in_ancestors(&class, env.signatures, env.graph, |above| {
                 env.signatures.record_members(above);
                 None::<()>
             });
@@ -512,7 +512,7 @@ impl Filters {
         }
         self.also_is
             .iter()
-            .all(|also| nvs_hir::implements_interface(class, also, env.graph))
+            .all(|also| crate::above::implements_interface(class, also, env.signatures, env.graph))
     }
 }
 

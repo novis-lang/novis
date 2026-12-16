@@ -50,7 +50,7 @@
 //! object comparison check).
 
 use nvs_diagnostics::{Diagnostic, Span, code};
-use nvs_hir::{QName, SymbolKind, implements_interface};
+use nvs_hir::{QName, SymbolKind};
 use nvs_syntax::ast::{ClassDecl, ClassMember, ClassMemberKind, Modifier, Visibility};
 use rustc_hash::FxHashSet;
 
@@ -554,7 +554,13 @@ pub(crate) fn check_member_conflicts(decl: &ClassDecl, qname: &QName, env: &mut 
         sources.retain(|(interface, field)| {
             field.is_some()
                 || !defaults.iter().any(|other| {
-                    other != interface && implements_interface(other, interface, env.graph)
+                    other != interface
+                        && crate::above::implements_interface(
+                            other,
+                            interface,
+                            env.signatures,
+                            env.graph,
+                        )
                 })
         });
         if sources.len() < 2 {
@@ -885,7 +891,7 @@ fn reject_revocable_redeclaration(qname: &QName, name: &str, at: Span, env: &mut
         return false;
     }
     let revocable = QName::parse(nvs_hir::interfaces::REVOCABLE);
-    if !implements_interface(qname, &revocable, env.graph) {
+    if !crate::above::implements_interface(qname, &revocable, env.signatures, env.graph) {
         return false;
     }
     env.diags.report(
@@ -1779,7 +1785,11 @@ fn check_delegate_field(
         Ty::Class(name, _) => Some(name.clone()),
         _ => None,
     };
-    if !nullable && target.is_some_and(|name| implements_interface(&name, interface, env.graph)) {
+    if !nullable
+        && target.is_some_and(|name| {
+            crate::above::implements_interface(&name, interface, env.signatures, env.graph)
+        })
+    {
         return true;
     }
     let why = if nullable {

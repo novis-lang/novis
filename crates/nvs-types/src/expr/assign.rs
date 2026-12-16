@@ -651,7 +651,7 @@ pub(crate) fn class_satisfied(
     // never the graph. Gating on the graph alone is what made
     // `Core\Arr::from($set)` an `E0401` for a set `foreach` walks.
     let fixed = crate::signatures::resolve_interface_args(from_q, to_q, signatures, graph);
-    if !nvs_hir::hierarchy::implements_interface(from_q, to_q, graph) && fixed.is_none() {
+    if !crate::above::implements_interface(from_q, to_q, signatures, graph) && fixed.is_none() {
         return false;
     }
     if to_args.is_empty() {
@@ -2090,7 +2090,8 @@ fn reject_get_only_hook_write(root: &Expr, ctx: &Ctx<'_>, env: &mut Env<'_>) {
         return;
     };
     let inside = ctx.current_class.is_some_and(|current| {
-        *current == owner || nvs_hir::implements_interface(current, &owner, env.graph)
+        *current == owner
+            || crate::above::implements_interface(current, &owner, env.signatures, env.graph)
     });
     if inside {
         return;

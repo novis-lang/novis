@@ -495,7 +495,7 @@ pub(crate) fn lookup<'e>(
         .current_class
         .filter(|_| !text.contains('\\'))
         .and_then(|class| {
-            nvs_hir::find_in_ancestors(class, env.graph, |ancestor| {
+            crate::above::find_in_ancestors(class, env.signatures, env.graph, |ancestor| {
                 aliases
                     .attribute(&nvs_hir::QName::member(ancestor, &text))
                     .filter(|def| block_used(def, ctx))
@@ -1073,7 +1073,8 @@ fn check_attribute_in_window(
     // 2. An owned declaration is used on its owner's descendants only.
     if let Some(owner) = &def.owner {
         let descends = ctx.current_class.is_some_and(|class| {
-            class != owner && nvs_hir::implements_interface(class, owner, env.graph)
+            class != owner
+                && crate::above::implements_interface(class, owner, env.signatures, env.graph)
         });
         if !descends {
             env.diags.report(

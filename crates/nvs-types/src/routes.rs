@@ -1720,7 +1720,7 @@ fn check_error_type(
         return None;
     }
     let concrete = env.graph.get(&qname).is_some_and(|links| links.concrete);
-    if concrete && crate::expr::quals::is_throwable_shaped(&qname, env.graph) {
+    if concrete && crate::expr::quals::is_throwable_shaped(&qname, env.signatures, env.graph) {
         return Some(qname.to_string());
     }
     if concrete {
@@ -2691,7 +2691,7 @@ fn admits_any(ty: crate::ty::TypeId, classes: &[QName], env: &Env<'_>) -> bool {
     match env.interner.get(ty) {
         Ty::Class(q, _) if env.graph.get(q).is_some() => classes
             .iter()
-            .any(|class| nvs_hir::implements_interface(class, q, env.graph)),
+            .any(|class| crate::above::implements_interface(class, q, env.signatures, env.graph)),
         Ty::Union(members) => members.iter().any(|&m| admits_any(m, classes, env)),
         Ty::Null
         | Ty::Bool

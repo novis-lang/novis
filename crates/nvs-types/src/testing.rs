@@ -1599,7 +1599,7 @@ pub(crate) fn reject_unwritten_thrown_class(
     let declared = env.graph.get(&qname).is_some()
         || env.symbols.get(&qname).is_some()
         || qname.is_reserved_global_interface();
-    if !declared || crate::expr::quals::is_throwable_shaped(&qname, env.graph) {
+    if !declared || crate::expr::quals::is_throwable_shaped(&qname, env.signatures, env.graph) {
         return;
     }
     env.diags.report(

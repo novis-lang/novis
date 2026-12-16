@@ -2463,6 +2463,94 @@ fn a_file_a_doc_tag_names_reaches_a_warm_start() {
     }
 }
 
+/// A check that asks about every class above a class reads the header of each class on the way.
+/// After a class two files up stops extending `RuntimeError`, a `catch` of the class below it, an
+/// `assertThrows` of it and a `#[Core\Deprecated]` `replace` that names a deleted class each
+/// report from a warm start what they report from an empty data folder.
+#[test]
+fn a_change_above_a_class_reaches_a_warm_check() {
+    /// A case: its name, its files, the file it edits with the new text, and the file it checks.
+    type Case = (
+        &'static str,
+        &'static [(&'static str, &'static str)],
+        (&'static str, &'static str),
+        &'static str,
+    );
+    const ERROR: &str = "<?nvs\nclass ShopError extends RuntimeError {}\n";
+    const SHOP: &str = "<?nvs\nrequire './error.nvs';\nclass Shop extends ShopError {}\n";
+    const PLAIN: &str = "<?nvs\nclass ShopError {}\n";
+    let cases: [Case; 3] = [
+        (
+            "catch",
+            &[
+                ("error.nvs", ERROR),
+                ("shop.nvs", SHOP),
+                (
+                    "app.nvs",
+                    "<?nvs\nrequire './shop.nvs';\ntry {\n    echo 1;\n} catch (Shop $e) {\n    echo 2;\n}\n",
+                ),
+            ],
+            ("error.nvs", PLAIN),
+            "app.nvs",
+        ),
+        (
+            "throws",
+            &[
+                ("error.nvs", ERROR),
+                ("shop.nvs", SHOP),
+                (
+                    "app_test.nvs",
+                    "<?nvs\nrequire './shop.nvs';\nuse Core\\Test;\nfinal class ShopTest {\n    #[Test]\n    public function throws(): void {\n        Test::assertThrows(fn() => 1, Shop::class);\n    }\n}\n",
+                ),
+            ],
+            ("error.nvs", PLAIN),
+            "app_test.nvs",
+        ),
+        (
+            "replace",
+            &[
+                ("store.nvs", "<?nvs\nclass Store {}\n"),
+                (
+                    "app.nvs",
+                    "<?nvs\nrequire './store.nvs';\n#[Core\\Deprecated(replace: 'Store')]\nclass Blog {}\necho 1;\n",
+                ),
+            ],
+            ("store.nvs", "<?nvs\nclass Shop {}\n"),
+            "app.nvs",
+        ),
+    ];
+    for (case, files, (name, text), entry) in cases {
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join("warm-start")
+            .join(format!("above-{case}"));
+        drop(fs::remove_dir_all(&dir));
+        fs::create_dir_all(&dir).expect("the target's scratch directory is writable");
+        for (file, body) in files {
+            write(&dir, file, body);
+        }
+        write(&dir, "nvs.toml", CONFIG);
+        let command = ["check", entry];
+        let warm = nvs_repo::scratch_private("warm-above");
+        let first = nvs(&dir, &warm, &command);
+        assert_eq!(
+            first.status.code(),
+            Some(0),
+            "{case}: {:?}",
+            outcome(&first)
+        );
+        write(&dir, name, text);
+        let cold = nvs_repo::scratch_private("cold-above");
+        let expected = outcome(&nvs(&dir, &cold, &command));
+        assert_ne!(expected.0, Some(0), "a cold check reports the {case} edit");
+        assert_eq!(
+            outcome(&nvs(&dir, &warm, &command)),
+            expected,
+            "a warm check after the {case} edit"
+        );
+        drop(fs::remove_dir_all(&dir));
+    }
+}
+
 /// A running server reads each file a doc comment tag names again when it checks its program.
 /// After the heading a `@see` names is deleted, `nvs reload` reports the program refused, as a
 /// server started on the edited tree refuses it. The server runs in production, which watches

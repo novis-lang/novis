@@ -15,7 +15,6 @@
 
 use nvs_diagnostics::{Diagnostic, code};
 use nvs_hir::QName;
-use nvs_hir::hierarchy::{find_in_ancestors, implements_interface};
 use nvs_syntax::ast::ClassDecl;
 use rustc_hash::FxHashSet;
 
@@ -30,7 +29,12 @@ pub(crate) fn check_compared_names(decl: &ClassDecl, qname: &QName, env: &mut En
     let mut unknown = Vec::new();
     for (_, interface, names) in callbacks {
         if names.assigned.is_some()
-            || !implements_interface(qname, &QName::parse(interface), env.graph)
+            || !crate::above::implements_interface(
+                qname,
+                &QName::parse(interface),
+                env.signatures,
+                env.graph,
+            )
         {
             continue;
         }
@@ -64,7 +68,7 @@ fn properties_of_lineage(qname: &QName, env: &Env<'_>) -> FxHashSet<String> {
             names.extend(signature.properties.keys().map(|name| name.to_string()));
         }
     };
-    find_in_ancestors(qname, env.graph, |class| {
+    crate::above::find_in_ancestors(qname, env.signatures, env.graph, |class| {
         add(class);
         None::<()>
     });

@@ -437,7 +437,12 @@ fn class_reference_default(
             !crate::expr::members::names_an_enum(&qname, env)
                 && targets.iter().any(|target| {
                     qname == *target
-                        || nvs_hir::hierarchy::implements_interface(&qname, target, env.graph)
+                        || crate::above::implements_interface(
+                            &qname,
+                            target,
+                            env.signatures,
+                            env.graph,
+                        )
                 })
         }
     };

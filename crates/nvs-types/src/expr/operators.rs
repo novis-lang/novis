@@ -241,7 +241,8 @@ pub(crate) fn admit_class_reference(
 ) -> bool {
     let is_enum = super::members::names_an_enum(from, env);
     if !is_enum
-        && (from == target || nvs_hir::hierarchy::implements_interface(from, target, env.graph))
+        && (from == target
+            || crate::above::implements_interface(from, target, env.signatures, env.graph))
     {
         return true;
     }
@@ -954,8 +955,8 @@ fn classes_are_unrelated(lhs_q: &QName, rhs_q: &QName, env: &Env<'_>) -> bool {
     if !is_declared_class(lhs_q, env) || !is_declared_class(rhs_q, env) {
         return false;
     }
-    !nvs_hir::implements_interface(lhs_q, rhs_q, env.graph)
-        && !nvs_hir::implements_interface(rhs_q, lhs_q, env.graph)
+    !crate::above::implements_interface(lhs_q, rhs_q, env.signatures, env.graph)
+        && !crate::above::implements_interface(rhs_q, lhs_q, env.signatures, env.graph)
 }
 
 fn is_declared_class(qname: &QName, env: &Env<'_>) -> bool {
@@ -1041,7 +1042,7 @@ pub(crate) fn object_comparison_result(
 /// has no [`nvs_hir::ClassGraph`] entry at all, so the first table cannot see
 /// it.
 fn reaches_comparable(qname: &QName, comparable: &QName, env: &Env<'_>) -> bool {
-    nvs_hir::implements_interface(qname, comparable, env.graph)
+    crate::above::implements_interface(qname, comparable, env.signatures, env.graph)
         || crate::signatures::resolve_interface_args(qname, comparable, env.signatures, env.graph)
             .is_some()
 }
@@ -3254,7 +3255,7 @@ fn require_stringable_object(ty: TypeId, span: Span, env: &mut Env<'_>) {
         }
     } else {
         let stringable = QName::parse("Stringable");
-        if !nvs_hir::implements_interface(&qname, &stringable, env.graph) {
+        if !crate::above::implements_interface(&qname, &stringable, env.signatures, env.graph) {
             env.diags.report(
                 Diagnostic::error(
                     code::E_STRINGABLE_REQUIRED,

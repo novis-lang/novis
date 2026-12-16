@@ -13,7 +13,8 @@
 //! No other module calls `nvs_hir::implementors`, `nvs_hir::descendants` or
 //! `nvs_hir::concrete_classes`, and none reads a table's marks directly. The
 //! test `downward_reads_go_through_the_recording_walks` below fails on a new
-//! one.
+//! one. Its sibling `upward_reads_go_through_the_recording_walks` does the
+//! same for the ancestor walks of `crate::above`.
 //!
 //! # What it costs
 //!
@@ -87,10 +88,10 @@ mod tests {
         }
     }
 
-    /// Whether `code` calls `walk` other than through this module: a call
-    /// whose name is not part of a longer name, not `below::walk` and not the
-    /// function's own `fn walk`.
-    fn calls_walk(code: &str, walk: &str) -> bool {
+    /// Whether `code` calls `walk` other than through the module `wrapper`: a
+    /// call whose name is not part of a longer name, not `wrapper::walk` and not
+    /// the function's own `fn walk`.
+    fn calls_walk(code: &str, walk: &str, wrapper: &str) -> bool {
         let call = format!("{walk}(");
         code.match_indices(&call).any(|(at, _)| {
             let before = &code[..at];
@@ -98,7 +99,7 @@ mod tests {
                 .chars()
                 .next_back()
                 .is_some_and(|c| c.is_alphanumeric() || c == '_');
-            !joined && !before.ends_with("below::") && !before.ends_with("fn ")
+            !joined && !before.ends_with(wrapper) && !before.ends_with("fn ")
         })
     }
 
@@ -135,7 +136,7 @@ mod tests {
                     in_hir_use = true;
                 }
                 for walk in WALKS {
-                    if calls_walk(code, walk) {
+                    if calls_walk(code, walk, "below::") {
                         found.push(format!("{place}: calls `{walk}`"));
                     }
                     if in_hir_use && imports_walk(code, walk) {
@@ -163,21 +164,153 @@ mod tests {
         );
     }
 
+    /// The ancestor walks `crate::above` wraps.
+    const UP_WALKS: [&str; 3] = [
+        "implements_interface",
+        "implements_interface_named",
+        "find_in_ancestors",
+    ];
+
+    /// The direct ancestor walks a file may keep, as its trimmed line. Each is
+    /// one of these:
+    /// - a member lookup whose visit reads `table.get(class)`, which records
+    ///   the header of each class it visits;
+    /// - a pass over the whole table that writes its marks before any file is
+    ///   checked, read later through `SignatureTable::marks_read`;
+    /// - `is_visible_from`, the runtime's and the editor's test, which
+    ///   `is_visible_here` replaces with a recording walk for a check;
+    /// - `record_pipeline_slots` in `check.rs`, which runs once every class is
+    ///   checked and writes the program's guard table, kept in no file's output.
+    const UP_ALLOWED: [(&str, &str); 6] = [
+        (
+            "signatures.rs",
+            "let found = nvs_hir::find_in_ancestors(qname, graph, |class| {",
+        ),
+        (
+            "signatures.rs",
+            "let iterable = nvs_hir::find_in_ancestors(qname, graph, |class| {",
+        ),
+        (
+            "signatures.rs",
+            "nvs_hir::find_in_ancestors(qname, graph, |class| {",
+        ),
+        (
+            "signatures.rs",
+            "nvs_hir::find_in_ancestors(qname, graph, |ancestor| {",
+        ),
+        (
+            "signatures.rs",
+            ".is_some_and(|from| from == owner || nvs_hir::implements_interface(from, owner, graph)),",
+        ),
+        (
+            "check.rs",
+            ".any(|name| nvs_hir::hierarchy::implements_interface_named(qname, name, graph));",
+        ),
+    ];
+
+    /// A check that reads the classes above a class without recording each
+    /// header on the way keeps a stale answer in a stored output, so every
+    /// such read goes through `crate::above` or is on [`UP_ALLOWED`].
+    #[test]
+    fn upward_reads_go_through_the_recording_walks() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = Vec::new();
+        sources(&root, &mut files);
+        let mut found = Vec::new();
+        for path in files {
+            let name = path
+                .strip_prefix(&root)
+                .expect("under src")
+                .to_string_lossy()
+                .replace('\\', "/");
+            // This file names the walks in its own tests.
+            if name == "above.rs" || name == "below.rs" {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).expect("a source file is readable");
+            let mut in_hir_use = false;
+            for (line, row) in text.lines().enumerate() {
+                let code = row.split("//").next().unwrap_or_default();
+                if code.trim_start().starts_with("use nvs_hir") {
+                    in_hir_use = true;
+                }
+                let allowed = UP_ALLOWED
+                    .iter()
+                    .any(|(file, kept)| *file == name && code.trim() == *kept);
+                for walk in UP_WALKS {
+                    if calls_walk(code, walk, "above::") && !allowed {
+                        found.push(format!("{name}:{}: calls `{walk}`", line + 1));
+                    }
+                    if in_hir_use && imports_walk(code, walk) {
+                        found.push(format!("{name}:{}: imports `{walk}`", line + 1));
+                    }
+                }
+                if in_hir_use && code.contains(';') {
+                    in_hir_use = false;
+                }
+            }
+        }
+        assert!(
+            found.is_empty(),
+            "read the classes above a class through `crate::above`:\n{}",
+            found.join("\n")
+        );
+    }
+
+    #[test]
+    fn an_upward_walk_called_directly_is_found_and_a_wrapped_one_is_not() {
+        assert!(calls_walk(
+            "if !nvs_hir::hierarchy::implements_interface(a, b, graph) {",
+            "implements_interface",
+            "above::"
+        ));
+        assert!(calls_walk(
+            "find_in_ancestors(qname, env.graph, |class| {",
+            "find_in_ancestors",
+            "above::"
+        ));
+        assert!(!calls_walk(
+            "crate::above::implements_interface(a, b, env.signatures, env.graph)",
+            "implements_interface",
+            "above::"
+        ));
+        assert!(!calls_walk(
+            "nvs_hir::implements_interface_named(a, b, graph)",
+            "implements_interface",
+            "above::"
+        ));
+        assert!(imports_walk(
+            "use nvs_hir::{QName, implements_interface};",
+            "implements_interface"
+        ));
+    }
+
     #[test]
     fn a_walk_called_directly_is_found_and_a_wrapped_one_is_not() {
         assert!(calls_walk(
             "for c in nvs_hir::implementors(base, g) {",
-            "implementors"
+            "implementors",
+            "below::"
         ));
-        assert!(calls_walk("let d = descendants(q, g);", "descendants"));
+        assert!(calls_walk(
+            "let d = descendants(q, g);",
+            "descendants",
+            "below::"
+        ));
         assert!(!calls_walk(
             "crate::below::implementors(q, s, g)",
-            "implementors"
+            "implementors",
+            "below::"
         ));
         assert!(!calls_walk(
             "core_interface_implementors(q)",
-            "implementors"
+            "implementors",
+            "below::"
         ));
-        assert!(!calls_walk("pub(crate) fn implementors(", "implementors"));
+        assert!(!calls_walk(
+            "pub(crate) fn implementors(",
+            "implementors",
+            "below::"
+        ));
     }
 }

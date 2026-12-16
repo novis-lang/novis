@@ -1138,7 +1138,7 @@ pub(crate) fn is_parses_class(ty: TypeId, env: &Env<'_>) -> bool {
 /// `nvs_stdlib::registry::implements_parses`.
 fn reaches_parses(qname: &QName, env: &Env<'_>) -> bool {
     let parses = QName::parse(nvs_hir::interfaces::PARSES);
-    nvs_hir::implements_interface(qname, &parses, env.graph)
+    crate::above::implements_interface(qname, &parses, env.signatures, env.graph)
         || crate::signatures::resolve_interface_args(qname, &parses, env.signatures, env.graph)
             .is_some()
 }

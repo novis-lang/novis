@@ -266,7 +266,10 @@ fn check_construct(
             .then(|| written_text(lit, env))
             .flatten()
             .map(|text| nvs_hir::resolve_ref(text.trim(), ctx.namespace, ctx.imports))
-            .filter(|qname| env.symbols.get(qname).is_some())
+            .filter(|qname| {
+                env.signatures.record_class(qname);
+                env.symbols.get(qname).is_some()
+            })
     });
     let want = match replacement {
         Some(qname) => env.interner.class(qname),
@@ -311,6 +314,7 @@ fn check_type_name(
         return;
     }
     let qname = nvs_hir::resolve_ref(name, ctx.namespace, ctx.imports);
+    env.signatures.record_class(&qname);
     if env.symbols.get(&qname).is_none() {
         env.diags.report(
             Diagnostic::error(

@@ -3151,7 +3151,15 @@ pub(crate) fn is_visible_here(
 ) -> bool {
     // Inside an `extend` block the place is the block, never its type.
     let accessing = env.extend_block.as_ref().or(ctx.current_class);
-    is_visible_from(level, owner, accessing, env.graph)
+    // A protected member walks the accessing class's ancestors, so the walk records each header.
+    let visible = match (level, accessing) {
+        (Visibility::Protected, Some(from)) => {
+            from == owner
+                || crate::above::implements_interface(from, owner, env.signatures, env.graph)
+        }
+        _ => is_visible_from(level, owner, accessing, env.graph),
+    };
+    visible
         || (ctx.in_test_code
             && env
                 .symbols

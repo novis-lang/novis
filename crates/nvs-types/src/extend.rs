@@ -326,7 +326,7 @@ fn check_collisions(decl: &ExtendDecl, block: &QName, target: &QName, env: &mut 
             );
             continue;
         }
-        let own = nvs_hir::find_in_ancestors(target, env.graph, |class| {
+        let own = crate::above::find_in_ancestors(target, env.signatures, env.graph, |class| {
             declares(class, kind, &name, env).then(|| class.clone())
         })
         .or_else(|| declares(target, kind, &name, env).then(|| target.clone()));
@@ -346,8 +346,8 @@ fn check_collisions(decl: &ExtendDecl, block: &QName, target: &QName, env: &mut 
             .filter(|(other, other_target)| {
                 *other != block
                     && other.to_string() < block.to_string()
-                    && (reaches(target, other_target, env.graph)
-                        || reaches(other_target, target, env.graph))
+                    && (reaches(target, other_target, env.signatures, env.graph)
+                        || reaches(other_target, target, env.signatures, env.graph))
                     && declares(other, kind, &name, env)
             })
             .map(|(other, _)| other.clone())
@@ -369,7 +369,7 @@ fn check_collisions(decl: &ExtendDecl, block: &QName, target: &QName, env: &mut 
                 !class.is_core()
                     && *class != target
                     && env.graph.block_target(class).is_none()
-                    && reaches(class, target, env.graph)
+                    && reaches(class, target, env.signatures, env.graph)
                     && declares(class, kind, &name, env)
             })
             .map(|(class, _)| class.clone())
@@ -846,20 +846,21 @@ pub(crate) fn imports_with_block(
 pub(crate) fn used_blocks<'a>(
     qname: &'a QName,
     imports: &'a FxHashMap<String, QName>,
+    table: &'a SignatureTable,
     graph: &'a ClassGraph,
 ) -> impl Iterator<Item = &'a QName> + 'a {
     imports.values().filter(move |block| {
+        table.record_class(block);
         graph
             .block_target(block)
-            .is_some_and(|target| reaches(qname, target, graph))
+            .is_some_and(|target| reaches(qname, target, table, graph))
     })
 }
 
-/// Whether `qname` is `target` or has it among its ancestors.
-fn reaches(qname: &QName, target: &QName, graph: &ClassGraph) -> bool {
-    qname == target
-        || nvs_hir::find_in_ancestors(qname, graph, |class| (class == target).then_some(()))
-            .is_some()
+/// Whether `qname` is `target` or has it among its ancestors, recorded as a
+/// read of each header the walk visits.
+fn reaches(qname: &QName, target: &QName, table: &SignatureTable, graph: &ClassGraph) -> bool {
+    crate::above::implements_interface(qname, target, table, graph)
 }
 
 /// The method `name` a block used in this file adds to `qname`, with the block
@@ -872,7 +873,7 @@ pub(crate) fn added_method<'a>(
     table: &'a SignatureTable,
     graph: &'a ClassGraph,
 ) -> Option<(&'a QName, &'a MethodSig)> {
-    used_blocks(qname, imports, graph)
+    used_blocks(qname, imports, table, graph)
         .find_map(|block| Some((block, table.get(block)?.methods.get(name)?)))
 }
 
@@ -884,7 +885,7 @@ pub(crate) fn added_const<'a>(
     table: &'a SignatureTable,
     graph: &'a ClassGraph,
 ) -> Option<&'a QName> {
-    used_blocks(qname, imports, graph).find(|block| {
+    used_blocks(qname, imports, table, graph).find(|block| {
         table
             .get(block)
             .is_some_and(|sig| sig.constants.contains_key(name))
@@ -901,7 +902,7 @@ pub(crate) fn added_property<'a>(
     table: &'a SignatureTable,
     graph: &'a ClassGraph,
 ) -> Option<(&'a QName, crate::ty::TypeId)> {
-    used_blocks(qname, imports, graph)
+    used_blocks(qname, imports, table, graph)
         .find_map(|block| Some((block, *table.get(block)?.properties.get(name)?)))
 }
 
@@ -924,7 +925,7 @@ pub(crate) fn unused_block_adding(
     graph
         .blocks()
         .filter(|(block, target)| {
-            reaches(qname, target, graph)
+            reaches(qname, target, table, graph)
                 && table.get(block).is_some_and(|sig| {
                     sig.methods.contains_key(name)
                         || sig.constants.contains_key(name)

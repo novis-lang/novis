@@ -1477,8 +1477,12 @@ pub(crate) fn is_literal_string(expr: &Expr) -> bool {
 /// One root is enough because `Throwable` is the only one:
 /// every other exception class, seeded or user-declared, descends from it
 /// through links `nvs_hir::seed_exception_tree` put in the graph.
-pub(crate) fn is_throwable_shaped(qname: &QName, graph: &ClassGraph) -> bool {
-    nvs_hir::hierarchy::implements_interface_named(qname, nvs_hir::errors::ROOT, graph)
+pub(crate) fn is_throwable_shaped(
+    qname: &QName,
+    signatures: &crate::signatures::SignatureTable,
+    graph: &ClassGraph,
+) -> bool {
+    crate::above::implements_interface_named(qname, nvs_hir::errors::ROOT, signatures, graph)
 }
 
 /// `rule:security/secret-sinks-refuse`: a `Throwable`-shaped class's constructor message argument
@@ -1497,7 +1501,7 @@ pub(crate) fn reject_secret_throwable_message(
     span: Span,
     env: &mut Env<'_>,
 ) {
-    if !is_throwable_shaped(qname, env.graph) {
+    if !is_throwable_shaped(qname, env.signatures, env.graph) {
         return;
     }
     let Some(ty) = first_arg_ty else {
