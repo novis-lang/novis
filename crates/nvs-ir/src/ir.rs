@@ -66,7 +66,7 @@ pub struct Program {
     /// has none. [`Program::stub`] puts them on a stub.
     pub(crate) effects: Vec<crate::effects::Own>,
     /// What the link decided for each function that its blocks alone do not show, by the
-    /// function's position: its copy rows, its form rows, its summary and whether it lends.
+    /// function's position: its copy rows, its form rows, its summary and the callees it lends to.
     /// [`Program::stub`] puts them on a stub. Empty when the program was not linked.
     pub(crate) linked: Vec<Linked>,
     /// Where each source file's functions and synthesized classes are, and where the lent bodies
@@ -87,8 +87,11 @@ pub(crate) struct Linked {
     pub(crate) form_reads: Vec<String>,
     /// The function's effect summary as the ownership pass solved it.
     pub(crate) summary: crate::effects::Summary,
-    /// Whether the ownership pass lent one of its calls a value, through a lent body.
-    pub(crate) lends: bool,
+    /// The callee of each lent body the ownership pass pointed one of its calls at, each once.
+    /// A later link that lowers this function again builds those bodies again only where it
+    /// lowers each callee too ([`crate::lower::reuse`]). **What it spends:** one name per
+    /// callee lent to, on a function that lends, and nothing on one that does not.
+    pub(crate) lent_to: Vec<String>,
 }
 
 impl Program {

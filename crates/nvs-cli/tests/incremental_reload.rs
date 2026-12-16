@@ -724,6 +724,30 @@ fn a_body_edit_lowers_only_its_own_file() {
     assert_eq!(count(&record, "lowered"), 1, "the record: {record}");
 }
 
+/// `a.nvs` with a method that replaces a string property with what another method of its own
+/// class returns for it.
+const A_LENDS: &str = "<?nvs\nclass A {\n    public string $key = \"one\";\n\n    public static function one(): string {\n        return new A()->run();\n    }\n\n    public function run(): string {\n        $this->key = $this->tag($this->key);\n        return $this->key;\n    }\n\n    private function tag(string $key): string {\n        return $key;\n    }\n}\n";
+
+/// A body edit lowers its own file when a method in it may lend a property to a method of the
+/// same file. That method is lowered again and no other file calls it, so the lend is decided
+/// with every caller in hand, and no other file is lowered.
+// covers: tools:server/nvs-reload
+#[test]
+fn a_body_edit_lowers_only_its_own_file_when_a_method_in_it_lends() {
+    let tree = [("a.nvs", A_LENDS), ("b.nvs", B), ("app.nvs", APP)]
+        .map(|(name, text)| (name.to_owned(), text.to_owned()));
+    let served = Served::start_over("lends", &keeping(), &tree);
+    assert_eq!(served.get(), "onetwo");
+    // The second edit lowers a file whose method lent in the last link, and builds its lent body
+    // again.
+    for (mark, served_text) in [("!", "one!two"), ("?", "one?two")] {
+        let text = A_LENDS.replace("return $key;", &format!("return $key . \"{mark}\";"));
+        let record = served.edit_and_reload("a.nvs", &text);
+        assert_eq!(count(&record, "lowered"), 1, "the record: {record}");
+        assert_eq!(served.get(), served_text);
+    }
+}
+
 /// After a reload the process holds the lowered IR of no file: what stays per file is its
 /// function keys, the reads that decide them and the code. The record's `held` counts the files
 /// whose IR is still in memory once the new unit serves.
@@ -904,7 +928,8 @@ fn store_files(data: &Path, magic: &[u8; 4]) -> std::collections::BTreeMap<Strin
 }
 
 /// The equivalence check of the back end's reuse. A server that keeps the edit state takes a body edit, a
-/// property edit and a signature edit, and reuses every function it does not emit. A second
+/// property edit, a signature edit and a body edit of a file whose method lends a property to
+/// another of its methods, and reuses every function it does not emit. A second
 /// server then compiles the final tree from nothing. Each source-file entry is keyed by its
 /// functions' code, so every entry the fresh compile writes must be one the reloaded server
 /// wrote too. A reused function whose code differs from a fresh compile's gives its file an
@@ -912,28 +937,40 @@ fn store_files(data: &Path, magic: &[u8; 4]) -> std::collections::BTreeMap<Strin
 // covers: tools:server/nvs-reload
 #[test]
 fn every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit() {
+    let lends = A_LENDS
+        .replace("class A", "class C")
+        .replace("new A()", "new C()");
+    let app = ORACLE_APP
+        .replace(
+            "require './b.nvs';",
+            "require './b.nvs';\nrequire './c.nvs';",
+        )
+        .replace("new A());", "new A()), C::one();");
     let tree = [
         ("a.nvs", ORACLE_A),
         ("b.nvs", ORACLE_B),
-        ("app.nvs", ORACLE_APP),
+        ("c.nvs", &lends),
+        ("app.nvs", &app),
     ]
     .map(|(name, text)| (name.to_owned(), text.to_owned()));
     let reloaded = Served::start_over("oracle", &keeping(), &tree);
-    assert_eq!(reloaded.get(), "2");
+    assert_eq!(reloaded.get(), "2one");
     let body = ORACLE_A.replace("$this->n + 1", "$this->n + 2");
     let property = body.replace(
         "public int $n = 1;",
         "public int $m = 0;\n    public int $n = 1;",
     );
     let signature = ORACLE_B.replace("two(A $a)", "two(A $a, int $x = 0)");
+    let lent = lends.replace("return $key;", "return $key . \"!\";");
     for (name, text) in [
         ("a.nvs", &body),
         ("a.nvs", &property),
         ("b.nvs", &signature),
+        ("c.nvs", &lent),
     ] {
         reloaded.edit_and_reload(name, text);
     }
-    assert_eq!(reloaded.get(), "3");
+    assert_eq!(reloaded.get(), "3one!");
     let kept = store_entries(reloaded.data.path());
     // The code names its source files' paths, so the fresh server compiles in the same folder.
     // Dropping the first server stops it and removes that folder first.
@@ -942,11 +979,12 @@ fn every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit() {
     let last = [
         ("a.nvs", property.as_str()),
         ("b.nvs", &signature),
-        ("app.nvs", ORACLE_APP),
+        ("c.nvs", &lent),
+        ("app.nvs", &app),
     ]
     .map(|(name, text)| (name.to_owned(), text.to_owned()));
     let fresh = Served::start_over("oracle", &keeping(), &last);
-    assert_eq!(fresh.get(), "3");
+    assert_eq!(fresh.get(), "3one!");
     let compiled = store_entries(fresh.data.path());
     assert!(!compiled.is_empty(), "the fresh server wrote its entries");
     let differs: Vec<&String> = compiled.difference(&kept).collect();

@@ -2409,23 +2409,53 @@ fn link(
     // The lowering decides no move; the ownership pass decides every one, and
     // the off switch skips it whole.
     let reusing = stubbed.contains(&true);
+    // While a stub is in the program, a lend is linked where its callee and every caller are
+    // lowered now. A lent body the last link kept for such a callee is built again, and every
+    // callee a function lowered now lent to in the last link must be such a callee.
+    let rebuilt = reusing.then(|| reuse::rebuilt(&functions));
+    let (kept_lent, kept_callees): (Vec<Function>, Vec<String>) = match &rebuilt {
+        Some(rebuilt) => {
+            if !reused
+                .old_lent_to
+                .iter()
+                .all(|callee| rebuilt.contains(callee.as_str()))
+            {
+                return None;
+            }
+            reused
+                .lent
+                .into_iter()
+                .zip(reused.lent_callees)
+                .filter(|(_, callee)| !rebuilt.contains(callee.as_str()))
+                .unzip()
+        }
+        None => (reused.lent, reused.lent_callees),
+    };
     let (copies, effects, mut linked) = if in_place_on() {
-        let owned = crate::ownership::run(&mut functions, reused.lent)?;
+        let owned = crate::ownership::run(&mut functions, kept_lent, rebuilt.as_ref())?;
         shape.lent_from = owned.lent_from;
-        shape.lent_callees = if reusing {
-            reused.lent_callees
-        } else {
-            owned.lent_callees
-        };
+        // The bodies built now come first, then the ones the last link kept.
+        shape.lent_callees = owned.lent_callees;
+        shape.lent_callees.extend(kept_callees.iter().cloned());
         (owned.copies, owned.effects, owned.linked)
     } else {
         (Vec::new(), Vec::new(), Vec::new())
     };
+    drop(rebuilt);
     for (linked, (rows, reads)) in linked.iter_mut().zip(forms.by_function) {
         linked.forms = rows;
         linked.form_reads = reads;
     }
-    if reusing && !reuse::still_holds(&functions, &linked, &shape, &stubbed, &reused.old) {
+    if reusing
+        && !reuse::still_holds(
+            &functions,
+            &linked,
+            &shape,
+            &stubbed,
+            &reused.old,
+            &kept_callees,
+        )
+    {
         return None;
     }
     Some(crate::ir::Program {

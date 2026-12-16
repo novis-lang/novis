@@ -163,7 +163,7 @@ codec_struct!(Linked {
     forms,
     form_reads,
     summary,
-    lends,
+    lent_to,
 });
 
 codec_struct!(Stub {

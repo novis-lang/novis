@@ -15,14 +15,22 @@
 //! and the caller lowers the whole program:
 //!
 //! - a form of a lowered function whose judgement reads a stub's instructions;
-//! - a lowered function that lends a call a value, which may need a new lent body;
+//! - a lowered function that may lend a call a value, where the callee is a stub or a stub calls
+//!   it, since its lent body needs a stub's instructions or a stub's slots;
 //! - a stub that calls a function of a lowered file whose summary moved, or whose forms read the
 //!   instructions of a function a lowered file has;
-//! - a lent body whose callee is in a lowered file, or a lowered file whose function lent;
+//! - a lent body the last link kept whose callee is in a lowered file and a stub calls it, or a
+//!   function of a lowered file that lent, in the last link, to such a callee or to a stub;
 //! - unchanged files in another order.
 //!
 //! Each of these is rare on a body edit. Giving up costs one more lowering of the program and
 //! never wrong code.
+//!
+//! **A lend whose callers and callee are all lowered now is linked.** A closure that lends to a
+//! method of its own file is the usual case. The callee is lowered now and no stub calls it
+//! ([`rebuilt`]), so every slot its lent body copies before is lent by a function lowered now,
+//! and the link builds the body as a link of every file does. A lent body the last link kept for
+//! such a callee is dropped first.
 //!
 //! **What it spends:** per function of a kept file, its stub; per kept file, the classes its
 //! lowering synthesized. Held with the program's kept code until the next compile replaces it.
@@ -197,6 +205,8 @@ pub(crate) struct Reused {
     pub(crate) lent_callees: Vec<String>,
     /// The summary each function of a file lowered now had in the last link, by name.
     pub(crate) old: FxHashMap<String, Summary>,
+    /// Each callee a function of a file lowered now lent to in the last link, each once.
+    pub(crate) old_lent_to: Vec<String>,
 }
 
 impl Reused {
@@ -207,6 +217,7 @@ impl Reused {
             lent: Vec::new(),
             lent_callees: Vec::new(),
             old: FxHashMap::default(),
+            old_lent_to: Vec::new(),
         }
     }
 }
@@ -274,7 +285,7 @@ impl Program {
 
 /// The version of a lowered part's format. It moves with every change to a type a stub holds,
 /// and with every change to what a part's record holds beside its stubs.
-const PART_FORMAT: u32 = 5;
+const PART_FORMAT: u32 = 6;
 
 codec_struct!(FilePart {
     methods,
@@ -400,7 +411,7 @@ impl Reusable {
 
     /// The parts of a program over files under `keys` this can give, one per file, and what the
     /// link checks them against. `None` when nothing can be reused: the lent bodies have no
-    /// stubs, the files kept are in another order, or a file lowered now lent a value.
+    /// stubs, the files kept are in another order, or a file lowered now has no stubs kept.
     fn reuse(&self, keys: &[[u8; 32]]) -> Option<(Vec<Option<FilePart>>, Reused)> {
         let (lent, lent_callees) = self.lent.clone()?;
         let new: FxHashSet<&[u8; 32]> = keys.iter().collect();
@@ -414,6 +425,7 @@ impl Reusable {
         }
         // A file lowered now, as the last link had it.
         let mut summaries = FxHashMap::default();
+        let mut old_lent_to: Vec<String> = Vec::new();
         for key in self.order.iter().filter(|key| !new.contains(key)) {
             let Some(part) = self.files.get(key) else {
                 // A file with no stubs kept: what it lent and its summaries are not known.
@@ -421,8 +433,10 @@ impl Reusable {
             };
             for f in part.methods.iter().chain(&part.script) {
                 let record = f.stub.as_ref()?;
-                if record.linked.lends {
-                    return None;
+                for callee in &record.linked.lent_to {
+                    if !old_lent_to.contains(callee) {
+                        old_lent_to.push(callee.clone());
+                    }
                 }
                 summaries.insert(f.name.to_string(), record.linked.summary.clone());
             }
@@ -439,9 +453,29 @@ impl Reusable {
                 lent,
                 lent_callees,
                 old: summaries,
+                old_lent_to,
             },
         ))
     }
+}
+
+/// The functions of `functions` lowered now that no stub calls, by name: the callees a link
+/// that reuses stubs builds lent bodies for. Every caller of one is lowered now, so the slots
+/// its body is built with are the ones a link of every file gives. A lent body the last link
+/// kept for one of them is dropped and built again where a call still lends to it.
+///
+/// **What it spends:** one shared name per function lowered now, while the link runs.
+pub(crate) fn rebuilt(functions: &[Function]) -> FxHashSet<std::sync::Arc<str>> {
+    let called: FxHashSet<&str> = functions
+        .iter()
+        .filter_map(|f| f.stub.as_ref())
+        .flat_map(|stub| stub.effects.callees.iter())
+        .collect();
+    functions
+        .iter()
+        .filter(|f| !f.is_stub() && !called.contains(&*f.name))
+        .map(|f| f.name.clone())
+        .collect()
 }
 
 /// Lowers the program over `files`: the one entry every command lowers through. `tests` says
@@ -515,13 +549,15 @@ pub fn lower_program_reusing(
 
 /// Whether every stub's record still holds against the functions lowered now: each function of
 /// a lowered file a stub calls has the summary it had in the last link, no stub's forms read a
-/// function of a lowered file, and no lent body's callee is in one.
+/// function of a lowered file, and the callee of no lent body the last link kept, `kept_lent`,
+/// is in one.
 pub(crate) fn still_holds(
     functions: &[Function],
     linked: &[Linked],
     shape: &Shape,
     stubbed: &[bool],
     old: &FxHashMap<String, Summary>,
+    kept_lent: &[String],
 ) -> bool {
     let mut fresh: FxHashMap<&str, usize> = FxHashMap::default();
     for (part, stubbed) in shape.files.iter().zip(stubbed) {
@@ -552,8 +588,7 @@ pub(crate) fn still_holds(
                     .all(|read| !fresh.contains_key(read.as_str()))
         });
     stubs_hold
-        && shape
-            .lent_callees
+        && kept_lent
             .iter()
             .all(|callee| !fresh.contains_key(callee.as_str()))
 }

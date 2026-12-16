@@ -159,15 +159,22 @@ pub use borrows::{Refusal, verify as verify_borrows};
 /// refusal.
 ///
 /// It also returns, by position, the parts of each function's effect summary as it read them,
-/// the summary it solved, each function's copy rows and whether it lends, so a function a
-/// later reload does not lower again keeps them on its stub ([`crate::ir::Program::stub`]).
+/// the summary it solved, each function's copy rows and the callees it lends to, so a function
+/// a later reload does not lower again keeps them on its stub ([`crate::ir::Program::stub`]).
 ///
 /// **A stub** ([`crate::ir::Stub`]) is not decided again: its rows go into the list at its
 /// position, and its copy sites are numbered with their new ids. `lent` is the stubs of the
-/// lent bodies the last link appended, which go after every function as a fresh link puts
-/// them. A lowered function that lends to a callee while a stub is in the program gives
-/// `None`, and the program is lowered again whole.
-pub(crate) fn run(functions: &mut Vec<Function>, lent: Vec<Function>) -> Option<Owned> {
+/// lent bodies the last link kept, which go after every body this link builds. `rebuilt` is,
+/// while a stub is in the program, the functions lowered now that no stub calls
+/// ([`crate::lower::reuse::rebuilt`]). A lowered function may lend to one of those, because
+/// its lent body is built from IR this link has, with the slots of every caller. A lowered
+/// function that lends to any other callee gives `None`, and the program is lowered again
+/// whole.
+pub(crate) fn run(
+    functions: &mut Vec<Function>,
+    lent: Vec<Function>,
+    rebuilt: Option<&FxHashSet<std::sync::Arc<str>>>,
+) -> Option<Owned> {
     let parts: Vec<crate::effects::Own> = functions.iter().map(crate::effects::Own::of).collect();
     // The functions are edited while the summaries are read, so the summaries borrow a list of
     // their names. Each is the function's own shared string, so the list copies no text.
@@ -192,7 +199,8 @@ pub(crate) fn run(functions: &mut Vec<Function>, lent: Vec<Function>) -> Option<
                 .map(|(value, copy, count)| (at, Decided::Now(value, count), copy)),
         );
     }
-    let (lent_values, lent_rows, lent_from) = lend_to_callees(functions, &summaries, ignore)?;
+    let (lent_values, lent_rows, lent_from, mut lent_to) =
+        lend_to_callees(functions, &summaries, ignore, rebuilt)?;
     let mut owners: Vec<usize> = Vec::new();
     let mut kept_ids: Vec<Option<u32>> = Vec::new();
     let mut rows: Vec<Row> = Vec::new();
@@ -254,7 +262,6 @@ pub(crate) fn run(functions: &mut Vec<Function>, lent: Vec<Function>) -> Option<
             panic!("the borrow verifier refused a function: {refusal}");
         }
     }
-    let lends: FxHashSet<usize> = lent_values.iter().map(|(caller, _)| *caller).collect();
     let solved = functions
         .iter()
         .enumerate()
@@ -275,11 +282,12 @@ pub(crate) fn run(functions: &mut Vec<Function>, lent: Vec<Function>) -> Option<
             forms: Vec::new(),
             form_reads: Vec::new(),
             summary,
-            lends: lends.contains(&at)
-                || functions[at]
+            lent_to: lent_to.remove(&at).unwrap_or_else(|| {
+                functions[at]
                     .stub
                     .as_ref()
-                    .is_some_and(|stub| stub.linked.lends),
+                    .map_or_else(Vec::new, |stub| stub.linked.lent_to.clone())
+            }),
         })
         .collect();
     Some(Owned {
@@ -437,20 +445,22 @@ impl Site {
 /// index of the first body and the callee of each body.
 ///
 /// A stub lends nothing here: its calls were retargeted by the link that
-/// lowered it. A lowered function that lends while a stub is in the program
-/// gives `None`, because the body may need the stub's instructions and the
-/// slots every caller lends it.
+/// lowered it. While a stub is in the program, `rebuilt` names the callees a
+/// lowered function may lend to: each is lowered now, so its body is built
+/// from its IR, and no stub calls it, so every caller that lends it a slot is
+/// lowered now too. A call that may lend to any other callee gives `None`,
+/// because the body would need a stub's instructions or a stub's slots.
 fn lend_to_callees(
     functions: &mut Vec<Function>,
     summaries: &Summaries<'_>,
     ignore: bool,
+    rebuilt: Option<&FxHashSet<std::sync::Arc<str>>>,
 ) -> Option<LentBodies> {
     let by_name: FxHashMap<&str, usize> = functions
         .iter()
         .enumerate()
         .map(|(at, f)| (&*f.name, at))
         .collect();
-    let reusing = functions.iter().any(Function::is_stub);
     let mut sites = Vec::new();
     for (caller, f) in functions.iter().enumerate() {
         if f.is_stub() {
@@ -467,7 +477,11 @@ fn lend_to_callees(
             ignore,
         ));
     }
-    if reusing && !sites.is_empty() {
+    if let Some(rebuilt) = rebuilt
+        && sites
+            .iter()
+            .any(|site| !rebuilt.contains(&functions[site.callee].name))
+    {
         return None;
     }
     // The slots each body is lent, so it copies before a read of any of them.
@@ -496,11 +510,17 @@ fn lend_to_callees(
         }
     }
     let mut lent_values = FxHashSet::default();
+    let mut lent_to: FxHashMap<usize, Vec<String>> = FxHashMap::default();
     let mut per_caller: FxHashMap<usize, Vec<(At, Lent, std::sync::Arc<str>)>> =
         FxHashMap::default();
     for site in sites {
         if let Some(Some(name)) = bodies.get(&(site.callee, site.param)) {
             lent_values.insert((site.caller, site.value));
+            let to = lent_to.entry(site.caller).or_default();
+            let callee = &*functions[site.callee].name;
+            if !to.iter().any(|known| known == callee) {
+                to.push(callee.to_owned());
+            }
             per_caller
                 .entry(site.caller)
                 .or_default()
@@ -527,7 +547,7 @@ fn lend_to_callees(
     }
     let from = functions.len();
     functions.extend(built);
-    Some((lent_values, copies, (from, callees)))
+    Some((lent_values, copies, (from, callees), lent_to))
 }
 
 /// Each call in `f`, the function at position `caller`, that may lend a slot or a local to its
@@ -613,12 +633,13 @@ pub(crate) fn lent_copies(
 }
 
 /// What [`lend_to_callees`] returns: each caller and argument it lent, each
-/// body's copies with the body's index, and the index of the first body with
-/// the callee of each.
+/// body's copies with the body's index, the index of the first body with
+/// the callee of each, and each caller's callees it lent to.
 type LentBodies = (
     FxHashSet<(usize, ValueId)>,
     Vec<(usize, KeptCopy, Option<Count>)>,
     (usize, Vec<String>),
+    FxHashMap<usize, Vec<String>>,
 );
 
 /// A local lent to the Novis call at `call`, where the move into it was
