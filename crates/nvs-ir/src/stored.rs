@@ -26,6 +26,8 @@ use nvs_types::ty::TypeInterner;
 use crate::copies::{Fix, KeptCopy, Reason};
 use crate::effects::{Callees, Own, OwnedSlot, Summary, Touches};
 use crate::forms::Recorded;
+use crate::hand_cuts::{End, HandCut};
+use crate::rereads::{Reread, Row as RereadRow};
 use crate::ir::{
     Class, ConstantRecipes, Enum, Function, Linked, ParamChecks, Program, PropertyDefault,
     ShapeCodec, SlotCheck, StaticProp, Stub,
@@ -100,6 +102,29 @@ codec_enum!(Reason {
 
 codec_struct!(Fix { moved, before });
 codec_struct!(KeptCopy { span, reason, fix });
+
+codec_enum!(RereadRow {
+    0 => Cache,
+    1 => Query,
+    2 => File,
+});
+codec_struct!(Reread {
+    first,
+    second,
+    row,
+    subject,
+});
+codec_enum!(End {
+    0 => Prefix,
+    1 => Suffix,
+});
+codec_struct!(HandCut {
+    cut,
+    test,
+    end,
+    call,
+    fix,
+});
 
 impl Codec for Recorded {
     fn put(&self, w: &mut Writer<'_>) {

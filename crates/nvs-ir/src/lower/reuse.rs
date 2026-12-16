@@ -8,7 +8,9 @@
 //! program, so a file under the same key lowers to the same IR.
 //!
 //! **What the link reads of a stub** is its record: its copy rows and its form rows in function
-//! order, its effect summary parts, and the lent bodies the last link appended. Each pass skips a
+//! order, its effect summary parts, and the lent bodies the last link appended. A kept part also
+//! gives its file's rereads and hand-written cuts, so a caller that decodes only the lowered
+//! files' facts still has every file's warnings (`rule:types/a-replaced-value-is-changed-in-place`). Each pass skips a
 //! stub's instructions, and a pass that would need them gives up. The link then gives `None`,
 //! and the caller lowers the whole program:
 //!
@@ -79,6 +81,10 @@ pub(crate) struct PartShape {
     pub(crate) script: Range<usize>,
     pub(crate) method_classes: Vec<crate::ir::Class>,
     pub(crate) script_classes: Vec<crate::ir::Class>,
+    /// Where the file's rows are in [`Program::rereads`].
+    pub(crate) rereads: Range<usize>,
+    /// Where the file's rows are in [`Program::hand_cuts`].
+    pub(crate) hand_cuts: Range<usize>,
 }
 
 /// What a later reload of a program can take in place of lowering a file: each file's stubs
@@ -231,6 +237,14 @@ impl Program {
                     method_classes: part.method_classes.clone(),
                     script,
                     script_classes: part.script_classes.clone(),
+                    rereads: self
+                        .rereads
+                        .get(part.rereads.clone())
+                        .map_or_else(Vec::new, <[_]>::to_vec),
+                    hand_cuts: self
+                        .hand_cuts
+                        .get(part.hand_cuts.clone())
+                        .map_or_else(Vec::new, <[_]>::to_vec),
                 },
             );
         }
@@ -258,13 +272,15 @@ impl Program {
 
 /// The version of a lowered part's format. It moves with every change to a type a stub holds,
 /// and with every change to what a part's record holds beside its stubs.
-const PART_FORMAT: u32 = 3;
+const PART_FORMAT: u32 = 4;
 
 codec_struct!(FilePart {
     methods,
     method_classes,
     script,
     script_classes,
+    rereads,
+    hand_cuts,
 });
 
 impl Reusable {

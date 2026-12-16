@@ -1649,6 +1649,11 @@ struct FilePart {
     script: Vec<Function>,
     /// The classes the script's lowering synthesized.
     script_classes: Vec<crate::ir::Class>,
+    /// The file's rereads, found on its written tree. Empty in a part lowered now: [`link`]
+    /// finds them for each file it lowers, and takes a kept part's.
+    rereads: Vec<crate::rereads::Reread>,
+    /// The file's hand-written cuts, kept and found as [`Self::rereads`] are.
+    hand_cuts: Vec<crate::hand_cuts::HandCut>,
 }
 
 /// Lowers the file at position `at` of a program alone: what it reads of the other files is the
@@ -1956,18 +1961,28 @@ fn link(
     let mut shape = reuse::Shape::default();
     let mut stubbed = Vec::with_capacity(parts.len());
     let mut script_lens = Vec::with_capacity(parts.len());
-    for part in parts {
-        stubbed.push(
-            part.methods
-                .iter()
-                .chain(&part.script)
-                .any(Function::is_stub),
-        );
+    // A kept part's rereads and hand cuts, by file: its file's facts may not be decoded.
+    let mut kept_rows = Vec::with_capacity(parts.len());
+    for mut part in parts {
+        let stub = part
+            .methods
+            .iter()
+            .chain(&part.script)
+            .any(Function::is_stub);
+        stubbed.push(stub);
+        kept_rows.push(stub.then(|| {
+            (
+                std::mem::take(&mut part.rereads),
+                std::mem::take(&mut part.hand_cuts),
+            )
+        }));
         shape.files.push(reuse::PartShape {
             methods: functions.len()..functions.len() + part.methods.len(),
             script: 0..0,
             method_classes: part.method_classes.clone(),
             script_classes: part.script_classes.clone(),
+            rereads: 0..0,
+            hand_cuts: 0..0,
         });
         script_lens.push(part.script.len());
         functions.extend(part.methods);
@@ -2377,9 +2392,23 @@ fn link(
         }
     };
     // The same value read twice is a warning alone, so it is found on the
-    // written tree and changes nothing that is compiled.
-    let rereads = crate::rereads::find(files, exprs, checked_types);
-    let hand_cuts = crate::hand_cuts::find(files, exprs);
+    // written tree and changes nothing that is compiled. A kept part gives its file's rows,
+    // and each file lowered now has its own found.
+    let mut rereads = Vec::new();
+    let mut hand_cuts = Vec::new();
+    for ((file, place), kept) in files.iter().zip(&mut shape.files).zip(kept_rows) {
+        let (found, cuts) = kept.unwrap_or_else(|| {
+            let one = std::slice::from_ref(file);
+            (
+                crate::rereads::find(one, exprs, checked_types),
+                crate::hand_cuts::find(one, exprs),
+            )
+        });
+        place.rereads = rereads.len()..rereads.len() + found.len();
+        place.hand_cuts = hand_cuts.len()..hand_cuts.len() + cuts.len();
+        rereads.extend(found);
+        hand_cuts.extend(cuts);
+    }
     // The lowering decides no move; the ownership pass decides every one, and
     // the off switch skips it whole.
     let reusing = stubbed.contains(&true);
