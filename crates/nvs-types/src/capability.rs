@@ -408,16 +408,17 @@ pub(crate) fn reject_ungranted_call(
     ctx: &Ctx<'_>,
     env: &mut Env<'_>,
 ) {
-    let class = owner.to_string();
+    // The name is borrowed, so a call that needs nothing allocates nothing.
+    let class = owner.as_str();
     // A loaded extension's class has no registry row: its needs are what its
     // manifest requests, for every method alike.
-    let needs = nvs_stdlib::cap::needs(&class, member)
+    let needs = nvs_stdlib::cap::needs(class, member)
         .chain(env.signatures.extension_requests(owner).iter().copied())
         .collect::<Vec<_>>();
     if needs.is_empty() {
         return;
     }
-    let own_file = own_file_path(&class, member, args, slots, env);
+    let own_file = own_file_path(class, member, args, slots, env);
     let what = format!("`{class}::{member}`");
     record_site(
         span,

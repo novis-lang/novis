@@ -483,10 +483,17 @@ struct Ratios {
     loads_per_file: f64,
 }
 
-/// A cold `nvs code refs` at one worker measured 54.19 to 54.58 bytes per source byte and 3.99
-/// allocations per token, 159,668 on Windows, with 1 parse and 1 load per file.
+/// A cold `nvs code refs` at one worker measured 54.19 to 54.95 bytes per source byte and 3.99
+/// to 4.00 allocations per token, 159,668 to 160,019 on Windows, with 1 parse and 1 load per file.
+/// The capability sites a file's check records for the grant pass add about 40 allocations, and a
+/// call that needs no capability allocates nothing. On macOS the same call peaked at 61.68 bytes
+/// per source byte, so its peak bound is that figure plus 10%. The allocations are the same there.
 const CODE_ONE_WORKER: Ratios = Ratios {
-    peak_per_byte: 59.5,
+    peak_per_byte: if cfg!(target_os = "macos") {
+        67.9
+    } else {
+        59.5
+    },
     allocations_per_token: 4.0,
     parses_per_file: 1.0,
     loads_per_file: 1.1,
