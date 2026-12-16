@@ -263,6 +263,7 @@ impl Kept {
         layouts: nvs_codegen::pieces::Layouts,
         placement: Placement,
     ) -> Self {
+        let _kept = crate::steps::start(crate::steps::Step::Kept);
         Self {
             pieces: pieces.into_iter().map(|piece| (piece.key, piece)).collect(),
             entries,
