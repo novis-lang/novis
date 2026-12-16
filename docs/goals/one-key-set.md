@@ -34,7 +34,7 @@ stages:
     context: [crates/nvs-cli/tests/warm_start.rs, docs/rules/packaging.md, docs/rules/ide.md]
   - id: 8
     title: "the website says what moved, and the proofs are paid"
-    status: open
+    status: done
     context: [docs/examples/tools/cli/the-compile-cache/about.md, website/src/data/changes.json, docs/agent/prose.md]
   - id: 9
     title: "the goal is verified once, and every failure is fixed"
@@ -601,15 +601,15 @@ content*.
 
 ### 8. the website says what moved, and the proofs are paid
 
-- [ ] `docs/examples/tools/cli/the-compile-cache/about.md:8`: after one command, every other command
+- [x] `docs/examples/tools/cli/the-compile-cache/about.md:8`: after one command, every other command
   and the editor reuse its check of each unchanged file. Reread and stamped.
-- [ ] `docs/examples/tools/editor/nvs-lsp/about.md:1`: the editor shows a call a namespace has no
+- [x] `docs/examples/tools/editor/nvs-lsp/about.md:1`: the editor shows a call a namespace has no
   grant for, as `nvs check` does. Reread and stamped.
-- [ ] `website/src/data/changes.json:1`: a `faster` entry for the compile cache (`nvs run` and
+- [x] `website/src/data/changes.json:1`: a `faster` entry for the compile cache (`nvs run` and
   `nvs test` after `nvs check`, and `nvs check` after the editor, check no unchanged file), and a
   `changed` entry for `nvs lsp` (`E0658` in the editor). Then `bun nv site --check stale`,
   `changes` and `review` are green.
-- [ ] `bun nv proofs --owed --goal one-key-set` names nothing.
+- [x] `bun nv proofs --owed --goal one-key-set` names nothing.
 
 ### 9. the goal is verified once, and every failure is fixed
 
@@ -622,29 +622,27 @@ content*.
 
 ### State
 
-Stages 1 to 7 are done. Stage 7:
-`every_command_after_any_other_does_the_work_it_does_after_itself` (`crates/nvs-cli/tests/warm_start.rs`,
-after `two_programs_that_share_a_library_each_keep_its_record`) ran once, green, in 52 s. It runs
-B, A, B for every ordered pair of a program check, a folder check, a run, a test run and a server
-start, and compares the last B's `records`, `checked` and `lowered` with B, B. `bun nv work-matrix
---copies 1 --order` holds on all 20 pairs (win32). Both checks already had `floor: true`.
-`--max-flat`'s `store_reads` bound is now per stored file (`STORE_READS_PER_FILE`,
-`tools/nv/cmd/work-matrix.ts`): 3 per loaded file for `check` (record list, record, lowered part),
-4 for `run` and `test` (and the code entry), plus 3 per program. Measured: check body 245 for 81
-files, run 129 for 32, test 346 for 86. `bun nv rules --check` is green, and the chapters were
-already mirrored.
+Stages 1 to 8 are done. Stage 8 (e3654dd34b): both about.md files, the command-line page's
+§ *The compile cache* and the editor page say every command and the editor share check results and
+the editor shows `E0658`; two `changes.json` entries lead the file. Two newcomer reviews ran and
+every finding in the changed text is fixed and stamped, so stage 9's review item is met. To fit
+the 200-word bound, the editor's about.md left its 10-minute restart to `details.md`.
+`bun nv site --check stale changes review prose` and `bun nv proofs --gate --goal one-key-set`
+are green.
 
-The nightly's two reds: the Miri one predates 3fac7f070b. The aarch64 one was
-`nvs-server`'s `unfinished_heads_past_the_servers_memory_are_closed_and_a_request_is_still_answered`,
-296 KB over its bound. Fixed in fa6b7d083c: a connection whose turn chose connections to shed now
-yields until they close before it reads a head (`shed_if_due` returns whether it chose,
-`Listed::wait_for_the_closes`, `crates/nvs-server/src/shed.rs`). Passed 5 runs by name on Windows and one under `bun nv linux-test`.
+Stage 7's two checks, `after-another` and `order`, were green on all pairs (win32) and are in the
+floor. `--max-flat`'s `store_reads` bound is per stored file (`STORE_READS_PER_FILE`,
+`tools/nv/cmd/work-matrix.ts`).
+
+The nightly 49663645767's two reds ran on 733fe0abd7, before their fixes: Miri's `multipart`
+timeout by 3fac7f070b, and aarch64's `unfinished_heads_…` by fa6b7d083c.
 
 ### Next
 
-Stage 8, the website says what moved, and the proofs are paid. Gate: stage 7 is done.
+Stage 9, the goal is verified once. Gate: stage 8 is done. This goal is not the chain's full gate
+unless the pack says so: then it closes with a build, clippy, its tests by name and
+`bun nv close --goal one-key-set`.
 
-- [ ] `docs/goals/one-key-set.md:602`: stage 8's four items, as written there.
 - [ ] `crates/nvs-lsp/src/records.rs:220` (`Front`): before `DONE` (stage 9), trace the `--order` table's note column, which the goal's "Reached
   when" reads: in work-matrix's tree, B after A *alone* on a fresh folder shows `nvs test` after
   `check`, `run`, `serve` or `lsp` checking 86 of 87 files, and `lsp` after any of them checking
