@@ -30,7 +30,7 @@ stages:
     context: [crates/nvs-cli/src/back_end.rs, crates/nvs-cli/src/main.rs, crates/nvs-cli/src/cache/per_file.rs, crates/nvs-cli/tests/test_watch.rs, docs/rules/ide/one-change-graph-answers-every-caller.md]
   - id: 7
     title: "the duplicated fallbacks, retries, part writers and manifest readers are gone"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/back_end.rs, crates/nvs-cli/src/whole.rs, crates/nvs-cli/src/cache.rs, crates/nvs-cli/src/cache/per_file/manifest.rs, crates/nvs-cli/tests/whole_hit.rs]
   - id: 8
     title: "nvs check takes its copy and form warnings from the lowered parts"
@@ -316,8 +316,10 @@ functions after the same front end. The pieces path places them as 25 files, wit
 bytes and 35,600 relocations. It also clones each fresh piece once into `owned`
 (`crates/nvs-cli/src/cache/per_file.rs:1540`). That copy is the one step the JIT does not take, so
 stage 7 moves each fresh piece instead of cloning it, and the decision holds. The second half,
-`script::debug_unit` (`crates/nvs-cli/src/script.rs:4716`), was not read, and stage 7 reads it
-before it removes the JIT branch.
+`script::debug_unit` (`crates/nvs-cli/src/script.rs:4716`), was read in stage 7: it needs the
+stop sites only a JIT unit has, and the pieces path refuses a debug unit and a mutation schema. So
+those two stay on the JIT, and every other no-store or unstored compile places pieces. The
+packaging fragment's **The JIT is not a mode** records why.
 
 **Warnings come from the parts.** This is this goal's own decision under the user's call that every
 command shares one pipeline: work-matrix's `flat-commands` bound, which this goal turns on, needs
@@ -642,24 +644,24 @@ search once with `Grep` before the first deletion.
 Reads: `crates/nvs-cli/src/cache/per_file/record.rs:309`-`:420`; `crates/nvs-cli/src/whole.rs:437`-`:640`;
 `crates/nvs-cli/src/cache.rs:1255`-`:1410`.
 
-- [ ] `crates/nvs-cli/src/main.rs:2356` (`lower_checked`), `crates/nvs-cli/src/script.rs:3327` (the
+- [x] `crates/nvs-cli/src/main.rs:2356` (`lower_checked`), `crates/nvs-cli/src/script.rs:3327` (the
   `whole` closure) and `crates/nvs-cli/src/runner.rs:2175`: gone, with any rest of the two stub
   retries (`main.rs:2945`, `script.rs:3458`). `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`.
-- [ ] `crates/nvs-cli/src/cache/per_file/record.rs:309`-`:415`: `Parts` is gone; its write folds into
+- [x] `crates/nvs-cli/src/cache/per_file/record.rs:309`-`:415`: `Parts` is gone; its write folds into
   `prepare_parts` (`:477`), and its count of lowered files is the driver's `Work`.
-- [ ] `crates/nvs-cli/src/whole.rs:596` and `:443`: one reader, `hit_placed` (`:611`), whose placement
+- [x] `crates/nvs-cli/src/whole.rs:596` and `:443`: one reader, `hit_placed` (`:611`), whose placement
   comes from the settings, and one writer, `prepare` (`:450`), whose write the driver times. Each
   carries class-query's query digest, the `carried` and `folder` reads and format 3, unchanged.
-- [ ] `crates/nvs-cli/src/cache.rs:1382`: the decision of § *The JIT stops being a mode*: the no-store
+- [x] `crates/nvs-cli/src/cache.rs:1382`: the decision of § *The JIT stops being a mode*: the no-store
   and unstored branches compile pieces and place them as one mapping with direct calls, writing
   nothing; `nvs_codegen::compile` stays at `:1356` for `HOST_PUBLISHES` false and the retry at `:1405`.
   `rule:packaging/an-artifact-is-one-immutable-content-addressed-file`.
-- [ ] `crates/nvs-cli/src/back_end.rs:1`'s tests: `only_the_back_end_lowers_emits_and_places_a_program`
+- [x] `crates/nvs-cli/src/back_end.rs:1`'s tests: `only_the_back_end_lowers_emits_and_places_a_program`
   reads every `.rs` file under `crates/nvs-cli/src/` and fails naming each file other than
   `back_end.rs` that calls a lowering entry, `unit_for`, `unit_for_counted`, `unit_for_kept`,
   `prepare_parts` or `whole::prepare`. `each_command_compiles_with_the_settings_it_passed` pins
   § *The settings*' table. `a_compile_with_no_store_places_its_pieces_and_writes_nothing`.
-- [ ] `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md:18` and a new paragraph
+- [x] `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md:18` and a new paragraph
   before `:180`: the stage 7 rewrite of § *Rule rewrites*. Then `bun nv rules --render`, `cargo build`,
   `cargo clippy --all-targets -- -D warnings`, the check `one-back-end` once, and
   `cargo test --test whole_hit` and `cargo test --test incremental_reload every_reused` once each.
@@ -737,43 +739,36 @@ No `Core` member, flag or setting moves. The goal owes three `faster` entries an
 
 ### State
 
-Stages 1 to 6 are done. `flat-commands` lists `check,lsp`: `run` and `test` moved in stage 5 and
+Stages 1 to 7 are done. `flat-commands` lists `check,lsp`: `run` and `test` moved in stage 5 and
 `watch` in stage 6, each to edit-served-in-200ms, whose stage 8 adds them back (§ *The floor bound*).
 
-Stage 6 closed in commit `0f5e6fd601`:
-- The watch never wrote a manifest: it read `looked.store.is_some()` after the front end had taken
-  the store. It now reads `stored` before the front end (`watch_program_tests`).
-- The watch's manifest names a unit placed per file with a call table, which `nvs test`'s
-  one-mapping hit refused (`why=unit`). `run_program_pass` now calls `whole::hit_placed` with a
-  closure: `cache::listed_unit`, then `cache::kept_unit(.., true)`. `per_file::place` refuses
-  table code by its doc, so the order is safe. Stage 7's one reader takes this closure in when
-  it moves the placement into the settings.
-- `test_watch.rs`: `a_watched_pass_after_a_body_edit_lowers_and_emits_one_file` (replaces
-  `a_watched_pass_counts_its_lowering_and_code_with_count`) and
-  `a_test_run_after_a_watched_run_checks_no_file`. All five cases green, and
-  `zero_growth a_watched_test_run_grows_nothing` green.
-- `flat-watch` ran red and moved (§ *The floor bound*, its paragraph). `watch body` now places
-  1 / 1 and reads 1 / 1 store entry. `lowered`, `store_writes`, `parsed`, `read` and `reused`
-  stay red, for later goals' causes.
-- Still by choice: `looked.lowers_parts` stays false under `--watch`, so the first pass decodes
-  every file's facts and lowers every file.
+Stage 7 landed in one commit:
+- Only `back_end.rs` lowers, emits and places (`only_the_back_end_lowers_emits_and_places_a_program`).
+  New: `lower_files` (check's whole comparison, mutation hashes), `compile_lowered` (mutation
+  schema), `place_stored` (a manifest hit) and `write_manifest` (`nvs build`, `Kind::Build`).
+- One reader `whole::hit_placed(cache, settings, ..)` and one writer `whole::prepare`; `hit` and
+  `write` are gone. `Settings::{run, serve, test, watched}` are the constructors, pinned by
+  `each_command_compiles_with_the_settings_it_passed`.
+- The JIT decision took its safe fallback for half: only JIT units have the debugger's stop sites
+  and the mutant switch, so a debug unit and a mutation schema stay on the JIT. A no-store or
+  unstored compile places pieces as one mapping and writes nothing. Fresh pieces are moved, not
+  cloned. `cache::unit_for` and `unit_for_counted` are `#[cfg(test)]`.
+- Ran once, all green: the three new tests, the check `one-back-end`, `whole_hit` and
+  `incremental_reload every_reused`.
 
 ### Next
 
-Stage 7, in order. First re-run the Backlog's call-site search with `Grep`: `lower_checked` and
-`record::Parts` are already gone (stages 3 and 5), so several items may only need a check.
-- [ ] `crates/nvs-cli/src/script.rs:3135` (the `whole` choice) and `crates/nvs-cli/src/main.rs:1901`
-  (`lower_program_reusing` outside the driver): every lowering outside `back_end.rs` is gone, with
-  any rest of the two stub retries.
-- [ ] `crates/nvs-cli/src/whole.rs:598` (`hit`) and `:445` (`write`): one reader, `hit_placed`, with
-  the placement from the settings. It takes `run_program_pass`'s listed-then-kept closure
-  (`crates/nvs-cli/src/main.rs:4356`, the `placed` closure).
-- [ ] `crates/nvs-cli/src/cache.rs:1374` (`unit_for_kept`): § *The JIT stops being a mode*. Read
-  `script::debug_unit` first.
-- [ ] `crates/nvs-cli/src/back_end.rs:1`: its three tests, then the rule rewrite and the check
-  `one-back-end`.
+Stage 8, `nvs check` takes its copy and form warnings from the lowered parts. Its items are in the
+stage. Anchors: `crates/nvs-cli/src/main.rs:1881` (the warnings block, with `warnings_by_file`
+and the `NOVIS_CHECK_LOWERS_WHOLE` comparison through `back_end::lower_files`),
+`crates/nvs-cli/src/cache/per_file/warnings.rs` (the per-program entry that goes),
+`crates/nvs-ir/src/lower/by_file.rs:176` (`warnings_by_file`, which becomes the entry's cold
+warnings-only mode). When `warnings_by_file` becomes the entry's mode, add it to `back_end.rs`'s
+`CALLS` list and move `nvs check`'s call into the back end.
 
-Expected red: none. Nothing but the named watch tests and `a_watched_test_run_grows_nothing` ran.
+Expected red, for stage 11's gate: a test that pins a no-store compile's counts from the JIT
+(`placed=0`, or `functions=` equal to `emitted=` under `NOVIS_NO_FILE_CACHE`) now sees pieces
+placed. The count is the new truth; update the test, never the path.
 
 ### Backlog
 
