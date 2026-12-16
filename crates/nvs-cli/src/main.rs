@@ -2089,10 +2089,15 @@ fn resolve_entry(
 }
 
 /// What a kept session's checked output depends on beyond the program's own
-/// files: the extension set, the namespace grants with every `[[restrict]]`
-/// entry ([`nvs_config::grants::Grants::digest`]), and the configuration's
+/// files: the extension set, every `[[restrict]]` entry
+/// ([`nvs_config::restrict::Restrictions::digest`]), and the configuration's
 /// grants and backtracking policy. A move in any of them checks every body
 /// again.
+///
+/// The namespace grants are not in the key. A file's output records each
+/// place a grant decides, and the grant pass decides them on every start
+/// (`nvs_types::check::check_program_partial`), so a `[grants]` edit checks
+/// no body again.
 ///
 /// The load order is not in the key. A file's anonymous functions are numbered within the file,
 /// so `nvs test`'s scan and a folder's generated entry, which only change the order the files
@@ -2108,11 +2113,10 @@ fn front_key(
     let mut hasher = HashWriter(blake3::Hasher::new());
     // Writing into a hasher cannot fail.
     let _ = std::fmt::Write::write_fmt(&mut hasher, format_args!("{extensions:?}"));
-    hasher.0.update(&namespace_grants.digest());
-    let _ = std::fmt::Write::write_fmt(
-        &mut hasher,
-        format_args!("{grants:?}|{backtracking:?}"),
-    );
+    if let Some(restricted) = namespace_grants.restrictions().digest() {
+        hasher.0.update(&restricted);
+    }
+    let _ = std::fmt::Write::write_fmt(&mut hasher, format_args!("{grants:?}|{backtracking:?}"));
     hasher.0.finalize()
 }
 

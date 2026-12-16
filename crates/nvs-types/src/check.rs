@@ -136,7 +136,9 @@ pub fn check_program_granted(
 ///
 /// `namespace_grants` is the application's `[grants]` table, and every `Core`
 /// call site is held to the line of its enclosing namespace
-/// (`rule:security/authority-is-the-enclosing-namespace`). It is a parameter
+/// (`rule:security/authority-is-the-enclosing-namespace`) by the grant pass,
+/// which runs after the fold on every file ([`crate::capability::judge`]). A
+/// file's own output names no grant. The table is a parameter
 /// rather than a fourth entry point, so a caller that checks a whole program
 /// names the table it read, or the empty one. `packages` places each file in
 /// its package, so a capability its package lists as `optional` compiles to a
@@ -383,7 +385,6 @@ fn check_files(
         test_code: &test_code,
         grants,
         backtracking,
-        namespace_grants,
         packages,
         restricted: restricted.as_ref(),
         files,
@@ -396,6 +397,13 @@ fn check_files(
             let mut scratch = Diagnostics::new();
             let mut env = file_env(&job.copy, &[], &shared, &mut output, interner, &mut scratch);
             crate::restrict::check_replacement(&job, &mut env);
+            crate::capability::judge(
+                &output.cap_sites,
+                namespace_grants,
+                packages,
+                &mut output.exprs,
+                &mut scratch,
+            );
             diags.extend(scratch.take());
         }
     }
@@ -516,6 +524,8 @@ fn check_files(
             None => exprs.absorb(output.exprs),
         }
         diags.extend(output.diags);
+        // The grant pass, on every file, a file whose output came from its record included.
+        crate::capability::judge(&output.cap_sites, namespace_grants, packages, exprs, diags);
         routes.absorb(output.routes);
         commands.absorb(output.commands);
         links.extend(output.links);
@@ -601,7 +611,6 @@ struct Shared<'s, 'f> {
     test_code: &'s crate::test_code::TestCode,
     grants: Option<&'s nvs_config::tree::Capabilities>,
     backtracking: nvs_config::regex::Backtracking,
-    namespace_grants: &'s nvs_config::grants::Grants,
     packages: Option<&'s crate::package::Packages>,
     restricted: Option<&'s crate::restrict::Restricted<'s>>,
     files: &'s [crate::ProgramFile<'f>],
@@ -677,7 +686,7 @@ fn file_env<'a>(
         test_code: shared.test_code,
         grants: shared.grants,
         backtracking: shared.backtracking,
-        namespace_grants: shared.namespace_grants,
+        cap_sites: &mut output.cap_sites,
         packages: shared.packages,
         features: Some(&module.features),
         restricted: shared.restricted,
@@ -2352,7 +2361,10 @@ mod tests {
         let mut exprs = ExprTypeTable::new();
         crate::check_program(&program, &module, &mut interner, &mut exprs, &mut diags);
         assert!(!diags.has_errors(), "the program checks: {diags:?}");
-        exprs.anon_fns().map(|(class, _, _)| class.to_owned()).collect()
+        exprs
+            .anon_fns()
+            .map(|(class, _, _)| class.to_owned())
+            .collect()
     }
 
     /// A file's record is reused in any load order, so its labels must not count the anonymous

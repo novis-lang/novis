@@ -33,8 +33,9 @@ path scheme, the header, the verify and the eviction, and each payload opens wit
   its check output and its function keys, with no process's ids in it
   ([`packaging/a-warm-hit-skips-codegen-not-the-front-end`](packaging.md#packaging-a-warm-hit-skips-codegen-not-the-front-end) says what each is for). Its key
   is `BLAKE3(BLAKE3("nvs file record" ‖ canonical path ‖ text digest ‖ front-end key) ‖ env_hash)`.
-  The front-end key is the digest of the configuration, the grants digest below and the extension
-  set the check read. A process that has parsed the file knows every part of the key, so it finds
+  The front-end key is the digest of the configuration, every `[[restrict]]` entry and the
+  extension set the check read. It holds no grant line: the grant pass below decides each grant
+  after the check, on every start. A process that has parsed the file knows every part of the key, so it finds
   the record without a hint. An edit to the file moves its key, so a record is never replaced, and
   an old one leaves the store by eviction.
 - **A file's lowered part and a program's** are records of the same shape with no reads, under
@@ -47,12 +48,15 @@ path scheme, the header, the verify and the eviction, and each payload opens wit
   ([`packaging/a-warm-hit-skips-codegen-not-the-front-end`](packaging.md#packaging-a-warm-hit-skips-codegen-not-the-front-end) gives their keys and contents). A
   manifest's key is not its content, so a miss replaces it by the same rename, as the hint is.
 
-**The grants digest is in every key a start reads past the parse.** It covers the `[grants]` lines
+**The grants digest is in every key past the check.** It covers the `[grants]` lines
 and every `[[restrict]]` entry of the application's `package.toml`, and each loaded package's
 `[[restrict]]` entries, `optional` list and file set (`nvs_config::grants::Grants::digest`). A
 `Core\Cap::has` compiles to the capabilities its namespace holds, an ungranted `Core` call and a
-restricted use do not compile, so the same files under another table are another program: the
-front-end key, every lowering key and the program's content hash fold the digest in. A comment or
+restricted use do not compile, so the same files under another table are another program: every
+lowering key and the program's content hash fold the digest in. The check reads no grant. A file's
+record keeps each place a grant decides, and the grant pass decides them after the fold on every
+start (`nvs_types::capability::judge`), so a grant edit checks no file again. The front-end key
+folds the `[[restrict]]` entries alone, because a restricted use is reported inside the check. A comment or
 any other table of `package.toml` keeps every key. A program's manifest lists each `package.toml`
 the start read as a read, so an edit to one misses there first.
 
@@ -1497,7 +1501,9 @@ package's `[[restrict]]` for a file inside the package, and nothing else of a pa
 the grant table, the capability declarations it is intersected with and every `[[restrict]]` table
 the program read, the way it carries the extension set
 ([`config/the-extension-set-is-in-every-unit-key`](config.md#config-the-extension-set-is-in-every-unit-key)), so an edited grant line or restriction is an
-ordinary cache miss. A changed version, dependency or comment changes no key, because none of them changes what
+ordinary cache miss. The grants fold into the unit's key and each lowered part's key, and into no
+file's check record: the check records each place a grant decides, and a pass decides them on every
+start. A changed version, dependency or comment changes no key, because none of them changes what
 compiles. The one exception is a line that moves a `[[restrict]]` entry: a refused reflective act
 throws a text that names the entry's file, relative to the project's directory, and its line. So
 each entry's file and line, and that directory, are in the key, and a program with no entry carries

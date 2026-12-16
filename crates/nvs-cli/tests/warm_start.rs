@@ -194,7 +194,11 @@ fn a_test_after_a_run_checks_no_unchanged_file() {
         assert_eq!(compiled(&run, "checked"), parts + 1, "every file, cold");
         let test = passes(&dir, &data, &["test", "--count", "app_test.nvs"]);
         let line = String::from_utf8_lossy(&test.stderr);
-        assert_eq!(compiled(&test, "records"), parts, "every part's record: {line}");
+        assert_eq!(
+            compiled(&test, "records"),
+            parts,
+            "every part's record: {line}"
+        );
         assert_eq!(compiled(&test, "checked"), 1, "the test file alone: {line}");
         drop(fs::remove_dir_all(&dir));
     }
@@ -213,7 +217,11 @@ fn a_folder_check_after_a_program_check_checks_no_unchanged_file() {
         let folder = nvs(&dir, &data, &["check", "--count", "."]);
         let line = String::from_utf8_lossy(&folder.stderr);
         assert_eq!(folder.status.code(), Some(0), "{line}");
-        assert_eq!(compiled(&folder, "records"), parts + 1, "every record: {line}");
+        assert_eq!(
+            compiled(&folder, "records"),
+            parts + 1,
+            "every record: {line}"
+        );
         assert_eq!(
             compiled(&folder, "checked"),
             2,

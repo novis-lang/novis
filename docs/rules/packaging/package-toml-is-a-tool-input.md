@@ -31,7 +31,9 @@ package's `[[restrict]]` for a file inside the package, and nothing else of a pa
 the grant table, the capability declarations it is intersected with and every `[[restrict]]` table
 the program read, the way it carries the extension set
 (`rule:config/the-extension-set-is-in-every-unit-key`), so an edited grant line or restriction is an
-ordinary cache miss. A changed version, dependency or comment changes no key, because none of them changes what
+ordinary cache miss. The grants fold into the unit's key and each lowered part's key, and into no
+file's check record: the check records each place a grant decides, and a pass decides them on every
+start. A changed version, dependency or comment changes no key, because none of them changes what
 compiles. The one exception is a line that moves a `[[restrict]]` entry: a refused reflective act
 throws a text that names the entry's file, relative to the project's directory, and its line. So
 each entry's file and line, and that directory, are in the key, and a program with no entry carries

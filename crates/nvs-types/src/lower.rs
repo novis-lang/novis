@@ -1421,7 +1421,7 @@ mod tests {
             test_code: &test_code,
             grants: None,
             backtracking: nvs_config::regex::Backtracking::Allow,
-            namespace_grants: &nvs_config::grants::EMPTY,
+            cap_sites: &mut Vec::new(),
             packages: None,
             features: None,
             restricted: None,

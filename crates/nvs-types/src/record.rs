@@ -88,7 +88,7 @@ use crate::ty::{Ty, TypeId, TypeInterner};
 
 /// The version of the record's format. It moves with every change to a type
 /// the codec writes.
-pub const FORMAT: u32 = 18;
+pub const FORMAT: u32 = 19;
 
 /// A check output's record in its three parts ([`FileOutput::encode_parts`]), each a record of
 /// this format.
@@ -440,6 +440,7 @@ impl FileOutput {
             json_sites,
             decode_sites,
             encode_sites,
+            cap_sites,
             uses: _,
             stamps,
         } = self;
@@ -453,6 +454,7 @@ impl FileOutput {
         json_sites.put(w);
         decode_sites.put(w);
         encode_sites.put(w);
+        cap_sites.put(w);
         stamps.put(w);
     }
 
@@ -469,6 +471,7 @@ impl FileOutput {
             json_sites: Codec::take(r)?,
             decode_sites: Codec::take(r)?,
             encode_sites: Codec::take(r)?,
+            cap_sites: Codec::take(r)?,
             uses,
             stamps: Codec::take(r)?,
         })
@@ -684,6 +687,16 @@ impl Codec for nvs_diagnostics::Code {
             .iter()
             .copied()
             .find(|code| code.as_str() == text)
+    }
+}
+
+/// A capability by its name, so a record holds when the roster's order moves.
+impl Codec for nvs_config::Cap {
+    fn put(&self, w: &mut Writer<'_>) {
+        self.name().put(w);
+    }
+    fn take(r: &mut Reader<'_>) -> Option<Self> {
+        Self::parse(&String::take(r)?)
     }
 }
 

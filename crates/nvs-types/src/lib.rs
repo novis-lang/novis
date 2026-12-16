@@ -513,16 +513,13 @@ pub(crate) struct Env<'a> {
     /// literal that needs the backtracking engine is silent, a warning or an error by it
     /// (`rule:core-classes/regex-compile-time-tiering`).
     pub backtracking: nvs_config::regex::Backtracking,
-    /// The `[grants]` table of the application's `package.toml`, keyed on
-    /// namespaces (`rule:security/grants-are-keyed-on-a-namespace`). Every
-    /// `Core` call site is held to the line of the namespace that encloses it
-    /// ([`crate::capability::reject_ungranted_call`]). The empty table holds
-    /// nothing back.
-    pub namespace_grants: &'a nvs_config::grants::Grants,
+    /// Each place in the file whose verdict depends on the application's
+    /// `[grants]` table (`rule:security/grants-are-keyed-on-a-namespace`). The
+    /// body check records them with no grant in them, and the grant pass
+    /// decides them after the fold ([`crate::capability::judge`]).
+    pub cap_sites: &'a mut Vec<crate::capability::CapSite>,
     /// The packages of the program and which of them each file is in, or
-    /// `None` for a caller that placed no file. A capability the call's
-    /// package lists as `optional` compiles to a guard where its grant line
-    /// does not list it ([`crate::capability::reject_ungranted_call`]).
+    /// `None` for a caller that placed no file.
     pub packages: Option<&'a crate::package::Packages>,
     /// The features of each file loaded out of an `autoload` folder, or `None`
     /// for a pass that reads no rows, where every file has every feature

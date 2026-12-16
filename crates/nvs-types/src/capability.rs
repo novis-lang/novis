@@ -4,7 +4,7 @@
 //!
 //! The member itself runs, because the operator's grant is the request's and is
 //! not known here. What is known here is the namespace's own grant line, and
-//! [`prepare_cap_has`] hands the member that as a prepared word.
+//! the grant pass ([`judge`]) hands the member that as a prepared word.
 //!
 //! # Why a misspelling cannot be left to run time
 //!
@@ -45,6 +45,19 @@
 //! where it is written, as a call is, so a reference cannot carry a member out
 //! of a namespace that may not call it.
 //!
+//! # The verdict is a pass of its own
+//!
+//! The body check reads no grant. At each call that needs a capability, each
+//! `Core\Cap::has` and each `Core\Config::set` or `restore`, it records a
+//! [`CapSite`]: the span, the enclosing namespace, and what the verdict
+//! reads, such as the capabilities the call needs and the literal path of a
+//! read. The sites are part of the file's output and its record. [`judge`]
+//! decides them after the fold, on every file of every check, a file whose
+//! output came from its record included. So a file's record holds under any
+//! `[grants]` table, and an edit to the table checks no body again. A site in
+//! the global namespace holds the application's authority under every table,
+//! and is decided where it is written.
+//!
 //! This is the namespace's half of the question. The operator's half, the
 //! `nvs.toml` grant and its scope, stays at the door when the call runs
 //! (`rule:security/no-runtime-grant`), so a call holds the intersection of the
@@ -71,10 +84,11 @@
 //!
 //! A capability the call's package lists under `[capabilities] optional`
 //! compiles where its grant line does not list it
-//! (`rule:security/optional-capability-degrades`). The checker records a
+//! (`rule:security/optional-capability-degrades`). The grant pass records a
 //! [`CapabilityGuard`] at the call instead of reporting it, and `nvs-ir`
 //! throws a `RuntimeError` there before the call runs. The grant line is
-//! compile-time input and is in the unit's key, so the guard is decided here
+//! compile-time input and is in the unit's key and in each lowered part's
+//! key, so the guard is decided here
 //! and the program carries no branch: a granted call has no guard at all, and
 //! an ungranted one always throws when it is reached. The package is the one
 //! [`crate::package::check`] placed the call's file in, so a file of the
@@ -162,43 +176,94 @@ pub(crate) fn reject_unknown_capability(
     );
 }
 
-/// Files [`PreparedFact::ApplicationSet`] for a `Core\Config::set` or
-/// `restore` written in the application's own code, as [`authority_of`]
-/// decides it.
+/// Records the site of a `Core\Config::set` or `restore` for the grant pass,
+/// with the verdict on its written name as the application's and as a
+/// package's. The pass picks one by the namespace's authority ([`judge`]).
 ///
-/// A package sets a `[limits]` key alone, lowers it and never raises it, and
-/// restores only what a package set
+/// The application's call carries [`PreparedFact::ApplicationSet`]. A package
+/// sets a `[limits]` key alone, lowers it and never raises it, and restores
+/// only what a package set
 /// (`rule:security/package-authority-is-granted-one-line-at-a-time`). The
 /// member cannot see its caller's namespace. So the fact is the word that lets
 /// a call act as the application's, and a call without it acts as a
 /// package's. A method reference lowers to a thunk that carries no word, so it
-/// acts as a package's wherever it was written. Cost: two segment compares per
-/// static call named `set` or `restore`, and one table lookup for a
-/// `Core\Config` one, while compiling.
-pub(crate) fn prepare_config_set(
+/// acts as a package's wherever it was written.
+///
+/// The written name is judged by [`unsettable`]. Cost: two segment compares
+/// per static call named `set` or `restore`, and for a `Core\Config` one, two
+/// scans of the settable list and one site while compiling.
+pub(crate) fn record_config_set(
     owner: &QName,
     member: &str,
     span: Span,
+    args: &CallArgs,
     ctx: &Ctx<'_>,
     env: &mut Env<'_>,
 ) {
     if !matches!(member, "set" | "restore") || owner.as_str() != "Core\\Config" {
         return;
     }
-    if matches!(authority_of(ctx, env), Authority::Application) {
-        env.exprs.record_prepared(
-            span,
-            Prepared {
-                literal: span,
-                fact: PreparedFact::ApplicationSet,
-            },
-        );
+    let form = config_name(args, env);
+    let verdict = |package| {
+        form.as_ref()
+            .and_then(|form| unsettable(form, member, package))
+    };
+    let kind = SiteKind::ConfigSet {
+        as_application: verdict(false),
+        as_package: verdict(true),
+    };
+    record_site(span, kind, ctx, env);
+}
+
+/// The written name of a `Core\Config::set` or `restore`, with its span.
+enum NameForm {
+    /// A string literal, cooked.
+    Literal(String, Span),
+    /// A template: each fixed text is `Some`, each hole `None`.
+    Template(Vec<Option<String>>, Span),
+}
+
+/// The name argument of a `set` or `restore` call, or `None` when it is not
+/// written as a literal or a template: a variable, a call, a concatenation, a
+/// spread or a heredoc.
+fn config_name(args: &CallArgs, env: &mut Env<'_>) -> Option<NameForm> {
+    let CallArgs::List(list) = args else {
+        return None;
+    };
+    let src = env.src;
+    let arg = list
+        .iter()
+        .find(|arg| !arg.spread && arg.name.is_some_and(|n| src.span_text(n) == Some("name")))
+        .or_else(|| list.first().filter(|arg| !arg.spread && arg.name.is_none()))?;
+    if let ExprKind::Interpolated(parts) = &arg.value.kind {
+        if src
+            .span_text(arg.value.span)
+            .unwrap_or_default()
+            .starts_with("<<<")
+        {
+            return None;
+        }
+        let pieces = parts
+            .iter()
+            .map(|part| match part {
+                StringPart::Text(span) => {
+                    Some(nvs_syntax::string_lit::cook_double_quoted_text(src, *span).0)
+                }
+                StringPart::Expr(_) => None,
+            })
+            .collect::<Vec<_>>();
+        return Some(NameForm::Template(pieces, arg.value.span));
+    }
+    let declared = env.interner.intern(Ty::String);
+    match crate::defaults::literal_default(&arg.value, declared, env) {
+        Some(ConstArg::Str(name)) => Some(NameForm::Literal(name, arg.value.span)),
+        _ => None,
     }
 }
 
-/// Refuses a `Core\Config::set` or `restore` whose written name no request may
-/// change, and warns where a template's name can fit no such key
-/// (`rule:config/set-changes-only-listed-keys`).
+/// The diagnostic of a `set` or `restore` whose written name no request may
+/// change, or whose template can fit no such key, in a package's namespace
+/// when `package` is set (`rule:config/set-changes-only-listed-keys`).
 ///
 /// `get` is never asked: it reads every key. The keys a request may change are
 /// [`nvs_config::settable::SETTABLE`]'s, and in a package's namespace only its
@@ -210,33 +275,7 @@ pub(crate) fn prepare_config_set(
 /// - A template no row fits, whatever its holes contain, is `W1037`. Each hole
 ///   fits one or more characters that are not a dot, and a template with no
 ///   dot fits a bare limit name.
-/// - Anything else, a variable, a call, a concatenation, a spread or a
-///   heredoc, is left alone: the value is not known here.
-///
-/// Cost: one scan of the list's rows per `set` or `restore` call site while
-/// compiling, and nothing at run time.
-pub(crate) fn reject_unsettable_name(
-    owner: &QName,
-    member: &str,
-    args: &CallArgs,
-    ctx: &Ctx<'_>,
-    env: &mut Env<'_>,
-) {
-    if !matches!(member, "set" | "restore") || owner.as_str() != "Core\\Config" {
-        return;
-    }
-    let CallArgs::List(list) = args else {
-        return;
-    };
-    let src = env.src;
-    let arg = list
-        .iter()
-        .find(|arg| !arg.spread && arg.name.is_some_and(|n| src.span_text(n) == Some("name")))
-        .or_else(|| list.first().filter(|arg| !arg.spread && arg.name.is_none()));
-    let Some(arg) = arg else {
-        return;
-    };
-    let package = !matches!(authority_of(ctx, env), Authority::Application);
+fn unsettable(form: &NameForm, member: &str, package: bool) -> Option<Diagnostic> {
     let may_change = |key: &str| {
         if package {
             nvs_config::settable::package_may_change(key)
@@ -256,57 +295,39 @@ pub(crate) fn reject_unsettable_name(
             nvs_config::settable::by_block()
         )
     };
-    if let ExprKind::Interpolated(parts) = &arg.value.kind {
-        if src
-            .span_text(arg.value.span)
-            .unwrap_or_default()
-            .starts_with("<<<")
-        {
-            return;
-        }
-        let pieces = parts
-            .iter()
-            .map(|part| match part {
-                StringPart::Text(span) => {
-                    Some(nvs_syntax::string_lit::cook_double_quoted_text(src, *span).0)
-                }
-                StringPart::Expr(_) => None,
-            })
-            .collect::<Vec<_>>();
-        if template_fits_a_key(&pieces, package) {
-            return;
-        }
-        env.diags.report(
-            Diagnostic::warning(
-                code::W_SET_NEVER_FITS,
-                format!("no setting a program may change has a name of this form, so `{member}` changes nothing"),
+    match form {
+        NameForm::Template(pieces, span) => {
+            if template_fits_a_key(pieces, package) {
+                return None;
+            }
+            Some(
+                Diagnostic::warning(
+                    code::W_SET_NEVER_FITS,
+                    format!("no setting a program may change has a name of this form, so `{member}` changes nothing"),
+                )
+                .with_primary(*span, "no setting fits this name")
+                .with_help(help()),
             )
-            .with_primary(arg.value.span, "no setting fits this name")
-            .with_help(help()),
-        );
-        return;
+        }
+        NameForm::Literal(name, span) => {
+            if may_change(name) {
+                return None;
+            }
+            let label = if package && nvs_config::settable::how(name).is_some() {
+                "code in a package may not change this setting"
+            } else {
+                "only `nvs.toml` sets this"
+            };
+            Some(
+                Diagnostic::error(
+                    code::E_NOT_SETTABLE,
+                    format!("a program cannot change the setting `{name}`"),
+                )
+                .with_primary(*span, label)
+                .with_help(help()),
+            )
+        }
     }
-    let declared = env.interner.intern(Ty::String);
-    let Some(ConstArg::Str(name)) = crate::defaults::literal_default(&arg.value, declared, env)
-    else {
-        return;
-    };
-    if may_change(&name) {
-        return;
-    }
-    let label = if package && nvs_config::settable::how(&name).is_some() {
-        "code in a package may not change this setting"
-    } else {
-        "only `nvs.toml` sets this"
-    };
-    env.diags.report(
-        Diagnostic::error(
-            code::E_NOT_SETTABLE,
-            format!("a program cannot change the setting `{name}`"),
-        )
-        .with_primary(arg.value.span, label)
-        .with_help(help()),
-    );
 }
 
 /// Whether some key a request may change fits the template `pieces`: a fixed
@@ -344,13 +365,14 @@ fn glob_fits(pieces: &[Option<String>], key: &str) -> bool {
     }
 }
 
-/// Files [`PreparedFact::CapGrants`] for a `Core\Cap::has`: the capabilities
-/// its namespace's `[grants]` line lists, or every capability where no line
-/// matches. The member answers `true` only for a capability in the word that
-/// the operator also granted, so it answers what its own call site holds.
-/// A method reference to `has` carries no word, and answers `false` wherever
-/// it was written: it fails closed, as `Core\Config::set`'s does. Cost: one
-/// table lookup per `Core\Cap::has` call site while compiling.
+/// Records the site of a `Core\Cap::has` for the grant pass, which files
+/// [`PreparedFact::CapGrants`] there: the capabilities its namespace's
+/// `[grants]` line lists, or every capability where no line matches. The
+/// member answers `true` only for a capability in the word that the operator
+/// also granted, so it answers what its own call site holds. A method
+/// reference to `has` carries no word, and answers `false` wherever it was
+/// written: it fails closed, as `Core\Config::set`'s does. Cost: one site per
+/// `Core\Cap::has` call site while compiling.
 pub(crate) fn prepare_cap_has(
     owner: &QName,
     member: &str,
@@ -361,26 +383,19 @@ pub(crate) fn prepare_cap_has(
     if !nvs_stdlib::cap::is_query(owner.as_str(), member) {
         return;
     }
-    let authority = authority_of(ctx, env);
-    let mask = nvs_stdlib::cap::grants_mask(authority.caps().unwrap_or(Cap::ALL).iter().copied());
-    env.exprs.record_prepared(
-        span,
-        Prepared {
-            literal: span,
-            fact: PreparedFact::CapGrants(mask),
-        },
-    );
+    record_site(span, SiteKind::Has, ctx, env);
 }
 
-/// Refuses a call to `owner::member` where the enclosing namespace's
-/// `[grants]` line does not list a capability the member needs, as
-/// [`nvs_stdlib::cap::needs`] gives them. A namespace with no line, and the
-/// global namespace, hold the application's authority and pass.
+/// Records the site of a call to `owner::member` that needs a capability, as
+/// [`nvs_stdlib::cap::needs`] gives them, for the grant pass. The pass refuses
+/// it where the enclosing namespace's `[grants]` line does not list one of
+/// them. A namespace with no line, and the global namespace, hold the
+/// application's authority and pass.
 ///
 /// A missing capability that the call's package lists as `optional` is not
 /// refused: it records a [`CapabilityGuard`], and the call throws when it runs.
 /// A missing `fs.read` is not refused for a read of the package's own file
-/// ([`own_file_word`]).
+/// ([`own_file_word`]), so the site keeps the path such a read names.
 ///
 /// The hook `crate::expr::calls` reaches once a call or a method reference has
 /// resolved, on the instance and the static path alike. `args` and `slots` are
@@ -393,27 +408,233 @@ pub(crate) fn reject_ungranted_call(
     ctx: &Ctx<'_>,
     env: &mut Env<'_>,
 ) {
-    if matches!(authority_of(ctx, env), Authority::Application) {
-        return;
-    }
     let class = owner.to_string();
-    let own = own_file_word(&class, member, span, args, slots, env);
-    if let Some(word) = own {
-        env.exprs.record_prepared(
-            span,
-            Prepared {
-                literal: span,
-                fact: PreparedFact::OwnFile(word),
-            },
-        );
-    }
     // A loaded extension's class has no registry row: its needs are what its
     // manifest requests, for every method alike.
     let needs = nvs_stdlib::cap::needs(&class, member)
         .chain(env.signatures.extension_requests(owner).iter().copied())
-        .filter(|cap| own.is_none() || *cap != Cap::FsRead)
         .collect::<Vec<_>>();
-    reject_ungranted(&needs, &format!("`{class}::{member}`"), span, ctx, env);
+    if needs.is_empty() {
+        return;
+    }
+    let own_file = own_file_path(&class, member, args, slots, env);
+    let what = format!("`{class}::{member}`");
+    record_site(
+        span,
+        SiteKind::Needs {
+            what,
+            needs,
+            own_file,
+        },
+        ctx,
+        env,
+    );
+}
+
+/// Records the site of the construct at `span`, named by `what`, that needs
+/// each of `needs`, for the grant pass. `spawn script` is the one such
+/// construct.
+pub(crate) fn reject_ungranted(
+    needs: &[Cap],
+    what: &str,
+    span: Span,
+    ctx: &Ctx<'_>,
+    env: &mut Env<'_>,
+) {
+    let kind = SiteKind::Needs {
+        what: what.to_owned(),
+        needs: needs.to_vec(),
+        own_file: None,
+    };
+    record_site(span, kind, ctx, env);
+}
+
+/// A place in a body whose verdict depends on the namespace grants
+/// (`rule:security/grants-are-keyed-on-a-namespace`). The body check records
+/// it with no grant in it, and [`judge`] decides it on every start, so a
+/// file's check record holds in any `[grants]` table.
+///
+/// Memory: one site per call that needs a capability outside the global
+/// namespace, with its namespace's text and its member's name. It is kept in
+/// the file's output and its record, per program and per call site.
+#[derive(Clone, Debug)]
+pub(crate) struct CapSite {
+    span: Span,
+    /// The enclosing namespace, its segments joined with `\`. Never empty: a
+    /// site in the global namespace is decided where it is written.
+    namespace: String,
+    /// Whether the namespace is at or under a loaded third-party extension's
+    /// own. The extension set is in the record's key.
+    extension_source: bool,
+    kind: SiteKind,
+}
+
+/// What a [`CapSite`] is, with what the pass reads of it.
+#[derive(Clone, Debug)]
+pub(crate) enum SiteKind {
+    /// A call or a construct, named by `what`, that needs each of `needs`.
+    /// `own_file` is the absolute path a read on
+    /// [`nvs_stdlib::registry::OWN_FILE_READS`] names as a literal.
+    Needs {
+        what: String,
+        needs: Vec<Cap>,
+        own_file: Option<String>,
+    },
+    /// A `Core\Cap::has`.
+    Has,
+    /// A `Core\Config::set` or `restore`, with the diagnostic of its written
+    /// name as the application's call and as a package's.
+    ConfigSet {
+        as_application: Option<Diagnostic>,
+        as_package: Option<Diagnostic>,
+    },
+}
+
+crate::record::codec_struct!(CapSite {
+    span,
+    namespace,
+    extension_source,
+    kind,
+});
+crate::record::codec_enum!(SiteKind {
+    0 => Needs { what, needs, own_file },
+    1 => Has,
+    2 => ConfigSet { as_application, as_package },
+});
+
+/// Records `kind` at `span` for the grant pass. A site in the global
+/// namespace holds the application's authority under every table, so it is
+/// decided here and nothing is recorded.
+fn record_site(span: Span, kind: SiteKind, ctx: &Ctx<'_>, env: &mut Env<'_>) {
+    let site = CapSite {
+        span,
+        namespace: ctx.namespace.join("\\"),
+        extension_source: false,
+        kind,
+    };
+    if site.namespace.is_empty() {
+        apply(
+            &site,
+            &Authority::Application,
+            None,
+            None,
+            env.exprs,
+            env.diags,
+        );
+        return;
+    }
+    let extension_source = env.signatures.is_third_party_source(&site.namespace);
+    env.cap_sites.push(CapSite {
+        extension_source,
+        ..site
+    });
+}
+
+/// The grant pass: decides every site of one file's check under the
+/// application's `[grants]` table `grants` and the packages `packages`. It
+/// reports `E0658`, and files each guard and each prepared fact the lowering
+/// reads into `exprs`, as the body check did when it read the table itself.
+///
+/// It runs after the fold on every file of every check, a file whose output
+/// came from its record included. Cost: one table lookup per site per check,
+/// and for a read of a package's own file one `canonicalize` and one hash.
+/// Nothing runs on the request path.
+pub(crate) fn judge(
+    sites: &[CapSite],
+    grants: &nvs_config::grants::Grants,
+    packages: Option<&crate::package::Packages>,
+    exprs: &mut crate::expr_table::ExprTypeTable,
+    diags: &mut nvs_diagnostics::Diagnostics,
+) {
+    for site in sites {
+        let authority = match grants.lookup(&site.namespace) {
+            Some(line) => Authority::Line(line),
+            None if site.extension_source => Authority::Implied,
+            None => Authority::Application,
+        };
+        apply(site, &authority, grants.file(), packages, exprs, diags);
+    }
+}
+
+/// Decides `site` under `authority`. `file` is the `package.toml` the table
+/// was read from, which a refusal names.
+fn apply(
+    site: &CapSite,
+    authority: &Authority<'_>,
+    file: Option<&Path>,
+    packages: Option<&crate::package::Packages>,
+    exprs: &mut crate::expr_table::ExprTypeTable,
+    diags: &mut nvs_diagnostics::Diagnostics,
+) {
+    let span = site.span;
+    match &site.kind {
+        SiteKind::Has => {
+            let held = authority.caps().unwrap_or(Cap::ALL).iter().copied();
+            let mask = nvs_stdlib::cap::grants_mask(held);
+            exprs.record_prepared(
+                span,
+                Prepared {
+                    literal: span,
+                    fact: PreparedFact::CapGrants(mask),
+                },
+            );
+        }
+        SiteKind::ConfigSet {
+            as_application,
+            as_package,
+        } => {
+            let verdict = if matches!(authority, Authority::Application) {
+                exprs.record_prepared(
+                    span,
+                    Prepared {
+                        literal: span,
+                        fact: PreparedFact::ApplicationSet,
+                    },
+                );
+                as_application
+            } else {
+                as_package
+            };
+            if let Some(diagnostic) = verdict {
+                diags.report(diagnostic.clone());
+            }
+        }
+        SiteKind::Needs {
+            what,
+            needs,
+            own_file,
+        } => {
+            let Some(held) = authority.caps() else {
+                return;
+            };
+            let own = own_file
+                .as_deref()
+                .and_then(|path| own_file_word(path, span, packages));
+            if let Some(word) = own {
+                exprs.record_prepared(
+                    span,
+                    Prepared {
+                        literal: span,
+                        fact: PreparedFact::OwnFile(word),
+                    },
+                );
+            }
+            let needs = needs
+                .iter()
+                .copied()
+                .filter(|cap| own.is_none() || *cap != Cap::FsRead)
+                .collect::<Vec<_>>();
+            let at = Refused {
+                what,
+                span,
+                namespace: &site.namespace,
+                authority,
+                held,
+                file,
+            };
+            refuse(&needs, &at, packages, exprs, diags);
+        }
+    }
 }
 
 /// Whose authority the code at a call site holds
@@ -443,51 +664,35 @@ impl Authority<'_> {
     }
 }
 
-/// The authority of the code `ctx` is checking: the one test every grant check
-/// in this module makes. A written line wins. Where none matches, the source
-/// of a third-party extension holds an implied empty line, also when the table
-/// is empty, and every other namespace holds the application's authority.
-/// Cost: one table lookup and one compare per loaded third-party extension,
-/// and nothing when the namespace is global. The namespace's text is joined
-/// on the stack.
-pub(crate) fn authority_of<'g>(ctx: &Ctx<'_>, env: &Env<'g>) -> Authority<'g> {
-    if ctx.namespace.is_empty() {
-        return Authority::Application;
-    }
-    let grants: &'g nvs_config::grants::Grants = env.namespace_grants;
-    let parts = ctx
-        .namespace
-        .iter()
-        .enumerate()
-        .flat_map(|(at, segment)| [if at == 0 { "" } else { "\\" }, segment.as_str()]);
-    nvs_hir::qname::with_joined(parts, |namespace| {
-        if let Some(line) = grants.lookup(namespace) {
-            return Authority::Line(line);
-        }
-        if env.signatures.is_third_party_source(namespace) {
-            return Authority::Implied;
-        }
-        Authority::Application
-    })
+/// A site the grant pass holds to a line: what it is, where, and the line.
+struct Refused<'a, 'g> {
+    what: &'a str,
+    span: Span,
+    namespace: &'a str,
+    authority: &'a Authority<'g>,
+    held: &'a [Cap],
+    file: Option<&'a Path>,
 }
 
-/// Refuses the construct at `span`, named by `what`, where the enclosing
-/// namespace's `[grants]` line does not list each of `needs`. The application
-/// passes. A missing capability the call's package lists as `optional`
-/// records a [`CapabilityGuard`] instead, and the construct throws when it
-/// runs.
-pub(crate) fn reject_ungranted(
+/// Refuses the construct `at` names where its namespace's line does not list
+/// each of `needs`. A missing capability the call's package lists as
+/// `optional` records a [`CapabilityGuard`] instead, and the construct throws
+/// when it runs.
+fn refuse(
     needs: &[Cap],
-    what: &str,
-    span: Span,
-    ctx: &Ctx<'_>,
-    env: &mut Env<'_>,
+    at: &Refused<'_, '_>,
+    packages: Option<&crate::package::Packages>,
+    exprs: &mut crate::expr_table::ExprTypeTable,
+    diags: &mut nvs_diagnostics::Diagnostics,
 ) {
-    let authority = authority_of(ctx, env);
-    let Some(held) = authority.caps() else {
-        return;
-    };
-    let namespace = ctx.namespace.join("\\");
+    let Refused {
+        what,
+        span,
+        namespace,
+        authority,
+        held,
+        file,
+    } = *at;
     let mut missing: Vec<Cap> = needs
         .iter()
         .copied()
@@ -503,22 +708,21 @@ pub(crate) fn reject_ungranted(
             .collect::<Vec<_>>()
             .join(", ")
     };
-    let file = env.namespace_grants.file().map_or_else(
+    let file = file.map_or_else(
         || "package.toml".to_owned(),
         |path| path.display().to_string(),
     );
     // A written line is named by its key. An implied one has no key yet, so
     // the text names the line to write.
-    let key = match &authority {
+    let key = match authority {
         Authority::Line(line) => line.key(),
-        Authority::Implied | Authority::Application => namespace.clone(),
+        Authority::Implied | Authority::Application => namespace.to_owned(),
     };
-    let optional = env
-        .packages
+    let optional = packages
         .and_then(|packages| packages.of(span.file))
         .map_or(&[][..], nvs_config::package::Package::optional);
     if missing.iter().all(|cap| optional.contains(cap)) {
-        let fix = match &authority {
+        let fix = match authority {
             Authority::Line(_) => format!(
                 "Add {} to the line '{key}' in `{file}` to allow it.",
                 names(&missing, "\""),
@@ -528,7 +732,7 @@ pub(crate) fn reject_ungranted(
                 names(&missing, "\""),
             ),
         };
-        env.exprs.record_capability_guard(
+        exprs.record_capability_guard(
             span,
             CapabilityGuard {
                 message: format!(
@@ -540,7 +744,7 @@ pub(crate) fn reject_ungranted(
         return;
     }
     missing.retain(|cap| !optional.contains(cap));
-    let (note, help) = match &authority {
+    let (note, help) = match authority {
         Authority::Line(_) => (
             format!(
                 "this line in `{file}` gives the capabilities of `{namespace}`: '{key}' = [{}]",
@@ -561,7 +765,7 @@ pub(crate) fn reject_ungranted(
             ),
         ),
     };
-    env.diags.report(
+    diags.report(
         Diagnostic::error(
             code::E_CAPABILITY_NOT_GRANTED,
             format!(
@@ -575,27 +779,22 @@ pub(crate) fn reject_ungranted(
     );
 }
 
-/// The own-file word of the call `class::member` at `span` when it reads a
-/// file of its own package's set, so it needs no `fs.read` grant: the member
-/// is on [`nvs_stdlib::registry::OWN_FILE_READS`], the call is in a package,
-/// and the argument that fills the first parameter is a string literal whose
-/// canonical path is inside the package's folder and listed in its set.
-/// `None` for every other call.
-fn own_file_word(
+/// The absolute path the call `class::member` reads, when the member is on
+/// [`nvs_stdlib::registry::OWN_FILE_READS`] and the argument that fills its
+/// first parameter is a string literal. `None` for every other call.
+fn own_file_path(
     class: &str,
     member: &str,
-    span: Span,
     args: &CallArgs,
     slots: &[ArgSlot],
     env: &Env<'_>,
-) -> Option<i64> {
+) -> Option<String> {
     if !nvs_stdlib::registry::OWN_FILE_READS
         .iter()
         .any(|&(owner, name)| owner == class && name == member)
     {
         return None;
     }
-    let package = env.packages.and_then(|packages| packages.of(span.file))?;
     let CallArgs::List(list) = args else {
         return None;
     };
@@ -609,17 +808,26 @@ fn own_file_word(
     // A relative literal was joined to its file's folder by `crate::paths`; an
     // absolute one is its own text.
     let path = env.exprs.written_path(literal).map_or_else(
-        || {
-            PathBuf::from(nvs_syntax::string_lit::cook_string_literal(
-                env.src, literal,
-            ))
-        },
-        PathBuf::from,
+        || nvs_syntax::string_lit::cook_string_literal(env.src, literal),
+        str::to_owned,
     );
-    let listed = path.is_absolute()
-        && nvs_hir::requires::canonicalize(&path)
-            .and_then(|real| relative_in(&real, package.dir()))
-            .is_some_and(|relative| package.lists(&relative));
+    Path::new(&path).is_absolute().then_some(path)
+}
+
+/// The own-file word of a read of `path` at `span` when the read is in a
+/// package and `path` is a file of the package's own set, so it needs no
+/// `fs.read` grant: its canonical path is inside the package's folder and
+/// listed in its set. `None` for every other read.
+fn own_file_word(
+    path: &str,
+    span: Span,
+    packages: Option<&crate::package::Packages>,
+) -> Option<i64> {
+    let package = packages.and_then(|packages| packages.of(span.file))?;
+    let path = PathBuf::from(path);
+    let listed = nvs_hir::requires::canonicalize(&path)
+        .and_then(|real| relative_in(&real, package.dir()))
+        .is_some_and(|relative| package.lists(&relative));
     // The word is of the path as the door resolves it, so both sides hash
     // one spelling.
     listed
@@ -750,5 +958,235 @@ mod config_set_names {
             .filter(|d| d.code == Some(code::E_NOT_SETTABLE))
             .count();
         assert_eq!(refused, 1, "{diags:?}");
+    }
+}
+
+/// [`judge`]: a file's output records each site with no grant in it, and the
+/// pass gives on a reused output the verdict a check that read the table in
+/// the body gives.
+#[cfg(test)]
+mod the_grant_pass {
+    use nvs_diagnostics::{Code, Diagnostics, SourceMap, code};
+    use nvs_hir::resolve_file;
+    use nvs_syntax::parse_file;
+    use rustc_hash::FxHashSet;
+
+    use crate::expr_table::ExprTypeTable;
+    use crate::ty::TypeInterner;
+
+    /// A `[grants]` table, a file, and how many diagnostics of each code.
+    type Case = (&'static str, &'static str, &'static [(Code, usize)]);
+
+    /// Every case: a `[grants]` table, a file, and how many diagnostics of
+    /// each code a check of it reports. The counts are the verdicts of the
+    /// check that read the table inside each body.
+    const CASES: &[Case] = &[
+        // A line that does not list the capability refuses the call.
+        (
+            "[grants]\n'Shop' = []\n",
+            "<?nvs\nnamespace Shop;\n$t = Core\\IO::readText('/srv/a.txt');\n",
+            &[(code::E_CAPABILITY_NOT_GRANTED, 1)],
+        ),
+        // A line that lists it passes.
+        (
+            "[grants]\n'Shop' = ['fs.read']\n",
+            "<?nvs\nnamespace Shop;\n$t = Core\\IO::readText('/srv/a.txt');\n",
+            &[(code::E_CAPABILITY_NOT_GRANTED, 0)],
+        ),
+        // A namespace no line matches holds the application's authority.
+        (
+            "[grants]\n'Shop' = []\n",
+            "<?nvs\nnamespace Blog;\n$t = Core\\IO::readText('/srv/a.txt');\n",
+            &[(code::E_CAPABILITY_NOT_GRANTED, 0)],
+        ),
+        // The global namespace too.
+        (
+            "[grants]\n'Shop' = []\n",
+            "<?nvs\n$t = Core\\IO::readText('/srv/a.txt');\n",
+            &[(code::E_CAPABILITY_NOT_GRANTED, 0)],
+        ),
+        // A subtree line holds a namespace below it.
+        (
+            "[grants]\n'Shop\\*' = ['net.connect']\n",
+            "<?nvs\nnamespace Shop\\Cart;\n$t = Core\\IO::readText('/srv/a.txt');\n\
+             $h = Core\\Cap::has('fs.read');\n",
+            &[(code::E_CAPABILITY_NOT_GRANTED, 1)],
+        ),
+        // `Core\Cap::has` compiles under every table.
+        (
+            "[grants]\n'Shop' = ['fs.read']\n",
+            "<?nvs\nnamespace Shop;\n$h = Core\\Cap::has('fs.read');\n",
+            &[(code::E_CAPABILITY_NOT_GRANTED, 0)],
+        ),
+        // A package may change a `limits` setting alone.
+        (
+            "[grants]\n'Shop' = []\n",
+            "<?nvs\nnamespace Shop;\nCore\\Config::set('log.level', 'debug');\n\
+             Core\\Config::set('memory', '64M');\n",
+            &[(code::E_NOT_SETTABLE, 1)],
+        ),
+        // The application may change both.
+        (
+            "",
+            "<?nvs\nnamespace Shop;\nCore\\Config::set('log.level', 'debug');\n\
+             Core\\Config::set('memory', '64M');\n",
+            &[(code::E_NOT_SETTABLE, 0)],
+        ),
+        // A name no request may change is refused for both.
+        (
+            "[grants]\n'Shop' = []\n",
+            "<?nvs\nnamespace Shop;\n$k = 'x';\nCore\\Config::set('server.listen', '1');\n\
+             Core\\Config::set(\"db.{$k}.driver\", 'mysql');\n",
+            &[(code::E_NOT_SETTABLE, 1), (code::W_SET_NEVER_FITS, 1)],
+        ),
+    ];
+
+    /// One parsed and resolved file with its table.
+    struct Fixture {
+        map: SourceMap,
+        table: nvs_config::grants::Grants,
+        file: nvs_diagnostics::SourceId,
+        stmts: Vec<nvs_syntax::ast::Stmt>,
+        module: nvs_hir::Module,
+    }
+
+    fn fixture(grants: &str, src: &str) -> Fixture {
+        let mut map = SourceMap::new();
+        let table = nvs_config::grants::Grants::parse(&mut map, "package.toml", grants)
+            .expect("the grants table parses");
+        let file = map.add("t.nvs", src);
+        let mut diags = Diagnostics::new();
+        let stmts = parse_file(map.file(file), &mut diags);
+        let module = resolve_file(&stmts, map.file(file), &mut diags);
+        assert!(!diags.has_errors(), "the fixture resolves: {diags:?}");
+        Fixture {
+            map,
+            table,
+            file,
+            stmts,
+            module,
+        }
+    }
+
+    /// What a check reports, as text in a fixed order, and the prepared fact
+    /// and guard it filed at each of `spans`.
+    fn verdict(
+        diags: &Diagnostics,
+        exprs: &ExprTypeTable,
+        spans: &[nvs_diagnostics::Span],
+    ) -> Vec<String> {
+        let mut out = diags.iter().map(|d| format!("{d:?}")).collect::<Vec<_>>();
+        out.sort();
+        for span in spans {
+            out.push(format!(
+                "{:?} {:?}",
+                exprs.prepared(*span),
+                exprs.capability_guard(*span)
+            ));
+        }
+        out
+    }
+
+    /// Checks `fx` whole under its table, the way a check read the table in each body.
+    fn whole(fx: &Fixture, spans: &[nvs_diagnostics::Span]) -> Vec<String> {
+        let mut diags = Diagnostics::new();
+        let mut exprs = ExprTypeTable::new();
+        crate::check::check_program_loaded(
+            &[crate::ProgramFile {
+                src: fx.map.file(fx.file),
+                stmts: &fx.stmts,
+            }],
+            &fx.module,
+            None,
+            nvs_config::regex::Backtracking::Allow,
+            &fx.table,
+            None,
+            &[],
+            &mut TypeInterner::new(),
+            &mut exprs,
+            &mut diags,
+        );
+        verdict(&diags, &exprs, spans)
+    }
+
+    /// Checks `fx` into `cache` under `table`. The first call walks the file,
+    /// and a later one takes the output the cache kept.
+    fn partial(
+        fx: &Fixture,
+        table: &nvs_config::grants::Grants,
+        cache: &mut crate::CheckCache,
+        interner: &mut TypeInterner,
+    ) -> (Diagnostics, ExprTypeTable) {
+        let mut diags = Diagnostics::new();
+        let mut exprs = ExprTypeTable::new();
+        crate::check::check_program_partial(
+            &[crate::ProgramFile {
+                src: fx.map.file(fx.file),
+                stmts: &fx.stmts,
+            }],
+            &fx.module,
+            None,
+            nvs_config::regex::Backtracking::Allow,
+            table,
+            None,
+            &[],
+            &FxHashSet::default(),
+            &FxHashSet::default(),
+            cache,
+            interner,
+            &mut exprs,
+            &mut diags,
+            None,
+        );
+        (diags, exprs)
+    }
+
+    #[test]
+    fn the_grant_pass_gives_the_verdict_the_body_check_gave_on_every_site() {
+        for (grants, src, counts) in CASES {
+            let fx = fixture(grants, src);
+            let mut cache = crate::CheckCache::default();
+            let mut interner = TypeInterner::new();
+            // The output is walked under no grant, as a record another table wrote.
+            let _ = partial(&fx, &nvs_config::grants::EMPTY, &mut cache, &mut interner);
+            assert_eq!(cache.walked, 1, "{src}");
+            let spans = cache.outputs[&fx.file]
+                .cap_sites
+                .iter()
+                .map(|site| site.span)
+                .collect::<Vec<_>>();
+            let (diags, exprs) = partial(&fx, &fx.table, &mut cache, &mut interner);
+            assert_eq!(cache.walked, 1, "the second check reuses the output: {src}");
+            for (code, count) in *counts {
+                let found = diags.iter().filter(|d| d.code == Some(*code)).count();
+                assert_eq!(found, *count, "{code:?} in {src}: {diags:?}");
+            }
+            assert_eq!(
+                verdict(&diags, &exprs, &spans),
+                whole(&fx, &spans),
+                "the pass over a reused output gives a whole check's verdict: {src}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_checked_files_record_names_no_grant() {
+        for (grants, src, _) in CASES {
+            let fx = fixture(grants, src);
+            let record = |table: &nvs_config::grants::Grants| {
+                let mut cache = crate::CheckCache::default();
+                cache.set_keep_records(true);
+                let _ = partial(&fx, table, &mut cache, &mut TypeInterner::new());
+                let (parts, _) = cache
+                    .take_kept_record(fx.file)
+                    .expect("the walk kept a record");
+                format!("{parts:?}")
+            };
+            assert_eq!(
+                record(&fx.table),
+                record(&nvs_config::grants::EMPTY),
+                "a file's record is the same under any grant table: {src}"
+            );
+        }
     }
 }
