@@ -347,6 +347,39 @@ impl Function {
         }))
     }
 
+    /// Every [`Site`] in this function: each instruction's raise site, each
+    /// [`InstKind::SourceConst`]'s, and each [`Terminator::Propagate`] frame's,
+    /// in block order. A stub has none.
+    pub fn sites(&self) -> impl Iterator<Item = &Site> + '_ {
+        self.blocks.iter().flat_map(|block| {
+            let insts = block.insts.iter().flat_map(|inst| {
+                let source = match &inst.kind {
+                    InstKind::SourceConst {
+                        source: Some(site), ..
+                    } => Some(site),
+                    _ => None,
+                };
+                inst.raise_site.iter().chain(source)
+            });
+            let frame = match &block.term {
+                Terminator::Propagate { frame } => frame.at.as_ref(),
+                _ => None,
+            };
+            insts.chain(frame)
+        })
+    }
+
+    /// The base line every site of this function counts from: its first
+    /// site's [`SitePart::first_line`], or a stub's recorded one. `None` for a
+    /// function with no site.
+    #[must_use]
+    pub fn first_line(&self) -> Option<u32> {
+        match &self.stub {
+            Some(stub) => stub.first_line,
+            None => self.sites().next().map(|site| site.part.first_line),
+        }
+    }
+
     /// The class of every [`InstKind::ExtensionCall`] in this function, in
     /// block order and then instruction order. A stub gives its recorded
     /// classes.
@@ -452,6 +485,7 @@ impl Function {
                 constant_arrays: ConstantRecipes(self.constant_arrays().cloned().collect()),
                 effects: crate::effects::Own::of(self),
                 linked: Linked::default(),
+                first_line: self.first_line(),
             })),
         }
     }
@@ -1010,6 +1044,10 @@ pub struct Stub {
     /// in that link, and [`Self::copy_sites`] names those ids until the next link numbers them
     /// again.
     pub(crate) linked: Linked,
+    /// [`Function::first_line`] of the function: the base line its code's sites count from,
+    /// which the loader writes into the code placed per source file. `None` for a function with
+    /// no site.
+    pub first_line: Option<u32>,
 }
 
 /// One callback form of `crate::forms` the lowering recorded: `first`,
@@ -4606,10 +4644,15 @@ pub struct Site {
 
 /// The part of a [`Site`] every site of one function shares.
 ///
+/// Its `Debug` form writes the base line as `_` while spans are hidden
+/// ([`nvs_diagnostics::with_spans_hidden`]), as a [`Span`]'s does. Code placed
+/// per source file reads the base line from its loader, so a digest of the IR
+/// covers only the offsets. The code generator adds the lines it bakes.
+///
 /// **What it spends:** one allocation per function with a site. The file's
 /// name is the lowering's one shared copy per file, and the member is the
 /// function's own label.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(PartialEq, Eq)]
 pub struct SitePart {
     /// The file's path as the program named it.
     pub file: std::sync::Arc<str>,
@@ -4620,6 +4663,19 @@ pub struct SitePart {
     /// the function would do; the lowering has this one in hand at the first
     /// site, and no declaration position.
     pub first_line: u32,
+}
+
+impl std::fmt::Debug for SitePart {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut out = f.debug_struct("SitePart");
+        out.field("file", &self.file).field("member", &self.member);
+        if nvs_diagnostics::spans_hidden() {
+            out.field("first_line", &format_args!("_"));
+        } else {
+            out.field("first_line", &self.first_line);
+        }
+        out.finish()
+    }
 }
 
 impl Site {
@@ -4666,6 +4722,21 @@ impl FrameLabel {
             label: label.into(),
             at: None,
         }
+    }
+
+    /// The whole label's bytes up to its line, `label() at <file>:`, for code
+    /// that writes the line when the frame is pushed. `None` for a label with
+    /// no file and line.
+    #[must_use]
+    pub fn bytes_before_line(&self) -> Option<Vec<u8>> {
+        let site = self.at.as_ref()?;
+        let file = &site.part.file;
+        let mut out = Vec::with_capacity(self.label.len() + FRAME_AT.len() + file.len() + 1);
+        out.extend_from_slice(self.label.as_bytes());
+        out.extend_from_slice(FRAME_AT.as_bytes());
+        out.extend_from_slice(file.as_bytes());
+        out.push(b':');
+        Some(out)
     }
 
     /// The whole label's bytes, in a list of exactly their length.

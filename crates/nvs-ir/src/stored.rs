@@ -174,6 +174,7 @@ codec_struct!(Stub {
     constant_arrays,
     effects,
     linked,
+    first_line,
 });
 
 codec_tuple!(ConstantRecipes(recipes));

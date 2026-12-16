@@ -45,7 +45,7 @@ pub use source::{
     Known, MASK, MAX_SOURCE_LEN, Pins, PositionEncoding, SourceFile, SourceMap, Stamp,
     canonical_key, folder_key, plain_path, resolved_key, span_text,
 };
-pub use span::{BytePos, SourceId, Span, Spanned, with_spans_hidden};
+pub use span::{BytePos, SourceId, Span, Spanned, spans_hidden, with_spans_hidden};
 
 /// Declares one area of the [`code`] module: the range its codes take, and
 /// each code with its card. Each file under `src/code/` is one invocation.

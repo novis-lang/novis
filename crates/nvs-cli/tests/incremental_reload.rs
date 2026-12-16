@@ -873,6 +873,75 @@ fn a_body_edit_emits_one_function() {
     assert_eq!(count(&record, "emitted"), 1, "the record: {record}");
 }
 
+/// `a.nvs` with two methods that each divide twice, so each has a site on two lines.
+const A_DIVIDES: &str = "<?nvs\nclass A {\n    public static function one(int $n = 2): string {\n        var $p = 10 / $n;\n        var $q = 20 / $n;\n        if ($p + $q > 100) {\n            return \"big\";\n        }\n        return \"one\";\n    }\n\n    public static function three(int $n = 5): string {\n        var $p = 10 / $n;\n        var $q = 20 / $n;\n        if ($p + $q > 100) {\n            return \"big\";\n        }\n        return \"three\";\n    }\n}\n";
+
+/// [`A_DIVIDES`] with a comment line between the two divisions of `A::one`. Every line below
+/// it moves down by one, `A::three`'s included.
+fn a_divides_commented() -> String {
+    A_DIVIDES.replacen(
+        "        var $q = 20 / $n;",
+        "        // The second division.\n        var $q = 20 / $n;",
+        1,
+    )
+}
+
+/// A server over [`A_DIVIDES`], `b.nvs` and the entry.
+fn serving_divides(case: &str) -> Served {
+    let tree = [("a.nvs", A_DIVIDES), ("b.nvs", B), ("app.nvs", APP)]
+        .map(|(name, text)| (name.to_owned(), text.to_owned()));
+    let served = Served::start_over(case, &keeping(), &tree);
+    assert_eq!(served.get(), "onetwo");
+    served
+}
+
+/// A comment edit lowers the one file it is in. A line moved in `a.nvs` moves no read of `b.nvs`.
+// covers: tools:server/nvs-reload
+#[test]
+fn a_comment_edit_lowers_only_its_own_file() {
+    let served = serving_divides("comment-lowered");
+    let record = served.edit_and_reload("a.nvs", &a_divides_commented());
+    assert_eq!(count(&record, "lowered"), 1, "the record: {record}");
+    assert_eq!(served.get(), "onetwo");
+}
+
+/// A comment edit emits the one function whose lines moved inside it. `A::three` moves down by a
+/// line, and its code reads its first line from the loader, so it keeps its key and its code.
+// covers: tools:server/nvs-reload
+#[test]
+fn a_comment_edit_emits_only_the_function_that_holds_it() {
+    let served = serving_divides("comment-emitted");
+    let record = served.edit_and_reload("a.nvs", &a_divides_commented());
+    assert_eq!(count(&record, "emitted"), 1, "the record: {record}");
+    assert_eq!(served.get(), "onetwo");
+}
+
+/// `a.nvs` with a method that throws from line 13 and a method that returns where the throw
+/// was: the `Throwable`'s location and its first backtrace frame.
+const A_THROWS: &str = "<?nvs\nclass A {\n    public static function one(): string {\n        try {\n            A::fail();\n        } catch (Throwable $e) {\n            return $e->location . \" \" . $e->backtrace[0] . \" \";\n        }\n        return \"none\";\n    }\n\n    public static function fail(): void {\n        throw new RuntimeError(\"boom\");\n    }\n}\n";
+
+/// After a comment line is added above `A::fail`, no function is emitted. The code of `A::fail`
+/// is reused, and the location and the backtrace both name the line the `throw` is on now.
+// covers: tools:server/nvs-reload
+#[test]
+fn a_record_after_a_comment_edit_names_the_line_it_is_on_now() {
+    let tree = [("a.nvs", A_THROWS), ("b.nvs", B), ("app.nvs", APP)]
+        .map(|(name, text)| (name.to_owned(), text.to_owned()));
+    let served = Served::start_over("comment-line", &keeping(), &tree);
+    let before = served.get();
+    assert_eq!(before.matches(":13 ").count(), 2, "the answer: {before}");
+    let commented = A_THROWS.replacen(
+        "    public static function fail()",
+        "    // Throws.\n    public static function fail()",
+        1,
+    );
+    let record = served.edit_and_reload("a.nvs", &commented);
+    assert_eq!(count(&record, "emitted"), 0, "the record: {record}");
+    let after = served.get();
+    assert_eq!(after.matches(":14 ").count(), 2, "the answer: {after}");
+    assert!(!after.contains(":13 "), "the answer: {after}");
+}
+
 /// A signature edit emits the method itself and the functions that call it. `A::one` reads
 /// nothing of `B::two`, so it is not emitted.
 // covers: tools:server/nvs-reload
@@ -962,9 +1031,15 @@ fn every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit() {
     );
     let signature = ORACLE_B.replace("two(A $a)", "two(A $a, int $x = 0)");
     let lent = lends.replace("return $key;", "return $key . \"!\";");
+    // A comment line above a method moves every line below it, and no function's code.
+    let comment = property.replace(
+        "    public function one()",
+        "    // Adds two.\n    public function one()",
+    );
     for (name, text) in [
         ("a.nvs", &body),
         ("a.nvs", &property),
+        ("a.nvs", &comment),
         ("b.nvs", &signature),
         ("c.nvs", &lent),
     ] {
@@ -977,7 +1052,7 @@ fn every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit() {
     drop(reloaded);
 
     let last = [
-        ("a.nvs", property.as_str()),
+        ("a.nvs", comment.as_str()),
         ("b.nvs", &signature),
         ("c.nvs", &lent),
         ("app.nvs", &app),

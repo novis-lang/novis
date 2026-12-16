@@ -136,6 +136,22 @@ fn site_bytes(site: &nvs_ir::ir::Site) -> Vec<u8> {
     nvs_runtime::source::encode_parts(&site.part.file, site.line(), site.part.member.as_deref())
 }
 
+/// Whether the code of `function` reads `site`'s line from its loader: under the call table,
+/// for a site of the function's own part (its first site's). Such a line is the function's base
+/// line, which the loader gives as [`crate::line_symbol`]'s value, plus the site's offset. Every
+/// other site's line is baked into the code, and the IR digest covers it.
+pub(crate) fn line_is_placed(
+    through_table: bool,
+    function: &nvs_ir::Function,
+    site: &nvs_ir::ir::Site,
+) -> bool {
+    through_table
+        && function
+            .sites()
+            .next()
+            .is_some_and(|first| *first.part == *site.part)
+}
+
 /// Memory flags for a load or store this frame fully controls — a stack slot
 /// it just allocated, or the `out` pointer its caller promised is writable.
 fn trusted() -> MemFlagsData {
@@ -1409,14 +1425,16 @@ impl Emitter<'_, '_> {
                 // A reflective call site with a restricted-act list carries it
                 // behind the same bytes (`nvs_runtime::source::encode_site`).
                 let carrier = match (source, restricted) {
-                    (Some(source), None) => self.emit_bytes(&site_bytes(source))?.0,
+                    (Some(source), None) => self.site_carrier(source, site_bytes(source))?,
                     (None, None) => self.b.ins().iconst(types::I64, 0),
-                    (source, Some(acts)) => {
-                        let bytes = nvs_runtime::source::encode_site(
-                            source.as_ref().map(nvs_ir::ir::Site::source).as_ref(),
-                            Some(acts),
-                        );
-                        self.emit_bytes(&bytes)?.0
+                    (Some(source), Some(acts)) => {
+                        let bytes =
+                            nvs_runtime::source::encode_site(Some(&source.source()), Some(acts));
+                        self.site_carrier(source, bytes)?
+                    }
+                    (None, Some(acts)) => {
+                        let bytes = nvs_runtime::source::encode_site(None, Some(acts));
+                        self.emit_owned_bytes(bytes)?.0
                     }
                 };
                 self.define(inst, carrier)?;
@@ -1933,7 +1951,7 @@ impl Emitter<'_, '_> {
                 // this block, so it spends no instruction on the site
                 // (`rule:errors/throw-is-not-slower`).
                 let site = match &inst.raise_site {
-                    Some(source) => self.emit_bytes(&site_bytes(source))?.0,
+                    Some(source) => self.site_carrier(source, site_bytes(source))?,
                     None => self.b.ins().iconst(types::I64, 0),
                 };
                 let callee = self.runtime_ref("nvs_raise_site", RuntimeSig::RaiseSite)?;
@@ -2606,6 +2624,57 @@ impl Emitter<'_, '_> {
 
         let object = self.define_literal_data(&desc)?;
         Ok(self.literal_address(object))
+    }
+
+    /// The address of a site's blob, `bytes`, in the unit's data section. When
+    /// the code reads the site's line from its loader ([`line_is_placed`]), the
+    /// blob's line word is zero in the bytes and is a relocation against the
+    /// function's [`crate::line_symbol`], with the site's offset as its addend.
+    fn site_carrier(
+        &mut self,
+        site: &nvs_ir::ir::Site,
+        mut bytes: Vec<u8>,
+    ) -> Result<Value, CodegenError> {
+        if !line_is_placed(self.through_table, self.f, site) {
+            return Ok(self.emit_owned_bytes(bytes)?.0);
+        }
+        let addend = nvs_runtime::source::take_line(&mut bytes, site.part.first_line);
+        let line = self.line_data()?;
+        let mut desc = DataDescription::new();
+        desc.define(bytes.into_boxed_slice());
+        let line_ref = self.module.declare_data_in_data(line, &mut desc);
+        desc.write_data_addr(nvs_runtime::source::LINE_AT, line_ref, addend);
+        self.define_literal(&desc)
+    }
+
+    /// The line `site` is on, for code that reads it from its loader
+    /// ([`line_is_placed`]): the function's base line, which the loader writes
+    /// as [`crate::line_symbol`]'s value, plus the site's offset.
+    fn placed_line(&mut self, site: &nvs_ir::ir::Site) -> Result<Value, CodegenError> {
+        let name = crate::line_symbol(&self.f.name);
+        let global = if let Some(global) = self.slot_globals.get(&name) {
+            *global
+        } else {
+            let data = self.line_data()?;
+            let global = self.module.declare_data_in_func(data, self.b.func);
+            clear_colocated(self.b.func, global);
+            self.slot_globals.insert(name, global);
+            global
+        };
+        let base = self.b.ins().symbol_value(types::I64, global);
+        Ok(self.b.ins().iadd_imm_s(base, i64::from(site.offset)))
+    }
+
+    /// The imported symbol whose value is this function's base line
+    /// ([`crate::line_symbol`]).
+    fn line_data(&mut self) -> Result<DataId, CodegenError> {
+        let name = crate::line_symbol(&self.f.name);
+        self.module
+            .declare_data(&name, Linkage::Import, false, false)
+            .map_err(|source| CodegenError::Cranelift {
+                function: self.f.name.to_string(),
+                source: Box::new(source),
+            })
     }
 
     /// Puts `bytes` in the unit's data section and materializes its address
@@ -3523,7 +3592,7 @@ impl Emitter<'_, '_> {
         let desc = self.class_desc_const("ArithmeticError")?;
         let (text, len) = self.emit_bytes(message)?;
         let site = match &inst.raise_site {
-            Some(source) => self.emit_bytes(&site_bytes(source))?.0,
+            Some(source) => self.site_carrier(source, site_bytes(source))?,
             None => self.b.ins().iconst(types::I64, 0),
         };
         let callee = self.runtime_ref("nvs_raise_new", RuntimeSig::RaiseNew)?;
@@ -4673,7 +4742,7 @@ impl Emitter<'_, '_> {
         self.b.set_cold_block(trap);
         self.b.switch_to_block(trap);
         let site = match &inst.raise_site {
-            Some(source) => self.emit_bytes(&site_bytes(source))?.0,
+            Some(source) => self.site_carrier(source, site_bytes(source))?,
             None => self.b.ins().iconst(types::I64, 0),
         };
         let callee = self.runtime_ref("nvs_lend_trap", RuntimeSig::StackCheck)?;
@@ -5944,11 +6013,25 @@ impl Emitter<'_, '_> {
             }
             Terminator::Propagate { frame } => {
                 let status = self.landing_status()?;
-                let (address, len) = self.emit_owned_bytes(frame.bytes())?;
-                let callee = self.runtime_ref("nvs_trace_push", RuntimeSig::ProbeCallExit)?;
-                self.b
-                    .ins()
-                    .call(callee, &[self.ctx_p, address, len, status]);
+                match (&frame.at, frame.bytes_before_line()) {
+                    (Some(site), Some(label)) if line_is_placed(self.through_table, self.f, site) => {
+                        let (address, len) = self.emit_owned_bytes(label)?;
+                        let line = self.placed_line(site)?;
+                        let callee =
+                            self.runtime_ref("nvs_trace_push_line", RuntimeSig::TracePushLine)?;
+                        self.b
+                            .ins()
+                            .call(callee, &[self.ctx_p, address, len, line, status]);
+                    }
+                    _ => {
+                        let (address, len) = self.emit_owned_bytes(frame.bytes())?;
+                        let callee =
+                            self.runtime_ref("nvs_trace_push", RuntimeSig::ProbeCallExit)?;
+                        self.b
+                            .ins()
+                            .call(callee, &[self.ctx_p, address, len, status]);
+                    }
+                }
                 self.emit_return(status);
             }
             Terminator::Catch { handler, onward } => {
@@ -6238,6 +6321,7 @@ impl Emitter<'_, '_> {
             RuntimeSig::Probe => &self.sigs.probe,
             RuntimeSig::ProbeCall => &self.sigs.probe_call,
             RuntimeSig::ProbeCallExit => &self.sigs.probe_call_exit,
+            RuntimeSig::TracePushLine => &self.sigs.trace_push_line,
             RuntimeSig::CopyCount => &self.sigs.copy_count,
             RuntimeSig::Revoke => &self.sigs.revoke,
             RuntimeSig::IsRevoked => &self.sigs.is_revoked,
@@ -6310,6 +6394,7 @@ enum RuntimeSig {
     Probe,
     ProbeCall,
     ProbeCallExit,
+    TracePushLine,
     CopyCount,
     Revoke,
     IsRevoked,

@@ -3141,6 +3141,8 @@ struct Signatures {
     probe_call: Signature,
     /// `nvs_probe_call_exit(ctx, name, len, status)`.
     probe_call_exit: Signature,
+    /// `nvs_trace_push_line(ctx, label, len, line, status)`.
+    trace_push_line: Signature,
     /// `nvs_copy_count(ctx, site, kind, before, after)`, one kept copy's
     /// count (`nvs_ir::ir::InstKind::CopyCount`). It returns nothing, because
     /// it cannot fail.
@@ -3996,7 +3998,11 @@ impl<M: Backend> UnitBuilder<M> {
     /// the same declarations. The emit reads no [`nvs_diagnostics::Span`], so
     /// each one prints as `_` ([`nvs_diagnostics::with_spans_hidden`]): an edit
     /// that moves the text before a function leaves its digest as it was. A
-    /// line a backtrace prints is a literal in the IR, and stays in the digest.
+    /// site's base line prints as `_` too (`nvs_ir::ir::SitePart`), and every
+    /// line the emit bakes into the code is added after the IR
+    /// ([`emit::line_is_placed`]). Under the call table a site of the
+    /// function's own part bakes no line, so a line added above the function
+    /// leaves its digest as it was.
     ///
     /// What it spends: one formatting of the function's IR, streamed into the
     /// hasher, so nothing is allocated for it. A stub formats nothing.
@@ -4025,6 +4031,11 @@ impl<M: Backend> UnitBuilder<M> {
             std::fmt::Write::write_fmt(&mut feed, format_args!("{function:?}"))
         })
         .ok()?;
+        for site in function.sites() {
+            if !emit::line_is_placed(self.through_table, function, site) {
+                feed.0.update(&site.line().to_le_bytes());
+            }
+        }
         Some(*feed.0.finalize().as_bytes())
     }
 
@@ -4516,6 +4527,10 @@ impl Signatures {
         let mut probe_call_exit = probe_call.clone();
         probe_call_exit.params.push(AbiParam::new(types::I32));
 
+        let mut trace_push_line = probe_call.clone();
+        trace_push_line.params.push(AbiParam::new(types::I64));
+        trace_push_line.params.push(AbiParam::new(types::I32));
+
         let mut copy_count = module.make_signature();
         copy_count.params.push(AbiParam::new(ptr)); // ctx
         copy_count.params.push(AbiParam::new(types::I32)); // site
@@ -4705,6 +4720,7 @@ impl Signatures {
             probe,
             probe_call,
             probe_call_exit,
+            trace_push_line,
             copy_count,
             revoke,
             is_revoked,
@@ -4867,6 +4883,18 @@ pub fn table_slot_symbol(symbol: &str) -> String {
 pub fn table_function_symbol(name: &str) -> String {
     mangled("nvs_slot_fn_", name)
 }
+
+/// The symbol code placed per source file relocates against for the base line of the function
+/// the program names `name` (`nvs_ir::ir::Function::first_line`). The loader gives the line as
+/// the symbol's value, so a site's line is the relocation's value plus the site's offset, and
+/// neither the code's bytes nor its key carry the line.
+#[must_use]
+pub fn line_symbol(name: &str) -> String {
+    mangled("nvs_line_", name)
+}
+
+/// What every [`line_symbol`] starts with.
+pub const LINE_SYMBOL_PREFIX: &str = "nvs_line_";
 
 /// `prefix` followed by `label` with every non-alphanumeric byte escaped as
 /// `_xx` — the one mangling scheme, shared by the two symbol families that need

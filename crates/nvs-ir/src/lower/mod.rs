@@ -2665,6 +2665,9 @@ pub(crate) fn lower_method_of(
         .as_ref()
         .map_or(Ty::Void, |t| lower_decl_type(t, exprs, checked_types));
     let mut low = Lowering::of_method(name, src, ret_ty, exprs, checked_types, enums);
+    // The entry poll's site is the method's name, the first line of the method. So the base line
+    // of its sites moves with the method, and a line added above it moves no offset.
+    low.cur_stmt_span = m.name;
     let entry = low.new_block();
     let mut cur = entry;
     // Room for the receiver and every parameter, so binding them grows nothing.
@@ -3155,6 +3158,8 @@ pub fn lower_property_hook(
     let is_set = hook.kind == PropertyHookKind::Set;
     let ret_ty = if is_set { Ty::Void } else { prop_ty };
     let mut low = Lowering::new(name, Some(name), src, ret_ty, exprs, checked_types, enums);
+    // As a method's: the hook's own line is the base line of its sites.
+    low.cur_stmt_span = hook.span;
     let entry = low.new_block();
     let mut cur = entry;
     let mut env = Env::default();

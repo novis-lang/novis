@@ -285,7 +285,7 @@ impl Program {
 
 /// The version of a lowered part's format. It moves with every change to a type a stub holds,
 /// and with every change to what a part's record holds beside its stubs.
-const PART_FORMAT: u32 = 6;
+const PART_FORMAT: u32 = 7;
 
 codec_struct!(FilePart {
     methods,

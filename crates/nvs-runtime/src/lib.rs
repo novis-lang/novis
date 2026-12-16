@@ -381,7 +381,7 @@ pub use throwable::{
     SEND_ERROR_REJECTED_SLOT, SEND_ERROR_RETRY_AFTER_SLOT, SEND_ERROR_STATUS_SLOT,
     SERVER_MESSAGE_SLOT, SLOT_COUNT, SQL_SLOT, SQL_STATE_SLOT, TRY_LATER_RETRY_AFTER_SLOT, Thrown,
     ThrownClass, is_finish, nvs_raise, nvs_raise_new, nvs_raise_site, nvs_take_thrown,
-    nvs_trace_push,
+    nvs_trace_push, nvs_trace_push_line,
 };
 pub use trace_context::TraceContext;
 pub use value::{OwnedValue, Tag, Value, nvs_value_release, nvs_value_retain};

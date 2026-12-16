@@ -27,15 +27,23 @@ use nvs_render::Source;
 
 use crate::Value;
 
-/// The bytes ahead of the two strings: the one-based line, the file's length
-/// and the member's, each a little-endian `u32`, with the file's bytes and then
-/// the member's laid out immediately after.
+/// The bytes ahead of the two strings: the line word, a little-endian `u64`,
+/// then the file's length and the member's, each a little-endian `u32`, with
+/// the file's bytes and then the member's laid out immediately after. The line
+/// is the word's low 31 bits, and its high half is always zero.
+///
+/// The line word is eight bytes so that a loader can write it with one 8-byte
+/// relocation ([`take_line`]).
 ///
 /// Little-endian rather than the host's order because the unit that carries a
 /// blob and the runtime that reads it are two builds, and one fixed order means
 /// they cannot disagree about which. The swap, where a machine needs one, is
 /// paid at a producer's call and nowhere else.
-const HEADER: usize = 12;
+const HEADER: usize = 16;
+
+/// Where the line word starts in a blob, for the relocation [`take_line`]
+/// leaves to the loader.
+pub const LINE_AT: u32 = 0;
 
 /// `u32::MAX` in the member's length slot is **no member** — a producer at file
 /// scope. That is not the same fact as a member whose name is empty, and the
@@ -134,7 +142,7 @@ pub fn encode_parts(file: &str, line: u32, member: Option<&str>) -> Vec<u8> {
     let file = file.as_bytes();
     let member = member.map(str::as_bytes);
     let mut out = Vec::with_capacity(HEADER + file.len() + member.map_or(0, <[u8]>::len));
-    out.extend_from_slice(&line.to_le_bytes());
+    out.extend_from_slice(&u64::from(line).to_le_bytes());
     out.extend_from_slice(&length(file).to_le_bytes());
     out.extend_from_slice(&member.map_or(NO_MEMBER, length).to_le_bytes());
     out.extend_from_slice(file);
@@ -142,6 +150,30 @@ pub fn encode_parts(file: &str, line: u32, member: Option<&str>) -> Vec<u8> {
         out.extend_from_slice(member);
     }
     out
+}
+
+/// Zeroes the line word of `blob` and returns what a loader adds to `base` to
+/// write it again: the line minus `base`, with the word's flag bit kept.
+///
+/// Code placed per source file keeps every line out of its bytes. The blob's
+/// line word is then an 8-byte relocation at [`LINE_AT`], against the
+/// function's base line, with this addend. A line added above the function
+/// moves only the base line, so the blob's bytes and its relocation stay the
+/// same.
+///
+/// # Panics
+///
+/// Panics on a blob shorter than its line word, which [`encode`] never writes.
+#[must_use]
+pub fn take_line(blob: &mut [u8], base: u32) -> i64 {
+    let word = blob
+        .get_mut(..8)
+        .expect("a blob starts with its line word");
+    let mut bytes = [0_u8; 8];
+    bytes.copy_from_slice(word);
+    word.fill(0);
+    let line = i64::try_from(u64::from_le_bytes(bytes)).unwrap_or(i64::MAX);
+    line - i64::from(base)
 }
 
 /// One string's length as the header holds it.
@@ -198,10 +230,10 @@ unsafe fn parts<'a>(blob: *const u8) -> Option<Parts<'a>> {
     let header: [u8; HEADER] = unsafe { ptr::read_unaligned(blob.cast::<[u8; HEADER]>()) };
     let line = u32::from_le_bytes([header[0], header[1], header[2], header[3]]) & !RESTRICTED;
     let file_len = usize::try_from(u32::from_le_bytes([
-        header[4], header[5], header[6], header[7],
+        header[8], header[9], header[10], header[11],
     ]))
     .ok()?;
-    let member_len = u32::from_le_bytes([header[8], header[9], header[10], header[11]]);
+    let member_len = u32::from_le_bytes([header[12], header[13], header[14], header[15]]);
     // SAFETY: the same contract — the file's bytes follow the header, and its
     // length is what the header just said.
     let file = unsafe { slice::from_raw_parts(blob.add(HEADER), file_len) };

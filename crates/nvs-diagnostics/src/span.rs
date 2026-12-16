@@ -186,6 +186,13 @@ pub fn with_spans_hidden<R>(f: impl FnOnce() -> R) -> R {
     f()
 }
 
+/// Whether [`with_spans_hidden`] is running on this thread. A `Debug` form of a
+/// position that is not a [`Span`] reads it to write itself as `_` too.
+#[must_use]
+pub fn spans_hidden() -> bool {
+    HIDDEN.with(std::cell::Cell::get)
+}
+
 /// Attaches a [`Span`] to a value.
 ///
 /// Used where a node is otherwise just a payload — a token, an identifier, a

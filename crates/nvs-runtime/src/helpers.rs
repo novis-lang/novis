@@ -4227,6 +4227,10 @@ pub fn symbols() -> Vec<(&'static str, *const u8)> {
             (crate::throwable::nvs_trace_push as *const ()).cast::<u8>(),
         ),
         (
+            "nvs_trace_push_line",
+            (crate::throwable::nvs_trace_push_line as *const ()).cast::<u8>(),
+        ),
+        (
             "nvs_take_thrown",
             (crate::throwable::nvs_take_thrown as *const ()).cast::<u8>(),
         ),

@@ -1222,9 +1222,14 @@ fn file_of(program: &nvs_ir::Program, index: usize) -> Option<nvs_diagnostics::S
 /// with the same runtime addresses, shares that version's mapping and is not placed again.
 /// Returns the placement to hand the next version.
 ///
+/// Each function's base line is the value of its [`nvs_codegen::line_symbol`]
+/// (`nvs_ir::ir::Function::first_line`). It is one of the values [`externals`] covers, so a
+/// file whose functions moved down is placed again, and none of its functions is emitted again.
+///
 /// **What it spends,** per process: one table per program version, one word per slot, and one
 /// mapping per source file, rounded up to a page. On Windows a mapping reserves 64 KiB of
-/// address space, of which only the pages written are committed.
+/// address space, of which only the pages written are committed. Per placement, one name and
+/// one line per function with a site, freed when the placement ends.
 ///
 /// # Errors
 ///
@@ -1237,6 +1242,22 @@ pub(crate) fn place_files(
     prior: Option<&Placement>,
 ) -> Result<(Loaded, Placement), Unloadable> {
     let _place = crate::steps::start(crate::steps::Step::Place);
+    let lines: FxHashMap<String, u32> = program
+        .functions
+        .iter()
+        .filter_map(|function| {
+            let line = function.first_line()?;
+            Some((nvs_codegen::line_symbol(&function.name), line))
+        })
+        .collect();
+    let with_lines = |name: &str| {
+        if name.starts_with(nvs_codegen::LINE_SYMBOL_PREFIX) {
+            let line = usize::try_from(*lines.get(name)?).ok()?;
+            return Some(std::ptr::without_provenance(line));
+        }
+        resolve(name)
+    };
+    let resolve: &dyn Fn(&str) -> Option<*const u8> = &with_lines;
     let mut placement = Placement::after(prior);
     let shareable = prior.filter(|prior| prior.generation == placement.generation);
     let all: FxHashMap<[u8; 32], &LiteralPiece> = literals
