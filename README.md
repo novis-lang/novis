@@ -133,6 +133,7 @@ The work is in the order it is planned. The order can change.
 1. **One compiler for every command.** *Working on it now.* `nvs run`, `nvs test`, `nvs check`, the server and the editor compile your code the same way. They reuse each other's results, so no command gets slower because another command ran before it.
 2. **Faster reloads.** In development mode, the server serves a changed file within 200 ms of the save. A large program reloads as fast as a small one.
 3. **Debug viewer from the editor.** `nvs debug list` shows every debug viewer that runs. The editor opens the viewer of your workspace, also when the server runs in a container. `nvs debug open` signs your browser in once, and it stays signed in.
+4. **Route paths from the folder.** An `autoload` line can give a `routePath` template. The editor and `nvs code fill-paths` use it to write the path of every route in that folder. When you rename or move a route, its old path redirects to the new one with a 308.
 <!-- roadmap:end -->
 
 ## Contributing

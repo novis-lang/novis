@@ -1089,7 +1089,8 @@ fn a_grant_or_restriction_edit_reaches_a_warm_start() {
 /// environment hash, payload length and checksum.
 const HEADER: usize = 4 + 2 + 32 + 8 + 32;
 
-/// Every file under `dir` whose payload is a source file's record.
+/// Every file under `dir` whose payload is a source file's record. A lowered part has the same
+/// shape and magic with no reads, so a payload whose read count is zero is a part, not a record.
 fn records(dir: &Path, found: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
@@ -1098,9 +1099,12 @@ fn records(dir: &Path, found: &mut Vec<PathBuf>) {
         let path = entry.path();
         if path.is_dir() {
             records(&path, found);
-        } else if fs::read(&path)
-            .is_ok_and(|bytes| bytes.get(HEADER..HEADER + 4) == Some(&b"NVSR"[..]))
-        {
+        } else if fs::read(&path).is_ok_and(|bytes| {
+            bytes.get(HEADER..HEADER + 4) == Some(&b"NVSR"[..])
+                && bytes
+                    .get(HEADER + 4..HEADER + 8)
+                    .is_some_and(|reads| reads != [0; 4])
+        }) {
             found.push(path);
         }
     }
