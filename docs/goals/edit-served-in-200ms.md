@@ -708,6 +708,13 @@ them to `revalidate_trace`. Only the current trace narrows. A retake, another tr
 `validate = "hash"` are recorded in § *Standing decisions*. Both `stats` tests pass, with the
 `#[ignore]` gone, and the rule says a watched edit stamps each file once.
 
+`bun nv work-matrix --copies 1,16 --only serve` after `d095bc0113` (Windows): `stat` is
+192 / 2667 for `body` and 283 / 3988 for `comment`, at 81 / 1281 files. That is about two per
+file for `body` and three for `comment`. work-matrix's serve rows still stat each file more than
+once: a reload's own look plus the compare, and a third pass on `comment`. Find which before
+stage 8 judges `flat-serve`, whose bound is one per file. `unload+body` at 16 copies printed
+`no-record`, so check it once in stage 7.
+
 The acceptance sweep's nightly (run 49812671706, at `b0e86ef59c`) predates `de705af54a` and
 `ef095ead27`. Its three failures are the three the last session handled: `start_cost.rs:630`
 on Windows (4.00 allocations per token) and macOS (peak 61.68 of 59.5), and the conformance
