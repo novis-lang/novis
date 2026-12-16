@@ -1054,7 +1054,7 @@ impl Documents {
                         .files()
                         .find(|file| file.canonical().is_some_and(|loaded| *loaded == *key))
                         .is_some_and(|file| {
-                            nvs_config::cache::content_hash(file.text().as_bytes()) == content
+                            file.text_hash() == *content.as_bytes()
                         })
                 })
             })

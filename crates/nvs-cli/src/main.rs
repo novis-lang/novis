@@ -1403,7 +1403,7 @@ impl Looked {
         self.read = map
             .files()
             .filter_map(|file| {
-                let digest = nvs_config::cache::content_hash(file.text().as_bytes());
+                let digest = nvs_config::cache::Digest::from_bytes(file.text_hash());
                 Some((file.path()?.to_path_buf(), digest))
             })
             .collect();

@@ -101,11 +101,14 @@ type Files = HashMap<Arc<Path>, Arc<Entry>>;
 /// canonical path.
 type Texts = HashMap<Arc<Path>, Kept>;
 
-/// A file's text and the stamp the file had just before it was read.
+/// A file's text, the stamp the file had just before it was read, and the
+/// text's BLAKE3 hash, which a map that takes the text takes too. **What it
+/// spends:** 32 bytes per kept text.
 #[derive(Debug, Clone)]
 pub(crate) struct Kept {
     text: Arc<str>,
     stamp: Stamp,
+    hash: [u8; 32],
 }
 
 /// The texts a map takes in place of a read: this cache's own, then the
@@ -118,9 +121,10 @@ struct KnownTexts {
 }
 
 impl Known for KnownTexts {
-    fn text(&self, key: &Path) -> Option<(String, Stamp)> {
+    fn text(&self, key: &Path) -> Option<(String, Stamp, [u8; 32])> {
         let kept = self.own.get(key).or_else(|| self.server.get(key))?;
-        (Stamp::of(key) == Some(kept.stamp)).then(|| (kept.text.to_string(), kept.stamp))
+        (Stamp::of(key) == Some(kept.stamp))
+            .then(|| (kept.text.to_string(), kept.stamp, kept.hash))
     }
 }
 
@@ -280,8 +284,8 @@ impl ParseCache {
     /// after the kept text was read: a survey parses a changed file before
     /// the index marks it, and without this the analysis after the survey
     /// parsed the new text a second time. With no kept text, the parse goes.
-    /// That costs one hash of the kept text for each mark of a file with a
-    /// kept parse, and one `metadata` call when the hashes match. A parse that
+    /// That costs one `metadata` call for each mark of a file with a kept
+    /// parse whose kept text it is, since the kept text carries its hash. A parse that
     /// stays and is not of the text on disk costs nothing wrong, because the
     /// next load compares hashes and parses again.
     pub(crate) fn forget_text(&mut self, key: &Path) {
@@ -291,7 +295,7 @@ impl ParseCache {
         }
         let current = self.files.get(key).is_some_and(|entry| {
             self.texts.get(key).is_some_and(|kept| {
-                entry.hash != Digest::from_bytes(*blake3::hash(kept.text.as_bytes()).as_bytes())
+                entry.hash != Digest::from_bytes(kept.hash)
                     || Stamp::of(key) == Some(kept.stamp)
             })
         });
@@ -312,6 +316,7 @@ impl ParseCache {
             Kept {
                 text: Arc::from(text),
                 stamp,
+                hash: *blake3::hash(text.as_bytes()).as_bytes(),
             },
         );
     }
@@ -462,9 +467,7 @@ impl ParseCache {
                     .iter()
                     .find(|(made, _)| **made == **key)
                     .filter(|(_, kept)| Stamp::of(key) == Some(kept.stamp))
-                    .map(|(_, kept)| {
-                        Digest::from_bytes(*blake3::hash(kept.text.as_bytes()).as_bytes())
-                    });
+                    .map(|(_, kept)| Digest::from_bytes(kept.hash));
                 (key.as_path(), read)
             })
             .collect();
@@ -646,6 +649,7 @@ impl ParseCache {
                 Kept {
                     text: Arc::from(src.text()),
                     stamp,
+                    hash: *hash.as_bytes(),
                 },
             );
             if self.adopted.is_some() {

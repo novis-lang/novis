@@ -261,7 +261,7 @@ fn manifest_of(start: Start<'_>) -> Result<manifest::Manifest, Unwritten> {
                 names.push(file.name().to_owned());
                 reads.push(manifest::Read {
                     path: PathBuf::from(file.name()),
-                    seen: manifest::Seen::Carried(content_hash(file.text().as_bytes())),
+                    seen: manifest::Seen::Carried(Digest::from_bytes(file.text_hash())),
                 });
                 continue;
             }
@@ -272,7 +272,7 @@ fn manifest_of(start: Start<'_>) -> Result<manifest::Manifest, Unwritten> {
         names.push(file.name().to_owned());
         reads.push(manifest::Read {
             path: path.clone(),
-            seen: manifest::Seen::Source(content_hash(file.text().as_bytes())),
+            seen: manifest::Seen::Source(Digest::from_bytes(file.text_hash())),
         });
         if let Some(path) = file.path() {
             sources.insert(path.to_path_buf());

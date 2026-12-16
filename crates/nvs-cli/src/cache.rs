@@ -1160,8 +1160,10 @@ fn key_of(path: &Path) -> Option<Digest> {
 /// A unit is that graph and not one file (`front_end`'s own doc), so a key over the entry file
 /// alone would answer a stale artifact for a program whose `require`d file was the one edited —
 /// the read path's verification cannot catch that, because such a payload is this toolchain's and its
-/// checksum is correct. Each file goes in as its name, its text and its folder, each behind its
-/// length, so no two file sets can hash alike by running together. A file *renamed* moves the key,
+/// checksum is correct. Each file goes in as its name, its text's hash and its folder, the name
+/// and folder behind their lengths, so no two file sets can hash alike by running together. The
+/// text goes in as [`nvs_diagnostics::SourceFile::text_hash`], which every other reader of the
+/// round shares, so the digest hashes no text of its own. A file *renamed* moves the key,
 /// because a diagnostic's path and a throw's frame name it. A file *moved* moves the key too: a
 /// relative path given as a string literal compiles to an absolute path joined to the file's
 /// folder (`rule:programs/relative-paths-resolve-from-their-file`), so the folder is a compile
@@ -1179,10 +1181,12 @@ pub(crate) fn program_digest(
     let mut bytes = Vec::new();
     for file in files {
         let folder = nvs_types::paths::base_folder(file.src).unwrap_or_default();
-        for part in [file.src.name(), file.src.text(), folder.as_str()] {
+        for part in [file.src.name(), folder.as_str()] {
             bytes.extend_from_slice(&u64::try_from(part.len()).unwrap_or(u64::MAX).to_le_bytes());
             bytes.extend_from_slice(part.as_bytes());
         }
+        // Fixed length, so it needs no length in front of it.
+        bytes.extend_from_slice(&file.src.text_hash());
     }
     // Fixed length, after every length-prefixed file, so no file set hashes alike with it.
     bytes.extend_from_slice(&grants.digest());
@@ -1212,7 +1216,7 @@ pub(crate) fn unit_digests(files: &[nvs_types::ProgramFile<'_>]) -> Vec<Digest> 
     let _hash = crate::steps::start(crate::steps::Step::Hash);
     files
         .iter()
-        .map(|file| content_hash(file.src.text().as_bytes()))
+        .map(|file| Digest::from_bytes(file.src.text_hash()))
         .collect()
 }
 

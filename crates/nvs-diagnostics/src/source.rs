@@ -64,8 +64,10 @@ impl Stamp {
 /// read of the disk ([`SourceMap::know`]).
 pub trait Known: Send + Sync + std::fmt::Debug {
     /// The text of the file whose [`canonical_key`] is `key`, with the stamp
-    /// it was read at, where that text is still the file's.
-    fn text(&self, key: &Path) -> Option<(String, Stamp)>;
+    /// it was read at and its BLAKE3 hash, where that text is still the
+    /// file's. The hash becomes the loaded file's [`SourceFile::text_hash`],
+    /// so a kept text is hashed once, when it is kept, and not at each load.
+    fn text(&self, key: &Path) -> Option<(String, Stamp, [u8; 32])>;
 }
 
 /// One source file, with a precomputed line index.
@@ -906,13 +908,15 @@ impl SourceMap {
         // A text the caller kept, while its file still has the stamp it was
         // read at, is the file's text, and no read of the disk is counted.
         if let Some(key) = &key
-            && let Some((text, stamp)) = self.known.as_ref().and_then(|known| known.text(key))
+            && let Some((text, stamp, hash)) =
+                self.known.as_ref().and_then(|known| known.text(key))
         {
             let name = plain_path(path).display().to_string();
             let id = self.place(name, path, Some(key.clone()), text);
             let file = &mut self.files[id.index()];
             file.stamp = Some(stamp);
             file.on_disk = true;
+            file.hash = OnceLock::from(hash);
             return Ok(id);
         }
         // `rule:packaging/a-bundle-is-found-by-its-footer-before-argv-is-read`: inside a bundled executable the payload is the byte
