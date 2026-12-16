@@ -1133,6 +1133,190 @@ fn a_grant_or_restriction_edit_reaches_a_warm_start() {
     }
 }
 
+/// Each `package.toml` the grant-pass cases write in turn, on one data folder: the grant taken
+/// away, given back, `Shop\Reader` alone held to an empty line, and a line for a namespace the
+/// program does not have. The grants are in no record's key, so each warm start reads the
+/// records the one before it wrote.
+const GRANT_STEPS: [(&str, &str); 4] = [
+    ("a removed grant", "[grants]\n'Shop\\*' = []\n"),
+    ("a grant given back", GRANTED),
+    (
+        "a narrower line",
+        "[grants]\n'Shop\\*' = [\"env\"]\n'Shop\\Reader' = []\n",
+    ),
+    (
+        "a line for another namespace",
+        "[grants]\n'Shop\\*' = [\"env\"]\n'Blog\\*' = []\n",
+    ),
+];
+
+/// [`shop_tree`] with `Shop\Reader\Home`, which reads the environment, so a start under a line
+/// that does not grant `env` to `Shop\Reader` reports `E0658`.
+fn reader_tree(case: &str) -> PathBuf {
+    let dir = shop_tree(case);
+    write(
+        &dir,
+        "reader.nvs",
+        "<?nvs\nnamespace Shop\\Reader;\n\nfinal class Home {\n    public static function known(): bool {\n        return Core\\Env::get('HOME') != null;\n    }\n}\n",
+    );
+    write(
+        &dir,
+        "app.nvs",
+        "<?nvs\nrequire './shop.nvs';\nrequire './reader.nvs';\n\necho Shop\\Cart::may() ? 'true' : 'false', \"\\n\";\necho Core\\Str::upper('ok'), \"\\n\";\n",
+    );
+    write(
+        &dir,
+        "app_test.nvs",
+        "<?nvs\nrequire './shop.nvs';\nrequire './reader.nvs';\n\nuse Core\\Test;\n\nfinal class CartTest {\n    #[Test]\n    public function readsTheEnvironment(): void {\n        Test::assertSame(Shop\\Cart::may(), true);\n    }\n}\n",
+    );
+    dir
+}
+
+/// After each edit of [`GRANT_STEPS`], an `nvs check`, `nvs run` or `nvs test` that starts
+/// from the records the starts before it wrote reports what a start with an empty data folder
+/// reports, `E0658` included: the grant pass decides every site of every file on every start.
+#[test]
+fn after_a_grant_edit_a_warm_start_reports_what_a_cold_one_does() {
+    let commands: [&[&str]; 3] = [
+        &["check", "app.nvs"],
+        &["run", "app.nvs"],
+        &["test", "app_test.nvs"],
+    ];
+    for args in commands {
+        let dir = reader_tree(&format!("grant-pass-{}", args[0]));
+        let warm = nvs_repo::scratch_private("warm-grant-pass");
+        nvs(&dir, &warm, args);
+        for (kind, edited) in GRANT_STEPS {
+            write(&dir, "package.toml", edited);
+            let cold = nvs_repo::scratch_private("cold-grant-pass");
+            let fresh = outcome(&nvs(&dir, &cold, args));
+            if kind == "a removed grant" || kind == "a narrower line" {
+                assert!(
+                    fresh.1.contains("E0658"),
+                    "`nvs {}` after {kind} reports E0658: {}",
+                    args[0],
+                    fresh.1
+                );
+            }
+            assert_eq!(
+                outcome(&nvs(&dir, &warm, args)),
+                fresh,
+                "a warm `nvs {}` after {kind}",
+                args[0]
+            );
+        }
+        drop(fs::remove_dir_all(&dir));
+    }
+}
+
+/// `Core\Cap::has` returns what the namespace's line grants now, in a warm run as in a cold
+/// one, as the grant is taken away and given back. No edit checks a file again. A line no
+/// namespace of the program matches lowers no file, and a removed grant lowers only the file
+/// under it.
+#[test]
+fn after_a_grant_edit_a_warm_run_answers_cap_has_as_a_cold_one_does() {
+    let dir = shop_tree("grant-pass-cap-has");
+    let warm = nvs_repo::scratch_private("warm-cap-has");
+    let run = ["run", "--count", "app.nvs"];
+    let first = passes(&dir, &warm, &run);
+    assert!(String::from_utf8_lossy(&first.stdout).starts_with("true\n"));
+    // `app.nvs` and `shop.nvs` are lowered against each other, so the last edit, back to the
+    // first table, may find `app.nvs`'s part lowered against the other `shop.nvs`. It is not
+    // counted.
+    for (edited, says, lowered) in [
+        (
+            "[grants]\n'Shop\\*' = [\"env\"]\n'Blog\\*' = []\n",
+            "true\n",
+            Some(0),
+        ),
+        ("[grants]\n'Shop\\*' = []\n", "false\n", Some(1)),
+        (GRANTED, "true\n", None),
+    ] {
+        write(&dir, "package.toml", edited);
+        let kept = passes(&dir, &warm, &run);
+        let cold = nvs_repo::scratch_private("cold-cap-has");
+        let fresh = passes(&dir, &cold, &run);
+        assert!(String::from_utf8_lossy(&fresh.stdout).starts_with(says));
+        assert_eq!(kept.stdout, fresh.stdout, "under {edited}");
+        assert_eq!(compiled(&kept, "checked"), 0, "under {edited}");
+        if let Some(lowered) = lowered {
+            assert_eq!(compiled(&kept, "lowered"), lowered, "under {edited}");
+        }
+    }
+    drop(fs::remove_dir_all(&dir));
+}
+
+/// A tree whose package `Shop\Disk` lists `env` as optional: `Store::force` reads the
+/// environment, and the entry prints whether that throws. `line` is the package's grant line.
+fn optional_tree(case: &str, line: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("warm-start")
+        .join(case);
+    drop(fs::remove_dir_all(&dir));
+    let src = dir.join("vendor").join("shop").join("disk").join("src");
+    fs::create_dir_all(&src).expect("the target's scratch directory is writable");
+    write(
+        &src,
+        "Store.nvs",
+        "<?nvs\nnamespace Shop\\Disk;\n\nfinal class Store\n{\n    public static function force(): string\n    {\n        Core\\Env::get('HOME');\n        return \"reached\";\n    }\n}\n",
+    );
+    write(
+        &dir.join("vendor").join("shop").join("disk"),
+        "package.toml",
+        "[package]\nname = 'Shop\\Disk'\n\n[capabilities]\nrequired = []\noptional = [\"env\"]\n",
+    );
+    write(
+        &dir,
+        "app.nvs",
+        "<?nvs\nautoload('./vendor/shop/disk/src', {prefix: 'Shop\\Disk', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\ntry {\n    echo Shop\\Disk\\Store::force(), \"\\n\";\n} catch (RuntimeError $e) {\n    echo \"thrown\\n\";\n}\n",
+    );
+    write(&dir, "package.toml", line);
+    write(&dir, "nvs.toml", CONFIG);
+    dir
+}
+
+/// A capability its package lists as `optional` throws where the line does not grant it, after
+/// a grant edit, in a warm run as after a cold start: the guard is the grant pass's, and the
+/// lowered part of the file it is in is keyed on the line.
+#[test]
+fn after_a_grant_edit_an_optional_capability_throws_as_after_a_cold_start() {
+    let granted = "[grants]\n'Shop\\Disk\\*' = [\"env\"]\n";
+    let dir = optional_tree("grant-pass-optional", granted);
+    let warm = nvs_repo::scratch_private("warm-optional");
+    let run = ["run", "app.nvs"];
+    let first = passes(&dir, &warm, &run);
+    assert_eq!(String::from_utf8_lossy(&first.stdout), "reached\n");
+    for (edited, says) in [
+        ("[grants]\n'Shop\\Disk\\*' = []\n", "thrown\n"),
+        (granted, "reached\n"),
+    ] {
+        write(&dir, "package.toml", edited);
+        let cold = nvs_repo::scratch_private("cold-optional");
+        let fresh = passes(&dir, &cold, &run);
+        assert_eq!(String::from_utf8_lossy(&fresh.stdout), says, "under {edited}");
+        let kept = passes(&dir, &warm, &run);
+        assert_eq!(kept.stdout, fresh.stdout, "a warm run under {edited}");
+    }
+    drop(fs::remove_dir_all(&dir));
+}
+
+/// A `[grants]` edit checks no file again: a check record names no grant, and the grant pass
+/// decides each site from the records on every start.
+#[test]
+fn a_grant_edit_checks_no_file_again() {
+    // A check that reports an error prints no count, so the tree reads no environment.
+    let dir = shop_tree("grant-pass-checks");
+    let data = nvs_repo::scratch_private("grant-pass-checks");
+    let first = nvs(&dir, &data, &["check", "--count", "app.nvs"]);
+    assert!(compiled(&first, "checked") > 0);
+    for (kind, edited) in GRANT_STEPS {
+        write(&dir, "package.toml", edited);
+        let out = nvs(&dir, &data, &["check", "--count", "app.nvs"]);
+        assert_eq!(compiled(&out, "checked"), 0, "after {kind}");
+    }
+    drop(fs::remove_dir_all(&dir));
+}
+
 /// The size of the store's header, which the record's payload follows: magic, format version,
 /// environment hash, payload length and checksum.
 const HEADER: usize = 4 + 2 + 32 + 8 + 32;

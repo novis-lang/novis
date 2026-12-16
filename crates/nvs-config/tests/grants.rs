@@ -227,3 +227,17 @@ fn an_edited_grant_line_changes_the_unit_key_and_nothing_else_in_the_file_does()
         ))
     );
 }
+
+#[test]
+fn an_edited_grant_line_moves_the_file_digest_of_the_namespaces_under_it_alone() {
+    let before = table("[grants]\n'Shop\\*' = ['env']\n'Blog' = []\n");
+    let after = table("[grants]\n'Shop\\*' = []\n'Blog' = []\n");
+    let shop = ["Shop\\Cart"];
+    let blog = ["Blog"];
+    assert_ne!(before.file_digest(shop), after.file_digest(shop));
+    assert_eq!(before.file_digest(blog), after.file_digest(blog));
+    assert_eq!(before.file_digest([]), after.file_digest([]));
+    // A namespace that another line now matches moves its file's digest.
+    let split = table("[grants]\n'Shop\\*' = ['env']\n'Blog' = []\n'Shop\\Cart' = ['env']\n");
+    assert_ne!(before.file_digest(shop), split.file_digest(shop));
+}

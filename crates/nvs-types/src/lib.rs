@@ -231,6 +231,7 @@ pub(crate) mod this_method;
 pub mod ty;
 pub(crate) mod zones;
 
+pub use capability::grant_digests;
 pub use check::{HOOK_VALUE_PARAM, check_program, check_program_granted, check_program_partial};
 pub use core_lib::interface_implementors as core_interface_implementors;
 pub use core_lib::lower_const as core_const_arg;

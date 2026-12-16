@@ -556,6 +556,54 @@ pub(crate) fn judge(
     }
 }
 
+/// The grant digest of each of `files`, in order, which its lowered part's key
+/// folds: [`nvs_config::grants::Grants::file_digest`] over the namespaces the
+/// file declares.
+///
+/// [`judge`] reads a line only through a site's enclosing namespace, which is
+/// lexical, so a file's sites read the lines its `namespace` declarations
+/// match and nothing else of the table's lines. A site in the global
+/// namespace reads no line. So a file whose digest holds is judged alike, and
+/// lowers alike. The digest is known before the check, so a caller that finds
+/// the lowered parts before the walk gets the keys the lowering uses. Cost: one
+/// pass over the file's top-level statements and one lookup per declared
+/// namespace, per lowering.
+#[must_use]
+pub fn grant_digests(
+    files: &[crate::ProgramFile<'_>],
+    grants: &nvs_config::grants::Grants,
+) -> Vec<[u8; 32]> {
+    files
+        .iter()
+        .map(|file| {
+            let mut namespaces = Vec::new();
+            declared_namespaces(file.stmts, file.src, &mut namespaces);
+            grants.file_digest(namespaces)
+        })
+        .collect()
+}
+
+/// Pushes the name of each `namespace` declaration in `stmts` onto `out`, in
+/// order, without its leading `\`. A block's own declarations follow it.
+fn declared_namespaces<'s>(
+    stmts: &[nvs_syntax::ast::Stmt],
+    src: &'s nvs_diagnostics::SourceFile,
+    out: &mut Vec<&'s str>,
+) {
+    for stmt in stmts {
+        let nvs_syntax::ast::StmtKind::NamespaceDecl(decl) = &stmt.kind else {
+            continue;
+        };
+        if let Some(name) = &decl.name {
+            let text = src.span_text(name.span).unwrap_or_default();
+            out.push(text.strip_prefix('\\').unwrap_or(text));
+        }
+        if let Some(block) = &decl.body {
+            declared_namespaces(&block.stmts, src, out);
+        }
+    }
+}
+
 /// Decides `site` under `authority`. `file` is the `package.toml` the table
 /// was read from, which a refusal names.
 fn apply(

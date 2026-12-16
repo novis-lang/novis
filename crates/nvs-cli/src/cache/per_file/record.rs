@@ -195,12 +195,15 @@ pub(crate) fn part_path<M: std::borrow::Borrow<nvs_ext::manifest::Manifest>>(
 }
 
 /// The key of each file's lowered part, one per file of `files` in order: BLAKE3 over `rows`,
-/// the hash of every row of the program, the environment, the program's grants and
-/// restrictions (`nvs_config::grants::Grants::digest`), the file's path from `canonical`
-/// ([`part_path`]), its text digest from `texts` and whether it is the entry file. A file's
-/// lowering reads its own text, those rows and the grants alone, so a file under the same key
-/// lowers to the same IR (`nvs_ir::lower::reuse`), and the key holds in another process. A
-/// file with no such path is named by its id, which holds in this process alone.
+/// the hash of every row of the program, the environment, the file's grant digest
+/// (`nvs_types::grant_digests`), the file's path from `canonical` ([`part_path`]), its text
+/// digest from `texts` and whether it is the entry file. The grant digest covers the line
+/// each namespace the file declares matches, the restrictions, the `optional` lists and the
+/// packages' file sets, so an edit to one `[grants]` line lowers again only the files under
+/// it. A file's lowering reads its own text, those rows and those grants alone, so a file
+/// under the same key lowers to the same IR (`nvs_ir::lower::reuse`), and the key holds in
+/// another process. A file with no such path is named by its id, which holds in this process
+/// alone.
 ///
 /// Every key hashes [`Lowers::marker`] first. A part with test code is then never read by a
 /// lowering without it, or the other way round (`rule:testing/tests-never-reach-a-build`), and
@@ -215,21 +218,22 @@ pub(crate) fn lowering_keys(
     canonical: &[Option<PathBuf>],
     lowers: Lowers,
 ) -> Vec<[u8; 32]> {
-    let granted = grants.digest();
+    let granted = nvs_types::grant_digests(files, grants);
     files
         .iter()
         .zip(texts)
         .zip(canonical)
+        .zip(&granted)
         .enumerate()
-        .map(|(at, ((file, text), path))| {
+        .map(|(at, (((file, text), path), granted))| {
             let mut hasher = blake3::Hasher::new();
             hasher.update(lowers.marker());
             hasher.update(b"nvs lowered part\0");
             hasher.update(&rows);
             hasher.update(env.digest().as_bytes());
-            // A `Core\Cap::has` lowers to the capabilities its namespace holds, and a
-            // `[[restrict]]` entry decides whether a use compiles at all.
-            hasher.update(&granted);
+            // A `Core\Cap::has` lowers to the capabilities its namespace holds, an optional
+            // capability to a guard, and a `[[restrict]]` entry decides whether a use compiles.
+            hasher.update(granted);
             match path {
                 Some(path) => {
                     let path = path.as_os_str().as_encoded_bytes();
@@ -523,7 +527,8 @@ mod tests {
         hasher.update(b"nvs lowered part\0");
         hasher.update(&[5; 32]);
         hasher.update(env.digest().as_bytes());
-        hasher.update(&grants.digest());
+        // A file that declares no namespace reads no line.
+        hasher.update(&grants.file_digest([]));
         hasher.update(&[1]);
         let path = b"/srv/app/main.nvs";
         hasher.update(

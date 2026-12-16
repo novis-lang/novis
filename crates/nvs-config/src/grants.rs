@@ -137,6 +137,18 @@ impl Grant {
         }
     }
 
+    /// Hashes the line into `hasher`, each field length-prefixed.
+    fn hash(&self, hasher: &mut blake3::Hasher) {
+        hasher.update(&len(self.namespace.len()));
+        hasher.update(self.namespace.as_bytes());
+        hasher.update(&[u8::from(self.subtree)]);
+        hasher.update(&len(self.caps.len()));
+        for cap in &self.caps {
+            hasher.update(&len(cap.name().len()));
+            hasher.update(cap.name().as_bytes());
+        }
+    }
+
     /// The key's number of segments, which is what the longest match compares.
     fn depth(&self) -> usize {
         self.namespace.split('\\').count()
@@ -323,15 +335,43 @@ impl Grants {
         let mut hasher = blake3::Hasher::new();
         hasher.update(&len(self.keys.len()));
         for grant in &self.keys {
-            hasher.update(&len(grant.namespace.len()));
-            hasher.update(grant.namespace.as_bytes());
-            hasher.update(&[u8::from(grant.subtree)]);
-            hasher.update(&len(grant.caps.len()));
-            for cap in &grant.caps {
-                hasher.update(&len(cap.name().len()));
-                hasher.update(cap.name().as_bytes());
+            grant.hash(&mut hasher);
+        }
+        self.hash_beyond_lines(&mut hasher);
+        *hasher.finalize().as_bytes()
+    }
+
+    /// `BLAKE3` over what the grant verdicts of one file read: the line each of `namespaces`
+    /// matches, in order, and every part of the table that is not a line. `namespaces` are the
+    /// namespaces the file declares, so the digest moves only where a line that one of them
+    /// matches moves, or where an `optional` list, a package's file set or a `[[restrict]]`
+    /// entry moves. A file's lowered part folds it in place of [`Self::digest`], so an edit
+    /// to one line lowers again only the files under that line. Cost: one lookup per
+    /// namespace the file declares.
+    #[must_use]
+    pub fn file_digest<'n>(&self, namespaces: impl IntoIterator<Item = &'n str>) -> [u8; 32] {
+        let mut hasher = blake3::Hasher::new();
+        hasher.update(b"nvs file grants\0");
+        for namespace in namespaces {
+            hasher.update(&len(namespace.len()));
+            hasher.update(namespace.as_bytes());
+            match self.lookup(namespace) {
+                Some(grant) => {
+                    hasher.update(&[1]);
+                    grant.hash(&mut hasher);
+                }
+                None => {
+                    hasher.update(&[0]);
+                }
             }
         }
+        self.hash_beyond_lines(&mut hasher);
+        *hasher.finalize().as_bytes()
+    }
+
+    /// Hashes into `hasher` every part of the table that is not a line: the `optional` lists,
+    /// the packages' file sets and the `[[restrict]]` entries.
+    fn hash_beyond_lines(&self, hasher: &mut blake3::Hasher) {
         // Only when a package declares something optional, so every other table keeps the
         // digest it had.
         if !self.optional.is_empty() {
@@ -368,7 +408,6 @@ impl Grants {
             hasher.update(b"restrict");
             hasher.update(&restrictions);
         }
-        *hasher.finalize().as_bytes()
     }
 }
 
