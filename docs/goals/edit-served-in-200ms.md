@@ -6,7 +6,7 @@ context: [crates/nvs-cli/src/script.rs, docs/rules/config/an-edit-reaches-the-ne
 stages:
   - id: 1
     title: "every reload step is counted and timed at 1 and 16 copies, and serve-mem times a save to the request that runs it"
-    status: open
+    status: done
     context: [tools/nv/cmd/serve-mem.ts, crates/nvs-cli/src/phases.rs, crates/nvs-diagnostics/src/work.rs, crates/nvs-cli/src/reload.rs, docs/rules/testing/perf-two-mechanisms.md, docs/rules/programs/less-work-is-taken.md]
   - id: 2
     title: "a reload joins a compile of the disk it sees, a round stats each file once after the compile, and the reply comes at the swap"
@@ -401,15 +401,54 @@ count at 1 and 16 copies under `nvs serve`, `nvs test --watch` and the editor, a
   surfaces, layouts, declare, reuse, link, placement, store writes, rewatch), add it to the existing
   phases, debug build only, and to work-matrix's `steps:` line (`crates/nvs-cli/src/steps.rs`). No
   kind is added to `nvs_diagnostics::work` here (§ *New counts join the line where they turn flat*).
-- [ ] Counts: work-matrix's tool at 1 and 16 copies, for a body edit and a comment edit, under
+- [x] Counts: work-matrix's tool at 1 and 16 copies, for a body edit and a comment edit, under
   `nvs serve`, `nvs test --watch` and the editor. Each count that grows with copies is a row.
-- [ ] Times: `bun nv serve-mem --copies 16 --mode development --edit comment --served 10` with and
+- [x] Times: `bun nv serve-mem --copies 16 --mode development --edit comment --served 10` with and
   without `--reload-on-save`, on Linux (`--linux`) and Windows, and `--after-idle 3`, with each
   step's share of a round from a profile of the release server in WSL (`perf record -g` where WSL has
   `perf`; otherwise the per-thread CPU seconds serve-mem prints and a scratch timing build under
   `.agent-tmp/`, deleted after). `rule:programs/less-work-is-taken`.
-- [ ] § *Handoff* `### State` holds the table: item, count at 1 and 16 copies, time at 16 copies on
-  each platform, and the stage that takes it. An item flat and under 5 ms is dropped there.
+- [x] § *Handoff* `### State` holds the table: item, count at 1 and 16 copies, time at 16 copies on
+  each platform, and the stage that takes it. An item flat and under 5 ms is dropped there. The
+  tables are in § *Measured* below, since `### State` takes 20 lines.
+
+**Measured.** The wall checks, 16 copies, one attempt each. Linux is `--linux --steps`, Windows
+without it:
+
+| check | Linux median / max | Windows median / max |
+|---|---|---|
+| `--edit comment --served 10`, the watcher alone | 1299 / 2138 ms, steady | 2141 / 2628 ms, noisy |
+| the same with `--reload-on-save` | 2461 / 4037 ms, steady | 6678 / 12004 ms, steady |
+| `--after-idle 3` | 861 / 1763 ms, noisy | 1239 / 1392 ms, noisy |
+
+Every work item. Counts are work-matrix's, `1 / 16` copies, on Windows (`--only serve,watch,lsp`).
+Linux is the median step of a `--served` round with the watcher alone. Windows is the release
+server's `serve comment at 16` line of `work-matrix --steps`. A time in ms.
+
+| item | count, 1 / 16 | Linux | Windows | stage |
+|---|---|---|---|---|
+| four `stat` passes | `stat`: serve body 225 / 2685, comment 267 / 2727; watch body 92 / 1322 | 15.1 (`round: stat`) | - | 2 |
+| a reload stops the watcher's compile and compiles again | 2 compiles per round with `--reload-on-save` (22 `steps:` lines in 11 rounds) | 2461 against 1299 | 6678 against 2141 | 2 |
+| store writes inside the reply | `store_writes`: serve body 86 / 1286, watch body 91 / 1291 | 15.6 (`after`) | - | 2; the count follows the lowering, stage 3 and 5 |
+| `rewatch` inside the reply | not counted | 11.7 | - | 2 |
+| a round's compile that no step times | - | about 300 (`compile` 1261, the steps about 950) | - | 2 times it first |
+| a comment edit emits below it | `emitted`: comment 19 / 19, body 1 / 1 | `codegen` 177 | 1354 | 3 |
+| every file lowered | `lowered`: serve body and comment 81 / 1281, watch body 87 / 1287 | `lower` 50 | 719 | 3 finds why, 5 the reuse |
+| the watched pass reads and parses every file | watch body: `parsed` 88 / 1288, `read` 86 / 1286; serve 1 / 1 | `front` 300 | 498 | 4 |
+| `resolve_entry` | not counted | 105.5 | 224 | 4 |
+| `Grants::read`, `package::check` | not counted | 0.0, 0.3 | 0.3, 0.7 | 4, only for the `front` test |
+| hashing | not counted | 25.4 | 60.1 | 4 |
+| `Surfaces::new`, inside `check` | `checked` 1 / 1 | `check` 89.3 | 112 | 4 |
+| class layouts | not counted | 13.3 | 15.3 | 5 |
+| `declare_all`, `Reusable::reuse`, `link` | inside `codegen` and `lower`; `reused` body 684 / 10839 | - | - | 5 |
+| `place_files`' maps and call table | `placed` 1 / 1 | `place` 191.7 | 169 | 6 |
+| `Kept::of` | not counted | 1.0 | 0.9 | dropped: under 5 ms |
+| the load after the idle unload | unload: `store_reads` 73 / 1093, `placed` 70 / 1090, `stat` 10 / 25 | `place` 285, `kept` 6.9, `stat` 16.9 | `place` 514, `kept` 29.5 | 7 |
+
+The editor's rows are flat (`lsp` body and comment: 2 / 2 parsed and checked, nothing read).
+work-matrix has no `watch comment` scenario, so the watched comment edit has no row. Medians of
+each step do not add up to a round's median, so the 300 ms is an estimate. The profile the stage
+named was not taken: the step times name every step but that one.
 
 ### 2. a reload joins a compile of the disk it sees, a round stats each file once after the compile, and the reply comes at the swap
 
@@ -620,50 +659,38 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 1 has the counts and the times left. `serve-mem` has § *The wall check*'s options, and the
-step times name every reload step (`c9360d7c3c`, `crates/nvs-cli/src/steps.rs`): `steps:` gains
-`resolve`, `grants`, `package`, `layout`, `hash` and `kept`, and a server prints a `round:` line
-(`stat`, `compile`, `after`, `rewatch`). `declare_all`, `Reusable::reuse` and `Surfaces::new` stay
-inside `codegen`, `lower` and `check`; the profile names their share. The debug phases already
-cover every reload step in `front_end_in`, so they gain none. Windows, 16 copies, one attempt:
+Stage 1 is done. `serve-mem --steps` (`ba96e0fea7`) sets `NOVIS_STEP_TIMES` on the server, also
+under `--linux`, and prints each step's median from the server's log. The `cap/grants` case
+declared `int` for the `uint` `Core\Arr::count` gives; the grant pass no longer hides a refused
+call's type, so it reported an extra `E0403` (`b28365e8f7`, fixed in the case). Stage 1's
+§ *Measured* holds the wall checks and every item's count and time. On Linux a watched comment
+edit is served in a median 1299 ms; `front`, `place`, `codegen`, `resolve` and `check` are the
+largest steps, and about 300 ms of a round's compile is in no step.
 
-| check | median | maximum | yardstick |
-|---|---|---|---|
-| `--edit comment --served 10`, the watcher alone | 2141 ms | 2628 ms | noisy |
-| the same with `--reload-on-save` | 6678 ms | 12004 ms | steady |
-| `--after-idle 3` | 1239 ms | 1392 ms | noisy |
-
-The nightly of `b0e86ef59c`: `ef095ead27` takes back the 1,020 allocations the grant pass added to
-`start_cost`'s cold code call (every `Core` call built its class name), and gives macOS a peak bound
-of its own (61.68 measured, its one-worker peak is noise). The conformance timeout of
-`class/a-class-value-leaving-the-program-is-its-name-or-an-error.nvst` did not reproduce. Another
-loop, `side-release-green`, had uncommitted edits in `nvs-hir`, `nvs-lsp` and `nvs-types` that broke
-the build, so the `Kept::of` timer is committed unbuilt.
+`start_cost`'s cold code call counts 164,116 allocations at one worker here (bound 4.0 per token,
+4.10), with another loop's uncommitted edits in `nvs-lsp`'s index, `nvs-syntax`, `nvs-hir` and
+`nvs-types` in the tree, so the figure is not this goal's. The nightly of `b0e86ef59c` failed it on
+Windows (4.00, over 4) and on macOS (peak 61.68, over 59.5); `ef095ead27`, after that nightly,
+already gives macOS its own peak bound and takes back 1,020 allocations.
 
 ### Next
 
-First the nightly, then stage 1's last items.
+First the nightly's last item, then stage 2.
 
-- [ ] Build green (`crates/nvs-cli/src/cache/per_file.rs:265`, the unbuilt `Kept::of` timer):
-  `cargo clippy --all-targets -- -D warnings`. Never stage another loop's files.
-- [ ] `start_cost` headroom (`crates/nvs-cli/tests/start_cost.rs:488`, `CODE_ONE_WORKER`): CI counted
-  160,163 at `b0e86ef59c`, 184 more than this machine, so CI is likely still past 160,116 (local
-  160,019). Bisect `733fe0abd7` (159,712) to `6ec18d5caf` (159,979) for the +267 with the `at 1
-  worker(s): N allocations` line of `cargo test --test start_cost
-  a_cold_code_call_on_a_large_program_stays_within_its_counted_work -- --nocapture`, and take
-  allocations back. The bound is not raised. Bisect only with no other loop's files uncommitted.
-- [ ] `tests/conformance/cap/grants-a-package-reads-the-environment-only-with-env.nvst:1` fails
-  locally, alone too: an extra `E0403`, `Core\Arr::count` returns `uint` where the method declares
-  `int`. Find the commit that added it with `target/debug/nvs test <path>`, and fix the cause.
-- [ ] Counts (`tools/nv/cmd/work-matrix.ts:154`): `bun nv work-matrix --copies 1,16` for `serve`, `watch` and `lsp`, body and comment.
-- [ ] Times (`tools/nv/cmd/serve-mem.ts:1379`): the three runs above with `--linux`, and `NOVIS_STEP_TIMES=1` on the server for each
-  step's share of a round.
-- [ ] The table in `### State` (`docs/goals/edit-served-in-200ms.md:621`), then stage 1's status set to
-  done.
+- [ ] `start_cost` headroom (`crates/nvs-cli/tests/start_cost.rs:491`, `CODE_ONE_WORKER`): once no
+  other loop's files are uncommitted (`git status`), run `cargo test --test start_cost
+  a_cold_code_call_on_a_large_program_stays_within_its_counted_work -- --nocapture` at `HEAD`. If
+  it is past 160,116, bisect from `733fe0abd7` (159,712) for the rise and take allocations back.
+  The bound is not raised. If the next nightly is green on it, tick this.
+- [ ] `crates/nvs-cli/src/steps.rs:65` (`Step`): stage 2 first times the untimed 300 ms of a
+  round's compile with one more step, then `bun nv serve-mem --copies 16 --mode development --edit
+  comment --served 10 --steps --linux`.
+- [ ] Stage 2's items in order (`crates/nvs-cli/src/reload_endpoint.rs:328`, `want`;
+  `crates/nvs-cli/src/script.rs:2334`, `revalidate_now`, `want_for`, `revalidate_trace`, `unsettled`,
+  `looks`, `moved`, `store_after_swap`, `rewatch`). Re-find each with `bun nv peek --locate`.
 
-`start_cost`'s `a_cold_code_call_on_a_large_program_stays_within_its_counted_work` may still be red
-on Windows CI, and the `cap/grants-a-package-reads-the-environment-only-with-env.nvst` case is red.
-Every acceptance check is red until its stage lands its tests.
+Every acceptance check is red until its stage lands its tests. `start_cost`'s
+`a_cold_code_call_on_a_large_program_stays_within_its_counted_work` may still be red on CI.
 `flat-serve` stays red until stage 8 and joins the floor then.
 
 ### Backlog

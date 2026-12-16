@@ -26,6 +26,11 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **An environment variable set on Windows does not reach a `--linux` run, so the tool takes a
+  flag for it.** In `edit-served-in-200ms` stage 1, `NOVIS_STEP_TIMES=1` had to reach the server
+  inside WSL, and `lib/wsl-run.ts` forwards the arguments alone. `serve-mem --steps` sets it inside
+  the run and prints each step's median from the server's log. See `tools/nv/cmd/serve-mem.ts`,
+  `printStepShares`.
 - **A raw HTTP client against the registry copy sends the host it connects to.** In
   `edit-served-in-200ms` stage 1, `serve-mem --served` waited 60 s for an edit that had swapped,
   because every answer was a `421` to `host: x`. Print the last answer's head when a wait runs out.
