@@ -1367,7 +1367,7 @@ impl<'a> Reader<'a> {
         let requests = self.occurrences()?;
         let unfollowed = self.occurrences()?;
         let constructs = self.occurrences()?;
-        let written = self.strings()?;
+        let written = self.shared_strings()?;
         let n = self.count(least::SPAN)?;
         let mut queries = Vec::with_capacity(n);
         for _ in 0..n {

@@ -2209,7 +2209,8 @@ fn no_reads() -> Arc<nvs_hir::Uses> {
 
 /// The symbol `member` is written as in a uses set (`nvs_hir::uses`), or
 /// `None` for a member that is not a property, a method or a constant. The
-/// symbol is one allocation, and a fold shares it.
+/// symbol is shared with every other use of the name on this thread
+/// ([`nvs_hir::uses::shared_name`]), and a fold shares it.
 fn member_symbol(member: &ClassMember, qname: &QName, src: &SourceFile) -> Option<Arc<str>> {
     let (sigil, name) = match &member.kind {
         ClassMemberKind::Property(p) => ("$", strip_sigil(span_text(src, p.name))),
@@ -2220,7 +2221,7 @@ fn member_symbol(member: &ClassMember, qname: &QName, src: &SourceFile) -> Optio
     let parts = [qname.as_str(), "::", sigil, name];
     Some(nvs_hir::qname::with_joined(
         parts.into_iter(),
-        |text: &str| Arc::from(text),
+        nvs_hir::uses::shared_name,
     ))
 }
 

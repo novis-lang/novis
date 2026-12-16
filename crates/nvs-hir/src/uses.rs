@@ -370,7 +370,9 @@ fn insert_member(set: &mut FxHashSet<Arc<str>>, owner: &str, member: &str) {
 }
 
 /// `key` as a string [`SHARED`] shares, made and kept there on its first use.
-fn shared_name(key: &str) -> Arc<str> {
+/// The index's member names go through it too, so a name the check recorded
+/// and the index posts is one allocation.
+pub fn shared_name(key: &str) -> Arc<str> {
     SHARED.with(|shared| {
         let mut shared = shared.borrow_mut();
         if let Some(name) = shared.get(key) {

@@ -485,6 +485,8 @@ struct Ratios {
 
 /// A cold `nvs code refs` at one worker measured 54.19 to 54.95 bytes per source byte and 3.99
 /// to 4.00 allocations per token, 159,668 to 160,019 on Windows, with 1 parse and 1 load per file.
+/// Each `Owner::member` name the check, the surfaces' fold and the index spell is one allocation
+/// per thread, which brought the call to 159,196, 3.98 per token.
 /// The capability sites a file's check records for the grant pass add about 40 allocations, and a
 /// call that needs no capability allocates nothing. On macOS the same call peaked at 61.68 bytes
 /// per source byte, so its peak bound is that figure plus 10%. The allocations are the same there.

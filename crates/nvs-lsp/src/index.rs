@@ -656,9 +656,10 @@ pub(crate) struct Indexed {
     /// run of letters, digits and underscores that starts with a letter or an
     /// underscore. [`SymbolIndex::unused`] counts a declaration whose name is
     /// one of them as used, because a name in a string may be read by a tool
-    /// the index cannot follow. It costs one string per distinct word per
-    /// file, for as long as the file is indexed.
-    pub(crate) written: Vec<String>,
+    /// the index cannot follow. It costs one shared string per distinct word
+    /// per file, for as long as the file is indexed, and the posting of a
+    /// word shares it.
+    pub(crate) written: Vec<Arc<str>>,
     /// Every call a recorded request can name by line (`nvs_types::core_records_site`), as the
     /// start and end of the call expression, in source order: the sites the recorded lens reads
     /// (`rule:ide/a-query-lens-shows-what-one-recorded-request-ran-at-a-site`).
@@ -765,7 +766,7 @@ impl Indexed {
         shrink_occurrences(&mut self.requests);
         shrink_occurrences(&mut self.unfollowed);
         shrink_occurrences(&mut self.constructs);
-        shrink_strings(&mut self.written);
+        self.written.shrink_to_fit();
         self.queries.shrink_to_fit();
         if let Some(code) = self
             .first_error
@@ -4417,7 +4418,7 @@ impl SymbolIndex {
             add(&mut self.by_unfollowed, symbol, (Arc::clone(&key), at));
         }
         for (at, word) in indexed.written.iter().enumerate() {
-            add(&mut self.by_written, word, (Arc::clone(&key), at));
+            add_shared(&mut self.by_written, word, (Arc::clone(&key), at));
         }
         for (at, name) in indexed.uses.iter().flat_map(|uses| &uses.used).enumerate() {
             add_shared(&mut self.by_used, name, (Arc::clone(&key), at));
@@ -5066,7 +5067,7 @@ fn record(
 /// Every word the string literals of `file` write, each once and sorted, as
 /// [`Indexed::written`] keeps them. It reads each token as the lexer makes
 /// it, so it keeps no list of them.
-fn written_words(file: &SourceFile) -> Vec<String> {
+fn written_words(file: &SourceFile) -> Vec<Arc<str>> {
     let mut words = BTreeSet::new();
     let mut lexer = Lexer::new(file);
     let mut diags = Diagnostics::new();
@@ -5087,7 +5088,7 @@ fn written_words(file: &SourceFile) -> Vec<String> {
             }
         }
     }
-    words.into_iter().map(str::to_owned).collect()
+    words.into_iter().map(Arc::from).collect()
 }
 
 /// Builds `map` again from its own entries, so its nodes depend on its
@@ -6052,10 +6053,13 @@ impl Methods<'_> {
     }
 }
 
-/// [`member_symbol`] as one shared string, made in one allocation.
+/// [`member_symbol`] as one shared string, shared with every other use of the
+/// name on this thread ([`nvs_hir::uses::shared_name`]).
 fn shared_member_symbol(class: &str, file: &SourceFile, name: Span) -> Option<Arc<str>> {
     let spelling = text_of(file, name);
-    (!spelling.is_empty()).then(|| joined([class, "::", spelling]))
+    (!spelling.is_empty()).then(|| {
+        nvs_hir::qname::with_joined([class, "::", spelling].into_iter(), nvs_hir::uses::shared_name)
+    })
 }
 
 /// The names `qname` directly extends or implements, spelled the way the
@@ -7029,7 +7033,7 @@ fn type_names(ty: &Type, found: &mut Vec<Span>, qualified: &mut Vec<(Span, Span)
 
 /// What one resolved use names, spelled the module doc's way.
 /// A type's name shares the resolved `QName`'s text, and a member's is
-/// copied once per file through `spelled`.
+/// copied once per thread through `spelled`.
 fn symbol_of(target: &Target<'_>, spelled: &mut Spelled) -> Arc<str> {
     match target {
         Target::Type(qname) => qname.shared(),
@@ -7057,13 +7061,15 @@ impl Spelled {
         Self(SPELLED.take())
     }
 
-    /// `parts` joined, shared with an earlier use of the same name in the file.
+    /// `parts` joined, shared with an earlier use of the same name in the file,
+    /// and with the thread's names from earlier files and their checks
+    /// ([`nvs_hir::uses::shared_name`]).
     fn of<const N: usize>(&mut self, parts: [&str; N]) -> Arc<str> {
         nvs_hir::qname::with_joined(parts.into_iter(), |text| {
             if let Some(kept) = self.0.get(text) {
                 return Arc::clone(kept);
             }
-            let kept: Arc<str> = Arc::from(text);
+            let kept = nvs_hir::uses::shared_name(text);
             self.0.insert(Arc::clone(&kept));
             kept
         })
