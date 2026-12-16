@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-types/src/intrinsics.rs, crates/nvs-types/src/check.rs, crates/nvs-cli/src/main.rs, crates/nvs-cli/tests/warm_start.rs]
   - id: 4
     title: "one key function serves the CLI and the editor"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/main.rs, crates/nvs-lsp/src/document.rs, crates/nvs-lsp/src/file_key.rs, docs/rules/ide/one-change-graph-answers-every-caller.md, docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md, docs/rules/packaging/a-restriction-limits-where-a-declaration-is-used.md, crates/nvs-cli/tests/warm_start.rs]
   - id: 5
     title: "the editor writes a saved file's record as its analysis settles"
@@ -185,9 +185,18 @@ checked result, or a read the record already compares. Stage 4 writes this table
 | `left-out-routes`' declaration-only route rows of a left-out file | neither | A left-out file has no check output, so it reads and writes no record. Its rows are the editor's table part. |
 | The test-code set (`Env::test_code`) | the record's reads | A used row carries its attributes, `#[TestOnly]` included. Whether the using file is test code comes from its autoload features, which are in the per-file key part. |
 
+| This build's own tables: `nvs_config::settable`'s keys (`crates/nvs-types/src/capability.rs:281`) and each extension manifest's implied capabilities (`ext_lib.rs:483`) | the store's environment, and the extension digest | Both are carried by the binary or the manifest, so `env_hash` and the extension digest already cover them. |
+
 A configuration key the checker reads that is not in this table is in the key, by default. Stage 4's
-first item has an `Explore` subagent list every field of `nvs_types::Env` (`lib.rs:455`) and every
-configuration read under `crates/nvs-types/src`, and each one not above is added here and to the key.
+inventory of every field of `nvs_types::Env` and every configuration read under
+`crates/nvs-types/src` found no input outside this table but the row above. The package-file read
+`own_file_word` (`capability.rs:872`) is the grant pass's, inside `judge`.
+
+Stage 4 found the CLI and the editor keyed records apart before it: the CLI hashed the manifests'
+text and the restrictions in one hasher, the editor hashed the digest of that text and then the
+restrictions. `nvs_lsp::records::extensions` and `front` are now the one digest for both, and
+`Front` adds the per-file part. A file in no package with every feature keeps the shared part
+alone, so it costs nothing where unused.
 
 **The grant pass.** The namespace check today runs inside each body's check: `reject_ungranted_call`
 (`crates/nvs-types/src/capability.rs:388`) reports `E0658`, records a guard for an optional
@@ -480,22 +489,22 @@ entry leave `front_key`.
 and every configuration read under `crates/nvs-types/src`, as `file.rs:NN` and one line each. The
 session adds each one the inventory lacks.
 
-- [ ] `crates/nvs-lsp/src/records.rs:69`: `front` builds the shared part from the extension digest
+- [x] `crates/nvs-lsp/src/records.rs:69`: `front` builds the shared part from the extension digest
   and the restrictions digest, and `key` adds the per-file part: the file's package and its autoload
   features. `rule:packaging/an-artifact-is-one-immutable-content-addressed-file`.
-- [ ] `crates/nvs-cli/src/main.rs:1999` and `:1601`: `front_key` is deleted, and the call uses
+- [x] `crates/nvs-cli/src/main.rs:1999` and `:1601`: `front_key` is deleted, and the call uses
   `front`. `crates/nvs-lsp/src/document.rs:2367` and `:2201`: `shared_key` is deleted, and the call
   uses `front`. `crates/nvs-lsp/src/file_key.rs:220`: `base` is the same digest.
-- [ ] `crates/nvs-lsp/src/records.rs:356`: `the_cli_and_the_editor_key_a_record_alike`, beside
+- [x] `crates/nvs-lsp/src/records.rs:356`: `the_cli_and_the_editor_key_a_record_alike`, beside
   `a_record_payload_reads_back_and_a_cut_one_is_a_miss`. Then `cargo test --lib the_cli_and_the_editor`
   once.
-- [ ] `crates/nvs-cli/tests/warm_start.rs:892`: the four tests of the check `one-key`. The last
+- [x] `crates/nvs-cli/tests/warm_start.rs:892`: the four tests of the check `one-key`. The last
   edits each input of the inventory in turn between two starts: an extension pin, a `[[restrict]]`
   entry, a `[grants]` line, an optional split, a backtracking policy, a `[capabilities]` block, a
   file's autoload features, a package's file list. Each warm start reports what a cold one does.
   Then `cargo test --test warm_start a_run_after a_test_after_a_check a_server_start_after
   after_every_input` once.
-- [ ] `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md:93`: the record's key is the
+- [x] `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md:93`: the record's key is the
   inventory's key rows, and the table's other rows say where each input is decided.
   `docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md:23` and
   `docs/rules/ide/one-change-graph-answers-every-caller.md:36` name the one key. The module docs of
@@ -588,40 +597,40 @@ content*.
 
 ### State
 
-Stages 1, 2 and 3 are done. `[regex] backtracking` is out of `env_hash`, so a policy edit
-checks no file again: `after_a_backtracking_edit_a_warm_check_reports_what_a_cold_one_does`
-asserts `checked=0` on every passing warm check, and passes (run once by name). The policy is
-a field of `back_end::Settings` (`crates/nvs-cli/src/back_end.rs:43`), required by each
-constructor, and the manifest's key folds it (`manifest::key`, `whole::prepare`,
-`whole::unchanged`; `nvs build --compile` passes its own). A server reload that changes the
-policy drops every held unit (`Compiler::rekey_to`, `crates/nvs-cli/src/script.rs:2078`), and
-`nvs_config::reload` counts that wave in `invalidated`. `live_config`'s
-`a_changed_regex_backtracking_takes_the_next_compile` passes (run once by name). The rules
-`config/the-extension-set-is-in-every-unit-key` and `core-classes/regex-compile-time-tiering`
-say where the policy went. Nightly run 49663645767's reds were handled before: the Miri timeout
-by 3fac7f070b, aarch64 a lost runner. If aarch64 repeats, run `nvs-runtime`'s unit binary alone
-there.
+Stages 1 to 4 are done. One function keys every record: `nvs_lsp::records::extensions` digests
+the manifests, `records::front` folds that with `Restrictions::digest`, and `records::Front`
+adds each file's package and `autoload` features where it has them
+(`crates/nvs-lsp/src/records.rs:71`). `seed`, `prepare`, `prepare_each` and
+`graph::RecordWriter` take a `&Front`. The CLI (`crates/nvs-cli/src/main.rs:1651`) and the editor
+(`crates/nvs-lsp/src/document.rs:2204`) build it the same way; `front_key`, `HashWriter` and
+`shared_key` are gone, and the tree cache's `Extensions::of` takes `records::extensions`. Before
+this, the two digests differed, so the editor and the CLI never shared a record. The inventory
+found nothing new; the settable table and the manifests' implied capabilities are a row now.
+Ran once by name, green: `the_cli_and_the_editor_key_a_record_alike` and the four `one-key`
+tests in `warm_start.rs` (`a_run_after_a_check_checks_no_file`,
+`a_test_after_a_check_checks_no_unchanged_file`, `a_server_start_after_a_run_checks_no_file`,
+`a_warm_start_reports_what_a_cold_one_does_after_every_input_moves`). The rules
+`a-warm-hit-skips-codegen-not-the-front-end` (the inventory table),
+`an-artifact-is-one-immutable-content-addressed-file` and `one-change-graph-answers-every-caller`
+name the one key, and the chapters are rendered. Nightly run 49663645767's reds were handled
+earlier (Miri by 3fac7f070b, aarch64 a lost runner); the sweep named the same run again.
 
 ### Next
 
-Stage 4, one key function. Gate: stage 3 is done.
+Stage 5, the editor writes a saved file's record as its analysis settles. Gate: stage 4 is done.
 
-- [ ] `crates/nvs-types/src/lib.rs:455`: the **Split:** first. An `Explore` subagent lists every
-  field of `nvs_types::Env` and every configuration read under `crates/nvs-types/src`, as
-  `file.rs:NN` and one line each. Add each one the inventory lacks.
-- [ ] `crates/nvs-lsp/src/records.rs:69`: `front` builds the shared part; `key` adds the per-file
-  part (the file's package and its autoload features).
-- [ ] `crates/nvs-cli/src/main.rs:2110` (`front_key`, called at `:1651`) and
-  `crates/nvs-lsp/src/document.rs:2437` (`shared_key`, called at `:2204`) are deleted; both
-  callers use `front`. `crates/nvs-lsp/src/file_key.rs:220`: `base` is the same digest.
-- [ ] `crates/nvs-cli/tests/warm_start.rs:892` and `crates/nvs-lsp/src/records.rs:356`: the tests
-  and the rule rewrites stage 4's items name.
+- [ ] `crates/nvs-lsp/src/document.rs:403` (`save_records`): it takes a filter, and a settle's end
+  calls it for the files the settle checked whose buffer equals the disk. `unsaved` now keeps each
+  file's own front key (`Front::of`), so the write needs no `Front`. Find the publish site with
+  `bun nv peek --locate publish_diagnostics`.
+- [ ] `crates/nvs-lsp/src/document.rs:345`, `:382` and `crates/nvs-lsp/src/records.rs:35`: the
+  idles' docs and the module doc.
+- [ ] `crates/nvs-cli/tests/shared_records.rs:1` (new): the three `editor-writes` tests.
+- [ ] `docs/rules/ide/one-change-graph-answers-every-caller.md:65`,
+  `docs/rules/programs/memory-comes-back-to-its-baseline.md:112`, then `bun nv rules --render`.
 
-Expected red: `regex_backtracking_is_not_in_the_environment_hash` replaced
-`regex_backtracking_is_in_the_environment_hash` in `crates/nvs-config/tests/request.rs`, and
-both ran green. Unit tests that read a host or backtracking diagnostic's position among a
-file's diagnostics may see it later in the list, since the pass appends after the file's own;
-stage 9's verify names any.
+Expected red: none known. A unit test that built a `RecordWriter` or called `records::seed` with a
+`&[u8; 32]` would not compile, and clippy over all targets is green, so none does.
 
 ### Backlog
 
