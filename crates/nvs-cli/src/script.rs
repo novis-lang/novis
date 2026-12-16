@@ -2621,6 +2621,9 @@ impl Compiler {
         // Dropped on every way out below, after the compile's memory, and on
         // the finished path the unit it replaced, are freed.
         let _return_freed = ReturnFreed::start();
+        // Taken before the compile reads anything: a stamp older than this
+        // vouches for what the compile read ([`Self::moved`]).
+        let began = SystemTime::now();
         // The last stop point is here, before the pointer may move. The work is
         // counted on this thread, which runs the whole compile.
         crate::steps::reset();
@@ -2636,7 +2639,7 @@ impl Compiler {
         let first = crate::take_first_error();
         // A stopped compile publishes nothing. Its waiters find no unit, and one
         // of them claims the key again. Its work is one `debug` record.
-        let Some((outcome, trace)) = compiled else {
+        let Some((outcome, mut trace)) = compiled else {
             self.release(&key, &flight);
             drop(landing);
             self.report_stopped(written, "outdated", files);
@@ -2650,7 +2653,7 @@ impl Compiler {
         // looks again and compiles the tree once it is quiet. A request only
         // compiles a path with nothing else to serve, so it keeps what it read.
         let (moved, again) = nvs_diagnostics::work::counted(|| {
-            background && self.moved(written, observed.content_hash, &trace)
+            background && self.moved(written, observed.content_hash, &mut trace, began)
         });
         files += again;
         if moved {
@@ -2898,23 +2901,69 @@ impl Compiler {
     /// Whether the tree behind a compile of `written` at `content` moved while
     /// that compile ran: the entry file no longer holds `content`, the entry
     /// path resolves through its links to another file, or a file, probe or
-    /// listed directory in `trace` no longer holds what the compile found there
-    /// ([`describes_the_disk`]).
+    /// listed directory in `trace` no longer holds what the compile found there.
+    ///
+    /// It is also where a background compile's trace gets its stamps. The
+    /// compile took none ([`looks`]), so this compare is the round's one `stat`
+    /// per file and listed directory after the compile. A stamp older than
+    /// `began`, taken before the compile read anything, vouches for the read
+    /// ([`vouching`]), and its file is not read again. Every other file is read
+    /// and hashed, and keeps no stamp, so the next check reads it.
     ///
     /// **What it costs:** one read of the entry file, one resolution of its
-    /// path, and the `stat`s of one check of the trace, per background compile.
-    fn moved(&self, written: &Path, content: Digest, trace: &Trace) -> bool {
+    /// path, one `stat` per probe, file and listed directory of the trace, and
+    /// a read or a listing only where the stamp cannot vouch (or every one,
+    /// under `validate = "hash"`), per background compile.
+    fn moved(&self, written: &Path, content: Digest, trace: &mut Trace, began: SystemTime) -> bool {
         let _stat = crate::steps::round(crate::steps::Round::Stat);
         let entry_holds =
             std::fs::read(written).is_ok_and(|source| content_hash(&source) == content);
-        !entry_holds
-            || describes_the_disk(
-                written,
-                trace,
-                self.revalidation().validate,
-                SystemTime::now(),
-            )
-            .is_none()
+        if !entry_holds {
+            return true;
+        }
+        if let Some(real) = &trace.real
+            && real_path(written) != *real
+        {
+            return true;
+        }
+        if trace
+            .answers
+            .iter()
+            .any(|(probed, existed)| nvs_diagnostics::work::stat(probed).is_ok() != *existed)
+        {
+            return true;
+        }
+        let trusts = self.revalidation().validate == Validate::Mtime;
+        for read in &mut trace.files {
+            let Some(digest) = read.digest else {
+                // A miss moved the moment anything is there.
+                nvs_footprint::exists(&read.path);
+                if nvs_diagnostics::work::stat(&read.path).is_ok() {
+                    return true;
+                }
+                continue;
+            };
+            let stamp = vouching(stamp_of(&read.path), began);
+            if !(trusts && stamp.is_some()) {
+                nvs_footprint::file(&read.path);
+                let holds = std::fs::read(&read.path)
+                    .is_ok_and(|source| content_hash(&source) == digest);
+                if !holds {
+                    return true;
+                }
+            }
+            read.stamp = stamp;
+        }
+        for listed in &mut trace.listed {
+            let stamp = vouching(stamp_of(&listed.dir), began);
+            if !(trusts && stamp.is_some())
+                && nvs_hir::autoload::listed_names(&listed.dir) != listed.names
+            {
+                return true;
+            }
+            listed.stamp = stamp;
+        }
+        false
     }
 
     /// Takes `flight`'s placeholder out of the table, where it is still there,
@@ -3410,7 +3459,7 @@ impl Compiler {
             reads,
             listed,
             probes,
-        } = looks(&looked, Some(&real), started);
+        } = looks(&looked, Some(&real), under.is_none().then_some(started));
         // A check that found parts may have left facts encoded in the session, and only the
         // session can decode them, so it is held until the lowering ends.
         let mut held = Held {
@@ -3643,7 +3692,11 @@ struct Looks {
 
 /// `looked` as a [`Trace`]'s parts. A file read at `skip` is left out, and a
 /// stamp is kept only where it can vouch for a read that began at `started`.
-fn looks(looked: &crate::Looked, skip: Option<&Path>, started: SystemTime) -> Looks {
+///
+/// With no `started`, no file and no listed directory is `stat`ed, and none
+/// keeps a stamp: a background compile takes its stamps in the compare after
+/// it ([`Compiler::moved`]), so its round `stat`s each of them once.
+fn looks(looked: &crate::Looked, skip: Option<&Path>, started: Option<SystemTime>) -> Looks {
     let _stat = crate::steps::round(crate::steps::Round::Stat);
     let answers = looked
         .probed
@@ -3656,7 +3709,7 @@ fn looks(looked: &crate::Looked, skip: Option<&Path>, started: SystemTime) -> Lo
         .filter(|(read, _)| Some(read.as_path()) != skip)
         .map(|(read, digest)| Read {
             path: read.clone(),
-            stamp: vouching(stamp_of(read), started),
+            stamp: started.and_then(|started| vouching(stamp_of(read), started)),
             digest: Some(*digest),
         })
         .chain(looked.missed.iter().map(|missed| Read {
@@ -3669,7 +3722,7 @@ fn looks(looked: &crate::Looked, skip: Option<&Path>, started: SystemTime) -> Lo
         .listed
         .iter()
         .map(|listing| Listed {
-            stamp: vouching(stamp_of(&listing.dir), started),
+            stamp: started.and_then(|started| vouching(stamp_of(&listing.dir), started)),
             dir: listing.dir.clone(),
             names: listing.names.clone(),
         })
@@ -4111,7 +4164,7 @@ impl Watched {
             reads,
             mut listed,
             probes,
-        } = looks(looked, synthesized.then_some(written), started);
+        } = looks(looked, synthesized.then_some(written), Some(started));
         listed.extend(dirs.iter().map(|dir| Listed {
             dir: dir.clone(),
             stamp: vouching(stamp_of(dir), started),
