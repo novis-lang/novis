@@ -114,7 +114,10 @@ queue's crew and the exporters' watch on the core that ticks still look for a re
 compact results, the type table, the interner and the kept code go, and they are read back from the
 data folder's store (`packaging/a-warm-hit-skips-codegen-not-the-front-end`) by the next change or
 request, which reads only what it needs. Nothing that grew with the work survives the long idle, so the
-resting heap does not depend on history. A program unit no request used in the long idle leaves the
+resting heap does not depend on history. In the editor, a settle writes the record of each file whose
+text is on disk as soon as it is published, so between two idles only the files of an unsaved buffer
+wait for a write, and the long idle drops them with the rest
+(`ide/one-change-graph-answers-every-caller`). A program unit no request used in the long idle leaves the
 table once no request holds it (`config/a-request-keeps-the-unit-it-resolved`). Its next request
 compiles it as a first request does, with the front end of every unchanged file skipped by the store.
 The open documents' results stay: the developer is looking at them.

@@ -43,8 +43,11 @@
 //! The one home of this format. `nvs check` and `nvs serve` read and write it through the data
 //! folder's store, and so does `nvs lsp`, which hands the server that store
 //! ([`crate::serve_with`]). The editor writes the record of each file its server-thread analyses
-//! checked when the short or the long idle frees that file's output, and reads them back after
-//! the long idle (`crate::Documents::long_idle`).
+//! checked once the settle's diagnostics are published, where the text it checked is the file on
+//! disk (`crate::Documents::save_settled`). So `nvs check` after a save checks no file the editor
+//! settled. An unsaved buffer's file has no record. The short and the long idle write what is the
+//! disk's by then, and the editor reads the records back after the long idle
+//! (`crate::Documents::long_idle`).
 
 use std::path::{Path, PathBuf};
 

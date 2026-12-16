@@ -2481,6 +2481,16 @@ checks each body once, however many entries read it. What they take from disk is
 the data folder's store, which names no process's ids and is trusted as the store's code is
 ([`packaging/a-warm-hit-skips-codegen-not-the-front-end`](packaging.md#packaging-a-warm-hit-skips-codegen-not-the-front-end)).
 
+**The editor writes a file's record once a settle's diagnostics are sent, where the text it checked is
+the file on disk** (`Documents::save_settled`). So `nvs check` after a save, a disk change or the
+workspace index's settle checks no file the editor settled, and the editor reads every record the CLI
+wrote. An unsaved buffer's record is never written: no CLI command reads that text, and one record per
+edit would grow the store with the edits. The write runs on the server's thread after the send, so a
+request waits on no disk write. The short and the long idle write what is on disk by then and drop the
+rest. Cost: one encode and one store write per saved file checked, and one read and hash of the file
+under each open buffer a settle checked. Only check records are written: the lowered parts the editor
+keeps for its copy warnings stay in its graph.
+
 **A rename asks the graph twice and pays once per reached file.** "Before" is the error counts each
 indexed file keeps, per code (`Indexed::error_counts`, in the index file too), so it costs nothing on an
 unchanged tree. "After" overlays the rewrites on the caller's thread and checks the rewritten, moved and

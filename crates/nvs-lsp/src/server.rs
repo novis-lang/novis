@@ -1531,7 +1531,9 @@ fn log_panicked(connection: &Connection, index: &mut SymbolIndex) -> Result<(), 
 /// What follows once the index has no entry waiting: the completion files are
 /// checked against the whole index, the client is told the file kinds may have
 /// changed. Whether a lens moved is the next turn's, which finds nothing
-/// waiting ([`refresh_moved_lenses`]).
+/// waiting ([`refresh_moved_lenses`]). Then the record of each file the
+/// settle checked whose text is the disk's is written
+/// ([`Documents::save_settled`]).
 ///
 /// # Errors
 ///
@@ -1559,6 +1561,8 @@ fn settled(
     connection
         .sender
         .send(Notification::new(file_kinds::CHANGED.to_owned(), ()).into())?;
+    // Last, so the client waits on no disk write.
+    documents.save_settled();
     Ok(())
 }
 
@@ -5491,6 +5495,8 @@ fn publish(
         documents.keep(&uri, analysed);
     }
 
+    // After the sends, so the client waits on no disk write.
+    documents.save_settled();
     Ok(())
 }
 

@@ -195,9 +195,12 @@ pub struct Documents {
     store: Option<Arc<dyn crate::Store>>,
     /// Each file an analysis on this thread checked since its record was last
     /// written, with its canonical path, its text digest and the front-end key
-    /// it was checked under. The short and the long idle write their records
-    /// before they free the outputs ([`save_records`](Self::save_records)).
-    /// It spends one path and 64 bytes per file checked between two idles.
+    /// it was checked under. A settle's end writes the record of each one whose
+    /// text is the disk's ([`save_settled`](Self::save_settled)), and keeps
+    /// the rest: the files of an unsaved buffer. The short and the long idle
+    /// write what is the disk's by then and drop the rest. It spends one path
+    /// and 64 bytes per file checked and not written, at most one per open
+    /// buffer between two idles.
     unsaved: RefCell<FxHashMap<SourceId, Unsaved>>,
     /// The declarations of its test folder, for each plain file whose analysis
     /// needed them (`nvs_hir::lenders::Lent`). Shared with every [`Snapshot`],
@@ -342,7 +345,8 @@ impl Documents {
     /// is looking at them. The next analysis that reads a freed file parses
     /// and checks it again, as a cold one does.
     pub fn idle(&self) -> usize {
-        self.save_records();
+        self.save_settled();
+        self.unsaved.borrow_mut().clear();
         let needed: HashSet<&Path> = self
             .graphs
             .values()
@@ -366,11 +370,13 @@ impl Documents {
     /// (`rule:programs/memory-comes-back-to-its-baseline`). What stays is a
     /// function of the tree and of the open buffers alone: the buffers, the
     /// files each one's program read, the lenders and the hashes last sent.
-    /// The record of each file checked since the last idle is written to the
-    /// store first, so the next analysis reads the outputs of the files it
-    /// does not change back from the store, and checks only the files it
-    /// changed, as a warm one does. It parses each file it reads again, and
-    /// the next tokens request answers in full.
+    /// The record of each file checked since the last settle whose text is the
+    /// disk's is written to the store first, as a settle writes it, so the next
+    /// analysis reads the outputs of the files it does not change back from the
+    /// store, and checks only the files it changed, as a warm one does. An
+    /// unsaved buffer's file has no record, so the next analysis checks it
+    /// again. It parses each file it reads again, and the next tokens request
+    /// answers in full.
     ///
     /// The lenders are copied into a new list. A walk grows each list it
     /// fills, and a shared list that changes is copied at its length, so
@@ -379,7 +385,7 @@ impl Documents {
     /// Cost: one copy of the lenders per long idle.
     pub fn long_idle(&mut self) {
         self.lenders = Arc::new(self.lenders.iter().cloned().collect());
-        self.save_records();
+        self.save_settled();
         *self.unsaved.borrow_mut() = FxHashMap::default();
         *self.session.borrow_mut() = Session::default();
         *self.trees.borrow_mut() = crate::tree_cache::TreeCache::default();
@@ -396,21 +402,49 @@ impl Documents {
         self.store = Some(store);
     }
 
-    /// Writes the record of each file checked since the last write whose
-    /// output the session still keeps and names no other file, and forgets
-    /// the rest. A file whose output names another file is checked again
-    /// after the long idle.
-    fn save_records(&self) {
-        let unsaved = std::mem::take(&mut *self.unsaved.borrow_mut());
+    /// Writes the record of each file checked since the last write whose text
+    /// is the file on disk (`rule:ide/one-change-graph-answers-every-caller`).
+    /// The server calls it once a settle's diagnostics are published, so a
+    /// request waits on no disk write, and `nvs check` after a save reads what
+    /// the editor proved. A file in no open buffer was read from disk. An open
+    /// buffer's file is written only where the disk's bytes hash to the text
+    /// it was checked with, so an unsaved buffer writes no record and the store
+    /// does not grow with edits. **Cost:** one read and one hash of the file
+    /// under each open buffer the settle checked, and one encode and one store
+    /// write per file written.
+    pub fn save_settled(&self) {
+        if self.store.is_none() || self.unsaved.borrow().is_empty() {
+            return;
+        }
+        let open: HashSet<&Path> = self
+            .buffers
+            .values()
+            .filter_map(|document| document.key.as_deref())
+            .collect();
+        self.save_records(|path, text| {
+            !open.contains(path)
+                || std::fs::read(path).is_ok_and(|bytes| blake3::hash(&bytes).as_bytes() == text)
+        });
+    }
+
+    /// Writes the record of each file checked since the last write that
+    /// `write` accepts, whose output the session still keeps and names no
+    /// other file, and keeps the files `write` turns down for a later write.
+    /// A file whose output names another file has no record, and is checked
+    /// again after the long idle.
+    fn save_records(&self, write: impl Fn(&Path, &[u8; 32]) -> bool) {
         let Some(store) = &self.store else { return };
+        let mut unsaved = self.unsaved.borrow_mut();
         let session = self.session.borrow();
-        for (id, (path, text, front)) in unsaved {
-            if let Some((key, payload)) =
-                crate::records::of_file(&session, id, &path, &text, &front)
-            {
+        unsaved.retain(|&id, (path, text, front)| {
+            if !write(path, text) {
+                return true;
+            }
+            if let Some((key, payload)) = crate::records::of_file(&session, id, path, text, front) {
                 store.store(&key, &payload);
             }
-        }
+            false
+        });
     }
 
     /// Checks every entry the session analysed into the second type table a
