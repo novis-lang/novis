@@ -1772,10 +1772,10 @@ default; 32 bytes per stored part, and one pass over the stubs at a start.
 **A round takes one `stat` per file, after the compile.** Every file the program read and every
 directory it listed is stamped once, in the compare before the swap, including the files whose
 lowered part or code was reused. That compare keeps a deploy atomic, so it grows with the program
-and stays. A background compile takes no stamps of its own before that compare. A round a watcher
-event started looks before its compile only at the paths the event names. A pass no event started
-keeps one finding pass before its compile, since nothing else names what moved, and the settle wait
-reads the newest stamp that pass took. A write no event named is found by the compare. That compile
+and stays. A background compile takes no stamps of its own before that compare. Every pass, a
+watched one included, still takes one finding pass over the files of each program it looks at before
+its compile, and the settle wait reads the newest stamp that pass took. So a watched edit stamps each
+file twice. A pass no event started needs its finding pass, since nothing else names what moved. A write no event named is found by the compare. That compile
 publishes nothing, and the same pass takes the program again, up to three times, so the write never
 waits for the next pass. `nvs reload` adds its own look
 ([`config/a-reload-command-checks-now-and-waits`](config.md#config-a-reload-command-checks-now-and-waits)). With `incremental` off, the kept results and
