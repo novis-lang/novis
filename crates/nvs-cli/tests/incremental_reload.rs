@@ -1592,6 +1592,51 @@ fn a_body_edit_hashes_only_the_file_it_changed() {
     }
 }
 
+/// A reload after a body edit resolves no entry, looks up no grant table and checks no package:
+/// the edit moved no `require`, no `autoload` probe, no listed directory and no `package.toml`.
+/// The count is the same at 20 and 80 files.
+// covers: tools:server/nvs-reload
+#[test]
+fn a_body_edit_resolves_no_entry_and_checks_no_package() {
+    for size in [20, 80] {
+        let served = Served::start_over(
+            &format!("front-{size}"),
+            &keeping(),
+            &generated_program(size),
+        );
+        let record = served.edit_and_reload("c7.nvs", &generated_class(7, 9));
+        let work = [
+            count(&record, "entries"),
+            count(&record, "grants"),
+            count(&record, "packages"),
+        ];
+        assert_eq!(
+            work,
+            [0, 0, 0],
+            "entries, grants and packages at {size} files: {record}"
+        );
+    }
+}
+
+/// A reload after a body edit takes the rows of the file it changed into the program's
+/// surfaces, and no other file's. The count is the same at 20 and 80 files.
+// covers: tools:server/nvs-reload
+#[test]
+fn a_body_edit_builds_the_surfaces_of_its_own_file_alone() {
+    for size in [20, 80] {
+        let served = Served::start_over(
+            &format!("surfaces-{size}"),
+            &keeping(),
+            &generated_program(size),
+        );
+        let record = served.edit_and_reload("c7.nvs", &generated_class(7, 9));
+        assert!(
+            count(&record, "surfaces") <= 1,
+            "the files whose rows were built at {size} files: {record}"
+        );
+    }
+}
+
 /// How many library files the burst and watch cases below generate.
 const SIZE: usize = 20;
 

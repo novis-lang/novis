@@ -1283,9 +1283,10 @@ fn stopped_record(
 }
 
 /// The fields of a compile's file-system, parse and store work, in a record: the source files
-/// parsed, the `stat` calls, the store entries read and written, and the source texts hashed
-/// ([`nvs_diagnostics::work`]). Each is a count, never a clock.
-fn file_work(files: &nvs_diagnostics::work::FileWork) -> [(String, Node); 5] {
+/// parsed, the `stat` calls, the store entries read and written, the source texts hashed, and
+/// the whole-program steps of the front end: entries resolved, grant tables looked up, packages
+/// checked and surfaces built ([`nvs_diagnostics::work`]). Each is a count, never a clock.
+fn file_work(files: &nvs_diagnostics::work::FileWork) -> [(String, Node); 9] {
     let count = |n: u64| Node::Scalar(Scalar::Uint(n));
     [
         ("parsed".to_string(), count(files.parsed)),
@@ -1293,6 +1294,10 @@ fn file_work(files: &nvs_diagnostics::work::FileWork) -> [(String, Node); 5] {
         ("store_reads".to_string(), count(files.store_reads)),
         ("store_writes".to_string(), count(files.store_writes)),
         ("hashed".to_string(), count(files.hashed)),
+        ("entries".to_string(), count(files.entries)),
+        ("grants".to_string(), count(files.grants)),
+        ("packages".to_string(), count(files.packages)),
+        ("surfaces".to_string(), count(files.surfaces)),
     ]
 }
 
@@ -1483,7 +1488,11 @@ mod tests {
                 "stat",
                 "store_reads",
                 "store_writes",
-                "hashed"
+                "hashed",
+                "entries",
+                "grants",
+                "packages",
+                "surfaces"
             ]
         );
     }

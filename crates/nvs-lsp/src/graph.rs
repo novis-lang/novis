@@ -669,6 +669,7 @@ impl Graph {
             }
             kept => {
                 self.surfaces = kept.filter(|_| !self.keep_surfaces);
+                nvs_diagnostics::work::count_n(nvs_diagnostics::work::Kind::Surfaces, files.len());
                 Arc::new(Surfaces::new(
                     &self.parses,
                     files.iter().copied(),

@@ -700,6 +700,11 @@ struct Failure {
 
 /// What [`Compiler::revalidate_now`] found for one loaded program.
 #[derive(Debug)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "one value per loaded program per round, moved once into its record; a box would \
+              add an allocation per swap and save no copy"
+)]
 pub(crate) enum Rechecked {
     /// The path serves a new unit now, and `program` is its whole-program
     /// digest. `checked` counts the files whose bodies the compile that built

@@ -79,6 +79,7 @@ pub fn check(
     map: &mut SourceMap,
     diags: &mut Diagnostics,
 ) -> Packages {
+    nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Packages);
     let mut packages = Packages::default();
     if loaded.len() < 2 {
         return packages;

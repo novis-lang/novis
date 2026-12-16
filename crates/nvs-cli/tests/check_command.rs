@@ -364,6 +364,10 @@ fn check_count_prints_what_each_phase_produced() {
             "store_reads",
             "store_writes",
             "hashed",
+            "entries",
+            "grants",
+            "packages",
+            "surfaces",
             "records",
             "facts",
             "checked",
@@ -452,6 +456,12 @@ fn count_reports_file_system_work() {
             ("store_reads", 5),
             ("store_writes", 7),
             ("hashed", 2),
+            // One program: its entry resolved, its grant table looked up and its packages
+            // checked, once each, and the rows of its two files taken into its surfaces.
+            ("entries", 1),
+            ("grants", 1),
+            ("packages", 1),
+            ("surfaces", 2),
             ("records", 0),
             ("facts", 0),
             ("checked", 2),

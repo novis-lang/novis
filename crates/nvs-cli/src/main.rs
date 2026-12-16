@@ -2112,6 +2112,7 @@ fn resolve_entry(
     Vec<nvs_hir::Loaded>,
     nvs_hir::AutoloadMap,
 ) {
+    nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Entries);
     let mut diags = Diagnostics::new();
     // A kept session parses a file only when its text moved, and reports a
     // kept parse's diagnostics again.

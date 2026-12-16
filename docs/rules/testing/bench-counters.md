@@ -48,7 +48,10 @@ canonical), `read` (source files read), `listed` (directories listed), `settings
 files read to be parsed), `programs` (programs walked to find which one lends its `autoload` map),
 `loaded`, `visited`, `parsed` (source files parsed, counted in every build), `stat` (`metadata` and
 `symlink_metadata` calls), `store_reads` and `store_writes` (entries read from and written to the
-artifact store), and `hashed` (source texts hashed, each at most once per loaded text). The new kinds follow the older ones, so a reader of those keeps working. A command
+artifact store), `hashed` (source texts hashed, each at most once per loaded text), and the four
+whole-program steps of the front end: `entries` (entries whose `require` and `autoload` graph was
+resolved), `grants` (`package.toml` grant tables looked up), `packages` (programs whose packages
+were checked) and `surfaces` (files whose rows were taken into an analysis's surfaces). The new kinds follow the older ones, so a reader of those keeps working. A command
 that lowers adds `lowered` and what code generation did: `functions` (functions compiled),
 `placed_files` (source files whose code was placed), `reused` (functions taken from the compile
 cache) and `emitted`. Each pass of `nvs test --watch --count` prints the same line. A count another

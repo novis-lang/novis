@@ -179,6 +179,7 @@ impl Grants {
     /// A file that cannot be read, or one whose `[grants]` or `[[restrict]]` table
     /// [`Self::parse`] refuses.
     pub fn read(start: &Path, sources: &mut SourceMap) -> Result<Self, Diagnostic> {
+        nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Grants);
         let mut found = None;
         for candidate in start.ancestors().map(|dir| dir.join(FILE)) {
             if candidate.is_file() {
