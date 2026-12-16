@@ -10,7 +10,7 @@ stages:
     context: [tools/nv/cmd/serve-mem.ts, crates/nvs-cli/src/phases.rs, crates/nvs-diagnostics/src/work.rs, crates/nvs-cli/src/reload.rs, docs/rules/testing/perf-two-mechanisms.md, docs/rules/programs/less-work-is-taken.md]
   - id: 2
     title: "a reload joins a compile of the disk it sees, a round stats each file once after the compile, and the reply comes at the swap"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/reload_endpoint.rs, docs/rules/config/a-reload-command-checks-now-and-waits.md, crates/nvs-cli/tests/reload_command.rs, crates/nvs-cli/tests/incremental_reload.rs]
   - id: 3
     title: "a comment edit lowers its own file and emits only the function that holds it"
@@ -573,6 +573,13 @@ named was not taken: the step times name every step but that one.
   86 / 1286, where `serve body` parses 1. one-back-end moved the check `flat-watch` here for this
   cause, the lending cause of stage 3 (`lowered`, `store_writes`) and the relink count `reused`,
   which `flat-serve` meets too. Then the check `flat-watch` is green.
+- [ ] `crates/nvs-cli/src/whole.rs` (`prepare`), called from `crates/nvs-cli/src/back_end.rs`
+  (`Lowering::emit`): the program's manifest is prepared whole on every compile, the `manifest`
+  step, 50 ms of a 16-copy comment edit on Linux. It is prepared from what moved, or off the
+  compile, and its `stat` of each missed probe (`whole.rs:307`) stays: it runs before `moved`.
+- [ ] `crates/nvs-cli/src/script.rs` (`Compiler::compile`'s back-end closure): 71 ms of `rest`
+  is inside it and outside every step, on the same edit. One step more names it before this
+  stage's code changes, and the stage that owns it takes it.
 - [ ] `crates/nvs-diagnostics/src/work.rs:40`: the kinds the check `front` reads (hashes, entry
   resolves, package checks, surfaces builds) join the count line now, per § *New counts join the line
   where they turn flat*. `rule:testing/bench-counters`.
@@ -612,7 +619,11 @@ lowering and the code generator.
 **Split:** none.
 
 - [ ] `crates/nvs-cli/src/cache/per_file.rs:1513`: no piece cloned with its code; a reused piece is
-  shared under the name this program uses.
+  shared under the name this program uses. The `pieces` step is 139 ms of a 16-copy comment edit
+  on Linux, and `place` 176 ms.
+- [ ] `crates/nvs-codegen/src/lib.rs:1966` (`into_unit`): the method tables, the entry and shape
+  maps and the class descriptions are built over the whole program on every edit, the `bind`
+  step, 39 ms on the same edit. They are kept per program and updated for the changed files.
 - [ ] `crates/nvs-cli/src/cache/per_file.rs:1209` (`place_files`): the string maps and the call table
   kept per program and updated for the changed files. `:819` (`place`, production) unchanged.
 - [ ] `crates/nvs-cli/src/cache/per_file.rs:252` (`Kept::of`) and its call at `:1576`: updated in
@@ -698,8 +709,14 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Every item in stage 2's list is ticked. The stage stays open for the `rest` split in § *Next*,
-which names what stages 3 and 4 take.
+Stage 2 is done. The `steps:` line splits the old `rest` (this session's commit): `hit`, `warm`,
+`pieces`, `pending`, `bind`, `parts`, `manifest`, `unit` and `free`. Linux, 16 copies, watched
+comment edit, median **1091 ms**: front 85, resolve 97, check 80, layout 11, hash 23, lower 35,
+codegen 145, pieces 139, place 176, kept 16, pending 5, bind 39, parts 23, manifest 50, unit 13,
+free 32, rest 71. `pieces` and `bind` are stage 6's, `manifest` and the `rest` left are stage 4's
+new items, and `resolve` is stage 4's. The trace build, `front_for`, the facts decode, the part
+paths and the program id were timed too, each under 1 ms, and are not on the line. The manifest's
+`stat` of each missed probe runs before `moved`, so that item was dropped.
 
 An evented round stamps only the event's paths before its compile (`d095bc0113`: `Woke::paths`
 to `describes_the_disk`). Both `stats` tests pass. work-matrix serve (Windows) `stat`: `body`
@@ -707,10 +724,9 @@ to `describes_the_disk`). Both `stats` tests pass. work-matrix serve (Windows) `
 look plus the compare, and a third pass on `comment` to find before stage 8's one-per-file bound.
 `unload+body` at 16 copies printed `no-record`; check it in stage 7.
 
-The sweep's nightly (run 49812671706, at `b0e86ef59c`) predates `de705af54a` and `ef095ead27`,
-and its three failures are the ones they fix. The next nightly judges them.
-
-Last measured: Linux, 16 copies, watched comment edit, median **1062 ms**, `rest` 365 ms.
+The sweep's nightly (run 49812671706, at `b0e86ef59c`) predates `de705af54a` and `ef095ead27`.
+Two of its failures are `start_cost`'s allocations per token (4.00, over 4), which they fix. The
+third is the conformance case named under § *Next*. The next nightly judges them.
 
 Other sessions write in this tree (`nvs-types`, `warm_start.rs`). Stage only your paths. To stage
 one block of a shared file, insert it into `git show HEAD:<file>`, `git hash-object -w` it, and
@@ -718,14 +734,8 @@ one block of a shared file, insert it into `git show HEAD:<file>`, `git hash-obj
 
 ### Next
 
-- [ ] `crates/nvs-cli/src/script.rs:2642` (`compile_claimed`): `rest`, 365 ms, is the largest
-  step. Split it with steps inside `Compiler::compile` (the driver's work outside
-  `front_end_looking`, the reuse lookup, the trace build, the publish, `ReturnFreed`), and name
-  what holds it in stage 3 or 4's items before their code changes. Then stage 2 is done.
-- [ ] `crates/nvs-cli/src/whole.rs:301`: the manifest stats each probe that missed again,
-  after `moved` already did: 6 `stat`s, the same at 1 and 16 copies. Take `Seen::Absent` from the
-  trace's answers, if the manifest is built after `moved` (check the order first). If it is built
-  before, drop this item, since the count is already flat.
+- [ ] `crates/nvs-cli/src/cache/per_file/record.rs:217` (`lowering_keys`): stage 3's first item,
+  the read that moved for each file a comment edit lowers.
 
 Tests that may be red: anything that reads the store or the `program stored` record right after a
 reload reply, since the writes now follow the reply (`a_reload_stats_no_store_entry_and_writes_after_the_swap`
@@ -736,8 +746,10 @@ and the watched-edit tests of the server were not run after `72f1427077`, `61049
 `d095bc0113`, and are the first to look at if the gate is red. A watched test that edits a file
 no event can name, such as one under an unwatched directory, now waits for the compare or the
 timed pass, not the evented pass. The conformance case
-`class/a-class-value-leaving-the-program-is-its-name-or-an-error.nvst` timed out once on
-Windows. If it times out again, it is a hang to find, not a flake. Every acceptance check is red
+`class/a-class-value-leaving-the-program-is-its-name-or-an-error.nvst` timed out (300 s) once,
+in that nightly's Windows `conformance 1/2`, and in no run before it. Locally it passes in
+under a second in all four CI modes and in 16 parallel `tests/conformance/class/` runs. If it
+times out again, it is a hang to find, not a flake: it opens SQLite through `[queue]`. Every acceptance check is red
 until its stage lands its tests, and `flat-serve` stays red until stage 8.
 
 ### Backlog
