@@ -26,6 +26,10 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **A check that builds the release binary spends its timeout on the build after a Rust change.**
+  In `work-matrix`'s DONE, `complete` timed out at 600 s, about 7.5 min of it a release build,
+  and its matrix alone takes 129 s. Give such a check 1800 s. See `docs/goals/work-matrix.md`,
+  check `complete`.
 - **A growth step that comes once, at a later reading, is not yet a leak, but trace it if it comes
   back.** In `work-matrix`'s gate, a verify under load had `zero_growth` flat for four readings
   and then one step: +1782 and +1784 bytes in two request kinds, and +31601 in "a stopped
