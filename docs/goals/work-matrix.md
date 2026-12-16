@@ -87,13 +87,13 @@ checks:
     stage: 4
     name: "at 1 and 16 copies every command and scenario prints every count, a cold start parses every file it loads, and a warm restart takes its manifest with no work"
     run: [bun, nv, work-matrix, --copies, "1,16", --complete]
-    timeout: 600
+    timeout: 1800
     floor: true
   - id: flat-lsp
     stage: 4
     name: "one body edit and one comment edit in the editor count the same work at 1 and 16 copies"
     run: [bun, nv, work-matrix, --copies, "1,16", --max-flat, lsp]
-    timeout: 600
+    timeout: 1800
     floor: true
   - id: proofs
     stage: 5
@@ -273,9 +273,11 @@ machine (`rule:testing/bench-counters`), so one platform bounds it. `--linux` ru
 inside WSL in one call, on one Linux build. One call matters: each `--linux` call relinks the Linux
 `nvs` and gives it a new build stamp, which discards its store. Stages 1 and 4 record both platforms.
 A count that differs between them is a finding, written in the Handoff. The matrix is not in CI: it
-needs a release build and 16 copies. Timeout: 600 s for `--complete`. Stage 1 measured 143 s on
-Windows and 197 s in WSL past the build. A scenario that waits out its one-minute bound for a record
-adds a minute.
+needs a release build and 16 copies. Timeout: 1800 s for every work-matrix check, because the
+timeout includes the release build. A check run after a Rust change first rebuilds the release
+binary, about 7.5 min on Windows, and at 600 s `complete` timed out in its 16-copy `serve` rows.
+Stage 1 measured 143 s on Windows and 197 s in WSL past the build. A scenario that waits out its
+one-minute bound for a record adds a minute. A later goal's work-matrix check takes 1800 s too.
 
 **Where the measurements live.** Stage 1 writes today's matrix into `## Handoff`, for this goal's
 sessions. Stage 4 records the full matrix with `--record data/perf/work-matrix.md`, by hand, because
@@ -560,26 +562,22 @@ runs on another thread there (`thread::scope`, `spawn`), as `file.rs:NN` with on
 
 ### State
 
-Stages 1 to 5 are done, and the newcomer review is green. The first verify's 8 reds are fixed.
-Of the second verify's six load reds, the flood is fixed and five did not reproduce.
+Stages 1 to 5 are done, the newcomer review is green, and every verify red is fixed or did not
+reproduce.
 
-- **The flood is fixed** (`543fb96252`). Each core makes its meter at the top of
-  `serve_on_worker` (`crates/nvs-cli/src/serve.rs:1232`), before it spawns a task or takes its
-  seat. The boot prints `listening on` and `READY=1` once every core is seated
-  (`Share::wait_seated`, `crates/nvs-server/src/share.rs:169`), or once a core has ended. The
-  flood was red 6 of 6 beside 24 busy shell loops, and is now green 6 of 6 there and alone. No
-  test reads the boot's lines in another order.
-- **The nightly Miri red is fixed** (`118776b43e`).
-  `multipart::tests::a_part_header_block_one_byte_over_its_limit_is_refused` ran past 300 s on
-  both runs of `733fe0abd7`. Under Miri it now feeds 61-byte pieces. The next nightly confirms it.
-- **The nightly `linux-aarch64 (tests)` red has no cause in its log.** Nextest's 10,997 tests
-  were green. The step's plain `cargo test --workspace --benches` then exited 101, partway
-  through the `nvs-runtime` lib tests (704 tests, 312 printed `ok`). The log has no panic, signal
-  or summary, and the same commit's earlier run was green there. Nothing was changed for it.
-- **The earlier nightly's `macos-aarch64` red** was `zero_growth`'s
-  `every_reload_kind_grows_nothing`: "stopped compile: 30069 bytes", readings
-  `[2436708, 2435182, 2475026, 2466777, 2466777]`: one step, then flat, and not in the next run.
-  If it comes back, read stage 3's `Stopped` (`crates/nvs-cli/src/script.rs`) first.
+- **The refused DONE's `complete` red was its timeout.** The release binary was stale after
+  `543fb96252`, so the check spent about 7.5 of its 600 s on the release build and timed out in
+  the 16-copy `serve` rows. `complete` and `flat-lsp` now take 1800 s. On the rebuilt binary,
+  `--complete` holds in 129 s, with `serve unload+body` at 16 the known `no-record` finding.
+- **The flood is fixed** (`543fb96252`): the boot prints `listening on` once every core is seated
+  (`Share::wait_seated`, `crates/nvs-server/src/share.rs:169`).
+- **The nightly Miri red is fixed** (`118776b43e`). The sweep's nightly reds are from
+  `733fe0abd7`, before it. Its `linux-aarch64 (tests)` red has no cause in its log: nextest was
+  green, then plain `cargo test --workspace --benches` exited 101 in the `nvs-runtime` lib tests,
+  with no panic or signal. Nothing was changed for it.
+- **The earlier `macos-aarch64` red** was `zero_growth`'s `every_reload_kind_grows_nothing`, one
+  step of 30069 bytes in "stopped compile", not in the next run. If it comes back, read stage 3's
+  `Stopped` (`crates/nvs-cli/src/script.rs`) first.
 
 ### Next
 
