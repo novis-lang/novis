@@ -620,9 +620,13 @@ named was not taken: the step times name every step but that one.
   - [x] counted: the server's compile takes each kept text its round confirmed
     (`ddc86c2860`), and `a_body_edit_hashes_only_the_file_it_changed` counts `hashed=1` at 20
     and 80 files
-- [ ] `crates/nvs-lsp/src/graph.rs:592` and `crates/nvs-lsp/src/file_key.rs:220` (`Surfaces::new`):
+- [x] `crates/nvs-lsp/src/graph.rs:592` and `crates/nvs-lsp/src/file_key.rs:220` (`Surfaces::new`):
   kept per program and updated for the files whose rows moved; `nvs check` still builds it once.
   `rule:ide/one-change-graph-answers-every-caller`.
+  - [x] `Surfaces::refit` updates the moved texts where the files, keys, rows and class graph
+    are the same; the graph keeps the last surfaces with a copy of its class graph (`b90ce371b5`)
+  - [x] `a_body_edit_builds_the_surfaces_of_its_own_file_alone` green, run once
+  - [x] the rule says what it spends, as a shape; the measured bytes go with the last item
 - [ ] `crates/nvs-cli/src/main.rs` (`watch_program_tests`): a pass of `nvs test --watch` reads and
   parses only the files that moved. On the work-matrix tree, `watch body` parses 88 / 1288 and reads
   86 / 1286, where `serve body` parses 1. one-back-end moved the check `flat-watch` here for this
@@ -777,21 +781,27 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 Stage 4 in progress, build green. Landed: `hashed` (`8a49433787`), one text hash per round
 (`6d771ea216`), `--watch` reads only moved files (`8daa4e1f21`; `flat-watch` red on `reused`
 alone, stage 6), kept texts by confirmed hash (`ddc86c2860`; `a_body_edit_hashes_only_the_file_it_changed`
-green), and the kinds `entries`, `grants`, `packages`, `surfaces` (`e4399104e9`). The two new
-`front` tests are red as expected: `entries=1 grants=1 packages=1 surfaces=21` at 20 files.
+green), the kinds `entries`, `grants`, `packages`, `surfaces` (`e4399104e9`), and kept
+surfaces (`b90ce371b5`: `Surfaces::refit`; `a_body_edit_builds_the_surfaces_of_its_own_file_alone`
+green). `a_body_edit_resolves_no_entry_and_checks_no_package` is red as expected:
+`entries=1 grants=1 packages=1` at 20 files.
 
 **Grants and packages ride with the resolution:** 0.0 and 0.3 ms, and both read only the
 resolution's files and the `package.toml` files. Where the kept resolution holds, the kept grant
 table (before `set_optional`) and `Packages` hold. A skipped read still puts each `package.toml`
 and each missed candidate into the source map, or the trace stops watching them (*Security*).
 
-**`rest` (69 to 101 ms of a 16-copy comment edit on Windows) is not `looks`, the fact decode or
-`Held::give_back`:** a step on each timed about 0 ms, and they were taken out again.
+**`rest` (69 to 101 ms on Windows) is not `looks`, the fact decode or `Held::give_back`.**
 
-`nvs-hir` and `file_key.rs` are free (`bf7e8f0a04`). Other sessions write in `nvs-lsp`,
-`nvs-codegen/src/emit.rs` and `nvs-cli/src/steps.rs`: stage only your paths. Clippy was red at
-the end on their `crates/nvs-lsp/src/server.rs:5448`, not this goal's. Nightly 49812671706 is
-covered (two `start_cost` fixed since, one conformance timeout below); re-run only if red again.
+`nvs-hir`, `file_key.rs` and `graph.rs` are free. Other sessions write in `nvs-lsp/src/parse_cache.rs`,
+`nvs-codegen/src/emit.rs` and `nvs-runtime/src/source.rs`: stage only your paths. Clippy is
+green. Nightly 49812671706 is covered (two `start_cost` fixed since, one conformance timeout
+below); the acceptance sweep named it again, with nothing new. Re-run only if red again.
+
+Tests that may be red from `b90ce371b5`: one that counts `surfaces=` after a body edit and
+expects every file (it is now the files whose text moved), and an editor test that frees a
+graph's tables and reads its heap, since the graph keeps its last surfaces and a copy of its
+class graph until the next check builds its own.
 
 ### Next
 
@@ -803,9 +813,15 @@ Stage 4, in its item order. Re-find each anchor with `bun nv peek --locate <symb
   `nvs_hir::KeptLinks` (`crates/nvs-hir/src/hierarchy.rs:815`), which already keeps each file's
   part of the class graph. A body edit still swaps the edited file's statements into the kept
   `Loaded` and `Module`. Then `a_body_edit_resolves_no_entry_and_checks_no_package` turns green.
-- [ ] `crates/nvs-lsp/src/graph.rs:673` (where it calls `Surfaces::new`, counted there) and
-  `crates/nvs-lsp/src/file_key.rs:301` (`Surfaces::new`): kept and updated per moved file. Then
-  `a_body_edit_builds_the_surfaces_of_its_own_file_alone` turns green.
+  What the walk (`crates/nvs-hir/src/requires.rs:459`) writes from one file, each of which a
+  splice must replace for the edited file: its `symbols` entries and `imports` (spans), its
+  `use_maps` (positions), its `members` rows (spans), its aliases, its `uses` and `doc_targets`
+  (`members.check_recording`, which walks the bodies), its diagnostics, its `Loaded::requires`
+  spans, and the names its bodies use, which decide what `autoload` loads. So the kept result
+  holds only where the edited file's walk gives the same names used, the same `require` targets,
+  and the same declarations by name and kind. Write it as per-file parts with a fold, as
+  `KeptLinks` is, and check it with an oracle test against a fresh walk after every kind of edit.
+  It is about 105 ms of a 16-copy round on Linux, the largest step left in stage 4.
 - [ ] `crates/nvs-cli/src/whole.rs:456` (`prepare`), from `back_end.rs`'s `Lowering::emit`
   (`Step::Manifest`, 51 ms on Windows).
 - [ ] `crates/nvs-cli/src/script.rs:3719` (`Compiler::compile`), its `rest`: name it with a step first. Still untimed there:
