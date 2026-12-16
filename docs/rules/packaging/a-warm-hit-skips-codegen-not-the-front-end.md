@@ -24,7 +24,9 @@ Its payload opens with the magic `NVSM`.
   key came from), with its BLAKE3 digest, or `folder`, a folder where the start looked for one:
   the path after the `*` of an `autoload` path, such as `packages/Shop/src`. So a probed miss
   (`rule:packaging/autoload-probes-fold-into-the-cache-key`), a missing `require` target, a grants
-  file and a configuration file share one check. A source file a component carries has no path
+  file and a configuration file share one check. A file a doc comment's `@see` or `@example` names
+  is a `file` or `absent` read as well, and a running server's trace reads it again on each
+  check, so an edited heading or a deleted example misses. A source file a component carries has no path
   on disk: the Novis source of a built-in component, such as `Novis\Intl`, and of an
   `[[extension]]` entry. It is `carried`, under its name in the source map. A hit hashes the text
   carried under that name by this binary or by the extension set the starting command loaded,
@@ -112,6 +114,7 @@ by a pass over the records on every start, or a read the record compares:
 | `[regex] backtracking` | the operator pass, on every start that checks; the manifest's key folds it |
 | The load order, `nvs test`'s scan and a folder's generated entry | nothing: a file's anonymous functions are numbered within the file |
 | The rows of every other file the check read, each name it missed, the classes below each class it read the classes below of, the classes of each restricted namespace, the attributes of every method a route attribute is folded from, the package and features of each file whose class it lists or extends, the test-folder gather and the test-code set | the record's reads, which the graph compares |
+| A file a doc comment's `@see` or `@example` names | the check of each loaded file's members, on every start; the manifest and a server's trace read it |
 | This build of `nvs` and the tables it carries | the store's environment |
 
 A configuration key the checker reads that is in no row above goes into the key. The record has

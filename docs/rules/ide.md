@@ -2454,6 +2454,16 @@ under another name, or an edit of one subclass's signature, moves only the reads
 member. `nvs_types::below` is the one way a check walks down the class graph, and the marks the whole
 program writes are read only through `SignatureTable::marks_read`; a test fails on any other walk.
 
+**A check that walks the classes above a class records each header it visits.** A class's header
+names only its direct parents, yet a check asks about every class above one: whether a caught class
+or the class an `assertThrows` names is a `Throwable`, protected visibility, the target of an
+`extend` block, and the interface tests of conformance. Each walk goes through `nvs_types::above`,
+which records the header rows of every class it visits, and a class a `#[Core\Deprecated]`
+`replace` names is recorded where it is looked up. So a class two files up that stops extending
+`RuntimeError` moves the read. A test fails on any other ancestor walk outside its commented list:
+member lookups that record through `SignatureTable::get`, the whole-table mark passes, the runtime's
+visibility test, and the guard table built once every class is checked.
+
 **A check that answers from what another file's text never says records that read too.** The list of
 refused acts a reflective call or a call through `mixed` carries, which the runtime enforces, names
 every class of a restricted namespace and every class below a restricted class: its site records

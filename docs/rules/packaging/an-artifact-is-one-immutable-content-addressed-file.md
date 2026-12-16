@@ -48,7 +48,11 @@ another:
   per file or in one mapping. A development server under `[opcache] incremental` places code per
   file and takes each function's IR digest from its own code records, so its parts are keyed
   apart from `nvs run`'s, and neither command replaces the other's. `nvs run`, `nvs build` and
-  a production server lower alike and share their parts. **Cost on disk:** a program run, tested,
+  a production server lower alike and share their parts. A part names no `SourceId`: a required
+  file's script frame is `file#<digest>$script`, the first 16 bytes of a BLAKE3 of the file's
+  canonical path, or of its name and text where it has no path. So a part lowered under one
+  load order calls the same file under another, and a test compares the bytes of a part
+  lowered under two. **Cost on disk:** a program run, tested,
   checked and served in development keeps four parts per file. The program part's key is not its
   content, so a lowering of the same files replaces it by the same rename.
 - **A program's manifest** of every read its start made, and **a program's copy and form
