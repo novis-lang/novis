@@ -396,7 +396,7 @@ count at 1 and 16 copies under `nvs serve`, `nvs test --watch` and the editor, a
 - [x] `tools/nv/cmd/serve-mem.ts:1` and `:1193`: `--edit comment`, `--served`, `--reload-on-save`,
   `--max-served`, `--after-idle` and `--max-first` per § *The wall check*, with the yardstick and the
   three attempts of `rule:testing/perf-two-mechanisms`. Its header comment says what each does.
-- [ ] `crates/nvs-cli/src/phases.rs:1` and `crates/nvs-cli/src/reload.rs:1232`: where the debug phase
+- [x] `crates/nvs-cli/src/phases.rs:1` and `crates/nvs-cli/src/reload.rs:1232`: where the debug phase
   breakdown has no phase for a reload step (`stat` passes, resolve, grants, package check, hashing,
   surfaces, layouts, declare, reuse, link, placement, store writes, rewatch), add it to the existing
   phases, debug build only, and to work-matrix's `steps:` line (`crates/nvs-cli/src/steps.rs`). No
@@ -620,12 +620,12 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 1 is half done. Its gate holds, and `bun nv serve-mem` has the six options of § *The wall
-check* (`servedPhase`, `afterIdlePhase` and `judged` in `tools/nv/cmd/serve-mem.ts`). Its raw client
-now sends `host: 127.0.0.1:<port>`, since the registry answers any other host with `421`. Nothing in
-the server changed.
-
-Windows wall times at 16 copies, release, one attempt each (a reported figure, never a bound):
+Stage 1 has the counts and the times left. `serve-mem` has § *The wall check*'s options, and the
+step times name every reload step (`c9360d7c3c`, `crates/nvs-cli/src/steps.rs`): `steps:` gains
+`resolve`, `grants`, `package`, `layout`, `hash` and `kept`, and a server prints a `round:` line
+(`stat`, `compile`, `after`, `rewatch`). `declare_all`, `Reusable::reuse` and `Surfaces::new` stay
+inside `codegen`, `lower` and `check`; the profile names their share. The debug phases already
+cover every reload step in `front_end_in`, so they gain none. Windows, 16 copies, one attempt:
 
 | check | median | maximum | yardstick |
 |---|---|---|---|
@@ -633,40 +633,37 @@ Windows wall times at 16 copies, release, one attempt each (a reported figure, n
 | the same with `--reload-on-save` | 6678 ms | 12004 ms | steady |
 | `--after-idle 3` | 1239 ms | 1392 ms | noisy |
 
-At 1 copy the watched comment edit is served at 290 ms. The reload-on-save rounds take three times
-as long as the watched ones, and each reply comes within 0.1 s of the served answer. The likely cause
-is that the reload stops the watcher's compile and starts its own, which is stage 2's join. Stage 2
-names the cause from the `steps:` times before it builds on it.
-
-The nightly's two reds were already fixed on disk before this session: `miri units (nvs-stdlib
-15/18)` by `3fac7f070b` (the multipart header-limit case is ignored under Miri), and `test /
-linux-aarch64` (`unfinished_heads_past_the_servers_memory_are_closed_and_a_request_is_still_answered`
-held 0.3 MB past its bound) by `fa6b7d083c` (a connection that takes a shed waits for the closes).
+The nightly of `b0e86ef59c`: `ef095ead27` takes back the 1,020 allocations the grant pass added to
+`start_cost`'s cold code call (every `Core` call built its class name), and gives macOS a peak bound
+of its own (61.68 measured, its one-worker peak is noise). The conformance timeout of
+`class/a-class-value-leaving-the-program-is-its-name-or-an-error.nvst` did not reproduce. Another
+loop, `side-release-green`, had uncommitted edits in `nvs-hir`, `nvs-lsp` and `nvs-types` that broke
+the build, so the `Kept::of` timer is committed unbuilt.
 
 ### Next
 
-Stage 1's last three items. Files `crates/nvs-cli/src/steps.rs`, `crates/nvs-cli/src/phases.rs` and
-the step functions below. This is a slice of its own: about 13 timers in five files.
+First the nightly, then stage 1's last items.
 
-- [ ] `crates/nvs-cli/src/steps.rs:42` (`Step`, `STEPS`, `SPENT`'s `[Duration; 6]`): a step per
-  reload step with no time, each wrapped with `steps::timed` or `steps::start`. The anchors, found
-  on 2026-12-16: `crates/nvs-cli/src/script.rs:2804` (`revalidate_trace`), `:2715` (`unsettled`),
-  `:3611` (`looks`), `:2872` (`moved`), `:1736` (`store_after_swap`), `:1390` (`rewatch`);
-  `crates/nvs-cli/src/main.rs:2062` (`resolve_entry`); `crates/nvs-cli/src/cache.rs:1211`
-  (`unit_digests`), `:1503` (`program_source`); `crates/nvs-cli/src/cache/per_file/record.rs:217`
-  (`lowering_keys`); `crates/nvs-cli/src/cache/per_file.rs:1231` (`place_files`), `:1620`
-  (`Kept::of`); `crates/nvs-codegen/src/lib.rs:3779` (`declare_all`, which sits in another crate,
-  so it is timed at its call in `crates/nvs-cli/src/back_end.rs`). `Grants::read`, `package::check`,
-  `Surfaces::new` and `Reusable::reuse` were not found under those names: run
-  `bun nv peek --locate` on each again. Debug phases in `phases.rs` only where a step runs in
-  `front_end_in`.
+- [ ] Build green (`crates/nvs-cli/src/cache/per_file.rs:265`, the unbuilt `Kept::of` timer):
+  `cargo clippy --all-targets -- -D warnings`. Never stage another loop's files.
+- [ ] `start_cost` headroom (`crates/nvs-cli/tests/start_cost.rs:488`, `CODE_ONE_WORKER`): CI counted
+  160,163 at `b0e86ef59c`, 184 more than this machine, so CI is likely still past 160,116 (local
+  160,019). Bisect `733fe0abd7` (159,712) to `6ec18d5caf` (159,979) for the +267 with the `at 1
+  worker(s): N allocations` line of `cargo test --test start_cost
+  a_cold_code_call_on_a_large_program_stays_within_its_counted_work -- --nocapture`, and take
+  allocations back. The bound is not raised. Bisect only with no other loop's files uncommitted.
+- [ ] `tests/conformance/cap/grants-a-package-reads-the-environment-only-with-env.nvst:1` fails
+  locally, alone too: an extra `E0403`, `Core\Arr::count` returns `uint` where the method declares
+  `int`. Find the commit that added it with `target/debug/nvs test <path>`, and fix the cause.
 - [ ] Counts (`tools/nv/cmd/work-matrix.ts:154`): `bun nv work-matrix --copies 1,16` for `serve`, `watch` and `lsp`, body and comment.
 - [ ] Times (`tools/nv/cmd/serve-mem.ts:1379`): the three runs above with `--linux`, and `NOVIS_STEP_TIMES=1` on the server for each
   step's share of a round.
 - [ ] The table in `### State` (`docs/goals/edit-served-in-200ms.md:621`), then stage 1's status set to
   done.
 
-No test is expected to go red. Every acceptance check is red until its stage lands its tests.
+`start_cost`'s `a_cold_code_call_on_a_large_program_stays_within_its_counted_work` may still be red
+on Windows CI, and the `cap/grants-a-package-reads-the-environment-only-with-env.nvst` case is red.
+Every acceptance check is red until its stage lands its tests.
 `flat-serve` stays red until stage 8 and joins the floor then.
 
 ### Backlog
