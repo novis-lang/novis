@@ -560,34 +560,36 @@ runs on another thread there (`thread::scope`, `spawn`), as `file.rs:NN` with on
 
 ### State
 
-Stages 1 to 5 are done, and the newcomer review is green. The first verify's 8 reds are fixed and
-committed. The second verify was red in six `nvs-cli` binaries under load
-(`.agent-tmp/verify-test.log`). Rerun by hand beside 24 busy shell loops, on the debug build:
+Stages 1 to 5 are done, and the newcomer review is green. The first verify's 8 reds are fixed.
+Of the second verify's six load reds, the flood is fixed and five did not reproduce.
 
-- **`serve_isolation`'s flood (`:614`, "stayed at 13") is red 6 of 6, and its cause is known.** It
-  is neither the gauge change (red the same with `01481a5861` reverted) nor a leak. At rest,
-  `workers = 2` holds 13 tasks. A core makes its metrics meter only on its first accept-loop turn
-  (`crates/nvs-server/src/serve.rs:3981`), and until then no scrape sums its tasks
-  (`crates/nvs-runtime/src/metrics.rs:980`). `listening on` prints before any core thread exists
-  (`crates/nvs-cli/src/serve.rs:892`, `Worker::spawn` `:1048`). So under load the test's `quiet`
-  reading is 8: core 1's 5 tasks are not counted yet.
-- **The other five did not reproduce:** `live_edit`, `live_config`, `capture_window` and
-  `whole_hit` were green 5 of 5, and `zero_growth` 1 of 1. Every `whole_hit` case ran over 60 s in
-  the verify, so that run was far heavier. The config check's logic (`reload.rs:930`) was read
-  and holds.
+- **The flood is fixed** (`543fb96252`). Each core makes its meter at the top of
+  `serve_on_worker` (`crates/nvs-cli/src/serve.rs:1232`), before it spawns a task or takes its
+  seat. The boot prints `listening on` and `READY=1` once every core is seated
+  (`Share::wait_seated`, `crates/nvs-server/src/share.rs:169`), or once a core has ended. The
+  flood was red 6 of 6 beside 24 busy shell loops, and is now green 6 of 6 there and alone. No
+  test reads the boot's lines in another order.
+- **The nightly Miri red is fixed** (`118776b43e`).
+  `multipart::tests::a_part_header_block_one_byte_over_its_limit_is_refused` ran past 300 s on
+  both runs of `733fe0abd7`. Under Miri it now feeds 61-byte pieces. The next nightly confirms it.
+- **The nightly `linux-aarch64 (tests)` red has no cause in its log.** Nextest's 10,997 tests
+  were green. The step's plain `cargo test --workspace --benches` then exited 101, partway
+  through the `nvs-runtime` lib tests (704 tests, 312 printed `ok`). The log has no panic, signal
+  or summary, and the same commit's earlier run was green there. Nothing was changed for it.
+- **The earlier nightly's `macos-aarch64` red** was `zero_growth`'s
+  `every_reload_kind_grows_nothing`: "stopped compile: 30069 bytes", readings
+  `[2436708, 2435182, 2475026, 2466777, 2466777]`: one step, then flat, and not in the next run.
+  If it comes back, read stage 3's `Stopped` (`crates/nvs-cli/src/script.rs`) first.
 
 ### Next
 
-1. **Fix the meter made on first use** (`AGENTS.md`: nothing on the request path is made on first
-   use). Decided by the ordering (simplicity, and a scrape must be true): each core makes its meter
-   at the top of `serve_on_worker` (`crates/nvs-cli/src/serve.rs:1215`), before it spawns its tasks,
-   so every task is counted from its spawn. Then `listening on` and `READY=1` are written once
-   every core is seated (`Serving::seated`, `crates/nvs-server/src/share.rs:154`), so a ready
-   server counts all its tasks. Check that no test reads the boot's lines in another order. Rerun
-   the flood under load (busy loops as above) and alone, by name.
-2. Then `looper verify` once. If the four wait reds come back, read their logs before any change:
-   none reproduced, and a longer bound is not a fix.
-
-Then `bun nv close --goal work-matrix`, `bun nv verify --doc` and `bun nv ci --check` before `DONE`.
+1. Read `looper verify`'s report. Only if it is red, fix every failure in one pass, then run it
+   once more. If a wait red from the second verify comes back (`live_edit`, `live_config`,
+   `capture_window`, `whole_hit`, `zero_growth`), read its log before any change. A longer bound
+   is not a fix.
+2. Then `bun nv close --goal work-matrix`, `bun nv verify --doc` and `bun nv ci --check`, each red
+   fixed, before `DONE`.
+3. If a nightly's `linux-aarch64` red returns, rerun that step's plain `cargo test` of
+   `nvs-runtime --lib` with `--test-threads=1` to name the test that ends the process.
 
 ### Backlog
