@@ -8242,6 +8242,78 @@ fn a_lowered_part_read_back_from_its_record_links_as_the_kept_one_does() {
     assert!(super::Reusable::from_program(&program[..program.len() - 1], &ids).is_none());
 }
 
+/// Each file's lowered part of the program in `dir` whose entry is `main.nvs`, encoded as the
+/// store writes it, in file order, after `filler` other files took the map's first ids. The
+/// `require` targets are recorded as the command line records them.
+fn encoded_parts(dir: &std::path::Path, filler: usize) -> Vec<Vec<u8>> {
+    let mut map = SourceMap::new();
+    for at in 0..filler {
+        map.add(format!("filler{at}.nvs"), "<?nvs\n");
+    }
+    let mut diags = Diagnostics::new();
+    let entry = map.load(dir.join("main.nvs")).expect("load the entry");
+    let stmts = parse_file(map.file(entry), &mut diags);
+    let (module, loaded, _) = nvs_hir::resolve_program(
+        entry,
+        stmts,
+        &mut map,
+        nvs_hir::CoreRoster::Trusted,
+        &mut diags,
+    );
+    let mut exprs = ExprTypeTable::new();
+    for file in &loaded {
+        for &(span, target) in &file.requires {
+            exprs.record_require_target(span, map.file(target));
+        }
+    }
+    let files: Vec<_> = loaded
+        .iter()
+        .map(|file| nvs_types::ProgramFile {
+            src: map.file(file.id),
+            stmts: &file.stmts,
+        })
+        .collect();
+    let mut checked_types = TypeInterner::new();
+    let enums =
+        nvs_types::check_program(&files, &module, &mut checked_types, &mut exprs, &mut diags);
+    assert!(!diags.has_errors(), "fixture failed to check: {diags:?}");
+    let layouts = nvs_types::layout::build_class_layouts(&files, &module.graph);
+    let program =
+        super::lower_program("<script>", &files, &exprs, &checked_types, &enums, &layouts);
+    let keys: Vec<[u8; 32]> = (0..files.len())
+        .map(|at| [u8::try_from(at).expect("a few files"); 32])
+        .collect();
+    let kept = program.reusable(&keys, |_| Some([7; 32]));
+    let ids: Vec<SourceId> = files.iter().map(|file| file.src.id()).collect();
+    keys.iter()
+        .map(|key| kept.encode_file(key, &ids).expect("each part encodes"))
+        .collect()
+}
+
+/// A lowered part names no file by the id one process gave it. The same program, loaded with its
+/// files at other ids, encodes every part to the same bytes, because a span names its file by
+/// its place in the list the store gives. A name made from an id, such as a `require` site's
+/// call to the required file's script frame, would differ, and a part stored by one process
+/// would call another file's frame in the next.
+#[test]
+fn a_lowered_part_is_the_same_whatever_ids_its_files_have() {
+    let dir = nvs_repo::scratch("a_lowered_part_is_the_same_whatever_ids");
+    std::fs::write(
+        dir.join("shop.nvs"),
+        "<?nvs\nfinal class Shop {\n  public static function name(): string { return 'shop'; }\n}\necho 'Shop ';\n",
+    )
+    .expect("write shop.nvs");
+    std::fs::write(dir.join("blog.nvs"), "<?nvs\necho 'Blog ';\n").expect("write blog.nvs");
+    std::fs::write(
+        dir.join("main.nvs"),
+        "<?nvs\nrequire './blog.nvs';\nvar $s = require './shop.nvs';\necho Shop::name(), $s;\n",
+    )
+    .expect("write main.nvs");
+    let first = encoded_parts(&dir, 0);
+    assert_eq!(first.len(), 3, "the entry and its two files");
+    assert_eq!(first, encoded_parts(&dir, 3), "each part, at other ids");
+}
+
 /// A program lowered with its test code: the program, how many files it lowered, each file's
 /// printed functions by file, and each file's key.
 type TestLowering = (crate::ir::Program, usize, Vec<String>, Vec<[u8; 32]>);

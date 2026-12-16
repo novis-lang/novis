@@ -947,8 +947,10 @@ struct Checked {
     /// The file a test request runs in place of the entry: a folder's
     /// `public/index.nvs`, the file a tree with no `[[server.mount]]` serves.
     /// `None` for a single file and for a folder without one
-    /// (`rule:testing/in-process-request`, [`Program::front_end`]).
-    request: Option<nvs_diagnostics::SourceId>,
+    /// (`rule:testing/in-process-request`, [`Program::front_end`]). The file is named by its
+    /// script frame's name ([`nvs_ir::lower::file_script_label`]), which the unit's code is
+    /// named by in every process.
+    request: Option<std::sync::Arc<str>>,
     /// Whether the entry is a folder's generated one, which exists only to
     /// bring every file into the compile. `Core\Test::run` runs the entry `nvs
     /// run` runs, and a folder has none (`rule:testing/a-test-runs-a-command`).
@@ -1626,7 +1628,7 @@ fn front_end_in(
         // `lower_program`.
         for file in &loaded {
             for &(span, target) in &file.requires {
-                exprs.record_require_target(span, target);
+                exprs.record_require_target(span, map.file(target));
             }
         }
         let files: Vec<nvs_types::ProgramFile<'_>> = loaded
@@ -2431,7 +2433,7 @@ struct Started {
     /// `Core\Command`'s table, `None` for a program that declares no `#[Command]`.
     commands: Option<std::sync::Arc<nvs_runtime::commands::CommandTable>>,
     /// `Checked::request`.
-    request: Option<nvs_diagnostics::SourceId>,
+    request: Option<std::sync::Arc<str>>,
     /// The entry file's stem, `None` for a folder's generated entry.
     name: Option<String>,
     program_id: String,
@@ -3077,7 +3079,7 @@ fn run_run(
                 unit,
                 routes: nvs_types::crossing::runtime_routes(&checked.exprs),
                 commands: commands_of(checked.exprs.commands()),
-                request: checked.request,
+                request: checked.request.clone(),
                 name: (!checked.directory).then(|| file_stem(checked.map.file(checked.id).path())),
                 program_id: program_id.to_string(),
                 query_sites: script::query_sites(&program, &checked.map),
@@ -4661,15 +4663,21 @@ impl Program {
             checked.directory = true;
             let named = dir.join(nvs_config::mount::IMPLICIT_ENTRY);
             let mut served = None;
-            checked.request = checked.files.iter().map(|file| file.id).find(|&id| {
-                checked.map.file(id).path().is_some_and(|path| {
-                    path.file_name()
-                        .zip(named.file_name())
-                        .is_some_and(|(name, served)| name.eq_ignore_ascii_case(served))
-                        && nvs_diagnostics::canonical_key(path)
-                            == *served.get_or_insert_with(|| nvs_diagnostics::canonical_key(&named))
+            checked.request = checked
+                .files
+                .iter()
+                .map(|file| file.id)
+                .find(|&id| {
+                    checked.map.file(id).path().is_some_and(|path| {
+                        path.file_name()
+                            .zip(named.file_name())
+                            .is_some_and(|(name, served)| name.eq_ignore_ascii_case(served))
+                            && nvs_diagnostics::canonical_key(path)
+                                == *served
+                                    .get_or_insert_with(|| nvs_diagnostics::canonical_key(&named))
+                    })
                 })
-            });
+                .map(|id| nvs_ir::lower::file_script_label(checked.map.file(id)));
         }
         Ok(checked)
     }

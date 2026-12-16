@@ -70,7 +70,7 @@ pub(crate) struct Tables {
     pub(crate) links_absolutely: bool,
     pub(crate) module_links: Vec<String>,
     /// `Checked::request`.
-    pub(crate) request: Option<SourceId>,
+    pub(crate) request: Option<std::sync::Arc<str>>,
     /// `Checked::directory`.
     pub(crate) directory: bool,
     /// The warnings the check printed, before rendering.

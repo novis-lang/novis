@@ -1592,7 +1592,7 @@ pub(crate) struct Suited {
     /// `rule:routing/matched-once-before-the-handler`'s table, crossed once for the whole run.
     routes: Arc<nvs_runtime::routes::Routes>,
     /// `crate::Checked`'s `request`.
-    request: Option<nvs_diagnostics::SourceId>,
+    request: Option<std::sync::Arc<str>>,
     /// The command table and the entry's stem, `None` for a folder of programs.
     command: Option<(Option<Arc<nvs_runtime::commands::CommandTable>>, String)>,
 }
@@ -1618,7 +1618,7 @@ impl From<Rc<crate::Checked>> for Suited {
         Self {
             classes: test_classes(&checked.exprs),
             routes: Arc::new(nvs_types::crossing::runtime_routes(&checked.exprs)),
-            request: checked.request,
+            request: checked.request.clone(),
             command,
             source: Source::Checked(checked),
         }
@@ -1632,7 +1632,7 @@ impl Suited {
         map: nvs_diagnostics::SourceMap,
         classes: Vec<TestClass>,
         routes: nvs_runtime::routes::Routes,
-        request: Option<nvs_diagnostics::SourceId>,
+        request: Option<std::sync::Arc<str>>,
         command: Option<(Option<Arc<nvs_runtime::commands::CommandTable>>, String)>,
     ) -> Self {
         Self {
@@ -1817,7 +1817,7 @@ fn run_suite_in_a_task(
         UnderTest::of(
             unit,
             Arc::clone(&suited.routes),
-            suited.request,
+            suited.request.clone(),
             suited.command.clone(),
         )
         .with_mounts(config, origins),
@@ -1931,7 +1931,7 @@ pub(crate) struct UnderTest {
     /// A folder's `public/index.nvs`, whose frame a request runs in place of the
     /// generated entry, so a script under `jobs/` never runs per request
     /// (`crate::Checked`'s `request`). `None` runs the entry.
-    request: Option<nvs_diagnostics::SourceId>,
+    request: Option<std::sync::Arc<str>>,
     /// The mount table of the configuration the run reads, with each row's
     /// handlers, for a unit that links to another module
     /// ([`UnderTest::with_mounts`]). `None` for every other unit.
@@ -1974,7 +1974,7 @@ impl UnderTest {
     pub(crate) fn of(
         unit: &Arc<nvs_codegen::Unit>,
         routes: std::sync::Arc<nvs_runtime::routes::Routes>,
-        request: Option<nvs_diagnostics::SourceId>,
+        request: Option<std::sync::Arc<str>>,
         command: Option<(
             Option<std::sync::Arc<nvs_runtime::commands::CommandTable>>,
             String,
@@ -2084,7 +2084,7 @@ impl nvs_runtime::inproc::Answering for UnderTest {
         // of its state would draw the same values in every request a test makes. The child runs
         // on this thread, inside the join below, so it shares the test's `Rc`s.
         let armed = Armed::of(ctx);
-        let request = self.request;
+        let request = self.request.clone();
         // The same program `crate::script::program_over` builds for a `spawn
         // script`, over this run's own unit instead of a resolved one: the
         // child's statics and its error class are armed from inside, because
@@ -2092,8 +2092,8 @@ impl nvs_runtime::inproc::Answering for UnderTest {
         let program: nvs_runtime::script::Program =
             Box::new(move |ctx: &mut nvs_runtime::Ctx, _args| {
                 armed.arm(ctx, &unit, &routes);
-                let entry = match request {
-                    Some(id) => unit.file_script(id),
+                let entry = match request.as_deref() {
+                    Some(label) => unit.file_script(label),
                     None => unit.script(),
                 };
                 let Some(entry) = entry else {

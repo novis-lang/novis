@@ -774,12 +774,12 @@ impl<'a> Lowering<'a> {
             // `1` after it sits on a block nothing reaches, as an
             // expression-position `throw`'s dead value does.
             ExprKind::Require { path } => {
-                if let Some(target) = self.exprs.require_target(path.span) {
+                if let Some(target) = self.exprs.require_target(path.span).cloned() {
                     self.emit_fallible(
                         *cur,
                         Ty::Tagged,
                         InstKind::Call {
-                            target: crate::lower::file_script_label(target).into(),
+                            target,
                             receiver: None,
                             args: crate::ir::Args::new(),
                         },

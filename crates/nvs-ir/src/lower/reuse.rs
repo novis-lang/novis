@@ -33,8 +33,10 @@
 //! what belongs to the whole program: each file's key in order and the lent bodies. A new
 //! process reads them back with [`Reusable::from_program`] and [`Reusable::add_file`], and lowers
 //! the program from them as a reload does. Neither holds a process's ids: a span names its
-//! file by its index in a list the caller gives (`crate::stored`). A part that does not encode is
-//! not written, and that file is lowered in the next process.
+//! file by its index in a list the caller gives (`crate::stored`), and a name made from a file,
+//! a required file's script frame, is made from its path ([`super::file_script_label`]). A
+//! test lowers one program at two sets of ids and checks every part encodes to the same bytes.
+//! A part that does not encode is not written, and that file is lowered in the next process.
 //!
 //! **A start checks what each stored part assumed.** A file's key does not cover the summaries
 //! of the functions it calls, so a store can hold a part lowered against a callee's old summary
@@ -272,7 +274,7 @@ impl Program {
 
 /// The version of a lowered part's format. It moves with every change to a type a stub holds,
 /// and with every change to what a part's record holds beside its stubs.
-const PART_FORMAT: u32 = 4;
+const PART_FORMAT: u32 = 5;
 
 codec_struct!(FilePart {
     methods,

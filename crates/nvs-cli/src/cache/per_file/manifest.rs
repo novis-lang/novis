@@ -59,7 +59,7 @@ pub(crate) const MAGIC: [u8; 4] = *b"NVSM";
 
 /// The version of the manifest's format. It moves with every change to the layout above, or to
 /// what either section holds.
-const FORMAT: u32 = 3;
+const FORMAT: u32 = 4;
 
 /// The key the manifest of the program whose entry is `entry`, started as `kind` from `start`
 /// under the `[regex] backtracking` policy `backtracking`, is stored under in a store of

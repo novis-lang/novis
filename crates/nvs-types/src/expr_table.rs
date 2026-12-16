@@ -2295,6 +2295,53 @@ pub(crate) fn free_spares() {
     PART_SPARE.take();
 }
 
+/// The name of the script frame holding `src`'s own top-level statements,
+/// for every file but the entry, whose frame keeps the name its lowering's
+/// caller gives it. A `require` site calls the frame by this name
+/// ([`ExprTypeTable::record_require_target`]), and `nvs_ir` names the frame
+/// with it.
+///
+/// **The name holds in every process.** It is `file#`, the first 128 bits of
+/// a BLAKE3 digest in hex, and `$script`. The digest is over the file's
+/// canonical path, or for a file with no path, its name in the source map and
+/// its text, which is how a stored lowered part names the file too. A
+/// [`nvs_diagnostics::SourceId`] comes from the order a process loaded its
+/// files, so a name made from one and stored in a lowered part or a code
+/// record names another file in the next process.
+///
+/// `#` and `$` are what make it unspellable, the same thing that keeps a
+/// generator's `gen#unwind` out of a program's reach: no `Class::method`
+/// label a source declaration can produce collides with one of these.
+///
+/// **Cost:** one BLAKE3 over the path per call, made once per `require`
+/// site and once per required file's lowering.
+#[must_use]
+pub fn file_script_label(src: &nvs_diagnostics::SourceFile) -> std::sync::Arc<str> {
+    use std::fmt::Write as _;
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(b"nvs script frame\0");
+    match src.canonical() {
+        Some(path) => {
+            hasher.update(&[1]);
+            hasher.update(path.as_os_str().as_encoded_bytes());
+        }
+        None => {
+            hasher.update(&[0]);
+            hasher.update(&src.name().len().to_le_bytes());
+            hasher.update(src.name().as_bytes());
+            hasher.update(&src.text_hash());
+        }
+    }
+    let digest = hasher.finalize();
+    let mut label = String::with_capacity(5 + 32 + 7);
+    label.push_str("file#");
+    for byte in &digest.as_bytes()[..16] {
+        let _ = write!(label, "{byte:02x}");
+    }
+    label.push_str("$script");
+    std::sync::Arc::from(label)
+}
+
 /// Every [`ExprInfo`] [`crate::check::check_program`] recorded this run,
 /// looked up by the source span of the expression it describes. See the
 /// module docs for the full design and why a span is the lookup key.
@@ -2395,7 +2442,8 @@ struct RareFacts {
     foreach: FxHashMap<Span, ForeachDrive>,
     property_default_types: FxHashMap<Span, TypeId>,
     to_string: FxHashMap<Span, ResolvedCall>,
-    require_targets: FxHashMap<Span, nvs_diagnostics::SourceId>,
+    /// Each `require` site's target, by the target's [`file_script_label`].
+    require_targets: FxHashMap<Span, std::sync::Arc<str>>,
     written_paths: FxHashMap<Span, String>,
     written_zones: FxHashMap<Span, String>,
     this_methods: FxHashMap<Span, String>,
@@ -4491,8 +4539,14 @@ impl ExprTypeTable {
     /// one through `lower_program` would change every caller (and every
     /// frame below it, a `require` being writable inside any body) for a
     /// fact that has a home beside the others here.
-    pub fn record_require_target(&mut self, span: Span, target: nvs_diagnostics::SourceId) {
-        self.rare_facts.require_targets.insert(span, target);
+    ///
+    /// The fact is the target's script frame name ([`file_script_label`]),
+    /// not its id, so a stored record names the file the same way in every
+    /// process.
+    pub fn record_require_target(&mut self, span: Span, target: &nvs_diagnostics::SourceFile) {
+        self.rare_facts
+            .require_targets
+            .insert(span, file_script_label(target));
     }
 
     /// Records the absolute path the relative string literal at `span` names —
@@ -4696,13 +4750,14 @@ impl ExprTypeTable {
         &self.rare_rows.delegations
     }
 
-    /// The file the `require` at `span` resolved to, or `None` for a path
+    /// The script frame name ([`file_script_label`]) of the file the
+    /// `require` at `span` resolved to, or `None` for a path
     /// that is not a literal, names nothing loadable, or closes a cycle —
     /// each of which is already a diagnostic or `rule:statements/require-is-the-only-inclusion-construct`'s dynamic fallback,
     /// so the site has nothing to call.
     #[must_use]
-    pub fn require_target(&self, span: Span) -> Option<nvs_diagnostics::SourceId> {
-        self.rare_facts.require_targets.get(&span).copied()
+    pub fn require_target(&self, span: Span) -> Option<&std::sync::Arc<str>> {
+        self.rare_facts.require_targets.get(&span)
     }
 
     /// Records the class labelled `label`'s **own** `static` properties and

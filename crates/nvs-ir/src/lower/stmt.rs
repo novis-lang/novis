@@ -414,7 +414,7 @@ impl<'a> Lowering<'a> {
             // `$c = require 'config.nvs';` — is this same call with its result
             // kept, one file over in `Self::lower_expr`.
             ExprKind::Require { path } => {
-                if let Some(target) = self.exprs.require_target(path.span) {
+                if let Some(target) = self.exprs.require_target(path.span).cloned() {
                     // The frame returns whatever the file's own `return`
                     // handed back, or `rule:statements/a-require-expression-is-mixed`'s
                     // `1` where it never returned at
@@ -425,7 +425,7 @@ impl<'a> Lowering<'a> {
                         *cur,
                         Ty::Tagged,
                         InstKind::Call {
-                            target: crate::lower::file_script_label(target).into(),
+                            target,
                             receiver: None,
                             args: crate::ir::Args::new(),
                         },

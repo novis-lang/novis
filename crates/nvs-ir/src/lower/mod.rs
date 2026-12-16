@@ -71,7 +71,7 @@
 //! before it jumps to the header). Each poll has the frame's landing block as
 //! its error edge.
 
-use nvs_diagnostics::{SourceFile, SourceId, Span, code};
+use nvs_diagnostics::{SourceFile, Span, code};
 use nvs_syntax::ast::{
     AnonObjectField, ArrayItem, AssignOp, BinaryOp, Block, CallArgs, CatchArm, CatchClause,
     ClassMemberKind, DestructureElement, DestructureTarget, Expr, ExprKind, FnBody, FnExpr,
@@ -1285,23 +1285,17 @@ fn admitted_classes(
 /// `Class::method` label a source declaration can produce collides with it.
 pub const ENTRY_SCRIPT_LABEL: &str = "<script>";
 
-/// The name of the script frame holding the file `id`'s own top-level
-/// statements — every file's but the entry's, whose frame keeps the name
+/// The name of the script frame holding a file's own top-level statements:
+/// every file's but the entry's, whose frame keeps the name
 /// [`lower_program_reusing`]'s caller handed it.
 ///
-/// Computed from the [`SourceId`] at both ends rather than recorded
-/// anywhere: [`lower_program_reusing`] names the function, and
-/// `Lowering::lower_expr_stmt`'s `Require` arm names the call, each holding
-/// the id the other does — the producer through `ProgramFile::src`, the
-/// consumer through `nvs_types::ExprTypeTable::require_target`.
-///
-/// `#` and `$` are what make it unspellable, the same thing that keeps a
-/// generator's `gen#unwind` out of a program's reach: no `Class::method`
-/// label a source declaration can produce collides with one of these.
-#[must_use]
-pub fn file_script_label(id: SourceId) -> String {
-    format!("file#{}$script", id.raw())
-}
+/// Its one home is `nvs_types`, because the check's table records each
+/// `require` site's target by this name. [`lower_program_reusing`] names the
+/// function from `ProgramFile::src`, and `Lowering::lower_expr_stmt`'s
+/// `Require` arm calls the name `nvs_types::ExprTypeTable::require_target`
+/// gives. The name holds in every process, so a stored lowered part names
+/// the same frame in the next one.
+pub use nvs_types::expr_table::file_script_label;
 
 /// The label `Class::member` as one shared string, in one allocation. Text
 /// of up to 256 bytes is joined on the stack first, because a `String`
@@ -1909,13 +1903,16 @@ fn lower_part(
     );
     // Position zero is the runtime's entry point and keeps the name it
     // was handed; every other file is entered from the `require` site
-    // that named it, under the label that site computes from the same
-    // `SourceId`. That is also the whole of what [`ScriptRole`] asks, so
+    // that named it, under the label the check recorded for that site from
+    // the same file. That is also the whole of what [`ScriptRole`] asks, so
     // the two are decided together.
     let (name, role) = if at == 0 {
         (script.to_owned(), ScriptRole::Entry)
     } else {
-        (file_script_label(file.src.id()), ScriptRole::Required)
+        (
+            file_script_label(file.src).to_string(),
+            ScriptRole::Required,
+        )
     };
     let lowered = mutate::within(&name, false, || {
         lower_script(
@@ -5054,7 +5051,7 @@ impl<'a> Lowering<'a> {
     /// (`rule:errors/diagnostic-record`), so a reader wanting the file alone
     /// would have to parse it back apart. Its leading half is a *frame* name
     /// rather than a member — a script frame's is `script` or
-    /// [`file_script_label`]'s `file#<id>$script`, exactly where
+    /// [`file_script_label`]'s `file#<digest>$script`, exactly where
     /// [`Self::member`] is `None`. And it exists only where a landing block
     /// does, reaching compiled code through [`Terminator::Propagate`] alone,
     /// so a producer called from a statement that needs no error path has no

@@ -165,12 +165,18 @@ impl Served {
 
     /// The body of a `GET /`, which must answer `200`.
     fn get(&self) -> String {
+        self.get_at("/")
+    }
+
+    /// The body of a `GET` of `path`, which must answer `200`.
+    fn get_at(&self, path: &str) -> String {
         let mut stream =
             TcpStream::connect(&self.addr).unwrap_or_else(|error| panic!("{}: {error}", self.addr));
         stream
             .set_read_timeout(Some(BOUND))
             .expect("a read timeout is set");
-        write!(stream, "GET / HTTP/1.0\r\nHost: localhost\r\n\r\n").expect("the request is sent");
+        write!(stream, "GET {path} HTTP/1.0\r\nHost: localhost\r\n\r\n")
+            .expect("the request is sent");
         let mut answer = String::new();
         stream
             .read_to_string(&mut answer)
@@ -551,6 +557,63 @@ fn two_programs_over_one_library_check_each_changed_library_file_once_per_reload
         3,
         "`b.nvs` once and each entry that calls `B::two`: {}",
         served.said()
+    );
+}
+
+/// A server whose mounts are `mounts`, each a prefix and its entry, and which keeps the edit
+/// state, so every mount's compile loads its files into one map.
+fn mounted(mounts: &[(&str, &str)]) -> String {
+    let mut config = keeping().replace("[server]\n", "[server]\nroot = \".\"\n");
+    for (prefix, entry) in mounts {
+        config.push_str(&format!(
+            "\n[[server.mount]]\nprefix = \"{prefix}\"\nentry = \"{entry}\"\n"
+        ));
+    }
+    config
+}
+
+/// A stored part names no file by the number one process gave it. The first server compiles
+/// `/one`, which requires `blog.nvs` and then `shop.nvs`, and then `/two`, which requires them
+/// the other way round, so the two library files get their numbers from `/one`. The second
+/// server serves `/two` alone after an edit of its entry, so the library files get other
+/// numbers, and their parts come from the store. Each `require` still runs its own file.
+// covers: tools:server/nvs-serve
+#[test]
+fn a_stored_part_runs_the_file_it_was_lowered_from_after_a_restart() {
+    let blog = "<?nvs\necho 'Blog ';\n";
+    let shop = "<?nvs\necho 'Shop ';\n";
+    let one = "<?nvs\nrequire '../lib/blog.nvs';\nrequire '../lib/shop.nvs';\necho 'one';\n";
+    let two = "<?nvs\nrequire '../lib/shop.nvs';\nrequire '../lib/blog.nvs';\necho 'two';\n";
+    let files = |two: &str| -> Vec<(String, String)> {
+        [
+            ("lib/blog.nvs", blog),
+            ("lib/shop.nvs", shop),
+            ("one/index.nvs", one),
+            ("two/index.nvs", two),
+        ]
+        .map(|(name, text)| (name.to_owned(), text.to_owned()))
+        .to_vec()
+    };
+    let both = mounted(&[("/one", "one/index.nvs"), ("/two", "two/index.nvs")]);
+    let first = Served::start_serving("stored-names", &both, &files(two), &[], &[]);
+    assert_eq!(first.get_at("/one"), "Blog Shop one");
+    assert_eq!(first.get_at("/two"), "Shop Blog two");
+    let data = Arc::clone(&first.data);
+    drop(first);
+
+    let alone = mounted(&[("/two", "two/index.nvs")]);
+    let edited = two.replace("'two'", "'two again'");
+    let second = Served::start_in("stored-names", &alone, &files(&edited), &[], &[], data);
+    assert_eq!(second.get_at("/two"), "Shop Blog two again");
+    let said = second.said();
+    let loaded = said
+        .lines()
+        .find(|line| line.contains("program loaded"))
+        .unwrap_or_else(|| panic!("a `program loaded` record: {said}"));
+    assert_eq!(
+        count(loaded, "lowered"),
+        1,
+        "the edited entry alone is lowered: {loaded}"
     );
 }
 
