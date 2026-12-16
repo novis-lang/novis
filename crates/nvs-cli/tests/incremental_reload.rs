@@ -1043,7 +1043,10 @@ fn every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit() {
         ("b.nvs", &signature),
         ("c.nvs", &lent),
     ] {
+        // Every edit moves a file's text, so it owes store writes, and they follow the reply.
+        let stored = reloaded.said().matches("program stored").count();
         reloaded.edit_and_reload(name, text);
+        reloaded.stored_after(stored);
     }
     assert_eq!(reloaded.get(), "3one!");
     let kept = store_entries(reloaded.data.path());
