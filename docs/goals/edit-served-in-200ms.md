@@ -65,8 +65,8 @@ checks:
     timeout: 1800
   - id: flat-test
     stage: 3
-    name: "nvs run and nvs test after a one-file body or comment edit do the same work at 1 and 16 copies"
-    run: [bun, nv, work-matrix, --copies, "1,16", --max-flat, "run,test"]
+    name: "nvs run, nvs test and nvs check after a one-file body or comment edit do the same work at 1 and 16 copies"
+    run: [bun, nv, work-matrix, --copies, "1,16", --max-flat, "run,test,check"]
     timeout: 3600
   - id: flat-watch
     stage: 4
@@ -467,9 +467,10 @@ count at 1 and 16 copies under `nvs serve`, `nvs test --watch` and the editor, a
 - [ ] `crates/nvs-ir/src/ownership.rs:470` (`lend_to_callees`): a lowered function that lends to a
   callee while a stub is in the program no longer gives `None`, so the link keeps every stored part.
   Today a body or comment edit of such a file lowers the whole program: on the work-matrix tree,
-  `test body` lowers 87 / 1287 and writes 90 / 1290, `serve body` lowers 81 / 1281. one-back-end
-  moved the check `flat-test` here for this cause (its § *The floor bound*). Then the check
-  `flat-test` is green; its `store_reads` column is one-key-set's stage 7.
+  `test body` lowers 87 / 1287 and writes 90 / 1290, `check body` and `check comment` lower
+  81 / 1281 and write 83 / 1283, `serve body` lowers 81 / 1281. one-back-end moved the check
+  `flat-test` here for this cause, and `check` into it in its stage 8 (its § *The floor bound*).
+  Then the check `flat-test` is green; its `store_reads` column is one-key-set's stage 7.
 - [ ] `docs/rules/errors/a-record-names-where-it-was-produced.md:1` and
   `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:112`: the rewrites, with
   the cost. Then `bun nv rules --render`.
@@ -576,8 +577,9 @@ lowering and the code generator.
   the floor with this stage. If work-matrix's stage 4 already put a `flat-serve` with this command in
   the floor, it is the same check, and this stage confirms it green and drops the copy from this
   file's front matter. `flat-commands` is green too, with any command one-back-end moved out of its
-  list added back: `run` and `test` (moved in its stage 5, for the lending cause of stage 3) and
-  `watch` (moved in its stage 6, for that cause and stage 4's watch parse)
+  list added back: `run` and `test` (moved in its stage 5, for the lending cause of stage 3),
+  `watch` (moved in its stage 6, for that cause and stage 4's watch parse) and `check` (moved in
+  its stage 8, for the lending cause of stage 3)
   (§ *The floor checks, as work-matrix named them*).
 - [ ] `benches/scaling/compiler/reload.nvs:1`: a comment edit beside the body edit, held flat from
   55 to 440 files.

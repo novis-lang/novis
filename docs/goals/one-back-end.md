@@ -34,8 +34,8 @@ stages:
     context: [crates/nvs-cli/src/back_end.rs, crates/nvs-cli/src/whole.rs, crates/nvs-cli/src/cache.rs, crates/nvs-cli/src/cache/per_file/manifest.rs, crates/nvs-cli/tests/whole_hit.rs]
   - id: 8
     title: "nvs check takes its copy and form warnings from the lowered parts"
-    status: open
-    context: [crates/nvs-cli/src/back_end.rs, crates/nvs-cli/src/cache/per_file/warnings.rs, crates/nvs-ir/src/lower/by_file.rs, crates/nvs-ir/src/lower/reuse.rs, crates/nvs-cli/tests/start_cost.rs]
+    status: done
+    context: [crates/nvs-cli/src/back_end.rs, crates/nvs-cli/src/cache/per_file/record.rs, crates/nvs-ir/src/lower/by_file.rs, crates/nvs-ir/src/lower/reuse.rs, crates/nvs-cli/tests/start_cost.rs]
   - id: 9
     title: "the editor takes its copy and form warnings from per-file parts"
     status: open
@@ -97,11 +97,6 @@ checks:
     run: [cargo, test, --test, start_cost]
     tests: [a_check_after_a_body_edit_lowers_one_file_for_its_warnings, the_check_warnings_from_parts_equal_a_whole_lowering_after_every_kind_of_edit, a_whole_program_check_warns_as_the_whole_program_lowering_does]
     timeout: 3600
-  - id: flat-check
-    stage: 8
-    name: "nvs check after a one-file body or comment edit does the same work at 1 and 16 copies"
-    run: [bun, nv, work-matrix, --copies, "1,16", --max-flat, check]
-    timeout: 3600
   - id: editor-warnings
     stage: 9
     name: "the editor lowers the edited file alone for the copy warnings, and its warnings from parts equal a whole lowering's"
@@ -110,8 +105,8 @@ checks:
     timeout: 1800
   - id: flat-commands
     stage: 9
-    name: "nvs check and the editor each do the same work after a one-file body or comment edit at 1 and 16 copies"
-    run: [bun, nv, work-matrix, --copies, "1,16", --max-flat, "check,lsp"]
+    name: "the editor does the same work after a one-file body or comment edit at 1 and 16 copies"
+    run: [bun, nv, work-matrix, --copies, "1,16", --max-flat, lsp]
     timeout: 3600
     floor: true
     from: work-matrix
@@ -433,6 +428,16 @@ keep `watch body` red, and none is this goal's work:
 So the check `flat-watch` is edit-served-in-200ms's, in its stage 4, and its stage 8 adds `watch`
 back to `flat-commands`.
 
+**`flat-check` moved, and `check` left `flat-commands`** (stage 8). With the check on its own
+parts, a warm check lowers and writes nothing, and the large program's body edit to `Book.nvs`
+lowers one file (`a_warm_check_lowers_no_unchanged_file`). The matrix edits `src/C1/Publish.nvs`,
+the file of `test body`, and `check body` and `check comment` stay red for the same two causes:
+- `lowered` 81 / 1281 and `store_writes` 83 / 1283: the lending link give-up of `flat-test`
+  above, edit-served-in-200ms's stage 3.
+- `store_reads` 164 / 2564: a check record and a check part per file, one-key-set's stage 7.
+So `check` joins that goal's `flat-test` (`--max-flat run,test,check`), and its stage 8 adds
+`check` back to `flat-commands`, which lists `lsp` alone here.
+
 **Rule rewrites, each in the stage that lands its code, mirrored with `bun nv rules --render`.**
 - Stage 5, `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md:107`-`:109` ("every
   caller that lowers the whole program, `nvs check`, `nvs test` and the editor") and `:119`
@@ -705,24 +710,33 @@ whole; `crates/nvs-ir/src/lower/by_file.rs:1`-`:60` and `:169`-`:260`.
   - [x] `FilePart` and `PartShape` carry each file's rereads and hand cuts; `PART_FORMAT` is 4.
   - [x] `link` finds them only for the files it lowers, and takes a kept part's.
   - [x] `stored.rs` encodes `Reread` and `HandCut`. Copy and form rows were already in `Linked`.
-- [ ] `crates/nvs-ir/src/lower/reuse.rs:438` and `crates/nvs-cli/src/cache/per_file/record.rs:213`:
+- [x] `crates/nvs-ir/src/lower/reuse.rs:438` and `crates/nvs-cli/src/cache/per_file/record.rs:213`:
   check parts, as § *How `nvs check` reuses parts* says. A `Kind::Check` (or a `Lowers` enum in
   place of the `tests: bool` that `lowering_keys` and `Found::load` take) folds `nvs check\0`, and
   `nvs-ir` gives a public digest of a function's IR for a check part's stubs.
-- [ ] `crates/nvs-cli/src/main.rs:1690`: the check's `wanted` closure loads the check parts with
+  - [x] `record::Lowers { Run, Test, Check }` keys every part and program part.
+  - [x] `Function::check_digest` in `crates/nvs-ir/src/ir.rs`.
+- [x] `crates/nvs-cli/src/main.rs:1690`: the check's `wanted` closure loads the check parts with
   `Found::load`, and `crates/nvs-cli/src/main.rs:1881` lowers through the back end with them,
   takes `Warned::of_program`, and writes the parts it lowered and the program part. With no store
   it keeps `warnings_by_file`. `crates/nvs-cli/src/cache/per_file/warnings.rs:1` is deleted with its
   key. Then `cargo build` and `cargo clippy --all-targets -- -D warnings`.
-- [ ] `crates/nvs-cli/tests/start_cost.rs:823`: beside the test there,
+  - [x] `back_end::lower_for_check` and `CheckParts`; `fold_pending_facts` in `main.rs`.
+  - [x] `warnings.rs` and its `NVSW` magic in two tests are gone.
+- [x] `crates/nvs-cli/tests/start_cost.rs:823`: beside the test there,
   `a_check_after_a_body_edit_lowers_one_file_for_its_warnings` and
   `the_check_warnings_from_parts_equal_a_whole_lowering_after_every_kind_of_edit`, the second through
   `NOVIS_CHECK_LOWERS_WHOLE` (`check_lowering`, `:778`). `crates/nvs-cli/tests/warm_start.rs:785`: the
   edited check lowers one file. Then run the check `check-warnings` once, by its test names.
-- [ ] `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md:124` and `:195`: the stage 8
+  - [x] The two tests, and `check_lowering` takes a `Lowering` (parts, by file, whole).
+  - [x] `a_warm_check_lowers_no_unchanged_file` expects one file lowered after the edit.
+  - [x] `CHECK`'s peak bound is 110.5 and its allocations 5.1, measured plus 10 %.
+  - [x] `check-warnings`' three tests and the warm test ran green once.
+- [x] `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md:124` and `:195`: the stage 8
   rewrite. Then `bun nv rules --render`.
-- [ ] `tools/nv/cmd/work-matrix.ts:1`: the check `flat-check` is green
-  (`bun nv work-matrix --copies 1,16 --max-flat check`).
+- [x] `tools/nv/cmd/work-matrix.ts:1`: the check `flat-check` is green
+  (`bun nv work-matrix --copies 1,16 --max-flat check`). Moved: its red columns are later goals'
+  (§ *The floor bound*, the paragraph on `flat-check`).
 
 ### 9. the editor takes its copy and form warnings from per-file parts
 
@@ -744,8 +758,8 @@ Reads: `crates/nvs-lsp/src/document.rs:2240`-`:2362`; `crates/nvs-lsp/src/graph.
 - [ ] `docs/rules/ide/one-change-graph-answers-every-caller.md:46`: the stage 9 rewrite. Then
   `bun nv rules --render`.
 - [ ] `tools/nv/cmd/work-matrix.ts:1`: the check `flat-commands` is green
-  (`bun nv work-matrix --copies 1,16 --max-flat check,lsp`; `run` and `test` left the list in
-  stage 5 and `watch` in stage 6, § *The floor bound*), and it joins the floor
+  (`bun nv work-matrix --copies 1,16 --max-flat lsp`; `run` and `test` left the list in
+  stage 5, `watch` in stage 6 and `check` in stage 8, § *The floor bound*), and it joins the floor
   with this stage, as § *The floor bound* says. A `flat-<command>` floor check that work-matrix's
   stage 4 added for one of these commands leaves the floor in the same slice, since `flat-commands`
   covers it. A goal check `flat-test`, `flat-watch` or `flat-check` of this goal is a subset of it and
@@ -774,35 +788,46 @@ No `Core` member, flag or setting moves. The goal owes three `faster` entries an
 
 ### State
 
-Stages 1 to 7 are done. `flat-commands` lists `check,lsp`: `run` and `test` moved in stage 5 and
-`watch` in stage 6, each to edit-served-in-200ms, whose stage 8 adds them back (§ *The floor bound*).
+Stages 1 to 8 are done. `flat-commands` lists `lsp` alone: `run` and `test` moved in stage 5,
+`watch` in stage 6 and `check` in stage 8, each to edit-served-in-200ms, whose stage 8 adds them
+back (§ *The floor bound*).
 
-Stage 8 is under way. Its first item landed: a lowered part carries its file's rereads and hand
-cuts (`FilePart`, `PartShape`, `PART_FORMAT` 4, codecs in `crates/nvs-ir/src/stored.rs`), and
-`link` (`crates/nvs-ir/src/lower/mod.rs`, after `forms::run`) finds them only for the files it
-lowers. Copy and form rows were already in each stub's `Linked`. Build and clippy are green; no
-test ran. The session decided how the check reuses parts and rewrote items 2 and 3 to it:
-§ *How `nvs check` reuses parts* in Standing decisions. Check parts are keyed apart under
-`nvs check\0`, a cold check with a store lowers whole through `lower_program_reusing`, and
-`warnings_by_file` stays the no-store mode.
+Stage 8 landed in `2dc728da52`. `nvs check` with a store links its own check parts
+(`back_end::lower_for_check`, `crates/nvs-cli/src/back_end.rs`), keyed under `nvs check\0` by
+`record::Lowers::Check` (`crates/nvs-cli/src/cache/per_file/record.rs`). Each stub carries
+`Function::check_digest` (`crates/nvs-ir/src/ir.rs`). It lowers whole and stores every part where
+none is found or the link gives up, decoding every file's facts first (`fold_pending_facts`,
+`main.rs`). With no store it keeps `warnings_by_file`. `cache/per_file/warnings.rs` is deleted. The
+three `check-warnings` tests, `a_warm_check_lowers_no_unchanged_file` (now one file lowered after
+the edit) and the `CHECK` bound test ran green once; clippy is green. `CHECK`'s bound is 110.5 bytes
+per source byte and 5.1 allocations per token (measured 100.43 and 4.58). `flat-check` ran red for
+later goals' columns and moved (§ *The floor bound*, the paragraph on `flat-check`).
 
 ### Next
 
-Stage 8's items 2 to 6, in order:
-- Item 2, the check part's key and digest: `crates/nvs-cli/src/cache/per_file/record.rs:213`
-  (`lowering_keys`, which folds `nvs test\0` under its `tests` flag) and `Found::load`
-  (`record.rs:283`, called at `crates/nvs-cli/src/main.rs:1698`), and a public IR digest in
-  `crates/nvs-ir/src/ir.rs` beside `Program::stub` (`:100`), modelled on
-  `crates/nvs-codegen/src/lib.rs:4003` without the target.
-- Item 3: `crates/nvs-cli/src/main.rs:1680`-`:1692` (the `warns` arm of `wanted`) and
-  `:1881`-`:1935` (the warnings block). The `NOVIS_CHECK_LOWERS_WHOLE` comparison keeps
-  `back_end::lower_files`. Writing the parts follows `prepare_parts` (`record.rs:408`).
-- Item 4's tests, then the memory bound: `a_whole_program_check_holds_one_files_ir_at_a_time`
-  (`crates/nvs-cli/tests/start_cost.rs:899`) gets `NOVIS_NO_FILE_CACHE`, and the `CHECK` peak bound
-  takes the measured figure, as the decision says.
+Stage 9, the editor's copy warnings from per-file parts, as the stage's items say:
+- `crates/nvs-lsp/src/graph.rs:840`-`:895` (`copy_warnings`, the graph's cache) and
+  `crates/nvs-lsp/src/document.rs:2240`-`:2362` (`copy_warnings`, which calls `lower_program`
+  at about `:2346`). The editor's parts stay in memory, keyed as § *Warnings come from the parts*
+  says. Reuse the check's pattern: `Program::reusable(keys, |name| check_digest)` after a whole
+  lowering, `lower_program_reusing(.., Some((keys, &reusable)))` after an edit, and
+  `Warned::of_program` for the rows. `nvs-lsp` cannot call `nvs-cli`'s `back_end`, so it calls
+  `nvs_ir::lower::lower_program_reusing` itself; check whether
+  `only_the_back_end_lowers_emits_and_places_a_program` scans `nvs-lsp` (it scans `nvs-cli/src`
+  alone).
+- `crates/nvs-lsp/tests/graph.rs:410`-`:450` for the two tests of `editor-warnings`.
+- `flat-commands` (`--max-flat lsp`): the editor's `body` row edits `src/C1/Publish.nvs`, whose
+  lending give-up lowers the whole program for the check and the test. Expect the same for the
+  editor, and move `lsp` the same way if so; then `flat-commands` lists no command, so read
+  § *The floor bound* on how it still joins the floor.
 
-Expected red, for stage 11's gate, from this session's change: none. A test that decodes a stored
-part of format 3 now misses; every store is written by the same binary, so none should.
+**A trap the tests met:** the first command on a new data folder writes the folder's `nvs.toml`,
+and every later command reads it, so the second command's keys (records and parts) all miss. A
+test that counts a warm run sets the data folder up first (`set_up_data`, `start_cost.rs`).
+
+Expected red, for stage 11's gate, from this session's change: none expected. A test that pins
+`nvs check --count`'s `lowered=` after an edit at every file now sees fewer; the count is the new
+truth.
 
 Expected red, for stage 11's gate: a test that pins a no-store compile's counts from the JIT
 (`placed=0`, or `functions=` equal to `emitted=` under `NOVIS_NO_FILE_CACHE`) now sees pieces
