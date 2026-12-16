@@ -322,7 +322,9 @@ things for every ordered pair. B right after A reads and checks what B after B d
 It does not assert that B right after A lowers what B after B does: a test part is keyed apart from
 a run part (one-back-end's § *Tests in parts*), so `nvs test` after `nvs run` lowers its own parts
 once by design. If work-matrix landed `--order` under another spelling, stage 7 rewrites `order`'s
-`run` to it and keeps the bound.
+`run` to it and keeps the bound. Stage 7 also owns `store_reads` in `--max-flat`'s rows for `run`
+and `test`: each file's record and lowered part are two store reads, above the tool's one per loaded
+file. one-back-end moved that column here, and edit-served-in-200ms's check `flat-test` needs it.
 
 **Gates.** This goal starts once `class-query`, `code-writes-fast`, `work-matrix` and `one-back-end`
 are reached, which their deleted files prove: `docs/goals/class-query.md`,
@@ -507,6 +509,13 @@ content*.
 - [ ] `tools/nv/cmd/work-matrix.ts:1`: the check `order` is green
   (`bun nv work-matrix --copies 1 --order`), and it joins the floor with this stage. A pair that stays
   red is fixed here, never dropped from the bound.
+- [ ] `tools/nv/cmd/work-matrix.ts:426` (`NEW_PER_FILE`): `nvs run` and `nvs test` read each loaded
+  file's check record and its lowered part as two store entries, so `--max-flat run,test` finds
+  `store_reads` above one per loaded file (run 97 for 32 files, test 259 for 178). one-back-end
+  named this cause here (its § *The floor bound*). Make it one read per file if the record and the
+  part can share an entry. Their keys differ (the text against every row of the program), so
+  otherwise the bound counts a record and a part per loaded file for a command that lowers, with
+  that reason in its comment. edit-served-in-200ms's `flat-test` then needs only its lending fix.
 - [ ] `docs/rules/packaging.md` and `docs/rules/ide.md`: every fragment this goal rewrote is mirrored.
   Then `bun nv rules --check`.
 

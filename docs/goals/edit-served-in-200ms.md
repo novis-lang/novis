@@ -63,6 +63,11 @@ checks:
     run: [cargo, test, --test, incremental_reload]
     tests: [a_comment_edit_lowers_only_its_own_file, a_comment_edit_emits_only_the_function_that_holds_it, a_record_after_a_comment_edit_names_the_line_it_is_on_now, every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit]
     timeout: 1800
+  - id: flat-test
+    stage: 3
+    name: "nvs run and nvs test after a one-file body or comment edit do the same work at 1 and 16 copies"
+    run: [bun, nv, work-matrix, --copies, "1,16", --max-flat, "run,test"]
+    timeout: 3600
   - id: front
     stage: 4
     name: "a body edit resolves no entry, reads no grants, checks no package, hashes only its own file and builds only its own file's surfaces"
@@ -454,6 +459,12 @@ count at 1 and 16 copies under `nvs serve`, `nvs test --watch` and the editor, a
   `comment`, beside `a_body_edit_lowers_only_its_own_file` and `a_body_edit_emits_one_function`;
   `:746`: the oracle gains a comment edit above a function. Then `cargo test --test
   incremental_reload comment` and `cargo test --test incremental_reload every_reused` once each.
+- [ ] `crates/nvs-ir/src/ownership.rs:470` (`lend_to_callees`): a lowered function that lends to a
+  callee while a stub is in the program no longer gives `None`, so the link keeps every stored part.
+  Today a body or comment edit of such a file lowers the whole program: on the work-matrix tree,
+  `test body` lowers 87 / 1287 and writes 90 / 1290, `serve body` lowers 81 / 1281. one-back-end
+  moved the check `flat-test` here for this cause (its § *The floor bound*). Then the check
+  `flat-test` is green; its `store_reads` column is one-key-set's stage 7.
 - [ ] `docs/rules/errors/a-record-names-where-it-was-produced.md:1` and
   `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:112`: the rewrites, with
   the cost. Then `bun nv rules --render`.
@@ -555,7 +566,7 @@ lowering and the code generator.
   the floor with this stage. If work-matrix's stage 4 already put a `flat-serve` with this command in
   the floor, it is the same check, and this stage confirms it green and drops the copy from this
   file's front matter. `flat-commands` is green too, with any command one-back-end moved out of its
-  list added back (§ *The floor checks, as work-matrix named them*).
+  list added back: `run` and `test` (moved in its stage 5, for the lending cause of stage 3) (§ *The floor checks, as work-matrix named them*).
 - [ ] `benches/scaling/compiler/reload.nvs:1`: a comment edit beside the body edit, held flat from
   55 to 440 files.
 - [ ] The checks `served-watched`, `served-reloaded` and `first-after-idle`, each run once. A red one
