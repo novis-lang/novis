@@ -450,6 +450,53 @@ struct Traced {
 /// One stamp to keep per file, or per listed directory, in order.
 type Stamps = Vec<Option<Stamp>>;
 
+/// The newest modification time among the stamps one check of a trace took
+/// ([`describes_the_disk`]). The settle wait reads it, so a check `stat`s each
+/// file once. `whole` is false where the check stopped before it `stat`ed
+/// every path, and the wait then takes its own stamps.
+///
+/// A stamp later than the moment it was read is left out. The clock that
+/// wrote it is not this one, and holding a change back until that moment
+/// could hold it for as long as the two clocks disagree.
+#[derive(Clone, Copy, Debug)]
+struct Sweep {
+    newest: Option<SystemTime>,
+    whole: bool,
+}
+
+impl Default for Sweep {
+    fn default() -> Self {
+        Self {
+            newest: None,
+            whole: true,
+        }
+    }
+}
+
+impl Sweep {
+    /// Folds in `stamp`, taken during a check that began at `checked`.
+    fn saw(&mut self, stamp: Option<Stamp>, checked: SystemTime) {
+        let Some(modified) = stamp.map(|stamp| stamp.modified) else {
+            return;
+        };
+        // Only a stamp past the check's start can be in the future, so only
+        // that one reads the clock again.
+        if modified > checked && modified > SystemTime::now() {
+            return;
+        }
+        self.newest = self.newest.max(Some(modified));
+    }
+
+    /// How long until `newest` has been quiet for `settle` at `now`, and
+    /// `None` where it already has.
+    fn wait(newest: Option<SystemTime>, settle: Duration, now: SystemTime) -> Option<Duration> {
+        (newest? + settle)
+            .duration_since(now)
+            .ok()
+            .filter(|wait| !wait.is_zero())
+    }
+}
+
 /// What a resolve gives its caller: the compiled unit itself, or the one-line
 /// summary of why it did not compile. A caller builds its program from the unit
 /// ([`Compiled::program`]), so a holder of the unit needs no second lookup.
@@ -1084,6 +1131,9 @@ struct Observed {
     content_hash: Digest,
     stamp: Option<Stamp>,
     files: nvs_diagnostics::work::FileWork,
+    /// The newest stamp the check of this content's traces took, and `None`
+    /// where no trace is kept for it ([`Compiler::revalidate_trace`]).
+    swept: Option<Sweep>,
 }
 
 /// The one implementor: the front end and the backend `nvs run` already
@@ -2463,7 +2513,7 @@ impl Compiler {
                 )));
             }
         };
-        self.revalidate_trace(written, observed.content_hash);
+        observed.swept = self.revalidate_trace(written, observed.content_hash);
         observed.files = nvs_diagnostics::work::so_far() - before;
         Ok(observed)
     }
@@ -2747,12 +2797,24 @@ impl Compiler {
     /// A stamp in the future is left out. The clock that wrote it is not this
     /// one, and holding a change back until that moment could hold it for as
     /// long as the two clocks disagree.
+    ///
+    /// The stamps of the observed content's traces are the ones its check took
+    /// ([`Observed::swept`]), so a program whose entry file did not move is
+    /// `stat`ed once before its compile. Only a content that check did not
+    /// cover is `stat`ed here: the entry's last content after an edit to the
+    /// entry file, and a content whose check stopped early.
     fn unsettled(&self, path: &Path, entry: PathEntry, observed: &Observed) -> Option<Duration> {
         let _stat = crate::steps::round(crate::steps::Round::Stat);
+        let swept = observed.swept.filter(|sweep| sweep.whole);
+        let uncovered = [
+            (entry.unit.content != observed.content_hash).then_some(entry.unit.content),
+            swept.is_none().then_some(observed.content_hash),
+        ];
         let watched: Vec<PathBuf> = {
             let traces = shared(&self.traces);
-            [entry.unit.content, observed.content_hash]
+            uncovered
                 .iter()
+                .flatten()
                 .filter_map(|content| traces.get(&(path.to_path_buf(), *content)))
                 .flat_map(|traced| &traced.traces)
                 .flat_map(|trace| {
@@ -2769,12 +2831,10 @@ impl Compiler {
             .chain(observed.stamp)
             .map(|stamp| stamp.modified)
             .chain(evented)
+            .chain(swept.and_then(|sweep| sweep.newest))
             .filter(|modified| *modified <= now)
-            .max()?;
-        (newest + self.revalidation().settle)
-            .duration_since(now)
-            .ok()
-            .filter(|wait| !wait.is_zero())
+            .max();
+        Sweep::wait(newest, self.revalidation().settle, now)
     }
 
     /// The program `path` at `content` is addressed by right now: the
@@ -2837,16 +2897,19 @@ impl Compiler {
     /// `validate = "hash"`) — per check, and
     /// once more for each other trace kept for this content when the current
     /// one moved.
-    fn revalidate_trace(&self, path: &Path, content: Digest) {
+    ///
+    /// It returns the newest stamp it took ([`Sweep`]), which the settle wait
+    /// reads instead of a `stat` pass of its own, and `None` where no trace is
+    /// kept for this content, so it took none.
+    fn revalidate_trace(&self, path: &Path, content: Digest) -> Option<Sweep> {
         let _stat = crate::steps::round(crate::steps::Round::Stat);
         let entry = (path.to_path_buf(), content);
         let validate = self.revalidation().validate;
         let checked = SystemTime::now();
+        let mut sweep = Sweep::default();
         let (was, found) = {
             let traces = shared(&self.traces);
-            let Some(traced) = traces.get(&entry) else {
-                return;
-            };
+            let traced = traces.get(&entry)?;
             let id = |trace: &Trace| (trace.program, trace.probes);
             let current = traced
                 .traces
@@ -2858,34 +2921,35 @@ impl Compiler {
                 .rev()
                 .filter(|trace| Some(id(trace)) != traced.current);
             let found = current.chain(others).find_map(|trace| {
-                describes_the_disk(path, trace, validate, checked).map(|stamps| (id(trace), stamps))
+                describes_the_disk(path, trace, validate, checked, &mut sweep)
+                    .map(|stamps| (id(trace), stamps))
             });
             (traced.current, found)
         };
         if matches!(found, Some((id, None)) if Some(id) == was)
             || (found.is_none() && was.is_none())
         {
-            return;
+            return Some(sweep);
         }
         let mut traces = self.exclusive(&self.traces);
         // Only onto the state that was checked: a compile that landed in
         // between recorded a current trace, and stamps, of its own.
         let Some(traced) = traces.get_mut(&entry) else {
-            return;
+            return Some(sweep);
         };
         if traced.current != was {
-            return;
+            return Some(sweep);
         }
         traced.current = None;
         let Some((id, stamps)) = found else {
-            return;
+            return Some(sweep);
         };
         let Some(trace) = traced
             .traces
             .iter_mut()
             .find(|trace| (trace.program, trace.probes) == id)
         else {
-            return;
+            return Some(sweep);
         };
         traced.current = Some(id);
         if let Some((files, dirs)) = stamps {
@@ -2896,6 +2960,7 @@ impl Compiler {
                 listed.stamp = stamp;
             }
         }
+        Some(sweep)
     }
 
     /// Whether the tree behind a compile of `written` at `content` moved while
@@ -4188,22 +4253,24 @@ impl Watched {
     }
 
     /// How long until the newest file this trace names has been quiet for
-    /// `settle`, or `None` where it already has.
-    fn unsettled(&self, settle: Duration, now: SystemTime) -> Option<Duration> {
-        let newest = self
-            .trace
-            .files
-            .iter()
-            .map(|read| read.path.as_path())
-            .chain(self.trace.listed.iter().map(|listed| listed.dir.as_path()))
-            .filter_map(stamp_of)
-            .map(|stamp| stamp.modified)
-            .filter(|modified| *modified <= now)
-            .max()?;
-        (newest + settle)
-            .duration_since(now)
-            .ok()
-            .filter(|wait| !wait.is_zero())
+    /// `settle`, or `None` where it already has. It reads the stamps the check
+    /// before it took in `sweep`, and takes its own only where that check
+    /// stopped before it `stat`ed every path.
+    fn unsettled(&self, sweep: Sweep, settle: Duration, now: SystemTime) -> Option<Duration> {
+        let newest = if sweep.whole {
+            sweep.newest
+        } else {
+            self.trace
+                .files
+                .iter()
+                .map(|read| read.path.as_path())
+                .chain(self.trace.listed.iter().map(|listed| listed.dir.as_path()))
+                .filter_map(stamp_of)
+                .map(|stamp| stamp.modified)
+                .filter(|modified| *modified <= now)
+                .max()
+        };
+        Sweep::wait(newest, settle, now)
     }
 }
 
@@ -4244,9 +4311,14 @@ impl Rerun {
             let watched = armed.as_mut()?;
             let policy = compiler.revalidation();
             let now = SystemTime::now();
-            if let Some(stamps) =
-                describes_the_disk(&watched.written, &watched.trace, policy.validate, now)
-            {
+            let mut sweep = Sweep::default();
+            if let Some(stamps) = describes_the_disk(
+                &watched.written,
+                &watched.trace,
+                policy.validate,
+                now,
+                &mut sweep,
+            ) {
                 if let Some((files, dirs)) = stamps {
                     for (read, stamp) in watched.trace.files.iter_mut().zip(files) {
                         read.stamp = stamp;
@@ -4257,7 +4329,7 @@ impl Rerun {
                 }
                 return None;
             }
-            if let Some(wait) = watched.unsettled(policy.settle, now) {
+            if let Some(wait) = watched.unsettled(sweep, policy.settle, now) {
                 return Some(wait);
             }
             *armed = None;
@@ -4386,7 +4458,12 @@ fn vouching(stamp: Option<Stamp>, started: SystemTime) -> Option<Stamp> {
 /// Otherwise the file is read and hashed, which is what makes the digest, and
 /// never the stamp, the thing that decides. A path that was absent moves the
 /// moment anything is there.
-fn unmoved(read: &Read, validate: Validate, checked: SystemTime) -> Option<Option<Stamp>> {
+fn unmoved(
+    read: &Read,
+    validate: Validate,
+    checked: SystemTime,
+    sweep: &mut Sweep,
+) -> Option<Option<Stamp>> {
     let Some(digest) = read.digest else {
         nvs_footprint::exists(&read.path);
         return nvs_diagnostics::work::stat(&read.path)
@@ -4394,6 +4471,7 @@ fn unmoved(read: &Read, validate: Validate, checked: SystemTime) -> Option<Optio
             .then_some(None);
     };
     let stamp = stamp_of(&read.path);
+    sweep.saw(stamp, checked);
     if validate == Validate::Mtime && stamp.is_some() && stamp == read.stamp {
         return Some(stamp);
     }
@@ -4405,8 +4483,14 @@ fn unmoved(read: &Read, validate: Validate, checked: SystemTime) -> Option<Optio
 /// [`unmoved`] for a directory a discovery scan listed: under `mtime` a stamp
 /// that matches answers without a listing, and otherwise the directory is
 /// listed again through the scan's own filter. Only the names decide.
-fn unlisted(listed: &Listed, validate: Validate, checked: SystemTime) -> Option<Option<Stamp>> {
+fn unlisted(
+    listed: &Listed,
+    validate: Validate,
+    checked: SystemTime,
+    sweep: &mut Sweep,
+) -> Option<Option<Stamp>> {
     let stamp = stamp_of(&listed.dir);
+    sweep.saw(stamp, checked);
     if validate == Validate::Mtime && stamp.is_some() && stamp == listed.stamp {
         return Some(stamp);
     }
@@ -4417,34 +4501,52 @@ fn unlisted(listed: &Listed, validate: Validate, checked: SystemTime) -> Option<
 /// `None` where the entry path `written` resolves to another real path, or a
 /// probe, a file or a listed directory moved, and otherwise the stamps to write
 /// back — `None` inside where none of them was refreshed.
+///
+/// Every file and listed directory is `stat`ed once, even after one moved, and
+/// `sweep` gets the newest stamp among them. So the settle wait after this
+/// pass reads `sweep` and makes no `stat` of its own. A file after the first
+/// that moved is only `stat`ed, never read. An entry path that resolves to
+/// another real path stats nothing and leaves `sweep` partial.
 fn describes_the_disk(
     written: &Path,
     trace: &Trace,
     validate: Validate,
     checked: SystemTime,
+    sweep: &mut Sweep,
 ) -> Option<Option<(Stamps, Stamps)>> {
     if let Some(real) = &trace.real
         && real_path(written) != *real
     {
+        sweep.whole = false;
         return None;
     }
-    if trace
+    let mut moved = trace
         .answers
         .iter()
-        .any(|(probed, existed)| nvs_diagnostics::work::stat(probed).is_ok() != *existed)
-    {
+        .any(|(probed, existed)| nvs_diagnostics::work::stat(probed).is_ok() != *existed);
+    let mut files = Stamps::with_capacity(if moved { 0 } else { trace.files.len() });
+    for read in &trace.files {
+        if moved {
+            sweep.saw(stamp_of(&read.path), checked);
+        } else if let Some(stamp) = unmoved(read, validate, checked, sweep) {
+            files.push(stamp);
+        } else {
+            moved = true;
+        }
+    }
+    let mut dirs = Stamps::with_capacity(if moved { 0 } else { trace.listed.len() });
+    for listed in &trace.listed {
+        if moved {
+            sweep.saw(stamp_of(&listed.dir), checked);
+        } else if let Some(stamp) = unlisted(listed, validate, checked, sweep) {
+            dirs.push(stamp);
+        } else {
+            moved = true;
+        }
+    }
+    if moved {
         return None;
     }
-    let files = trace
-        .files
-        .iter()
-        .map(|read| unmoved(read, validate, checked))
-        .collect::<Option<Stamps>>()?;
-    let dirs = trace
-        .listed
-        .iter()
-        .map(|listed| unlisted(listed, validate, checked))
-        .collect::<Option<Stamps>>()?;
     let changed = trace
         .files
         .iter()
@@ -4523,6 +4625,7 @@ fn observe(path: &Path, validate: Validate, known: Option<PathEntry>) -> std::io
             content_hash: known.unit.content,
             stamp: Some(stamp),
             files: nvs_diagnostics::work::FileWork::default(),
+            swept: None,
         });
     }
     nvs_footprint::file(path);
@@ -4531,6 +4634,7 @@ fn observe(path: &Path, validate: Validate, known: Option<PathEntry>) -> std::io
         content_hash: content_hash(&source),
         stamp,
         files: nvs_diagnostics::work::FileWork::default(),
+        swept: None,
     })
 }
 
@@ -7100,6 +7204,7 @@ mod tests {
             content_hash: stale,
             stamp: None,
             files: nvs_diagnostics::work::FileWork::default(),
+            swept: None,
         };
         assert!(
             !compiler.advance(&path, &observed, stale_unit, Some(stale)),
@@ -7777,6 +7882,62 @@ mod tests {
             .compiled(&path.to_string_lossy())
             .expect("the edited entry resolves");
         assert_eq!(said(after), "two\n");
+    }
+
+    #[test]
+    fn a_check_stats_every_file_past_one_that_moved_and_keeps_the_newest_stamp() {
+        // The settle wait reads the newest stamp the check took. So a check
+        // that finds a moved file still `stat`s the files after it, and reads
+        // none of them.
+        use super::{Read, Sweep, Trace, Validate, content_hash, describes_the_disk};
+        use std::path::Path;
+        use std::time::SystemTime;
+        let dir = nvs_repo::scratch("sweep-newest");
+        let moved = dir.join("moved.nvs");
+        let later = dir.join("later.nvs");
+        std::fs::write(&moved, "now").expect("the moved file is writable");
+        std::fs::write(&later, "same").expect("the later file is writable");
+        let hour = std::time::Duration::from_secs(3600);
+        let newest = SystemTime::now() - hour;
+        for (path, at) in [(&moved, newest - hour), (&later, newest)] {
+            std::fs::File::options()
+                .write(true)
+                .open(path)
+                .expect("the file opens")
+                .set_modified(at)
+                .expect("the modification time is settable");
+        }
+        let read = |path: &Path, said: &str| Read {
+            path: path.to_path_buf(),
+            stamp: None,
+            digest: Some(content_hash(said.as_bytes())),
+        };
+        let trace = Trace {
+            program: content_hash(b""),
+            probes: ProbeHash::unrecorded(),
+            answers: Vec::new(),
+            files: vec![read(&moved, "before"), read(&later, "same")],
+            listed: Vec::new(),
+            real: None,
+        };
+        let mut sweep = Sweep::default();
+        let before = nvs_diagnostics::work::so_far();
+        let found = describes_the_disk(
+            &moved,
+            &trace,
+            Validate::Mtime,
+            SystemTime::now(),
+            &mut sweep,
+        );
+        let work = nvs_diagnostics::work::so_far() - before;
+        assert!(found.is_none(), "the moved file was not found");
+        assert!(sweep.whole);
+        let to_second = |at: Option<SystemTime>| {
+            at.and_then(|at| at.duration_since(SystemTime::UNIX_EPOCH).ok())
+                .map(|since| since.as_secs())
+        };
+        assert_eq!(to_second(sweep.newest), to_second(Some(newest)));
+        assert_eq!(work.stat, 2, "each file is stat'ed once: {work:?}");
     }
 
     #[test]
