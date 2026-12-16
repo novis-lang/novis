@@ -38,7 +38,7 @@ stages:
     context: [docs/examples/tools/cli/the-compile-cache/about.md, website/src/data/changes.json, docs/agent/prose.md]
   - id: 9
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: closures
@@ -404,6 +404,18 @@ inputs above.
 store's key files, and so do `work-matrix`, `one-back-end` and `edit-served-in-200ms`. The four goals
 and all of this goal's stages run in order, never as side lanes.
 
+**A folder load and a program load keep records apart where a file's features differ.** Stage 9
+traced the `--order` table's note column. `nvs test .` and `nvs check <folder>` check a folder
+through a generated entry that `require`s every file, so each file has every autoload feature. A
+program gives a file the features of its `autoload` line, `code, routes` in work-matrix's tree.
+The features change a file's check, so they stay in the per-file key part (`Front`), as *Security
+first* says, and `nvs test` after a program command checks the files whose features differ. Giving
+a folder's files their `autoload` line's features would change what a test checks, which is
+`rule:testing`'s call and not this goal's. The editor's first index reads no record: its analyses
+run on the index's workers, whose `Snapshot` has no store, and only the server thread's analyses
+seed (`Reads::seed`, `crates/nvs-lsp/src/document.rs`). The figures are in
+`data/perf/work-matrix.md` § *Order, Windows*.
+
 **Neutral names.** This goal came from a user report. Tests, comments and commits use `Blog`, `Shop`,
 `Framework` and `example.com`, and never a name or a figure from the report.
 
@@ -613,51 +625,46 @@ content*.
 
 ### 9. the goal is verified once, and every failure is fixed
 
-- [ ] The newcomer review of `docs/agent/prose.md` § *A newcomer reads it*, over every page and
+- [x] The newcomer review of `docs/agent/prose.md` § *A newcomer reads it*, over every page and
   about.md the goal changed, so `bun nv site --check review` is green.
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 8 are done. Stage 8 (e3654dd34b): both about.md files, the command-line page's
-§ *The compile cache* and the editor page say every command and the editor share check results and
-the editor shows `E0658`; two `changes.json` entries lead the file. Two newcomer reviews ran and
-every finding in the changed text is fixed and stamped, so stage 9's review item is met. To fit
-the 200-word bound, the editor's about.md left its 10-minute restart to `details.md`.
-`bun nv site --check stale changes review prose` and `bun nv proofs --gate --goal one-key-set`
-are green.
+Every stage is done, and the goal claims `DONE`; its checks run there. Stage 9 closed with a build,
+clippy and `bun nv close --goal one-key-set` green. The close was red on three: rustfmt in
+`bundle.rs`, `manifest.rs` and `runner.rs`; three doc links to `Compiler::rekey`, which stage 3
+renamed `rekey_to` (`script.rs`, `reload.rs`); and the search questions of the four pages stage 8
+changed, rewritten and stamped in `website/src/data/questions.json`.
 
-Stage 7's two checks, `after-another` and `order`, were green on all pairs (win32) and are in the
-floor. `--max-flat`'s `store_reads` bound is per stored file (`STORE_READS_PER_FILE`,
-`tools/nv/cmd/work-matrix.ts`).
+The `--order` note column is traced and decided: § *A folder load and a program load keep records
+apart where a file's features differ* in the standing decisions, with the figures in
+`data/perf/work-matrix.md` § *Order, Windows*. A debug build shows `check` and `run` share every
+file both load. The ledger's older figures predate stage 6.
 
-The nightly 49663645767's two reds ran on 733fe0abd7, before their fixes: Miri's `multipart`
-timeout by 3fac7f070b, and aarch64's `unfinished_heads_…` by fa6b7d083c.
+The nightly 49663645767's two reds ran on 733fe0abd7, before their fixes, which the job logs
+confirm: Miri's `multipart` header-limit timeout by 3fac7f070b, and aarch64's
+`unfinished_heads_past_the_servers_memory_…` by fa6b7d083c.
 
 ### Next
 
-Stage 9, the goal is verified once. Gate: stage 8 is done. This goal is not the chain's full gate
-unless the pack says so: then it closes with a build, clippy, its tests by name and
-`bun nv close --goal one-key-set`.
-
-- [ ] `crates/nvs-lsp/src/records.rs:220` (`Front`): before `DONE` (stage 9), trace the `--order` table's note column, which the goal's "Reached
-  when" reads: in work-matrix's tree, B after A *alone* on a fresh folder shows `nvs test` after
-  `check`, `run`, `serve` or `lsp` checking 86 of 87 files, and `lsp` after any of them checking
-  86. `warm_start`'s small tree has `nvs test` after `nvs check` checking only the test file, so
-  the matrix tree's difference is its shape: `test --filter … .` over a folder with
-  `autoload('src', {code: true, routes: true})`. Suspect the per-file key part (the autoload
-  features, `nvs_lsp::records::Front`) differs between a folder test load and a program load. The
-  editor's first index reading no record may be by design (it reads them after the long idle).
-  Decide by the standing decisions and record it.
+A retry session, only if a check comes back red: rerun that check alone with
+`looper check --name <its id>` and fix its cause.
 
 Expected red: `check_command`'s `a_run_resolves_each_settings_path_once` (`resolved` 19 against 5),
 red on the code before stage 6 as well, cause not traced. `--max-flat check,test` is red on
 `lowered` and `store_writes` growing with the tree (check body: 81/1281 lowered, 84/1284 writes):
 an edit moves every file's lowering key, and since one-back-end's 2dc728da52 `nvs check` writes
-its lowered parts too. That bound is edit-served-in-200ms's `flat-test`, not this goal's.
+its lowered parts too. That bound is edit-served-in-200ms's `flat-test`, not this goal's. Neither is one of this goal's
+checks.
 
 ### Backlog
+
+- A folder test's files take every autoload feature, so `nvs test .` shares no record with a program
+  whose `autoload` line limits them. Giving each file its line's features is `rule:testing`'s call.
+- The editor's first index reads no record, since the index workers' `Snapshot` has no store.
+  Seeding there would speed an editor's first start, which is edit-served-in-200ms's ground.
 

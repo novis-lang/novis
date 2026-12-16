@@ -1471,12 +1471,12 @@
   },
   "/reference/cli/nvs-lsp/": {
     "feature": "tools:editor/nvs-lsp",
-    "hash": "b07e29ffdb225c8f",
+    "hash": "c08da0321f3f5aa1",
     "questions": [
       "How do I get error highlighting and autocomplete in my editor?",
       "Why does the editor command hang with no output in my terminal?",
       "What happens when the language server crashes while I edit?",
-      "Does the editor's language server free memory when I stop typing?",
+      "Why does my editor show error E0658 for a call to read a file?",
       "Where did this tainted value in my code come from?",
       "Rename or inline code in my editor, and check that it still compiles"
     ]
@@ -1626,13 +1626,13 @@
   },
   "/reference/cli/the-compile-cache/": {
     "feature": "tools:cli/the-compile-cache",
-    "hash": "fb7aec7ebec0cc83",
+    "hash": "0c7134a1cc53f3db",
     "questions": [
       "Why does my program start faster the second time?",
       "Does an edit to one function compile the whole program again?",
+      "Why does nvs run after nvs check not check my files again?",
       "Do I need to clear the cache after changing my code?",
       "Turn off caching of compiled code",
-      "Change the folder used for compiled code",
       "Why do I get a warning about the cache directory permissions?"
     ]
   },
@@ -21454,12 +21454,12 @@
   },
   "/tools/cli/": {
     "feature": "tools/cli/index.mdx",
-    "hash": "f11ea494543a68d7",
+    "hash": "c1cc14733d6f0573",
     "questions": [
       "How do I check my code for errors from the command line?",
       "Get compiler errors as JSON for a script or CI",
       "Rename, move or inline code of my project from the terminal",
-      "Where does Novis store compiled code, and how do I clear it?",
+      "Where does Novis store compiled code and the errors of each file?",
       "Why does nvs check report an unknown class in my test file?",
       "How do I find out if a new Novis version is released?"
     ]
@@ -21490,13 +21490,13 @@
   },
   "/tools/editor/": {
     "feature": "tools/editor/index.mdx",
-    "hash": "4a12d7c9cffba783",
+    "hash": "57b6c128bff2f6ff",
     "questions": [
       "Install the Novis extension from the Marketplace, Open VSX or a .vsix file",
       "Which quick fixes and code actions does the editor offer?",
       "Move a class to another namespace by renaming it or dragging its file",
       "Grey out and delete the code that nothing uses",
-      "Does the editor know the classes of the other files in my test folder?",
+      "Why does the editor show E0658 when my namespace has no grant?",
       "Why does completion not suggest a class from another namespace?"
     ]
   },

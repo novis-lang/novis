@@ -101,3 +101,17 @@ store_writes`.
 | lsp     | run   | - 0 - - 0                                                        | - 0 - - 0    | - 86 - - 0              |
 | lsp     | test  | - 0 - - 0                                                        | - 0 - - 0    | - 86 - - 0              |
 | lsp     | serve | - 0 - - 0                                                        | - 0 - - 0    | - 86 - - 0              |
+
+The note column is traced on a debug build of 1384701401, B after A alone on a fresh data folder:
+
+- **`check` after `run`** reads 31 records and checks 50 of 81, and **`run` after `check`** reads 29
+  and checks 3 of 32. They share every file both load. The table's 81 and 32 are from 5e8a532cb3's
+  run, before one-key-set's stage 6.
+- **`nvs test` after `check` or `run`** reads 1 record and checks 86 of 87. The folder's
+  generated entry `require`s every file, so each has every autoload feature (bits 63). The program
+  gives `src/` `code, routes` (bits 3). A file's features change its check, so they are in the
+  record's per-file key part (`nvs_lsp::records::Front`), and the two loads keep records apart.
+  `nvs check <folder>` loads as `nvs test` does and shares with it.
+- **The editor's first index** checks 86 and reads no record. Its analyses run on the index's
+  workers, whose `Snapshot` reads no store (`Reads::seed`, `crates/nvs-lsp/src/document.rs`). The
+  server thread's analyses read records, and the long idle reads them back.

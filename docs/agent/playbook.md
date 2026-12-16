@@ -26,6 +26,12 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **When one command checks a file another already checked, print each file's key part in both
+  processes before you read the graph.** In `one-key-set`'s stage 9, `nvs test .` after
+  `nvs check` checked 86 of 87 files. One temporary `eprintln!` of `Front::new`'s features showed
+  bits 63 in the folder test and bits 3 in the program, in two runs. A matrix ledger's figure can
+  also predate the code, so take it again on a debug build. See `crates/nvs-lsp/src/records.rs`,
+  `Front::new`.
 - **A check that builds the release binary spends its timeout on the build after a Rust change.**
   In `work-matrix`'s DONE, `complete` timed out at 600 s, about 7.5 min of it a release build,
   and its matrix alone takes 129 s. Give such a check 1800 s. See `docs/goals/work-matrix.md`,
