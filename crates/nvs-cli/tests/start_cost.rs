@@ -505,13 +505,17 @@ const CODE_EVERY_CORE: Ratios = Ratios {
     loads_per_file: 1.1,
 };
 
-/// A cold whole-program `nvs check` measured 56.13 to 56.46 bytes per source byte and 3.82
-/// allocations per token, 152,956, with 1 parse and 1 load per file, in a run without
-/// `--count`. Its warnings lower one file at a time, and the session writes each file's record
-/// to the store as its walk ends, so one file's IR and one record are live at a time.
+/// A cold whole-program `nvs check` measured 100.43 bytes per source byte and 4.58 allocations
+/// per token, 183,519, with 1 parse and 1 load per file, in a run without `--count`. The session
+/// writes each file's record to the store as its walk ends. Its warnings lower the whole program
+/// once and store each file's check part, so a check after an edit lowers only the files the
+/// edit reached. That holds the whole program's IR at once: 44 bytes per source byte more than
+/// the 56.46 of a lowering one file at a time, which a check with no store still does
+/// ([`a_whole_program_check_holds_one_files_ir_at_a_time`]). The check is not on the request
+/// path, so the latency after an edit is worth the memory.
 const CHECK: Ratios = Ratios {
-    peak_per_byte: 62.1,
-    allocations_per_token: 4.0,
+    peak_per_byte: 110.5,
+    allocations_per_token: 5.1,
     parses_per_file: 1.0,
     loads_per_file: 1.0,
 };
@@ -818,36 +822,207 @@ const WARNED_FILES: [(&str, &str); 5] = [
     ),
 ];
 
-/// `nvs check app.nvs` in `dir` on a data folder of its own, so no stored warnings are read.
-/// `whole` lowers the whole program at once, as `nvs run` does, in place of one file at a time.
-fn check_lowering(dir: &Path, case: &str, whole: bool) -> Output {
+/// How `nvs check` lowers a program for its copy and form warnings.
+#[derive(Clone, Copy)]
+enum Lowering {
+    /// With a store: each file whose check part the store lacks, linked with the others.
+    Parts,
+    /// With no store: one file at a time.
+    ByFile,
+    /// The whole program at once, as `nvs run` does, keeping nothing.
+    Whole,
+}
+
+/// `nvs check app.nvs` in `dir` on a data folder of its own, so no stored part is read.
+fn check_lowering(dir: &Path, case: &str, lowering: Lowering) -> Output {
     let data = nvs_repo::scratch_private(&format!("cost-{case}-data"));
+    check_in(dir, &data, lowering)
+}
+
+/// `nvs check --count app.nvs` in `dir` on the data folder `data`, lowered as `lowering` says.
+fn check_in(dir: &Path, data: &Path, lowering: Lowering) -> Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_nvs"));
     command
         .arg("--data")
-        .arg(&*data)
+        .arg(data)
         .args(["check", "app.nvs"])
         .current_dir(dir)
         .env("NOVIS_COUNT_WORK", "1")
         .env_remove("NVS_FOOTPRINT_LOG")
+        .env_remove("NOVIS_CHECK_LOWERS_WHOLE")
+        .env_remove("NOVIS_NO_FILE_CACHE")
         .stdin(Stdio::null());
-    if whole {
-        command.env("NOVIS_CHECK_LOWERS_WHOLE", "1");
-    } else {
-        command.env_remove("NOVIS_CHECK_LOWERS_WHOLE");
+    match lowering {
+        Lowering::Parts => {}
+        Lowering::ByFile => {
+            command.env("NOVIS_NO_FILE_CACHE", "1");
+        }
+        Lowering::Whole => {
+            command.env("NOVIS_CHECK_LOWERS_WHOLE", "1");
+        }
     }
     command
         .output()
         .expect("the `nvs` binary this test was built beside runs")
 }
 
-/// What a check prints, with the `work:` line left out: its counts differ between the two
-/// lowerings, and its diagnostics must not.
+/// The files a check lowered for its warnings: the `lowered=` of its `--count` line.
+fn lowered_by(dir: &Path, data: &Path) -> (usize, Output) {
+    let out = Command::new(env!("CARGO_BIN_EXE_nvs"))
+        .arg("--data")
+        .arg(data)
+        .args(["check", "--count", "app.nvs"])
+        .current_dir(dir)
+        .env_remove("NOVIS_CHECK_LOWERS_WHOLE")
+        .env_remove("NOVIS_NO_FILE_CACHE")
+        .stdin(Stdio::null())
+        .output()
+        .expect("the `nvs` binary this test was built beside runs");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let lowered = stderr
+        .split_whitespace()
+        .find_map(|word| word.strip_prefix("lowered="))
+        .and_then(|count| count.parse().ok())
+        .unwrap_or_else(|| panic!("the check prints `lowered=`: {stderr}"));
+    (lowered, out)
+}
+
+/// [`WARNED_FILES`] and one file whose function nothing lends to and no form reads, so an edit
+/// to its body reaches that file alone.
+fn warned_program(case: &str) -> nvs_repo::Scratch {
+    let dir = nvs_repo::scratch_private(case);
+    for (name, text) in WARNED_FILES {
+        let text = if name == "app.nvs" {
+            text.replacen("<?nvs\n", "<?nvs\nrequire './labels.nvs';\n", 1)
+                + "echo Labels::title();\n"
+        } else {
+            text.to_owned()
+        };
+        std::fs::write(dir.join(name), text).expect("a file of the warned program is written");
+    }
+    std::fs::write(
+        dir.join("labels.nvs"),
+        "<?nvs\nfinal class Labels {\n    public static function title(): string {\n\
+         \x20       return 'shop';\n    }\n}\n",
+    )
+    .expect("the labels file is written");
+    dir
+}
+
+/// A data folder for `dir`'s checks, set up by a check of one file. The first command on a new
+/// data folder writes its `nvs.toml`, and every later command reads it, so the keys of the
+/// first command's records and parts are not the later ones'.
+fn set_up_data(case: &str, dir: &Path) -> nvs_repo::Scratch {
+    let data = nvs_repo::scratch_private(case);
+    let out = Command::new(env!("CARGO_BIN_EXE_nvs"))
+        .arg("--data")
+        .arg(&*data)
+        .args(["check", "labels.nvs"])
+        .current_dir(dir)
+        .stdin(Stdio::null())
+        .output()
+        .expect("the `nvs` binary this test was built beside runs");
+    assert!(
+        out.status.success(),
+        "the first check runs: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    data
+}
+
+/// `rule:types/a-replaced-value-is-changed-in-place`: after a body edit to one file, `nvs check`
+/// lowers that file alone for its copy and form warnings, and links every other file's stored
+/// check part. A second check of the unchanged program lowers no file.
+#[test]
+fn a_check_after_a_body_edit_lowers_one_file_for_its_warnings() {
+    let dir = warned_program("cost-check-edit");
+    let data = set_up_data("cost-check-edit-data", &dir);
+    let (cold, first) = lowered_by(&dir, &data);
+    assert_eq!(cold, 6, "every file, cold: {}", printed(&first));
+    let (warm, second) = lowered_by(&dir, &data);
+    assert_eq!(
+        warm,
+        0,
+        "no file of an unchanged program: {}",
+        String::from_utf8_lossy(&second.stderr)
+    );
+    std::fs::write(
+        dir.join("labels.nvs"),
+        "<?nvs\nfinal class Labels {\n    public static function title(): string {\n\
+         \x20       return 'the shop';\n    }\n}\n",
+    )
+    .expect("the labels file is edited");
+    let (edited, out) = lowered_by(&dir, &data);
+    assert_eq!(edited, 1, "the edited file alone: {}", printed(&out));
+    assert_eq!(
+        printed(&out),
+        printed(&first),
+        "the same warnings after the edit"
+    );
+}
+
+/// `rule:types/a-replaced-value-is-changed-in-place`: after every kind of edit, the warnings a
+/// check gives from its stored parts are the ones a lowering of the whole program gives.
+#[test]
+#[cfg_attr(
+    not(debug_assertions),
+    ignore = "a release `nvs` has no switch to lower the whole program"
+)]
+fn the_check_warnings_from_parts_equal_a_whole_lowering_after_every_kind_of_edit() {
+    let dir = warned_program("cost-check-kinds");
+    let data = set_up_data("cost-check-kinds-data", &dir);
+    let edits: [(&str, &str, &str); 7] = [
+        ("labels.nvs", "'shop'", "'the shop'"),
+        ("prices.nvs", "$price * 2", "$price * 3"),
+        (
+            "prices.nvs",
+            "final class Prices {",
+            "final class Prices {\n    // Prices.",
+        ),
+        ("lists.nvs", "$x > 5", "$x > 50"),
+        ("shop.nvs", "$price < 10)) ?? 0", "$price < 20)) ?? 0"),
+        (
+            "cart.nvs",
+            "$notes[] = $x;\n",
+            "$notes[] = $x;\n        $notes[] = $x;\n",
+        ),
+        (
+            "prices.nvs",
+            "    public static function isSmall",
+            "    public static function triple(int $price): int {\n        return $price * 3;\n\
+             \x20   }\n\n    public static function isSmall",
+        ),
+    ];
+    check_in(&dir, &data, Lowering::Parts);
+    for (at, (file, from, to)) in edits.into_iter().enumerate() {
+        let path = dir.join(file);
+        let text = std::fs::read_to_string(&path).expect("the file to edit reads");
+        assert!(text.contains(from), "edit {at} finds `{from}` in {file}");
+        std::fs::write(&path, text.replacen(from, to, 1)).expect("the edit is written");
+        let parts = printed(&check_in(&dir, &data, Lowering::Parts));
+        let whole = printed(&check_lowering(
+            &dir,
+            &format!("kinds-whole-{at}"),
+            Lowering::Whole,
+        ));
+        assert_eq!(
+            parts, whole,
+            "edit {at} to {file} warns as a whole lowering"
+        );
+    }
+}
+
+/// What a check prints, with the `work:`, `compile:` and `phases:` lines left out: their counts
+/// differ between two lowerings, and its diagnostics must not.
 fn printed(out: &Output) -> String {
     let stderr = String::from_utf8_lossy(&out.stderr);
     let kept: Vec<&str> = stderr
         .lines()
-        .filter(|line| !line.starts_with("work: "))
+        .filter(|line| {
+            !["work: ", "compile: ", "phases: "]
+                .iter()
+                .any(|counts| line.starts_with(counts))
+        })
         .collect();
     format!(
         "exit {:?}\n{}\n{}",
@@ -857,40 +1032,48 @@ fn printed(out: &Output) -> String {
     )
 }
 
-/// A whole-program check lowers one file at a time, and warns exactly as the lowering of the
-/// whole program at once does: on a program whose warnings read across its files, and on the
-/// large program.
+/// A whole-program check with no store lowers one file at a time, and a cold one with a store
+/// lowers and stores its parts. Both warn exactly as the lowering of the whole program at once
+/// does: on a program whose warnings read across its files, and on the large program.
 #[test]
 #[cfg_attr(
     not(debug_assertions),
-    ignore = "a release `nvs` lowers one file at a time alone"
+    ignore = "a release `nvs` has no switch to lower the whole program"
 )]
 fn a_whole_program_check_warns_as_the_whole_program_lowering_does() {
     let warned = nvs_repo::scratch_private("cost-warned");
     for (name, text) in WARNED_FILES {
         std::fs::write(warned.join(name), text).expect("a file of the warned program is written");
     }
-    let by_file = printed(&check_lowering(&warned, "warned-by-file", false));
+    let by_file = printed(&check_lowering(&warned, "warned-by-file", Lowering::ByFile));
     for code in ["W1032", "W1033", "W1034"] {
         assert!(by_file.contains(code), "the check warns {code}: {by_file}");
     }
-    let whole = printed(&check_lowering(&warned, "warned-whole", true));
+    let whole = printed(&check_lowering(&warned, "warned-whole", Lowering::Whole));
     assert_eq!(by_file, whole, "the two lowerings warn alike");
+    let parts = printed(&check_lowering(&warned, "warned-parts", Lowering::Parts));
+    assert_eq!(parts, whole, "a check that stores its parts warns alike");
 
     let (dir, _, _) = large_program("warns-alike");
-    let by_file = printed(&check_lowering(&dir, "large-by-file", false));
-    let whole = printed(&check_lowering(&dir, "large-whole", true));
+    let by_file = printed(&check_lowering(&dir, "large-by-file", Lowering::ByFile));
+    let whole = printed(&check_lowering(&dir, "large-whole", Lowering::Whole));
     assert_eq!(
         by_file, whole,
         "the two lowerings warn alike on the large program"
     );
+    let parts = printed(&check_lowering(&dir, "large-parts", Lowering::Parts));
+    assert_eq!(
+        parts, whole,
+        "a check that stores its parts warns alike on the large program"
+    );
 }
 
-/// A whole-program check holds one file's IR at a time: its peak heap on the large program
-/// is lower than the peak of the lowering of the whole program at once by most of the
-/// whole program's IR. That IR measured 8.4 MB, 44 bytes per source byte. The check peaked
-/// at 178.3 bytes per source byte when it lowered the whole program, and at 126.3 one file at
-/// a time.
+/// A whole-program check with no store holds one file's IR at a time: its peak heap on the
+/// large program is lower than the peak of the lowering of the whole program at once by most
+/// of the whole program's IR. That IR measured 8.4 MB, 44 bytes per source byte. The check
+/// peaked at 178.3 bytes per source byte when it lowered the whole program, and at 126.3 one
+/// file at a time. A check with a store lowers the whole program when it is cold, to store its
+/// parts, so this holds with no store alone.
 #[test]
 #[cfg_attr(
     not(debug_assertions),
@@ -899,8 +1082,8 @@ fn a_whole_program_check_warns_as_the_whole_program_lowering_does() {
 fn a_whole_program_check_holds_one_files_ir_at_a_time() {
     let (dir, _, _) = large_program("one-files-ir");
     let bytes = source_bytes(&dir) as f64;
-    let peak = |whole: bool, case: &str| {
-        let out = check_lowering(&dir, case, whole);
+    let peak = |lowering: Lowering, case: &str| {
+        let out = check_lowering(&dir, case, lowering);
         assert_eq!(
             out.status.code(),
             Some(0),
@@ -909,8 +1092,8 @@ fn a_whole_program_check_holds_one_files_ir_at_a_time() {
         );
         count_of(&out, "peak_heap") / bytes
     };
-    let by_file = peak(false, "ir-by-file");
-    let whole = peak(true, "ir-whole");
+    let by_file = peak(Lowering::ByFile, "ir-by-file");
+    let whole = peak(Lowering::Whole, "ir-whole");
     assert!(
         whole - by_file >= 30.0,
         "the check peaks at {by_file:.1} bytes per source byte, and the whole program's \

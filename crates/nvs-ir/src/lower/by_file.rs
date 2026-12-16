@@ -1,6 +1,7 @@
-//! `nvs check`'s copy and form warnings of a whole program, lowered one file at a time
-//! (`rule:types/a-replaced-value-is-changed-in-place`,
-//! `rule:expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named`).
+//! `nvs check`'s copy and form warnings of a whole program with no store, lowered one file at a
+//! time (`rule:types/a-replaced-value-is-changed-in-place`,
+//! `rule:expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named`). With a store,
+//! the check links its stored parts instead (`nvs-cli`'s `back_end`).
 //!
 //! The warnings read across files in three places. The forms pass judges a callback by its
 //! callees' bodies and by effect summaries solved over the whole program. The ownership pass

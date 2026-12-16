@@ -27,11 +27,11 @@ use crate::copies::{Fix, KeptCopy, Reason};
 use crate::effects::{Callees, Own, OwnedSlot, Summary, Touches};
 use crate::forms::Recorded;
 use crate::hand_cuts::{End, HandCut};
-use crate::rereads::{Reread, Row as RereadRow};
 use crate::ir::{
     Class, ConstantRecipes, Enum, Function, Linked, ParamChecks, Program, PropertyDefault,
     ShapeCodec, SlotCheck, StaticProp, Stub,
 };
+use crate::rereads::{Reread, Row as RereadRow};
 use crate::ty::{EnumRepr, Ty};
 
 codec_enum!(Ty {

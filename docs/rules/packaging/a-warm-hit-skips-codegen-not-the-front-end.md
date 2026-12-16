@@ -111,9 +111,9 @@ order a caller reads them, so it decodes only what it needs:
    silently wrong code, so a file's facts are skipped only where the start does not lower it.
 
 The graph keeps a seeded record encoded and decodes it only where no read moved. A start that
-lowers from the store's parts, `nvs run`, `nvs test` and a server, asks for the facts of only the
-files it lowers; every caller that lowers the whole program, `nvs check` and the editor, asks for
-every file's. A fact asked
+lowers from the store's parts, `nvs run`, `nvs test`, `nvs check` and a server, asks for the facts
+of only the files it lowers; the editor, which lowers the whole program, asks for every file's. A
+fact asked
 for later is decoded into the session's interner before the fold, never into a `Checked` that
 shares it. `--count` reports the records decoded as `records=` and the files whose facts were
 decoded as `facts=`.
@@ -132,12 +132,20 @@ instructions only where its code record fails, and there the start lowers the wh
 `nvs test\0` and is never a run's. Cost: on disk, a second part per file of a program that is
 both run and tested.
 
-**`nvs check`'s copy and form warnings are one store entry per program**
-(`crates/nvs-cli/src/cache/per_file/warnings.rs`). The ownership pass reads callees' bodies across
-files, so no file's part of them is its own. The key covers every file's canonical path and text
-in order, every row's hash and the check's configuration digest. A warm `nvs check` takes them from
-the store and lowers no file; any edit moves the key, and the check lowers the whole program once.
-`nvs check --count` reports it as `lowered=`.
+**`nvs check`'s copy and form warnings come from its own lowered parts**
+(`crates/nvs-cli/src/back_end.rs`, `lower_for_check`). A stub's record holds its function's copy
+and form rows, and a file's part holds its rereads and hand-written cuts. Each part also carries
+the digest of what its functions assumed of other files: each callee's summary and the IR of each
+body a form read. So a part whose key and assumed digest hold gives its file's warnings as a fresh
+lowering does. A check links every part it finds and lowers the rest, so a body edit lowers its
+file alone. Where no part is found, or the link gives up, it lowers the whole program and stores
+every file's part. A check part's key starts with the bytes `nvs check\0` and is never a run's,
+because a check has no target: its stubs carry a digest of the function's IR, never the code
+generator's. With no store, the check lowers one file at a time and keeps one file's IR
+(`nvs_ir::lower::warnings_by_file`). `nvs check --count` reports the files lowered as `lowered=`.
+**What it spends:** on disk, a third part per file of a program that is checked, run and tested.
+A cold check with a store holds the whole program's IR once, about 44 bytes per source byte more
+at its peak, where a lowering one file at a time lowers some files up to three times.
 
 **A program whose files load in another order keeps records of its own.** A kept output is reused
 only where its file starts at the same anonymous-function count. `nvs test`'s scan and a folder's
@@ -241,8 +249,6 @@ versioned alongside the file, never a serialised runtime type.
   did not start, and a local socket that answers questions about the source.
 - **Skipping the parse of an unchanged file.** Its rows are what the other files' reads compare
   against, and a parse costs a fraction of the check it lets a process skip.
-- **Per-file copy and form warnings.** They would need each function's reads of other files'
-  bodies recorded.
 - **A lowering key over only the rows a file's lowering reads, for now.** It needs the lowering's
   own reads recorded per file; until then a surface edit lowers every file.
 - **A reuse that ignores the anonymous-function count, for now.** It needs the type checker to

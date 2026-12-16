@@ -1563,14 +1563,12 @@ fn front_end_in(
     // The session's hash of every row, read after this run's check: what each
     // file's lowering reads besides its own text.
     let mut rows;
-    // `nvs check`'s copy and form warnings, which lower the whole program: their key in the
-    // store, and what the store gave under it.
+    // `nvs check`'s copy and form warnings, which come from the lowered program: the check parts
+    // the store has for it (`back_end::lower_for_check`).
     let warns = matches!(sink, Sink::Check { .. } | Sink::Fix);
-    let mut warning_key;
-    let mut stored_warnings: Option<cache::warnings::Warnings>;
-    let (mut diags, module, loaded, autoload, interner, exprs, enums, layouts) = loop {
-        warning_key = None;
-        stored_warnings = None;
+    let mut check_parts: Option<cache::record::Found>;
+    let (mut diags, module, loaded, autoload, mut interner, mut exprs, enums, layouts) = loop {
+        check_parts = None;
         let borrowed = lent
             .as_ref()
             .map_or(&[][..], nvs_hir::lenders::Lender::sites);
@@ -1666,7 +1664,7 @@ fn front_end_in(
             // only those files' expression facts. The parts are found once the rows hash is
             // known, inside the check, and the lowering reads the same parts.
             let mut found = None;
-            let canonical: Vec<Option<std::path::PathBuf>> = if lowers_parts {
+            let canonical: Vec<Option<std::path::PathBuf>> = if lowers_parts || warns {
                 files
                     .iter()
                     .map(|file| cache::record::part_path(file.src, &extensions))
@@ -1680,17 +1678,18 @@ fn front_end_in(
                     return Some(rustc_hash::FxHashSet::default());
                 }
                 let store = store.as_ref()?;
-                // `nvs check` lowers the whole program only for its copy and form warnings. Where
-                // the store has them for this program, it lowers nothing and needs no facts.
+                // `nvs check` lowers only for its copy and form warnings, and only the files whose
+                // check part the store lacks. Where it has no part, every file is lowered.
                 if warns {
-                    warning_key =
-                        cache::warnings::key(&sources, base.as_bytes(), rows, store.env());
-                    let ids: Vec<_> = sources.iter().map(|file| file.id()).collect();
-                    stored_warnings =
-                        warning_key.and_then(|key| cache::warnings::load(store, key, &ids));
-                    return stored_warnings
-                        .is_some()
-                        .then(rustc_hash::FxHashSet::default);
+                    check_parts = cache::record::Found::load(
+                        *rows,
+                        store,
+                        &namespace_grants,
+                        &files,
+                        &canonical,
+                        cache::record::Lowers::Check,
+                    );
+                    return check_parts.as_ref().map(|parts| parts.wanted(&files));
                 }
                 if !lowers_parts {
                     return None;
@@ -1701,7 +1700,7 @@ fn front_end_in(
                     &namespace_grants,
                     &files,
                     &canonical,
-                    lowers_tests,
+                    cache::record::Lowers::emitting(lowers_tests),
                 )?;
                 let wanted = parts.wanted(&files);
                 found = Some(parts);
@@ -1853,7 +1852,7 @@ fn front_end_in(
         );
     };
 
-    if let Some(looked) = looked {
+    if let Some(looked) = looked.as_deref_mut() {
         looked.take(&mut map, Some(&autoload));
         looked.checked = checked;
         looked.rows = rows;
@@ -1873,30 +1872,38 @@ fn front_end_in(
     // an edit can make faster and the same value read twice
     // (`rule:expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named`).
     // They come from the ownership pass's, the forms pass's and the rereads' own tables, so
-    // the program is lowered one file at a time through the passes `nvs run` runs, and gives
-    // the rows `nvs run`'s lowering gives, unless the store has them for this program
-    // ([`cache::warnings`]). Before the secret literals are concealed, so a warning's snippet
-    // hides them too. `nvs check --fix` takes the forms' infos alone: each fix gives the same
-    // result, and the warnings' fixes are a person's choice.
+    // they are the rows `nvs run`'s lowering gives. With a store, the check lowers each file
+    // whose check part the store lacks and links the others (`back_end::lower_for_check`).
+    // With none, it lowers one file at a time. Before the secret literals are concealed, so a
+    // warning's snippet hides them too. `nvs check --fix` takes the forms' infos alone: each fix
+    // gives the same result, and the warnings' fixes are a person's choice.
     let mut lowered_for_warnings = None;
     if warns && let Some(layouts) = &layouts {
-        let warnings = if let Some(stored) = stored_warnings.take() {
-            lowered_for_warnings = Some(0);
-            stored
-        } else {
-            let files: Vec<_> = loaded
-                .iter()
-                .map(|file| nvs_types::ProgramFile {
-                    src: map.file(file.id),
-                    stmts: &file.stmts,
-                })
-                .collect();
-            // One file's IR at a time (`nvs_ir::lower::warnings_by_file`). A debug build under
-            // `NOVIS_CHECK_LOWERS_WHOLE` lowers the whole program instead, so a test can compare
-            // the two.
-            let program = if cfg!(debug_assertions)
-                && std::env::var_os("NOVIS_CHECK_LOWERS_WHOLE").is_some()
-            {
+        let files: Vec<_> = loaded
+            .iter()
+            .map(|file| nvs_types::ProgramFile {
+                src: map.file(file.id),
+                stmts: &file.stmts,
+            })
+            .collect();
+        // Every file's part path, where the store keeps parts for this program.
+        let part_files: Option<Vec<(nvs_diagnostics::SourceId, std::path::PathBuf)>> =
+            store.as_ref().and(rows).and_then(|_| {
+                files
+                    .iter()
+                    .map(|file| {
+                        Some((
+                            file.src.id(),
+                            cache::record::part_path(file.src, &extensions)?,
+                        ))
+                    })
+                    .collect()
+            });
+        let program =
+            if cfg!(debug_assertions) && std::env::var_os("NOVIS_CHECK_LOWERS_WHOLE").is_some() {
+                // A debug build under `NOVIS_CHECK_LOWERS_WHOLE` lowers the whole program and keeps
+                // nothing, so a test can compare the two.
+                lowered_for_warnings = Some(loaded.len());
                 nvs_ir::lower::Warned::of_program(&back_end::lower_files(
                     &files,
                     &back_end::Tables {
@@ -1907,7 +1914,63 @@ fn front_end_in(
                     },
                     nvs_ir::lower::Tests::Omit,
                 ))
+            } else if let (Some(store), Some(rows), Some(part_files)) =
+                (store.as_ref(), rows, part_files)
+            {
+                let texts = cache::unit_digests(&files);
+                let canonical: Vec<Option<std::path::PathBuf>> = part_files
+                    .iter()
+                    .map(|(_, path)| Some(path.clone()))
+                    .collect();
+                let keys = cache::record::lowering_keys(
+                    rows,
+                    store.env(),
+                    &namespace_grants,
+                    &files,
+                    &texts,
+                    &canonical,
+                    cache::record::Lowers::Check,
+                );
+                drop((texts, canonical));
+                let parts = back_end::CheckParts {
+                    cache: store,
+                    keys,
+                    files: part_files,
+                    found: check_parts.take(),
+                };
+                let session = looked.as_mut().and_then(|l| l.session.as_mut());
+                let lowered = back_end::lower_for_check(
+                    &files,
+                    &mut exprs,
+                    &mut interner,
+                    &enums,
+                    layouts,
+                    parts,
+                    |exprs, interner| {
+                        let Some(session) = session else {
+                            return Ok(());
+                        };
+                        let sources: Vec<&nvs_diagnostics::SourceFile> =
+                            files.iter().map(|file| file.src).collect();
+                        facts += fold_pending_facts(session, &sources, exprs, interner)
+                            .ok_or_else(|| "a stored check record did not decode".to_owned())?;
+                        Ok(())
+                    },
+                );
+                match lowered {
+                    Ok((program, count)) => {
+                        lowered_for_warnings = Some(count);
+                        program
+                    }
+                    Err(message) => {
+                        report_internal(message);
+                        return Err(ExitCode::FAILURE);
+                    }
+                }
             } else {
+                // With no store, nothing is written, so a whole lowering gains nothing: the check
+                // holds one file's IR at a time (`nvs_ir::lower::warnings_by_file`).
+                lowered_for_warnings = Some(loaded.len());
                 nvs_ir::lower::warnings_by_file(
                     nvs_ir::lower::ENTRY_SCRIPT_LABEL,
                     &files,
@@ -1917,31 +1980,21 @@ fn front_end_in(
                     layouts,
                 )
             };
-            drop(files);
-            lowered_for_warnings = Some(loaded.len());
-            let mut rest = nvs_ir::rereads::warnings(&program.rereads);
-            rest.extend(nvs_ir::hand_cuts::warnings(&program.hand_cuts));
-            let warnings = cache::warnings::Warnings {
-                copies: nvs_ir::copies::warnings(&program.copies, &map),
-                forms: nvs_ir::forms::warnings(&program.forms),
-                rest,
-            };
-            if let (Some(store), Some(key)) = (&store, warning_key) {
-                let ids: Vec<_> = loaded.iter().map(|file| file.id).collect();
-                cache::warnings::store(store, key, &ids, &warnings);
-            }
-            warnings
-        };
+        drop(files);
+        let mut rest = nvs_ir::rereads::warnings(&program.rereads);
+        rest.extend(nvs_ir::hand_cuts::warnings(&program.hand_cuts));
+        let warned_copies = nvs_ir::copies::warnings(&program.copies, &map);
+        let forms = nvs_ir::forms::warnings(&program.forms);
+        drop(program);
         let copies: Vec<_> = if matches!(sink, Sink::Fix) {
-            warnings
-                .forms
+            forms
                 .into_iter()
                 .filter(|form| form.severity == nvs_diagnostics::Severity::Info)
                 .collect()
         } else {
-            let mut copies = warnings.copies;
-            copies.extend(warnings.forms);
-            copies.extend(warnings.rest);
+            let mut copies = warned_copies;
+            copies.extend(forms);
+            copies.extend(rest);
             copies
         };
         diags.extend(copies.into_iter().filter(|warning| {
@@ -5034,20 +5087,37 @@ pub(crate) fn complete_session_facts(
         .iter()
         .map(|file| checked.map.file(file.id))
         .collect();
-    if !session.facts_pending(&files) {
-        return true;
+    match fold_pending_facts(session, &files, &mut checked.exprs, &mut checked.interner) {
+        Some(folded) => {
+            checked.facts += folded;
+            true
+        }
+        None => false,
     }
-    checked.interner = std::sync::Arc::default();
-    let tables = session.take_pending_facts(&files);
-    checked.interner = session.shared_interner();
-    let Some(tables) = tables else {
-        return false;
-    };
-    for table in tables {
-        checked.facts += 1;
-        checked.exprs.fold_facts(table);
+}
+
+/// Folds into `exprs` the expression facts `session` still holds encoded for `files`, and gives
+/// how many tables it folded. The handle `interner` is dropped first, so the decode interns into
+/// the session's interner without a copy, and is taken again after. `None` where a stored
+/// record's facts do not decode.
+fn fold_pending_facts(
+    session: &mut nvs_lsp::Session,
+    files: &[&nvs_diagnostics::SourceFile],
+    exprs: &mut nvs_types::ExprTypeTable,
+    interner: &mut std::sync::Arc<nvs_types::TypeInterner>,
+) -> Option<usize> {
+    if !session.facts_pending(files) {
+        return Some(0);
     }
-    true
+    *interner = std::sync::Arc::default();
+    let tables = session.take_pending_facts(files);
+    *interner = session.shared_interner();
+    let mut folded = 0;
+    for table in tables? {
+        folded += 1;
+        exprs.fold_facts(table);
+    }
+    Some(folded)
 }
 
 fn render_diagnostics(diags: &mut Diagnostics, map: &SourceMap) {

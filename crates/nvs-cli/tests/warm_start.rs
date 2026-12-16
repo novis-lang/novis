@@ -816,9 +816,9 @@ fn an_unchanged_file_decodes_no_expression_table() {
 }
 
 /// A second `nvs check` of the large program, unchanged, lowers no file: its copy and form
-/// warnings come from the store, so no file's expression facts are decoded either. After a body
-/// edit, the check lowers the whole program once, since the ownership pass reads the callees'
-/// bodies across files.
+/// warnings come from each file's stored check part, so no file's expression facts are decoded
+/// either. After a body edit, the check lowers the edited file alone and links every other
+/// file's part.
 #[test]
 fn a_warm_check_lowers_no_unchanged_file() {
     let (dir, files) = large_tree("check");
@@ -849,11 +849,7 @@ fn a_warm_check_lowers_no_unchanged_file() {
     let edited = passes(&dir, &data, &["check", "--count", "app.nvs"]);
     let line = String::from_utf8_lossy(&edited.stderr);
     assert_eq!(compiled(&edited, "checked"), 1, "the edited file: {line}");
-    assert_eq!(
-        compiled(&edited, "lowered"),
-        files,
-        "the whole program: {line}"
-    );
+    assert_eq!(compiled(&edited, "lowered"), 1, "the edited file: {line}");
     let again = passes(&dir, &data, &["check", "--count", "app.nvs"]);
     assert_eq!(compiled(&again, "lowered"), 0, "stored after the edit");
     drop(fs::remove_dir_all(&dir));

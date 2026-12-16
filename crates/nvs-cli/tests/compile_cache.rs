@@ -85,8 +85,8 @@ const HEADER_LEN: usize = 78;
 
 /// The magic a payload opens with: `NVSE` for a source file's entry, `NVSL`
 /// for a program list, `NVSH` for a hint, `NVSC` for a program's code records,
-/// `NVSR` for a source file's record or a lowered part, `NVSM` for a program's
-/// manifest and `NVSW` for a program's copy and form warnings.
+/// `NVSR` for a source file's record or a lowered part, and `NVSM` for a
+/// program's manifest.
 fn magic(path: &Path) -> [u8; 4] {
     let bytes = std::fs::read(path).expect("a readable artifact");
     bytes
@@ -105,7 +105,7 @@ fn units(dir: &Path) -> Vec<PathBuf> {
         .filter(|path| {
             !matches!(
                 &magic(path),
-                b"NVSE" | b"NVSH" | b"NVSC" | b"NVSR" | b"NVSM" | b"NVSW"
+                b"NVSE" | b"NVSH" | b"NVSC" | b"NVSR" | b"NVSM"
             )
         })
         .collect()

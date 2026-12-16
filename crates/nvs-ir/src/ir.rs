@@ -377,6 +377,36 @@ impl Function {
         }))
     }
 
+    /// BLAKE3 over this function's lowered IR as its `Debug` form prints it, with every span
+    /// printed as `_` ([`nvs_diagnostics::with_spans_hidden`]), under its own prefix. A stub
+    /// gives the digest it was made with. `nvs check` keeps this digest on the stubs of its own
+    /// parts, because it has no target to compute the code generator's: its parts are keyed
+    /// apart from a run's, so the two digests never meet. **Cost:** one formatting of the IR,
+    /// streamed into the hasher; a stub formats nothing.
+    #[must_use]
+    pub fn check_digest(&self) -> [u8; 32] {
+        /// A `fmt::Write` that feeds BLAKE3.
+        struct Feed(blake3::Hasher);
+        impl std::fmt::Write for Feed {
+            fn write_str(&mut self, text: &str) -> std::fmt::Result {
+                self.0.update(text.as_bytes());
+                Ok(())
+            }
+        }
+        if let Some(stub) = &self.stub {
+            return stub.ir;
+        }
+        let mut feed = Feed(blake3::Hasher::new());
+        feed.0.update(b"nvs checked function ir 1\n");
+        // Writing into a hasher cannot fail, and a `Debug` impl that failed would leave a
+        // digest of the text before it, which is still a digest of this function alone.
+        nvs_diagnostics::with_spans_hidden(|| {
+            std::fmt::Write::write_fmt(&mut feed, format_args!("{self:?}"))
+        })
+        .unwrap_or(());
+        *feed.0.finalize().as_bytes()
+    }
+
     /// This function as a stub with the IR digest `ir`: the same name,
     /// parameters, return type, spans and parameter checks, no blocks, and
     /// each row its blocks gave. A stub's stub is itself with the new digest.

@@ -1886,7 +1886,7 @@ fn file_cache(extension: &str) -> String {
 /// How many compiled units `dir` holds, in its subdirectories: each program
 /// list or whole object. A source file's entry (`NVSE`), a hint (`NVSH`), a
 /// program's code records (`NVSC`), a source file's record or lowered part
-/// (`NVSR`), a program's manifest (`NVSM`) and its warnings (`NVSW`) are parts
+/// (`NVSR`) and a program's manifest (`NVSM`) are parts
 /// of a program, not programs, so they are not counted. A file that is still
 /// being written is skipped.
 fn artifacts(dir: &Path) -> usize {
@@ -1904,10 +1904,7 @@ fn artifacts(dir: &Path) -> usize {
         .filter(|file| {
             std::fs::read(file.path()).is_ok_and(|bytes| {
                 bytes.get(HEADER_LEN..HEADER_LEN + 4).is_some_and(|magic| {
-                    !matches!(
-                        magic,
-                        b"NVSE" | b"NVSH" | b"NVSC" | b"NVSR" | b"NVSM" | b"NVSW"
-                    )
+                    !matches!(magic, b"NVSE" | b"NVSH" | b"NVSC" | b"NVSR" | b"NVSM")
                 })
             })
         })

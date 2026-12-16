@@ -163,13 +163,9 @@ pub(crate) fn part_key(lowering: &[u8; 32], env: EnvHash) -> Digest {
 /// in order. A program whose files or order moved finds none, and an edit to a file's text
 /// finds the part the last compile wrote. The part names each file's lowering key, and
 /// [`nvs_ir::lower::Reusable`] reuses a file only under its key now. A program lowered with its
-/// test code is keyed apart, as [`lowering_keys`] keys each file.
-pub(crate) fn program_key(
-    files: &[PartFile<'_>],
-    env: EnvHash,
-    tests: nvs_ir::lower::Tests,
-) -> Digest {
-    let mut keyed = test_marker(tests).to_vec();
+/// test code, or for `nvs check`, is keyed apart, as [`lowering_keys`] keys each file.
+pub(crate) fn program_key(files: &[PartFile<'_>], env: EnvHash, lowers: Lowers) -> Digest {
+    let mut keyed = lowers.marker().to_vec();
     keyed.extend_from_slice(b"nvs lowered program paths\0");
     for (_, path) in files {
         let bytes = path.as_os_str().as_encoded_bytes();
@@ -206,10 +202,10 @@ pub(crate) fn part_path<M: std::borrow::Borrow<nvs_ext::manifest::Manifest>>(
 /// lowers to the same IR (`nvs_ir::lower::reuse`), and the key holds in another process. A
 /// file with no such path is named by its id, which holds in this process alone.
 ///
-/// Under [`nvs_ir::lower::Tests::Lower`] every key hashes `nvs test\0` first, as the test unit's
-/// key does (`crate::cache::test_program_digest`). A part with test code is then never read by a
-/// lowering without it, or the other way round (`rule:testing/tests-never-reach-a-build`). Cost:
-/// a program both run and tested keeps two parts per file on disk.
+/// Every key hashes [`Lowers::marker`] first. A part with test code is then never read by a
+/// lowering without it, or the other way round (`rule:testing/tests-never-reach-a-build`), and
+/// `nvs check`'s parts are never read by a lowering that emits. Cost: a program run, tested and
+/// checked keeps three parts per file on disk.
 pub(crate) fn lowering_keys(
     rows: [u8; 32],
     env: EnvHash,
@@ -217,7 +213,7 @@ pub(crate) fn lowering_keys(
     files: &[nvs_types::ProgramFile<'_>],
     texts: &[Digest],
     canonical: &[Option<PathBuf>],
-    tests: nvs_ir::lower::Tests,
+    lowers: Lowers,
 ) -> Vec<[u8; 32]> {
     let granted = grants.digest();
     files
@@ -227,7 +223,7 @@ pub(crate) fn lowering_keys(
         .enumerate()
         .map(|(at, ((file, text), path))| {
             let mut hasher = blake3::Hasher::new();
-            hasher.update(test_marker(tests));
+            hasher.update(lowers.marker());
             hasher.update(b"nvs lowered part\0");
             hasher.update(&rows);
             hasher.update(env.digest().as_bytes());
@@ -257,11 +253,37 @@ pub(crate) fn lowering_keys(
         .collect()
 }
 
-/// The bytes a key over a lowering with test code starts with, and none for one without.
-const fn test_marker(tests: nvs_ir::lower::Tests) -> &'static [u8] {
-    match tests {
-        nvs_ir::lower::Tests::Lower => b"nvs test\0",
-        nvs_ir::lower::Tests::Omit => b"",
+/// Which lowering a lowered part is of, so each is keyed apart from the others.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Lowers {
+    /// A lowering that emits code, with no test code: `nvs run`, a server and a build.
+    Run,
+    /// A lowering with its test code: `nvs test`.
+    Test,
+    /// `nvs check`'s lowering for its warnings, which emits nothing. Its stubs carry
+    /// [`nvs_ir::Function::check_digest`], never the code generator's digest, so a lowering
+    /// that emits never reads its parts.
+    Check,
+}
+
+impl Lowers {
+    /// The lowering of a command that emits code, with test code or without.
+    pub(crate) const fn emitting(tests: nvs_ir::lower::Tests) -> Self {
+        match tests {
+            nvs_ir::lower::Tests::Lower => Self::Test,
+            nvs_ir::lower::Tests::Omit => Self::Run,
+        }
+    }
+
+    /// The bytes every key over this lowering starts with: `nvs test\0`, as the test unit's key
+    /// (`crate::cache::test_program_digest`), `nvs check\0`, and none for a run, whose keys are
+    /// the ones they were before the other two existed.
+    const fn marker(self) -> &'static [u8] {
+        match self {
+            Self::Run => b"",
+            Self::Test => b"nvs test\0",
+            Self::Check => b"nvs check\0",
+        }
     }
 }
 
@@ -286,7 +308,7 @@ impl Found {
         grants: &nvs_config::grants::Grants,
         files: &[nvs_types::ProgramFile<'_>],
         canonical: &[Option<PathBuf>],
-        tests: nvs_ir::lower::Tests,
+        lowers: Lowers,
     ) -> Option<Self> {
         let part_files: Vec<(SourceId, PathBuf)> = files
             .iter()
@@ -294,8 +316,8 @@ impl Found {
             .map(|(file, path)| Some((file.src.id(), path.clone()?)))
             .collect::<Option<_>>()?;
         let texts = crate::cache::unit_digests(files);
-        let keys = lowering_keys(rows, cache.env(), grants, files, &texts, canonical, tests);
-        let reusable = reusable(cache, &keys, &borrowed(&part_files), tests)?;
+        let keys = lowering_keys(rows, cache.env(), grants, files, &texts, canonical, lowers);
+        let reusable = reusable(cache, &keys, &borrowed(&part_files), lowers)?;
         Some(Self { keys, reusable })
     }
 
@@ -359,13 +381,13 @@ pub(crate) type PartFile<'a> = (SourceId, &'a Path);
 /// The lowered parts the store keeps for a program whose files have the lowering keys `keys`
 /// and are `files`, in order: each file's part under its key now, and each part the program
 /// part's order names that is not among them. `None` where the program's own part is missing
-/// or does not decode. A file whose part is missing is lowered. `tests` is the switch `keys`
-/// were computed under.
+/// or does not decode. A file whose part is missing is lowered. `lowers` is the lowering `keys`
+/// were computed for.
 pub(crate) fn reusable(
     cache: &Cache,
     keys: &[[u8; 32]],
     files: &[PartFile<'_>],
-    tests: nvs_ir::lower::Tests,
+    lowers: Lowers,
 ) -> Option<nvs_ir::lower::Reusable> {
     let ids: FxHashMap<&Path, SourceId> = files.iter().map(|(id, path)| (*path, *id)).collect();
     let named = |record: &Record<'_>| -> Option<Vec<SourceId>> {
@@ -375,7 +397,7 @@ pub(crate) fn reusable(
             .map(|path| ids.get(path.as_path()).copied())
             .collect()
     };
-    let found = cache.load(program_key(files, cache.env(), tests))?;
+    let found = cache.load(program_key(files, cache.env(), lowers))?;
     let record = decode(found.payload())?;
     let mut reusable = nvs_ir::lower::Reusable::from_program(record.output, &named(&record)?)?;
     // A file whose key moved is lowered, and the link reads the part it had.
@@ -403,14 +425,14 @@ pub(crate) fn reusable(
 /// Adds to `records` the lowered part `reusable` keeps for each file of `files` whose lowering
 /// key in `keys` `owed` names, and the program's own part. Each replaces the part the store has
 /// under its key, which an earlier lowering may have written against other callees. A part that
-/// does not encode is left out, and the next process lowers that file. `tests` is the switch
-/// `keys` were computed under.
+/// does not encode is left out, and the next process lowers that file. `lowers` is the lowering
+/// `keys` were computed for.
 pub(crate) fn prepare_parts(
     records: &mut Records,
     reusable: &nvs_ir::lower::Reusable,
     keys: &[[u8; 32]],
     files: &[PartFile<'_>],
-    tests: nvs_ir::lower::Tests,
+    lowers: Lowers,
     owed: impl Fn(&[u8; 32]) -> bool,
 ) {
     let env = records.cache.env();
@@ -437,7 +459,7 @@ pub(crate) fn prepare_parts(
     {
         records
             .payloads
-            .push((program_key(files, env, tests), payload));
+            .push((program_key(files, env, lowers), payload));
     }
 }
 
@@ -465,7 +487,6 @@ mod tests {
     /// and the program part's key differ from a run's, and a run's keys are what they were.
     #[test]
     fn a_test_part_is_keyed_apart_from_a_run_part() {
-        use nvs_ir::lower::Tests;
         let mut map = nvs_diagnostics::SourceMap::new();
         let entry = map.add("main.nvs", "<?nvs\necho 1;\n");
         let lib = map.add("lib.nvs", "<?nvs\nfinal class Cart {}\n");
@@ -484,13 +505,18 @@ mod tests {
             Some(PathBuf::from("/srv/app/lib.nvs")),
         ];
         let keys = |tests| lowering_keys([5; 32], env, &grants, &files, &texts, &canonical, tests);
-        let run = keys(Tests::Omit);
-        let test = keys(Tests::Lower);
+        let run = keys(Lowers::Run);
+        let test = keys(Lowers::Test);
+        let check = keys(Lowers::Check);
         assert_eq!(run.len(), 2);
-        for (run, test) in run.iter().zip(&test) {
+        for ((run, test), check) in run.iter().zip(&test).zip(&check) {
             assert_ne!(run, test, "a file's test part has its own key");
+            assert!(
+                check != run && check != test,
+                "a file's check part has its own key"
+            );
         }
-        assert_eq!(run, keys(Tests::Omit), "a run's key does not move");
+        assert_eq!(run, keys(Lowers::Run), "a run's key does not move");
 
         // A run's key is the one it was before the switch: the marker is empty for a run.
         let mut hasher = blake3::Hasher::new();
@@ -515,9 +541,14 @@ mod tests {
             (lib, Path::new("/srv/app/lib.nvs")),
         ];
         assert_ne!(
-            program_key(&paths, env, Tests::Omit),
-            program_key(&paths, env, Tests::Lower),
+            program_key(&paths, env, Lowers::Run),
+            program_key(&paths, env, Lowers::Test),
             "the program's test part has its own key"
+        );
+        assert_ne!(
+            program_key(&paths, env, Lowers::Run),
+            program_key(&paths, env, Lowers::Check),
+            "the program's check part has its own key"
         );
     }
 }

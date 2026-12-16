@@ -105,7 +105,6 @@ const RECORD_MAGIC: [u8; 4] = nvs_lsp::records::MAGIC;
 
 pub(crate) mod manifest;
 pub(crate) mod record;
-pub(crate) mod warnings;
 
 /// What one call of [`super::unit_for_kept`] did: functions emitted, compiled and reused, bytes
 /// placed, and source-file entries written to the store.

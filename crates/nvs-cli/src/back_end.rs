@@ -17,8 +17,9 @@
 //! `nvs test --watch` compile through it, a manifest is read through it ([`place_stored`]), and
 //! `nvs build --compile` writes its manifest through it ([`write_manifest`]). No other module
 //! lowers, emits or places a program, which `only_the_back_end_lowers_emits_and_places_a_program`
-//! checks. `nvs check`'s warnings and a mutation run's hashes lower whole programs they never
-//! emit ([`lower_files`]), and a mutation run's schema compiles through [`compile_lowered`].
+//! checks. `nvs check`'s warnings lower and link from its own parts ([`lower_for_check`]), a
+//! mutation run's hashes lower whole programs they never emit ([`lower_files`]), and a mutation
+//! run's schema compiles through [`compile_lowered`].
 //!
 //! **Cost:** nothing past the work it moved. A server's compile keeps the same state, and
 //! writes the same records, parts, code and manifest after the swap. `nvs run` writes the same
@@ -191,6 +192,11 @@ impl Settings {
         } else {
             nvs_ir::lower::Tests::Omit
         }
+    }
+
+    /// The lowering a part of this compile is keyed under.
+    const fn lowers(self) -> crate::cache::record::Lowers {
+        crate::cache::record::Lowers::emitting(self.lowers_tests())
     }
 
     /// Whether a file's lowered part may be reused.
@@ -374,6 +380,103 @@ pub(crate) fn lower_files(
     .0
 }
 
+/// Where `nvs check` finds and keeps the lowered parts of its program: the store, each file's
+/// check lowering key ([`crate::cache::record::Lowers::Check`]), each file's id and part path,
+/// and the parts the check found under those keys.
+pub(crate) struct CheckParts<'a> {
+    pub(crate) cache: &'a Cache,
+    pub(crate) keys: Vec<[u8; 32]>,
+    pub(crate) files: Vec<(SourceId, PathBuf)>,
+    pub(crate) found: Option<Found>,
+}
+
+/// `nvs check`'s copy, form, reread and hand-cut rows, and the number of files it lowered for
+/// them. It lowers each file whose check part `parts` lacks and links the kept parts. Where no
+/// part is found or the link gives up, it calls `complete`, which gives the tables the facts of
+/// every file, and lowers every file. It writes the part of each file it lowered and the
+/// program's part. Each stub of a part carries [`nvs_ir::Function::check_digest`].
+///
+/// **What it spends:** a cold check holds the whole program's IR once, about 44 bytes per
+/// source byte more at its peak than [`nvs_ir::lower::warnings_by_file`], which lowers some
+/// files up to three times. A check after an edit lowers only the files it reached.
+///
+/// # Errors
+///
+/// The message `complete` gives where a stored record's facts do not decode.
+pub(crate) fn lower_for_check(
+    files: &[nvs_types::ProgramFile<'_>],
+    exprs: &mut nvs_types::expr_table::ExprTypeTable,
+    interner: &mut Arc<nvs_types::ty::TypeInterner>,
+    enums: &nvs_types::EnumTable,
+    layouts: &nvs_types::layout::ClassLayoutTable,
+    parts: CheckParts<'_>,
+    complete: impl FnOnce(
+        &mut nvs_types::expr_table::ExprTypeTable,
+        &mut Arc<nvs_types::ty::TypeInterner>,
+    ) -> Result<(), String>,
+) -> Result<(nvs_ir::lower::Warned, usize), String> {
+    let CheckParts {
+        cache,
+        keys,
+        files: part_files,
+        found,
+    } = parts;
+    let before = found.and_then(|found| found.reusable_under(&keys));
+    let reused = before.as_ref().and_then(|before| {
+        nvs_ir::lower::lower_program_reusing(
+            nvs_ir::lower::ENTRY_SCRIPT_LABEL,
+            files,
+            exprs,
+            interner,
+            enums,
+            layouts,
+            nvs_ir::lower::Tests::Omit,
+            Some((&keys, before)),
+        )
+    });
+    let whole = reused.is_none();
+    let (program, count) = match reused {
+        Some(reused) => reused,
+        None => {
+            complete(exprs, interner)?;
+            let tables = Tables {
+                exprs,
+                interner,
+                enums,
+                layouts,
+            };
+            (
+                lower_files(files, &tables, nvs_ir::lower::Tests::Omit),
+                files.len(),
+            )
+        }
+    };
+    if count > 0 {
+        let digests: rustc_hash::FxHashMap<&str, [u8; 32]> = program
+            .functions
+            .iter()
+            .map(|function| (&*function.name, function.check_digest()))
+            .collect();
+        let now = program.reusable(&keys, |name| digests.get(name).copied());
+        drop(digests);
+        let mut records = Records::new(cache);
+        let borrowed: Vec<PartFile<'_>> = part_files
+            .iter()
+            .map(|(id, path)| (*id, path.as_path()))
+            .collect();
+        crate::cache::record::prepare_parts(
+            &mut records,
+            &now,
+            &keys,
+            &borrowed,
+            crate::cache::record::Lowers::Check,
+            |key| whole || !before.as_ref().is_some_and(|before| before.holds(key)),
+        );
+        records.write();
+    }
+    Ok((nvs_ir::lower::Warned::of_program(&program), count))
+}
+
 /// The unit of `program`, lowered whole elsewhere, with no store and nothing kept. A mutation
 /// run's schema is the one caller. Its unit has the mutant switch, which only a whole-program
 /// compile builds (`cache::unit_for_kept`).
@@ -483,7 +586,7 @@ pub(crate) fn lower<'a>(
                 &files,
                 &texts,
                 &canonical,
-                settings.lowers_tests(),
+                settings.lowers(),
             )
         });
     let ids: Vec<SourceId> = files.iter().map(|file| file.src.id()).collect();
@@ -507,7 +610,7 @@ pub(crate) fn lower<'a>(
             .zip(part_files.as_deref())
             .filter(|_| !holds_lowering)
             .and_then(|((keys, cache), part_files)| {
-                crate::cache::record::reusable(cache, keys, part_files, settings.lowers_tests())
+                crate::cache::record::reusable(cache, keys, part_files, settings.lowers())
             })
     });
     drop(part_files);
@@ -650,7 +753,7 @@ impl Lowering<'_> {
                     kept.reusable(),
                     keys,
                     &part_files,
-                    settings.lowers_tests(),
+                    settings.lowers(),
                     owed,
                 );
             } else if let Some(parts) = settings
@@ -663,7 +766,7 @@ impl Lowering<'_> {
                     &parts,
                     keys,
                     &part_files,
-                    settings.lowers_tests(),
+                    settings.lowers(),
                     owed,
                 );
             }
