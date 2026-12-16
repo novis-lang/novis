@@ -429,13 +429,17 @@ pub(crate) type ConfigFiles = Option<Vec<(PathBuf, Digest)>>;
 
 impl Config<'_> {
     /// Each file a configuration key came from, once, by the digest of its text.
+    ///
+    /// A file is named by its origin's path, which the configuration read resolved when it
+    /// trusted the file (`nvs_config::trust::canonical`), so no path is resolved here. Every
+    /// key a file wrote carries the same path, so one file is one comparison per key and one
+    /// hash. The manifest's check only reads the file at that path again.
     pub(crate) fn files(self) -> ConfigFiles {
         let mut files: Vec<(PathBuf, Digest)> = Vec::new();
         for origin in self.origins.values() {
-            let path = nvs_diagnostics::canonical_key(&origin.path);
-            if files.iter().all(|(seen, _)| *seen != path) {
+            if files.iter().all(|(seen, _)| *seen != origin.path) {
                 let text = self.sources.get(origin.source)?.text();
-                files.push((path, content_hash(text.as_bytes())));
+                files.push((origin.path.clone(), content_hash(text.as_bytes())));
             }
         }
         Some(files)
