@@ -3,7 +3,12 @@ intrinsic calls (`rule:expressions/intrinsic-list-is-closed`): placeholder count
 array literal, positional-versus-named consistency, an unterminated string literal, and a refused
 second statement. A `Db::open` host given as a string literal and matching no
 `db.open` grant is likewise a check-time diagnostic, since configuration is read at boot on the
-machine that compiles.
+machine that compiles. The host check is a pass of its own: a file's check records each host
+literal with no grant in it, and the pass decides them on every check under the `[capabilities]`
+block that check read. So a check record names no grant, and `nvs check` and `nvs run` share it.
+`nvs check` reports the host. `nvs run` hands the pass no block and leaves the host to the
+capability check at the call, where the program may catch the denial
+(`rule:security/denial-is-a-runtime-error`).
 
 Full per-dialect SQL parsing is **not** done, and never will be: it would mean maintaining four
 vendors' grammars in the front end forever. That refusal covers DDL as well as queries, which is why

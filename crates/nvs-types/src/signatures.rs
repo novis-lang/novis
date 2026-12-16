@@ -1595,6 +1595,7 @@ pub(crate) fn collect_file(
     let mut placeholder_decode_sites = Vec::new();
     let mut placeholder_encode_sites = Vec::new();
     let mut placeholder_cap_sites = Vec::new();
+    let mut placeholder_operator_sites = Vec::new();
     // Same again: `rule:attributes/a-retrieval-matches-the-declaration-it-names`'s retrieval is an expression, and this pass
     // checks none, so the table it reads is empty here rather than built twice.
     let empty_attributes = crate::retrieval::AttributeTable::default();
@@ -1615,12 +1616,10 @@ pub(crate) fn collect_file(
         attributes: &empty_attributes,
         deprecations: &empty_deprecations,
         test_code: &empty_test_code,
-        // This pass checks no expression, so nothing in it can ask a
-        // capability question — the placeholder tables beside it are here
-        // for the same reason.
-        grants: None,
-        backtracking: nvs_config::regex::Backtracking::Allow,
+        // This pass checks no expression, so it records no site, and the
+        // placeholder lists beside it are here for the same reason.
         cap_sites: &mut placeholder_cap_sites,
+        operator_sites: &mut placeholder_operator_sites,
         packages: None,
         features: None,
         restricted: None,

@@ -1293,7 +1293,11 @@ fn after_a_grant_edit_an_optional_capability_throws_as_after_a_cold_start() {
         write(&dir, "package.toml", edited);
         let cold = nvs_repo::scratch_private("cold-optional");
         let fresh = passes(&dir, &cold, &run);
-        assert_eq!(String::from_utf8_lossy(&fresh.stdout), says, "under {edited}");
+        assert_eq!(
+            String::from_utf8_lossy(&fresh.stdout),
+            says,
+            "under {edited}"
+        );
         let kept = passes(&dir, &warm, &run);
         assert_eq!(kept.stdout, fresh.stdout, "a warm run under {edited}");
     }
@@ -1313,6 +1317,147 @@ fn a_grant_edit_checks_no_file_again() {
         write(&dir, "package.toml", edited);
         let out = nvs(&dir, &data, &["check", "--count", "app.nvs"]);
         assert_eq!(compiled(&out, "checked"), 0, "after {kind}");
+    }
+    drop(fs::remove_dir_all(&dir));
+}
+
+/// The program of the operator cases: the parts of [`tree`], and an entry that opens a database
+/// on a host written as a literal. `call` says whether the entry calls the open, which a host
+/// the configuration grants must not, since this test reaches no database.
+fn operator_tree(case: &str, call: bool) -> PathBuf {
+    let dir = tree(case, SIZES[0]);
+    let last = SIZES[0] - 1;
+    let reach = if call {
+        "try {\n    Remote::reach();\n} catch (RuntimeError $refused) {\n    echo $refused->message, \"\\n\";\n}\n"
+    } else {
+        ""
+    };
+    write(
+        &dir,
+        "app.nvs",
+        &format!(
+            "<?nvs\nrequire './part{last}.nvs';\n\nfinal class Remote {{\n    public static function reach(): void {{\n        Core\\Db::open({{\n            driver: Core\\Db\\Driver::Postgres,\n            host: \"db.example.test\",\n            database: \"shop\",\n            user: \"app\",\n            password: \"hunter2\",\n        }});\n    }}\n}}\n\n{reach}echo Part{last}::value(), \"\\n\";\n"
+        ),
+    );
+    dir
+}
+
+/// The `nvs.toml` of the operator cases: [`CONFIG`] and `extra`.
+fn config_with(extra: &str) -> String {
+    format!("{CONFIG}\n{extra}")
+}
+
+/// `nvs check` reports a host the operator's `[capabilities.db]` does not grant, and `nvs run`
+/// of the same program starts from the records the check wrote and leaves the host to the door,
+/// where the program catches the denial. A check after the run reports the host again. A check
+/// that reports an error prints no count, so the run's count is the proof the two share records.
+#[test]
+fn nvs_run_leaves_the_operators_capabilities_to_the_door_and_nvs_check_reports_them() {
+    let dir = operator_tree("operator-door", true);
+    write(
+        &dir,
+        "nvs.toml",
+        &config_with("[capabilities.db]\nopen = [\"127.0.0.1\"]\n"),
+    );
+    let data = nvs_repo::scratch_private("operator-door");
+    let refused = "`db.example.test` is not a host this deployment's `db.open` grants";
+    let first = nvs(&dir, &data, &["check", "--count", "app.nvs"]);
+    assert_ne!(first.status.code(), Some(0), "the check reports the host");
+    assert!(String::from_utf8_lossy(&first.stderr).contains(refused));
+    let run = passes(&dir, &data, &["run", "--count", "app.nvs"]);
+    let printed = String::from_utf8_lossy(&run.stdout);
+    assert!(
+        printed.starts_with("Core\\Db::open needs the capability `db.open` for db.example.test"),
+        "the run catches the denial: {printed}"
+    );
+    assert_eq!(
+        compiled(&run, "checked"),
+        0,
+        "the run reads the check's records"
+    );
+    let again = nvs(&dir, &data, &["check", "--count", "app.nvs"]);
+    assert_eq!(outcome(&again).0, outcome(&first).0);
+    assert!(String::from_utf8_lossy(&again.stderr).contains(refused));
+    drop(fs::remove_dir_all(&dir));
+}
+
+/// Under every `[capabilities]` block, `nvs check` and `nvs run` read each other's records: an
+/// edit to the block checks no file again, and a warm check reports what a cold one does. A
+/// check that reports an error prints no count, so only a passing check's count is read.
+#[test]
+fn a_check_and_a_run_share_records_under_any_capabilities_block() {
+    let dir = operator_tree("operator-share", false);
+    let warm = nvs_repo::scratch_private("operator-share");
+    let blocks = [
+        "",
+        "[capabilities.db]\nopen = [\"127.0.0.1\"]\n",
+        "[capabilities.db]\nopen = [\"db.example.test\"]\n",
+        "",
+    ];
+    for (step, block) in blocks.into_iter().enumerate() {
+        write(&dir, "nvs.toml", &config_with(block));
+        let cold = nvs_repo::scratch_private("operator-share-cold");
+        let fresh = nvs(&dir, &cold, &["check", "--count", "app.nvs"]);
+        let kept = nvs(&dir, &warm, &["check", "--count", "app.nvs"]);
+        assert_eq!(
+            outcome(&kept).0,
+            outcome(&fresh).0,
+            "a warm check under {block:?}"
+        );
+        let says = |out: &Output| String::from_utf8_lossy(&out.stderr).contains("db.example.test");
+        assert_eq!(says(&kept), says(&fresh), "a warm check under {block:?}");
+        if step > 0 && kept.status.code() == Some(0) {
+            assert_eq!(compiled(&kept, "checked"), 0, "a check under {block:?}");
+        }
+        let run = passes(&dir, &warm, &["run", "--count", "app.nvs"]);
+        assert_eq!(compiled(&run, "checked"), 0, "a run under {block:?}");
+    }
+    drop(fs::remove_dir_all(&dir));
+}
+
+/// After an edit to `[regex] backtracking`, a warm check reports what a cold one does: the
+/// pattern's verdict is a pass over the records, and a record names no policy.
+#[test]
+fn after_a_backtracking_edit_a_warm_check_reports_what_a_cold_one_does() {
+    let dir = tree("operator-backtracking", SIZES[0]);
+    let last = SIZES[0] - 1;
+    write(
+        &dir,
+        "app.nvs",
+        &format!(
+            "<?nvs\nrequire './part{last}.nvs';\n\nCore\\Regex\\Pattern $atomic = Core\\Regex::compile(\"(?=x|(x))\\\\1x\");\necho Part{last}::value(), \"\\n\";\n"
+        ),
+    );
+    let warm = nvs_repo::scratch_private("operator-backtracking");
+    let first = nvs(&dir, &warm, &["check", "--count", "app.nvs"]);
+    assert!(compiled(&first, "checked") > 0);
+    for policy in ["warn", "deny", "allow", "deny"] {
+        write(
+            &dir,
+            "nvs.toml",
+            &config_with(&format!("[regex]\nbacktracking = \"{policy}\"\n")),
+        );
+        let cold = nvs_repo::scratch_private("operator-backtracking-cold");
+        let fresh = nvs(&dir, &cold, &["check", "--count", "app.nvs"]);
+        let kept = nvs(&dir, &warm, &["check", "--count", "app.nvs"]);
+        let reported = |out: &Output| {
+            String::from_utf8_lossy(&out.stderr).contains("backtracking regex engine")
+        };
+        assert_eq!(
+            reported(&fresh),
+            policy != "allow",
+            "a cold check under {policy}"
+        );
+        assert_eq!(
+            reported(&kept),
+            reported(&fresh),
+            "a warm check under {policy}"
+        );
+        assert_eq!(
+            outcome(&kept).0,
+            outcome(&fresh).0,
+            "a warm check under {policy}"
+        );
     }
     drop(fs::remove_dir_all(&dir));
 }

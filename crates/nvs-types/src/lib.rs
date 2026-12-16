@@ -496,24 +496,12 @@ pub(crate) struct Env<'a> {
     /// Every method that is test code (`rule:testing/tests-never-reach-a-build`). Built whole
     /// before any body is checked, for [`Self::deprecations`]' reason.
     pub test_code: &'a crate::test_code::TestCode,
-    /// The `[capabilities]` block of the configuration the *compiling* machine
-    /// read, or `None` where nothing read one — `rule:core-classes/db-compile-time-query-checking`'s "`nvs.toml` is read at boot on the machine that compiles",
-    /// which is the only thing in front of this pass that is not the program.
-    ///
-    /// **`None` says nothing rather than denying**, and
-    /// [`crate::check::check_program_granted`] owns why. The rule for anything
-    /// added here: a grant may only ever move a refusal
-    /// `nvs_runtime::capability::require` would also have made *earlier*,
-    /// never make one it would not — so a check reads
-    /// [`nvs_config::capability::Capabilities`] through the same list walk the
-    /// door does, and a scope this pass cannot resolve statically is left to
-    /// the door.
-    pub grants: Option<&'a nvs_config::tree::Capabilities>,
-    /// `[regex] backtracking` from the configuration that filled [`Self::grants`], and
-    /// [`Allow`](nvs_config::regex::Backtracking::Allow) for a caller that read none. A pattern
-    /// literal that needs the backtracking engine is silent, a warning or an error by it
-    /// (`rule:core-classes/regex-compile-time-tiering`).
-    pub backtracking: nvs_config::regex::Backtracking,
+    /// Each literal in the file whose verdict reads the operator's
+    /// configuration: a host, a queue name, or a regex pattern that needs the
+    /// backtracking engine. The operator pass decides them after the fold
+    /// ([`crate::intrinsics::judge_operator`]), so the output names no
+    /// configuration.
+    pub operator_sites: &'a mut Vec<crate::intrinsics::OperatorSite>,
     /// Each place in the file whose verdict depends on the application's
     /// `[grants]` table (`rule:security/grants-are-keyed-on-a-namespace`). The
     /// body check records them with no grant in them, and the grant pass

@@ -174,6 +174,7 @@ crate::record::codec_struct!(FileOutput {
     decode_sites,
     encode_sites,
     cap_sites,
+    operator_sites,
     uses,
     stamps,
 });
@@ -201,6 +202,10 @@ pub struct FileOutput {
     /// grant pass decides on every check ([`crate::capability::judge`]). So
     /// the output names no grant.
     pub(crate) cap_sites: Vec<crate::capability::CapSite>,
+    /// Each literal whose verdict reads the operator's configuration, which
+    /// the operator pass decides on every check
+    /// ([`crate::intrinsics::judge_operator`]).
+    pub(crate) operator_sites: Vec<crate::intrinsics::OperatorSite>,
     /// What the file's declarations and bodies looked up, and what they
     /// failed to find. It records only in a partial check; see
     /// [`nvs_hir::uses`].
@@ -239,6 +244,7 @@ impl FileOutput {
             decode_sites: Vec::new(),
             encode_sites: Vec::new(),
             cap_sites: Vec::new(),
+            operator_sites: Vec::new(),
             uses: nvs_hir::Uses::off(),
             stamps: TableStamps::default(),
         }

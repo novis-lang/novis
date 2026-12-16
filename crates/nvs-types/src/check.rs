@@ -383,8 +383,6 @@ fn check_files(
         attributes: &attributes,
         deprecations: &deprecations,
         test_code: &test_code,
-        grants,
-        backtracking,
         packages,
         restricted: restricted.as_ref(),
         files,
@@ -402,6 +400,12 @@ fn check_files(
                 namespace_grants,
                 packages,
                 &mut output.exprs,
+                &mut scratch,
+            );
+            crate::intrinsics::judge_operator(
+                &output.operator_sites,
+                grants,
+                backtracking,
                 &mut scratch,
             );
             diags.extend(scratch.take());
@@ -526,6 +530,9 @@ fn check_files(
         diags.extend(output.diags);
         // The grant pass, on every file, a file whose output came from its record included.
         crate::capability::judge(&output.cap_sites, namespace_grants, packages, exprs, diags);
+        // The operator pass, on the same files: the hosts, the queue names and the
+        // backtracking patterns, under the configuration this check was handed.
+        crate::intrinsics::judge_operator(&output.operator_sites, grants, backtracking, diags);
         routes.absorb(output.routes);
         commands.absorb(output.commands);
         links.extend(output.links);
@@ -609,8 +616,6 @@ struct Shared<'s, 'f> {
     attributes: &'s crate::retrieval::AttributeTable<'s>,
     deprecations: &'s crate::deprecated::Deprecations,
     test_code: &'s crate::test_code::TestCode,
-    grants: Option<&'s nvs_config::tree::Capabilities>,
-    backtracking: nvs_config::regex::Backtracking,
     packages: Option<&'s crate::package::Packages>,
     restricted: Option<&'s crate::restrict::Restricted<'s>>,
     files: &'s [crate::ProgramFile<'f>],
@@ -684,9 +689,8 @@ fn file_env<'a>(
         attributes: shared.attributes,
         deprecations: shared.deprecations,
         test_code: shared.test_code,
-        grants: shared.grants,
-        backtracking: shared.backtracking,
         cap_sites: &mut output.cap_sites,
+        operator_sites: &mut output.operator_sites,
         packages: shared.packages,
         features: Some(&module.features),
         restricted: shared.restricted,

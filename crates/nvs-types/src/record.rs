@@ -88,7 +88,7 @@ use crate::ty::{Ty, TypeId, TypeInterner};
 
 /// The version of the record's format. It moves with every change to a type
 /// the codec writes.
-pub const FORMAT: u32 = 19;
+pub const FORMAT: u32 = 20;
 
 /// A check output's record in its three parts ([`FileOutput::encode_parts`]), each a record of
 /// this format.
@@ -441,6 +441,7 @@ impl FileOutput {
             decode_sites,
             encode_sites,
             cap_sites,
+            operator_sites,
             uses: _,
             stamps,
         } = self;
@@ -455,6 +456,7 @@ impl FileOutput {
         decode_sites.put(w);
         encode_sites.put(w);
         cap_sites.put(w);
+        operator_sites.put(w);
         stamps.put(w);
     }
 
@@ -472,6 +474,7 @@ impl FileOutput {
             decode_sites: Codec::take(r)?,
             encode_sites: Codec::take(r)?,
             cap_sites: Codec::take(r)?,
+            operator_sites: Codec::take(r)?,
             uses,
             stamps: Codec::take(r)?,
         })

@@ -24,10 +24,10 @@
 //!
 //! **The key** is `BLAKE3("nvs file record" ‖ canonical path ‖ text digest ‖ front-end key)`
 //! ([`key`]). The front-end key is the digest of what every file of the check shares: for
-//! `nvs check` the extension set, the restrictions, the operator's capabilities and the
-//! backtracking policy, and for the editor the extension set and the restrictions. No key holds
-//! the namespace grants: a record keeps each place a grant decides, and the grant pass decides
-//! them on every start (`nvs_types::check::check_program_partial`). A [`Store`] adds its own environment.
+//! every caller the extension set and the restrictions. No key holds the namespace grants, the
+//! operator's capabilities or the backtracking policy: a record keeps each place one of them
+//! decides, and a pass decides them on every start (`nvs_types::check::check_program_partial`).
+//! A [`Store`] adds its own environment.
 //!
 //! **A record is a miss, never an error**, where the store has none, it does not decode, or it
 //! names a file this process did not load. The file is then checked as a cold process checks it.

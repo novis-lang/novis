@@ -60,18 +60,25 @@
 //!   shape that still says nothing about the *tail*: how many entries an array
 //!   hands over is a run-time fact, so the template's own grammar is read and
 //!   the count against its arguments is not.
-//! * **The grants behind the host check arrive from the caller, and `None`
-//!   there is "no configuration was read" rather than an empty grant set.**
-//!   [`crate::Env::grants`] is what this pass reads and
-//!   [`crate::check::check_program_granted`] is how a caller fills it, so
-//!   `rule:core-classes/db-compile-time-query-checking`'s literal `Db::open` host
-//!   is answered while compiling on a machine that resolved a tree. Handed
-//!   `None`, this pass says nothing about a host at all — the door is still
-//!   `nvs_runtime::capability::require` and the soundness rule holds either way. Which
-//!   commands hand one over, and why `nvs run` is deliberately not one of
-//!   them, is `nvs-cli`'s `front_end_granted`. The grants are asked through
-//!   [`nvs_config::capability::Authority`] as a CLI run, the widest kind of
-//!   run, so the check refuses only a host that no run is granted.
+//! * **The operator's half is a pass of its own.** A `Db::open` host literal,
+//!   a queue-name literal and a regex literal that needs the backtracking
+//!   engine depend on the configuration, not on the program. The body check
+//!   records each as an [`OperatorSite`] with no configuration in it, and
+//!   [`judge_operator`] decides the sites after the fold, on every file of
+//!   every check, a file whose output came from its record included. So a
+//!   file's record holds under any `[capabilities]` block and any
+//!   `[regex] backtracking`, and `nvs check` and `nvs run` share it.
+//!   [`crate::check::check_program_granted`] is how a caller hands the pass a
+//!   configuration, and `None` there is "no configuration was read" rather
+//!   than an empty grant set: the pass then says nothing about a host at all.
+//!   The door is still `nvs_runtime::capability::require`, and the soundness
+//!   rule holds either way. Which commands hand one over, and why `nvs run` is
+//!   deliberately not one of them, is `nvs-cli`'s `front_end_granted`. The
+//!   grants are asked through [`nvs_config::capability::Authority`] as a CLI
+//!   run, the widest kind of run, so the check refuses only a host that no run
+//!   is granted. Cost: one site per such literal in the file's output and its
+//!   record, and one grant lookup per site per check. Nothing runs on the
+//!   request path.
 //! * **A refusal underlines the offset inside the pattern, where the grammar
 //!   that read it says where it was.**
 //!   `rule:expressions/intrinsic-constant-arguments` asks for the exact
@@ -716,7 +723,10 @@ pub(crate) fn check_call(
         Grammar::Regex => match nvs_stdlib::regex::validate(&text) {
             Ok(tier) => {
                 if tier == nvs_stdlib::regex::Tier::Backtracking {
-                    report_backtracking(span, env);
+                    env.operator_sites.push(OperatorSite {
+                        span,
+                        kind: OperatorKind::Backtracking,
+                    });
                 }
                 env.exprs.record_prepared(
                     call_span,
@@ -766,26 +776,16 @@ pub(crate) fn check_call(
                 report_malformed(span, &message, env);
             }
         }
-        // Both halves have to be facts here, and `grants` being `None` is the
-        // second one missing: see `crate::check::check_program_granted` for
-        // why an absent configuration says nothing instead of denying.
-        Grammar::Host => {
-            if let Some(grants) = env.grants
-                && !Authority::new(Some(grants), Run::cli(None)).allows_host(Cap::DbOpen, &text)
-            {
-                report_ungranted(span, &text, env);
-            }
-        }
-        // The arm above's two facts, asked of a different grant: an absent
-        // configuration is the second one missing here too, and says nothing
-        // rather than denying.
-        Grammar::QueueName => {
-            if let Some(grants) = env.grants
-                && !Authority::new(Some(grants), Run::cli(None)).allows_name(Cap::QueuePurge, &text)
-            {
-                report_ungranted_queue(span, &text, env);
-            }
-        }
+        // The verdict reads the operator's grants, so it is the pass's
+        // ([`judge_operator`]), and the record keeps the literal alone.
+        Grammar::Host => env.operator_sites.push(OperatorSite {
+            span,
+            kind: OperatorKind::Host(text),
+        }),
+        Grammar::QueueName => env.operator_sites.push(OperatorSite {
+            span,
+            kind: OperatorKind::QueueName(text),
+        }),
         // The one arm whose refusal the runtime does not repeat, for the reason
         // [`Grammar::MetricName`] gives. The grammar itself is
         // `nvs_stdlib::metrics`', so the checker and the reference card cannot
@@ -1180,6 +1180,77 @@ fn decoded_span(
     crate::string_lit::decoded_range_span(literal, &positions, written.at, written.len)
 }
 
+/// A literal whose verdict reads the operator's configuration: a host, a queue
+/// name, or a regex pattern that needs the backtracking engine. The body check
+/// records it with no configuration in it, and [`judge_operator`] decides it
+/// on every check.
+///
+/// Memory: one site per such literal, with its text, in the file's output and
+/// its record, per program and per literal.
+#[derive(Clone, Debug)]
+pub(crate) struct OperatorSite {
+    span: Span,
+    kind: OperatorKind,
+}
+
+/// What an [`OperatorSite`] is, with what the pass reads of it.
+#[derive(Clone, Debug)]
+pub(crate) enum OperatorKind {
+    /// A `Db::open` host, checked against `db.open`.
+    Host(String),
+    /// A queue name, checked against `queue.purge`.
+    QueueName(String),
+    /// A regex pattern only the backtracking engine accepts.
+    Backtracking,
+}
+
+crate::record::codec_struct!(OperatorSite { span, kind });
+crate::record::codec_enum!(OperatorKind {
+    0 => Host(text),
+    1 => QueueName(text),
+    2 => Backtracking,
+});
+
+/// The operator pass: decides every site of one file's check under the
+/// operator's `[capabilities]` `grants` and the policy `backtracking`.
+///
+/// `grants` is `None` where the caller read no configuration, and then a host
+/// or a queue name is left to the door. `nvs run` passes `None` on purpose
+/// (`nvs-cli`'s `front_end_granted`). The rule for anything added here: a
+/// grant may only move a refusal `nvs_runtime::capability::require` would also
+/// make *earlier*, never make one it would not. So the pass reads the grants
+/// through the same list walk the door does, and a scope it cannot resolve
+/// statically is left to the door. It runs after the fold on every file of
+/// every check, a file whose output came from its record included. Cost: one
+/// grant lookup per site per check. Nothing runs on the request path.
+pub(crate) fn judge_operator(
+    sites: &[OperatorSite],
+    grants: Option<&nvs_config::tree::Capabilities>,
+    backtracking: nvs_config::regex::Backtracking,
+    diags: &mut nvs_diagnostics::Diagnostics,
+) {
+    for site in sites {
+        match &site.kind {
+            OperatorKind::Host(host) => {
+                if let Some(grants) = grants
+                    && !Authority::new(Some(grants), Run::cli(None)).allows_host(Cap::DbOpen, host)
+                {
+                    report_ungranted(site.span, host, diags);
+                }
+            }
+            OperatorKind::QueueName(queue) => {
+                if let Some(grants) = grants
+                    && !Authority::new(Some(grants), Run::cli(None))
+                        .allows_name(Cap::QueuePurge, queue)
+                {
+                    report_ungranted_queue(site.span, queue, diags);
+                }
+            }
+            OperatorKind::Backtracking => report_backtracking(site.span, backtracking, diags),
+        }
+    }
+}
+
 /// Validation: a malformed constant, reported where it was written.
 fn report_malformed(span: nvs_diagnostics::Span, message: &str, env: &mut Env<'_>) {
     let stated = message
@@ -1199,11 +1270,6 @@ fn report_malformed(span: nvs_diagnostics::Span, message: &str, env: &mut Env<'_
     );
 }
 
-/// A pattern literal only the backtracking engine accepts, reported as
-/// `[regex] backtracking` says (`rule:core-classes/regex-compile-time-tiering`):
-/// nothing under `allow`, `W1029` under `warn` and `E0893` under `deny`. The
-/// whole literal is underlined, because the engine's parser names no offset for
-/// the construct that needs it.
 /// A written date pattern with the week-based year `Y` and no week `w`, which
 /// is almost always a typo for `y`. A warning, because the pattern is valid and
 /// a program may mean it.
@@ -1221,11 +1287,20 @@ fn report_week_year(span: nvs_diagnostics::Span, env: &mut Env<'_>) {
     );
 }
 
-fn report_backtracking(span: nvs_diagnostics::Span, env: &mut Env<'_>) {
+/// A pattern literal only the backtracking engine accepts, reported as
+/// `[regex] backtracking` says (`rule:core-classes/regex-compile-time-tiering`):
+/// nothing under `allow`, `W1029` under `warn` and `E0893` under `deny`. The
+/// whole literal is underlined, because the engine's parser names no offset for
+/// the construct that needs it.
+fn report_backtracking(
+    span: nvs_diagnostics::Span,
+    backtracking: nvs_config::regex::Backtracking,
+    diags: &mut nvs_diagnostics::Diagnostics,
+) {
     use nvs_config::regex::Backtracking;
 
     const NEEDS: &str = "This pattern needs the backtracking regex engine.";
-    let diagnostic = match env.backtracking {
+    let diagnostic = match backtracking {
         Backtracking::Allow => return,
         Backtracking::Warn => Diagnostic::warning(
             code::W_REGEX_BACKTRACKING,
@@ -1242,7 +1317,7 @@ fn report_backtracking(span: nvs_diagnostics::Span, env: &mut Env<'_>) {
              `backtracking` to `warn` or `allow`.",
         ),
     };
-    env.diags.report(diagnostic);
+    diags.report(diagnostic);
 }
 
 /// A series name outside `rule:observability/metrics-three-members`'s grammar,
@@ -1315,8 +1390,12 @@ fn report_query(span: nvs_diagnostics::Span, message: &str, env: &mut Env<'_>) {
 /// an address a sink with no way through from inside the program, and this is
 /// the other half of that: a host nobody granted is a host this deployment
 /// does not reach, however it was written.
-fn report_ungranted(span: nvs_diagnostics::Span, host: &str, env: &mut Env<'_>) {
-    env.diags.report(
+fn report_ungranted(
+    span: nvs_diagnostics::Span,
+    host: &str,
+    diags: &mut nvs_diagnostics::Diagnostics,
+) {
+    diags.report(
         Diagnostic::error(
             code::E_UNGRANTED_HOST,
             format!("`{host}` is not a host this deployment's `db.open` grants"),
@@ -1339,8 +1418,12 @@ fn report_ungranted(span: nvs_diagnostics::Span, host: &str, env: &mut Env<'_>) 
 /// gives: the queue name is program-written, but destroying the record that
 /// work existed is the operator's answer, and the entry belongs in the one
 /// place in a deployment that holds the name rather than on the request path.
-fn report_ungranted_queue(span: nvs_diagnostics::Span, queue: &str, env: &mut Env<'_>) {
-    env.diags.report(
+fn report_ungranted_queue(
+    span: nvs_diagnostics::Span,
+    queue: &str,
+    diags: &mut nvs_diagnostics::Diagnostics,
+) {
+    diags.report(
         Diagnostic::error(
             code::E_UNGRANTED_QUEUE,
             format!("`{queue}` is not a queue this deployment's `queue.purge` grants"),

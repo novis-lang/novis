@@ -1218,15 +1218,19 @@ fn front_end_stored(path: &std::path::Path) -> Result<Checked, ExitCode> {
 /// would turn a catchable denial into a refusal to start, which is a different
 /// language rather than an earlier answer — `tests/conformance/core/
 /// db-open-asks-the-grant-about-the-host-and-then-the-address.nvst` is that
-/// behaviour pinned. So `check` is the offline audit that says what this
-/// deployment's configuration would refuse, and it is allowed to be the stricter
-/// of the two.
+/// behaviour pinned, and `warm_start`'s
+/// `nvs_run_leaves_the_operators_capabilities_to_the_door_and_nvs_check_reports_them`
+/// pins it on the same records: `nvs check` reports the host and `nvs run`
+/// starts, and the program catches the denial. So `check` is the offline audit
+/// that says what this deployment's configuration would refuse, and it is
+/// allowed to be the stricter of the two. Neither verdict is in a file's
+/// record, so the two commands share them.
 ///
 /// The tree is read **before the program is parsed**, so a `nvs.toml` that does
 /// not resolve fails the check as the configuration error it is rather than as
 /// whatever the program's own diagnostics happen to be. That is what puts a
-/// configuration in front of `nvs_types::intrinsics`' host check, which reads
-/// nothing and refuses nobody when a caller hands it `None`.
+/// configuration in front of `nvs_types::intrinsics`' operator pass, which
+/// refuses no host when a caller hands it `None`.
 /// `sink` is which rendering the diagnostics leave by, and it is a parameter
 /// here rather than a choice at each [`emit_diagnostics`] call because a run
 /// has one: the two calls below are the two ways out of this function, and
@@ -1644,12 +1648,7 @@ fn front_end_in(
             // other file's kept output, and the result is the whole check's.
             let sources: Vec<&nvs_diagnostics::SourceFile> =
                 files.iter().map(|file| file.src).collect();
-            let base = front_key(
-                &extensions,
-                &namespace_grants,
-                grants.as_ref(),
-                backtracking,
-            );
+            let base = front_key(&extensions, &namespace_grants);
             if let Some(store) = &store {
                 cache::record::seed(session, store, &sources, base.as_bytes());
             }
@@ -2090,14 +2089,20 @@ fn resolve_entry(
 
 /// What a kept session's checked output depends on beyond the program's own
 /// files: the extension set, every `[[restrict]]` entry
-/// ([`nvs_config::restrict::Restrictions::digest`]), and the configuration's
-/// grants and backtracking policy. A move in any of them checks every body
-/// again.
+/// ([`nvs_config::restrict::Restrictions::digest`]). A move in either checks
+/// every body again.
 ///
 /// The namespace grants are not in the key. A file's output records each
 /// place a grant decides, and the grant pass decides them on every start
 /// (`nvs_types::check::check_program_partial`), so a `[grants]` edit checks
 /// no body again.
+///
+/// The operator's `[capabilities]` and `[regex] backtracking` are not in the
+/// key either. A file's output records each host, queue name and backtracking
+/// pattern it writes, and the operator pass decides them on every start under
+/// the configuration that start read. So `nvs check`, which hands the pass the
+/// `[capabilities]` block, and `nvs run`, which hands it none
+/// ([`front_end_granted`]), read each other's records.
 ///
 /// The load order is not in the key. A file's anonymous functions are numbered within the file,
 /// so `nvs test`'s scan and a folder's generated entry, which only change the order the files
@@ -2105,8 +2110,6 @@ fn resolve_entry(
 fn front_key(
     extensions: &[std::sync::Arc<nvs_ext::manifest::Manifest>],
     namespace_grants: &nvs_config::grants::Grants,
-    grants: Option<&nvs_config::tree::Capabilities>,
-    backtracking: nvs_types::Backtracking,
 ) -> blake3::Hash {
     // The debug texts are written straight into the hasher, so none is built. The
     // manifests' text is several hundred kilobytes, and the hashed bytes are the same.
@@ -2116,7 +2119,6 @@ fn front_key(
     if let Some(restricted) = namespace_grants.restrictions().digest() {
         hasher.0.update(&restricted);
     }
-    let _ = std::fmt::Write::write_fmt(&mut hasher, format_args!("{grants:?}|{backtracking:?}"));
     hasher.0.finalize()
 }
 
