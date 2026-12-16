@@ -112,6 +112,12 @@
 //! below `Owner` per analysis, however many files read it, and `Owner::<m`
 //! one lookup of `m` per class of the lineage. A class with no class below
 //! it walks its own ancestors at each read.
+//!
+//! The graph keeps the last [`Surfaces`] with the class graph it was built
+//! over, and the next analysis whose files, keys, rows and class graph are the
+//! same takes it and updates only the text hash of each file that moved
+//! ([`Surfaces::refit`]). A lineage made against the old class graph holds,
+//! since the two graphs are equal. So a body edit builds nothing here.
 
 use std::ops::ControlFlow;
 use std::sync::{Arc, OnceLock};
@@ -396,6 +402,71 @@ impl Surfaces {
             && self.graph == std::ptr::from_ref(graph).addr()
             && self.ids.len() == files.len()
             && self.ids.iter().zip(files).all(|(id, src)| *id == src.id())
+    }
+
+    /// Makes this what [`new`](Self::new) would build for `files`, `front` and
+    /// `graph`, where that changes only the text hash of some files, and gives
+    /// how many files' texts it took. It changes nothing and gives `None`
+    /// otherwise. The caller has compared `graph` with the graph this was built
+    /// over, and found them equal.
+    ///
+    /// It holds when the files are the same, in the same order, with the same
+    /// front-end keys, and each file the parse cache holds has rows with the
+    /// digest this has for it. Every index and every hash built from the rows
+    /// is then the same, and so is each hash a read made from them and from
+    /// the graph. A file the parse cache does not hold is in the shared hash
+    /// by its text, so a move of its text gives `None`.
+    ///
+    /// Cost: one parse cache lookup and one compare per file. A body edit
+    /// takes one text and one row list.
+    pub(crate) fn refit(
+        &mut self,
+        parses: &ParseCache,
+        files: &[&SourceFile],
+        front: &Front,
+        graph: &ClassGraph,
+    ) -> Option<usize> {
+        if self.front != *front
+            || self.ids.len() != files.len()
+            || !self.ids.iter().zip(files).all(|(id, src)| *id == src.id())
+        {
+            return None;
+        }
+        let mut taken: Vec<(usize, SourceId, [u8; 32], Arc<Rows>)> = Vec::new();
+        let mut at = 0;
+        for src in files {
+            let id = src.id();
+            let kept = *self.texts.get(&id)?;
+            let kept_rows = self.files.get(at).filter(|(file, _)| *file == id);
+            match (parses.shared_rows(src), kept_rows) {
+                (Some((text, rows)), Some((_, kept_rows))) => {
+                    if rows.digest() != kept_rows.digest() {
+                        return None;
+                    }
+                    if *text.as_bytes() != kept {
+                        taken.push((at, id, *text.as_bytes(), Arc::clone(rows)));
+                    }
+                    at += 1;
+                }
+                (None, None) if src.text_hash() == kept => {}
+                _ => return None,
+            }
+        }
+        if at != self.files.len() {
+            return None;
+        }
+        let count = taken.len();
+        if count > 0 {
+            let texts = Arc::make_mut(&mut self.texts);
+            for (place, id, text, rows) in taken {
+                texts.insert(id, text);
+                // The rows are equal. The new list is the one the parse cache keeps, so the
+                // old one is freed.
+                self.files[place].1 = rows;
+            }
+        }
+        self.graph = std::ptr::from_ref(graph).addr();
+        Some(count)
     }
 
     /// Fills `below` and `pairs` from `declares`: one walk up `graph` from

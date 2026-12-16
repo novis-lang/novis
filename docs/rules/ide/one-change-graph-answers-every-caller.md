@@ -125,6 +125,15 @@ a digest of what its functions assumed of the functions they reach, so a part wh
 lowered again, and a link that cannot tell lowers the whole program. The parts stay in memory, one per
 file per entry, and are never written (`graph.rs`, `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`).
 
+**The surfaces are kept, and a body edit updates one file's text in them.** The graph keeps the
+`Surfaces` its last check built, with a copy of the class graph they were built over. The next check
+takes them when its files, their order, the front-end keys and the class graph are the same and each
+file's rows have the same digest. Then it updates the text hash of each file that moved, and builds
+nothing (`Surfaces::refit`). Any other change builds them whole, as `nvs check` builds them once.
+Cost: one parse cache lookup and one compare per file, one compare per class of the graph, and kept per
+graph one row index, three `u32` pairs per row at most and about 140 bytes per file, plus one copy of
+the class graph, until the next check builds its own.
+
 **Revalidation is pulled, never pushed.** A request names the results it needs. The graph computes the
 marked files' rows first, then compares each needed result's reads with the current hashes. A green
 read keeps the result. A moved read computes it again, and its new hash decides whether its own readers

@@ -205,6 +205,12 @@ pub struct Graph {
     /// part: the rows its plan read, which a check over the plan's files and graph reads
     /// in place of its own ([`file_key::Surfaces::fits`]).
     surfaces: Option<Arc<Surfaces>>,
+    /// The rows the last check built, with the class graph it built them over. The next check
+    /// over the same files, rows and graph takes them and updates the text of each file that
+    /// moved ([`Surfaces::refit`]), so a body edit takes one file's text and not every file's
+    /// rows. **What it spends:** one row index of the last program and one copy of its class
+    /// graph, per graph, replaced by the next check that builds its own.
+    last_surfaces: Option<(Arc<Surfaces>, ClassGraph)>,
 }
 
 /// The expression facts of a kept output, as its record wrote them, with this process's id of
@@ -662,6 +668,8 @@ impl Graph {
         }
         // A part of a plan's graph reads the rows its plan read, so the workers in flight
         // hold one copy of them.
+        // The graph the rows this check builds or updates were built over, to keep with them.
+        let mut built_over: Option<ClassGraph> = None;
         let surfaces = match self.surfaces.take() {
             Some(shared) if !self.keep_surfaces && shared.fits(files, front, graph) => {
                 self.surfaces = Some(Arc::clone(&shared));
@@ -669,13 +677,34 @@ impl Graph {
             }
             kept => {
                 self.surfaces = kept.filter(|_| !self.keep_surfaces);
-                nvs_diagnostics::work::count_n(nvs_diagnostics::work::Kind::Surfaces, files.len());
-                Arc::new(Surfaces::new(
-                    &self.parses,
-                    files.iter().copied(),
-                    front,
-                    graph,
-                ))
+                let last = self.last_surfaces.take();
+                let refit = last.and_then(|(mut last, over)| {
+                    if over != *graph {
+                        return None;
+                    }
+                    let taken = Arc::get_mut(&mut last)?.refit(&self.parses, files, front, graph)?;
+                    Some((last, over, taken))
+                });
+                match refit {
+                    Some((last, over, taken)) => {
+                        nvs_diagnostics::work::count_n(nvs_diagnostics::work::Kind::Surfaces, taken);
+                        built_over = Some(over);
+                        last
+                    }
+                    None => {
+                        nvs_diagnostics::work::count_n(
+                            nvs_diagnostics::work::Kind::Surfaces,
+                            files.len(),
+                        );
+                        built_over = Some(graph.clone());
+                        Arc::new(Surfaces::new(
+                            &self.parses,
+                            files.iter().copied(),
+                            front,
+                            graph,
+                        ))
+                    }
+                }
             }
         };
         let wanted = wanted.and_then(|wanted| wanted(surfaces.whole().as_bytes()));
@@ -909,6 +938,9 @@ impl Graph {
             program: program.finalize(),
             texts,
         });
+        if let Some(over) = built_over {
+            self.last_surfaces = Some((Arc::clone(&surfaces), over));
+        }
         if self.keep_surfaces {
             self.surfaces = Some(surfaces);
         }
