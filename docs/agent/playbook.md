@@ -1445,6 +1445,13 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Writing a test case
 
+- **A lend test needs `$this->p = $this->m($this->p);`, and it must fail on the old code first.**
+  In `edit-served-in-200ms`'s stage 3, a closure that passed its captured value and a call
+  `$this->m($this->p)` both made no lend site, and the new test passed with the fix reverted. A
+  slot lend is a slot read, the call, and the store back to the same slot. Revert the fix once and
+  see the test fail. To find why a reuse lowers every file, log each `None` of `Reusable::reuse`,
+  `link` and `lend_to_callees` to a file and run work-matrix with `--exe`. See
+  `crates/nvs-ir/src/ownership.rs`, `Lend::of_subject`.
 - **When a zero-growth case moves by a few bytes, print the index's records at each rest before
   you trace blocks.** In `lean-front-end`'s stage 9, a blocks trace of
   `a_disk_change_grows_nothing` named one `surface::Row` clone, 24 bytes against 23, and a

@@ -527,11 +527,15 @@ named was not taken: the step times name every step but that one.
 
 **Split:** none.
 
-- [ ] First, the cause: a comment edit in one file of the 16-copy program, under the debug phase
+- [x] First, the cause: a comment edit in one file of the 16-copy program, under the debug phase
   breakdown, names each file it lowered and the read that moved for each. Write the cause in § *Handoff*.
-- [ ] `crates/nvs-cli/src/cache/per_file/record.rs:201` (`lowering_keys`) and the lowering query's
+  - [x] Trace each reason the link gives up on the work-matrix tree's `check` and `serve` edits.
+  - [x] The cause is in § *Handoff*: a lend site, not a moved read.
+- [x] `crates/nvs-cli/src/cache/per_file/record.rs:201` (`lowering_keys`) and the lowering query's
   recorded reads: a position no longer moves a read of another file; fixed at the read that carries it.
   `rule:ide/one-change-graph-answers-every-caller`.
+  - [x] No key of another file moved: with the lend fixed, `check`, `run` and `serve` `comment`
+    lower 1 file at 1 copy. No read carries a position, so nothing changes here.
 - [ ] `crates/nvs-ir/src/ir.rs:4565` (`Site::line`) and `crates/nvs-codegen/src/emit.rs:135`
   (`site_bytes`): a site's line relative to its function's first line.
   `rule:errors/a-record-names-where-it-was-produced`.
@@ -542,13 +546,20 @@ named was not taken: the step times name every step but that one.
   `comment`, beside `a_body_edit_lowers_only_its_own_file` and `a_body_edit_emits_one_function`;
   `:746`: the oracle gains a comment edit above a function. Then `cargo test --test
   incremental_reload comment` and `cargo test --test incremental_reload every_reused` once each.
-- [ ] `crates/nvs-ir/src/ownership.rs:470` (`lend_to_callees`): a lowered function that lends to a
+- [x] `crates/nvs-ir/src/ownership.rs:470` (`lend_to_callees`): a lowered function that lends to a
   callee while a stub is in the program no longer gives `None`, so the link keeps every stored part.
   Today a body or comment edit of such a file lowers the whole program: on the work-matrix tree,
   `test body` lowers 87 / 1287 and writes 90 / 1290, `check body` and `check comment` lower
   81 / 1281 and write 83 / 1283, `serve body` lowers 81 / 1281. one-back-end moved the check
   `flat-test` here for this cause, and `check` into it in its stage 8 (its § *The floor bound*).
   Then the check `flat-test` is green; its `store_reads` column is one-key-set's stage 7.
+  - [x] A lend whose callee is lowered now and called by no stub is linked (`reuse::rebuilt`),
+    and a stub names the callees it lent to (`Linked::lent_to`). `33614009c0`.
+  - [x] `a_body_edit_lowers_only_its_own_file_when_a_method_in_it_lends` and the oracle's lend
+    edit pass; the new test fails (lowered 3) on the old condition.
+  - [x] The check `flat-test` is green: `body` and `comment` lower 1 / 1 under `check`, `run`
+    and `test`, and write 4 / 4 or 5 / 5. A lend to a stub callee, or to a callee a stub calls,
+    still lowers the whole program, and § *Backlog* holds it.
 - [ ] `docs/rules/errors/a-record-names-where-it-was-produced.md:1` and
   `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:112`: the rewrites, with
   the cost. Then `bun nv rules --render`.
@@ -709,14 +720,17 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 2 is done. The `steps:` line splits the old `rest` (this session's commit): `hit`, `warm`,
-`pieces`, `pending`, `bind`, `parts`, `manifest`, `unit` and `free`. Linux, 16 copies, watched
-comment edit, median **1091 ms**: front 85, resolve 97, check 80, layout 11, hash 23, lower 35,
-codegen 145, pieces 139, place 176, kept 16, pending 5, bind 39, parts 23, manifest 50, unit 13,
-free 32, rest 71. `pieces` and `bind` are stage 6's, `manifest` and the `rest` left are stage 4's
-new items, and `resolve` is stage 4's. The trace build, `front_for`, the facts decode, the part
-paths and the program id were timed too, each under 1 ms, and are not on the line. The manifest's
-`stat` of each missed probe runs before `moved`, so that item was dropped.
+Stage 3: the cause, the `lowering_keys` item and the lend item are done (`33614009c0`). **The
+cause** was no moved read. A trace of each reason the link gives up named one: `site
+App\C1\Publish$fn0::invoke -> App\C1\Publish::waitOf`. The closure in the edited file may lend
+to a method of its own file, and any lend site with a stub in the program lowered the whole
+program. Now a lend whose callee is lowered now and called by no stub is linked
+(`reuse::rebuilt`), and a stub names the callees it lent to (`Linked::lent_to`, part format 6).
+`flat-test` holds: `body` and `comment` lower 1 / 1 under `check`, `run` and `test`. `serve`
+(1 copy, debug) lowers 1 and writes 6, against 81 and 86. `comment` still emits 19 or 20
+functions, which is the line table's work, items 3 to 5.
+
+Stage 2's Linux step times (16 copies, comment, 1091 ms) predate this fix; take them again.
 
 An evented round stamps only the event's paths before its compile (`d095bc0113`: `Woke::paths`
 to `describes_the_disk`). Both `stats` tests pass. work-matrix serve (Windows) `stat`: `body`
@@ -728,16 +742,22 @@ The sweep's nightly (run 49812671706, at `b0e86ef59c`) predates `de705af54a` and
 Two of its failures are `start_cost`'s allocations per token (4.00, over 4), which they fix. The
 third is the conformance case named under § *Next*. The next nightly judges them.
 
-Other sessions write in this tree (`nvs-types`, `warm_start.rs`). Stage only your paths. To stage
-one block of a shared file, insert it into `git show HEAD:<file>`, `git hash-object -w` it, and
-`git update-index --cacheinfo` it.
+Other sessions write in this tree (`nvs-types`, `warm_start.rs`). Stage only your paths; to stage
+one block of a shared file, `git hash-object -w` and `git update-index --cacheinfo` it.
 
 ### Next
 
-- [ ] `crates/nvs-cli/src/cache/per_file/record.rs:217` (`lowering_keys`): stage 3's first item,
-  the read that moved for each file a comment edit lowers.
+- [ ] `crates/nvs-ir/src/ir.rs:4591` (`Site::line`) and `crates/nvs-codegen/src/emit.rs:135`
+  (`site_bytes`): a site's line relative to its function's first line, then
+  `crates/nvs-runtime/src/source.rs:133` (`encode_parts`) and its readers with the per-file line
+  table (stage 3's items 3 and 4).
+- [ ] Then the three `comment` tests at `crates/nvs-cli/tests/incremental_reload.rs:870`, beside
+  `a_body_edit_emits_one_function`, and a comment edit in the oracle
+  (`every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit`, which now also
+  edits a lending file `c.nvs`).
 
-Tests that may be red: anything that reads the store or the `program stored` record right after a
+Tests that may be red: an `nvs-ir` reuse test that expects a lend to lower the whole program
+(none was found by grep). Others: anything that reads the store or the `program stored` record right after a
 reload reply, since the writes now follow the reply (`a_reload_stats_no_store_entry_and_writes_after_the_swap`
 and the `cold_memory`/`zero_growth` heap readings that follow a reload). If one fails, wait for
 `compiling` to reach zero, or for the record. The settle tests
@@ -757,3 +777,6 @@ until its stage lands its tests, and `flat-serve` stays red until stage 8.
 - The first edit after the idle unload rebuilds the change graph from the store's records. work-matrix
   counts it (a warm store, then a one-file edit), and this goal bounds no wall time for it.
 - A production server's timed pass keeps its finding pass before the compile, since it has no events.
+- A lend to a stub callee, or to a callee a stub calls, still lowers the whole program: its lent
+  body needs the stub's instructions or slots. Lowering the callee's file too, in place of the
+  whole program, would close it. No tree measured so far has one.
