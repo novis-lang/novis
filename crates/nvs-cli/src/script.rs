@@ -473,6 +473,31 @@ impl Default for Sweep {
     }
 }
 
+/// What one look at a trace keeps besides its verdict: the newest stamp it took,
+/// and, for a server's round, the hash each file was confirmed to hold
+/// ([`describes_the_disk`]).
+struct Seen<'a> {
+    sweep: &'a mut Sweep,
+    confirmed: Option<&'a mut nvs_lsp::graph::Confirmed>,
+}
+
+impl Seen<'_> {
+    /// A look with no confirmed hashes to keep.
+    fn sweep(sweep: &mut Sweep) -> Seen<'_> {
+        Seen {
+            sweep,
+            confirmed: None,
+        }
+    }
+
+    /// Records that the file of `read` still holds the text its digest names.
+    fn confirm(&mut self, read: &Read) {
+        if let (Some(confirmed), Some(digest)) = (self.confirmed.as_deref_mut(), read.digest) {
+            confirmed.insert(read.path.clone(), *digest.as_bytes());
+        }
+    }
+}
+
 /// What the watcher's events named since the last pass ([`Compiler::narrowed`]).
 #[derive(Debug, Default)]
 struct Hinted {
@@ -555,6 +580,15 @@ struct Stamp {
     len: u64,
 }
 
+impl From<nvs_diagnostics::Stamp> for Stamp {
+    fn from(stamp: nvs_diagnostics::Stamp) -> Self {
+        Self {
+            modified: stamp.modified(),
+            len: stamp.size(),
+        }
+    }
+}
+
 /// What one compile of one entry-file content read: the two key fields only it
 /// could produce, and the paths a later resolve checks again.
 ///
@@ -630,6 +664,11 @@ struct Read {
     /// The digest of the text the compile read, and `None` for a path it found
     /// nothing at.
     digest: Option<Digest>,
+    /// The stamp the file had when the text the compile used was read, where
+    /// the compile's map keeps texts. A kept text may have been read in an
+    /// earlier round, so a stamp that is not this one never vouches for it
+    /// ([`Compiler::moved`], [`looks`]).
+    used: Option<Stamp>,
 }
 
 /// `rule:config/an-edit-reaches-the-next-request-without-a-restart` step 3's state machine, whole.
@@ -1187,6 +1226,9 @@ struct Observed {
     /// The newest stamp the check of this content's traces took, and `None`
     /// where no trace is kept for it ([`Compiler::revalidate_trace`]).
     swept: Option<Sweep>,
+    /// The hash each file was confirmed to hold by that check, and the entry
+    /// file's, so the compile reads none of them again ([`describes_the_disk`]).
+    confirmed: nvs_lsp::graph::Confirmed,
 }
 
 /// The one implementor: the front end and the backend `nvs run` already
@@ -2695,7 +2737,16 @@ impl Compiler {
                 )));
             }
         };
-        observed.swept = self.revalidate_trace(written, observed.content_hash, only);
+        observed.swept = self.revalidate_trace(
+            written,
+            observed.content_hash,
+            only,
+            &mut observed.confirmed,
+        );
+        // The entry file holds the content the look hashed, at the path the compile reads it by.
+        observed
+            .confirmed
+            .insert(real_path(written), *observed.content_hash.as_bytes());
         observed.files = nvs_diagnostics::work::so_far() - before;
         Ok(observed)
     }
@@ -2862,7 +2913,7 @@ impl Compiler {
         let (compiled, mut files) = nvs_diagnostics::work::counted(|| {
             // Every step inside it takes its time out of `rest`.
             let _rest = crate::steps::start(crate::steps::Step::Rest);
-            self.compile(path, written, observed.content_hash, under)
+            self.compile(path, written, observed, under)
                 .ok()
                 .filter(|_| !self.outdated(under))
         });
@@ -3097,6 +3148,7 @@ impl Compiler {
         path: &Path,
         content: Digest,
         only: Option<&HashSet<PathBuf>>,
+        confirmed: &mut nvs_lsp::graph::Confirmed,
     ) -> Option<Sweep> {
         let _stat = crate::steps::round(crate::steps::Round::Stat);
         let entry = (path.to_path_buf(), content);
@@ -3119,7 +3171,11 @@ impl Compiler {
             let current = current.map(|trace| (trace, only));
             let others = others.map(|trace| (trace, None));
             let found = current.chain(others).find_map(|(trace, only)| {
-                describes_the_disk(path, trace, validate, checked, only, &mut sweep)
+                let mut seen = Seen {
+                    sweep: &mut sweep,
+                    confirmed: Some(&mut *confirmed),
+                };
+                describes_the_disk(path, trace, validate, checked, only, &mut seen)
                     .map(|stamps| (id(trace), stamps))
             });
             (traced.current, found)
@@ -3206,7 +3262,10 @@ impl Compiler {
                 }
                 continue;
             };
-            let stamp = vouching(stamp_of(&read.path), began);
+            // A text the compile took from an earlier round was read before
+            // `began`, so only its own stamp vouches for it.
+            let stamp = vouching(stamp_of(&read.path), began)
+                .filter(|now| read.used.is_none_or(|used| used == *now));
             if !(trusts && stamp.is_some()) {
                 nvs_footprint::file(&read.path);
                 let holds =
@@ -3565,6 +3624,7 @@ impl Compiler {
                 path: PathBuf::from(path),
                 stamp: None,
                 digest: digest.map(Digest::from_bytes),
+                used: None,
             })
             .collect();
         let listed: Vec<Listed> = served
@@ -3645,13 +3705,20 @@ impl Compiler {
     /// front end keeps each file it checked in the path's session before the
     /// second stop point, so the next compile reuses it. Nothing else of a
     /// stopped compile is kept.
+    ///
+    /// Under `incremental`, the front end takes each kept text whose hash the
+    /// round's look confirmed ([`Observed::confirmed`]), and reads and keeps
+    /// every other file, so a body edit reads and hashes its own file alone.
+    /// **What it spends:** one copy of each loaded file's text in the
+    /// program's session, freed with the session.
     fn compile(
         &self,
         path: &str,
         written: &Path,
-        content: Digest,
+        observed: &Observed,
         under: Option<Under<'_>>,
     ) -> Result<(Result<Arc<Compiled>, String>, Trace), Stopped> {
+        let content = observed.content_hash;
         // Counted here rather than at the call site, and before the front end
         // rather than after it: a compile that *failed* is still a compile
         // this cache paid for, and the claim being counted is about how many
@@ -3691,7 +3758,11 @@ impl Compiler {
         if lending.is_some() {
             stop_point::at(written, stop_point::Point::Lent);
         }
+        let keeps = session.is_some();
         let mut looked = crate::Looked::with_session(session, others);
+        if keeps {
+            looked.confirmed = Some(Arc::new(observed.confirmed.clone()));
+        }
         // A session's first check starts from each file's record in the store, and the
         // records of the files it checks are written after the swap.
         looked.store = shared(&self.cache).clone();
@@ -3984,16 +4055,21 @@ fn looks(looked: &crate::Looked, skip: Option<&Path>, started: Option<SystemTime
     let reads = looked
         .read
         .iter()
-        .filter(|(read, _)| Some(read.as_path()) != skip)
-        .map(|(read, digest)| Read {
+        .filter(|(read, _, _)| Some(read.as_path()) != skip)
+        .map(|(read, digest, used)| Read {
             path: read.clone(),
-            stamp: started.and_then(|started| vouching(stamp_of(read), started)),
+            // A kept text was read in an earlier round, so only its own stamp vouches for it.
+            stamp: started
+                .and_then(|started| vouching(stamp_of(read), started))
+                .filter(|now| used.is_none_or(|used| Stamp::from(used) == *now)),
             digest: Some(*digest),
+            used: used.map(Stamp::from),
         })
         .chain(looked.missed.iter().map(|missed| Read {
             path: missed.clone(),
             stamp: None,
             digest: None,
+            used: None,
         }))
         // Each path a doc comment tag looked for: its text where a file is there, since a `@see`
         // anchor's heading is in it, and a miss where nothing is. A folder there is left out.
@@ -4007,6 +4083,7 @@ fn looks(looked: &crate::Looked, skip: Option<&Path>, started: Option<SystemTime
                 path: doc.clone(),
                 stamp: started.and_then(|started| vouching(stamp_of(doc), started)),
                 digest,
+                used: None,
             })
         }))
         .collect();
@@ -4599,7 +4676,7 @@ impl Rerun {
                 policy.validate,
                 now,
                 None,
-                &mut sweep,
+                &mut Seen::sweep(&mut sweep),
             ) {
                 if let Some((files, dirs)) = stamps {
                     for (read, stamp) in watched.trace.files.iter_mut().zip(files) {
@@ -4745,7 +4822,7 @@ fn unmoved(
     read: &Read,
     validate: Validate,
     checked: SystemTime,
-    sweep: &mut Sweep,
+    seen: &mut Seen<'_>,
 ) -> Option<Option<Stamp>> {
     let Some(digest) = read.digest else {
         nvs_footprint::exists(&read.path);
@@ -4754,7 +4831,7 @@ fn unmoved(
             .then_some(None);
     };
     let stamp = stamp_of(&read.path);
-    sweep.saw(stamp, checked);
+    seen.sweep.saw(stamp, checked);
     if validate == Validate::Mtime && stamp.is_some() && stamp == read.stamp {
         return Some(stamp);
     }
@@ -4770,10 +4847,10 @@ fn unlisted(
     listed: &Listed,
     validate: Validate,
     checked: SystemTime,
-    sweep: &mut Sweep,
+    seen: &mut Seen<'_>,
 ) -> Option<Option<Stamp>> {
     let stamp = stamp_of(&listed.dir);
-    sweep.saw(stamp, checked);
+    seen.sweep.saw(stamp, checked);
     if validate == Validate::Mtime && stamp.is_some() && stamp == listed.stamp {
         return Some(stamp);
     }
@@ -4795,18 +4872,24 @@ fn unlisted(
 /// outside it keeps the stamp it has and is not `stat`ed, and `sweep` reads
 /// that stamp. A file with a digest and no stamp is still checked, since its
 /// last check could not vouch for it. The probes are always checked.
+///
+/// Each file this pass found as the trace has it goes into `seen`'s
+/// `confirmed` with the trace's digest: one it left out, one whose stamp did
+/// not move, and one whose text it read and hashed again. A compile then takes
+/// the kept text of each one, and the compare after it ([`Compiler::moved`])
+/// still checks every file against the stamp of the text the compile used.
 fn describes_the_disk(
     written: &Path,
     trace: &Trace,
     validate: Validate,
     checked: SystemTime,
     only: Option<&HashSet<PathBuf>>,
-    sweep: &mut Sweep,
+    seen: &mut Seen<'_>,
 ) -> Option<Option<(Stamps, Stamps)>> {
     if let Some(real) = &trace.real
         && real_path(written) != *real
     {
-        sweep.whole = false;
+        seen.sweep.whole = false;
         return None;
     }
     let kept = |path: &Path, stamp: Option<Stamp>, vouched: bool| {
@@ -4821,13 +4904,19 @@ fn describes_the_disk(
         // A path the compile found nothing at has no stamp to keep: no event
         // named it, so nothing is there yet.
         if kept(&read.path, read.stamp, read.digest.is_none()) {
-            sweep.saw(read.stamp, checked);
+            seen.sweep.saw(read.stamp, checked);
+            seen.confirm(read);
             if !moved {
                 files.push(read.stamp);
             }
         } else if moved {
-            sweep.saw(stamp_of(&read.path), checked);
-        } else if let Some(stamp) = unmoved(read, validate, checked, sweep) {
+            let stamp = stamp_of(&read.path);
+            seen.sweep.saw(stamp, checked);
+            if stamp.is_some() && stamp == read.stamp {
+                seen.confirm(read);
+            }
+        } else if let Some(stamp) = unmoved(read, validate, checked, seen) {
+            seen.confirm(read);
             files.push(stamp);
         } else {
             moved = true;
@@ -4836,13 +4925,13 @@ fn describes_the_disk(
     let mut dirs = Stamps::with_capacity(if moved { 0 } else { trace.listed.len() });
     for listed in &trace.listed {
         if kept(&listed.dir, listed.stamp, false) {
-            sweep.saw(listed.stamp, checked);
+            seen.sweep.saw(listed.stamp, checked);
             if !moved {
                 dirs.push(listed.stamp);
             }
         } else if moved {
-            sweep.saw(stamp_of(&listed.dir), checked);
-        } else if let Some(stamp) = unlisted(listed, validate, checked, sweep) {
+            seen.sweep.saw(stamp_of(&listed.dir), checked);
+        } else if let Some(stamp) = unlisted(listed, validate, checked, seen) {
             dirs.push(stamp);
         } else {
             moved = true;
@@ -4930,6 +5019,7 @@ fn observe(path: &Path, validate: Validate, known: Option<PathEntry>) -> std::io
             stamp: Some(stamp),
             files: nvs_diagnostics::work::FileWork::default(),
             swept: None,
+            confirmed: nvs_lsp::graph::Confirmed::new(),
         });
     }
     nvs_footprint::file(path);
@@ -4939,6 +5029,7 @@ fn observe(path: &Path, validate: Validate, known: Option<PathEntry>) -> std::io
         stamp,
         files: nvs_diagnostics::work::FileWork::default(),
         swept: None,
+        confirmed: nvs_lsp::graph::Confirmed::new(),
     })
 }
 
@@ -5674,7 +5765,7 @@ mod tests {
         let looked_at = |text: &str| {
             std::fs::write(&lib, text).expect("the watched file");
             crate::Looked {
-                read: vec![(lib.clone(), super::content_hash(text.as_bytes()))],
+                read: vec![(lib.clone(), super::content_hash(text.as_bytes()), None)],
                 ..crate::Looked::default()
             }
         };
@@ -5705,7 +5796,7 @@ mod tests {
         std::fs::write(&lib, "<?nvs\necho 3;\n").expect("an edit during the pass");
         let during = rerun.changed.recv_timeout(Duration::from_millis(200));
         let looked = crate::Looked {
-            read: vec![(lib.clone(), super::content_hash(b"<?nvs\necho 2;\n"))],
+            read: vec![(lib.clone(), super::content_hash(b"<?nvs\necho 2;\n"), None)],
             ..crate::Looked::default()
         };
         rerun.arm(super::Watched::new(
@@ -7509,6 +7600,7 @@ mod tests {
             stamp: None,
             files: nvs_diagnostics::work::FileWork::default(),
             swept: None,
+            confirmed: nvs_lsp::graph::Confirmed::new(),
         };
         assert!(
             !compiler.advance(&path, &observed, stale_unit, Some(stale)),
@@ -8193,7 +8285,7 @@ mod tests {
         // The settle wait reads the newest stamp the check took. So a check
         // that finds a moved file still `stat`s the files after it, and reads
         // none of them.
-        use super::{Read, Sweep, Trace, Validate, content_hash, describes_the_disk};
+        use super::{Read, Seen, Sweep, Trace, Validate, content_hash, describes_the_disk};
         use std::path::Path;
         use std::time::SystemTime;
         let dir = nvs_repo::scratch("sweep-newest");
@@ -8215,6 +8307,7 @@ mod tests {
             path: path.to_path_buf(),
             stamp: None,
             digest: Some(content_hash(said.as_bytes())),
+            used: None,
         };
         let trace = Trace {
             program: content_hash(b""),
@@ -8232,7 +8325,7 @@ mod tests {
             Validate::Mtime,
             SystemTime::now(),
             None,
-            &mut sweep,
+            &mut Seen::sweep(&mut sweep),
         );
         let work = nvs_diagnostics::work::so_far() - before;
         assert!(found.is_none(), "the moved file was not found");

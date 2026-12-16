@@ -48,6 +48,18 @@ pub struct Stamp {
 }
 
 impl Stamp {
+    /// The file's modification time.
+    #[must_use]
+    pub const fn modified(&self) -> SystemTime {
+        self.modified
+    }
+
+    /// The file's size in bytes.
+    #[must_use]
+    pub const fn size(&self) -> u64 {
+        self.len
+    }
+
     /// The stamp of the file at `path` now, where its metadata has a
     /// modification time.
     #[must_use]
@@ -63,11 +75,12 @@ impl Stamp {
 /// The texts a caller already read, which a [`SourceMap`] takes in place of a
 /// read of the disk ([`SourceMap::know`]).
 pub trait Known: Send + Sync + std::fmt::Debug {
-    /// The text of the file whose [`canonical_key`] is `key`, with the stamp
-    /// it was read at and its BLAKE3 hash, where that text is still the
-    /// file's. The hash becomes the loaded file's [`SourceFile::text_hash`],
-    /// so a kept text is hashed once, when it is kept, and not at each load.
-    fn text(&self, key: &Path) -> Option<(String, Stamp, [u8; 32])>;
+    /// The text of the file loaded at `path`, whose [`canonical_key`] is
+    /// `key`, with the stamp it was read at and its BLAKE3 hash, where that
+    /// text is still the file's. The hash becomes the loaded file's
+    /// [`SourceFile::text_hash`], so a kept text is hashed once, when it is
+    /// kept, and not at each load.
+    fn text(&self, path: &Path, key: &Path) -> Option<(String, Stamp, [u8; 32])>;
 }
 
 /// One source file, with a precomputed line index.
@@ -911,7 +924,7 @@ impl SourceMap {
         // read at, is the file's text, and no read of the disk is counted.
         if let Some(key) = &key
             && let Some((text, stamp, hash)) =
-                self.known.as_ref().and_then(|known| known.text(key))
+                self.known.as_ref().and_then(|known| known.text(path, key))
         {
             let name = plain_path(path).display().to_string();
             let id = self.place(name, path, Some(key.clone()), text);

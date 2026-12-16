@@ -1307,9 +1307,14 @@ fn front_end_looking(
 /// of these, so an edit to any of them reaches the next compile.
 #[derive(Debug, Default)]
 pub(crate) struct Looked {
-    /// Each file the run read, with the digest of the text it read. The entry
-    /// file is the first.
-    read: Vec<(std::path::PathBuf, nvs_config::cache::Digest)>,
+    /// Each file the run read, with the digest of the text it read and, in a
+    /// map that keeps texts, the stamp that text was read at. The entry file
+    /// is the first.
+    read: Vec<(
+        std::path::PathBuf,
+        nvs_config::cache::Digest,
+        Option<nvs_diagnostics::Stamp>,
+    )>,
     /// Each path it looked for and found nothing at: a `require` target that was
     /// not there, and the entry file itself when it could not be read.
     missed: Vec<std::path::PathBuf>,
@@ -1356,6 +1361,10 @@ pub(crate) struct Looked {
     /// session's last run (`nvs test --watch`), so the run takes every other file's kept text
     /// and reads no file for it (`nvs_lsp::Session::map_marked`).
     pub(crate) marked: bool,
+    /// Where set, the caller confirmed what each of these files holds since its
+    /// last look (a server's round), so the run takes each kept text with that
+    /// hash and reads and keeps every other file (`nvs_lsp::Session::map_confirmed`).
+    pub(crate) confirmed: Option<std::sync::Arc<nvs_lsp::graph::Confirmed>>,
     /// The records a run with [`Self::defer_records`] set owes the store.
     pub(crate) records: Option<cache::record::Records>,
     /// Where set, the caller lowers only the files whose lowered part the store does not
@@ -1408,7 +1417,7 @@ impl Looked {
             .files()
             .filter_map(|file| {
                 let digest = nvs_config::cache::Digest::from_bytes(file.text_hash());
-                Some((file.path()?.to_path_buf(), digest))
+                Some((file.path()?.to_path_buf(), digest, file.stamp()))
             })
             .collect();
         self.missed = map.missed().to_vec();
@@ -1473,7 +1482,9 @@ fn front_end_in(
         && let Some(looked) = looked.as_deref_mut()
         && let Some(session) = looked.session.as_mut()
     {
-        map = if looked.marked {
+        map = if let Some(confirmed) = looked.confirmed.take() {
+            session.map_confirmed(confirmed)
+        } else if looked.marked {
             session.map_marked()
         } else {
             session.map()

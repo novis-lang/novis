@@ -118,6 +118,13 @@ use nvs_types::{CheckCache, ExprTypeTable, TypeInterner};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 pub use crate::file_key::Read;
+/// What a caller confirmed each file holds since it last looked: the hash of
+/// its text, by the path a map loads it at. A server's round fills it from its
+/// look at the disk, and its compile takes each kept text with that hash
+/// ([`Graph::map_confirmed`]). **What it spends:** one path and 32 bytes per
+/// file the round confirmed, until the compile ends.
+pub type Confirmed = std::collections::HashMap<PathBuf, [u8; 32]>;
+
 use crate::file_key::{Reads, Surfaces};
 use crate::parse_cache::ParseCache;
 use crate::records::Front;
@@ -1408,6 +1415,12 @@ impl Graph {
     /// every file that may have changed since its last request.
     pub fn map_marked(&mut self) -> SourceMap {
         self.parses.map_marked()
+    }
+
+    /// [`map`](Self::map) that takes each file's kept text where its hash is
+    /// the one `confirmed` names, and reads and keeps every other file.
+    pub fn map_confirmed(&mut self, confirmed: Arc<Confirmed>) -> SourceMap {
+        self.parses.map_confirmed(confirmed)
     }
 
     /// Keeps the ids `map` gave the files it loaded, for the next

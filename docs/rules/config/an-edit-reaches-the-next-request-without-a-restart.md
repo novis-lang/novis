@@ -222,6 +222,9 @@ descriptor per file.
   entry path also keeps its files' checked results, their function keys with the reads that
   decided them, and its functions' code, for the unit in force only: about what `nvs check` peaks
   at for the program plus its machine code, about 200 MiB at 440 files. No lowered IR is kept.
+  Each file's text is kept too, with the stamp it was read at and a 32-byte hash, so a compile
+  takes the text of every file the round's look found as it was and reads only the files that
+  moved. The compare after it treats a stamp other than that text's own as a move.
   Placed code costs one mapping per source file, rounded to a page, shared by the versions that use
   it and freed when the last one ends, and one call table per program version, one pointer per
   function. On Windows a mapping reserves 64 KiB of address space, so 1,400 files reserve about

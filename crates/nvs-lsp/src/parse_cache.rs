@@ -124,7 +124,7 @@ struct KnownTexts {
 }
 
 impl Known for KnownTexts {
-    fn text(&self, key: &Path) -> Option<(String, Stamp, [u8; 32])> {
+    fn text(&self, _: &Path, key: &Path) -> Option<(String, Stamp, [u8; 32])> {
         let kept = self.own.get(key).or_else(|| self.server.get(key))?;
         (Stamp::of(key) == Some(kept.stamp))
             .then(|| (kept.text.to_string(), kept.stamp, kept.hash))
@@ -139,8 +139,27 @@ impl Known for KnownTexts {
 struct MarkedTexts(Arc<Texts>);
 
 impl Known for MarkedTexts {
-    fn text(&self, key: &Path) -> Option<(String, Stamp, [u8; 32])> {
+    fn text(&self, _: &Path, key: &Path) -> Option<(String, Stamp, [u8; 32])> {
         let kept = self.0.get(key)?;
+        Some((kept.text.to_string(), kept.stamp, kept.hash))
+    }
+}
+
+/// The texts a map takes in place of a read, with no `metadata` call, for a
+/// caller that confirmed what each file holds since it last looked, as a
+/// server's round does ([`crate::graph::Confirmed`]). A kept text is the
+/// file's when its hash is the one the caller confirmed for the path the map
+/// loads. Every other file is read, and its text kept with its stamp.
+#[derive(Debug)]
+struct ConfirmedTexts {
+    texts: Arc<Texts>,
+    confirmed: Arc<crate::graph::Confirmed>,
+}
+
+impl Known for ConfirmedTexts {
+    fn text(&self, path: &Path, key: &Path) -> Option<(String, Stamp, [u8; 32])> {
+        let hash = self.confirmed.get(path)?;
+        let kept = self.texts.get(key).filter(|kept| kept.hash == *hash)?;
         Some((kept.text.to_string(), kept.stamp, kept.hash))
     }
 }
@@ -298,6 +317,20 @@ impl ParseCache {
     pub(crate) fn map_marked(&mut self) -> SourceMap {
         let mut map = self.map();
         map.know(Arc::new(MarkedTexts(Arc::clone(&self.texts))));
+        map
+    }
+
+    /// [`map`](Self::map) that takes a kept text wherever its hash is the one
+    /// `confirmed` names for the path, with no `metadata` call and no read.
+    /// Every other file is read, and its text kept with the stamp taken before
+    /// the read. With nothing confirmed, every file is read and kept, which a
+    /// server's first compile of a program does.
+    pub(crate) fn map_confirmed(&mut self, confirmed: Arc<crate::graph::Confirmed>) -> SourceMap {
+        let mut map = self.map();
+        map.know(Arc::new(ConfirmedTexts {
+            texts: Arc::clone(&self.texts),
+            confirmed,
+        }));
         map
     }
 
