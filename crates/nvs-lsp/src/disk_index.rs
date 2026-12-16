@@ -47,8 +47,11 @@
 //! and modification time when they can be trusted ([`Stamp`]), its surface
 //! rows (each a symbol, a kind byte, a visibility byte and two 32-byte
 //! hashes), the names its check used and missed when it recorded them, and
-//! every field of the entry. A load compares the rows of a file that changed
-//! on disk, and the names say which files a changed row reaches.
+//! every field of the entry, among them each path a doc tag looked for with
+//! what was there, written as an input is. A load compares the rows of a file
+//! that changed on disk, and the names say which files a changed row reaches.
+//! A load also reads each path a doc tag looked for, and queues again each
+//! file whose tag found something else there.
 //!
 //! An input is a path outside the `.nvs` files that the analyses read to find
 //! their configuration and extension set (`crate::tree_cache::inputs`):
@@ -103,7 +106,7 @@ const MAGIC: &[u8; 6] = b"NVSIDX";
 
 /// The layout's version. A change to what is written raises it, and a file of
 /// another version is discarded.
-pub(crate) const FORMAT: u32 = 16;
+pub(crate) const FORMAT: u32 = 17;
 
 /// The length of a digest on disk.
 const DIGEST: usize = 32;
@@ -306,10 +309,7 @@ pub(crate) fn encode<'a>(
     body.u32(u32::try_from(inputs.len()).ok()?);
     for (path, input) in inputs {
         body.path(path)?;
-        body.u8(input.tag());
-        if let Input::File(digest) | Input::Dir(digest) = input {
-            body.digest(*digest);
-        }
+        body.input(*input);
     }
     body.bool(lenders.is_some());
     if let Some(lenders) = lenders {
@@ -420,13 +420,7 @@ pub(crate) fn decode(bytes: &[u8], stamp: Digest, root: &Path) -> Option<Saved> 
     let mut inputs = Vec::with_capacity(count);
     for _ in 0..count {
         let path = reader.path()?;
-        let input = match reader.u8()? {
-            0 => Input::Absent,
-            1 => Input::File(reader.digest()?),
-            2 => Input::Dir(reader.digest()?),
-            3 => Input::Unreadable,
-            _ => return None,
-        };
+        let input = reader.input()?;
         inputs.push((path, input));
     }
     let lenders = if reader.present()? {
@@ -579,6 +573,14 @@ impl Writer {
 
     fn digest(&mut self, value: Digest) {
         self.out.extend_from_slice(value.as_bytes());
+    }
+
+    /// One [`Input`]: its tag, and for a file or a directory its hash.
+    fn input(&mut self, input: Input) {
+        self.u8(input.tag());
+        if let Input::File(digest) | Input::Dir(digest) = input {
+            self.digest(digest);
+        }
     }
 
     fn len(&mut self, len: usize) -> Option<()> {
@@ -831,6 +833,11 @@ impl Writer {
             self.path(&linked.target)?;
             self.site(&linked.site)?;
         }
+        self.len(indexed.docs.len())?;
+        for (path, input) in &indexed.docs {
+            self.path(path)?;
+            self.input(*input);
+        }
         self.occurrences(&indexed.requests)?;
         self.occurrences(&indexed.unfollowed)?;
         self.occurrences(&indexed.constructs)?;
@@ -943,9 +950,9 @@ mod least {
     /// A site: a path index and a span.
     pub(super) const SITE: usize = PATH + SPAN;
     /// A file: its path index and an entry with every list empty and no
-    /// optional part (content hash, two tags, rows, entry path, eleven lists,
+    /// optional part (content hash, two tags, rows, entry path, twelve lists,
     /// the sole kind, two flags, the first-error tag and the error counts).
-    pub(super) const FILE: usize = PATH + DIGEST + 1 + 4 + 1 + PATH + 4 * 9 + 1 + 1 + 1 + 1 + 4;
+    pub(super) const FILE: usize = PATH + DIGEST + 1 + 4 + 1 + PATH + 4 * 10 + 1 + 1 + 1 + 1 + 4;
     /// A list of path indices with its owner: a path index and a count.
     pub(super) const LIST: usize = PATH + 4;
     /// A program's folder: a path index and its features byte.
@@ -1020,6 +1027,17 @@ impl<'a> Reader<'a> {
 
     fn digest(&mut self) -> Option<Digest> {
         Some(Digest::from_bytes(self.take(DIGEST)?.try_into().ok()?))
+    }
+
+    /// One [`Input`] as [`Writer::input`] wrote it.
+    fn input(&mut self) -> Option<Input> {
+        Some(match self.u8()? {
+            0 => Input::Absent,
+            1 => Input::File(self.digest()?),
+            2 => Input::Dir(self.digest()?),
+            3 => Input::Unreadable,
+            _ => return None,
+        })
     }
 
     /// A count of items that follow, each at least `item` bytes encoded. A
@@ -1364,6 +1382,11 @@ impl<'a> Reader<'a> {
                 site: self.site()?,
             });
         }
+        let n = self.count(least::INPUT)?;
+        let mut docs = Vec::with_capacity(n);
+        for _ in 0..n {
+            docs.push((self.path()?, self.input()?));
+        }
         let requests = self.occurrences()?;
         let unfollowed = self.occurrences()?;
         let constructs = self.occurrences()?;
@@ -1385,6 +1408,7 @@ impl<'a> Reader<'a> {
             imports,
             mentions,
             linked,
+            docs,
             requests,
             unfollowed,
             constructs,

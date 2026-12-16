@@ -288,3 +288,67 @@ fn see_and_throws_targets_get_semantic_tokens() {
     );
     assert_eq!(token_at("docs/guide.md", 0), None, "{decoded:?}");
 }
+
+/// A class named `name` whose doc comment points at the guide's `## Install`.
+fn tagged(name: &str) -> String {
+    format!("<?nvs\n/// A {name}.\n///\n/// @see docs/guide.md#install\nclass {name} {{}}\n")
+}
+
+/// A change to the file a `@see` names queues again the files whose tags
+/// named it, and no other file. A change to another Markdown file, and a
+/// write that leaves the bytes as they were, queue nothing. A start from the
+/// index file that finds the guide changed queues the same files.
+#[test]
+fn a_see_target_change_queues_only_the_files_that_named_it() {
+    let dir = TempDir::new(nvs_repo::scratch("lsp-see-queue"));
+    dir.write("docs/guide.md", "# Guide\n\n## Install\n");
+    dir.write("docs/other.md", "# Other\n");
+    dir.write("Blog.nvs", &tagged("Blog"));
+    dir.write("Shop.nvs", &tagged("Shop"));
+    dir.write("Plain.nvs", "<?nvs\nclass Plain {}\n");
+    let documents = Documents::new();
+    let mut index = SymbolIndex::build(&documents, CheckScope::Workspace, Some(dir.root()));
+    let guide = dir.at("docs/guide.md");
+    assert!(
+        index.doc_paths().any(|path| path == canonical(&guide)),
+        "the index watches the guide: {:?}",
+        index.doc_paths().collect::<Vec<_>>()
+    );
+
+    dir.write("docs/other.md", "# Other\n\n## More\n");
+    assert!(!index.doc_moved(&dir.at("docs/other.md")));
+    assert!(index.doc_moved(&guide), "a tag named the guide");
+    assert!(
+        index.pending().is_empty(),
+        "neither change moved what a tag read: {:?}",
+        index.pending()
+    );
+
+    dir.write("docs/guide.md", "# Guide\n");
+    assert!(index.doc_moved(&guide));
+    let readers = std::collections::BTreeSet::from([
+        canonical(&dir.at("Blog.nvs")),
+        canonical(&dir.at("Shop.nvs")),
+    ]);
+    assert_eq!(index.pending(), &readers);
+    index.settle(&documents);
+    let erring: Vec<PathBuf> = index
+        .erring_files()
+        .into_iter()
+        .map(|(path, _)| path.to_path_buf())
+        .collect();
+    assert_eq!(
+        erring,
+        readers.iter().cloned().collect::<Vec<_>>(),
+        "the two files whose tags named the guide report the missing heading"
+    );
+
+    let saved = dir.at("index.bin");
+    index
+        .save_to(&saved, dir.root())
+        .expect("the scratch directory is writable");
+    dir.write("docs/guide.md", "# Guide\n\n## Install\n");
+    let loaded =
+        SymbolIndex::load_from(&documents, CheckScope::Workspace, Some(dir.root()), &saved);
+    assert_eq!(loaded.pending(), &readers);
+}

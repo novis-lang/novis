@@ -1,6 +1,14 @@
 {
   "entries": [
     {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "tools:editor/nvs-lsp"
+      ],
+      "text": "The editor now checks a `.nvs` file again when a file that its `@see` or `@example` names changes on disk. For example, when you delete the heading that a `@see` names and save the Markdown file, error `E0323` appears at once. You do not need to edit the `.nvs` file first."
+    },
+    {
       "kind": "faster",
       "breaking": false,
       "features": [

@@ -14,8 +14,11 @@
 //! # What it costs
 //!
 //! Nothing for a check that does not record: [`DocTargets::off`] stores no
-//! target, and only the path of each file a tag looked for, which every start
-//! that reuses the check's verdict reads again ([`DocTargets::reads`]). It
+//! target, and only the path of each file a tag looked for with the id of the
+//! file that wrote the tag. Every start that reuses the check's verdict reads
+//! each path again ([`DocTargets::reads`]), and the language server checks
+//! again the files whose tags named a path that moved
+//! ([`DocTargets::reads_in`]). It
 //! records on the same road as [`crate::uses`], only when
 //! [`crate::requires::resolve_program`] gets a parse cache, which is the
 //! language server's path. A recording check keeps one entry per resolved tag
@@ -81,6 +84,11 @@ pub struct DocTargets {
     /// that file: a start that reuses the verdict reads each path again
     /// (`nvs_cli`'s manifest and the server's trace).
     reads: Vec<PathBuf>,
+    /// The file whose tag made each read, one per entry of `reads` and in its
+    /// order. The language server keeps each file's reads apart, so a change
+    /// to a named file checks again only the files whose tags named it. One
+    /// id per read.
+    readers: Vec<SourceId>,
 }
 
 impl DocTargets {
@@ -132,15 +140,26 @@ impl DocTargets {
         self.files.values().flatten()
     }
 
-    /// Notes that a tag looked for `path` on disk. `path` is absolute. Every
-    /// record keeps it, one that stores no target too.
-    pub fn read(&mut self, path: PathBuf) {
+    /// Notes that a tag written in `file` looked for `path` on disk. `path`
+    /// is absolute. Every record keeps it, one that stores no target too.
+    pub fn read(&mut self, file: SourceId, path: PathBuf) {
         self.reads.push(path);
+        self.readers.push(file);
     }
 
     /// Every path a tag looked for on disk ([`Self::read`]).
     #[must_use]
     pub fn reads(&self) -> &[PathBuf] {
         &self.reads
+    }
+
+    /// Every path a tag written in `file` looked for on disk, in the order
+    /// the check reached them.
+    pub fn reads_in(&self, file: SourceId) -> impl Iterator<Item = &PathBuf> {
+        self.reads
+            .iter()
+            .zip(&self.readers)
+            .filter(move |(_, reader)| **reader == file)
+            .map(|(path, _)| path)
     }
 }

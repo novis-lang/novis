@@ -210,8 +210,11 @@ fn the_crate_has_exactly_one_symbol_index_construction_site() {
 /// before it writes, to refuse a file that changed after its analysis read
 /// it, and `erring_files` by its warning, to name the files with errors.
 /// `input_paths` is asked by the server's file watcher, to watch the
-/// configuration files outside the `.nvs` files. None of them looks a name up.
-const BOOKKEEPING: [&str; 17] = [
+/// configuration files outside the `.nvs` files, `doc_paths` by the watcher
+/// and the client's registration, to watch each file a doc tag names, and
+/// `names_input` by a watched-file event, to learn whether it names a
+/// configuration file. None of them looks a name up.
+const BOOKKEEPING: [&str; 19] = [
     "files",
     "read_digest",
     "erring_files",
@@ -229,6 +232,8 @@ const BOOKKEEPING: [&str; 17] = [
     "save_to",
     "workers_running",
     "input_paths",
+    "doc_paths",
+    "names_input",
 ];
 
 /// Eight readers, and each one of them is a query against the one index.

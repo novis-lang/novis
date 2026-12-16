@@ -1579,7 +1579,7 @@ fn check_see_file(at: Span, path: &str, anchor: Option<&str>, src: &SourceFile, 
     nvs_footprint::exists(&joined);
     // The verdict below reads the disk, and a Markdown target's text, so a start that reuses it
     // reads this path again.
-    env.targets.read(joined.clone());
+    env.targets.read(src.id(), joined.clone());
     let canonical = joined.canonicalize().ok();
     let inside = canonical.as_ref().is_some_and(|canonical| {
         project
@@ -1773,8 +1773,10 @@ fn check_example(tag: &DocTag, src: &SourceFile, env: &mut Env<'_>) {
     let base = src.path().and_then(Path::parent).unwrap_or(Path::new(""));
     nvs_footprint::exists(&base.join(written));
     // A start that reuses the verdict looks for this path again.
-    env.targets
-        .read(std::path::absolute(base.join(written)).unwrap_or_else(|_| base.join(written)));
+    env.targets.read(
+        src.id(),
+        std::path::absolute(base.join(written)).unwrap_or_else(|_| base.join(written)),
+    );
     if base.join(written).is_file() {
         if env.targets.is_on()
             && let Ok(path) = base.join(written).canonicalize()

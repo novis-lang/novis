@@ -226,6 +226,11 @@ and `@example` path to it changes. The heading after `#` does not change.
 The compiler checks that the heading after `#` is in the file. If it is not, the line has the error
 `E0323`. The quick fix changes it to the most similar heading of the file.
 
+The editor watches each file that a `@see` or `@example` path names. When you save, create, rename
+or delete that file, the editor checks again each `.nvs` file whose doc comment names it. So
+`E0323` appears when you delete the heading, and it goes away when you add the heading again. The
+check reads the saved file, so a change you did not save yet has no effect.
+
 ## Autoload lines
 
 The editor explains each part of an

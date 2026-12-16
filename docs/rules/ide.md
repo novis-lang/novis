@@ -2271,6 +2271,21 @@ over the same paths. It is the `notify` crate, with the event rules of
 configuration input the index records, such as an included settings file, and a folder that was created,
 renamed or deleted outside `target`, `vendor` and a dot-folder. A burst is deduplicated through a set.
 
+**Each path a doc tag looked for is watched too.** A `@see` file target, a `@see` anchor and an
+`@example` path are checked against the disk (`nvs_hir::DocTargets::reads_in`), whether a file was there
+or not, and they may name any file of the project. Each indexed file keeps those paths, under the key
+`read_key` gives (its canonical path, or the nearest folder that resolves with the rest joined), with what
+was there (`Indexed::docs`). The server registers one watcher per such path under a registration of its
+own, and registers again whenever the set moves (`DocWatch`). Its own watcher counts the same paths.
+A change to one queues again only the indexed files whose tags named it and whose record read other
+bytes (`SymbolIndex::doc_moved`), and publishes the open documents whose analysis read it
+(`Documents::reading`). On Windows and macOS a missing file's name matches one created in another case.
+The checker reads a named file from the disk, never an open buffer, so a Markdown target counts once it is
+saved. A start from the index file reads each such path and queues the files whose read moved. An event
+that names no path any analysis read, such as a Markdown file no tag names, keeps every kept analysis.
+Cost: one path and 33 bytes per path per file that named it, one read and hash per named path when a file
+is recorded and per event that names it, and one unregister and register request per move of the set.
+
 **A watched change reaches the index by what it names.** A `.nvs` file nobody has open is refreshed, and
 under `Workspace` a file the index never held becomes an entry of its own, as a start makes it. A path
 with no extension that is a folder, or is gone, names every indexed file under it and every `.nvs` file

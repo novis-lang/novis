@@ -285,7 +285,7 @@ fn file_events(event: &notify::Event, counted: &Counted) -> Vec<FileEvent> {
 /// Whether `path` matches one of the five globs a client is asked to watch:
 /// `**/*.nvs`, `**/*.nvsx`, `**/package.toml`, `**/nvs.toml` and
 /// `**/.novis/completion/**/*.json`.
-fn globbed(path: &Path) -> bool {
+pub(crate) fn globbed(path: &Path) -> bool {
     let named = |name: &str| path.file_name().is_some_and(|file| file == name);
     let extension = |wanted: &str| path.extension().is_some_and(|ext| ext == wanted);
     if extension("nvs") || extension("nvsx") || named("package.toml") || named("nvs.toml") {

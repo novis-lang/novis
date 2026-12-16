@@ -1053,9 +1053,7 @@ impl Documents {
                         .map
                         .files()
                         .find(|file| file.canonical().is_some_and(|loaded| *loaded == *key))
-                        .is_some_and(|file| {
-                            file.text_hash() == *content.as_bytes()
-                        })
+                        .is_some_and(|file| file.text_hash() == *content.as_bytes())
                 })
             })
     }
@@ -1141,6 +1139,30 @@ impl Documents {
             .collect();
         republish.sort();
         republish
+    }
+
+    /// Every open document whose last analysis read `key`, or a path under
+    /// it, sorted by URI. `key` is a [`crate::index::read_key`], so a file
+    /// that is gone and a file that was never there are found as they were
+    /// recorded ([`crate::index::reads_under`]). A folder's key finds every
+    /// path under it, because a watcher names a renamed folder and not the
+    /// files in it. **Cost:** one pass over each open document's graph.
+    #[must_use]
+    pub fn reading(&self, key: &Path) -> Vec<&Uri> {
+        let mut readers: Vec<&Uri> = self
+            .buffers
+            .values()
+            .filter(|document| {
+                self.graphs.get(&document.uri).is_some_and(|files| {
+                    files
+                        .iter()
+                        .any(|file| crate::index::reads_under(file, key))
+                })
+            })
+            .map(Document::uri)
+            .collect();
+        readers.sort();
+        readers
     }
 }
 
@@ -1585,16 +1607,26 @@ impl Analysed {
     }
 
     /// The path of every file this analysis depends on: the graph it read,
-    /// entry first, then each file it borrowed an `autoload` declaration from.
+    /// entry first, then each file it borrowed an `autoload` declaration from,
+    /// each `package.toml` it read, and each path a doc tag of the entry
+    /// looked for, as [`crate::index::read_key`] keys it.
     ///
     /// This is what [`Documents::record_graph`] is handed: a file with no path
-    /// cannot be edited, so it cannot be what a later change names.
+    /// cannot be edited, so it cannot be what a later change names. A doc tag
+    /// of another file of the graph is not here, because the entry's
+    /// diagnostics do not read it.
     pub fn files(&self) -> impl Iterator<Item = PathBuf> {
         self.loaded
             .iter()
             .filter_map(|file| self.map.file(file.id).path().map(Path::to_path_buf))
             .chain(self.lent.iter().cloned())
             .chain(self.manifests.iter().cloned())
+            .chain(
+                self.module
+                    .doc_targets
+                    .reads_in(self.entry)
+                    .map(|path| crate::index::read_key(path)),
+            )
     }
 
     /// Whether the entry declares no `autoload` map and reports a name another

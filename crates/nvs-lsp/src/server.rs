@@ -383,7 +383,7 @@ fn serve_generation(
     } else if let Some(root) = settings.root.as_deref() {
         match Watched::start(connection, root, test_watch_fails(&params)) {
             Ok(watched) => {
-                watched.watch_inputs(index.input_paths());
+                watched.watch_inputs(watched_paths(&index));
                 Some(watched)
             }
             Err(reason) => {
@@ -398,6 +398,9 @@ fn serve_generation(
     // The refactoring the stamp check let through after the changes it found,
     // so it is not checked a second time.
     let mut stamps_checked_for: Option<RequestId> = None;
+    // The paths doc tags look for, which the watcher and the client are told
+    // whenever the index's set of them moves.
+    let mut doc_watch = DocWatch::new(&params);
     let connection = watched
         .as_ref()
         .map_or(connection, |watched| &watched.connection);
@@ -440,6 +443,7 @@ fn serve_generation(
         // so this one call reports each of them, and ends the run once no
         // entry waits.
         indexing.track(connection, &index)?;
+        doc_watch.follow(connection, &index, watched.as_ref())?;
         // An edit's analysis has run once no keystroke waits out the debounce,
         // and its last step is to ask whether a lens moved. A keystroke inside
         // the window does no lens work.
@@ -963,6 +967,16 @@ fn serve_generation(
                     if only_sources && sources.is_empty() {
                         continue;
                     }
+                    // A path a doc tag looked for queues again the indexed
+                    // files whose tags named it, and the open documents whose
+                    // analysis read it are published below.
+                    let docs = changed_docs(&notification.params, &mut index, &documents);
+                    // An event that names only files no analysis read, such
+                    // as a Markdown file no tag names, moves nothing, so
+                    // every kept analysis stays current.
+                    if docs.is_none() {
+                        continue;
+                    }
                     // Every watched path may be one a kept analysis or a
                     // resolved key read, so the store's revision rises.
                     documents.raise();
@@ -973,7 +987,7 @@ fn serve_generation(
                     if changed_inputs(&notification.params, &mut index)
                         && let Some(watched) = watched.as_ref()
                     {
-                        watched.watch_inputs(index.input_paths());
+                        watched.watch_inputs(watched_paths(&index));
                     }
                     refresh_completion_files(
                         connection,
@@ -999,6 +1013,20 @@ fn serve_generation(
                             settings.scope,
                             encoding,
                             &changed,
+                            Vec::new(),
+                        )?;
+                    }
+                    // Each open document whose analysis read a path a doc tag
+                    // looked for is checked again, once.
+                    let readers = docs.unwrap_or_default();
+                    if !readers.is_empty() {
+                        publish_each(
+                            connection,
+                            &mut documents,
+                            &index,
+                            &completion_files,
+                            (settings.scope, encoding),
+                            readers,
                             Vec::new(),
                         )?;
                     }
@@ -1073,9 +1101,9 @@ fn serve_generation(
                     )?;
                 }
             }
-            // This server sends three requests, the watcher's registration,
-            // the lens refresh and the progress token's creation, and no answer
-            // carries anything to act on.
+            // This server sends the watchers' registrations and the doc paths'
+            // unregistration, the lens refresh and the progress token's
+            // creation, and no answer carries anything to act on.
             Message::Response(_) => {}
         }
     }
@@ -5063,6 +5091,181 @@ fn watch_files() -> Request {
     )
 }
 
+/// The id of the registration that watches the paths doc tags looked for,
+/// before its number ([`DocWatch`]).
+const WATCH_DOCS: &str = "nvs/watch-docs";
+
+/// The paths doc tags looked for, as the server last told its own watcher and
+/// the client to watch them.
+///
+/// A `@see` file target and an `@example` may name any file of the project,
+/// and the five globs of [`watch_files`] watch only what the server reads as
+/// source and settings. So the server registers one watcher per path an
+/// indexed file's tag looked for ([`SymbolIndex::doc_paths`]), under a
+/// registration of its own, whether a file is there or not. When the set
+/// moves ([`SymbolIndex::doc_generation`]), it unregisters that registration
+/// and registers the set as it is now. A client that cannot register gets the
+/// paths counted by the server's own watcher ([`Watched::watch_inputs`]).
+///
+/// **Cost:** one compare per turn of the loop. Each time the set moves, one
+/// unregister and one register request with one watcher per path, and nothing
+/// else: a tag added or removed moves the set, and an edit that keeps the tags
+/// does not.
+#[derive(Debug)]
+struct DocWatch {
+    /// The index's [`SymbolIndex::doc_generation`] when the set was last sent.
+    at: u64,
+    /// Whether the client can register watched files.
+    register: bool,
+    /// Whether it takes a pattern relative to a folder, which names a path
+    /// with no glob character to escape in its folders.
+    relative: bool,
+    /// The number of the registration in force, if one is.
+    registered: Option<u64>,
+    /// The number the next registration takes.
+    next: u64,
+}
+
+impl DocWatch {
+    /// What the client said it can watch. Nothing is sent until the index
+    /// holds a path ([`follow`](Self::follow)).
+    fn new(params: &InitializeParams) -> Self {
+        let watched = params
+            .capabilities
+            .workspace
+            .as_ref()
+            .and_then(|workspace| workspace.did_change_watched_files);
+        Self {
+            at: 0,
+            register: can_watch(params),
+            relative: watched
+                .and_then(|watched| watched.relative_pattern_support)
+                .unwrap_or(false),
+            registered: None,
+            next: 1,
+        }
+    }
+
+    /// Tells the server's own watcher and the client the paths the index's
+    /// doc tags look for now, when the set moved since it last did.
+    ///
+    /// # Errors
+    ///
+    /// When the connection is gone.
+    fn follow(
+        &mut self,
+        connection: &Connection,
+        index: &SymbolIndex,
+        watched: Option<&Watched>,
+    ) -> Result<(), ServerError> {
+        if index.doc_generation() == self.at {
+            return Ok(());
+        }
+        self.at = index.doc_generation();
+        if let Some(watched) = watched {
+            watched.watch_inputs(watched_paths(index));
+        }
+        if !self.register {
+            return Ok(());
+        }
+        if let Some(number) = self.registered.take() {
+            let params = lsp_types::UnregistrationParams {
+                unregisterations: vec![lsp_types::Unregistration {
+                    id: format!("{WATCH_DOCS}/{number}"),
+                    method: DidChangeWatchedFiles::METHOD.to_owned(),
+                }],
+            };
+            connection.sender.send(
+                Request::new(
+                    RequestId::from(format!("nvs/unwatch-docs/{number}")),
+                    <lsp_types::request::UnregisterCapability as lsp_types::request::Request>::METHOD
+                        .to_owned(),
+                    params,
+                )
+                .into(),
+            )?;
+        }
+        let watchers: Vec<FileSystemWatcher> = index
+            .doc_paths()
+            .filter_map(|path| doc_watcher(path, self.relative))
+            .collect();
+        if watchers.is_empty() {
+            return Ok(());
+        }
+        let number = self.next;
+        self.next += 1;
+        let params = RegistrationParams {
+            registrations: vec![Registration {
+                id: format!("{WATCH_DOCS}/{number}"),
+                method: DidChangeWatchedFiles::METHOD.to_owned(),
+                register_options: serde_json::to_value(DidChangeWatchedFilesRegistrationOptions {
+                    watchers,
+                })
+                .ok(),
+            }],
+        };
+        connection.sender.send(
+            Request::new(
+                RequestId::from(format!("{WATCH_DOCS}/{number}")),
+                RegisterCapability::METHOD.to_owned(),
+                params,
+            )
+            .into(),
+        )?;
+        self.registered = Some(number);
+        Ok(())
+    }
+}
+
+/// A watcher for the one path `path`, a key of [`SymbolIndex::doc_paths`],
+/// created, changed or deleted. With `relative`, the pattern is the path
+/// below its nearest folder that exists, relative to that folder, so a folder
+/// created later is watched too. Otherwise it is the whole path with `/`
+/// between its parts. Each part is shown without the `\\?\` prefix, and a
+/// glob character in it is escaped. `None` for a path that is not UTF-8.
+fn doc_watcher(path: &Path, relative: bool) -> Option<FileSystemWatcher> {
+    let plain = nvs_diagnostics::plain_path(path);
+    let parts = |path: &Path| -> Option<String> {
+        let parts: Option<Vec<String>> = path
+            .components()
+            .map(|part| part.as_os_str().to_str().map(glob_escaped))
+            .collect();
+        Some(parts?.join("/"))
+    };
+    let glob_pattern = if relative {
+        let mut base = plain.parent()?;
+        while !base.is_dir() {
+            base = base.parent()?;
+        }
+        GlobPattern::Relative(lsp_types::RelativePattern {
+            base_uri: OneOf::Right(uri_of(base)?),
+            pattern: parts(plain.strip_prefix(base).ok()?)?,
+        })
+    } else {
+        GlobPattern::String(glob_escaped(&plain.to_str()?.replace('\\', "/")))
+    };
+    Some(FileSystemWatcher {
+        glob_pattern,
+        kind: None,
+    })
+}
+
+/// `text` with each glob character that would not match itself, `*`, `?`,
+/// `[`, `{` and `}`, written as a class of that one character.
+fn glob_escaped(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if matches!(c, '*' | '?' | '[' | '{' | '}') {
+            out.push('[');
+            out.push(c);
+            out.push(']');
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// Every `package.toml`, whose `[[restrict]]` table an open document's check
 /// reads.
 const MANIFESTS: &str = "**/package.toml";
@@ -5213,6 +5416,62 @@ fn changed_inputs(params: &serde_json::Value, index: &mut SymbolIndex) -> bool {
         moved |= index.input_moved(&path);
     }
     moved
+}
+
+/// What a watcher event moved among the paths doc tags looked for: it queues
+/// again each indexed file whose tag named a path the event names
+/// ([`SymbolIndex::doc_moved`]), and gives the open documents whose analysis
+/// read one ([`Documents::reading`]), sorted and each once.
+///
+/// `None` when every path the event names is one no analysis read: no doc
+/// tag looked for it, it matches none of the five globs, it has an extension,
+/// so it is no folder, and it is no configuration input. Such an event moves
+/// nothing, so the caller keeps every kept analysis. An event with no path is
+/// a rescan, and a payload that will not deserialize names everything.
+///
+/// A `.nvs` file that exists is left to the path a closed source takes, which
+/// publishes every open document that read it.
+/// **Cost:** per path, two `canonicalize` calls, one read and hash of each
+/// path under it that an indexed file read, and one pass over each open
+/// document's graph.
+fn changed_docs(
+    params: &serde_json::Value,
+    index: &mut SymbolIndex,
+    documents: &Documents,
+) -> Option<Vec<Uri>> {
+    let Ok(params) = serde_json::from_value::<DidChangeWatchedFilesParams>(params.clone()) else {
+        return Some(Vec::new());
+    };
+    if params.changes.is_empty() {
+        return Some(Vec::new());
+    }
+    let mut readers: Vec<Uri> = Vec::new();
+    let mut read = false;
+    for path in params
+        .changes
+        .iter()
+        .filter_map(|change| path_of(&change.uri))
+    {
+        read |= index.doc_moved(&path);
+        let source = path.extension().is_some_and(|ext| ext == "nvs");
+        if !source || !path.exists() {
+            let open = documents.reading(&crate::index::read_key(&path));
+            read |= !open.is_empty();
+            readers.extend(open.into_iter().cloned());
+        }
+        read |= crate::watcher::globbed(&path)
+            || path.extension().is_none()
+            || index.names_input(&path);
+    }
+    readers.sort();
+    readers.dedup();
+    read.then_some(readers)
+}
+
+/// Every path the server's own watcher counts besides the five globs: the
+/// index's configuration inputs and each path a doc tag looked for.
+fn watched_paths(index: &SymbolIndex) -> impl Iterator<Item = &Path> {
+    index.input_paths().chain(index.doc_paths())
 }
 
 /// The path of each `package.toml` a watcher event names. A payload that will
@@ -5435,7 +5694,7 @@ fn publish(
     scope: CheckScope,
     encoding: PositionEncoding,
     changed: &Changed,
-    mut refreshed: Vec<(Uri, Analysed)>,
+    refreshed: Vec<(Uri, Analysed)>,
 ) -> Result<(), ServerError> {
     if let Some(closed) = &changed.closed {
         // A closed document is published for one last time, with nothing in
@@ -5451,7 +5710,33 @@ fn publish(
     // Owned, because the walk below needs the store mutably to record each
     // graph. One URI per open document at most, and usually one.
     let stale: Vec<Uri> = documents.to_republish(path).into_iter().cloned().collect();
+    publish_each(
+        connection,
+        documents,
+        index,
+        completion_files,
+        (scope, encoding),
+        stale,
+        refreshed,
+    )
+}
 
+/// [`publish`]'s sends, for each open document in `stale`: each is analysed,
+/// or published from the analysis in `refreshed` that read its version, and
+/// sent its own file's diagnostics, an empty list included.
+///
+/// # Errors
+///
+/// As [`publish`].
+fn publish_each(
+    connection: &Connection,
+    documents: &mut Documents,
+    index: &SymbolIndex,
+    completion_files: &CompletionFiles,
+    (scope, encoding): (CheckScope, PositionEncoding),
+    stale: Vec<Uri>,
+    mut refreshed: Vec<(Uri, Analysed)>,
+) -> Result<(), ServerError> {
     for uri in stale {
         let held = refreshed
             .iter()

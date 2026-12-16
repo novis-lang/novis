@@ -111,6 +111,26 @@ impl Client {
         Self::start_on(root, Connection::memory())
     }
 
+    /// [`Self::start`], with a client that registers watched files, as VS Code
+    /// does. The server then starts no watcher of its own, and a change on
+    /// disk reaches it only as the test sends it.
+    fn start_watching(root: &Path) -> Self {
+        Self::start_with(
+            root,
+            Connection::memory(),
+            json!({
+                "window": { "workDoneProgress": true },
+                "workspace": {
+                    "codeLens": { "refreshSupport": true },
+                    "didChangeWatchedFiles": {
+                        "dynamicRegistration": true,
+                        "relativePatternSupport": true,
+                    },
+                },
+            }),
+        )
+    }
+
     /// [`Self::start`], with a server that waits at each message it sends
     /// until the client reads it. While the client reads nothing, every
     /// message it sends is queued before the server takes the next one.
@@ -128,7 +148,22 @@ impl Client {
         Self::start_on(root, (server, client))
     }
 
-    fn start_on(root: &Path, (server, connection): (Connection, Connection)) -> Self {
+    fn start_on(root: &Path, connections: (Connection, Connection)) -> Self {
+        Self::start_with(
+            root,
+            connections,
+            json!({
+                "window": { "workDoneProgress": true },
+                "workspace": { "codeLens": { "refreshSupport": true } },
+            }),
+        )
+    }
+
+    fn start_with(
+        root: &Path,
+        (server, connection): (Connection, Connection),
+        capabilities: Value,
+    ) -> Self {
         let server = std::thread::spawn(move || {
             nvs_lsp::serve(&server).expect("the server served without a protocol error");
         });
@@ -148,11 +183,7 @@ impl Client {
                 "lsp": { "debounce": 0 },
                 "count": { "work": true },
             })),
-            capabilities: serde_json::from_value(json!({
-                "window": { "workDoneProgress": true },
-                "workspace": { "codeLens": { "refreshSupport": true } },
-            }))
-            .expect("the protocol's own shape"),
+            capabilities: serde_json::from_value(capabilities).expect("the protocol's own shape"),
             ..InitializeParams::default()
         };
         client.call(
@@ -925,6 +956,135 @@ fn a_client_without_watched_files_sees_a_change_on_disk() {
     assert!(
         text.contains("twice"),
         "the new diagnostics name the method that is gone: {text}"
+    );
+}
+
+/// The guide the `@see` tags of [`tagged`] point into, with the heading
+/// `## Install`.
+const GUIDE: &str = "# Guide\n\n## Install\n\nRun the installer.\n";
+
+/// A class named `name` whose doc comment points at the guide's heading.
+fn tagged(name: &str) -> String {
+    format!("<?nvs\n/// A {name}.\n///\n/// @see docs/guide.md#install\nclass {name} {{}}\n")
+}
+
+/// A project with `Blog.nvs` and `Shop.nvs`, whose tags name the guide,
+/// `Plain.nvs`, which names nothing, the guide and an unrelated Markdown file.
+fn guided() -> TempDir {
+    let dir = TempDir::new(nvs_repo::scratch("lsp-walk-see"));
+    dir.write("docs/guide.md", GUIDE);
+    dir.write("docs/other.md", "# Other\n");
+    dir.write("Blog.nvs", &tagged("Blog"));
+    dir.write("Shop.nvs", &tagged("Shop"));
+    dir.write("Plain.nvs", "<?nvs\nclass Plain {}\n");
+    dir
+}
+
+/// Sends a `workspace/didChangeWatchedFiles` naming `path` with the change
+/// `typ`, and returns its counts and every message the server sent while it
+/// handled it.
+fn watched_change(client: &mut Client, path: &Path, typ: u8) -> (Counts, Vec<Message>) {
+    let before = client.seen.len();
+    client.notify(
+        "workspace/didChangeWatchedFiles",
+        json!({ "changes": [{ "uri": uri(path), "type": typ }] }),
+    );
+    let counts = client.counts_of("workspace/didChangeWatchedFiles");
+    (counts, client.seen[before..].to_vec())
+}
+
+/// The message of each error in the diagnostics `messages` published last for
+/// `uri`, or `None` where none was published for it. A hint, such as an
+/// unused class, is left out.
+fn last_published(messages: &[Message], uri: &str) -> Option<Vec<String>> {
+    messages.iter().rev().find_map(|message| {
+        diagnostics_of(message, uri).map(|diagnostics| {
+            diagnostics
+                .iter()
+                .filter(|diagnostic| diagnostic["severity"] == 1)
+                .filter_map(|diagnostic| diagnostic["message"].as_str().map(str::to_owned))
+                .collect()
+        })
+    })
+}
+
+/// A `@see` heading is checked against the Markdown file on disk. Deleting
+/// the heading, deleting the file and writing it back each arrive as a
+/// watched-file change, and each publishes the open file's diagnostics again.
+/// The server asks the client to watch the guide, which none of its five
+/// globs names.
+#[test]
+fn a_changed_see_target_publishes_the_file_whose_tag_names_it() {
+    let dir = guided();
+    let mut client = Client::start_watching(dir.root());
+    let blog = dir.root().join("Blog.nvs");
+    let blog_uri = uri(&blog).as_str().to_owned();
+    client.open(&blog, &tagged("Blog"));
+    let opened = last_published(&client.seen, &blog_uri).expect("the open published");
+    assert!(opened.is_empty(), "the heading exists: {opened:?}");
+    let registered = client.seen.iter().any(|message| {
+        matches!(message, Message::Request(request)
+            if request.method == "client/registerCapability"
+                && request.params.to_string().contains("guide.md"))
+    });
+    assert!(registered, "the server asks the client to watch the guide");
+
+    let guide = dir.root().join("docs/guide.md");
+    dir.write("docs/guide.md", "# Guide\n\nNo headings here.\n");
+    let (_, sent) = watched_change(&mut client, &guide, 2);
+    let errors = last_published(&sent, &blog_uri).expect("the change publishes Blog.nvs");
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("no heading `#install`")),
+        "the missing heading is an error: {errors:?}"
+    );
+
+    std::fs::remove_file(&guide).expect("the guide is deletable");
+    let (_, sent) = watched_change(&mut client, &guide, 3);
+    let errors = last_published(&sent, &blog_uri).expect("the delete publishes Blog.nvs");
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("which is not a file")),
+        "the missing file is an error: {errors:?}"
+    );
+
+    dir.write("docs/guide.md", GUIDE);
+    let (_, sent) = watched_change(&mut client, &guide, 1);
+    let errors = last_published(&sent, &blog_uri).expect("the create publishes Blog.nvs");
+    assert!(errors.is_empty(), "the heading is back: {errors:?}");
+}
+
+/// A change to a Markdown file no tag names publishes nothing and queues no
+/// index work. The analysis the open file keeps stays current, so a hover
+/// after the change does the work of a hover before it.
+#[test]
+fn a_markdown_change_no_tag_names_checks_nothing() {
+    let dir = guided();
+    let mut client = Client::start_watching(dir.root());
+    let blog = dir.root().join("Blog.nvs");
+    let text = tagged("Blog");
+    client.open(&blog, &text);
+    let hover = json!({
+        "textDocument": { "uri": uri(&blog) },
+        "position": at(&text, "class Blog", 6),
+    });
+    let (_, before) = client.measure("textDocument/hover", hover.clone());
+
+    dir.write("docs/other.md", "# Other\n\n## Changed\n");
+    let (counts, sent) = watched_change(&mut client, &dir.root().join("docs/other.md"), 2);
+    assert_eq!(counts.checked(), 0, "the change checks no file: {counts:?}");
+    assert!(
+        !sent
+            .iter()
+            .any(|message| published(message).is_some() || progress(message) == Some("begin")),
+        "the change publishes nothing and queues no index work: {sent:?}"
+    );
+    let (_, after) = client.measure("textDocument/hover", hover);
+    assert_eq!(
+        after, before,
+        "a hover after the change does the work of a hover before it"
     );
 }
 

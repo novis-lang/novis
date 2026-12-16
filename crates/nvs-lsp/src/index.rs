@@ -627,6 +627,14 @@ pub(crate) struct Indexed {
     /// Every doc comment tag argument written here that names a file, in
     /// source order.
     pub(crate) linked: Vec<Linked>,
+    /// Each path a `@see` file target or an `@example` written here looked
+    /// for, whether a file was there or not (`nvs_hir::DocTargets::reads_in`),
+    /// under its [`read_key`] and with what was there when the check read it,
+    /// sorted and each once. A tag's diagnostic reads that file, so a change
+    /// to it queues this file again ([`SymbolIndex::doc_moved`]), and a load
+    /// that finds it moved does too. **Memory:** one path and 33 bytes per
+    /// such path, for as long as the file is indexed.
+    pub(crate) docs: Vec<(PathBuf, Input)>,
     /// Every `Core\Test::request` written here with a literal method and path
     /// that the route table matched, in source order: the symbol is the
     /// handler of the route it matched, and the site is the path's literal.
@@ -763,6 +771,10 @@ impl Indexed {
             linked.target.shrink_to_fit();
         }
         self.linked.shrink_to_fit();
+        for (path, _) in &mut self.docs {
+            path.shrink_to_fit();
+        }
+        self.docs.shrink_to_fit();
         shrink_occurrences(&mut self.requests);
         shrink_occurrences(&mut self.unfollowed);
         shrink_occurrences(&mut self.constructs);
@@ -1082,6 +1094,15 @@ pub struct SymbolIndex {
     /// changed discards the file. One path and one digest per input, usually
     /// one `nvs.toml` per directory.
     inputs: BTreeMap<PathBuf, Input>,
+    /// Every path an indexed file's doc tag looked for ([`Indexed::docs`]),
+    /// with the indexed files whose tags looked for it, sorted. A watcher's
+    /// change to one queues those files alone ([`doc_moved`](Self::doc_moved)).
+    /// **Memory:** one path per such path, and one per file that read it.
+    by_doc: BTreeMap<PathBuf, BTreeSet<PathBuf>>,
+    /// How many times a path joined or left [`by_doc`](Self::by_doc). The
+    /// server tells the watcher and the client which paths to watch when it
+    /// moved ([`doc_paths`](Self::doc_paths)).
+    doc_generation: u64,
     /// What [`dimmed`](Self::dimmed) reads besides the index, from
     /// [`read_project`](Self::read_project) at the last settle. `None` until
     /// then, and for an index with no root. One flag and the words of the
@@ -1304,7 +1325,23 @@ impl SymbolIndex {
         let mut erring = BTreeSet::new();
         let (fresh, read) = freshen(&saved.files, started);
         index.work.files += read;
+        // What is at each path a doc tag looked for now, read once however
+        // many files' tags named it.
+        let mut docs_now: BTreeMap<PathBuf, Input> = BTreeMap::new();
+        let mut docs_moved = |indexed: &Indexed| {
+            indexed.docs.iter().any(|(path, then)| {
+                *docs_now
+                    .entry(path.clone())
+                    .or_insert_with(|| Input::of(path))
+                    != *then
+            })
+        };
         for ((key, mut indexed), fresh) in saved.files.into_iter().zip(fresh) {
+            if matches!(fresh, Freshness::Same | Freshness::Restamped(_)) && docs_moved(&indexed) {
+                // A file a doc tag here named moved, so the tag's diagnostic
+                // may have: the owner's turn checks this file alone again.
+                parts.push((indexed.entry.clone(), Some(BTreeSet::from([key.clone()]))));
+            }
             match fresh {
                 Freshness::Same => {}
                 Freshness::Restamped(stamp) => {
@@ -1609,6 +1646,7 @@ impl SymbolIndex {
         rebuild(&mut self.rows_before);
         rebuild(&mut self.unlent);
         rebuild(&mut self.inputs);
+        rebuild(&mut self.by_doc);
         rebuild_set(&mut self.pending);
         rebuild_set(&mut self.panicked);
         self.changed.shrink_to_fit();
@@ -3421,7 +3459,8 @@ impl SymbolIndex {
 
     /// Every path whose file on disk is not what the index recorded: an
     /// indexed file nobody has open that changed or is gone, a configuration
-    /// input that changed, and, under `Workspace`, a `.nvs` file under `root`
+    /// input that changed, a path a doc tag looked for where something else
+    /// is now ([`doc_moved`](Self::doc_moved)), and, under `Workspace`, a `.nvs` file under `root`
     /// that the index does not hold. Sorted.
     ///
     /// It is the check a start makes ([`load_from`](Self::load_from)), for a
@@ -3456,6 +3495,7 @@ impl SymbolIndex {
                 .filter(|(path, input)| Input::of(path) != **input)
                 .map(|(path, _)| path.clone()),
         );
+        moved.extend(self.docs_moved_on_disk());
         if scope == CheckScope::Workspace {
             moved.extend(
                 tree(documents, scope, root)
@@ -3537,13 +3577,12 @@ impl SymbolIndex {
     /// configuration tree per folder with an entry, and the analysis of every
     /// entry that reads it, at the idle turns that follow.
     pub fn input_moved(&mut self, path: &Path) -> bool {
-        let key = nvs_diagnostics::resolved_key(path)
-            .unwrap_or_else(|| nvs_diagnostics::folder_key(path));
+        let key = read_key(path);
         let folder = key.parent().map(Path::to_path_buf);
         let names = |inputs: &dyn Fn(&Path) -> bool| {
             inputs(&key) || inputs(path) || folder.as_deref().is_some_and(inputs)
         };
-        if !names(&|one| self.inputs.contains_key(one)) {
+        if !self.names_input(path) {
             return false;
         }
         let mut by_folder: BTreeMap<PathBuf, Vec<PathBuf>> = BTreeMap::new();
@@ -3575,11 +3614,109 @@ impl SymbolIndex {
         true
     }
 
+    /// Whether `path` is one of the index's configuration inputs, or a file in
+    /// an included folder ([`input_moved`](Self::input_moved) says what one
+    /// is). **Cost:** one `canonicalize` of `path`.
+    #[must_use]
+    pub fn names_input(&self, path: &Path) -> bool {
+        let key = read_key(path);
+        self.inputs.contains_key(&key)
+            || self.inputs.contains_key(path)
+            || key
+                .parent()
+                .is_some_and(|folder| self.inputs.contains_key(folder))
+    }
+
     /// Every configuration input the index records
     /// ([`input_moved`](Self::input_moved) says what one is), for a watcher
     /// that has to know which paths outside the `.nvs` files count.
     pub fn input_paths(&self) -> impl Iterator<Item = &Path> {
         self.inputs.keys().map(PathBuf::as_path)
+    }
+
+    /// Queues again each indexed file whose doc tag looked for `path`, or for
+    /// a path under it, and whose record says something else was there than
+    /// is there now. `true` when any indexed file's tag looked for it, queued
+    /// or not, and `false`, with nothing queued, for any other path.
+    ///
+    /// A `@see` file target, a `@see` anchor and an `@example` path are
+    /// checked against the disk (`nvs_hir::DocTargets::reads_in`), so a file
+    /// created, changed, renamed or deleted under one moves the diagnostics
+    /// of the files whose tags named it, and of no other file. Each one's
+    /// owner analyses that file alone again (`queue_part`). A folder's path
+    /// queues the readers of every path under it, because a watcher names a
+    /// renamed folder and not its files. A write that left the bytes as the
+    /// record read them queues nothing, as a watcher's second event for one
+    /// write does not. An open document that read it is queued too, so its
+    /// record holds the new diagnostics, and the server publishes it from its
+    /// own analysis. **Cost:** one [`read_key`], one read and hash of each
+    /// path under it that a file read, and the analysis of each reader whose
+    /// read moved, at the idle turns that follow.
+    pub fn doc_moved(&mut self, path: &Path) -> bool {
+        let key = read_key(path);
+        let from = key.parent().unwrap_or(&key).to_path_buf();
+        let named: Vec<(PathBuf, Input)> = self
+            .by_doc
+            .range::<PathBuf, _>(&from..)
+            .take_while(|(doc, _)| doc.starts_with(&from))
+            .filter(|(doc, _)| reads_under(doc, &key))
+            .map(|(doc, _)| (doc.clone(), Input::of(doc)))
+            .collect();
+        let mut queued: Vec<(PathBuf, PathBuf)> = Vec::new();
+        for (doc, now) in &named {
+            for reader in self.by_doc.get(doc).into_iter().flatten() {
+                let Some(indexed) = self.files.get(reader) else {
+                    continue;
+                };
+                let moved = indexed
+                    .docs
+                    .iter()
+                    .any(|(read, then)| read == doc && then != now);
+                if moved {
+                    queued.push((indexed.entry.clone(), reader.clone()));
+                }
+            }
+        }
+        for (entry, reader) in queued {
+            self.queue_part(entry, BTreeSet::from([reader]));
+        }
+        !named.is_empty()
+    }
+
+    /// Each path an indexed file's doc tag looked for where something else is
+    /// now than one of its readers' records says. **Cost:** one read and hash
+    /// of each such path.
+    fn docs_moved_on_disk(&self) -> Vec<PathBuf> {
+        self.by_doc
+            .iter()
+            .filter(|(doc, readers)| {
+                let now = Input::of(doc);
+                readers
+                    .iter()
+                    .filter_map(|reader| self.files.get(reader))
+                    .any(|indexed| {
+                        indexed
+                            .docs
+                            .iter()
+                            .any(|(read, then)| read == *doc && *then != now)
+                    })
+            })
+            .map(|(doc, _)| doc.clone())
+            .collect()
+    }
+
+    /// Every path an indexed file's doc tag looked for, sorted, for the
+    /// watcher and the client to watch: a doc tag may name any file, and the
+    /// five globs watch only what the server reads as source and settings.
+    pub fn doc_paths(&self) -> impl Iterator<Item = &Path> {
+        self.by_doc.keys().map(PathBuf::as_path)
+    }
+
+    /// How many times a path joined or left [`doc_paths`](Self::doc_paths).
+    /// The server tells the watcher and the client again when it moved.
+    #[must_use]
+    pub const fn doc_generation(&self) -> u64 {
+        self.doc_generation
     }
 
     /// The declarations in `path` that nothing the index can see uses, in
@@ -4374,6 +4511,13 @@ impl SymbolIndex {
     /// only. It frees a copy wherever two analyses made one record each.
     fn post(&mut self, key: &Path, indexed: &mut Indexed) {
         self.generation += 1;
+        for (doc, _) in &indexed.docs {
+            let readers = self.by_doc.entry(doc.clone()).or_default();
+            if readers.is_empty() {
+                self.doc_generation += 1;
+            }
+            readers.insert(key.to_path_buf());
+        }
         let key: Arc<Path> = Arc::from(key);
         for (at, declared) in indexed.decls.iter_mut().enumerate() {
             let posting = (Arc::clone(&key), at);
@@ -4499,6 +4643,15 @@ impl SymbolIndex {
     /// `indexed` under `key`.
     fn unpost(&mut self, key: &Path, indexed: &Indexed) {
         self.generation += 1;
+        for (doc, _) in &indexed.docs {
+            if let Some(readers) = self.by_doc.get_mut(doc) {
+                readers.remove(key);
+                if readers.is_empty() {
+                    self.by_doc.remove(doc);
+                    self.doc_generation += 1;
+                }
+            }
+        }
         let above: Vec<String> = indexed
             .decls
             .iter()
@@ -4993,6 +5146,19 @@ fn record(
     let scope = FileScope::of(analysed, loaded.id);
     let uses = occurrences(analysed, &scope, loaded, key);
     let (mentions, linked) = doc_mentions(analysed, loaded, key);
+    let docs: BTreeSet<PathBuf> = analysed
+        .module
+        .doc_targets
+        .reads_in(loaded.id)
+        .map(|path| read_key(path))
+        .collect();
+    let docs = docs
+        .into_iter()
+        .map(|path| {
+            let now = Input::of(&path);
+            (path, now)
+        })
+        .collect();
     let in_file = |diag: &nvs_diagnostics::Diagnostic| {
         diag.primary_span()
             .is_some_and(|span| span.file == loaded.id)
@@ -5041,6 +5207,7 @@ fn record(
         imports: imports(analysed, loaded, key),
         mentions,
         linked,
+        docs,
         requests: uses.requests,
         unfollowed: uses.unfollowed,
         constructs: uses.constructs,
@@ -5309,6 +5476,37 @@ fn add_inputs<'a>(inputs: &mut BTreeMap<PathBuf, Input>, entries: impl Iterator<
         let now = Input::of(&input);
         inputs.entry(input).or_insert(now);
     }
+}
+
+/// The key a path a doc tag looked for is kept and found under: its
+/// canonical path where it resolves, and else the nearest folder on its way
+/// that resolves with the rest joined to it (`nvs_diagnostics::folder_key`).
+///
+/// A file that is gone and a file that was never there get the key they
+/// have once they exist, so a watcher's event for a deletion or a creation
+/// finds the reads, with the `\\?\` prefix and the case on disk of the
+/// folders on Windows. The configuration inputs are keyed the same way
+/// ([`SymbolIndex::input_moved`]). **Cost:** one `canonicalize`, and one per
+/// missing folder on the way.
+pub(crate) fn read_key(path: &Path) -> PathBuf {
+    nvs_diagnostics::resolved_key(path).unwrap_or_else(|| nvs_diagnostics::folder_key(path))
+}
+
+/// Whether the read kept under `recorded` is of the file `key` names, both
+/// [`read_key`]s: under `key` for a folder, or the same path. On Windows and
+/// macOS, whose file systems ignore case, a file name that differs only in
+/// case is the same file too, so a file created as `Guide.md` answers a tag
+/// that looked for a missing `guide.md`.
+pub(crate) fn reads_under(recorded: &Path, key: &Path) -> bool {
+    if recorded.starts_with(key) {
+        return true;
+    }
+    cfg!(any(windows, target_os = "macos"))
+        && recorded.parent() == key.parent()
+        && recorded
+            .file_name()
+            .zip(key.file_name())
+            .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b))
 }
 
 /// [`freshness`] of every file in `files`, in order, on one thread per core.
