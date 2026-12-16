@@ -108,8 +108,9 @@ order a caller reads them, so it decodes only what it needs:
    silently wrong code, so a file's facts are skipped only where the start does not lower it.
 
 The graph keeps a seeded record encoded and decodes it only where no read moved. A start that
-lowers from the store's parts asks for the facts of only the files it lowers; every caller that
-lowers the whole program, `nvs check`, `nvs test` and the editor ask for every file's. A fact asked
+lowers from the store's parts, `nvs run`, `nvs test` and a server, asks for the facts of only the
+files it lowers; every caller that lowers the whole program, `nvs check` and the editor, asks for
+every file's. A fact asked
 for later is decoded into the session's interner before the fold, never into a `Checked` that
 shares it. `--count` reports the records decoded as `records=` and the files whose facts were
 decoded as `facts=`.
@@ -120,10 +121,13 @@ entries. It holds each function's stub, which is
 what the link reads from a function it does not lower again
 (`rule:config/an-edit-reaches-the-next-request-without-a-restart`), and the classes the file's
 lowering made. The program's own part holds each file's lowering key in order and the lent bodies.
-`nvs run` and a server's first compile under `[opcache] incremental` link every file whose part
-they find and lower the rest. So a body edit lowers its file alone, and a surface edit, which moves
-a row and so every lowering key, lowers every file. The emit then needs a stub's instructions only
-where its code record fails, and there the start lowers the whole program once.
+`nvs run`, `nvs test` and a server's first compile under `[opcache] incremental` link every file
+whose part they find and lower the rest. So a body edit lowers its file alone, and a surface edit,
+which moves a row and so every lowering key, lowers every file. The emit then needs a stub's
+instructions only where its code record fails, and there the start lowers the whole program once.
+`nvs test` lowers each file with its test code, so its part's key starts with the bytes
+`nvs test\0` and is never a run's. Cost: on disk, a second part per file of a program that is
+both run and tested.
 
 **`nvs check`'s copy and form warnings are one store entry per program**
 (`crates/nvs-cli/src/cache/per_file/warnings.rs`). The ownership pass reads callees' bodies across

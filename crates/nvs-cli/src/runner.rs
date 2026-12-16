@@ -925,6 +925,7 @@ pub(crate) fn run(
     flags: Flags,
     coverage: &crate::coverage::Requested,
 ) -> ExitCode {
+    let settings = settings(&flags, coverage);
     let Flags {
         update,
         list,
@@ -932,7 +933,7 @@ pub(crate) fn run(
         show_output,
         shared_worker: _,
         fail_fast,
-        count: _,
+        count,
         rerun_failed: _,
         shuffle,
         record_failed,
@@ -960,17 +961,17 @@ pub(crate) fn run(
     // request and run a test makes. A cold start computes it once from the check, as `nvs run`
     // does, and a start from the manifest reads the one the cold start stored.
     let mut count_line = None;
-    let (checked, write, suited, whole, program_id) = match input {
+    // A cold start's check stays its own until the suite is compiled, since the back end
+    // decodes the facts of each file it lowers into it.
+    let (mut checked, cold, suited, whole, program_id) = match input {
         Input::Checked {
             checked,
-            write,
+            cold,
             line,
         } => {
             let program_id: Arc<str> = checked.program_id(&snapshot.config).into();
-            let checked = Rc::new(*checked);
-            let suited = Rc::new(Suited::from(Rc::clone(&checked)));
             count_line = line;
-            (Some(checked), write, suited, None, program_id)
+            (Some(checked), cold, None, None, program_id)
         }
         Input::Whole(whole) => {
             let Whole {
@@ -983,7 +984,7 @@ pub(crate) fn run(
             (
                 None,
                 None,
-                Rc::new(suited),
+                Some(Rc::new(suited)),
                 Some((Arc::new(unit), query_sites, copy_sites)),
                 id.into(),
             )
@@ -1012,6 +1013,11 @@ pub(crate) fn run(
         if let Some(line) = count_line.take() {
             eprintln!("{line}");
         }
+        let checked = checked.map(|checked| Rc::new(*checked));
+        let Some(suited) = suited_of(suited, checked.as_ref()) else {
+            crate::report_internal("a test run has neither a check nor a manifest");
+            return ExitCode::FAILURE;
+        };
         let listed = listing(&suited, &select);
         return match format {
             Format::Human => {
@@ -1039,12 +1045,12 @@ pub(crate) fn run(
             }
         };
     }
-    // `rule:packaging/an-artifact-is-verified-whole-before-a-page-is-executable` and `rule:config/opcache-file-cache-directives-are-system`: the suite's unit comes off disk when this
-    // environment has an artifact for this program, and the key is the
-    // program's, not the subcommand's — a `nvs run` and a `nvs test` of one
-    // program lower the same `nvs_ir::Program` through the same entry label, so
-    // they share an artifact and whichever ran first pays for it.
-    let (unit, probes, sites_of, query_sites, copy_sites) = match (whole, &checked) {
+    // `rule:packaging/an-artifact-is-verified-whole-before-a-page-is-executable` and
+    // `rule:config/opcache-file-cache-directives-are-system`: the suite's unit comes off disk
+    // when this environment has an artifact for this program. The suite compiles through the
+    // back end, which lowers only the files whose test part the store lacks
+    // (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`).
+    let (unit, probes, sites_of, query_sites, copy_sites) = match (whole, checked.as_deref_mut()) {
         (Some((unit, query_sites, copy_sites)), _) => (
             unit,
             crate::coverage::Probes::default(),
@@ -1054,31 +1060,37 @@ pub(crate) fn run(
         ),
         (None, Some(checked)) => {
             let cache = crate::cache::from_config(&snapshot.config);
-            let compiled = compile(checked, cache.as_ref(), measured, debug.is_some());
+            let id_env = nvs_config::cache::env_hash(&snapshot.config, &checked.grants);
+            let (cold, manifest) = cold.map_or((Cold::default(), None), |cold| *cold);
+            let compiled = compile(checked, settings, cache.as_ref(), cold, manifest, id_env);
             crate::steps::print(&"tests");
-            // `--count`'s line, with the files lowered and what code generation did: a test
-            // lowers every file of its program.
-            if let Some(line) = count_line.take() {
-                match &compiled {
-                    Ok((.., work, _)) => eprintln!(
-                        "{}",
-                        crate::with_codegen(
-                            crate::with_lowered(line, checked.program_files().len()),
-                            *work
-                        )
-                    ),
-                    Err(_) => eprintln!("{line}"),
-                }
-            }
             match compiled {
-                Ok((unit, probes, sites_of, query_sites, copy_sites, _, program)) => {
-                    // The program's manifest, written once the unit is in the store.
-                    if let Some(write) = write {
-                        write(checked, &program);
+                Ok(compiled) => {
+                    // `--count`'s line, with the files lowered and what code generation did,
+                    // and why no manifest was written where one was asked for.
+                    if let Some(line) = count_line.take() {
+                        eprintln!(
+                            "{}",
+                            crate::with_codegen_at(
+                                crate::with_lowered(line, compiled.count),
+                                compiled.work,
+                                compiled.files
+                            )
+                        );
                     }
-                    (unit, probes, sites_of, query_sites, copy_sites)
+                    crate::whole::report_unwritten(count, compiled.unwritten.map_or(Ok(()), Err));
+                    (
+                        compiled.unit,
+                        compiled.probes,
+                        compiled.sites,
+                        compiled.query_sites,
+                        compiled.copy_sites,
+                    )
                 }
                 Err(error) => {
+                    if let Some(line) = count_line.take() {
+                        eprintln!("{line}");
+                    }
                     crate::report_internal(error);
                     return ExitCode::FAILURE;
                 }
@@ -1088,6 +1100,11 @@ pub(crate) fn run(
             crate::report_internal("a test run has neither a check nor a manifest");
             return ExitCode::FAILURE;
         }
+    };
+    let checked = checked.map(|checked| Rc::new(*checked));
+    let Some(suited) = suited_of(suited, checked.as_ref()) else {
+        crate::report_internal("a test run has neither a check nor a manifest");
+        return ExitCode::FAILURE;
     };
     let stmts = match measured {
         true => probes.stmt_spans().to_vec(),
@@ -1631,16 +1648,68 @@ impl Suited {
     }
 }
 
-/// What a cold test run calls with its check and its lowered program once the unit is built: the
-/// write of the program's manifest.
-pub(crate) type Write<'a> = Box<dyn FnOnce(&crate::Checked, &nvs_ir::Program) + 'a>;
+/// The suite's table: the one the manifest gave, or the one `checked` builds.
+fn suited_of(
+    suited: Option<Rc<Suited>>,
+    checked: Option<&Rc<crate::Checked>>,
+) -> Option<Rc<Suited>> {
+    suited.or_else(|| checked.map(|checked| Rc::new(Suited::from(Rc::clone(checked)))))
+}
+
+/// What a cold start's compile reads past the check: the check's hash of every row, the lowered
+/// parts it found, and the session that decodes the facts of a file lowered again. Empty where
+/// the start has no store or keeps no session, and then every file is lowered.
+#[derive(Default)]
+pub(crate) struct Cold {
+    pub(crate) rows: Option<[u8; 32]>,
+    pub(crate) found: Option<crate::cache::record::Found>,
+    pub(crate) session: Option<nvs_lsp::Session>,
+}
+
+/// The back end settings `nvs test` compiles its suite under: test code lowered, one mapping,
+/// nothing kept, and every write made once the suite's unit is built. Coverage, `--since`,
+/// `--mutate`, the debugger and the type checks lower the whole program.
+pub(crate) fn settings(
+    flags: &Flags,
+    coverage: &crate::coverage::Requested,
+) -> crate::back_end::Settings {
+    settings_for(
+        flags.debug.is_some(),
+        flags.mutate.is_some(),
+        coverage.any() || flags.mutate.is_some() || flags.since.is_some(),
+    )
+}
+
+/// [`settings`] under the debugger, `--mutate` and the coverage counts.
+fn settings_for(debug: bool, mutate: bool, measured: bool) -> crate::back_end::Settings {
+    use crate::back_end::{Kind, Placement, Settings, Whole, Writes};
+    Settings {
+        kind: Kind::Test,
+        tests: true,
+        placement: Placement::OneMapping,
+        keep: false,
+        writes: Writes::Now,
+        whole: if debug {
+            Some(Whole::Debugger)
+        } else if mutate {
+            Some(Whole::Mutation)
+        } else if measured {
+            Some(Whole::Coverage)
+        } else if nvs_codegen::is_checking_types() {
+            Some(Whole::TypeChecks)
+        } else {
+            None
+        },
+    }
+}
 
 /// What [`run`] runs: a checked program, or one started from its manifest with its unit loaded.
 pub(crate) enum Input<'a> {
-    /// A cold start's check, and the write of its manifest where the start keeps one.
+    /// A cold start's check, with what its compile reads past the check and what its manifest
+    /// is written from, where the start keeps one.
     Checked {
         checked: Box<crate::Checked>,
-        write: Option<Write<'a>>,
+        cold: Option<Box<(Cold, Option<crate::back_end::Manifest<'a>>)>>,
         /// With `--count`, the front end's `compile:` line, printed once the suite is compiled
         /// with the files lowered and what code generation did.
         line: Option<String>,
@@ -1664,7 +1733,7 @@ impl From<crate::Checked> for Input<'_> {
     fn from(checked: crate::Checked) -> Self {
         Self::Checked {
             checked: Box::new(checked),
-            write: None,
+            cold: None,
             line: None,
         }
     }
@@ -2181,67 +2250,112 @@ fn ended(ctx: &mut nvs_runtime::Ctx, status: i32) -> i64 {
 /// With `coverage`, it also returns the program's [`crate::coverage::Probes`],
 /// which a unit loaded from the cache numbers the same way; without it, they
 /// are empty and nothing is read for them.
-/// What [`compile`] gives: the unit, its coverage probes, its debug sites under the switch, its
-/// query and copy site tables, and the lowered program, which a manifest's write reads.
-type Compiled = (
-    Arc<nvs_codegen::Unit>,
-    crate::coverage::Probes,
-    Option<Arc<nvs_host::debug::DebugUnit>>,
-    Arc<nvs_runtime::QuerySites>,
-    Arc<nvs_runtime::CopySites>,
-    crate::cache::Work,
-    nvs_ir::Program,
-);
+/// What [`compile`] gives.
+struct Compiled {
+    unit: Arc<nvs_codegen::Unit>,
+    /// The coverage probes, empty unless the settings lower the whole program for coverage.
+    probes: crate::coverage::Probes,
+    /// The debug sites, lines and functions of a unit compiled under the debugger.
+    sites: Option<Arc<nvs_host::debug::DebugUnit>>,
+    query_sites: Arc<nvs_runtime::QuerySites>,
+    copy_sites: Arc<nvs_runtime::CopySites>,
+    work: crate::cache::Work,
+    /// How many files were lowered now.
+    count: usize,
+    /// This thread's file-system counts when the compile's own work ended.
+    files: nvs_diagnostics::work::FileWork,
+    /// Why no manifest was written, where one was asked for.
+    unwritten: Option<crate::whole::Unwritten>,
+}
 
-/// The suite's unit and its coverage probes. Under `debug`, the unit is compiled under the debug
-/// switch, and its sites, lines and functions come with it.
+/// The suite's unit, compiled through the back end under `settings`: each file whose test part
+/// `cold` found, or `cache` has, is linked from it, and every other file is lowered. With a
+/// `manifest`, the program's manifest is written once the unit is stored.
 fn compile(
-    checked: &crate::Checked,
+    checked: &mut crate::Checked,
+    settings: crate::back_end::Settings,
     cache: Option<&crate::cache::Cache>,
-    coverage: bool,
-    debug: bool,
+    cold: Cold,
+    manifest: Option<crate::back_end::Manifest<'_>>,
+    id_env: nvs_config::cache::EnvHash,
 ) -> Result<Compiled, String> {
-    let files = checked.program_files();
-    let lower = || {
-        nvs_ir::lower::lower_program_reusing(
-            nvs_ir::lower::ENTRY_SCRIPT_LABEL,
-            &files,
-            &checked.exprs,
-            &checked.interner,
-            &checked.enums,
-            &checked.layouts,
-            nvs_ir::lower::Tests::Lower,
-            None,
-        )
-        .expect("with nothing reusable, every file is lowered")
-        .0
-    };
-    let program = match debug {
-        true => nvs_ir::lower::with_debug_slots(|| crate::in_place::lower(lower)),
-        false => crate::in_place::lower(lower),
-    };
-    let probes = match coverage {
-        true => crate::coverage::Probes::of(&program),
-        false => crate::coverage::Probes::default(),
-    };
-    let (unit, _, work) = crate::cache::unit_for_counted(
-        &program,
-        crate::cache::test_program_source(&files, &checked.grants),
+    let Cold {
+        rows,
+        found,
+        mut session,
+    } = cold;
+    let input = crate::back_end::Input {
+        source: crate::cache::test_program_source(&checked.program_files(), &checked.grants),
+        rows,
+        found,
+        records: None,
         cache,
-    )
-    .map_err(|error| error.to_string())?;
+        kept: None,
+        env: cache.map(crate::cache::Cache::env),
+    };
+    let mut complete = |checked: &mut crate::Checked| {
+        session
+            .as_mut()
+            .is_none_or(|session| crate::complete_session_facts(checked, session))
+            .then_some(())
+            .ok_or_else(|| "a stored check record did not decode".to_owned())
+    };
+    let emit = crate::back_end::Emit {
+        complete: &mut complete,
+        id_env,
+        manifest,
+    };
+    let output =
+        crate::back_end::compile(checked, settings, input, &|| false, emit).map_err(|error| {
+            match error {
+                crate::back_end::Error::Message(message) => message,
+                crate::back_end::Error::Codegen(error) => error.to_string(),
+            }
+        })?;
+    let crate::back_end::Output {
+        unit,
+        lowered: program,
+        count,
+        work,
+        unwritten,
+        files,
+        ..
+    } = output;
+    let probes = match settings.whole {
+        Some(crate::back_end::Whole::Coverage | crate::back_end::Whole::Mutation) => {
+            crate::coverage::Probes::of(&program)
+        }
+        _ => crate::coverage::Probes::default(),
+    };
     let sites = crate::script::debug_unit(&unit, &program, &checked.map, crate::dap::file_key);
     let query_sites = crate::script::query_sites(&program, &checked.map);
     let copy_sites = crate::script::copy_sites(&program, &checked.map);
-    Ok((
-        Arc::new(unit),
+    Ok(Compiled {
+        unit: Arc::new(unit),
         probes,
         sites,
         query_sites,
         copy_sites,
         work,
-        program,
-    ))
+        count,
+        files,
+        unwritten,
+    })
+}
+
+/// A fixture's suite, compiled with no store, and with coverage probes under `coverage`.
+#[cfg(test)]
+fn compile_fixture(checked: &mut crate::Checked, coverage: bool) -> Compiled {
+    let id_env = nvs_config::cache::env_hash(&nvs_config::Config::default(), &checked.grants);
+    compile(
+        checked,
+        settings_for(false, false, coverage),
+        None,
+        Cold::default(),
+        None,
+        id_env,
+    )
+    .expect("the fixture compiles")
 }
 
 /// `hit` as a percentage of `of`, and `100` for a report with no lines.
@@ -6177,7 +6291,7 @@ fn novis_literal(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        Format, Outcome, Selection, Shape, compile, json_document, junit_document,
+        Format, Outcome, Selection, Shape, compile_fixture, json_document, junit_document,
         run_suite_in_a_task,
     };
 
@@ -6237,11 +6351,11 @@ mod tests {
         filter: Option<&str>,
         shape: Shape,
     ) -> Vec<(String, &'static str, Vec<String>)> {
-        let checked = crate::front_end(path).expect("the fixture is a program");
+        let mut checked = crate::front_end(path).expect("the fixture is a program");
         // No cache: a fixture's verdicts are about the runner, and a suite that
         // read one would be asserting against whatever a previous test run left
         // in this account's cache directory.
-        let (unit, ..) = compile(&checked, None, false, false).expect("the fixture compiles");
+        let unit = compile_fixture(&mut checked, false).unit;
         unit.install_in(&mut ctx);
         // Through the same entry `run` takes, scheduler and all: a suite run
         // off a bare stack would be a different runner from the one shipped,
@@ -6295,8 +6409,8 @@ mod tests {
     /// [`ran_selected`] under a shape of the caller's.
     fn ran_shaped(name: &str, select: &Selection, shape: Shape) -> super::Suite {
         let path = fixture(name);
-        let checked = crate::front_end(&path).expect("the fixture is a program");
-        let (unit, ..) = compile(&checked, None, false, false).expect("the fixture compiles");
+        let mut checked = crate::front_end(&path).expect("the fixture is a program");
+        let unit = compile_fixture(&mut checked, false).unit;
         let mut ctx = crate::script::granting_ctx();
         unit.install_in(&mut ctx);
         let (suite, _ctx) = run_suite_in_a_task(
@@ -7712,7 +7826,8 @@ mod tests {
     /// `rule:testing/tests-run-across-every-core`, one test per claim it makes.
     mod parallel {
         use super::super::{
-            Format, Outcome, Selection, Shape, Suite, compile, run_suite_in_a_task,
+            Compiled, Format, Outcome, Selection, Shape, Suite, compile_fixture,
+            run_suite_in_a_task,
         };
         use super::fixture;
 
@@ -7723,9 +7838,8 @@ mod tests {
             shape: Shape,
             coverage: Option<&mut Option<crate::coverage::Sites>>,
         ) -> (Suite, String, std::time::Duration) {
-            let checked = crate::front_end(&fixture(name)).expect("the fixture is a program");
-            let (unit, probes, ..) =
-                compile(&checked, None, coverage.is_some(), false).expect("the fixture compiles");
+            let mut checked = crate::front_end(&fixture(name)).expect("the fixture is a program");
+            let Compiled { unit, probes, .. } = compile_fixture(&mut checked, coverage.is_some());
             let mut ctx = crate::script::granting_ctx();
             unit.install_in(&mut ctx);
             if let Some(sites) = coverage {

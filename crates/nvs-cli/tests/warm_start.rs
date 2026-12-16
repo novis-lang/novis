@@ -183,6 +183,73 @@ fn a_second_test_run_of_an_unchanged_tree_checks_no_file() {
     }
 }
 
+/// After an edit inside one method's body, a second `nvs test` checks and lowers that one file.
+/// The edit keeps the method's value, so the test still passes. Every other file's test part
+/// comes from the store.
+#[test]
+fn a_body_edit_between_two_test_runs_lowers_one_file() {
+    for parts in SIZES {
+        let dir = tree("test-body", parts);
+        let data = nvs_repo::scratch_private("warm-test-body");
+        let cold = passes(&dir, &data, &["test", "--count", "app_test.nvs"]);
+        assert_eq!(compiled(&cold, "lowered"), parts + 1, "every file, cold");
+        let swapped = part(5, 5).replace("Part4::value() + 5", "5 + Part4::value()");
+        write(&dir, "part5.nvs", &swapped);
+        let warm = passes(&dir, &data, &["test", "--count", "app_test.nvs"]);
+        let line = String::from_utf8_lossy(&warm.stderr);
+        assert_eq!(compiled(&warm, "checked"), 1, "the edited file: {line}");
+        assert_eq!(compiled(&warm, "lowered"), 1, "the edited file: {line}");
+        drop(fs::remove_dir_all(&dir));
+    }
+}
+
+/// After each kind of edit, an `nvs test` that starts from the last one's records and test parts
+/// reports what one with an empty data folder reports: the same status, report and diagnostics.
+#[test]
+fn a_warm_test_run_reports_what_a_cold_one_does_after_every_kind_of_edit() {
+    let run = |dir: &Path, data: &Path| {
+        let out = nvs(dir, data, &["test", "app_test.nvs"]);
+        (
+            out.status.code(),
+            untimed(&String::from_utf8_lossy(&out.stdout)),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    for parts in SIZES {
+        let dir = tree("test-oracle", parts);
+        let warm = nvs_repo::scratch_private("warm-test-oracle");
+        run(&dir, &warm);
+        for (kind, files) in edits(parts) {
+            for (name, text) in &files {
+                write(&dir, name, text);
+            }
+            let cold = nvs_repo::scratch_private("cold-test-oracle");
+            assert_eq!(
+                run(&dir, &cold),
+                run(&dir, &warm),
+                "nvs test after {kind}, at {parts} parts"
+            );
+        }
+        drop(fs::remove_dir_all(&dir));
+    }
+}
+
+/// `report`, a test report, with each duration, such as `0.4 ms`, written as `_ ms`. Two runs
+/// of one suite take different times and report the same results.
+fn untimed(report: &str) -> String {
+    let words: Vec<&str> = report.split(' ').collect();
+    words
+        .iter()
+        .enumerate()
+        .map(|(at, word)| {
+            let unit = words.get(at + 1).map(|next| next.trim_end());
+            let timed = matches!(unit, Some("ms" | "s" | "µs")) && word.parse::<f64>().is_ok();
+            if timed { "_" } else { word }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// A fresh directory named for `case` with the large program in it, and the number of its files.
 fn large_tree(case: &str) -> (PathBuf, usize) {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))

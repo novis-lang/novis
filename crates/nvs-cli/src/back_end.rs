@@ -13,12 +13,15 @@
 //! any code is emitted. A command that does neither calls [`compile`].
 //!
 //! Each difference between two commands is a field of [`Settings`], and each command passes
-//! what it did before it compiled through here. The server and `nvs run` are the callers so
-//! far. The other commands move onto it one by one, and each adds the values only it uses.
+//! what it did before it compiled through here. The server, `nvs run` and `nvs test` are the
+//! callers so far. The other commands move onto it one by one, and each adds the values only it
+//! uses.
 //!
 //! **Cost:** nothing past the work it moved. A server's compile keeps the same state, and
 //! writes the same records, parts, code and manifest after the swap. `nvs run` writes the same
-//! code and parts, and its manifest, before its program runs.
+//! code and parts, and its manifest, before its program runs. `nvs test` lowers only the files
+//! whose test part the store lacks, where it lowered every file before. **On disk** it writes
+//! one test part per file it lowers, beside the file's run part.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -35,8 +38,8 @@ use crate::whole::Unwritten;
 pub(crate) struct Settings {
     /// The kind the program's manifest is written under.
     pub(crate) kind: Kind,
-    /// Whether the program's test code is lowered. A test lowering is never linked from parts
-    /// yet, so it lowers every file.
+    /// Whether the program's test code is lowered. A test lowering's parts are keyed apart from
+    /// a run lowering's, so neither is linked from the other's parts.
     pub(crate) tests: bool,
     /// How the unit's code is placed.
     pub(crate) placement: Placement,
@@ -55,6 +58,8 @@ pub(crate) enum Kind {
     Run,
     /// A server's compile.
     Serve,
+    /// `nvs test`'s compile.
+    Test,
 }
 
 impl Kind {
@@ -63,6 +68,7 @@ impl Kind {
         match self {
             Self::Run => "run",
             Self::Serve => "serve",
+            Self::Test => "test",
         }
     }
 }
@@ -102,6 +108,8 @@ pub(crate) enum Whole {
     Fault,
     /// Statement counts are collected for coverage.
     Coverage,
+    /// Each mutant of `nvs test --mutate` is compiled from the whole lowering.
+    Mutation,
     /// The process checks every value's type against its declared type.
     TypeChecks,
 }
@@ -116,7 +124,7 @@ impl Settings {
     }
 
     /// Whether the lowering includes test code.
-    const fn lowers_tests(self) -> nvs_ir::lower::Tests {
+    pub(crate) const fn lowers_tests(self) -> nvs_ir::lower::Tests {
         if self.tests {
             nvs_ir::lower::Tests::Lower
         } else {
@@ -126,7 +134,7 @@ impl Settings {
 
     /// Whether a file's lowered part may be reused.
     pub(crate) const fn reuses_parts(self) -> bool {
-        self.whole.is_none() && !self.tests
+        self.whole.is_none()
     }
 
     /// The key the unit's code list is stored under, which its manifest names, or why there
@@ -553,7 +561,11 @@ impl Lowering<'_> {
                         unit,
                     }),
                     id: id.to_string(),
-                    tests: Vec::new(),
+                    tests: if settings.tests {
+                        crate::runner::test_classes(&checked.exprs)
+                    } else {
+                        Vec::new()
+                    },
                     bundled: crate::whole::Bundled::default(),
                     served,
                 },

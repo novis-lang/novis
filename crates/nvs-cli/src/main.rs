@@ -1348,6 +1348,9 @@ pub(crate) struct Looked {
     /// have under the file's lowering key, so the check decodes the expression facts of
     /// those files alone. The parts the store gave are left in [`Self::parts`].
     pub(crate) lowers_parts: bool,
+    /// Where set, the caller lowers the program's test code (`nvs test`), so the parts the
+    /// check finds are the test parts, keyed apart from a run's.
+    pub(crate) lowers_tests: bool,
     /// Where set, the caller lowers nothing (`nvs build --compile`), so the check decodes no
     /// file's expression facts.
     pub(crate) lowers_nothing: bool,
@@ -1552,6 +1555,11 @@ fn front_end_in(
     let lowers_nothing = looked
         .as_deref()
         .is_some_and(|looked| looked.lowers_nothing);
+    let lowers_tests = if looked.as_deref().is_some_and(|looked| looked.lowers_tests) {
+        nvs_ir::lower::Tests::Lower
+    } else {
+        nvs_ir::lower::Tests::Omit
+    };
     // The session's hash of every row, read after this run's check: what each
     // file's lowering reads besides its own text.
     let mut rows;
@@ -1693,7 +1701,7 @@ fn front_end_in(
                     &namespace_grants,
                     &files,
                     &canonical,
-                    nvs_ir::lower::Tests::Omit,
+                    lowers_tests,
                 )?;
                 let wanted = parts.wanted(&files);
                 found = Some(parts);
@@ -4304,6 +4312,11 @@ fn run_program_pass(
         .clone()
         .filter(|_| runner::reads_whole(&flags, select, coverage));
     let whole_store = store.as_ref().zip(entry);
+    // The check decodes the expression facts only of the files whose test part the store
+    // lacks, since the suite's lowering reads only those, as `nvs run`'s does.
+    let settings = runner::settings(&flags, coverage);
+    looked.lowers_parts = store.is_some() && settings.reuses_parts();
+    looked.lowers_tests = settings.tests;
     let mut miss = None;
     if let Some((store, entry)) = whole_store {
         match whole::hit(store, "test", entry, flags.count, &setup.manifests) {
@@ -4347,48 +4360,30 @@ fn run_program_pass(
         }
         line
     });
-    // The manifest, written once the suite's unit is in the store, so the next start of this
-    // unchanged program checks nothing.
+    // What the back end reads past the check: the rows hash and the parts the check found, the
+    // session that decodes the facts of a file lowered again, and what the manifest is written
+    // from, once the suite's unit is in the store, so the next start of this unchanged program
+    // checks nothing.
+    let cold = runner::Cold {
+        rows: looked.rows,
+        found: looked.parts.take(),
+        session: looked.session.take(),
+    };
+    let config = whole::Config {
+        origins: &tree.snapshot.origins,
+        sources: &tree.sources,
+    }
+    .files();
     let looked = &looked;
-    let count = flags.count;
-    let write = whole_store.map(|(store, entry)| {
-        Box::new(move |checked: &Checked, lowered: &nvs_ir::Program| {
-            let source = cache::test_program_source(&checked.program_files(), &checked.grants);
-            let written = match cache::listed_key(lowered, source, store) {
-                Some(key) => whole::write(
-                    store,
-                    "test",
-                    whole::Start {
-                        entry,
-                        looked,
-                        config: &whole::Config {
-                            origins: &tree.snapshot.origins,
-                            sources: &tree.sources,
-                        }
-                        .files(),
-                        checked,
-                        compiled: Some(whole::Compiled {
-                            program: lowered,
-                            unit: key,
-                        }),
-                        // The suite's `Core\Program::id()`, so a start from this manifest
-                        // reads the id a cold start computes.
-                        id: checked.program_id(&tree.snapshot.config),
-                        tests: runner::test_classes(&checked.exprs),
-                        bundled: whole::Bundled::default(),
-                        served: None,
-                    },
-                ),
-                None => Err(whole::Unwritten::NotStored(
-                    cache::unlisted(lowered).unwrap_or("unlisted"),
-                )),
-            };
-            whole::report_unwritten(count, written);
-        }) as runner::Write<'_>
+    let manifest = whole_store.map(|(_, entry)| back_end::Manifest {
+        entry,
+        looked,
+        config: &config,
+        served: None,
     });
     let input = runner::Input::Checked {
         checked: Box::new(checked),
-        write,
+        cold: Some(Box::new((cold, manifest))),
         line,
     };
     run_checked_pass(input, program, tree, setup, format, select, flags, coverage)
@@ -4400,7 +4395,7 @@ fn watched_input(checked: Checked, count: bool) -> runner::Input<'static> {
     let line = count.then(|| checked.count_line(None));
     runner::Input::Checked {
         checked: Box::new(checked),
-        write: None,
+        cold: None,
         line,
     }
 }

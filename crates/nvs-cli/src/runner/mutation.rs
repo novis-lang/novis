@@ -856,15 +856,17 @@ mod tests {
     use std::rc::Rc;
 
     use super::{Aim, Runs, Scored, Verdict, list, score};
-    use crate::runner::{Format, Selection, Shape, compile, json_document, run_suite_in_a_task};
+    use crate::runner::{
+        Compiled, Format, Selection, Shape, compile_fixture, json_document, run_suite_in_a_task,
+    };
 
     /// The fixture's coverage run and every mutant's verdict.
     fn scored() -> (Vec<Scored>, String) {
         let path = nvs_repo::path("crates/nvs-cli/tests/fixtures/runner/mutate.nvs");
         let source = std::fs::read_to_string(&path).expect("the fixture is on disk");
-        let checked = Rc::new(crate::front_end(&path).expect("the fixture is a program"));
-        let (unit, probes, ..) =
-            compile(&checked, None, true, false).expect("the fixture compiles");
+        let mut checked = crate::front_end(&path).expect("the fixture is a program");
+        let Compiled { unit, probes, .. } = compile_fixture(&mut checked, true);
+        let checked = Rc::new(checked);
         let stmts = probes.stmt_spans().to_vec();
         let sites = crate::coverage::Sites::of(probes, &checked.map);
         let mut ctx = crate::script::granting_ctx();
