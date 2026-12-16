@@ -807,9 +807,15 @@ Stages 1 to 11 are done. Stage 11's close: `cargo build` and `cargo clippy --all
 warnings` green, and `bun nv close --goal one-back-end` red twice, both fixed in one pass
 (`75e5748ca8`) and then green: rustfmt over stage 9's `crates/nvs-lsp/tests/graph.rs` and
 `document.rs`, and a broken doc link in `crates/nvs-cli/src/cache/per_file.rs`'s module doc to
-the `warnings` module stage 8 deleted. The acceptance checks were not rerun here; the DONE runs
-each once. The sweep's two nightly failures (run 49663645767) are fixed on HEAD, as § *Backlog*
-says.
+the `warnings` module stage 8 deleted. The sweep's two nightly failures (run 49663645767) are
+fixed on HEAD, as § *Backlog* says.
+
+The first DONE was refused for three reds, fixed in `33858eb5bc`. `run-back-end` and `test-edit`
+both failed `warm_start`'s `a_damaged_or_foreign_record_is_a_miss`: stage 8's check parts share
+the records' `NVSR` magic, so the test counted 43 payloads for 22 files. Its `records` helper now
+skips a payload with no reads, which is a part. `close` failed `site --check roadmap`:
+`route-path-rules` joined the chain with no theme in `website/src/data/roadmap.json`. It has one
+now, and `README.md` is copied from it.
 
 ### Next
 
