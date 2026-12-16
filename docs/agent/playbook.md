@@ -1535,6 +1535,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
   `incremental-reload` stage 5, a test read `checked=` off a `program reloaded` line and found
   only `[info] program reloaded`. Write `[log] format = "json"` beside `mode = "development"`
   when a test reads a record's counts. See `crates/nvs-cli/tests/incremental_reload.rs`.
+- **A test that reads the store after `nvs reload` waits for `program stored` first.** The store
+  writes follow the reply. In `edit-served-in-200ms` stage 3, the oracle read the store at once,
+  missed the last edit's entry in about one run of six, and a session hunted a wrong write. Count
+  `program stored` before the edit and call `stored_after(count)`. See
+  `crates/nvs-cli/tests/incremental_reload.rs`.
 - **A path a compile read is not the parse cache's key.** In `incremental-reload` stage 5, the
   entry's `Read` path, canonicalized, missed the cache's key, so every reload checked the entry
   again. Settle an `nvs_lsp::Session` from the source map's own paths. See

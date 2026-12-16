@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-cli/src/reload_endpoint.rs, docs/rules/config/a-reload-command-checks-now-and-waits.md, crates/nvs-cli/tests/reload_command.rs, crates/nvs-cli/tests/incremental_reload.rs]
   - id: 3
     title: "a comment edit lowers its own file and emits only the function that holds it"
-    status: open
+    status: done
     context: [crates/nvs-ir/src/ir.rs, crates/nvs-codegen/src/emit.rs, crates/nvs-runtime/src/source.rs, crates/nvs-cli/src/cache/per_file/record.rs, docs/rules/errors/a-record-names-where-it-was-produced.md, crates/nvs-cli/tests/incremental_reload.rs]
   - id: 4
     title: "the front end's whole-program steps run per changed file"
@@ -558,7 +558,7 @@ named was not taken: the step times name every step but that one.
   `rule:ide/one-change-graph-answers-every-caller`.
   - [x] No key of another file moved: with the lend fixed, `check`, `run` and `serve` `comment`
     lower 1 file at 1 copy. No read carries a position, so nothing changes here.
-- [ ] `crates/nvs-ir/src/ir.rs:4565` (`Site::line`) and `crates/nvs-codegen/src/emit.rs:135`
+- [x] `crates/nvs-ir/src/ir.rs:4565` (`Site::line`) and `crates/nvs-codegen/src/emit.rs:135`
   (`site_bytes`): a site's line relative to its function's first line.
   `rule:errors/a-record-names-where-it-was-produced`.
   - [x] The IR keeps a site's offset from `SitePart::first_line`, and `FrameLabel::at` is a
@@ -569,10 +569,11 @@ named was not taken: the step times name every step but that one.
 - [x] `crates/nvs-runtime/src/source.rs:133` (`encode_parts`): an 8-byte line word the placer
   writes (`take_line`); `nvs_trace_push_line`; `place_files` gives each line symbol's value.
   `ir_digest`'s doc no longer says a backtrace line stays in the digest.
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs`: the three new tests of the check `comment`,
+- [x] `crates/nvs-cli/tests/incremental_reload.rs`: the three new tests of the check `comment`,
   and the oracle's comment edit above a function.
   - [x] The three `comment` tests pass.
-  - [ ] The oracle with its comment edit passes (red: two store entries, § *Handoff*).
+  - [x] The oracle with its comment edit passes. It was red because it read the store before
+    the last reload's deferred writes landed; it now waits for each edit's `program stored`.
 - [x] `crates/nvs-ir/src/ownership.rs:470` (`lend_to_callees`): a lowered function that lends to a
   callee while a stub is in the program no longer gives `None`, so the link keeps every stored part.
   Today a body or comment edit of such a file lowers the whole program: on the work-matrix tree,
@@ -587,7 +588,7 @@ named was not taken: the step times name every step but that one.
   - [x] The check `flat-test` is green: `body` and `comment` lower 1 / 1 under `check`, `run`
     and `test`, and write 4 / 4 or 5 / 5. A lend to a stub callee, or to a callee a stub calls,
     still lowers the whole program, and § *Backlog* holds it.
-- [ ] `docs/rules/errors/a-record-names-where-it-was-produced.md:1` and
+- [x] `docs/rules/errors/a-record-names-where-it-was-produced.md:1` and
   `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:112`: the rewrites, with
   the cost. Then `bun nv rules --render`.
 
@@ -747,24 +748,18 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 3: the lend fix and the line relocation have landed. A comment edit lowers 1 file and
-emits only the function whose lines moved inside it, and reused code names the new line. The
-design is revised under § *Standing decisions*, *How the line table is built*. The three
-`comment` tests pass. The slice builds and is NOT committed: the guard refused to stage
-`crates/nvs-codegen/src/lib.rs`, claimed by session 78654f89; commit its 14 files once freed.
+Stage 3 is done. A comment edit lowers 1 file and emits only the function whose own lines it
+moved, and reused code names the new line through the `nvs_line_<function>` relocation
+(`c13a8454bb`). The four `comment` tests pass, the oracle included: its red was a race, not a
+wrong write. It read the store before the last reload's deferred writes landed (about one run
+in six), and now waits for each edit's `program stored` (`9c12d4a6fe`). The rule rewrites of
+`rule:errors/a-record-names-where-it-was-produced` and the reload rule's comment edit are in.
 
-The oracle, `every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit`, is red
-with its new comment edit (above `A::one`, which emits 0): a fresh compile writes two store
-entries the reloaded server never wrote. Without that edit it passes. Likely cause: a round that
-emits nothing skips or changes a write the fresh compile makes (the program list `NVSL` or the
-code records `NVSC`), or a literal's digest leaves out its addend.
-
-The sweep's nightly failures (run 49812671706, at `b0e86ef59c`): two are
-`start_cost::a_cold_code_call_on_a_large_program_stays_within_its_counted_work`. At this
-session's tree it still fails locally, `code refs` at 1 worker at 4.01 allocations per token
-against 4, but that tree held another session's uncommitted `nvs-hir`/`nvs-types` recording
-changes, so whose figure it is was not settled. Check it at a clean `HEAD` or the next nightly.
-The third is the conformance timeout under § *Next*.
+The sweep's nightly failures (run 49812671706, at `b0e86ef59c`): the two
+`start_cost::a_cold_code_call_on_a_large_program_stays_within_its_counted_work` failures
+(Windows 4.00 allocations per token over 4, macOS peak 61.68 over 59.5) predate
+`ef095ead27` and `de705af54a`, which measured 3.98 and gave macOS its own peak bound. Nothing
+more to do unless the next nightly is red. The third is the conformance timeout under § *Next*.
 
 Stage 2's Linux step times predate the lend fix; take them again. work-matrix serve `stat` is about two per file on `body` and three on `comment`; find the third
 pass before stage 8's one-per-file bound. `unload+body` at 16 copies printed `no-record`; check
@@ -774,17 +769,22 @@ Other sessions write in this tree (`nvs-hir`, `nvs-types`). Stage only your path
 
 ### Next
 
-- [ ] The oracle's two entries (`crates/nvs-cli/tests/incremental_reload.rs:1065`, the `differs`
-  assertion of `every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit`): print
-  each entry's first four bytes, then fix the write or the digest at its cause
-  (`crates/nvs-cli/src/cache/per_file.rs`, the `Pending` writes after `place_files`;
-  `crates/nvs-codegen/src/emit.rs`, `literals.digest`).
-- [ ] The rewrites: `docs/rules/errors/a-record-names-where-it-was-produced.md:1` (the line is a
-  constant plus the function's base line, written at placement, no run-time cost) and the
-  reload rule's "A body edit checks one file" paragraph, which gains the comment edit. Then
-  `bun nv rules --render`. Then stage 3 is done.
+Stage 4, in its item order. Re-find each anchor with `bun nv peek --locate <symbol>` first,
+since `nvs-lsp/src/file_key.rs` and `nvs-types` carry another session's uncommitted edits:
 
-Tests that may be red: the oracle above. Tests that read a site blob's bytes or length (the
+- [ ] `crates/nvs-cli/src/main.rs:1524` (`Grants::read`), `:2080` (`resolve_entry`) and `:1601`
+  (`package::check`): kept per program, run again only when a `require`, a probe, a listing or a
+  `package.toml` moved.
+- [ ] `crates/nvs-cli/src/cache.rs:1211` (`unit_digests`), `crates/nvs-cli/src/cache.rs:1506`
+  (`program_source`) and `crates/nvs-cli/src/cache/per_file/record.rs:217` (`lowering_keys`): one
+  hash per file per round.
+- [ ] `crates/nvs-lsp/src/file_key.rs:295` (`Surfaces::new`): kept and updated per moved file.
+- [ ] `crates/nvs-cli/src/main.rs:4139` (`watch_program_tests`): a `--watch` pass reads and parses
+  only the moved files, so `flat-watch` turns green.
+- [ ] `crates/nvs-cli/src/whole.rs:456` (`prepare`), then the unnamed 71 ms of `rest` in
+  `Compiler::compile`, the new work kinds, the `front` tests and the rule bytes, as stage 4 lists.
+
+Tests that may be red: tests that read a site blob's bytes or length (the
 header is 16 bytes now, `nvs_runtime::source`), an IR print test that expected a method's entry
 frame at line 1 (it is the method's name line now), and a stored-part test pinned to part
 format 6. Others: anything that reads the store or the `program stored` record right after a

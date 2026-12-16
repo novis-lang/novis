@@ -1737,7 +1737,10 @@ change graph ([`ide/one-change-graph-answers-every-caller`](ide.md#ide-one-chang
   one mapping with direct calls.
 
 A body edit checks one file, lowers one file, emits one function, places one file and writes one
-source-file entry at every program size. The `program reloaded` record carries those counts, with
+source-file entry at every program size. A comment edit does the same and emits only the function
+whose own lines it moved: a function below it keeps its code and its key, because its lines are an
+offset from its base line, which the placer writes
+([`errors/a-record-names-where-it-was-produced`](errors.md#errors-a-record-names-where-it-was-produced)). The `program reloaded` record carries those counts, with
 `lowered` in files, `emitted` in functions and `placed` in bytes
 ([`config/a-reload-command-checks-now-and-waits`](config.md#config-a-reload-command-checks-now-and-waits)), and `benches/scaling/compiler/reload.nvs`
 holds them flat from 55 to 440 files. Every reused function is proven equal to a fresh compile's:

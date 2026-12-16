@@ -3,6 +3,18 @@ line, and the enclosing `Class::member` where there is one — filled by the pro
 the compiler already knows, and a `Throwable`'s `location` is that same datum rather than a second
 spelling of it.
 
+**The line is a constant plus its function's base line, and the placer writes the sum.** Code placed
+per source file (`[opcache] incremental`) stores each site's line as an offset from the line of its
+function's first site. The site's line word is a data relocation against the symbol
+`nvs_line_<function>`, whose value the placer gives as that base line, with the offset as its
+addend, and a `Propagate` frame takes the same sum. So the code's bytes and its key name no line: a
+comment edit above a function places its file again and emits none of the functions below it, and
+every reader — the envelope, `location`, the backtrace, coverage and the debugger — still reads the
+line the statement is on now. Code with no call table, and a site lent into another function's
+part, bake the absolute line. **Cost:** one symbol and one `u32` per function with a site, per
+placement, freed with it, and nothing at run time, since the placer writes the sum before the code
+runs.
+
 Two spellings of "where" that could disagree would be worse than one that was missing, so there is
 one construction with two readers. A producer that has no source to give omits the field, on the
 envelope's existing rule that an absent field is omitted rather than rendered empty.
