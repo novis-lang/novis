@@ -152,6 +152,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
   `db-time-and-schema`'s stage 7, the debug build of `lsp_zero_growth` was green 66 times in eight
   copies at once. The disk test alone was green 36 times. The `target/covws` build with all four
   tests failed 13 of 64. See `tools/nv/lib/covws.ts`, `covwsCargo`.
+- **Find where a `stat` count comes from with `#[track_caller]` and one print, not by reading
+  code.** In `edit-served-in-200ms`'s stage 2, a checkpoint said a watched round stats only the
+  event's paths, and the record still counted 59 `stat`s for 21 files. A temporary
+  `#[track_caller]` on `nvs_diagnostics::work::stat` and on `stamp_of`, with an `eprintln!` of
+  `Location::caller()`, named the three passes in one run. Prove a narrowing with the count at
+  two program sizes before you tick it. See `crates/nvs-diagnostics/src/work.rs`, `stat`.
 - **Read a live-heap reading only between two passes of a background thread.** In
   `db-time-and-schema`'s stage 7, `nvs test --watch` read its heap while the revalidate thread
   hashed the watched files, and the watched-run test read -176 under load. See
