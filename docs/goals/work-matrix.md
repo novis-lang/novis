@@ -583,10 +583,16 @@ Of the second verify's six load reds, the flood is fixed and five did not reprod
 
 ### Next
 
-1. Read `looper verify`'s report. Only if it is red, fix every failure in one pass, then run it
-   once more. If a wait red from the second verify comes back (`live_edit`, `live_config`,
-   `capture_window`, `whole_hit`, `zero_growth`), read its log before any change. A longer bound
-   is not a fix.
+1. Read the last `looper verify`'s report (`.agent-tmp/verify-gate.log`). The third verify was
+   red in two binaries that passed alone, and neither reproduced beside 24 busy loops
+   (`zero_growth` 2 of 2 green, `registry_build` 1 of 1). Other projects' loops shared the machine.
+   - `zero_growth`: three kinds flat for four readings, then one step at the last: "a refused
+     access" +1782, "a template" +1784, "a stopped compile" +31601. The stopped compile matches
+     the macOS nightly's +30069, so trace it with a `blocks` build if it comes back.
+   - `registry_build`'s `an_advisory_sent_with_a_token_is_pending_for_seven_days`: no reply
+     within 30 s (`registry_build.rs:1343`). A longer bound is not a fix.
+   The fourth verify is that run once more. If it is red again in the same place, read its log
+   before any change.
 2. Then `bun nv close --goal work-matrix`, `bun nv verify --doc` and `bun nv ci --check`, each red
    fixed, before `DONE`.
 3. If a nightly's `linux-aarch64` red returns, rerun that step's plain `cargo test` of
