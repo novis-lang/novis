@@ -26,6 +26,11 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **Bisect untimed step time with markers around whole regions in one run, not one guessed
+  helper per run.** In `edit-served-in-200ms` stage 2, each `serve-mem --steps --linux` run costs
+  a ten-minute release build in WSL, and three runs timed helpers that held under 1 ms each. One
+  run with a marker before the front end, one between, and one around the back-end closure found
+  the region at once. See `crates/nvs-cli/src/steps.rs`.
 - **An environment variable set on Windows does not reach a `--linux` run, so the tool takes a
   flag for it.** In `edit-served-in-200ms` stage 1, `NOVIS_STEP_TIMES=1` had to reach the server
   inside WSL, and `lib/wsl-run.ts` forwards the arguments alone. `serve-mem --steps` sets it inside
