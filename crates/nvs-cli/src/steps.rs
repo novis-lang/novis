@@ -4,23 +4,33 @@
 //! is built: the entry, then the milliseconds this thread spent in each step.
 //!
 //! ```text
-//! steps: entry=public/index.nvs front=41.2 resolve=3.0 grants=0.4 package=0.2 check=88.0 layout=1.1 hash=0.9 lower=12.5 codegen=30.1 place=1.9 kept=0.3 store=4.4 rest=0.0
+//! steps: entry=public/index.nvs hit=0.0 front=41.2 resolve=3.0 grants=0.4 package=0.2 check=88.0 layout=1.1 hash=0.9 lower=12.5 warm=0.1 codegen=30.1 pieces=0.7 place=1.9 kept=0.3 pending=0.9 bind=0.4 parts=0.8 manifest=2.0 unit=0.5 store=4.4 free=1.2 rest=0.0
 //! ```
 //!
 //! | step | timed around |
 //! |---|---|
+//! | `hit` | a server's check of the program's stored manifest before the front end (`crate::script::Compiler::whole_hit`) |
 //! | `front` | the front end (`crate::front_end_looking`): the reads, the parse and the walk, without the steps below |
 //! | `resolve` | the `require` and `autoload` walk from the entry (`crate::resolve_entry`) |
 //! | `grants` | the namespace grant table read from the nearest `package.toml` (`Grants::read`) |
 //! | `package` | the package checks over every file the walk loaded (`nvs_types::package::check`) |
 //! | `check` | `nvs_types`'s check of the program |
+
 //! | `layout` | the class layouts (`nvs_types::build_class_layouts`) |
 //! | `hash` | the digests of the program's files (`crate::cache::unit_digests`, `program_source` and `lowering_keys`) |
 //! | `lower` | each lowering of the program into IR, the lowering's reuse of stored parts included |
+//! | `warm` | the look in the store for the unit's whole list before any code is generated (`per_file::warm_list`) |
 //! | `codegen` | the code generator, its declarations included, without the placement inside it |
+//! | `pieces` | the code of every function gathered for placement: the index of the kept pieces, a copy of each reused piece, and the literals (`per_file::compile_and_store`) |
 //! | `place` | placing a unit's code, from the store or the code generator (`crate::cache::per_file`'s `place` and `place_files`) |
-//! | `kept` | the kept pieces a placement builds for the next compile (`per_file`'s `Kept::of`) |
+//! | `kept` | the kept pieces a placement builds for the next compile (`per_file`'s `Kept::of`), with the copies of the layouts and literals it keeps |
+//! | `pending` | the store entries, list and hint encoded for a write after the swap (`per_file`'s `prepare`) |
+//! | `bind` | the unit built from its placed code: the method tables, the entry and shape maps and the class descriptions (`nvs_codegen`'s `into_unit`) |
+//! | `parts` | the lowered parts kept for the next compile and the part records prepared for the store (`Kept::keep_lowering` and `record::prepare_parts`) |
+//! | `manifest` | the program's manifest prepared for the store (`crate::whole::prepare`) |
+//! | `unit` | a server's tables built beside the unit: the routes, the query and copy sites, the debugger's and coverage's tables, and the code kept for the next compile |
 //! | `store` | each store write (`crate::cache::Cache::store` and `Cache::replace`) |
+//! | `free` | a compile freeing the code generator's output, and a server's freeing its front end's session, its checked program and its lowered program, before it returns |
 //! | `rest` | a server's compile (`crate::script::Compiler::compile`) without every step above: the time this thread spent in no other step |
 //!
 //! Each step's time is exclusive: a step timed inside another is taken out of the outer one, so
@@ -52,7 +62,7 @@
 //! `rule:programs/less-work-is-taken`). No check or bound reads it. It works in every build.
 //!
 //! Cost when unset: one cached flag read per timed call. When set: two clock reads per timed call,
-//! and nineteen words per thread.
+//! and twenty-eight words per thread.
 
 use std::cell::Cell;
 use std::fmt::Write as _;
@@ -65,6 +75,7 @@ pub(crate) const STEP_TIMES: &str = "NOVIS_STEP_TIMES";
 /// One step of a compile, as the `steps:` line names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Step {
+    Hit,
     Front,
     Resolve,
     Grants,
@@ -73,15 +84,27 @@ pub(crate) enum Step {
     Layout,
     Hash,
     Lower,
+    Warm,
     Codegen,
+    Pieces,
     Place,
     Kept,
+    Pending,
+    Bind,
+    Parts,
+    Manifest,
+    Unit,
     Store,
+    Free,
     Rest,
 }
 
+/// How many steps a `steps:` line names.
+const COUNT: usize = 22;
+
 /// The steps in the order the line prints them, with their names.
-const STEPS: [(Step, &str); 13] = [
+const STEPS: [(Step, &str); COUNT] = [
+    (Step::Hit, "hit"),
     (Step::Front, "front"),
     (Step::Resolve, "resolve"),
     (Step::Grants, "grants"),
@@ -90,10 +113,18 @@ const STEPS: [(Step, &str); 13] = [
     (Step::Layout, "layout"),
     (Step::Hash, "hash"),
     (Step::Lower, "lower"),
+    (Step::Warm, "warm"),
     (Step::Codegen, "codegen"),
+    (Step::Pieces, "pieces"),
     (Step::Place, "place"),
     (Step::Kept, "kept"),
+    (Step::Pending, "pending"),
+    (Step::Bind, "bind"),
+    (Step::Parts, "parts"),
+    (Step::Manifest, "manifest"),
+    (Step::Unit, "unit"),
     (Step::Store, "store"),
+    (Step::Free, "free"),
     (Step::Rest, "rest"),
 ];
 
@@ -118,7 +149,7 @@ thread_local! {
     /// The nanoseconds this thread spent in each step since its last line, exclusive of the
     /// steps nested in it. They are signed: a nested step ends first and takes its time out of
     /// the outer step, which adds its whole time only when it ends.
-    static SPENT: Cell<[i64; 13]> = const { Cell::new([0; 13]) };
+    static SPENT: Cell<[i64; COUNT]> = const { Cell::new([0; COUNT]) };
     /// The step this thread is timing now, which a nested step takes its time out of.
     static CURRENT: Cell<Option<Step>> = const { Cell::new(None) };
     /// [`SPENT`] for the round's steps.
@@ -239,7 +270,7 @@ pub(crate) fn round_compile<T>(work: impl FnOnce() -> T) {
 /// compiles many programs, such as a server's, calls it before each.
 pub(crate) fn reset() {
     if enabled() {
-        SPENT.with(|spent| spent.set([0; 13]));
+        SPENT.with(|spent| spent.set([0; COUNT]));
     }
 }
 
@@ -249,7 +280,7 @@ pub(crate) fn print(entry: &dyn std::fmt::Display) {
     if !enabled() {
         return;
     }
-    let times = SPENT.with(|spent| spent.replace([0; 13]));
+    let times = SPENT.with(|spent| spent.replace([0; COUNT]));
     eprintln!("{}", line("steps", entry, &STEPS, &times));
 }
 
@@ -304,12 +335,13 @@ mod tests {
 
     #[test]
     fn the_line_names_every_step_in_order() {
-        let mut times = [0; 13];
+        let mut times = [0; COUNT];
         times[Step::Check as usize] = 1_500_000;
         assert_eq!(
             line("steps", &"a.nvs", &STEPS, &times),
-            "steps: entry=a.nvs front=0.0 resolve=0.0 grants=0.0 package=0.0 check=1.5 \
-             layout=0.0 hash=0.0 lower=0.0 codegen=0.0 place=0.0 kept=0.0 store=0.0 rest=0.0"
+            "steps: entry=a.nvs hit=0.0 front=0.0 resolve=0.0 grants=0.0 package=0.0 check=1.5 \
+             layout=0.0 hash=0.0 lower=0.0 warm=0.0 codegen=0.0 pieces=0.0 place=0.0 kept=0.0 \
+             pending=0.0 bind=0.0 parts=0.0 manifest=0.0 unit=0.0 store=0.0 free=0.0 rest=0.0"
         );
     }
 
@@ -324,7 +356,7 @@ mod tests {
             return;
         };
         CURRENT.with(|current| current.set(None));
-        SPENT.with(|spent| spent.set([0; 13]));
+        SPENT.with(|spent| spent.set([0; COUNT]));
         {
             let _rest = Timer {
                 step: Step::Rest,
@@ -337,7 +369,7 @@ mod tests {
                 started: Some(inner),
             };
         }
-        let times = SPENT.with(|spent| spent.replace([0; 13]));
+        let times = SPENT.with(|spent| spent.replace([0; COUNT]));
         let secs = |step: Step| times[step as usize] / 1_000_000_000;
         assert_eq!(secs(Step::Front), 8, "{times:?}");
         assert_eq!(

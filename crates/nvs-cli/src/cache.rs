@@ -1433,7 +1433,9 @@ pub(crate) fn unit_for_kept(
         hint: per_file::hint_key(source.name, cache.env(), level),
     });
     if let Some(store) = store
-        && let Some((unit, work, kept)) = per_file::warm_list(program, store.cache, store.key, keep)
+        && let Some((unit, work, kept)) = crate::steps::timed(crate::steps::Step::Warm, || {
+            per_file::warm_list(program, store.cache, store.key, keep)
+        })
     {
         return Ok(Built {
             unit,

@@ -3676,7 +3676,10 @@ impl Compiler {
         let extensions = crate::extensions::live_manifests();
         // A program whose manifest's reads are all unchanged parses, checks and lowers nothing.
         // A miss keeps its cause for the `program loaded` record.
-        let why = match self.whole_hit(written, &real, &extensions) {
+        let hit = crate::steps::timed(crate::steps::Step::Hit, || {
+            self.whole_hit(written, &real, &extensions)
+        });
+        let why = match hit {
             Ok(hit) => return Ok(hit),
             Err(why) => why.map(|why| why.to_string()),
         };
@@ -3835,6 +3838,7 @@ impl Compiler {
                 owed,
                 ..
             } = output;
+            let tables = crate::steps::start(crate::steps::Step::Unit);
             // Under `incremental` the unit's code is held for the next compile of this path;
             // without it, whatever was held is freed.
             self.keep(written, kept);
@@ -3847,7 +3851,7 @@ impl Compiler {
                 let probes = crate::coverage::Probes::of(&lowered);
                 crate::coverage::Sites::of(probes, &checked.map).table()
             });
-            Ok(Arc::new(Compiled {
+            let compiled = Arc::new(Compiled {
                 unit: Arc::new(unit),
                 routes: Arc::new(nvs_types::crossing::runtime_routes(&checked.exprs)),
                 id,
@@ -3864,7 +3868,12 @@ impl Compiler {
                 whole: reads_whole.map(|_| Whole::Miss(why.clone())),
                 files: Mutex::default(),
                 used: AtomicBool::new(false),
-            }))
+            });
+            drop(tables);
+            // Freed here and not at the return, so the step times name what freeing costs.
+            let _free = crate::steps::start(crate::steps::Step::Free);
+            drop(lowered);
+            Ok(compiled)
         };
         let backend = || match under {
             Some(started) => nvs_codegen::stopping(self.stop_test(started), backend),
@@ -3872,7 +3881,13 @@ impl Compiler {
         };
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(backend))
             .unwrap_or_else(|panic| Err(stopped(path, &*panic)));
-        held.give_back();
+        // Freed here and not at the return, so the step times name what freeing costs.
+        {
+            let _free = crate::steps::start(crate::steps::Step::Free);
+            held.give_back();
+            drop(checked);
+            drop(looked);
+        }
         if self.outdated(under) {
             return Err(Stopped);
         }

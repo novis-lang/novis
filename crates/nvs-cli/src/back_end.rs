@@ -754,6 +754,7 @@ impl Lowering<'_> {
         }
         let mut records = records;
         let whole = count == file_count;
+        let parts = crate::steps::start(crate::steps::Step::Parts);
         // The part of each file lowered now, and the program's, are owed for the next process.
         if let (Some(keys), Some(cache), Some(part_files)) =
             (keys.as_deref(), cache, part_files(&ids, &canonical))
@@ -787,6 +788,7 @@ impl Lowering<'_> {
         } else if let (Some(kept), Some(keys)) = (kept.as_mut(), keys.as_deref()) {
             kept.keep_lowering(&lowered, keys);
         }
+        drop(parts);
         if settings.writes == Writes::Now
             && let Some(records) = records.take()
         {
@@ -795,6 +797,7 @@ impl Lowering<'_> {
         let files = nvs_diagnostics::work::so_far();
         // The program's manifest, so the next start of it unchanged reads this compile's work.
         let manifest = manifest.zip(cache).map(|(start, cache)| {
+            let _manifest = crate::steps::start(crate::steps::Step::Manifest);
             let unit = settings.unit_key(&lowered, source, cache)?;
             let served = match start.served {
                 Some(served) => Some(served().ok_or(Unwritten::NotWhole("unserved"))?),

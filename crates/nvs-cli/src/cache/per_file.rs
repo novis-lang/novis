@@ -1415,7 +1415,9 @@ pub(crate) fn warm_list(
         ..Work::default()
     };
     let layouts = keep.then(|| descriptors.layouts().clone());
-    let unit = descriptors.into_unit(Box::new(loaded));
+    let unit = crate::steps::timed(crate::steps::Step::Bind, || {
+        descriptors.into_unit(Box::new(loaded))
+    });
     // A warm hit emitted nothing, so it keeps the code records stored beside the list, and the
     // next compile emits only the functions whose IR or reads moved. Records that are missing or
     // do not decode cost the emit of each function once, never correctness.
@@ -1478,6 +1480,7 @@ pub(crate) fn compile_and_store(
             .unwrap_or_default(),
         _ => Hinted::default(),
     };
+    let pieces = crate::steps::start(crate::steps::Step::Pieces);
     let mut known: FxHashSet<Digest> = match kept {
         Some(kept) => kept.entries.clone(),
         None => hinted.into_iter().collect(),
@@ -1497,6 +1500,7 @@ pub(crate) fn compile_and_store(
     let prior = kept.map_or(&stored, |kept| &kept.records);
     let no_layouts = nvs_codegen::pieces::Layouts::default();
     let layouts = kept.map_or(&no_layouts, |kept| &kept.layouts);
+    drop(pieces);
     // A unit this process keeps is placed per source file, so its code reaches the program's
     // functions through the version's call table.
     let mut compiled = crate::steps::timed(crate::steps::Step::Codegen, || {
@@ -1509,6 +1513,7 @@ pub(crate) fn compile_and_store(
         )
     })
     .map_err(|_| 0_usize)?;
+    let pieces = crate::steps::start(crate::steps::Step::Pieces);
     // A function that was not emitted wrote none of its literals, so they come from the last
     // compile's: the code kept, or the store's entries the hint named.
     let last = kept.map_or_else(
@@ -1575,6 +1580,7 @@ pub(crate) fn compile_and_store(
     let all: Vec<&Piece> = owned.iter().collect();
     let literals = compiled.literals_for(&all);
     let resolve = this_process(&descriptors);
+    drop(pieces);
     let (loaded, placement) = if keep {
         let prior = kept.map(|kept| &kept.placement);
         let (loaded, placement) =
@@ -1592,6 +1598,7 @@ pub(crate) fn compile_and_store(
     // Only placed code is stored, so the store never holds an entry this loader refuses.
     let ask = kept.is_none();
     let (pending, probed) = store_in.map_or((None, 0), |store| {
+        let _pending = crate::steps::start(crate::steps::Step::Pending);
         prepare(store, program, &compiled, &records, &all, &mut known, ask)
     });
     let work = Work {
@@ -1611,9 +1618,14 @@ pub(crate) fn compile_and_store(
     } else {
         Provenance::Compiled
     };
+    let copies = crate::steps::start(crate::steps::Step::Kept);
     let layouts = keep.then(|| descriptors.layouts().clone());
-    let unit = descriptors.into_unit(Box::new(loaded));
+    drop(copies);
+    let unit = crate::steps::timed(crate::steps::Step::Bind, || {
+        descriptors.into_unit(Box::new(loaded))
+    });
     let kept = layouts.map(|layouts| {
+        let _kept = crate::steps::start(crate::steps::Step::Kept);
         let literals = literals
             .iter()
             .map(|literal| (literal.digest, (*literal).clone()))
@@ -1627,6 +1639,13 @@ pub(crate) fn compile_and_store(
             placement.unwrap_or_default(),
         )
     });
+    // Freed here and not at the return, so the step times name what freeing costs.
+    let free = crate::steps::start(crate::steps::Step::Free);
+    drop(literals);
+    drop(compiled);
+    drop(index);
+    drop(held);
+    drop(free);
     Ok(Built {
         unit,
         provenance,
