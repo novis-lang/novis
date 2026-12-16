@@ -607,12 +607,12 @@ Reads: `crates/nvs-cli/src/runner.rs:1050`-`:1070`, `:1670`-`:1690` and `:2180`-
 Reads: `crates/nvs-cli/src/main.rs:4070`-`:4170` and `:4341`-`:4348`;
 `crates/nvs-cli/src/cache/per_file.rs:239`-`:300`; `crates/nvs-cli/tests/test_watch.rs:135`-`:260`.
 
-- [ ] `crates/nvs-cli/src/main.rs:4096`: each pass's `Looked` takes the store
+- [x] `crates/nvs-cli/src/main.rs:4096`: each pass's `Looked` takes the store
   (`cache::from_config`) as `run_program_pass` does, and the check writes its records after the pass.
   `rule:ide/one-change-graph-answers-every-caller`.
-- [ ] `crates/nvs-cli/src/main.rs:4082`: the loop holds a `cache::Kept` beside its session and passes
+- [x] `crates/nvs-cli/src/main.rs:4082`: the loop holds a `cache::Kept` beside its session and passes
   it to the driver with `--watch`'s settings, so a pass reuses the last pass's lowering and code.
-- [ ] `crates/nvs-cli/src/main.rs:4343`: `watched_input` gives the driver's owed writes, so each pass
+- [x] `crates/nvs-cli/src/main.rs:4343`: `watched_input` gives the driver's owed writes, so each pass
   writes its parts, code and manifest under the kind `test`. Then `cargo build` and `cargo clippy
   --all-targets -- -D warnings`.
 - [ ] `crates/nvs-cli/tests/test_watch.rs:250`: beside the test there,
@@ -728,55 +728,61 @@ No `Core` member, flag or setting moves. The goal owes three `faster` entries an
 
 ### State
 
-Stages 1 to 4 are done; stage 5's code is in (`f7b464c12f`). `runner::compile`
-(`crates/nvs-cli/src/runner.rs:2274`) calls `back_end::compile` with `runner::settings` (`:1672`)
-and a `runner::Cold` (`:1663`: rows, found parts, session). The back end writes the manifest with
-the test classes. `Looked::lowers_tests` keys `Found::load` (`main.rs:1558`); `run_program_pass`
-sets it and `lowers_parts` (`main.rs:4318`). Build and clippy are green, and `test-edit` is green.
+Stages 1 to 5 are done. Stage 5 closed by moving `flat-test` (commit `0d034dd6f7`, recorded in
+§ *The floor bound*): its `lowered` red is the lending link give-up, now an item and the check
+`flat-test` of edit-served-in-200ms's stage 3, and its `store_reads` red is one-key-set's stage 7.
+`flat-commands` lists `check,watch,lsp`; edit-served-in-200ms's stage 8 adds `run` and `test` back.
 
-**`flat-test` is red, and its causes are not this stage's code.** On the work-matrix tree:
-- `test body` / `comment`: `lowered` 87 / 1287 and `store_writes` 90 / 1290. The edited
-  `src/C1/Publish.nvs` has a function that lends to a callee, and `lend_to_callees`
-  (`crates/nvs-ir/src/ownership.rs:470`) gives `None` when a lowered function lends while a stub is
-  in the program. So the link gives up and the whole program is lowered (traced: the store's parts
-  were found, and `ownership::run` gave `None`). The same step makes the stage 1 rows `serve body`
-  81 / 1281 and `run body` 32 / 32 (flat only because `cli.nvs` reaches 32 files). This is
-  edit-served-in-200ms's "a comment edit was seen to lower many files, which nothing explains yet",
-  and its § "Whole-program steps of an incremental compile".
-- `run` and `test` `body` / `comment`: `store_reads` is above one per loaded file (run 97 for 32,
-  test 259 for 178). Each file reads its check record and its lowered part as two entries. `run`
-  was at 97 in stage 1's table already; `test` rose from 169 when it began reading parts.
+Stage 6's code is in, unverified beyond build and clippy (both green):
+- `watch_program_tests` (`crates/nvs-cli/src/main.rs`, the loop) opens the store each pass
+  (`looked.store`, `looked.lowers_tests`), so the check seeds from and writes records. It keeps
+  `kept: Option<cache::Kept>` and the configuration files across passes, and arms the trace with
+  `program.watched(&looked, ..)` (`Watched::new` now borrows the `Looked`), so the manifest can
+  read the same `Looked` after the arm.
+- `watched_input` gives a `runner::Cold { rows, kept: Some(&mut kept) }` and a `back_end::Manifest`
+  for a `.nvs` entry with a store where `reads_whole` allows.
+- `runner::Cold` has a lifetime and a `kept` slot; `runner::compile` takes the slot's `Kept`,
+  compiles under `runner::watched(settings)` (keep on, `PerFileWhenKept`), keys with the store's
+  environment or `id_env` with no store, and puts `Output::kept` back in the slot.
+- Not done by choice: `looked.lowers_parts` stays false under `--watch`, so the check decodes every
+  file's facts and the first pass reads no stored part (it lowers every file, as before). The
+  session that decodes facts is the loop's, and `Cold.session` would take it. If `flat-watch`
+  needs the first pass cheaper, give `runner::compile` the session back through the slot.
 
 ### Next
 
-Close stage 5 by moving `flat-test`, as § *The floor bound* allows for a column a later goal owns.
-Record it under § *Standing decisions*:
-- [ ] `docs/goals/one-back-end.md:82`: remove the check `flat-test`, and add it to
-  `docs/goals/edit-served-in-200ms.md` stage 3 (`:436`, the check `comment` at `:62`) with the
-  lending cause above, so that stage fixes `lend_to_callees` for a link with stubs. Name the
-  `store_reads` cause in `docs/goals/one-key-set.md` (one read per file for the record and part,
-  or a bound the work-matrix tool states otherwise) and in that check's prose.
-- [ ] `docs/goals/one-back-end.md:121`: stage 9's `flat-commands` drops `run` and `test` from its list for the same reasons,
-  and name it in edit-served-in-200ms's stage 8 (`:548`), which adds them back.
-- [ ] `docs/goals/one-back-end.md:25`: stage 5 `status: done`, then stage 6 (`nvs test --watch`).
-  `crates/nvs-cli/src/main.rs:4394`: `watched_input` passes `cold: None`; stage 6 gives it a
-  `Cold` and a `Kept`.
+- [ ] `crates/nvs-cli/tests/test_watch.rs:250`: write `a_watched_pass_after_a_body_edit_lowers_and_emits_one_file`
+  and `a_test_run_after_a_watched_run_checks_no_file`, then run the check `watch` once by its test
+  names, and `cargo test --test zero_growth a_watched_test_run_grows_nothing` once.
+- [ ] `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md:63`: the stage 6 rewrites
+  (`:63`, `:137`, and `docs/rules/ide/one-change-graph-answers-every-caller.md:123`), then
+  `bun nv rules --render`.
+- [ ] `tools/nv/cmd/work-matrix.ts:1`: the check `flat-watch`. Stage 1 expects `reused` to stay red
+  (a relink counts every reused function), which moves `watch` out of `flat-commands` to
+  edit-served-in-200ms as § *The floor bound* says.
 
-Expected red: none known. `whole_hit`'s `test` counts and `start_cost`'s `test` row bound no
-`lowered=` that dropped.
+Expected red: possibly the existing `test_watch` cases, since a watched pass now places per file
+with a call table and writes to the store; none ran this session.
 
 ### Backlog
 
-**The push run 49705229705's failures**, at `b0e86ef59c`, read by a `reader` subagent, not fixed:
+**The nightly run 49663645767's two failures (sha `733fe0abd7`) are fixed on HEAD**, read by a
+`reader` subagent: `miri units (nvs-stdlib 15/18)` timed out on
+`multipart::tests::a_part_header_block_one_byte_over_its_limit_is_refused`, fixed by `118776b43e`
+(61-byte pieces under Miri); `test / linux-aarch64` failed
+`serve::tests::unfinished_heads_past_the_servers_memory_are_closed_and_a_request_is_still_answered`
+by 0.8 % over its bound, the double count `01481a5861` fixed. Neither was rerun; a second failure
+of either on a later nightly is a new bug.
+
+**The push run 49705229705's failures**, at `b0e86ef59c`, not fixed:
 - `test / windows-x86_64 (tests 2/3)`: `start_cost`
   `a_cold_code_call_on_a_large_program_stays_within_its_counted_work`
   (`crates/nvs-cli/tests/start_cost.rs:630`): "`code refs` at 1 worker(s): allocations per token
-  is 4.00, over 4". A count, so likely real and small, possibly from stage 2 or 3's driver. Stage
-  11's gate owns it if the next nightly still shows it.
+  is 4.00, over 4". Stage 11's gate owns it if the next nightly still shows it.
 - `cost guards / macos-aarch64`: `release_soak`
   `the_release_allocator_serves_the_corpus_while_cores_rest` (`release_soak.rs:845`): 1 of 76,480
-  responses differed, for `late-init-a-second-task-waits-for-the-first.nvst`. Likely a late-init
-  race under load; a second failure on that case is a bug.
+  responses differed, for `late-init-a-second-task-waits-for-the-first.nvst`. A second failure on
+  that case is a bug.
 
 **The call sites stage 7 deletes or moves**, at HEAD `b0e86ef59c` (an `Explore` list; `(test)` is a
 test or fixture). Stage 3 removed `nvs run`'s own: `lower_checked`, `Parts` and its `lower`,

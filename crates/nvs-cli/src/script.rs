@@ -4062,7 +4062,7 @@ impl Watched {
     /// is left out: no edit can reach it.
     pub(crate) fn new(
         written: &Path,
-        looked: crate::Looked,
+        looked: &crate::Looked,
         started: SystemTime,
         synthesized: bool,
         dirs: &[PathBuf],
@@ -4072,7 +4072,7 @@ impl Watched {
             reads,
             mut listed,
             probes,
-        } = looks(&looked, synthesized.then_some(written), started);
+        } = looks(looked, synthesized.then_some(written), started);
         listed.extend(dirs.iter().map(|dir| Listed {
             dir: dir.clone(),
             stamp: vouching(stamp_of(dir), started),
@@ -5192,7 +5192,7 @@ mod tests {
         let looked = looked_at("<?nvs\necho 1;\n");
         rerun.arm(super::Watched::new(
             &entry,
-            looked,
+            &looked,
             SystemTime::now(),
             false,
             &[],
@@ -5210,7 +5210,7 @@ mod tests {
         };
         rerun.arm(super::Watched::new(
             &entry,
-            looked,
+            &looked,
             SystemTime::now(),
             false,
             &[],

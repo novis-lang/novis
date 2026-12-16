@@ -4138,6 +4138,13 @@ fn watch_program_tests(
     };
     let rerun = script::Rerun::start(&tree.snapshot.config);
     let mut session = Some(nvs_lsp::Session::lean());
+    // The code and lowering of the last pass, which the next one reuses.
+    let mut kept = None;
+    let config = whole::Config {
+        origins: &tree.snapshot.origins,
+        sources: &tree.sources,
+    }
+    .files();
     loop {
         let program = match Program::named_by(path) {
             Ok(Some(program)) => program,
@@ -4153,6 +4160,10 @@ fn watch_program_tests(
         let started = std::time::SystemTime::now();
         let mut looked = Looked::with_session(session.take(), std::collections::HashSet::new());
         looked.reused = true;
+        // The store's records seed the first pass, and every pass writes the records of the
+        // files it checked, so `nvs test` after the watch checks no file.
+        looked.store = cache::from_config(&tree.snapshot.config);
+        looked.lowers_tests = true;
         let checked = program.front_end(
             setup.manifests.clone(),
             setup.backtracking,
@@ -4163,7 +4174,7 @@ fn watch_program_tests(
         if looked.read.is_empty() && looked.missed.is_empty() {
             return match checked {
                 Ok(checked) => run_checked_pass(
-                    watched_input(checked, flags.count),
+                    watched_input(checked, flags.count, runner::Cold::default(), None),
                     &program,
                     tree,
                     &setup,
@@ -4184,13 +4195,31 @@ fn watch_program_tests(
                 _ => "files",
             }
         );
-        let stop = rerun.arm(program.watched(looked, started));
+        let stop = rerun.arm(program.watched(&looked, started));
+        // A folder's entry is made in memory, so only a `.nvs` file has a manifest.
+        let entry = match &program {
+            Program::File(path) => Some(path.as_path()),
+            Program::Directory { .. } => None,
+        };
+        let manifest = entry
+            .filter(|_| looked.store.is_some() && runner::reads_whole(flags, select, coverage))
+            .map(|entry| back_end::Manifest {
+                entry,
+                looked: &looked,
+                config: &config,
+                served: None,
+            });
+        let cold = runner::Cold {
+            rows: looked.rows,
+            kept: Some(&mut kept),
+            ..runner::Cold::default()
+        };
         let code = match checked {
             Ok(checked) => {
                 let mut flags = flags.clone();
                 flags.stop = Some(stop);
                 run_checked_pass(
-                    watched_input(checked, flags.count),
+                    watched_input(checked, flags.count, cold, manifest),
                     &program,
                     tree,
                     &setup,
@@ -4368,6 +4397,7 @@ fn run_program_pass(
         rows: looked.rows,
         found: looked.parts.take(),
         session: looked.session.take(),
+        kept: None,
     };
     let config = whole::Config {
         origins: &tree.snapshot.origins,
@@ -4390,12 +4420,20 @@ fn run_program_pass(
 }
 
 /// A `--watch` pass's suite: its check, with `--count`'s line, which the runner prints once the
-/// suite is compiled, and no manifest, since the watch keeps its session between passes.
-fn watched_input(checked: Checked, count: bool) -> runner::Input<'static> {
+/// suite is compiled, and `cold`, which holds the code and lowering the watch keeps between
+/// passes. A pass writes its parts, its code and, with `manifest`, the program's manifest, so
+/// `nvs test` after the watch starts from them. The watch reads no manifest, because it needs
+/// the reads of the session it keeps.
+fn watched_input<'a>(
+    checked: Checked,
+    count: bool,
+    cold: runner::Cold<'a>,
+    manifest: Option<back_end::Manifest<'a>>,
+) -> runner::Input<'a> {
     let line = count.then(|| checked.count_line(None));
     runner::Input::Checked {
         checked: Box::new(checked),
-        cold: None,
+        cold: Some(Box::new((cold, manifest))),
         line,
     }
 }
@@ -4634,7 +4672,7 @@ impl Program {
     /// What `--watch` checks after a pass whose compile began at `started`
     /// and looked at `looked`. A folder of programs also has the folders its
     /// files are in checked, so a new file starts a pass too.
-    fn watched(&self, looked: Looked, started: std::time::SystemTime) -> script::Watched {
+    fn watched(&self, looked: &Looked, started: std::time::SystemTime) -> script::Watched {
         match self {
             Self::File(path) => script::Watched::new(path, looked, started, false, &[]),
             Self::Directory { dir, files } => {

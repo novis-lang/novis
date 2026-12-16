@@ -1659,11 +1659,27 @@ fn suited_of(
 /// What a cold start's compile reads past the check: the check's hash of every row, the lowered
 /// parts it found, and the session that decodes the facts of a file lowered again. Empty where
 /// the start has no store or keeps no session, and then every file is lowered.
+///
+/// `kept` is `nvs test --watch`'s: the code and lowering its last pass kept, which this pass
+/// reuses and replaces with its own. With it, the suite compiles under [`watched`]'s settings.
 #[derive(Default)]
-pub(crate) struct Cold {
+pub(crate) struct Cold<'a> {
     pub(crate) rows: Option<[u8; 32]>,
     pub(crate) found: Option<crate::cache::record::Found>,
     pub(crate) session: Option<nvs_lsp::Session>,
+    pub(crate) kept: Option<&'a mut Option<crate::cache::Kept>>,
+}
+
+/// `settings` under `nvs test --watch`: each function's code and each file's lowering kept for
+/// the next pass, and the code placed per file with a call table, so one file's code is
+/// replaced alone. **Memory:** the kept code and lowering of the one watched program, about
+/// what a development server keeps for it, freed when the watch ends.
+pub(crate) const fn watched(settings: crate::back_end::Settings) -> crate::back_end::Settings {
+    crate::back_end::Settings {
+        keep: true,
+        placement: crate::back_end::Placement::PerFileWhenKept,
+        ..settings
+    }
 }
 
 /// The back end settings `nvs test` compiles its suite under: test code lowered, one mapping,
@@ -1709,7 +1725,7 @@ pub(crate) enum Input<'a> {
     /// is written from, where the start keeps one.
     Checked {
         checked: Box<crate::Checked>,
-        cold: Option<Box<(Cold, Option<crate::back_end::Manifest<'a>>)>>,
+        cold: Option<Box<(Cold<'a>, Option<crate::back_end::Manifest<'a>>)>>,
         /// With `--count`, the front end's `compile:` line, printed once the suite is compiled
         /// with the files lowered and what code generation did.
         line: Option<String>,
@@ -2275,7 +2291,7 @@ fn compile(
     checked: &mut crate::Checked,
     settings: crate::back_end::Settings,
     cache: Option<&crate::cache::Cache>,
-    cold: Cold,
+    cold: Cold<'_>,
     manifest: Option<crate::back_end::Manifest<'_>>,
     id_env: nvs_config::cache::EnvHash,
 ) -> Result<Compiled, String> {
@@ -2283,15 +2299,27 @@ fn compile(
         rows,
         found,
         mut session,
+        kept: mut slot,
     } = cold;
+    let settings = if slot.is_some() {
+        watched(settings)
+    } else {
+        settings
+    };
+    // The last pass's code and lowering. A pass that fails keeps nothing, and the next one
+    // lowers every file again.
+    let kept = slot.as_deref_mut().and_then(Option::take);
     let input = crate::back_end::Input {
         source: crate::cache::test_program_source(&checked.program_files(), &checked.grants),
         rows,
         found,
         records: None,
         cache,
-        kept: None,
-        env: cache.map(crate::cache::Cache::env),
+        kept: kept.as_ref(),
+        // A watch keeps its lowering with no store too, keyed under the program's environment.
+        env: cache
+            .map(crate::cache::Cache::env)
+            .or(settings.keep.then_some(id_env)),
     };
     let mut complete = |checked: &mut crate::Checked| {
         session
@@ -2319,8 +2347,12 @@ fn compile(
         work,
         unwritten,
         files,
+        kept: next,
         ..
     } = output;
+    if let Some(slot) = slot {
+        *slot = next;
+    }
     let probes = match settings.whole {
         Some(crate::back_end::Whole::Coverage | crate::back_end::Whole::Mutation) => {
             crate::coverage::Probes::of(&program)
