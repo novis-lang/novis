@@ -1061,6 +1061,10 @@ session the bullets it ranks highest for the live goal, and names how many more 
   See `benches/members/README.md` and `benches/members/core/Session/get.scale.nvs`.
 
 ## Running things
+- **`Program::front_end` takes `looked.store`, so read whether there is a store before it runs.** In
+  `one-back-end`'s stage 6, `nvs test --watch` tested `looked.store.is_some()` after the front end,
+  and no pass ever wrote a manifest. Build and clippy were green, and only a test of the next start
+  showed `whole=miss why=none`. See `watch_program_tests` in `crates/nvs-cli/src/main.rs`.
 - **A wake that seems lost on a core may be a wake at the back of a long run queue.** In
   `wire-memory-bounded`'s stage 2, shed connections were woken and `drain_wakes` moved each to
   ready, but a dozen freshly accepted connections ran first and each read a whole head. Trace

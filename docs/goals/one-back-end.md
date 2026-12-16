@@ -26,7 +26,7 @@ stages:
     context: [crates/nvs-cli/src/back_end.rs, crates/nvs-cli/src/runner.rs, crates/nvs-cli/src/main.rs, crates/nvs-cli/tests/warm_start.rs]
   - id: 6
     title: "nvs test --watch keeps its compile state and opens the store"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/back_end.rs, crates/nvs-cli/src/main.rs, crates/nvs-cli/src/cache/per_file.rs, crates/nvs-cli/tests/test_watch.rs, docs/rules/ide/one-change-graph-answers-every-caller.md]
   - id: 7
     title: "the duplicated fallbacks, retries, part writers and manifest readers are gone"
@@ -85,11 +85,6 @@ checks:
     run: [cargo, test, --test, test_watch]
     tests: [a_watched_pass_after_a_body_edit_lowers_and_emits_one_file, a_test_run_after_a_watched_run_checks_no_file, a_watched_run_checks_each_changed_file_once]
     timeout: 3600
-  - id: flat-watch
-    stage: 6
-    name: "a watched pass after a one-file body or comment edit does the same work at 1 and 16 copies"
-    run: [bun, nv, work-matrix, --copies, "1,16", --max-flat, watch]
-    timeout: 3600
   - id: one-back-end
     stage: 7
     name: "only the back end lowers, emits and places a program, each command passes the settings it had, and a compile with no store places its pieces and writes nothing"
@@ -115,8 +110,8 @@ checks:
     timeout: 1800
   - id: flat-commands
     stage: 9
-    name: "nvs check, nvs test --watch and the editor each do the same work after a one-file body or comment edit at 1 and 16 copies"
-    run: [bun, nv, work-matrix, --copies, "1,16", --max-flat, "check,watch,lsp"]
+    name: "nvs check and the editor each do the same work after a one-file body or comment edit at 1 and 16 copies"
+    run: [bun, nv, work-matrix, --copies, "1,16", --max-flat, "check,lsp"]
     timeout: 3600
     floor: true
     from: work-matrix
@@ -395,6 +390,19 @@ driver, `flat-test` stayed red for two causes that are later goals' columns, nev
   its check record and its lowered part as two store entries. Which records and parts a command reads
   is one-key-set's, and its stage 7 settles it.
 
+**`flat-watch` moved, and `watch` left `flat-commands`** (stage 6). With the watch on the driver, a
+body edit places one file and reads one store entry (78 / 1128 and 82 / 1132 before). Three causes
+keep `watch body` red, and none is this goal's work:
+- `lowered` 87 / 1287 and `store_writes` 90 / 1290: the lending link give-up above, the same figures
+  as `test body`.
+- `parsed` 88 / 1288 and `read` 86 / 1286: each pass reads and parses every file again, as stage 1
+  measured before this goal, where a server's body edit parses one. That is a front-end
+  whole-program step, edit-served-in-200ms's stage 4.
+- `reused` 825 / 13005: a relink counts every reused function, as stage 1 expected, and `serve body`
+  grows the same way under that goal's `flat-serve`.
+So the check `flat-watch` is edit-served-in-200ms's, in its stage 4, and its stage 8 adds `watch`
+back to `flat-commands`.
+
 **Rule rewrites, each in the stage that lands its code, mirrored with `bun nv rules --render`.**
 - Stage 5, `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md:107`-`:109` ("every
   caller that lowers the whole program, `nvs check`, `nvs test` and the editor") and `:119`
@@ -615,15 +623,16 @@ Reads: `crates/nvs-cli/src/main.rs:4070`-`:4170` and `:4341`-`:4348`;
 - [x] `crates/nvs-cli/src/main.rs:4343`: `watched_input` gives the driver's owed writes, so each pass
   writes its parts, code and manifest under the kind `test`. Then `cargo build` and `cargo clippy
   --all-targets -- -D warnings`.
-- [ ] `crates/nvs-cli/tests/test_watch.rs:250`: beside the test there,
+- [x] `crates/nvs-cli/tests/test_watch.rs:250`: beside the test there,
   `a_watched_pass_after_a_body_edit_lowers_and_emits_one_file` and
   `a_test_run_after_a_watched_run_checks_no_file`. Then run the check `watch` once, by its test names,
   and `cargo test --test zero_growth a_watched_test_run_grows_nothing` once.
-- [ ] `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md:63` and `:137`, and
+- [x] `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md:63` and `:137`, and
   `docs/rules/ide/one-change-graph-answers-every-caller.md:123`: the stage 6 rewrites. Then
   `bun nv rules --render`.
-- [ ] `tools/nv/cmd/work-matrix.ts:1`: the check `flat-watch` is green
-  (`bun nv work-matrix --copies 1,16 --max-flat watch`).
+- [x] `tools/nv/cmd/work-matrix.ts:1`: the check `flat-watch` is green
+  (`bun nv work-matrix --copies 1,16 --max-flat watch`). Moved: its red columns are later goals'
+  (§ *The floor bound*, the paragraph on `flat-watch`).
 
 ### 7. the duplicated fallbacks, retries, part writers and manifest readers are gone
 
@@ -698,8 +707,8 @@ Reads: `crates/nvs-lsp/src/document.rs:2240`-`:2362`; `crates/nvs-lsp/src/graph.
 - [ ] `docs/rules/ide/one-change-graph-answers-every-caller.md:46`: the stage 9 rewrite. Then
   `bun nv rules --render`.
 - [ ] `tools/nv/cmd/work-matrix.ts:1`: the check `flat-commands` is green
-  (`bun nv work-matrix --copies 1,16 --max-flat check,watch,lsp`; `run` and `test` left the list in
-  stage 5, § *The floor bound*), and it joins the floor
+  (`bun nv work-matrix --copies 1,16 --max-flat check,lsp`; `run` and `test` left the list in
+  stage 5 and `watch` in stage 6, § *The floor bound*), and it joins the floor
   with this stage, as § *The floor bound* says. A `flat-<command>` floor check that work-matrix's
   stage 4 added for one of these commands leaves the floor in the same slice, since `flat-commands`
   covers it. A goal check `flat-test`, `flat-watch` or `flat-check` of this goal is a subset of it and
@@ -728,41 +737,43 @@ No `Core` member, flag or setting moves. The goal owes three `faster` entries an
 
 ### State
 
-Stages 1 to 5 are done. Stage 5 closed by moving `flat-test` (commit `0d034dd6f7`, recorded in
-§ *The floor bound*): its `lowered` red is the lending link give-up, now an item and the check
-`flat-test` of edit-served-in-200ms's stage 3, and its `store_reads` red is one-key-set's stage 7.
-`flat-commands` lists `check,watch,lsp`; edit-served-in-200ms's stage 8 adds `run` and `test` back.
+Stages 1 to 6 are done. `flat-commands` lists `check,lsp`: `run` and `test` moved in stage 5 and
+`watch` in stage 6, each to edit-served-in-200ms, whose stage 8 adds them back (§ *The floor bound*).
 
-Stage 6's code is in, unverified beyond build and clippy (both green):
-- `watch_program_tests` (`crates/nvs-cli/src/main.rs`, the loop) opens the store each pass
-  (`looked.store`, `looked.lowers_tests`), so the check seeds from and writes records. It keeps
-  `kept: Option<cache::Kept>` and the configuration files across passes, and arms the trace with
-  `program.watched(&looked, ..)` (`Watched::new` now borrows the `Looked`), so the manifest can
-  read the same `Looked` after the arm.
-- `watched_input` gives a `runner::Cold { rows, kept: Some(&mut kept) }` and a `back_end::Manifest`
-  for a `.nvs` entry with a store where `reads_whole` allows.
-- `runner::Cold` has a lifetime and a `kept` slot; `runner::compile` takes the slot's `Kept`,
-  compiles under `runner::watched(settings)` (keep on, `PerFileWhenKept`), keys with the store's
-  environment or `id_env` with no store, and puts `Output::kept` back in the slot.
-- Not done by choice: `looked.lowers_parts` stays false under `--watch`, so the check decodes every
-  file's facts and the first pass reads no stored part (it lowers every file, as before). The
-  session that decodes facts is the loop's, and `Cold.session` would take it. If `flat-watch`
-  needs the first pass cheaper, give `runner::compile` the session back through the slot.
+Stage 6 closed in commit `0f5e6fd601`:
+- The watch never wrote a manifest: it read `looked.store.is_some()` after the front end had taken
+  the store. It now reads `stored` before the front end (`watch_program_tests`).
+- The watch's manifest names a unit placed per file with a call table, which `nvs test`'s
+  one-mapping hit refused (`why=unit`). `run_program_pass` now calls `whole::hit_placed` with a
+  closure: `cache::listed_unit`, then `cache::kept_unit(.., true)`. `per_file::place` refuses
+  table code by its doc, so the order is safe. Stage 7's one reader takes this closure in when
+  it moves the placement into the settings.
+- `test_watch.rs`: `a_watched_pass_after_a_body_edit_lowers_and_emits_one_file` (replaces
+  `a_watched_pass_counts_its_lowering_and_code_with_count`) and
+  `a_test_run_after_a_watched_run_checks_no_file`. All five cases green, and
+  `zero_growth a_watched_test_run_grows_nothing` green.
+- `flat-watch` ran red and moved (§ *The floor bound*, its paragraph). `watch body` now places
+  1 / 1 and reads 1 / 1 store entry. `lowered`, `store_writes`, `parsed`, `read` and `reused`
+  stay red, for later goals' causes.
+- Still by choice: `looked.lowers_parts` stays false under `--watch`, so the first pass decodes
+  every file's facts and lowers every file.
 
 ### Next
 
-- [ ] `crates/nvs-cli/tests/test_watch.rs:250`: write `a_watched_pass_after_a_body_edit_lowers_and_emits_one_file`
-  and `a_test_run_after_a_watched_run_checks_no_file`, then run the check `watch` once by its test
-  names, and `cargo test --test zero_growth a_watched_test_run_grows_nothing` once.
-- [ ] `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md:63`: the stage 6 rewrites
-  (`:63`, `:137`, and `docs/rules/ide/one-change-graph-answers-every-caller.md:123`), then
-  `bun nv rules --render`.
-- [ ] `tools/nv/cmd/work-matrix.ts:1`: the check `flat-watch`. Stage 1 expects `reused` to stay red
-  (a relink counts every reused function), which moves `watch` out of `flat-commands` to
-  edit-served-in-200ms as § *The floor bound* says.
+Stage 7, in order. First re-run the Backlog's call-site search with `Grep`: `lower_checked` and
+`record::Parts` are already gone (stages 3 and 5), so several items may only need a check.
+- [ ] `crates/nvs-cli/src/script.rs:3135` (the `whole` choice) and `crates/nvs-cli/src/main.rs:1901`
+  (`lower_program_reusing` outside the driver): every lowering outside `back_end.rs` is gone, with
+  any rest of the two stub retries.
+- [ ] `crates/nvs-cli/src/whole.rs:598` (`hit`) and `:445` (`write`): one reader, `hit_placed`, with
+  the placement from the settings. It takes `run_program_pass`'s listed-then-kept closure
+  (`crates/nvs-cli/src/main.rs:4356`, the `placed` closure).
+- [ ] `crates/nvs-cli/src/cache.rs:1374` (`unit_for_kept`): § *The JIT stops being a mode*. Read
+  `script::debug_unit` first.
+- [ ] `crates/nvs-cli/src/back_end.rs:1`: its three tests, then the rule rewrite and the check
+  `one-back-end`.
 
-Expected red: possibly the existing `test_watch` cases, since a watched pass now places per file
-with a call table and writes to the store; none ran this session.
+Expected red: none. Nothing but the named watch tests and `a_watched_test_run_grows_nothing` ran.
 
 ### Backlog
 

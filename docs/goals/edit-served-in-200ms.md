@@ -68,6 +68,11 @@ checks:
     name: "nvs run and nvs test after a one-file body or comment edit do the same work at 1 and 16 copies"
     run: [bun, nv, work-matrix, --copies, "1,16", --max-flat, "run,test"]
     timeout: 3600
+  - id: flat-watch
+    stage: 4
+    name: "a watched pass after a one-file body or comment edit does the same work at 1 and 16 copies"
+    run: [bun, nv, work-matrix, --copies, "1,16", --max-flat, watch]
+    timeout: 3600
   - id: front
     stage: 4
     name: "a body edit resolves no entry, reads no grants, checks no package, hashes only its own file and builds only its own file's surfaces"
@@ -484,6 +489,11 @@ count at 1 and 16 copies under `nvs serve`, `nvs test --watch` and the editor, a
 - [ ] `crates/nvs-lsp/src/graph.rs:592` and `crates/nvs-lsp/src/file_key.rs:220` (`Surfaces::new`):
   kept per program and updated for the files whose rows moved; `nvs check` still builds it once.
   `rule:ide/one-change-graph-answers-every-caller`.
+- [ ] `crates/nvs-cli/src/main.rs` (`watch_program_tests`): a pass of `nvs test --watch` reads and
+  parses only the files that moved. On the work-matrix tree, `watch body` parses 88 / 1288 and reads
+  86 / 1286, where `serve body` parses 1. one-back-end moved the check `flat-watch` here for this
+  cause, the lending cause of stage 3 (`lowered`, `store_writes`) and the relink count `reused`,
+  which `flat-serve` meets too. Then the check `flat-watch` is green.
 - [ ] `crates/nvs-diagnostics/src/work.rs:40`: the kinds the check `front` reads (hashes, entry
   resolves, package checks, surfaces builds) join the count line now, per § *New counts join the line
   where they turn flat*. `rule:testing/bench-counters`.
@@ -566,7 +576,9 @@ lowering and the code generator.
   the floor with this stage. If work-matrix's stage 4 already put a `flat-serve` with this command in
   the floor, it is the same check, and this stage confirms it green and drops the copy from this
   file's front matter. `flat-commands` is green too, with any command one-back-end moved out of its
-  list added back: `run` and `test` (moved in its stage 5, for the lending cause of stage 3) (§ *The floor checks, as work-matrix named them*).
+  list added back: `run` and `test` (moved in its stage 5, for the lending cause of stage 3) and
+  `watch` (moved in its stage 6, for that cause and stage 4's watch parse)
+  (§ *The floor checks, as work-matrix named them*).
 - [ ] `benches/scaling/compiler/reload.nvs:1`: a comment edit beside the body edit, held flat from
   55 to 440 files.
 - [ ] The checks `served-watched`, `served-reloaded` and `first-after-idle`, each run once. A red one
