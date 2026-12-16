@@ -2000,6 +2000,41 @@ fn a_class_name_literal_in_a_library_reads_whether_the_program_declares_the_clas
     drop(fs::remove_dir_all(&dir));
 }
 
+/// A property whose `get` hook reads its own value may be read in a subclass's constructor only
+/// once `parent::constructor` gave it one. An edit of the hook in the parent's file makes the
+/// subclass's constructor, whose file did not change, fail to compile.
+#[test]
+fn a_hook_that_starts_to_read_its_property_is_checked_in_each_subclass() {
+    let base = |get: &str| {
+        format!(
+            "<?nvs\nabstract class Base {{\n    public int $count {{\n        get => {get};\n    }}\n\n    public function constructor() {{\n        $this->count = 1;\n    }}\n}}\n"
+        )
+    };
+    let dir = library_tree(
+        "hook-reads-its-property",
+        "",
+        "require './base.nvs';\nrequire './child.nvs';\n\necho (new Child())->count, \"\\n\";\n",
+        "",
+    );
+    write(&dir, "base.nvs", &base("5"));
+    write(
+        &dir,
+        "child.nvs",
+        "<?nvs\nclass Child extends Base {\n    public function constructor() {\n        echo $this->count, \"\\n\";\n        parent::constructor();\n    }\n}\n",
+    );
+    let data = nvs_repo::scratch_private("warm-hook-reads-its-property");
+    assert_eq!(ran(&dir, &data, "blog.nvs"), "5\n5\n");
+    write(&dir, "base.nvs", &base("$this->count"));
+    let out = nvs(&dir, &data, &["run", "blog.nvs"]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        out.status.code() != Some(0) && stderr.contains("child.nvs"),
+        "{}{stderr}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    drop(fs::remove_dir_all(&dir));
+}
+
 /// The ways of starting the tree [`every_command_after_any_other_does_the_work_it_does_after_itself`]
 /// crosses: a program check, a folder check, a run, a test run and a server's start.
 const ORDERED: [&str; 5] = ["check", "folder", "run", "test", "serve"];

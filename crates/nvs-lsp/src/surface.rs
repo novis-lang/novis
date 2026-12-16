@@ -40,9 +40,11 @@
 //!   [`Kind::AbstractMethod`] without a body), property ([`Kind::Property`],
 //!   promoted constructor parameters included), constant ([`Kind::Constant`])
 //!   and enum case ([`Kind::Case`]): its doc comment, modifiers, type, default,
-//!   value and signature, whether a method yields, and the property a method
+//!   value and signature, whether a method yields, the property a method
 //!   returns when its whole body is `return $this->p;`, which a direct call
-//!   of it reads in place of the call. A case without a value
+//!   of it reads in place of the call, and whether a property's hooks read
+//!   its own value, which decides the constructors that must give it one in
+//!   its class and in each subclass. A case without a value
 //!   takes the last written value plus its distance from it, so its row has
 //!   that value's text and the distance: inserting a case changes the rows of
 //!   the cases whose value moved.
@@ -65,7 +67,8 @@
 //! that end the members and cases it cut, for the same reason. Whether a
 //! method has a body is in its kind, whether it yields is one byte of its
 //! row, and the property its body returns, where it is one, follows that
-//! byte. The text is written without its whitespace and its `//`, `#` and `/* */`
+//! byte. A property whose hooks read its own value has one byte for it
+//! ([`nvs_syntax::ast::hooks_read_slot`]). The text is written without its whitespace and its `//`, `#` and `/* */`
 //! comments, which the grammar never reads. Each run of them between two
 //! tokens is written as one gap byte, so `public function` and
 //! `publicfunction` still differ. A blank line, an indent, a space at the end
@@ -109,8 +112,9 @@ use std::sync::Arc;
 use nvs_config::cache::{Digest, content_hash};
 use nvs_diagnostics::{Diagnostics, SourceMap, Span};
 use nvs_syntax::ast::{
-    AttributeGroup, ClassMember, ClassMemberKind, DocComment, EnumDecl, Modifier, Param,
-    PropertyHookBody, Stmt, StmtKind, Visibility, is_generator_body, returned_property,
+    AttributeGroup, ClassMember, ClassMemberKind, DocComment, EnumDecl, ExprKind, MemberName,
+    Modifier, Param, PropertyHookBody, Stmt, StmtKind, Visibility, hooks_read_slot,
+    is_generator_body, returned_property,
 };
 use nvs_syntax::{Trivia, TriviaKind};
 
@@ -989,6 +993,25 @@ impl<'a> Surface<'a> {
                         }));
                     let mut cuts = self.take_cuts(groups.clone());
                     let attrs = self.groups(groups);
+                    // Whether a hook reads the property's own value decides which
+                    // constructors must give it one, in this class and below it.
+                    let own = name.trim_start_matches('$');
+                    let reads_slot = hooks_read_slot(property, &|e| {
+                        matches!(
+                            &e.kind,
+                            ExprKind::PropertyAccess {
+                                object,
+                                property: MemberName::Ident(span),
+                                ..
+                            } if matches!(
+                                &object.expr().kind,
+                                ExprKind::Variable(var) if self.slice(*var) == "$this"
+                            ) && self.slice(*span).trim_start_matches('$') == own
+                        )
+                    });
+                    if reads_slot {
+                        self.spare.out.push(b'r');
+                    }
                     for hook in hooks {
                         match &hook.body {
                             Some(PropertyHookBody::Expr(expr)) => {

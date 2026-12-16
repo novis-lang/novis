@@ -2885,9 +2885,8 @@ fn collect_defaults(
 /// does. A hook that computes the value from other properties reads no slot,
 /// and neither does the target of a plain `$this->name = v`.
 fn hooks_read_own_slot(p: &PropertyMember, name: &str, src: &SourceFile) -> bool {
-    use nvs_syntax::ast::{AssignOp, Expr, ExprKind, MemberName, PropertyHookBody};
-    use nvs_syntax::visit::{StmtChild, each_child_expr, each_child_of_stmt};
-    fn is_slot(e: &Expr, name: &str, src: &SourceFile) -> bool {
+    use nvs_syntax::ast::{ExprKind, MemberName};
+    nvs_syntax::ast::hooks_read_slot(p, &|e| {
         matches!(
             &e.kind,
             ExprKind::PropertyAccess {
@@ -2897,39 +2896,6 @@ fn hooks_read_own_slot(p: &PropertyMember, name: &str, src: &SourceFile) -> bool
             } if crate::expr::is_this_receiver(&object.expr(), src)
                 && strip_sigil(span_text(src, *span)) == name
         )
-    }
-    fn in_expr(e: &Expr, name: &str, src: &SourceFile) -> bool {
-        if is_slot(e, name, src) {
-            return true;
-        }
-        if let ExprKind::Assign {
-            op: AssignOp::Assign,
-            sides,
-            ..
-        } = &e.kind
-            && is_slot(&sides.target, name, src)
-        {
-            return in_expr(&sides.value, name, src);
-        }
-        let mut found = false;
-        each_child_expr(e, &mut |child| found = found || in_expr(child, name, src));
-        found
-    }
-    fn in_stmt(s: &nvs_syntax::ast::Stmt, name: &str, src: &SourceFile) -> bool {
-        let mut found = false;
-        each_child_of_stmt(s, &mut |child| {
-            found = found
-                || match child {
-                    StmtChild::Stmt(s) => in_stmt(s, name, src),
-                    StmtChild::Expr(e) => in_expr(e, name, src),
-                };
-        });
-        found
-    }
-    p.hooks.iter().flatten().any(|hook| match &hook.body {
-        Some(PropertyHookBody::Expr(e)) => in_expr(e, name, src),
-        Some(PropertyHookBody::Block(block)) => block.stmts.iter().any(|s| in_stmt(s, name, src)),
-        None => false,
     })
 }
 

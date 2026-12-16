@@ -2812,6 +2812,50 @@ pub fn returned_property(m: &MethodMember) -> Option<(Span, Span)> {
     Some((*var, *name))
 }
 
+/// Whether a hook body of `p` reads the property's own stored value: an
+/// expression `is_slot` accepts, anywhere but as the target of a plain `=`.
+/// Such a property needs a value before it is read, so every constructor of
+/// its class and of each subclass is checked for one. `nvs-types` and the
+/// language server's surface row of the property both read this one answer,
+/// so an edit of a hook body that changes it changes the row.
+#[must_use]
+pub fn hooks_read_slot(p: &PropertyMember, is_slot: &dyn Fn(&Expr) -> bool) -> bool {
+    use crate::visit::{StmtChild, each_child_expr, each_child_of_stmt};
+    fn in_expr(e: &Expr, is_slot: &dyn Fn(&Expr) -> bool) -> bool {
+        if is_slot(e) {
+            return true;
+        }
+        if let ExprKind::Assign {
+            op: AssignOp::Assign,
+            sides,
+            ..
+        } = &e.kind
+            && is_slot(&sides.target)
+        {
+            return in_expr(&sides.value, is_slot);
+        }
+        let mut found = false;
+        each_child_expr(e, &mut |child| found = found || in_expr(child, is_slot));
+        found
+    }
+    fn in_stmt(s: &Stmt, is_slot: &dyn Fn(&Expr) -> bool) -> bool {
+        let mut found = false;
+        each_child_of_stmt(s, &mut |child| {
+            found = found
+                || match child {
+                    StmtChild::Stmt(s) => in_stmt(s, is_slot),
+                    StmtChild::Expr(e) => in_expr(e, is_slot),
+                };
+        });
+        found
+    }
+    p.hooks.iter().flatten().any(|hook| match &hook.body {
+        Some(PropertyHookBody::Expr(e)) => in_expr(e, is_slot),
+        Some(PropertyHookBody::Block(block)) => block.stmts.iter().any(|s| in_stmt(s, is_slot)),
+        None => false,
+    })
+}
+
 /// Whether `body` is a generator's body — `rule:iteration/generators`'s rule that "a
 /// function whose body contains `yield` is a generator".
 ///
