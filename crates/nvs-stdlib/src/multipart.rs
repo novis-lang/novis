@@ -1336,12 +1336,17 @@ mod tests {
 
     /// A part's header lines may hold [`PART_HEADERS`] bytes, and one byte
     /// more is refused. Both hold a byte at a time and with the whole block
-    /// in one wire chunk. Under Miri the small pieces are 61 bytes, because
-    /// two 16 KiB blocks fed a byte at a time run past CI's 300 s bound
-    /// there. A block split across pieces still takes the same search.
+    /// in one wire chunk. The parse has no `unsafe` code, so Miri has nothing
+    /// to check here, and four 16 KiB blocks run past CI's 300 s bound under it
+    /// even in 61-byte pieces.
+    #[cfg_attr(
+        miri,
+        ignore = "four 16 KiB header blocks take more than 300 s under Miri, and the parse has \
+                  no unsafe code"
+    )]
     #[test]
     fn a_part_header_block_one_byte_over_its_limit_is_refused() {
-        const SMALL: usize = if cfg!(miri) { 61 } else { 1 };
+        const SMALL: usize = 1;
         let start = b"Content-Disposition: form-data; name=\"f\"\r\nX-Pad: ";
         let with_lines = |bytes: usize| {
             let mut wire = b"--bnd\r\n".to_vec();
