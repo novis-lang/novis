@@ -4,6 +4,25 @@
       "kind": "faster",
       "breaking": false,
       "features": [
+        "tools:cli/the-compile-cache",
+        "tools:cli/nvs-check",
+        "tools:cli/nvs-run",
+        "tools:cli/nvs-test"
+      ],
+      "text": "`nvs check`, `nvs run`, `nvs test`, `nvs serve` and the editor now use each other's check results from the compile cache. For example, `nvs run` and `nvs test` after `nvs check` check no file that did not change. When you save a file in the editor, a later `nvs check` does not check that file again."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "tools:editor/nvs-lsp"
+      ],
+      "text": "The editor now shows error `E0658`, as `nvs check` does. A call has this error when it needs something, such as `fs.read`, that the `[grants]` table in `package.toml` does not give to its namespace."
+    },
+    {
+      "kind": "faster",
+      "breaking": false,
+      "features": [
         "tools:cli/nvs-test"
       ],
       "text": "After you edit a file, `nvs test` and `nvs test --watch` now take the files you did not edit from the compile cache in the data folder. A `nvs test` run after `nvs test --watch` compiles no file again. The test results are the same."

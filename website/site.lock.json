@@ -10445,7 +10445,7 @@
     "tools:cli/profiling": "aad68f5d427f2991"
   },
   "help:tools:cli/the-compile-cache": {
-    "tools:cli/the-compile-cache": "0eb5c7e191eec869"
+    "tools:cli/the-compile-cache": "474b97bcbe2cd439"
   },
   "help:tools:cli/the-debug-viewer": {
     "tools:cli/the-debug-viewer": "8f2b6f205ba6770b"
@@ -10496,7 +10496,7 @@
     "tools:editor/nvs-dap": "b5dc0d14f31c3914"
   },
   "help:tools:editor/nvs-lsp": {
-    "tools:editor/nvs-lsp": "5cca0958d0c72c0d"
+    "tools:editor/nvs-lsp": "3795bb0e3925eba1"
   },
   "help:tools:editor/nvs-lsp-test": {
     "tools:editor/nvs-lsp-test": "cdbb8253b23e08ce"
@@ -11006,7 +11006,7 @@
     "tools:cli/nvs-code": "8f8dde8a62d58a84",
     "tools:cli/nvs-update-check": "971af16ea694d7c2",
     "tools:cli/one-binary": "0df39375b753ae9c",
-    "tools:cli/the-compile-cache": "6596006c076a024a"
+    "tools:cli/the-compile-cache": "46bb6390b139cac9"
   },
   "tools/debug-viewer/index.mdx": {
     "tools:cli/nvs-debug": "0b227cc4be35f5cc",
@@ -11018,7 +11018,7 @@
     "tools:editor/nvs-dap": "e7529dc767e5836e"
   },
   "tools/editor/index.mdx": {
-    "tools:editor/nvs-lsp": "cf27def9b78813b2",
+    "tools:editor/nvs-lsp": "cc01fd924f1fdd8c",
     "tools:editor/the-vs-code-extension": "a66b25df974397fe"
   },
   "tools/formatter/index.mdx": {

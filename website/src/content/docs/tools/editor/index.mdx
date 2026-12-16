@@ -44,6 +44,11 @@ shows the error.
 
 <Snippet src="tools/editor/property-key-typo.nvs" />
 
+The editor also shows error `E0658`, as `nvs check` does. The `[grants]` table in `package.toml`
+lists what the code of each namespace may use, such as `fs.read` to read files. A call that needs
+something its namespace is not given has error `E0658`. To fix it, add the capability to the line
+of that namespace in `[grants]`, or remove the call.
+
 ## Rename
 
 Put the cursor on a name and press **F2**. Type the new name, and the editor changes the declaration
@@ -403,6 +408,10 @@ does not read them, every computer finds the same files.
 
 `nvs check`, `nvs fmt` and `nvs code` skip the same files. The editor and `nvs code` also share one
 index of the project. When the editor has indexed a project, `nvs code` is faster.
+
+The editor and `nvs check` also share the results of checking each file, in the
+[compile cache](/tools/cli/#the-compile-cache). After you save a file in the editor, `nvs check`
+does not check that file again. The editor saves no results for changes that you have not saved.
 
 When you edit a file, the editor checks that file again and updates its errors and warnings. A change
 inside a method body or a comment checks only the file you edit. A change to a declaration also checks

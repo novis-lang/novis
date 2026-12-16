@@ -155,7 +155,9 @@ gives a new name, so an entry is never out of date. After an edit inside one fun
 compiled again.
 
 The cache also has what the compiler found for each file. `nvs check`, `nvs test`, `nvs run`,
-`nvs build` and `nvs serve` use it to skip checking the files that did not change.
+`nvs build`, `nvs serve` and the editor use it to skip checking the files that did not change. Each
+of them uses the errors and warnings that the others saved. For example, `nvs run` after `nvs check` checks no
+file that did not change. The editor saves its result for a file when you save the file.
 
 When no file of a program changed, `nvs run`, `nvs test`, `nvs build --compile` and `nvs serve`
 check and compile nothing. They read each file once to see that it did not change. Then they print
