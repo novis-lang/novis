@@ -26,7 +26,7 @@ stages:
     context: [docs/agent/commands.md, docs/agent/prose.md, website/src/data/changes.json, website/src/content/docs/guides/production/deploy.mdx]
   - id: 6
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: selftest
@@ -553,8 +553,8 @@ runs on another thread there (`thread::scope`, `spawn`), as `file.rs:NN` with on
 
 - [x] The newcomer review of `docs/agent/prose.md` § *A newcomer reads it*, over the changes entry and
   every page the goal stamped, so `bun nv site --check review` is green.
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
@@ -583,19 +583,8 @@ Of the second verify's six load reds, the flood is fixed and five did not reprod
 
 ### Next
 
-1. Read the last `looper verify`'s report (`.agent-tmp/verify-gate.log`). The third verify was
-   red in two binaries that passed alone, and neither reproduced beside 24 busy loops
-   (`zero_growth` 2 of 2 green, `registry_build` 1 of 1). Other projects' loops shared the machine.
-   - `zero_growth`: three kinds flat for four readings, then one step at the last: "a refused
-     access" +1782, "a template" +1784, "a stopped compile" +31601. The stopped compile matches
-     the macOS nightly's +30069, so trace it with a `blocks` build if it comes back.
-   - `registry_build`'s `an_advisory_sent_with_a_token_is_pending_for_seven_days`: no reply
-     within 30 s (`registry_build.rs:1343`). A longer bound is not a fix.
-   The fourth verify is that run once more. If it is red again in the same place, read its log
-   before any change.
-2. Then `bun nv close --goal work-matrix`, `bun nv verify --doc` and `bun nv ci --check`, each red
-   fixed, before `DONE`.
-3. If a nightly's `linux-aarch64` red returns, rerun that step's plain `cargo test` of
-   `nvs-runtime --lib` with `--test-threads=1` to name the test that ends the process.
+Nothing. The fourth `looper verify` is green, and so are `bun nv close --goal work-matrix`,
+`bun nv verify --doc` and `bun nv ci --check`. The open load findings are in the playbook bullet
+on a growth step that comes once.
 
 ### Backlog

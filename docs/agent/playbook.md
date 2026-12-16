@@ -26,6 +26,16 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **A growth step that comes once, at a later reading, is not yet a leak, but trace it if it comes
+  back.** In `work-matrix`'s gate, a verify under load had `zero_growth` flat for four readings
+  and then one step: +1782 and +1784 bytes in two request kinds, and +31601 in "a stopped
+  compile". A macOS nightly had the same stopped-compile step, +30069. Neither reproduced beside
+  24 busy loops. If it comes back, trace "a stopped compile" with a `blocks` build first. See
+  `crates/nvs-cli/tests/zero_growth.rs`, `every_reload_kind_grows_nothing`.
+- **A boot that says it is ready before every core is seated gives a first scrape that misses a
+  core.** In `work-matrix`'s gate, `serve_isolation`'s flood was red 6 of 6 under load, because
+  `listening on` printed before any core existed. The boot now waits on `Share::wait_seated`. See
+  `crates/nvs-cli/src/serve.rs`, `serve_on_worker`.
 - **A tool that talks to `nvs lsp` writes `exit` only after `shutdown` is answered.** In
   `reach-follows-dispatch`'s close, `site --check snippets` wrote its whole session at once. The
   front kills its analysis process 2 s after `exit`, so three snippets got no semantic tokens on a
