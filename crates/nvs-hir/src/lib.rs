@@ -93,7 +93,8 @@ pub use members::{ClassMembers, MemberResolver, MemberTable};
 pub use name_set::NameSet;
 pub use qname::{DeclaredNames, QName};
 pub use requires::{
-    Asked, Loaded, Parses, resolve_program, resolve_program_borrowing, resolve_program_linted,
+    Asked, Loaded, Parses, WalkShape, resolve_program, resolve_program_borrowing,
+    resolve_program_linted, walk_shape,
 };
 pub use resolve::{
     Import, Module, Resolver, added_enum_hidden, owned_enum, owned_enum_in_scope,

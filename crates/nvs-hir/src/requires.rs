@@ -1152,6 +1152,53 @@ fn check_path_case(
     }
 }
 
+/// What the program walk reads from one file besides its declarations and
+/// its `use` lines, with every span left out: the names it uses where a class
+/// is meant, in the order written, its `require` paths as written, and how
+/// many `require` paths are not static and how many calls ask for the scan.
+///
+/// A kept resolution holds for a file whose text moved only where this shape
+/// is the same, and its surface rows are too: then the walk loads the same
+/// files, probes the same names and folds the same `require` targets, and
+/// only the file's own spans moved. A file that declares an `autoload` has no
+/// shape ([`walk_shape`]), so an edit of it always walks the program again.
+///
+/// **Cost:** one name per class reference the file writes and one path per
+/// `require`, per file a kept resolution keeps.
+#[derive(Debug, PartialEq, Eq)]
+pub struct WalkShape {
+    names: Vec<QName>,
+    requires: Vec<Vec<Segment>>,
+    dynamic: usize,
+    scans: usize,
+}
+
+/// The [`WalkShape`] of `src`, whose statements are `stmts`, or `None` when
+/// the file declares an `autoload`. The walk reads the same parts of the file
+/// ([`find_in_file`]), with no symbol table, which changes no name.
+#[must_use]
+pub fn walk_shape(stmts: &[Stmt], src: &SourceFile) -> Option<WalkShape> {
+    let maps = UseMaps::of(stmts, src);
+    let mut harvest = Harvest {
+        uses: Some(&maps),
+        ..Harvest::default()
+    };
+    find_in_file(stmts, src, &mut harvest);
+    if !harvest.autoloads.is_empty() {
+        return None;
+    }
+    Some(WalkShape {
+        names: harvest.names.into_iter().map(|(name, _)| name).collect(),
+        requires: harvest
+            .requires
+            .into_iter()
+            .map(|(segments, _)| segments)
+            .collect(),
+        dynamic: harvest.dynamic.len(),
+        scans: harvest.scans.len(),
+    })
+}
+
 /// Everything one file's walk yields. The lists answer the questions the graph
 /// walk asks of a file: what does it pull in, what does it say about where
 /// *other* names live, which names does it use that something will have to
@@ -2255,7 +2302,7 @@ fn walk_expr(expr: &Expr, src: &SourceFile, out: &mut Harvest<'_>) {
 /// loads. So the read records what it saw, and [`resolve_segments`] answers it
 /// against the [`ConstTable`] as it stands when that path's own target is
 /// resolved.
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 enum Segment {
     /// Cooked literal text, escapes and all.
     Text(String),
@@ -4765,5 +4812,49 @@ class Unreached {}
             );
             assert!(built.probe_trace().listed().is_empty());
         }
+    }
+
+    /// The walk shape of `text`, parsed as one file.
+    fn shape_of(text: &str) -> Option<WalkShape> {
+        let mut map = SourceMap::new();
+        let id = map.add("shape.nvs", text);
+        let mut diags = Diagnostics::new();
+        let stmts = parse_file(map.file(id), &mut diags);
+        walk_shape(&stmts, map.file(id))
+    }
+
+    /// A class whose `total` method returns `body`, and which requires `lib.nvs`.
+    fn shop(body: &str) -> String {
+        format!(
+            "<?nvs\nnamespace Shop;\nrequire 'lib.nvs';\n\nclass Cart {{\n    public static function total(): int {{\n{body}\n    }}\n}}\n"
+        )
+    }
+
+    #[test]
+    fn a_body_edit_that_moves_every_line_keeps_the_walk_shape() {
+        let before = shape_of(&shop("        return Price::of(1);"));
+        let after = shape_of(&shop("\n\n        // two lines more\n        return Price::of(2);"));
+        assert!(before.is_some());
+        assert_eq!(before, after);
+    }
+
+    #[test]
+    fn a_new_class_name_a_new_require_or_a_scan_moves_the_walk_shape() {
+        let before = shape_of(&shop("        return Price::of(1);"));
+        for edited in [
+            shop("        return Tax::of(1);"),
+            shop("        return Price::of(Tax::of(1));"),
+            shop("        require 'more.nvs';\n        return Price::of(1);"),
+        ] {
+            assert_ne!(before, shape_of(&edited), "{edited}");
+        }
+    }
+
+    #[test]
+    fn a_file_that_declares_an_autoload_has_no_walk_shape() {
+        assert_eq!(
+            shape_of("<?nvs\nautoload('./src', {prefix: 'Shop', code: true});\n"),
+            None
+        );
     }
 }
