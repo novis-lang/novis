@@ -1317,6 +1317,10 @@ pub(crate) struct Looked {
     /// (`rule:packaging/autoload-probes-fold-into-the-cache-key`). Empty when
     /// the run stopped before the graph walk.
     probed: Vec<std::path::PathBuf>,
+    /// Every path a `@see` file target or an `@example` looked for, whether a file was there or
+    /// not (`nvs_hir::doc_targets::DocTargets::reads`). A tag's verdict reads that file, so the
+    /// manifest and the server's trace read each path again.
+    docs: Vec<std::path::PathBuf>,
     /// Every directory a discovery scan listed, with the names it held — a
     /// glob's base and every directory a `Core\Program::classes` scan walked.
     listed: Vec<nvs_hir::autoload::Listing>,
@@ -1404,6 +1408,8 @@ impl Looked {
             })
             .collect();
         self.missed = map.missed().to_vec();
+        // The caller sets the doc tags' reads once the walk gave them.
+        self.docs.clear();
         self.probed = autoload.map_or_else(Vec::new, |map| map.probe_trace().probed().to_vec());
         self.listed = autoload.map_or_else(Vec::new, |map| map.probe_trace().listed().to_vec());
     }
@@ -1868,6 +1874,7 @@ fn front_end_in(
 
     if let Some(looked) = looked.as_deref_mut() {
         looked.take(&mut map, Some(&autoload));
+        looked.docs = module.doc_targets.reads().to_vec();
         looked.checked = checked;
         looked.rows = rows;
     }

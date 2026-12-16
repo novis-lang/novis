@@ -2402,3 +2402,87 @@ fn a_warm_start_reports_what_a_cold_one_does_after_every_input_moves() {
     compare("a package's file list");
     drop(fs::remove_dir_all(&dir));
 }
+
+/// A tree whose program documents a class with a `@see` of a Markdown heading, a `@see` of a
+/// plain file and an `@example`, in a fresh directory named for `case`.
+fn doc_tree(case: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("warm-start")
+        .join(case);
+    drop(fs::remove_dir_all(&dir));
+    fs::create_dir_all(dir.join("examples")).expect("the target's scratch directory is writable");
+    write(&dir, "guide.md", "# Guide\n\n## Install\n\nText.\n");
+    write(&dir, "schema.sql", "create table price (id int);\n");
+    write(
+        &dir.join("examples"),
+        "price.nvs",
+        "<?nvs\nrequire '../app.nvs';\n",
+    );
+    write(
+        &dir,
+        "app.nvs",
+        "<?nvs\n/// A price.\n///\n/// @see guide.md#install\n/// @see schema.sql\n/// @example examples/price.nvs\nclass Price {\n    public static function cents(): int {\n        return 1;\n    }\n}\n\necho Price::cents(), \"\\n\";\n",
+    );
+    write(&dir, "nvs.toml", CONFIG);
+    dir
+}
+
+/// A file a doc comment tag names is read by every start. After the heading a `@see` names is
+/// deleted, or the file a `@see` or an `@example` names is deleted, an `nvs check` or `nvs run`
+/// that starts from the records and the manifest the last start wrote reports what a start with
+/// an empty data folder reports.
+#[test]
+fn a_file_a_doc_tag_names_reaches_a_warm_start() {
+    let edits: [(&str, &str, Option<&str>); 3] = [
+        ("heading", "guide.md", Some("# Guide\n\nText.\n")),
+        ("see", "schema.sql", None),
+        ("example", "examples/price.nvs", None),
+    ];
+    let commands: [&[&str]; 2] = [&["check", "app.nvs"], &["run", "app.nvs"]];
+    for (kind, name, text) in edits {
+        for command in commands {
+            let dir = doc_tree(&format!("doc-{kind}-{}", command[0]));
+            let warm = nvs_repo::scratch_private("warm-doc");
+            let first = nvs(&dir, &warm, command);
+            assert_eq!(first.status.code(), Some(0), "{:?}", outcome(&first));
+            match text {
+                Some(text) => write(&dir, name, text),
+                None => fs::remove_file(dir.join(name)).expect("the named file is deleted"),
+            }
+            let cold = nvs_repo::scratch_private("cold-doc");
+            let expected = outcome(&nvs(&dir, &cold, command));
+            assert_ne!(expected.0, Some(0), "a cold start reports the {kind} edit");
+            assert_eq!(
+                outcome(&nvs(&dir, &warm, command)),
+                expected,
+                "`nvs {}` after the {kind} edit",
+                command[0]
+            );
+            drop(fs::remove_dir_all(&dir));
+        }
+    }
+}
+
+/// A running server reads each file a doc comment tag names again when it checks its program.
+/// After the heading a `@see` names is deleted, `nvs reload` reports the program refused, as a
+/// server started on the edited tree refuses it. The server runs in production, which watches
+/// no file, so only the reload checks.
+#[test]
+fn a_reload_reads_the_file_a_doc_tag_names() {
+    let dir = doc_tree("doc-serve");
+    write(
+        &dir,
+        "nvs.toml",
+        &CONFIG.replace("default = \"development\"", "default = \"production\""),
+    );
+    let data = nvs_repo::scratch_private_for_socket("w", "run/serve-99999-1700000000000.new");
+    let served = Served::start(&dir, data.path());
+    served.loaded();
+    write(&dir, "guide.md", "# Guide\n\nText.\n");
+    let reload = nvs(&dir, data.path(), &["reload"]);
+    let (code, said) = outcome(&reload);
+    assert_eq!(code, Some(1), "the program is refused: {said}");
+    assert!(said.contains("#install"), "the missing heading: {said}");
+    drop(served);
+    drop(fs::remove_dir_all(&dir));
+}

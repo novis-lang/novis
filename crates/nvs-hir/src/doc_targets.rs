@@ -13,8 +13,10 @@
 //!
 //! # What it costs
 //!
-//! Nothing for a check that does not record: [`DocTargets::off`] stores
-//! nothing. It records on the same road as [`crate::uses`], only when
+//! Nothing for a check that does not record: [`DocTargets::off`] stores no
+//! target, and only the path of each file a tag looked for, which every start
+//! that reuses the check's verdict reads again ([`DocTargets::reads`]). It
+//! records on the same road as [`crate::uses`], only when
 //! [`crate::requires::resolve_program`] gets a parse cache, which is the
 //! language server's path. A recording check keeps one entry per resolved tag
 //! for as long as the check's output is kept.
@@ -67,11 +69,18 @@ pub struct DocTarget {
     pub resolved: Resolved,
 }
 
-/// Every resolved tag argument of a check, by file.
+/// Every resolved tag argument of a check, by file, and every path a tag
+/// looked at on disk.
 #[derive(Clone, Debug, Default)]
 pub struct DocTargets {
     on: bool,
     files: FxHashMap<SourceId, Vec<DocTarget>>,
+    /// Each path a `@see` file target or an `@example` looked for, whether or
+    /// not a file was there, in the order the check reached them. Kept even
+    /// by a record that stores no target, because a tag's verdict depends on
+    /// that file: a start that reuses the verdict reads each path again
+    /// (`nvs_cli`'s manifest and the server's trace).
+    reads: Vec<PathBuf>,
 }
 
 impl DocTargets {
@@ -121,5 +130,17 @@ impl DocTargets {
     /// Every resolved argument of every file.
     pub fn iter(&self) -> impl Iterator<Item = &DocTarget> {
         self.files.values().flatten()
+    }
+
+    /// Notes that a tag looked for `path` on disk. `path` is absolute. Every
+    /// record keeps it, one that stores no target too.
+    pub fn read(&mut self, path: PathBuf) {
+        self.reads.push(path);
+    }
+
+    /// Every path a tag looked for on disk ([`Self::read`]).
+    #[must_use]
+    pub fn reads(&self) -> &[PathBuf] {
+        &self.reads
     }
 }

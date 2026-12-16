@@ -1542,7 +1542,9 @@ fn check_see(tag: &DocTag, src: &SourceFile, ctx: &Ctx<'_>, env: &mut Env<'_>) {
 ///
 /// Cost: one `stat` and one `canonicalize` per target, as `@example` costs.
 /// An anchored target also reads the Markdown file once. Its text is dropped
-/// when the tag is checked, and the read is recorded for test selection.
+/// when the tag is checked, and the read is recorded for test selection. The
+/// path is recorded for a start that reuses the verdict too
+/// ([`crate::doc_targets::DocTargets::read`]): one path per target.
 fn check_see_file(at: Span, path: &str, anchor: Option<&str>, src: &SourceFile, env: &mut Env<'_>) {
     let path_span = span_of(at, at.start as usize, at.start as usize + path.len());
     // A bare file name, such as `nvs check app.nvs`, has the empty path as its
@@ -1575,6 +1577,9 @@ fn check_see_file(at: Span, path: &str, anchor: Option<&str>, src: &SourceFile, 
 
     let joined = folder.join(path);
     nvs_footprint::exists(&joined);
+    // The verdict below reads the disk, and a Markdown target's text, so a start that reuses it
+    // reads this path again.
+    env.targets.read(joined.clone());
     let canonical = joined.canonicalize().ok();
     let inside = canonical.as_ref().is_some_and(|canonical| {
         project
@@ -1767,6 +1772,9 @@ fn check_example(tag: &DocTag, src: &SourceFile, env: &mut Env<'_>) {
 
     let base = src.path().and_then(Path::parent).unwrap_or(Path::new(""));
     nvs_footprint::exists(&base.join(written));
+    // A start that reuses the verdict looks for this path again.
+    env.targets
+        .read(std::path::absolute(base.join(written)).unwrap_or_else(|_| base.join(written)));
     if base.join(written).is_file() {
         if env.targets.is_on()
             && let Ok(path) = base.join(written).canonicalize()

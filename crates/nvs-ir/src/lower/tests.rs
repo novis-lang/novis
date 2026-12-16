@@ -8276,7 +8276,10 @@ fn encoded_parts(dir: &std::path::Path, filler: usize) -> Vec<Vec<u8>> {
     let mut checked_types = TypeInterner::new();
     let enums =
         nvs_types::check_program(&files, &module, &mut checked_types, &mut exprs, &mut diags);
-    assert!(!diags.has_errors(), "fixture failed to check: {diags:?}");
+    assert!(
+        !diags.has_errors(),
+        "the program failed to check: {diags:?}"
+    );
     let layouts = nvs_types::layout::build_class_layouts(&files, &module.graph);
     let program =
         super::lower_program("<script>", &files, &exprs, &checked_types, &enums, &layouts);

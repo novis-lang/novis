@@ -3936,6 +3936,20 @@ fn looks(looked: &crate::Looked, skip: Option<&Path>, started: Option<SystemTime
             stamp: None,
             digest: None,
         }))
+        // Each path a doc comment tag looked for: its text where a file is there, since a `@see`
+        // anchor's heading is in it, and a miss where nothing is. A folder there is left out.
+        .chain(looked.docs.iter().filter_map(|doc| {
+            let digest = match nvs_diagnostics::work::stat(doc) {
+                Err(_) => None,
+                Ok(meta) if meta.is_file() => Some(content_hash(&std::fs::read(doc).ok()?)),
+                Ok(_) => return None,
+            };
+            Some(Read {
+                path: doc.clone(),
+                stamp: started.and_then(|started| vouching(stamp_of(doc), started)),
+                digest,
+            })
+        }))
         .collect();
     let listed: Vec<Listed> = looked
         .listed

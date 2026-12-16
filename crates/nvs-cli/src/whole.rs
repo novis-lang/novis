@@ -290,10 +290,16 @@ fn manifest_of(start: Start<'_>) -> Result<manifest::Manifest, Unwritten> {
             });
         }
     }
-    // Each path looked for and not found, then each autoload probe that is not a source file.
-    // A probe that found something no file of the map holds is read as a file, so a change to
-    // it misses too.
-    for path in looked.missed.iter().chain(&looked.probed) {
+    // Each path looked for and not found, then each autoload probe and each path a doc comment
+    // tag looked for that is not a source file. A path that found something no file of the map
+    // holds is read as a file, so a change to it misses too: a `@see` anchor's heading is in the
+    // text of its Markdown file.
+    for path in looked
+        .missed
+        .iter()
+        .chain(&looked.probed)
+        .chain(&looked.docs)
+    {
         if sources.contains(path) {
             continue;
         }
