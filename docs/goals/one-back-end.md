@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-cli/src/back_end.rs, crates/nvs-cli/src/main.rs, crates/nvs-cli/src/whole.rs, crates/nvs-cli/tests/warm_start.rs]
   - id: 4
     title: "one lowering entry lowers per file, with or without test code"
-    status: open
+    status: done
     context: [crates/nvs-ir/src/lower/reuse.rs, crates/nvs-ir/src/lower/mod.rs, crates/nvs-cli/src/cache.rs, docs/rules/testing/tests-never-reach-a-build.md]
   - id: 5
     title: "nvs test lowers per file through the back end"
@@ -70,7 +70,7 @@ checks:
   - id: test-parts
     stage: 4
     name: "a test lowering linked from per-file parts equals a whole test lowering, and a test part is keyed apart from a run part"
-    run: [cargo, test, --lib]
+    run: [cargo, test, --lib, --bin, nvs]
     tests: [a_test_lowering_from_parts_equals_a_whole_test_lowering, a_test_part_is_keyed_apart_from_a_run_part]
     timeout: 1800
   - id: test-edit
@@ -98,7 +98,7 @@ checks:
   - id: one-back-end
     stage: 7
     name: "only the back end lowers, emits and places a program, each command passes the settings it had, and a compile with no store places its pieces and writes nothing"
-    run: [cargo, test, --lib]
+    run: [cargo, test, --lib, --bin, nvs]
     tests: [only_the_back_end_lowers_emits_and_places_a_program, each_command_compiles_with_the_settings_it_passed, a_compile_with_no_store_places_its_pieces_and_writes_nothing]
     timeout: 1800
   - id: check-warnings
@@ -233,9 +233,10 @@ the driver touches no command state. `nvs run` rewrites `ir=` and `lowered=` on 
 line after a retry itself, from the lowering's counts and the output's, because only it prints
 the line. Each enum of `Settings` has only the variants a caller on it uses, so no variant is
 dead code. Each stage that moves a command adds its own variants: `Kind::{Test, Build}`, test
-placement, and `Whole`'s mutation reason. `tests: true` lowers every file through
-`lower_program_with_tests` until stage 4 gives the reuse entry its `Tests` switch.
-`Settings::reuses_parts` is the one predicate: no `whole` reason and no tests. A production
+placement, and `Whole`'s mutation reason. `Settings::lowers_tests` gives the entry's `Tests`
+switch, and the lowering keys, the part reads and the part writes take it too.
+`Settings::reuses_parts` is the one predicate: no `whole` reason and no tests. Stage 5 drops its
+"no tests" term once `nvs test` is on the driver. A production
 server is the `whole` reason `Production`, which stage 3 added in place of the `keep` term, so
 `nvs run`, which keeps nothing and reuses stored parts, needs no second predicate. A lowering key
 is computed only where an environment is given. The server's front end reads `reuses_parts`
@@ -269,7 +270,11 @@ through the server's `Compiler`, so they move with it.
 **One lowering entry.** `nvs_ir::lower::lower_program_reusing` (`crates/nvs-ir/src/lower/reuse.rs:438`)
 becomes the one public entry. It takes the `Tests` switch, the keys and what is reusable, and gives
 the program and the number of files it lowered. With nothing reusable, or with `whole` set, it lowers
-every file through the internal `lower_program_as` (`crates/nvs-ir/src/lower/mod.rs:1616`). That is
+every file through the internal `lower_program_as` (`crates/nvs-ir/src/lower/mod.rs:1616`). As
+stage 4 built it, the keys and what is reusable are one `Option<(&[[u8; 32]], &Reusable)>`. With
+`None` it always gives the program. With `Some` it gives `None` where the link gives up, and the
+caller decodes the facts the lowering lacks and calls it again with `None`: only the caller can
+decode them, so the whole fallback stays one call in the caller (`back_end::lower`). That is
 the Declined *Lowering the whole program when any file moved* kept: whole lowering is the path where
 nothing can be reused, never a choice. `lower_program` and `lower_program_with_tests` stop being
 public and have no caller outside `nvs-ir`. `lower_file` (`mod.rs:2539`) stays as the one-file
@@ -547,20 +552,22 @@ Reads: `crates/nvs-ir/src/lower/reuse.rs:380`-`:500`; `crates/nvs-ir/src/lower/m
 `:1610`-`:1690` and `:1960`-`:2040`; `crates/nvs-cli/src/cache/per_file/record.rs:183`-`:230`;
 `crates/nvs-cli/src/cache.rs:1191`-`:1199`.
 
-- [ ] `crates/nvs-ir/src/lower/reuse.rs:438`: `lower_program_reusing` takes `Tests` and passes it to
+- [x] `crates/nvs-ir/src/lower/reuse.rs:438`: `lower_program_reusing` takes `Tests` and passes it to
   `lower_part` (`:459`) and `link` (`:472`); with nothing reusable it lowers every file through
   `lower_program_as`. `rule:testing/tests-never-reach-a-build`.
-- [ ] `crates/nvs-ir/src/lower/mod.rs:1374` and `:1399`: `lower_program` and
+- [x] `crates/nvs-ir/src/lower/mod.rs:1374` and `:1399`: `lower_program` and
   `lower_program_with_tests` lose `pub`; `crates/nvs-ir/src/lower/mutate.rs:904` and the crate's
   tests keep calling them. The callers in `crates/nvs-cli` move to the one entry in stages 3, 5 and 7.
-- [ ] `crates/nvs-cli/src/cache/per_file/record.rs:202`: `lowering_keys` and `program_key` take the
+  As built: `lower_program_with_tests` is deleted (its one test caller calls `lower_program_as`),
+  and every caller outside `nvs-ir` calls the one entry with no `reuse`.
+- [x] `crates/nvs-cli/src/cache/per_file/record.rs:202`: `lowering_keys` and `program_key` take the
   test switch and, under it, hash `nvs test\0` before their inputs, as `test_program_digest`
   (`crates/nvs-cli/src/cache.rs:1195`) does.
-- [ ] `crates/nvs-ir/src/lower/tests.rs:1`: `a_test_lowering_from_parts_equals_a_whole_test_lowering`,
+- [x] `crates/nvs-ir/src/lower/tests.rs:1`: `a_test_lowering_from_parts_equals_a_whole_test_lowering`,
   a program with `#[Test]` classes in two files, one edited, linked from parts and lowered whole, the
   two programs equal. `crates/nvs-cli/src/cache/per_file/record.rs:1`'s tests:
   `a_test_part_is_keyed_apart_from_a_run_part`. Then `cargo build`, `cargo clippy --all-targets -- -D
-  warnings`, and `cargo test --lib a_test_` once.
+  warnings`, and `cargo test --lib --bin nvs a_test_` once (`nvs-cli` has no lib target).
 
 ### 5. nvs test lowers per file through the back end
 
@@ -712,48 +719,52 @@ No `Core` member, flag or setting moves. The goal owes three `faster` entries an
 
 ### State
 
-Stages 1, 2 and 3 are done. The server and `nvs run` compile through
-`crates/nvs-cli/src/back_end.rs`, which is now two steps: `back_end::lower` (`:299`) and
-`Lowering::emit` (`:423`), with `back_end::compile` (`:253`) the two with the stop between them.
-§ *The driver's shape, as stages 2 and 3 built it* records the interface and why it split.
-`run_run` (`crates/nvs-cli/src/main.rs:2684`) builds its settings at `:2770`, lowers at `:2828`
-(before the snapshot, so `--dump-ir` and `--dump-asm` emit nothing) and emits at `:3011`. The
-server's settings gained `Whole::Production` for `incremental` false, which replaced the `keep`
-term of `Settings::reuses_parts`. `Parts`, `lower_checked` and `whole::unit_key` are deleted;
-`cache::record::listed` builds a no-keep compile's parts from the stored code records.
+Stages 1 to 4 are done. The server and `nvs run` compile through `back_end::lower`
+(`crates/nvs-cli/src/back_end.rs:307`) and `Lowering::emit`. `nvs_ir::lower::lower_program_reusing`
+(`crates/nvs-ir/src/lower/reuse.rs:447`) is the one public lowering entry, with the now public
+`Tests` switch and `reuse: Option<(keys, &Reusable)>` (§ *One lowering entry*, "As stage 4 built
+it"). `lower_program` is `pub(crate)` and `lower_program_with_tests` is gone; every caller outside
+`nvs-ir` passes `None`. `lowering_keys`, `program_key`, `Found::load`, `record::reusable` and
+`prepare_parts` take the switch, and under `Tests::Lower` hash `nvs test\0` first; a run's keys
+are unchanged. `main.rs:1696` (`Found::load`) passes `Tests::Omit`.
 
-`cargo build` and `cargo clippy --all-targets -- -D warnings` are green. The checks
-`run-back-end`, `run-manifest` and `server-back-end` are green, each run once by its test names.
-`bun nv work-matrix --copies 1,16 --only run`, on a release binary rebuilt from this tree, gives
-stage 1's `cold`, `warm`, `body` and `comment` rows in every column.
+`cargo build` and `cargo clippy --all-targets -- -D warnings` are green, and the check `test-parts`
+is green, run once by its test names. Its `run`, and stage 7's `one-back-end`, now say
+`cargo test --lib --bin nvs`: `nvs-cli` has no lib target, so `--lib` alone skipped `record.rs`.
 
-**Nightly CI**: this session's acceptance sweep could not read it (`gh run list`: error connecting
-to api.github.com). The last read (run 49663645767) had two failures, both fixed on HEAD by
-`118776b43e` and `01481a5861`.
+The nightly failures the sweep named (run 49663645767, at `733fe0abd7`) are fixed on HEAD by
+`118776b43e` and `01481a5861`. The push run 49705229705 had two other failures, in § *Backlog*.
 
 ### Next
 
-Stage 4: one lowering entry lowers per file, with or without test code. It is in `nvs-ir` and
-`record.rs`, and touches no command. Reads: `crates/nvs-ir/src/lower/reuse.rs:380`-`:500`;
-`crates/nvs-ir/src/lower/mod.rs:1370`-`:1460`, `:1610`-`:1690` and `:1960`-`:2040`;
-`crates/nvs-cli/src/cache/per_file/record.rs:160`-`:240`; `crates/nvs-cli/src/cache.rs:1191`-`:1199`.
+Stage 5: `nvs test` lowers per file through the back end. Reads as the stage lists them:
+`crates/nvs-cli/src/runner.rs:1050`-`:1070`, `:1670`-`:1690` and `:2180`-`:2240`;
+`crates/nvs-cli/src/main.rs:4279`-`:4430`.
 
-- [ ] `crates/nvs-ir/src/lower/reuse.rs:438`: `lower_program_reusing` takes `Tests` and passes it
-  to `lower_part` and `link`; with nothing reusable it lowers every file through
-  `lower_program_as` (`mod.rs:1616`).
-- [ ] `crates/nvs-ir/src/lower/mod.rs:1374` and `:1399`: `lower_program` and
-  `lower_program_with_tests` lose `pub`. Their callers outside `nvs-ir` are listed in the backlog:
-  `back_end.rs:270` (`lower_whole`) then calls the one entry with nothing reusable.
-- [ ] `crates/nvs-cli/src/cache/per_file/record.rs:202` and `:166`: `lowering_keys` and
-  `program_key` take the test switch and, under it, hash `nvs test\0` before their inputs, as
-  `test_program_digest` (`crates/nvs-cli/src/cache.rs:1195`) does.
-- [ ] `crates/nvs-ir/src/lower/tests.rs:1`: the test
-  `a_test_lowering_from_parts_equals_a_whole_test_lowering`, and in `record.rs`'s tests
-  `a_test_part_is_keyed_apart_from_a_run_part`, then `cargo build`, clippy and `cargo test --lib a_test_` once.
+- [ ] `crates/nvs-cli/src/runner.rs:2198`: `runner::compile` calls the driver with `nvs test`'s
+  settings (`tests` on, one mapping, `whole` under coverage, the debugger and mutation).
+- [ ] `crates/nvs-cli/src/back_end.rs:128`: `Settings::reuses_parts` drops its `!self.tests` term,
+  and `main.rs:1696` passes the settings' `lowers_tests()` in place of `Tests::Omit`, so the check's
+  found parts are keyed as the lowering's are.
+- [ ] `crates/nvs-cli/src/main.rs:4279`: `run_program_pass` sets `looked.lowers_parts` as `run_run`
+  does, and the manifest write becomes the driver's owed write.
+- [ ] `crates/nvs-cli/tests/warm_start.rs:161`: the fixture calls of `runner::compile` and the
+  tests the stage names, then the check `test-edit` once, the rule rewrite, and `flat-test`.
 
-No test is expected to go red: stage 4 adds a switch whose run side keeps every key.
+Expected red: none from stage 4. Stage 4 changed no key a run computes and no command's lowering.
 
 ### Backlog
+
+**The push run 49705229705's failures**, at `b0e86ef59c`, read by a `reader` subagent, not fixed:
+- `test / windows-x86_64 (tests 2/3)`: `start_cost`
+  `a_cold_code_call_on_a_large_program_stays_within_its_counted_work`
+  (`crates/nvs-cli/tests/start_cost.rs:630`): "`code refs` at 1 worker(s): allocations per token
+  is 4.00, over 4". A count, so likely real and small, possibly from stage 2 or 3's driver. Stage
+  11's gate owns it if the next nightly still shows it.
+- `cost guards / macos-aarch64`: `release_soak`
+  `the_release_allocator_serves_the_corpus_while_cores_rest` (`release_soak.rs:845`): 1 of 76,480
+  responses differed, for `late-init-a-second-task-waits-for-the-first.nvst`. Likely a late-init
+  race under load; a second failure on that case is a bug.
 
 **The call sites stage 7 deletes or moves**, at HEAD `b0e86ef59c` (an `Explore` list; `(test)` is a
 test or fixture). Stage 3 removed `nvs run`'s own: `lower_checked`, `Parts` and its `lower`,
