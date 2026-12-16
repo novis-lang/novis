@@ -427,9 +427,34 @@ each file's `nvs_hir::WalkShape`. It holds for a compile where the entry, `Asked
 borrowed inputs and the extension set are the same, the round moved no probe, listing or
 `package.toml`, the kept walk reported no diagnostic, and each file whose text moved has the same
 shape and the same surface rows. Then the walk would load the same files in the same order, and
-only the moved files' spans differ, so those files' parts are spliced: their `symbols` entries,
-`imports`, `use_maps`, member rows, aliases, `uses`, `doc_targets` and `Loaded` entry. The tables
-are keyed by name, so a splice replaces entries and moves no order. A file that declares an
+only the moved files' spans differ, so those files' parts are spliced. Every `Span` names its
+file (`span.file`), so each part is found by file. What a splice replaces, per table:
+
+- `symbols`: the `decl_span` of each `Symbol` whose `decl_span.file` is the file, from a
+  scratch `Resolver` that collects that file alone. It needs a setter on `SymbolTable`.
+  `unresolved_imports` and `added` carry no span and stay.
+- `imports`: the file's `Import`s in table order are its `use` lines in source order, so each
+  takes the scratch import's `span` by ordinal; `resolved` stays. A count or target that
+  differs does not hold.
+- `use_maps`: the scratch resolver's maps for the file (byte-offset keyed).
+- `graph` and `members`: no span; the same rows give the same entries, so nothing changes.
+- `Loaded`: its `stmts`, and `requires[i]` takes the span of the i-th `require` the file's
+  harvest gives. That ordinal holds because a clean walk records every static target.
+- `uses` and `doc_targets`: the file's part is checked again with
+  `MemberResolver::check_recording` against the kept `MemberTable`, into a fresh `Uses`
+  that first absorbs the file's kept link-part uses (`KeptLinks`), then swapped in.
+  `MemberResolver` needs a constructor over a finished table, core roster and link targets,
+  and a way to give them back.
+- Any diagnostic from the file's re-parse, scratch collection or check: the splice does not
+  hold, and the walk runs again and reports it.
+
+**It does not hold, and the walk runs again,** where the file declares a `type` alias or an
+`attribute` (`AliasTable` keys `sites` by span, and an expansion through another file's alias
+carries this file's spans), or where a `LinkTarget.file` is the file. Each is rare in an edited
+file and keeps the splice simple. A class constant's value reaches other files' `require` paths
+(`collect_consts`), so the same rows must cover it: if a constant's surface row leaves out its
+value, a file that declares a string constant does not hold either. A file autoloaded or scanned is checked
+again with `check_file_shape` on the name it was loaded under. A file that declares an
 `autoload` has no shape, so an edit of the bootstrap file walks again: it is one file per program,
 and its spans are in every `autoload` site. Declined: replaying the walk with its file-system
 answers kept, which still pays the 70 ms of in-memory passes and counts an entry resolve. Cost:
@@ -815,8 +840,11 @@ skipped read still puts each `package.toml` and missed candidate into the source
 (*Security*). `rest` 81 ms is not `looks`, the fact decode or `Held::give_back`.
 
 `nvs-hir`, `file_key.rs` and `graph.rs` are free. Other sessions write in `parse_cache.rs`,
-`emit.rs` and `nvs-runtime/src/source.rs`: stage only your paths. Nightly 49812671706 is
-covered; re-run it only if red again.
+`emit.rs` and `nvs-runtime/src/source.rs`: stage only your paths, and keep the kept walk out of
+`parse_cache.rs` (a separate entry point beside `resolve_program_linted` needs no `Parses`
+hook). Nightly 49812671706 is covered; re-run it only if red again. The last session spent
+itself on the walk's inventory (the standing decision *A kept resolution holds*), so the
+next one starts writing `kept_walk.rs` at once.
 
 ### Next
 
@@ -833,14 +861,26 @@ Stage 4, in its item order. Re-find each anchor with `bun nv peek --locate <symb
   round says no probe, listing or `package.toml` moved: the evented pass's paths, or the trace's
   look; a compile after a missed write walks again. Then
   `a_body_edit_resolves_no_entry_and_checks_no_package` turns green.
-  What the walk (`crates/nvs-hir/src/requires.rs:459`) writes from one file, each of which a
-  splice must replace for the edited file: its `symbols` entries and `imports` (spans), its
-  `use_maps` (positions), its `members` rows (spans), its aliases, its `uses` and `doc_targets`
-  (`members.check_recording`, which walks the bodies), its diagnostics, its `Loaded::requires`
-  spans, and the names its bodies use, which decide what `autoload` loads. So the kept result
-  holds only where the edited file's walk gives the same names used, the same `require` targets,
-  and the same declarations by name and kind. Write it as per-file parts with a fold, as
-  `KeptLinks` is, and check it with an oracle test against a fresh walk after every kind of edit.
+  The splice, table by table, and when it does not hold, are now in the standing decision
+  (inventoried this session; no code yet). Build order:
+  1. `crates/nvs-hir/src/kept_walk.rs`: `KeptWalk { module, loaded, autoload, shapes }` and
+     `KeptWalk::splice(file, stmts, map, core, strict_docs, links, diags) -> bool`. The shapes
+     come from the walk's own harvest per file (`requires.rs:573`, clone `harvest.names`
+     before `wanted.append`), behind a `walk` flag that only the kept entry point sets, so
+     no second `find_in_file` pass. Its new APIs: a `SymbolTable` span setter,
+     `MemberResolver` over a finished table, `KeptLinks::uses_of(file)`, `FileUses` and
+     `DocTargets` replace-one-file, `AliasTable::names_file(file)`. `Loaded` and `Module`
+     are not `Clone`: the front end borrows `module` (only `names` reads it after) and moves
+     `loaded` and `autoload` into `Checked`, so the session lends the `KeptWalk` out and
+     takes it back, as `Held::give_back` does, and `Loaded` gains `Clone` (`Arc` stmts).
+  2. An oracle unit test in `nvs-hir`: walk, edit one file (body, comment, a new `use` of a
+     known class, a member rename, an alias, a constant), splice, and compare with a fresh
+     walk: every table above, with spans, and the `Loaded` list.
+  3. `resolve_entry` (`main.rs:2100`) and `front_end_in` (`main.rs:1611`, `Step::Resolve`,
+     `Step::Package`, `Grants::read` at `:1544`): take the kept walk, grants and packages
+     where it holds; the files still load into the map in the kept order (the session's map
+     pins each id by path). The row test: the parse cache's rows of the moved file against
+     the kept rows' hash (`Surfaces::refit`'s compare, `crates/nvs-lsp/src/file_key.rs`).
   It is about 105 ms of a 16-copy round on Linux, the largest step left in stage 4.
 - [ ] `crates/nvs-cli/src/whole.rs:456` (`prepare`), from `back_end.rs`'s `Lowering::emit`
   (`Step::Manifest`, 51 ms on Windows).
