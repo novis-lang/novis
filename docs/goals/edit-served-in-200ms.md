@@ -640,16 +640,17 @@ named was not taken: the step times name every step but that one.
 - [ ] `crates/nvs-cli/src/script.rs` (`Compiler::compile`'s back-end closure): 71 ms of `rest`
   is inside it and outside every step, on the same edit. One step more names it before this
   stage's code changes, and the stage that owns it takes it.
-- [ ] `crates/nvs-diagnostics/src/work.rs:40`: the kinds the check `front` reads (hashes, entry
+- [x] `crates/nvs-diagnostics/src/work.rs:40`: the kinds the check `front` reads (hashes, entry
   resolves, package checks, surfaces builds) join the count line now, per § *New counts join the line
   where they turn flat*. `rule:testing/bench-counters`.
   - [x] `hashed`, counted in `SourceFile::text_hash`'s first call and `ParseCache::keep_text`,
     on the `compile:` line, the `work:` line and the server's records (`8a49433787`).
     work-matrix judges no `hashed` column, so no floor check reads it before it is flat
-  - [ ] entry resolves, package checks and surfaces builds
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:1257`: the three tests of the check `front`, beside
-  `a_body_edit_costs_the_same_work_at_every_program_size`. Then `cargo test --test incremental_reload
-  a_body_edit_` once.
+  - [x] `entries`, `grants`, `packages` and `surfaces` (one per file taken into the surfaces),
+    on the same lines and records (`e4399104e9`). work-matrix judges none of them
+- [x] `crates/nvs-cli/tests/incremental_reload.rs:1257`: the three tests of the check `front`, beside
+  `a_body_edit_costs_the_same_work_at_every_program_size` (`e4399104e9`). Run once: the two new
+  ones are red, `entries=1 grants=1 packages=1 surfaces=21` at 20 files, until the items above land.
 - [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:191` and
   `docs/rules/ide/one-change-graph-answers-every-caller.md:89`: the measured bytes of each kept
   structure, per § *What each kept structure spends*. Then `bun nv rules --render`.
@@ -773,49 +774,53 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 4 in progress; four slices landed, build and clippy green:
-- `8a49433787`: the `hashed` kind on the count line and the server's records.
-- `6d771ea216`: every per-round text hash reads `SourceFile::text_hash`; `program_digest`
-  folds text hashes, so every program key and stored unit moved once.
-- `8daa4e1f21`: `nvs test --watch` reads and parses only moved files; `flat-watch` is red on
-  `reused` alone, which stage 6's relink owns.
-- `ddc86c2860`: the server's compile takes each kept text whose hash its round confirmed
-  (§ *Standing decisions*, *A server's compile takes a kept text by the hash its round
-  confirmed*). `a_body_edit_hashes_only_the_file_it_changed` is **green** (`hashed=1` at 20 and
-  80 files, run once). `Known::text` takes the loaded path beside the key.
+Stage 4 in progress, build green. Landed: `hashed` (`8a49433787`), one text hash per round
+(`6d771ea216`), `--watch` reads only moved files (`8daa4e1f21`; `flat-watch` red on `reused`
+alone, stage 6), kept texts by confirmed hash (`ddc86c2860`; `a_body_edit_hashes_only_the_file_it_changed`
+green), and the kinds `entries`, `grants`, `packages`, `surfaces` (`e4399104e9`). The two new
+`front` tests are red as expected: `entries=1 grants=1 packages=1 surfaces=21` at 20 files.
 
-`resolve_entry` (105 ms at 16 copies on Linux) is a full rebuild of `nvs_hir::Module`. Keeping it
-per program means a per-file update of the resolver's tables in `nvs-hir`, whose `hierarchy.rs`,
-`symbol.rs`, `aliases.rs` and `uses.rs` carry another session's uncommitted edits. Wait until those
-land, then start from `nvs_hir::KeptLinks`, which already keeps each file's part of the class graph.
+**Grants and packages ride with the resolution:** 0.0 and 0.3 ms, and both read only the
+resolution's files and the `package.toml` files. Where the kept resolution holds, the kept grant
+table (before `set_optional`) and `Packages` hold. A skipped read still puts each `package.toml`
+and each missed candidate into the source map, or the trace stops watching them (*Security*).
 
-Nightly run 49812671706 (at `b0e86ef59c`): the two `start_cost` failures predate `ef095ead27`
-and `de705af54a`; the third is the conformance timeout under § *Next*. Nothing to do unless the
-next nightly is red.
+**`rest` (69 to 101 ms of a 16-copy comment edit on Windows) is not `looks`, the fact decode or
+`Held::give_back`:** a step on each timed about 0 ms, and they were taken out again.
 
-Stage 2's Linux step times predate the lend fix; take them again. work-matrix serve `stat` is about two per file on `body` and three on `comment`; find the third
-pass before stage 8's one-per-file bound. `unload+body` at 16 copies printed `no-record`; check
-it in stage 7. Other sessions write in `nvs-hir` and `nvs-types`: stage only your paths.
+`nvs-hir` and `file_key.rs` are free (`bf7e8f0a04`). Other sessions write in `nvs-lsp`,
+`nvs-codegen/src/emit.rs` and `nvs-cli/src/steps.rs`: stage only your paths. Clippy was red at
+the end on their `crates/nvs-lsp/src/server.rs:5448`, not this goal's. Nightly 49812671706 is
+covered (two `start_cost` fixed since, one conformance timeout below); re-run only if red again.
 
 ### Next
 
-Stage 4, in its item order. Re-find each anchor with `bun nv peek --locate <symbol>` first,
-since `nvs-lsp/src/file_key.rs` and `nvs-types` carry another session's uncommitted edits:
+Stage 4, in its item order. Re-find each anchor with `bun nv peek --locate <symbol>` first:
 
-- [ ] `crates/nvs-cli/src/main.rs:1524` (`Grants::read`), `:2080` (`resolve_entry`) and `:1601`
-  (`package::check`): kept per program, run again only when a `require`, a probe, a listing or a
-  `package.toml` moved.
-- [ ] The other three kinds of the check `front` (`crates/nvs-diagnostics/src/work.rs:40`): entry
-  resolves, package checks and surfaces builds, each counted where its step runs, and the two
-  other `front` tests beside `a_body_edit_hashes_only_the_file_it_changed`
-  (`crates/nvs-cli/tests/incremental_reload.rs`). They go red until the items they count land.
-- [ ] `crates/nvs-lsp/src/file_key.rs:295` (`Surfaces::new`): kept and updated per moved file,
-  once that file's uncommitted edits are committed.
-- [ ] `crates/nvs-cli/src/whole.rs:456` (`prepare`), then the unnamed 71 ms of `rest` in
-  `Compiler::compile`, and the rule bytes, as stage 4 lists. The reload rule's *Memory* bullet
-  names the server's kept texts (`ddc86c2860`) without a figure. Measure them at 16 copies, with
-  the kept texts `nvs test --watch` holds (one copy of each file's text, and 32 bytes each), and
-  write the bytes there.
+- [ ] `crates/nvs-cli/src/main.rs:2100` (`resolve_entry`), `:1544` (`Grants::read`) and
+  `package::check` beside the `Step::Resolve` call: kept per program, run again only
+  when a `require`, a probe, a listing or a `package.toml` moved. Start from
+  `nvs_hir::KeptLinks` (`crates/nvs-hir/src/hierarchy.rs:815`), which already keeps each file's
+  part of the class graph. A body edit still swaps the edited file's statements into the kept
+  `Loaded` and `Module`. Then `a_body_edit_resolves_no_entry_and_checks_no_package` turns green.
+- [ ] `crates/nvs-lsp/src/graph.rs:673` (where it calls `Surfaces::new`, counted there) and
+  `crates/nvs-lsp/src/file_key.rs:301` (`Surfaces::new`): kept and updated per moved file. Then
+  `a_body_edit_builds_the_surfaces_of_its_own_file_alone` turns green.
+- [ ] `crates/nvs-cli/src/whole.rs:456` (`prepare`), from `back_end.rs`'s `Lowering::emit`
+  (`Step::Manifest`, 51 ms on Windows).
+- [ ] `crates/nvs-cli/src/script.rs:3719` (`Compiler::compile`), its `rest`: name it with a step first. Still untimed there:
+  `Looked::with_session` and `front_for`, `observed.confirmed.clone()`, `program_source`'s
+  callers outside `Step::Hash`, `kept_for`, `back_end::lower`'s `part_path` per file, the
+  `program_id` hash in `Lowering::emit`, and `back_end::lower`'s set-up before `in_place::lower`.
+  A temporary `Instant` print per region in one release build finds it faster than steps.
+- [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:218`: the rule bytes, as stage 4 lists. The reload rule's *Memory* bullet names the server's
+  kept texts (`ddc86c2860`) without a figure. Measure them at 16 copies, with the kept texts
+  `nvs test --watch` holds (one copy of each file's text, and 32 bytes each), and write the
+  bytes there.
+
+A test that compares a `--count` line, a `work:` line or a record's field list whole may be red,
+since `entries= grants= packages= surfaces=` now follow `hashed=` (`check_command` and the
+`reload.rs` unit test were updated; `start_cost` reads the `work:` line by name).
 
 Tests that may be red from `ddc86c2860`: a server test that edits a file and expects the
 next compile to see it, where the round's look did not see the edit move the stamp. The compare
