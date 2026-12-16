@@ -31,7 +31,7 @@
 //! **A file a component carries is a `carried` read** under its name in the source map: the
 //! Novis source of a built-in component such as `Novis\Intl`, and of an `[[extension]]` entry.
 //! The extension set is the start's own, passed in: the writer reads it from
-//! `Checked::extensions`, the set the program was checked against, and [`hit`] and
+//! `Checked::extensions`, the set the program was checked against, and [`hit_placed`] and
 //! [`unchanged`] take the set the checking start loaded. So an edit to an extension's source, a
 //! removed extension or another pin misses, as `carried:<name>`.
 //!
@@ -436,19 +436,13 @@ impl Config<'_> {
     }
 }
 
-/// Writes the manifest of a clean `start` as `kind` into `cache`. A start that cannot write one
-/// writes nothing, and the next start takes the per-file path. Why it wrote none comes back, for
-/// [`report_unwritten`].
+/// The manifest of a clean `start` as `kind` in `cache`, and its key. The back end writes it
+/// at the time the command's settings name (`crate::back_end::Writes`). A start that cannot
+/// write one writes nothing, and the next start takes the per-file path. Why it wrote none
+/// comes back, for [`report_unwritten`].
 ///
-/// Cost: one hash of each file the start read past its source files, the encode of the tables
-/// and the load view, and one store write by rename.
-pub(crate) fn write(cache: &Cache, kind: &str, start: Start<'_>) -> Result<(), Unwritten> {
-    let (key, manifest) = prepare(cache, kind, start)?;
-    manifest::write(cache, key, &manifest)
-}
-
-/// [`write()`]'s manifest and its key, for a caller that writes it later. A server writes it
-/// once the unit serves, so a swap waits on no disk write.
+/// Cost: one hash of each file the start read past its source files, and the encode of the
+/// tables and the load view.
 pub(crate) fn prepare(
     cache: &Cache,
     kind: &str,
@@ -592,34 +586,16 @@ pub(crate) struct Hit {
 
 /// The start of `entry` as `kind` from its manifest in `cache`, or the miss: each miss
 /// [`unchanged`] names, a load view that does not decode, or a unit the store no longer lists.
-/// `extensions` is this start's `[[extension]]` set.
+/// `extensions` is this start's `[[extension]]` set. The kind and how the unit is placed come
+/// from the command's `settings` (`crate::back_end::place_stored`).
 ///
 /// Cost of a hit: [`unchanged`]'s, the decode of the load view, and the load of the unit.
-pub(crate) fn hit(
-    cache: &Cache,
-    kind: &str,
-    entry: &Path,
-    count: bool,
-    extensions: &[nvs_ext::manifest::Manifest],
-) -> Result<Hit, Miss> {
-    hit_placed(cache, kind, entry, count, extensions, |view, key| {
-        let (unit, work) = cache::listed_unit(view, cache, key)?;
-        Some((unit, work, None))
-    })
-}
-
-/// [`hit`] with the unit placed by `place`, from the load view and the key the manifest names.
-/// A server places its code per source file and keeps it (`cache::kept_unit`).
 pub(crate) fn hit_placed(
     cache: &Cache,
-    kind: &str,
+    settings: crate::back_end::Settings,
     entry: &Path,
     count: bool,
     extensions: &[nvs_ext::manifest::Manifest],
-    place: impl FnOnce(
-        &nvs_ir::Program,
-        Digest,
-    ) -> Option<(nvs_codegen::Unit, cache::Work, Option<cache::Kept>)>,
 ) -> Result<Hit, Miss> {
     let Unchanged {
         map,
@@ -627,9 +603,11 @@ pub(crate) fn hit_placed(
         line,
         manifest,
         files,
-    } = unchanged(cache, kind, entry, count, extensions)?;
+    } = unchanged(cache, settings.kind.name(), entry, count, extensions)?;
     let view = nvs_ir::Program::decode_load_view(&manifest.program, &files).ok_or(Miss::Decode)?;
-    let (unit, work, kept) = place(&view, Digest::from_bytes(manifest.unit)).ok_or(Miss::Unit)?;
+    let (unit, work, kept) =
+        crate::back_end::place_stored(&view, cache, Digest::from_bytes(manifest.unit), settings)
+            .ok_or(Miss::Unit)?;
     Ok(Hit {
         map,
         tables,

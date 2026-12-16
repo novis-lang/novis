@@ -13,9 +13,12 @@
 //! any code is emitted. A command that does neither calls [`compile`].
 //!
 //! Each difference between two commands is a field of [`Settings`], and each command passes
-//! what it did before it compiled through here. The server, `nvs run` and `nvs test` are the
-//! callers so far. The other commands move onto it one by one, and each adds the values only it
-//! uses.
+//! what it did before it compiled through here. The server, `nvs run`, `nvs test` and
+//! `nvs test --watch` compile through it, a manifest is read through it ([`place_stored`]), and
+//! `nvs build --compile` writes its manifest through it ([`write_manifest`]). No other module
+//! lowers, emits or places a program, which `only_the_back_end_lowers_emits_and_places_a_program`
+//! checks. `nvs check`'s warnings and a mutation run's hashes lower whole programs they never
+//! emit ([`lower_files`]), and a mutation run's schema compiles through [`compile_lowered`].
 //!
 //! **Cost:** nothing past the work it moved. A server's compile keeps the same state, and
 //! writes the same records, parts, code and manifest after the swap. `nvs run` writes the same
@@ -33,8 +36,9 @@ use crate::cache::record::{Found, PartFile, Records};
 use crate::cache::{Cache, Kept, Pending, Source, Work};
 use crate::whole::Unwritten;
 
-/// What one command's compile does differently from another's.
-#[derive(Clone, Copy, Debug)]
+/// What one command's compile does differently from another's. Each command builds its own
+/// with one constructor, and gives only why it lowers the whole program.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Settings {
     /// The kind the program's manifest is written under.
     pub(crate) kind: Kind,
@@ -60,6 +64,8 @@ pub(crate) enum Kind {
     Serve,
     /// `nvs test`'s compile.
     Test,
+    /// `nvs build --compile`'s bundle, which compiles no unit.
+    Build,
 }
 
 impl Kind {
@@ -69,6 +75,7 @@ impl Kind {
             Self::Run => "run",
             Self::Serve => "serve",
             Self::Test => "test",
+            Self::Build => "build",
         }
     }
 }
@@ -115,6 +122,60 @@ pub(crate) enum Whole {
 }
 
 impl Settings {
+    /// `nvs run`'s: one mapping, nothing kept, and every write made before the program runs.
+    pub(crate) const fn run(whole: Option<Whole>) -> Self {
+        Self {
+            kind: Kind::Run,
+            tests: false,
+            placement: Placement::OneMapping,
+            keep: false,
+            writes: Writes::Now,
+            whole,
+        }
+    }
+
+    /// A server's: no test code, and writes after the swap. Under `incremental`, each
+    /// function's code and each file's lowering are kept and placed per file. Without it, the
+    /// compile is a production one and lowers the whole program.
+    pub(crate) const fn serve(incremental: bool, whole: Option<Whole>) -> Self {
+        Self {
+            kind: Kind::Serve,
+            tests: false,
+            placement: Placement::PerFileWhenKept,
+            keep: incremental,
+            writes: Writes::AfterSwap,
+            whole: match whole {
+                None if !incremental => Some(Whole::Production),
+                whole => whole,
+            },
+        }
+    }
+
+    /// `nvs test`'s: test code lowered, one mapping, nothing kept, and every write made once the
+    /// suite's unit is built.
+    pub(crate) const fn test(whole: Option<Whole>) -> Self {
+        Self {
+            kind: Kind::Test,
+            tests: true,
+            placement: Placement::OneMapping,
+            keep: false,
+            writes: Writes::Now,
+            whole,
+        }
+    }
+
+    /// These settings under `nvs test --watch`: each function's code and each file's lowering
+    /// kept for the next pass, and the code placed per file with a call table, so one file's
+    /// code is replaced alone. **Memory:** the kept code and lowering of the one watched
+    /// program, about what a development server keeps for it, freed when the watch ends.
+    pub(crate) const fn watched(self) -> Self {
+        Self {
+            keep: true,
+            placement: Placement::PerFileWhenKept,
+            ..self
+        }
+    }
+
     /// Whether the unit's code is placed per source file with a call table.
     fn per_file(self) -> bool {
         match self.placement {
@@ -283,23 +344,97 @@ pub(crate) fn compile(
     lowering.emit(checked, emit)
 }
 
+/// What a lowering reads past the files: the check's tables.
+pub(crate) struct Tables<'a> {
+    pub(crate) exprs: &'a nvs_types::expr_table::ExprTypeTable,
+    pub(crate) interner: &'a nvs_types::ty::TypeInterner,
+    pub(crate) enums: &'a nvs_types::EnumTable,
+    pub(crate) layouts: &'a nvs_types::layout::ClassLayoutTable,
+}
+
+/// Every file of `files` lowered, with test code under `tests`, and under none of the process's
+/// switches. `nvs check`'s comparison with its per-file warnings and a mutation run's hash of
+/// the unchanged program read it. Neither emits the lowering.
+pub(crate) fn lower_files(
+    files: &[nvs_types::ProgramFile<'_>],
+    tables: &Tables<'_>,
+    tests: nvs_ir::lower::Tests,
+) -> nvs_ir::Program {
+    nvs_ir::lower::lower_program_reusing(
+        nvs_ir::lower::ENTRY_SCRIPT_LABEL,
+        files,
+        tables.exprs,
+        tables.interner,
+        tables.enums,
+        tables.layouts,
+        tests,
+        None,
+    )
+    .expect("with nothing reusable, every file is lowered")
+    .0
+}
+
+/// The unit of `program`, lowered whole elsewhere, with no store and nothing kept. A mutation
+/// run's schema is the one caller. Its unit has the mutant switch, which only a whole-program
+/// compile builds (`cache::unit_for_kept`).
+///
+/// # Errors
+///
+/// The code generator's.
+pub(crate) fn compile_lowered(
+    program: &nvs_ir::Program,
+    source: Source,
+) -> Result<nvs_codegen::Unit, nvs_codegen::CodegenError> {
+    crate::cache::unit_for_kept(program, source, None, None, false).map(|built| built.unit)
+}
+
+/// The unit a manifest names under `key`, placed for `view` as `settings` place it, with what
+/// the load did and the code to keep. A server under `[opcache] incremental` places it per
+/// source file and keeps it. Every other start loads it as one mapping, or per file where
+/// `nvs test --watch` wrote it that way, and keeps nothing. `None` where any part is missing or
+/// fails its check.
+///
+/// Cost: a unit placed per file that a one-mapping start loads is read twice, once as one
+/// mapping, which fails, and once per file.
+pub(crate) fn place_stored(
+    view: &nvs_ir::Program,
+    cache: &Cache,
+    key: Digest,
+    settings: Settings,
+) -> Option<(nvs_codegen::Unit, Work, Option<Kept>)> {
+    match settings.placement {
+        Placement::PerFileWhenKept => crate::cache::kept_unit(view, cache, key, settings.keep),
+        Placement::OneMapping => crate::cache::listed_unit(view, cache, key)
+            .or_else(|| {
+                crate::cache::kept_unit(view, cache, key, true).map(|(unit, work, _)| (unit, work))
+            })
+            .map(|(unit, work)| (unit, work, None)),
+    }
+}
+
+/// Writes the manifest of a clean `start` as `kind` into `cache` now. Why none was written
+/// comes back, for `whole::report_unwritten`.
+///
+/// Cost: [`crate::whole::prepare`]'s, and one store write by rename.
+pub(crate) fn write_manifest(
+    cache: &Cache,
+    kind: Kind,
+    start: crate::whole::Start<'_>,
+) -> Result<(), Unwritten> {
+    let (key, manifest) = crate::whole::prepare(cache, kind.name(), start)?;
+    crate::cache::manifest::write(cache, key, &manifest)
+}
+
 /// Every file of `checked` lowered, with debug slots under [`Whole::Debugger`].
 fn lower_whole(checked: &crate::Checked, settings: Settings) -> nvs_ir::Program {
     let files = checked.program_files();
-    let lower = || {
-        nvs_ir::lower::lower_program_reusing(
-            nvs_ir::lower::ENTRY_SCRIPT_LABEL,
-            &files,
-            &checked.exprs,
-            &checked.interner,
-            &checked.enums,
-            &checked.layouts,
-            settings.lowers_tests(),
-            None,
-        )
-        .expect("with nothing reusable, every file is lowered")
-        .0
+    let tables = Tables {
+        exprs: &checked.exprs,
+        interner: &checked.interner,
+        enums: &checked.enums,
+        layouts: &checked.layouts,
     };
+    let lower = || lower_files(&files, &tables, settings.lowers_tests());
     if settings.whole == Some(Whole::Debugger) {
         nvs_ir::lower::with_debug_slots(|| crate::in_place::lower(lower))
     } else {
@@ -609,5 +744,203 @@ impl Lowering<'_> {
             unwritten,
             files,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Kind, Placement, Settings, Whole, Writes};
+
+    /// The calls only this module makes: the lowering entry, the unit's emit and placement, and
+    /// the writers of the parts and the manifest.
+    const CALLS: [&str; 6] = [
+        "lower_program_reusing(",
+        "unit_for(",
+        "unit_for_counted(",
+        "unit_for_kept(",
+        "prepare_parts(",
+        "whole::prepare(",
+    ];
+
+    /// Each line of `text` outside a `#[cfg(test)]` item and outside a comment that calls one
+    /// of [`CALLS`], with the call. A function's own definition is not a call.
+    fn calls_outside_tests(text: &str) -> Vec<(usize, &'static str)> {
+        let mut found = Vec::new();
+        // 0: in code, 1: after `#[cfg(test)]`, 2: in the item it names.
+        let mut state = 0;
+        let mut depth = 0_i64;
+        let mut opened = false;
+        for (at, line) in (1..).zip(text.lines()) {
+            let code = line.split("//").next().unwrap_or_default();
+            let trimmed = code.trim();
+            if state == 0 && trimmed == "#[cfg(test)]" {
+                state = 1;
+                continue;
+            }
+            if state == 1 && trimmed.starts_with("#[") {
+                continue;
+            }
+            if state >= 1 {
+                state = 2;
+                let opens = i64::try_from(code.matches('{').count()).unwrap_or_default();
+                let closes = i64::try_from(code.matches('}').count()).unwrap_or_default();
+                depth += opens - closes;
+                opened |= opens > 0;
+                if (opened && depth <= 0) || (!opened && trimmed.ends_with(';')) {
+                    state = 0;
+                    depth = 0;
+                    opened = false;
+                }
+                continue;
+            }
+            for call in CALLS {
+                if code.contains(call) && !code.contains(&format!("fn {call}")) {
+                    found.push((at, call));
+                }
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn only_the_back_end_lowers_emits_and_places_a_program() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut found = Vec::new();
+        let mut read = 0;
+        let mut dirs = vec![src.clone()];
+        while let Some(dir) = dirs.pop() {
+            for entry in std::fs::read_dir(&dir)
+                .expect("the crate's sources")
+                .flatten()
+            {
+                let path = entry.path();
+                if path.is_dir() {
+                    dirs.push(path);
+                    continue;
+                }
+                if path.extension().is_none_or(|ext| ext != "rs") || path.ends_with("back_end.rs") {
+                    continue;
+                }
+                let text = std::fs::read_to_string(&path).expect("a source file reads");
+                read += 1;
+                for (line, call) in calls_outside_tests(&text) {
+                    let shown = path
+                        .strip_prefix(&src)
+                        .unwrap_or(&path)
+                        .display()
+                        .to_string();
+                    found.push(format!("{shown}:{line} calls {call}"));
+                }
+            }
+        }
+        assert!(read > 10, "the crate's sources were read: {read} file(s)");
+        assert!(
+            found.is_empty(),
+            "only `back_end.rs` lowers, emits and places a program:\n{}",
+            found.join("\n")
+        );
+        // The scan sees a call, and skips a test item and a definition.
+        let probe = "fn unit_for(x) {}\nlet a = unit_for(b);\n#[cfg(test)]\nfn t() {\n    \
+                     unit_for(c);\n}\n// unit_for(d)\n";
+        assert_eq!(calls_outside_tests(probe), vec![(2, "unit_for(")]);
+    }
+
+    #[test]
+    fn each_command_compiles_with_the_settings_it_passed() {
+        let row = |settings: Settings| {
+            (
+                settings.kind.name(),
+                settings.tests,
+                settings.placement,
+                settings.keep,
+                settings.writes,
+                settings.whole,
+            )
+        };
+        // The table of `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`'s paragraph
+        // on the one back end, one row per command.
+        assert_eq!(
+            row(Settings::run(None)),
+            (
+                "run",
+                false,
+                Placement::OneMapping,
+                false,
+                Writes::Now,
+                None
+            )
+        );
+        assert_eq!(
+            row(Settings::serve(true, None)),
+            (
+                "serve",
+                false,
+                Placement::PerFileWhenKept,
+                true,
+                Writes::AfterSwap,
+                None
+            )
+        );
+        assert_eq!(
+            row(Settings::serve(false, None)),
+            (
+                "serve",
+                false,
+                Placement::PerFileWhenKept,
+                false,
+                Writes::AfterSwap,
+                Some(Whole::Production)
+            )
+        );
+        assert_eq!(
+            row(Settings::test(None)),
+            (
+                "test",
+                true,
+                Placement::OneMapping,
+                false,
+                Writes::Now,
+                None
+            )
+        );
+        assert_eq!(
+            row(Settings::test(None).watched()),
+            (
+                "test",
+                true,
+                Placement::PerFileWhenKept,
+                true,
+                Writes::Now,
+                None
+            )
+        );
+        assert_eq!(Kind::Build.name(), "build");
+
+        // Where each command's code is placed per file.
+        assert!(Settings::serve(true, None).per_file());
+        assert!(!Settings::serve(false, None).per_file());
+        assert!(Settings::test(None).watched().per_file());
+
+        // A reason to lower the whole program is the caller's, and stops every part's reuse.
+        assert_eq!(
+            Settings::serve(false, Some(Whole::Coverage)).whole,
+            Some(Whole::Coverage)
+        );
+        assert_eq!(
+            Settings::test(Some(Whole::Mutation)).watched().whole,
+            Some(Whole::Mutation)
+        );
+        assert!(!Settings::run(Some(Whole::Dump)).reuses_parts());
+        assert!(!Settings::serve(false, None).reuses_parts());
+        assert!(Settings::serve(true, None).reuses_parts());
+        assert!(Settings::test(None).reuses_parts());
+        assert!(matches!(
+            Settings::test(None).lowers_tests(),
+            nvs_ir::lower::Tests::Lower
+        ));
+        assert!(matches!(
+            Settings::run(None).lowers_tests(),
+            nvs_ir::lower::Tests::Omit
+        ));
     }
 }

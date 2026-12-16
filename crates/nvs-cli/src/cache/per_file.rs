@@ -107,7 +107,7 @@ pub(crate) mod manifest;
 pub(crate) mod record;
 pub(crate) mod warnings;
 
-/// What one call of [`super::unit_for_counted`] did: functions emitted, compiled and reused, bytes
+/// What one call of [`super::unit_for_kept`] did: functions emitted, compiled and reused, bytes
 /// placed, and source-file entries written to the store.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Work {
@@ -1524,20 +1524,33 @@ pub(crate) fn compile_and_store(
     let done = compiled.compiled.len();
     // The descriptors the emit declared against: this compile builds each class once.
     let descriptors = compiled.descriptors.take().ok_or(done)?;
-    let fresh: FxHashMap<&str, &Piece> = compiled
-        .compiled
-        .iter()
-        .map(|piece| (piece.name.as_str(), piece))
-        .collect();
     if compiled.keys.len() != program.functions.len() {
         return Err(done);
     }
+    // Each fresh piece is moved into the unit's list, never copied. Only its literals are read
+    // from `compiled` after this.
+    let mut fresh: Vec<Option<Piece>> = std::mem::take(&mut compiled.compiled)
+        .into_iter()
+        .map(Some)
+        .collect();
+    let slots: Vec<Option<usize>> = {
+        let by_name: FxHashMap<&str, usize> = fresh
+            .iter()
+            .enumerate()
+            .filter_map(|(at, piece)| Some((piece.as_ref()?.name.as_str(), at)))
+            .collect();
+        compiled
+            .keys
+            .iter()
+            .map(|(name, _)| by_name.get(name.as_str()).copied())
+            .collect()
+    };
     // Each function of this program by its name here, from this compile or from the store. A
     // reused piece is renamed: its key is the same, and the name is the one this program uses.
     let mut owned: Vec<Piece> = Vec::with_capacity(compiled.keys.len());
-    for (name, key) in &compiled.keys {
-        let piece = match fresh.get(name.as_str()) {
-            Some(piece) => (*piece).clone(),
+    for ((name, key), slot) in compiled.keys.iter().zip(slots) {
+        let piece = match slot.and_then(|at| fresh.get_mut(at).and_then(Option::take)) {
+            Some(piece) => piece,
             None => {
                 let mut piece = (*index.get(key).ok_or(done)?).clone();
                 piece.name.clone_from(name);
@@ -1621,6 +1634,13 @@ pub(crate) fn compile_and_store(
 /// keep, and the store writes it owes.
 pub(crate) struct Built {
     pub(crate) unit: nvs_codegen::Unit,
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "only the tests tell a loaded unit from a compiled one"
+        )
+    )]
     pub(crate) provenance: Provenance,
     pub(crate) work: Work,
     pub(crate) kept: Option<Kept>,

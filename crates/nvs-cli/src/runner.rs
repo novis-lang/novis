@@ -1661,25 +1661,14 @@ fn suited_of(
 /// the start has no store or keeps no session, and then every file is lowered.
 ///
 /// `kept` is `nvs test --watch`'s: the code and lowering its last pass kept, which this pass
-/// reuses and replaces with its own. With it, the suite compiles under [`watched`]'s settings.
+/// reuses and replaces with its own. With it, the suite compiles under the watched settings
+/// ([`crate::back_end::Settings::watched`]).
 #[derive(Default)]
 pub(crate) struct Cold<'a> {
     pub(crate) rows: Option<[u8; 32]>,
     pub(crate) found: Option<crate::cache::record::Found>,
     pub(crate) session: Option<nvs_lsp::Session>,
     pub(crate) kept: Option<&'a mut Option<crate::cache::Kept>>,
-}
-
-/// `settings` under `nvs test --watch`: each function's code and each file's lowering kept for
-/// the next pass, and the code placed per file with a call table, so one file's code is
-/// replaced alone. **Memory:** the kept code and lowering of the one watched program, about
-/// what a development server keeps for it, freed when the watch ends.
-pub(crate) const fn watched(settings: crate::back_end::Settings) -> crate::back_end::Settings {
-    crate::back_end::Settings {
-        keep: true,
-        placement: crate::back_end::Placement::PerFileWhenKept,
-        ..settings
-    }
 }
 
 /// The back end settings `nvs test` compiles its suite under: test code lowered, one mapping,
@@ -1698,25 +1687,18 @@ pub(crate) fn settings(
 
 /// [`settings`] under the debugger, `--mutate` and the coverage counts.
 fn settings_for(debug: bool, mutate: bool, measured: bool) -> crate::back_end::Settings {
-    use crate::back_end::{Kind, Placement, Settings, Whole, Writes};
-    Settings {
-        kind: Kind::Test,
-        tests: true,
-        placement: Placement::OneMapping,
-        keep: false,
-        writes: Writes::Now,
-        whole: if debug {
-            Some(Whole::Debugger)
-        } else if mutate {
-            Some(Whole::Mutation)
-        } else if measured {
-            Some(Whole::Coverage)
-        } else if nvs_codegen::is_checking_types() {
-            Some(Whole::TypeChecks)
-        } else {
-            None
-        },
-    }
+    use crate::back_end::{Settings, Whole};
+    Settings::test(if debug {
+        Some(Whole::Debugger)
+    } else if mutate {
+        Some(Whole::Mutation)
+    } else if measured {
+        Some(Whole::Coverage)
+    } else if nvs_codegen::is_checking_types() {
+        Some(Whole::TypeChecks)
+    } else {
+        None
+    })
 }
 
 /// What [`run`] runs: a checked program, or one started from its manifest with its unit loaded.
@@ -2302,7 +2284,7 @@ fn compile(
         kept: mut slot,
     } = cold;
     let settings = if slot.is_some() {
-        watched(settings)
+        settings.watched()
     } else {
         settings
     };

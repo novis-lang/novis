@@ -167,10 +167,10 @@
 //! cache hovering at the boundary would walk on nearly every one. No rule fixes the defaults:
 //! [`Eviction`] states them with their reasons.
 //!
-//! Every producer of a unit is wired. [`unit_for`] is the compile site's whole decision, and
-//! every call site makes it: `main.rs`'s `run_run`, `runner.rs`'s suite compile for `nvs test`,
-//! and `script.rs`'s [`Compiler`](crate::script::Compiler), which is the one a `spawn script`
-//! isolate and the server both resolve through. Each of them resolves the configuration snapshot
+//! Every producer of a unit is wired. [`unit_for_kept`] is the compile site's whole decision,
+//! and one module calls it: `crate::back_end`, which `nvs run`, `nvs test` and `script.rs`'s
+//! [`Compiler`](crate::script::Compiler) compile through. The compiler is the one a `spawn
+//! script` isolate and the server both resolve through. Each command resolves the configuration snapshot
 //! *above* its compile, because both halves of the key are configuration — that ordering is the
 //! wiring, and [`from_config`] is the only place it is read.
 //!
@@ -1215,7 +1215,7 @@ pub(crate) fn unit_digests(files: &[nvs_types::ProgramFile<'_>]) -> Vec<Digest> 
         .collect()
 }
 
-/// The key [`unit_for`] reads and writes a compiled unit under: [`artifact_key`] over `env` and a
+/// The key [`unit_for_kept`] reads and writes a compiled unit under: [`artifact_key`] over `env` and a
 /// content half that is `BLAKE3(source ‖ level)`.
 ///
 /// The level is Cranelift's optimisation level (`rule:testing/probes-on-is-a-tested-configuration`),
@@ -1244,11 +1244,13 @@ pub(crate) enum Provenance {
 }
 
 /// The unit for `program` — out of `cache` when it holds a usable artifact for `source`, and out
-/// of Cranelift when it does not. [`unit_for_counted`] without the count.
+/// of Cranelift when it does not. [`unit_for_counted`] without the count. Only the tests call
+/// it: every command compiles through `crate::back_end`.
 ///
 /// # Errors
 ///
 /// Only [`nvs_codegen::CodegenError`], and only from a cold compile.
+#[cfg(test)]
 pub(crate) fn unit_for(
     program: &nvs_ir::Program,
     source: impl Into<Source>,
@@ -1257,27 +1259,13 @@ pub(crate) fn unit_for(
     unit_for_counted(program, source.into(), cache).map(|(unit, provenance, _)| (unit, provenance))
 }
 
-/// The unit for `program`, and how many functions this call compiled and reused.
-/// `rule:packaging/an-artifact-is-verified-whole-before-a-page-is-executable` and
-/// `rule:packaging/a-writer-publishes-by-one-atomic-rename-and-never-a-lock`, at the one call site a
-/// run makes. [`per_file`]'s module doc owns the store this reads and writes.
-///
-/// **Every way this can fail to use the cache is a compile and nothing else.** No cache at all
-/// (the directory is absent, unwritable, or another account's — [`from_config`] answers [`None`]
-/// for each), no list under the key, a header from another toolchain, a checksum that does not
-/// match, a symbol this process cannot resolve: each falls through to a compile, and none of them
-/// reaches the script.
-///
-/// **A cold compile generates each function once.** Every function is compiled through the
-/// object backend into a piece, and the unit that runs is those pieces placed. There is no JIT
-/// walk beside it. Only a program whose pieces cannot be compiled or placed is compiled again
-/// through the JIT, and its count says so.
+/// The unit for `program`, and how many functions this call compiled and reused, with its
+/// store writes made: [`unit_for_kept`] for a test that keeps nothing.
 ///
 /// # Errors
 ///
-/// Only [`nvs_codegen::CodegenError`], and only from the cold compile: the cache contributes no
-/// error of its own, which is `rule:packaging/a-bad-cache-entry-is-a-miss-never-an-error` stated
-/// in the signature.
+/// [`unit_for_kept`]'s.
+#[cfg(test)]
 pub(crate) fn unit_for_counted(
     program: &nvs_ir::Program,
     source: Source,
@@ -1334,7 +1322,7 @@ pub(crate) fn unlisted(program: &nvs_ir::Program) -> Option<&'static str> {
     })
 }
 
-/// The key [`unit_for_counted`] keeps `program`'s list under in `cache`, for a program whose
+/// The key [`unit_for_kept`] keeps `program`'s list under in `cache`, for a program whose
 /// source is `source`. `None` for a program whose code the store does not keep
 /// ([`stores_pieces`]), so a program's manifest names no unit a later start cannot load.
 pub(crate) fn listed_key(
@@ -1360,17 +1348,33 @@ pub(crate) fn listed_unit(
     per_file::warm_list(view, cache, key, false).map(|(unit, work, _)| (unit, work))
 }
 
-/// [`unit_for_counted`] for a process that keeps each function's code between compiles of one
-/// program (`[opcache] incremental`): every piece `kept` holds is reused before the disk is read,
-/// and with `keep` the pieces of the unit built come back for the caller to hold until the next
-/// compile. With no cache and nothing kept or to keep, this is a whole-program compile.
+/// The unit for `program`, and how many functions this call compiled and reused.
+/// `rule:packaging/an-artifact-is-verified-whole-before-a-page-is-executable` and
+/// `rule:packaging/a-writer-publishes-by-one-atomic-rename-and-never-a-lock`, at the one call
+/// site every command reaches (`crate::back_end`). [`per_file`]'s module doc owns the store this
+/// reads and writes.
 ///
-/// The store writes come back unmade, as [`Built::pending`], for the caller to make once the
-/// unit serves.
+/// Every piece `kept` holds is reused before the disk is read. With `keep`, the code is placed
+/// per source file with a call table, and the pieces of the unit built come back for the
+/// caller to hold until the next compile (`[opcache] incremental`). The store writes come back
+/// unmade, as [`Built::pending`], for the caller to make at the time its settings name.
+///
+/// **Every way this can fail to use the cache is a compile and nothing else.** No cache at all
+/// (the directory is absent, unwritable, or another account's — [`from_config`] answers [`None`]
+/// for each), no list under the key, a header from another toolchain, a checksum that does not
+/// match, a symbol this process cannot resolve: each falls through to a compile, and none of them
+/// reaches the script.
+///
+/// **A cold compile generates each function once.** Every function is compiled through the
+/// object backend into a piece, and the unit that runs is those pieces placed, with or without a
+/// store. Only a debug unit, a mutation run's schema, a host with no loader and a program whose
+/// pieces cannot be compiled or placed are compiled through the JIT, and the count says so.
 ///
 /// # Errors
 ///
-/// [`unit_for_counted`]'s.
+/// Only [`nvs_codegen::CodegenError`], and only from the cold compile: the cache contributes no
+/// error of its own, which is `rule:packaging/a-bad-cache-entry-is-a-miss-never-an-error` stated
+/// in the signature.
 pub(crate) fn unit_for_kept(
     program: &nvs_ir::Program,
     source: Source,
@@ -1407,10 +1411,19 @@ pub(crate) fn unit_for_kept(
     // only the differential checks run it. A host [`HOST_PUBLISHES`] says no for has no loader.
     // Kept code is subject to the same filter: it was built under the key, which covers none of
     // these switches.
-    let pieces = stores_pieces(program);
-    if !pieces || (cache.is_none() && kept.is_none() && !keep) {
+    //
+    // Every other compile goes through pieces and placement, as production's does, so a
+    // placement fault shows under the type checks and the differential builds too. A compile
+    // with no store reads and writes nothing. A program the store does not keep reads, writes
+    // and keeps nothing either, and is placed as one mapping with direct calls. Only a debug unit and a mutation run's schema are compiled whole: their stop
+    // sites and their mutant switch exist only in a unit the JIT built
+    // (`nvs_codegen::compile_pieces_placed`), and the debugger reads them (`script::debug_unit`).
+    if !HOST_PUBLISHES || program.is_debug() || program.mutant_switch {
         return whole(0);
     }
+    let pieces = stores_pieces(program);
+    let (cache, kept) = if pieces { (cache, kept) } else { (None, None) };
+    let keep = keep && pieces;
     let level = nvs_codegen::opt_level();
     let source = placed_source(source, keep);
     let store = cache.map(|cache| per_file::Store {
@@ -1588,7 +1601,7 @@ pub(crate) fn placed(config: &nvs_config::Config) -> Result<Option<Cache>, (Stri
 /// such a run cannot edit the `nvs.toml` of each program it starts.
 pub(crate) const NO_FILE_CACHE: &str = "NOVIS_NO_FILE_CACHE";
 
-/// Whether [`unit_for_counted`] places every unit per source file, with its calls through a call
+/// Whether `nvs run` places every unit per source file, with its calls through a call
 /// table, as a development server places its units under `[opcache] incremental`
 /// ([`per_file::place_files`]). `NOVIS_PLACE_PER_FILE` turns it on once, before any command
 /// compiles ([`place_every_unit_per_file`]), and nothing turns it off.
@@ -2441,6 +2454,77 @@ mod tests {
             toml::from_str("[[extension]]\npath = \"an-extension-this-one-lacks\"")
                 .expect("a tree carrying one extension");
         env_hash(&config, &nvs_config::grants::Grants::default())
+    }
+
+    /// A compile with no store places its pieces as one mapping and writes nothing, as
+    /// production's compile places them. A program the store does not keep is placed the same
+    /// way with a store open, keeps nothing although `keep` is passed, and writes nothing there.
+    #[test]
+    #[cfg(any(target_arch = "x86_64", all(target_arch = "aarch64", not(windows))))]
+    fn a_compile_with_no_store_places_its_pieces_and_writes_nothing() {
+        let dir = scratch("no-store");
+        let source = dir.join("program.nvs");
+        fs::write(
+            &source,
+            "<?nvs\nclass Sums {\n    \
+             public static function one(): int { return 1; }\n}\n\n\
+             echo Sums::one() + 2;\n",
+        )
+        .expect("a scratch directory of this test's own is writable");
+        let (program, digest) = lowered(&source);
+        let Built {
+            unit,
+            provenance,
+            work,
+            kept,
+            pending,
+        } = unit_for_kept(&program, digest.into(), None, None, false).expect("it compiles");
+        assert_eq!(ran(&unit), "3");
+        assert_eq!(provenance, Provenance::Compiled);
+        assert!(
+            work.placed > 0,
+            "the pieces are placed, not a JIT unit: {work:?}"
+        );
+        assert!(
+            kept.is_none() && pending.is_none(),
+            "nothing kept and nothing to write"
+        );
+
+        let store = dir.join("cache");
+        let cache = Cache::new(store.clone(), env()).expect("a directory of this test's own");
+        let (mut unstored, digest) = lowered(&source);
+        unstored.in_place = false;
+        let Built {
+            unit,
+            work,
+            kept,
+            pending,
+            ..
+        } = unit_for_kept(&unstored, digest.into(), Some(&cache), None, true).expect("it compiles");
+        assert_eq!(ran(&unit), "3");
+        assert!(
+            work.placed > 0,
+            "the pieces are placed, not a JIT unit: {work:?}"
+        );
+        assert!(
+            kept.is_none() && pending.is_none(),
+            "nothing kept and nothing to write"
+        );
+        let mut written = 0;
+        let mut dirs = vec![store];
+        while let Some(at) = dirs.pop() {
+            for entry in fs::read_dir(&at).into_iter().flatten().flatten() {
+                if entry.path().is_dir() {
+                    dirs.push(entry.path());
+                } else {
+                    written += 1;
+                }
+            }
+        }
+        assert_eq!(
+            written, 0,
+            "a program the store does not keep writes no file"
+        );
     }
 
     /// The whole front end over `source`, lowered, beside the key's content hash of the program it

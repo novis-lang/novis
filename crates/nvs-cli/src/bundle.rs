@@ -559,9 +559,9 @@ fn bundled_sources(
 
     // The manifest the next build of this unchanged program reads.
     let written = if let (Some(store), Some(looked)) = (&whole_store, &looked) {
-        crate::whole::write(
+        crate::back_end::write_manifest(
             store,
-            "build",
+            crate::back_end::Kind::Build,
             crate::whole::Start {
                 entry,
                 looked,

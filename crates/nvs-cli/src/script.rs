@@ -1815,7 +1815,7 @@ impl Compiler {
     /// [`Self::new`]'s compiler with the debug switch on: every unit it
     /// compiles is loaded into `debugger`, and every request on it is
     /// attached to `debugger`. It reads and writes no artifact
-    /// ([`crate::cache::unit_for`]).
+    /// ([`crate::cache::unit_for_kept`]).
     ///
     /// **What it spends:** a debug unit's slower code, and its sites, lines
     /// and functions beside each unit the table holds. A compiler without the
@@ -3138,19 +3138,10 @@ impl Compiler {
             Some(Whole::Coverage)
         } else if nvs_codegen::is_checking_types() {
             Some(Whole::TypeChecks)
-        } else if !self.revalidation().incremental {
-            Some(Whole::Production)
         } else {
             None
         };
-        crate::back_end::Settings {
-            kind: crate::back_end::Kind::Serve,
-            tests: false,
-            placement: crate::back_end::Placement::PerFileWhenKept,
-            keep: self.revalidation().incremental,
-            writes: crate::back_end::Writes::AfterSwap,
-            whole,
-        }
+        crate::back_end::Settings::serve(self.revalidation().incremental, whole)
     }
 
     /// The compile of `written` from its manifest, where this compiler reads manifests
@@ -3179,12 +3170,9 @@ impl Compiler {
             return Err(None);
         }
         let cache = shared(&self.cache).clone().ok_or(None)?;
-        let keep = self.revalidation().incremental;
         let hit =
-            crate::whole::hit_placed(&cache, "serve", written, false, extensions, |view, key| {
-                crate::cache::kept_unit(view, &cache, key, keep)
-            })
-            .map_err(Some)?;
+            crate::whole::hit_placed(&cache, self.back_end_settings(), written, false, extensions)
+                .map_err(Some)?;
         let crate::whole::Hit {
             map,
             mut tables,

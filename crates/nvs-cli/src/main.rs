@@ -963,7 +963,7 @@ struct Checked {
 /// `line`, [`Checked::count_line`]'s, with what code generation did:
 /// `functions=` is the number of functions compiled, `reused=` the number
 /// taken from the compile cache, each counted once per function
-/// (`cache::unit_for_counted`), and `emitted=` the functions whose Cranelift IR
+/// (`cache::unit_for_kept`), and `emitted=` the functions whose Cranelift IR
 /// the compile built. `placed_files=` is the source files whose code was placed. The fields go on
 /// the `compile:` line itself, before a debug build's `phases:` line.
 ///
@@ -1897,20 +1897,16 @@ fn front_end_in(
             let program = if cfg!(debug_assertions)
                 && std::env::var_os("NOVIS_CHECK_LOWERS_WHOLE").is_some()
             {
-                nvs_ir::lower::Warned::of_program(
-                    &nvs_ir::lower::lower_program_reusing(
-                        nvs_ir::lower::ENTRY_SCRIPT_LABEL,
-                        &files,
-                        &exprs,
-                        &interner,
-                        &enums,
+                nvs_ir::lower::Warned::of_program(&back_end::lower_files(
+                    &files,
+                    &back_end::Tables {
+                        exprs: &exprs,
+                        interner: &interner,
+                        enums: &enums,
                         layouts,
-                        nvs_ir::lower::Tests::Omit,
-                        None,
-                    )
-                    .expect("with nothing reusable, every file is lowered")
-                    .0,
-                )
+                    },
+                    nvs_ir::lower::Tests::Omit,
+                ))
             } else {
                 nvs_ir::lower::warnings_by_file(
                     nvs_ir::lower::ENTRY_SCRIPT_LABEL,
@@ -2395,7 +2391,7 @@ fn run_build(path: &std::path::Path, openapi: bool) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// Where `nvs run`'s program came from: its manifest ([`whole::hit`]), or a cold front end with
+/// Where `nvs run`'s program came from: its manifest ([`whole::hit_placed`]), or a cold front end with
 /// its lowering and, with `--count`, its `compile:` line.
 enum Front<'a> {
     Whole(Box<whole::Hit>),
@@ -2782,28 +2778,21 @@ fn run_run(
     // `nvs run`'s back end settings: one mapping, nothing kept, and every write made before
     // the program runs. A dump, the debugger, a fault, coverage and the type checks lower the
     // whole program.
-    let settings = back_end::Settings {
-        kind: back_end::Kind::Run,
-        tests: false,
-        placement: back_end::Placement::OneMapping,
-        keep: false,
-        writes: back_end::Writes::Now,
-        whole: if dump_ir || dump_asm {
-            Some(back_end::Whole::Dump)
-        } else if debug.is_some() {
-            Some(back_end::Whole::Debugger)
-        } else if fault_inject.is_some() {
-            Some(back_end::Whole::Fault)
-        } else if coverage {
-            Some(back_end::Whole::Coverage)
-        } else if nvs_codegen::is_checking_types() {
-            Some(back_end::Whole::TypeChecks)
-        } else {
-            None
-        },
-    };
+    let settings = back_end::Settings::run(if dump_ir || dump_asm {
+        Some(back_end::Whole::Dump)
+    } else if debug.is_some() {
+        Some(back_end::Whole::Debugger)
+    } else if fault_inject.is_some() {
+        Some(back_end::Whole::Fault)
+    } else if coverage {
+        Some(back_end::Whole::Coverage)
+    } else if nvs_codegen::is_checking_types() {
+        Some(back_end::Whole::TypeChecks)
+    } else {
+        None
+    });
     let (hit, miss) = match store.as_ref().filter(|_| reads_whole) {
-        Some(store) => match whole::hit(store, "run", path, count, &extensions) {
+        Some(store) => match whole::hit_placed(store, settings, path, count, &extensions) {
             Ok(hit) => (Some(hit), None),
             Err(why) => (None, Some(why)),
         },
@@ -2937,7 +2926,7 @@ fn run_run(
 
     // `rule:packaging/an-artifact-is-verified-whole-before-a-page-is-executable` and `rule:config/opcache-file-cache-directives-are-system`: the unit comes off disk when this environment has an
     // artifact for this program and out of Cranelift when it does not, and
-    // `cache::unit_for` is the whole of that decision — every way the cache can
+    // `cache::unit_for_kept` is the whole of that decision — every way the cache can
     // fail to answer is a compile, so nothing here reports one.
     //
     // **This is why the compile sits below the snapshot rather than above it.**
@@ -4350,24 +4339,7 @@ fn run_program_pass(
     looked.lowers_tests = settings.tests;
     let mut miss = None;
     if let Some((store, entry)) = whole_store {
-        // `nvs test --watch` writes a manifest whose code is placed per file with a call table,
-        // which the one mapping refuses. So that unit is placed per file, as the watch placed it.
-        // Cost: a start after a watch reads the unit's entries twice, and any other start once.
-        let placed = |view: &nvs_ir::Program, key| {
-            cache::listed_unit(view, store, key)
-                .or_else(|| {
-                    cache::kept_unit(view, store, key, true).map(|(unit, work, _)| (unit, work))
-                })
-                .map(|(unit, work)| (unit, work, None))
-        };
-        match whole::hit_placed(
-            store,
-            "test",
-            entry,
-            flags.count,
-            &setup.manifests,
-            placed,
-        ) {
+        match whole::hit_placed(store, settings, entry, flags.count, &setup.manifests) {
             Ok(hit) => {
                 let input = test_input_of(hit, entry, flags.count);
                 return run_checked_pass(

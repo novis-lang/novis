@@ -514,8 +514,8 @@ pub(super) fn score(
         &checked.layouts,
         &armed,
     );
-    let unit = crate::cache::unit_for(&schema, digest, None)
-        .map(|(unit, _)| Arc::new(unit))
+    let unit = crate::back_end::compile_lowered(&schema, digest.into())
+        .map(Arc::new)
         .map_err(|error| {
             format!("internal error: the program with its {ran} mutants did not compile: {error}")
         })?;
@@ -600,18 +600,16 @@ fn judge(
         }
     }
     // The original hash of every function a mutant changes.
-    let original = nvs_ir::lower::lower_program_reusing(
-        nvs_ir::lower::ENTRY_SCRIPT_LABEL,
+    let original = crate::back_end::lower_files(
         files,
-        &checked.exprs,
-        &checked.interner,
-        &checked.enums,
-        &checked.layouts,
+        &crate::back_end::Tables {
+            exprs: &checked.exprs,
+            interner: &checked.interner,
+            enums: &checked.enums,
+            layouts: &checked.layouts,
+        },
         nvs_ir::lower::Tests::Lower,
-        None,
-    )
-    .expect("with nothing reusable, every file is lowered")
-    .0;
+    );
     let names: Vec<&str> = changed
         .iter()
         .map(|(name, _)| name.as_str())

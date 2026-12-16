@@ -266,7 +266,7 @@ Its payload opens with the magic `NVSM`.
 - **Its key** is the entry's canonical path, the command kind (`run`, `test`, `build`, `serve`) and
   the store's environment, which covers the configuration's extension set and this build of `nvs`.
   The key is not the content, so a miss replaces the manifest by the same rename, as the hint is
-  replaced, and one manifest exists per entry, kind and configuration.
+  replaced, and one manifest exists per way of starting a program.
 - **Its reads** are one list: each path is `absent`, `source` (its text goes into the source map,
   in map order) or `file` (another file, such as a `package.toml` or an `nvs.toml` a configuration
   key came from), with its BLAKE3 digest, or `folder`, a folder where the start looked for one:
@@ -426,6 +426,38 @@ record is about the size of the file's check output in memory, about 10 KB for a
 bytes, inside `opcache.file_cache_max_size`, and the store's eviction removes records, parts and
 manifests like any entry. They grow with programs, never with runs.
 
+**Every command compiles through one back end** (`crates/nvs-cli/src/back_end.rs`). It owns
+every step from a checked program to a placed unit: the lowering with part reuse, the emit, the
+placement, the one stub retry, the parts and records to write, and the manifest to read and to
+write. The front end stays with each command, because each starts a program differently. Each
+difference between two commands is a field of `back_end::Settings`, built by one constructor
+per command, and `each_command_compiles_with_the_settings_it_passed` pins the table:
+
+| Field | `nvs run` | server | `nvs test` | `nvs test --watch` | `nvs build --compile` |
+|---|---|---|---|---|---|
+| `kind` | `run` | `serve` | `test` | `test` | `build` |
+| `tests` | no | no | yes | yes | no |
+| `placement` | one mapping, or per file under `NOVIS_PLACE_PER_FILE` | per file and a call table under `incremental`, one mapping otherwise | one mapping | per file and a call table | none: it compiles no unit |
+| `keep` | no | `incremental` | no | yes | no |
+| `writes` | now, before the program runs | after the swap | now | now, after each pass | now |
+| `whole` | dump, debugger, fault, coverage, type checks | debugger, counts, type checks, production | coverage, debugger, mutation, type checks | coverage, debugger | none |
+
+`only_the_back_end_lowers_emits_and_places_a_program` fails on any other file of the crate that
+calls the lowering entry, a unit compile, or the part or manifest writer. A manifest is read by
+one reader, `whole::hit_placed`, which places the unit as the settings do: a server's per file
+and kept, every other start's as one mapping, or per file where `nvs test --watch` wrote it that
+way. Such a start reads the unit's entries twice, once as one mapping, which fails.
+
+**The JIT is not a mode.** Every compile goes through pieces and placement, as production's does,
+so the type checks and the differential builds run the placement a server runs. A compile with no
+store, or of a program the store does not keep, places its pieces as one mapping with direct
+calls, and reads and writes nothing. The JIT (`nvs_codegen::compile`) compiles only four kinds of
+unit: one on a host with no loader, one whose pieces fail to compile or place, a debug unit and a
+mutation run's schema. A debug unit's stop sites and a schema's mutant switch exist only in a unit
+the JIT built, the pieces path refuses both, and the debugger reads the sites
+(`script::debug_unit`). A fresh piece is moved into the placed unit, never copied, so the pieces
+path does no more work per function than the JIT.
+
 **A cached result equals a fresh one.** `warm_start.rs` compares the diagnostics, the output and
 the emitted code of a warm and a cold process after each kind of edit, and `whole_hit.rs` makes
 every kind of change miss the manifest. A difference is a read the record or the manifest is
@@ -466,6 +498,8 @@ versioned alongside the file, never a serialised runtime type.
   other's records.
 - **A second walk through the JIT on a cold compile.** With function reuse the placer runs on every
   compile anyway, and one walk halves a cold compile's code generation.
+- **A back end per command.** Each copy of the lowering fallback, the stub retry, the part writer
+  and the manifest reader drifted from the others, and a fix to one was not found in the rest.
 
 <sub>See also [`packaging/an-artifact-is-a-relocatable-object-behind-a-self-describing-header`](packaging.md#packaging-an-artifact-is-a-relocatable-object-behind-a-self-describing-header), [`packaging/an-artifact-is-verified-whole-before-a-page-is-executable`](packaging.md#packaging-an-artifact-is-verified-whole-before-a-page-is-executable).</sub>
 
