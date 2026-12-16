@@ -299,27 +299,24 @@ never emits it again.
 How the line table is built (stage 3's own decision, under *Latency* and *Simplicity*):
 
 - **The base line is the line of the function's first site**, `SitePart::first_line`, and a site
-  keeps a signed `offset` from it. The frame has no declaration position, and any line that moves
-  with the function works. A statement lowered after a later one, such as a loop condition, gets a
-  negative offset. Landed in this stage's first slice.
-- **The table is the program version's call table.** Each function gets a slot
-  `nvs_slot_line_<function>`, whose word is its base line. The placer fills it, beside the function
-  slots it fills already, so no second table and no second relocation kind exist. Code reaches it
-  the way it reaches a function slot: the table from the context, and the slot's offset as a
-  relocation that names the slot, never the line.
-- **The site blob carries the slot's offset and the line offset.** A data relocation against the
-  slot writes the offset into the blob. Each reader of a blob (`nvs_runtime::source`'s callers in
-  `throwable.rs`, `revoke.rs`, `owned.rs` and `nvs-stdlib`'s `log`, `debug`, `metrics` and
-  `reflect`) takes the context and adds the word. A backtrace frame's label carries the label, the
-  file, the slot and the offset, and `nvs_trace_push` writes the line.
-- **Code with no call table bakes the absolute line**, as today. That is `nvs_codegen::compile`'s
-  direct calls, production's mode, where no code is reused, so it pays nothing for this. The cost
-  is one 8-byte slot per function in a server under `incremental` and in `nvs test --watch`, freed
-  with the version, in place of one `u32` per function in every mode.
-- **`SitePart::first_line` leaves the IR digest in the same slice** that makes codegen emit the
-  relative form, and not before: until then the code bakes the absolute line, and the digest must
-  cover it. A stub carries its functions' base lines, so the placer has them for a file not lowered
-  this round. That changes the stored part's format.
+  keeps a signed `offset` from it. A method's and a property hook's first site is its entry poll,
+  whose line is the method's name (`lower_method_of`, `lower_property_hook` set
+  `cur_stmt_span`); before that it was line 1 for every method, which moves with nothing.
+- **The line is a placement relocation, not a table slot** (revised in the slice that built it,
+  under *Latency* and *Simplicity*). Each function has a symbol `nvs_line_<function>`
+  (`nvs_codegen::line_symbol`), whose value the placer gives as the function's base line
+  (`Function::first_line`; a stub records it). A site blob's line word is 8 bytes, zero in the
+  bytes, and an `Abs8` data relocation against that symbol with the site's offset as its addend
+  (`nvs_runtime::source::take_line`). A `Propagate` frame's label stops at `file:`, and the code
+  passes `symbol_value + offset` to `nvs_trace_push_line`. So the code's bytes and key carry no
+  line, every reader of a blob is unchanged and takes no context, and the run-time cost is zero.
+  The symbol's value is one of the placer's `externals`, so a file whose functions moved down is
+  placed again and emits nothing. Declined: the call-table slot, which needed every blob reader to
+  take the context and an add at each record.
+- **Code with no call table bakes the absolute line**, as before. A site of another function's
+  part bakes it too (`emit::line_is_placed`). `ir_digest` prints the base line as `_` and adds
+  every line the code bakes, so a digest still covers what the code holds. Cost: one name and one
+  `u32` per function with a site, per placement, freed when it ends. Part format 7.
 
 **Why a comment edit lowered many files is found, then fixed at the cause.** Stage 3 first names the
 read that moved for each file a comment edit lowered (the debug phase breakdown and the lowering
@@ -567,15 +564,15 @@ named was not taken: the step times name every step but that one.
   - [x] The IR keeps a site's offset from `SitePart::first_line`, and `FrameLabel::at` is a
     `Site`. Every reader takes `Site::line()`, so the bytes are as before.
     `a_site_keeps_its_offset_when_lines_are_added_above_the_function`.
-  - [ ] Under a call table, `site_bytes` and the `Propagate` label write the line slot and the
-    offset, and `first_line` leaves `ir_digest` (§ *How the line table is built*).
-- [ ] `crates/nvs-runtime/src/source.rs:133` (`encode_parts`) and its reader: the first line from the
-  file's line table, filled at placement; every reader adds it. `crates/nvs-codegen/src/lib.rs:3957`
-  (`ir_digest`): its doc no longer says a backtrace line stays in the digest.
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:625` and `:678`: the three new tests of the check
-  `comment`, beside `a_body_edit_lowers_only_its_own_file` and `a_body_edit_emits_one_function`;
-  `:746`: the oracle gains a comment edit above a function. Then `cargo test --test
-  incremental_reload comment` and `cargo test --test incremental_reload every_reused` once each.
+  - [x] Under a call table, a site blob and the `Propagate` label take the line from the
+    `nvs_line_<function>` relocation, and `first_line` prints as `_` in `ir_digest`.
+- [x] `crates/nvs-runtime/src/source.rs:133` (`encode_parts`): an 8-byte line word the placer
+  writes (`take_line`); `nvs_trace_push_line`; `place_files` gives each line symbol's value.
+  `ir_digest`'s doc no longer says a backtrace line stays in the digest.
+- [ ] `crates/nvs-cli/tests/incremental_reload.rs`: the three new tests of the check `comment`,
+  and the oracle's comment edit above a function.
+  - [x] The three `comment` tests pass.
+  - [ ] The oracle with its comment edit passes (red: two store entries, § *Handoff*).
 - [x] `crates/nvs-ir/src/ownership.rs:470` (`lend_to_callees`): a lowered function that lends to a
   callee while a stub is in the program no longer gives `None`, so the link keeps every stored part.
   Today a body or comment edit of such a file lowers the whole program: on the work-matrix tree,
@@ -750,22 +747,27 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 3: the cause and the lend fix are done (`33614009c0`): a lend site with a stub lowered the
-whole program. `flat-test` holds, and a `comment` edit lowers 1 file but still emits 19 or 20
-functions, which is the line table's work.
+Stage 3: the lend fix and the line relocation have landed. A comment edit lowers 1 file and
+emits only the function whose lines moved inside it, and reused code names the new line. The
+design is revised under § *Standing decisions*, *How the line table is built*. The three
+`comment` tests pass. The slice builds and is NOT committed: the guard refused to stage
+`crates/nvs-codegen/src/lib.rs`, claimed by session 78654f89; commit its 14 files once freed.
 
-The line table's first slice landed: the IR keeps each site's offset from its function's base
-line (`SitePart::first_line`, the line of the first site), and `FrameLabel::at` is a `Site`.
-Every reader calls `Site::line()`, so the code's bytes and every record are unchanged, and the
-base line is still in the IR digest. The rest is decided under § *Standing decisions*, *How the
-line table is built*.
+The oracle, `every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit`, is red
+with its new comment edit (above `A::one`, which emits 0): a fresh compile writes two store
+entries the reloaded server never wrote. Without that edit it passes. Likely cause: a round that
+emits nothing skips or changes a write the fresh compile makes (the program list `NVSL` or the
+code records `NVSC` under `records_key`), or a literal's digest leaves out its addend so two
+blobs share a digest.
 
-The sweep's three nightly failures are run 49812671706, at `b0e86ef59c`, before `de705af54a` and
-`ef095ead27`: two are `start_cost`'s allocations per token, which those fix, and the third is the
-conformance case under § *Next*. No newer nightly has run yet.
+The sweep's nightly failures (run 49812671706, at `b0e86ef59c`): two are
+`start_cost::a_cold_code_call_on_a_large_program_stays_within_its_counted_work`. At this
+session's tree it still fails locally, `code refs` at 1 worker at 4.01 allocations per token
+against 4, but that tree held another session's uncommitted `nvs-hir`/`nvs-types` recording
+changes, so whose figure it is was not settled. Check it at a clean `HEAD` or the next nightly.
+The third is the conformance timeout under § *Next*.
 
-Stage 2's Linux step times (16 copies, comment, 1091 ms) predate the lend fix; take them again.
-work-matrix serve `stat` is about two per file on `body` and three on `comment`; find the third
+Stage 2's Linux step times predate the lend fix; take them again. work-matrix serve `stat` is about two per file on `body` and three on `comment`; find the third
 pass before stage 8's one-per-file bound. `unload+body` at 16 copies printed `no-record`; check
 it in stage 7.
 
@@ -773,25 +775,20 @@ Other sessions write in this tree (`nvs-hir`, `nvs-types`). Stage only your path
 
 ### Next
 
-- [ ] `crates/nvs-codegen/src/emit.rs:135` (`site_bytes`): the line slots, in one slice, since
-  each half alone breaks a record's line. `site_bytes` and the `Propagate` arm near `:5945` write
-  the slot `nvs_slot_line_<function>` (beside `crate::table_function_symbol`,
-  `crates/nvs-codegen/src/lib.rs:4867`) and `Site::offset` when `through_table`, and the absolute
-  line otherwise; `crates/nvs-runtime/src/source.rs:133` (`encode_parts`, `parts`) gains the slot
-  word, and its readers take the context (`throwable.rs`, `revoke.rs`, `owned.rs`, and
-  `nvs-stdlib`'s `log.rs`, `debug.rs`, `metrics.rs`, `reflect.rs`); `nvs_trace_push`
-  (`crates/nvs-runtime/src/throwable.rs:1511`) writes a frame's line; the placer's `calls_table`
-  (`crates/nvs-cli/src/cache/per_file.rs:1334`) fills each line slot from the function's
-  `SitePart::first_line`, and a stub carries its base lines (`crates/nvs-ir/src/ir.rs:103`,
-  `stub`; part format 7). Last, `first_line` prints as `_` in `ir_digest`
-  (`crates/nvs-codegen/src/lib.rs:4003`) and its doc drops "stays in the digest".
-- [ ] Then the three `comment` tests at `crates/nvs-cli/tests/incremental_reload.rs:870`, beside
-  `a_body_edit_emits_one_function`, and a comment edit in the oracle
-  (`every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit`, which now also
-  edits a lending file `c.nvs`).
+- [ ] The oracle's two entries (`crates/nvs-cli/tests/incremental_reload.rs:1065`, the `differs`
+  assertion of `every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit`): print
+  each entry's first four bytes, then fix the write or the digest at its cause
+  (`crates/nvs-cli/src/cache/per_file.rs`, the `Pending` writes after `place_files`;
+  `crates/nvs-codegen/src/emit.rs`, `literals.digest`).
+- [ ] The rewrites: `docs/rules/errors/a-record-names-where-it-was-produced.md:1` (the line is a
+  constant plus the function's base line, written at placement, no run-time cost) and the
+  reload rule's "A body edit checks one file" paragraph, which gains the comment edit. Then
+  `bun nv rules --render`. Then stage 3 is done.
 
-Tests that may be red: an `nvs-ir` reuse test that expects a lend to lower the whole program
-(none was found by grep). Others: anything that reads the store or the `program stored` record right after a
+Tests that may be red: the oracle above. Tests that read a site blob's bytes or length (the
+header is 16 bytes now, `nvs_runtime::source`), an IR print test that expected a method's entry
+frame at line 1 (it is the method's name line now), and a stored-part test pinned to part
+format 6. Others: anything that reads the store or the `program stored` record right after a
 reload reply, since the writes now follow the reply (`a_reload_stats_no_store_entry_and_writes_after_the_swap`
 and the `cold_memory`/`zero_growth` heap readings that follow a reload). If one fails, wait for
 `compiling` to reach zero, or for the record. The settle tests
