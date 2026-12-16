@@ -42,7 +42,7 @@ stages:
     context: [crates/nvs-lsp/src/document.rs, crates/nvs-lsp/src/graph.rs, crates/nvs-lsp/tests/graph.rs, docs/rules/ide/one-change-graph-answers-every-caller.md]
   - id: 10
     title: "the website says which commands got faster"
-    status: open
+    status: done
     context: [website/src/data/changes.json, docs/agent/prose.md]
   - id: 11
     title: "the goal is verified once, and every failure is fixed"
@@ -785,16 +785,16 @@ Reads: `crates/nvs-lsp/src/document.rs:2240`-`:2362`; `crates/nvs-lsp/src/graph.
 No `Core` member, flag or setting moves. The goal owes three `faster` entries and whatever
 `bun nv proofs --owed` names for the commands whose code moved.
 
-- [ ] `website/src/data/changes.json:1`: the three `faster` entries of § *What the goal owes the
+- [x] `website/src/data/changes.json:1`: the three `faster` entries of § *What the goal owes the
   website*, `breaking: false`, each text held to AGENTS.md § *Text an end user reads*.
   `rule:testing/every-change-reaches-the-website`.
-- [ ] Each handwritten page `bun nv site --check stale` names is reread and stamped
+- [x] Each handwritten page `bun nv site --check stale` names is reread and stamped
   (`bun nv site --stamp`). Then `bun nv site --check stale`, `changes` and `review` are green.
-- [ ] `bun nv proofs --owed --goal one-back-end` names nothing.
+- [x] `bun nv proofs --owed --goal one-back-end` names nothing.
 
 ### 11. the goal is verified once, and every failure is fixed
 
-- [ ] The newcomer review of `docs/agent/prose.md` § *A newcomer reads it*, over the three
+- [x] The newcomer review of `docs/agent/prose.md` § *A newcomer reads it*, over the three
   `changes.json` entries, so `bun nv site --check review` is green.
 - [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
 - [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
@@ -803,7 +803,15 @@ No `Core` member, flag or setting moves. The goal owes three `faster` entries an
 
 ### State
 
-Stages 1 to 9 are done. `flat-commands` lists `lsp` alone: `run` and `test` moved in stage 5,
+Stages 1 to 10 are done. Stage 10 added the three `faster` entries at the top of
+`website/src/data/changes.json` (`tools:cli/nvs-test`, `tools:cli/nvs-check`,
+`tools:editor/nvs-lsp`). A `reader` newcomer review found "copy and form warnings" unknown and
+"checks no file again" unclear; both were rewritten ("warnings about copied values", "compiles no
+file again") and the text stamped. `site --check stale`, `changes` and `review` are green,
+`proofs --owed` names nothing, and the check `proofs` is green. Stage 11's first item, the review,
+is therefore done.
+
+Stages 1 to 9: `flat-commands` lists `lsp` alone: `run` and `test` moved in stage 5,
 `watch` in stage 6 and `check` in stage 8, each to edit-served-in-200ms, whose stage 8 adds them
 back (§ *The floor bound*). It ran green on a release build of this tree, and the floor's
 `flat-lsp`, the same command, left `docs/goals/README.md`'s floor.
@@ -819,15 +827,7 @@ and `lsp_zero_growth` ran green once; clippy is green. The rule rewrites of
 
 ### Next
 
-Stage 10, the website (`website/src/data/changes.json`), as its items say:
-- The three `faster` entries of § *What the goal owes the website*: `tools:cli/nvs-test`,
-  `tools:cli/nvs-check` and `tools:editor/nvs-lsp`, `breaking: false`, each held to AGENTS.md
-  § *Text an end user reads*. Read an existing `faster` entry in `changes.json` for the shape.
-- `bun nv site --check stale`, then reread and `bun nv site --stamp` each page it names, then
-  `site --check changes` and `review`.
-- `bun nv proofs --owed --goal one-back-end` names nothing; then the check `proofs`.
-
-Then stage 11, a close (not a full gate unless the pack names it): build, this goal's tests by
+Stage 11, a close (not a full gate unless the pack names it): build, this goal's tests by
 name, `bun nv close --goal one-back-end`.
 
 **A trap the tests met:** the first command on a new data folder writes the folder's `nvs.toml`,
@@ -849,7 +849,9 @@ placed. The count is the new truth; update the test, never the path.
 `multipart::tests::a_part_header_block_one_byte_over_its_limit_is_refused`, fixed by `118776b43e`
 (61-byte pieces under Miri); `test / linux-aarch64` failed
 `serve::tests::unfinished_heads_past_the_servers_memory_are_closed_and_a_request_is_still_answered`
-by 0.8 % over its bound, the double count `01481a5861` fixed. Neither was rerun; a second failure
+by 0.8 % over its bound, the double count `01481a5861` fixed. The acceptance sweep named both
+again; stage 10's session confirmed both fixes are descendants of `733fe0abd7` and ancestors of
+HEAD (`git merge-base --is-ancestor`). Neither was rerun; a second failure
 of either on a later nightly is a new bug.
 
 **The push run 49705229705's failures**, at `b0e86ef59c`, not fixed:

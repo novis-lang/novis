@@ -1,6 +1,30 @@
 {
   "entries": [
     {
+      "kind": "faster",
+      "breaking": false,
+      "features": [
+        "tools:cli/nvs-test"
+      ],
+      "text": "After you edit a file, `nvs test` and `nvs test --watch` now take the files you did not edit from the compile cache in the data folder. A `nvs test` run after `nvs test --watch` compiles no file again. The test results are the same."
+    },
+    {
+      "kind": "faster",
+      "breaking": false,
+      "features": [
+        "tools:cli/nvs-check"
+      ],
+      "text": "After you edit a file, `nvs check` now reuses the warnings about copied values of the files you did not edit. It reads them from the compile cache in the data folder. The warnings are the same."
+    },
+    {
+      "kind": "faster",
+      "breaking": false,
+      "features": [
+        "tools:editor/nvs-lsp"
+      ],
+      "text": "After you edit a file, the editor now reuses the warnings about copied values of the files you did not edit. It keeps them in memory while the project is open. The warnings are the same."
+    },
+    {
       "kind": "changed",
       "breaking": false,
       "features": [
