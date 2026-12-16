@@ -26,6 +26,10 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **A raw HTTP client against the registry copy sends the host it connects to.** In
+  `edit-served-in-200ms` stage 1, `serve-mem --served` waited 60 s for an edit that had swapped,
+  because every answer was a `421` to `host: x`. Print the last answer's head when a wait runs out.
+  See `tools/nv/cmd/serve-mem.ts`, `rawClient`.
 - **When one command checks a file another already checked, print each file's key part in both
   processes before you read the graph.** In `one-key-set`'s stage 9, `nvs test .` after
   `nvs check` checked 86 of 87 files. One temporary `eprintln!` of `Front::new`'s features showed

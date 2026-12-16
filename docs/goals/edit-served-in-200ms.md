@@ -390,10 +390,10 @@ count at 1 and 16 copies under `nvs serve`, `nvs test --watch` and the editor, a
 
 **Split:** none. The measuring runs are long but read little.
 
-- [ ] Gate: § *Gate on the goals before it* holds, and the chain starts at this goal
+- [x] Gate: § *Gate on the goals before it* holds, and the chain starts at this goal
   (`docs/goals/README.md:3`). Each anchor below is found again with `bun nv peek
   --locate` before it is used.
-- [ ] `tools/nv/cmd/serve-mem.ts:1` and `:1193`: `--edit comment`, `--served`, `--reload-on-save`,
+- [x] `tools/nv/cmd/serve-mem.ts:1` and `:1193`: `--edit comment`, `--served`, `--reload-on-save`,
   `--max-served`, `--after-idle` and `--max-first` per § *The wall check*, with the yardstick and the
   three attempts of `rule:testing/perf-two-mechanisms`. Its header comment says what each does.
 - [ ] `crates/nvs-cli/src/phases.rs:1` and `crates/nvs-cli/src/reload.rs:1232`: where the debug phase
@@ -620,25 +620,54 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Written by an interactive session on 2026-12-15. The design is settled in § *Standing decisions*, and
-nothing of this goal is built. Every anchor was read that day, before `work-matrix`, `one-back-end` and
-`one-key-set` ran, so stage 1 finds each again by its symbol. The figures in § *Why* are the only
-measurements so far.
+Stage 1 is half done. Its gate holds, and `bun nv serve-mem` has the six options of § *The wall
+check* (`servedPhase`, `afterIdlePhase` and `judged` in `tools/nv/cmd/serve-mem.ts`). Its raw client
+now sends `host: 127.0.0.1:<port>`, since the registry answers any other host with `421`. Nothing in
+the server changed.
+
+Windows wall times at 16 copies, release, one attempt each (a reported figure, never a bound):
+
+| check | median | maximum | yardstick |
+|---|---|---|---|
+| `--edit comment --served 10`, the watcher alone | 2141 ms | 2628 ms | noisy |
+| the same with `--reload-on-save` | 6678 ms | 12004 ms | steady |
+| `--after-idle 3` | 1239 ms | 1392 ms | noisy |
+
+At 1 copy the watched comment edit is served at 290 ms. The reload-on-save rounds take three times
+as long as the watched ones, and each reply comes within 0.1 s of the served answer. The likely cause
+is that the reload stops the watcher's compile and starts its own, which is stage 2's join. Stage 2
+names the cause from the `steps:` times before it builds on it.
+
+The nightly's two reds were already fixed on disk before this session: `miri units (nvs-stdlib
+15/18)` by `3fac7f070b` (the multipart header-limit case is ignored under Miri), and `test /
+linux-aarch64` (`unfinished_heads_past_the_servers_memory_are_closed_and_a_request_is_still_answered`
+held 0.3 MB past its bound) by `fa6b7d083c` (a connection that takes a shed waits for the closes).
 
 ### Next
 
-Stage 1, once its gate holds: `docs/goals/work-matrix.md`, `docs/goals/one-back-end.md` and
-`docs/goals/one-key-set.md` are gone, and `crates/nvs-cli/src/back_end.rs` exists. Files
-`tools/nv/cmd/serve-mem.ts`, `crates/nvs-cli/src/phases.rs` and `crates/nvs-cli/src/steps.rs`.
+Stage 1's last three items. Files `crates/nvs-cli/src/steps.rs`, `crates/nvs-cli/src/phases.rs` and
+the step functions below. This is a slice of its own: about 13 timers in five files.
 
-- [ ] `tools/nv/cmd/serve-mem.ts:1` and `:1193`: the six options of § *The wall check*.
-- [ ] `crates/nvs-cli/src/phases.rs:1` and `crates/nvs-cli/src/reload.rs:1232`: a phase and a `steps:`
-  time per reload step that has none, no new counter. `rule:testing/perf-two-mechanisms`.
-- [ ] `tools/nv/cmd/serve-mem.ts:1`: the counts at 1 and 16 copies and the times on Linux and Windows;
-  the table goes into `### State`. `rule:programs/less-work-is-taken`.
+- [ ] `crates/nvs-cli/src/steps.rs:42` (`Step`, `STEPS`, `SPENT`'s `[Duration; 6]`): a step per
+  reload step with no time, each wrapped with `steps::timed` or `steps::start`. The anchors, found
+  on 2026-12-16: `crates/nvs-cli/src/script.rs:2804` (`revalidate_trace`), `:2715` (`unsettled`),
+  `:3611` (`looks`), `:2872` (`moved`), `:1736` (`store_after_swap`), `:1390` (`rewatch`);
+  `crates/nvs-cli/src/main.rs:2062` (`resolve_entry`); `crates/nvs-cli/src/cache.rs:1211`
+  (`unit_digests`), `:1503` (`program_source`); `crates/nvs-cli/src/cache/per_file/record.rs:217`
+  (`lowering_keys`); `crates/nvs-cli/src/cache/per_file.rs:1231` (`place_files`), `:1620`
+  (`Kept::of`); `crates/nvs-codegen/src/lib.rs:3779` (`declare_all`, which sits in another crate,
+  so it is timed at its call in `crates/nvs-cli/src/back_end.rs`). `Grants::read`, `package::check`,
+  `Surfaces::new` and `Reusable::reuse` were not found under those names: run
+  `bun nv peek --locate` on each again. Debug phases in `phases.rs` only where a step runs in
+  `front_end_in`.
+- [ ] Counts (`tools/nv/cmd/work-matrix.ts:154`): `bun nv work-matrix --copies 1,16` for `serve`, `watch` and `lsp`, body and comment.
+- [ ] Times (`tools/nv/cmd/serve-mem.ts:1379`): the three runs above with `--linux`, and `NOVIS_STEP_TIMES=1` on the server for each
+  step's share of a round.
+- [ ] The table in `### State` (`docs/goals/edit-served-in-200ms.md:621`), then stage 1's status set to
+  done.
 
-Every check is red until its stage lands its tests. `flat-serve` stays red until stage 8 and joins the
-floor then.
+No test is expected to go red. Every acceptance check is red until its stage lands its tests.
+`flat-serve` stays red until stage 8 and joins the floor then.
 
 ### Backlog
 
