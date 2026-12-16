@@ -217,6 +217,19 @@ facts. Stage 2 moves the verdict out of the body check:
 - Fallback, if a site cannot be recorded without a grant: the namespace grants stay in the key, and
   the editor checks with them, so the editor and the CLI still share records.
 
+**The lowered part's grant digest is over the lines the file's namespaces match.** The
+`wanted` callback finds the lowered parts before the walk (`crates/nvs-lsp/src/graph.rs:640`), so
+a digest of `judge`'s output is not known when the keys are made. `judge` reads a line only
+through a site's enclosing namespace, which is lexical, so the digest is over the line each
+`namespace` declaration of the file matches, with the restrictions, the optional lists and the
+packages' file sets (`Grants::file_digest`, `nvs_types::grant_digests`). It is computed from the
+parse, before the check, and both the pre-walk `Found::load` and the back end get the same keys.
+It is coarser than the verdict: a file under an edited line lowers again even where no site
+moved. Cost: one lookup per declared namespace per lowering. A grant edit that returns to an
+earlier table can lower every file once, because a dependent file's part was rewritten against
+the other lowering of its callee (`parts_agree`, `crates/nvs-ir/src/lower/reuse.rs:360`); that is
+the store's existing rule, not a key miss.
+
 **The operator's capabilities.** `nvs run` passes no `[capabilities]` to the front end on purpose
 (`front_end_extended`, `main.rs:1090`; the reason is the doc of `front_end_granted`, `main.rs:1176`):
 at run time the refusal is the door's, `nvs_runtime::capability::require`, and a program may catch
@@ -394,16 +407,17 @@ entry leave `front_key`.
 - [x] `crates/nvs-types/src/capability.rs:1`: the two tests of the check `grant-sites`. The first
   runs every case of the module's existing tests through the body check of today's commit and through
   the pass, and compares. Then `cargo test --lib the_grant_pass a_checked_files_record` once.
-- [ ] `crates/nvs-cli/src/cache/per_file/record.rs:201`: the lowering key folds the digest of the
+- [x] `crates/nvs-cli/src/cache/per_file/record.rs:201`: the lowering key folds the digest of the
   pass's output for the file. `crates/nvs-cli/src/main.rs:2012`: the namespace grants leave
   `front_key`.
   - [x] the namespace grants leave `front_key`; it folds `Restrictions::digest` alone
-  - [ ] `judge` returns a digest of what it filed per file, and `lowering_keys` folds it in place
-    of `Grants::digest`, with the restrictions digest beside it
+  - [x] `lowering_keys` folds a per-file grant digest in place of `Grants::digest`, the
+    restrictions inside it (`nvs_types::grant_digests`; § *Standing decisions*, *The lowered
+    part's grant digest*)
 - [ ] `crates/nvs-lsp/src/document.rs:2220`: the editor runs `judge` with the `[grants]` it reads
   (`crates/nvs-lsp/src/grants.rs:1`), so it shows `E0658`. A case under `tests/lsp/diagnostics/`,
   `a-call-the-namespace-has-no-grant-for.lspt:1` (`rule:ide/an-lsp-answer-is-frozen-as-an-lspt-case`).
-- [ ] `crates/nvs-cli/tests/warm_start.rs:892`: the four tests of the check `grant-pass`, beside
+- [x] `crates/nvs-cli/tests/warm_start.rs:892`: the four tests of the check `grant-pass`, beside
   `a_warm_start_reports_what_a_cold_one_does_after_every_kind_of_edit`. Each edits `package.toml`
   between two starts, with one data folder, and compares the warm start with a cold one in a second
   data folder. Then `cargo test --test warm_start after_a_grant_edit a_grant_edit_checks` once.
@@ -556,36 +570,32 @@ content*.
 
 Stage 1 is done; `closures` and `any-order` are green. A check after a run or test, and the
 reverse, still checks every file: the operator's `[capabilities]` in `front_key` is stage 3.
-Nightly run 49663645767's reds are handled: the Miri timeout by 3fac7f070b, and aarch64 taken as
-a lost runner. If aarch64 repeats, run `nvs-runtime`'s unit binary alone there.
+Nightly run 49663645767's reds are the ones already handled: the Miri timeout by 3fac7f070b, and
+aarch64 taken as a lost runner. If aarch64 repeats, run `nvs-runtime`'s unit binary alone there.
 
-Stage 2's core landed (d717e0eb2d). The body check records a `CapSite` per call that needs a
-capability, `spawn script`, `Core\Cap::has` and `Core\Config::set`/`restore`; a site in the global
-namespace is decided where it is written. `judge` runs in `check_files` after each file's
-diagnostics are folded, and on each `[[restrict]] replace` job. `Env::cap_sites` replaced
-`Env::namespace_grants`, `FORMAT` is 19, and `front_key` folds `Restrictions::digest` alone.
-`grant-sites` is green. E0658 now comes after the file's other diagnostics where output is not
-sorted by position.
+Stage 2 is done but for the editor. The grant pass is `judge` (d717e0eb2d). A lowered part's key
+folds `nvs_types::grant_digests`, the lines each file's namespaces match (4dad4dfce9, § *Standing
+decisions*, *The lowered part's grant digest*). `grant-pass` and `grant-sites` are green: a grant
+edit checks no file, a removed grant lowers only the file under it, and an unrelated line lowers
+none.
 
 ### Next
 
-Stage 2's rest. Gate: stage 1 is done.
+Stage 2's last item, then stage 3. Gate: stage 1 is done.
 
-- [ ] `crates/nvs-cli/tests/warm_start.rs:1029` (`GRANTED`, `shop_tree`, `outcome`): the four
-  `grant-pass` tests, beside `a_grant_or_restriction_edit_reaches_a_warm_start` (which already
-  compares warm with cold after a removed grant, and is the first to watch). `a_grant_edit_checks_no_file_again`
-  reads `--count`'s `checked=0` after a `[grants]` edit. The optional-capability test needs a
-  package with `[capabilities] optional`; `crates/nvs-cli/tests/package_grants.rs` builds one.
-- [ ] `crates/nvs-types/src/capability.rs:542` (`judge`): return a digest of what it filed per file;
-  `crates/nvs-cli/src/cache/per_file/record.rs:209` (`lowering_keys`) folds it in place of
-  `Grants::digest`, with `Restrictions::digest` beside it. Its three callers
-  (`back_end.rs:582`, `record.rs:319`, `main.rs:1922`) need the per-file digests from the check:
-  keep them in `CheckCache` beside `walked`, filled by `judge`'s caller in `check_files`.
-- [ ] `crates/nvs-lsp/src/document.rs:2220`: the editor stops using `Grants::restrictions_alone`
+- [ ] `crates/nvs-lsp/src/document.rs:2206` (`shared_key(..., restricting.restrictions().digest())`)
+  and `:2219` (`check_program_partial`): the editor stops using `Grants::restrictions_alone`
   (`crates/nvs-config/src/grants.rs:253`) and checks with the full `[grants]` table
-  (`crates/nvs-lsp/src/grants.rs`), so `judge` shows `E0658`; the `.lspt` case and
-  `a-restriction-limits-where-a-declaration-is-used.md:139` with its chapter mirror.
+  (`crates/nvs-lsp/src/grants.rs`), so `judge` shows `E0658`. The record key stays on the
+  restrictions alone.
+- [ ] `tests/lsp/diagnostics/a-class-query-filter-that-is-not-a-literal.lspt:1` is the shape for
+  the new case `a-call-the-namespace-has-no-grant-for.lspt` beside it: a `Shop\Reader` class
+  calling `Core\Env::get` under `'Shop\*' = []` shows `E0658`.
+- [ ] `docs/rules/packaging/a-restriction-limits-where-a-declaration-is-used.md:139` and its
+  `docs/rules/packaging.md` mirror: the editor shows `E0658` where `nvs check` does. Then set
+  stage 2 done in the front matter.
+- [ ] Stage 3's first item, `crates/nvs-types/src/intrinsics.rs:773` and `:783`.
 
-Expected red until those land: the check `grant-pass`.
+Expected red: none of this goal's checks but the later stages'.
 
 ### Backlog
