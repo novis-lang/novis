@@ -708,8 +708,9 @@ Last measured: Linux, 16 copies, watched comment edit, median **1062 ms**, `rest
 Other sessions write in this tree: `script.rs` (a doc-tag chain in `looks`), `main.rs`,
 `whole.rs`, `warm_start.rs`, `nvs-hir`, a new security rule and more are uncommitted. Stage
 only your paths. `bun nv rules --render` writes their rule into `ground-rules.md` and
-`security.md`, so leave those out of a commit of yours. `.agent-tmp/stage-mine.ts` shows how to
-stage one block of a file that holds another session's hunks.
+`security.md`, so leave those out of a commit of yours. To stage one block of a file that holds
+another session's hunks, insert it into `git show HEAD:<file>`, `git hash-object -w` the result,
+and `git update-index --cacheinfo` it.
 
 ### Next
 
