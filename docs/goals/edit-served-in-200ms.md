@@ -756,15 +756,14 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 4 started. Two slices landed, each with build and clippy green and no test run:
-
+Stage 4 started; two slices landed, build and clippy green, no test run:
 - `6d771ea216`: a round hashes each text once. Kept texts carry their BLAKE3 hash
   (`nvs_diagnostics::Known::text` returns it), and `unit_digests`, `program_digest`,
   `Looked::take`, the manifest's reads and the editor's kept check read `text_hash`.
   `program_digest` now folds each file's text hash, so every program key and stored unit moved
   once. `lowering_keys` already took the digests.
-- `8daa4e1f21`: `nvs test --watch` reads and parses only moved files (counts in stage 4's item).
-  `flat-watch` is red on `reused` alone, which stage 6's relink owns.
+- `8daa4e1f21`: `nvs test --watch` reads and parses only moved files; `flat-watch` is red on
+  `reused` alone, which stage 6's relink owns.
 
 `resolve_entry` (105 ms at 16 copies on Linux) is a full rebuild of `nvs_hir::Module`. Keeping it
 per program means a per-file update of the resolver's tables in `nvs-hir`, whose `hierarchy.rs`,
@@ -779,9 +778,7 @@ more to do unless the next nightly is red. The third is the conformance timeout 
 
 Stage 2's Linux step times predate the lend fix; take them again. work-matrix serve `stat` is about two per file on `body` and three on `comment`; find the third
 pass before stage 8's one-per-file bound. `unload+body` at 16 copies printed `no-record`; check
-it in stage 7.
-
-Other sessions write in this tree (`nvs-hir`, `nvs-types`). Stage only your paths.
+it in stage 7. Other sessions write in `nvs-hir` and `nvs-types`: stage only your paths.
 
 ### Next
 
