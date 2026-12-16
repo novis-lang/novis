@@ -2946,8 +2946,8 @@ impl Compiler {
             let stamp = vouching(stamp_of(&read.path), began);
             if !(trusts && stamp.is_some()) {
                 nvs_footprint::file(&read.path);
-                let holds = std::fs::read(&read.path)
-                    .is_ok_and(|source| content_hash(&source) == digest);
+                let holds =
+                    std::fs::read(&read.path).is_ok_and(|source| content_hash(&source) == digest);
                 if !holds {
                     return true;
                 }
