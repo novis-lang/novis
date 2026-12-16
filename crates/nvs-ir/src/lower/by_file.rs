@@ -23,7 +23,7 @@
 //!    summaries. Its copy rows, its form rows and the calls that may lend to a callee are kept.
 //! 5. Each file that has a lent callee is lowered again, and each lent body is judged with the
 //!    slots all of its callers lend it.
-//! 6. The rows are put in the order of the whole-program lowering ([`super::lower_program`]):
+//! 6. The rows are put in the order of the whole-program lowering ([`super::lower_program_reusing`]):
 //!    every file's methods, then every file's scripts, then the functions no file has, then the
 //!    lent bodies by callee and parameter.
 //!
@@ -166,12 +166,12 @@ impl Surveyed {
     }
 }
 
-/// The rows [`super::lower_program`] gives `nvs check`, from a lowering of one file at a time.
+/// The rows [`super::lower_program_reusing`] gives `nvs check`, from a lowering of one file at a time.
 /// See the module doc.
 ///
 /// # Panics
 ///
-/// The same way [`super::lower_program`] does.
+/// The same way [`super::lower_program_reusing`] does.
 #[must_use]
 pub fn warnings_by_file(
     script: &str,

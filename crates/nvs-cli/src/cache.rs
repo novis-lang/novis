@@ -2358,14 +2358,18 @@ mod tests {
         .expect("a scratch directory of this test's own is writable");
 
         let checked = crate::front_end(&source).expect("a program with no error diagnostics");
-        let program = nvs_ir::lower::lower_program(
+        let program = nvs_ir::lower::lower_program_reusing(
             nvs_ir::lower::ENTRY_SCRIPT_LABEL,
             &checked.program_files(),
             &checked.exprs,
             &checked.interner,
             &checked.enums,
             &checked.layouts,
-        );
+            nvs_ir::lower::Tests::Omit,
+            None,
+        )
+        .expect("with nothing reusable, every file is lowered")
+        .0;
         let payload = nvs_codegen::compile_object(&program).expect("a host-format object");
 
         let cache = Cache::new(dir.join("cache"), env()).expect("a directory of this test's own");
@@ -2411,14 +2415,18 @@ mod tests {
     /// bytes a test stores, damages and reads back, which nothing here runs.
     fn unit_of(source: &Path) -> Vec<u8> {
         let checked = crate::front_end(source).expect("a program with no error diagnostics");
-        let program = nvs_ir::lower::lower_program(
+        let program = nvs_ir::lower::lower_program_reusing(
             nvs_ir::lower::ENTRY_SCRIPT_LABEL,
             &checked.program_files(),
             &checked.exprs,
             &checked.interner,
             &checked.enums,
             &checked.layouts,
-        );
+            nvs_ir::lower::Tests::Omit,
+            None,
+        )
+        .expect("with nothing reusable, every file is lowered")
+        .0;
         nvs_codegen::compile_object(&program).expect("a host-format object")
     }
 
@@ -2442,14 +2450,18 @@ mod tests {
         let checked = crate::front_end(source).expect("a program with no error diagnostics");
         let files = checked.program_files();
         let digest = program_digest(&files, &checked.grants);
-        let program = nvs_ir::lower::lower_program(
+        let program = nvs_ir::lower::lower_program_reusing(
             nvs_ir::lower::ENTRY_SCRIPT_LABEL,
             &files,
             &checked.exprs,
             &checked.interner,
             &checked.enums,
             &checked.layouts,
-        );
+            nvs_ir::lower::Tests::Omit,
+            None,
+        )
+        .expect("with nothing reusable, every file is lowered")
+        .0;
         (program, digest)
     }
 

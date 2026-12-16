@@ -115,6 +115,15 @@ impl Settings {
         }
     }
 
+    /// Whether the lowering includes test code.
+    const fn lowers_tests(self) -> nvs_ir::lower::Tests {
+        if self.tests {
+            nvs_ir::lower::Tests::Lower
+        } else {
+            nvs_ir::lower::Tests::Omit
+        }
+    }
+
     /// Whether a file's lowered part may be reused.
     pub(crate) const fn reuses_parts(self) -> bool {
         self.whole.is_none() && !self.tests
@@ -270,19 +279,18 @@ pub(crate) fn compile(
 fn lower_whole(checked: &crate::Checked, settings: Settings) -> nvs_ir::Program {
     let files = checked.program_files();
     let lower = || {
-        let lower = if settings.tests {
-            nvs_ir::lower::lower_program_with_tests
-        } else {
-            nvs_ir::lower::lower_program
-        };
-        lower(
+        nvs_ir::lower::lower_program_reusing(
             nvs_ir::lower::ENTRY_SCRIPT_LABEL,
             &files,
             &checked.exprs,
             &checked.interner,
             &checked.enums,
             &checked.layouts,
+            settings.lowers_tests(),
+            None,
         )
+        .expect("with nothing reusable, every file is lowered")
+        .0
     };
     if settings.whole == Some(Whole::Debugger) {
         nvs_ir::lower::with_debug_slots(|| crate::in_place::lower(lower))
@@ -332,6 +340,7 @@ pub(crate) fn lower<'a>(
                 &files,
                 &texts,
                 &canonical,
+                settings.lowers_tests(),
             )
         });
     let ids: Vec<SourceId> = files.iter().map(|file| file.src.id()).collect();
@@ -355,7 +364,7 @@ pub(crate) fn lower<'a>(
             .zip(part_files.as_deref())
             .filter(|_| !holds_lowering)
             .and_then(|((keys, cache), part_files)| {
-                crate::cache::record::reusable(cache, keys, part_files)
+                crate::cache::record::reusable(cache, keys, part_files, settings.lowers_tests())
             })
     });
     drop(part_files);
@@ -373,8 +382,8 @@ pub(crate) fn lower<'a>(
                 &checked.interner,
                 &checked.enums,
                 &checked.layouts,
-                keys,
-                reusable,
+                settings.lowers_tests(),
+                Some((keys, reusable)),
             )
         })
     });
@@ -498,6 +507,7 @@ impl Lowering<'_> {
                     kept.reusable(),
                     keys,
                     &part_files,
+                    settings.lowers_tests(),
                     owed,
                 );
             } else if let Some(parts) = settings
@@ -510,6 +520,7 @@ impl Lowering<'_> {
                     &parts,
                     keys,
                     &part_files,
+                    settings.lowers_tests(),
                     owed,
                 );
             }

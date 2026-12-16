@@ -138,7 +138,7 @@
 //!   adds), not O(the row).
 //! - **The lowering decides no move; [`ownership`] decides every one.** The
 //!   lowering emits a plain retain and release for every reference, and the
-//!   pass, run at the end of [`lower::lower_program`], removes a retain and the
+//!   pass, run at the end of [`lower::lower_program_reusing`], removes a retain and the
 //!   releases after it where the value is released exactly once on every path
 //!   from the call and read nothing else. A move into an owning `Core` member
 //!   calls its owning entry. Error edges, loops, a `try` and a generator's

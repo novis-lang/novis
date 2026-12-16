@@ -600,14 +600,18 @@ fn judge(
         }
     }
     // The original hash of every function a mutant changes.
-    let original = nvs_ir::lower::lower_program_with_tests(
+    let original = nvs_ir::lower::lower_program_reusing(
         nvs_ir::lower::ENTRY_SCRIPT_LABEL,
         files,
         &checked.exprs,
         &checked.interner,
         &checked.enums,
         &checked.layouts,
-    );
+        nvs_ir::lower::Tests::Lower,
+        None,
+    )
+    .expect("with nothing reusable, every file is lowered")
+    .0;
     let names: Vec<&str> = changed
         .iter()
         .map(|(name, _)| name.as_str())

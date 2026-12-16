@@ -42,7 +42,18 @@ fn compile(src: &str) -> Program {
     assert!(!diags.has_errors(), "fixture failed to check: {diags:?}");
 
     let layouts = nvs_types::build_class_layouts(&files, &module.graph);
-    nvs_ir::lower::lower_program("<script>", &files, &exprs, &interner, &enums, &layouts)
+    nvs_ir::lower::lower_program_reusing(
+        "<script>",
+        &files,
+        &exprs,
+        &interner,
+        &enums,
+        &layouts,
+        nvs_ir::lower::Tests::Omit,
+        None,
+    )
+    .expect("with nothing reusable, every file is lowered")
+    .0
 }
 
 /// The lowered class whose label ends in `name`, which is how a declaration in

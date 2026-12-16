@@ -2203,14 +2203,18 @@ fn compile(
 ) -> Result<Compiled, String> {
     let files = checked.program_files();
     let lower = || {
-        nvs_ir::lower::lower_program_with_tests(
+        nvs_ir::lower::lower_program_reusing(
             nvs_ir::lower::ENTRY_SCRIPT_LABEL,
             &files,
             &checked.exprs,
             &checked.interner,
             &checked.enums,
             &checked.layouts,
+            nvs_ir::lower::Tests::Lower,
+            None,
         )
+        .expect("with nothing reusable, every file is lowered")
+        .0
     };
     let program = match debug {
         true => nvs_ir::lower::with_debug_slots(|| crate::in_place::lower(lower)),

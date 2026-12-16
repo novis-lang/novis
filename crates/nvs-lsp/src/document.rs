@@ -2343,14 +2343,18 @@ fn copy_warnings(
 ) -> Vec<nvs_diagnostics::Diagnostic> {
     let lowered = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let layouts = nvs_types::build_class_layouts(files, &module.graph);
-        nvs_ir::lower::lower_program(
+        nvs_ir::lower::lower_program_reusing(
             nvs_ir::lower::ENTRY_SCRIPT_LABEL,
             files,
             exprs,
             interner,
             enums,
             &layouts,
+            nvs_ir::lower::Tests::Omit,
+            None,
         )
+        .expect("with nothing reusable, every file is lowered")
+        .0
     }));
     let Ok(program) = lowered else {
         return Vec::new();

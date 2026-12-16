@@ -1269,9 +1269,9 @@ fn admitted_classes(
 }
 
 /// The name of the **entry** script frame: the top-level statements the
-/// runtime enters, which are `files[0]`'s ([`lower_program`]).
+/// runtime enters, which are `files[0]`'s ([`lower_program_reusing`]).
 ///
-/// [`lower_program`] and [`lower_file`] take that name as a parameter rather
+/// [`lower_program_reusing`] and [`lower_file`] take that name as a parameter rather
 /// than reading it here, so a caller lowering one file on its own can pick its
 /// own — but this is the spelling every caller in this workspace passes, and
 /// this constant is its **one home**. It has to have one, because the name is a
@@ -1287,10 +1287,10 @@ pub const ENTRY_SCRIPT_LABEL: &str = "<script>";
 
 /// The name of the script frame holding the file `id`'s own top-level
 /// statements — every file's but the entry's, whose frame keeps the name
-/// [`lower_program`]'s caller handed it.
+/// [`lower_program_reusing`]'s caller handed it.
 ///
 /// Computed from the [`SourceId`] at both ends rather than recorded
-/// anywhere: [`lower_program`] names the function, and
+/// anywhere: [`lower_program_reusing`] names the function, and
 /// `Lowering::lower_expr_stmt`'s `Require` arm names the call, each holding
 /// the id the other does — the producer through `ProgramFile::src`, the
 /// consumer through `nvs_types::ExprTypeTable::require_target`.
@@ -1326,7 +1326,7 @@ pub(crate) fn member_label(class: &str, member: &str) -> std::sync::Arc<str> {
 /// **Test code is left out.** A method `nvs_types` recorded as test code
 /// (`rule:testing/tests-never-reach-a-build`) is not lowered, and no class's method table
 /// names it, so nothing a run compiles can reach a test. This is what `nvs run`, its reload and
-/// `nvs build` lower. `nvs test` lowers through [`lower_program_with_tests`] instead. The
+/// `nvs build` lower. `nvs test` lowers with [`Tests::Lower`] instead. The
 /// checker refuses a call into test code from other code (`E0889`), so no lowered function
 /// calls one that is left out.
 ///
@@ -1371,7 +1371,7 @@ pub(crate) fn member_label(class: &str, member: &str) -> std::sync::Arc<str> {
 /// [`lower_method`]/[`lower_script`] do, naming the shape this slice does not
 /// lower. See [`lower_method`]'s own note.
 #[must_use]
-pub fn lower_program(
+pub(crate) fn lower_program(
     script: &str,
     files: &[nvs_types::ProgramFile<'_>],
     exprs: &ExprTypeTable,
@@ -1390,35 +1390,13 @@ pub fn lower_program(
     )
 }
 
-/// [`lower_program`] with every test method lowered too: what `nvs test` runs.
-///
-/// # Panics
-///
-/// The same way [`lower_program`] does.
-#[must_use]
-pub fn lower_program_with_tests(
-    script: &str,
-    files: &[nvs_types::ProgramFile<'_>],
-    exprs: &ExprTypeTable,
-    checked_types: &TypeInterner,
-    enums: &EnumTable,
-    layouts: &ClassLayoutTable,
-) -> crate::ir::Program {
-    lower_program_as(
-        script,
-        files,
-        exprs,
-        checked_types,
-        enums,
-        layouts,
-        Tests::Lower,
-    )
-}
-
-/// Whether a program's lowering includes its test code.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Tests {
+/// Whether a program's lowering includes its test code: `nvs test` lowers it, and every other
+/// command omits it (`rule:testing/tests-never-reach-a-build`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tests {
+    /// No test method is lowered, and no `#[TestOnly]` type gets a class row.
     Omit,
+    /// Every test method and test-only type is lowered too.
     Lower,
 }
 
@@ -2511,7 +2489,7 @@ fn enum_shapes(enums: &EnumTable) -> Vec<crate::ir::Enum> {
 /// collected out of the functions that lowered: a contract is a fact about the
 /// program and a lowering walks one function at a time, so two sites writing
 /// one shape would otherwise each carry a list and be merged anyway. The
-/// ordering and the merge are [`lower_program`]'s, which is where the shapes
+/// ordering and the merge are [`lower_program_reusing`]'s, which is where the shapes
 /// reached through a *class's* fields join these.
 fn shape_codecs(
     exprs: &ExprTypeTable,
@@ -2529,12 +2507,12 @@ fn shape_codecs(
     out
 }
 
-/// [`lower_program`] over a program of exactly one file — the shape a
+/// [`lower_program_reusing`] over a program of exactly one file — the shape a
 /// self-contained script and every fixture in this crate's own tests has.
 ///
 /// # Panics
 ///
-/// The same way [`lower_program`] does.
+/// The same way [`lower_program_reusing`] does.
 #[must_use]
 pub fn lower_file(
     script: &str,
@@ -7160,7 +7138,7 @@ pub(crate) const FN_INVOKE: &str = "invoke";
 /// name this class to implement it by hand.
 ///
 /// The descriptor is emitted into every program whether or not the file writes a
-/// callable ([`lower_program`]), for the exception tree's reason: a walk needs
+/// callable ([`lower_program_reusing`]), for the exception tree's reason: a walk needs
 /// something to compare against before it can answer `false`.
 ///
 /// **Cost:** one field-less, method-less descriptor per compiled unit — once per

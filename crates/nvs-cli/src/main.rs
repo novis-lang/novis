@@ -1693,6 +1693,7 @@ fn front_end_in(
                     &namespace_grants,
                     &files,
                     &canonical,
+                    nvs_ir::lower::Tests::Omit,
                 )?;
                 let wanted = parts.wanted(&files);
                 found = Some(parts);
@@ -1888,14 +1889,20 @@ fn front_end_in(
             let program = if cfg!(debug_assertions)
                 && std::env::var_os("NOVIS_CHECK_LOWERS_WHOLE").is_some()
             {
-                nvs_ir::lower::Warned::of_program(&nvs_ir::lower::lower_program(
-                    nvs_ir::lower::ENTRY_SCRIPT_LABEL,
-                    &files,
-                    &exprs,
-                    &interner,
-                    &enums,
-                    layouts,
-                ))
+                nvs_ir::lower::Warned::of_program(
+                    &nvs_ir::lower::lower_program_reusing(
+                        nvs_ir::lower::ENTRY_SCRIPT_LABEL,
+                        &files,
+                        &exprs,
+                        &interner,
+                        &enums,
+                        layouts,
+                        nvs_ir::lower::Tests::Omit,
+                        None,
+                    )
+                    .expect("with nothing reusable, every file is lowered")
+                    .0,
+                )
             } else {
                 nvs_ir::lower::warnings_by_file(
                     nvs_ir::lower::ENTRY_SCRIPT_LABEL,

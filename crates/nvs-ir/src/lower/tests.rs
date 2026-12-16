@@ -8122,8 +8122,8 @@ fn a_file_under_the_same_key_is_linked_from_its_stubs_as_a_fresh_lowering_links_
             &checked_types,
             &enums,
             &layouts,
-            keys,
-            &reusable,
+            Tests::Omit,
+            Some((keys, &reusable)),
         )
     };
     let (linked, lowered) = relink(&key).expect("nothing in the fixture needs a stub's blocks");
@@ -8219,8 +8219,8 @@ fn a_lowered_part_read_back_from_its_record_links_as_the_kept_one_does() {
             &checked_types,
             &enums,
             &layouts,
-            &key,
-            reusable,
+            Tests::Omit,
+            Some((&key, reusable)),
         )
         .expect("nothing in the fixture needs a stub's blocks")
     };
@@ -8240,6 +8240,164 @@ fn a_lowered_part_read_back_from_its_record_links_as_the_kept_one_does() {
     let cut = &part[..part.len() - 1];
     assert!(!read.add_file([2; 32], cut, &ids), "a cut part is a miss");
     assert!(super::Reusable::from_program(&program[..program.len() - 1], &ids).is_none());
+}
+
+/// A program lowered with its test code: the program, how many files it lowered, each file's
+/// printed functions by file, and each file's key.
+type TestLowering = (crate::ir::Program, usize, Vec<String>, Vec<[u8; 32]>);
+
+/// The program in the scratch folder `dir` whose entry is `main.nvs`, checked and lowered with its
+/// test code through the one entry, with `reuse` when given. Each file's key is the one `keys`
+/// gives for its name. It gives the program, how many files it lowered and each file's printed
+/// functions, by file, for a program that linked.
+fn test_lowering(
+    dir: &std::path::Path,
+    keys: impl Fn(&str) -> [u8; 32],
+    reuse: Option<&super::Reusable>,
+) -> Option<TestLowering> {
+    let mut map = SourceMap::new();
+    let mut diags = Diagnostics::new();
+    let entry = map.load(dir.join("main.nvs")).expect("load the entry");
+    let stmts = parse_file(map.file(entry), &mut diags);
+    let (module, loaded, _) = nvs_hir::resolve_program(
+        entry,
+        stmts,
+        &mut map,
+        nvs_hir::CoreRoster::Trusted,
+        &mut diags,
+    );
+    let files: Vec<_> = loaded
+        .iter()
+        .map(|file| nvs_types::ProgramFile {
+            src: map.file(file.id),
+            stmts: &file.stmts,
+        })
+        .collect();
+    let mut checked_types = TypeInterner::new();
+    let mut exprs = ExprTypeTable::new();
+    let enums =
+        nvs_types::check_program(&files, &module, &mut checked_types, &mut exprs, &mut diags);
+    assert!(!diags.has_errors(), "fixture failed to check: {diags:?}");
+    let layouts = nvs_types::layout::build_class_layouts(&files, &module.graph);
+    let file_keys: Vec<[u8; 32]> = files.iter().map(|file| keys(file.src.name())).collect();
+    let (program, lowered) = super::lower_program_reusing(
+        "<script>",
+        &files,
+        &exprs,
+        &checked_types,
+        &enums,
+        &layouts,
+        Tests::Lower,
+        reuse.map(|reusable| (file_keys.as_slice(), reusable)),
+    )?;
+    let printed = program
+        .shape
+        .files
+        .iter()
+        .zip(&files)
+        .map(|(part, file)| {
+            part.methods
+                .clone()
+                .chain(part.script.clone())
+                .filter_map(|at| program.functions.get(at))
+                .filter(|f| !f.is_stub())
+                .map(|f| print_function(f, file.src))
+                .collect::<String>()
+        })
+        .collect();
+    Some((program, lowered, printed, file_keys))
+}
+
+/// `rule:testing/tests-never-reach-a-build`: a test lowering linked from per-file parts, with one
+/// of two files edited, equals the same program lowered whole with its test code. Both files
+/// declare `#[Test]` methods, so a test method is a stub in the kept file and lowered again in
+/// the edited one.
+#[test]
+fn a_test_lowering_from_parts_equals_a_whole_test_lowering() {
+    let dir = nvs_repo::scratch("a_test_lowering_from_parts");
+    let lib = |total: u8| {
+        format!(
+            "<?nvs\nuse Core\\Test;\n\nfinal class Cart {{\n    public function total(): int {{ return {total}; }}\n}}\n\nfinal class CartTest {{\n    #[Test]\n    public function totals(): void {{\n        Test::assertSame({total}, new Cart()->total());\n    }}\n}}\n"
+        )
+    };
+    std::fs::write(dir.join("lib.nvs"), lib(1)).expect("write a file");
+    std::fs::write(
+        dir.join("main.nvs"),
+        "<?nvs\nrequire './lib.nvs';\nuse Core\\Test;\n\nfinal class MainTest {\n    #[Test]\n    public function adds(): void {\n        Test::assertSame(2, 1 + 1);\n    }\n}\n\necho new Cart()->total();\n",
+    )
+    .expect("write the entry");
+    let before = |name: &str| {
+        if name.ends_with("main.nvs") {
+            [1; 32]
+        } else {
+            [2; 32]
+        }
+    };
+    let after = |name: &str| {
+        if name.ends_with("main.nvs") {
+            [1; 32]
+        } else {
+            [3; 32]
+        }
+    };
+
+    let (first, lowered, _, keys) = test_lowering(&dir, before, None).expect("a whole lowering");
+    assert_eq!(lowered, 2, "a whole lowering lowers every file");
+    let names = |p: &crate::ir::Program| -> Vec<String> {
+        p.functions.iter().map(|f| f.name.to_string()).collect()
+    };
+    for test in ["CartTest::totals", "MainTest::adds"] {
+        assert!(
+            names(&first).iter().any(|n| n == test),
+            "`{test}` is lowered"
+        );
+    }
+    let reusable = first.reusable(&keys, |_| Some([7; 32]));
+
+    std::fs::write(dir.join("lib.nvs"), lib(4)).expect("edit a file");
+    let (linked, lowered, linked_printed, _) = test_lowering(&dir, after, Some(&reusable))
+        .expect("nothing in the fixture needs a stub's blocks");
+    assert_eq!(lowered, 1, "only the edited file is lowered again");
+    let (whole, _, whole_printed, _) = test_lowering(&dir, after, None).expect("a whole lowering");
+    assert_eq!(names(&linked), names(&whole));
+    assert_eq!(linked.copies, whole.copies);
+    assert_eq!(linked.forms, whole.forms);
+    assert_eq!(linked.copy_site_rows(), whole.copy_site_rows());
+    assert_eq!(linked.query_sites(), whole.query_sites());
+    assert_eq!(linked.linked, whole.linked, "every function's link record");
+    let rows = |p: &crate::ir::Program| -> Vec<String> {
+        p.classes
+            .iter()
+            .flat_map(|class| &class.methods)
+            .map(|(name, owner, ..)| format!("{owner}::{name}"))
+            .collect()
+    };
+    assert_eq!(
+        rows(&linked),
+        rows(&whole),
+        "the method tables name each test"
+    );
+    let entry = linked
+        .functions
+        .iter()
+        .position(|f| &*f.name == "MainTest::adds")
+        .expect("the entry's test");
+    assert!(
+        linked.functions[entry].is_stub(),
+        "the kept file's test is a stub"
+    );
+    let edited = linked
+        .functions
+        .iter()
+        .find(|f| &*f.name == "CartTest::totals")
+        .expect("the edited file's test");
+    assert!(!edited.is_stub(), "the edited file's test is lowered again");
+    // The edited file's functions print alike. The kept file's are stubs in `linked`.
+    let lib_at = linked_printed
+        .iter()
+        .position(|printed| printed.contains("CartTest::totals"))
+        .expect("the edited file is printed");
+    assert_eq!(linked_printed[lib_at], whole_printed[lib_at]);
 }
 
 /// `I1001` names the `Core\Str::equals` form of a case-mapped comparison and

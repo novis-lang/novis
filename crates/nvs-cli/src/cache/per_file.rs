@@ -1775,14 +1775,18 @@ mod tests {
     /// The program whose entry is `entry`, lowered whole.
     fn lowered(entry: &Path) -> nvs_ir::Program {
         let checked = crate::front_end(entry).expect("a program with no error diagnostics");
-        nvs_ir::lower::lower_program(
+        nvs_ir::lower::lower_program_reusing(
             nvs_ir::lower::ENTRY_SCRIPT_LABEL,
             &checked.program_files(),
             &checked.exprs,
             &checked.interner,
             &checked.enums,
             &checked.layouts,
+            nvs_ir::lower::Tests::Omit,
+            None,
         )
+        .expect("with nothing reusable, every file is lowered")
+        .0
     }
 
     /// Two versions of a program placed under `incremental`, one file edited between them: the

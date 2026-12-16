@@ -141,7 +141,7 @@ impl Mutant {
 ///
 /// # Panics
 ///
-/// The same way [`lower_program_with_tests`] does.
+/// The same way [`super::lower_program_reusing`] does.
 #[must_use]
 pub fn mutants(
     script: &str,
@@ -186,7 +186,7 @@ pub struct Mutated {
 /// # Panics
 ///
 /// If no site matches `mutant`: it was not listed by [`mutants`] for this
-/// checked program. Otherwise the same way [`lower_program_with_tests`] does.
+/// checked program. Otherwise the same way [`super::lower_program_reusing`] does.
 #[must_use]
 pub fn lower_mutant(
     script: &str,
@@ -900,8 +900,15 @@ mod tests {
         assert!(!diags.has_errors(), "fixture failed to check: {diags:?}");
         let layouts = nvs_types::layout::build_class_layouts(&files, &module.graph);
         let found = mutants("<script>", &files, &exprs, &checked_types, &enums, &layouts);
-        let plain =
-            lower_program_with_tests("<script>", &files, &exprs, &checked_types, &enums, &layouts);
+        let plain = super::super::lower_program_as(
+            "<script>",
+            &files,
+            &exprs,
+            &checked_types,
+            &enums,
+            &layouts,
+            super::super::Tests::Lower,
+        );
         let each = found
             .iter()
             .map(|mutant| {

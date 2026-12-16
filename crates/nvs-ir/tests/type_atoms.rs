@@ -226,7 +226,18 @@ fn compile(src: &str) -> Outcome {
     }
 
     let layouts = nvs_types::build_class_layouts(&files, &module.graph);
-    let _ = nvs_ir::lower::lower_program("<script>", &files, &exprs, &interner, &enums, &layouts);
+    let _ = nvs_ir::lower::lower_program_reusing(
+        "<script>",
+        &files,
+        &exprs,
+        &interner,
+        &enums,
+        &layouts,
+        nvs_ir::lower::Tests::Omit,
+        None,
+    )
+    .expect("with nothing reusable, every file is lowered")
+    .0;
     Outcome::Lowered
 }
 

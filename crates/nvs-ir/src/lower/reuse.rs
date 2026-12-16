@@ -56,7 +56,7 @@ use nvs_types::record::{Codec, codec_struct};
 use nvs_types::ty::TypeInterner;
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use super::{FilePart, Tests, in_place_on, link, lower_part};
+use super::{FilePart, Tests, in_place_on, link, lower_part, lower_program_as};
 use crate::effects::Summary;
 use crate::ir::{Function, Linked, Program};
 
@@ -426,14 +426,23 @@ impl Reusable {
     }
 }
 
-/// [`super::lower_program`] that takes each file `reusable` keeps under the same key as stubs,
-/// and lowers every other file. `keys` is one key per file of `files`, in the same order. It
-/// gives the program and how many files it lowered, or `None` when the program must be lowered
-/// whole ([`self`]).
+/// Lowers the program over `files`: the one entry every command lowers through. `tests` says
+/// whether test code is lowered (`rule:testing/tests-never-reach-a-build`).
+///
+/// With `reuse`, one key per file of `files` in the same order and what is reusable, it takes
+/// each file the reusable parts keep under the same key as stubs, and lowers every other file.
+/// It gives `None` there when the program must be lowered whole ([`self`]), and the caller
+/// calls it again with no `reuse`. With no `reuse`, it lowers every file and always gives the
+/// program. The count is how many files it lowered.
+///
+/// # Panics
+///
+/// With no `reuse`, if `files` is empty: a program is its entry file plus whatever that
+/// reached.
 #[must_use]
 #[expect(
     clippy::too_many_arguments,
-    reason = "lower_program's tables, with the keys and what is reused"
+    reason = "the checker's tables, the test switch and what is reused"
 )]
 pub fn lower_program_reusing(
     script: &str,
@@ -442,9 +451,13 @@ pub fn lower_program_reusing(
     checked_types: &TypeInterner,
     enums: &EnumTable,
     layouts: &ClassLayoutTable,
-    keys: &[[u8; 32]],
-    reusable: &Reusable,
+    tests: Tests,
+    reuse: Option<(&[[u8; 32]], &Reusable)>,
 ) -> Option<(Program, usize)> {
+    let Some((keys, reusable)) = reuse else {
+        let program = lower_program_as(script, files, exprs, checked_types, enums, layouts, tests);
+        return Some((program, files.len()));
+    };
     if !in_place_on() || keys.len() != files.len() || files.is_empty() {
         return None;
     }
@@ -464,7 +477,7 @@ pub fn lower_program_reusing(
                     checked_types,
                     enums,
                     layouts,
-                    Tests::Omit,
+                    tests,
                 )
             })
         })
@@ -476,7 +489,7 @@ pub fn lower_program_reusing(
         checked_types,
         enums,
         layouts,
-        Tests::Omit,
+        tests,
         reused,
     )?;
     Some((program, lowered))
