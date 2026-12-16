@@ -757,8 +757,7 @@ The oracle, `every_reused_function_equals_a_fresh_compile_after_every_kind_of_ed
 with its new comment edit (above `A::one`, which emits 0): a fresh compile writes two store
 entries the reloaded server never wrote. Without that edit it passes. Likely cause: a round that
 emits nothing skips or changes a write the fresh compile makes (the program list `NVSL` or the
-code records `NVSC` under `records_key`), or a literal's digest leaves out its addend so two
-blobs share a digest.
+code records `NVSC`), or a literal's digest leaves out its addend.
 
 The sweep's nightly failures (run 49812671706, at `b0e86ef59c`): two are
 `start_cost::a_cold_code_call_on_a_large_program_stays_within_its_counted_work`. At this
