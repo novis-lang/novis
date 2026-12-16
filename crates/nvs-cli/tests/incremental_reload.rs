@@ -803,7 +803,6 @@ fn watched_edit_stats(case: &str, size: usize) -> usize {
 /// depth of the case's directory.
 // covers: tools:server/nvs-serve
 #[test]
-#[ignore = "the round an event starts still stamps every file before its compile (edit-served-in-200ms, stage 2)"]
 fn a_watched_edit_stats_each_loaded_file_and_listed_directory_once() {
     let small = watched_edit_stats("stat-once-small", SIZE);
     let large = watched_edit_stats("stat-once-large", 2 * SIZE);

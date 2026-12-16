@@ -483,8 +483,20 @@ struct Hinted {
     /// The entry paths of the programs the events named, and of the programs a
     /// pass held back for `settle`.
     named: HashSet<PathBuf>,
+    /// The paths the events named, as the traces spell them
+    /// ([`crate::watcher::Woke::paths`]).
+    paths: HashSet<PathBuf>,
     /// When a pass last looked at every program.
     whole: Option<std::time::Instant>,
+}
+
+/// What a pass a watcher event started looks at ([`Compiler::narrowed`]): the
+/// programs the events named, and the paths they named, which are the only ones
+/// it `stat`s in each program's current trace before the compile.
+#[derive(Debug, Default)]
+struct Narrowed {
+    programs: HashSet<PathBuf>,
+    paths: HashSet<PathBuf>,
 }
 
 /// Stops every background compile of `path` in `units` under a key other than
@@ -1554,8 +1566,9 @@ impl Compiler {
     /// found at the timed pass's pace.
     ///
     /// **What it costs:** one lock and one clock read per pass, and one entry
-    /// path per named program until the next pass takes it.
-    fn narrowed(&self) -> Option<HashSet<PathBuf>> {
+    /// path per named program and one path per named file until the next pass
+    /// takes them.
+    fn narrowed(&self) -> Option<Narrowed> {
         let mut hinted = self.hinted.lock();
         let hinted = &mut *hinted;
         let now = std::time::Instant::now();
@@ -1565,9 +1578,10 @@ impl Compiler {
         let narrow = hinted.evented && !hinted.every && fresh;
         hinted.evented = false;
         hinted.every = false;
-        let named = std::mem::take(&mut hinted.named);
+        let programs = std::mem::take(&mut hinted.named);
+        let paths = std::mem::take(&mut hinted.paths);
         if narrow {
-            return Some(named);
+            return Some(Narrowed { programs, paths });
         }
         hinted.whole = Some(now);
         None
@@ -1588,7 +1602,7 @@ impl Compiler {
             .collect();
         for (written, entry) in held {
             let path = written.to_string_lossy();
-            if let Ok(observed) = self.look(&path, &written, Some(entry)) {
+            if let Ok(observed) = self.look(&path, &written, Some(entry), None) {
                 self.want_for(&written, Some(&self.key(&written, observed.content_hash)));
             }
         }
@@ -2332,7 +2346,7 @@ impl Compiler {
             let path = path.to_owned();
             nvs_host::blocking::run_for_process(move || {
                 let _process = nvs_runtime::budget::Detached::begin();
-                me.look(&path, Path::new(&path), known)
+                me.look(&path, Path::new(&path), known, None)
             })
         };
         let observed = match looked {
@@ -2370,7 +2384,7 @@ impl Compiler {
         // after the long idle unloaded a large program crossed `[limits] memory` and answered 500.
         let _process = nvs_runtime::budget::Detached::begin();
         let written = PathBuf::from(path);
-        match self.look(path, &written, known) {
+        match self.look(path, &written, known, None) {
             Ok(observed) => {
                 let answer = self.take(path, &written, known, &observed, None);
                 if known.is_none() && answer.is_ok() {
@@ -2406,10 +2420,13 @@ impl Compiler {
     /// take it then.
     ///
     /// A pass a watcher event started looks only at the programs the event
-    /// named ([`Self::narrowed`]).
+    /// named, and in each one's current trace `stat`s only the paths the event
+    /// named ([`Self::narrowed`]). The compare after the compile `stat`s every
+    /// file, so a write the event missed is still found in this round.
     ///
     /// **What it costs:** [`Self::revalidate_trace`]'s `stat`s for every path
-    /// it looks at, per call, and one more `stat` per file of a program whose
+    /// it looks at, per call, which for an evented pass are the event's paths
+    /// and the trace's probes, and one more `stat` per file of a program whose
     /// content changed. None of it is on a request's path.
     ///
     /// A compile the compare before the swap threw away is looked at and taken
@@ -2419,7 +2436,11 @@ impl Compiler {
         let narrow = self.narrowed();
         let held: Vec<(PathBuf, PathEntry)> = shared(&self.paths)
             .iter()
-            .filter(|(path, _)| narrow.as_ref().is_none_or(|named| named.contains(*path)))
+            .filter(|(path, _)| {
+                narrow
+                    .as_ref()
+                    .is_none_or(|named| named.programs.contains(*path))
+            })
             .map(|(path, entry)| (path.clone(), *entry))
             .collect();
         let mut soonest: Option<Duration> = None;
@@ -2434,7 +2455,13 @@ impl Compiler {
             let mut tries = 0_usize;
             loop {
                 tries += 1;
-                let Ok(observed) = self.look(&path, &written, Some(entry)) else {
+                // The first look `stat`s only the event's paths. A retake
+                // follows a write the event did not name, so it looks at all.
+                let only = narrow
+                    .as_ref()
+                    .filter(|_| tries == 1)
+                    .map(|named| &named.paths);
+                let Ok(observed) = self.look(&path, &written, Some(entry), only) else {
                     break;
                 };
                 let changed = self.generation(&written, observed.content_hash) != entry.serving();
@@ -2523,7 +2550,7 @@ impl Compiler {
                 let Some(entry) = self.pointer(&written) else {
                     break None;
                 };
-                let Ok(observed) = self.look(&path, &written, Some(entry)) else {
+                let Ok(observed) = self.look(&path, &written, Some(entry), None) else {
                     break None;
                 };
                 // A compile running now of the disk this look sees is joined:
@@ -2653,6 +2680,7 @@ impl Compiler {
         path: &str,
         written: &Path,
         known: Option<PathEntry>,
+        only: Option<&HashSet<PathBuf>>,
     ) -> Result<Observed, Answer> {
         let before = nvs_diagnostics::work::so_far();
         let mut observed = match observe(written, self.revalidation().validate, known) {
@@ -2667,7 +2695,7 @@ impl Compiler {
                 )));
             }
         };
-        observed.swept = self.revalidate_trace(written, observed.content_hash);
+        observed.swept = self.revalidate_trace(written, observed.content_hash, only);
         observed.files = nvs_diagnostics::work::so_far() - before;
         Ok(observed)
     }
@@ -3055,7 +3083,21 @@ impl Compiler {
     /// It returns the newest stamp it took ([`Sweep`]), which the settle wait
     /// reads instead of a `stat` pass of its own, and `None` where no trace is
     /// kept for this content, so it took none.
-    fn revalidate_trace(&self, path: &Path, content: Digest) -> Option<Sweep> {
+    ///
+    /// `only` is the paths a watcher event named, for a pass the event started
+    /// ([`Self::narrowed`]). The current trace then `stat`s those paths and
+    /// its probes alone, and keeps every other stamp it has: the last check
+    /// confirmed them, and the compare after the compile `stat`s every file
+    /// ([`Self::moved`]), and under `validate = "hash"` reads every one. The
+    /// event, not a stamp, says what is left out, so the two policies narrow
+    /// alike. Every other trace kept for this content has stamps no check
+    /// confirmed since, so it is checked whole.
+    fn revalidate_trace(
+        &self,
+        path: &Path,
+        content: Digest,
+        only: Option<&HashSet<PathBuf>>,
+    ) -> Option<Sweep> {
         let _stat = crate::steps::round(crate::steps::Round::Stat);
         let entry = (path.to_path_buf(), content);
         let validate = self.revalidation().validate;
@@ -3074,8 +3116,10 @@ impl Compiler {
                 .iter()
                 .rev()
                 .filter(|trace| Some(id(trace)) != traced.current);
-            let found = current.chain(others).find_map(|trace| {
-                describes_the_disk(path, trace, validate, checked, &mut sweep)
+            let current = current.map(|trace| (trace, only));
+            let others = others.map(|trace| (trace, None));
+            let found = current.chain(others).find_map(|(trace, only)| {
+                describes_the_disk(path, trace, validate, checked, only, &mut sweep)
                     .map(|stamps| (id(trace), stamps))
             });
             (traced.current, found)
@@ -4156,6 +4200,7 @@ pub(crate) fn watch_with_events(compiler: &Arc<Compiler>, also: Option<Also>) ->
             hinted.evented = true;
             hinted.every |= woke.named.is_empty();
             hinted.named.extend(woke.named);
+            hinted.paths.extend(woke.paths);
         }
         if let Some(signal) = signal.upgrade() {
             let (state, wakes) = &*signal;
@@ -4503,6 +4548,7 @@ impl Rerun {
                 &watched.trace,
                 policy.validate,
                 now,
+                None,
                 &mut sweep,
             ) {
                 if let Some((files, dirs)) = stamps {
@@ -4693,11 +4739,17 @@ fn unlisted(
 /// pass reads `sweep` and makes no `stat` of its own. A file after the first
 /// that moved is only `stat`ed, never read. An entry path that resolves to
 /// another real path stats nothing and leaves `sweep` partial.
+///
+/// With `only`, the paths a watcher event named, a file or listed directory
+/// outside it keeps the stamp it has and is not `stat`ed, and `sweep` reads
+/// that stamp. A file with a digest and no stamp is still checked, since its
+/// last check could not vouch for it. The probes are always checked.
 fn describes_the_disk(
     written: &Path,
     trace: &Trace,
     validate: Validate,
     checked: SystemTime,
+    only: Option<&HashSet<PathBuf>>,
     sweep: &mut Sweep,
 ) -> Option<Option<(Stamps, Stamps)>> {
     if let Some(real) = &trace.real
@@ -4706,13 +4758,23 @@ fn describes_the_disk(
         sweep.whole = false;
         return None;
     }
+    let kept = |path: &Path, stamp: Option<Stamp>, vouched: bool| {
+        only.is_some_and(|named| !named.contains(path)) && (stamp.is_some() || vouched)
+    };
     let mut moved = trace
         .answers
         .iter()
         .any(|(probed, existed)| nvs_diagnostics::work::stat(probed).is_ok() != *existed);
     let mut files = Stamps::with_capacity(if moved { 0 } else { trace.files.len() });
     for read in &trace.files {
-        if moved {
+        // A path the compile found nothing at has no stamp to keep: no event
+        // named it, so nothing is there yet.
+        if kept(&read.path, read.stamp, read.digest.is_none()) {
+            sweep.saw(read.stamp, checked);
+            if !moved {
+                files.push(read.stamp);
+            }
+        } else if moved {
             sweep.saw(stamp_of(&read.path), checked);
         } else if let Some(stamp) = unmoved(read, validate, checked, sweep) {
             files.push(stamp);
@@ -4722,7 +4784,12 @@ fn describes_the_disk(
     }
     let mut dirs = Stamps::with_capacity(if moved { 0 } else { trace.listed.len() });
     for listed in &trace.listed {
-        if moved {
+        if kept(&listed.dir, listed.stamp, false) {
+            sweep.saw(listed.stamp, checked);
+            if !moved {
+                dirs.push(listed.stamp);
+            }
+        } else if moved {
             sweep.saw(stamp_of(&listed.dir), checked);
         } else if let Some(stamp) = unlisted(listed, validate, checked, sweep) {
             dirs.push(stamp);
@@ -8113,6 +8180,7 @@ mod tests {
             &trace,
             Validate::Mtime,
             SystemTime::now(),
+            None,
             &mut sweep,
         );
         let work = nvs_diagnostics::work::so_far() - before;

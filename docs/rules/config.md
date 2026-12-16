@@ -1630,7 +1630,9 @@ on-disk artifact cache computes. A check of a unit looks at every one of those f
 `autoload` path the compile probed, misses included, and every directory a discovery query listed
 ([`packaging/autoload-probes-fold-into-the-cache-key`](packaging.md#packaging-autoload-probes-fold-into-the-cache-key)). Under `mtime` a file whose stamp did not
 move is not read; under `hash` every file is re-hashed. `mtime` is only a pre-filter: the content
-digest is the key, so a coarse clock cannot serve stale code.
+digest is the key, so a coarse clock cannot serve stale code. A pass a watcher event started looks
+at the event's paths alone before its compile, and the compare after it looks at every one
+(*A round takes one `stat` per file, after the compile*, below).
 
 **No request makes a file-system call to revalidate.** A request resolves a path to the unit its
 pointer names, which is a map lookup; a path nothing has resolved yet is an ordinary cold compile.
@@ -1772,10 +1774,14 @@ default; 32 bytes per stored part, and one pass over the stubs at a start.
 **A round takes one `stat` per file, after the compile.** Every file the program read and every
 directory it listed is stamped once, in the compare before the swap, including the files whose
 lowered part or code was reused. That compare keeps a deploy atomic, so it grows with the program
-and stays. A background compile takes no stamps of its own before that compare. Every pass, a
-watched one included, still takes one finding pass over the files of each program it looks at before
-its compile, and the settle wait reads the newest stamp that pass took. So a watched edit stamps each
-file twice. A pass no event started needs its finding pass, since nothing else names what moved. A write no event named is found by the compare. That compile
+and stays. A background compile takes no stamps of its own before that compare. A pass a watcher
+event started looks before its compile only at the paths the event named, and at each program's
+probes. Every other file keeps the stamp the last check confirmed, and the settle wait reads those
+stamps with the event's time. So a watched edit stamps each file once. The narrowing covers only the
+trace the last check confirmed. Another trace kept for the same entry content, and a retake after a
+missed write, are checked whole. A pass no event started takes one finding pass over every file
+before its compile, since nothing else names what moved. A write no event named is found by the
+compare. That compile
 publishes nothing, and the same pass takes the program again, up to three times, so the write never
 waits for the next pass. `nvs reload` adds its own look
 ([`config/a-reload-command-checks-now-and-waits`](config.md#config-a-reload-command-checks-now-and-waits)). With `incremental` off, the kept results and

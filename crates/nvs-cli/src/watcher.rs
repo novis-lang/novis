@@ -23,8 +23,10 @@
 //!
 //! **What it spends:** one OS watch per watched directory, about a hundred bytes each, the thread
 //! `notify` starts, and two maps of paths: the files the loaded programs read and the directories
-//! they listed, each with the programs that did, four bytes per program. All of it is O(the loaded
-//! programs' files), never O(edits) or O(requests).
+//! they listed, each with the programs that did, four bytes per program, and each way their traces
+//! spell it, one path in all but a program that names a file twice. An event carries those
+//! spellings ([`Woke::paths`]), so the check `stat`s the event's paths alone before its compile.
+//! All of it is O(the loaded programs' files), never O(edits) or O(requests).
 //!
 //! **Every long idle renews the watcher** ([`Events::renew`]). A hash table keeps its room after
 //! a remove, and so does the table of watches `notify` keeps on its own thread. Both would stay
@@ -58,6 +60,10 @@ pub(crate) struct Woke {
     /// The entry paths of the programs the event's paths count for, each once, as the compiler
     /// holds them. Empty while `programs` is set: every program.
     pub(crate) named: Vec<PathBuf>,
+    /// The paths that counted, each once, as the loaded programs' traces spell them: each file
+    /// read, and each listed directory a new source appeared in. The check of a named program
+    /// `stat`s these alone before its compile.
+    pub(crate) paths: Vec<PathBuf>,
     /// The configuration check (`crate::reload::check`).
     pub(crate) config: bool,
 }
@@ -68,6 +74,7 @@ impl Woke {
         Self {
             programs: true,
             named: Vec::new(),
+            paths: Vec::new(),
             config: true,
         }
     }
@@ -79,18 +86,35 @@ impl Woke {
             self.named.push(entry.to_path_buf());
         }
     }
+
+    /// Adds the spellings of a path that counted.
+    fn saw(&mut self, spelled: &[PathBuf]) {
+        for path in spelled {
+            if !self.paths.contains(path) {
+                self.paths.push(path.clone());
+            }
+        }
+    }
+}
+
+/// One path an event counts for: the programs that read or listed it, as indexes into
+/// [`Filter::programs`], and each way their traces spell it.
+#[derive(Debug, Default)]
+struct Counted {
+    programs: Vec<u32>,
+    spelled: Vec<PathBuf>,
 }
 
 /// The paths an event counts for, compared as [`key`] spells them, each with the programs it
-/// counts for: indexes into `programs`.
+/// counts for.
 #[derive(Debug, Default)]
 struct Filter {
     /// Every loaded program's entry path, as the compiler holds it.
     programs: Vec<PathBuf>,
     /// Every file a loaded program read or probed.
-    files: HashMap<PathBuf, Vec<u32>>,
+    files: HashMap<PathBuf, Counted>,
     /// Every directory a loaded program listed.
-    listed: HashMap<PathBuf, Vec<u32>>,
+    listed: HashMap<PathBuf, Counted>,
     /// Every configuration file the server read or probed.
     config: HashSet<PathBuf>,
 }
@@ -102,18 +126,22 @@ impl Filter {
         if self.config.contains(&keyed) {
             woke.config = true;
         }
-        for &at in self.counts(path, &keyed) {
+        let Some(counted) = self.counts(path, &keyed) else {
+            return;
+        };
+        for &at in &counted.programs {
             if let Some(entry) = self.programs.get(at as usize) {
                 woke.name(entry);
             }
         }
+        woke.saw(&counted.spelled);
     }
 
-    /// The programs an event at `path`, spelled `keyed`, counts for: those that read the file,
-    /// and for a new `.nvs` or `package.toml`, those that listed its directory.
-    fn counts(&self, path: &Path, keyed: &Path) -> &[u32] {
-        if let Some(programs) = self.files.get(keyed) {
-            return programs;
+    /// What an event at `path`, spelled `keyed`, counts for: the file, where a program read it,
+    /// and for a new `.nvs` or `package.toml`, its directory, where a program listed it.
+    fn counts(&self, path: &Path, keyed: &Path) -> Option<&Counted> {
+        if let Some(counted) = self.files.get(keyed) {
+            return Some(counted);
         }
         let named = path.file_name().and_then(|name| name.to_str());
         let source = named.is_some_and(|name| {
@@ -123,30 +151,29 @@ impl Filter {
                     .is_some_and(|extension| extension.eq_ignore_ascii_case("nvs"))
         });
         if !source {
-            return &[];
+            return None;
         }
         path.parent()
             .and_then(|dir| self.listed.get(&key_of_dir(dir)))
-            .map_or(&[], Vec::as_slice)
     }
 }
 
 /// `paths`, each a path and the index of a program that read or listed it, as a map from each
-/// path's key, made by `keyed`, to its programs. Each distinct path is keyed once.
-fn by_key(
-    paths: &[(PathBuf, u32)],
-    keyed: impl Fn(&Path) -> PathBuf,
-) -> HashMap<PathBuf, Vec<u32>> {
-    let mut map: HashMap<PathBuf, Vec<u32>> = HashMap::new();
+/// path's key, made by `keyed`, to its programs and spellings. Each distinct path is keyed once.
+fn by_key(paths: &[(PathBuf, u32)], keyed: impl Fn(&Path) -> PathBuf) -> HashMap<PathBuf, Counted> {
+    let mut map: HashMap<PathBuf, Counted> = HashMap::new();
     let mut last: Option<(&Path, PathBuf)> = None;
     for (path, program) in paths {
         let key = match &last {
             Some((was, key)) if *was == path.as_path() => key.clone(),
             _ => keyed(path),
         };
-        let programs = map.entry(key.clone()).or_default();
-        if !programs.contains(program) {
-            programs.push(*program);
+        let counted = map.entry(key.clone()).or_default();
+        if !counted.programs.contains(program) {
+            counted.programs.push(*program);
+        }
+        if !counted.spelled.contains(path) {
+            counted.spelled.push(path.clone());
         }
         last = Some((path, key));
     }
@@ -491,8 +518,8 @@ mod tests {
         let lister = dir.join("lister.nvs");
         let filter = Filter {
             programs: vec![reader.clone(), lister.clone()],
-            files: [(key(&dir.join("read.nvs")), vec![0])].into_iter().collect(),
-            listed: [(key_of_dir(&dir), vec![1])].into_iter().collect(),
+            files: by_key(&[(dir.join("read.nvs"), 0)], key),
+            listed: by_key(&[(dir.to_path_buf(), 1)], key_of_dir),
             config: [key(&dir.join("nvs.toml"))].into_iter().collect(),
         };
         let woken = |name: &Path| {
@@ -500,8 +527,16 @@ mod tests {
             filter.wakes(name, &mut woke);
             woke
         };
-        assert_eq!(woken(&dir.join("read.nvs")).named, [reader]);
-        assert_eq!(woken(&dir.join("new.nvs")).named, std::slice::from_ref(&lister));
+        let read = woken(&dir.join("read.nvs"));
+        assert_eq!(read.named, [reader]);
+        assert_eq!(
+            read.paths,
+            [dir.join("read.nvs")],
+            "the trace's spelling of the file"
+        );
+        let new = woken(&dir.join("new.nvs"));
+        assert_eq!(new.named, std::slice::from_ref(&lister));
+        assert_eq!(new.paths, [dir.to_path_buf()], "the listed directory");
         assert_eq!(woken(&dir.join("package.toml")).named, [lister]);
         assert_eq!(woken(&dir.join(".new.nvs.tmp")), Woke::default());
         assert_eq!(woken(&dir.join("other").join("x.nvs")), Woke::default());
