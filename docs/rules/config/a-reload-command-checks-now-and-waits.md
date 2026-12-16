@@ -13,8 +13,10 @@ compile stays: a file that moved during the compile discards it, and the program
 until a compile ends with the disk unchanged. A program whose files keep moving is not reported as
 failed, and it keeps serving its last good version
 (`rule:config/an-edit-reaches-the-next-request-without-a-restart`). The
-reply is sent when every compile the reload started has ended. A program no request has loaded is
-not compiled; its first request compiles it, as it always does.
+reply is sent at the swap: once each program the reload checked serves its new unit or has failed.
+The store writes and the new watch set follow the reply, so a request sent after the reply runs the
+new code, and the store may still be written. A program no request has loaded is not compiled; its
+first request compiles it, as it always does.
 
 **The endpoint.** Each `nvs serve` process opens one endpoint under `<data>/run/`, a folder beside
 `<data>/cache/` made private by the same code that makes the data folder private. Its name is

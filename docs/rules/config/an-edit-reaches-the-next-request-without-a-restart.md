@@ -125,8 +125,13 @@ emitting more by hand.
 
 **The store is written after the swap.** The compile keeps in memory the key of every entry it
 knows, 32 bytes per source file, so it asks the disk about no entry before the swap. It writes
-each new entry, the list and the hint on the compile pool once the swap is done. A write that fails
-costs reuse at the next process start, never correctness.
+each new entry, the list and the hint once the swap is done. An `nvs reload` replies at the swap,
+and those writes and the new watch set follow on a thread of their own
+(`rule:config/a-reload-command-checks-now-and-waits`). That thread counts as a compile in flight
+until it ends, and two reloads' writes run one after the other. A write that fails costs reuse at
+the next process start, never correctness, so a reply that leaves first loses nothing. **Cost:**
+one short-lived thread per reload, and a file saved in a directory the swap newly reached waits
+for the next pass until the new watch set is in place.
 
 **A part lowered again replaces the stored one, and a start checks what each part assumed.** A
 file's lowered part is stored under the file's lowering key, which covers its text and the
@@ -144,10 +149,18 @@ of the environment digest, so a run with one off shares no stored file with a ru
 **Cost:** nothing on a request, and nothing where `incremental` is off, as it is in production by
 default; 32 bytes per stored part, and one pass over the stubs at a start.
 
-One cost still grows with the program: every file the program read is stamped or hashed before the
-swap, including the files whose lowered part or code was reused. That compare is what keeps a
-deploy atomic, so it stays. With `incremental` off, the kept results and code are freed when the
-compile ends, so a production server's memory between deploys is its units alone.
+**A round takes one `stat` per file, after the compile.** Every file the program read and every
+directory it listed is stamped once, in the compare before the swap, including the files whose
+lowered part or code was reused. That compare keeps a deploy atomic, so it grows with the program
+and stays. A background compile takes no stamps of its own before that compare. A round a watcher
+event started looks before its compile only at the paths the event names. A pass no event started
+keeps one finding pass before its compile, since nothing else names what moved, and the settle wait
+reads the newest stamp that pass took. A write no event named is found by the compare. That compile
+publishes nothing, and the same pass takes the program again, up to three times, so the write never
+waits for the next pass. `nvs reload` adds its own look
+(`rule:config/a-reload-command-checks-now-and-waits`). With `incremental` off, the kept results and
+code are freed when the compile ends, so a production server's memory between deploys is its units
+alone.
 
 **An atomic deploy is atomic.** At the start of each compile the entry file's path is resolved
 through every symlink and junction once, and the program is read through the real directory that

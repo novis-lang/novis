@@ -1,5 +1,5 @@
 {
-  "title": "`nvs reload` makes every running server of a data folder check its configuration and its loaded programs now, and replies when each compile ends",
+  "title": "`nvs reload` makes every running server of a data folder check its configuration and its loaded programs now, and replies once each program serves its new code",
   "status": "shipped",
   "seeAlso": [
     "config/an-edit-reaches-the-next-request-without-a-restart",

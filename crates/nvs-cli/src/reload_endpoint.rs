@@ -16,7 +16,8 @@
 //! after it. The endpoint reads at most [`LINE`] bytes, and closes any other request without a
 //! reply. A reload runs the configuration check ([`crate::reload::Process::reload_now`]) and then
 //! checks every loaded program ([`crate::script::Compiler::revalidate_now`]), and the reply is one
-//! JSON line once every compile it started has ended:
+//! JSON line once each program it checked serves its new unit or has failed. The store writes
+//! follow the reply:
 //!
 //! ```text
 //! {"config":"applied","restart":[],"programs":1,"failed":1,
