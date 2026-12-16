@@ -6099,7 +6099,40 @@ fn every_site_of_one_frame_shares_its_file_and_member() {
     low.cur_stmt_span = Span::at(file, 14);
     let second = low.source();
     assert!(std::sync::Arc::ptr_eq(&first.part, &second.part));
-    assert_eq!((first.line, second.line), (2, 3));
+    assert_eq!((first.line(), second.line()), (2, 3));
+    assert_eq!((first.offset, second.offset), (0, 1));
+}
+
+/// A site keeps its offset from the frame's first site, so a line added above the
+/// function moves the base and leaves every offset as it was. A statement above the
+/// first site gets a negative offset.
+#[test]
+fn a_site_keeps_its_offset_when_lines_are_added_above_the_function() {
+    let offsets = |text: &str, starts: [u32; 3]| {
+        let mut map = SourceMap::new();
+        let file = map.add("t.nvs", text);
+        let exprs = ExprTypeTable::new();
+        let checked_types = TypeInterner::new();
+        let enums = EnumTable::default();
+        let mut low = Lowering::new(
+            "T::m",
+            Some("T::m"),
+            map.file(file),
+            Ty::Void,
+            &exprs,
+            &checked_types,
+            &enums,
+        );
+        starts.map(|start| {
+            low.cur_stmt_span = Span::at(file, start);
+            let site = low.source();
+            (site.offset, site.line())
+        })
+    };
+    let before = offsets("<?nvs\n$a = 1;\n$b = 2;\n", [14, 6, 14]);
+    let after = offsets("<?nvs\n// note\n$a = 1;\n$b = 2;\n", [22, 14, 22]);
+    assert_eq!(before, [(0, 3), (-1, 2), (0, 3)]);
+    assert_eq!(after, [(0, 4), (-1, 3), (0, 4)]);
 }
 
 #[test]

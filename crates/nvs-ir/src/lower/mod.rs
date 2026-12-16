@@ -5094,7 +5094,7 @@ impl<'a> Lowering<'a> {
     pub(crate) fn frame_label(&mut self) -> crate::ir::FrameLabel {
         crate::ir::FrameLabel {
             label: std::sync::Arc::clone(&self.fn_label),
-            at: Some((shared_file_name(self.src), self.line())),
+            at: Some(self.source()),
         }
     }
     /// The one-based line of the statement being lowered, as
@@ -5119,17 +5119,21 @@ impl<'a> Lowering<'a> {
     /// member is [`Self::member`], which a script frame has none of.
     ///
     /// The file and member are this frame's [`crate::ir::SitePart`], made at
-    /// the first site and shared by every site after it.
+    /// the first site and shared by every site after it. That first site's
+    /// line is the part's base line, and each site keeps its offset from it.
     pub(crate) fn source(&self) -> crate::ir::Site {
+        let line = self.line();
         let part = self.site_part.get_or_init(|| {
             std::sync::Arc::new(crate::ir::SitePart {
                 file: shared_file_name(self.src),
                 member: self.member.clone(),
+                first_line: line,
             })
         });
+        let offset = i64::from(line) - i64::from(part.first_line);
         crate::ir::Site {
             part: std::sync::Arc::clone(part),
-            line: self.line(),
+            offset: i32::try_from(offset).expect("far more lines than a source file can hold"),
         }
     }
     /// Appends an [`InstKind::Safepoint`] to `b`, with the error edge `env`

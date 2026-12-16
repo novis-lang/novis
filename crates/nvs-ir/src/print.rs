@@ -141,7 +141,7 @@ fn print_inst(out: &mut String, inst: &Inst, f: &Function, src: &SourceFile) {
     if let InstKind::SeedRaiseSite = inst.kind {
         let where_ = inst.raise_site.as_ref().map_or_else(
             || "-".to_owned(),
-            |site| format!("{}:{}", site.part.file, site.line),
+            |site| format!("{}:{}", site.part.file, site.line()),
         );
         let _ = writeln!(out, "    raise.site {where_}");
         return;
@@ -272,8 +272,10 @@ fn print_inst(out: &mut String, inst: &Inst, f: &Function, src: &SourceFile) {
         InstKind::SourceConst { source, restricted } => {
             let text = match source {
                 Some(source) => match &source.part.member {
-                    Some(member) => format!("source {}:{} {member}", source.part.file, source.line),
-                    None => format!("source {}:{}", source.part.file, source.line),
+                    Some(member) => {
+                        format!("source {}:{} {member}", source.part.file, source.line())
+                    }
+                    None => format!("source {}:{}", source.part.file, source.line()),
                 },
                 None => "source none".to_owned(),
             };

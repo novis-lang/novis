@@ -4583,19 +4583,25 @@ pub enum UnOp {
 }
 
 /// Where an instruction is, as `rule:errors/a-record-names-where-it-was-produced`
-/// names it: the statement's one-based line, and the file and enclosing member
-/// every site of one function shares ([`SitePart`]).
+/// names it: the statement's line, and the file, enclosing member and base
+/// line every site of one function shares ([`SitePart`]).
+///
+/// The line is kept as an offset from the function's base line, so a line
+/// added above the function moves only the base. [`Self::line`] gives the
+/// one-based line the statement is on.
 ///
 /// **What it spends:** one shared part per function, made at its first site.
-/// A site is a reference-count increment and a line, 16 bytes, where a whole
+/// A site is a reference-count increment and an offset, 16 bytes, where a whole
 /// [`Source`] was 56 bytes and two allocations. [`Self::source`] builds the
 /// whole datum only where a reader needs it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Site {
-    /// The file and member of every site of the function.
+    /// The file, member and base line of every site of the function.
     pub part: std::sync::Arc<SitePart>,
-    /// The enclosing statement's one-based line.
-    pub line: u32,
+    /// The enclosing statement's line minus [`SitePart::first_line`]. It is
+    /// negative for a statement above the function's first site, such as a
+    /// loop condition lowered after its body.
+    pub offset: i32,
 }
 
 /// The part of a [`Site`] every site of one function shares.
@@ -4609,15 +4615,26 @@ pub struct SitePart {
     pub file: std::sync::Arc<str>,
     /// The enclosing member, `Class::member`, or `None` at file scope.
     pub member: Option<std::sync::Arc<str>>,
+    /// The one-based line of the function's first site, which every
+    /// [`Site::offset`] of the function counts from. Any line that moves with
+    /// the function would do; the lowering has this one in hand at the first
+    /// site, and no declaration position.
+    pub first_line: u32,
 }
 
 impl Site {
+    /// The one-based line the statement is on.
+    #[must_use]
+    pub fn line(&self) -> u32 {
+        self.part.first_line.saturating_add_signed(self.offset)
+    }
+
     /// The whole datum, as [`Source`] carries it.
     #[must_use]
     pub fn source(&self) -> Source {
         Source {
             file: String::from(&*self.part.file),
-            line: self.line,
+            line: self.line(),
             member: self.part.member.as_deref().map(String::from),
         }
     }
@@ -4629,16 +4646,16 @@ impl Site {
 /// label alone, as a synthesized function's is.
 ///
 /// **What it spends:** nothing per function or per landing block. The label is
-/// the function's own shared string, and the file is the lowering's one shared
-/// copy per file. The whole label is written only where it is read: by
+/// the function's own shared string, and the place is a [`Site`] on the
+/// function's shared part. The whole label is written only where it is read: by
 /// `nvs-codegen` into the data object it emits, and by the IR printer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FrameLabel {
     /// `Class::method`, or a synthesized function's whole label.
     pub label: std::sync::Arc<str>,
-    /// The file and the enclosing statement's one-based line, when the label
-    /// has them: the label is then `label() at <file>:<line>`.
-    pub at: Option<(std::sync::Arc<str>, u32)>,
+    /// Where the enclosing statement is, when the label has it: the label is
+    /// then `label() at <file>:<line>`.
+    pub at: Option<Site>,
 }
 
 impl FrameLabel {
@@ -4654,9 +4671,10 @@ impl FrameLabel {
     /// The whole label's bytes, in a list of exactly their length.
     #[must_use]
     pub fn bytes(&self) -> Vec<u8> {
-        let Some((file, line)) = &self.at else {
+        let Some(site) = &self.at else {
             return self.label.as_bytes().to_vec();
         };
+        let (file, line) = (&site.part.file, site.line());
         let digits = line.checked_ilog10().map_or(1, |log| log as usize + 1);
         let mut out =
             Vec::with_capacity(self.label.len() + FRAME_AT.len() + file.len() + 1 + digits);
@@ -4676,7 +4694,7 @@ impl std::fmt::Display for FrameLabel {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.label)?;
         match &self.at {
-            Some((file, line)) => write!(f, "{FRAME_AT}{file}:{line}"),
+            Some(site) => write!(f, "{FRAME_AT}{}:{}", site.part.file, site.line()),
             None => Ok(()),
         }
     }

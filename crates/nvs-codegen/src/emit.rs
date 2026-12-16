@@ -133,7 +133,7 @@ const _: () = {
 
 /// The blob `nvs_runtime::source` reads for one site, written from its parts.
 fn site_bytes(site: &nvs_ir::ir::Site) -> Vec<u8> {
-    nvs_runtime::source::encode_parts(&site.part.file, site.line, site.part.member.as_deref())
+    nvs_runtime::source::encode_parts(&site.part.file, site.line(), site.part.member.as_deref())
 }
 
 /// Memory flags for a load or store this frame fully controls — a stack slot
