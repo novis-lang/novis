@@ -1304,7 +1304,8 @@ function rawClient(port: number) {
     get: (path: string) =>
       new Promise<string>((r) => {
         waiting = r;
-        sock.write(`GET ${path} HTTP/1.1\r\nhost: x\r\n\r\n`);
+        // The registry's configuration answers a host it does not serve with `421`.
+        sock.write(`GET ${path} HTTP/1.1\r\nhost: 127.0.0.1:${port}\r\n\r\n`);
       }),
     close: () => sock.destroy(),
   };
@@ -1353,6 +1354,8 @@ const ROUND_BOUND_MS = 60_000;
  * last against `bound` (`NaN` for none). False when the last median is past it.
  */
 async function judged(what: string, bound: number, attempt: () => Promise<number[] | null>): Promise<boolean> {
+  // The first reading also compiles the loop, so it is not compared.
+  yardstick();
   for (let tries = 1; tries <= 3; tries++) {
     const before = yardstick();
     const times = await attempt();
@@ -1397,8 +1400,10 @@ async function servedPhase(exe: string, dir: string, config: string | null, port
     const shows = new RegExp(`\\r\\nx-serve-mem: ${edit}\\r\\n`, "i");
     let answers = 0;
     let ms = NaN;
+    let last = "";
     while (performance.now() - saved < ROUND_BOUND_MS) {
       const answer = await client.get(path);
+      last = answer;
       answers++;
       if (answer === "ERROR" || answer === "CLOSED") {
         console.error(`nv serve-mem: the served connection ended in round ${label}: ${answer}`);
@@ -1411,7 +1416,7 @@ async function servedPhase(exe: string, dir: string, config: string | null, port
     }
     const code = await reload;
     if (Number.isNaN(ms)) {
-      console.error(`nv serve-mem: no answer showed edit ${edit} within ${ROUND_BOUND_MS} ms`);
+      console.error(`nv serve-mem: no answer showed edit ${edit} within ${ROUND_BOUND_MS} ms; the last answer's head:\n${last.split("\r\n\r\n")[0]}`);
       return null;
     }
     if (code !== 0) {
