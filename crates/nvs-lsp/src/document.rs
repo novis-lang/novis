@@ -2268,11 +2268,8 @@ pub(crate) fn check_resolved(
             let interner = session.shared_interner();
             let lowered = &mut work.lowered;
             let ids: Vec<SourceId> = files.iter().map(|file| file.src.id()).collect();
-            diags.extend(session.copy_warnings(
-                digests.as_ref(),
-                entry,
-                &ids,
-                |keys, kept| {
+            diags.extend(
+                session.copy_warnings(digests.as_ref(), entry, &ids, |keys, kept| {
                     let tables = Tables {
                         module: &module,
                         exprs: &exprs,
@@ -2282,8 +2279,8 @@ pub(crate) fn check_resolved(
                     let warned = copy_warnings(&files, &tables, &map, entry, keys, kept);
                     *lowered += warned.lowered;
                     (warned.warnings, warned.parts)
-                },
-            ));
+                }),
+            );
         }
         deprecated = nvs_types::deprecated::notices(&files, &module);
     }

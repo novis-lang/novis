@@ -557,8 +557,8 @@ fn warned(name: &str) -> TempDir {
 /// The files `documents` lowered for `app.nvs`'s copy warnings, and those
 /// warnings with their code, message and offsets.
 fn copy_warned(documents: &Documents, dir: &TempDir) -> (usize, Vec<String>) {
-    let analysed = analyse_file(documents, &dir.at("app.nvs"), 1)
-        .expect("the program's entry is on disk");
+    let analysed =
+        analyse_file(documents, &dir.at("app.nvs"), 1).expect("the program's entry is on disk");
     let errors: Vec<&str> = analysed
         .diags
         .iter()
@@ -654,7 +654,10 @@ fn the_copy_warnings_from_parts_equal_a_whole_lowering_after_every_kind_of_edit(
         let (_, parts) = copy_warned(&documents, &dir);
         let (whole, fresh) = copy_warned(&Documents::new(), &dir);
         assert_eq!(whole, 4, "a fresh analysis lowers every file");
-        assert_eq!(parts, fresh, "edit {at} to {file} warns as a whole lowering");
+        assert_eq!(
+            parts, fresh,
+            "edit {at} to {file} warns as a whole lowering"
+        );
     }
 }
 

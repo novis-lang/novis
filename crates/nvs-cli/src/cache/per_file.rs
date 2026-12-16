@@ -1,10 +1,10 @@
 //! The per-file store: machine code kept one file per source file under a small program list, and
 //! placed again function by function (`rule:packaging/an-artifact-is-one-immutable-content-addressed-file`).
 //!
-//! Seven payloads share the store's header, its verify and its eviction, and each opens with a
+//! Six payloads share the store's header, its verify and its eviction, and each opens with a
 //! magic of its own so no one of them decodes as another. A source file's record of what its
-//! last check proved is [`record`]'s, a program's manifest of every read is [`manifest`]'s, and
-//! a program's copy and form warnings are [`warnings`]'s. The other four are these:
+//! last check proved, and its lowered part with its copy and form warnings, are [`record`]'s,
+//! and a program's manifest of every read is [`manifest`]'s. The other four are these:
 //!
 //! ```text
 //! entry  "NVSE" | pieces: u32 | piece* | literals: u32 | literal*
