@@ -4,7 +4,7 @@
 //! is built: the entry, then the milliseconds this thread spent in each step.
 //!
 //! ```text
-//! steps: entry=public/index.nvs front=41.2 resolve=3.0 grants=0.4 package=0.2 check=88.0 layout=1.1 hash=0.9 lower=12.5 codegen=30.1 place=1.9 kept=0.3 store=4.4
+//! steps: entry=public/index.nvs front=41.2 resolve=3.0 grants=0.4 package=0.2 check=88.0 layout=1.1 hash=0.9 lower=12.5 codegen=30.1 place=1.9 kept=0.3 store=4.4 rest=0.0
 //! ```
 //!
 //! | step | timed around |
@@ -21,11 +21,13 @@
 //! | `place` | placing a unit's code, from the store or the code generator (`crate::cache::per_file`'s `place` and `place_files`) |
 //! | `kept` | the kept pieces a placement builds for the next compile (`per_file`'s `Kept::of`) |
 //! | `store` | each store write (`crate::cache::Cache::store` and `Cache::replace`) |
+//! | `rest` | a server's compile (`crate::script::Compiler::compile`) without every step above: the time this thread spent in no other step |
 //!
 //! Each step's time is exclusive: a step timed inside another is taken out of the outer one, so
 //! the steps add up to the time the compile spent in them. `nvs run`, `nvs check` and `nvs test`
-//! print the line once, after their compile. A server prints one per compile on its standard
-//! error, and its store writes after a swap are not on it.
+//! print the line once, after their compile, with `rest` at zero. A server prints one per compile
+//! on its standard error, and its store writes after a swap are not on it. Its steps add up to its
+//! compile on this thread, so the round's `compile` time minus them is time spent on other threads.
 //!
 //! **A server's check of its programs prints a `round:` line too**, once per pass that compiled
 //! something and once per `nvs reload`. It names what the pass did around its compiles:
@@ -75,10 +77,11 @@ pub(crate) enum Step {
     Place,
     Kept,
     Store,
+    Rest,
 }
 
 /// The steps in the order the line prints them, with their names.
-const STEPS: [(Step, &str); 12] = [
+const STEPS: [(Step, &str); 13] = [
     (Step::Front, "front"),
     (Step::Resolve, "resolve"),
     (Step::Grants, "grants"),
@@ -91,6 +94,7 @@ const STEPS: [(Step, &str); 12] = [
     (Step::Place, "place"),
     (Step::Kept, "kept"),
     (Step::Store, "store"),
+    (Step::Rest, "rest"),
 ];
 
 /// One step of a server's check round, as the `round:` line names it.
@@ -113,7 +117,7 @@ const ROUND: [(Round, &str); 4] = [
 thread_local! {
     /// The time this thread spent in each step since its last line, exclusive of the steps
     /// nested in it.
-    static SPENT: Cell<[Duration; 12]> = const { Cell::new([Duration::ZERO; 12]) };
+    static SPENT: Cell<[Duration; 13]> = const { Cell::new([Duration::ZERO; 13]) };
     /// The step this thread is timing now, which a nested step takes its time out of.
     static CURRENT: Cell<Option<Step>> = const { Cell::new(None) };
     /// [`SPENT`] for the round's steps.
@@ -229,7 +233,7 @@ pub(crate) fn round_compile<T>(work: impl FnOnce() -> T) {
 /// compiles many programs, such as a server's, calls it before each.
 pub(crate) fn reset() {
     if enabled() {
-        SPENT.with(|spent| spent.set([Duration::ZERO; 12]));
+        SPENT.with(|spent| spent.set([Duration::ZERO; 13]));
     }
 }
 
@@ -239,7 +243,7 @@ pub(crate) fn print(entry: &dyn std::fmt::Display) {
     if !enabled() {
         return;
     }
-    let times = SPENT.with(|spent| spent.replace([Duration::ZERO; 12]));
+    let times = SPENT.with(|spent| spent.replace([Duration::ZERO; 13]));
     eprintln!("{}", line("steps", entry, &STEPS, &times));
 }
 
@@ -289,12 +293,12 @@ mod tests {
 
     #[test]
     fn the_line_names_every_step_in_order() {
-        let mut times = [Duration::ZERO; 12];
+        let mut times = [Duration::ZERO; 13];
         times[Step::Check as usize] = Duration::from_micros(1500);
         assert_eq!(
             line("steps", &"a.nvs", &STEPS, &times),
             "steps: entry=a.nvs front=0.0 resolve=0.0 grants=0.0 package=0.0 check=1.5 \
-             layout=0.0 hash=0.0 lower=0.0 codegen=0.0 place=0.0 kept=0.0 store=0.0"
+             layout=0.0 hash=0.0 lower=0.0 codegen=0.0 place=0.0 kept=0.0 store=0.0 rest=0.0"
         );
     }
 

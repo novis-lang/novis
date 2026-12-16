@@ -2603,6 +2603,8 @@ impl Compiler {
         // counted on this thread, which runs the whole compile.
         crate::steps::reset();
         let (compiled, mut files) = nvs_diagnostics::work::counted(|| {
+            // Every step inside it takes its time out of `rest`.
+            let _rest = crate::steps::start(crate::steps::Step::Rest);
             self.compile(path, written, observed.content_hash, under)
                 .ok()
                 .filter(|_| !self.outdated(under))
