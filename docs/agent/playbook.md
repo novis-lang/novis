@@ -1087,6 +1087,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
   See `benches/members/README.md` and `benches/members/core/Session/get.scale.nvs`.
 
 ## Running things
+- **A server compile that takes a kept text needs the compare after it to check that text's own
+  stamp.** In `edit-served-in-200ms`'s stage 4, `Compiler::moved` under `mtime` trusts any stamp
+  older than the compile's start and reads nothing (`vouching`). That holds only for a text the
+  compile read itself. A text kept from an earlier read, before a write that landed before the
+  start, would be served and never found. See `moved` in `crates/nvs-cli/src/script.rs`.
 - **`Program::front_end` takes `looked.store`, so read whether there is a store before it runs.** In
   `one-back-end`'s stage 6, `nvs test --watch` tested `looked.store.is_some()` after the front end,
   and no pass ever wrote a manifest. Build and clippy were green, and only a test of the next start

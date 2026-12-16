@@ -630,6 +630,10 @@ named was not taken: the step times name every step but that one.
 - [ ] `crates/nvs-diagnostics/src/work.rs:40`: the kinds the check `front` reads (hashes, entry
   resolves, package checks, surfaces builds) join the count line now, per § *New counts join the line
   where they turn flat*. `rule:testing/bench-counters`.
+  - [x] `hashed`, counted in `SourceFile::text_hash`'s first call and `ParseCache::keep_text`,
+    on the `compile:` line, the `work:` line and the server's records (`8a49433787`).
+    work-matrix judges no `hashed` column, so no floor check reads it before it is flat
+  - [ ] entry resolves, package checks and surfaces builds
 - [ ] `crates/nvs-cli/tests/incremental_reload.rs:1257`: the three tests of the check `front`, beside
   `a_body_edit_costs_the_same_work_at_every_program_size`. Then `cargo test --test incremental_reload
   a_body_edit_` once.
@@ -756,12 +760,12 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 4 started; two slices landed, build and clippy green, no test run:
-- `6d771ea216`: a round hashes each text once. Kept texts carry their BLAKE3 hash
-  (`nvs_diagnostics::Known::text` returns it), and `unit_digests`, `program_digest`,
-  `Looked::take`, the manifest's reads and the editor's kept check read `text_hash`.
-  `program_digest` now folds each file's text hash, so every program key and stored unit moved
-  once. `lowering_keys` already took the digests.
+Stage 4 started; three slices landed, build and clippy green:
+- `8a49433787`: the `hashed` kind, and `a_body_edit_hashes_only_the_file_it_changed`, **red**
+  at `hashed=21` for 20 files: the server's compile loads through `Session::map()`, which keeps
+  no text, so every reload reads and hashes every file.
+- `6d771ea216`: every per-round text hash reads `SourceFile::text_hash`; `program_digest`
+  folds text hashes, so every program key and stored unit moved once.
 - `8daa4e1f21`: `nvs test --watch` reads and parses only moved files; `flat-watch` is red on
   `reused` alone, which stage 6's relink owns.
 
@@ -770,11 +774,9 @@ per program means a per-file update of the resolver's tables in `nvs-hir`, whose
 `symbol.rs`, `aliases.rs` and `uses.rs` carry another session's uncommitted edits. Wait until those
 land, then start from `nvs_hir::KeptLinks`, which already keeps each file's part of the class graph.
 
-The sweep's nightly failures (run 49812671706, at `b0e86ef59c`): the two
-`start_cost::a_cold_code_call_on_a_large_program_stays_within_its_counted_work` failures
-(Windows 4.00 allocations per token over 4, macOS peak 61.68 over 59.5) predate
-`ef095ead27` and `de705af54a`, which measured 3.98 and gave macOS its own peak bound. Nothing
-more to do unless the next nightly is red. The third is the conformance timeout under § *Next*.
+Nightly run 49812671706 (at `b0e86ef59c`): the two `start_cost` failures predate `ef095ead27`
+and `de705af54a`; the third is the conformance timeout under § *Next*. Nothing to do unless the
+next nightly is red.
 
 Stage 2's Linux step times predate the lend fix; take them again. work-matrix serve `stat` is about two per file on `body` and three on `comment`; find the third
 pass before stage 8's one-per-file bound. `unload+body` at 16 copies printed `no-record`; check
@@ -788,9 +790,29 @@ since `nvs-lsp/src/file_key.rs` and `nvs-types` carry another session's uncommit
 - [ ] `crates/nvs-cli/src/main.rs:1524` (`Grants::read`), `:2080` (`resolve_entry`) and `:1601`
   (`package::check`): kept per program, run again only when a `require`, a probe, a listing or a
   `package.toml` moved.
-- [ ] `crates/nvs-diagnostics/src/work.rs:40`: the `hashed` kind, counted in
-  `SourceFile::text_hash`'s first call and in `ParseCache::keep_text`, so the hashing item can be
-  ticked by a count. Then the other three kinds of the check `front`.
+- [ ] `crates/nvs-cli/src/script.rs:3648` (`Compiler::compile`), `:4798`
+  (`describes_the_disk`) and `:3180` (`moved`): the server's compile takes kept texts, so
+  `a_body_edit_hashes_only_the_file_it_changed` turns green (`cargo test --test incremental_reload a_body_edit_hashes_only` once). The design,
+  as far as this session got:
+  - A request's compile under `incremental` uses a map that keeps every text it reads with its
+    stamp and trusts none: a new `ParseCache::map_keeping`, whose `Known` returns `None`, so
+    `SourceMap::read` stamps each read and `ParseCache::entry` keeps the text. Today the first
+    edit would read every file again, since nothing kept a text yet.
+  - `describes_the_disk` (`script.rs`) names each file it `stat`ed whose stamp is not the
+    trace's, or that moved, into a list beside the `Sweep` (`Sweep` is `Copy`, so not in it).
+    `Observed` carries it, `compile_claimed` passes it to `Compiler::compile`, and a background
+    compile with `swept.whole` marks each path in the lent session (`Session::mark`) and sets
+    `Looked::marked`. Without a trace (an entry edit, a first compile) it keeps the
+    `map_keeping` map.
+  - **The trap, unsolved:** `Compiler::moved` under `mtime` trusts any stamp older than
+    `began` and reads nothing (`vouching`). A kept text read before a write that landed before
+    `began` would then be served, and never found. So `looks` must record each kept text's own
+    stamp in the trace, and `moved` must treat a stamp that differs from it as moved, before
+    any compile takes a kept text. A file the round's event narrowing skipped is trusted, and
+    that compare is what catches it; the next pass checks whole and marks it.
+  - Memory: one copy of each loaded file's text in the server's graph, per program, freed with
+    the graph at the long idle. Its bytes at 16 copies go in the reload rule's *Memory* bullet.
+  Then the other three kinds of the check `front`.
 - [ ] `crates/nvs-lsp/src/file_key.rs:295` (`Surfaces::new`): kept and updated per moved file,
   once that file's uncommitted edits are committed.
 - [ ] `crates/nvs-cli/src/whole.rs:456` (`prepare`), then the unnamed 71 ms of `rest` in
@@ -798,7 +820,13 @@ since `nvs-lsp/src/file_key.rs` and `nvs-types` carry another session's uncommit
   `nvs test --watch` now holds (one copy of each file's text, and 32 bytes each) go in the reload
   rule's *Memory* bullet with the rest.
 
-Tests that may be red from this session: a test that pins a program digest or a unit key's
+Red on purpose until the item above lands: `a_body_edit_hashes_only_the_file_it_changed`.
+A test that compares a `--count` line or a record's field list whole may be red, since
+`hashed=` now follows `store_writes=` (`check_command` and the `reload.rs` unit test were
+updated). The acceptance sweep's three nightly failures name run 49812671706 again, which
+§ *State* already covers; nothing in them is new.
+
+Tests that may be red from earlier sessions: a test that pins a program digest or a unit key's
 value (`program_digest` folds text hashes now), and the `--watch` rerun tests
 (`watch_program_tests` now marks moved files and starts its trace at the check's look). A
 watched test whose file changes without its stamp moving now reruns with the old text under
