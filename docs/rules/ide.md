@@ -2454,6 +2454,20 @@ under another name, or an edit of one subclass's signature, moves only the reads
 member. `nvs_types::below` is the one way a check walks down the class graph, and the marks the whole
 program writes are read only through `SignatureTable::marks_read`; a test fails on any other walk.
 
+**A check that answers from what another file's text never says records that read too.** The list of
+refused acts a reflective call or a call through `mixed` carries, which the runtime enforces, names
+every class of a restricted namespace and every class below a restricted class: its site records
+`Ns::\<`, the header rows of every class declared in `Ns` or a namespace below it, `Owner::<` for each
+restricted class, and `Owner::*` with each member of every class a listed class inherits from. An
+allowed name that is the use's namespace allows it only while no class has that name, so it records a
+use of that class name, as a class-name string converted to `class<T>` does. `Match::attribute<T>()`
+folds every routed method's attributes and records `::#`: the attribute hash of every method that has
+one and the graph row of its file. The class query's `discoverable` filter and the `extend` block's
+own-type check record `Owner::@`: the front-end key of the file that declares `Owner`, which folds its
+package and its features, set by another file's `autoload` line and the package layout. A property's
+row has one byte where its hooks read its own value, which decides the constructors that must give it
+one in each subclass.
+
 **A whole-program table is a fold of per-file parts.** Each file's part of the signatures, the class
 graph, the routes, the commands, the links, `unused_uses` and `copy_warnings` is a query with its own
 reads. A fold runs again only when a part's hash moved, and the fold has a hash of its own, so a reader

@@ -111,7 +111,7 @@ by a pass over the records on every start, or a read the record compares:
 | The operator's `[capabilities]` | the operator pass, run with a configuration by `nvs check` alone; `nvs run` leaves it to the door |
 | `[regex] backtracking` | the operator pass, on every start that checks; the manifest's key folds it |
 | The load order, `nvs test`'s scan and a folder's generated entry | nothing: a file's anonymous functions are numbered within the file |
-| The rows of every other file the check read, each name it missed, the classes below each class it read the classes below of, the test-folder gather and the test-code set | the record's reads, which the graph compares |
+| The rows of every other file the check read, each name it missed, the classes below each class it read the classes below of, the classes of each restricted namespace, the attributes of every method a route attribute is folded from, the package and features of each file whose class it lists or extends, the test-folder gather and the test-code set | the record's reads, which the graph compares |
 | This build of `nvs` and the tables it carries | the store's environment |
 
 A configuration key the checker reads that is in no row above goes into the key. The record has

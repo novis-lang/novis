@@ -33,7 +33,13 @@
 //!   reads, and brings each one's header rows. `Ns::\<` is every class
 //!   declared in the namespace `Ns` or one below it, which the list of acts a
 //!   `[[restrict]]` entry on that namespace holds reads, and brings each
-//!   one's header rows.
+//!   one's header rows. `::#` is the attributes on every method, which
+//!   `Match::attribute<T>()` folds from each routed method, and brings the
+//!   attribute hash of each method that has one and the graph row of its
+//!   file. `Owner::@` is the front-end key of the file that declares
+//!   `Owner` ([`Front::of`]), which folds its package and its features: the
+//!   class query's `discoverable` filter and an `extend` block's own-type
+//!   check read it.
 //! - **Each name the check failed to find**, and whether the graph has it
 //!   now. A member `R::m` is found when R or any class above it declares `m`,
 //!   or an `extend` block whose target is one of them does. A block's members

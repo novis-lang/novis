@@ -188,6 +188,15 @@
         "Core\\Request::files"
       ],
       "text": "The 16 KB limit for the headers of one upload part is now checked however the body arrives. Before, a part whose headers arrived in one network packet was not checked."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "security": true,
+      "features": [
+        "tools:packages/restrictions-where-a-class-or-method-may-be-used"
+      ],
+      "text": "A saved compile result of a file is now checked again when another file adds a subclass or a class that a `[[restrict]]` entry covers. Before, a second program that shares the file could reuse the result of the first program. A call through `mixed` could then run a restricted method."
     }
   ],
   "unseen": {
@@ -1578,6 +1587,10 @@
     "lang:programs/autoload-find-a-class-by-its-namespace": {
       "hash": "1d36cf169400635d",
       "why": "Its tests now use Core\\Program::classes in place of the removed members. No result or error changed."
+    },
+    "tools:packages/grants-what-each-namespace-may-do": {
+      "hash": "ab8015b57d9b363e",
+      "why": "Its tests now cover more saved compile results. No result or error changed."
     }
   }
 }
