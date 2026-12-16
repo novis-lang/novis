@@ -1632,6 +1632,101 @@ fn two_programs_that_share_a_library_each_keep_its_record() {
     drop(fs::remove_dir_all(&dir));
 }
 
+/// The ways of starting the tree [`every_command_after_any_other_does_the_work_it_does_after_itself`]
+/// crosses: a program check, a folder check, a run, a test run and a server's start.
+const ORDERED: [&str; 5] = ["check", "folder", "run", "test", "serve"];
+
+/// The counts one start of `way` printed: its `compile:` lines' `key=value` pairs, or a server's
+/// `program loaded` record's counts. A server's `whole` is `hit` or `miss`, as the line's is.
+fn counted(way: &str, dir: &Path, data: &Path) -> BTreeMap<String, String> {
+    if way == "serve" {
+        let served = Served::start(dir, data).loaded();
+        let mut counts = BTreeMap::new();
+        for field in ["checked", "lowered", "emitted"] {
+            counts.insert(field.to_owned(), recorded(&served, field).to_string());
+        }
+        for whole in ["hit", "miss"] {
+            if served.contains(&format!("\"whole\":\"{whole}\"")) {
+                counts.insert("whole".to_owned(), whole.to_owned());
+            }
+        }
+        return counts;
+    }
+    let args: &[&str] = match way {
+        "check" => &["check", "--count", "app.nvs"],
+        "folder" => &["check", "--count", "."],
+        "run" => &["run", "--count", "app.nvs"],
+        _ => &["test", "--count", "app_test.nvs"],
+    };
+    let out = passes(dir, data, args);
+    String::from_utf8_lossy(&out.stderr)
+        .lines()
+        .filter_map(|line| line.strip_prefix("compile: "))
+        .flat_map(|line| line.split(' '))
+        .filter_map(|pair| pair.split_once('='))
+        .map(|(key, value)| (key.to_owned(), value.to_owned()))
+        .collect()
+}
+
+/// The columns of `counts` named by `columns`, with the manifest's `whole` beside them, so a
+/// failure shows whether either start took its manifest.
+fn columns(counts: &BTreeMap<String, String>, columns: &[&str]) -> String {
+    columns
+        .iter()
+        .chain(&["whole"])
+        .map(|column| {
+            let value = counts.get(*column).map_or("-", String::as_str);
+            format!("{column}={value}")
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Every command shares the store, so another command between two starts of a command changes
+/// none of its work. For every ordered pair `A`, `B` of [`ORDERED`] on one tree: `B` right after
+/// `A`, in `B`, `A`, `B`, reads, checks and lowers what `B` after `B` does. A test part is keyed
+/// apart from a run part, so `B` after `A` alone may lower what `A` never lowered; the first `B`
+/// lowers that once. Whether a start took its manifest is shown beside the counts, and is no
+/// failure by itself.
+#[test]
+fn every_command_after_any_other_does_the_work_it_does_after_itself() {
+    let parts = SIZES[0];
+    let dir = tree("after-another", parts);
+    let mut twice = BTreeMap::new();
+    for way in ORDERED {
+        let data = nvs_repo::scratch_private_for_socket("o", "run/serve-99999-1700000000000.new");
+        counted(way, &dir, data.path());
+        let counts = counted(way, &dir, data.path());
+        assert!(
+            counts.contains_key("checked") || counts.get("whole").is_some_and(|w| w == "hit"),
+            "{way} printed no count: {counts:?}"
+        );
+        twice.insert(way, counts);
+    }
+    let mut failures = Vec::new();
+    for first in ORDERED {
+        for then in ORDERED.into_iter().filter(|then| *then != first) {
+            let data =
+                nvs_repo::scratch_private_for_socket("o", "run/serve-99999-1700000000000.new");
+            counted(then, &dir, data.path());
+            counted(first, &dir, data.path());
+            let last = counted(then, &dir, data.path());
+            let compared = ["records", "checked", "lowered"];
+            let (after, alone) = (columns(&last, &compared), columns(&twice[then], &compared));
+            let differs = compared
+                .iter()
+                .any(|column| last.get(*column) != twice[then].get(*column));
+            if differs {
+                failures.push(format!(
+                    "{then} after {first}: {after}; {then} after {then}: {alone}"
+                ));
+            }
+        }
+    }
+    assert_eq!(failures, Vec::<String>::new(), "a command did other work");
+    drop(fs::remove_dir_all(&dir));
+}
+
 /// The three texts of part 5 the turns of [`run_test_and_serve_in_turn_write_each_part_once`]
 /// write. Each keeps the method's value, so the test still passes.
 const TURN_BODIES: [&str; 3] = [
