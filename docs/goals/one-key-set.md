@@ -239,6 +239,18 @@ is the offline audit that reports it early. So it is no hole, and stage 3 pins i
 host and queue-name checks (`crates/nvs-types/src/intrinsics.rs:773`, `:783`) record their literal
 as a site, and a pass that only `nvs check` runs reports them. Then `nvs check` and `nvs run` share
 records. Fallback: the `[capabilities]` digest joins the key for `nvs check` alone.
+Stage 3 put the sites in `nvs_types::intrinsics` beside the report functions (`OperatorSite`,
+`judge_operator`), not in `capability.rs`, and the backtracking literal is a site of the same
+list. The pass runs on every check, and a caller with no configuration hands it `None` and
+`Allow`, so it says nothing there.
+
+**The backtracking policy leaves the store's environment.** `env_hash` folds `[regex]
+backtracking`, and a check record is stored under that environment, so a policy edit still
+checks every file once the policy left `front_key`. Lowering and the code read only a pattern's
+tier, never the policy, so the only stored files that depend on it are those whose hit skips the
+check: the manifest, and a server's unit on reload. The policy leaves `env_hash` and folds into
+those keys. Security holds, because every start that skips the check is keyed on the policy, and
+every start that checks runs the pass. Cost: one byte in the manifest's key.
 
 **Anonymous functions are numbered within their file.** The counter starts at `0` in every file. A
 function inside a class keeps the label `{Class}$fn{n}`, since a class is declared in one file. A
@@ -434,23 +446,31 @@ entry leave `front_key`.
 
 **Does:** § *The operator's capabilities*, and the backtracking row of the inventory.
 
-- [ ] `crates/nvs-types/src/intrinsics.rs:773` and `:783`: a host or queue-name literal is a site in
+- [x] `crates/nvs-types/src/intrinsics.rs:773` and `:783`: a host or queue-name literal is a site in
   the check output. `crates/nvs-types/src/capability.rs:1`: a pass `judge_operator` reports them
   against `Env::grants`. `crates/nvs-cli/src/main.rs:1396`: `nvs check` runs it after the fold.
   `rule:core-classes/db-compile-time-query-checking`.
-- [ ] `crates/nvs-types/src/check.rs:400` and the pattern-literal check that reads
+- [x] `crates/nvs-types/src/check.rs:400` and the pattern-literal check that reads
   `Env::backtracking` (`rule:core-classes/regex-compile-time-tiering`): a literal that needs the
   backtracking engine is a site, and a pass gives silence, a warning or an error by the policy.
   Every caller that reads a configuration runs it, and the editor runs it with `Allow`.
-- [ ] `crates/nvs-cli/src/main.rs:1999`: `grants` and `backtracking` leave `front_key`. The doc of
+- [x] `crates/nvs-cli/src/main.rs:1999`: `grants` and `backtracking` leave `front_key`. The doc of
   `front_end_granted` (`main.rs:1176`) says the run's deferral is pinned by the test below.
-- [ ] `crates/nvs-cli/tests/warm_start.rs:892`: the three tests of the check `operator`. The first
+- [x] `crates/nvs-cli/tests/warm_start.rs:892`: the three tests of the check `operator`. The first
   writes an `nvs.toml` whose `[capabilities.db]` does not grant a host the program names in a
   literal: `nvs check` reports it, and `nvs run` starts and the program catches the denial. Then
   `cargo test --test warm_start nvs_run_leaves a_check_and_a_run after_a_backtracking` once.
-- [ ] The module doc of `crates/nvs-types/src/intrinsics.rs:1` and the check-time paragraph of
+- [x] The module doc of `crates/nvs-types/src/intrinsics.rs:1` and the check-time paragraph of
   `rule:core-classes/db-compile-time-query-checking` say the check is a pass. Then `cargo build` and
   `cargo clippy --all-targets -- -D warnings`.
+- [ ] `crates/nvs-config/src/cache.rs:233`: `[regex] backtracking` leaves `env_hash`, so a check
+  record is stored under one environment whatever the policy. The policy folds instead into
+  every key whose hit skips the check: the manifest's (`crates/nvs-cli/src/cache/per_file/manifest.rs:74`,
+  called at `crates/nvs-cli/src/whole.rs:451` and `:511`) and the server's reload decision
+  (`crates/nvs-cli/src/script.rs:2075`). The doc of `env_hash` and
+  `rule:config/the-extension-set-is-in-every-unit-key` say so. Then
+  `after_a_backtracking_edit_a_warm_check_reports_what_a_cold_one_does` asserts `checked=0`
+  after each edit, and runs once by name.
 
 ### 4. one key function serves the CLI and the editor
 
@@ -568,31 +588,36 @@ content*.
 
 ### State
 
-Stages 1 and 2 are done; `closures`, `any-order`, `grant-pass` and `grant-sites` are green.
-The editor now checks with the full `[grants]` table, so `judge` shows `E0658` there
-(`tests/lsp/diagnostics/a-call-the-namespace-has-no-grant-for.lspt`; all 817 `.lspt` cases
-pass). Its record key still folds the restrictions alone. `Grants::restrictions_alone` is
-deleted. A check after a run or test, and the reverse, still checks every file: the operator's
-`[capabilities]` and the backtracking policy in `front_key` are stage 3. Nightly run
-49663645767's reds were handled before: the Miri timeout by 3fac7f070b, aarch64 a lost runner.
-If aarch64 repeats, run `nvs-runtime`'s unit binary alone there.
+Stages 1 and 2 are done; stage 3 has one item left. A host, a queue-name and a backtracking
+regex literal are operator sites in `FileOutput` (`OperatorSite`, `crates/nvs-types/src/intrinsics.rs`),
+and `judge_operator` decides them after the fold in `check_program_partial`, beside `judge`.
+`Env` has no `grants` and no `backtracking`, the record format is 20, and `front_key` folds the
+extension set and the restrictions alone. `nvs check` and `nvs run` now share records under any
+`[capabilities]` block: the three `operator` tests pass (run once by name). A `[regex]
+backtracking` edit still checks every file, because the store's environment (`env_hash`) folds
+the policy and a record is stored under it: the warm check reports the cold result, which is
+what `operator` asserts, but not with `checked=0`. Lowering reads only the tier, never the
+policy (`crates/nvs-ir/src/lower/mod.rs:4721`), so only a key whose hit skips the check needs
+the policy. Nightly run 49663645767's reds were handled before: the Miri timeout by 3fac7f070b,
+aarch64 a lost runner. If aarch64 repeats, run `nvs-runtime`'s unit binary alone there.
 
 ### Next
 
-Stage 3. Gate: stage 2 is done.
+Stage 3's last item. Gate: stage 3's other items are ticked.
 
-- [ ] `crates/nvs-types/src/intrinsics.rs:772` (`Grammar::Host`) and `:782`
-  (`Grammar::QueueName`): record the literal as an operator site in `FileOutput` beside
-  `cap_sites` (`crates/nvs-types/src/partial.rs`, `crates/nvs-types/src/record.rs`), and a pass
-  `judge_operator` in `crates/nvs-types/src/capability.rs` reports them against `Env::grants`.
-- [ ] `crates/nvs-types/src/intrinsics.rs:1228` (`match env.backtracking`): the pattern literal
-  is a site, and a pass gives silence, a warning or an error by the policy.
-- [ ] `crates/nvs-cli/src/main.rs:2105` (`front_key`): `grants` and `backtracking` leave it.
-  The doc of `front_end_granted` (`main.rs:1237`) names the pinning test.
-- [ ] `crates/nvs-cli/tests/warm_start.rs:1306`: the three tests of the check `operator`, after
-  `a_grant_edit_checks_no_file_again`.
+- [ ] `crates/nvs-config/src/cache.rs:233`: the backtracking byte leaves `env_hash_with`.
+- [ ] `crates/nvs-cli/src/cache/per_file/manifest.rs:74` (`key`): takes the policy and folds it;
+  its callers `crates/nvs-cli/src/whole.rs:451` and `:511` pass it from the configuration.
+- [ ] `crates/nvs-cli/src/script.rs:2075`: a reload that changes the policy checks the program
+  again, as a changed environment did. Read `rekey`'s callers there and at `:2040`, `:2087`.
+- [ ] `docs/rules/config/the-extension-set-is-in-every-unit-key.md:19` and the doc of
+  `env_hash` (`crates/nvs-config/src/cache.rs:173`) say where the policy went; `bun nv rules --render`.
+- [ ] `crates/nvs-cli/tests/warm_start.rs:1421` (`after_a_backtracking_edit_a_warm_check_reports_what_a_cold_one_does`):
+  assert `checked=0` on a passing warm check, then run it once by name. Then mark stage 3 done.
 
-Expected red: none of this goal's checks but the later stages'.
+Expected red: none of this goal's checks but the later stages'. Unit tests that read a host or
+backtracking diagnostic's position among a file's diagnostics may see it later in the list,
+since the pass appends after the file's own; stage 9's verify names any.
 
 ### Backlog
 
