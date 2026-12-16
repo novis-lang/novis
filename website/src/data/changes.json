@@ -156,6 +156,7 @@
       "kind": "fixed",
       "breaking": false,
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "directive:server"
       ],
@@ -165,6 +166,7 @@
       "kind": "fixed",
       "breaking": false,
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
         "directive:server"
       ],
@@ -177,26 +179,17 @@
         "Core\\Socket::receive"
       ],
       "text": "A WebSocket message larger than `[server.connection] max_message`, or a frame larger than `max_frame`, now closes the connection with the close code `1009`. `receive()` then returns `null`. Before, `receive()` threw an error and the client got no close code.",
-      "instead": "Stop the loop when `receive()` returns `null`, as for a client that closes. A `catch` for the size error is no longer reached.",
-      "security": true
+      "instead": "Stop the loop when `receive()` returns `null`, as for a client that closes. A `catch` for the size error is no longer reached."
     },
     {
       "kind": "fixed",
       "breaking": false,
       "security": true,
-      "features": [
-        "Core\\Request::files"
-      ],
-      "text": "The 16 KB limit for the headers of one upload part is now checked however the body arrives. Before, a part whose headers arrived in one network packet was not checked."
-    },
-    {
-      "kind": "fixed",
-      "breaking": false,
-      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
       "features": [
         "tools:packages/restrictions-where-a-class-or-method-may-be-used"
       ],
-      "text": "A saved compile result of a file is now checked again when another file adds a subclass or a class that a `[[restrict]]` entry covers. Before, a second program that shares the file could reuse the result of the first program. A call through `mixed` could then run a restricted method."
+      "text": "A saved compile result of a file is now checked again when another file adds a subclass or a class that a `[[restrict]]` entry covers. Before, a second program that shares the file could reuse the result of the first program. It could then run the wrong method, lose track of a `secret` value in the new class, or run a restricted method through `mixed`."
     }
   ],
   "unseen": {
