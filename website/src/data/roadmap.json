@@ -6,7 +6,6 @@
       "title": "One compiler for every command",
       "text": "`nvs run`, `nvs test`, `nvs check`, the server and the editor compile your code the same way. They reuse each other's results, so no command gets slower because another command ran before it.",
       "goals": [
-        "one-back-end",
         "one-key-set"
       ]
     },
