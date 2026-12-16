@@ -701,33 +701,20 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 Every item in stage 2's list is ticked. The stage stays open for the `rest` split in § *Next*,
 which names what stages 3 and 4 take.
 
-**An evented round stamps only the event's paths before its compile** (`d095bc0113`). `Woke`
-carries the paths that counted, as the traces spell them (`Counted::spelled` in the watcher's
-filter). `Hinted::paths` collects them, `narrowed` returns them in `Narrowed`, and `look` passes
-them to `revalidate_trace`. Only the current trace narrows. A retake, another trace and
-`validate = "hash"` are recorded in § *Standing decisions*. Both `stats` tests pass, with the
-`#[ignore]` gone, and the rule says a watched edit stamps each file once.
+An evented round stamps only the event's paths before its compile (`d095bc0113`: `Woke::paths`
+to `describes_the_disk`). Both `stats` tests pass. work-matrix serve (Windows) `stat`: `body`
+192 / 2667, `comment` 283 / 3988 at 81 / 1281 files, about two and three per file: a reload's
+look plus the compare, and a third pass on `comment` to find before stage 8's one-per-file bound.
+`unload+body` at 16 copies printed `no-record`; check it in stage 7.
 
-`bun nv work-matrix --copies 1,16 --only serve` after `d095bc0113` (Windows): `stat` is
-192 / 2667 for `body` and 283 / 3988 for `comment`, at 81 / 1281 files. That is about two per
-file for `body` and three for `comment`. work-matrix's serve rows still stat each file more than
-once: a reload's own look plus the compare, and a third pass on `comment`. Find which before
-stage 8 judges `flat-serve`, whose bound is one per file. `unload+body` at 16 copies printed
-`no-record`, so check it once in stage 7.
-
-The acceptance sweep's nightly (run 49812671706, at `b0e86ef59c`) predates `de705af54a` and
-`ef095ead27`. Its three failures are the three the last session handled: `start_cost.rs:630`
-on Windows (4.00 allocations per token) and macOS (peak 61.68 of 59.5), and the conformance
-case's 300 s timeout. The next nightly is the first to judge those fixes.
+The sweep's nightly (run 49812671706, at `b0e86ef59c`) predates `de705af54a` and `ef095ead27`,
+and its three failures are the ones they fix. The next nightly judges them.
 
 Last measured: Linux, 16 copies, watched comment edit, median **1062 ms**, `rest` 365 ms.
 
-Other sessions write in this tree: `script.rs` (a doc-tag chain in `looks`), `main.rs`,
-`whole.rs`, `warm_start.rs`, `nvs-hir`, a new security rule and more are uncommitted. Stage
-only your paths. `bun nv rules --render` writes their rule into `ground-rules.md` and
-`security.md`, so leave those out of a commit of yours. To stage one block of a file that holds
-another session's hunks, insert it into `git show HEAD:<file>`, `git hash-object -w` the result,
-and `git update-index --cacheinfo` it.
+Other sessions write in this tree (`nvs-types`, `warm_start.rs`). Stage only your paths. To stage
+one block of a shared file, insert it into `git show HEAD:<file>`, `git hash-object -w` it, and
+`git update-index --cacheinfo` it.
 
 ### Next
 
