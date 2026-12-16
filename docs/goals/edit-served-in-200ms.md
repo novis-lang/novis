@@ -410,6 +410,17 @@ moved". Nothing is added to a request's path, and no counter goes on one for a t
 family all edit `main.rs`, `script.rs`, `whole.rs`, `manifest.rs`, `cache/per_file*.rs` and
 `document.rs`. Stages 5 and 6 share no file, but stage 6's placement reads what stage 5's folds give.
 
+**A server's compile takes a kept text by the hash its round confirmed** (stage 4's own decision,
+under *Security* and *Latency*). The round's look (`describes_the_disk`) puts each file it found as
+the trace has it into `Observed::confirmed` with the trace's digest, and the entry's real path with
+the content it hashed. The compile loads through `Session::map_confirmed`: a kept text is taken only
+where its hash is the confirmed one, and every other file is read and kept with its stamp. A mark
+per moved file was declined: the session's kept texts may come from another program's compile, and a
+hash compare needs no mark to be right. A trace's `Read::used` is the stamp of the text the compile
+used, and `looks` and `Compiler::moved` treat any other stamp as a move, so a kept text read before
+a missed write is never served. Cost: one path and 32 bytes per confirmed file for one compile, one
+`Stamp` per traced file, and one copy of each file's text in the program's session.
+
 ## Stages
 
 ### 1. every reload step is counted and timed at 1 and 16 copies, and serve-mem times a save to the request that runs it
@@ -601,12 +612,14 @@ named was not taken: the step times name every step but that one.
 - [ ] `crates/nvs-cli/src/main.rs:1467` (`Grants::read`), `:1531` (`resolve_entry`) and `:1538`
   (`package::check`): kept per program and run again only when a `require`, a probe, a listing or a
   `package.toml` moved. `rule:config/an-edit-reaches-the-next-request-without-a-restart`.
-- [ ] `crates/nvs-cli/src/cache.rs:1185` (`unit_digests`), `crates/nvs-cli/src/script.rs:3308`
+- [x] `crates/nvs-cli/src/cache.rs:1185` (`unit_digests`), `crates/nvs-cli/src/script.rs:3308`
   (`program_source`) and `:3347`, and `crates/nvs-cli/src/cache/per_file/record.rs:201`: each file
   hashed once per round, from the digest its read made.
   - [x] every per-round text hash reads `SourceFile::text_hash`, and a kept text carries its
     hash into the map (`6d771ea216`); `program_digest` folds each text's hash
-  - [ ] counted: the `hashed` kind (item below) shows one per moved file at 1 and 16 copies
+  - [x] counted: the server's compile takes each kept text its round confirmed
+    (`ddc86c2860`), and `a_body_edit_hashes_only_the_file_it_changed` counts `hashed=1` at 20
+    and 80 files
 - [ ] `crates/nvs-lsp/src/graph.rs:592` and `crates/nvs-lsp/src/file_key.rs:220` (`Surfaces::new`):
   kept per program and updated for the files whose rows moved; `nvs check` still builds it once.
   `rule:ide/one-change-graph-answers-every-caller`.
@@ -760,14 +773,16 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 4 started; three slices landed, build and clippy green:
-- `8a49433787`: the `hashed` kind, and `a_body_edit_hashes_only_the_file_it_changed`, **red**
-  at `hashed=21` for 20 files: the server's compile loads through `Session::map()`, which keeps
-  no text, so every reload reads and hashes every file.
+Stage 4 in progress; four slices landed, build and clippy green:
+- `8a49433787`: the `hashed` kind on the count line and the server's records.
 - `6d771ea216`: every per-round text hash reads `SourceFile::text_hash`; `program_digest`
   folds text hashes, so every program key and stored unit moved once.
 - `8daa4e1f21`: `nvs test --watch` reads and parses only moved files; `flat-watch` is red on
   `reused` alone, which stage 6's relink owns.
+- `ddc86c2860`: the server's compile takes each kept text whose hash its round confirmed
+  (§ *Standing decisions*, *A server's compile takes a kept text by the hash its round
+  confirmed*). `a_body_edit_hashes_only_the_file_it_changed` is **green** (`hashed=1` at 20 and
+  80 files, run once). `Known::text` takes the loaded path beside the key.
 
 `resolve_entry` (105 ms at 16 copies on Linux) is a full rebuild of `nvs_hir::Module`. Keeping it
 per program means a per-file update of the resolver's tables in `nvs-hir`, whose `hierarchy.rs`,
@@ -790,37 +805,23 @@ since `nvs-lsp/src/file_key.rs` and `nvs-types` carry another session's uncommit
 - [ ] `crates/nvs-cli/src/main.rs:1524` (`Grants::read`), `:2080` (`resolve_entry`) and `:1601`
   (`package::check`): kept per program, run again only when a `require`, a probe, a listing or a
   `package.toml` moved.
-- [ ] `crates/nvs-cli/src/script.rs:3648` (`Compiler::compile`), `:4798`
-  (`describes_the_disk`) and `:3180` (`moved`): the server's compile takes kept texts, so
-  `a_body_edit_hashes_only_the_file_it_changed` turns green (`cargo test --test incremental_reload a_body_edit_hashes_only` once). The design,
-  as far as this session got:
-  - A request's compile under `incremental` uses a map that keeps every text it reads with its
-    stamp and trusts none: a new `ParseCache::map_keeping`, whose `Known` returns `None`, so
-    `SourceMap::read` stamps each read and `ParseCache::entry` keeps the text. Today the first
-    edit would read every file again, since nothing kept a text yet.
-  - `describes_the_disk` (`script.rs`) names each file it `stat`ed whose stamp is not the
-    trace's, or that moved, into a list beside the `Sweep` (`Sweep` is `Copy`, so not in it).
-    `Observed` carries it, `compile_claimed` passes it to `Compiler::compile`, and a background
-    compile with `swept.whole` marks each path in the lent session (`Session::mark`) and sets
-    `Looked::marked`. Without a trace (an entry edit, a first compile) it keeps the
-    `map_keeping` map.
-  - **The trap, unsolved:** `Compiler::moved` under `mtime` trusts any stamp older than
-    `began` and reads nothing (`vouching`). A kept text read before a write that landed before
-    `began` would then be served, and never found. So `looks` must record each kept text's own
-    stamp in the trace, and `moved` must treat a stamp that differs from it as moved, before
-    any compile takes a kept text. A file the round's event narrowing skipped is trusted, and
-    that compare is what catches it; the next pass checks whole and marks it.
-  - Memory: one copy of each loaded file's text in the server's graph, per program, freed with
-    the graph at the long idle. Its bytes at 16 copies go in the reload rule's *Memory* bullet.
-  Then the other three kinds of the check `front`.
+- [ ] The other three kinds of the check `front` (`crates/nvs-diagnostics/src/work.rs:40`): entry
+  resolves, package checks and surfaces builds, each counted where its step runs, and the two
+  other `front` tests beside `a_body_edit_hashes_only_the_file_it_changed`
+  (`crates/nvs-cli/tests/incremental_reload.rs`). They go red until the items they count land.
 - [ ] `crates/nvs-lsp/src/file_key.rs:295` (`Surfaces::new`): kept and updated per moved file,
   once that file's uncommitted edits are committed.
 - [ ] `crates/nvs-cli/src/whole.rs:456` (`prepare`), then the unnamed 71 ms of `rest` in
-  `Compiler::compile`, the `front` tests and the rule bytes, as stage 4 lists. The kept texts
-  `nvs test --watch` now holds (one copy of each file's text, and 32 bytes each) go in the reload
-  rule's *Memory* bullet with the rest.
+  `Compiler::compile`, and the rule bytes, as stage 4 lists. The reload rule's *Memory* bullet
+  names the server's kept texts (`ddc86c2860`) without a figure. Measure them at 16 copies, with
+  the kept texts `nvs test --watch` holds (one copy of each file's text, and 32 bytes each), and
+  write the bytes there.
 
-Red on purpose until the item above lands: `a_body_edit_hashes_only_the_file_it_changed`.
+Tests that may be red from `ddc86c2860`: a server test that edits a file and expects the
+next compile to see it, where the round's look did not see the edit move the stamp. The compare
+after the compile still catches it (`Read::used`), so the program compiles again in the same
+round; a test that counts compiles per edit may count two. The work-matrix serve `read` column
+should drop to the moved file; take it again in stage 8.
 A test that compares a `--count` line or a record's field list whole may be red, since
 `hashed=` now follows `store_writes=` (`check_command` and the `reload.rs` unit test were
 updated). The acceptance sweep's three nightly failures name run 49812671706 again, which
