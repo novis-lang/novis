@@ -10,7 +10,12 @@
 //! A name is written the way the server's index writes a symbol: `App\User`
 //! for a class, interface, enum or alias, `App\User::greet` for a method,
 //! `App\User::$name` for a property, `App\User::LIMIT` for a constant and
-//! `App\Status::Draft` for an enum case.
+//! `App\Status::Draft` for an enum case. Five names are reads no declaration
+//! has: `App\User::$` is the class's list of properties, `App\User::*` its
+//! list of members ([`Uses::members`]), `App\User::<` every class at or below
+//! `App\User` ([`Uses::below`]), `App\User::<greet` which of those classes
+//! declare `greet` ([`Uses::below_member`]), and `::<` every class the
+//! program declares ([`Uses::every_class`]).
 //!
 //! - **A use** names the declaration a lookup found. A member found on a
 //!   parent is the parent's member, `App\Base::greet`.
@@ -173,6 +178,42 @@ impl Uses {
     /// codec reads it. Its name is `Owner::$`, which no property has.
     pub fn properties(&mut self, owner: &QName) {
         self.member(owner, "$");
+    }
+
+    /// Records a read of every class at or below `owner`: which classes
+    /// extend or implement it at any depth, and the header of each of them
+    /// and of each class above them. A check that answers "which classes are
+    /// there" from classes `owner` cannot name records it. Its name is
+    /// `Owner::<`, which no member has.
+    pub fn below(&mut self, owner: &QName) {
+        self.member(owner, "<");
+    }
+
+    /// Records a read of which classes at or below `owner`, or above one of
+    /// them, declare the method or constant `member`, and whether each
+    /// declaration has a body. A check that answers "which body runs" for
+    /// `member` records it beside [`below`](Self::below). Its name is
+    /// `Owner::<member`, which no member has.
+    pub fn below_member(&mut self, owner: &QName, member: &str) {
+        if self.on {
+            crate::qname::with_joined(["<", member].into_iter(), |read| {
+                insert_member(&mut self.used, owner.as_str(), read);
+            });
+        }
+    }
+
+    /// Records a read of `owner`'s own list of members: the name and kind
+    /// of each. Its name is `Owner::*`, which no member has.
+    pub fn members(&mut self, owner: &QName) {
+        self.member(owner, "*");
+    }
+
+    /// Records a read of every class the program declares, as a query for
+    /// every class reads it. Its name is `::<`, which no member has.
+    pub fn every_class(&mut self) {
+        if self.on {
+            insert_member(&mut self.used, "", "<");
+        }
     }
 
     /// Records a member found on `owner` and looked up on `receiver`. When

@@ -2678,7 +2678,7 @@ fn returns_value(m: &MethodMember, class: &QName, env: &Env<'_>) -> bool {
 /// [`check_responders`] is never wrong about the program as written.
 pub(crate) fn gate_can_respond(gate: Option<crate::ty::TypeId>, env: &Env<'_>) -> bool {
     let responder = QName::parse(nvs_stdlib::router::RESPONDER_NAME);
-    let responders = nvs_hir::implementors(&responder, env.graph);
+    let responders = crate::below::implementors(&responder, env.signatures, env.graph);
     if responders.is_empty() {
         return false;
     }

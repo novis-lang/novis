@@ -1594,7 +1594,7 @@ fn reject_divergent_implementor_constructor(
     span: Span,
     env: &mut Env<'_>,
 ) {
-    for class in nvs_hir::implementors(base, env.graph) {
+    for class in crate::below::implementors(base, env.signatures, env.graph) {
         let Some((owner, sub)) = resolve_method(&class, "constructor", env.signatures, env.graph)
         else {
             continue;
@@ -1621,7 +1621,7 @@ fn reject_divergent_implementor_constructor(
                  with `{base}`'s, or narrow this to `as class<{class}>` and instantiate that",
             )),
         );
-        // One report per site. `nvs_hir::implementors` is sorted by name, so
+        // One report per site. `crate::below::implementors` is sorted by name, so
         // which subclass is named does not depend on the order files were
         // read — and a second entry is the same mistake in another file, which
         // this author fixes by fixing the first.

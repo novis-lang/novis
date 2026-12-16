@@ -726,6 +726,49 @@ fn a_surface_edit_on_disk_to_a_closed_file_checks_only_the_files_it_reaches() {
     );
 }
 
+/// An override that another file adds reaches the files whose calls of the method go through the
+/// class it overrides. `ShopConfig` in `Extra.nvs` starts to override `Config::label`. The edit
+/// reaches `Config.nvs`, whose `name` calls `label` on `$this`, and `main.nvs`, which calls
+/// `label` on a `Config`. `Config.nvs` belongs to the entry `BlogConfig.nvs`, whose graph has no
+/// `ShopConfig`, so the edit checks `Extra.nvs` and `main.nvs`. An edit that reached no reader
+/// would check `Extra.nvs` alone.
+#[test]
+fn an_override_another_file_adds_reaches_the_file_whose_call_it_answers() {
+    let dir = TempDir::new(nvs_repo::scratch("lsp-incremental-override"));
+    dir.write(
+        "Blog/Config.nvs",
+        "<?nvs\nabstract class Config\n{\n    public function name(): string\n    {\n        \
+         return $this->label();\n    }\n\n    public function label(): string\n    {\n        \
+         return \"base\";\n    }\n}\n",
+    );
+    dir.write(
+        "Blog/BlogConfig.nvs",
+        "<?nvs\nrequire './Config.nvs';\n\nclass BlogConfig extends Config\n{\n}\n",
+    );
+    dir.write(
+        "Blog/Extra.nvs",
+        "<?nvs\nrequire './Config.nvs';\n\nclass ShopConfig extends Config\n{\n}\n",
+    );
+    dir.write(
+        "Blog/main.nvs",
+        "<?nvs\nrequire './BlogConfig.nvs';\nrequire './Extra.nvs';\n\n\
+         Config $config = new BlogConfig();\necho $config->label(), \"\\n\";\n",
+    );
+    let (mut documents, mut index) = index_of(&dir);
+    let extra = dir.at("Blog/Extra.nvs");
+    let work = on_disk(&mut index, &mut documents, &extra, |text| {
+        text.replacen(
+            "{\n}\n",
+            "{\n    public function label(): string\n    {\n        return \"shop\";\n    }\n}\n",
+            1,
+        )
+    });
+    assert_eq!(
+        work.checked, 2,
+        "`Extra.nvs`, and `main.nvs`, which reads the classes below `Config`: {work:?}"
+    );
+}
+
 /// The symbols [`SymbolIndex::dimmed`] greys in `path`.
 fn greyed(index: &SymbolIndex, path: &Path) -> Vec<String> {
     index

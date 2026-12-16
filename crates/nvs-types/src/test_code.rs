@@ -157,20 +157,23 @@ pub(crate) fn record_type(qname: &QName, env: &mut Env<'_>) {
 }
 
 /// The classes `Core\Program::classes<T>` lists for `selector`, before its filters:
-/// [`nvs_hir::implementors`] without the test-only ones, in every build. A program then lists
-/// the same classes under `nvs test` as in production.
+/// [`crate::below::implementors`] without the test-only ones, in every build. A program then
+/// lists the same classes under `nvs test` as in production.
 ///
 /// Only a class whose file has `discoverable` is listed (`rule:programs/classes`). The
 /// entry and a file a `require` names have every feature. A class whose declaration cannot be
 /// found is not listed.
 pub(crate) fn listed_implementors(selector: &QName, env: &Env<'_>) -> Vec<QName> {
-    listed(nvs_hir::implementors(selector, env.graph), env)
+    listed(
+        crate::below::implementors(selector, env.signatures, env.graph),
+        env,
+    )
 }
 
 /// The classes `Core\Program::classes` lists for a query with no type: every non-abstract
 /// class the program declares, filtered as [`listed_implementors`] filters.
 pub(crate) fn listed_classes(env: &Env<'_>) -> Vec<QName> {
-    let mut classes = nvs_hir::concrete_classes(env.graph);
+    let mut classes = crate::below::concrete_classes(env.signatures, env.graph);
     classes.retain(|class| {
         env.symbols
             .get(class)

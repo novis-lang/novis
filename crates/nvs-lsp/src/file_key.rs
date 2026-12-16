@@ -17,7 +17,20 @@
 //!   file, text and attributes. A member brings its class's header row with
 //!   it. A class brings its header and cases rows. `Owner::$` is the class's
 //!   property list, which a derived codec reads, so it brings the properties
-//!   row.
+//!   row, and `Owner::*` is its list of members, which a class query's
+//!   attribute filter reads, so it brings the symbol and kind of each member
+//!   row. `Owner::<` is every class at or below `Owner`, which a direct call,
+//!   an inlined `static::NAME`, a class query and every other answer about
+//!   the classes a class cannot name read. It brings the header rows of
+//!   `Owner`, of each class whose ancestors include it, and of each class
+//!   above any of those. `Owner::<m` is which of those classes declare the
+//!   method or constant `m`, and with a body or without, which a direct call
+//!   of `m` and an inlined `static::m` read beside `Owner::<`. It brings the
+//!   kind of each of their rows for `m`, without its text. So a method added
+//!   to a class moves only the reads of its own name, and an edit of one
+//!   subclass's signature moves only the reads that name that member. `::<`
+//!   is every class the program declares, which a class query with no type
+//!   reads, and brings each one's header rows.
 //! - **Each name the check failed to find**, and whether the graph has it
 //!   now. A member `R::m` is found when R or any class above it declares `m`,
 //!   or an `extend` block whose target is one of them does. A block's members
@@ -30,9 +43,13 @@
 //!   subclass read its parents' members, private ones included.
 //!
 //! Which other files are in the graph is not in the key. A file's check reads
-//! another file only through a name it looks up, so a file checked from two
-//! entries' graphs has one key, and an output stored by one is current for the
-//! other. The tables over the whole graph, the routes, commands and links, are
+//! another file only through a name it looks up, or through `Owner::<` and
+//! `::<`, which name the classes below a class and every class. So a file
+//! checked from two entries' graphs has one key where the two graphs give
+//! every read one hash, and an output stored by one is current for the
+//! other. A graph that adds a class below a class the check read through has
+//! another hash for that read, and the file is checked again. The tables over
+//! the whole graph, the routes, commands and links, are
 //! folded again on every analysis from each file's own rows. The route and
 //! command tables' passes run only when a file's rows moved, and a file's
 //! links are resolved only when what they read moved (`nvs_types::partial`).
@@ -66,9 +83,20 @@
 //! comparison stops at the first read that moved. [`Reads`] keeps 32 bytes
 //! per read, in the order of the names its output's uses list. The names stay
 //! in the uses, so they are not kept twice.
+//!
+//! [`Surfaces::new`] also walks up the class graph once from each declared
+//! class, for the index of the classes below each class. **What it spends:**
+//! per analysis, one entry per class with a class below it (a shared name, a
+//! 32-byte hash, and once read, one shared name per class of its lineage), 8
+//! bytes per pair of a class and a class below it, and one more 32-byte hash
+//! for `::<`. A lineage and its hash are made at their first read and kept
+//! for the analysis, so `Owner::<` costs one walk over the classes at or
+//! below `Owner` per analysis, however many files read it, and `Owner::<m`
+//! one lookup of `m` per class of the lineage. A class with no class below
+//! it walks its own ancestors at each read.
 
 use std::ops::ControlFlow;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use nvs_diagnostics::{SourceFile, SourceId};
 use nvs_hir::{ClassGraph, QName, Uses};
@@ -180,6 +208,17 @@ struct At {
     row: u32,
 }
 
+/// A class some declared class is below, and the hash of the classes at or
+/// below it ([`Surfaces::below_digest`]).
+#[derive(Debug)]
+struct Below {
+    class: QName,
+    /// The classes of [`Surfaces::with_lineage`], sorted.
+    lineage: OnceLock<Box<[Arc<str>]>>,
+    /// The hash of their headers.
+    digest: OnceLock<[u8; 32]>,
+}
+
 /// What one analysis's graph declares, row by row, for the keys of its files.
 /// It owns what it reads, so a plan builds it once and every part of the plan
 /// reads the same one ([`Surfaces::fits`]).
@@ -206,6 +245,17 @@ pub(crate) struct Surfaces {
     /// A row of each member name and class that declares it, sorted by the
     /// member's name and then the class, each pair once.
     owners: Vec<At>,
+    /// Each class that a declared class extends or implements at any depth,
+    /// sorted by name, with the hash of what is at or below it, made at its
+    /// first read ([`Self::below_digest`]).
+    below: Vec<Below>,
+    /// Each pair of a class in `below` and a class below it: the class's
+    /// place in `below` and the place of the lower class's header in
+    /// `declares`, sorted.
+    pairs: Vec<(u32, u32)>,
+    /// The hash of every declared class's shape, made at its first read
+    /// ([`Self::every_digest`]).
+    every: OnceLock<[u8; 32]>,
     /// What it was built from: `base`, every file's id in order, and the
     /// address of the class graph.
     base: blake3::Hash,
@@ -237,6 +287,9 @@ impl Surfaces {
             declares: Vec::new(),
             by_symbol: Vec::new(),
             owners: Vec::new(),
+            below: Vec::new(),
+            pairs: Vec::new(),
+            every: OnceLock::new(),
             base: *base,
             ids: Box::default(),
             graph: std::ptr::from_ref(graph).addr(),
@@ -289,6 +342,7 @@ impl Surfaces {
         surfaces.by_symbol = by_symbol;
         surfaces.declares = declares;
         surfaces.owners = owners;
+        surfaces.index_below(graph);
         surfaces.shared = shared.finalize();
         whole.update(surfaces.shared.as_bytes());
         surfaces.whole = whole.finalize();
@@ -309,6 +363,174 @@ impl Surfaces {
             && self.graph == std::ptr::from_ref(graph).addr()
             && self.ids.len() == files.len()
             && self.ids.iter().zip(files).all(|(id, src)| *id == src.id())
+    }
+
+    /// Fills `below` and `pairs` from `declares`: one walk up `graph` from
+    /// each declared class.
+    fn index_below(&mut self, graph: &ClassGraph) {
+        let mut named: Vec<(QName, u32)> = Vec::new();
+        let mut above = Vec::new();
+        for (place, &at) in self.declares.iter().enumerate() {
+            above.clear();
+            ancestors(graph, self.symbol(at), &mut above);
+            let place = u32::try_from(place).unwrap_or(u32::MAX);
+            named.extend(above.drain(..).map(|class| (class, place)));
+        }
+        named.sort_unstable_by(|a, b| a.0.as_str().cmp(b.0.as_str()).then(a.1.cmp(&b.1)));
+        named.dedup_by(|a, b| a.0 == b.0 && a.1 == b.1);
+        let mut below: Vec<Below> = Vec::new();
+        let mut pairs = Vec::with_capacity(named.len());
+        for (class, place) in named {
+            if below.last().is_none_or(|last| last.class != class) {
+                below.push(Below {
+                    class,
+                    lineage: OnceLock::new(),
+                    digest: OnceLock::new(),
+                });
+            }
+            let entry = u32::try_from(below.len() - 1).unwrap_or(u32::MAX);
+            pairs.push((entry, place));
+        }
+        self.below = below;
+        self.pairs = pairs;
+    }
+
+    /// The hash of the classes at or below `owner`: what a read of
+    /// `Owner::<` reads. It covers each class of [`Self::with_lineage`], by
+    /// its name and its header rows. The hash of a class with a class below
+    /// it is kept for the rest of the analysis.
+    fn below_digest(&self, graph: &ClassGraph, owner: &str) -> [u8; 32] {
+        let hash = || {
+            self.with_lineage(graph, owner, |names| {
+                let mut hasher = blake3::Hasher::new();
+                for name in names {
+                    self.header(&mut hasher, name);
+                }
+                *hasher.finalize().as_bytes()
+            })
+        };
+        match self.below_entry(owner) {
+            Some(entry) => *self.below[entry].digest.get_or_init(hash),
+            None => hash(),
+        }
+    }
+
+    /// The hash of which classes at or below `owner`, or above one of them,
+    /// declare the method or constant `member`: what a read of
+    /// `Owner::<member` reads. It covers each class of
+    /// [`Self::with_lineage`], by the symbol and kind of each of its rows
+    /// for `member`. A row's text is left out, so an edit of one
+    /// signature moves only the reads that name it.
+    fn below_member_digest(&self, graph: &ClassGraph, owner: &str, member: &str) -> [u8; 32] {
+        self.with_lineage(graph, owner, |names| {
+            let mut hasher = blake3::Hasher::new();
+            for name in names {
+                hasher.update(name.as_bytes());
+                hasher.update(&[0]);
+                let mut count: u32 = 0;
+                nvs_hir::qname::with_joined([name, "::", member].into_iter(), |symbol| {
+                    for &at in self.of(symbol) {
+                        let row = self.row(at);
+                        if matches!(
+                            row.kind,
+                            Kind::Method | Kind::AbstractMethod | Kind::Constant
+                        ) {
+                            hasher.update(&[row.kind as u8]);
+                            count += 1;
+                        }
+                    }
+                });
+                hasher.update(&count.to_le_bytes());
+            }
+            *hasher.finalize().as_bytes()
+        })
+    }
+
+    /// `owner`'s place in `below`, or `None` for a class with no class below it.
+    fn below_entry(&self, owner: &str) -> Option<usize> {
+        self.below
+            .binary_search_by(|entry| entry.class.as_str().cmp(owner))
+            .ok()
+    }
+
+    /// Calls `f` with `owner`, every class whose ancestors include it, and
+    /// every class above any of those, each once and sorted by name. The list
+    /// of a class with a class below it is made once per analysis.
+    fn with_lineage<R>(&self, graph: &ClassGraph, owner: &str, f: impl FnOnce(&[&str]) -> R) -> R {
+        let Some(entry) = self.below_entry(owner) else {
+            return with_ancestors(graph, owner, |above| {
+                let mut names: Vec<&str> = std::iter::once(owner)
+                    .chain(above.iter().map(QName::as_str))
+                    .collect();
+                names.sort_unstable();
+                names.dedup();
+                f(&names)
+            });
+        };
+        let kept = self.below[entry].lineage.get_or_init(|| {
+            let index = u32::try_from(entry).unwrap_or(u32::MAX);
+            let start = self.pairs.partition_point(|pair| pair.0 < index);
+            let len = self.pairs[start..].partition_point(|pair| pair.0 == index);
+            let lower = self.pairs[start..start + len]
+                .iter()
+                .map(|&(_, place)| self.symbol(self.declares[place as usize]));
+            let mut names: Vec<Arc<str>> = Vec::new();
+            let mut walk = Vec::new();
+            for class in std::iter::once(owner).chain(lower) {
+                names.push(Arc::from(class));
+                walk.clear();
+                ancestors(graph, class, &mut walk);
+                names.extend(walk.iter().map(|above| Arc::from(above.as_str())));
+            }
+            names.sort_unstable();
+            names.dedup();
+            names.into_boxed_slice()
+        });
+        let names: Vec<&str> = kept.iter().map(AsRef::as_ref).collect();
+        f(&names)
+    }
+
+    /// The hash of every declared class's header: what a read of `::<`
+    /// reads. It is made once per analysis.
+    fn every_digest(&self) -> [u8; 32] {
+        *self.every.get_or_init(|| {
+            let mut names: Vec<&str> = self.declares.iter().map(|at| self.symbol(*at)).collect();
+            names.sort_unstable();
+            names.dedup();
+            let mut hasher = blake3::Hasher::new();
+            for name in names {
+                self.header(&mut hasher, name);
+            }
+            *hasher.finalize().as_bytes()
+        })
+    }
+
+    /// Hashes the class `class` by its name and its header rows.
+    fn header(&self, hasher: &mut blake3::Hasher, class: &str) {
+        hasher.update(class.as_bytes());
+        hasher.update(&[0]);
+        self.rows(
+            hasher,
+            self.of(class)
+                .iter()
+                .copied()
+                .filter(|at| self.row(*at).kind == Kind::Header),
+        );
+    }
+
+    /// Hashes the list of the class `owner`'s own members, as a read of
+    /// `Owner::*` reads it: the symbol and kind of each member row, without
+    /// its text.
+    fn member_list(&self, hasher: &mut blake3::Hasher, owner: &str) {
+        let members = members_of(&self.by_symbol, |at| self.symbol(*at), owner);
+        let mut count: u32 = 0;
+        for &at in &self.by_symbol[members] {
+            let row = self.row(at);
+            hasher.update(row.symbol.as_bytes());
+            hasher.update(&[0, row.kind as u8]);
+            count += 1;
+        }
+        hasher.update(&count.to_le_bytes());
     }
 
     /// The row at `at`.
@@ -419,7 +641,11 @@ impl Surfaces {
         let (_, used, missed) = uses.parts();
         let mut sorted = Sorted::take();
         for &name in sorted.fill(used) {
-            read!(Borrowed::Used(name), |hasher| self.used(&mut hasher, name));
+            read!(Borrowed::Used(name), |hasher| self.used(
+                graph,
+                &mut hasher,
+                name
+            ));
         }
         for &name in sorted.fill(missed) {
             read!(Borrowed::Missed(name), |hasher| self.missed(
@@ -481,10 +707,20 @@ impl Surfaces {
     }
 
     /// Hashes the rows a use of `name` read.
-    fn used(&self, hasher: &mut blake3::Hasher, name: &str) {
+    fn used(&self, graph: &ClassGraph, hasher: &mut blake3::Hasher, name: &str) {
         let of = |symbol: &str| self.of(symbol).iter().copied();
         let kind = |at: &At| self.row(*at).kind;
         match name.split_once("::") {
+            Some(("", "<")) => {
+                hasher.update(&self.every_digest());
+            }
+            Some((owner, "<")) => {
+                hasher.update(&self.below_digest(graph, owner));
+            }
+            Some((owner, "*")) => self.member_list(hasher, owner),
+            Some((owner, read)) if read.starts_with('<') => {
+                hasher.update(&self.below_member_digest(graph, owner, &read[1..]));
+            }
             Some((owner, "$")) => {
                 self.rows(hasher, of(owner).filter(|at| kind(at) == Kind::Properties))
             }

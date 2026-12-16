@@ -145,6 +145,12 @@ pub(crate) fn expand_classes(
     if let Some((declared, _)) = &filters.with_attribute {
         let mut kept = Vec::with_capacity(classes.len());
         for class in classes {
+            // The places are read from the attributes written on the class, on
+            // its members and on its ancestors' methods, so the check uses each.
+            nvs_hir::find_in_ancestors(&class, env.graph, |above| {
+                env.signatures.record_members(above);
+                None::<()>
+            });
             let places = crate::retrieval::places_on_class(&class, declared, env);
             if places.is_empty() {
                 continue;
@@ -491,10 +497,7 @@ impl Filters {
             return false;
         }
         if let Some(name) = &self.declares
-            && !env
-                .signatures
-                .get(class)
-                .is_some_and(|own| own.methods.contains_key(name.as_str()))
+            && !env.signatures.declares_method(class, name)
         {
             return false;
         }

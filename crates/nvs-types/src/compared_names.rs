@@ -15,7 +15,7 @@
 
 use nvs_diagnostics::{Diagnostic, code};
 use nvs_hir::QName;
-use nvs_hir::hierarchy::{descendants, find_in_ancestors, implements_interface};
+use nvs_hir::hierarchy::{find_in_ancestors, implements_interface};
 use nvs_syntax::ast::ClassDecl;
 use rustc_hash::FxHashSet;
 
@@ -59,6 +59,7 @@ pub(crate) fn check_compared_names(decl: &ClassDecl, qname: &QName, env: &mut En
 fn properties_of_lineage(qname: &QName, env: &Env<'_>) -> FxHashSet<String> {
     let mut names = FxHashSet::default();
     let mut add = |class: &QName| {
+        env.signatures.record_properties(class);
         if let Some(signature) = env.signatures.get(class) {
             names.extend(signature.properties.keys().map(|name| name.to_string()));
         }
@@ -67,7 +68,7 @@ fn properties_of_lineage(qname: &QName, env: &Env<'_>) -> FxHashSet<String> {
         add(class);
         None::<()>
     });
-    for below in descendants(qname, env.graph) {
+    for below in crate::below::descendants(qname, env.signatures, env.graph) {
         add(&below);
     }
     names

@@ -1016,6 +1016,14 @@ pub struct SymbolIndex {
     /// Until then the file is the owner's, indexed or not, so an open entry's
     /// refresh leaves it out ([`absorb`](Self::absorb)).
     rows_before: BTreeMap<PathBuf, (PathBuf, crate::surface::Rows)>,
+    /// The supertypes each file's declarations had when the file was last
+    /// taken out of the index, by the file, until the reach of an edit of
+    /// the file is decided. A header edit that changes `extends` then reaches
+    /// the readers of the classes the file's classes were below
+    /// ([`reached_by`](Self::reached_by)). **What it spends:** at most one
+    /// list of supertype names per indexed file, the size of its
+    /// declarations' own lists.
+    unposted_above: BTreeMap<PathBuf, Vec<String>>,
     /// Each changed file that a kept worker result read in rows other than
     /// the ones its waiting reach starts from, with that result's entry and
     /// the digest of the rows it read. A job sent before a change can read
@@ -1799,6 +1807,7 @@ impl SymbolIndex {
                     }
                 }
             }
+            self.unposted_above.remove(&key);
         } else {
             self.mark_closed(documents, key, before, &dropped, held);
         }
@@ -1826,6 +1835,7 @@ impl SymbolIndex {
                     let reached = self.reached_entries(&key, &before, after, &held);
                     self.queue_reached(reached);
                 }
+                self.unposted_above.remove(&key);
             }
             Some(before) => {
                 // A deleted file is forgotten in the change graph, since no
@@ -2017,6 +2027,7 @@ impl SymbolIndex {
                 let reached = self.reached_entries(&key, &before, after, &readers);
                 self.queue_reached(reached);
             }
+            self.unposted_above.remove(&key);
             for (reader, read) in self.read_ahead.remove(&key).unwrap_or_default() {
                 if after_digest != Some(read) {
                     self.queue_whole(reader);
@@ -3045,7 +3056,8 @@ impl SymbolIndex {
     ///
     /// A file is reached when its check output's key reads a row the edit
     /// moved (`crate::file_key`): a name it used, a name it failed to find
-    /// that may now be found, or a row of a class above a class it declares.
+    /// that may now be found, a row of a class above a class it declares, or
+    /// the shape of a class below a class it read the classes below of.
     /// A graph row or an attribute that moved, and no new rows, reach every
     /// reader: routes, commands, links and the graph are read across the
     /// whole graph. A reader that owns a file with no recorded uses is
@@ -3117,6 +3129,32 @@ impl SymbolIndex {
             };
             let (below, declaring) = self.below(class);
             files.extend(declaring);
+            // A read of the classes at or below a class `A`, `A::<`, has each
+            // one's header, and `A::<m` which of them declare `m` and how. So
+            // a header reaches the readers of `A::<` and `::<`, and a method
+            // or constant `m` added or removed the readers of `A::<m`, for
+            // every class `A` above it, in the graph before the edit and
+            // after it. Any member added or removed reaches the readers of
+            // its class's list of members, `Owner::*`.
+            if change.kind == Kind::Header {
+                for top in self.above_before_and_after(key, class) {
+                    self.posted_files(&self.by_used, &format!("{top}::<"), &mut files);
+                }
+                self.posted_files(&self.by_used, "::<", &mut files);
+            } else if member
+                && change.how != How::Changed
+                && let Some((_, name)) = change.symbol.split_once("::")
+            {
+                self.posted_files(&self.by_used, &format!("{class}::*"), &mut files);
+                if matches!(
+                    change.kind,
+                    Kind::Method | Kind::AbstractMethod | Kind::Constant
+                ) {
+                    for top in self.above_before_and_after(key, class) {
+                        self.posted_files(&self.by_used, &format!("{top}::<{name}"), &mut files);
+                    }
+                }
+            }
             match change.kind {
                 Kind::Header => {
                     self.posted_files(&self.by_used, class, &mut files);
@@ -3252,6 +3290,38 @@ impl SymbolIndex {
                 files.insert(stored.as_path());
             }
         }
+    }
+
+    /// `class` and every class above it at any depth, through each
+    /// declaration's supertypes, in the graph as indexed now and, for the
+    /// supertypes the declarations of `key` had before its last edit
+    /// ([`unposted_above`](Self::unposted_above)), as they were.
+    fn above_before_and_after(&self, key: &Path, class: &str) -> BTreeSet<String> {
+        let mut found = BTreeSet::new();
+        let mut queue = vec![class.to_owned()];
+        queue.extend(self.unposted_above.get(key).into_iter().flatten().cloned());
+        while let Some(next) = queue.pop() {
+            if !found.insert(next.clone()) {
+                continue;
+            }
+            for (path, at) in self.by_symbol.get(next.as_str()).into_iter().flatten() {
+                let Some(declared) = self
+                    .files
+                    .get(&**path)
+                    .and_then(|indexed| indexed.decls.get(*at))
+                else {
+                    continue;
+                };
+                queue.extend(
+                    declared
+                        .supertypes
+                        .iter()
+                        .filter(|above| !found.contains(above.as_str()))
+                        .cloned(),
+                );
+            }
+        }
+        found
     }
 
     /// Every class below `class` at any depth, each once, and the files that
@@ -4422,6 +4492,17 @@ impl SymbolIndex {
     /// `indexed` under `key`.
     fn unpost(&mut self, key: &Path, indexed: &Indexed) {
         self.generation += 1;
+        let above: Vec<String> = indexed
+            .decls
+            .iter()
+            .flat_map(|declared| declared.supertypes.iter().cloned())
+            .collect();
+        if !above.is_empty() {
+            let kept = self.unposted_above.entry(key.to_path_buf()).or_default();
+            kept.extend(above);
+            kept.sort_unstable();
+            kept.dedup();
+        }
         let key: Arc<Path> = Arc::from(key);
         for (at, declared) in indexed.decls.iter().enumerate() {
             let posting = (Arc::clone(&key), at);

@@ -889,3 +889,159 @@ fn an_extend_block_in_another_file_reaches_the_file_that_calls_its_method() {
         "the caller is checked again once the method is back"
     );
 }
+
+/// `BlogConfig` as the tree below writes it at first. `size` is a method nobody calls, and
+/// `body` is what `label` returns.
+fn blog_config(size: &str, body: &str) -> String {
+    format!(
+        "<?nvs\nclass BlogConfig extends Config\n{{\n    public function label(): string\n    {{\n        \
+         return \"{body}\";\n    }}\n\n    public function size({size}): int\n    {{\n        return 1;\n    }}\n}}\n"
+    )
+}
+
+/// A program over `Config`, whose `name` calls `label` on `$this`, the subclass `BlogConfig`
+/// in a file of its own, and `Blog/Extra.nvs` written as `extra`. Each file is required, so
+/// `Config.nvs` reads the classes below `Config` and names none of them.
+fn below_tree(name: &str, extra: &str) -> (TempDir, Documents) {
+    let dir = TempDir::new(nvs_repo::scratch(&format!("lsp-graph-below-{name}")));
+    dir.write(
+        "Blog/Config.nvs",
+        "<?nvs\nabstract class Config\n{\n    public function name(): string\n    {\n        \
+         return $this->label();\n    }\n\n    public function label(): string\n    {\n        \
+         return \"base\";\n    }\n}\n",
+    );
+    dir.write("Blog/BlogConfig.nvs", &blog_config("int $n", "blog"));
+    dir.write("Blog/Extra.nvs", extra);
+    dir.write(
+        "Blog/main.nvs",
+        "<?nvs\nrequire './Config.nvs';\nrequire './BlogConfig.nvs';\nrequire './Extra.nvs';\n\n\
+         echo (new BlogConfig())->name(), \"\\n\";\n",
+    );
+    let documents = Documents::new();
+    let first = request(&documents, &dir);
+    assert!(
+        first.iter().all(|file| file.why.is_none()),
+        "the first request had no output to keep: {first:?}"
+    );
+    (dir, documents)
+}
+
+/// Writes `text` as `file` under `Blog/`, marks it, and gives what the next request checked
+/// again.
+fn edit_below(documents: &Documents, dir: &TempDir, file: &str, text: &str) -> Vec<Recomputed> {
+    let path = format!("Blog/{file}");
+    dir.write(&path, text);
+    documents.mark(&dir.at(&path));
+    request(documents, dir)
+}
+
+/// What `Config.nvs` was checked again for in `recomputed`, if it was.
+fn config_why(recomputed: &[Recomputed]) -> Option<Option<Read>> {
+    recomputed
+        .iter()
+        .find(|file| {
+            file.path
+                .as_deref()
+                .and_then(Path::file_name)
+                .is_some_and(|name| name == "Config.nvs")
+        })
+        .map(|file| file.why.clone())
+}
+
+const NO_SUBCLASS: &str = "<?nvs\nclass Other\n{\n}\n";
+
+const SHOP_CONFIG: &str = "<?nvs\nclass ShopConfig extends Config\n{\n    \
+                           public function label(): string\n    {\n        return \"shop\";\n    }\n}\n";
+
+/// A subclass another file adds moves the read of the classes below `Config`, so the file
+/// whose call it can reach is checked again for that read.
+#[test]
+fn a_subclass_another_file_adds_moves_the_read_of_the_classes_below() {
+    let (dir, documents) = below_tree("added", NO_SUBCLASS);
+    let recomputed = edit_below(&documents, &dir, "Extra.nvs", SHOP_CONFIG);
+    assert_eq!(
+        config_why(&recomputed),
+        Some(Some(Read::Used("Config::<".to_owned()))),
+        "{recomputed:?}"
+    );
+    for file in &recomputed {
+        match &file.why {
+            Some(Read::Text) => {}
+            Some(Read::Used(name)) => assert!(name.ends_with("::<"), "{file:?}"),
+            other => panic!("a file was checked again for {other:?}: {file:?}"),
+        }
+    }
+}
+
+/// An edit of a subclass method's body or signature text leaves the read of the classes below
+/// `Config` where it was: only the edited file is checked again.
+#[test]
+fn a_subclass_method_s_body_or_signature_moves_no_read_of_the_classes_below() {
+    let (dir, documents) = below_tree("text", NO_SUBCLASS);
+    let recomputed = edit_below(
+        &documents,
+        &dir,
+        "BlogConfig.nvs",
+        &blog_config("int $n", "blog, again"),
+    );
+    assert_eq!(names(&recomputed), ["BlogConfig.nvs"], "{recomputed:?}");
+    let recomputed = edit_below(
+        &documents,
+        &dir,
+        "BlogConfig.nvs",
+        &blog_config("int $n, int $m = 0", "blog, again"),
+    );
+    assert_eq!(names(&recomputed), ["BlogConfig.nvs"], "{recomputed:?}");
+}
+
+/// A `label` a subclass removes or adds, and a `label` that turns abstract or gets a body, moves
+/// the read of which classes below `Config` declare `label`. A method under another name moves
+/// no read of `Config.nvs`.
+#[test]
+fn a_subclass_method_added_removed_or_made_abstract_moves_the_read_of_the_classes_below() {
+    let moved = Some(Some(Read::Used("Config::<label".to_owned())));
+    let (dir, documents) = below_tree("shape", NO_SUBCLASS);
+    let more = blog_config("int $n", "blog").replace(
+        "\n}\n",
+        "\n\n    public function extra(): int\n    {\n        return 2;\n    }\n}\n",
+    );
+    let recomputed = edit_below(&documents, &dir, "BlogConfig.nvs", &more);
+    assert_eq!(
+        names(&recomputed),
+        ["BlogConfig.nvs"],
+        "another name: {recomputed:?}"
+    );
+    let without_label = "<?nvs\nclass BlogConfig extends Config\n{\n    \
+                         public function size(int $n): int\n    {\n        return 1;\n    }\n}\n";
+    // `Config.nvs` also used `BlogConfig::label`, the one body its call ran, which sorts first.
+    let label_moved = |recomputed: &[Recomputed]| matches!(config_why(recomputed), Some(Some(Read::Used(name))) if name.ends_with("label"));
+    let recomputed = edit_below(&documents, &dir, "BlogConfig.nvs", without_label);
+    assert!(label_moved(&recomputed), "removed: {recomputed:?}");
+    let recomputed = edit_below(
+        &documents,
+        &dir,
+        "BlogConfig.nvs",
+        &blog_config("int $n", "blog"),
+    );
+    assert!(label_moved(&recomputed), "added: {recomputed:?}");
+
+    let abstract_shop = "<?nvs\nabstract class ShopConfig extends Config\n{\n    \
+                         abstract public function label(): string;\n}\n";
+    let (dir, documents) = below_tree("abstract", abstract_shop);
+    let concrete = abstract_shop.replace(
+        "abstract public function label(): string;",
+        "public function label(): string\n    {\n        return \"shop\";\n    }",
+    );
+    let recomputed = edit_below(&documents, &dir, "Extra.nvs", &concrete);
+    assert_eq!(
+        config_why(&recomputed),
+        moved,
+        "given a body: {recomputed:?}"
+    );
+    let recomputed = edit_below(&documents, &dir, "Extra.nvs", abstract_shop);
+    assert_eq!(
+        config_why(&recomputed),
+        moved,
+        "made abstract: {recomputed:?}"
+    );
+}

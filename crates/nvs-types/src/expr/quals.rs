@@ -2163,7 +2163,7 @@ fn class_fields_outside(
     seen: &mut FxHashSet<(QName, Vec<TypeId>)>,
     env: &mut Env<'_>,
 ) -> bool {
-    let mut classes = nvs_hir::implementors(qname, env.graph);
+    let mut classes = crate::below::implementors(qname, env.signatures, env.graph);
     if classes.is_empty() {
         classes.push(qname.clone());
     }
@@ -2178,6 +2178,7 @@ fn class_fields_outside(
             if !seen.insert((current.clone(), own_args.clone())) {
                 break;
             }
+            env.signatures.record_properties(&current);
             let declared: Vec<TypeId> = env
                 .signatures
                 .get(&current)

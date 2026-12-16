@@ -35,9 +35,24 @@ that a reader of another member read.
 
 **A result's recorded reads** are what `crates/nvs-lsp/src/file_key.rs`'s key folds in: the file's own
 text, the hash of every row it used, whether each name it failed to find resolves now, the rows of the
-classes above the classes it declares, and the part of the record's key every file shares, which
-`nvs_lsp::records::front` builds for the CLI and the editor alike: the extension set and the
-restrictions. A result whose reads are all green is current, whatever else moved.
+classes above the classes it declares, the classes below each class it read the classes below of, and
+the part of the record's key every file shares, which `nvs_lsp::records::front` builds for the CLI and
+the editor alike: the extension set and the restrictions. A result whose reads are all green is
+current, whatever else moved.
+
+**A check that reads the classes below a class records that read.** No row of a class names the classes
+that extend or implement it, yet a check reads them: a direct call of the one body every class below
+the receiver runs, `static::NAME` read as its value where no class below declares it again,
+`Core\Program::classes`, the constructors `new` over `class<T>` may call, and the properties a secret
+or tainted value may reach. Each records `Owner::<`, whose hash is the header rows of `Owner`, of every
+class below it and of every class above those. An answer about one method or constant `m`, such as a
+direct call or an inlined `static::m`, also records `Owner::<m`: which of those classes declare `m`, and
+with a body or without. A class query with no type records `::<`, every class's header rows, and its
+attribute filter records `Owner::*`, the list of each listed class's members. So a class added below
+`Owner` by another file, or by another program sharing the file, moves the read, while a method added
+under another name, or an edit of one subclass's signature, moves only the reads that name that
+member. `nvs_types::below` is the one way a check walks down the class graph, and the marks the whole
+program writes are read only through `SignatureTable::marks_read`; a test fails on any other walk.
 
 **A whole-program table is a fold of per-file parts.** Each file's part of the signatures, the class
 graph, the routes, the commands, the links, `unused_uses` and `copy_warnings` is a query with its own
@@ -166,3 +181,11 @@ and from a cold start the whole run rises no more than 10 MB.
   removes, and a burst multiplies it.
 - **A key per body.** One file's check is a few milliseconds
   (`rule:ide/the-index-is-incremental-and-persistent`).
+- **The whole class graph in every file's key.** A class added anywhere would check every file
+  again, where `Owner::<` checks only the files that read the classes below a class it is under.
+- **Every member of every class below `Owner` in `Owner::<`.** A method added to any class would
+  check every file that calls any method through a class above it.
+- **No direct call across files.** A call whose body is in another file would always dispatch on
+  the receiver's class, which costs every such call on the request path.
+- **A run-time class check on each direct call.** It costs every call, and it treats the stale
+  answer and leaves the stale record in place.

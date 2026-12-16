@@ -40,8 +40,9 @@ another:
   the grant pass below decides each grant after the check, on every start. A process that has
   parsed the file knows every part of the key, so it finds the record without a hint.
 - **A record's key holds a list, `NVSK`, of the records kept for it** (`nvs_lsp::records::put`).
-  The key does not cover the rows the check read in other files, so a library two programs read
-  with other rows has a valid record for each. A record is stored under
+  The key does not cover the rows the check read in other files, or the classes below a class it
+  read through, so a library two programs read with other rows or other subclasses has a valid
+  record for each. A record is stored under
   `BLAKE3("nvs file record entry" ‖ key ‖ BLAKE3(its reads))`, and the list names the digest of
   each record's reads, newest first, at most 8. A start reads every listed record and keeps the
   first whose reads all hold, so neither program replaces the other's record. The list is
@@ -380,7 +381,7 @@ by a pass over the records on every start, or a read the record compares:
 | The operator's `[capabilities]` | the operator pass, run with a configuration by `nvs check` alone; `nvs run` leaves it to the door |
 | `[regex] backtracking` | the operator pass, on every start that checks; the manifest's key folds it |
 | The load order, `nvs test`'s scan and a folder's generated entry | nothing: a file's anonymous functions are numbered within the file |
-| The rows of every other file the check read, each name it missed, the test-folder gather and the test-code set | the record's reads, which the graph compares |
+| The rows of every other file the check read, each name it missed, the classes below each class it read the classes below of, the test-folder gather and the test-code set | the record's reads, which the graph compares |
 | This build of `nvs` and the tables it carries | the store's environment |
 
 A configuration key the checker reads that is in no row above goes into the key. The record has

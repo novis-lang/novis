@@ -1274,15 +1274,102 @@ impl SignatureTable {
     /// see [`Marks::overridden_methods`].
     #[must_use]
     pub fn is_overridden(&self, owner: &QName, method: &str) -> bool {
-        self.marks_read(owner)
+        self.marks_read(owner, method)
             .is_some_and(|marks| marks.overridden_methods.contains(method))
     }
 
-    /// The [`Marks`] of `owner`. The read is a use of `owner`, as reading
-    /// its signatures is.
-    fn marks_read(&self, owner: &QName) -> Option<&Marks> {
+    /// The [`Marks`] of `owner`, read for its method or constant `member`,
+    /// and the one way to read them. The read is a use of `owner`, as reading
+    /// its signatures is, a read of every class at or below it
+    /// ([`nvs_hir::Uses::below`]), and a read of which of those classes
+    /// declare `member` ([`nvs_hir::Uses::below_member`]): every mark is
+    /// about `member` in classes below `owner`, which `owner`'s own rows do
+    /// not name. So a mark another file's class changes moves the read of
+    /// every check that took it, and a member added under another name moves
+    /// none.
+    fn marks_read(&self, owner: &QName, member: &str) -> Option<&Marks> {
         let _ = self.get(owner);
+        self.recording(|uses| {
+            uses.below(owner);
+            uses.below_member(owner, member);
+        });
         self.marks.get(owner)
+    }
+
+    /// Records a read of every class at or below `owner`
+    /// ([`nvs_hir::Uses::below`]), for an answer that depends on which classes
+    /// extend or implement it. A `Core` owner is recorded too, since a
+    /// program's class may extend one.
+    pub(crate) fn record_below(&self, owner: &QName) {
+        self.recording(|uses| uses.below(owner));
+    }
+
+    /// Records a read of every class the program declares
+    /// ([`nvs_hir::Uses::every_class`]).
+    pub(crate) fn record_every_class(&self) {
+        self.recording(nvs_hir::Uses::every_class);
+    }
+
+    /// Records a read of `owner`'s own list of properties and of each of
+    /// them, for a walk that reads every property a class declares.
+    pub(crate) fn record_properties(&self, owner: &QName) {
+        if owner.is_core() {
+            return;
+        }
+        self.recording(|uses| {
+            uses.properties(owner);
+            if let Some(sig) = self.by_class.get(owner) {
+                for name in sig.properties.keys() {
+                    let bare = name.trim_start_matches('$');
+                    nvs_hir::qname::with_joined(["$", bare].into_iter(), |member| {
+                        uses.member(owner, member);
+                    });
+                }
+            }
+        });
+    }
+
+    /// Whether `owner` itself declares the method `name`, recorded as a use
+    /// of that method where it does and as a read of `owner`'s list of
+    /// members where it does not.
+    pub(crate) fn declares_method(&self, owner: &QName, name: &str) -> bool {
+        let declared = self
+            .get(owner)
+            .is_some_and(|own| own.methods.contains_key(name));
+        if !owner.is_core() {
+            self.recording(|uses| {
+                if declared {
+                    uses.member(owner, name);
+                } else {
+                    uses.members(owner);
+                }
+            });
+        }
+        declared
+    }
+
+    /// Records a read of `owner`'s list of members and a use of each of its
+    /// own members, for a read of what is written on every member of a
+    /// class, such as its attributes.
+    pub(crate) fn record_members(&self, owner: &QName) {
+        if owner.is_core() {
+            return;
+        }
+        self.recording(|uses| {
+            uses.class(owner);
+            uses.members(owner);
+            if let Some(sig) = self.by_class.get(owner) {
+                for name in sig.methods.keys() {
+                    uses.member(owner, name);
+                }
+                for name in sig.properties.keys() {
+                    let bare = name.trim_start_matches('$');
+                    nvs_hir::qname::with_joined(["$", bare].into_iter(), |member| {
+                        uses.member(owner, member);
+                    });
+                }
+            }
+        });
     }
 
     /// The [`Marks`] of `qname`, made on first use.
@@ -1292,12 +1379,19 @@ impl SignatureTable {
 
     /// The class whose body of `method` every instantiable class at or below
     /// `receiver` runs, or `None` where that is not one body — see
-    /// [`Marks::sole_bodies`].
+    /// [`Marks::sole_bodies`]. A body found is a use of that class's
+    /// `method`, because a direct call of it is lowered against its
+    /// signature.
     #[must_use]
     pub fn sole_body(&self, receiver: &QName, method: &str) -> Option<&QName> {
-        self.marks_read(receiver)
+        let body = self
+            .marks_read(receiver, method)
             .and_then(|marks| marks.sole_bodies.get(method))
-            .and_then(Option::as_ref)
+            .and_then(Option::as_ref)?;
+        if !body.is_core() {
+            self.recording(|uses| uses.member(body, method));
+        }
+        Some(body)
     }
 
     /// The property `owner`'s own `method` returns as its whole body — see
@@ -1314,7 +1408,7 @@ impl SignatureTable {
     /// See [`Marks::redeclared_constants`].
     #[must_use]
     pub fn is_constant_redeclared(&self, owner: &QName, name: &str) -> bool {
-        self.marks_read(owner)
+        self.marks_read(owner, name)
             .is_some_and(|marks| marks.redeclared_constants.contains(name))
     }
 
@@ -1759,28 +1853,12 @@ fn is_native(qname: &QName, table: &SignatureTable) -> bool {
 /// The property a method's whole body returns, when that body is exactly
 /// `return $this->p;`, the method is an instance method, and it carries no
 /// attribute that could wrap the call.
+/// The shape is [`nvs_syntax::ast::returned_property`]'s, which the language
+/// server's surface row of the method writes too, so a body that gains or
+/// loses it moves the row of every reader of the method.
 fn returned_property(m: &nvs_syntax::ast::MethodMember, src: &SourceFile) -> Option<String> {
-    if m.modifiers.contains(&Modifier::Static) || !m.attributes.is_empty() {
-        return None;
-    }
-    let [stmt] = &m.body.as_ref()?.stmts[..] else {
-        return None;
-    };
-    let StmtKind::Return(Some(value)) = &stmt.kind else {
-        return None;
-    };
-    let nvs_syntax::ast::ExprKind::PropertyAccess {
-        object,
-        nullsafe: false,
-        property: nvs_syntax::ast::MemberName::Ident(name),
-    } = &value.kind
-    else {
-        return None;
-    };
-    let nvs_syntax::ast::Receiver::Variable(var) = object else {
-        return None;
-    };
-    (span_text(src, *var) == "$this").then(|| span_text(src, *name).to_owned())
+    let (var, name) = nvs_syntax::ast::returned_property(m)?;
+    (span_text(src, var) == "$this").then(|| span_text(src, name).to_owned())
 }
 
 /// Fills every [`Marks::overridden_methods`] and

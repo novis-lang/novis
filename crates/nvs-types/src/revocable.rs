@@ -22,7 +22,7 @@
 //! check whenever any revocable class exists. A program with no revocable class
 //! compiles no check at all.
 
-use nvs_hir::{ClassGraph, QName, implementors};
+use nvs_hir::{ClassGraph, QName};
 use rustc_hash::FxHashSet;
 
 use crate::ty::{Ty, TypeId, TypeInterner};
@@ -45,7 +45,7 @@ impl RevocableTypes {
     pub fn of(graph: &ClassGraph) -> Self {
         let revocable = QName::parse(nvs_hir::interfaces::REVOCABLE);
         let mut reached = FxHashSet::default();
-        let mut stack = implementors(&revocable, graph);
+        let mut stack = crate::below::implementors_for_program(&revocable, graph);
         while let Some(name) = stack.pop() {
             if let Some(links) = graph.get(&name) {
                 stack.extend(links.extends.iter().cloned());

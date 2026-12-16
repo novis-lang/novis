@@ -40,7 +40,9 @@
 //!   [`Kind::AbstractMethod`] without a body), property ([`Kind::Property`],
 //!   promoted constructor parameters included), constant ([`Kind::Constant`])
 //!   and enum case ([`Kind::Case`]): its doc comment, modifiers, type, default,
-//!   value and signature, and whether a method yields. A case without a value
+//!   value and signature, whether a method yields, and the property a method
+//!   returns when its whole body is `return $this->p;`, which a direct call
+//!   of it reads in place of the call. A case without a value
 //!   takes the last written value plus its distance from it, so its row has
 //!   that value's text and the distance: inserting a case changes the rows of
 //!   the cases whose value moved.
@@ -61,8 +63,9 @@
 //! comment is, so adding an attribute to a member or a member to a class
 //! leaves the row's own text as it was. A header leaves out the `;` and `,`
 //! that end the members and cases it cut, for the same reason. Whether a
-//! method has a body is in its kind, and whether it yields is one byte of its
-//! row. The text is written without its whitespace and its `//`, `#` and `/* */`
+//! method has a body is in its kind, whether it yields is one byte of its
+//! row, and the property its body returns, where it is one, follows that
+//! byte. The text is written without its whitespace and its `//`, `#` and `/* */`
 //! comments, which the grammar never reads. Each run of them between two
 //! tokens is written as one gap byte, so `public function` and
 //! `publicfunction` still differ. A blank line, an indent, a space at the end
@@ -107,7 +110,7 @@ use nvs_config::cache::{Digest, content_hash};
 use nvs_diagnostics::{Diagnostics, SourceMap, Span};
 use nvs_syntax::ast::{
     AttributeGroup, ClassMember, ClassMemberKind, DocComment, EnumDecl, Modifier, Param,
-    PropertyHookBody, Stmt, StmtKind, Visibility, is_generator_body,
+    PropertyHookBody, Stmt, StmtKind, Visibility, is_generator_body, returned_property,
 };
 use nvs_syntax::{Trivia, TriviaKind};
 
@@ -949,6 +952,16 @@ impl<'a> Surface<'a> {
                         self.spare
                             .out
                             .push(if is_generator_body(body) { b'g' } else { b'f' });
+                        // A direct call of a method whose body is
+                        // `return $this->p;` is read as `p` by its callers.
+                        if let Some((var, name)) = returned_property(method)
+                            && self.slice(var) == "$this"
+                        {
+                            self.spare.out.push(b'p');
+                            self.spare
+                                .out
+                                .extend_from_slice(self.slice(name).as_bytes());
+                        }
                         self.cut_body(body.span, &mut cuts);
                     }
                     let kind = if method.body.is_some() {

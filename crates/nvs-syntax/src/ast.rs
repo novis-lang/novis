@@ -2785,6 +2785,33 @@ impl AttributeSite {
     }
 }
 
+/// The spans of the variable and of the property of an instance method `m` with
+/// no attribute whose whole body is `return $var->p;`. Where the variable is
+/// `$this`, a direct call of the method is read as the property in place of the
+/// call, so `nvs-types` and the language server's surface row of the method
+/// both read this one answer.
+#[must_use]
+pub fn returned_property(m: &MethodMember) -> Option<(Span, Span)> {
+    if m.modifiers.contains(&Modifier::Static) || !m.attributes.is_empty() {
+        return None;
+    }
+    let [stmt] = &m.body.as_ref()?.stmts[..] else {
+        return None;
+    };
+    let StmtKind::Return(Some(value)) = &stmt.kind else {
+        return None;
+    };
+    let ExprKind::PropertyAccess {
+        object: Receiver::Variable(var),
+        nullsafe: false,
+        property: MemberName::Ident(name),
+    } = &value.kind
+    else {
+        return None;
+    };
+    Some((*var, *name))
+}
+
 /// Whether `body` is a generator's body — `rule:iteration/generators`'s rule that "a
 /// function whose body contains `yield` is a generator".
 ///

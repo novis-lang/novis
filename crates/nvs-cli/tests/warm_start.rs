@@ -1632,6 +1632,148 @@ fn two_programs_that_share_a_library_each_keep_its_record() {
     drop(fs::remove_dir_all(&dir));
 }
 
+/// A library and the two programs `blog.nvs` and `shop.nvs` that require it, in a fresh
+/// directory named for `case`. Each program's text follows its `require` line.
+fn library_tree(case: &str, library: &str, blog: &str, shop: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("warm-start")
+        .join(case);
+    drop(fs::remove_dir_all(&dir));
+    fs::create_dir_all(&dir).expect("the target's scratch directory is writable");
+    write(&dir, "lib.nvs", &format!("<?nvs\n{library}"));
+    for (name, body) in [("blog.nvs", blog), ("shop.nvs", shop)] {
+        write(
+            &dir,
+            name,
+            &format!("<?nvs\nrequire './lib.nvs';\n\n{body}"),
+        );
+    }
+    write(&dir, "nvs.toml", CONFIG);
+    dir
+}
+
+/// What `nvs run program` printed in `dir` with `data`, which must pass.
+fn ran(dir: &Path, data: &Path, program: &str) -> String {
+    let out = nvs(dir, data, &["run", program]);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{program}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).replace("\r\n", "\n")
+}
+
+/// Runs `blog.nvs` and then `shop.nvs` on one data folder, twice, and checks that each prints
+/// what it prints alone. The library's record from one program is never the other's.
+fn each_program_prints_its_own(case: &str, library: &str, programs: [(&str, &str); 2]) {
+    let [(blog, blog_prints), (shop, shop_prints)] = programs;
+    let dir = library_tree(case, library, blog, shop);
+    let data = nvs_repo::scratch_private(&format!("warm-{case}"));
+    for _ in 0..2 {
+        assert_eq!(ran(&dir, &data, "blog.nvs"), blog_prints, "blog.nvs");
+        assert_eq!(ran(&dir, &data, "shop.nvs"), shop_prints, "shop.nvs");
+    }
+    drop(fs::remove_dir_all(&dir));
+}
+
+/// The library of the cases below: `Config::name` calls `label`, which `BlogConfig` overrides.
+const CONFIG_LIBRARY: &str = "abstract class Config {\n    public function name(): string {\n        return $this->label();\n    }\n\n    public function label(): string {\n        return \"base\";\n    }\n}\n\nclass BlogConfig extends Config {\n    public function label(): string {\n        return \"blog\";\n    }\n}\n";
+
+/// A method call in a library is direct where one body answers it. A second program that adds
+/// a subclass with its own body reads the library's record of the first program's graph only
+/// if that record read the classes below `Config`, and it does: the call runs `ShopConfig`'s
+/// body.
+#[test]
+fn a_subclass_another_program_adds_runs_its_own_method() {
+    each_program_prints_its_own(
+        "subclass-of-another-program",
+        CONFIG_LIBRARY,
+        [
+            ("echo (new BlogConfig())->name(), \"\\n\";\n", "blog\n"),
+            (
+                "class ShopConfig extends Config {\n    public function label(): string {\n        return \"shop\";\n    }\n}\n\necho (new ShopConfig())->name(), \"\\n\";\n",
+                "shop\n",
+            ),
+        ],
+    );
+}
+
+/// The same call when the body it runs is a property read: the second program's subclass has
+/// other properties, so a direct call of `BlogConfig::label` would read the wrong slot. The run
+/// calls `ShopConfig`'s own method and passes.
+#[test]
+fn a_subclass_with_other_properties_runs_its_own_method() {
+    let library = CONFIG_LIBRARY.replace(
+        "class BlogConfig extends Config {\n    public function label(): string {\n        return \"blog\";\n    }\n}\n",
+        "class BlogConfig extends Config {\n    public string $tag = \"blog\";\n\n    public function label(): string {\n        return $this->tag;\n    }\n}\n",
+    );
+    each_program_prints_its_own(
+        "subclass-with-other-properties",
+        &library,
+        [
+            ("echo (new BlogConfig())->name(), \"\\n\";\n", "blog\n"),
+            (
+                "class ShopConfig extends Config {\n    public int $count = 123456789;\n\n    public function label(): string {\n        return \"shop\";\n    }\n}\n\necho (new ShopConfig())->name(), \"\\n\";\n",
+                "shop\n",
+            ),
+        ],
+    );
+}
+
+/// `static::LABEL` is read as its value where no class below declares it again. A second program
+/// whose subclass declares it again reads its own value.
+#[test]
+fn a_constant_another_program_declares_again_is_read_from_its_class() {
+    each_program_prints_its_own(
+        "constant-declared-again",
+        "abstract class Config {\n    public const string LABEL = \"base\";\n\n    public function name(): string {\n        return static::LABEL;\n    }\n}\n\nclass BlogConfig extends Config {\n}\n",
+        [
+            ("echo (new BlogConfig())->name(), \"\\n\";\n", "base\n"),
+            (
+                "class ShopConfig extends Config {\n    public const string LABEL = \"shop\";\n}\n\necho (new ShopConfig())->name(), \"\\n\";\n",
+                "shop\n",
+            ),
+        ],
+    );
+}
+
+/// `Core\Program::classes<Plugin>()` in the library lists the classes of the program that runs.
+#[test]
+fn a_class_query_in_a_library_lists_the_classes_of_the_program_that_runs() {
+    each_program_prints_its_own(
+        "class-query-in-a-library",
+        "interface Plugin {\n    public function title(): string;\n}\n\nclass BlogPlugin implements Plugin {\n    public function title(): string {\n        return \"blog\";\n    }\n}\n\nclass Lister {\n    public static function show(): void {\n        foreach (Core\\Program::classes<Plugin>() as var $class) {\n            echo $class->name, \"\\n\";\n        }\n    }\n}\n",
+        [
+            ("Lister::show();\n", "BlogPlugin\n"),
+            (
+                "class ShopPlugin implements Plugin {\n    public function title(): string {\n        return \"shop\";\n    }\n}\n\nLister::show();\n",
+                "BlogPlugin\nShopPlugin\n",
+            ),
+        ],
+    );
+}
+
+/// One program whose edit adds a subclass with its own body: the next run calls that body.
+#[test]
+fn a_subclass_an_edit_adds_runs_its_own_method() {
+    let dir = library_tree(
+        "subclass-an-edit-adds",
+        CONFIG_LIBRARY,
+        "echo (new BlogConfig())->name(), \"\\n\";\n",
+        "",
+    );
+    let data = nvs_repo::scratch_private("warm-subclass-an-edit-adds");
+    assert_eq!(ran(&dir, &data, "blog.nvs"), "blog\n");
+    write(
+        &dir,
+        "blog.nvs",
+        "<?nvs\nrequire './lib.nvs';\n\nclass ShopConfig extends Config {\n    public function label(): string {\n        return \"shop\";\n    }\n}\n\necho (new ShopConfig())->name(), \"\\n\";\n",
+    );
+    assert_eq!(ran(&dir, &data, "blog.nvs"), "shop\n");
+    drop(fs::remove_dir_all(&dir));
+}
+
 /// The ways of starting the tree [`every_command_after_any_other_does_the_work_it_does_after_itself`]
 /// crosses: a program check, a folder check, a run, a test run and a server's start.
 const ORDERED: [&str; 5] = ["check", "folder", "run", "test", "serve"];
