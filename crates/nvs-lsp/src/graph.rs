@@ -271,6 +271,38 @@ struct Stored {
     named: Vec<SourceId>,
     /// The digest of the reads the record gave.
     stamp: blake3::Hash,
+    /// The other records the store lists for the file, newest first, each still a whole
+    /// payload with the ids of the files it names. The check tries them in turn where a read
+    /// of this one moved (`crate::records::put`).
+    others: Vec<(Vec<u8>, Vec<SourceId>)>,
+}
+
+impl Stored {
+    /// The first of `others` whose reads all hold in `surfaces`, with its reads.
+    fn current(
+        others: Vec<(Vec<u8>, Vec<SourceId>)>,
+        surfaces: &Surfaces,
+        graph: &ClassGraph,
+        id: SourceId,
+    ) -> Option<(Reads, Self)> {
+        others.into_iter().find_map(|(payload, named)| {
+            let record = crate::records::decode(&payload)?;
+            let uses = FileOutput::decode_uses(record.uses)?;
+            let reads = Reads::from_hashes(record.reads);
+            if surfaces.moved(graph, id, &uses, &reads).is_some() {
+                return None;
+            }
+            let stored = Self {
+                uses,
+                output: record.output.to_vec(),
+                facts: record.facts.to_vec(),
+                named,
+                stamp: reads.digest(),
+                others: Vec::new(),
+            };
+            Some((reads, stored))
+        })
+    }
 }
 
 /// What one request's program read: the hash of every row with what every
@@ -646,12 +678,19 @@ impl Graph {
             // only where no read moved, so a file checked again costs no
             // decode.
             if self.checks.get(id).is_none()
-                && let Some(stored) = self.stored.remove(&id)
+                && let Some(mut stored) = self.stored.remove(&id)
                 && let Some(recorded) = self.reads.get(&id)
             {
+                // Another record the store lists for the file, written by another program
+                // that read it with other rows, may hold where this one's reads moved.
                 if let Some(read) = surfaces.moved(graph, id, &stored.uses, recorded) {
-                    why.insert(id, Some(read));
-                    continue;
+                    let others = std::mem::take(&mut stored.others);
+                    let Some((reads, other)) = Stored::current(others, &surfaces, graph, id) else {
+                        why.insert(id, Some(read));
+                        continue;
+                    };
+                    self.reads.insert(id, reads);
+                    stored = other;
                 }
                 let interner = Arc::make_mut(&mut self.interner);
                 let want = wants(id);
@@ -1164,8 +1203,10 @@ impl Graph {
     /// facts, still encoded, naming the files `named`. The next
     /// [`check`](Self::check) compares the reads as it compares any other
     /// output's, and decodes `rest` into the graph's interner only where none
-    /// moved. A file whose reads moved is checked again, and its output is
-    /// never decoded.
+    /// moved. Where one moved, it tries each of `others`, the other records
+    /// the store lists for the file, each a whole payload with the ids of the
+    /// files it names, and keeps the first whose reads all hold. A file whose
+    /// reads moved in every record is checked again, and no output is decoded.
     pub fn seed(
         &mut self,
         id: SourceId,
@@ -1173,6 +1214,7 @@ impl Graph {
         uses: nvs_hir::Uses,
         rest: [Vec<u8>; 2],
         named: Vec<SourceId>,
+        others: Vec<(Vec<u8>, Vec<SourceId>)>,
     ) {
         let [output, facts] = rest;
         let reads = Reads::from_hashes(reads);
@@ -1188,6 +1230,7 @@ impl Graph {
                 facts,
                 named,
                 stamp,
+                others,
             },
         );
         self.reads.insert(id, reads);

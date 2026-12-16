@@ -206,9 +206,10 @@ impl Settings {
         }
     }
 
-    /// The lowering a part of this compile is keyed under.
-    const fn lowers(self) -> crate::cache::record::Lowers {
-        crate::cache::record::Lowers::emitting(self.lowers_tests())
+    /// The lowering a part of this compile is keyed under: with test code or without, and
+    /// placed per file or in one mapping.
+    pub(crate) fn lowers(self) -> crate::cache::record::Lowers {
+        crate::cache::record::Lowers::emitting(self.lowers_tests(), self.per_file())
     }
 
     /// Whether a file's lowered part may be reused.
@@ -980,7 +981,7 @@ mod tests {
         // The table of `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`'s paragraph
         // on the one back end, one row per command.
         assert_eq!(
-            row(Settings::run(ALLOW,None)),
+            row(Settings::run(ALLOW, None)),
             (
                 "run",
                 false,
@@ -991,7 +992,7 @@ mod tests {
             )
         );
         assert_eq!(
-            row(Settings::serve(ALLOW,true, None)),
+            row(Settings::serve(ALLOW, true, None)),
             (
                 "serve",
                 false,
@@ -1002,7 +1003,7 @@ mod tests {
             )
         );
         assert_eq!(
-            row(Settings::serve(ALLOW,false, None)),
+            row(Settings::serve(ALLOW, false, None)),
             (
                 "serve",
                 false,
@@ -1013,7 +1014,7 @@ mod tests {
             )
         );
         assert_eq!(
-            row(Settings::test(ALLOW,None)),
+            row(Settings::test(ALLOW, None)),
             (
                 "test",
                 true,
@@ -1024,7 +1025,7 @@ mod tests {
             )
         );
         assert_eq!(
-            row(Settings::test(ALLOW,None).watched()),
+            row(Settings::test(ALLOW, None).watched()),
             (
                 "test",
                 true,
@@ -1037,29 +1038,29 @@ mod tests {
         assert_eq!(Kind::Build.name(), "build");
 
         // Where each command's code is placed per file.
-        assert!(Settings::serve(ALLOW,true, None).per_file());
-        assert!(!Settings::serve(ALLOW,false, None).per_file());
-        assert!(Settings::test(ALLOW,None).watched().per_file());
+        assert!(Settings::serve(ALLOW, true, None).per_file());
+        assert!(!Settings::serve(ALLOW, false, None).per_file());
+        assert!(Settings::test(ALLOW, None).watched().per_file());
 
         // A reason to lower the whole program is the caller's, and stops every part's reuse.
         assert_eq!(
-            Settings::serve(ALLOW,false, Some(Whole::Coverage)).whole,
+            Settings::serve(ALLOW, false, Some(Whole::Coverage)).whole,
             Some(Whole::Coverage)
         );
         assert_eq!(
-            Settings::test(ALLOW,Some(Whole::Mutation)).watched().whole,
+            Settings::test(ALLOW, Some(Whole::Mutation)).watched().whole,
             Some(Whole::Mutation)
         );
-        assert!(!Settings::run(ALLOW,Some(Whole::Dump)).reuses_parts());
-        assert!(!Settings::serve(ALLOW,false, None).reuses_parts());
-        assert!(Settings::serve(ALLOW,true, None).reuses_parts());
-        assert!(Settings::test(ALLOW,None).reuses_parts());
+        assert!(!Settings::run(ALLOW, Some(Whole::Dump)).reuses_parts());
+        assert!(!Settings::serve(ALLOW, false, None).reuses_parts());
+        assert!(Settings::serve(ALLOW, true, None).reuses_parts());
+        assert!(Settings::test(ALLOW, None).reuses_parts());
         assert!(matches!(
-            Settings::test(ALLOW,None).lowers_tests(),
+            Settings::test(ALLOW, None).lowers_tests(),
             nvs_ir::lower::Tests::Lower
         ));
         assert!(matches!(
-            Settings::run(ALLOW,None).lowers_tests(),
+            Settings::run(ALLOW, None).lowers_tests(),
             nvs_ir::lower::Tests::Omit
         ));
     }

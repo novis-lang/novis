@@ -4,9 +4,10 @@ The on-disk artifact cache is a fan-out directory of content-addressed files:
 <cache_dir>/<key[0:2]>/<key[2:]>.nvsc
 ```
 
-**The unit of code is a source file, under a small program list.** Four kinds of file share the
-path scheme, the header, the verify and the eviction, and each payload opens with a magic of its own
-(`NVSE`, `NVSL`, `NVSH`, `NVSR`), so no one of them decodes as another:
+**The unit of code is a source file, under a small program list.** Every kind of file below shares
+the path scheme, the header, the verify and the eviction, and each payload opens with a magic of its
+own (`NVSE`, `NVSL`, `NVSH`, `NVSR`, `NVSK` and the manifest's), so no one of them decodes as
+another:
 
 - **A source file's entry** holds the machine code of every function whose first statement is in
   that file, each under its own key, and the literals they reach. Its key is
@@ -25,14 +26,29 @@ path scheme, the header, the verify and the eviction, and each payload opens wit
   The front-end key is the one `nvs_lsp::records::front` builds for every command and the
   editor: the digest of the extension set and every `[[restrict]]` entry the check read, folded
   with the file's package and its `autoload` features where it has them. It holds no grant line:
-  the grant pass below decides each grant after the check, on every start. A process that has parsed the file knows every part of the key, so it finds
-  the record without a hint. An edit to the file moves its key, so a record is never replaced, and
-  an old one leaves the store by eviction.
+  the grant pass below decides each grant after the check, on every start. A process that has
+  parsed the file knows every part of the key, so it finds the record without a hint.
+- **A record's key holds a list, `NVSK`, of the records kept for it** (`nvs_lsp::records::put`).
+  The key does not cover the rows the check read in other files, so a library two programs read
+  with other rows has a valid record for each. A record is stored under
+  `BLAKE3("nvs file record entry" ‖ key ‖ BLAKE3(its reads))`, and the list names the digest of
+  each record's reads, newest first, at most 8. A start reads every listed record and keeps the
+  first whose reads all hold, so neither program replaces the other's record. The list is
+  replaced by the same rename as the hint; a record under its reads digest is the same bytes
+  whoever writes it. An edit to the file moves its key, and an old record leaves the store by
+  eviction. **Cost:** on disk, one record per distinct read set of a file, which grows with
+  programs and never with runs; per start, one store read per listed record.
 - **A file's lowered part and a program's** are records of the same shape with no reads, under
-  `BLAKE3(BLAKE3("nvs lowered part" ‖ lowering key) ‖ env_hash)` and
-  `BLAKE3(BLAKE3("nvs lowered program" ‖ each lowering key) ‖ env_hash)`. A lowering key covers
-  the file's text, its canonical path, every row of the program and the grants digest below, so
-  these too are never replaced.
+  `BLAKE3(BLAKE3("nvs lowered part" ‖ lowering key) ‖ env_hash)` and, for the program, a key over
+  the lowering's marker and every file's canonical path in order. A lowering key covers the
+  file's text, its canonical path, every row of the program and the grants digest below, and
+  both keys start with the lowering's marker: test code or none, `nvs check`'s, and code placed
+  per file or in one mapping. A development server under `[opcache] incremental` places code per
+  file and takes each function's IR digest from its own code records, so its parts are keyed
+  apart from `nvs run`'s, and neither command replaces the other's. `nvs run`, `nvs build` and
+  a production server lower alike and share their parts. **Cost on disk:** a program run, tested,
+  checked and served in development keeps four parts per file. The program part's key is not its
+  content, so a lowering of the same files replaces it by the same rename.
 - **A program's manifest** of every read its start made, and **a program's copy and form
   warnings**, are the other two payloads
   (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end` gives their keys and contents). A

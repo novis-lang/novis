@@ -16,12 +16,13 @@
 
 mod large;
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 /// How long a server has to write its `program loaded` record before the case fails.
 const BOUND: Duration = Duration::from_secs(60);
@@ -1518,6 +1519,207 @@ fn a_damaged_or_foreign_record_is_a_miss() {
         "every record is a miss"
     );
     assert_eq!(warm.stdout, cold.stdout, "the same report");
+    drop(fs::remove_dir_all(&dir));
+}
+
+/// How many times each file of a store was written, counted between the commands of a case. A
+/// file that is new, or whose modification time moved, was written once more.
+#[derive(Default)]
+struct Writes {
+    seen: BTreeMap<PathBuf, SystemTime>,
+    count: BTreeMap<PathBuf, usize>,
+}
+
+impl Writes {
+    /// Counts each file under `dir` written since the last call.
+    fn take(&mut self, dir: &Path) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.map_while(Result::ok) {
+            let path = entry.path();
+            if path.is_dir() {
+                self.take(&path);
+                continue;
+            }
+            let Ok(modified) = entry.metadata().and_then(|meta| meta.modified()) else {
+                continue;
+            };
+            if self.seen.insert(path.clone(), modified) != Some(modified) {
+                *self.count.entry(path).or_default() += 1;
+            }
+        }
+    }
+
+    /// Each file written more than once since the counts were cleared, with its payload's magic
+    /// and its count, and the counts cleared.
+    fn twice(&mut self) -> Vec<String> {
+        let twice = self
+            .count
+            .iter()
+            .filter(|(_, count)| **count > 1)
+            .map(|(path, count)| {
+                let magic = fs::read(path)
+                    .ok()
+                    .and_then(|bytes| bytes.get(HEADER..HEADER + 4).map(<[u8]>::to_vec))
+                    .unwrap_or_default();
+                format!("{} {count}x", String::from_utf8_lossy(&magic))
+            })
+            .collect();
+        self.count.clear();
+        twice
+    }
+}
+
+/// The library `lib.nvs` and the two programs `blog.nvs` and `shop.nvs` that load it. The
+/// library calls `Site::name`, and each program declares `Site` with another signature, so the
+/// library's check reads another row in each program.
+fn shared_library_tree(case: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("warm-start")
+        .join(case);
+    drop(fs::remove_dir_all(&dir));
+    fs::create_dir_all(&dir).expect("the target's scratch directory is writable");
+    write(
+        &dir,
+        "lib.nvs",
+        "<?nvs\nclass Lib {\n    public static function show(): string {\n        return Site::name();\n    }\n}\n",
+    );
+    for (name, params) in [("blog", ""), ("shop", "int $n = 0")] {
+        write(
+            &dir,
+            &format!("{name}.nvs"),
+            &format!(
+                "<?nvs\nrequire './lib.nvs';\n\nclass Site {{\n    public static function name({params}): string {{\n        return \"{name}\";\n    }}\n}}\n\necho Lib::show(), \"\\n\";\n"
+            ),
+        );
+    }
+    write(&dir, "nvs.toml", CONFIG);
+    dir
+}
+
+/// Two programs that share a library read other rows through it, so the library has a record
+/// for each. Checking the two in turn keeps both: once each was checked, a check of either
+/// checks no file and writes no record.
+#[test]
+fn two_programs_that_share_a_library_each_keep_its_record() {
+    let dir = shared_library_tree("two-programs");
+    let data = nvs_repo::scratch_private("warm-two-programs");
+    let check = |program: &str| {
+        let out = nvs(&dir, &data, &["check", "--count", program]);
+        let line = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert_eq!(out.status.code(), Some(0), "{line}");
+        (compiled(&out, "checked"), compiled(&out, "records"), line)
+    };
+    let (checked, _, line) = check("blog.nvs");
+    assert_eq!(checked, 2, "both files, cold: {line}");
+    let (checked, _, line) = check("shop.nvs");
+    assert_eq!(checked, 2, "the library reads another row: {line}");
+    for _ in 0..2 {
+        for program in ["blog.nvs", "shop.nvs"] {
+            let (checked, records, line) = check(program);
+            assert_eq!(checked, 0, "{program} checks no file: {line}");
+            assert_eq!(records, 2, "{program} reads both records: {line}");
+        }
+    }
+    let mut found = Vec::new();
+    records(&data.join("cache"), &mut found);
+    assert_eq!(
+        found.len(),
+        4,
+        "one record per program and two of the library: {found:?}"
+    );
+    drop(fs::remove_dir_all(&dir));
+}
+
+/// The three texts of part 5 the turns of [`run_test_and_serve_in_turn_write_each_part_once`]
+/// write. Each keeps the method's value, so the test still passes.
+const TURN_BODIES: [&str; 3] = [
+    "5 + Part4::value()",
+    "(Part4::value() + 5)",
+    "Part4::value() + 5",
+];
+
+/// `nvs run`, `nvs test` and a server's start, in turn, after each of three edits to one body.
+/// Every file of the store is written once in a turn at most: no command replaces what another
+/// command of the same turn wrote.
+#[test]
+fn run_test_and_serve_in_turn_write_each_part_once() {
+    let parts = SIZES[0];
+    let dir = tree("in-turn", parts);
+    let data = nvs_repo::scratch_private_for_socket("t", "run/serve-99999-1700000000000.new");
+    let cache = data.path().join("cache");
+    let mut writes = Writes::default();
+    for (turn, body) in std::iter::once(None)
+        .chain(TURN_BODIES.map(Some))
+        .enumerate()
+    {
+        if let Some(body) = body {
+            write(
+                &dir,
+                "part5.nvs",
+                &part(5, 5).replace("Part4::value() + 5", body),
+            );
+        }
+        passes(&dir, data.path(), &["run", "app.nvs"]);
+        writes.take(&cache);
+        passes(&dir, data.path(), &["test", "app_test.nvs"]);
+        writes.take(&cache);
+        Served::start(&dir, data.path()).loaded();
+        writes.take(&cache);
+        assert_eq!(
+            writes.twice(),
+            Vec::<String>::new(),
+            "written twice in turn {turn}"
+        );
+    }
+    drop(fs::remove_dir_all(&dir));
+}
+
+/// After one body edit, `nvs run`, a development server's start and `nvs test` each lower the
+/// edited file alone and check no file the run checked. A server places its code per file, so
+/// its parts and hint are keyed apart from the run's, and none of the three replaces what
+/// another wrote: a second start of each writes nothing.
+#[test]
+fn no_command_replaces_another_commands_program_part_or_hint() {
+    let parts = SIZES[0];
+    let dir = tree("no-replace", parts);
+    let data = nvs_repo::scratch_private_for_socket("n", "run/serve-99999-1700000000000.new");
+    let cache = data.path().join("cache");
+    passes(&dir, data.path(), &["run", "app.nvs"]);
+    passes(&dir, data.path(), &["test", "app_test.nvs"]);
+    Served::start(&dir, data.path()).loaded();
+    let mut writes = Writes::default();
+    writes.take(&cache);
+    writes.twice();
+    write(
+        &dir,
+        "part5.nvs",
+        &part(5, 5).replace("Part4::value() + 5", TURN_BODIES[0]),
+    );
+    let run = passes(&dir, data.path(), &["run", "--count", "app.nvs"]);
+    let line = String::from_utf8_lossy(&run.stderr);
+    assert_eq!(compiled(&run, "lowered"), 1, "the edited file: {line}");
+    writes.take(&cache);
+    let served = Served::start(&dir, data.path()).loaded();
+    assert_eq!(recorded(&served, "lowered"), 1, "the edited file: {served}");
+    assert_eq!(
+        recorded(&served, "checked"),
+        0,
+        "the run checked it: {served}"
+    );
+    writes.take(&cache);
+    let test = passes(&dir, data.path(), &["test", "--count", "app_test.nvs"]);
+    let line = String::from_utf8_lossy(&test.stderr);
+    assert_eq!(compiled(&test, "lowered"), 1, "the edited file: {line}");
+    assert_eq!(compiled(&test, "checked"), 0, "the run checked it: {line}");
+    writes.take(&cache);
+    // A second start of each way misses no manifest, so each writes nothing.
+    passes(&dir, data.path(), &["run", "app.nvs"]);
+    passes(&dir, data.path(), &["test", "app_test.nvs"]);
+    Served::start(&dir, data.path()).loaded();
+    writes.take(&cache);
+    assert_eq!(writes.twice(), Vec::<String>::new(), "a file written twice");
     drop(fs::remove_dir_all(&dir));
 }
 

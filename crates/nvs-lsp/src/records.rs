@@ -35,6 +35,20 @@
 //! environment. The whole inventory is
 //! `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`'s.
 //!
+//! **A key lists a record per read set.** The key does not cover the rows of the other files a
+//! check read, so a library two programs read with other rows has a valid record for each. A
+//! record is stored under its key and the digest of its reads, and the key holds the list of
+//! those digests, newest first, at most [`KEPT`] ([`put`]):
+//!
+//! ```text
+//! list = "NVSK" | count: u32 | reads digest: [u8; 32]*
+//! ```
+//!
+//! [`seed`] reads every listed record, and the graph takes the first whose reads all hold. So
+//! two programs checked in turn each find their own record, and neither replaces the other's.
+//! **Cost:** per start, one store read per listed record; on disk, one record per distinct read
+//! set, which grows with programs and never with runs.
+//!
 //! **A record is a miss, never an error**, where the store has none, it does not decode, or it
 //! names a file this process did not load. The file is then checked as a cold process checks it.
 //! A record found is not trusted further than its reads: the graph compares them as it compares
@@ -63,15 +77,101 @@ type FileKey = (PathBuf, [u8; 32]);
 /// The magic a record opens with.
 pub const MAGIC: [u8; 4] = *b"NVSR";
 
+/// The magic of the list a record's key holds ([`put`]).
+pub const LIST_MAGIC: [u8; 4] = *b"NVSK";
+
+/// How many records one key lists, newest first.
+pub const KEPT: usize = 8;
+
 /// Where records are kept between analyses. `nvs lsp`, `nvs check` and `nvs serve` keep them in
 /// the data folder's store. A store that fails a read or a write loses a record, and the next
 /// analysis checks that file again.
 pub trait Store: Send + Sync + std::fmt::Debug {
     /// The payload stored under `key`, or `None`.
     fn load(&self, key: &[u8; 32]) -> Option<Vec<u8>>;
-    /// Stores `payload` under `key`, over any payload already there. A record is stored only
-    /// for a file checked again, so a record under the same key is stale.
+    /// Stores `payload` under `key`, over any payload already there. [`put`] replaces the list
+    /// under a record's key this way, and a record under its reads digest is the same bytes
+    /// whoever writes it.
     fn store(&self, key: &[u8; 32], payload: &[u8]);
+}
+
+/// The key a record is stored under: its [`key`] and the digest of its recorded reads.
+fn entry_key(key: &[u8; 32], reads: &[u8; 32]) -> [u8; 32] {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(b"nvs file record entry\0");
+    hasher.update(key);
+    hasher.update(reads);
+    *hasher.finalize().as_bytes()
+}
+
+/// The digest of a record's recorded reads, read from its `payload` without decoding the rest.
+/// `None` for a payload [`encode`] did not write.
+fn reads_digest(payload: &[u8]) -> Option<[u8; 32]> {
+    let mut r = Reader(payload);
+    (r.take(4)? == MAGIC).then_some(())?;
+    let count = r.len()?;
+    let reads = r.take(count.checked_mul(32)?)?;
+    Some(*blake3::hash(reads).as_bytes())
+}
+
+/// The reads digests a list payload names, newest first, or `None` for a payload that is not
+/// a whole list.
+fn decode_list(payload: &[u8]) -> Option<Vec<[u8; 32]>> {
+    let mut r = Reader(payload);
+    (r.take(4)? == LIST_MAGIC).then_some(())?;
+    let count = r.len()?;
+    (count <= KEPT).then_some(())?;
+    let mut list = Vec::with_capacity(count);
+    for _ in 0..count {
+        list.push(r.take(32)?.try_into().ok()?);
+    }
+    r.0.is_empty().then_some(list)
+}
+
+/// Stores the record `payload` of the file whose record key is `key`, under `key` and its reads
+/// digest, and puts that digest first in the list under `key`. The list keeps the [`KEPT`]
+/// newest, so two programs that read a shared file with other rows each keep that file's
+/// record, and no start replaces the other's (`rule:packaging/an-artifact-is-one-immutable-content-addressed-file`).
+/// A list that is already headed by this digest is not written again. A payload [`encode`] did
+/// not write is not stored.
+///
+/// Two writers that update one list at once can lose one entry, and that record is then a
+/// miss, never a wrong result. **Cost:** one more read and one more write per record written;
+/// on disk, one record per distinct read set of a file, at most [`KEPT`].
+pub fn put(store: &dyn Store, key: &[u8; 32], payload: &[u8]) {
+    let Some(digest) = reads_digest(payload) else {
+        return;
+    };
+    store.store(&entry_key(key, &digest), payload);
+    let mut list = store
+        .load(key)
+        .and_then(|found| decode_list(&found))
+        .unwrap_or_default();
+    if list.first() == Some(&digest) {
+        return;
+    }
+    list.retain(|listed| *listed != digest);
+    list.insert(0, digest);
+    list.truncate(KEPT);
+    let mut out = Vec::with_capacity(8 + 32 * list.len());
+    out.extend_from_slice(&LIST_MAGIC);
+    // At most `KEPT` entries, so the count fits.
+    out.extend_from_slice(&u32::try_from(list.len()).unwrap_or(0).to_le_bytes());
+    for listed in &list {
+        out.extend_from_slice(listed);
+    }
+    store.store(key, &out);
+}
+
+/// Each record the list under `key` names that the store still has, newest first. A listed
+/// record that is missing is left out.
+fn listed(store: &dyn Store, key: &[u8; 32]) -> Vec<Vec<u8>> {
+    let Some(list) = store.load(key).and_then(|found| decode_list(&found)) else {
+        return Vec::new();
+    };
+    list.iter()
+        .filter_map(|digest| store.load(&entry_key(key, digest)))
+        .collect()
 }
 
 /// The digest of an extension set: the debug text of each manifest, in load order, written
@@ -322,31 +422,35 @@ pub fn seed(
         if session.has_output(*id) {
             continue;
         }
-        let Some(found) = store.load(&key(path, text, &front.of(*id))) else {
-            continue;
-        };
-        let Some(record) = decode(&found) else {
-            continue;
-        };
-        let Some(named) = record
-            .paths
-            .iter()
-            .map(|path| ids.get(path.as_path()).copied())
-            .collect::<Option<Vec<SourceId>>>()
-        else {
-            continue;
-        };
-        let Some(uses) = FileOutput::decode_uses(record.uses) else {
-            continue;
-        };
-        session.seed(
-            *id,
-            record.reads,
-            uses,
-            [record.output.to_vec(), record.facts.to_vec()],
-            named,
-        );
-        kept += 1;
+        // Each listed record that decodes and names only files this process loaded, newest
+        // first. The newest is seeded, and the graph tries the others where its reads moved.
+        let mut found: Vec<(Vec<u8>, Vec<SourceId>)> =
+            listed(store, &key(path, text, &front.of(*id)))
+                .into_iter()
+                .filter_map(|payload| {
+                    let named = decode(&payload)?
+                        .paths
+                        .iter()
+                        .map(|path| ids.get(path.as_path()).copied())
+                        .collect::<Option<Vec<SourceId>>>()?;
+                    Some((payload, named))
+                })
+                .collect();
+        found.reverse();
+        // The newest whose `uses` decode, and the ones after it.
+        while let Some((payload, named)) = found.pop() {
+            let Some(record) = decode(&payload) else {
+                continue;
+            };
+            let Some(uses) = FileOutput::decode_uses(record.uses) else {
+                continue;
+            };
+            let rest = [record.output.to_vec(), record.facts.to_vec()];
+            found.reverse();
+            session.seed(*id, record.reads, uses, rest, named, found);
+            kept += 1;
+            break;
+        }
     }
     kept
 }

@@ -1352,9 +1352,10 @@ pub(crate) struct Looked {
     /// have under the file's lowering key, so the check decodes the expression facts of
     /// those files alone. The parts the store gave are left in [`Self::parts`].
     pub(crate) lowers_parts: bool,
-    /// Where set, the caller lowers the program's test code (`nvs test`), so the parts the
-    /// check finds are the test parts, keyed apart from a run's.
-    pub(crate) lowers_tests: bool,
+    /// The lowering the caller's parts are keyed under (`back_end::Settings::lowers`): with
+    /// the program's test code for `nvs test`, and placed per file for a development server,
+    /// so the parts the check finds are the ones the lowering reads.
+    pub(crate) lowers: cache::record::Lowers,
     /// Where set, the caller lowers nothing (`nvs build --compile`), so the check decodes no
     /// file's expression facts.
     pub(crate) lowers_nothing: bool,
@@ -1559,11 +1560,9 @@ fn front_end_in(
     let lowers_nothing = looked
         .as_deref()
         .is_some_and(|looked| looked.lowers_nothing);
-    let lowers_tests = if looked.as_deref().is_some_and(|looked| looked.lowers_tests) {
-        nvs_ir::lower::Tests::Lower
-    } else {
-        nvs_ir::lower::Tests::Omit
-    };
+    let lowers = looked
+        .as_deref()
+        .map_or_else(Default::default, |looked| looked.lowers);
     // The session's hash of every row, read after this run's check: what each
     // file's lowering reads besides its own text.
     let mut rows;
@@ -1705,7 +1704,7 @@ fn front_end_in(
                     &namespace_grants,
                     &files,
                     &canonical,
-                    cache::record::Lowers::emitting(lowers_tests),
+                    lowers,
                 )?;
                 let wanted = parts.wanted(&files);
                 found = Some(parts);
@@ -2780,19 +2779,22 @@ fn run_run(
     // `nvs run`'s back end settings: one mapping, nothing kept, and every write made before
     // the program runs. A dump, the debugger, a fault, coverage and the type checks lower the
     // whole program.
-    let settings = back_end::Settings::run(backtracking, if dump_ir || dump_asm {
-        Some(back_end::Whole::Dump)
-    } else if debug.is_some() {
-        Some(back_end::Whole::Debugger)
-    } else if fault_inject.is_some() {
-        Some(back_end::Whole::Fault)
-    } else if coverage {
-        Some(back_end::Whole::Coverage)
-    } else if nvs_codegen::is_checking_types() {
-        Some(back_end::Whole::TypeChecks)
-    } else {
-        None
-    });
+    let settings = back_end::Settings::run(
+        backtracking,
+        if dump_ir || dump_asm {
+            Some(back_end::Whole::Dump)
+        } else if debug.is_some() {
+            Some(back_end::Whole::Debugger)
+        } else if fault_inject.is_some() {
+            Some(back_end::Whole::Fault)
+        } else if coverage {
+            Some(back_end::Whole::Coverage)
+        } else if nvs_codegen::is_checking_types() {
+            Some(back_end::Whole::TypeChecks)
+        } else {
+            None
+        },
+    );
     let (hit, miss) = match store.as_ref().filter(|_| reads_whole) {
         Some(store) => match whole::hit_placed(store, settings, path, count, &extensions) {
             Ok(hit) => (Some(hit), None),
@@ -4156,7 +4158,8 @@ fn watch_program_tests(
         looked.store = cache::from_config(&tree.snapshot.config);
         // The front end takes the store, so whether there is one is read before it runs.
         let stored = looked.store.is_some();
-        looked.lowers_tests = true;
+        // A watch places its code per file (`back_end::Settings::watched`).
+        looked.lowers = cache::record::Lowers::TestPlaced;
         let checked = program.front_end(
             setup.manifests.clone(),
             setup.backtracking,
@@ -4338,7 +4341,7 @@ fn run_program_pass(
     // lacks, since the suite's lowering reads only those, as `nvs run`'s does.
     let settings = runner::settings(&flags, coverage, setup.backtracking);
     looked.lowers_parts = store.is_some() && settings.reuses_parts();
-    looked.lowers_tests = settings.tests;
+    looked.lowers = settings.lowers();
     let mut miss = None;
     if let Some((store, entry)) = whole_store {
         match whole::hit_placed(store, settings, entry, flags.count, &setup.manifests) {

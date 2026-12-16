@@ -441,7 +441,7 @@ impl Documents {
                 return true;
             }
             if let Some((key, payload)) = crate::records::of_file(&session, id, path, text, front) {
-                store.store(&key, &payload);
+                crate::records::put(store.as_ref(), &key, &payload);
             }
             false
         });

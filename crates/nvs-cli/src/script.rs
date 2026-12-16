@@ -3350,6 +3350,7 @@ impl Compiler {
         // so the check decodes the expression facts only of the files the store has no part
         // for. A debugged, counted or checked build lowers the whole program, so it wants all.
         let settings = self.back_end_settings();
+        looked.lowers = settings.lowers();
         looked.lowers_parts = settings.reuses_parts()
             && !self
                 .kept_for(written)

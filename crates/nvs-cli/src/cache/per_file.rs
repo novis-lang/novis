@@ -1,9 +1,10 @@
 //! The per-file store: machine code kept one file per source file under a small program list, and
 //! placed again function by function (`rule:packaging/an-artifact-is-one-immutable-content-addressed-file`).
 //!
-//! Six payloads share the store's header, its verify and its eviction, and each opens with a
+//! Seven payloads share the store's header, its verify and its eviction, and each opens with a
 //! magic of its own so no one of them decodes as another. A source file's record of what its
-//! last check proved, and its lowered part with its copy and form warnings, are [`record`]'s,
+//! last check proved, the list of those records under its key (`NVSK`), and its lowered part
+//! with its copy and form warnings, are [`record`]'s,
 //! and a program's manifest of every read is [`manifest`]'s. The other four are these:
 //!
 //! ```text
@@ -102,6 +103,8 @@ const HINT_MAGIC: [u8; 4] = *b"NVSH";
 const CODE_RECORDS_MAGIC: [u8; 4] = *b"NVSC";
 /// The magic a source file's record opens with (`nvs_lsp::records`).
 const RECORD_MAGIC: [u8; 4] = nvs_lsp::records::MAGIC;
+/// The magic of the list a source file's record key holds (`nvs_lsp::records::put`).
+const RECORD_LIST_MAGIC: [u8; 4] = nvs_lsp::records::LIST_MAGIC;
 
 pub(crate) mod manifest;
 pub(crate) mod record;
@@ -367,6 +370,8 @@ pub(crate) enum Kind {
     Hint,
     /// A source file's record.
     Record,
+    /// The list of a source file's records, under the record's key.
+    RecordList,
     /// A program's manifest ([`manifest`]).
     Manifest,
 }
@@ -379,6 +384,7 @@ impl Kind {
             magic if magic == LIST_MAGIC => Some(Self::List),
             magic if magic == HINT_MAGIC => Some(Self::Hint),
             magic if magic == RECORD_MAGIC => Some(Self::Record),
+            magic if magic == RECORD_LIST_MAGIC => Some(Self::RecordList),
             magic if magic == manifest::MAGIC => Some(Self::Manifest),
             _ => None,
         }

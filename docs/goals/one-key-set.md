@@ -26,7 +26,7 @@ stages:
     context: [crates/nvs-lsp/src/document.rs, crates/nvs-lsp/src/server.rs, docs/rules/programs/memory-comes-back-to-its-baseline.md, docs/rules/ide/one-change-graph-answers-every-caller.md]
   - id: 6
     title: "no two commands or programs replace each other's stored files"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/cache/per_file.rs, crates/nvs-cli/src/cache.rs, docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md, crates/nvs-cli/tests/warm_start.rs]
   - id: 7
     title: "a command after any other does the work it does after itself, and the floor holds it"
@@ -313,6 +313,15 @@ on disk, one record per distinct read set, so it grows with programs, never with
 up to 8 small reads for a file whose reads moved in every kept record. Fallback: none needed; a
 listed record that is missing or does not decode is a miss
 (`rule:packaging/a-bad-cache-entry-is-a-miss-never-an-error`).
+Stage 6 built it as `nvs_lsp::records::put` and `seed`, with the list's own magic `NVSK`
+(`crates/nvs-lsp/src/records.rs`). Every writer goes through `put`: the CLI's `Records::write` and
+`record::write`, and the editor's `save_settled`. `seed` reads every listed record at once and
+keeps the others beside the newest (`Stored::others`, `crates/nvs-lsp/src/graph.rs`); the graph
+takes the first whose reads hold where the newest's moved. So the cost per start is one store read
+per listed record, not only for a file whose reads moved: a lazy read would need the session to
+keep the store, and most files list one record. No format number moved: an old record under its
+key is not a list, so it is a miss. `put` costs one more read and one more write per record
+written, so `check_command`'s `count_reports_file_system_work` pins 5 reads and 7 writes.
 
 **The other stored files whose key is not their content.** one-back-end already keys every test part
 apart from a run part, a file's and the program's, with the marker `nvs test\0` (its § *Tests in
@@ -325,6 +334,15 @@ pairs still differ after one-back-end, and only those are keyed apart. class-que
 digest stays in the function key and the manifest, unchanged by any key this goal rewrites. The
 manifest stays one per way of starting a program
 (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`).
+Stage 6's count named one pair: `nvs run` and a development server under `[opcache] incremental`.
+The server places code per file and takes each part's IR digests from its own code records, so
+each start failed the other's stubs, lowered every file and replaced every file part and the
+program part (22 of 22 on the 20-part tree). No hint and no check record of the three commands
+was written twice. So the fold is the placement, not the command kind: `Lowers` gained `Placed`
+and `TestPlaced` (`nvs test --watch`), whose marker `nvs placed\0` follows the test marker, and
+both `lowering_keys` and `program_key` take it. `nvs run`, `nvs build` and a production server
+lower alike and keep sharing. The hint is unchanged. The front end's pre-walk takes the same
+lowering from `Looked::lowers`, set from `back_end::Settings::lowers`.
 
 **The rules this goal rewrites,** each in the stage that lands it, with its chapter mirror
 (`docs/rules/packaging.md`, `docs/rules/ide.md`) in the same commit:
@@ -543,19 +561,19 @@ session adds each one the inventory lacks.
 **Does:** § *A record is kept per read set* and § *The other stored files whose key is not their
 content*.
 
-- [ ] Count first: on the tree `warm_start.rs:54` builds, alternate `nvs run`, `nvs test` and a
+- [x] Count first: on the tree `warm_start.rs:54` builds, alternate `nvs run`, `nvs test` and a
   server start three times, and two programs that share a library, and count each store write by key.
   Name in the handoff which keys are written more than once.
-- [ ] `crates/nvs-cli/src/cache/per_file/record.rs:66` and `crates/nvs-lsp/src/records.rs:199`: a
+- [x] `crates/nvs-cli/src/cache/per_file/record.rs:66` and `crates/nvs-lsp/src/records.rs:199`: a
   record is stored under its key and its reads digest, and the key holds the list of 8.
   `crates/nvs-lsp/src/records.rs:219`: `seed` tries each listed record. The format number moves.
-- [ ] `crates/nvs-cli/src/cache/per_file/record.rs:166`: the program part's key folds the command kind
+- [x] `crates/nvs-cli/src/cache/per_file/record.rs:166`: the program part's key folds the command kind
   and `[opcache] incremental`, for the pairs the count named; one-back-end's test marker stays as it
   is. `crates/nvs-cli/src/cache/per_file.rs:325` and `:340`: the hint, for the same pairs only.
-- [ ] `crates/nvs-cli/tests/warm_start.rs:940`: the three tests of the check `no-replace`, beside
+- [x] `crates/nvs-cli/tests/warm_start.rs:940`: the three tests of the check `no-replace`, beside
   `a_damaged_or_foreign_record_is_a_miss`. Then `cargo test --test warm_start two_programs
   run_test_and_serve no_command_replaces` once.
-- [ ] `docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md:20` and `:29`: the
+- [x] `docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md:20` and `:29`: the
   record's key and list, and the program part's key, with what each spends on disk. Then
   `cargo build` and `cargo clippy --all-targets -- -D warnings`.
 
@@ -604,40 +622,38 @@ content*.
 
 ### State
 
-Stages 1 to 5 are done. One function keys every record (`nvs_lsp::records::front` and `Front`,
-`crates/nvs-lsp/src/records.rs:71`), for the CLI and the editor alike. Stage 5: the editor writes
-the record of each file a settle checked whose text is the disk's, once the settle's diagnostics
-are sent (`Documents::save_settled`, `crates/nvs-lsp/src/document.rs:415`). `server.rs` calls it at
-the end of `publish` and of the index's `settled`. An open buffer's file is written only where the
-disk's bytes hash to the checked digest. The idles write what is on disk by then and drop the
-rest, so an unsaved buffer never gets a record (recorded under the standing decision). Ran once,
-green: `cargo test --test shared_records` (the three `editor-writes` tests; the first two fail on
-the code before this stage) and `cargo test --test lsp_zero_growth`. The rules
-`one-change-graph-answers-every-caller` and `memory-comes-back-to-its-baseline` say when the
-editor writes, and the chapters are rendered. Nightly run 49663645767's reds were handled earlier
-(Miri by 3fac7f070b, aarch64 a lost runner); the sweep named the same run again.
+Stages 1 to 6 are done. Stage 6: a check record is stored under its key and its reads digest,
+and the key holds an `NVSK` list of the 8 newest (`nvs_lsp::records::put`,
+`crates/nvs-lsp/src/records.rs:141`; `seed` `:405`; the graph's fallback `Stored::current` in
+`crates/nvs-lsp/src/graph.rs`). The count, on the code before: a library two programs read with
+other rows was checked and its record replaced on every alternation; and a development server
+and `nvs run` replaced each other's 21 file parts and program part on every start (the server
+places code per file). No hint and no check record of run, test and serve was written twice.
+So `Lowers` gained `Placed` and `TestPlaced` (`crates/nvs-cli/src/cache/per_file/record.rs`),
+taken by both part keys, and `Looked::lowers` gives the front end's pre-walk the same lowering.
+Both are under the standing decisions. Ran once, green: the three `no-replace` tests,
+`a_test_part_is_keyed_apart_from_a_run_part` and `check_command`'s
+`count_reports_file_system_work` (re-pinned to 5 reads and 7 writes; it was already red at 3/5 on
+the code before). The rule `an-artifact-is-one-immutable-content-addressed-file` is rewritten and
+rendered. Nightly run 49663645767 predates the Miri fix 3fac7f070b; nothing to do for it.
 
 ### Next
 
-Stage 6, no two commands or programs replace each other's stored files. Gate: stage 5 is done.
+Stage 7, a command after any other does the work it does after itself. Gate: stage 6 is done.
 
-- [ ] Count first, on the tree `crates/nvs-cli/tests/warm_start.rs:54` builds: alternate `nvs run`,
-  `nvs test` and a server start three times, and two programs that share a library. Count each
-  store write by key, and name the keys written more than once.
-- [ ] `crates/nvs-lsp/src/records.rs:175` (`key`) and `:305` (`seed`), and the store under it,
-  `crates/nvs-cli/src/cache/per_file/record.rs:56` (`impl nvs_lsp::Store for Cache`): a record under
-  its key and its reads digest, the key holding the list of 8; `seed` tries each. The format number
-  moves.
-- [ ] `crates/nvs-cli/src/cache/per_file/record.rs:167` (`program_key`) and the hint in
-  `crates/nvs-cli/src/cache/per_file.rs:33`: fold the command kind and `[opcache] incremental` for
-  the pairs the count named only. `lowering_keys` (`record.rs:212`) keeps its test marker.
-- [ ] `crates/nvs-cli/tests/warm_start.rs:1498`, beside `a_damaged_or_foreign_record_is_a_miss`: the
-  three `no-replace` tests, run once by name.
-- [ ] `docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md:20` and `:29`,
-  then `bun nv rules --render`, `cargo build` and `cargo clippy --all-targets -- -D warnings`.
+- [ ] `crates/nvs-cli/tests/warm_start.rs:1605`, beside `two_programs_that_share_a_library_each_keep_its_record`:
+  `every_command_after_any_other_does_the_work_it_does_after_itself`, as stage 7's first item says.
+  Run it once by name.
+- [ ] `tools/nv/cmd/work-matrix.ts:482` (`ORDER_COLUMNS`): `bun nv work-matrix --copies 1 --order`
+  green; the check `order` joins the floor.
+- [ ] `tools/nv/cmd/work-matrix.ts:426` (`NEW_PER_FILE`): a file's record now costs two store reads
+  (its list and the record), beside its lowered part, so a command that lowers reads three per
+  loaded file. Bound it with that reason in the comment.
+- [ ] `docs/rules/packaging.md` and `docs/rules/ide.md` mirrored, then `bun nv rules --check`.
 
-Expected red: none known. A test that relied on the editor writing an unsaved buffer's record at
-the idle would go red; `lsp_zero_growth` and `shared_records` are green.
+Expected red: `check_command`'s `a_run_resolves_each_settings_path_once` (`resolved` 19 against 5),
+red on the code before stage 6 as well, cause not traced. A test that counts exact `store_reads`
+or `store_writes` of a cold check moves by one read and one write per record written.
 
 ### Backlog
 

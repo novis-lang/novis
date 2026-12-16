@@ -445,8 +445,11 @@ fn count_reports_file_system_work() {
             ("visited", 0),
             ("parsed", 2),
             ("stat", 0),
-            ("store_reads", 3),
-            ("store_writes", 3),
+            // Each file's record list, read before the check and again as its record is
+            // written, and the check's program part. Each file's record and its list, each
+            // file's check part and the program part.
+            ("store_reads", 5),
+            ("store_writes", 7),
             ("records", 0),
             ("facts", 0),
             ("checked", 2),

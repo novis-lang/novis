@@ -62,8 +62,8 @@ impl nvs_lsp::Store for Cache {
         )
     }
 
-    /// Replaces what the store has under `key`. A file's record is written only after the file
-    /// was checked again, which it is only when the stored record was missing or a miss.
+    /// Replaces what the store has under `key`: a record's list, or a record under its reads
+    /// digest, which is the same bytes whoever writes it (`nvs_lsp::records::put`).
     fn store(&self, key: &[u8; 32], payload: &[u8]) {
         drop(Self::replace(self, stored_key(key, self.env()), payload));
     }
@@ -84,12 +84,16 @@ pub(crate) fn seed(
 /// The records one check owes the store, encoded and not yet written.
 pub(crate) struct Records {
     cache: Cache,
+    /// Each check record, under the key `nvs_lsp::records::key` gave it.
+    checked: Vec<([u8; 32], Vec<u8>)>,
+    /// Each lowered part, under the store's key.
     payloads: Vec<(Digest, Vec<u8>)>,
 }
 
 impl std::fmt::Debug for Records {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Records")
+            .field("checked", &self.checked.len())
             .field("payloads", &self.payloads.len())
             .finish_non_exhaustive()
     }
@@ -100,6 +104,7 @@ impl Records {
     pub(crate) fn new(cache: &Cache) -> Self {
         Self {
             cache: cache.clone(),
+            checked: Vec::new(),
             payloads: Vec::new(),
         }
     }
@@ -109,13 +114,17 @@ impl Records {
         &self.cache
     }
 
-    /// Writes each record over the one the store has under the same key. Neither key covers
-    /// everything its record depends on: a check record's key does not cover what the check
-    /// read, and a lowered part's key does not cover the callee summaries it was lowered
-    /// against. A record is written only for a file checked or lowered again, so the stored
-    /// one is stale. A write that fails leaves the old record, which the next process finds
-    /// stale by its reads or its digests, and that file is checked or lowered then.
+    /// Writes each record. A check record is stored under its key and its reads digest, and
+    /// heads its key's list (`nvs_lsp::records::put`), so it replaces no record another
+    /// program wrote with other reads. A lowered part replaces the one the store has under the
+    /// same key, which does not cover the callee summaries it was lowered against: a part is
+    /// written only for a file lowered again, so the stored one is stale. A write that fails
+    /// leaves the old record, which the next process finds stale by its reads or its digests,
+    /// and that file is checked or lowered then.
     pub(crate) fn write(self) {
+        for (key, payload) in &self.checked {
+            nvs_lsp::records::put(&self.cache, key, payload);
+        }
         for (key, payload) in &self.payloads {
             drop(self.cache.replace(*key, payload));
         }
@@ -134,22 +143,18 @@ pub(crate) fn prepare(
     if session.rechecked().is_empty() {
         return None;
     }
-    let env = cache.env();
-    let payloads = nvs_lsp::records::prepare(session, files, front)
-        .into_iter()
-        .map(|(key, payload)| (stored_key(&key, env), payload))
-        .collect();
     Some(Records {
         cache: cache.clone(),
-        payloads,
+        checked: nvs_lsp::records::prepare(session, files, front),
+        payloads: Vec::new(),
     })
 }
 
-/// Writes one record to `cache` under the key `nvs_lsp::records::key` gave it, as [`prepare`]
-/// stores each record. A one-shot check calls it as each file's walk ends
+/// Writes one record to `cache` under the key `nvs_lsp::records::key` gave it, as [`prepare`]'s
+/// records are written. A one-shot check calls it as each file's walk ends
 /// ([`nvs_lsp::graph::RecordWriter`]), so the record is freed before the next file is walked.
 pub(crate) fn write(cache: &Cache, key: &[u8; 32], payload: &[u8]) {
-    drop(cache.replace(stored_key(key, cache.env()), payload));
+    nvs_lsp::records::put(cache, key, payload);
 }
 
 /// The key the lowered part of the file whose lowering key is `lowering` is stored under.
@@ -258,12 +263,27 @@ pub(crate) fn lowering_keys(
 }
 
 /// Which lowering a lowered part is of, so each is keyed apart from the others.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+///
+/// **A lowering whose code is placed per file is keyed apart from one placed in one mapping.**
+/// A part takes each function's IR digest from the code records of its compile, and the two
+/// placements compile and list their code apart (`crate::cache::kept_key`). Under one key, a
+/// development server under `[opcache] incremental` and `nvs run` each found the other's parts,
+/// failed their stubs, lowered every file and replaced every part. The command kind is not in
+/// the key: `nvs run`, `nvs build` and a production server lower alike, so they share parts.
+/// **Cost on disk:** a program run and served in development keeps two parts per file.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Lowers {
-    /// A lowering that emits code, with no test code: `nvs run`, a server and a build.
+    /// A lowering that emits code placed in one mapping, with no test code: `nvs run`, a
+    /// production server and a build.
+    #[default]
     Run,
-    /// A lowering with its test code: `nvs test`.
+    /// A lowering that emits code placed per file, with no test code: a development server
+    /// under `[opcache] incremental`.
+    Placed,
+    /// A lowering with its test code, placed in one mapping: `nvs test`.
     Test,
+    /// A lowering with its test code, placed per file: `nvs test --watch`.
+    TestPlaced,
     /// `nvs check`'s lowering for its warnings, which emits nothing. Its stubs carry
     /// [`nvs_ir::Function::check_digest`], never the code generator's digest, so a lowering
     /// that emits never reads its parts.
@@ -271,21 +291,27 @@ pub(crate) enum Lowers {
 }
 
 impl Lowers {
-    /// The lowering of a command that emits code, with test code or without.
-    pub(crate) const fn emitting(tests: nvs_ir::lower::Tests) -> Self {
-        match tests {
-            nvs_ir::lower::Tests::Lower => Self::Test,
-            nvs_ir::lower::Tests::Omit => Self::Run,
+    /// The lowering of a command that emits code, with test code or without, and placed per
+    /// file where `placed`.
+    pub(crate) const fn emitting(tests: nvs_ir::lower::Tests, placed: bool) -> Self {
+        match (tests, placed) {
+            (nvs_ir::lower::Tests::Lower, false) => Self::Test,
+            (nvs_ir::lower::Tests::Lower, true) => Self::TestPlaced,
+            (nvs_ir::lower::Tests::Omit, false) => Self::Run,
+            (nvs_ir::lower::Tests::Omit, true) => Self::Placed,
         }
     }
 
     /// The bytes every key over this lowering starts with: `nvs test\0`, as the test unit's key
-    /// (`crate::cache::test_program_digest`), `nvs check\0`, and none for a run, whose keys are
-    /// the ones they were before the other two existed.
+    /// (`crate::cache::test_program_digest`), `nvs check\0`, `nvs placed\0` after the test
+    /// marker for code placed per file, and none for a run, whose keys are the ones they were
+    /// before the others existed.
     const fn marker(self) -> &'static [u8] {
         match self {
             Self::Run => b"",
+            Self::Placed => b"nvs placed\0",
             Self::Test => b"nvs test\0",
+            Self::TestPlaced => b"nvs test\0nvs placed\0",
             Self::Check => b"nvs check\0",
         }
     }
@@ -512,13 +538,17 @@ mod tests {
         let run = keys(Lowers::Run);
         let test = keys(Lowers::Test);
         let check = keys(Lowers::Check);
+        let placed = keys(Lowers::Placed);
+        let test_placed = keys(Lowers::TestPlaced);
         assert_eq!(run.len(), 2);
-        for ((run, test), check) in run.iter().zip(&test).zip(&check) {
-            assert_ne!(run, test, "a file's test part has its own key");
-            assert!(
-                check != run && check != test,
-                "a file's check part has its own key"
-            );
+        for at in 0..run.len() {
+            let all = [run[at], test[at], check[at], placed[at], test_placed[at]];
+            for (n, key) in all.iter().enumerate() {
+                assert!(
+                    !all[n + 1..].contains(key),
+                    "each lowering's part of a file has its own key"
+                );
+            }
         }
         assert_eq!(run, keys(Lowers::Run), "a run's key does not move");
 
@@ -554,6 +584,11 @@ mod tests {
             program_key(&paths, env, Lowers::Run),
             program_key(&paths, env, Lowers::Check),
             "the program's check part has its own key"
+        );
+        assert_ne!(
+            program_key(&paths, env, Lowers::Run),
+            program_key(&paths, env, Lowers::Placed),
+            "the program's part placed per file has its own key"
         );
     }
 }
