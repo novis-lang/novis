@@ -26,7 +26,10 @@
 //! list is a thread-local and nothing here is shared. A core whose connections
 //! hold nothing frees nothing, and the next crossing on another core sheds
 //! there. The excess is taken on the next connection turn or accept on the core,
-//! so it lags the publish that recorded it by one turn.
+//! so it lags the publish that recorded it by one turn. A connection turn that
+//! takes it and chooses others to close reads nothing on that turn: it waits
+//! behind them ([`Listed::wait_for_the_closes`]), because one head read on top
+//! of the excess adds a whole read buffer before any close runs.
 //!
 //! **What it spends**, per `rule:programs/memory-priority`: one [`Entry`] of
 //! about ten words per open connection, allocated as the connection starts and freed
@@ -111,6 +114,21 @@ impl<'a> Listed<'a> {
         self.entry.held.set(None);
     }
 
+    /// Queues this connection's task behind every task that is ready, and
+    /// behind the connections a shed just woke to close, so they free their
+    /// bytes before it reads. Returns `false` where the connection has no task
+    /// to wake, and then it reads at once.
+    ///
+    /// The wake goes through the scheduler and not the drive's own waker: the
+    /// drive polls again at once after a wake of its own waker, without giving
+    /// the core up.
+    pub(crate) fn wait_for_the_closes(&self) -> bool {
+        self.entry.wake.as_ref().is_some_and(|wake| {
+            wake.wake();
+            true
+        })
+    }
+
     /// Whether a shed chose this connection, which then closes with no response.
     pub(crate) fn closing(&self) -> bool {
         self.entry.closing.get() > 0
@@ -164,21 +182,25 @@ impl Listed<'_> {
 /// Closes this core's connections between requests where the runtime recorded
 /// that the process is past the server's limit, and counts them in `counted`
 /// for the warning. One thread-local read when nothing is recorded.
-pub(crate) fn shed_if_due(counted: &Shed) {
+///
+/// Returns whether it chose a connection to close. Those connections run
+/// before every task that was ready, so a connection that reads next waits one
+/// turn and reads after they have freed their bytes.
+pub(crate) fn shed_if_due(counted: &Shed) -> bool {
     let excess = nvs_runtime::budget::take_shed();
     if excess <= 0 {
-        return;
+        return false;
     }
     let left = excess - CLOSING.with(Cell::get);
-    if left > 0 {
-        shed(left, counted);
-    }
+    left > 0 && shed(left, counted)
 }
 
 /// Closes this core's connections between requests until their figures reach
-/// `left` bytes, in [`chosen`]'s order, and counts them in `counted`.
-fn shed(left: isize, counted: &Shed) {
+/// `left` bytes, in [`chosen`]'s order, and counts them in `counted`. Returns
+/// whether it chose any.
+fn shed(left: isize, counted: &Shed) -> bool {
     let chosen = WAITING.with(|waiting| chosen(&waiting.borrow(), left));
+    let any = !chosen.is_empty();
     for entry in chosen {
         let freed = entry.held.get().unwrap_or(0);
         entry.closing.set(freed);
@@ -188,6 +210,7 @@ fn shed(left: isize, counted: &Shed) {
             wake.wake_next();
         }
     }
+    any
 }
 
 /// The connections to close to free `left` bytes: every one with a part-read

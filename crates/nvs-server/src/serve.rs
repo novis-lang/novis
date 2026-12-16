@@ -3064,10 +3064,17 @@ where
         // A crossing a park on this core recorded is acted on at the next turn,
         // and this connection may be one of those it closes. A closed
         // connection gets no response, as a head past `header_timeout` gets
-        // none.
-        crate::shed::shed_if_due(&on_core.shed);
+        // none. A park records the crossing its exact publish finds after the
+        // poll's own check, so a shed is taken here too. Where it chose other
+        // connections, this one waits one turn: they run first and free their
+        // bytes, and this read would otherwise add a whole head on top of the
+        // excess.
+        let chose = crate::shed::shed_if_due(&on_core.shed);
         if listed.closing() {
             return Poll::Ready(Ok(()));
+        }
+        if chose && listed.wait_for_the_closes() {
+            return Poll::Pending;
         }
         // `rule:concurrency/a-drain-closes-a-connection-cleanly`: a connection
         // idle between requests closes the moment it sees the drain, and only
@@ -14908,7 +14915,9 @@ pub(crate) mod tests {
     /// one core. What the process holds, with what its connections hold
     /// between requests, stays under the limit plus one publish step and one
     /// connection's read buffer: the crossing is seen inside the poll that
-    /// reads, and that read ends before the closes run. The server closes many
+    /// reads, and that read ends before the closes run. A crossing a park
+    /// finds is closed before the next connection reads, so no read starts past
+    /// the limit. The server closes many
     /// of the heads, and a valid request sent during the flood is answered
     /// `200`.
     #[test]
