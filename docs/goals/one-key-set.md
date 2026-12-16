@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-types/src/check.rs, crates/nvs-types/src/partial.rs, crates/nvs-types/src/expr/calls.rs, crates/nvs-types/src/record.rs, crates/nvs-cli/tests/warm_start.rs]
   - id: 2
     title: "the namespace grants are a pass over the checked result, and the per-file record is grant-free"
-    status: open
+    status: done
     context: [crates/nvs-types/src/capability.rs, crates/nvs-types/src/check.rs, crates/nvs-config/src/grants.rs, docs/rules/security/grants-are-keyed-on-a-namespace.md, docs/rules/packaging/package-toml-is-a-tool-input.md, crates/nvs-cli/tests/warm_start.rs]
   - id: 3
     title: "the operator's capabilities and the backtracking policy are passes too, and nvs run's deferral to the door is pinned"
@@ -414,21 +414,21 @@ entry leave `front_key`.
   - [x] `lowering_keys` folds a per-file grant digest in place of `Grants::digest`, the
     restrictions inside it (`nvs_types::grant_digests`; § *Standing decisions*, *The lowered
     part's grant digest*)
-- [ ] `crates/nvs-lsp/src/document.rs:2220`: the editor runs `judge` with the `[grants]` it reads
+- [x] `crates/nvs-lsp/src/document.rs:2220`: the editor runs `judge` with the `[grants]` it reads
   (`crates/nvs-lsp/src/grants.rs:1`), so it shows `E0658`. A case under `tests/lsp/diagnostics/`,
   `a-call-the-namespace-has-no-grant-for.lspt:1` (`rule:ide/an-lsp-answer-is-frozen-as-an-lspt-case`).
 - [x] `crates/nvs-cli/tests/warm_start.rs:892`: the four tests of the check `grant-pass`, beside
   `a_warm_start_reports_what_a_cold_one_does_after_every_kind_of_edit`. Each edits `package.toml`
   between two starts, with one data folder, and compares the warm start with a cold one in a second
   data folder. Then `cargo test --test warm_start after_a_grant_edit a_grant_edit_checks` once.
-- [ ] `docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md:23`,
+- [x] `docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md:23`,
   `docs/rules/packaging/a-restriction-limits-where-a-declaration-is-used.md:139` and
   `docs/rules/packaging/package-toml-is-a-tool-input.md:30`, per § *The rules this goal rewrites*,
   and the module doc of `crates/nvs-types/src/capability.rs:1`. Then `cargo build` and
   `cargo clippy --all-targets -- -D warnings`.
   - [x] `an-artifact-…:23` and its "grants digest" paragraph, `package-toml-is-a-tool-input.md:30`,
     each with its `docs/rules/packaging.md` mirror, and the module doc
-  - [ ] `a-restriction-limits-where-a-declaration-is-used.md:139`, with the editor item
+  - [x] `a-restriction-limits-where-a-declaration-is-used.md:139`, with the editor item
 
 ### 3. the operator's capabilities and the backtracking policy are passes too, and nvs run's deferral to the door is pinned
 
@@ -568,34 +568,31 @@ content*.
 
 ### State
 
-Stage 1 is done; `closures` and `any-order` are green. A check after a run or test, and the
-reverse, still checks every file: the operator's `[capabilities]` in `front_key` is stage 3.
-Nightly run 49663645767's reds are the ones already handled: the Miri timeout by 3fac7f070b, and
-aarch64 taken as a lost runner. If aarch64 repeats, run `nvs-runtime`'s unit binary alone there.
-
-Stage 2 is done but for the editor. The grant pass is `judge` (d717e0eb2d). A lowered part's key
-folds `nvs_types::grant_digests`, the lines each file's namespaces match (4dad4dfce9, § *Standing
-decisions*, *The lowered part's grant digest*). `grant-pass` and `grant-sites` are green: a grant
-edit checks no file, a removed grant lowers only the file under it, and an unrelated line lowers
-none.
+Stages 1 and 2 are done; `closures`, `any-order`, `grant-pass` and `grant-sites` are green.
+The editor now checks with the full `[grants]` table, so `judge` shows `E0658` there
+(`tests/lsp/diagnostics/a-call-the-namespace-has-no-grant-for.lspt`; all 817 `.lspt` cases
+pass). Its record key still folds the restrictions alone. `Grants::restrictions_alone` is
+deleted. A check after a run or test, and the reverse, still checks every file: the operator's
+`[capabilities]` and the backtracking policy in `front_key` are stage 3. Nightly run
+49663645767's reds were handled before: the Miri timeout by 3fac7f070b, aarch64 a lost runner.
+If aarch64 repeats, run `nvs-runtime`'s unit binary alone there.
 
 ### Next
 
-Stage 2's last item, then stage 3. Gate: stage 1 is done.
+Stage 3. Gate: stage 2 is done.
 
-- [ ] `crates/nvs-lsp/src/document.rs:2206` (`shared_key(..., restricting.restrictions().digest())`)
-  and `:2219` (`check_program_partial`): the editor stops using `Grants::restrictions_alone`
-  (`crates/nvs-config/src/grants.rs:253`) and checks with the full `[grants]` table
-  (`crates/nvs-lsp/src/grants.rs`), so `judge` shows `E0658`. The record key stays on the
-  restrictions alone.
-- [ ] `tests/lsp/diagnostics/a-class-query-filter-that-is-not-a-literal.lspt:1` is the shape for
-  the new case `a-call-the-namespace-has-no-grant-for.lspt` beside it: a `Shop\Reader` class
-  calling `Core\Env::get` under `'Shop\*' = []` shows `E0658`.
-- [ ] `docs/rules/packaging/a-restriction-limits-where-a-declaration-is-used.md:139` and its
-  `docs/rules/packaging.md` mirror: the editor shows `E0658` where `nvs check` does. Then set
-  stage 2 done in the front matter.
-- [ ] Stage 3's first item, `crates/nvs-types/src/intrinsics.rs:773` and `:783`.
+- [ ] `crates/nvs-types/src/intrinsics.rs:772` (`Grammar::Host`) and `:782`
+  (`Grammar::QueueName`): record the literal as an operator site in `FileOutput` beside
+  `cap_sites` (`crates/nvs-types/src/partial.rs`, `crates/nvs-types/src/record.rs`), and a pass
+  `judge_operator` in `crates/nvs-types/src/capability.rs` reports them against `Env::grants`.
+- [ ] `crates/nvs-types/src/intrinsics.rs:1228` (`match env.backtracking`): the pattern literal
+  is a site, and a pass gives silence, a warning or an error by the policy.
+- [ ] `crates/nvs-cli/src/main.rs:2105` (`front_key`): `grants` and `backtracking` leave it.
+  The doc of `front_end_granted` (`main.rs:1237`) names the pinning test.
+- [ ] `crates/nvs-cli/tests/warm_start.rs:1306`: the three tests of the check `operator`, after
+  `a_grant_edit_checks_no_file_again`.
 
 Expected red: none of this goal's checks but the later stages'.
 
 ### Backlog
+
