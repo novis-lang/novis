@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-types/src/capability.rs, crates/nvs-types/src/check.rs, crates/nvs-config/src/grants.rs, docs/rules/security/grants-are-keyed-on-a-namespace.md, docs/rules/packaging/package-toml-is-a-tool-input.md, crates/nvs-cli/tests/warm_start.rs]
   - id: 3
     title: "the operator's capabilities and the backtracking policy are passes too, and nvs run's deferral to the door is pinned"
-    status: open
+    status: done
     context: [crates/nvs-types/src/intrinsics.rs, crates/nvs-types/src/check.rs, crates/nvs-cli/src/main.rs, crates/nvs-cli/tests/warm_start.rs]
   - id: 4
     title: "one key function serves the CLI and the editor"
@@ -463,7 +463,7 @@ entry leave `front_key`.
 - [x] The module doc of `crates/nvs-types/src/intrinsics.rs:1` and the check-time paragraph of
   `rule:core-classes/db-compile-time-query-checking` say the check is a pass. Then `cargo build` and
   `cargo clippy --all-targets -- -D warnings`.
-- [ ] `crates/nvs-config/src/cache.rs:233`: `[regex] backtracking` leaves `env_hash`, so a check
+- [x] `crates/nvs-config/src/cache.rs:233`: `[regex] backtracking` leaves `env_hash`, so a check
   record is stored under one environment whatever the policy. The policy folds instead into
   every key whose hit skips the check: the manifest's (`crates/nvs-cli/src/cache/per_file/manifest.rs:74`,
   called at `crates/nvs-cli/src/whole.rs:451` and `:511`) and the server's reload decision
@@ -588,36 +588,40 @@ content*.
 
 ### State
 
-Stages 1 and 2 are done; stage 3 has one item left. A host, a queue-name and a backtracking
-regex literal are operator sites in `FileOutput` (`OperatorSite`, `crates/nvs-types/src/intrinsics.rs`),
-and `judge_operator` decides them after the fold in `check_program_partial`, beside `judge`.
-`Env` has no `grants` and no `backtracking`, the record format is 20, and `front_key` folds the
-extension set and the restrictions alone. `nvs check` and `nvs run` now share records under any
-`[capabilities]` block: the three `operator` tests pass (run once by name). A `[regex]
-backtracking` edit still checks every file, because the store's environment (`env_hash`) folds
-the policy and a record is stored under it: the warm check reports the cold result, which is
-what `operator` asserts, but not with `checked=0`. Lowering reads only the tier, never the
-policy (`crates/nvs-ir/src/lower/mod.rs:4721`), so only a key whose hit skips the check needs
-the policy. Nightly run 49663645767's reds were handled before: the Miri timeout by 3fac7f070b,
-aarch64 a lost runner. If aarch64 repeats, run `nvs-runtime`'s unit binary alone there.
+Stages 1, 2 and 3 are done. `[regex] backtracking` is out of `env_hash`, so a policy edit
+checks no file again: `after_a_backtracking_edit_a_warm_check_reports_what_a_cold_one_does`
+asserts `checked=0` on every passing warm check, and passes (run once by name). The policy is
+a field of `back_end::Settings` (`crates/nvs-cli/src/back_end.rs:43`), required by each
+constructor, and the manifest's key folds it (`manifest::key`, `whole::prepare`,
+`whole::unchanged`; `nvs build --compile` passes its own). A server reload that changes the
+policy drops every held unit (`Compiler::rekey_to`, `crates/nvs-cli/src/script.rs:2078`), and
+`nvs_config::reload` counts that wave in `invalidated`. `live_config`'s
+`a_changed_regex_backtracking_takes_the_next_compile` passes (run once by name). The rules
+`config/the-extension-set-is-in-every-unit-key` and `core-classes/regex-compile-time-tiering`
+say where the policy went. Nightly run 49663645767's reds were handled before: the Miri timeout
+by 3fac7f070b, aarch64 a lost runner. If aarch64 repeats, run `nvs-runtime`'s unit binary alone
+there.
 
 ### Next
 
-Stage 3's last item. Gate: stage 3's other items are ticked.
+Stage 4, one key function. Gate: stage 3 is done.
 
-- [ ] `crates/nvs-config/src/cache.rs:233`: the backtracking byte leaves `env_hash_with`.
-- [ ] `crates/nvs-cli/src/cache/per_file/manifest.rs:74` (`key`): takes the policy and folds it;
-  its callers `crates/nvs-cli/src/whole.rs:451` and `:511` pass it from the configuration.
-- [ ] `crates/nvs-cli/src/script.rs:2075`: a reload that changes the policy checks the program
-  again, as a changed environment did. Read `rekey`'s callers there and at `:2040`, `:2087`.
-- [ ] `docs/rules/config/the-extension-set-is-in-every-unit-key.md:19` and the doc of
-  `env_hash` (`crates/nvs-config/src/cache.rs:173`) say where the policy went; `bun nv rules --render`.
-- [ ] `crates/nvs-cli/tests/warm_start.rs:1421` (`after_a_backtracking_edit_a_warm_check_reports_what_a_cold_one_does`):
-  assert `checked=0` on a passing warm check, then run it once by name. Then mark stage 3 done.
+- [ ] `crates/nvs-types/src/lib.rs:455`: the **Split:** first. An `Explore` subagent lists every
+  field of `nvs_types::Env` and every configuration read under `crates/nvs-types/src`, as
+  `file.rs:NN` and one line each. Add each one the inventory lacks.
+- [ ] `crates/nvs-lsp/src/records.rs:69`: `front` builds the shared part; `key` adds the per-file
+  part (the file's package and its autoload features).
+- [ ] `crates/nvs-cli/src/main.rs:2110` (`front_key`, called at `:1651`) and
+  `crates/nvs-lsp/src/document.rs:2437` (`shared_key`, called at `:2204`) are deleted; both
+  callers use `front`. `crates/nvs-lsp/src/file_key.rs:220`: `base` is the same digest.
+- [ ] `crates/nvs-cli/tests/warm_start.rs:892` and `crates/nvs-lsp/src/records.rs:356`: the tests
+  and the rule rewrites stage 4's items name.
 
-Expected red: none of this goal's checks but the later stages'. Unit tests that read a host or
-backtracking diagnostic's position among a file's diagnostics may see it later in the list,
-since the pass appends after the file's own; stage 9's verify names any.
+Expected red: `regex_backtracking_is_not_in_the_environment_hash` replaced
+`regex_backtracking_is_in_the_environment_hash` in `crates/nvs-config/tests/request.rs`, and
+both ran green. Unit tests that read a host or backtracking diagnostic's position among a
+file's diagnostics may see it later in the list, since the pass appends after the file's own;
+stage 9's verify names any.
 
 ### Backlog
 

@@ -1415,8 +1415,9 @@ fn a_check_and_a_run_share_records_under_any_capabilities_block() {
     drop(fs::remove_dir_all(&dir));
 }
 
-/// After an edit to `[regex] backtracking`, a warm check reports what a cold one does: the
-/// pattern's verdict is a pass over the records, and a record names no policy.
+/// After an edit to `[regex] backtracking`, a warm check reports what a cold one does and checks
+/// no file: the pattern's verdict is a pass over the records, and neither a record nor the
+/// store's environment names the policy.
 #[test]
 fn after_a_backtracking_edit_a_warm_check_reports_what_a_cold_one_does() {
     let dir = tree("operator-backtracking", SIZES[0]);
@@ -1458,6 +1459,10 @@ fn after_a_backtracking_edit_a_warm_check_reports_what_a_cold_one_does() {
             outcome(&fresh).0,
             "a warm check under {policy}"
         );
+        // A check that stops on an error prints no count line, so the count is read where it passes.
+        if kept.status.code() == Some(0) {
+            assert_eq!(compiled(&kept, "checked"), 0, "a warm check under {policy}");
+        }
     }
     drop(fs::remove_dir_all(&dir));
 }

@@ -2055,11 +2055,16 @@ impl Compiler {
     /// Moves this cache and the disk cache behind it onto the environment
     /// `config` names, dropping every unit keyed under the one it leaves — and
     /// answering how many that was. The disk cache keeps its artifacts: the next
-    /// compile looks for one under the new digest, and misses. `[regex]
-    /// backtracking` moves first, so a compile under the new digest reads the
-    /// new policy.
+    /// compile looks for one under the new digest, and misses.
     ///
-    /// `0` for a digest that has not moved, which is every reload that did not
+    /// **A changed `[regex] backtracking` drops every unit too**, though it is
+    /// not in the digest. A held unit serves with no check, and the policy
+    /// decides a pattern literal's verdict, which only a check gives
+    /// (`nvs_types::intrinsics::judge_operator`). The check records stay
+    /// valid, so the next compile checks no file again: it runs the pass with
+    /// the new policy, which moves first.
+    ///
+    /// `0` where neither has moved, which is every reload that did not
     /// touch `[[extension]]` or `[regex] backtracking`: the units stay, and the
     /// cheapest reload stays the common one.
     ///
@@ -2071,20 +2076,25 @@ impl Compiler {
     /// hashes whose units are gone, so a resolve that hit one would take step 1
     /// down to a compile anyway.
     pub(crate) fn rekey_to(&self, config: &Config) -> usize {
-        *self.exclusive(&self.backtracking) = nvs_types::Backtracking::of_config(config);
-        self.rekey(env_hash(config, &nvs_config::grants::Grants::default()))
+        let policy = nvs_types::Backtracking::of_config(config);
+        let was = std::mem::replace(&mut *self.exclusive(&self.backtracking), policy);
+        self.rekey_or_drop(
+            env_hash(config, &nvs_config::grants::Grants::default()),
+            was != policy,
+        )
     }
 
-    /// [`Self::rekey_to`] with the digest named rather than computed, which is
-    /// the seam a test drives.
-    pub(crate) fn rekey(&self, env: EnvHash) -> usize {
+    /// Moves onto `env`, and drops every unit where `env` moved or `drop_all` is set.
+    fn rekey_or_drop(&self, env: EnvHash, drop_all: bool) -> usize {
         let mut keyed = self.exclusive(&self.env);
-        if *keyed == env {
+        if *keyed == env && !drop_all {
             return 0;
         }
-        *keyed = env;
-        if let Some(cache) = self.exclusive(&self.cache).as_mut() {
-            cache.rekey(env);
+        if *keyed != env {
+            *keyed = env;
+            if let Some(cache) = self.exclusive(&self.cache).as_mut() {
+                cache.rekey(env);
+            }
         }
         let mut units = self.exclusive(&self.units);
         let dropped = units.len();
@@ -3141,7 +3151,11 @@ impl Compiler {
         } else {
             None
         };
-        crate::back_end::Settings::serve(self.revalidation().incremental, whole)
+        crate::back_end::Settings::serve(
+            *shared(&self.backtracking),
+            self.revalidation().incremental,
+            whole,
+        )
     }
 
     /// The compile of `written` from its manifest, where this compiler reads manifests

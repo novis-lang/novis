@@ -446,6 +446,7 @@ impl Config<'_> {
 pub(crate) fn prepare(
     cache: &Cache,
     kind: &str,
+    backtracking: nvs_types::Backtracking,
     start: Start<'_>,
 ) -> Result<(Digest, manifest::Manifest), Unwritten> {
     let key = manifest::key(
@@ -453,6 +454,7 @@ pub(crate) fn prepare(
         kind,
         start_of(start.entry).as_ref(),
         cache.env(),
+        backtracking,
     );
     Ok((key, manifest_of(start)?))
 }
@@ -503,12 +505,19 @@ pub(crate) struct Unchanged {
 pub(crate) fn unchanged(
     cache: &Cache,
     kind: &str,
+    backtracking: nvs_types::Backtracking,
     entry: &Path,
     count: bool,
     extensions: &[nvs_ext::manifest::Manifest],
 ) -> Result<Unchanged, Miss> {
     let start = start_of(entry);
-    let key = manifest::key(&canonical_entry(entry), kind, start.as_ref(), cache.env());
+    let key = manifest::key(
+        &canonical_entry(entry),
+        kind,
+        start.as_ref(),
+        cache.env(),
+        backtracking,
+    );
     let manifest = manifest::load(cache, key)?;
     let sources = manifest.check(extensions)?;
     if let Some((read, _)) = manifest
@@ -603,7 +612,14 @@ pub(crate) fn hit_placed(
         line,
         manifest,
         files,
-    } = unchanged(cache, settings.kind.name(), entry, count, extensions)?;
+    } = unchanged(
+        cache,
+        settings.kind.name(),
+        settings.backtracking,
+        entry,
+        count,
+        extensions,
+    )?;
     let view = nvs_ir::Program::decode_load_view(&manifest.program, &files).ok_or(Miss::Decode)?;
     let (unit, work, kept) =
         crate::back_end::place_stored(&view, cache, Digest::from_bytes(manifest.unit), settings)

@@ -1,6 +1,6 @@
 ```
 extension_set_hash = BLAKE3(sorted sha256 pins of the [[extension]] array)
-env_hash           = BLAKE3(target_triple ‖ cpu_feature_bitset ‖ compiler_version_hash ‖ extension_set_hash ‖ regex_backtracking)
+env_hash           = BLAKE3(target_triple ‖ cpu_feature_bitset ‖ compiler_version_hash ‖ extension_set_hash)
 content_hash       = BLAKE3(source_content)
 artifact_key       = BLAKE3(content_hash ‖ env_hash)
 ```
@@ -16,10 +16,15 @@ declared classes, signatures and qualifier declarations with no separate manifes
 name declared by two extensions is refused at load**, so the set is order-independent and the sorted
 hash is well defined. An entry with no pin contributes its path, so it still rekeys every unit.
 
-`regex_backtracking` is `[regex] backtracking`, one byte, the one other directive that decides what
-a unit compiles to: under `warn` or `deny` a backtracking pattern literal warns or does not compile
-(`rule:core-classes/regex-compile-time-tiering`). A reload that changes it rekeys every unit, as a
-changed extension set does.
+**`[regex] backtracking` is not in `env_hash`.** Under `warn` or `deny` a backtracking pattern
+literal warns or does not compile (`rule:core-classes/regex-compile-time-tiering`), and a pass over
+each file's checked result decides that on every start that checks
+(`nvs_types::intrinsics::judge_operator`). A check record therefore holds under any policy, and a
+policy edit checks no file again. A unit's code reads only a pattern's engine, never the policy.
+What skips the check keys on the policy itself: a program's manifest folds it as one byte
+(`crates/nvs-cli/src/cache/per_file/manifest.rs`), and a server reload that changes it drops every
+held unit, as a changed extension set does, so the next request checks the program under the new
+policy.
 
 `compiler_version_hash` is **the running compiler executable, not the release version**: its path, its
 byte length and its modification time, read once per process. A version string is one string for every

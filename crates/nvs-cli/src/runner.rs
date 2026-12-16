@@ -925,7 +925,11 @@ pub(crate) fn run(
     flags: Flags,
     coverage: &crate::coverage::Requested,
 ) -> ExitCode {
-    let settings = settings(&flags, coverage);
+    let settings = settings(
+        &flags,
+        coverage,
+        nvs_types::Backtracking::of_config(&snapshot.config),
+    );
     let Flags {
         update,
         list,
@@ -1677,18 +1681,25 @@ pub(crate) struct Cold<'a> {
 pub(crate) fn settings(
     flags: &Flags,
     coverage: &crate::coverage::Requested,
+    backtracking: nvs_types::Backtracking,
 ) -> crate::back_end::Settings {
     settings_for(
+        backtracking,
         flags.debug.is_some(),
         flags.mutate.is_some(),
         coverage.any() || flags.mutate.is_some() || flags.since.is_some(),
     )
 }
 
-/// [`settings`] under the debugger, `--mutate` and the coverage counts.
-fn settings_for(debug: bool, mutate: bool, measured: bool) -> crate::back_end::Settings {
+/// [`settings`] under the policy, the debugger, `--mutate` and the coverage counts.
+fn settings_for(
+    backtracking: nvs_types::Backtracking,
+    debug: bool,
+    mutate: bool,
+    measured: bool,
+) -> crate::back_end::Settings {
     use crate::back_end::{Settings, Whole};
-    Settings::test(if debug {
+    Settings::test(backtracking, if debug {
         Some(Whole::Debugger)
     } else if mutate {
         Some(Whole::Mutation)
@@ -2363,7 +2374,7 @@ fn compile_fixture(checked: &mut crate::Checked, coverage: bool) -> Compiled {
     let id_env = nvs_config::cache::env_hash(&nvs_config::Config::default(), &checked.grants);
     compile(
         checked,
-        settings_for(false, false, coverage),
+        settings_for(nvs_types::Backtracking::Allow, false, false, coverage),
         None,
         Cold::default(),
         None,

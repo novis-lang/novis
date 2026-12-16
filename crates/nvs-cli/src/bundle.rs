@@ -449,7 +449,9 @@ fn bundled_sources(
     let whole_store = store.clone().filter(|_| looked.is_some());
     let (hit, miss) = match whole_store
         .as_ref()
-        .map(|store| crate::whole::unchanged(store, "build", entry, count, &manifests))
+        .map(|store| {
+            crate::whole::unchanged(store, "build", backtracking, entry, count, &manifests)
+        })
     {
         Some(Ok(hit)) => (Some(hit), None),
         Some(Err(why)) => (None, Some(why)),
@@ -562,6 +564,7 @@ fn bundled_sources(
         crate::back_end::write_manifest(
             store,
             crate::back_end::Kind::Build,
+            backtracking,
             crate::whole::Start {
                 entry,
                 looked,

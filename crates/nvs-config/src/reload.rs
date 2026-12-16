@@ -91,8 +91,13 @@ pub fn reload(
             &crate::grants::Grants::default(),
         ),
     );
-    let invalidated =
-        usize::from(was_env.digest().as_bytes() != now_env.digest().as_bytes()) * held;
+    // A changed `[regex] backtracking` is not in the environment, and a server still compiles
+    // every held unit again, because a held unit serves with no check.
+    let policy = |snapshot: &Snapshot| crate::regex::Backtracking::of_config(&snapshot.config);
+    let invalidated = usize::from(
+        was_env.digest().as_bytes() != now_env.digest().as_bytes()
+            || policy(&before) != policy(&published.snapshot),
+    ) * held;
     Ok(Report {
         applied,
         ignored: published.boot.iter().map(|row| row.key).collect(),

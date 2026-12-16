@@ -2817,7 +2817,7 @@ fn run_run(
     // `nvs run`'s back end settings: one mapping, nothing kept, and every write made before
     // the program runs. A dump, the debugger, a fault, coverage and the type checks lower the
     // whole program.
-    let settings = back_end::Settings::run(if dump_ir || dump_asm {
+    let settings = back_end::Settings::run(backtracking, if dump_ir || dump_asm {
         Some(back_end::Whole::Dump)
     } else if debug.is_some() {
         Some(back_end::Whole::Debugger)
@@ -4373,7 +4373,7 @@ fn run_program_pass(
     let whole_store = store.as_ref().zip(entry);
     // The check decodes the expression facts only of the files whose test part the store
     // lacks, since the suite's lowering reads only those, as `nvs run`'s does.
-    let settings = runner::settings(&flags, coverage);
+    let settings = runner::settings(&flags, coverage, setup.backtracking);
     looked.lowers_parts = store.is_some() && settings.reuses_parts();
     looked.lowers_tests = settings.tests;
     let mut miss = None;

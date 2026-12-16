@@ -772,9 +772,10 @@ compiles it and before that engine is built, so under `deny` no request can back
 
 `[regex] backtracking` is a top-level block of one key, `allow` in every mode with nothing written,
 because that is how every program ran before it and the step budget already bounds a backtracking
-match. It is `System` and `Reload`: it decides what compiles, so no request may set it, and it is an
-input of the environment digest ([`config/the-extension-set-is-in-every-unit-key`](config.md#config-the-extension-set-is-in-every-unit-key)), so a reload
-that changes it recompiles every unit. `[[app]]` takes no `[regex]` block. Under `warn` a
+match. It is `System` and `Reload`: it decides what compiles, so no request may set it. A pass over each
+file's checked result gives the verdict on every check, so a check record holds under any value
+([`config/the-extension-set-is-in-every-unit-key`](config.md#config-the-extension-set-is-in-every-unit-key)). A reload that changes it recompiles every
+unit, and checks no file again. `[[app]]` takes no `[regex]` block. Under `warn` a
 backtracking literal is `W1029`, and under `deny` it is `E0893`.
 
 <sub>See also [`core-classes/regex-two-tiers`](core-classes.md#core-classes-regex-two-tiers), [`expressions/intrinsic-constant-arguments`](expressions.md#expressions-intrinsic-constant-arguments), [`expressions/intrinsic-list-is-closed`](expressions.md#expressions-intrinsic-list-is-closed).</sub>

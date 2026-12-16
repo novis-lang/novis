@@ -38,11 +38,16 @@ use crate::cache::{Cache, Kept, Pending, Source, Work};
 use crate::whole::Unwritten;
 
 /// What one command's compile does differently from another's. Each command builds its own
-/// with one constructor, and gives only why it lowers the whole program.
+/// with one constructor, and gives its `[regex] backtracking` and why it lowers the whole
+/// program.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Settings {
     /// The kind the program's manifest is written under.
     pub(crate) kind: Kind,
+    /// The configuration's `[regex] backtracking`, which the manifest's key folds: a manifest
+    /// hit skips the check, and the policy decides a pattern literal's verdict there
+    /// (`crate::whole::prepare`).
+    pub(crate) backtracking: nvs_types::Backtracking,
     /// Whether the program's test code is lowered. A test lowering's parts are keyed apart from
     /// a run lowering's, so neither is linked from the other's parts.
     pub(crate) tests: bool,
@@ -124,9 +129,10 @@ pub(crate) enum Whole {
 
 impl Settings {
     /// `nvs run`'s: one mapping, nothing kept, and every write made before the program runs.
-    pub(crate) const fn run(whole: Option<Whole>) -> Self {
+    pub(crate) const fn run(backtracking: nvs_types::Backtracking, whole: Option<Whole>) -> Self {
         Self {
             kind: Kind::Run,
+            backtracking,
             tests: false,
             placement: Placement::OneMapping,
             keep: false,
@@ -138,9 +144,14 @@ impl Settings {
     /// A server's: no test code, and writes after the swap. Under `incremental`, each
     /// function's code and each file's lowering are kept and placed per file. Without it, the
     /// compile is a production one and lowers the whole program.
-    pub(crate) const fn serve(incremental: bool, whole: Option<Whole>) -> Self {
+    pub(crate) const fn serve(
+        backtracking: nvs_types::Backtracking,
+        incremental: bool,
+        whole: Option<Whole>,
+    ) -> Self {
         Self {
             kind: Kind::Serve,
+            backtracking,
             tests: false,
             placement: Placement::PerFileWhenKept,
             keep: incremental,
@@ -154,9 +165,10 @@ impl Settings {
 
     /// `nvs test`'s: test code lowered, one mapping, nothing kept, and every write made once the
     /// suite's unit is built.
-    pub(crate) const fn test(whole: Option<Whole>) -> Self {
+    pub(crate) const fn test(backtracking: nvs_types::Backtracking, whole: Option<Whole>) -> Self {
         Self {
             kind: Kind::Test,
+            backtracking,
             tests: true,
             placement: Placement::OneMapping,
             keep: false,
@@ -522,9 +534,10 @@ pub(crate) fn place_stored(
 pub(crate) fn write_manifest(
     cache: &Cache,
     kind: Kind,
+    backtracking: nvs_types::Backtracking,
     start: crate::whole::Start<'_>,
 ) -> Result<(), Unwritten> {
-    let (key, manifest) = crate::whole::prepare(cache, kind.name(), start)?;
+    let (key, manifest) = crate::whole::prepare(cache, kind.name(), backtracking, start)?;
     crate::cache::manifest::write(cache, key, &manifest)
 }
 
@@ -789,6 +802,7 @@ impl Lowering<'_> {
             crate::whole::prepare(
                 cache,
                 settings.kind.name(),
+                settings.backtracking,
                 crate::whole::Start {
                     entry: start.entry,
                     looked: start.looked,
@@ -853,6 +867,9 @@ impl Lowering<'_> {
 #[cfg(test)]
 mod tests {
     use super::{Kind, Placement, Settings, Whole, Writes};
+
+    /// The policy every row below is built under. The policy changes no column of a row.
+    const ALLOW: nvs_types::Backtracking = nvs_types::Backtracking::Allow;
 
     /// The calls only this module makes: the lowering entry, the unit's emit and placement, and
     /// the writers of the parts and the manifest.
@@ -963,7 +980,7 @@ mod tests {
         // The table of `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`'s paragraph
         // on the one back end, one row per command.
         assert_eq!(
-            row(Settings::run(None)),
+            row(Settings::run(ALLOW,None)),
             (
                 "run",
                 false,
@@ -974,7 +991,7 @@ mod tests {
             )
         );
         assert_eq!(
-            row(Settings::serve(true, None)),
+            row(Settings::serve(ALLOW,true, None)),
             (
                 "serve",
                 false,
@@ -985,7 +1002,7 @@ mod tests {
             )
         );
         assert_eq!(
-            row(Settings::serve(false, None)),
+            row(Settings::serve(ALLOW,false, None)),
             (
                 "serve",
                 false,
@@ -996,7 +1013,7 @@ mod tests {
             )
         );
         assert_eq!(
-            row(Settings::test(None)),
+            row(Settings::test(ALLOW,None)),
             (
                 "test",
                 true,
@@ -1007,7 +1024,7 @@ mod tests {
             )
         );
         assert_eq!(
-            row(Settings::test(None).watched()),
+            row(Settings::test(ALLOW,None).watched()),
             (
                 "test",
                 true,
@@ -1020,29 +1037,29 @@ mod tests {
         assert_eq!(Kind::Build.name(), "build");
 
         // Where each command's code is placed per file.
-        assert!(Settings::serve(true, None).per_file());
-        assert!(!Settings::serve(false, None).per_file());
-        assert!(Settings::test(None).watched().per_file());
+        assert!(Settings::serve(ALLOW,true, None).per_file());
+        assert!(!Settings::serve(ALLOW,false, None).per_file());
+        assert!(Settings::test(ALLOW,None).watched().per_file());
 
         // A reason to lower the whole program is the caller's, and stops every part's reuse.
         assert_eq!(
-            Settings::serve(false, Some(Whole::Coverage)).whole,
+            Settings::serve(ALLOW,false, Some(Whole::Coverage)).whole,
             Some(Whole::Coverage)
         );
         assert_eq!(
-            Settings::test(Some(Whole::Mutation)).watched().whole,
+            Settings::test(ALLOW,Some(Whole::Mutation)).watched().whole,
             Some(Whole::Mutation)
         );
-        assert!(!Settings::run(Some(Whole::Dump)).reuses_parts());
-        assert!(!Settings::serve(false, None).reuses_parts());
-        assert!(Settings::serve(true, None).reuses_parts());
-        assert!(Settings::test(None).reuses_parts());
+        assert!(!Settings::run(ALLOW,Some(Whole::Dump)).reuses_parts());
+        assert!(!Settings::serve(ALLOW,false, None).reuses_parts());
+        assert!(Settings::serve(ALLOW,true, None).reuses_parts());
+        assert!(Settings::test(ALLOW,None).reuses_parts());
         assert!(matches!(
-            Settings::test(None).lowers_tests(),
+            Settings::test(ALLOW,None).lowers_tests(),
             nvs_ir::lower::Tests::Lower
         ));
         assert!(matches!(
-            Settings::run(None).lowers_tests(),
+            Settings::run(ALLOW,None).lowers_tests(),
             nvs_ir::lower::Tests::Omit
         ));
     }

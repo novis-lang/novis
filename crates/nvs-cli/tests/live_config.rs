@@ -1950,10 +1950,10 @@ const LOOKBEHIND: &str = "<?nvs\necho Core\\Regex::matches(\"USD 42\", \
      Core\\Regex::compile('(?<=USD )\\d+')) ? \"yes\" : \"no\";\n";
 
 /// `[regex] backtracking` reloads into the compiler
-/// (`rule:core-classes/regex-compile-time-tiering`). The value is in the
-/// environment digest, so the reload drops the compiled program, and the next
-/// request compiles it under the new value: `deny` refuses it, and `allow`
-/// serves it again.
+/// (`rule:core-classes/regex-compile-time-tiering`). The value is not in the
+/// environment digest, and a changed value still drops the compiled program,
+/// because a held program serves with no check. The next request checks it
+/// under the new value: `deny` refuses it, and `allow` serves it again.
 #[test]
 fn a_changed_regex_backtracking_takes_the_next_compile() {
     let server = Server::start("regex-backtracking", "", &[("app.nvs", LOOKBEHIND)]);

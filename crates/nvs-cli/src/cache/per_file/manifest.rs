@@ -61,10 +61,16 @@ pub(crate) const MAGIC: [u8; 4] = *b"NVSM";
 /// what either section holds.
 const FORMAT: u32 = 3;
 
-/// The key the manifest of the program whose entry is `entry`, started as `kind` from `start`,
-/// is stored under in a store of environment `env`. `kind` is `run`, `test`, `build` or
-/// `serve`, and `start` is the working directory and the entry as the command line gave it
-/// (`crate::whole::start_of`).
+/// The key the manifest of the program whose entry is `entry`, started as `kind` from `start`
+/// under the `[regex] backtracking` policy `backtracking`, is stored under in a store of
+/// environment `env`. `kind` is `run`, `test`, `build` or `serve`, and `start` is the working
+/// directory and the entry as the command line gave it (`crate::whole::start_of`).
+///
+/// **The policy is in the key because a hit skips the check.** A check record is stored under
+/// one environment whatever the policy, and the pass over its pattern sites gives the policy's
+/// verdict on every start that checks (`nvs_types::intrinsics::judge_operator`). A manifest hit
+/// runs no pass, so it is keyed on the policy its start checked under. Cost: one byte of the
+/// key's input.
 ///
 /// **Each way of starting a program has its own manifest.** A start from another working
 /// directory, or with the entry written another way, cannot take a manifest another start wrote.
@@ -76,10 +82,12 @@ pub(crate) fn key(
     kind: &str,
     start: Option<&(String, String)>,
     env: EnvHash,
+    backtracking: nvs_types::Backtracking,
 ) -> Digest {
     let mut keyed = b"nvs manifest\0".to_vec();
     keyed.extend_from_slice(kind.as_bytes());
     keyed.push(0);
+    keyed.push(backtracking as u8);
     keyed.extend_from_slice(entry.as_os_str().as_encoded_bytes());
     if let Some((cwd, typed)) = start {
         for part in [cwd, typed] {
@@ -470,6 +478,8 @@ impl std::fmt::Display for Unwritten {
 mod tests {
     use super::*;
 
+    use nvs_types::Backtracking;
+
     /// A start with no `[[extension]]` entry.
     const NONE: &[nvs_ext::manifest::Manifest] = &[];
 
@@ -614,7 +624,7 @@ mod tests {
         let dir = nvs_repo::scratch_private("manifest-store");
         let cache = super::super::Cache::new(dir.join("store"), env())
             .expect("a scratch directory of this test's own");
-        let at = key(&dir.join("app.nvs"), "run", None, env());
+        let at = key(&dir.join("app.nvs"), "run", None, env(), Backtracking::Allow);
         assert_eq!(load(&cache, at), Err(Miss::None));
         let first = manifest(&dir);
         write(&cache, at, &first).expect("the store takes the manifest");
@@ -640,9 +650,21 @@ mod tests {
     }
 
     #[test]
-    fn the_key_names_the_entry_the_command_kind_and_the_start() {
+    fn the_key_names_the_entry_the_command_kind_the_start_and_the_policy() {
+        let key = |entry: &Path, kind: &str, start: Option<&(String, String)>, env: EnvHash| {
+            key(entry, kind, start, env, Backtracking::Allow)
+        };
         let env = env();
         let entry = Path::new("/app/app.nvs");
+        // A manifest hit skips the check, so a start under another policy has its own manifest.
+        assert_ne!(
+            key(entry, "run", None, env),
+            super::key(entry, "run", None, env, Backtracking::Deny)
+        );
+        assert_ne!(
+            super::key(entry, "run", None, env, Backtracking::Warn),
+            super::key(entry, "run", None, env, Backtracking::Deny)
+        );
         assert_ne!(key(entry, "run", None, env), key(entry, "test", None, env));
         assert_ne!(
             key(entry, "run", None, env),

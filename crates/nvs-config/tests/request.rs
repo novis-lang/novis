@@ -776,10 +776,11 @@ fn regex_backtracking_is_not_settable_and_reloads() {
     assert_eq!(request.get(KEY).as_deref(), Some("deny"));
 }
 
-/// `rule:config/the-extension-set-is-in-every-unit-key`: the value decides what a unit compiles
-/// to, so each of the three is its own environment, and an unwritten key is `allow`'s.
+/// `rule:config/the-extension-set-is-in-every-unit-key`: the value is decided by a pass over
+/// each file's checked result, so a check record holds under all three, and they share one
+/// environment. A start that skips the check keys on the policy itself.
 #[test]
-fn regex_backtracking_is_in_the_environment_hash() {
+fn regex_backtracking_is_not_in_the_environment_hash() {
     use nvs_config::cache::env_hash;
     use nvs_config::grants::Grants;
 
@@ -794,13 +795,9 @@ fn regex_backtracking_is_in_the_environment_hash() {
     let allow = hash_of("[regex]\nbacktracking = \"allow\"\n");
     let warn = hash_of("[regex]\nbacktracking = \"warn\"\n");
     let deny = hash_of("[regex]\nbacktracking = \"deny\"\n");
-    assert_eq!(
-        unwritten, allow,
-        "an unwritten key is not `allow`'s environment"
-    );
-    assert_ne!(allow, warn);
-    assert_ne!(allow, deny);
-    assert_ne!(warn, deny);
+    assert_eq!(unwritten, allow);
+    assert_eq!(allow, warn);
+    assert_eq!(allow, deny);
 }
 
 /// `rule:config/no-configuration-file-is-a-complete-configuration`: with nothing written, `get`
