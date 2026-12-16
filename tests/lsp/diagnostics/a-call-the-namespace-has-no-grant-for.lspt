@@ -1,0 +1,20 @@
+--TEST--
+a call that needs a capability its namespace's `[grants]` line does not list is published as `E0658`, as `nvs check` reports it, `rule:security/grants-are-keyed-on-a-namespace`
+--FILE--
+<?nvs
+namespace Shop;
+
+final class Reader
+{
+    public static function hasHome(): bool
+    {
+        return Core\Env::get("HOME") != null;
+    }
+}
+--FILE package.toml--
+[grants]
+'Shop\*' = []
+--REQUEST--
+diagnostics
+--EXPECT--
+8:16-8:37 error E0658 the namespace `Shop` does not have the capability `env`

@@ -138,7 +138,8 @@ source: "`Core\Router::urlSigned` cannot be used here. It is allowed only in
 This rule is in `modules/Framework/package.toml`, line 4."
 
 **The editor** reads the same tables, from the program's `package.toml` and each loaded package's,
-and checks with them and with no grant key, so it shows `E0664` and never `E0658`. The error's
+and checks with them and with the application's `[grants]`, so it shows `E0664` and `E0658` where
+`nvs check` does. It reads no `nvs.toml`, so the operator's capabilities are left out. The error's
 message carries where the use is allowed and the note, and a related location links the entry's
 line. The fix is the entry's `replace`. A hover on a restricted declaration names where it is
 allowed, the note, and the entry's file relative to the program's directory and its line. A

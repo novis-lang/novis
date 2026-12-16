@@ -2057,15 +2057,13 @@ fn resolve_lent(
 
     // `rule:packaging/a-restriction-limits-where-a-declaration-is-used`: the `[[restrict]]`
     // tables `nvs check` reads, from the program's `package.toml` and each loaded package's, so
-    // a restricted use is an error here too. The grant keys are dropped
-    // ([`nvs_config::grants::Grants::restrictions_alone`]). A broken table and a package file
-    // outside its namespace are `nvs check`'s to report: both point into another file, which
-    // this document's diagnostics never show.
+    // a restricted use is an error here too. The `[grants]` keys are kept, so the grant pass
+    // reports `E0658` where `nvs check` does (`rule:security/grants-are-keyed-on-a-namespace`).
+    // No record key holds them: a record keeps each place a grant decides. A broken table and a
+    // package file outside its namespace are `nvs check`'s to report: both point into another
+    // file, which this document's diagnostics never show.
     let start = program.as_deref().unwrap_or(path);
-    let mut restricting = nvs_config::grants::Grants::read(start, &mut map).map_or_else(
-        |_| nvs_config::grants::Grants::default(),
-        nvs_config::grants::Grants::restrictions_alone,
-    );
+    let mut restricting = nvs_config::grants::Grants::read(start, &mut map).unwrap_or_default();
     let packages =
         nvs_types::package::check(entry, &loaded, &autoload, &mut map, &mut Diagnostics::new());
     restricting.set_restrictions(
@@ -2175,7 +2173,7 @@ pub(crate) fn check_resolved(
         // stopped above this block published parse and declaration
         // diagnostics alone.
         //
-        // No grants are passed, which is the one place this front end is
+        // No operator capabilities are passed, which is the one place this front end is
         // deliberately not `nvs check`'s: `rule:core-classes/db-compile-time-query-checking`'s
         // check-time question is asked of a `--config` the editor never
         // names, and answering it against whichever `nvs.toml` this machine
@@ -2230,9 +2228,9 @@ pub(crate) fn check_resolved(
                     // pattern is silent here. `nvs check` and every run judge
                     // it.
                     nvs_types::Backtracking::Allow,
-                    // The table carries the restrictions and no grant key, so
-                    // the editor shows no `E0658`. `nvs check` and every run
-                    // still refuse the call.
+                    // The table carries the restrictions and the namespace
+                    // grants, so the grant pass shows `E0658` as `nvs check`
+                    // does. The operator's capabilities are `None` above.
                     &restricting,
                     Some(&*packages),
                     &extensions.manifests,
