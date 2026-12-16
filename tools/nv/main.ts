@@ -36,6 +36,7 @@ const COMMANDS: Record<string, () => Promise<Command>> = {
   ci: () => import("./cmd/ci.ts"),
   close: () => import("./cmd/close.ts"),
   copies: () => import("./cmd/copies.ts"),
+  cvss: () => import("./cmd/cvss.ts"),
   "db-matrix": () => import("./cmd/db-matrix.ts"),
   debt: () => import("./cmd/debt.ts"),
   deep: () => import("./cmd/deep.ts"),

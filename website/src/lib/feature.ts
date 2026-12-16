@@ -21,6 +21,10 @@ import { withBase } from './base'
 export interface Change {
   version: string
   change: string
+  /** A security fix's CVSS 4.0 base vector, its score and its severity, written by `bun nv release`. */
+  cvss?: string
+  score?: number
+  severity?: string
 }
 
 /** A feature's changelog entries from src/data/core-changelog.json: a Core member by its page id, any other feature by its proofs roster id. */

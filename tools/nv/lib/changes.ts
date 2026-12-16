@@ -4,7 +4,9 @@
 // **The entries.** Each is one change a user can see: its `kind`, the roster ids it names, one to three
 // sentences of `text` in the voice of AGENTS.md § *Text an end user reads*, and `instead`, what to write
 // now, on a `removed` entry and on one with `breaking: true`. `highlight` leads its section, `security`
-// puts it under *Security fixes*.
+// puts it under *Security fixes*, and a `security` entry carries `cvss`, its CVSS 4.0 base vector
+// (`rule:security/a-security-fix-carries-a-cvss-4-0-vector`). The check parses each vector with
+// `lib/cvss.ts`, and the notes print its score.
 //
 // **The snapshot**, `data/proofs/released.json`, is each feature's behaviour hash (`Hashes.behaviour`,
 // its tests alone) at the last release. `changesProblems` compares the roster now with it: a feature not
@@ -22,6 +24,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Entry } from "../proofs/roster.ts";
+import { calculatorUrl, label, NON_BASE, parse, score, type Scored } from "./cvss.ts";
 
 export const CHANGES = "website/src/data/changes.json";
 export const RELEASED = "data/proofs/released.json";
@@ -38,6 +41,8 @@ export interface ChangeEntry {
   instead?: string;
   highlight?: boolean;
   security?: boolean;
+  /** A `security` entry's CVSS 4.0 base vector, `CVSS:4.0/AV:..`. */
+  cvss?: string;
 }
 
 export interface Unseen {
@@ -55,7 +60,30 @@ export interface Released {
   features: Record<string, string>;
 }
 
-const ENTRY_KEYS = new Set(["kind", "features", "text", "breaking", "instead", "highlight", "security"]);
+const ENTRY_KEYS = new Set(["kind", "features", "text", "breaking", "instead", "highlight", "security", "cvss"]);
+
+/**
+ * The problems with an entry's `cvss`: a `security` entry has one, a vector that parses and names only
+ * the base metrics, and an entry that is not a security fix has none. Threat and environmental metrics
+ * are the deployer's to set, so a vector that names one would print a score no reader can compare.
+ */
+export function cvssProblems(entry: ChangeEntry): string[] {
+  if (entry.security !== true) return entry.cvss === undefined ? [] : ["has `cvss`, and only a `security` entry is scored"];
+  if (typeof entry.cvss !== "string" || entry.cvss.trim() === "") {
+    return ["is a security fix with no `cvss`: give its CVSS 4.0 base vector, scored with `bun nv cvss <vector>`"];
+  }
+  const parsed = parse(entry.cvss);
+  if ("problems" in parsed) return parsed.problems.map((p) => `cvss: ${p}`);
+  const extra = NON_BASE.filter((m) => m in parsed.vector);
+  return extra.length ? [`cvss: names ${extra.join(", ")}, and a fix's vector names the base metrics alone`] : [];
+}
+
+/** The score of a `security` entry's vector, or null when it has none that parses. */
+export function entryScore(entry: ChangeEntry): Scored | null {
+  if (entry.security !== true || typeof entry.cvss !== "string") return null;
+  const s = score(entry.cvss);
+  return "problems" in s ? null : s;
+}
 
 const readJson = (root: string, path: string): unknown => {
   const at = join(root, path);
@@ -99,8 +127,9 @@ export function sentences(text: string): number {
   return (plain.match(/[.!?](?=\s|$)/g) ?? []).length;
 }
 
-/** Whether an entry may name a feature whose behaviour did not move. */
-const mayNameUnmoved = (e: ChangeEntry) => e.kind === "faster" || e.highlight === true || e.security === true;
+/** Whether an entry may name a feature whose behaviour did not move. A break is listed whether or not a
+ * feature's tests moved, because the reader must change their code for it. */
+const mayNameUnmoved = (e: ChangeEntry) => e.kind === "faster" || e.highlight === true || e.security === true || e.breaking === true;
 
 /** The kinds that clear a feature of each move. */
 const CLEARS: Record<"new" | "removed" | "moved", Kind[]> = { new: ["new"], removed: ["removed"], moved: ["changed", "fixed"] };
@@ -154,6 +183,7 @@ export function changesProblems(
       problems.push(`${at}: a ${entry.kind === "removed" ? "removed" : "breaking"} entry says what to write instead in \`instead\``);
     }
     if (typeof entry.instead === "string") for (const p of prose(entry.instead)) problems.push(`${at}: instead: ${p.slice(p.indexOf(":") + 1).trim()}`);
+    for (const p of cvssProblems(entry)) problems.push(`${at}: ${p}`);
     for (const id of Array.isArray(entry.features) ? entry.features : []) {
       if (!now.has(id) && !then.has(id)) {
         problems.push(`${at}: names ${id}, which neither the roster nor the snapshot has`);
@@ -202,10 +232,14 @@ export function siteUrl(): string {
   return m[1]!.replace(/\/+$/, "");
 }
 
+/** What a security entry's line ends with: its score, and its vector linked to FIRST's calculator. */
+export const scoreNote = (s: Scored) => `CVSS 4.0: **${label(s)}** ([\`${s.vector}\`](${calculatorUrl(s.vector)}))`;
+
 /** The entries as the notes' first sections: one list item each, its text and then its `instead`, a
- * highlight first in its section, and an empty section left out. A link to a site route, `](/…)`, is
- * written against `SITE_URL`: the notes are read on GitHub and in `CHANGELOG.md`, where a root-absolute
- * link points into the repository and `bun nv links` names it `absolute`. */
+ * highlight first in its section, and an empty section left out. *Security fixes* is ordered by score,
+ * highest first, and each of its items ends with its score and vector (`scoreNote`). A link to a site
+ * route, `](/…)`, is written against `SITE_URL`: the notes are read on GitHub and in `CHANGELOG.md`,
+ * where a root-absolute link points into the repository and `bun nv links` names it `absolute`. */
 export function notesSections(entries: ChangeEntry[]): string[] {
   const lines: string[] = [];
   const site = siteUrl();
@@ -214,7 +248,12 @@ export function notesSections(entries: ChangeEntry[]): string[] {
     const rows = entries.filter((e) => sectionOf(e) === title);
     if (rows.length === 0) continue;
     const ordered = [...rows.filter((e) => e.highlight), ...rows.filter((e) => !e.highlight)];
-    lines.push(`### ${title}`, "", ...ordered.map((e) => `- ${full([e.text, e.instead].filter(Boolean).join(" "))}`), "");
+    if (title === "Security fixes") ordered.sort((a, b) => (entryScore(b)?.score ?? -1) - (entryScore(a)?.score ?? -1));
+    const item = (e: ChangeEntry) => {
+      const s = entryScore(e);
+      return `- ${full([e.text, e.instead, s && scoreNote(s)].filter(Boolean).join(" "))}`;
+    };
+    lines.push(`### ${title}`, "", ...ordered.map(item), "");
   }
   return lines;
 }
@@ -255,8 +294,9 @@ export function changelogKey(id: string, entry: Entry | undefined): string {
 
 /**
  * What a release does with the entries: adds `{ version, change }` to the changelog of every feature
- * each entry names, empties the entries and `unseen`, and writes the snapshot of the roster now, named
- * `v<version>`. Returns how many entries it moved.
+ * each entry names, with `cvss`, `score` and `severity` on a security fix's, empties the entries and
+ * `unseen`, and writes the snapshot of the roster now, named `v<version>`. Returns how many entries it
+ * moved.
  */
 export function releaseChanges(root: string, version: string, entries: Entry[], behaviour: (e: Entry) => string): number {
   const bare = version.replace(/^v/, "");
@@ -264,10 +304,11 @@ export function releaseChanges(root: string, version: string, entries: Entry[], 
   const byId = new Map(entries.map((e) => [e.id, e]));
   const changelog = (readJson(root, CORE_CHANGELOG) ?? {}) as Record<string, unknown>;
   for (const entry of changes.entries) {
+    const s = entryScore(entry);
     for (const id of entry.features) {
       const key = changelogKey(id, byId.get(id));
       const list = Array.isArray(changelog[key]) ? (changelog[key] as unknown[]) : [];
-      list.push({ version: bare, change: entry.text });
+      list.push({ version: bare, change: entry.text, ...(s && { cvss: s.vector, score: s.score, severity: s.severity }) });
       changelog[key] = list;
     }
   }

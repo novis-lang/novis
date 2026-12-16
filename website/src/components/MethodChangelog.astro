@@ -5,7 +5,9 @@
  * code. `id` is a Core member's page id or a proofs roster id. The heading is
  * an `<h2 id="changelog">` unless `level` and `slug` say otherwise, so a page
  * with several features gives each table its own heading. The page renders
- * this only when there is a row, so it never shows an empty table.
+ * this only when there is a row, so it never shows an empty table. A security
+ * fix's row also shows its CVSS 4.0 score, linked to FIRST's calculator with
+ * its vector.
  */
 import { changesFor, inlineHtml } from '~/lib/feature'
 
@@ -35,9 +37,26 @@ const Heading = level === 3 ? 'h3' : 'h2'
           <td>
             <code>{e.version}</code>
           </td>
-          <td set:html={inlineHtml(e.change)} />
+          <td>
+            <Fragment set:html={inlineHtml(e.change)} />
+            {e.cvss && e.score !== undefined && (
+              <p class="method-changelog-cvss">
+                Security fix. CVSS 4.0 score:{' '}
+                <a href={`https://www.first.org/cvss/calculator/4.0#${e.cvss}`}>
+                  {e.score.toFixed(1)} ({e.severity})
+                </a>
+              </p>
+            )}
+          </td>
         </tr>
       ))}
     </tbody>
   </table>
 </section>
+
+<style>
+  .method-changelog-cvss {
+    margin: 0.25rem 0 0;
+    font-size: 0.875em;
+  }
+</style>
