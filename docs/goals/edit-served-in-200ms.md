@@ -480,11 +480,13 @@ named was not taken: the step times name every step but that one.
     `stat` of its own (`72f1427077`)
   - [x] the watcher's hit raises `want_for` only for the programs whose trace names a path the
     event names, and an evented round `stat`s only those paths before its compile (`61049cb1c0`)
-  - [ ] a missed write the compare finds is compiled again in the same round
-- [ ] `crates/nvs-cli/src/script.rs:2308` and `:2322`: the reply leaves at the swap;
+  - [x] a missed write the compare finds is compiled again in the same round (`b745780b78`)
+- [x] `crates/nvs-cli/src/script.rs:2308` and `:2322`: the reply leaves at the swap;
   `store_after_swap` (`:1694`) and `rewatch` (`:1365`) run after it on the compile pool, and
-  `rewatch` returns at once when the watched directories did not move.
-- [ ] `crates/nvs-cli/tests/reload_command.rs:672`: the four tests of the check `join`, beside
+  `rewatch` returns at once when the watched directories did not move. (`b745780b78`: on a
+  thread of its own, counted as a compile in flight; `watcher::set` already keeps every
+  unchanged watch, so `rewatch` only rebuilds the filter.)
+- [x] `crates/nvs-cli/tests/reload_command.rs:672`: the four tests of the check `join`, beside
   `two_reloads_at_once_share_one_check`. The third saves, runs `nvs reload` at once while the watcher
   compiles, and asserts the first request after the reply runs the edit. Then `cargo test --test
   reload_command a_reload_` once.
@@ -679,17 +681,22 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 ### State
 
 Stage 2 is under way. Done: the join (`d16b931793`), one `stat` per file after the compile
-(`bcb16a4dbd`) and before it (`72f1427077`), and an event that names its programs
-(`61049cb1c0`): `Filter` maps each file and listed directory to the programs that read it, the
-hit stops only their compiles (`stop_compiles`), and `Compiler::narrowed` gives the next pass
-those programs alone. A timed pass, a rescan, and the first pass a `revalidate_freq` after the
-last whole one look at every program. The reload rule's `:52` paragraph says this.
+(`bcb16a4dbd`) and before it (`72f1427077`), an event that names its programs (`61049cb1c0`),
+and `b745780b78`: `revalidate` takes a program again in the same pass, up to `RETAKES` (3),
+when its compile published nothing because the compare threw it away, and `revalidate_now`
+returns at the swap while `after_reply` runs the store writes and `rewatch` on a thread of its
+own. That thread holds a `ReturnFreed`, so `heap 1`'s `compiling` stays above zero until it
+ends, and the static `AFTER` lock runs two reloads' after-work one after the other.
+`9c5295c51a` adds the four `join` tests. All four passed once by name, with the other
+`a_reload_` tests.
 
-The nightly of `b0e86ef59c` failed the known three. `de705af54a` fixes the cold code call: the
-index's and the signature fold's member names share `nvs_hir::uses::shared_name`, now **159,196**,
-three equal runs, about 900 under the bound. Next candidate: `nvs_lsp::surface::member_symbol`,
-1,501 (`bun nv start-cost --profile code --large`). The 300 s conformance kill does not
-reproduce here.
+The nightly of `b0e86ef59c` failed the known three again. That run is older than `de705af54a`.
+Windows read `code refs` 4.00 allocations per token (bound 4). macOS read **peak heap per source
+byte 61.68, over 59.5** on the same test (`start_cost.rs:630`,
+`a_cold_code_call_on_a_large_program_stays_within_its_counted_work`). That is a second column,
+and `de705af54a` may not move it. Conformance timed out on
+`tests/conformance/class/a-class-value-leaving-the-program-is-its-name-or-an-error.nvst`
+(300 s kill, Windows). Nothing in this session reproduced either one.
 
 Last measured, before the three `stat` and event changes: Linux, 16 copies, watched comment
 edit, median **1062 ms**, `rest` 365 ms the largest step.
@@ -699,17 +706,16 @@ Another session writes in this tree: `main.rs`, `runner.rs`, `whole.rs`, `manife
 
 ### Next
 
-- [ ] `crates/nvs-cli/src/script.rs:2404` (`revalidate`) and `:3056` (`moved`): a missed
-  write the compare finds is compiled again in the same round. Today `take` throws the compile
-  away and the program waits for the next pass. In `revalidate`'s loop, when the pointer did not
-  move and the compile was discarded by `moved`, look again and take once more, as
-  `revalidate_now`'s `settled` loop does.
-- [ ] `crates/nvs-cli/src/script.rs:2476` (`revalidate_now`) and `:2404` (`revalidate`): the
-  reply at the swap. `store_after_swap` (`:1805`) and `rewatch` (`:1440`) run after the reply on
-  the compile pool, and `rewatch` returns at once when the watched directories did not move.
-- [ ] the six tests of `join` (`crates/nvs-cli/tests/reload_command.rs:732`, beside
-  `two_reloads_at_once_share_one_check`) and `stats` (`crates/nvs-cli/tests/incremental_reload.rs:683`,
-  beside `a_reload_stats_no_store_entry_and_writes_after_the_swap`), each run once by name.
+- [ ] `crates/nvs-cli/tests/start_cost.rs:630`: the macOS peak-heap column of the cold code
+  call. Run `bun nv start-cost --profile code --large` and read `peak heap per source byte`
+  against the 59.5 bound. If it is within 2 of the bound here too, take the
+  largest peak holder the profile names before the next nightly.
+- [ ] the two tests of `stats` (`crates/nvs-cli/tests/incremental_reload.rs:683`, beside
+  `a_reload_stats_no_store_entry_and_writes_after_the_swap`), run once by name. The second
+  saves a file during a held compile with no event to name it, and asserts that the same round
+  serves it (`revalidate`'s retake, `RETAKES`). Note that `incremental_reload.rs` has another
+  session's uncommitted edits. Stage the new tests' hunks alone, or wait until that file is
+  committed.
 - [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:147` and `:126`:
   the rule rewrites left, "One cost still grows with the program" and "The store is written
   after the swap", then the waits rule's `:16` and its `.json` title. Then
@@ -721,7 +727,10 @@ Another session writes in this tree: `main.rs`, `runner.rs`, `whole.rs`, `manife
   `front_end_looking`, the reuse lookup, the trace build, the publish, `ReturnFreed`), and name
   what holds it in stage 3 or 4's items before their code changes.
 
-Tests that may be red: the settle tests
+Tests that may be red: anything that reads the store or the `program stored` record right after a
+reload reply, since the writes now follow the reply (`a_reload_stats_no_store_entry_and_writes_after_the_swap`
+and the `cold_memory`/`zero_growth` heap readings that follow a reload). If one fails, wait for
+`compiling` to reach zero, or for the record. Then the settle tests
 (`a_change_is_held_back_until_the_program_is_quiet_for_settle` and the `--watch` rerun tests)
 and the watched-edit tests of the server were not run after `72f1427077` and `61049cb1c0`, and
 are the first to look at if the gate is red. `start_cost`'s cold code call passes here at 3.98
