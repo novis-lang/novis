@@ -476,8 +476,8 @@ named was not taken: the step times name every step but that one.
   watcher's hit (`:3849`) start a round from the event's paths.
   - [x] after the compile: a background compile's `looks` takes no stamp, and `moved` takes them
     in its one `stat` per file (`bcb16a4dbd`)
-  - [ ] before the compile: `unsettled` reads the stamps `revalidate_trace`'s pass took, with no
-    `stat` of its own
+  - [x] before the compile: `unsettled` reads the stamps `revalidate_trace`'s pass took, with no
+    `stat` of its own (`72f1427077`)
   - [ ] the watcher's hit raises `want_for` only for the programs whose trace names a path the
     event names, and an evented round `stat`s only those paths before its compile
   - [ ] a missed write the compare finds is compiled again in the same round
@@ -678,57 +678,66 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 2 is under way. The join is done (`d16b931793`), with its rule rewrites. `bcb16a4dbd`
-makes a background compile `stat` each file once after it: `looks` takes no stamp, and `moved`
-takes them, reading only a file whose stamp is not older than the compile's start. No
-work-matrix figure yet: another loop's unfinished `nvs-types` edits broke the release build.
+Stage 2 is under way. The join is done (`d16b931793`), with its rule rewrites. After the
+compile, `bcb16a4dbd` makes a background compile `stat` each file once: `looks` takes no stamp,
+and `moved` takes them. Before the compile, `72f1427077` makes the check `stat` each file once:
+`describes_the_disk` stats every file and listed directory past the first that moved, and folds
+the newest stamp into a `Sweep`. The settle wait (`Compiler::unsettled`, and `Watched::unsettled`
+under `nvs test --watch`) reads it. Only a content the check did not cover is `stat`ed by the
+wait: the entry's last content after an edit to the entry file. Its unit test,
+`a_check_stats_every_file_past_one_that_moved_and_keeps_the_newest_stamp`, ran green once.
 
-Linux, 16 copies, watched comment edit: median **1062 ms**; exclusive steps (ms) `rest=365`
-`place=159` `codegen=139` `resolve=97` `front=85` `check=78`; round `stat` 13.
-The nightly's conformance timeout (`class/a-class-value-leaving-the-program-is-its-name-or-an-error.nvst`)
-does not reproduce here.
+`8289c961b7`: a case the runner kills shows the end of its output. The nightly's 300 s kill of
+`class/a-class-value-leaving-the-program-is-its-name-or-an-error.nvst` does not reproduce here.
 
-`start_cost`'s cold code call at one worker counts **168,054** allocations at `HEAD` (bound 4.0
-per token, 160,116). A bisect from `733fe0abd7` gave: up to `add927cc4d` 160,165 to 161,233,
-already about 100 over the bound, then **`512bc2736d` 168,054 (+7,841)**. That commit is another
-loop's correctness fix: a file's record reads the classes below each class it dispatches
-through (`Uses::below`, `SignatureTable::marks_read`, `nvs_types::below`). While this session
-ran, that loop still had edits to `nvs-types/src/restrict.rs`, `signatures.rs`,
-`nvs-hir/src/uses.rs` and `tests/warm_start.rs` that were not committed. So nothing here
-touched those files. The nightly of `b0e86ef59c` failed this test on Windows (4.00) and on
-macOS (peak 61.68), and both come before that commit.
+Last measured, before both: Linux, 16 copies, watched comment edit, median **1062 ms**, `rest`
+365 ms the largest step.
+
+`start_cost`'s cold code call at one worker: the nightly of `b0e86ef59c` counted 160,163 on
+Windows (bound 160,116, 4.0 per token over 40,029 tokens) and a macOS peak of 61.68, which the
+macOS bound of 67.9 already covers. Locally **168,054**, the +7,841 from `512bc2736d`, another loop's read records (`Uses::below`,
+`SignatureTable::marks_read`, `nvs_types::below`). This session found that loop still editing
+`nvs-cli/src/main.rs`, `nvs-cli/tests/warm_start.rs`, `nvs-hir/src/uses.rs`,
+`nvs-lsp/src/{document,file_key,graph,records}.rs` and `nvs-types/src/{extend,signatures,test_code}.rs`,
+uncommitted, and once with a tree that did not build. So nothing here touched or measured those.
 
 ### Next
 
-First the nightly's items, then the rest of stage 2.
-
 - [ ] `start_cost` headroom (`crates/nvs-cli/tests/start_cost.rs:491`, `CODE_ONE_WORKER`): once
   `git status` shows no other loop's edits in `nvs-types`, `nvs-hir` or `nvs-lsp`, run the test
-  at `HEAD`. If it is still past 160,116, take back the allocations `512bc2736d`'s read records
-  add. Likely places: one `Owner::<` record per dispatch read, and the per-analysis
-  below-index in `Surfaces`. Count the reads with `--nocapture`, three runs per build. The bound
-  is not raised.
-- [ ] `crates/nvs-test/src/run.rs:721`: if the conformance timeout above comes back in a nightly,
-  it is a hang, and the case runner kills the child with no report. First make that kill write what the child printed,
-  then fix the cause.
-- [ ] `crates/nvs-cli/src/script.rs:2592` (`compile_claimed`): `rest`, 365 ms, is the largest
-  step. Split it with steps inside `Compiler::compile`. Candidates: the
-  driver's work outside `front_end_looking`, the reuse lookup, the trace build, the publish and
-  `ReturnFreed`. Name what holds it in stage 3 or 4's items before their code changes.
-- [ ] `crates/nvs-cli/src/script.rs:2906` (`moved`): run `bun nv work-matrix --copies 1,16
-  --only serve` first. The `stat` column of `body` and `comment` should drop by about one per
-  loaded file from `bcb16a4dbd`.
-- [ ] `crates/nvs-cli/src/script.rs:2837`: stage 2's remaining items in order. First the one
-  `stat` pass's three open checkpoints. `unsettled` stats the files again, after
-  `revalidate_trace` stopped at the first moved file. So that pass must `stat` every file before
-  it judges, and return the newest stamp. The watcher's hit still raises `wanted` for every
-  program. Then the
-  reply at the swap (`store_after_swap`, `rewatch`), then the six tests of `join` and `stats`, then
-  the rest of the rule rewrites. Re-find each with `bun nv peek --locate`.
+  at `HEAD`, writing its output to `.agent-tmp/` and grepping `raw`. If it is still past
+  160,116, take back the allocations `512bc2736d`'s read records add. Likely places: one
+  `Owner::<` record per dispatch read, and the per-analysis below-index in `Surfaces`. Three
+  runs per build. The bound is not raised.
+- [ ] `crates/nvs-cli/src/watcher.rs:51` (`Woke`) and `crates/nvs-cli/src/script.rs:3965` (the
+  hit in `watch_with_events`): the hit still raises the global `wanted` for every program.
+  `Woke` carries the event's paths (the `Filter` match already has them). The hit records them
+  for the next pass, which calls `want_for` (`:1489`) only for the programs whose trace names
+  one, and an evented pass `stat`s only those programs before its compile. A timed pass with no
+  event keeps its finding pass. Then a missed write the compare (`moved`) finds is compiled
+  again in the same round.
+- [ ] `crates/nvs-cli/src/script.rs:2352` (`revalidate_now`) and `:2285` (`revalidate`): the
+  reply at the swap. `store_after_swap` (`:1805`) and `rewatch` (`:1440`) run after the reply on
+  the compile pool, and `rewatch` returns at once when the watched directories did not move.
+- [ ] the six tests of `join` (`crates/nvs-cli/tests/reload_command.rs:732`, beside
+  `two_reloads_at_once_share_one_check`) and `stats` (`crates/nvs-cli/tests/incremental_reload.rs:683`,
+  beside `a_reload_stats_no_store_entry_and_writes_after_the_swap`), each run once by name.
+- [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:144` and `:123`:
+  the rule rewrites left, "One cost still grows with the program" and "The store is written
+  after the swap", then the waits rule's `:16` and its `.json` title. Then
+  `bun nv rules --render`.
+- [ ] `crates/nvs-cli/src/script.rs:2982` (`moved`): run `bun nv work-matrix --copies 1,16 --only serve`. The `stat` column of `body` and `comment`
+  should drop by about one per loaded file from `bcb16a4dbd` and again from `72f1427077`.
+- [ ] `crates/nvs-cli/src/script.rs:2642` (`compile_claimed`): `rest`, 365 ms, is the largest
+  step. Split it with steps inside `Compiler::compile` (the driver's work outside
+  `front_end_looking`, the reuse lookup, the trace build, the publish, `ReturnFreed`), and name
+  what holds it in stage 3 or 4's items before their code changes.
 
-Every acceptance check is red until its stage lands its tests. `start_cost`'s
-`a_cold_code_call_on_a_large_program_stays_within_its_counted_work` may still be red on CI.
-`flat-serve` stays red until stage 8 and joins the floor then.
+Tests that may be red: `start_cost`'s
+`a_cold_code_call_on_a_large_program_stays_within_its_counted_work` on CI. The settle tests
+(`a_change_is_held_back_until_the_program_is_quiet_for_settle` and the `--watch` rerun tests)
+were not run after `72f1427077` and are the first to look at if the gate is red. Every acceptance
+check is red until its stage lands its tests, and `flat-serve` stays red until stage 8.
 
 ### Backlog
 
