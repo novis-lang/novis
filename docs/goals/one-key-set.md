@@ -554,35 +554,18 @@ content*.
 
 ### State
 
-Stage 1 is done: anonymous functions are numbered per file, the record is format 18, and
-`front_key` (`crates/nvs-cli/src/main.rs:2100`) lost `scan` and `directory`. `closures` and
-`any-order` are green. Counts at 20 parts, B's `records=` / `checked=` after A, one data folder
-("folder" is `nvs check .`, 23 files):
+Stage 1 is done; `closures` and `any-order` are green. A check after a run or test, and the
+reverse, still checks every file: the operator's `[capabilities]` in `front_key` is stage 3.
+Nightly run 49663645767's reds are handled: the Miri timeout by 3fac7f070b, and aarch64 taken as
+a lost runner. If aarch64 repeats, run `nvs-runtime`'s unit binary alone there.
 
-| B after A | before | after |
-|---|---|---|
-| test after run, run after test | 0 / 21 | 20 / 1 |
-| folder after check | 0 / 23 | 21 / 2 |
-| check after folder | 0 / 21 | 21 / 0 |
-| a check or folder after a run or test, or a run or test after a check | 0 / all | 0 / all |
-
-The last row is the operator's `[capabilities]` in `front_key`, which only `nvs check` passes:
-stage 3. Nightly run 49663645767's two reds are both handled: the Miri timeout was
-`multipart::tests::a_part_header_block_one_byte_over_its_limit_is_refused`, ignored under Miri by
-3fac7f070b, and the aarch64 job is taken as a lost runner (its log stops mid-binary in
-`nvs-runtime`'s unit tests with no panic or signal). If aarch64 repeats, run that binary alone on
-aarch64 and read its exit signal.
-
-Stage 2's core landed (d717e0eb2d). `capability.rs` records a `CapSite` per call that needs a
-capability, `spawn script`, `Core\Cap::has` and `Core\Config::set`/`restore` (one hook,
-`record_config_set`, replaced `prepare_config_set` and `reject_unsettable_name`; the site carries
-the name's diagnostic as the application's and as a package's). A site in the global namespace is
-decided where it is written and never recorded. `judge` runs in `check_files` right after each
-file's diagnostics are folded, and on each `[[restrict]] replace` job. `Env::namespace_grants` is
-gone; `Env::cap_sites` replaced it. `FORMAT` is 19, `Cap` has a codec by name. `front_key` folds
-`Restrictions::digest` alone. `grant-sites` is green (`cargo test --lib -- the_grant_pass
-a_checked_files_record`). E0658 now lands after the file's other diagnostics; output that is not
-sorted by position may show it later than before.
+Stage 2's core landed (d717e0eb2d). The body check records a `CapSite` per call that needs a
+capability, `spawn script`, `Core\Cap::has` and `Core\Config::set`/`restore`; a site in the global
+namespace is decided where it is written. `judge` runs in `check_files` after each file's
+diagnostics are folded, and on each `[[restrict]] replace` job. `Env::cap_sites` replaced
+`Env::namespace_grants`, `FORMAT` is 19, and `front_key` folds `Restrictions::digest` alone.
+`grant-sites` is green. E0658 now comes after the file's other diagnostics where output is not
+sorted by position.
 
 ### Next
 
@@ -593,7 +576,7 @@ Stage 2's rest. Gate: stage 1 is done.
   compares warm with cold after a removed grant, and is the first to watch). `a_grant_edit_checks_no_file_again`
   reads `--count`'s `checked=0` after a `[grants]` edit. The optional-capability test needs a
   package with `[capabilities] optional`; `crates/nvs-cli/tests/package_grants.rs` builds one.
-- [ ] `crates/nvs-types/src/capability.rs` (`judge`): return a digest of what it filed per file;
+- [ ] `crates/nvs-types/src/capability.rs:542` (`judge`): return a digest of what it filed per file;
   `crates/nvs-cli/src/cache/per_file/record.rs:209` (`lowering_keys`) folds it in place of
   `Grants::digest`, with `Restrictions::digest` beside it. Its three callers
   (`back_end.rs:582`, `record.rs:319`, `main.rs:1922`) need the per-file digests from the check:
