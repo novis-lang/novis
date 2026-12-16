@@ -457,12 +457,19 @@ named was not taken: the step times name every step but that one.
 
 **Split:** none. Every item is in `script.rs` or the endpoint.
 
-- [ ] `crates/nvs-cli/src/reload_endpoint.rs:328`: the reload no longer calls `want()`. It takes its
+- [x] `crates/nvs-cli/src/reload_endpoint.rs:328`: the reload no longer calls `want()`. It takes its
   look and asks the compiler to join or stop each program's flight.
   `rule:config/a-reload-command-checks-now-and-waits`.
-- [ ] `crates/nvs-cli/src/script.rs:2267` (`revalidate_now`) and `:1417` (`want_for`): a flight
+  - [x] the endpoint calls `Rounds::shared(stop, run)`; `stop` is `Compiler::stop_moved`, called
+    only by a reload that arrives while another reload's check runs
+  - [x] `Rounds`' unit test counts the three looks and still two checks
+- [x] `crates/nvs-cli/src/script.rs:2267` (`revalidate_now`) and `:1417` (`want_for`): a flight
   records what it read; a reload whose look matches waits for it and its compare, and one whose look
   differs stops it with `want_for` and compiles. `:1402` (`want`) keeps its other callers.
+  - [x] a flight's key is what it read: `want_for(path, keep)` stops only the flights of `path`
+    whose key differs from the look's, and `take` joins one whose key matches
+  - [x] `revalidate` and `revalidate_now` call it with their look's key; `want()` had no other
+    caller and is gone (the watcher's hit still raises `wanted` itself, item 3 below)
 - [ ] `crates/nvs-cli/src/script.rs:2714` (`revalidate_trace`), `:2625` (`unsettled`), `:3649`
   (`looks`) and `:2782` (`moved`): one `stat` per loaded file and listed directory per round, after
   the compile; a timed pass with no event keeps its finding pass. `:2203` (`revalidate`) and the
@@ -481,6 +488,11 @@ named was not taken: the step times name every step but that one.
   `:226`, and `docs/rules/config/a-reload-command-checks-now-and-waits.md:16` and `:71`, with
   `data/rules/config/a-reload-command-checks-now-and-waits.json:2`: the rewrites of § *Rules each
   stage rewrites*. Then `bun nv rules --render`.
+  - [x] the join: the reload rule's `:52` paragraph, its Declined bullet `:226`, and the waits
+    rule's `:71` paragraph (`d16b931793`)
+  - [ ] the one `stat` pass: the reload rule's "One cost still grows with the program" (`:121`)
+  - [ ] the reply at the swap: the reload rule's "The store is written after the swap" (`:142`),
+    the waits rule's `:16`, and its title in the `.json`
 
 ### 3. a comment edit lowers its own file and emits only the function that holds it
 
@@ -659,13 +671,20 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 1 is done. `serve-mem --steps` (`ba96e0fea7`) sets `NOVIS_STEP_TIMES` on the server, also
-under `--linux`, and prints each step's median from the server's log. The `cap/grants` case
-declared `int` for the `uint` `Core\Arr::count` gives; the grant pass no longer hides a refused
-call's type, so it reported an extra `E0403` (`b28365e8f7`, fixed in the case). Stage 1's
-§ *Measured* holds the wall checks and every item's count and time. On Linux a watched comment
-edit is served in a median 1299 ms; `front`, `place`, `codegen`, `resolve` and `check` are the
-largest steps, and about 300 ms of a round's compile is in no step.
+Stage 2 is under way. `ceaef10c91` adds a `rest` step around a server's compile.
+`add927cc4d` makes the step times exclusive: a nested step's time was lost to `saturating_sub`,
+so stage 1's § *Measured* step times overcount (its counts and wall checks stand).
+`d16b931793`: a reload joins a compile of the disk it sees. `want()` is gone, `want_for(path,
+keep)` stops only flights of another key, and a reload during another reload's check calls
+`Compiler::stop_moved` first. The join's rule rewrites are done.
+
+Linux, 16 copies, watched comment edit: a median of **1062 ms**. Exclusive step medians (ms):
+`rest=365` `place=159` `codegen=139` `resolve=97` `front=85` `check=78` `lower=33` `hash=23`
+`layout=11`. The round: `compile` 1061, `stat` 13, `after` 15, `rewatch` 11.
+
+The nightly's `windows-x86_64 (conformance 1/2)` timed out (300 s, `--shared-worker`) on
+`class/a-class-value-leaving-the-program-is-its-name-or-an-error.nvst`, for the first time. Here
+23 runs of it under `--shared-worker`, alone, at once and with all of `class/`, pass in about 1 s.
 
 `start_cost`'s cold code call counts 164,116 allocations at one worker here (bound 4.0 per token,
 4.10), with another loop's uncommitted edits in `nvs-lsp`'s index, `nvs-syntax`, `nvs-hir` and
@@ -675,19 +694,25 @@ already gives macOS its own peak bound and takes back 1,020 allocations.
 
 ### Next
 
-First the nightly's last item, then stage 2.
+First the nightly's items, then the rest of stage 2.
 
 - [ ] `start_cost` headroom (`crates/nvs-cli/tests/start_cost.rs:491`, `CODE_ONE_WORKER`): once no
   other loop's files are uncommitted (`git status`), run `cargo test --test start_cost
   a_cold_code_call_on_a_large_program_stays_within_its_counted_work -- --nocapture` at `HEAD`. If
   it is past 160,116, bisect from `733fe0abd7` (159,712) for the rise and take allocations back.
   The bound is not raised. If the next nightly is green on it, tick this.
-- [ ] `crates/nvs-cli/src/steps.rs:65` (`Step`): stage 2 first times the untimed 300 ms of a
-  round's compile with one more step, then `bun nv serve-mem --copies 16 --mode development --edit
-  comment --served 10 --steps --linux`.
-- [ ] Stage 2's items in order (`crates/nvs-cli/src/reload_endpoint.rs:328`, `want`;
-  `crates/nvs-cli/src/script.rs:2334`, `revalidate_now`, `want_for`, `revalidate_trace`, `unsettled`,
-  `looks`, `moved`, `store_after_swap`, `rewatch`). Re-find each with `bun nv peek --locate`.
+- [ ] `crates/nvs-test/src/run.rs:721`: if the conformance timeout above comes back in a nightly,
+  it is a hang, and the case runner kills the child with no report. First make that kill write what the child printed,
+  then fix the cause.
+- [ ] `crates/nvs-cli/src/script.rs:2592` (`compile_claimed`): `rest`, 365 ms, is the largest
+  step. Split it with steps inside `Compiler::compile`. Candidates: the
+  driver's work outside `front_end_looking`, the reuse lookup, the trace build, the publish and
+  `ReturnFreed`. Name what holds it in stage 3 or 4's items before their code changes.
+- [ ] `crates/nvs-cli/src/script.rs:2837`: stage 2's remaining items in order: the one `stat`
+  pass (`revalidate_trace`, `unsettled`,
+  `looks`, `moved`, and the watcher's hit, which still raises `wanted` for every program), then the
+  reply at the swap (`store_after_swap`, `rewatch`), then the six tests of `join` and `stats`, then
+  the rest of the rule rewrites. Re-find each with `bun nv peek --locate`.
 
 Every acceptance check is red until its stage lands its tests. `start_cost`'s
 `a_cold_code_call_on_a_large_program_stays_within_its_counted_work` may still be red on CI.
