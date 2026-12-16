@@ -415,7 +415,7 @@
   },
   "/guides/production/deploy/": {
     "feature": "guides/production/deploy.mdx",
-    "hash": "312dac595d3149eb",
+    "hash": "ee761ef899e196e2",
     "questions": [
       "How do I deploy a new version without a restart?",
       "Switch to a new release folder with a symlink",
@@ -1207,7 +1207,7 @@
   },
   "/reference/cli/a-worked-session/": {
     "feature": "tools:agents/a-worked-session",
-    "hash": "792b4dcc181d7af2",
+    "hash": "a4b16e4cad6ca0f5",
     "questions": [
       "How does an AI coding assistant find the right Novis method?",
       "Example of an AI agent looking up a function step by step",
@@ -14016,7 +14016,7 @@
   },
   "/reference/core/reflect-propertyinfo/hassethook/": {
     "feature": "Core\\Reflect\\PropertyInfo::hasSetHook",
-    "hash": "8b6422212b3f36cf",
+    "hash": "3d833919c0cd3768",
     "questions": [
       "Does this property have a set hook?",
       "Find the properties that check or change a value on write",
