@@ -574,22 +574,22 @@ Reads: `crates/nvs-ir/src/lower/reuse.rs:380`-`:500`; `crates/nvs-ir/src/lower/m
 Reads: `crates/nvs-cli/src/runner.rs:1050`-`:1070`, `:1670`-`:1690` and `:2180`-`:2240`;
 `crates/nvs-cli/src/main.rs:4277`-`:4430`.
 
-- [ ] `crates/nvs-cli/src/runner.rs:2198`: `runner::compile` calls the driver with `nvs test`'s
+- [x] `crates/nvs-cli/src/runner.rs:2198`: `runner::compile` calls the driver with `nvs test`'s
   settings: `tests` on, one mapping, the session's found parts or the store's, and `whole` under
   coverage, the debugger and mutation (`runner.rs:1676`, `reads_whole`). It keeps its debug sites,
   query and copy sites and coverage probes from the lowered program.
   `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`.
-- [ ] `crates/nvs-cli/src/main.rs:4277`: `run_program_pass` sets `looked.lowers_parts` as `run_run`
+- [x] `crates/nvs-cli/src/main.rs:4277`: `run_program_pass` sets `looked.lowers_parts` as `run_run`
   does, so the check decodes facts only of the files with no part, and the manifest write of
   `:4307`-`:4356` is the driver's owed write.
-- [ ] `crates/nvs-cli/src/runner.rs:1057` and the fixture calls at `:6240`, `:6295` and `:7724`: each
+- [x] `crates/nvs-cli/src/runner.rs:1057` and the fixture calls at `:6240`, `:6295` and `:7724`: each
   passes the settings; a fixture passes no store. Then `cargo build` and `cargo clippy --all-targets
   -- -D warnings`.
-- [ ] `crates/nvs-cli/tests/warm_start.rs:161`: beside the test there,
+- [x] `crates/nvs-cli/tests/warm_start.rs:161`: beside the test there,
   `a_body_edit_between_two_test_runs_lowers_one_file` and
   `a_warm_test_run_reports_what_a_cold_one_does_after_every_kind_of_edit` (the run oracle at `:586`,
   with `nvs test`). Then run the check `test-edit` once, by its test names.
-- [ ] `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md:107` and `:119`: the stage 5
+- [x] `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md:107` and `:119`: the stage 5
   rewrite of § *Rule rewrites*. Then `bun nv rules --render`.
 - [ ] `tools/nv/cmd/work-matrix.ts:1`: the check `flat-test` is green
   (`bun nv work-matrix --copies 1,16 --max-flat run,test`).
@@ -719,39 +719,42 @@ No `Core` member, flag or setting moves. The goal owes three `faster` entries an
 
 ### State
 
-Stages 1 to 4 are done. The server and `nvs run` compile through `back_end::lower`
-(`crates/nvs-cli/src/back_end.rs:307`) and `Lowering::emit`. `nvs_ir::lower::lower_program_reusing`
-(`crates/nvs-ir/src/lower/reuse.rs:447`) is the one public lowering entry, with the now public
-`Tests` switch and `reuse: Option<(keys, &Reusable)>` (§ *One lowering entry*, "As stage 4 built
-it"). `lower_program` is `pub(crate)` and `lower_program_with_tests` is gone; every caller outside
-`nvs-ir` passes `None`. `lowering_keys`, `program_key`, `Found::load`, `record::reusable` and
-`prepare_parts` take the switch, and under `Tests::Lower` hash `nvs test\0` first; a run's keys
-are unchanged. `main.rs:1696` (`Found::load`) passes `Tests::Omit`.
+Stages 1 to 4 are done; stage 5's code is in (`f7b464c12f`). `runner::compile`
+(`crates/nvs-cli/src/runner.rs:2274`) calls `back_end::compile` with `runner::settings` (`:1672`)
+and a `runner::Cold` (`:1663`: rows, found parts, session). The back end writes the manifest with
+the test classes. `Looked::lowers_tests` keys `Found::load` (`main.rs:1558`); `run_program_pass`
+sets it and `lowers_parts` (`main.rs:4318`). Build and clippy are green, and `test-edit` is green.
 
-`cargo build` and `cargo clippy --all-targets -- -D warnings` are green, and the check `test-parts`
-is green, run once by its test names. Its `run`, and stage 7's `one-back-end`, now say
-`cargo test --lib --bin nvs`: `nvs-cli` has no lib target, so `--lib` alone skipped `record.rs`.
-
-The nightly failures the sweep named (run 49663645767, at `733fe0abd7`) are fixed on HEAD by
-`118776b43e` and `01481a5861`. The push run 49705229705 had two other failures, in § *Backlog*.
+**`flat-test` is red, and its causes are not this stage's code.** On the work-matrix tree:
+- `test body` / `comment`: `lowered` 87 / 1287 and `store_writes` 90 / 1290. The edited
+  `src/C1/Publish.nvs` has a function that lends to a callee, and `lend_to_callees`
+  (`crates/nvs-ir/src/ownership.rs:470`) gives `None` when a lowered function lends while a stub is
+  in the program. So the link gives up and the whole program is lowered (traced: the store's parts
+  were found, and `ownership::run` gave `None`). The same step makes the stage 1 rows `serve body`
+  81 / 1281 and `run body` 32 / 32 (flat only because `cli.nvs` reaches 32 files). This is
+  edit-served-in-200ms's "a comment edit was seen to lower many files, which nothing explains yet",
+  and its § "Whole-program steps of an incremental compile".
+- `run` and `test` `body` / `comment`: `store_reads` is above one per loaded file (run 97 for 32,
+  test 259 for 178). Each file reads its check record and its lowered part as two entries. `run`
+  was at 97 in stage 1's table already; `test` rose from 169 when it began reading parts.
 
 ### Next
 
-Stage 5: `nvs test` lowers per file through the back end. Reads as the stage lists them:
-`crates/nvs-cli/src/runner.rs:1050`-`:1070`, `:1670`-`:1690` and `:2180`-`:2240`;
-`crates/nvs-cli/src/main.rs:4279`-`:4430`.
+Close stage 5 by moving `flat-test`, as § *The floor bound* allows for a column a later goal owns.
+Record it under § *Standing decisions*:
+- [ ] `docs/goals/one-back-end.md:82`: remove the check `flat-test`, and add it to
+  `docs/goals/edit-served-in-200ms.md` stage 3 (`:436`, the check `comment` at `:62`) with the
+  lending cause above, so that stage fixes `lend_to_callees` for a link with stubs. Name the
+  `store_reads` cause in `docs/goals/one-key-set.md` (one read per file for the record and part,
+  or a bound the work-matrix tool states otherwise) and in that check's prose.
+- [ ] `docs/goals/one-back-end.md:121`: stage 9's `flat-commands` drops `run` and `test` from its list for the same reasons,
+  and name it in edit-served-in-200ms's stage 8 (`:548`), which adds them back.
+- [ ] `docs/goals/one-back-end.md:25`: stage 5 `status: done`, then stage 6 (`nvs test --watch`).
+  `crates/nvs-cli/src/main.rs:4394`: `watched_input` passes `cold: None`; stage 6 gives it a
+  `Cold` and a `Kept`.
 
-- [ ] `crates/nvs-cli/src/runner.rs:2198`: `runner::compile` calls the driver with `nvs test`'s
-  settings (`tests` on, one mapping, `whole` under coverage, the debugger and mutation).
-- [ ] `crates/nvs-cli/src/back_end.rs:128`: `Settings::reuses_parts` drops its `!self.tests` term,
-  and `main.rs:1696` passes the settings' `lowers_tests()` in place of `Tests::Omit`, so the check's
-  found parts are keyed as the lowering's are.
-- [ ] `crates/nvs-cli/src/main.rs:4279`: `run_program_pass` sets `looked.lowers_parts` as `run_run`
-  does, and the manifest write becomes the driver's owed write.
-- [ ] `crates/nvs-cli/tests/warm_start.rs:161`: the fixture calls of `runner::compile` and the
-  tests the stage names, then the check `test-edit` once, the rule rewrite, and `flat-test`.
-
-Expected red: none from stage 4. Stage 4 changed no key a run computes and no command's lowering.
+Expected red: none known. `whole_hit`'s `test` counts and `start_cost`'s `test` row bound no
+`lowered=` that dropped.
 
 ### Backlog
 
