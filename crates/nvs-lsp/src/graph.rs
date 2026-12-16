@@ -1403,6 +1403,13 @@ impl Graph {
         self.parses.map()
     }
 
+    /// [`map`](Self::map) that takes each unmarked file's kept text, with no
+    /// `metadata` call and no read. The caller has [`mark`](Self::mark)ed
+    /// every file that may have changed since its last request.
+    pub fn map_marked(&mut self) -> SourceMap {
+        self.parses.map_marked()
+    }
+
     /// Keeps the ids `map` gave the files it loaded, for the next
     /// [`map`](Self::map).
     pub fn keep_pins(&mut self, map: &mut SourceMap) {

@@ -28,6 +28,9 @@
 //! size keeps its stamp. Only the mark sees that change, so a client that
 //! cannot watch files misses it until the file changes again. `nvs check` and
 //! `nvs serve` load through [`ParseCache::map`], which reads every file.
+//! `nvs test --watch` loads through [`ParseCache::map_marked`]: its change
+//! check marks each file whose stamp moved, so an unmarked file costs no
+//! `metadata` call and no read.
 //!
 //! # Decision: an entry is valid for one text and one id
 //!
@@ -125,6 +128,20 @@ impl Known for KnownTexts {
         let kept = self.own.get(key).or_else(|| self.server.get(key))?;
         (Stamp::of(key) == Some(kept.stamp))
             .then(|| (kept.text.to_string(), kept.stamp, kept.hash))
+    }
+}
+
+/// The texts a map takes in place of a read, with no `metadata` call: every
+/// file that may have changed was marked before the map was made, and a mark
+/// forgets the file's text ([`ParseCache::forget_text`]). A text kept here is
+/// then still the file's.
+#[derive(Debug)]
+struct MarkedTexts(Arc<Texts>);
+
+impl Known for MarkedTexts {
+    fn text(&self, key: &Path) -> Option<(String, Stamp, [u8; 32])> {
+        let kept = self.0.get(key)?;
+        Some((kept.text.to_string(), kept.stamp, kept.hash))
     }
 }
 
@@ -269,6 +286,18 @@ impl ParseCache {
             own: Arc::clone(&self.texts),
             server: Arc::clone(&self.server_texts),
         }));
+        map
+    }
+
+    /// [`map`](Self::map) for a caller that marks every file it saw move
+    /// before it asks, as `nvs test --watch` does: each unmarked file's kept
+    /// text is its text, with no `metadata` call and no read. A file with no
+    /// kept text is read, and its text is kept with the stamp taken before the
+    /// read. A text the map takes keeps that stamp, so a trace built from the
+    /// map compares the disk with the stamp of the text the analysis used.
+    pub(crate) fn map_marked(&mut self) -> SourceMap {
+        let mut map = self.map();
+        map.know(Arc::new(MarkedTexts(Arc::clone(&self.texts))));
         map
     }
 

@@ -4520,6 +4520,41 @@ impl Watched {
     }
 }
 
+/// What [`Rerun`] found moved when it reported a change: the files the next
+/// pass reads again, and the time taken before it looked.
+///
+/// A file whose stamp moved, or whose stamp the trace did not vouch for, is
+/// in [`paths`](Self::paths), and every other file of the trace kept its
+/// stamp. Under `validate = "hash"` a stamp vouches for nothing, so `paths`
+/// is `None` and every file is read again. A write after [`at`](Self::at) is
+/// not in `paths`. The next pass starts its trace at `at`, so such a file's
+/// stamp is not vouched for, and the check after the pass reads it again.
+///
+/// **What it spends:** one path per moved file, until the next pass starts.
+/// The look is one `stat` per file of the trace, on the check's thread, once
+/// per reported change.
+#[derive(Debug)]
+pub(crate) struct Moved {
+    pub(crate) at: SystemTime,
+    pub(crate) paths: Option<Vec<PathBuf>>,
+}
+
+impl Moved {
+    /// What moved since `trace` was taken, under `validate`.
+    fn of(trace: &Trace, validate: Validate) -> Self {
+        let at = SystemTime::now();
+        let paths = (validate == Validate::Mtime).then(|| {
+            trace
+                .files
+                .iter()
+                .filter(|read| read.stamp.is_none() || stamp_of(&read.path) != read.stamp)
+                .map(|read| read.path.clone())
+                .collect()
+        });
+        Self { at, paths }
+    }
+}
+
 /// `rule:testing/watch-reruns-on-an-edit`'s change signal: [`watch`]'s thread,
 /// with an `also` that checks the last pass's [`Watched`] each time it runs.
 ///
@@ -4537,7 +4572,7 @@ pub(crate) struct Rerun {
     armed: Arc<Mutex<Option<Watched>>>,
     /// Set when the armed trace moved, and cleared by [`arm`](Self::arm).
     stop: Arc<std::sync::atomic::AtomicBool>,
-    changed: crossbeam_channel::Receiver<()>,
+    changed: crossbeam_channel::Receiver<Moved>,
     watch: Watch,
     _compiler: Arc<Compiler>,
 }
@@ -4579,10 +4614,11 @@ impl Rerun {
             if let Some(wait) = watched.unsettled(sweep, policy.settle, now) {
                 return Some(wait);
             }
+            let moved = Moved::of(&watched.trace, policy.validate);
             *armed = None;
             stopping.store(true, Ordering::Release);
             println!("\nA file changed, so the tests run again.");
-            let _ = sender.send(());
+            let _ = sender.send(moved);
             None
         });
         let watch = watch(&compiler, Some(also));
@@ -4604,10 +4640,10 @@ impl Rerun {
         Arc::clone(&self.stop)
     }
 
-    /// Blocks until the armed trace moves. `false` where no check is running,
-    /// so no change will ever be reported.
-    pub(crate) fn wait(&self) -> bool {
-        self.changed.recv().is_ok()
+    /// Blocks until the armed trace moves, and returns what moved. `None`
+    /// where no check is running, so no change will ever be reported.
+    pub(crate) fn wait(&self) -> Option<Moved> {
+        self.changed.recv().ok()
     }
 
     /// Runs `read` between two passes of the check ([`Watch::between_passes`]).

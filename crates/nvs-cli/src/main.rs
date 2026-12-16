@@ -1352,6 +1352,10 @@ pub(crate) struct Looked {
     /// Where set, the caller checks again with the same session (`nvs test --watch`), so
     /// the check keeps each walked output whole and the next pass checks only what changed.
     pub(crate) reused: bool,
+    /// Where set, the caller marked in `session` every file that may have moved since the
+    /// session's last run (`nvs test --watch`), so the run takes every other file's kept text
+    /// and reads no file for it (`nvs_lsp::Session::map_marked`).
+    pub(crate) marked: bool,
     /// The records a run with [`Self::defer_records`] set owes the store.
     pub(crate) records: Option<cache::record::Records>,
     /// Where set, the caller lowers only the files whose lowered part the store does not
@@ -1466,9 +1470,14 @@ fn front_end_in(
     // checked output name. A caller that started from the session's map
     // already, as a directory of programs does, keeps what it put in it.
     if !map.is_pinned()
-        && let Some(session) = looked.as_deref_mut().and_then(|l| l.session.as_mut())
+        && let Some(looked) = looked.as_deref_mut()
+        && let Some(session) = looked.session.as_mut()
     {
-        map = session.map();
+        map = if looked.marked {
+            session.map_marked()
+        } else {
+            session.map()
+        };
     }
     let mut id = match map.load(path) {
         Ok(id) => id,
@@ -2216,7 +2225,8 @@ fn run_check(
                 .session
                 .as_mut()
                 .map_or_else(SourceMap::new, nvs_lsp::Session::map);
-            let (entry, text, mut map) = Program::entry_in(dir, files, start);
+            let parses = looked.session.as_mut().map(nvs_lsp::Session::parses);
+            let (entry, text, mut map) = Program::entry_in(dir, files, start, parses);
             map.overlay(&entry, &text);
             front_end_in(
                 map,
@@ -4156,6 +4166,8 @@ fn watch_program_tests(
         sources: &tree.sources,
     }
     .files();
+    // What the change check found moved, which the next pass marks, and when it looked.
+    let mut moved: Option<script::Moved> = None;
     loop {
         let program = match Program::named_by(path) {
             Ok(Some(program)) => program,
@@ -4168,9 +4180,29 @@ fn watch_program_tests(
                 return ExitCode::FAILURE;
             }
         };
-        let started = std::time::SystemTime::now();
+        // A pass after a change marks each file the check found moved, and takes every other
+        // file's kept text, so it reads and parses only the moved files. Its trace starts when
+        // the check looked, so a write after that look is read again by the next check.
+        // The first pass reads every file and keeps its text. Under `validate = "hash"` the check
+        // names no file, so every pass reads every file.
+        let mut started = std::time::SystemTime::now();
+        let mut marked = true;
+        if let Some(moved) = moved.take()
+            && let Some(session) = session.as_mut()
+        {
+            started = started.min(moved.at);
+            match moved.paths {
+                Some(paths) => {
+                    for path in &paths {
+                        session.mark(path);
+                    }
+                }
+                None => marked = false,
+            }
+        }
         let mut looked = Looked::with_session(session.take(), std::collections::HashSet::new());
         looked.reused = true;
+        looked.marked = marked;
         // The store's records seed the first pass, and every pass writes the records of the
         // files it checked, so `nvs test` after the watch checks no file.
         looked.store = cache::from_config(&tree.snapshot.config);
@@ -4260,8 +4292,9 @@ fn watch_program_tests(
             let live = rerun.between_passes(nvs_runtime::budget::process_live_bytes);
             eprintln!("heap {live}");
         }
-        if !rerun.wait() {
-            return code;
+        match rerun.wait() {
+            Some(found) => moved = Some(found),
+            None => return code,
         }
         println!();
     }
@@ -4631,15 +4664,22 @@ impl Program {
         looked: Option<&mut Looked>,
     ) -> Result<Checked, ExitCode> {
         let mut looked = looked;
-        // A kept session's map loads each file at the id its kept parse has.
-        let start = looked
+        // A kept session's map loads each file at the id its kept parse has, and a marked
+        // session's map takes each unmarked file's kept text ([`Looked::marked`]).
+        let marked = looked.as_deref().is_some_and(|looked| looked.marked);
+        let mut session = looked
             .as_deref_mut()
-            .and_then(|looked| looked.session.as_mut())
-            .map_or_else(SourceMap::new, nvs_lsp::Session::map);
+            .and_then(|looked| looked.session.as_mut());
+        let start = match session.as_deref_mut() {
+            Some(session) if marked => session.map_marked(),
+            Some(session) => session.map(),
+            None => SourceMap::new(),
+        };
         let (map, entry) = match self {
             Self::File(path) => (start, path.clone()),
             Self::Directory { dir, files } => {
-                let (entry, text, mut map) = Self::entry_in(dir, files, start);
+                let parses = session.map(nvs_lsp::Session::parses);
+                let (entry, text, mut map) = Self::entry_in(dir, files, start, parses);
                 map.overlay(&entry, &text);
                 (map, entry)
             }
@@ -4734,10 +4774,11 @@ impl Program {
         dir: &std::path::Path,
         files: &[PathBuf],
         start: SourceMap,
+        parses: Option<&mut dyn nvs_hir::Parses>,
     ) -> (PathBuf, String, SourceMap) {
         let entry = Self::entry_path(dir, files);
         let mut map = start.reading_once();
-        let roots = unrequired(&entry, dir, files, &mut map);
+        let roots = unrequired(&entry, dir, files, &mut map, parses);
         let text = directory_entry(dir, &roots);
         (entry, text, map)
     }
@@ -4813,11 +4854,16 @@ fn holds_cases(path: &std::path::Path) -> bool {
 /// under its resolved path, which is the path the walk and the compile load it
 /// by. So each file is read once for this test, the walk and the compile. The
 /// entry is forgotten again, because the compile's entry has other text.
+///
+/// `parses` is the session's parse cache, where the caller keeps one, so the
+/// walk parses only the files whose text moved since the last walk, and the
+/// compile after it parses none of them again.
 fn unrequired(
     entry: &std::path::Path,
     dir: &std::path::Path,
     files: &[PathBuf],
     map: &mut SourceMap,
+    parses: Option<&mut dyn nvs_hir::Parses>,
 ) -> Vec<PathBuf> {
     // Every file is loaded, not only those up to the first that requires
     // something, so the compile reads none of them again. Each keeps the
@@ -4841,8 +4887,15 @@ fn unrequired(
     map.forget(entry);
     let mut diags = Diagnostics::new();
     let stmts = parse_file(map.file(id), &mut diags);
-    let (_, loaded, _) =
-        nvs_hir::resolve_program(id, stmts, map, nvs_hir::CoreRoster::Trusted, &mut diags);
+    let (_, loaded, _) = nvs_hir::resolve_program_borrowing(
+        id,
+        stmts,
+        map,
+        nvs_hir::CoreRoster::Trusted,
+        &mut diags,
+        &[],
+        parses,
+    );
     // A file is resolved only when its name is the name of a file another one
     // requires, so a directory where one file requires the bootstrap resolves
     // two paths, not one per file.
