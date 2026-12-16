@@ -343,6 +343,34 @@ writes the figure into `crates/nvs-lsp/src/session.rs`'s module doc. Safe fallba
 warnings from parts differ from a whole lowering's is a read the part's digest misses. It is fixed
 in the digest, never by lowering more by hand, and until it is fixed that stage stays open.
 
+**How `nvs check` reuses parts (stage 8, decided in its first session).** A part's copy and form
+rows are already in its stubs' `Linked` record, and a link over kept parts already gives them, so
+no second reuse engine is built inside `warnings_by_file`. Rebuilding stubs from its six passes
+would copy the link's decisions (ids, summaries, lent bodies) into a second place, which the
+Declined *A back end per command* forbids. Instead:
+- With a store, the check lowers through `lower_program_reusing` with the store's check parts,
+  and takes `Warned::of_program` from the linked program. Where the link gives up, or no part is
+  found, it lowers the whole program through the same entry with `None`, and writes every file's
+  part and the program part. The parts are encoded from `Program::reusable(keys, digest)`.
+- **Check parts are keyed apart from run parts**, as test parts are: the lowering key folds
+  `nvs check\0` first. A stub's `ir` is the code generator's digest, which a check cannot compute
+  without the target's settings. A check part therefore carries a digest `nvs-ir` computes over the
+  function's `Debug` form with spans hidden, under its own prefix. Sharing run's parts would give
+  `nvs run` stubs with no code record, and every run after a check would lower the whole program
+  again. Keying apart can only miss, never give a wrong part. Cost on disk: a third part per file
+  for a program that is checked, run and tested.
+- With no store (`NOVIS_NO_FILE_CACHE`), `warnings_by_file` stays the check's lowering: nothing is
+  written, so nothing is gained by a whole lowering, and it keeps one file's IR at a time.
+- **What it spends:** a cold check with a store holds the whole program's IR once, about 44 bytes
+  per source byte more at its peak (126 to about 178 per source byte on the large program). In
+  exchange it lowers each file once, where `warnings_by_file` lowers some files up to three times,
+  and a check after an edit lowers only the files the edit reached. The order puts latency above
+  footprint, and the check is not on the request path. `a_whole_program_check_holds_one_files_ir_at_a_time`
+  runs with no store, where its name stays true. The `CHECK` peak bound in `start_cost.rs` takes
+  the measured figure plus 10 %, with this reason beside it.
+- A kept part gives its file's rereads and hand cuts as well (stage 8's first item, done), because
+  a check that reuses a part decodes no facts for that file and cannot find them again.
+
 **What is deleted, and what is kept.** Deleted once every caller is on the driver (stage 7): the
 three whole fallbacks (`lower_checked`, `main.rs:2401`; the `whole` closure, `script.rs:3413`;
 `runner::compile`'s lowering, `runner.rs:2206`), the two part-reuse copies (`Parts::lower`,
@@ -671,14 +699,21 @@ Reads: `crates/nvs-cli/src/cache/per_file/record.rs:309`-`:420`; `crates/nvs-cli
 Reads: `crates/nvs-cli/src/main.rs:1800`-`:1880`; `crates/nvs-cli/src/cache/per_file/warnings.rs`
 whole; `crates/nvs-ir/src/lower/by_file.rs:1`-`:60` and `:169`-`:260`.
 
-- [ ] `crates/nvs-ir/src/lower/reuse.rs:87`: a file's part carries its functions' copy, form, reread
+- [x] `crates/nvs-ir/src/lower/reuse.rs:87`: a file's part carries its functions' copy, form, reread
   and hand-cut rows, encoded with the part, and `Reusable` gives them for each part it reuses.
   `rule:types/a-replaced-value-is-changed-in-place`.
-- [ ] `crates/nvs-ir/src/lower/by_file.rs:176`: `warnings_by_file` takes the reusable parts, lowers in
-  its passes only the files whose part does not hold, and gives the parts it lowered for the store.
-- [ ] `crates/nvs-cli/src/main.rs:1823`: the check asks the driver for warnings only, with the keys and
-  the store's parts, and writes the parts it lowered. `crates/nvs-cli/src/cache/per_file/warnings.rs:1`
-  is deleted with its key. Then `cargo build` and `cargo clippy --all-targets -- -D warnings`.
+  - [x] `FilePart` and `PartShape` carry each file's rereads and hand cuts; `PART_FORMAT` is 4.
+  - [x] `link` finds them only for the files it lowers, and takes a kept part's.
+  - [x] `stored.rs` encodes `Reread` and `HandCut`. Copy and form rows were already in `Linked`.
+- [ ] `crates/nvs-ir/src/lower/reuse.rs:438` and `crates/nvs-cli/src/cache/per_file/record.rs:213`:
+  check parts, as § *How `nvs check` reuses parts* says. A `Kind::Check` (or a `Lowers` enum in
+  place of the `tests: bool` that `lowering_keys` and `Found::load` take) folds `nvs check\0`, and
+  `nvs-ir` gives a public digest of a function's IR for a check part's stubs.
+- [ ] `crates/nvs-cli/src/main.rs:1690`: the check's `wanted` closure loads the check parts with
+  `Found::load`, and `crates/nvs-cli/src/main.rs:1881` lowers through the back end with them,
+  takes `Warned::of_program`, and writes the parts it lowered and the program part. With no store
+  it keeps `warnings_by_file`. `crates/nvs-cli/src/cache/per_file/warnings.rs:1` is deleted with its
+  key. Then `cargo build` and `cargo clippy --all-targets -- -D warnings`.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:823`: beside the test there,
   `a_check_after_a_body_edit_lowers_one_file_for_its_warnings` and
   `the_check_warnings_from_parts_equal_a_whole_lowering_after_every_kind_of_edit`, the second through
@@ -742,29 +777,32 @@ No `Core` member, flag or setting moves. The goal owes three `faster` entries an
 Stages 1 to 7 are done. `flat-commands` lists `check,lsp`: `run` and `test` moved in stage 5 and
 `watch` in stage 6, each to edit-served-in-200ms, whose stage 8 adds them back (§ *The floor bound*).
 
-Stage 7 landed in one commit:
-- Only `back_end.rs` lowers, emits and places (`only_the_back_end_lowers_emits_and_places_a_program`).
-  New: `lower_files` (check's whole comparison, mutation hashes), `compile_lowered` (mutation
-  schema), `place_stored` (a manifest hit) and `write_manifest` (`nvs build`, `Kind::Build`).
-- One reader `whole::hit_placed(cache, settings, ..)` and one writer `whole::prepare`; `hit` and
-  `write` are gone. `Settings::{run, serve, test, watched}` are the constructors, pinned by
-  `each_command_compiles_with_the_settings_it_passed`.
-- The JIT decision took its safe fallback for half: only JIT units have the debugger's stop sites
-  and the mutant switch, so a debug unit and a mutation schema stay on the JIT. A no-store or
-  unstored compile places pieces as one mapping and writes nothing. Fresh pieces are moved, not
-  cloned. `cache::unit_for` and `unit_for_counted` are `#[cfg(test)]`.
-- Ran once, all green: the three new tests, the check `one-back-end`, `whole_hit` and
-  `incremental_reload every_reused`.
+Stage 8 is under way. Its first item landed: a lowered part carries its file's rereads and hand
+cuts (`FilePart`, `PartShape`, `PART_FORMAT` 4, codecs in `crates/nvs-ir/src/stored.rs`), and
+`link` (`crates/nvs-ir/src/lower/mod.rs`, after `forms::run`) finds them only for the files it
+lowers. Copy and form rows were already in each stub's `Linked`. Build and clippy are green; no
+test ran. The session decided how the check reuses parts and rewrote items 2 and 3 to it:
+§ *How `nvs check` reuses parts* in Standing decisions. Check parts are keyed apart under
+`nvs check\0`, a cold check with a store lowers whole through `lower_program_reusing`, and
+`warnings_by_file` stays the no-store mode.
 
 ### Next
 
-Stage 8, `nvs check` takes its copy and form warnings from the lowered parts. Its items are in the
-stage. Anchors: `crates/nvs-cli/src/main.rs:1881` (the warnings block, with `warnings_by_file`
-and the `NOVIS_CHECK_LOWERS_WHOLE` comparison through `back_end::lower_files`),
-`crates/nvs-cli/src/cache/per_file/warnings.rs` (the per-program entry that goes),
-`crates/nvs-ir/src/lower/by_file.rs:176` (`warnings_by_file`, which becomes the entry's cold
-warnings-only mode). When `warnings_by_file` becomes the entry's mode, add it to `back_end.rs`'s
-`CALLS` list and move `nvs check`'s call into the back end.
+Stage 8's items 2 to 6, in order:
+- Item 2, the check part's key and digest: `crates/nvs-cli/src/cache/per_file/record.rs:213`
+  (`lowering_keys`, which folds `nvs test\0` under its `tests` flag) and `Found::load`
+  (`record.rs:283`, called at `crates/nvs-cli/src/main.rs:1698`), and a public IR digest in
+  `crates/nvs-ir/src/ir.rs` beside `Program::stub` (`:100`), modelled on
+  `crates/nvs-codegen/src/lib.rs:4003` without the target.
+- Item 3: `crates/nvs-cli/src/main.rs:1680`-`:1692` (the `warns` arm of `wanted`) and
+  `:1881`-`:1935` (the warnings block). The `NOVIS_CHECK_LOWERS_WHOLE` comparison keeps
+  `back_end::lower_files`. Writing the parts follows `prepare_parts` (`record.rs:408`).
+- Item 4's tests, then the memory bound: `a_whole_program_check_holds_one_files_ir_at_a_time`
+  (`crates/nvs-cli/tests/start_cost.rs:899`) gets `NOVIS_NO_FILE_CACHE`, and the `CHECK` peak bound
+  takes the measured figure, as the decision says.
+
+Expected red, for stage 11's gate, from this session's change: none. A test that decodes a stored
+part of format 3 now misses; every store is written by the same binary, so none should.
 
 Expected red, for stage 11's gate: a test that pins a no-store compile's counts from the JIT
 (`placed=0`, or `functions=` equal to `emitted=` under `NOVIS_NO_FILE_CACHE`) now sees pieces
