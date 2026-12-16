@@ -889,7 +889,9 @@ pub(crate) fn run(
     // reload sent once the start returns finds it, and removed when this frame
     // ends, after the drain (`crate::reload_endpoint`).
     let _reachable = crate::reload_endpoint::open(&host);
-    listening(&bound, &answering_with, &told);
+    // What the ready lines name, read before the boot hands the sockets to the
+    // cores. The lines are printed once every core is counted, below.
+    let named: Vec<String> = bound.iter().map(Socket::named).collect();
 
     // The fan-out itself: one worker per core, each taking its own handle on
     // every socket bound above, so a connection is accepted by whichever core
@@ -973,6 +975,9 @@ pub(crate) fn run(
         // Withholding it instead would have the manager stop a server that is
         // serving (`crate::service::Heartbeat`).
         let _ping = crate::service::Heartbeat::start(&told, || true);
+        // This thread is the one core and runs it from here on, so it is
+        // ready now: the core meters itself before it accepts anything.
+        listening(&named, &answering_with, &told);
         return if serve_on_worker(&mut sched, core) {
             ExitCode::SUCCESS
         } else {
@@ -1059,6 +1064,14 @@ pub(crate) fn run(
             }
         }
     }
+    // Ready once every core has taken its seat, which it takes after it made
+    // its meter and before it spawned a task. So the first scrape of a ready
+    // server counts every core's tasks. A core that ended before its seat ends
+    // the wait, and its answer is read with the others below.
+    while !serving.wait_seated(running.len(), SEAT_WAIT)
+        && !running.iter().any(nvs_host::Worker::finished)
+    {}
+    listening(&named, &answering_with, &told);
     // Every worker's own answer, and this process's is all of them: a core that
     // stopped on its listener is a failed run however its neighbours ended.
     // Another thread waits for them, so this one, which compiled the program at
@@ -1205,6 +1218,10 @@ fn make_channel_wait_state() {
 /// its wait before the deadline passes.
 const CHANNEL_WAIT: std::time::Duration = std::time::Duration::from_millis(1);
 
+/// How long the boot waits for a core's seat before it checks again whether a
+/// core ended. A seat wakes the wait at once, so this bounds only the check.
+const SEAT_WAIT: std::time::Duration = std::time::Duration::from_millis(50);
+
 /// One core's whole server: its own mount table over the fleet's compiler, one
 /// accept loop per listener, the reactor those loops park on, and the schedule
 /// ticker if this is the worker the roster went to.
@@ -1237,6 +1254,11 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
     // keeps at most its share of `max_in_flight` idle. The number is read each
     // time a stack comes back, so a reload that moves it reaches the pool too.
     sched.bound_pool_by(move || admission.max_in_flight().div_ceil(cores.max(1)));
+    // This core's meter, made before it spawns a task or takes its seat, so a
+    // scrape counts each of its tasks from its spawn, and the boot says it is
+    // ready only once every core has one. The accept loop meters again where a
+    // reload moved `[metrics]`, and adopts the meter made here.
+    nvs_runtime::metrics::meter_this_core(&current.load().config);
     let stopped = Rc::new(Cell::new(false));
     // This core's own table over the mount set, which is the same set on every
     // core: what is per-core is the structure, because an `Rc` graph belongs to
@@ -3260,9 +3282,9 @@ fn addresses(
 /// every mounted entry was compiled before any of them was. A `Type=notify`
 /// unit whose process says it any earlier is one `systemctl start` returns from
 /// while the port still refuses (`crate::service`).
-fn listening(bound: &[Socket], answering_with: &str, told: &Notify) {
-    for listener in bound {
-        println!("listening on {} — {answering_with}", listener.named());
+fn listening(named: &[String], answering_with: &str, told: &Notify) {
+    for listener in named {
+        println!("listening on {listener} — {answering_with}");
     }
     told.state(State::Ready);
 }
@@ -7522,7 +7544,7 @@ mod tests {
 
         let listener =
             std::net::TcpListener::bind(a_free_address()).expect("the loopback refused a listener");
-        listening(&[Socket::Tcp(listener)], "app.nvs", &told);
+        listening(&[Socket::Tcp(listener).named()], "app.nvs", &told);
 
         let (process, root, _scratch) = a_server_over("sd-notify", &told);
         std::fs::write(&root, "[limits]\nmemory = \"128M\"\n")

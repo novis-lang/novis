@@ -59,10 +59,11 @@
 //! accepted connection: one sum over the cores and one compare. No memory per
 //! request, so the cost is O(cores) and never O(requests served).
 
-use parking_lot::Mutex;
+use parking_lot::{Condvar, Mutex};
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
+use std::time::Duration;
 
 use nvs_host::RemoteWake;
 
@@ -78,6 +79,10 @@ pub struct Share {
     slots: Box<[Slot]>,
     /// How many slots a core has taken. Only the first `claimed` are summed.
     claimed: AtomicUsize,
+    /// Signalled each time a core takes its slot, for [`Share::wait_seated`].
+    /// Taken only when a core takes its seat and by the boot, never by an
+    /// accept.
+    seating: (Mutex<()>, Condvar),
     /// Whether the share follows the watchdog's wedged count yet.
     followed: OnceLock<()>,
 }
@@ -121,6 +126,7 @@ impl Share {
         Self {
             slots,
             claimed: AtomicUsize::new(0),
+            seating: (Mutex::new(()), Condvar::new()),
             followed: OnceLock::new(),
         }
     }
@@ -153,6 +159,20 @@ impl Share {
     #[must_use]
     pub fn seated(&self) -> usize {
         self.claimed().len()
+    }
+
+    /// Waits until `cores` cores are seated, for at most `within`, and
+    /// answers whether they are. The boot calls it before it says the server
+    /// is ready, so by then every core is counted: its tasks, its meter and
+    /// its share. A core takes its seat in its first accept loop, after the
+    /// loop has metered the core.
+    pub fn wait_seated(&self, cores: usize, within: Duration) -> bool {
+        let (lock, seated) = &self.seating;
+        let mut guard = lock.lock();
+        if self.seated() < cores {
+            let _ = seated.wait_for(&mut guard, within);
+        }
+        self.seated() >= cores
     }
 
     /// The process's load divided by the live cores, rounded up.
@@ -203,6 +223,10 @@ impl Seat {
                 })
                 .ok()?;
             *taken = Some((Arc::downgrade(share), index));
+            // Under the lock, so a boot between its count and its wait is
+            // woken. Once per core, at its start.
+            let _held = share.seating.0.lock();
+            share.seating.1.notify_all();
             Some(Self {
                 share: Arc::clone(share),
                 index,

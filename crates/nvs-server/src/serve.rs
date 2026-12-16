@@ -1300,6 +1300,13 @@ impl Serving {
         self.share.seated()
     }
 
+    /// Waits up to `within` for `cores` cores to take their seats
+    /// ([`crate::share::Share::wait_seated`]), and answers whether they have.
+    #[must_use]
+    pub fn wait_seated(&self, cores: usize, within: std::time::Duration) -> bool {
+        self.share.wait_seated(cores, within)
+    }
+
     /// This core's seat in the process's share, or `None` for a server with
     /// no share or a core past its count.
     #[must_use]

@@ -349,6 +349,12 @@ impl<T> Worker<T> {
     pub fn join(self) -> std::thread::Result<T> {
         self.handle.join()
     }
+
+    /// Whether the worker's body has returned or panicked. It never waits.
+    #[must_use]
+    pub fn finished(&self) -> bool {
+        self.handle.is_finished()
+    }
 }
 
 #[cfg(test)]
