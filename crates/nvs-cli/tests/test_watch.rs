@@ -51,7 +51,8 @@ Test::assertSame('post', Blog::title());\n    }\n}\n";
 struct Watching {
     child: Child,
     dir: nvs_repo::Scratch,
-    _data: nvs_repo::Scratch,
+    /// The data folder the watch's store is in.
+    data: nvs_repo::Scratch,
     out: Arc<Mutex<String>>,
     /// Everything the run printed on its standard error: `--count`'s lines and the diagnostics.
     err: Arc<Mutex<String>>,
@@ -101,7 +102,7 @@ impl Watching {
         Self {
             child,
             dir,
-            _data: data,
+            data,
             out,
             err,
         }
@@ -285,11 +286,12 @@ fn counted(line: &str, name: &str) -> usize {
         .unwrap_or_else(|| panic!("a `{name}` count on the line: {line}"))
 }
 
-/// Under `--count`, each pass prints one `compile:` line with the files it lowered and the
-/// functions it compiled, reused and emitted. The first pass emits every function. The pass after
-/// one body edit lowers every file and emits less than the first.
+/// Under `--count`, each pass prints one `compile:` line with the files it lowered and placed and
+/// the functions it compiled, reused and emitted. The first pass lowers every file. The pass after
+/// one body edit keeps the last pass's lowering and code, so it lowers, emits and places only the
+/// edited file.
 #[test]
-fn a_watched_pass_counts_its_lowering_and_code_with_count() {
+fn a_watched_pass_after_a_body_edit_lowers_and_emits_one_file() {
     let watching = Watching::start(
         "test-watch-counts",
         QUICK,
@@ -306,22 +308,70 @@ fn a_watched_pass_counts_its_lowering_and_code_with_count() {
     let lines = watching.compile_lines(2);
     assert_eq!(lines.len(), 2, "one line per pass: {lines:?}");
     let (first, second) = (&lines[0], &lines[1]);
-    for line in [first, second] {
-        assert_eq!(
-            counted(line, "lowered"),
-            3,
-            "a pass lowers all three files: {line}"
-        );
-        counted(line, "functions");
-        counted(line, "reused");
-        counted(line, "placed_files");
-    }
+    assert_eq!(
+        counted(first, "lowered"),
+        3,
+        "the first pass lowers all three files: {first}"
+    );
     assert!(counted(first, "emitted") > 0, "{first}");
-    assert!(
-        counted(second, "emitted") < counted(first, "emitted"),
-        "a body edit emits less than the first pass: {first}\n{second}"
+    assert_eq!(
+        counted(second, "lowered"),
+        1,
+        "the pass after the edit lowers `shop.nvs` alone: {second}"
+    );
+    assert_eq!(
+        counted(second, "placed_files"),
+        1,
+        "the pass places `shop.nvs`'s code alone: {second}"
+    );
+    assert_eq!(
+        counted(second, "emitted"),
+        1,
+        "the pass emits `Shop::word` alone: {first}\n{second}"
     );
     assert!(counted(second, "reused") > 0, "{second}");
+}
+
+/// A watched pass writes the program's manifest under the kind `test`. An `nvs test` of the same
+/// unchanged tree afterwards starts from it, and checks, lowers and emits no file.
+#[test]
+fn a_test_run_after_a_watched_run_checks_no_file() {
+    let watching = Watching::start(
+        "test-watch-then-test",
+        QUICK,
+        &[
+            ("tests.nvs", TESTS),
+            ("shop.nvs", &shop("one")),
+            ("blog.nvs", &blog("post")),
+        ],
+        &[],
+    );
+    watching.awaits("Waiting for a file to change.", 1);
+    let out = Command::new(env!("CARGO_BIN_EXE_nvs"))
+        .arg("--data")
+        .arg(&*watching.data)
+        .args(["test", "tests.nvs", "--count"])
+        .current_dir(&*watching.dir)
+        .stdin(Stdio::null())
+        .output()
+        .expect("`nvs test` runs");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(out.status.code(), Some(0), "{said}");
+    let line = said
+        .lines()
+        .find(|line| line.starts_with("compile: "))
+        .unwrap_or_else(|| panic!("a `compile:` line: {said}"));
+    assert!(
+        line.starts_with("compile: whole=hit"),
+        "the run starts from the watch's manifest: {line}"
+    );
+    assert_eq!(counted(line, "checked"), 0, "{line}");
+    assert_eq!(counted(line, "lowered"), 0, "{line}");
+    assert_eq!(counted(line, "emitted"), 0, "{line}");
 }
 
 /// Each pass checks the files whose text changed and nothing else: two body edits in one write

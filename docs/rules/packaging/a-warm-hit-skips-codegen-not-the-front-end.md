@@ -61,8 +61,11 @@ program with an error**, so a hit never skips one.
 **These starts never read a manifest:** `--dump-ir`, `--dump-asm`, a run under `nvs dap`, a
 fault-injection run, a run whose `[debug] mode` lets coverage start, and `nvs check`, which is the
 authoritative report. `nvs test` skips it under coverage, `--mutate`, `--since`, a `<file>:<line>`
-selection, `--update`, the debugger, `--watch` and a folder of programs, whose generated entry has
-no file a later start could hash. A `--count` run reads it like any other start, because the count
+selection, `--update`, the debugger and a folder of programs, whose generated entry has no file a
+later start could hash. `nvs test --watch` reads none, because its watch needs the reads a check
+makes and a hit makes none, and it writes one after each pass. So `nvs test` after a watch starts
+from that manifest, and places its code per file with a call table, as the watch placed it.
+A `--count` run reads it like any other start, because the count
 is the proof: a hit's `compile:` line starts `whole=hit` and counts `tokens=0`, `checked=0`,
 `lowered=0` and `emitted=0`, and a miss starts `whole=miss why=<cause>`: `none`, `unread`,
 `decode`, `start`, `unit`, or the read that moved as `changed:`, `config:`, `file:`, `probe:`,
@@ -142,10 +145,16 @@ generated entry load files in their own order, so the front-end key adds the sca
 `nvs check <folder>`, the generated entry's path. Cost: on disk, a second record per file that a
 run, a test and a folder check all read.
 
-**Two callers still check or lower every file.** `nvs test --watch` keeps its session between
-passes but opens no store, so only its first pass checks every file. A production compile
-(`[opcache] incremental` off) computes no lowering keys, so it writes no parts and lowers every
-file, though its code still comes from the store.
+**`nvs test --watch` keeps its compile state between passes, as a development server does.** It
+opens the store, seeds its session from the records, and keeps each function's code and each
+file's lowering (`cache::Kept`). Each pass writes its records, parts, code and manifest under the
+kind `test`. Its first pass decodes every file's facts and lowers every file; a later pass lowers
+only the files whose lowering key moved, and places only the files whose code moved. Memory: the
+kept code and lowering of the one watched program, per process, freed when the watch ends.
+
+**One caller still lowers every file.** A production compile (`[opcache] incremental` off)
+computes no lowering keys, so it writes no parts and lowers every file, though its code still
+comes from the store.
 
 **A record names no process's ids.** No `SourceId`, `TypeId` or interner index is written. A type
 is written as its structure and interned into the reading process's interner, and a position is a

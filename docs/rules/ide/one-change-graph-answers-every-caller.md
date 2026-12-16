@@ -120,9 +120,10 @@ moved and of each configuration input, and one walk of the root.
 compact result: its digest, rows, recorded reads, table parts and diagnostics. Its parse tree and full
 check output are kept only where a later request reads them. In the editor that is a document open in
 it. Every other file's tree and output are freed once its compact result exists, and a later need
-parses and checks that one file again. Under `nvs serve` and `nvs test --watch` a later request reads
-every file: each reload lowers the whole program, from every file's statements and every kept output.
-Freeing them would parse and check every file on every reload, which spends latency to buy memory. So
+parses and checks that one file again. Under `nvs serve` and `nvs test --watch` a later request may
+read any file: each reload lowers every file whose lowering key moved, from its statements and kept
+output, and a surface edit moves every file's key. Freeing them would parse and check those files on
+such a reload, which spends latency to buy memory. So
 those two keep every file's tree and output, and their parses are lean (`Graph::lean`): without the
 trivia and syntax index that only an open document reads. Freeing the tree and output of a file whose
 code did not move waits for the back end to stop lowering unchanged files. The bytes per file, compact

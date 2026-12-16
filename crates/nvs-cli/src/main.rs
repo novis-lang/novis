@@ -4163,6 +4163,8 @@ fn watch_program_tests(
         // The store's records seed the first pass, and every pass writes the records of the
         // files it checked, so `nvs test` after the watch checks no file.
         looked.store = cache::from_config(&tree.snapshot.config);
+        // The front end takes the store, so whether there is one is read before it runs.
+        let stored = looked.store.is_some();
         looked.lowers_tests = true;
         let checked = program.front_end(
             setup.manifests.clone(),
@@ -4202,7 +4204,7 @@ fn watch_program_tests(
             Program::Directory { .. } => None,
         };
         let manifest = entry
-            .filter(|_| looked.store.is_some() && runner::reads_whole(flags, select, coverage))
+            .filter(|_| stored && runner::reads_whole(flags, select, coverage))
             .map(|entry| back_end::Manifest {
                 entry,
                 looked: &looked,
@@ -4348,7 +4350,24 @@ fn run_program_pass(
     looked.lowers_tests = settings.tests;
     let mut miss = None;
     if let Some((store, entry)) = whole_store {
-        match whole::hit(store, "test", entry, flags.count, &setup.manifests) {
+        // `nvs test --watch` writes a manifest whose code is placed per file with a call table,
+        // which the one mapping refuses. So that unit is placed per file, as the watch placed it.
+        // Cost: a start after a watch reads the unit's entries twice, and any other start once.
+        let placed = |view: &nvs_ir::Program, key| {
+            cache::listed_unit(view, store, key)
+                .or_else(|| {
+                    cache::kept_unit(view, store, key, true).map(|(unit, work, _)| (unit, work))
+                })
+                .map(|(unit, work)| (unit, work, None))
+        };
+        match whole::hit_placed(
+            store,
+            "test",
+            entry,
+            flags.count,
+            &setup.manifests,
+            placed,
+        ) {
             Ok(hit) => {
                 let input = test_input_of(hit, entry, flags.count);
                 return run_checked_pass(
