@@ -3313,6 +3313,34 @@ pub(crate) fn check_new_target(
     }
 }
 
+/// The part of an anonymous function's class label before `$fn{n}`. The `n` is counted within
+/// the file, so this part keeps two files' labels apart.
+///
+/// - Inside a class it is the class, which is declared in one file.
+/// - Inside an `extend` block it is the block, because the extended class's own functions are
+///   numbered in another file.
+/// - Outside both it is `Script$` and the first 16 hex digits of the BLAKE3 of the file's
+///   canonical path, or of its source-map name for a file with no path. The lowering gives a
+///   script frame no name of its own, and the path is part of the file's record key, so the
+///   label is the same in every process that reads the record.
+///
+/// `$` cannot appear in a Novis identifier, so the label never collides with a declared class.
+/// `rule:iteration/generators`'s generator state class relies on the same fact. **Cost:** one
+/// hash of a path per anonymous function outside a class, at check time only.
+fn anon_fn_owner(ctx: &Ctx<'_>, env: &Env<'_>) -> String {
+    if let Some(block) = &env.extend_block {
+        return block.to_string();
+    }
+    if let Some(class) = ctx.current_class {
+        return class.to_string();
+    }
+    let hash = match env.src.canonical() {
+        Some(path) => blake3::hash(path.as_os_str().as_encoded_bytes()),
+        None => blake3::hash(env.src.name().as_bytes()),
+    };
+    format!("Script${}", &hash.to_hex()[..16])
+}
+
 /// `rule:types/anonymous-function`'s `fn (...) => ...`: one anonymous function.
 ///
 /// Three things happen here, and only the first is ordinary type-checking:
@@ -3406,13 +3434,7 @@ pub(crate) fn check_anon_fn(
 ) -> TypeId {
     let seq = env.anon_fn_seq;
     env.anon_fn_seq += 1;
-    // `$` cannot appear in an Novis identifier, so this label can never collide
-    // with a declared class — the same guarantee `rule:iteration/generators`'s generator
-    // state class relies on.
-    let owner = ctx
-        .current_class
-        .map_or_else(|| "Script".to_owned(), ToString::to_string);
-    let class = format!("{owner}$fn{seq}");
+    let class = format!("{}$fn{seq}", anon_fn_owner(ctx, env));
 
     let mut inner = LocalScope::new();
     // The body is checked on the enclosing `live`, and everything it assigns

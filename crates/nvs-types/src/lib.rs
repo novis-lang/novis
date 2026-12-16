@@ -610,11 +610,13 @@ pub(crate) struct Env<'a> {
     /// check, so every record costs one branch there.
     pub uses: &'a mut nvs_hir::Uses,
     pub diags: &'a mut nvs_diagnostics::Diagnostics,
-    /// How many `rule:types/anonymous-function` `fn` anonymous functions this run has checked so far —
-    /// the suffix that makes each one's synthesized environment class label
-    /// unique. One counter for the whole run rather than one per body,
-    /// because an anonymous function nested inside another one has no enclosing
-    /// declaration of its own to be numbered within.
+    /// How many `rule:types/anonymous-function` `fn` anonymous functions this file has checked so
+    /// far: the suffix that makes each one's synthesized environment class label unique. One
+    /// counter for the whole file rather than one per body, because an anonymous function nested
+    /// inside another one has no enclosing declaration of its own to be numbered within. It
+    /// starts at `0` in every file, so a file's labels do not depend on the files checked before
+    /// it, and its record holds in any load order (`expr::calls::anon_fn_owner` keeps two files'
+    /// labels apart).
     pub anon_fn_seq: u32,
     /// How many `ExprKind::Error` nodes [`crate::expr::infer`] has typed so far
     /// in this file — an expression the parser already refused and reported.

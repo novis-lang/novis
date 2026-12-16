@@ -6,7 +6,7 @@ context: [crates/nvs-lsp/src/records.rs, crates/nvs-cli/src/cache/per_file/recor
 stages:
   - id: 1
     title: "a file's anonymous functions are numbered within the file, so its record does not depend on load order"
-    status: open
+    status: done
     context: [crates/nvs-types/src/check.rs, crates/nvs-types/src/partial.rs, crates/nvs-types/src/expr/calls.rs, crates/nvs-types/src/record.rs, crates/nvs-cli/tests/warm_start.rs]
   - id: 2
     title: "the namespace grants are a pass over the checked result, and the per-file record is grant-free"
@@ -237,6 +237,12 @@ session checks that the checker's `current_class` gives it. `start_seq` and `end
 `FileOutput` and the record (`crates/nvs-types/src/partial.rs:192`, `crates/nvs-types/src/record.rs:433`),
 and the record format number moves. A label is shown to a user only in a `Core\Reflect` or
 `Core\Serialize` error, and Novis is pre-alpha, so no old label is kept.
+Stage 1 took the fallback: the lowering gives a script frame no name of its own, so a label outside
+a class is `Script$` and the first 16 hex digits of the BLAKE3 of the file's canonical path, or of
+its source-map name where it has no path (`anon_fn_owner`, `crates/nvs-types/src/expr/calls.rs`).
+An `extend` block's functions use the block's name, read from `Env::extend_block`, because the
+checker's `current_class` there is the extended class, whose own functions are numbered in another
+file.
 
 **One key function.** `nvs_lsp::records::front` (`crates/nvs-lsp/src/records.rs`) is the one
 function that builds the shared part of every record key, for the CLI and the editor. Its inputs are
@@ -349,28 +355,28 @@ and all of this goal's stages run in order, never as side lanes.
 **Does:** § *Anonymous functions are numbered within their file*, then the test scan and the folder
 entry leave `front_key`.
 
-- [ ] Count first, before any code (`rule:programs/less-work-is-taken`): on the tree
+- [x] Count first, before any code (`rule:programs/less-work-is-taken`): on the tree
   `crates/nvs-cli/tests/warm_start.rs:54` builds, `--count`'s `records=` and `checked=` for each pair
   of a run, a test, a check and a folder check, each after the other. The figures go in the handoff.
-- [ ] `crates/nvs-types/src/expr/calls.rs:3418`, `crates/nvs-types/src/lib.rs:616`,
+- [x] `crates/nvs-types/src/expr/calls.rs:3418`, `crates/nvs-types/src/lib.rs:616`,
   `crates/nvs-types/src/check.rs:340`, `:451`, `:520`, `:668` and `:712`: the counter starts at `0`
   in each file, and the label follows the standing decision. `crates/nvs-types/src/signatures.rs:1640`
   and `crates/nvs-types/src/lower.rs:1420` keep `0`.
   `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`.
-- [ ] `crates/nvs-types/src/partial.rs:192`, `:231`, `:477` and `crates/nvs-types/src/check.rs:423`,
+- [x] `crates/nvs-types/src/partial.rs:192`, `:231`, `:477` and `crates/nvs-types/src/check.rs:423`,
   `:444`: `start_seq`, `end_seq` and the count compare in `current` go, and a left-out file adds
   nothing to a count. `crates/nvs-types/src/record.rs:433` and `:466`: the codec drops both fields,
   and the format number moves.
-- [ ] `crates/nvs-types/src/check.rs:1`: the two tests of the check `closures`, in the file's test
+- [x] `crates/nvs-types/src/check.rs:1`: the two tests of the check `closures`, in the file's test
   module. Then `cargo test --lib a_files_anonymous_functions anonymous_functions_outside` once.
-- [ ] `crates/nvs-cli/src/main.rs:1999` and `:1601`: `scan` and `directory` leave `front_key`, and its
+- [x] `crates/nvs-cli/src/main.rs:1999` and `:1601`: `scan` and `directory` leave `front_key`, and its
   doc (`:1985`) loses both paragraphs. `crates/nvs-lsp/src/records.rs:25` names the key's parts as now.
-- [ ] `crates/nvs-cli/tests/warm_start.rs:161`: the two tests of the check `any-order` beside
+- [x] `crates/nvs-cli/tests/warm_start.rs:161`: the two tests of the check `any-order` beside
   `a_second_test_run_of_an_unchanged_tree_checks_no_file`. A snapshot or conformance case whose
   expected label moved is corrected in its source, never in its expected output, unless the label
   itself is what moved; the commit says which. Then `cargo test --test warm_start a_test_after
   a_folder_check_after` once.
-- [ ] `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md:131` and `:199`, and
+- [x] `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md:131` and `:199`, and
   `docs/rules/ide/one-change-graph-answers-every-caller.md:150`, per § *The rules this goal
   rewrites*, mirrored in `docs/rules/packaging.md` and `docs/rules/ide.md`. Then `cargo build` and
   `cargo clippy --all-targets -- -D warnings`.
@@ -542,23 +548,37 @@ content*.
 
 ### State
 
-Written by an interactive session on 2026-12-15 from the shared brief of the four chain goals
-`work-matrix`, `one-back-end`, `one-key-set` and `edit-served-in-200ms`. Nothing of this goal is
-built. Every anchor above was read on that day; `main.rs` was being edited by another session, so
-the anchors there may have moved by a few lines.
+Stage 1 is done: anonymous functions are numbered per file, the record is format 18, and
+`front_key` (`crates/nvs-cli/src/main.rs:2100`) lost `scan` and `directory`. `closures` and
+`any-order` are green. Counts at 20 parts, B's `records=` / `checked=` after A, one data folder
+("folder" is `nvs check .`, 23 files):
+
+| B after A | before | after |
+|---|---|---|
+| test after run, run after test | 0 / 21 | 20 / 1 |
+| folder after check | 0 / 23 | 21 / 2 |
+| check after folder | 0 / 21 | 21 / 0 |
+| a check or folder after a run or test, or a run or test after a check | 0 / all | 0 / all |
+
+The last row is the operator's `[capabilities]` in `front_key`, which only `nvs check` passes:
+stage 3. Nightly run 49663645767: the Miri timeout in `multipart.rs` is fixed (ignored under Miri,
+no `unsafe` there). The aarch64 job has no failing test; its log stops mid-binary in
+`nvs-runtime`'s unit tests with no panic or signal, so it is taken as a lost runner. If it repeats,
+run that binary alone on aarch64 and read its exit signal.
 
 ### Next
 
-Stage 1, files `crates/nvs-types/src/expr/calls.rs`, `crates/nvs-types/src/check.rs`,
-`crates/nvs-types/src/partial.rs` and `crates/nvs-types/src/record.rs`. Gate: § *Gates* holds.
+Stage 2, § *The grant pass*. Gate: stage 1 is done.
 
-- [ ] The counts of stage 1's first item, on the tree `crates/nvs-cli/tests/warm_start.rs:54` builds,
-  into this handoff. `rule:programs/less-work-is-taken`.
-- [ ] `crates/nvs-types/src/expr/calls.rs:3418` and `crates/nvs-types/src/check.rs:340`: the
-  counter starts at `0` in each file. `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`.
-- [ ] `crates/nvs-types/src/partial.rs:477` and `crates/nvs-types/src/record.rs:433`: `start_seq`
-  and `end_seq` go.
+- [ ] `crates/nvs-types/src/capability.rs:388` (`reject_ungranted_call`), `:354`
+  (`prepare_cap_has`) and `:584` (`own_file_word`): the body check records each capability site.
+  `crates/nvs-types/src/partial.rs:188` (`FileOutput`) holds the sites, and
+  `crates/nvs-types/src/record.rs:431` (`put_rest`) writes them; `FORMAT` moves to 19.
+- [ ] `crates/nvs-types/src/check.rs:216` (`check_program_partial`): `judge` in `capability.rs`
+  runs after the fold, on every file.
+- [ ] `crates/nvs-cli/src/main.rs:2100` (`front_key`): `namespace_grants` goes, and the lowering
+  key folds the pass's digest.
 
-The checks `closures` and `any-order` are red until their tests exist.
+Expected red until stage 2's tests exist: the checks `grant-pass` and `grant-sites`.
 
 ### Backlog

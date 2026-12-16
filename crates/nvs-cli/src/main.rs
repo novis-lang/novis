@@ -1649,9 +1649,6 @@ fn front_end_in(
                 &namespace_grants,
                 grants.as_ref(),
                 backtracking,
-                asked.scan,
-                // A directory's generated entry is in the map and not on disk.
-                (!path.exists()).then_some(path),
             );
             if let Some(store) = &store {
                 cache::record::seed(session, store, &sources, base.as_bytes());
@@ -2097,26 +2094,14 @@ fn resolve_entry(
 /// grants and backtracking policy. A move in any of them checks every body
 /// again.
 ///
-/// **`scan` keys `nvs test`'s records apart from every other caller's.** A test asks for the
-/// scan of the folders with `tests` (`nvs_hir::Asked::scan`), which loads those folders' files
-/// from the entry on, so its files come in another order than a run's. A file's kept output is
-/// reused only where it starts at the same anonymous-function count, so a test reading a run's
-/// records decoded every one and still checked every file after the first that moved. Keyed
-/// apart, a test reads the records its last test wrote, and a run those of its last run.
-/// What it spends: on disk, a second record per file of a program both tested and run.
-///
-/// **`directory` keys a folder's program apart, by its generated entry.** `nvs check <folder>`
-/// loads the folder's files in its own order, so for the same reason a check of the folder and
-/// a check of a program that reaches it would replace each other's records on every start.
-/// What it spends: on disk, a second record per file of a folder both checked alone and reached
-/// by a program.
+/// The load order is not in the key. A file's anonymous functions are numbered within the file,
+/// so `nvs test`'s scan and a folder's generated entry, which only change the order the files
+/// load in, read the records a run or a check of the same files wrote.
 fn front_key(
     extensions: &[std::sync::Arc<nvs_ext::manifest::Manifest>],
     namespace_grants: &nvs_config::grants::Grants,
     grants: Option<&nvs_config::tree::Capabilities>,
     backtracking: nvs_types::Backtracking,
-    scan: bool,
-    directory: Option<&std::path::Path>,
 ) -> blake3::Hash {
     // The debug texts are written straight into the hasher, so none is built. The
     // manifests' text is several hundred kilobytes, and the hashed bytes are the same.
@@ -2126,14 +2111,9 @@ fn front_key(
     hasher.0.update(&namespace_grants.digest());
     let _ = std::fmt::Write::write_fmt(
         &mut hasher,
-        format_args!("{grants:?}|{backtracking:?}|{scan}"),
+        format_args!("{grants:?}|{backtracking:?}"),
     );
-    let mut hasher = hasher.0;
-    if let Some(directory) = directory {
-        hasher.update(b"\0directory\0");
-        hasher.update(directory.as_os_str().as_encoded_bytes());
-    }
-    hasher.finalize()
+    hasher.0.finalize()
 }
 
 /// A hasher that formatted text is written into ([`front_key`]).

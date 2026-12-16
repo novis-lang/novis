@@ -40,6 +40,9 @@ nvs-config.workspace = true
 nvs-ext.workspace = true
 # A manifest constant's value is JSON (`ext_lib`'s `const_value`).
 serde_json.workspace = true
+# An anonymous function outside a class is labelled by a hash of its file's path
+# (`expr::calls::anon_fn_owner`). Already linked through `nvs-diagnostics`.
+blake3.workspace = true
 
 [dev-dependencies]
 # How this crate's tests reach files outside the package.

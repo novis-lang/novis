@@ -5414,6 +5414,7 @@ dependencies = [
 name = "nvs-types"
 version = "0.0.8"
 dependencies = [
+ "blake3",
  "nvs-config",
  "nvs-diagnostics",
  "nvs-ext",

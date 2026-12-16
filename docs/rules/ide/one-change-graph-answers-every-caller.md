@@ -153,5 +153,5 @@ and from a cold start the whole run rises no more than 10 MB.
 - **`nvs check` reading the index file.** It is the authoritative report.
 - **Eager recomputation on a change.** Work done for a request that never comes is the work this rule
   removes, and a burst multiplies it.
-- **A key per body.** One file's check is a few milliseconds, and the anonymous-function count threads
-  from file to file (`rule:ide/the-index-is-incremental-and-persistent`).
+- **A key per body.** One file's check is a few milliseconds
+  (`rule:ide/the-index-is-incremental-and-persistent`).

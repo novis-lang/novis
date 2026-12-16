@@ -10,13 +10,13 @@ fn <script>() -> tagged {
     ; stmt s1 @3:1-3:15
     v1 = const.int 1  ; int
     ; stmt s2 @4:1-4:37
-    v2 = new Script$fn0() ! bb2  ; object
+    v2 = new Script$dbd37a8ada87cab1$fn0() ! bb2  ; object
     v3 = const.int 1  ; int
-    field.set v2, Script$fn0::fn#arity, v3
+    field.set v2, Script$dbd37a8ada87cab1$fn0::fn#arity, v3
     v4 = const.int 2  ; int
-    field.set v2, Script$fn0::fn#params, v4
+    field.set v2, Script$dbd37a8ada87cab1$fn0::fn#params, v4
     retain v0
-    field.set v2, Script$fn0::tag, v0
+    field.set v2, Script$dbd37a8ada87cab1$fn0::tag, v0
     ; stmt s3 @5:1-5:12
     v5 = helper.int_to_string v1 ! bb3  ; string
     helper.echo_str v5 ! bb4
@@ -42,10 +42,10 @@ fn <script>() -> tagged {
     propagate "<script>() at t.nvs:5"
 }
 
-fn Script$fn0::invoke(object, int) -> string {
+fn Script$dbd37a8ada87cab1$fn0::invoke(object, int) -> string {
   bb0:
     v0 = param 0  ; object
-    v1 = field.get v0, Script$fn0::tag  ; string
+    v1 = field.get v0, Script$dbd37a8ada87cab1$fn0::tag  ; string
     retain v1
     v2 = param 1  ; int
     safepoint
@@ -56,7 +56,7 @@ fn Script$fn0::invoke(object, int) -> string {
   bb1:
     release v0
     release v1
-    propagate "Script$fn0::invoke() at t.nvs:1"
+    propagate "Script$dbd37a8ada87cab1$fn0::invoke() at t.nvs:1"
 }
 
 fn Throwable::constructor(object, string, tagged) -> void {

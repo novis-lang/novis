@@ -35,9 +35,9 @@
 //! one with neither, and [`FileOutput::decode`] reads it into another
 //! process's interner and ids (`crate::record`).
 //!
-//! One input is checked here: the count of anonymous functions at file scope
-//! before the file. Their labels are numbered across files, so a cached output
-//! whose starting count moved is walked again.
+//! The load order is not an input. A file's anonymous functions are numbered
+//! within the file (`crate::expr::calls`), so its output is the same whichever
+//! files load before it.
 //!
 //! # Decision: the signatures are a fold of each file's part
 //!
@@ -163,8 +163,6 @@ use crate::signatures::SignatureTable;
 // The record's codec of a file's output (`crate::record`). A changed field
 // moves `crate::record::FORMAT`.
 crate::record::codec_struct!(FileOutput {
-    start_seq,
-    end_seq,
     exprs,
     diags,
     routes,
@@ -188,10 +186,6 @@ crate::record::codec_struct!(TableStamps { routes, commands });
 /// record one of those passes makes.
 #[derive(Clone, Debug)]
 pub struct FileOutput {
-    /// The count of anonymous functions at file scope before this file.
-    pub(crate) start_seq: u32,
-    /// The same count after this file.
-    pub(crate) end_seq: u32,
     pub(crate) exprs: ExprTypeTable,
     pub(crate) diags: Vec<Diagnostic>,
     pub(crate) routes: crate::routes::RouteTable,
@@ -220,18 +214,15 @@ pub(crate) struct TableStamps {
 }
 
 impl FileOutput {
-    /// An empty output for a file walked after `start_seq` anonymous
-    /// functions, writing into `exprs`.
     /// Folds the expression facts `facts` into this output's table, for an output decoded
     /// with its program rows alone ([`FileOutput::decode_output`]).
     pub fn fold_facts(&mut self, facts: ExprTypeTable) {
         self.exprs.fold_facts(facts);
     }
 
-    pub(crate) fn empty(start_seq: u32, exprs: ExprTypeTable) -> Self {
+    /// An empty output for a walked file, writing into `exprs`.
+    pub(crate) fn empty(exprs: ExprTypeTable) -> Self {
         Self {
-            start_seq,
-            end_seq: start_seq,
             exprs,
             diags: Vec::new(),
             routes: crate::routes::RouteTable::default(),
@@ -245,13 +236,6 @@ impl FileOutput {
             uses: nvs_hir::Uses::off(),
             stamps: TableStamps::default(),
         }
-    }
-
-    /// The count of anonymous functions at file scope before this file, which
-    /// the output is valid for.
-    #[must_use]
-    pub fn anon_fn_start(&self) -> u32 {
-        self.start_seq
     }
 
     /// The diagnostics the walk of this file's bodies reported.
@@ -451,15 +435,14 @@ impl CheckCache {
     }
 
     /// Keeps only what a reader of this run needs of the walked `output` of the file `id`:
-    /// its place in the anonymous-function count, its stamps, its reads, which it takes
+    /// its stamps, its reads, which it takes
     /// from `output`, and a copy of each error its walk reported. [`current`](Self::current)
     /// never serves it, because its record has no parts.
     ///
     /// **Cost:** one copy of each error diagnostic of the file, and nothing for a file with
     /// none.
     fn keep_stub(&mut self, id: SourceId, output: &mut FileOutput, named: Vec<SourceId>) {
-        let mut kept = FileOutput::empty(output.start_seq, ExprTypeTable::default());
-        kept.end_seq = output.end_seq;
+        let mut kept = FileOutput::empty(ExprTypeTable::default());
         kept.stamps = output.stamps;
         kept.uses = std::mem::replace(&mut output.uses, nvs_hir::Uses::off());
         // Whether the file's own bodies erred is read from its output after the check
@@ -474,19 +457,16 @@ impl CheckCache {
         self.records.insert(id, KeptRecord { parts: None, named });
     }
 
-    /// A copy of the kept output of the file `id` when it starts at `start_seq` anonymous
-    /// functions. An output kept without its facts takes them from its record first, so the
-    /// copy is whole. `None` where there is no such output, or its facts do not decode or were
-    /// taken with its record, and then the output is deleted and the file is walked again.
+    /// A copy of the kept output of the file `id`. An output kept without its facts takes them
+    /// from its record first, so the copy is whole. `None` where there is no such output, or its
+    /// facts do not decode or were taken with its record, and then the output is deleted and the
+    /// file is walked again.
     pub(crate) fn current(
         &mut self,
         id: SourceId,
-        start_seq: u32,
         interner: &mut crate::TypeInterner,
     ) -> Option<FileOutput> {
-        if self.outputs.get(&id)?.start_seq != start_seq {
-            return None;
-        }
+        self.outputs.get(&id)?;
         if let Some(kept) = self.records.remove(&id) {
             let facts = kept
                 .parts

@@ -88,7 +88,7 @@ use crate::ty::{Ty, TypeId, TypeInterner};
 
 /// The version of the record's format. It moves with every change to a type
 /// the codec writes.
-pub const FORMAT: u32 = 17;
+pub const FORMAT: u32 = 18;
 
 /// A check output's record in its three parts ([`FileOutput::encode_parts`]), each a record of
 /// this format.
@@ -430,8 +430,6 @@ impl FileOutput {
     /// until it is written here.
     fn put_rest(&self, w: &mut Writer<'_>) {
         let Self {
-            start_seq,
-            end_seq,
             exprs,
             diags,
             routes,
@@ -445,8 +443,6 @@ impl FileOutput {
             uses: _,
             stamps,
         } = self;
-        start_seq.put(w);
-        end_seq.put(w);
         exprs.put_rows(w);
         diags.put(w);
         routes.put(w);
@@ -463,8 +459,6 @@ impl FileOutput {
     /// Reads what [`put_rest`](Self::put_rest) wrote, with `uses` as the output's.
     fn take_rest(r: &mut Reader<'_>, uses: nvs_hir::Uses) -> Option<Self> {
         Some(Self {
-            start_seq: Codec::take(r)?,
-            end_seq: Codec::take(r)?,
             exprs: crate::expr_table::ExprTypeTable::take_rows(r)?,
             diags: Codec::take(r)?,
             routes: Codec::take(r)?,

@@ -396,11 +396,12 @@ generator's. With no store, the check lowers one file at a time and keeps one fi
 A cold check with a store holds the whole program's IR once, about 44 bytes per source byte more
 at its peak, where a lowering one file at a time lowers some files up to three times.
 
-**A program whose files load in another order keeps records of its own.** A kept output is reused
-only where its file starts at the same anonymous-function count. `nvs test`'s scan and a folder's
-generated entry load files in their own order, so the front-end key adds the scan and, for
-`nvs check <folder>`, the generated entry's path. Cost: on disk, a second record per file that a
-run, a test and a folder check all read.
+**A record holds in any load order.** A file's anonymous functions are numbered within the file,
+and one outside a class is labelled by the file's canonical path (`nvs_types::expr::calls`). So
+`nvs test`'s scan and a folder's generated entry, which load the files in their own order, read
+the records a run or a check of the same files wrote. `nvs test` after `nvs run` checks only the
+test file, and `nvs check <folder>` after `nvs check` of a program in it checks only the files the
+program did not load (`crates/nvs-cli/tests/warm_start.rs`).
 
 **`nvs test --watch` keeps its compile state between passes, as a development server does.** It
 opens the store, seeds its session from the records, and keeps each function's code and each
@@ -500,9 +501,6 @@ versioned alongside the file, never a serialised runtime type.
   against, and a parse costs a fraction of the check it lets a process skip.
 - **A lowering key over only the rows a file's lowering reads, for now.** It needs the lowering's
   own reads recorded per file; until then a surface edit lowers every file.
-- **A reuse that ignores the anonymous-function count, for now.** It needs the type checker to
-  number closures per file, so two programs that share a file at different positions replace each
-  other's records.
 - **A second walk through the JIT on a cold compile.** With function reuse the placer runs on every
   compile anyway, and one walk halves a cold compile's code generation.
 - **A back end per command.** Each copy of the lowering fallback, the stub retry, the part writer

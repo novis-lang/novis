@@ -2205,8 +2205,9 @@ The reach table below stays as the cutoff of a row: it names the readers a moved
   the same call with every file walked, so there is one code path. An output is valid for its file's
   id and content hash, the surface rows of every declaration its walk used, whether each name it failed
   to find is declared now, every row of every class above the classes it declares, the extension set and
-  the configuration, and the anonymous-function count the file starts at (`crates/nvs-lsp/src/file_key.rs`).
-  Which other files are in the graph is not in it, so a file read by many entries has one key.
+  the configuration (`crates/nvs-lsp/src/file_key.rs`). Which other files are in the graph, and the order
+  they load in, are not in it, so a file read by many entries has one key. A file's anonymous functions
+  are numbered within the file, so the order changes none of its output.
 - **A declaration surface** (`crates/nvs-lsp/src/surface.rs`) is what another file can see, one hashed
   row per declaration, keyed by its symbol as the index writes it (`App\User::greet`). The graph row is
   the namespace, imports, `require` and `autoload` lines. Each type has a header row, an enum a cases row,
@@ -2373,8 +2374,8 @@ leaves the tree. `crates/nvs-lsp/src/session.rs` gives the measured bytes per fi
 - **Parsed statements on disk.** The format would mirror the whole syntax tree, and the open document's
   graph parses quickly enough to be the cold path.
 - **A stat-based skip of the file read in the parse cache.** The read is not the measured cost.
-- **A key per body.** A file's walk is one synthesized frame, and the anonymous-function count threads
-  from file to file, so a key per body would need a second numbering. A reached file is one file's check,
+- **A key per body.** A file's walk is one synthesized frame, and its anonymous functions are numbered
+  across the whole file, so a key per body would need a second numbering. A reached file is one file's check,
   a few milliseconds. Reopen only if `bun nv lsp-start` shows one file's check again over 20 ms on the
   972-file tree.
 - **Worker sessions kept between settles, with an entry pinned to its worker.** It spends one copy of the
@@ -2552,8 +2553,8 @@ and from a cold start the whole run rises no more than 10 MB.
 - **`nvs check` reading the index file.** It is the authoritative report.
 - **Eager recomputation on a change.** Work done for a request that never comes is the work this rule
   removes, and a burst multiplies it.
-- **A key per body.** One file's check is a few milliseconds, and the anonymous-function count threads
-  from file to file ([`ide/the-index-is-incremental-and-persistent`](ide.md#ide-the-index-is-incremental-and-persistent)).
+- **A key per body.** One file's check is a few milliseconds
+  ([`ide/the-index-is-incremental-and-persistent`](ide.md#ide-the-index-is-incremental-and-persistent)).
 
 <sub>See also [`ide/the-index-is-incremental-and-persistent`](ide.md#ide-the-index-is-incremental-and-persistent), [`ide/the-server-is-synchronous`](ide.md#ide-the-server-is-synchronous), [`ide/a-refactoring-checks-its-edit-before-it-writes`](ide.md#ide-a-refactoring-checks-its-edit-before-it-writes), [`tooling/nvs-code-answers-about-the-project`](tooling.md#tooling-nvs-code-answers-about-the-project), [`config/opcache-revalidation-is-system-class`](config.md#config-opcache-revalidation-is-system-class).</sub>
 

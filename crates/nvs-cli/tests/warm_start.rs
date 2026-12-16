@@ -183,6 +183,46 @@ fn a_second_test_run_of_an_unchanged_tree_checks_no_file() {
     }
 }
 
+/// `nvs test` loads its files in another order than `nvs run`, and reads the records the run
+/// wrote. It checks only the test file, which the run never loaded.
+#[test]
+fn a_test_after_a_run_checks_no_unchanged_file() {
+    for parts in SIZES {
+        let dir = tree("run-then-test", parts);
+        let data = nvs_repo::scratch_private("warm-run-then-test");
+        let run = passes(&dir, &data, &["run", "--count", "app.nvs"]);
+        assert_eq!(compiled(&run, "checked"), parts + 1, "every file, cold");
+        let test = passes(&dir, &data, &["test", "--count", "app_test.nvs"]);
+        let line = String::from_utf8_lossy(&test.stderr);
+        assert_eq!(compiled(&test, "records"), parts, "every part's record: {line}");
+        assert_eq!(compiled(&test, "checked"), 1, "the test file alone: {line}");
+        drop(fs::remove_dir_all(&dir));
+    }
+}
+
+/// `nvs check <folder>` loads the folder's files in its own order, and reads the records a check
+/// of the program wrote. It checks only the test file and the folder's generated entry, which
+/// the program check never loaded.
+#[test]
+fn a_folder_check_after_a_program_check_checks_no_unchanged_file() {
+    for parts in SIZES {
+        let dir = tree("check-then-folder", parts);
+        let data = nvs_repo::scratch_private("warm-check-then-folder");
+        let program = check(&dir, &data);
+        assert_eq!(compiled(&program, "checked"), parts + 1, "every file, cold");
+        let folder = nvs(&dir, &data, &["check", "--count", "."]);
+        let line = String::from_utf8_lossy(&folder.stderr);
+        assert_eq!(folder.status.code(), Some(0), "{line}");
+        assert_eq!(compiled(&folder, "records"), parts + 1, "every record: {line}");
+        assert_eq!(
+            compiled(&folder, "checked"),
+            2,
+            "the test file and the entry: {line}"
+        );
+        drop(fs::remove_dir_all(&dir));
+    }
+}
+
 /// After an edit inside one method's body, a second `nvs test` checks and lowers that one file.
 /// The edit keeps the method's value, so the test still passes. Every other file's test part
 /// comes from the store.

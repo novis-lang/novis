@@ -157,16 +157,6 @@ fn a_link_to_a_route_in_an_unchecked_file_still_resolves() {
 #[test]
 fn a_cached_output_is_valid_in_a_second_source_map_with_the_same_pins() {
     let mut program = program("partial-pins");
-    // No anonymous function at file scope, so every file starts at the count
-    // `0` in both programs, and every cached output is folded.
-    program.write(
-        "main.nvs",
-        &MAIN.replace("var $twice = fn(int $n): int => $n * 2;\n", ""),
-    );
-    program.write(
-        "blog.nvs",
-        &BLOG.replace("var $shout = fn(string $s): string => $s . \"!\";\n", ""),
-    );
     // A second entry that loads the same two files. Without the pins, the
     // files would take other ids, and the cached spans would name the wrong
     // files.
@@ -191,12 +181,6 @@ fn a_cached_output_is_valid_in_a_second_source_map_with_the_same_pins() {
     assert_eq!(partial.id("blog.nvs"), first.id("blog.nvs"));
     assert_eq!(partial.id("shop.nvs"), first.id("shop.nvs"));
     assert_ne!(partial.id("other.nvs"), first.id("main.nvs"));
-    for name in ["blog.nvs", "shop.nvs"] {
-        let start = cache
-            .get(first.id(name))
-            .map(|output| output.anon_fn_start());
-        assert_eq!(start, Some(0), "{name}");
-    }
     let whole = program.check("other.nvs", &mut interner, None);
     assert!(whole.diags.is_empty(), "{:?}", whole.diags);
     assert_eq!(partial.diags, whole.diags);
@@ -204,7 +188,7 @@ fn a_cached_output_is_valid_in_a_second_source_map_with_the_same_pins() {
 }
 
 #[test]
-fn a_file_whose_starting_anonymous_function_count_moved_is_checked_again() {
+fn a_file_after_one_that_gained_an_anonymous_function_is_not_checked_again() {
     let mut program = program("partial-anon-count");
     let mut interner = TypeInterner::new();
     let mut cache = CheckCache::new();
@@ -214,24 +198,20 @@ fn a_file_whose_starting_anonymous_function_count_moved_is_checked_again() {
         Some((&["main.nvs", "blog.nvs", "shop.nvs"], &mut cache)),
     );
     let blog = first.id("blog.nvs");
-    let before = cache
-        .get(blog)
-        .expect("blog.nvs was walked")
-        .anon_fn_start();
+    // A walk puts a new boxed output in the cache, so the address shows whether the file was
+    // walked again.
+    let before = std::ptr::from_ref(cache.get(blog).expect("blog.nvs was walked"));
 
     // `main.nvs` comes before `blog.nvs`, and now has one more anonymous
-    // function at file scope.
+    // function at file scope. Each file numbers its own, so `blog.nvs`'s
+    // output still holds.
     program.write(
         "main.nvs",
         &format!("{MAIN}var $thrice = fn(int $n): int => $n * 3;\n"),
     );
     let partial = program.check("main.nvs", &mut interner, Some((&["main.nvs"], &mut cache)));
-    let after = cache.get(blog).expect("blog.nvs is cached").anon_fn_start();
-    assert_eq!(
-        after,
-        before + 1,
-        "blog.nvs was walked again from the new count"
-    );
+    let after = std::ptr::from_ref(cache.get(blog).expect("blog.nvs is cached"));
+    assert_eq!(after, before, "blog.nvs was not walked again");
 
     let whole = program.check("main.nvs", &mut interner, None);
     let labels = |checked: &common::Checked| -> Vec<String> {

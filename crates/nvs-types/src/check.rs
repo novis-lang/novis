@@ -333,11 +333,6 @@ fn check_files(
     let test_code = crate::test_code::build_table(files, module);
     crate::test_code::check_hierarchy(files, module, &test_code, &signatures, &module.graph, diags);
     crate::test_code::refuse_signatures(files, module, &test_code, diags);
-    // Threaded across the files rather than restarted at each: an `rule:types/anonymous-function`
-    // anonymous function at file scope is labelled `Script$fn<n>`, with no
-    // declaring class to disambiguate it, so a counter that restarted per
-    // file would give two files' first anonymous functions the same synthesized class.
-    let mut anon_fn_seq = 0;
     // `rule:routing/table-is-opt-in`'s rows accumulate across the files rather
     // than per file: `crate::routes::check_table` reports collisions between
     // declarations, and the table's scan is what brings two files' routes into
@@ -397,7 +392,7 @@ fn check_files(
     // `package.toml` and an expression table nothing keeps.
     if let Some(index) = &restricted {
         for job in index.replacements(&signatures, &module.graph, diags) {
-            let mut output = crate::FileOutput::empty(0, exprs.part());
+            let mut output = crate::FileOutput::empty(exprs.part());
             let mut scratch = Diagnostics::new();
             let mut env = file_env(&job.copy, &[], &shared, &mut output, interner, &mut scratch);
             crate::restrict::check_replacement(&job, &mut env);
@@ -419,12 +414,10 @@ fn check_files(
     let mut program_ids: Vec<nvs_diagnostics::SourceId> = Vec::new();
     for file in files {
         let id = file.src.id();
-        // A file outside the body set takes its cached output where the
-        // output starts at the same anonymous-function count.
+        // A file outside the body set takes its cached output. Its anonymous functions are
+        // numbered within the file, so the output holds in any load order.
         let cached = match partial.as_mut() {
-            Some((bodies, _, cache)) if !bodies.contains(&id) => {
-                cache.current(id, anon_fn_seq, interner)
-            }
+            Some((bodies, _, cache)) if !bodies.contains(&id) => cache.current(id, interner),
             _ => None,
         };
         // The expression facts of a walked file whose cache keeps its record instead.
@@ -435,20 +428,15 @@ fn check_files(
                 .as_ref()
                 .is_some_and(|(_, absent, _)| absent.contains(&id)) =>
             {
-                // Left out of the fold. It counts the anonymous functions it
-                // had the last time it was walked, and none if it never was.
+                // Left out of the fold.
                 if let Some((_, _, cache)) = partial.as_mut() {
                     cache.left_out += 1;
                 }
                 left_out.insert(id);
-                anon_fn_seq += partial
-                    .as_ref()
-                    .and_then(|(_, _, cache)| cache.outputs.get(&id))
-                    .map_or(0, |output| output.end_seq - output.start_seq);
                 continue;
             }
             None => {
-                let mut output = crate::FileOutput::empty(anon_fn_seq, exprs.part());
+                let mut output = crate::FileOutput::empty(exprs.part());
                 if partial.is_some() {
                     output.uses = nvs_hir::Uses::recording_in_spare();
                     if let Some(declared) = signatures.uses.get(&id) {
@@ -464,7 +452,7 @@ fn check_files(
                 if output.uses.is_on() {
                     signatures.record_lookups();
                 }
-                let end_seq = walk_file(file, &shared, &mut output, interner, &mut file_diags);
+                walk_file(file, &shared, &mut output, interner, &mut file_diags);
                 if let Some(lookups) = signatures.take_lookups() {
                     output.uses.absorb(lookups);
                     crate::derive::record_codec_uses(
@@ -477,7 +465,6 @@ fn check_files(
                 if output.uses.is_on() {
                     output.uses.settle();
                 }
-                output.end_seq = end_seq;
                 output.diags = file_diags.take();
                 crate::links::take_calls(&mut output.links, &output.exprs);
                 let concealed = crate::redaction::secret_literals_of_file(
@@ -517,7 +504,6 @@ fn check_files(
                 }
             }
         };
-        anon_fn_seq = output.end_seq;
         if partial.is_some() {
             keys.routes.push((id, output.stamps.routes));
             keys.commands.push((id, output.stamps.commands));
@@ -637,15 +623,14 @@ struct Sites<'s> {
     encode: &'s [crate::derive::EncodeSite],
 }
 
-/// Walks one file's bodies into `output` and `diags`, and returns the count
-/// of anonymous functions at file scope after it.
+/// Walks one file's bodies into `output` and `diags`.
 fn walk_file(
     file: &crate::ProgramFile<'_>,
     shared: &Shared<'_, '_>,
     output: &mut crate::FileOutput,
     interner: &mut TypeInterner,
     diags: &mut Diagnostics,
-) -> u32 {
+) {
     nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Walked);
     let mut env = file_env(file.src, file.stmts, shared, output, interner, diags);
     let mut frame = ScriptFrame {
@@ -668,7 +653,6 @@ fn walk_file(
         BytePos::try_from(file.src.text().len()).unwrap_or(BytePos::MAX),
     );
     record_locals(script, &mut frame.scope, &mut env);
-    env.anon_fn_seq
 }
 
 /// The checker's state for one source, `src` with its statements `stmts`, writing into `output`.
@@ -712,7 +696,7 @@ fn file_env<'a>(
         encode_sites: &mut output.encode_sites,
         uses: &mut output.uses,
         diags,
-        anon_fn_seq: output.start_seq,
+        anon_fn_seq: 0,
         refused_exprs: 0,
         fn_self: None,
         exit_targets: Vec::new(),
@@ -2325,4 +2309,102 @@ fn generator_element(
     // every `yield` operand, so one wrong return type reports once instead of
     // once plus a stray-`yield` diagnostic per `yield` in the body.
     Some(env.interner.mixed())
+}
+
+#[cfg(test)]
+mod tests {
+    use nvs_diagnostics::{Diagnostics, SourceMap};
+    use nvs_hir::CoreRoster;
+
+    use crate::expr_table::ExprTypeTable;
+    use crate::ty::TypeInterner;
+
+    /// A class whose one method has an anonymous function.
+    const BLOG: &str = "<?nvs\nclass Blog {\n    public static function title(): callable {\n        \
+                        return fn() => 'Blog';\n    }\n}\n";
+
+    /// A class whose method has two anonymous functions, which load before `BLOG`'s in one of
+    /// the programs below.
+    const SHOP: &str = "<?nvs\nclass Shop {\n    public static function both(): array {\n        \
+                        return [fn() => 1, fn() => 2];\n    }\n}\n";
+
+    /// The label of every anonymous function the check of `files` met, with `main.nvs` as the
+    /// entry. Each file is written under a scratch folder named `case`.
+    fn labels(case: &str, files: &[(&str, &str)]) -> Vec<String> {
+        let dir = nvs_repo::scratch(case);
+        for (name, text) in files {
+            std::fs::write(dir.join(name), text).expect("write a file");
+        }
+        let mut map = SourceMap::new();
+        let mut diags = Diagnostics::new();
+        let entry = map.load(dir.join("main.nvs")).expect("load the entry");
+        let stmts = nvs_syntax::parse_file(map.file(entry), &mut diags);
+        let (module, files, _) =
+            nvs_hir::resolve_program(entry, stmts, &mut map, CoreRoster::Trusted, &mut diags);
+        let program: Vec<_> = files
+            .iter()
+            .map(|file| crate::ProgramFile {
+                src: map.file(file.id),
+                stmts: &file.stmts,
+            })
+            .collect();
+        let mut interner = TypeInterner::new();
+        let mut exprs = ExprTypeTable::new();
+        crate::check_program(&program, &module, &mut interner, &mut exprs, &mut diags);
+        assert!(!diags.has_errors(), "the program checks: {diags:?}");
+        exprs.anon_fns().map(|(class, _, _)| class.to_owned()).collect()
+    }
+
+    /// A file's record is reused in any load order, so its labels must not count the anonymous
+    /// functions of the files that load before it.
+    #[test]
+    fn a_files_anonymous_functions_are_numbered_from_zero_whatever_loads_before_it() {
+        let alone = labels(
+            "anon-fn-alone",
+            &[
+                ("blog.nvs", BLOG),
+                ("main.nvs", "<?nvs\nrequire './blog.nvs';\n"),
+            ],
+        );
+        assert_eq!(alone, ["Blog$fn0"]);
+        let mut after = labels(
+            "anon-fn-after",
+            &[
+                ("blog.nvs", BLOG),
+                ("shop.nvs", SHOP),
+                (
+                    "main.nvs",
+                    "<?nvs\nrequire './shop.nvs';\nrequire './blog.nvs';\n",
+                ),
+            ],
+        );
+        after.sort();
+        assert_eq!(after, ["Blog$fn0", "Shop$fn0", "Shop$fn1"]);
+    }
+
+    /// Outside a class, the label names the file, so two files' first anonymous functions are
+    /// two classes even though each file numbers its own from zero.
+    #[test]
+    fn anonymous_functions_outside_a_class_in_two_files_are_two_classes() {
+        let mut found = labels(
+            "anon-fn-scripts",
+            &[
+                ("blog.nvs", "<?nvs\nvar $title = fn() => 'Blog';\n"),
+                ("shop.nvs", "<?nvs\nvar $title = fn() => 'Shop';\n"),
+                (
+                    "main.nvs",
+                    "<?nvs\nrequire './blog.nvs';\nrequire './shop.nvs';\n",
+                ),
+            ],
+        );
+        found.sort();
+        found.dedup();
+        assert_eq!(found.len(), 2, "two classes: {found:?}");
+        assert!(
+            found
+                .iter()
+                .all(|label| label.starts_with("Script$") && label.ends_with("$fn0")),
+            "each file numbers its own from zero: {found:?}"
+        );
+    }
 }
