@@ -772,6 +772,91 @@ fn two_reloads_at_once_share_one_check() {
     );
 }
 
+/// The `nvs.toml` of a case where the watcher compiles a save at once and a reload can arrive while
+/// it does: a development server, no quiet window, and a timed check once an hour.
+const WATCHED: &str = "[mode]\ndefault = \"development\"\n\n[opcache]\nvalidate = \"mtime\"\n\
+                       revalidate_freq = \"1h\"\nsettle = \"0s\"\n\n[server]\ndrain_timeout = \"5s\"\n";
+
+/// A reload sent right after a save meets the watcher's compile of that save before it, during it
+/// or after it. In each order the reply reports no failure, at most one swap, and the edit is
+/// stored once: a compile of the disk the reload sees is joined, never paid twice.
+#[test]
+fn a_reload_joins_a_compile_of_the_disk_it_sees() {
+    let served = Served::start_with("join", WATCHED, |_| {});
+    assert_eq!(served.get(), "ok", "the first request: {}", served.said());
+    write_file(&served.dir.join("app.nvs"), "<?nvs\necho \"joined\";\n");
+    let reply = reload(&served.endpoint(), || served.said());
+    assert_eq!(reply["failed"], 0, "the reply: {reply}\n{}", served.said());
+    assert!(
+        reply["programs"].as_u64().is_some_and(|swapped| swapped <= 1),
+        "the reply: {reply}"
+    );
+    assert_eq!(served.get(), "joined", "the request after the reply");
+    // A second reload's reply comes after the first one's store writes began, and its check finds
+    // nothing new to compile or store.
+    let again = reload(&served.endpoint(), || served.said());
+    assert_eq!(again["programs"], 0, "the second reply: {again}");
+    served.record("program stored");
+    assert_eq!(
+        served.records("program stored").len(),
+        1,
+        "the edit was stored more than once: {}",
+        served.said()
+    );
+}
+
+/// Two saves in a row, and a reload right after the second. The watcher may still compile the
+/// first save when the reload looks. That compile is stopped, and the reply and the next request
+/// show the second save.
+#[test]
+fn a_reload_stops_a_compile_of_a_disk_that_moved_since() {
+    let served = Served::start_with("moved", WATCHED, |_| {});
+    assert_eq!(served.get(), "ok", "the first request: {}", served.said());
+    write_file(&served.dir.join("app.nvs"), "<?nvs\necho \"first\";\n");
+    write_file(&served.dir.join("app.nvs"), "<?nvs\necho \"second\";\n");
+    let reply = reload(&served.endpoint(), || served.said());
+    assert_eq!(reply["failed"], 0, "the reply: {reply}\n{}", served.said());
+    assert_eq!(served.get(), "second", "the request after the reply");
+}
+
+/// An editor's save hook runs `nvs reload` at once while the watcher compiles the save. The first
+/// request after `nvs reload` exits runs the edit.
+// covers: tools:server/nvs-reload
+#[test]
+fn a_reload_right_after_a_save_replies_once_the_save_is_served() {
+    let served = Served::start_with("on-save", WATCHED, |_| {});
+    assert_eq!(served.get(), "ok", "the first request: {}", served.said());
+    for round in 1..=3 {
+        let text = format!("round {round}");
+        write_file(
+            &served.dir.join("app.nvs"),
+            &format!("<?nvs\necho \"{text}\";\n"),
+        );
+        served.reload_exits(0);
+        assert_eq!(served.get(), text, "the request after `nvs reload` exited");
+    }
+}
+
+/// The reply comes at the swap, and the store writes follow it. Each swap is still stored, and its
+/// `program stored` record comes after its `program reloaded` record.
+#[test]
+fn a_reload_replies_before_the_store_is_written() {
+    let served = Served::start_with("store-after", HOURLY, |_| {});
+    assert_eq!(served.get(), "ok", "the first request: {}", served.said());
+    write_file(&served.dir.join("app.nvs"), "<?nvs\necho \"new\";\n");
+    let reply = reload(&served.endpoint(), || served.said());
+    assert_eq!(reply["programs"], 1, "the reply: {reply}\n{}", served.said());
+    assert_eq!(served.get(), "new", "the request after the reply");
+    served.record("program stored");
+    let said = served.said();
+    let reloaded = said.find("program reloaded");
+    let stored = said.find("program stored");
+    assert!(
+        reloaded.is_some() && stored > reloaded,
+        "the store record does not follow the swap's: {said}"
+    );
+}
+
 /// `nvs reload` exits `0` once an edit is live, and the next request runs it.
 // covers: tools:server/nvs-reload
 #[test]
