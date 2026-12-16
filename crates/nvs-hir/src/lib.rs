@@ -69,6 +69,8 @@ pub mod link_targets;
 pub mod members;
 pub mod name_set;
 pub mod qname;
+#[cfg(test)]
+mod read_guard;
 pub mod requires;
 pub mod resolve;
 pub mod symbol;

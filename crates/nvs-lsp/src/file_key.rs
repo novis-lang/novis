@@ -28,7 +28,10 @@
 //!   above any of those. `Owner::<m` is which of those classes declare the
 //!   method or constant `m`, and with a body or without, which a direct call
 //!   of `m` and an inlined `static::m` read beside `Owner::<`. It brings the
-//!   kind of each of their rows for `m`, without its text. So a method added
+//!   kind of each of their rows for `m`, without its text. `Owner::<$p` is
+//!   the same for the property `$p`, which a write reads to know whether a
+//!   class below declares `$p` again `covariant`, and brings each row whole,
+//!   because the property's type decides that. So a method added
 //!   to a class moves only the reads of its own name, and an edit of one
 //!   subclass's signature moves only the reads that name that member. `::<`
 //!   is every class the program declares, which a class query with no type
@@ -38,7 +41,10 @@
 //!   one's header rows. `::#` is the attributes on every method, which
 //!   `Match::attribute<T>()` folds from each routed method, and brings the
 //!   attribute hash of each method that has one and the graph row of its
-//!   file. `Owner::@` is the front-end key of the file that declares
+//!   file. `Owner::#` is the attributes on `Owner` and on each of its own
+//!   members, which the attribute table's list of the members that carry
+//!   one reads, and brings the attribute hash of each of `Owner`'s rows and
+//!   the graph row of its file. `Owner::@` is the front-end key of the file that declares
 //!   `Owner` ([`Front::of`]), which folds its package and its features: the
 //!   class query's `discoverable` filter and an `extend` block's own-type
 //!   check read it.
@@ -443,14 +449,21 @@ impl Surfaces {
     /// `Owner::<member` reads. It covers each class of
     /// [`Self::with_lineage`], by the symbol and kind of each of its rows
     /// for `member`. A row's text is left out, so an edit of one
-    /// signature moves only the reads that name it.
+    /// signature moves only the reads that name it. A property, `$name`, is
+    /// read for its type, which a `covariant` declaration below narrows, so
+    /// each of its rows is hashed whole ([`Self::rows`]).
     fn below_member_digest(&self, graph: &ClassGraph, owner: &str, member: &str) -> [u8; 32] {
         let mut hasher = blake3::Hasher::new();
+        let property = member.starts_with('$');
         self.with_lineage(graph, owner, |name| {
             hasher.update(name.as_bytes());
             hasher.update(&[0]);
             let mut count: u32 = 0;
             nvs_hir::qname::with_joined([name, "::", member].into_iter(), |symbol| {
+                if property {
+                    self.rows(&mut hasher, self.of(symbol).iter().copied());
+                    return;
+                }
                 for &at in self.of(symbol) {
                     let row = self.row(at);
                     if matches!(
@@ -644,6 +657,26 @@ impl Surfaces {
         hasher.update(&count.to_le_bytes());
     }
 
+    /// Hashes the attributes written on the class `owner` and on each of its
+    /// own members, as a read of `Owner::#` reads them: the file, symbol,
+    /// kind and attribute hash of each of its rows, and the graph row of the
+    /// file, whose `use` lines name the attributes. The rows' text is not in
+    /// it, so an edit of a body or a type leaves the read where it was.
+    fn attributes_of(&self, hasher: &mut blake3::Hasher, owner: &str) {
+        let mut count: u32 = 0;
+        for at in self.owned_by(owner) {
+            let file = self.files[at.file as usize].0;
+            let row = self.row(at);
+            hasher.update(self.names.get(&file).unwrap_or(&[0; 32]));
+            hasher.update(&self.graph_rows[at.file as usize]);
+            hasher.update(row.symbol.as_bytes());
+            hasher.update(&[0, row.kind as u8]);
+            hasher.update(row.attributes.as_bytes());
+            count += 1;
+        }
+        hasher.update(&count.to_le_bytes());
+    }
+
     /// The row at `at`.
     fn row(&self, at: At) -> &Row {
         &self.files[at.file as usize].1.as_slice()[at.row as usize]
@@ -828,6 +861,7 @@ impl Surfaces {
             Some(("", "#")) => {
                 hasher.update(&self.method_attributes_digest());
             }
+            Some((owner, "#")) => self.attributes_of(hasher, owner),
             Some((owner, "<")) => {
                 hasher.update(&self.below_digest(graph, owner));
             }

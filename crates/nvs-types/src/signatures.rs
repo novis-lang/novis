@@ -944,7 +944,7 @@ impl SignatureTable {
         Self::default()
     }
 
-    /// Starts recording every read of this table, of `enums` and of
+    /// Starts recording every read of this table, of each of `tables`, and of
     /// `module`'s class graph, symbol table and alias table, for the walk of
     /// one file ([`nvs_hir::uses::start_recording`]). Every member lookup goes through
     /// [`resolve_method_ref`], [`resolve_property_owned`] or
@@ -957,12 +957,16 @@ impl SignatureTable {
     /// walk. A read of another table on the same thread records nothing.
     /// **Cost:** one thread-local read and one compare per read, and nothing
     /// kept.
-    pub(crate) fn record_lookups(&self, enums: &crate::EnumTable, module: &nvs_hir::Module) {
-        nvs_hir::uses::start_recording(
+    pub(crate) fn record_lookups(
+        &self,
+        tables: &[(nvs_hir::uses::Table, usize)],
+        module: &nvs_hir::Module,
+    ) {
+        let own = (
+            nvs_hir::uses::Table::Signatures,
             nvs_hir::uses::address(self),
-            nvs_hir::uses::address(enums),
-            module,
         );
+        nvs_hir::uses::start_recording(module, std::iter::once(own).chain(tables.iter().copied()));
     }
 
     /// Stops recording, and returns what was read since
@@ -1144,9 +1148,22 @@ impl SignatureTable {
     }
 
     /// Whether some class declares an instance property named `property`
-    /// `covariant` (`rule:classes/a-covariant-type-is-checked-where-a-value-enters`).
+    /// `covariant` (`rule:classes/a-covariant-type-is-checked-where-a-value-enters`):
+    /// the test made before the classes below `class` are searched for one that
+    /// declares it again. It records that search's read, `Class::<$property`, the
+    /// classes at, below and above `class` and the row of each for `$property`,
+    /// so a class another file adds or narrows there moves it, whatever this
+    /// answers.
     #[must_use]
-    pub fn is_narrowed(&self, property: &str) -> bool {
+    pub fn is_narrowed_below(&self, class: &QName, property: &str) -> bool {
+        if !class.is_core() {
+            self.recording(|uses| {
+                let bare = property.trim_start_matches('$');
+                nvs_hir::qname::with_joined(["$", bare].into_iter(), |member| {
+                    uses.below_member(class, member);
+                });
+            });
+        }
         self.narrowed_properties.contains(property)
     }
 

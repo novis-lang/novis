@@ -198,10 +198,25 @@ pub fn notices(files: &[ProgramFile<'_>], module: &nvs_hir::Module) -> Notices {
         .collect()
 }
 
+/// Each read of one declaration records it while a file's walk records reads of this table
+/// ([`nvs_hir::uses::record_read`]): a member's row, whose attributes hold its
+/// `#[Core\Deprecated]` and its parameters', with its owner's header, or the owner's header for
+/// the type itself. [`Self::names_owner`] is asked before the member is built, so it takes the
+/// member to record as a closure, which runs only while a walk records. A `Core` name is not
+/// recorded, because the binary fixes it. **Cost:** one thread-local read and one compare per
+/// read.
 impl Deprecations {
+    /// Records a read of `member` of `owner`.
+    fn record(&self, owner: &QName, member: &Member) {
+        nvs_hir::uses::record_read(nvs_hir::uses::Table::Deprecations, self, |uses| {
+            note_read(uses, owner, member);
+        });
+    }
+
     /// Whether `member` of `owner` — the declaring class, never a subclass a
     /// use reached it through — is deprecated.
     pub(crate) fn contains(&self, owner: &QName, member: &Member) -> bool {
+        self.record(owner, member);
         self.owners.contains(owner) && self.sites.contains_key(&(owner.clone(), member.clone()))
     }
 
@@ -210,12 +225,18 @@ impl Deprecations {
         self.owners.is_empty()
     }
 
-    /// Whether `owner` declares any deprecated member, or is deprecated itself.
-    fn names_owner(&self, owner: &QName) -> bool {
+    /// Whether `owner` declares any deprecated member, or is deprecated itself:
+    /// the test made before `member`, the one a use names, is built. It records
+    /// that member, which a deprecation added to it later moves.
+    fn names_owner(&self, owner: &QName, member: &dyn Fn() -> Member) -> bool {
+        nvs_hir::uses::record_read(nvs_hir::uses::Table::Deprecations, self, |uses| {
+            note_read(uses, owner, &member());
+        });
         self.owners.contains(owner)
     }
 
     fn get(&self, owner: &QName, member: &Member) -> Option<&Deprecation> {
+        self.record(owner, member);
         if !self.owners.contains(owner) {
             return None;
         }
@@ -225,6 +246,23 @@ impl Deprecations {
     fn insert(&mut self, owner: &QName, member: Member, deprecation: Deprecation) {
         self.owners.insert(owner.clone());
         self.sites.insert((owner.clone(), member), deprecation);
+    }
+}
+
+/// Adds to `uses` the row whose attributes say whether `member` of `owner` is deprecated: the
+/// member's own, which holds its parameters' too, or the header for the type itself. A `Core`
+/// name adds nothing.
+fn note_read(uses: &mut nvs_hir::Uses, owner: &QName, member: &Member) {
+    if owner.is_core() {
+        return;
+    }
+    match member {
+        Member::Type => uses.class(owner),
+        Member::Method(name) | Member::Param(name, _) => uses.member(owner, name),
+        Member::Property(name) => {
+            nvs_hir::qname::with_joined(["$", name].into_iter(), |name| uses.member(owner, name));
+        }
+        Member::Const(name) | Member::Case(name) => uses.member(owner, name),
     }
 }
 
@@ -280,10 +318,12 @@ pub(crate) fn window<'e, R>(
     env: &mut Env<'e>,
     check: impl FnOnce(&mut Env<'e>) -> R,
 ) -> R {
+    let table = env.deprecations;
     let quiet = owner.is_some_and(|owner| {
-        env.deprecations.names_owner(owner)
-            && (env.deprecations.contains(owner, &Member::Type)
-                || member.is_some_and(|member| env.deprecations.contains(owner, &member.member())))
+        let deprecated = |member: &dyn Fn() -> Member| {
+            table.names_owner(owner, member) && table.contains(owner, &member())
+        };
+        deprecated(&|| Member::Type) || member.is_some_and(|member| deprecated(&|| member.member()))
     });
     let method = member.and_then(BodyOf::method);
     let outer = std::mem::replace(&mut env.deprecated_uses, (!quiet).then(Uses::default));
@@ -484,7 +524,10 @@ pub(crate) fn restriction_fix(
 /// written, because no one use fills it in.
 pub(crate) fn record_entry(class: &QName, name: &str, span: Span, env: &mut Env<'_>) {
     // A class with nothing deprecated builds no key.
-    if !env.deprecations.names_owner(class) {
+    if !env
+        .deprecations
+        .names_owner(class, &|| Member::Method(name.to_owned()))
+    {
         return;
     }
     let member = Member::Method(name.to_owned());
@@ -528,14 +571,14 @@ fn message(what: &str, deprecation: &Deprecation, replacement: Option<&str>) -> 
 /// is built, so a program with no deprecations makes no list here.
 fn warn_uses(mark: usize, env: &mut Env<'_>) {
     let table = env.deprecations;
-    if table.owners.is_empty() {
+    if table.is_empty() {
         return;
     }
     let mut found = Vec::new();
     for (span, info) in env.exprs.since_at(mark) {
         let at_new = matches!(info, ExprInfo::New { .. } | ExprInfo::NewDynamic { .. });
         for (owner, member, _) in
-            template::resolved_where(info, env, &|owner| table.names_owner(owner))
+            template::resolved_where(info, env, &|owner, member| table.names_owner(owner, member))
         {
             let at_new = at_new && member == Member::Type;
             found.push((span, owner, member, at_new));
@@ -550,12 +593,12 @@ fn warn_uses(mark: usize, env: &mut Env<'_>) {
                 continue;
             };
             let call = call.expect("a slot comes from a call");
-            if !table.names_owner(&call.class) {
+            let Some(name) = call.param_names.get(index) else {
                 continue;
-            }
-            if let Some(name) = call.param_names.get(index) {
-                let member = Member::Param(call.method.to_string(), name.clone());
-                found.push((span, call.class.clone(), member, false));
+            };
+            let member = || Member::Param(call.method.to_string(), name.clone());
+            if table.names_owner(&call.class, &member) {
+                found.push((span, call.class.clone(), member(), false));
             }
         }
     }

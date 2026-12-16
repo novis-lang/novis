@@ -115,6 +115,15 @@ pub struct AliasTable {
     by_owner: FxHashMap<QName, FxHashMap<String, Type>>,
     sites: FxHashMap<Span, AliasSite>,
     attributes: FxHashMap<QName, AttributeDef>,
+    /// Every other alias name each alias's or attribute's expansion asked
+    /// for while it was substituted, by the declaration's name as
+    /// [`AliasKey`] writes it: each alias it passed through, at any depth,
+    /// and each name it found no alias under. A lookup records these with
+    /// the declaration itself, so a check that used `Money` is checked again
+    /// when `Price`, which `Money` expands through, changes. A declaration
+    /// that asked for no name has no entry. **What it spends:** one string
+    /// per name asked, per declaration, for the life of the table.
+    reads: FxHashMap<Box<str>, Box<[Box<str>]>>,
 }
 
 /// One `attribute` declaration
@@ -174,7 +183,8 @@ pub struct AliasSite {
 /// Every public read of the table that answers about a declaration records
 /// it while a file's walk records reads of this table
 /// ([`crate::uses::record_read`]): a lookup of one alias or attribute records
-/// its header row, which is the whole declaration, or its absence, and a view
+/// its header row, which is the whole declaration, or its absence, with each
+/// name its expansion asked for while it was substituted, and a view
 /// of every entry records every class. A `Core` name is not recorded, because
 /// the binary fixes it. **Cost:** one thread-local read and one compare per
 /// read.
@@ -185,13 +195,25 @@ impl AliasTable {
         Self::default()
     }
 
-    /// Records a read of the declaration `name`, unless it is a `Core` name.
+    /// Records a read of the declaration `name`, and of every name its
+    /// expansion asked for, unless it is a `Core` name.
     fn record_name(&self, name: &str) {
         record_read(Table::Aliases, self, |uses| {
             if !QName::text_is_core(name) {
                 uses.class_text(name);
             }
+            self.record_expansion(name, uses);
         });
+    }
+
+    /// Records each name the expansion of the declaration `name` asked for
+    /// ([`Self::reads`]), but a `Core` one.
+    fn record_expansion(&self, name: &str, uses: &mut Uses) {
+        for read in self.reads.get(name).into_iter().flatten() {
+            if !QName::text_is_core(read) {
+                uses.class_text(read);
+            }
+        }
     }
 
     /// Records a read of every declaration.
@@ -207,6 +229,7 @@ impl AliasTable {
             if !qname.is_core() {
                 uses.class(qname);
             }
+            self.record_expansion(qname.as_str(), uses);
         });
         self.by_name.get(qname)
     }
@@ -237,7 +260,8 @@ impl AliasTable {
     /// this declaration's file, never in the scope of the file using it.
     ///
     /// It records no read: `span` is a node of an expansion that a recorded
-    /// lookup returned, and the site is part of that declaration's row.
+    /// lookup returned, and that lookup recorded every alias the expansion
+    /// passed through, whose row this site is part of.
     #[must_use]
     pub fn site(&self, span: Span) -> Option<&AliasSite> {
         self.sites.get(&span)
@@ -649,6 +673,8 @@ impl AliasResolver {
             resolved: FxHashMap::default(),
             errored: FxHashSet::default(),
             stack: Vec::new(),
+            reading: Vec::new(),
+            reads: FxHashMap::default(),
             diags,
         };
         for key in &self.order {
@@ -657,6 +683,12 @@ impl AliasResolver {
         }
         let resolved = ctx.resolved;
         let mut table = AliasTable::new();
+        for (key, read) in ctx.reads {
+            if !read.is_empty() {
+                let read = read.iter().map(|name| name.to_string().into()).collect();
+                table.reads.insert(key.to_string().into(), read);
+            }
+        }
         for (key, pending) in self.pending {
             table.sites.insert(
                 pending.ty.span,
@@ -760,7 +792,30 @@ struct ResolveCtx<'a> {
     /// The chain of aliases currently being expanded, root to leaf — a name
     /// already on this stack when reached again is the cycle.
     stack: Vec<AliasKey>,
+    /// The names each expansion on [`Self::stack`] has asked for so far, in
+    /// the same order ([`note_read`]).
+    reading: Vec<FxHashSet<AliasKey>>,
+    /// The names each substituted expansion asked for, at any depth.
+    reads: FxHashMap<AliasKey, Vec<AliasKey>>,
     diags: &'a mut Diagnostics,
+}
+
+/// Notes that the expansion being substituted asked whether `key` is an
+/// alias, and, where it is one already substituted, every name that
+/// expansion asked for in turn. So the reads of `Money = array<Price>` hold
+/// `Price` and each name `Price` asked for, and a lookup of `Money` records
+/// them all ([`AliasTable::get`]).
+fn note_read(key: &AliasKey, ctx: &mut ResolveCtx<'_>) {
+    let ResolveCtx { reading, reads, .. } = ctx;
+    let Some(top) = reading.last_mut() else {
+        return;
+    };
+    let nested = reads.get(key).into_iter().flatten();
+    for read in std::iter::once(key).chain(nested) {
+        if !top.contains(read) {
+            top.insert(read.clone());
+        }
+    }
 }
 
 /// Where one alias's expansion is read from: the namespace and imports active
@@ -826,7 +881,10 @@ fn resolve_one(key: &AliasKey, ctx: &mut ResolveCtx<'_>) -> Type {
         owner: pending.owner.as_ref(),
     };
     ctx.stack.push(key.clone());
+    ctx.reading.push(FxHashSet::default());
     let substituted = substitute(&pending.ty, scope, ctx);
+    let read = ctx.reading.pop().unwrap_or_default();
+    ctx.reads.insert(key.clone(), read.into_iter().collect());
     ctx.stack.pop();
 
     if ctx.errored.contains(key) {
@@ -1005,8 +1063,21 @@ fn substitute(ty: &Type, scope: Scope<'_>, ctx: &mut ResolveCtx<'_>) -> Type {
                 };
             }
             match bare_name_key(text, scope, ctx) {
-                Some(key) => resolve_one(&key, ctx),
-                None => ty.clone(),
+                Some(key) => {
+                    let expansion = resolve_one(&key, ctx);
+                    note_read(&key, ctx);
+                    expansion
+                }
+                None => {
+                    // Both names the lookup asked, so an alias declared later
+                    // under either one moves what this expansion is.
+                    if let Some(owner) = scope.owner {
+                        note_read(&AliasKey::Member(owner.clone(), text.to_owned()), ctx);
+                    }
+                    let name = resolve_ref(text, scope.namespace, scope.imports);
+                    note_read(&AliasKey::Name(name), ctx);
+                    ty.clone()
+                }
             }
         }
         // `Owner::Name`: an alias the resolved owner declares, or — when it
@@ -1023,11 +1094,13 @@ fn substitute(ty: &Type, scope: Scope<'_>, ctx: &mut ResolveCtx<'_>) -> Type {
                 resolve_ref(owner_text, scope.namespace, scope.imports),
                 member_text.to_owned(),
             );
-            if ctx.pending.contains_key(&key) {
+            let expansion = if ctx.pending.contains_key(&key) {
                 resolve_one(&key, ctx)
             } else {
                 ty.clone()
-            }
+            };
+            note_read(&key, ctx);
+            expansion
         }
         _ => ty.clone(),
     }
@@ -1368,5 +1441,29 @@ mod tests {
             panic!("expected array<...>, got {row:?}");
         };
         assert!(is_atom(inner, &TypeAtom::Uint));
+    }
+
+    /// A lookup of an alias records each alias its expansion passed through,
+    /// at any depth and in another file, and each name it found no alias
+    /// under, so a check that used `Money` is checked again when `Price`
+    /// changes or an alias `Base` is declared.
+    #[test]
+    fn a_lookup_records_every_name_its_expansion_asked_for() {
+        let (table, diags) = resolve_files(&[
+            "<?nvs\nnamespace Shop;\ntype Cents = int;\ntype Price = Cents|float;\n",
+            "<?nvs\nnamespace Shop;\ntype Money = array<Price|Base>;\n",
+        ]);
+        assert!(!diags.has_errors(), "{diags:?}");
+        let module = crate::Module {
+            aliases: table,
+            ..crate::Module::default()
+        };
+        crate::uses::start_recording(&module, [(crate::uses::Table::Signatures, 1)]);
+        assert!(module.aliases.get_text("Shop\\Money").is_some());
+        let uses = crate::uses::stop_recording(1).expect("this thread records");
+        assert_eq!(
+            uses.used_sorted(),
+            ["Shop\\Base", "Shop\\Cents", "Shop\\Money", "Shop\\Price"]
+        );
     }
 }

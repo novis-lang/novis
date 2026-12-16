@@ -225,6 +225,11 @@ pub mod signatures;
 /// a reader of a checker diagnostic about a `\u{...}` codepoint looks first.
 pub use nvs_syntax::string_lit;
 pub mod property;
+/// The detector `nvs_hir`'s test of its tables uses, for the same test over this crate's
+/// tables (`crate::check`'s tests).
+#[cfg(test)]
+#[path = "../../nvs-hir/src/read_guard.rs"]
+mod read_guard;
 mod test_code;
 pub mod test_hooks;
 mod test_inherit;

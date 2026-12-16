@@ -48,7 +48,10 @@ the receiver runs, `static::NAME` read as its value where no class below declare
 or tainted value may reach. Each records `Owner::<`, whose hash is the header rows of `Owner`, of every
 class below it and of every class above those. An answer about one method or constant `m`, such as a
 direct call or an inlined `static::m`, also records `Owner::<m`: which of those classes declare `m`, and
-with a body or without. A class query with no type records `::<`, every class's header rows, and its
+with a body or without. A write to a property `$p` that some class declares `covariant` records
+`Owner::<$p`, which brings each of those classes' rows for `$p` whole, because a type narrowed below
+decides whether the write is tested where it runs. A class query with no type records `::<`, every
+class's header rows, and its
 attribute filter records `Owner::*`, the list of each listed class's members. So a class added below
 `Owner` by another file, or by another program sharing the file, moves the read, while a method added
 under another name, or an edit of one subclass's signature, moves only the reads that name that
@@ -66,19 +69,32 @@ member lookups that record through `SignatureTable::get`, the whole-table mark p
 visibility test, and the guard table built once every class is checked.
 
 **The tables a check reads record their own reads.** While a file's walk records, every public read
-of the class graph, the symbol table, the alias table, the signature table, the enum table and the
-constant table that answers about a declaration records it (`nvs_hir::uses::record_read`): a lookup of
-one name records that declaration's header, or its absence, a case or constant its row, and a view of
-a whole table records `::<`. So a walk up `extends` written by hand records every header it reads, and
-a constant found two classes up records the constant and every read its value was folded from. A read
-of another instance of a table records nothing. `nvs_hir`'s own walks read the graph's map and record
-nothing, so their callers in `nvs_types::below` and `nvs_types::above` record the coarser read. A name
-whose text is the same whether or not it is declared (`SymbolTable::name_of`) records nothing. A cache
-one file's walk builds and every file reads is built with recording paused
+of the class graph, the symbol table, the alias table, the signature table, the enum table, the
+constant table, the test code table, the deprecation table and the attribute table that answers about
+a declaration records it (`nvs_hir::uses::record_read`): a lookup of one name records that
+declaration's header, or its absence, a case or constant its row, and a view of a whole table records
+`::<`. So a walk up `extends` written by hand records every header it reads, and a constant found two
+classes up records the constant and every read its value was folded from. A lookup of an alias also
+records each alias its expansion passed through, at any depth, and each name the expansion found no
+alias under, so a check that used `Money = array<Price>` reads `Price` again when another file edits
+it. The table of test code, of deprecations and of attributes records the row whose attributes it
+answers from: a method's row, which holds its parameters' attributes, a property's row, or the
+header. A test made before the member is built, such as whether a class declares any deprecation,
+records the member it stands for. A read of which members of a class carry an attribute records
+`Owner::#`, the attribute hash of each of `Owner`'s rows and the graph row of its file, because a
+member that has none yet is a name no read named. The restriction table reads only the restriction
+entries, which every file's key hashes, and reads declarations through the graph and the signature
+table. A read of another instance of a table records nothing. `nvs_hir`'s own walks read the graph's
+map and record nothing, so their callers in `nvs_types::below` and `nvs_types::above` record the
+coarser read. A name whose text is the same whether or not it is declared (`SymbolTable::name_of`)
+records nothing. A cache one file's walk builds and every file reads is built with recording paused
 (`nvs_hir::uses::unrecorded`) and records what it read at each read. The test
 `every_public_read_of_a_table_records` in `nvs_hir::uses` fails on a public read of the graph, the
-symbol table or the alias table that records nothing and is not listed with its reason. Cost: one
-thread-local read and one compare per read of a table, recording or not.
+symbol table or the alias table that records nothing and is not listed with its reason, and
+`every_read_of_a_table_records` in `nvs_types::check` does the same over the signature, enum and
+constant tables' public reads and every read of the other four. Cost: one thread-local read and one
+compare per read of a table, recording or not, and one string per name an alias's expansion asked
+for, per alias, for the life of the alias table.
 
 **A check that answers from what another file's text never says records that read too.** The list of
 refused acts a reflective call or a call through `mixed` carries, which the runtime enforces, names

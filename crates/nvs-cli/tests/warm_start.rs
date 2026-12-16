@@ -2613,6 +2613,151 @@ fn a_change_above_a_class_reaches_a_warm_check() {
     }
 }
 
+/// A warm check gives the cold check's answer after an edit of a declaration that a check reads
+/// only through another one: an alias its alias expands through, in a type and in an attribute's
+/// fields, and the attributes a `Core\Attributes` retrieval folds from a property that a
+/// constructor parameter shares its name with, which the retrieval's name check finds on the
+/// constructor first.
+#[test]
+fn a_change_read_through_another_declaration_reaches_a_warm_check() {
+    /// A case: its name, its files, the file it edits with the new text, and the file it checks.
+    type Case = (
+        &'static str,
+        &'static [(&'static str, &'static str)],
+        (&'static str, &'static str),
+        &'static str,
+    );
+    const PRICE: &str = "<?nvs\ntype Price = int;\n";
+    const PRICE_TEXT: &str = "<?nvs\ntype Price = string;\n";
+    const MONEY: &str = "<?nvs\nrequire './price.nvs';\ntype Money = array<Price>;\n";
+    let cases: [Case; 3] = [
+        (
+            "alias",
+            &[
+                ("price.nvs", PRICE),
+                ("money.nvs", MONEY),
+                (
+                    "app.nvs",
+                    "<?nvs\nrequire './money.nvs';\nMoney $prices = [1];\necho 1;\n",
+                ),
+            ],
+            ("price.nvs", PRICE_TEXT),
+            "app.nvs",
+        ),
+        (
+            "attribute-alias",
+            &[
+                ("price.nvs", PRICE),
+                ("money.nvs", MONEY),
+                (
+                    "blog.nvs",
+                    "<?nvs\nrequire './money.nvs';\nattribute Tag on method { prices: Money }\n",
+                ),
+                (
+                    "app.nvs",
+                    "<?nvs\nrequire './blog.nvs';\nclass Shop {\n    #[Tag(prices: [1])]\n    public function list(): void {}\n}\necho 1;\n",
+                ),
+            ],
+            ("price.nvs", PRICE_TEXT),
+            "app.nvs",
+        ),
+        (
+            "property",
+            &[
+                (
+                    "shop.nvs",
+                    "<?nvs\nrepeatable attribute Mark on method, property { name: string }\nclass Shop {\n    #[Mark(name: 'a')]\n    public string $name = '';\n\n    public function constructor(string $name) {\n        $this->name = $name;\n    }\n}\n",
+                ),
+                (
+                    "app.nvs",
+                    "<?nvs\nrequire './shop.nvs';\n?{name: string} $mark = Core\\Attributes::get<Mark>(Shop::constructor, 'name');\necho $mark == null ? 'none' : 'one';\n",
+                ),
+            ],
+            (
+                "shop.nvs",
+                "<?nvs\nrepeatable attribute Mark on method, property { name: string }\nclass Shop {\n    #[Mark(name: 'a')]\n    #[Mark(name: 'b')]\n    public string $name = '';\n\n    public function constructor(string $name) {\n        $this->name = $name;\n    }\n}\n",
+            ),
+            "app.nvs",
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (case, files, (name, text), entry) in cases {
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join("warm-start")
+            .join(format!("through-{case}"));
+        drop(fs::remove_dir_all(&dir));
+        fs::create_dir_all(&dir).expect("the target's scratch directory is writable");
+        for (file, body) in files {
+            write(&dir, file, body);
+        }
+        write(&dir, "nvs.toml", CONFIG);
+        let command = ["check", entry];
+        let warm = nvs_repo::scratch_private("warm-through");
+        let first = nvs(&dir, &warm, &command);
+        assert_eq!(
+            first.status.code(),
+            Some(0),
+            "{case}: {:?}",
+            outcome(&first)
+        );
+        write(&dir, name, text);
+        let cold = nvs_repo::scratch_private("cold-through");
+        let expected = outcome(&nvs(&dir, &cold, &command));
+        assert_ne!(expected.0, Some(0), "a cold check reports the {case} edit");
+        let got = outcome(&nvs(&dir, &warm, &command));
+        if got != expected {
+            wrong.push(format!(
+                "{case}: the warm check gave {got:?}, the cold one {expected:?}"
+            ));
+        }
+        drop(fs::remove_dir_all(&dir));
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A warm run tests a write to a property after another file declares the property again
+/// `covariant` in a class below the one the write names, as a cold run does. Whether a write is
+/// tested reads the classes below that class and their property of that name.
+#[test]
+fn a_covariant_property_another_file_adds_reaches_a_warm_run() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("warm-start")
+        .join("covariant-below");
+    drop(fs::remove_dir_all(&dir));
+    fs::create_dir_all(&dir).expect("the target's scratch directory is writable");
+    write(
+        &dir,
+        "base.nvs",
+        "<?nvs\nclass Price {}\nclass Money extends Price {}\nclass Base {\n    public ?Price $price = null;\n}\n",
+    );
+    let child = |body: &str| {
+        format!(
+            "<?nvs\nrequire './base.nvs';\nclass Child extends Base {{\n{body}}}\nclass Shop {{\n    public static function make(): Base {{\n        return new Child();\n    }}\n}}\n"
+        )
+    };
+    write(&dir, "child.nvs", &child(""));
+    write(
+        &dir,
+        "app.nvs",
+        "<?nvs\nrequire './child.nvs';\nBase $base = Shop::make();\n$base->price = new Price();\necho 'stored';\n",
+    );
+    write(&dir, "nvs.toml", CONFIG);
+    let command = ["run", "app.nvs"];
+    let warm = nvs_repo::scratch_private("warm-covariant");
+    let first = nvs(&dir, &warm, &command);
+    assert_eq!(first.status.code(), Some(0), "{:?}", outcome(&first));
+    write(
+        &dir,
+        "child.nvs",
+        &child("    public covariant ?Money $price = null;\n"),
+    );
+    let cold = nvs_repo::scratch_private("cold-covariant");
+    let expected = outcome(&nvs(&dir, &cold, &command));
+    assert_ne!(expected.0, Some(0), "a cold run tests the write");
+    assert_eq!(outcome(&nvs(&dir, &warm, &command)), expected);
+    drop(fs::remove_dir_all(&dir));
+}
+
 /// A running server reads each file a doc comment tag names again when it checks its program.
 /// After the heading a `@see` names is deleted, `nvs reload` reports the program refused, as a
 /// server started on the edited tree refuses it. The server runs in production, which watches

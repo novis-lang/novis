@@ -1679,7 +1679,7 @@ pub(crate) fn record_promoted_covariant_writes(
 /// Whether a class below `class` declares the property `name` again at a
 /// type that `ty`, the type `class` gives it, does not fit.
 fn narrowed_below(class: &QName, name: &str, ty: TypeId, env: &mut Env<'_>) -> bool {
-    if !env.signatures.is_narrowed(name) {
+    if !env.signatures.is_narrowed_below(class, name) {
         return false;
     }
     let below: Vec<TypeId> = env

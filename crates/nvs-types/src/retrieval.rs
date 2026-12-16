@@ -168,18 +168,119 @@ pub(crate) struct AttributeTable<'a> {
     module: Option<&'a nvs_hir::Module>,
 }
 
+/// Each read records the rows whose attributes it answers from, while a file's walk records reads
+/// of this table ([`nvs_hir::uses::record_read`]): the class's header for its own attributes, a
+/// method's row for its attributes and its parameters', a property's row for its own, and
+/// `Owner::#` for the list of a class's members that carry one, since a member that has none yet
+/// is a name no read named. A `Core` class is not recorded, because the binary fixes it.
+/// **Cost:** one thread-local read and one compare per read.
 impl<'a> AttributeTable<'a> {
+    /// Runs `record` on the reads this thread records for this table, unless `class` is a `Core`
+    /// class.
+    fn record(&self, class: &QName, record: impl FnOnce(&mut nvs_hir::Uses)) {
+        if !class.is_core() {
+            nvs_hir::uses::record_read(nvs_hir::uses::Table::Attributes, self, record);
+        }
+    }
+
+    /// The attributes written on `class` itself.
+    fn on_class(&self, class: &QName) -> &[Site<'a>] {
+        self.record(class, |uses| uses.class(class));
+        self.classes.get(class).map_or(&[], |entry| &entry.own)
+    }
+
+    /// The attributes written on `class`'s own method `method`.
+    fn on_method(&self, class: &QName, method: &str) -> &[Site<'a>] {
+        self.record(class, |uses| uses.member(class, method));
+        self.classes
+            .get(class)
+            .and_then(|entry| entry.methods.get(method))
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// The attributes written on `class`'s own property `name`, which has no `$` sigil.
+    fn on_property(&self, class: &QName, name: &str) -> &[Site<'a>] {
+        self.record(class, |uses| {
+            nvs_hir::qname::with_joined(["$", name].into_iter(), |name| uses.member(class, name));
+        });
+        self.classes
+            .get(class)
+            .and_then(|entry| entry.properties.get(name))
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// The attributes written on the parameter `name` of `class`'s own method `method`. They are
+    /// in the method's row.
+    fn on_param(&self, class: &QName, method: &str, name: &str) -> &[Site<'a>] {
+        self.record(class, |uses| uses.member(class, method));
+        self.classes
+            .get(class)
+            .and_then(|entry| entry.params.get(&(method.to_owned(), name.to_owned())))
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// Every attribute written on `class` and on its own members, for a read of which members
+    /// carry one. `None` for a class with no attribute anywhere.
+    fn carried_by(&self, class: &QName) -> Option<&ClassAttrs<'a>> {
+        self.record(class, |uses| uses.attributes(class));
+        self.classes.get(class)
+    }
+
+    /// Every method that carries an attribute, with its class and its sites, in no fixed order.
+    fn every_method(&self) -> impl Iterator<Item = (&QName, &str, &[Site<'a>])> {
+        nvs_hir::uses::record_read(
+            nvs_hir::uses::Table::Attributes,
+            self,
+            nvs_hir::Uses::method_attributes,
+        );
+        self.classes.iter().flat_map(|(class, entry)| {
+            entry
+                .methods
+                .iter()
+                .map(move |(method, sites)| (class, method.as_str(), sites.as_slice()))
+        })
+    }
+
+    /// The scope `site` was written under. The site came from a read that recorded its row.
+    fn scope_of(&self, site: &Site<'_>) -> &Scope {
+        &self.scopes[site.scope]
+    }
+
     /// `class`'s declaration, the file it is written in, and the scope its
     /// names resolve through. `None` for a class with no source, such as a
     /// `Core` class.
     ///
     /// The symbol table names the file and the span of the declared name, and
     /// that one file is walked to find the declaration. Only `crate::derive`
-    /// calls this, for each parent of a class that derives a codec.
+    /// calls this, for each parent of a class that derives a codec. It records
+    /// the class's list of members and each method and property, a promoted
+    /// one included, since the declaration has all of them.
     pub(crate) fn class_decl(
         &self,
         class: &QName,
     ) -> Option<(&'a ClassDecl, &'a SourceFile, Scope)> {
+        let found = self.find_class_decl(class)?;
+        let (decl, src, _) = &found;
+        self.record(class, |uses| {
+            uses.members(class);
+            for member in &decl.members {
+                match &member.kind {
+                    ClassMemberKind::Method(m) => {
+                        uses.member(class, span_text(src, m.name));
+                        for param in m.params.iter().filter(|param| param.is_promoted()) {
+                            uses.member(class, span_text(src, param.name));
+                        }
+                    }
+                    ClassMemberKind::Property(p) => uses.member(class, span_text(src, p.name)),
+                    _ => {}
+                }
+            }
+        });
+        Some(found)
+    }
+
+    /// [`Self::class_decl`]'s search, which records only the symbol it looks up.
+    fn find_class_decl(&self, class: &QName) -> Option<(&'a ClassDecl, &'a SourceFile, Scope)> {
         let module = self.module?;
         let symbol = module.symbols.get(class)?;
         let at = symbol.decl_span;
@@ -210,17 +311,10 @@ impl<'a> AttributeTable<'a> {
     /// written in. `crate::test_inherit` asks it of an ancestor that another
     /// file may declare.
     pub(crate) fn method_carries(&self, class: &QName, method: &str, want: &str) -> bool {
-        let Some(sites) = self
-            .classes
-            .get(class)
-            .and_then(|attrs| attrs.methods.get(method))
-        else {
-            return false;
-        };
-        sites.iter().any(|site| {
+        self.on_method(class, method).iter().any(|site| {
             site.attr.member.is_none()
                 && site.attr.name.as_ref().is_some_and(|name| {
-                    let ctx = site_ctx(&self.scopes[site.scope]);
+                    let ctx = site_ctx(self.scope_of(site));
                     crate::derive::resolves_to(span_text(site.src, name.span), want, &ctx)
                 })
         })
@@ -602,9 +696,7 @@ pub(crate) fn sites_for<'a>(
         resolve_method_ref(class, method, env.signatures, env.graph)
             .map_or(class, |(owner, _)| owner)
     };
-    let Some(entry) = env.attributes.classes.get(class) else {
-        return Vec::new();
-    };
+    let table = env.attributes;
     let Some(member) = member.filter(|name| !name.is_empty()) else {
         return if method == "constructor" {
             // A class with no written `constructor` still names itself this
@@ -612,24 +704,18 @@ pub(crate) fn sites_for<'a>(
             // one, so `rule:attributes/a-retrieval-matches-the-declaration-it-names` uses the spelling for
             // every class rather than only for the ones that declare it, and
             // a class that *does* write one may carry attributes on both.
-            let mut sites = entry.own.clone();
-            if let Some(found) = entry.methods.get(method) {
-                sites.extend(found.iter().copied());
-            }
+            let mut sites = table.on_class(class).to_vec();
+            sites.extend_from_slice(table.on_method(class, method));
             sites
         } else {
-            entry.methods.get(method).cloned().unwrap_or_default()
+            table.on_method(class, method).to_vec()
         };
     };
     let mut sites = Vec::new();
-    if method == "constructor"
-        && let Some(found) = entry.properties.get(member)
-    {
-        sites.extend(found.iter().copied());
+    if method == "constructor" {
+        sites.extend_from_slice(table.on_property(class, member));
     }
-    if let Some(found) = entry.params.get(&(method.to_owned(), member.to_owned())) {
-        sites.extend(found.iter().copied());
-    }
+    sites.extend_from_slice(table.on_param(class, method, member));
     sites
 }
 
@@ -673,7 +759,7 @@ pub(crate) fn places_on_class<'a>(
         FoundTarget::Class,
         sites_for(env, class, "constructor", None),
     )];
-    if let Some(entry) = table.classes.get(class) {
+    if let Some(entry) = table.carried_by(class) {
         for name in entry.properties.keys() {
             let sites = sites_for(env, class, "constructor", Some(name));
             groups.push((1, name.clone(), FoundTarget::Property, sites));
@@ -697,7 +783,7 @@ pub(crate) fn places_on_class<'a>(
             break;
         }
         walked.push(current.clone());
-        if let Some(entry) = table.classes.get(&current) {
+        if let Some(entry) = table.carried_by(&current) {
             for method in entry.methods.keys() {
                 if method != "constructor" && !asked.contains(&method.as_str()) {
                     asked.push(method);
@@ -750,16 +836,14 @@ pub(crate) fn routed_methods<'a>(env: &mut Env<'a>) -> Vec<(QName, String, Vec<S
     let outer = env.src;
     let table = env.attributes;
     let mut found = Vec::new();
-    for (class, entry) in &table.classes {
-        for (method, sites) in &entry.methods {
-            let routed = sites.iter().any(|site| {
-                env.src = site.src;
-                let written = site_ctx(&table.scopes[site.scope]);
-                crate::derive::attribute_is(site.attr, crate::derive::ROUTE, &written, env)
-            });
-            if routed {
-                found.push((class.clone(), method.clone(), sites.clone()));
-            }
+    for (class, method, sites) in table.every_method() {
+        let routed = sites.iter().any(|site| {
+            env.src = site.src;
+            let written = site_ctx(table.scope_of(site));
+            crate::derive::attribute_is(site.attr, crate::derive::ROUTE, &written, env)
+        });
+        if routed {
+            found.push((class.clone(), method.to_owned(), sites.to_vec()));
         }
     }
     env.src = outer;
@@ -784,7 +868,7 @@ pub(crate) fn matching<'a>(sites: &[Site<'a>], want: &QName, env: &mut Env<'a>) 
     let mut matched = Vec::new();
     for site in sites {
         env.src = site.src;
-        let written = site_ctx(&table.scopes[site.scope]);
+        let written = site_ctx(table.scope_of(site));
         if crate::attributes::declaration_at(site.attr, &written, env).as_ref() == Some(want) {
             matched.push(*site);
         }
@@ -968,7 +1052,7 @@ pub(crate) fn report_payload_keys(value: &Expr, want: TypeId, env: &mut Env<'_>)
 pub(crate) fn fold_payload<'a>(site: Site<'a>, env: &mut Env<'a>) -> Option<ConstArg> {
     let outer = env.src;
     env.src = site.src;
-    let written = site_ctx(&env.attributes.scopes[site.scope]);
+    let written = site_ctx(env.attributes.scope_of(&site));
     let mut fields = Vec::with_capacity(site.attr.fields.len());
     let mut ok = true;
     for field in &site.attr.fields {

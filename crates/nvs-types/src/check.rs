@@ -462,7 +462,16 @@ fn check_files(
                 }
                 let mut file_diags = Diagnostics::new();
                 if output.uses.is_on() {
-                    signatures.record_lookups(&enums, module);
+                    use nvs_hir::uses::{Table, address};
+                    signatures.record_lookups(
+                        &[
+                            (Table::Enums, address(&enums)),
+                            (Table::TestCode, address(&test_code)),
+                            (Table::Deprecations, address(&deprecations)),
+                            (Table::Attributes, address(&attributes)),
+                        ],
+                        module,
+                    );
                 }
                 walk_file(file, &shared, &mut output, interner, &mut file_diags);
                 if let Some(lookups) = signatures.take_lookups() {
@@ -2421,6 +2430,187 @@ mod tests {
                 .iter()
                 .all(|label| label.starts_with("Script$") && label.ends_with("$fn0")),
             "each file numbers its own from zero: {found:?}"
+        );
+    }
+
+    use crate::read_guard::{Guarded, failures};
+
+    /// The tables a file's walk reads, by file. A table whose methods are read from a sibling
+    /// module counts a method of any visibility as a read.
+    const TABLES_READ: [Guarded; 7] = [
+        Guarded {
+            file: "signatures.rs",
+            table: "SignatureTable",
+            heads: &["impl SignatureTable {"],
+            every_method: false,
+        },
+        Guarded {
+            file: "enums.rs",
+            table: "EnumTable",
+            heads: &["impl EnumTable {"],
+            every_method: false,
+        },
+        Guarded {
+            file: "consts.rs",
+            table: "ConstTable",
+            heads: &["impl ConstTable {"],
+            every_method: false,
+        },
+        Guarded {
+            file: "test_code.rs",
+            table: "TestCode",
+            heads: &["impl TestCode {"],
+            every_method: true,
+        },
+        Guarded {
+            file: "deprecated.rs",
+            table: "Deprecations",
+            heads: &["impl Deprecations {"],
+            every_method: true,
+        },
+        Guarded {
+            file: "retrieval.rs",
+            table: "AttributeTable",
+            heads: &["impl<'a> AttributeTable<'a> {"],
+            every_method: true,
+        },
+        Guarded {
+            file: "restrict.rs",
+            table: "Restricted",
+            heads: &["impl Restricted<'_> {"],
+            every_method: true,
+        },
+    ];
+
+    /// The calls that record through the signature table, which a table that reads it records
+    /// its own reads with.
+    const THROUGH: [&str; 2] = [".note_lookup(", "signatures.record_"];
+
+    /// What a table builds or writes before any file is walked, which no walk reads.
+    const BUILT: &str = "the table is built or written with it before any file is walked";
+
+    /// What the fold of the language server's parts reads between two checks.
+    const FOLDED: &str = "the fold of a file's part reads it between checks, and no walk does";
+
+    /// The reads of a table that record nothing, each with its reason.
+    const UNRECORDED: [(&str, &str, &str); 37] = [
+        ("SignatureTable", "new", BUILT),
+        ("SignatureTable", "over", BUILT),
+        ("SignatureTable", "into_classes", BUILT),
+        ("SignatureTable", "into_shared_classes", BUILT),
+        ("SignatureTable", "seed_shared", BUILT),
+        ("SignatureTable", "seed_class", BUILT),
+        ("SignatureTable", "seed_readonly", BUILT),
+        ("SignatureTable", "seed_implements", BUILT),
+        ("SignatureTable", "seed_constants", BUILT),
+        ("SignatureTable", "seed_extension", BUILT),
+        ("SignatureTable", "seed_engine", BUILT),
+        ("SignatureTable", "seed_requests", BUILT),
+        ("SignatureTable", "seed_third_party_namespace", BUILT),
+        ("SignatureTable", "record_narrowed", BUILT),
+        (
+            "SignatureTable",
+            "property_default_types",
+            "read before the walk, and a file reads only the initializers its own text wrote",
+        ),
+        ("SignatureTable", "own_classes", FOLDED),
+        ("SignatureTable", "uses_of", FOLDED),
+        ("SignatureTable", "absorb", FOLDED),
+        ("SignatureTable", "same_shape", FOLDED),
+        ("SignatureTable", "replace", FOLDED),
+        (
+            "SignatureTable",
+            "record_lookups",
+            "starts the recording itself",
+        ),
+        (
+            "SignatureTable",
+            "take_lookups",
+            "stops the recording itself",
+        ),
+        (
+            "SignatureTable",
+            "member_label",
+            "the member's name has the same text whether or not it is declared",
+        ),
+        (
+            "SignatureTable",
+            "declared",
+            "its one caller, `derive::record_codec_uses`, records the class, its property list \
+             and each property it reads",
+        ),
+        (
+            "SignatureTable",
+            "core_secret_returns",
+            "a `Core` declaration, which the binary fixes",
+        ),
+        (
+            "SignatureTable",
+            "is_third_party_source",
+            "the loaded extension set is part of every file's key",
+        ),
+        ("EnumTable", "insert", BUILT),
+        ("Deprecations", "insert", BUILT),
+        (
+            "TestCode",
+            "is_empty",
+            "a `true` only skips lookups, and each entry it skips is a call, a `new` or a constant \
+             whose resolution recorded the same row when the walk checked it",
+        ),
+        (
+            "Deprecations",
+            "is_empty",
+            "a `true` only skips lookups, and each entry it skips is a declaration whose \
+             resolution recorded the same row when the walk checked it",
+        ),
+        (
+            "AttributeTable",
+            "scope_of",
+            "the site came from a read that recorded its row",
+        ),
+        (
+            "AttributeTable",
+            "find_class_decl",
+            "its symbol lookup records the class, and `class_decl` records the rest",
+        ),
+        (
+            "Restricted",
+            "replacements",
+            "compiled before any file is walked, into an output nothing keeps",
+        ),
+        (
+            "Restricted",
+            "held_acts",
+            "built with recording paused, and `record_reads` records what it read at each read",
+        ),
+        (
+            "Restricted",
+            "touches",
+            "it reads the restriction entries, which every file's key hashes",
+        ),
+        (
+            "Restricted",
+            "touches_namespace",
+            "it reads the restriction entries, which every file's key hashes",
+        ),
+        (
+            "Restricted",
+            "holding",
+            "it reads the restriction entries, which every file's key hashes, and each \
+             declaration through the class graph and the signature table, which record",
+        ),
+    ];
+
+    /// A checker that reads a table without recording it keeps a stale answer in a stored
+    /// output. So every read of a table records, or is on [`UNRECORDED`] with its reason.
+    #[test]
+    fn every_read_of_a_table_records() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let found = failures(&root, &TABLES_READ, &THROUGH, &UNRECORDED);
+        assert!(
+            found.is_empty(),
+            "record each read with `record_read`, or list the method with its reason:\n{}",
+            found.join("\n")
         );
     }
 }

@@ -36,15 +36,17 @@
 //! The tables record their own reads. While the walk of one file records
 //! ([`start_recording`]), every public read of the [`crate::ClassGraph`], of
 //! the [`crate::SymbolTable`], of the [`crate::aliases::AliasTable`] and of
-//! `nvs_types`' signature and enum tables that answers
-//! about a declaration adds it to the file's set ([`record_read`]): a lookup of
+//! `nvs_types`' signature, enum, test code, deprecation and attribute tables
+//! that answers about a declaration adds it to the file's set
+//! ([`record_read`]): a lookup of
 //! one name records its header ([`Uses::class`]), and a view of the whole table
 //! records [`Uses::every_class`]. So a checker that reads a table directly
 //! records what it read, and no caller has to remember to. The walks in
 //! [`crate::hierarchy`] read the graph's own map, so a walk does not record
 //! every class it passes: its caller records the read its answer depends on.
-//! The test `every_public_read_of_a_table_records` below fails on a public
-//! read that does not record and has no reason not to.
+//! The test `every_public_read_of_a_table_records` below, and its sibling in
+//! `nvs_types` over that crate's tables, fail on a read that does not record
+//! and has no reason not to.
 //!
 //! # What it costs
 //!
@@ -275,6 +277,15 @@ impl Uses {
         }
     }
 
+    /// Records a read of the attributes written on `owner` and on each of its
+    /// own members, and of the `use` lines they are named under. A check that
+    /// answers "which members of this class carry an attribute" records it,
+    /// because a member that has none yet is a name it never looked up. Its
+    /// name is `Owner::#`, which no member has.
+    pub fn attributes(&mut self, owner: &QName) {
+        self.member(owner, "#");
+    }
+
     /// Records a read of which classes are declared in the namespace
     /// `namespace` or in one below it, and the header of each. A check that
     /// answers "which classes does this namespace have" records it. Its name
@@ -381,10 +392,19 @@ pub enum Table {
     Aliases,
     /// `nvs_types`' table of every enum's backing type and case values.
     Enums,
+    /// `nvs_types`' table of every method that is test code and every
+    /// `#[TestOnly]` type.
+    TestCode,
+    /// `nvs_types`' table of every declaration that carries
+    /// `#[Core\Deprecated]`.
+    Deprecations,
+    /// `nvs_types`' table of every attribute written on a class and on its
+    /// members, which `Core\Attributes` retrievals read.
+    Attributes,
 }
 
 /// How many kinds of [`Table`] record.
-const TABLES: usize = 5;
+const TABLES: usize = 8;
 
 /// The reads of the file whose walk records on this thread, and the address
 /// of each [`Table`] they are recorded for, `0` where none is.
@@ -413,19 +433,22 @@ pub fn address<T>(table: &T) -> usize {
     std::ptr::from_ref(table).addr()
 }
 
-/// Starts recording, on this thread, every read of the signature table at
-/// address `signatures`, of the enum table at address `enums` and of
-/// `module`'s class graph, symbol table and alias table, for the walk of one
-/// file. A recording already started on this thread is dropped.
-pub fn start_recording(signatures: usize, enums: usize, module: &crate::Module) {
+/// Starts recording, on this thread, every read of `module`'s class graph,
+/// symbol table and alias table, and of each of `nvs_types`' tables at the
+/// address `tables` gives it, for the walk of one file. `tables` names the
+/// signature table, which [`stop_recording`] is asked with, and a kind it
+/// does not name records nothing. A recording already started on this
+/// thread is dropped.
+pub fn start_recording(module: &crate::Module, tables: impl IntoIterator<Item = (Table, usize)>) {
+    let mut armed = [0; TABLES];
+    armed[Table::Graph as usize] = address(&module.graph);
+    armed[Table::Symbols as usize] = address(&module.symbols);
+    armed[Table::Aliases as usize] = address(&module.aliases);
+    for (kind, at) in tables {
+        armed[kind as usize] = at;
+    }
     RECORDER.with(|recorder| {
-        recorder.tables.set([
-            signatures,
-            address(&module.graph),
-            address(&module.symbols),
-            address(&module.aliases),
-            enums,
-        ]);
+        recorder.tables.set(armed);
         *recorder.uses.borrow_mut() = Some(Uses::recording());
     });
 }
@@ -622,7 +645,10 @@ mod tests {
         let module = module();
         let other = crate::Module::default();
         let signatures = 1;
-        start_recording(signatures, 2, &module);
+        start_recording(
+            &module,
+            [(Table::Signatures, signatures), (Table::Enums, 2)],
+        );
         let child = QName::parse("Shop\\Child");
         assert!(module.graph.get(&child).is_some());
         assert!(module.symbols.get_text("Shop\\Missing").is_none());
@@ -646,66 +672,28 @@ mod tests {
         assert!(stop_recording(signatures).is_none(), "it stopped");
     }
 
-    /// Each method of the `impl` of `table` in `text`: its name, whether it is
-    /// public, and whether its body records a read, directly through
-    /// `record_read` or by calling a method of the same `impl` that does.
-    fn reads(text: &str, table: &str) -> Vec<(String, bool, bool)> {
-        let start = format!("impl {table} {{");
-        let mut lines = text.lines().skip_while(|line| *line != start).skip(1);
-        let mut fns: Vec<(String, bool, String)> = Vec::new();
-        for line in lines.by_ref() {
-            if line == "}" {
-                break;
-            }
-            let head = line
-                .strip_prefix("    pub fn ")
-                .map(|rest| (rest, true))
-                .or_else(|| line.strip_prefix("    fn ").map(|rest| (rest, false)));
-            if let Some((rest, public)) = head {
-                let name: String = rest
-                    .chars()
-                    .take_while(|c| c.is_alphanumeric() || *c == '_')
-                    .collect();
-                fns.push((name, public, String::new()));
-            } else if let Some((_, _, body)) = fns.last_mut() {
-                body.push_str(line.split("//").next().unwrap_or_default());
-                body.push('\n');
-            }
-        }
-        let mut records: Vec<bool> = fns
-            .iter()
-            .map(|(_, _, body)| body.contains("record_read("))
-            .collect();
-        loop {
-            let mut grew = false;
-            for (at, (_, _, body)) in fns.iter().enumerate() {
-                if records[at] {
-                    continue;
-                }
-                let calls = fns.iter().zip(&records).any(|((name, _, _), on)| {
-                    *on && (body.contains(&format!("self.{name}("))
-                        || body.contains(&format!("Self::{name}(")))
-                });
-                if calls {
-                    records[at] = true;
-                    grew = true;
-                }
-            }
-            if !grew {
-                break;
-            }
-        }
-        fns.into_iter()
-            .zip(records)
-            .map(|((name, public, _), on)| (name, public, on))
-            .collect()
-    }
+    use crate::read_guard::{Guarded, failures, reads};
 
     /// The tables whose public reads record, by file.
-    const TABLES_READ: [(&str, &str); 3] = [
-        ("hierarchy.rs", "ClassGraph"),
-        ("symbol.rs", "SymbolTable"),
-        ("aliases.rs", "AliasTable"),
+    const TABLES_READ: [Guarded; 3] = [
+        Guarded {
+            file: "hierarchy.rs",
+            table: "ClassGraph",
+            heads: &["impl ClassGraph {"],
+            every_method: false,
+        },
+        Guarded {
+            file: "symbol.rs",
+            table: "SymbolTable",
+            heads: &["impl SymbolTable {"],
+            every_method: false,
+        },
+        Guarded {
+            file: "aliases.rs",
+            table: "AliasTable",
+            heads: &["impl AliasTable {"],
+            every_method: false,
+        },
     ];
 
     /// The public methods of a table that record no read, each with its
@@ -764,37 +752,7 @@ mod tests {
     #[test]
     fn every_public_read_of_a_table_records() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        let mut found = Vec::new();
-        let mut allowed = Vec::new();
-        for (file, table) in TABLES_READ {
-            let text = std::fs::read_to_string(root.join(file)).expect("a source file is readable");
-            let read = reads(&text, table);
-            assert!(!read.is_empty(), "`impl {table}` is in {file}");
-            for (name, public, records) in read {
-                let listed = UNRECORDED
-                    .iter()
-                    .any(|(owner, kept, _)| *owner == table && *kept == name);
-                if listed {
-                    allowed.push((table, name.clone()));
-                }
-                if public && !records && !listed {
-                    found.push(format!("{file}: `{table}::{name}` records no read"));
-                }
-                if listed && records {
-                    found.push(format!(
-                        "{file}: `{table}::{name}` records, so it leaves `UNRECORDED`"
-                    ));
-                }
-            }
-        }
-        for (table, name, _) in UNRECORDED {
-            if !allowed
-                .iter()
-                .any(|(owner, kept)| *owner == table && kept == name)
-            {
-                found.push(format!("`{table}::{name}` is on `UNRECORDED` and is gone"));
-            }
-        }
+        let found = failures(&root, &TABLES_READ, &[], &UNRECORDED);
         assert!(
             found.is_empty(),
             "record each read with `record_read`, or list the method with its reason:\n{}",
@@ -824,7 +782,7 @@ impl Table {
     }
 }
 ";
-        let read = reads(text, "Table");
+        let read = reads(text, &["impl Table {"], &[]);
         let records = |name: &str| {
             read.iter()
                 .find(|(found, _, _)| found == name)
@@ -834,5 +792,36 @@ impl Table {
         assert_eq!(records("first"), Some(true), "through a recording read");
         assert_eq!(records("find"), Some(false), "a comment is not a call");
         assert_eq!(records("note"), Some(true));
+    }
+
+    #[test]
+    fn a_crate_visible_read_in_a_second_impl_block_is_found_and_a_named_call_records() {
+        let text = "\
+impl Table {
+    pub fn get(&self, q: &QName) -> Option<&Row> {
+        self.rows.get(q)
+    }
+}
+
+impl Table {
+    pub(crate) fn find(&self, q: &QName) -> Option<&Row> {
+        self.rows.get(q)
+    }
+
+    fn walk(&self, q: &QName) -> Option<&Row> {
+        signatures.note_lookup(q, None, \"\", \"m\");
+        self.rows.get(q)
+    }
+}
+";
+        let read = reads(text, &["impl Table {"], &[".note_lookup("]);
+        assert_eq!(
+            read,
+            [
+                ("get".to_owned(), true, false),
+                ("find".to_owned(), true, false),
+                ("walk".to_owned(), false, true),
+            ]
+        );
     }
 }

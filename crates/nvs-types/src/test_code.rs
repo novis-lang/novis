@@ -82,19 +82,45 @@ pub(crate) struct TestCode {
     only_types: FxHashSet<QName>,
 }
 
+/// Each read of a method or a type records it while a file's walk records reads of this table
+/// ([`nvs_hir::uses::record_read`]): a method's answer is its row's attributes, with its type's
+/// header, where `#[TestOnly]` may be written for every method, and a type's answer is its
+/// header's. A `Core` name is not recorded, because the binary fixes it. **Cost:** one
+/// thread-local read and one compare per read.
 impl TestCode {
+    /// Records a read of method `name` of `owner`, which brings `owner`'s header with it.
+    fn record_method(&self, owner: &QName, name: &str) {
+        nvs_hir::uses::record_read(nvs_hir::uses::Table::TestCode, self, |uses| {
+            if !owner.is_core() {
+                uses.member(owner, name);
+            }
+        });
+    }
+
+    /// Records a read of the header of `qname`.
+    fn record_type(&self, qname: &QName) {
+        nvs_hir::uses::record_read(nvs_hir::uses::Table::TestCode, self, |uses| {
+            if !qname.is_core() {
+                uses.class(qname);
+            }
+        });
+    }
+
     /// Whether method `name` of `owner`, the class that declares it, is test code.
     pub(crate) fn contains(&self, owner: &QName, name: &str) -> bool {
+        self.record_method(owner, name);
         has_method(&self.methods, owner, name)
     }
 
     /// Whether method `name` of `owner` is test code because of `#[TestOnly]`.
     pub(crate) fn is_test_only_method(&self, owner: &QName, name: &str) -> bool {
+        self.record_method(owner, name);
         has_method(&self.only_methods, owner, name)
     }
 
     /// Whether `qname` is a class, interface or enum that carries `#[TestOnly]`.
     pub(crate) fn is_test_only_type(&self, qname: &QName) -> bool {
+        self.record_type(qname);
         !self.only_types.is_empty() && self.only_types.contains(qname)
     }
 

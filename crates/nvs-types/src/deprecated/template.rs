@@ -651,19 +651,21 @@ fn named(mark: usize, env: &Env<'_>) -> Vec<(QName, Member, Visibility)> {
 /// as its member. A parameter is never in it: which arguments a call passed
 /// is [`super::warn_uses`]' question alone.
 pub(crate) fn resolved(info: &ExprInfo, env: &Env<'_>) -> Vec<(QName, Member, Visibility)> {
-    resolved_where(info, env, &|_| true)
+    resolved_where(info, env, &|_, _| true)
 }
 
-/// [`resolved`]'s declarations whose class `keep` accepts. A member's name is
-/// copied only for a kept one, and nothing is allocated when none is kept.
+/// [`resolved`]'s declarations whose class `keep` accepts. `keep` is given the
+/// member too, built only where it calls it, so it can record the one read its
+/// answer stands for. A member's name is copied only for a kept one, and
+/// nothing is allocated when none is kept.
 pub(crate) fn resolved_where(
     info: &ExprInfo,
     env: &Env<'_>,
-    keep: &dyn Fn(&QName) -> bool,
+    keep: &dyn Fn(&QName, &dyn Fn() -> Member) -> bool,
 ) -> Vec<(QName, Member, Visibility)> {
     let mut out = Vec::new();
     let add = |out: &mut Vec<_>, owner: &QName, member: &dyn Fn() -> Member, level| {
-        if keep(owner) {
+        if keep(owner, member) {
             out.push((owner.clone(), member(), level));
         }
     };
