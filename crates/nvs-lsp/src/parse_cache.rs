@@ -338,8 +338,10 @@ impl ParseCache {
 
     /// Keeps `text` as the text of the file under the canonical `key`, read
     /// from the disk at `stamp`, so the next analysis takes it from here while
-    /// the file keeps that stamp.
+    /// the file keeps that stamp. Its hash is one counted
+    /// [`nvs_diagnostics::work::Kind::Hashed`].
     pub(crate) fn keep_text(&mut self, key: &Path, text: &str, stamp: Stamp) {
+        nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Hashed);
         Arc::make_mut(&mut self.texts).insert(
             Arc::from(key),
             Kept {

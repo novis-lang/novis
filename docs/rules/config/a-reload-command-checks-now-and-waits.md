@@ -118,12 +118,13 @@ bodies were checked, `compiled` and `reused`, the functions compiled and placed 
 and `written`, the source-file entries the store published
 (`rule:config/an-edit-reaches-the-next-request-without-a-restart`). It also names the kinds the
 `compile:` line of `--count` prints (`rule:testing/bench-counters`): `parsed`, the source files
-parsed, `stat`, the stamps the check and the compile read, and `store_reads` and `store_writes`,
-the store entries read and written through the swap. `placed_files` counts the source files whose
+parsed, `stat`, the stamps the check and the compile read, `store_reads` and `store_writes`,
+the store entries read and written through the swap, and `hashed`, the source texts the compile
+hashed. `placed_files` counts the source files whose
 code was placed. The writes made after the swap are on the `program stored` record that follows,
 as `store_writes`, so each write is on exactly one record. A compile a newer change stopped, or
 one whose files moved while it ran, writes `program compile stopped` at the `debug` level, with
-`why` (`outdated` or `moved`) and the same four counts of the work it did. The `program loaded`
+`why` (`outdated` or `moved`) and the same five counts of the work it did. The `program loaded`
 record of a start carries the same fields. They are counts and never a
 clock, so a test and an operator read the same work on any machine. Each check that swapped or broke a program,
 and every `nvs reload`, is one reload outcome for `on = "reload"` entries

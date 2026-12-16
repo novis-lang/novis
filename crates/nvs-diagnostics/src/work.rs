@@ -1,6 +1,6 @@
 //! How much file-system, parse, store and index work this thread did, counted and never timed.
 //!
-//! Eleven kinds, each counted in the one function that does that work:
+//! Twelve kinds, each counted in the one function that does that work:
 //!
 //! | kind | counted in | one count is |
 //! |---|---|---|
@@ -15,6 +15,7 @@
 //! | `stat` | [`stat`], called where a compile or a watcher reads a file's metadata | one `metadata` or `symlink_metadata` call |
 //! | `store_reads` | `nvs_cli`'s `Cache::load` | one entry read from the artifact store |
 //! | `store_writes` | `nvs_cli`'s `Cache::store` and `Cache::replace` | one entry written to the artifact store |
+//! | `hashed` | [`crate::SourceFile::text_hash`]'s first call, `nvs_lsp`'s `ParseCache::keep_text` | one source file's text hashed |
 //!
 //! One more kind is counted only in a debug build's process totals ([`totals`]): `walked`, in
 //! `nvs_types`'s check, one file's bodies type-checked. `parsed` is counted there too.
@@ -33,10 +34,10 @@
 //! its delta with its result, and the caller adds it with [`add`]. A read inside a bundled
 //! executable is answered from the payload and is not counted, because it touches no disk.
 //!
-//! Cost: one thread-local add per counted call, and eleven words per thread. Eight kinds sit beside
+//! Cost: one thread-local add per counted call, and twelve words per thread. Eight kinds sit beside
 //! a syscall that costs about a thousand times more. `parsed` sits beside a file's parse, `loaded`
-//! beside a file's parse or its copy out of a cache, and `visited` beside the read of one index
-//! entry that the scan already pays.
+//! beside a file's parse or its copy out of a cache, `visited` beside the read of one index
+//! entry that the scan already pays, and `hashed` beside a BLAKE3 pass over a file's text.
 
 use std::cell::Cell;
 use std::path::Path;
@@ -68,9 +69,11 @@ pub enum Kind {
     StoreRead,
     /// One entry written to the artifact store.
     StoreWrite,
+    /// One source file's text hashed.
+    Hashed,
 }
 
-/// The eleven counts, as one thread's running totals or as the delta between two of them.
+/// The twelve counts, as one thread's running totals or as the delta between two of them.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct FileWork {
     /// Paths made canonical.
@@ -95,6 +98,8 @@ pub struct FileWork {
     pub store_reads: u64,
     /// Entries written to the artifact store.
     pub store_writes: u64,
+    /// Source files' texts hashed.
+    pub hashed: u64,
 }
 
 impl FileWork {
@@ -111,6 +116,7 @@ impl FileWork {
         stat: 0,
         store_reads: 0,
         store_writes: 0,
+        hashed: 0,
     };
 
     /// The counts spelled as [`Display`](std::fmt::Display) spells them, without `parsed=`, for a
@@ -120,7 +126,7 @@ impl FileWork {
     pub fn without_parsed(&self) -> String {
         format!(
             "resolved={} read={} listed={} settings={} programs={} loaded={} visited={} stat={} \
-             store_reads={} store_writes={}",
+             store_reads={} store_writes={} hashed={}",
             self.resolved,
             self.read,
             self.listed,
@@ -130,7 +136,8 @@ impl FileWork {
             self.visited,
             self.stat,
             self.store_reads,
-            self.store_writes
+            self.store_writes,
+            self.hashed
         )
     }
 }
@@ -157,6 +164,7 @@ pub fn count(kind: Kind) {
             Kind::Stat => &mut now.stat,
             Kind::StoreRead => &mut now.store_reads,
             Kind::StoreWrite => &mut now.store_writes,
+            Kind::Hashed => &mut now.hashed,
             Kind::Walked => return,
         };
         *slot = slot.wrapping_add(1);
@@ -202,7 +210,7 @@ pub fn counted<T>(work: impl FnOnce() -> T) -> (T, FileWork) {
     (result, so_far() - before)
 }
 
-/// The work every thread of this process did, in a debug build: the eleven kinds and the files
+/// The work every thread of this process did, in a debug build: the twelve kinds and the files
 /// walked. A command whose work runs on worker threads is counted whole here, where [`so_far`]
 /// sees one thread. A release build keeps no totals and returns `None`.
 ///
@@ -231,7 +239,7 @@ mod process {
     use super::Kind;
 
     /// Each kind's name on the `work:` line, in [`Kind`]'s order.
-    const NAMES: [&str; 12] = [
+    const NAMES: [&str; 13] = [
         "resolved",
         "read",
         "listed",
@@ -244,15 +252,16 @@ mod process {
         "stat",
         "store_reads",
         "store_writes",
+        "hashed",
     ];
 
-    static TOTALS: [AtomicU64; 12] = [const { AtomicU64::new(0) }; 12];
+    static TOTALS: [AtomicU64; 13] = [const { AtomicU64::new(0) }; 13];
 
     pub(super) fn add(kind: Kind) {
         TOTALS[kind as usize].fetch_add(1, Ordering::Relaxed);
     }
 
-    /// `work: resolved=1 read=2 ... parsed=2 walked=2 stat=3 store_reads=1 store_writes=0`.
+    /// `work: resolved=1 read=2 ... parsed=2 walked=2 stat=3 store_reads=1 store_writes=0 hashed=2`.
     pub(super) fn line() -> String {
         let mut line = String::from("work:");
         for (name, total) in NAMES.iter().zip(&TOTALS) {
@@ -285,6 +294,7 @@ impl std::ops::Sub for FileWork {
             stat: self.stat.wrapping_sub(before.stat),
             store_reads: self.store_reads.wrapping_sub(before.store_reads),
             store_writes: self.store_writes.wrapping_sub(before.store_writes),
+            hashed: self.hashed.wrapping_sub(before.hashed),
         }
     }
 }
@@ -302,18 +312,19 @@ impl std::ops::AddAssign for FileWork {
         self.stat = self.stat.wrapping_add(other.stat);
         self.store_reads = self.store_reads.wrapping_add(other.store_reads);
         self.store_writes = self.store_writes.wrapping_add(other.store_writes);
+        self.hashed = self.hashed.wrapping_add(other.hashed);
     }
 }
 
 impl std::fmt::Display for FileWork {
     /// `--count`'s spelling: `resolved=1 read=2 listed=0 settings=0 programs=0 loaded=2 visited=0
-    /// parsed=2 stat=3 store_reads=1 store_writes=0`. The first seven keep their places, so a
-    /// reader of those keeps working.
+    /// parsed=2 stat=3 store_reads=1 store_writes=0 hashed=2`. The first seven keep their places,
+    /// so a reader of those keeps working.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
             "resolved={} read={} listed={} settings={} programs={} loaded={} visited={} parsed={} \
-             stat={} store_reads={} store_writes={}",
+             stat={} store_reads={} store_writes={} hashed={}",
             self.resolved,
             self.read,
             self.listed,
@@ -324,7 +335,8 @@ impl std::fmt::Display for FileWork {
             self.parsed,
             self.stat,
             self.store_reads,
-            self.store_writes
+            self.store_writes,
+            self.hashed
         )
     }
 }
@@ -353,7 +365,7 @@ mod tests {
         assert_eq!(
             delta.to_string(),
             "resolved=2 read=0 listed=1 settings=0 programs=0 loaded=0 visited=1 parsed=0 stat=0 \
-             store_reads=0 store_writes=0"
+             store_reads=0 store_writes=0 hashed=0"
         );
     }
 
@@ -367,6 +379,7 @@ mod tests {
         count(Kind::StoreRead);
         count(Kind::StoreWrite);
         count(Kind::StoreWrite);
+        count(Kind::Hashed);
         // Another thread's work reaches this one only when it is handed over.
         let ((), other) = std::thread::spawn(|| counted(|| count(Kind::StoreRead)))
             .join()
@@ -378,6 +391,7 @@ mod tests {
                 stat: 2,
                 store_reads: 1,
                 store_writes: 2,
+                hashed: 1,
                 ..FileWork::default()
             }
         );
@@ -387,7 +401,7 @@ mod tests {
         assert_eq!(
             delta.without_parsed(),
             "resolved=0 read=0 listed=0 settings=0 programs=0 loaded=0 visited=0 stat=2 \
-             store_reads=2 store_writes=2"
+             store_reads=2 store_writes=2 hashed=1"
         );
         assert!(delta.to_string().contains(" parsed=1 stat=2 "));
     }

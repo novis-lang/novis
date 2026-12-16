@@ -363,6 +363,7 @@ fn check_count_prints_what_each_phase_produced() {
             "stat",
             "store_reads",
             "store_writes",
+            "hashed",
             "records",
             "facts",
             "checked",
@@ -450,6 +451,7 @@ fn count_reports_file_system_work() {
             // file's check part and the program part.
             ("store_reads", 5),
             ("store_writes", 7),
+            ("hashed", 2),
             ("records", 0),
             ("facts", 0),
             ("checked", 2),

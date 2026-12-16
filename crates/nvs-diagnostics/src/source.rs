@@ -157,12 +157,14 @@ impl SourceFile {
     }
 
     /// The BLAKE3 hash of [`text`](Self::text). The first call hashes the
-    /// text, and every later call returns the same bytes without hashing.
+    /// text, counted as one [`crate::work::Kind::Hashed`], and every later
+    /// call returns the same bytes without hashing.
     #[must_use]
     pub fn text_hash(&self) -> [u8; 32] {
-        *self
-            .hash
-            .get_or_init(|| *blake3::hash(self.text.as_bytes()).as_bytes())
+        *self.hash.get_or_init(|| {
+            crate::work::count(crate::work::Kind::Hashed);
+            *blake3::hash(self.text.as_bytes()).as_bytes()
+        })
     }
 
     /// The file's stamp when its text was read, in a map that keeps texts.

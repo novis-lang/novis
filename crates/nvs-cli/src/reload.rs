@@ -1283,15 +1283,16 @@ fn stopped_record(
 }
 
 /// The fields of a compile's file-system, parse and store work, in a record: the source files
-/// parsed, the `stat` calls, and the store entries read and written ([`nvs_diagnostics::work`]).
-/// Each is a count, never a clock.
-fn file_work(files: &nvs_diagnostics::work::FileWork) -> [(String, Node); 4] {
+/// parsed, the `stat` calls, the store entries read and written, and the source texts hashed
+/// ([`nvs_diagnostics::work`]). Each is a count, never a clock.
+fn file_work(files: &nvs_diagnostics::work::FileWork) -> [(String, Node); 5] {
     let count = |n: u64| Node::Scalar(Scalar::Uint(n));
     [
         ("parsed".to_string(), count(files.parsed)),
         ("stat".to_string(), count(files.stat)),
         ("store_reads".to_string(), count(files.store_reads)),
         ("store_writes".to_string(), count(files.store_writes)),
+        ("hashed".to_string(), count(files.hashed)),
     ]
 }
 
@@ -1481,7 +1482,8 @@ mod tests {
                 "parsed",
                 "stat",
                 "store_reads",
-                "store_writes"
+                "store_writes",
+                "hashed"
             ]
         );
     }
