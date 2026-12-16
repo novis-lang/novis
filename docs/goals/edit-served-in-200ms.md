@@ -261,6 +261,14 @@ never trusted alone. A timed pass with no event keeps one finding pass before it
 nothing else names what moved. A reload adds its own look (above). The rule's sentence "That compare
 is what keeps a deploy atomic, so it stays" stays true.
 
+The evented pass narrows under `validate = "hash"` too (stage 2's decision). The event, not a
+stamp, decides what is left out before the compile, and under `hash` the compare after it reads
+every file, so a coarse clock still cannot serve stale code. The narrowing covers only the trace
+the last check confirmed: another trace kept for the same entry content, a retake after a missed
+write, and a path with a digest and no stamp are checked whole. The event carries the paths as the
+traces spell them, beside each watched key, so the round resolves no path. Cost: one more path per
+watched file in the watcher's filter.
+
 **The reply comes at the swap.** This goal's own decision: the store writes and `rewatch` sit inside
 the `nvs reload` reply today, and a caller waits only for the new code to serve. The rule's "The store
 is written after the swap" already says a failed write costs only reuse, so moving the writes past the
@@ -470,7 +478,7 @@ named was not taken: the step times name every step but that one.
     whose key differs from the look's, and `take` joins one whose key matches
   - [x] `revalidate` and `revalidate_now` call it with their look's key; `want()` had no other
     caller and is gone (the watcher's hit still raises `wanted` itself, item 3 below)
-- [ ] `crates/nvs-cli/src/script.rs:2714` (`revalidate_trace`), `:2625` (`unsettled`), `:3649`
+- [x] `crates/nvs-cli/src/script.rs:2714` (`revalidate_trace`), `:2625` (`unsettled`), `:3649`
   (`looks`) and `:2782` (`moved`): one `stat` per loaded file and listed directory per round, after
   the compile; a timed pass with no event keeps its finding pass. `:2203` (`revalidate`) and the
   watcher's hit (`:3849`) start a round from the event's paths.
@@ -480,9 +488,9 @@ named was not taken: the step times name every step but that one.
     `stat` of its own (`72f1427077`)
   - [x] the watcher's hit raises `want_for` only for the programs whose trace names a path the
     event names, and the pass looks at those programs alone (`61049cb1c0`)
-  - [ ] an evented round `stat`s only the event's paths before its compile. Not done:
-    `revalidate_trace` (`describes_the_disk`) still stamps every file of each named program, so a
-    watched save takes 59 `stat`s at 20 files and 99 at 40 (two per file)
+  - [x] an evented round `stat`s only the event's paths before its compile (`d095bc0113`): `Woke`
+    carries the paths as the traces spell them, and `describes_the_disk` keeps every other stamp
+    of the current trace
   - [x] a missed write the compare finds is compiled again in the same round (`b745780b78`)
 - [x] `crates/nvs-cli/src/script.rs:2308` and `:2322`: the reply leaves at the swap;
   `store_after_swap` (`:1694`) and `rewatch` (`:1365`) run after it on the compile pool, and
@@ -493,13 +501,14 @@ named was not taken: the step times name every step but that one.
   `two_reloads_at_once_share_one_check`. The third saves, runs `nvs reload` at once while the watcher
   compiles, and asserts the first request after the reply runs the edit. Then `cargo test --test
   reload_command a_reload_` once.
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:650`: the two tests of the check `stats`, beside
+- [x] `crates/nvs-cli/tests/incremental_reload.rs:650`: the two tests of the check `stats`, beside
   `a_reload_stats_no_store_entry_and_writes_after_the_swap`. Then `cargo test --test
   incremental_reload stats` once.
   - [x] the missed write: `NVS_TEST_WATCH_IGNORES` drops a file's events in a debug build, and
     the test passes (`62a4981e61`)
   - [x] the stat count: written as the difference of 20 and 40 files, `#[ignore]`d (`62a4981e61`)
-  - [ ] remove its `#[ignore]` once the evented round above lands, and run it once
+  - [x] remove its `#[ignore]` once the evented round above lands, and run it once
+    (`d095bc0113`: both `stats` tests pass)
 - [x] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:52`, `:121`, `:142` and
   `:226`, and `docs/rules/config/a-reload-command-checks-now-and-waits.md:16` and `:71`, with
   `data/rules/config/a-reload-command-checks-now-and-waits.json:2`: the rewrites of § *Rules each
@@ -689,19 +698,20 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 2 has one item of code left. The `stats` tests and the hook `NVS_TEST_WATCH_IGNORES` are in
-(`62a4981e61`), and every rule rewrite of the stage is in (`7f2fba1137`, `5e9d3496cd`).
+Every item in stage 2's list is ticked. The stage stays open for the `rest` split in § *Next*,
+which names what stages 3 and 4 take.
 
-**The evented round still stamps every file before its compile.** `61049cb1c0` narrowed a pass to
-the programs an event names, not to its paths. A watched save takes 59 `stat`s at 20 files and 99
-at 40: `describes_the_disk` every file, `whole.rs:301` 6 probes, then `moved` every file and the 6
-probes again. The stat test is `#[ignore]`d for that. The missed-write test passes.
+**An evented round stamps only the event's paths before its compile** (`d095bc0113`). `Woke`
+carries the paths that counted, as the traces spell them (`Counted::spelled` in the watcher's
+filter). `Hinted::paths` collects them, `narrowed` returns them in `Narrowed`, and `look` passes
+them to `revalidate_trace`. Only the current trace narrows. A retake, another trace and
+`validate = "hash"` are recorded in § *Standing decisions*. Both `stats` tests pass, with the
+`#[ignore]` gone, and the rule says a watched edit stamps each file once.
 
-The nightly's three failures are handled. Windows' allocations: `de705af54a`, 3.98 per token.
-macOS's peak: `ef095ead27` gave macOS a bound of 67.9; here it reads 57.57 of 59.5, and a 25-byte
-longer checkout path adds 0.71. Capacity 2 in `add_keyed` (`index.rs:5148`) saved 0.25 and broke
-the allocation bound. The conformance timeout did not reproduce: the whole suite under
-`--shared-worker` passed 4425 (57 skipped).
+The acceptance sweep's nightly (run 49812671706, at `b0e86ef59c`) predates `de705af54a` and
+`ef095ead27`. Its three failures are the three the last session handled: `start_cost.rs:630`
+on Windows (4.00 allocations per token) and macOS (peak 61.68 of 59.5), and the conformance
+case's 300 s timeout. The next nightly is the first to judge those fixes.
 
 Last measured: Linux, 16 copies, watched comment edit, median **1062 ms**, `rest` 365 ms.
 
@@ -714,40 +724,24 @@ and `git update-index --cacheinfo` it.
 
 ### Next
 
-- [ ] `crates/nvs-cli/src/script.rs:2418` (`revalidate`), `:1558` (`narrowed`), `:3058`
-  (`revalidate_trace`), `:4683` (`describes_the_disk`), and `crates/nvs-cli/src/watcher.rs:55`
-  (`Woke`) and `:100` (`Filter::wakes`): an evented round stamps only the event's paths before
-  its compile.
-  - `Woke` gains the keyed paths that counted: a read file's key, and a listed directory's key for
-    a new source in it. `Hinted` (`script.rs:478`) collects them beside `named`, and `narrowed`
-    returns them with the programs.
-  - `look` passes them to `revalidate_trace`. For a narrowed pass, `describes_the_disk` checks only
-    the reads and listed directories whose `watcher::key` is among them (make `key` and
-    `key_of_dir` `pub(crate)`). Every other read keeps its stamp, and `sweep.whole` is false.
-  - A program held back for `settle` (`hinted.named.insert`, `:2445`) and a timed pass keep the
-    full pass. Check that `unsettled` (`:2960`) with a partial sweep takes `evented` as its newest
-    moment and does not stat every file again.
-  - Then remove the `#[ignore]` on the stat test (`incremental_reload.rs`) and run
-    `cargo test --test incremental_reload stats` once. Its bound is 20 more `stat`s at 40 files
-    than at 20. Then rewrite the rule sentence "So a watched edit stamps each file twice"
-    (`an-edit-reaches-the-next-request-without-a-restart.md`, the stat paragraph).
-- [ ] `crates/nvs-cli/src/whole.rs:301`: the manifest stats each missed probe again after `moved`
-  already did. Take `Seen::Absent` from the trace's answers. `whole.rs` has another session's
-  edits, so wait for them or stage the hunk alone.
-- [ ] `crates/nvs-cli/src/script.rs:2982` (`moved`): run `bun nv work-matrix --copies 1,16 --only
-  serve` once the evented round lands, and record the `stat` column of `body` and `comment`.
 - [ ] `crates/nvs-cli/src/script.rs:2642` (`compile_claimed`): `rest`, 365 ms, is the largest
   step. Split it with steps inside `Compiler::compile` (the driver's work outside
   `front_end_looking`, the reuse lookup, the trace build, the publish, `ReturnFreed`), and name
   what holds it in stage 3 or 4's items before their code changes. Then stage 2 is done.
+- [ ] `crates/nvs-cli/src/whole.rs:301`: the manifest stats each probe that missed again,
+  after `moved` already did: 6 `stat`s, the same at 1 and 16 copies. Take `Seen::Absent` from the
+  trace's answers, if the manifest is built after `moved` (check the order first). If it is built
+  before, drop this item, since the count is already flat.
 
 Tests that may be red: anything that reads the store or the `program stored` record right after a
 reload reply, since the writes now follow the reply (`a_reload_stats_no_store_entry_and_writes_after_the_swap`
 and the `cold_memory`/`zero_growth` heap readings that follow a reload). If one fails, wait for
 `compiling` to reach zero, or for the record. The settle tests
 (`a_change_is_held_back_until_the_program_is_quiet_for_settle` and the `--watch` rerun tests)
-and the watched-edit tests of the server were not run after `72f1427077` and `61049cb1c0`, and
-are the first to look at if the gate is red. The conformance case
+and the watched-edit tests of the server were not run after `72f1427077`, `61049cb1c0` and
+`d095bc0113`, and are the first to look at if the gate is red. A watched test that edits a file
+no event can name, such as one under an unwatched directory, now waits for the compare or the
+timed pass, not the evented pass. The conformance case
 `class/a-class-value-leaving-the-program-is-its-name-or-an-error.nvst` timed out once on
 Windows. If it times out again, it is a hang to find, not a flake. Every acceptance check is red
 until its stage lands its tests, and `flat-serve` stays red until stage 8.
