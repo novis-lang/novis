@@ -59,11 +59,21 @@
 //! access, `$object->$key`, is a use of every public property of its key's class, and
 //! [`check_uses`] refuses it at compile time where any of them is restricted here.
 //!
+//! **A stored list is checked again where a class it covers moved.** The list a site carries
+//! depends on classes the site's file never names: every class of a restricted namespace and every
+//! class below a restricted class. So a body with such a site records which classes each
+//! restricted namespace declares ([`nvs_hir::Uses::namespace`]), which are at or below each
+//! restricted class ([`nvs_hir::Uses::below`]), and the members of each class a listed class
+//! inherits from. A program or an edit that adds a class to a restricted namespace or below a
+//! restricted class then checks the file again, and its list names the new class.
+//!
 //! Cost: one pass over each body's new table entries, and a few hash lookups per entry, only when
 //! a table exists, and one inference of each `replace` per check. Memory: one index of the
 //! program's entries per check, and one copy of a `package.toml` per `replace` while it is
 //! inferred, never per request. A reflective call site in a program with a table carries one
-//! list in the unit's data, and each act it makes scans it once.
+//! list in the unit's data, and each act it makes scans it once. A body with such a site records
+//! one read per restricted namespace and restricted class, and the members of each class the
+//! list covers, only while the editor or a stored check records.
 
 use std::cell::OnceCell;
 use std::path::{Path, PathBuf};
@@ -90,8 +100,9 @@ pub(crate) struct Restricted<'g> {
     members: FxHashMap<(&'g str, &'g str), Vec<usize>>,
     /// `'Ns\*'` entries, by the root.
     subtrees: Vec<(&'g str, usize)>,
-    /// Every reflective act an entry holds, built on the first reflective call ([`record_acts`]).
-    acts: OnceCell<Vec<Held>>,
+    /// Every reflective act an entry holds, and what finding them read, built on the first
+    /// reflective call ([`record_acts`]).
+    acts: OnceCell<Acts>,
     /// The program's directory. An error names an entry's file relative to it, as the editor's
     /// hover does, so the text is the same on every machine.
     home: Option<PathBuf>,
@@ -104,6 +115,22 @@ struct Held {
     /// The member's name, empty for [`Act::Construct`].
     member: String,
     entries: Vec<usize>,
+}
+
+/// Every reflective act an entry holds ([`Restricted::held_acts`]), and the declarations of other
+/// files that list depends on. A body that stores part of the list records each of them
+/// ([`Restricted::record_reads`]), so its stored output is checked again in a program where one
+/// moved (`rule:ide/one-change-graph-answers-every-caller`).
+struct Acts {
+    held: Vec<Held>,
+    /// Each namespace an entry names or roots a subtree at: which classes are declared in it.
+    namespaces: Vec<String>,
+    /// Each class an entry names, and each class an entry touches by its namespace: which
+    /// classes are at or below it, since every one of them inherits its restricted members.
+    roots: Vec<QName>,
+    /// Each class of a held class's chain: its list of members and each member, which say the
+    /// acts a class has and which class declares each.
+    links: Vec<QName>,
 }
 
 /// Where one checked body is: its namespace, and the class and member around it.
@@ -356,7 +383,9 @@ fn record_acts(restricted: &Restricted<'_>, place: &Place<'_>, mark: usize, env:
     if sites.is_empty() {
         return;
     }
-    let held = restricted.acts.get_or_init(|| restricted.held_acts(env));
+    let acts = restricted.acts.get_or_init(|| restricted.held_acts(env));
+    restricted.record_reads(acts, env);
+    let held = &acts.held;
     for (span, site) in sites {
         let refused: Vec<(Act, &str, &str, String)> =
             held.iter()
@@ -547,14 +576,31 @@ pub(crate) fn check_replacement(job: &Replacement, env: &mut Env<'_>) {
 impl Restricted<'_> {
     /// Every reflective act on a member of a program class that an entry holds. Only a class whose
     /// own name, namespace or ancestors an entry names is walked.
-    fn held_acts(&self, env: &Env<'_>) -> Vec<Held> {
+    fn held_acts(&self, env: &Env<'_>) -> Acts {
         let mut out = Vec::new();
+        let mut namespaces = Vec::new();
+        let mut roots = Vec::new();
+        for entry in self.entries {
+            match entry.target() {
+                Target::Name(name) => {
+                    namespaces.push(name.clone());
+                    roots.push(QName::parse(name));
+                }
+                Target::Subtree(root) => namespaces.push(root.clone()),
+                Target::Member { class, .. } => roots.push(QName::parse(class)),
+            }
+        }
+        let mut links = FxHashSet::default();
         for (class, _) in env.signatures.iter() {
+            if namespace_of(class).is_some_and(|ns| self.touches_namespace(&ns)) {
+                roots.push(class.clone());
+            }
             let mut chain = vec![class.clone()];
             chain.extend(ancestors(class, env.graph));
             if !chain.iter().any(|link| self.touches(link)) {
                 continue;
             }
+            links.extend(chain.iter().filter(|link| !link.is_core()).cloned());
             let (mut methods, mut properties, mut constants) = (
                 FxHashSet::default(),
                 FxHashSet::default(),
@@ -607,7 +653,36 @@ impl Restricted<'_> {
             construct.dedup();
             push(Act::Construct, String::new(), construct);
         }
-        out
+        let sorted = |mut names: Vec<String>| {
+            names.sort_unstable();
+            names.dedup();
+            names
+        };
+        roots.sort_unstable_by(|a, b| a.as_str().cmp(b.as_str()));
+        roots.dedup();
+        let mut links: Vec<QName> = links.into_iter().collect();
+        links.sort_unstable_by(|a, b| a.as_str().cmp(b.as_str()));
+        Acts {
+            held: out,
+            namespaces: sorted(namespaces),
+            roots,
+            links,
+        }
+    }
+
+    /// Records, for the body being checked, every read the list `acts` depends on: which classes
+    /// each restricted namespace declares, which classes are at or below each restricted class,
+    /// and the members of each class a held class inherits from.
+    fn record_reads(&self, acts: &Acts, env: &Env<'_>) {
+        for namespace in &acts.namespaces {
+            env.signatures.record_namespace(namespace);
+        }
+        for root in &acts.roots {
+            env.signatures.record_below(root);
+        }
+        for link in &acts.links {
+            env.signatures.record_members(link);
+        }
     }
 
     /// Whether an entry names `class`, a member of it, or its namespace.
@@ -615,10 +690,12 @@ impl Restricted<'_> {
         let name = class.to_string();
         self.names.contains_key(name.as_str())
             || self.members.keys().any(|(owner, _)| *owner == name)
-            || namespace_of(class).is_some_and(|ns| {
-                self.names.contains_key(ns.as_str())
-                    || self.subtrees.iter().any(|(root, _)| under(&ns, root))
-            })
+            || namespace_of(class).is_some_and(|ns| self.touches_namespace(&ns))
+    }
+
+    /// Whether an entry names the namespace `ns` or a subtree it is in.
+    fn touches_namespace(&self, ns: &str) -> bool {
+        self.names.contains_key(ns) || self.subtrees.iter().any(|(root, _)| under(ns, root))
     }
 
     /// Every entry that holds a use of `member` of `owner`.
@@ -673,6 +750,17 @@ impl Restricted<'_> {
     /// Whether entry `at` allows a use at `place`, in `file`.
     fn allows(&self, at: usize, place: &Place<'_>, file: SourceId, env: &Env<'_>) -> bool {
         let namespace = place.namespace.join("\\");
+        // A name that is the place's namespace allows it only while no class has that name
+        // ([`allows_at`]), so the answer reads whether one does.
+        let entry = &self.entries[at];
+        let own = std::iter::once(entry.target());
+        for target in own.chain(entry.allow()) {
+            if let Target::Name(name) = target
+                && *name == namespace
+            {
+                env.signatures.record_class(&QName::parse(name));
+            }
+        }
         let class = place.class.map(QName::to_string);
         let method = place.method;
         let site = Site {

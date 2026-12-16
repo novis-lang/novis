@@ -1667,8 +1667,21 @@ fn ran(dir: &Path, data: &Path, program: &str) -> String {
 /// Runs `blog.nvs` and then `shop.nvs` on one data folder, twice, and checks that each prints
 /// what it prints alone. The library's record from one program is never the other's.
 fn each_program_prints_its_own(case: &str, library: &str, programs: [(&str, &str); 2]) {
+    each_program_prints_its_own_with(case, library, programs, &[]);
+}
+
+/// [`each_program_prints_its_own`] in a tree that has `files` too, each a name and its text.
+fn each_program_prints_its_own_with(
+    case: &str,
+    library: &str,
+    programs: [(&str, &str); 2],
+    files: &[(&str, &str)],
+) {
     let [(blog, blog_prints), (shop, shop_prints)] = programs;
     let dir = library_tree(case, library, blog, shop);
+    for (name, text) in files {
+        write(&dir, name, text);
+    }
     let data = nvs_repo::scratch_private(&format!("warm-{case}"));
     for _ in 0..2 {
         assert_eq!(ran(&dir, &data, "blog.nvs"), blog_prints, "blog.nvs");
@@ -1772,6 +1785,130 @@ fn a_subclass_an_edit_adds_runs_its_own_method() {
     );
     assert_eq!(ran(&dir, &data, "blog.nvs"), "shop\n");
     drop(fs::remove_dir_all(&dir));
+}
+
+/// The library of the restriction cases: `Caller::call` calls `open` through `mixed`, and prints
+/// `refused` where a `[[restrict]]` entry does not allow the call there.
+const CALLER_LIBRARY: &str = "class Caller {\n    public static function call(mixed $box): void {\n        try {\n            echo $box->open(), \"\\n\";\n        } catch (LogicError $error) {\n            echo \"refused\\n\";\n        }\n    }\n}\n";
+
+/// A class in the namespace `Secret`, named `name`, with an `open` method, and the class
+/// `Factory\{name}Maker` that makes one.
+fn secret_class(name: &str) -> String {
+    format!(
+        "<?nvs\nnamespace Secret;\n\nfinal class {name} {{\n    public function open(): string {{\n        return \"open\";\n    }}\n}}\n"
+    )
+}
+
+/// The class `Factory\{name}Maker`, whose `make` returns a new `Secret\{name}`.
+fn secret_maker(name: &str) -> String {
+    format!(
+        "<?nvs\nnamespace Factory;\n\nuse Secret\\{name};\n\nfinal class {name}Maker {{\n    public static function make(): mixed {{\n        return new {name}();\n    }}\n}}\n"
+    )
+}
+
+/// A call through `mixed` in a library is refused on every class of a restricted namespace. A
+/// second program that has the first program's class and one more in that namespace is refused
+/// on the one more too.
+#[test]
+fn a_restricted_class_another_program_adds_is_refused_through_mixed() {
+    let (vault, vault_maker) = (secret_class("Vault"), secret_maker("Vault"));
+    let (safe, safe_maker) = (secret_class("Safe"), secret_maker("Safe"));
+    each_program_prints_its_own_with(
+        "restricted-class-of-another-program",
+        CALLER_LIBRARY,
+        [
+            (
+                "require './vault.nvs';\nrequire './vault_maker.nvs';\n\nCaller::call(Factory\\VaultMaker::make());\n",
+                "refused\n",
+            ),
+            (
+                "require './vault.nvs';\nrequire './safe.nvs';\nrequire './safe_maker.nvs';\n\nCaller::call(Factory\\SafeMaker::make());\n",
+                "refused\n",
+            ),
+        ],
+        &[
+            ("vault.nvs", &vault),
+            ("vault_maker.nvs", &vault_maker),
+            ("safe.nvs", &safe),
+            ("safe_maker.nvs", &safe_maker),
+            (
+                "package.toml",
+                "[[restrict]]\nuse = 'Secret'\nallow = ['Factory']\n",
+            ),
+        ],
+    );
+}
+
+/// A restricted method is restricted on every class below its own. A second program whose
+/// subclass the first program does not have is refused through `mixed` too.
+#[test]
+fn a_subclass_of_a_restricted_class_another_program_adds_is_refused_through_mixed() {
+    let library = format!(
+        "{CALLER_LIBRARY}\nclass Vault {{\n    public function open(): string {{\n        return \"open\";\n    }}\n}}\n"
+    );
+    each_program_prints_its_own_with(
+        "restricted-subclass-of-another-program",
+        &library,
+        [
+            ("Caller::call(new Vault());\n", "refused\n"),
+            (
+                "class ShopVault extends Vault {\n}\n\nCaller::call(new ShopVault());\n",
+                "refused\n",
+            ),
+        ],
+        &[(
+            "package.toml",
+            "[[restrict]]\nuse = 'Vault::open'\nallow = ['Nowhere']\n",
+        )],
+    );
+}
+
+/// An allowed name that is a namespace allows that namespace only while no class has the name.
+/// A second program that declares a class of that name refuses the library's call, which the
+/// first program allows.
+#[test]
+fn an_allowed_namespace_another_program_declares_as_a_class_no_longer_allows() {
+    let dir = library_tree(
+        "allowed-namespace-made-a-class",
+        "namespace Admin;\n\nuse Secret\\Vault;\n\nclass Door {\n    public static function open(): string {\n        return (new Vault())->open();\n    }\n}\n",
+        "require './vault.nvs';\n\necho Admin\\Door::open(), \"\\n\";\n",
+        "require './vault.nvs';\n\nclass Admin {\n}\n\necho Admin\\Door::open(), \"\\n\";\n",
+    );
+    write(&dir, "vault.nvs", &secret_class("Vault"));
+    write(
+        &dir,
+        "package.toml",
+        "[[restrict]]\nuse = 'Secret\\Vault::open'\nallow = ['Admin']\n",
+    );
+    let data = nvs_repo::scratch_private("warm-allowed-namespace-made-a-class");
+    for _ in 0..2 {
+        assert_eq!(ran(&dir, &data, "blog.nvs"), "open\n", "blog.nvs");
+        let out = nvs(&dir, &data, &["run", "shop.nvs"]);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            out.status.code() != Some(0) && stderr.contains("E0664"),
+            "shop.nvs: {}{stderr}",
+            String::from_utf8_lossy(&out.stdout)
+        );
+    }
+    drop(fs::remove_dir_all(&dir));
+}
+
+/// `Match::attribute<Timeout>()` in a library reads the attribute on every routed method of the
+/// program that runs. A second program's routed method is read too.
+#[test]
+fn a_route_attribute_in_a_library_reads_the_routed_methods_of_the_program_that_runs() {
+    each_program_prints_its_own(
+        "route-attribute-in-a-library",
+        "repeatable attribute Timeout on method { seconds: int }\n\nclass Show {\n    public static function timeout(string $path): void {\n        ?Core\\Router\\Match $route = Core\\Router::match(Core\\Http\\Method::Get, $path);\n        echo $route?->attribute<Timeout>()?->seconds ?? 0, \"\\n\";\n    }\n}\n\nclass BlogPage {\n    #[Core\\Route(path: \"/blog\", method: Core\\Http\\Method::Get)]\n    #[Core\\Access(allow: Core\\Audience::Public)]\n    #[Timeout(seconds: 5)]\n    public function show(): void {}\n}\n",
+        [
+            ("Show::timeout(\"/blog\");\n", "5\n"),
+            (
+                "class ShopPage {\n    #[Core\\Route(path: \"/shop\", method: Core\\Http\\Method::Get)]\n    #[Core\\Access(allow: Core\\Audience::Public)]\n    #[Timeout(seconds: 9)]\n    public function show(): void {}\n}\n\nShow::timeout(\"/shop\");\n",
+                "9\n",
+            ),
+        ],
+    );
 }
 
 /// The ways of starting the tree [`every_command_after_any_other_does_the_work_it_does_after_itself`]

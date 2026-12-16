@@ -17,7 +17,10 @@
 //! sees every routed method in the program, including one declared in a file
 //! below the call. The route table itself is not complete yet at this point,
 //! which is why the routed methods are found in the attribute table rather
-//! than in [`crate::routes::RouteTable`].
+//! than in [`crate::routes::RouteTable`]. The answer depends on methods the
+//! call's file never names, so the call records a read of the attributes on
+//! every method ([`nvs_hir::Uses::method_attributes`]): a stored answer is
+//! checked again in a program where a routed method or its attributes moved.
 //!
 //! The refusals are those of an attribute retrieval, for the same mistakes:
 //! `T` that is not an attribute declaration is `E1008`, reported where the type
@@ -64,6 +67,9 @@ pub(crate) fn fold(
     let declared = crate::attributes::declaration_of(type_args.first()?, ctx, env)?;
     let mut entries = Vec::new();
     let mut refused = false;
+    // Which methods are routed, and what is written on each, is read from every file, so the
+    // stored answer is checked again where any method's attributes moved.
+    env.signatures.record_method_attributes();
     for (class, method, sites) in routed_methods(env) {
         let matched = matching(&sites, &declared, env);
         match matched.len() {

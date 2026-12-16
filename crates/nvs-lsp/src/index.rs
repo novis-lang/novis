@@ -3135,12 +3135,18 @@ impl SymbolIndex {
             // or constant `m` added or removed the readers of `A::<m`, for
             // every class `A` above it, in the graph before the edit and
             // after it. Any member added or removed reaches the readers of
-            // its class's list of members, `Owner::*`.
+            // its class's list of members, `Owner::*`. A header reaches the
+            // readers of the classes of each namespace it is in, `Ns::\<`, too.
             if change.kind == Kind::Header {
                 for top in self.above_before_and_after(key, class) {
                     self.posted_files(&self.by_used, &format!("{top}::<"), &mut files);
                 }
                 self.posted_files(&self.by_used, "::<", &mut files);
+                let mut namespace = class;
+                while let Some((outer, _)) = namespace.rsplit_once('\\') {
+                    self.posted_files(&self.by_used, &format!("{outer}::\\<"), &mut files);
+                    namespace = outer;
+                }
             } else if member
                 && change.how != How::Changed
                 && let Some((_, name)) = change.symbol.split_once("::")

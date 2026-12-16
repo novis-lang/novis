@@ -30,7 +30,10 @@
 //!   to a class moves only the reads of its own name, and an edit of one
 //!   subclass's signature moves only the reads that name that member. `::<`
 //!   is every class the program declares, which a class query with no type
-//!   reads, and brings each one's header rows.
+//!   reads, and brings each one's header rows. `Ns::\<` is every class
+//!   declared in the namespace `Ns` or one below it, which the list of acts a
+//!   `[[restrict]]` entry on that namespace holds reads, and brings each
+//!   one's header rows.
 //! - **Each name the check failed to find**, and whether the graph has it
 //!   now. A member `R::m` is found when R or any class above it declares `m`,
 //!   or an `extend` block whose target is one of them does. A block's members
@@ -43,8 +46,9 @@
 //!   subclass read its parents' members, private ones included.
 //!
 //! Which other files are in the graph is not in the key. A file's check reads
-//! another file only through a name it looks up, or through `Owner::<` and
-//! `::<`, which name the classes below a class and every class. So a file
+//! another file only through a name it looks up, or through `Owner::<`,
+//! `::<` and `Ns::\<`, which name the classes below a class, every class and
+//! the classes of a namespace. So a file
 //! checked from two entries' graphs has one key where the two graphs give
 //! every read one hash, and an output stored by one is current for the
 //! other. A graph that adds a class below a class the check read through has
@@ -256,6 +260,9 @@ pub(crate) struct Surfaces {
     /// The hash of every declared class's shape, made at its first read
     /// ([`Self::every_digest`]).
     every: OnceLock<[u8; 32]>,
+    /// The hash of the attributes on every method, made at its first read
+    /// ([`Self::method_attributes_digest`]).
+    attributed: OnceLock<[u8; 32]>,
     /// What it was built from: `base`, every file's id in order, and the
     /// address of the class graph.
     base: blake3::Hash,
@@ -290,6 +297,7 @@ impl Surfaces {
             below: Vec::new(),
             pairs: Vec::new(),
             every: OnceLock::new(),
+            attributed: OnceLock::new(),
             base: *base,
             ids: Box::default(),
             graph: std::ptr::from_ref(graph).addr(),
@@ -505,6 +513,73 @@ impl Surfaces {
         })
     }
 
+    /// The hash of the attributes on every method of the graph: what a read
+    /// of `::#` reads. It covers each file with a method that has an
+    /// attribute, by its canonical path, its graph row, whose `use` lines
+    /// name the attributes, and the symbol and attribute hash of each such
+    /// method, in the order of the files' paths. It is made once per
+    /// analysis.
+    fn method_attributes_digest(&self) -> [u8; 32] {
+        *self.attributed.get_or_init(|| {
+            let none = nvs_config::cache::content_hash(&[]);
+            let mut files: Vec<([u8; 32], [u8; 32])> = Vec::new();
+            for (id, rows) in &self.files {
+                let mut hasher = blake3::Hasher::new();
+                let mut count: u32 = 0;
+                for row in rows.as_slice() {
+                    match row.kind {
+                        Kind::Graph => {
+                            hasher.update(row.text.as_bytes());
+                        }
+                        Kind::Method | Kind::AbstractMethod if row.attributes != none => {
+                            hasher.update(row.symbol.as_bytes());
+                            hasher.update(&[0]);
+                            hasher.update(row.attributes.as_bytes());
+                            count += 1;
+                        }
+                        _ => {}
+                    }
+                }
+                if count > 0 {
+                    hasher.update(&count.to_le_bytes());
+                    let name = self.names.get(id).copied().unwrap_or_default();
+                    files.push((name, *hasher.finalize().as_bytes()));
+                }
+            }
+            files.sort_unstable();
+            let mut hasher = blake3::Hasher::new();
+            for (name, digest) in files {
+                hasher.update(&name);
+                hasher.update(&digest);
+            }
+            *hasher.finalize().as_bytes()
+        })
+    }
+
+    /// Hashes every class declared in the namespace `namespace` or in one
+    /// below it, by its name and its header rows: what a read of
+    /// `Namespace::\<` reads. Their rows are one run of `by_symbol`, which
+    /// is sorted by symbol, so it is found by halves.
+    fn namespace(&self, hasher: &mut blake3::Hasher, namespace: &str) {
+        let prefix = format!("{namespace}\\");
+        let start = self
+            .by_symbol
+            .partition_point(|at| self.symbol(*at) < prefix.as_str());
+        let len =
+            self.by_symbol[start..].partition_point(|at| self.symbol(*at).starts_with(&prefix));
+        let mut count: u32 = 0;
+        for &at in &self.by_symbol[start..start + len] {
+            let row = self.row(at);
+            if row.kind == Kind::Header && !row.symbol.contains("::") {
+                hasher.update(row.symbol.as_bytes());
+                hasher.update(&[0]);
+                self.rows(hasher, std::iter::once(at));
+                count += 1;
+            }
+        }
+        hasher.update(&count.to_le_bytes());
+    }
+
     /// Hashes the class `class` by its name and its header rows.
     fn header(&self, hasher: &mut blake3::Hasher, class: &str) {
         hasher.update(class.as_bytes());
@@ -714,10 +789,14 @@ impl Surfaces {
             Some(("", "<")) => {
                 hasher.update(&self.every_digest());
             }
+            Some(("", "#")) => {
+                hasher.update(&self.method_attributes_digest());
+            }
             Some((owner, "<")) => {
                 hasher.update(&self.below_digest(graph, owner));
             }
             Some((owner, "*")) => self.member_list(hasher, owner),
+            Some((namespace, "\\<")) => self.namespace(hasher, namespace),
             Some((owner, read)) if read.starts_with('<') => {
                 hasher.update(&self.below_member_digest(graph, owner, &read[1..]));
             }

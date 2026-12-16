@@ -10,12 +10,14 @@
 //! A name is written the way the server's index writes a symbol: `App\User`
 //! for a class, interface, enum or alias, `App\User::greet` for a method,
 //! `App\User::$name` for a property, `App\User::LIMIT` for a constant and
-//! `App\Status::Draft` for an enum case. Five names are reads no declaration
+//! `App\Status::Draft` for an enum case. Seven names are reads no declaration
 //! has: `App\User::$` is the class's list of properties, `App\User::*` its
 //! list of members ([`Uses::members`]), `App\User::<` every class at or below
 //! `App\User` ([`Uses::below`]), `App\User::<greet` which of those classes
-//! declare `greet` ([`Uses::below_member`]), and `::<` every class the
-//! program declares ([`Uses::every_class`]).
+//! declare `greet` ([`Uses::below_member`]), `::<` every class the
+//! program declares ([`Uses::every_class`]), `App::\<` every class
+//! declared in the namespace `App` or one below it ([`Uses::namespace`]),
+//! and `::#` the attributes on every method ([`Uses::method_attributes`]).
 //!
 //! - **A use** names the declaration a lookup found. A member found on a
 //!   parent is the parent's member, `App\Base::greet`.
@@ -213,6 +215,27 @@ impl Uses {
     pub fn every_class(&mut self) {
         if self.on {
             insert_member(&mut self.used, "", "<");
+        }
+    }
+
+    /// Records a read of the attributes written on every method the program
+    /// declares, and of the `use` lines of each file that has such a method,
+    /// under which those attributes are named. A check that answers "which
+    /// methods carry this attribute" records it. Its name is `::#`, which no
+    /// member has.
+    pub fn method_attributes(&mut self) {
+        if self.on {
+            insert_member(&mut self.used, "", "#");
+        }
+    }
+
+    /// Records a read of which classes are declared in the namespace
+    /// `namespace` or in one below it, and the header of each. A check that
+    /// answers "which classes does this namespace have" records it. Its name
+    /// is `Namespace::\<`, which no member has.
+    pub fn namespace(&mut self, namespace: &str) {
+        if self.on {
+            insert_member(&mut self.used, namespace, "\\<");
         }
     }
 

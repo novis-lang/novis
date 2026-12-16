@@ -1045,3 +1045,74 @@ fn a_subclass_method_added_removed_or_made_abstract_moves_the_read_of_the_classe
         "made abstract: {recomputed:?}"
     );
 }
+
+/// What the file `file` was checked again for in `recomputed`, if it was.
+fn why_of(recomputed: &[Recomputed], file: &str) -> Option<Option<Read>> {
+    recomputed
+        .iter()
+        .find(|checked| {
+            checked
+                .path
+                .as_deref()
+                .and_then(Path::file_name)
+                .is_some_and(|name| name == file)
+        })
+        .map(|checked| checked.why.clone())
+}
+
+/// A program whose `Caller.nvs` calls `open` through `mixed`, where a `[[restrict]]` entry
+/// restricts the namespace `Secret`, `Secret.nvs` declares `Secret\Vault`, and `Extra.nvs` is
+/// `extra`. The call's list of refused acts names every class of `Secret`.
+fn restricted_tree(name: &str, extra: &str) -> (TempDir, Documents) {
+    let dir = TempDir::new(nvs_repo::scratch(&format!("lsp-graph-restricted-{name}")));
+    dir.write(
+        "Blog/Caller.nvs",
+        "<?nvs\nclass Caller\n{\n    public static function call(mixed $box): mixed\n    {\n        \
+         return $box->open();\n    }\n}\n",
+    );
+    dir.write(
+        "Blog/Secret.nvs",
+        "<?nvs\nnamespace Secret;\n\nclass Vault\n{\n    public function open(): string\n    {\n        \
+         return \"open\";\n    }\n}\n",
+    );
+    dir.write("Blog/Extra.nvs", extra);
+    dir.write(
+        "Blog/package.toml",
+        "[[restrict]]\nuse = 'Secret'\nallow = ['Nowhere']\n",
+    );
+    dir.write(
+        "Blog/main.nvs",
+        "<?nvs\nrequire './Caller.nvs';\nrequire './Secret.nvs';\nrequire './Extra.nvs';\n\n\
+         echo Caller::call(1), \"\\n\";\n",
+    );
+    let documents = Documents::new();
+    request(&documents, &dir);
+    (dir, documents)
+}
+
+/// A class another file adds to a restricted namespace moves the read of that namespace's
+/// classes, so the file whose call lists the refused acts is checked again. A class outside the
+/// namespace moves no read of it.
+#[test]
+fn a_class_another_file_adds_to_a_restricted_namespace_moves_the_read_of_its_classes() {
+    let (dir, documents) = restricted_tree("namespace", NO_SUBCLASS);
+    let recomputed = edit_below(
+        &documents,
+        &dir,
+        "Extra.nvs",
+        "<?nvs\nclass Another\n{\n}\n",
+    );
+    assert_eq!(why_of(&recomputed, "Caller.nvs"), None, "{recomputed:?}");
+    let recomputed = edit_below(
+        &documents,
+        &dir,
+        "Extra.nvs",
+        "<?nvs\nnamespace Secret;\n\nclass Safe\n{\n    public function open(): string\n    {\n        \
+         return \"open\";\n    }\n}\n",
+    );
+    assert_eq!(
+        why_of(&recomputed, "Caller.nvs"),
+        Some(Some(Read::Used("Secret::\\<".to_owned()))),
+        "{recomputed:?}"
+    );
+}

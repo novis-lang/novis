@@ -1310,6 +1310,28 @@ impl SignatureTable {
         self.recording(nvs_hir::Uses::every_class);
     }
 
+    /// Records a read of whether a class `qname` is declared, and of its
+    /// header where it is, for an answer that depends on whether a name is a
+    /// class. A name no class has is a use too, so a class declared later
+    /// under it moves the read.
+    pub(crate) fn record_class(&self, qname: &QName) {
+        if !qname.is_core() {
+            self.recording(|uses| uses.class(qname));
+        }
+    }
+
+    /// Records a read of the attributes on every method the program declares
+    /// ([`nvs_hir::Uses::method_attributes`]).
+    pub(crate) fn record_method_attributes(&self) {
+        self.recording(nvs_hir::Uses::method_attributes);
+    }
+
+    /// Records a read of every class declared in `namespace` or in a
+    /// namespace below it ([`nvs_hir::Uses::namespace`]).
+    pub(crate) fn record_namespace(&self, namespace: &str) {
+        self.recording(|uses| uses.namespace(namespace));
+    }
+
     /// Records a read of `owner`'s own list of properties and of each of
     /// them, for a walk that reads every property a class declares.
     pub(crate) fn record_properties(&self, owner: &QName) {
