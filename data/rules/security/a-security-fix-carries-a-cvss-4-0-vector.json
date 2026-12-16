@@ -1,0 +1,14 @@
+{
+  "title": "Every security fix carries a CVSS 4.0 base vector, scored for the worst case of a program that uses the feature as documented",
+  "status": "shipped",
+  "seeAlso": [
+    "testing/every-change-reaches-the-website",
+    "programs/memory-priority",
+    "security/isolate-shares-nothing"
+  ],
+  "guardedBy": [
+    "tools/nv/test/cvss.test.ts",
+    "tools/nv/test/site-changes.test.ts",
+    "tools/nv/lib/cvss.ts"
+  ]
+}

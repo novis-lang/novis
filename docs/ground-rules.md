@@ -670,6 +670,7 @@ One line per rule, and the link to the rule that owns it. Generated from `docs/r
 - **bcrypt's 72-byte truncation is replicated exactly, because the stored row was written under it** — bcrypt hashes at most 72 bytes of a password and stops at a NUL byte. ([`security/bcrypt-truncation`](rules/security.md#security-bcrypt-truncation))
 - **A stored value outside the read roster throws, and the message never quotes the bytes** — A stored value outside the read roster — garbage, a refused prefix, or a hash naming any other algorithm — **throws** rather than answering `false`, and the message never quotes the bytes (`security/secret-sinks-refuse`). ([`security/an-unreadable-stored-hash-throws`](rules/security.md#security-an-unreadable-stored-hash-throws))
 - **A session id the store did not issue is rejected, always, with no toggle** — The first `Core\Session` call of a request accepts a presented id only if its own store issued it and it is still live, and so does `openWithIdentifier`. ([`security/a-session-id-the-store-did-not-issue-is-rejected`](rules/security.md#security-a-session-id-the-store-did-not-issue-is-rejected))
+- **Every security fix carries a CVSS 4.0 base vector, scored for the worst case of a program that uses the feature as documented** — Every security fix carries a CVSS 4.0 base vector, whether a reporter sent the flaw or a session, a review or a test found it. ([`security/a-security-fix-carries-a-cvss-4-0-vector`](rules/security.md#security-a-security-fix-carries-a-cvss-4-0-vector))
 
 ## Concurrency
 

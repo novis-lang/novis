@@ -68,10 +68,16 @@ it before a fix exists. A security item therefore stays out of the tree, however
 a public issue:
 
 - Investigate and reproduce it only under `.agent-tmp/reports/<neutral-slug>/`.
-- Give the user the summary of step 4 and a reply for the reporter that asks them to move the report to
-  the private channel [SECURITY.md](../../SECURITY.md) names.
+- Score it once it reproduces: write its CVSS 4.0 base vector with the answers of
+  `rule:security/a-security-fix-carries-a-cvss-4-0-vector`, and print the score with
+  `bun nv cvss <vector>`. A score the reporter gave is checked against those answers, never copied.
+- Give the user the summary of step 4, with the vector, its score and one line per metric that is not
+  obvious. Add a reply for the reporter that asks them to move the report to the private channel
+  [SECURITY.md](../../SECURITY.md) names.
 - The fix lands when the user has decided the disclosure timing, and SECURITY.md is the procedure from
-  there. Until then, no step below applies to this item.
+  there. Its `changes.json` entry carries `security: true` and the vector in `cvss`, and the advisory
+  states the same vector. Until then, no step below applies to this item, and the vector stays out of the
+  tree.
 
 ## 3. Search what is already planned
 

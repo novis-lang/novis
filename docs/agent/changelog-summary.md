@@ -92,7 +92,10 @@ A subject is never enough to write an item from.
 - **At most eight bullets in a section.** Keep the eight a user meets most. One sentence after them
   says that more are in the commit list.
 - **Security fixes** say what an attacker could do before, that it is fixed, and that users should
-  update.
+  update. They are ordered by CVSS 4.0 score, highest first. Each ends with its score and vector as
+  `bun nv cvss --list` prints them, the same line `bun nv release --notes` renders. A fix with no
+  vector is scored first (`rule:security/a-security-fix-carries-a-cvss-4-0-vector`). The 8-bullet cap
+  does not apply to this section.
 - **Breaking changes** say what changed and what to write instead.
 - **Faster** says which kind of program or which function is faster.
 - **Internal changes** is one paragraph of at most three sentences, never a list.

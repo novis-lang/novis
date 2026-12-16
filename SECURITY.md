@@ -33,6 +33,7 @@ What to expect:
   ourselves. The advisory names the affected versions and the release that has the fix, and it names
   you as reporter unless you'd rather stay anonymous. A security fix never lands as a plain `fix`
   commit with no advisory behind it.
+- **Every security fix gets a CVSS 4.0 score**, as the next section says.
 - **Coordinated disclosure, 90 days by default**, shortened once a fix is out and extended only by
   agreement.
 - There is no bug bounty. This is a pre-1.0 project with no money behind it; credit is what we can offer.
@@ -40,6 +41,26 @@ What to expect:
 Good-faith research is welcome and we will not pursue you for it. Test against your own machine: do not
 access other people's data, do not run denial-of-service against third parties or public infrastructure,
 and do not pivot beyond what is needed to demonstrate the issue.
+
+## Severity
+
+Every security fix gets a [CVSS 4.0](https://www.first.org/cvss/v4.0/specification-document) base
+vector and its score, whether you reported the flaw or we found it ourselves. The advisory states the
+vector. The release notes list each fix with its score, highest first. The feature's changelog on the
+website shows the same score.
+
+- **Base metrics only.** The threat and environmental metrics describe your deployment, so you set them.
+- **The worst case of a program that uses the feature as documented.** That is how FIRST's user guide
+  scores a flaw in a library. A flaw that needs a particular program pattern or a non-default setting is
+  scored with *Attack Requirements: Present* (`AT:P`). Its impact metrics are not lowered.
+- **Another request in the same process is part of the vulnerable system.** One request reading or
+  changing another's data counts as a high impact on the system itself (`VC:H` or `VI:H`).
+- **The score does not decide what is fixed first.** Every security fix comes before other work.
+
+We compute each score with FIRST's reference algorithm (`bun nv cvss <vector>`). How we answer each
+metric for Novis is
+[`rule:security/a-security-fix-carries-a-cvss-4-0-vector`](docs/rules/security.md#security-a-security-fix-carries-a-cvss-4-0-vector).
+A score in your report is welcome, and we check it with the same answers.
 
 ## What counts as a vulnerability
 
