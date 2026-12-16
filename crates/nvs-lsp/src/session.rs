@@ -97,6 +97,15 @@
 //! when the file leaves the tree. The interner is bounded by twice its size at
 //! its first settle.
 //!
+//! Per file of each error-free program the editor analysed, the graph also
+//! keeps the file's lowered part (`crate::graph`, the copy warnings): its
+//! functions' stubs, summaries and warning rows. Encoded, as `nvs check`
+//! stores it, a part of the generated large program's 32 files is 3,620 bytes
+//! on average and 11,398 at most, before its warning rows; in memory it is
+//! larger by the stubs' own allocations. A file read by two entries keeps one
+//! part for each. The parts go when the entry leaves the tree, and the long
+//! idle frees them with the rest of the graph.
+//!
 //! Because an analysis checks only the bodies it will own, a session on a
 //! worker keeps the checked output of its own parts, and the workers together
 //! keep about one copy of the tree's. The live bytes of a settled tree of

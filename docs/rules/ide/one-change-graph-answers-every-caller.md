@@ -43,10 +43,15 @@ graph, the routes, the commands, the links, `unused_uses` and `copy_warnings` is
 reads. A fold runs again only when a part's hash moved, and the fold has a hash of its own, so a reader
 of the table is touched only when the table moved. A body edit collects its own file's signature part
 again, because a part's spans are absolute, and a part collected with the same shape takes its old
-place, so the fold does not run. Three tables are not folds yet, because their passes read other
+place, so the fold does not run. Two tables are not folds yet, because their passes read other
 files' bodies or sites. The codec passes run once when any declaration or site moved
-(`nvs_types::partial`). An entry's copy warnings are computed once after a body edit anywhere in an
-error-free program, and its unused-`use` warnings once after any surface edit (`graph.rs`).
+(`nvs_types::partial`), and an entry's unused-`use` warnings once after any surface edit
+(`graph.rs`). An entry's copy warnings are a fold of per-file lowered parts: after a body edit in an
+error-free program, the program is lowered through `nvs check`'s one lowering entry with the parts the
+entry's last lowering kept, so the edited file is lowered and the others are linked. Each part carries
+a digest of what its functions assumed of the functions they reach, so a part whose callee moved is
+lowered again, and a link that cannot tell lowers the whole program. The parts stay in memory, one per
+file per entry, and are never written (`graph.rs`, `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`).
 
 **Revalidation is pulled, never pushed.** A request names the results it needs. The graph computes the
 marked files' rows first, then compares each needed result's reads with the current hashes. A green

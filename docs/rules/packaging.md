@@ -360,7 +360,8 @@ order a caller reads them, so it decodes only what it needs:
 
 The graph keeps a seeded record encoded and decodes it only where no read moved. A start that
 lowers from the store's parts, `nvs run`, `nvs test`, `nvs check` and a server, asks for the facts
-of only the files it lowers; the editor, which lowers the whole program, asks for every file's. A
+of only the files it lowers. The editor asks for every file's, because its link of kept parts can
+give up and lower the whole program, and only the analysis can decode the facts that needs. A
 fact asked
 for later is decoded into the session's interner before the fold, never into a `Checked` that
 shares it. `--count` reports the records decoded as `records=` and the files whose facts were

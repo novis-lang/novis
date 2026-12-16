@@ -2267,10 +2267,23 @@ pub(crate) fn check_resolved(
         if erring.is_empty() && !diags.has_errors() && session.checks.left_out() == 0 {
             let interner = session.shared_interner();
             let lowered = &mut work.lowered;
-            diags.extend(session.copy_warnings(digests.as_ref(), entry, || {
-                *lowered += files.len();
-                copy_warnings(&files, &module, &exprs, &interner, &enums, &map, entry)
-            }));
+            let ids: Vec<SourceId> = files.iter().map(|file| file.src.id()).collect();
+            diags.extend(session.copy_warnings(
+                digests.as_ref(),
+                entry,
+                &ids,
+                |keys, kept| {
+                    let tables = Tables {
+                        module: &module,
+                        exprs: &exprs,
+                        interner: &interner,
+                        enums: &enums,
+                    };
+                    let warned = copy_warnings(&files, &tables, &map, entry, keys, kept);
+                    *lowered += warned.lowered;
+                    (warned.warnings, warned.parts)
+                },
+            ));
         }
         deprecated = nvs_types::deprecated::notices(&files, &module);
     }
@@ -2330,47 +2343,97 @@ pub(crate) fn check_resolved(
 /// A lowering that panics is a compiler bug that `nvs check` shows. Here it
 /// costs the warnings alone and never the server.
 ///
-/// **What it spends:** one lowering and one ownership pass over the whole
-/// program per analysis of an error-free document, freed with the result.
+/// With `keys`, one per file of `files`, and the parts `kept` of the last
+/// lowering, it lowers each file whose part is not kept under its key and
+/// links the kept parts, through the one lowering entry `nvs check` uses.
+/// Where nothing is kept or the link gives up, it lowers every file. It gives
+/// the parts of this lowering under `keys`, each stub with its
+/// [`nvs_ir::Function::check_digest`], for the next analysis.
+///
+/// A lowering that panics is a compiler bug that `nvs check` shows. Here it
+/// costs the warnings alone and never the server.
+///
+/// **What it spends:** one lowering and one ownership pass over the files an
+/// edit reached per analysis of an error-free document, freed with the
+/// result, and one formatting of each function lowered now for its digest.
+/// The parts it gives are kept by the graph (`crate::session`).
 fn copy_warnings(
     files: &[nvs_types::ProgramFile<'_>],
-    module: &nvs_hir::Module,
-    exprs: &ExprTypeTable,
-    interner: &nvs_types::TypeInterner,
-    enums: &nvs_types::EnumTable,
+    tables: &Tables<'_>,
     map: &SourceMap,
     entry: SourceId,
-) -> Vec<nvs_diagnostics::Diagnostic> {
+    keys: Option<&[[u8; 32]]>,
+    kept: Option<&nvs_ir::lower::Reusable>,
+) -> Warned {
     let lowered = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let layouts = nvs_types::build_class_layouts(files, &module.graph);
-        nvs_ir::lower::lower_program_reusing(
-            nvs_ir::lower::ENTRY_SCRIPT_LABEL,
-            files,
-            exprs,
-            interner,
-            enums,
-            &layouts,
-            nvs_ir::lower::Tests::Omit,
-            None,
-        )
-        .expect("with nothing reusable, every file is lowered")
-        .0
+        let layouts = nvs_types::build_class_layouts(files, &tables.module.graph);
+        let lower = |reuse| {
+            nvs_ir::lower::lower_program_reusing(
+                nvs_ir::lower::ENTRY_SCRIPT_LABEL,
+                files,
+                tables.exprs,
+                tables.interner,
+                tables.enums,
+                &layouts,
+                nvs_ir::lower::Tests::Omit,
+                reuse,
+            )
+        };
+        let (program, count) = keys
+            .zip(kept)
+            .and_then(|reuse| lower(Some(reuse)))
+            .or_else(|| lower(None))
+            .expect("with nothing reusable, every file is lowered");
+        let parts = keys.map(|keys| {
+            let digests: FxHashMap<&str, [u8; 32]> = program
+                .functions
+                .iter()
+                .map(|function| (&*function.name, function.check_digest()))
+                .collect();
+            program.reusable(keys, |name| digests.get(name).copied())
+        });
+        (program, count, parts)
     }));
-    let Ok(program) = lowered else {
-        return Vec::new();
+    let Ok((program, count, parts)) = lowered else {
+        return Warned {
+            warnings: Vec::new(),
+            parts: None,
+            lowered: files.len(),
+        };
     };
     let mut warnings = nvs_ir::copies::warnings(&program.copies, map);
     warnings.extend(nvs_ir::forms::warnings(&program.forms));
     warnings.extend(nvs_ir::rereads::warnings(&program.rereads));
     warnings.extend(nvs_ir::hand_cuts::warnings(&program.hand_cuts));
-    warnings
+    let warnings = warnings
         .into_iter()
         .filter(|warning| {
             warning
                 .primary_span()
                 .is_some_and(|span| span.file == entry)
         })
-        .collect()
+        .collect();
+    Warned {
+        warnings,
+        parts,
+        lowered: count,
+    }
+}
+
+/// The checker's tables [`copy_warnings`] lowers against.
+struct Tables<'a> {
+    module: &'a nvs_hir::Module,
+    exprs: &'a ExprTypeTable,
+    interner: &'a nvs_types::TypeInterner,
+    enums: &'a nvs_types::EnumTable,
+}
+
+/// What [`copy_warnings`] gives: the entry's warnings, the parts of its
+/// lowering, and how many files it lowered.
+struct Warned {
+    warnings: Vec<nvs_diagnostics::Diagnostic>,
+    parts: Option<nvs_ir::lower::Reusable>,
+    lowered: usize,
 }
 
 /// The part of every file's key (`crate::file_key`) that is not a file of the

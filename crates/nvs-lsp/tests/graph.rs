@@ -507,6 +507,157 @@ fn a_route_edit_folds_only_the_route_table() {
     assert_eq!(table_work(&documents, before), (1, 0, 1, 1, 1, 1));
 }
 
+/// A program whose entry has copy and form warnings that read the bodies of
+/// the files it requires: `Cart::noted` changes a list the property still
+/// reads, and two filters call `Prices`, whose bodies decide the form. `labels.nvs` has one function that nothing lends to
+/// and no form reads.
+fn warned(name: &str) -> TempDir {
+    let dir = TempDir::new(nvs_repo::scratch(&format!("lsp-graph-{name}")));
+    dir.write(
+        "lists.nvs",
+        "<?nvs\nfinal class Lists {\n    public static function add(array<int> $items, int $x): \
+         array<int> {\n        $items[] = $x;\n        Lists::check($x);\n        return $items;\n\
+         \x20   }\n\n    private static function check(int $x): void {\n        if ($x > 5) {\n\
+         \x20           throw new LogicError('too big');\n        }\n    }\n}\n",
+    );
+    dir.write(
+        "prices.nvs",
+        "<?nvs\nfinal class Prices {\n    public static function double(int $price): int {\n\
+         \x20       return $price * 2;\n    }\n\n    public static function isSmall(int $price): \
+         bool {\n        return $price < 10;\n    }\n}\n",
+    );
+    dir.write(
+        "labels.nvs",
+        "<?nvs\nfinal class Labels {\n    public static function title(): string {\n\
+         \x20       return 'shop';\n    }\n}\n",
+    );
+    dir.write(
+        "app.nvs",
+        "<?nvs\nrequire './lists.nvs';\nrequire './prices.nvs';\nrequire './labels.nvs';\n\n\
+         final class Cart {\n    public array<int> $items = [];\n    public array<int> \
+         $notes = [];\n\n    public function put(int $x): void {\n        $this->items = \
+         Lists::add($this->items, $x);\n    }\n\n    public function note(int $x): void {\n\
+         \x20       $this->notes = $this->noted($this->notes, $x);\n    }\n\n    public function \
+         noted(array<int> $notes, int $x): array<int> {\n        $notes[] = $x;\n        echo \
+         Core\\Arr::count($this->notes);\n        return $notes;\n    }\n}\n\n\
+         final class Shop {\n    public static function firstLarge(array<int> $prices): \
+         int {\n        return Core\\Arr::first(Core\\Arr::filter($prices, fn(int $price): bool \
+         => Prices::double($price) > 10)) ?? 0;\n    }\n\n    public static function \
+         firstSmall(array<int> $prices): int {\n        return Core\\Arr::first(Core\\Arr::\
+         filter($prices, fn(int $price): bool => Prices::isSmall($price))) ?? 0;\n    }\n\n\
+         \x20   public static function firstCheap(array<int> $prices): int {\n        return \
+         Core\\Arr::first(Core\\Arr::filter($prices, fn(int $price): bool => $price < 10)) ?? \
+         0;\n    }\n}\n\nvar $cart = new Cart();\n$cart->put(3);\n$cart->note(4);\n\
+         echo Shop::firstLarge([1, 2, 30]);\necho Shop::firstSmall([1, 2, 30]);\n\
+         echo Shop::firstCheap([1, 2, 30]);\necho Labels::title();\n",
+    );
+    dir
+}
+
+/// The files `documents` lowered for `app.nvs`'s copy warnings, and those
+/// warnings with their code, message and offsets.
+fn copy_warned(documents: &Documents, dir: &TempDir) -> (usize, Vec<String>) {
+    let analysed = analyse_file(documents, &dir.at("app.nvs"), 1)
+        .expect("the program's entry is on disk");
+    let errors: Vec<&str> = analysed
+        .diags
+        .iter()
+        .filter(|diagnostic| diagnostic.is_error())
+        .map(|diagnostic| diagnostic.message.as_str())
+        .collect();
+    assert!(errors.is_empty(), "the program has errors: {errors:?}");
+    let warnings = analysed
+        .diags
+        .iter()
+        .filter(|diagnostic| {
+            diagnostic.code.as_ref().is_some_and(|code| {
+                ["W1032", "W1033", "W1034", "W1035"].contains(&format!("{code}").as_str())
+            })
+        })
+        .map(|diagnostic| {
+            let span = diagnostic.primary_span().map(|span| (span.start, span.end));
+            format!("{:?} {} {span:?}", diagnostic.code, diagnostic.message)
+        })
+        .collect();
+    (analysed.work.lowered, warnings)
+}
+
+/// `rule:types/a-replaced-value-is-changed-in-place`: after a body edit to a
+/// file nothing lends to and no form reads, the editor lowers that file alone
+/// for the entry's copy and form warnings and links the other files' parts.
+#[test]
+fn a_body_edit_lowers_one_file_for_the_copy_warnings() {
+    let dir = warned("warnings-body");
+    let documents = Documents::new();
+    let (cold, first) = copy_warned(&documents, &dir);
+    assert_eq!(cold, 4, "every file, the first time");
+    for code in ["W1032", "W1034"] {
+        assert!(
+            first.iter().any(|warning| warning.contains(code)),
+            "the entry warns {code}: {first:?}"
+        );
+    }
+    assert_eq!(
+        copy_warned(&documents, &dir),
+        (0, first.clone()),
+        "an unchanged tree lowers nothing"
+    );
+    dir.write(
+        "labels.nvs",
+        "<?nvs\nfinal class Labels {\n    public static function title(): string {\n\
+         \x20       return 'the shop';\n    }\n}\n",
+    );
+    documents.mark(&dir.at("labels.nvs"));
+    assert_eq!(
+        copy_warned(&documents, &dir),
+        (1, first),
+        "the edited file alone, with the same warnings"
+    );
+}
+
+/// `rule:types/a-replaced-value-is-changed-in-place`: after every kind of
+/// edit, the warnings the editor gives from its kept parts are the ones a
+/// lowering of the whole program gives.
+#[test]
+fn the_copy_warnings_from_parts_equal_a_whole_lowering_after_every_kind_of_edit() {
+    let dir = warned("warnings-kinds");
+    let documents = Documents::new();
+    copy_warned(&documents, &dir);
+    let edits: [(&str, &str, &str); 7] = [
+        ("labels.nvs", "'shop'", "'the shop'"),
+        ("prices.nvs", "$price * 2", "$price * 3"),
+        (
+            "prices.nvs",
+            "final class Prices {",
+            "final class Prices {\n    // Prices.",
+        ),
+        ("lists.nvs", "$x > 5", "$x > 50"),
+        ("app.nvs", "$price < 10)) ?? 0", "$price < 20)) ?? 0"),
+        (
+            "app.nvs",
+            "$notes[] = $x;\n",
+            "$notes[] = $x;\n        $notes[] = $x;\n",
+        ),
+        (
+            "prices.nvs",
+            "    public static function isSmall",
+            "    public static function triple(int $price): int {\n        return $price * 3;\n\
+             \x20   }\n\n    public static function isSmall",
+        ),
+    ];
+    for (at, (file, from, to)) in edits.into_iter().enumerate() {
+        let path = dir.at(file);
+        let text = std::fs::read_to_string(&path).expect("the file to edit reads");
+        assert!(text.contains(from), "edit {at} finds `{from}` in {file}");
+        dir.write(file, &text.replacen(from, to, 1));
+        documents.mark(&path);
+        let (_, parts) = copy_warned(&documents, &dir);
+        let (whole, fresh) = copy_warned(&Documents::new(), &dir);
+        assert_eq!(whole, 4, "a fresh analysis lowers every file");
+        assert_eq!(parts, fresh, "edit {at} to {file} warns as a whole lowering");
+    }
+}
+
 #[test]
 fn a_member_edit_rebuilds_only_its_own_files_signature_part() {
     let (dir, documents) = settled("signature-member");

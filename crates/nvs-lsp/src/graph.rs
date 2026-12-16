@@ -72,9 +72,22 @@
 //! row: a body edit anywhere computes them once, and a request on an
 //! unchanged tree computes neither. [`Graph::warning_work`] counts each.
 //!
-//! **Declined, for now:** the copy warnings as a fold of per-file parts. The
-//! ownership pass reads the callees' bodies across files, so a part would
-//! need the bodies each function's warnings read recorded per function.
+//! # Decision: the copy warnings come from each file's lowered part
+//!
+//! When the copy and form warnings are computed again, the program is
+//! lowered through the one lowering entry `nvs check` uses, with the parts the
+//! last lowering of the same entry kept. Each part is keyed by the inputs of
+//! `nvs check`'s lowering keys but the store's environment: every row of the
+//! program, the file's id and text, and whether it is the entry. A part also
+//! carries a digest of what its functions assumed of the functions they
+//! reach, so the link lowers again what a moved callee reached, and lowers
+//! the whole program where it cannot tell. A body edit therefore lowers its
+//! own file. The parts stay in memory and are never written.
+//!
+//! The parts are kept per entry, not per file across entries. The link needs
+//! the program's file order and its lent bodies, which are one program's, and
+//! a file's key covers every row of its program, so two entries over
+//! different files share no key.
 //!
 //! # What it costs
 //!
@@ -269,11 +282,38 @@ pub(crate) struct Digests {
     texts: Arc<FxHashMap<SourceId, [u8; 32]>>,
 }
 
-/// The unused-`use` warnings and the copy warnings of each entry.
+/// The unused-`use` warnings and the copy warnings of each entry, and the
+/// lowered parts its copy warnings came from.
 #[derive(Debug, Default)]
 struct Warnings {
     uses: Kept,
     copies: Kept,
+    /// The lowered part of each file of each entry's program, under the keys
+    /// [`part_keys`] gives, and the program's lent bodies. A body edit lowers
+    /// its own file and links the others' parts.
+    parts: FxHashMap<SourceId, nvs_ir::lower::Reusable>,
+}
+
+/// The key of each file's lowered part in the editor, one per file of
+/// `files` in program order: BLAKE3 over every row of the program with what
+/// every file shares, the file's id, its text digest and whether it is the
+/// entry. These are the inputs of `nvs check`'s lowering keys but the store's
+/// environment, which one process never changes, and a file's id names it in
+/// this process as its canonical path does on disk.
+fn part_keys(digests: &Digests, files: &[SourceId]) -> Vec<[u8; 32]> {
+    files
+        .iter()
+        .enumerate()
+        .map(|(at, id)| {
+            let mut hasher = blake3::Hasher::new();
+            hasher.update(b"nvs editor lowered part\0");
+            hasher.update(digests.whole.as_bytes());
+            hasher.update(&id.index().to_le_bytes());
+            hasher.update(digests.texts.get(id).unwrap_or(&[0; 32]));
+            hasher.update(&[u8::from(at == 0)]);
+            *hasher.finalize().as_bytes()
+        })
+        .collect()
 }
 
 /// One kind of warning per entry, each with the key it was computed under.
@@ -868,21 +908,45 @@ impl Graph {
     /// The copy and form warnings of `entry`, kept while the text of every
     /// file of its program and every row are what they were. Every check
     /// output, and so the lowering, is a function of those.
+    ///
+    /// Where they are not kept, `compute` gives them. It takes each file's
+    /// part key, one per file of `files` in program order, and the parts the
+    /// last lowering of `entry`'s program kept. It gives the warnings and the
+    /// parts of its own lowering, which replace the kept ones. `None` drops
+    /// them, as a lowering that failed does. An entry the request did not load has no key: its
+    /// warnings and parts are computed and not kept.
     pub(crate) fn copy_warnings(
         &mut self,
         digests: Option<&Digests>,
         entry: SourceId,
-        compute: impl FnOnce() -> Vec<Diagnostic>,
+        files: &[SourceId],
+        compute: impl FnOnce(
+            Option<&[[u8; 32]]>,
+            Option<&nvs_ir::lower::Reusable>,
+        ) -> (Vec<Diagnostic>, Option<nvs_ir::lower::Reusable>),
     ) -> Vec<Diagnostic> {
-        let key = digests
-            .filter(|digests| digests.texts.contains_key(&entry))
-            .map(|digests| {
-                let mut hasher = blake3::Hasher::new();
-                hasher.update(digests.program.as_bytes());
-                hasher.update(&entry.index().to_le_bytes());
-                hasher.finalize()
-            });
-        self.warnings.copies.get_or(entry, key, compute)
+        let digests = digests.filter(|digests| digests.texts.contains_key(&entry));
+        let key = digests.map(|digests| {
+            let mut hasher = blake3::Hasher::new();
+            hasher.update(digests.program.as_bytes());
+            hasher.update(&entry.index().to_le_bytes());
+            hasher.finalize()
+        });
+        let keys = digests.map(|digests| part_keys(digests, files));
+        let parts = &mut self.warnings.parts;
+        self.warnings.copies.get_or(entry, key, || {
+            let kept = keys.as_ref().and_then(|_| parts.get(&entry));
+            let (warnings, now) = compute(keys.as_deref(), kept);
+            match now.filter(|_| keys.is_some()) {
+                Some(now) => {
+                    parts.insert(entry, now);
+                }
+                None => {
+                    parts.remove(&entry);
+                }
+            }
+            warnings
+        })
     }
 
     /// How many times the unused-`use` warnings and the copy warnings of an
@@ -1375,6 +1439,7 @@ impl Graph {
             self.stamps.remove(&id);
             self.warnings.uses.by_entry.remove(&id);
             self.warnings.copies.by_entry.remove(&id);
+            self.warnings.parts.remove(&id);
         }
         if self.settled_len == 0 || self.known() > self.settled_files {
             self.take_size();

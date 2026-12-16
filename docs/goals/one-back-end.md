@@ -38,7 +38,7 @@ stages:
     context: [crates/nvs-cli/src/back_end.rs, crates/nvs-cli/src/cache/per_file/record.rs, crates/nvs-ir/src/lower/by_file.rs, crates/nvs-ir/src/lower/reuse.rs, crates/nvs-cli/tests/start_cost.rs]
   - id: 9
     title: "the editor takes its copy and form warnings from per-file parts"
-    status: open
+    status: done
     context: [crates/nvs-lsp/src/document.rs, crates/nvs-lsp/src/graph.rs, crates/nvs-lsp/tests/graph.rs, docs/rules/ide/one-change-graph-answers-every-caller.md]
   - id: 10
     title: "the website says which commands got faster"
@@ -438,6 +438,18 @@ the file of `test body`, and `check body` and `check comment` stay red for the s
 So `check` joins that goal's `flat-test` (`--max-flat run,test,check`), and its stage 8 adds
 `check` back to `flat-commands`, which lists `lsp` alone here.
 
+**How the editor keeps its parts (stage 9, decided in its session).** The graph keeps one
+`nvs_ir::lower::Reusable` per entry (`Warnings::parts`, `crates/nvs-lsp/src/graph.rs`), not one part
+per file shared by every entry, as § *Warnings come from the parts* first said. The link needs the
+program's file order and its lent bodies, which belong to one program. A file's key covers every row
+of its program and whether it is the entry, so two entries over different files never share a key,
+and a shared table would save nothing. Each key is BLAKE3 over the program's rows (`Digests::whole`),
+the file's id, its text digest and the entry flag (`part_keys`). Each stub carries
+`Function::check_digest`, as `nvs check`'s do. Where the link gives up, the editor lowers the whole
+program in the same call, since it has every file's facts. Memory: one part per file per entry
+analysed, freed when the entry leaves the tree or the graph is dropped. Cost: one formatting of each
+function lowered now, for its digest.
+
 **Rule rewrites, each in the stage that lands its code, mirrored with `bun nv rules --render`.**
 - Stage 5, `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md:107`-`:109` ("every
   caller that lowers the whole program, `nvs check`, `nvs test` and the editor") and `:119`
@@ -743,27 +755,30 @@ whole; `crates/nvs-ir/src/lower/by_file.rs:1`-`:60` and `:169`-`:260`.
 Reads: `crates/nvs-lsp/src/document.rs:2240`-`:2362`; `crates/nvs-lsp/src/graph.rs:840`-`:895`;
 `crates/nvs-lsp/tests/graph.rs:410`-`:450`.
 
-- [ ] `crates/nvs-lsp/src/graph.rs:871`: `copy_warnings` keeps one lowered part per file, keyed as
+- [x] `crates/nvs-lsp/src/graph.rs:871`: `copy_warnings` keeps one lowered part per file, keyed as
   § *Warnings come from the parts* says and shared by every entry, and folds an entry's warnings from
-  its files' parts. `rule:ide/one-change-graph-answers-every-caller`.
-- [ ] `crates/nvs-lsp/src/document.rs:2327`: `copy_warnings` lowers through the one entry with the
+  its files' parts. `rule:ide/one-change-graph-answers-every-caller`. Kept per entry, not shared
+  (§ *How the editor keeps its parts*).
+- [x] `crates/nvs-lsp/src/document.rs:2327`: `copy_warnings` lowers through the one entry with the
   graph's parts, so a body edit lowers its own file; the caller at `:2263` passes them. Then
   `cargo build` and `cargo clippy --all-targets -- -D warnings`.
-- [ ] `crates/nvs-lsp/src/session.rs:1`: the bytes per kept part, from stage 1's figure, in the module
+- [x] `crates/nvs-lsp/src/session.rs:1`: the bytes per kept part, from stage 1's figure, in the module
   doc's memory table.
-- [ ] `crates/nvs-lsp/tests/graph.rs:440`: `a_body_edit_lowers_one_file_for_the_copy_warnings` and
+- [x] `crates/nvs-lsp/tests/graph.rs:440`: `a_body_edit_lowers_one_file_for_the_copy_warnings` and
   `the_copy_warnings_from_parts_equal_a_whole_lowering_after_every_kind_of_edit`. Then run the check
   `editor-warnings` once, by its test names, and `cargo test --test incremental
-  a_cached_analysis_reports` and `cargo test --test lsp_zero_growth` once each.
-- [ ] `docs/rules/ide/one-change-graph-answers-every-caller.md:46`: the stage 9 rewrite. Then
+  a_cached_analysis_reports` and `cargo test --test lsp_zero_growth` once each. All green.
+- [x] `docs/rules/ide/one-change-graph-answers-every-caller.md:46`: the stage 9 rewrite. Then
   `bun nv rules --render`.
-- [ ] `tools/nv/cmd/work-matrix.ts:1`: the check `flat-commands` is green
+- [x] `tools/nv/cmd/work-matrix.ts:1`: the check `flat-commands` is green
   (`bun nv work-matrix --copies 1,16 --max-flat lsp`; `run` and `test` left the list in
   stage 5, `watch` in stage 6 and `check` in stage 8, § *The floor bound*), and it joins the floor
   with this stage, as § *The floor bound* says. A `flat-<command>` floor check that work-matrix's
   stage 4 added for one of these commands leaves the floor in the same slice, since `flat-commands`
   covers it. A goal check `flat-test`, `flat-watch` or `flat-check` of this goal is a subset of it and
   never joins the floor.
+  Green on a release build of this tree. The floor's `flat-lsp` ran the same command and left the
+  floor; `flat-commands` carries `floor: true` and joins it when the goal is reached.
 
 ### 10. the website says which commands got faster
 
@@ -788,46 +803,40 @@ No `Core` member, flag or setting moves. The goal owes three `faster` entries an
 
 ### State
 
-Stages 1 to 8 are done. `flat-commands` lists `lsp` alone: `run` and `test` moved in stage 5,
+Stages 1 to 9 are done. `flat-commands` lists `lsp` alone: `run` and `test` moved in stage 5,
 `watch` in stage 6 and `check` in stage 8, each to edit-served-in-200ms, whose stage 8 adds them
-back (§ *The floor bound*).
+back (§ *The floor bound*). It ran green on a release build of this tree, and the floor's
+`flat-lsp`, the same command, left `docs/goals/README.md`'s floor.
 
-Stage 8 landed in `2dc728da52`. `nvs check` with a store links its own check parts
-(`back_end::lower_for_check`, `crates/nvs-cli/src/back_end.rs`), keyed under `nvs check\0` by
-`record::Lowers::Check` (`crates/nvs-cli/src/cache/per_file/record.rs`). Each stub carries
-`Function::check_digest` (`crates/nvs-ir/src/ir.rs`). It lowers whole and stores every part where
-none is found or the link gives up, decoding every file's facts first (`fold_pending_facts`,
-`main.rs`). With no store it keeps `warnings_by_file`. `cache/per_file/warnings.rs` is deleted. The
-three `check-warnings` tests, `a_warm_check_lowers_no_unchanged_file` (now one file lowered after
-the edit) and the `CHECK` bound test ran green once; clippy is green. `CHECK`'s bound is 110.5 bytes
-per source byte and 5.1 allocations per token (measured 100.43 and 4.58). `flat-check` ran red for
-later goals' columns and moved (§ *The floor bound*, the paragraph on `flat-check`).
+Stage 9 landed in one commit after `c1506d68e8`. The editor's copy warnings
+(`copy_warnings`, `crates/nvs-lsp/src/document.rs`) lower through
+`nvs_ir::lower::lower_program_reusing` with the parts the graph keeps per entry
+(`Warnings::parts` and `part_keys`, `crates/nvs-lsp/src/graph.rs`), and lower the whole program
+where nothing is kept or the link gives up. § *How the editor keeps its parts* says why per entry.
+The two `editor-warnings` tests, `a_cached_analysis_reports_what_a_fresh_one_does_after_every_kind_of_edit`
+and `lsp_zero_growth` ran green once; clippy is green. The rule rewrites of
+`one-change-graph-answers-every-caller` and the packaging fragment's facts sentence are rendered.
 
 ### Next
 
-Stage 9, the editor's copy warnings from per-file parts, as the stage's items say:
-- `crates/nvs-lsp/src/graph.rs:840`-`:895` (`copy_warnings`, the graph's cache) and
-  `crates/nvs-lsp/src/document.rs:2240`-`:2362` (`copy_warnings`, which calls `lower_program`
-  at about `:2346`). The editor's parts stay in memory, keyed as § *Warnings come from the parts*
-  says. Reuse the check's pattern: `Program::reusable(keys, |name| check_digest)` after a whole
-  lowering, `lower_program_reusing(.., Some((keys, &reusable)))` after an edit, and
-  `Warned::of_program` for the rows. `nvs-lsp` cannot call `nvs-cli`'s `back_end`, so it calls
-  `nvs_ir::lower::lower_program_reusing` itself; check whether
-  `only_the_back_end_lowers_emits_and_places_a_program` scans `nvs-lsp` (it scans `nvs-cli/src`
-  alone).
-- `crates/nvs-lsp/tests/graph.rs:410`-`:450` for the two tests of `editor-warnings`.
-- `flat-commands` (`--max-flat lsp`): the editor's `body` row edits `src/C1/Publish.nvs`, whose
-  lending give-up lowers the whole program for the check and the test. Expect the same for the
-  editor, and move `lsp` the same way if so; then `flat-commands` lists no command, so read
-  § *The floor bound* on how it still joins the floor.
+Stage 10, the website (`website/src/data/changes.json`), as its items say:
+- The three `faster` entries of § *What the goal owes the website*: `tools:cli/nvs-test`,
+  `tools:cli/nvs-check` and `tools:editor/nvs-lsp`, `breaking: false`, each held to AGENTS.md
+  § *Text an end user reads*. Read an existing `faster` entry in `changes.json` for the shape.
+- `bun nv site --check stale`, then reread and `bun nv site --stamp` each page it names, then
+  `site --check changes` and `review`.
+- `bun nv proofs --owed --goal one-back-end` names nothing; then the check `proofs`.
+
+Then stage 11, a close (not a full gate unless the pack names it): build, this goal's tests by
+name, `bun nv close --goal one-back-end`.
 
 **A trap the tests met:** the first command on a new data folder writes the folder's `nvs.toml`,
 and every later command reads it, so the second command's keys (records and parts) all miss. A
 test that counts a warm run sets the data folder up first (`set_up_data`, `start_cost.rs`).
 
-Expected red, for stage 11's gate, from this session's change: none expected. A test that pins
-`nvs check --count`'s `lowered=` after an edit at every file now sees fewer; the count is the new
-truth.
+Expected red, for stage 11's gate, from this session's change: none expected. The editor's
+`work.lowered` after a body edit is now the files it lowered, not every file of the program; a test
+that pins the old figure sees fewer, and the count is the new truth.
 
 Expected red, for stage 11's gate: a test that pins a no-store compile's counts from the JIT
 (`placed=0`, or `functions=` equal to `emitted=` under `NOVIS_NO_FILE_CACHE`) now sees pieces
