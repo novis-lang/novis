@@ -227,6 +227,7 @@ use nvs_syntax::{check_declarations, parse_file};
 mod agent;
 mod api_diff;
 mod ast;
+mod back_end;
 mod build;
 mod bundle;
 mod cache;

@@ -3126,6 +3126,31 @@ impl Compiler {
         self.debug.is_none() && !self.counts && !nvs_codegen::is_checking_types()
     }
 
+    /// The server's settings for the back end ([`crate::back_end`]): no test code, a manifest
+    /// of kind `serve` and writes after the swap. Under `incremental`, each function's code
+    /// and each file's lowering are kept and placed per file. The debugger, coverage counts
+    /// and the type checks each lower the whole program.
+    fn back_end_settings(&self) -> crate::back_end::Settings {
+        use crate::back_end::Whole;
+        let whole = if self.debug.is_some() {
+            Some(Whole::Debugger)
+        } else if self.counts {
+            Some(Whole::Coverage)
+        } else if nvs_codegen::is_checking_types() {
+            Some(Whole::TypeChecks)
+        } else {
+            None
+        };
+        crate::back_end::Settings {
+            kind: crate::back_end::Kind::Serve,
+            tests: false,
+            placement: crate::back_end::Placement::PerFileWhenKept,
+            keep: self.revalidation().incremental,
+            writes: crate::back_end::Writes::AfterSwap,
+            whole,
+        }
+    }
+
     /// The compile of `written` from its manifest, where this compiler reads manifests
     /// ([`Self::reading_manifests`]), keeps nothing for the path yet, and every read the
     /// manifest names is unchanged. `real` is the entry file's path through every link.
@@ -3320,10 +3345,8 @@ impl Compiler {
         // Where no lowering is kept in memory, each file's lowered part comes from the store,
         // so the check decodes the expression facts only of the files the store has no part
         // for. A debugged, counted or checked build lowers the whole program, so it wants all.
-        looked.lowers_parts = self.revalidation().incremental
-            && self.debug.is_none()
-            && !self.counts
-            && !nvs_codegen::is_checking_types()
+        let settings = self.back_end_settings();
+        looked.lowers_parts = settings.reuses_parts()
             && !self
                 .kept_for(written)
                 .is_some_and(|kept| kept.holds_lowering());
@@ -3410,240 +3433,82 @@ impl Compiler {
                     "`{path}` could not be compiled; see the errors above"
                 ))
             };
-            let whole = |checked: &crate::Checked| {
-                let files = checked.program_files();
-                let lower = || {
-                    nvs_ir::lower::lower_program(
-                        nvs_ir::lower::ENTRY_SCRIPT_LABEL,
-                        &files,
-                        &checked.exprs,
-                        &checked.interner,
-                        &checked.enums,
-                        &checked.layouts,
-                    )
-                };
-                if self.debug.is_some() {
-                    nvs_ir::lower::with_debug_slots(|| crate::in_place::lower(lower))
-                } else {
-                    crate::in_place::lower(lower)
-                }
-            };
-            let files = checked.program_files();
-            let file_count = files.len();
-            let texts = crate::cache::unit_digests(&files);
-            let incremental = self.revalidation().incremental;
-            let kept = if incremental {
-                self.kept_for(written)
-            } else {
-                None
-            };
-            // Under `incremental`, each file is lowered under a key over its text
-            // and every row of the program, and a file whose key the last compile
-            // kept is linked from its stubs. A debugged, counted or checked build
-            // lowers the whole program, as a program with no rows hash does.
-            let canonical: Vec<Option<PathBuf>> = files
-                .iter()
-                .map(|file| crate::cache::record::part_path(file.src, &checked.extensions))
-                .collect();
-            let keys = rows
-                .filter(|_| {
-                    incremental
-                        && self.debug.is_none()
-                        && !self.counts
-                        && !nvs_codegen::is_checking_types()
-                })
-                .map(|rows| {
-                    crate::cache::record::lowering_keys(
-                        rows,
-                        self.env(),
-                        &checked.grants,
-                        &files,
-                        &texts,
-                        &canonical,
-                    )
-                });
-            let ids: Vec<nvs_diagnostics::SourceId> =
-                files.iter().map(|file| file.src.id()).collect();
-            drop(files);
+            let kept = self.kept_for(written).filter(|_| settings.keep);
             let cache = shared(&self.cache).clone();
-            let part_files: Option<Vec<crate::cache::record::PartFile<'_>>> = ids
-                .iter()
-                .zip(&canonical)
-                .map(|(id, path)| Some((*id, path.as_deref()?)))
-                .collect();
-            // With no lowering kept in memory, as in a new process or after a start from
-            // the manifest, each file's lowered part comes from the store. Where the check
-            // found the parts, it decoded the facts only of the files they lack, so the
-            // lowering reads exactly those parts, or every file's facts are decoded first.
-            let holds_lowering = kept
-                .as_deref()
-                .is_some_and(crate::cache::Kept::holds_lowering);
-            let found = found
-                .zip(keys.as_deref())
-                .filter(|_| !holds_lowering)
-                .and_then(|(found, keys)| found.reusable_under(keys));
-            if found.is_none() {
-                complete(&mut checked)?;
-            }
-            let stored = found.or_else(|| {
-                keys.as_deref()
-                    .zip(cache.as_ref())
-                    .zip(part_files.as_deref())
-                    .filter(|_| !holds_lowering)
-                    .and_then(|((keys, cache), part_files)| {
-                        crate::cache::record::reusable(cache, keys, part_files)
-                    })
-            });
-            let reusable = kept
-                .as_deref()
-                .filter(|_| holds_lowering)
-                .map(crate::cache::Kept::reusable)
-                .or(stored.as_ref());
-            let files = checked.program_files();
-            let reused = keys.as_deref().zip(reusable).and_then(|(keys, reusable)| {
-                crate::in_place::lower(|| {
-                    nvs_ir::lower::lower_program_reusing(
-                        nvs_ir::lower::ENTRY_SCRIPT_LABEL,
-                        &files,
-                        &checked.exprs,
-                        &checked.interner,
-                        &checked.enums,
-                        &checked.layouts,
-                        keys,
-                        reusable,
-                    )
-                })
-            });
-            drop(files);
-            let (lowered, count, stubs) = match reused {
-                Some((program, count)) => (program, count, true),
-                None => {
-                    complete(&mut checked)?;
-                    (whole(&checked), file_count, false)
-                }
+            let stop = || self.outdated(under);
+            let served = || served_of(program, &answers, &reads, &listed);
+            // The program's manifest, written after the swap, so the next start of it
+            // unchanged reads this compile's work ([`Self::whole_hit`]).
+            let reads_whole = self.manifests.get().filter(|_| self.reads_whole());
+            let input = crate::back_end::Input {
+                source,
+                rows,
+                found,
+                records,
+                cache: cache.as_ref(),
+                kept: kept.as_deref(),
+                env: self.env(),
+                complete: &mut complete,
+                stop: &stop,
+                manifest: reads_whole.map(|config| crate::back_end::Manifest {
+                    entry: written,
+                    looked: &looked,
+                    config,
+                    served: &served,
+                }),
             };
-            // A stop point after the lowering. The caller reads the stop from
-            // `wanted` again, so this error is never reported.
-            if self.outdated(under) {
-                return Err(String::new());
-            }
-            let id: Arc<str> = nvs_config::cache::program_id(&texts, self.env())
-                .to_string()
-                .into();
-            let compile = |lowered: &nvs_ir::Program| {
-                crate::cache::unit_for_kept(
-                    lowered,
-                    source,
-                    cache.as_ref(),
-                    kept.as_deref(),
-                    incremental,
-                )
-            };
-            // A stub the code generator must emit, or any other failure of a
-            // program with stubs, lowers the whole program and compiles again.
-            let built = compile(&lowered);
-            let (lowered, count, built) = match built {
-                Err(_) if stubs => {
-                    complete(&mut checked)?;
-                    let lowered = whole(&checked);
-                    let built = compile(&lowered);
-                    (lowered, file_count, built)
-                }
-                built => (lowered, count, built),
-            };
-            built
-                .map(|built| {
-                    let crate::cache::Built {
-                        unit,
-                        work,
-                        mut kept,
-                        pending,
-                        ..
-                    } = built;
-                    let mut records = records;
-                    if let (Some(kept), Some(keys)) = (kept.as_mut(), keys.as_deref()) {
-                        kept.keep_lowering(&lowered, keys);
-                        // The part of each file lowered now, and the program's, are
-                        // written after the swap, for the next process.
-                        if count > 0
-                            && let (Some(cache), Some(part_files)) =
-                                (cache.as_ref(), part_files.as_deref())
-                        {
-                            let whole = count == file_count;
-                            crate::cache::record::prepare_parts(
-                                records.get_or_insert_with(|| {
-                                    crate::cache::record::Records::new(cache)
-                                }),
-                                kept.reusable(),
-                                keys,
-                                part_files,
-                                |key| whole || !reusable.is_some_and(|before| before.holds(key)),
-                            );
-                        }
-                    }
-                    // Under `incremental` the unit's code is held for the next
-                    // compile of this path; without it, whatever was held is freed.
-                    self.keep(written, kept);
-                    let debug = self.debug.as_ref().and_then(|debugger| {
-                        let unit = debug_unit(&unit, &lowered, &checked.map, crate::dap::file_key)?;
-                        debugger.load(&unit);
-                        Some((debugger.clone(), unit))
-                    });
-                    let coverage = self.counts.then(|| {
-                        let probes = crate::coverage::Probes::of(&lowered);
-                        crate::coverage::Sites::of(probes, &checked.map).table()
-                    });
-                    // The program's manifest, written after the swap, so the next start of
-                    // it unchanged reads this compile's work ([`Self::whole_hit`]).
-                    let reads_whole = self.manifests.get().filter(|_| self.reads_whole());
-                    let manifest = reads_whole.zip(cache.as_ref()).and_then(|(config, cache)| {
-                        let unit = crate::cache::kept_key(&lowered, source, cache, incremental)?;
-                        crate::whole::prepare(
-                            cache,
-                            "serve",
-                            crate::whole::Start {
-                                entry: written,
-                                looked: &looked,
-                                config,
-                                checked: &checked,
-                                compiled: Some(crate::whole::Compiled {
-                                    program: &lowered,
-                                    unit,
-                                }),
-                                id: id.to_string(),
-                                tests: Vec::new(),
-                                bundled: crate::whole::Bundled::default(),
-                                served: Some(served_of(program, &answers, &reads, &listed)?),
-                            },
-                        )
-                        .ok()
-                    });
-                    Arc::new(Compiled {
-                        unit: Arc::new(unit),
-                        routes: Arc::new(nvs_types::crossing::runtime_routes(&checked.exprs)),
-                        id,
-                        debug,
-                        coverage,
-                        query_sites: query_sites(&lowered, &checked.map),
-                        copy_sites: copy_sites(&lowered, &checked.map),
-                        work,
-                        checked: checked_files,
-                        lowered: count,
-                        pending: Mutex::new(pending),
-                        records: Mutex::new(records),
-                        manifest: Mutex::new(manifest),
-                        whole: reads_whole.map(|_| Whole::Miss(why.clone())),
-                        files: Mutex::default(),
-                        used: AtomicBool::new(false),
-                    })
-                })
-                .map_err(|error| {
+            let output = match crate::back_end::compile(&mut checked, settings, input) {
+                Ok(output) => output,
+                Err(crate::back_end::Error::Message(message)) => return Err(message),
+                Err(crate::back_end::Error::Codegen(error)) => {
                     // A compile the code generator stopped is not a failure.
                     if !self.outdated(under) {
                         crate::report_internal(format!("`{path}`: {error}"));
                     }
-                    format!("`{path}` could not be compiled; see the errors above")
-                })
+                    return Err(format!(
+                        "`{path}` could not be compiled; see the errors above"
+                    ));
+                }
+            };
+            let crate::back_end::Output {
+                unit,
+                lowered,
+                count,
+                id,
+                work,
+                kept,
+                owed,
+            } = output;
+            // Under `incremental` the unit's code is held for the next compile of this path;
+            // without it, whatever was held is freed.
+            self.keep(written, kept);
+            let debug = self.debug.as_ref().and_then(|debugger| {
+                let unit = debug_unit(&unit, &lowered, &checked.map, crate::dap::file_key)?;
+                debugger.load(&unit);
+                Some((debugger.clone(), unit))
+            });
+            let coverage = self.counts.then(|| {
+                let probes = crate::coverage::Probes::of(&lowered);
+                crate::coverage::Sites::of(probes, &checked.map).table()
+            });
+            Ok(Arc::new(Compiled {
+                unit: Arc::new(unit),
+                routes: Arc::new(nvs_types::crossing::runtime_routes(&checked.exprs)),
+                id,
+                debug,
+                coverage,
+                query_sites: query_sites(&lowered, &checked.map),
+                copy_sites: copy_sites(&lowered, &checked.map),
+                work,
+                checked: checked_files,
+                lowered: count,
+                pending: Mutex::new(owed.pending),
+                records: Mutex::new(owed.records),
+                manifest: Mutex::new(owed.manifest),
+                whole: reads_whole.map(|_| Whole::Miss(why.clone())),
+                files: Mutex::default(),
+                used: AtomicBool::new(false),
+            }))
         };
         let backend = || match under {
             Some(started) => nvs_codegen::stopping(self.stop_test(started), backend),
