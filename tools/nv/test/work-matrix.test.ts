@@ -216,6 +216,14 @@ describe("bun nv work-matrix", () => {
       ]);
     });
 
+    test("a run reads four stored files per loaded file and three per program, and no more", () => {
+      const at = (reads: number) => `loaded=32 checked=1 lowered=1 emitted=1 store_reads=${reads} store_writes=36`;
+      expect(flatFailures(rowsOf({ "run body": [at(129), at(129)], "run comment": [at(131), at(131)] }), [1, 16], ["run"])).toEqual([]);
+      expect(flatFailures(rowsOf({ "run body": [at(129), at(132)], "run comment": [at(129), at(129)] }), [1, 16], ["run"])).toEqual([
+        "run body at 16: store_reads is 132, above the stored files of each loaded file (131)",
+      ]);
+    });
+
     test("a long-lived process keeps every column equal but stat, which its first row's files bound", () => {
       const first = ["checked=81 lowered=81", "checked=1281 lowered=1281"];
       const body = ["parsed=1 checked=1 lowered=1 emitted=1 stat=81", "parsed=1 checked=1 lowered=1 emitted=1 stat=1281"];

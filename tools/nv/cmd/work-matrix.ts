@@ -79,7 +79,9 @@
 // - `--max-flat <commands>`: runs only those commands, needs two sizes, and judges their `body` and
 //   `comment` rows. A new process (`check`, `run`, `test`) keeps `checked`, `lowered`, `emitted` and
 //   `store_writes` equal at both sizes, and counts `parsed`, `read`, `stat`, `store_reads`, `records`
-//   and `placed` at most once per loaded file and listed directory. A long-lived process (`serve`,
+//   and `placed` at most once per loaded file and listed directory. `store_reads` counts each
+//   stored file a loaded file has instead: its record list and record, and its lowered part and
+//   code entry where the command reads them (`STORE_READS_PER_FILE`). A long-lived process (`serve`,
 //   `watch`, `lsp`) keeps every column equal but `stat`, which is at most once per loaded file and
 //   listed directory: the check a watcher takes because it can drop events. A row that prints no
 //   `loaded` is bounded by the files its command's first row checked at that size, which is the
@@ -424,6 +426,22 @@ const NEW_PROCESS = new Set<Command>(["check", "run", "test"]);
 const NEW_EQUAL: readonly Column[] = ["checked", "lowered", "emitted", "store_writes"];
 /** The columns a new process may count once per loaded file and listed directory. */
 const NEW_PER_FILE: readonly Column[] = ["parsed", "read", "stat", "store_reads", "records", "placed"];
+/**
+ * The store entries a new process reads per loaded file. A file's check record is two: the key's
+ * list of records, one per read set, and the record (`nvs_lsp::records::put`). Every command that
+ * lowers reads the file's lowered part as well, `check` too for its copy warnings, and `run` and
+ * `test` read the file's code entry. The four keys differ (the text, the reads, every row of the
+ * program, each function's code), so no two can be one entry.
+ */
+const STORE_READS_PER_FILE: Partial<Record<Command, number>> = { check: 3, run: 4, test: 4 };
+/** The store entries a new process reads once per program: the manifest, the hint and the program part. */
+const STORE_READS_ONCE = 3;
+
+/** The most a new process's `command` may count of `column`, for `most` loaded files and listed directories. */
+function perFileMost(command: Command, column: Column, most: number): number {
+  if (column !== "store_reads") return most;
+  return most * (STORE_READS_PER_FILE[command] ?? 1) + STORE_READS_ONCE;
+}
 
 /**
  * The files and directories a row may count once each: `loaded` and `listed` where the row prints
@@ -468,7 +486,10 @@ export function flatFailures(rows: Rows, sizes: number[], commands: readonly Com
           const v = num(counts, c);
           if (v === null) continue;
           if (most === null) failures.push(`${row} at ${n}: ${c} has no file count to be bounded by`);
-          else if (v > most) failures.push(`${row} at ${n}: ${c} is ${v}, above one per loaded file and listed directory (${most})`);
+          else if (v > perFileMost(command, c, most)) {
+            const what = c === "store_reads" ? "the stored files of each loaded file" : "one per loaded file and listed directory";
+            failures.push(`${row} at ${n}: ${c} is ${v}, above ${what} (${perFileMost(command, c, most)})`);
+          }
         }
       });
     }
