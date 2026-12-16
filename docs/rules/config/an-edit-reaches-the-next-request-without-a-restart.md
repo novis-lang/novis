@@ -49,11 +49,13 @@ reused. Only then does it swap the pointer, publishing only if nobody moved it s
 production server takes a change within `revalidate_freq` plus `settle`, and a watched development
 server within `settle` plus the compile.
 
-**A newer change stops the compile it outdates, and no other.** The compiler keeps one `wanted`
-generation, and every `nvs reload` that arrives raises it, because a reload asks for every program.
-A change a timed pass finds in one program stops only that program's compiles: it sets the stop flag
-of each compile of that path in flight (`Compiler::want_for`). A program that reads the changed file
-finds its own change in the same pass. A compile records the generation it started under and its
+**A newer change stops the compile it outdates, and no other.** A change a timed pass or an
+`nvs reload` finds in one program stops only that program's compiles of another disk: it sets the
+stop flag of each compile of that path in flight whose key differs from the one its own look spells
+(`Compiler::want_for`). A compile of the disk the look sees goes on, and the pass or the reload waits
+for it and its compare, so that compile is never paid twice. A program that reads the changed file
+finds its own change in the same pass. The compiler also keeps one `wanted` generation, which a
+watcher event raises. A compile records the generation it started under and its
 own flight, and `Compiler::outdated` is the one test of whether it must stop. Each stop point calls it: before each file's check, before and after the
 lowering, at each job the code generator's pool hands out, before the placement and before the swap.
 One function's machine-code compile is not interrupted, so a stop costs at most one function per pool
@@ -224,7 +226,8 @@ switch does not reach a server that mounts one.
   and a watch that fails falls back by itself, so nobody needs to turn watching off.
 - **Reading an event's kind.** Backends merge and reorder kinds, and the digests already decide.
 - **Letting the running compile finish and throwing it away.** A burst of saves then pays a whole
-  compile per save that nobody is served.
+  compile per save that nobody is served. A compile of the disk the caller sees is never stopped or
+  thrown away: the caller joins it.
 - **A bound on how many times a compile may be stopped.** It would report a healthy program as
   failed while somebody types.
 - **A deploy signal in production**: an `[opcache] apply` key, `nvs reload` as the only trigger, a

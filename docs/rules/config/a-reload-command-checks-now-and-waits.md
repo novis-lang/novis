@@ -68,21 +68,23 @@ Windows. An accept that fails is logged and the endpoint accepts again. The comm
 64 KiB of a reply, and a longer one is a failed server. It prints every text a server sent with its
 control characters escaped, so a reply cannot drive the terminal.
 
-**A reload during a check stops it, and every waiting reload shares one reply.** A reply only ever
-comes from the first check that began after the reload arrived and ran to its end, because a check
-that began earlier may have read the files before the caller's writes. A reload that arrives while a
-check runs, a timed pass or another reload's, raises the compiler's `wanted` generation, which
-stops every background compile
-(`rule:config/an-edit-reaches-the-next-request-without-a-restart`). The running check stops within
-one unit of work, keeps what it finished, and the next check starts at once. Every reload waiting
-replies from the check that ends. So a burst of N reloads finishes one check and stops at most N-1,
-each within one unit of work. A stopped check sends no reply, and a timed pass and a reload never
-wait for each other. A stopped check may have swapped a program or applied the configuration before
-it stopped, and the next check then finds nothing new there. So the reply that ends the chain counts
-each program a stopped check swapped and the next did not report, and keeps a configuration a stopped
-check applied. Where both report a program, the later one's result is the reply. Without that, every
-reply of a burst could say `programs: 0` while the edit serves. Cost: one stopped check's results
-kept on the checking thread until the next ends.
+**A reload joins a compile of the disk it sees, and every waiting reload shares one reply.** A reply
+only ever comes from the first check that began after the reload arrived and ran to its end, because
+a check that began earlier may have read the files before the caller's writes. A reload takes its own
+look at the disk. A compile running now, of a timed pass or of another reload's check, whose key
+matches that look is joined: the reload waits for it and its compare, and replies from it. A compile
+of a disk that moved since stops within one unit of work, and the reload compiles what it sees
+(`rule:config/an-edit-reaches-the-next-request-without-a-restart`). It never stops another
+program's compile. A reload that arrives while another reload's check runs takes that look first,
+then waits for the check to end, and the next check starts then. That check joins what the first one
+compiled, so a burst of N reloads pays each disk's compile once. Every reload waiting replies from
+the check that ends. The first check sends no reply. It may have swapped a program or applied the
+configuration, and the next check then finds nothing new there. So the reply that ends the chain
+counts each program an earlier check swapped and the next did not report, and keeps a configuration
+an earlier check applied. Where both report a program, the later one's result is the reply. Without
+that, every reply of a burst could say `programs: 0` while the edit serves. Cost: one look per
+loaded program for each reload that arrives during another reload's check, and one earlier check's
+results kept on the checking thread until the next ends.
 
 **The command.** `nvs reload [--config <path>]... [--data <dir>] [--json]` resolves the data folder
 as `nvs serve` does and reaches every endpoint in it, so several servers that share one data folder

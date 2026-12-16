@@ -72,9 +72,11 @@
 //!
 //! **Two reloads at once share one check.** A reply only comes from a check that began after the
 //! reload arrived, because an earlier one may have read the files before the caller wrote them.
-//! A reload that arrives while a reload's check runs stops it: the compiles of that check stop at
-//! their next unit ([`crate::script::Compiler::want`]), the next check starts at once, and every
-//! reload that arrived meanwhile shares that check and its reply ([`Rounds`]). A stopped check
+//! A reload that arrives while a reload's check runs takes its own look first: each compile of
+//! a disk that moved since stops at its next unit, and a compile of the disk it sees goes on
+//! ([`crate::script::Compiler::stop_moved`]). The next check starts once that one ends, and every
+//! reload that arrived meanwhile shares that check and its reply ([`Rounds`]). It joins what the
+//! first check compiled, so a compile of the disk the caller sees is paid once. The first check
 //! may have swapped a program already, so the reply that ends the chain counts that swap too
 //! ([`Carried::after`]). A timed
 //! check runs beside a reload: the configuration half waits on the one reload lock, and a program
@@ -323,10 +325,10 @@ fn answer(server: &Server, mut connection: Connection) {
     let reply = if line == REQUEST {
         if let Some(_slot) = Waiting::take(&server.waiting) {
             deadline.set(None);
-            // Raised before the round: a compile running now may have read the files before the
-            // caller wrote them, so it stops at its next unit.
-            server.process.compiler().want();
-            server.rounds.shared(|| server.checker.check())
+            let compiler = server.process.compiler();
+            server
+                .rounds
+                .shared(|| compiler.stop_moved(), || server.checker.check())
         } else {
             Arc::from(BUSY)
         }
@@ -977,17 +979,23 @@ impl Rounds {
     /// reply of the check this call waits for. A later check's reply also began after this call,
     /// so it answers too. A check that panics replies [`PANICKED`].
     ///
-    /// A reload that arrives while a check runs stops it: the check may have read the files
-    /// before the caller wrote them. The caller raises the compiler's `wanted` generation before
-    /// this call, so the check's compiles stop at their next unit, and `run` runs again at once
-    /// as the next check. Every reload waiting, the one that started it included, takes the
-    /// reply of the check that ends. That reply carries what each stopped check changed and the
-    /// next did not report again ([`Carried::after`]): a stopped check may have swapped a program
-    /// already, and the next check then finds nothing new there.
-    fn shared<T: Carried>(&self, run: impl Fn() -> T) -> Arc<str> {
+    /// A reload that arrives while a check runs first calls `stop`, its own look at the disk: a
+    /// compile of that check that read a disk which moved since stops at its next unit, and a
+    /// compile of the disk the look sees goes on. `run` then runs again as the next check, which
+    /// joins what the first one compiled. Every reload waiting, the one that started it
+    /// included, takes the reply of the check that ends. That reply carries what each earlier
+    /// check changed and the next did not report again ([`Carried::after`]): an earlier check may
+    /// have swapped a program already, and the next check then finds nothing new there.
+    fn shared<T: Carried>(&self, stop: impl Fn(), run: impl Fn() -> T) -> Arc<str> {
         let mut round = self.state.lock();
         round.arrived += 1;
         let mine = round.started + 1;
+        if round.running {
+            // Outside the lock: the look `stat`s every loaded file.
+            drop(round);
+            stop();
+            round = self.state.lock();
+        }
         loop {
             if round.finished >= mine {
                 return round.reply.clone();
@@ -1121,13 +1129,14 @@ mod tests {
         assert_eq!(read(&[b'x'; LINE + 10]), None, "longer than the line");
     }
 
-    /// A reload that arrives while a check runs stops that check, because the check may have
-    /// read the files before the caller wrote them. The next check starts at once, and every
-    /// reload replies from it, the one whose check was stopped included. The stopped check's
-    /// reply reaches nobody.
+    /// A reload that arrives while a check runs first takes its own look, which stops each
+    /// compile of a disk that moved, because the check may have read the files before the
+    /// caller wrote them. The next check starts once the first ends, and every reload replies
+    /// from it, the one whose check ran first included. The first check's reply reaches nobody.
     #[test]
-    fn reloads_that_arrive_during_a_check_stop_it_and_share_the_next_one() {
+    fn reloads_that_arrive_during_a_check_look_first_and_share_the_next_one() {
         let rounds = Arc::new(Rounds::default());
+        let looks = Arc::new(AtomicUsize::new(0));
         let (began, first_running) = crossbeam_channel::unbounded();
         let (release, hold) = crossbeam_channel::unbounded::<()>();
         let checks = Arc::new(AtomicUsize::new(0));
@@ -1135,15 +1144,18 @@ mod tests {
             let rounds = Arc::clone(&rounds);
             let checks = Arc::clone(&checks);
             std::thread::spawn(move || {
-                rounds.shared(|| {
-                    if checks.fetch_add(1, Ordering::SeqCst) == 0 {
-                        began.send(()).expect("the test waits");
-                        hold.recv().expect("the test releases the check");
-                        "stopped".to_owned()
-                    } else {
-                        "next".to_owned()
-                    }
-                })
+                rounds.shared(
+                    || panic!("no check runs before the first"),
+                    || {
+                        if checks.fetch_add(1, Ordering::SeqCst) == 0 {
+                            began.send(()).expect("the test waits");
+                            hold.recv().expect("the test releases the check");
+                            "stopped".to_owned()
+                        } else {
+                            "next".to_owned()
+                        }
+                    },
+                )
             })
         };
         first_running.recv().expect("the first check began");
@@ -1151,11 +1163,17 @@ mod tests {
             .map(|_| {
                 let rounds = Arc::clone(&rounds);
                 let checks = Arc::clone(&checks);
+                let looks = Arc::clone(&looks);
                 std::thread::spawn(move || {
-                    rounds.shared(|| {
-                        checks.fetch_add(1, Ordering::SeqCst);
-                        "next".to_owned()
-                    })
+                    rounds.shared(
+                        || {
+                            looks.fetch_add(1, Ordering::SeqCst);
+                        },
+                        || {
+                            checks.fetch_add(1, Ordering::SeqCst);
+                            "next".to_owned()
+                        },
+                    )
                 })
             })
             .collect();
@@ -1171,12 +1189,17 @@ mod tests {
             .collect();
         assert_eq!(
             replies, ["next"; 4],
-            "a reload replied from the check it stopped"
+            "a reload replied from the check that began before it"
+        );
+        assert_eq!(
+            looks.load(Ordering::SeqCst),
+            3,
+            "each reload that arrived during the check took its own look"
         );
         assert_eq!(
             checks.load(Ordering::SeqCst),
             2,
-            "one check stopped and the four reloads shared the next one"
+            "one check ran first and the four reloads shared the next one"
         );
     }
 
@@ -1184,11 +1207,11 @@ mod tests {
     #[test]
     fn a_check_that_panics_is_a_reply() {
         let rounds = Rounds::default();
-        let reply = rounds.shared(|| -> String { panic!("a check failed") });
+        let reply = rounds.shared(|| (), || -> String { panic!("a check failed") });
         let doc: serde_json::Value = serde_json::from_str(&reply).expect("the reply is JSON");
         assert_eq!(doc["config"], "error");
         assert_eq!(doc["refusals"][0]["kind"], "server");
-        assert_eq!(&*rounds.shared(|| "next".to_owned()), "next");
+        assert_eq!(&*rounds.shared(|| (), || "next".to_owned()), "next");
         let stopping: serde_json::Value = serde_json::from_str(STOPPING).expect("JSON");
         assert_eq!(stopping["stopping"], true);
     }

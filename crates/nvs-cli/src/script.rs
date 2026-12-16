@@ -1422,16 +1422,12 @@ impl Compiler {
         events.set(&files, &listed, &config, self.revalidation().freq);
     }
 
-    /// Raises the `wanted` generation: every background compile running now
-    /// is outdated and stops at its next stop point. Every `nvs reload` that
-    /// arrives calls it.
-    pub(crate) fn want(&self) {
-        self.wanted.fetch_add(1, Ordering::Relaxed);
-    }
-
-    /// Stops every background compile of `path` running now, at its next stop
-    /// point, and no other program's. A timed pass that finds a change in
-    /// `path`'s program calls it. A program that reads a changed file of
+    /// Stops every background compile of `path` running now under a key other
+    /// than `keep`, at its next stop point, and no other program's. `keep` is
+    /// the key the caller's own look at the disk spells, so a compile of the
+    /// disk the caller sees goes on, and the caller's [`Self::take`] waits for
+    /// it. A timed pass that finds a change in `path`'s program calls it, and
+    /// so does `nvs reload`'s look. A program that reads a changed file of
     /// another program finds its own change in the same pass.
     ///
     /// A compile that started on its own account, without a flight in the
@@ -1439,13 +1435,35 @@ impl Compiler {
     /// away at its end ([`Self::moved`]).
     ///
     /// **What it costs:** one walk of the unit table, on the check's thread,
-    /// once per change found.
-    fn want_for(&self, path: &Path) {
+    /// once per change found and once per program a reload looks at.
+    fn want_for(&self, path: &Path, keep: &UnitKey) {
         for (key, state) in shared(&self.units).iter() {
             if let CompileState::Compiling(flight) = state
                 && key.path() == path
+                && key != keep
             {
                 flight.stopped.store(true, Ordering::Relaxed);
+            }
+        }
+    }
+
+    /// The look an `nvs reload` takes when it arrives while another reload's
+    /// check runs (`rule:config/a-reload-command-checks-now-and-waits`). Every
+    /// loaded program is looked at, and each compile of a disk that moved
+    /// since stops at its next stop point ([`Self::want_for`]). A compile of
+    /// the disk this look sees goes on, and the next check joins its result.
+    ///
+    /// **What it costs:** one look per loaded program, on the reload's thread,
+    /// only for a reload that arrives during another reload's check.
+    pub(crate) fn stop_moved(&self) {
+        let held: Vec<(PathBuf, PathEntry)> = shared(&self.paths)
+            .iter()
+            .map(|(path, entry)| (path.clone(), *entry))
+            .collect();
+        for (written, entry) in held {
+            let path = written.to_string_lossy();
+            if let Ok(observed) = self.look(&path, &written, Some(entry)) {
+                self.want_for(&written, &self.key(&written, observed.content_hash));
             }
         }
     }
@@ -2282,11 +2300,11 @@ impl Compiler {
                 soonest = Some(soonest.map_or(wait, |soonest| soonest.min(wait)));
                 continue;
             }
-            // A change found: a compile of this program running now read an
-            // older disk, so it stops. This pass's own compile claims a new
-            // flight. Another program's compile goes on.
+            // A change found: a compile of this program running now of an
+            // older disk stops. A compile of the disk this pass sees goes on,
+            // and this pass waits for it. Another program's compile goes on.
             if changed {
-                self.want_for(&written);
+                self.want_for(&written, &self.key(&written, observed.content_hash));
             }
             let started = self.started();
             crate::steps::round_compile(|| {
@@ -2340,8 +2358,8 @@ impl Compiler {
         for (written, before) in held {
             let path = written.to_string_lossy().into_owned();
             let settled = loop {
-                // Recorded before the disk is read: a change that lands after
-                // this read raises `wanted`, and the compile below stops.
+                // Recorded before the disk is read: a watcher event that lands
+                // after this read raises `wanted`, and the compile below stops.
                 let started = self.started();
                 // Read again on every try: a timer pass may have moved the
                 // pointer, and a stale one would lose step 4's compare.
@@ -2351,6 +2369,10 @@ impl Compiler {
                 let Ok(observed) = self.look(&path, &written, Some(entry)) else {
                     break None;
                 };
+                // A compile running now of the disk this look sees is joined:
+                // `take` waits for it and its compare. One of an older disk
+                // stops at its next stop point, and `take` compiles this one.
+                self.want_for(&written, &self.key(&written, observed.content_hash));
                 crate::steps::round_compile(|| {
                     self.take(&path, &written, Some(entry), &observed, Some(started))
                 });
@@ -5589,8 +5611,8 @@ mod tests {
     /// an older disk, so it never swaps. The timed pass runs its compiles on
     /// its own thread, so the write is seen by an `nvs reload` that arrives,
     /// which stops the compile at its next stop point, or else by the compare
-    /// before the swap. Here a reload arrives, the held compile stops before
-    /// its swap, and the newest write is served.
+    /// before the swap. Here a reload arrives, its look sees a newer disk, the
+    /// held compile stops before its swap, and the newest write is served.
     #[test]
     fn a_write_during_a_production_compile_stops_it_and_swaps_nothing() {
         use super::stop_point::{self, Point};
@@ -5613,7 +5635,6 @@ mod tests {
         };
         held.reached();
         write_aged(&entry, "<?nvs\necho 3;\n", Duration::ZERO);
-        compiler.want();
         let found = compiler.revalidate_now();
         held.release();
         let _ = pass.join().expect("the timed pass does not panic");
