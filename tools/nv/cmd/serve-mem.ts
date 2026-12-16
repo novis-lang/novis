@@ -17,6 +17,7 @@
 //                      [--max-served <ms>]        exit 1 when the median of --served is above it
 //                      [--after-idle <n>]         n rounds of the idle unload, then one timed request
 //                      [--max-first <ms>]         exit 1 when the median of --after-idle is above it
+//                      [--steps]                  set `NOVIS_STEP_TIMES` on the server and print each step's median
 //                      [--bursts <n>]             n rounds of --burst-edits edits, each with an `nvs reload`
 //                      [--burst-edits <k>]        the edits of one burst, 5 by default
 //                      [--rest]                   sample the server at rest after every burst, live heap included
@@ -155,6 +156,11 @@
 // since one slow round on a loaded machine is noise. A median past its bound is measured again, up to
 // three attempts, and only the last attempt is judged.
 //
+// `--steps` sets `NOVIS_STEP_TIMES` on the server, so its log has a `steps:` line per compile and a
+// `round:` line per round (`crates/nvs-cli/src/steps.rs`). When the server stops, the run prints the
+// median of each step over those lines, without the boot's cold compile. Each step's share of a round
+// is read there, and nothing judges it.
+//
 // `--linux` runs the same command, without `--linux`, on a Linux release build of the tree inside WSL
 // (`lib/wsl-run.ts`). That is how a Windows machine measures glibc's heap.
 //
@@ -185,7 +191,7 @@ import { folderBytes, liveTrend, privateBytes, restTrend } from "../lib/memory.t
 import { linuxArgs, runOnLinux } from "../lib/wsl-run.ts";
 
 export const summary =
-  "measure nvs serve's memory per recompile and its answers under edits: nv serve-mem [--app html|registry] [--copies n] [--fails n] [--oks n] [--load conns] [--edits n] [--memory size] [--mode development|production] [--reloads n] [--edit method|body|comment] [--served n] [--reload-on-save] [--max-served ms] [--after-idle n] [--max-first ms] [--bursts n] [--burst-edits k] [--rest] [--warn-trend MB] [--max-trend MB] [--max-live-trend bytes] [--blocks sizes] [--deploys n] [--warm n] [--max-growth MB] [--max-rise MB] [--incremental true|false] [--workers n] [--exe path] [--linux]";
+  "measure nvs serve's memory per recompile and its answers under edits: nv serve-mem [--app html|registry] [--copies n] [--fails n] [--oks n] [--load conns] [--edits n] [--memory size] [--mode development|production] [--reloads n] [--edit method|body|comment] [--served n] [--reload-on-save] [--max-served ms] [--after-idle n] [--max-first ms] [--steps] [--bursts n] [--burst-edits k] [--rest] [--warn-trend MB] [--max-trend MB] [--max-live-trend bytes] [--blocks sizes] [--deploys n] [--warm n] [--max-growth MB] [--max-rise MB] [--incremental true|false] [--workers n] [--exe path] [--linux]";
 
 const WORK = join(ROOT, ".agent-tmp", "serve-mem");
 
@@ -583,6 +589,8 @@ interface Args {
   afterIdle: number;
   /** The median of the after-idle rounds that fails the run, in ms. */
   maxFirst: number;
+  /** Whether the server prints its step times, and the run prints each step's median. */
+  steps: boolean;
   bursts: number;
   burstEdits: number;
   /** Whether the burst phase samples the server at rest after every burst. */
@@ -623,6 +631,7 @@ export function parse(args: string[]): Args | string {
     maxServed: NaN,
     afterIdle: 0,
     maxFirst: NaN,
+    steps: false,
     bursts: 0,
     burstEdits: 5,
     rest: false,
@@ -642,8 +651,9 @@ export function parse(args: string[]): Args | string {
     const arg = args[i]!;
     const key = arg.replace(/^--/, "").replace(/-(\w)/g, (_, c: string) => c.toUpperCase());
     if (!arg.startsWith("--") || !(key in out)) return `unknown argument ${arg}`;
-    if (key === "rest" || key === "reloadOnSave") {
+    if (key === "rest" || key === "reloadOnSave" || key === "steps") {
       if (key === "rest") out.rest = true;
+      else if (key === "steps") out.steps = true;
       else out.reloadOnSave = true;
       continue;
     }
@@ -688,6 +698,7 @@ export function parse(args: string[]): Args | string {
   if (out.reloadOnSave && out.served === 0) return "--reload-on-save needs --served";
   if (!Number.isNaN(out.maxServed) && out.served === 0) return "--max-served needs --served";
   if (!Number.isNaN(out.maxFirst) && out.afterIdle === 0) return "--max-first needs --after-idle";
+  if (out.steps && timed === 0) return "--steps needs --served or --after-idle";
   if (out.deploys > 0) {
     if (out.copies < 8) return "--deploys needs --copies 8 or more, for its eight version files";
     if (out.mode !== "production") return "--deploys measures a production server; give --mode production";
@@ -1446,6 +1457,28 @@ async function servedPhase(exe: string, dir: string, config: string | null, port
   }
 }
 
+/**
+ * With `--steps`, the median of each step of the server's `steps:` and `round:` lines
+ * (`crates/nvs-cli/src/steps.rs`), in milliseconds. The first `steps:` line is the boot's cold
+ * compile, so it is left out.
+ */
+function printStepShares(log: string): void {
+  const lines = existsSync(log) ? readFileSync(log, "utf8").split(/\r?\n/) : [];
+  for (const kind of ["steps", "round"]) {
+    let found = lines.filter((line) => line.startsWith(`${kind}: `));
+    if (kind === "steps") found = found.slice(1);
+    const times = new Map<string, number[]>();
+    for (const line of found) {
+      for (const [, step, ms] of line.matchAll(/ (\w+)=(\d+(?:\.\d+)?)(?= |$)/g)) {
+        if (!times.has(step!)) times.set(step!, []);
+        times.get(step!)!.push(Number(ms));
+      }
+    }
+    const shares = [...times].map(([step, ms]) => `${step}=${median(ms).toFixed(1)}`).join(" ");
+    console.log(`${kind} medians over ${found.length} line(s), ms: ${shares || "none"}`);
+  }
+}
+
 /** The after-idle phase: `--after-idle` rounds of the idle unload, each followed by one timed request. */
 async function afterIdlePhase(server: Server, dir: string, a: Args): Promise<boolean> {
   const data = join(dir, ".data");
@@ -1654,6 +1687,7 @@ export async function run(args: string[]): Promise<number> {
     served = { ...app, entry: `current/${app.entry}` };
     if (config) config = `current/${config}`;
   }
+  if (a.steps) process.env.NOVIS_STEP_TIMES = "1";
   const server = new Server(exe, dir, served, port, config);
   let code = 0;
   try {
@@ -1679,6 +1713,7 @@ export async function run(args: string[]): Promise<number> {
     await new Promise((r) => (server.child.exitCode !== null ? r(null) : server.child.once("exit", r)));
     const log = join(dir, "server.log");
     if (existsSync(log)) cpSync(log, `${dir}.log`);
+    if (a.steps) printStepShares(log);
     // The link goes first, so removing the folder never follows it.
     if (existsSync(link)) unlinkSync(link);
     rmSync(dir, { recursive: true, force: true });
