@@ -1648,9 +1648,18 @@ fn front_end_in(
             // other file's kept output, and the result is the whole check's.
             let sources: Vec<&nvs_diagnostics::SourceFile> =
                 files.iter().map(|file| file.src).collect();
-            let base = front_key(&extensions, &namespace_grants);
+            let front = nvs_lsp::records::Front::new(
+                nvs_lsp::records::front(
+                    &nvs_lsp::records::extensions(&extensions),
+                    namespace_grants.restrictions().digest(),
+                ),
+                sources.iter().map(|src| src.id()),
+                Some(&packages),
+                Some(&module.features),
+            );
+            let base = blake3::Hash::from_bytes(*front.shared());
             if let Some(store) = &store {
-                cache::record::seed(session, store, &sources, base.as_bytes());
+                cache::record::seed(session, store, &sources, &front);
             }
             // A record is decoded only where the check keeps its output, and the count says so.
             let decoded = session.decoded();
@@ -1704,7 +1713,6 @@ fn front_end_in(
             };
             // A run that keeps its records writes each one as its file's walk ends, so no two
             // records are live at once. A server collects them for its reload to write.
-            let front = *base.as_bytes();
             let mut put = |key: [u8; 32], payload: Vec<u8>| {
                 if let Some(store) = &store {
                     cache::record::write(store, &key, &payload);
@@ -1746,7 +1754,7 @@ fn front_end_in(
             // A run that keeps its records wrote each one during the walk.
             let records = match store.as_ref() {
                 Some(_) if keeps_records => None,
-                Some(store) => cache::record::prepare(session, store, &sources, base.as_bytes()),
+                Some(store) => cache::record::prepare(session, store, &sources, &front),
                 None => None,
             };
             // The outputs of the records the walk wrote have no facts, so they are not held
@@ -2085,51 +2093,6 @@ fn resolve_entry(
         id, stmts, map, core, &mut diags, asked, borrowed, lent, extensions, parses,
     );
     (diags, module, loaded, autoload)
-}
-
-/// What a kept session's checked output depends on beyond the program's own
-/// files: the extension set, every `[[restrict]]` entry
-/// ([`nvs_config::restrict::Restrictions::digest`]). A move in either checks
-/// every body again.
-///
-/// The namespace grants are not in the key. A file's output records each
-/// place a grant decides, and the grant pass decides them on every start
-/// (`nvs_types::check::check_program_partial`), so a `[grants]` edit checks
-/// no body again.
-///
-/// The operator's `[capabilities]` and `[regex] backtracking` are not in the
-/// key either. A file's output records each host, queue name and backtracking
-/// pattern it writes, and the operator pass decides them on every start under
-/// the configuration that start read. So `nvs check`, which hands the pass the
-/// `[capabilities]` block, and `nvs run`, which hands it none
-/// ([`front_end_granted`]), read each other's records.
-///
-/// The load order is not in the key. A file's anonymous functions are numbered within the file,
-/// so `nvs test`'s scan and a folder's generated entry, which only change the order the files
-/// load in, read the records a run or a check of the same files wrote.
-fn front_key(
-    extensions: &[std::sync::Arc<nvs_ext::manifest::Manifest>],
-    namespace_grants: &nvs_config::grants::Grants,
-) -> blake3::Hash {
-    // The debug texts are written straight into the hasher, so none is built. The
-    // manifests' text is several hundred kilobytes, and the hashed bytes are the same.
-    let mut hasher = HashWriter(blake3::Hasher::new());
-    // Writing into a hasher cannot fail.
-    let _ = std::fmt::Write::write_fmt(&mut hasher, format_args!("{extensions:?}"));
-    if let Some(restricted) = namespace_grants.restrictions().digest() {
-        hasher.0.update(&restricted);
-    }
-    hasher.0.finalize()
-}
-
-/// A hasher that formatted text is written into ([`front_key`]).
-struct HashWriter(blake3::Hasher);
-
-impl std::fmt::Write for HashWriter {
-    fn write_str(&mut self, s: &str) -> std::fmt::Result {
-        self.0.update(s.as_bytes());
-        Ok(())
-    }
 }
 
 /// The note on the first unresolved name when the search for a program that

@@ -1225,10 +1225,11 @@ pub(crate) trait Reads {
     /// Gives each of `files` that has no output in `session` the output its
     /// record in the store keeps, checked under the front-end key `front`.
     /// Only the server's own thread has a store.
-    fn seed(&self, _session: &mut Session, _files: &[&SourceFile], _front: &[u8; 32]) {}
+    fn seed(&self, _session: &mut Session, _files: &[&SourceFile], _front: &crate::records::Front) {
+    }
     /// Notes each file the last check of `session` checked again among
     /// `files`, so its record is written at the next idle.
-    fn checked(&self, _session: &Session, _files: &[&SourceFile], _front: &[u8; 32]) {}
+    fn checked(&self, _session: &Session, _files: &[&SourceFile], _front: &crate::records::Front) {}
 }
 
 impl Reads for Documents {
@@ -1259,13 +1260,13 @@ impl Reads for Documents {
         Some(&self.siblings)
     }
 
-    fn seed(&self, session: &mut Session, files: &[&SourceFile], front: &[u8; 32]) {
+    fn seed(&self, session: &mut Session, files: &[&SourceFile], front: &crate::records::Front) {
         if let Some(store) = &self.store {
             crate::records::seed(session, store.as_ref(), files, front);
         }
     }
 
-    fn checked(&self, session: &Session, files: &[&SourceFile], front: &[u8; 32]) {
+    fn checked(&self, session: &Session, files: &[&SourceFile], front: &crate::records::Front) {
         if self.store.is_none() {
             return;
         }
@@ -1273,7 +1274,7 @@ impl Reads for Documents {
         let mut unsaved = self.unsaved.borrow_mut();
         for src in files.iter().filter(|src| rechecked.contains(&src.id())) {
             if let Some((path, text)) = session.file_key(src) {
-                unsaved.insert(src.id(), (path, text, *front));
+                unsaved.insert(src.id(), (path, text, front.of(src.id())));
             }
         }
     }
@@ -2201,7 +2202,16 @@ pub(crate) fn check_resolved(
         let walked = session.checks.walked();
         let sources: Vec<&nvs_diagnostics::SourceFile> =
             files.iter().map(|file| file.src).collect();
-        let front = shared_key(&extensions.digest, restricting.restrictions().digest());
+        let front = crate::records::Front::new(
+            crate::records::front(
+                extensions.digest.as_bytes(),
+                restricting.restrictions().digest(),
+            ),
+            sources.iter().map(|src| src.id()),
+            Some(&*packages),
+            Some(&module.features),
+        );
+        let base = blake3::Hash::from_bytes(*front.shared());
         // A file this analysis owns and has no output of reads its record
         // from the store, which the long idle wrote. A file left out is not
         // asked for, so each file is asked for once per output it lost.
@@ -2210,13 +2220,13 @@ pub(crate) fn check_resolved(
             .copied()
             .filter(|src| !left_out.contains(&src.id()))
             .collect();
-        reads.seed(session, &owned, front.as_bytes());
+        reads.seed(session, &owned, &front);
         // Each file's bodies are checked only where its key moved
         // (`crate::session`). The enum table is kept for the lowering below,
         // and the expression table for every cursor request.
         let enums = session.check(
             &sources,
-            &front,
+            &base,
             &module.graph,
             &left_out,
             |bodies, checks, interner| {
@@ -2245,7 +2255,7 @@ pub(crate) fn check_resolved(
             },
         );
         work.checked = session.checks.walked() - walked;
-        reads.checked(session, &owned, front.as_bytes());
+        reads.checked(session, &owned, &front);
         digests = session.take_digests();
         // A file's own bodies' errors are in its output, which the check
         // stored for every file it walked or folded.
@@ -2429,18 +2439,6 @@ struct Warned {
     warnings: Vec<nvs_diagnostics::Diagnostic>,
     parts: Option<nvs_ir::lower::Reusable>,
     lowered: usize,
-}
-
-/// The part of every file's key (`crate::file_key`) that is not a file of the
-/// graph: the extension set's digest and the `[[restrict]]` tables' digest.
-/// An edited restriction therefore checks every body again.
-fn shared_key(extensions: &blake3::Hash, restrictions: Option<[u8; 32]>) -> blake3::Hash {
-    let mut hasher = blake3::Hasher::new();
-    hasher.update(extensions.as_bytes());
-    if let Some(digest) = restrictions {
-        hasher.update(&digest);
-    }
-    hasher.finalize()
 }
 
 /// The built-in components' manifests, then the manifests of the extension set the tree beside

@@ -68,26 +68,13 @@ pub(crate) struct Extensions {
 }
 
 impl Extensions {
-    /// The digest hashes the manifests' debug text as it is written, so no
-    /// copy of that text is built.
+    /// The digest is [`crate::records::extensions`], the one the CLI takes too.
     fn of(manifests: Vec<Arc<Manifest>>) -> Self {
-        let mut hasher = DigestWriter(blake3::Hasher::new());
-        // Writing into a hasher cannot fail.
-        let _ = std::fmt::Write::write_fmt(&mut hasher, format_args!("{manifests:?}"));
+        let digest = blake3::Hash::from_bytes(crate::records::extensions(&manifests));
         Self {
             manifests: Arc::new(manifests),
-            digest: hasher.0.finalize(),
+            digest,
         }
-    }
-}
-
-/// A hasher that text is written into.
-struct DigestWriter(blake3::Hasher);
-
-impl std::fmt::Write for DigestWriter {
-    fn write_str(&mut self, s: &str) -> std::fmt::Result {
-        self.0.update(s.as_bytes());
-        Ok(())
     }
 }
 
@@ -148,7 +135,7 @@ impl std::fmt::Debug for TreeCache {
 /// The built-in components' manifests, read once per process from bytes the
 /// binary carries. A built-in component that does not read is a broken build,
 /// which every `nvs check` reports, and the editor types against the rest.
-fn built_in() -> &'static Extensions {
+pub(crate) fn built_in() -> &'static Extensions {
     static BUILT_IN: OnceLock<Extensions> = OnceLock::new();
     BUILT_IN.get_or_init(|| {
         Extensions::of(

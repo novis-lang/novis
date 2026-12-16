@@ -96,10 +96,26 @@ the rows are what the other files' records read. Parsing runs on every core and 
 the check.
 
 **Each source file has a record** (`rule:packaging/an-artifact-is-one-immutable-content-addressed-file`
-gives its key). It is keyed by the file's text digest, the configuration and extension digest
-the check read (`rule:config/the-extension-set-is-in-every-unit-key`), and the program's grants
-and `[[restrict]]` entries. It has three parts, in the
-order a caller reads them, so it decodes only what it needs:
+gives its key). One function, `nvs_lsp::records::front`, builds the part of the key every file
+shares, for every command and the editor, so `nvs check`, `nvs run`, `nvs test`, a server and the
+editor read each other's records. Every input that changes a check result is in the key, decided
+by a pass over the records on every start, or a read the record compares:
+
+| Input | Where it is decided |
+|---|---|
+| The file's canonical path and text | the key |
+| The extension set and each extension's pin (`rule:config/the-extension-set-is-in-every-unit-key`) | the key, one digest of the loaded manifests in load order |
+| Every `[[restrict]]` entry of the application and of each loaded package | the key, as `Restrictions::digest` gives it |
+| The package a file is in by layout, and the features its `autoload` line gives it | the key's per-file part (`nvs_lsp::records::Front`) |
+| The namespace grants: `[grants]`, each package's `optional` list and its file list | the grant pass, on every start (`nvs_types::capability::judge`) |
+| The operator's `[capabilities]` | the operator pass, run with a configuration by `nvs check` alone; `nvs run` leaves it to the door |
+| `[regex] backtracking` | the operator pass, on every start that checks; the manifest's key folds it |
+| The load order, `nvs test`'s scan and a folder's generated entry | nothing: a file's anonymous functions are numbered within the file |
+| The rows of every other file the check read, each name it missed, the test-folder gather and the test-code set | the record's reads, which the graph compares |
+| This build of `nvs` and the tables it carries | the store's environment |
+
+A configuration key the checker reads that is in no row above goes into the key. The record has
+three parts, in the order a caller reads them, so it decodes only what it needs:
 
 1. **What the compare reads:** the file's recorded reads
    (`rule:ide/one-change-graph-answers-every-caller`), each as a canonical path or a row name and

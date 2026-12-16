@@ -76,7 +76,7 @@ pub(crate) fn seed(
     session: &mut nvs_lsp::Session,
     cache: &Cache,
     files: &[&SourceFile],
-    front: &[u8; 32],
+    front: &nvs_lsp::records::Front,
 ) {
     nvs_lsp::records::seed(session, cache, files, front);
 }
@@ -129,7 +129,7 @@ pub(crate) fn prepare(
     session: &mut nvs_lsp::Session,
     cache: &Cache,
     files: &[&SourceFile],
-    front: &[u8; 32],
+    front: &nvs_lsp::records::Front,
 ) -> Option<Records> {
     if session.rechecked().is_empty() {
         return None;

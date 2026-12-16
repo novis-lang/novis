@@ -33,9 +33,10 @@ path scheme, the header, the verify and the eviction, and each payload opens wit
   its check output and its function keys, with no process's ids in it
   ([`packaging/a-warm-hit-skips-codegen-not-the-front-end`](packaging.md#packaging-a-warm-hit-skips-codegen-not-the-front-end) says what each is for). Its key
   is `BLAKE3(BLAKE3("nvs file record" ‖ canonical path ‖ text digest ‖ front-end key) ‖ env_hash)`.
-  The front-end key is the digest of the configuration, every `[[restrict]]` entry and the
-  extension set the check read. It holds no grant line: the grant pass below decides each grant
-  after the check, on every start. A process that has parsed the file knows every part of the key, so it finds
+  The front-end key is the one `nvs_lsp::records::front` builds for every command and the
+  editor: the digest of the extension set and every `[[restrict]]` entry the check read, folded
+  with the file's package and its `autoload` features where it has them. It holds no grant line:
+  the grant pass below decides each grant after the check, on every start. A process that has parsed the file knows every part of the key, so it finds
   the record without a hint. An edit to the file moves its key, so a record is never replaced, and
   an old one leaves the store by eviction.
 - **A file's lowered part and a program's** are records of the same shape with no reads, under
@@ -348,10 +349,26 @@ the rows are what the other files' records read. Parsing runs on every core and 
 the check.
 
 **Each source file has a record** ([`packaging/an-artifact-is-one-immutable-content-addressed-file`](packaging.md#packaging-an-artifact-is-one-immutable-content-addressed-file)
-gives its key). It is keyed by the file's text digest, the configuration and extension digest
-the check read ([`config/the-extension-set-is-in-every-unit-key`](config.md#config-the-extension-set-is-in-every-unit-key)), and the program's grants
-and `[[restrict]]` entries. It has three parts, in the
-order a caller reads them, so it decodes only what it needs:
+gives its key). One function, `nvs_lsp::records::front`, builds the part of the key every file
+shares, for every command and the editor, so `nvs check`, `nvs run`, `nvs test`, a server and the
+editor read each other's records. Every input that changes a check result is in the key, decided
+by a pass over the records on every start, or a read the record compares:
+
+| Input | Where it is decided |
+|---|---|
+| The file's canonical path and text | the key |
+| The extension set and each extension's pin ([`config/the-extension-set-is-in-every-unit-key`](config.md#config-the-extension-set-is-in-every-unit-key)) | the key, one digest of the loaded manifests in load order |
+| Every `[[restrict]]` entry of the application and of each loaded package | the key, as `Restrictions::digest` gives it |
+| The package a file is in by layout, and the features its `autoload` line gives it | the key's per-file part (`nvs_lsp::records::Front`) |
+| The namespace grants: `[grants]`, each package's `optional` list and its file list | the grant pass, on every start (`nvs_types::capability::judge`) |
+| The operator's `[capabilities]` | the operator pass, run with a configuration by `nvs check` alone; `nvs run` leaves it to the door |
+| `[regex] backtracking` | the operator pass, on every start that checks; the manifest's key folds it |
+| The load order, `nvs test`'s scan and a folder's generated entry | nothing: a file's anonymous functions are numbered within the file |
+| The rows of every other file the check read, each name it missed, the test-folder gather and the test-code set | the record's reads, which the graph compares |
+| This build of `nvs` and the tables it carries | the store's environment |
+
+A configuration key the checker reads that is in no row above goes into the key. The record has
+three parts, in the order a caller reads them, so it decodes only what it needs:
 
 1. **What the compare reads:** the file's recorded reads
    ([`ide/one-change-graph-answers-every-caller`](ide.md#ide-one-change-graph-answers-every-caller)), each as a canonical path or a row name and

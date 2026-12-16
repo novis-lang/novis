@@ -244,8 +244,8 @@ pub type WantedFacts<'a> = &'a mut dyn FnMut(&[u8; 32]) -> Option<FxHashSet<Sour
 ///
 /// **Cost:** each walked file's store key, a path and a hash, for the length of the check.
 pub struct RecordWriter<'a> {
-    /// The front-end key every record of the check is stored under.
-    pub front: &'a [u8; 32],
+    /// The front-end key of each file of the check, which its record is stored under.
+    pub front: &'a crate::records::Front,
     /// Writes one record under its key.
     pub put: &'a mut dyn FnMut([u8; 32], Vec<u8>),
 }
@@ -253,7 +253,7 @@ pub struct RecordWriter<'a> {
 impl std::fmt::Debug for RecordWriter<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("RecordWriter")
-            .field("front", self.front)
+            .field("front", self.front.shared())
             .finish_non_exhaustive()
     }
 }
@@ -792,7 +792,10 @@ impl Graph {
                         &parts.output,
                         &parts.facts,
                     ) {
-                        (writer.put)(crate::records::key(path, text, writer.front), payload);
+                        (writer.put)(
+                            crate::records::key(path, text, &writer.front.of(id)),
+                            payload,
+                        );
                     }
                     hashed.insert(id, reads);
                 }

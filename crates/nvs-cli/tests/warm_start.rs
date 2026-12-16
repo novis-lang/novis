@@ -1520,3 +1520,185 @@ fn a_damaged_or_foreign_record_is_a_miss() {
     assert_eq!(warm.stdout, cold.stdout, "the same report");
     drop(fs::remove_dir_all(&dir));
 }
+
+/// `nvs run` reads every record `nvs check` wrote: one function keys a record for every command,
+/// so the run checks no file.
+#[test]
+fn a_run_after_a_check_checks_no_file() {
+    for parts in SIZES {
+        let dir = tree("check-then-run", parts);
+        let data = nvs_repo::scratch_private("warm-check-then-run");
+        let first = check(&dir, &data);
+        assert_eq!(compiled(&first, "checked"), parts + 1, "every file, cold");
+        let run = passes(&dir, &data, &["run", "--count", "app.nvs"]);
+        let line = String::from_utf8_lossy(&run.stderr);
+        assert_eq!(compiled(&run, "checked"), 0, "no file: {line}");
+        assert_eq!(compiled(&run, "records"), parts + 1, "every record: {line}");
+        drop(fs::remove_dir_all(&dir));
+    }
+}
+
+/// `nvs test` reads the records `nvs check` wrote, and checks only the test file, which the
+/// check never loaded.
+#[test]
+fn a_test_after_a_check_checks_no_unchanged_file() {
+    for parts in SIZES {
+        let dir = tree("check-then-test", parts);
+        let data = nvs_repo::scratch_private("warm-check-then-test");
+        check(&dir, &data);
+        let test = passes(&dir, &data, &["test", "--count", "app_test.nvs"]);
+        let line = String::from_utf8_lossy(&test.stderr);
+        assert_eq!(
+            compiled(&test, "records"),
+            parts,
+            "every part's record: {line}"
+        );
+        assert_eq!(compiled(&test, "checked"), 1, "the test file alone: {line}");
+        drop(fs::remove_dir_all(&dir));
+    }
+}
+
+/// A server's start reads the records `nvs run` wrote. A server takes no manifest of a run, so
+/// it starts from the records and checks no file.
+#[test]
+fn a_server_start_after_a_run_checks_no_file() {
+    for parts in SIZES {
+        let dir = tree("run-then-serve", parts);
+        let data = nvs_repo::scratch_private_for_socket("r", "run/serve-99999-1700000000000.new");
+        passes(&dir, data.path(), &["run", "app.nvs"]);
+        let served = Served::start(&dir, data.path()).loaded();
+        assert_eq!(
+            recorded(&served, "checked"),
+            0,
+            "no file at {parts} parts: {served}"
+        );
+        drop(fs::remove_dir_all(&dir));
+    }
+}
+
+/// The tree of [`a_warm_start_reports_what_a_cold_one_does_after_every_input_moves`]: the
+/// vendored package `Shop\Disk`, which lists `env` as optional and whose file uses
+/// `Core\Str::upper`, a pattern and a database host, loaded through an `autoload` line of
+/// `features`.
+fn inputs_tree(case: &str, features: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("warm-start")
+        .join(case);
+    drop(fs::remove_dir_all(&dir));
+    let package = dir.join("vendor").join("shop").join("disk");
+    let src = package.join("src");
+    fs::create_dir_all(&src).expect("the target's scratch directory is writable");
+    write(
+        &src,
+        "Store.nvs",
+        "<?nvs\nnamespace Shop\\Disk;\n\nfinal class Store\n{\n    public static function force(): string\n    {\n        Core\\Env::get('HOME');\n        return Core\\Str::upper(\"reached\");\n    }\n\n    public static function atomic(): Core\\Regex\\Pattern\n    {\n        return Core\\Regex::compile(\"(?=x|(x))\\\\1x\");\n    }\n\n    public static function reach(): void\n    {\n        Core\\Db::open({\n            driver: Core\\Db\\Driver::Postgres,\n            host: \"db.example.test\",\n            database: \"shop\",\n            user: \"app\",\n            password: \"hunter2\",\n        });\n    }\n}\n",
+    );
+    write(&package, "package.toml", PACKAGE_OPTIONAL);
+    inputs_entry(&dir, features);
+    write(
+        &dir,
+        "package.toml",
+        "[grants]\n'Shop\\Disk\\*' = [\"env\"]\n",
+    );
+    write(&dir, "nvs.toml", CONFIG);
+    dir
+}
+
+/// `Shop\Disk`'s `package.toml`, with `env` optional.
+const PACKAGE_OPTIONAL: &str =
+    "[package]\nname = 'Shop\\Disk'\n\n[capabilities]\nrequired = []\noptional = [\"env\"]\n";
+
+/// Writes the entry of [`inputs_tree`], whose `autoload` line gives the package's files
+/// `features`.
+fn inputs_entry(dir: &Path, features: &str) {
+    write(
+        dir,
+        "app.nvs",
+        &format!(
+            "<?nvs\nautoload('./vendor/shop/disk/src', {{prefix: 'Shop\\Disk', {features}}});\n\ntry {{\n    echo Shop\\Disk\\Store::force(), \"\\n\";\n}} catch (RuntimeError $e) {{\n    echo \"thrown\\n\";\n}}\n"
+        ),
+    );
+}
+
+/// After each input of a check moves in turn, `nvs check` and `nvs run` that start from the
+/// records the starts before them wrote report what a start with an empty data folder reports.
+/// The inputs are an extension pin, a `[[restrict]]` entry, a `[grants]` line, an optional
+/// capability made required, a backtracking policy, a `[capabilities]` block, the file's
+/// `autoload` features and the package's file list. Each is in the record's key, or a pass over
+/// the records decides it on every start.
+#[test]
+fn a_warm_start_reports_what_a_cold_one_does_after_every_input_moves() {
+    let every =
+        "code: true, routes: true, commands: true, tests: true, discoverable: true, links: true";
+    let dir = inputs_tree("every-input", every);
+    let warm = nvs_repo::scratch_private("warm-every-input");
+    let package = dir.join("vendor").join("shop").join("disk");
+    let commands: [&[&str]; 2] = [&["check", "app.nvs"], &["run", "app.nvs"]];
+    let compare = |what: &str| {
+        let cold = nvs_repo::scratch_private("cold-every-input");
+        for args in commands {
+            let fresh = outcome(&nvs(&dir, &cold, args));
+            let kept = outcome(&nvs(&dir, &warm, args));
+            assert_eq!(kept, fresh, "a warm `nvs {}` after {what}", args[0]);
+        }
+    };
+    compare("the first start");
+    geo_extension(&dir, &warm, "km");
+    compare("an extension pinned");
+    geo_extension(&dir, &warm, "mi");
+    compare("another extension pin");
+    write(&dir, "nvs.toml", CONFIG);
+    compare("the extension removed");
+    write(
+        &package,
+        "package.toml",
+        &format!(
+            "{PACKAGE_OPTIONAL}\n[[restrict]]\nuse = 'Core\\Str::upper'\nallow = ['Shop\\Disk\\Other\\*']\n"
+        ),
+    );
+    compare("a new restriction");
+    write(&package, "package.toml", PACKAGE_OPTIONAL);
+    compare("the restriction removed");
+    write(&dir, "package.toml", "[grants]\n'Shop\\Disk\\*' = []\n");
+    compare("a removed grant");
+    write(
+        &package,
+        "package.toml",
+        "[package]\nname = 'Shop\\Disk'\n\n[capabilities]\nrequired = [\"env\"]\noptional = []\n",
+    );
+    compare("the optional capability made required");
+    write(&package, "package.toml", PACKAGE_OPTIONAL);
+    write(
+        &dir,
+        "package.toml",
+        "[grants]\n'Shop\\Disk\\*' = [\"env\"]\n",
+    );
+    compare("the grant given back");
+    for policy in ["deny", "warn", "allow"] {
+        write(
+            &dir,
+            "nvs.toml",
+            &config_with(&format!("[regex]\nbacktracking = \"{policy}\"\n")),
+        );
+        compare(&format!("the backtracking policy `{policy}`"));
+    }
+    for block in [
+        "[capabilities.db]\nopen = [\"127.0.0.1\"]\n",
+        "[capabilities.db]\nopen = [\"db.example.test\"]\n",
+    ] {
+        write(&dir, "nvs.toml", &config_with(block));
+        compare(&format!("the capabilities {block:?}"));
+    }
+    write(&dir, "nvs.toml", CONFIG);
+    inputs_entry(&dir, "code: true");
+    compare("the package's files loaded with fewer features");
+    inputs_entry(&dir, every);
+    compare("every feature again");
+    write(
+        &dir.join("vendor"),
+        "package-files.toml",
+        "'Shop\\Disk' = [\"src/Store.nvs\"]\n",
+    );
+    compare("a package's file list");
+    drop(fs::remove_dir_all(&dir));
+}

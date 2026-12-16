@@ -35,8 +35,9 @@ that a reader of another member read.
 
 **A result's recorded reads** are what `crates/nvs-lsp/src/file_key.rs`'s key folds in: the file's own
 text, the hash of every row it used, whether each name it failed to find resolves now, the rows of the
-classes above the classes it declares, and the hash of the extension set, the restrictions and the
-configuration. A result whose reads are all green is current, whatever else moved.
+classes above the classes it declares, and the part of the record's key every file shares, which
+`nvs_lsp::records::front` builds for the CLI and the editor alike: the extension set and the
+restrictions. A result whose reads are all green is current, whatever else moved.
 
 **A whole-program table is a fold of per-file parts.** Each file's part of the signatures, the class
 graph, the routes, the commands, the links, `unused_uses` and `copy_warnings` is a query with its own

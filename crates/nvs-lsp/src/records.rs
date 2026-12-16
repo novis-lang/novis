@@ -23,11 +23,17 @@
 //! file, until the next request that loads the file decodes or drops it.
 //!
 //! **The key** is `BLAKE3("nvs file record" ‖ canonical path ‖ text digest ‖ front-end key)`
-//! ([`key`]). The front-end key is the digest of what every file of the check shares: for
-//! every caller the extension set and the restrictions. No key holds the namespace grants, the
-//! operator's capabilities or the backtracking policy: a record keeps each place one of them
-//! decides, and a pass decides them on every start (`nvs_types::check::check_program_partial`).
-//! A [`Store`] adds its own environment.
+//! ([`key`]). This module builds every part of it, for `nvs check`, `nvs run`, `nvs test`, a
+//! server and the editor alike, so each reads the records the others wrote. [`front`] is the
+//! part every file of the check shares: the extension set's digest ([`extensions`]) and the
+//! restrictions'. [`Front`] folds in each file's own part, its package and the features its
+//! `autoload` line gives it, which a check reads and the file's text does not hold. No key holds
+//! the namespace grants, the operator's capabilities or the backtracking policy: a record keeps
+//! each place one of them decides, and a pass decides them on every start
+//! (`nvs_types::check::check_program_partial`). The load order is not in the key either, since a
+//! file's anonymous functions are numbered within the file. A [`Store`] adds its own
+//! environment. The whole inventory is
+//! `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`'s.
 //!
 //! **A record is a miss, never an error**, where the store has none, it does not decode, or it
 //! names a file this process did not load. The file is then checked as a cold process checks it.
@@ -65,8 +71,103 @@ pub trait Store: Send + Sync + std::fmt::Debug {
     fn store(&self, key: &[u8; 32], payload: &[u8]);
 }
 
+/// The digest of an extension set: the debug text of each manifest, in load order, written
+/// straight into the hasher. The manifests' text is several hundred kilobytes, so none is
+/// built. The CLI and the editor both take it from here, so they key a record alike.
+#[must_use]
+pub fn extensions(manifests: &[std::sync::Arc<nvs_ext::manifest::Manifest>]) -> [u8; 32] {
+    /// A hasher that formatted text is written into.
+    struct Writer(blake3::Hasher);
+    impl std::fmt::Write for Writer {
+        fn write_str(&mut self, s: &str) -> std::fmt::Result {
+            self.0.update(s.as_bytes());
+            Ok(())
+        }
+    }
+    let mut hasher = Writer(blake3::Hasher::new());
+    // Writing into a hasher cannot fail.
+    let _ = std::fmt::Write::write_fmt(&mut hasher, format_args!("{manifests:?}"));
+    *hasher.0.finalize().as_bytes()
+}
+
+/// The part of the front-end key every file of one check shares: the extension set's digest
+/// ([`extensions`]) and the digest of every `[[restrict]]` entry the check read
+/// (`nvs_config::restrict::Restrictions::digest`). The one function that builds it, for every
+/// caller (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`).
+#[must_use]
+pub fn front(extensions: &[u8; 32], restrictions: Option<[u8; 32]>) -> [u8; 32] {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(b"nvs front\0");
+    hasher.update(extensions);
+    if let Some(digest) = restrictions {
+        hasher.update(&digest);
+    }
+    *hasher.finalize().as_bytes()
+}
+
+/// The front-end key of each file of one check: the [`front`] every file shares, and for a file
+/// in a package or loaded from an `autoload` folder that limits its features, that part folded
+/// with the file's own. Neither is in the file's text: a restriction's `allow` and a package's
+/// own reads match the file by its package, and its features come from another file's
+/// `autoload` line.
+///
+/// **Cost:** one hash and 40 bytes per file in a package or with fewer than every feature, for
+/// the length of the check.
+#[derive(Clone, Debug, Default)]
+pub struct Front {
+    shared: [u8; 32],
+    own: FxHashMap<SourceId, [u8; 32]>,
+}
+
+impl Front {
+    /// The keys of `files`, with `shared` from [`front`], each file's package from `packages`
+    /// and its features from `features`.
+    #[must_use]
+    pub fn new(
+        shared: [u8; 32],
+        files: impl IntoIterator<Item = SourceId>,
+        packages: Option<&nvs_types::package::Packages>,
+        features: Option<&nvs_hir::autoload::FileFeatures>,
+    ) -> Self {
+        let every = nvs_hir::autoload::Features::every();
+        let mut own = FxHashMap::default();
+        for id in files {
+            let package = packages.and_then(|packages| packages.of(id));
+            let has = features.map_or(every, |features| features.of(id));
+            if package.is_none() && has == every {
+                continue;
+            }
+            let mut hasher = blake3::Hasher::new();
+            hasher.update(b"nvs file front\0");
+            hasher.update(&shared);
+            hasher.update(&[has.bits()]);
+            if let Some(package) = package {
+                let name = package.name().as_bytes();
+                hasher.update(&u64::try_from(name.len()).unwrap_or(u64::MAX).to_le_bytes());
+                hasher.update(name);
+                hasher.update(package.dir().as_os_str().as_encoded_bytes());
+            }
+            own.insert(id, *hasher.finalize().as_bytes());
+        }
+        Self { shared, own }
+    }
+
+    /// The part every file shares, which the graph's reads hash as their first
+    /// (`crate::file_key::Surfaces::new`'s `base`).
+    #[must_use]
+    pub fn shared(&self) -> &[u8; 32] {
+        &self.shared
+    }
+
+    /// The front-end key of the file `id`.
+    #[must_use]
+    pub fn of(&self, id: SourceId) -> [u8; 32] {
+        self.own.get(&id).copied().unwrap_or(self.shared)
+    }
+}
+
 /// The key of the record of the file at the canonical `path`, with text digest `text`, checked
-/// under the front-end key `front`.
+/// under the front-end key `front` ([`Front::of`]).
 #[must_use]
 pub fn key(path: &Path, text: &[u8; 32], front: &[u8; 32]) -> [u8; 32] {
     let mut hasher = blake3::Hasher::new();
@@ -195,14 +296,14 @@ impl<'a> Reader<'a> {
 }
 
 /// Seeds `session` with the record of each of `files` that has no output yet, checked under
-/// the front-end key `front`. Each output stays encoded until a request finds that none of its
+/// the front-end keys `front`. Each output stays encoded until a request finds that none of its
 /// reads moved, and [`Session::decoded`] counts those. Every miss is silent, and its file is
 /// checked. Returns how many records it kept.
 pub fn seed(
     session: &mut Session,
     store: &dyn Store,
     files: &[&SourceFile],
-    front: &[u8; 32],
+    front: &Front,
 ) -> usize {
     let mut kept = 0;
     let keys: Vec<(SourceId, Option<FileKey>)> = files
@@ -218,7 +319,7 @@ pub fn seed(
         if session.has_output(*id) {
             continue;
         }
-        let Some(found) = store.load(&key(path, text, front)) else {
+        let Some(found) = store.load(&key(path, text, &front.of(*id))) else {
             continue;
         };
         let Some(record) = decode(&found) else {
@@ -255,7 +356,7 @@ pub fn seed(
 pub fn prepare(
     session: &mut Session,
     files: &[&SourceFile],
-    front: &[u8; 32],
+    front: &Front,
 ) -> Vec<([u8; 32], Vec<u8>)> {
     let mut payloads = Vec::new();
     prepare_each(session, files, front, |key, payload| {
@@ -270,7 +371,7 @@ pub fn prepare(
 pub fn prepare_each(
     session: &mut Session,
     files: &[&SourceFile],
-    front: &[u8; 32],
+    front: &Front,
     mut put: impl FnMut([u8; 32], Vec<u8>),
 ) {
     if session.rechecked().is_empty() {
@@ -308,7 +409,7 @@ pub fn prepare_each(
                 None
             };
             if let Some(payload) = payload {
-                put(key(path, text, front), payload);
+                put(key(path, text, &front.of(*id)), payload);
             }
             continue;
         }
@@ -324,7 +425,7 @@ pub fn prepare_each(
                 .and_then(|all| encode(reads, &paths, &all.uses, &all.output, &all.facts)),
         };
         if let Some(payload) = payload {
-            put(key(path, text, front), payload);
+            put(key(path, text, &front.of(*id)), payload);
         }
     }
 }
@@ -353,6 +454,46 @@ pub(crate) fn of_file(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `nvs check` hashes the manifests it loaded with [`extensions`] and the restrictions with
+    /// [`front`], and the editor's tree cache keeps the same digest of its set. So both store a
+    /// file's record under one key, and only a file's package or features give it a key of its
+    /// own.
+    #[test]
+    fn the_cli_and_the_editor_key_a_record_alike() {
+        let set = crate::tree_cache::built_in();
+        let cli = extensions(set.manifests.as_slice());
+        assert_eq!(&cli, set.digest.as_bytes(), "one extension digest");
+        let restricted = Some([7; 32]);
+        let shared = front(&cli, restricted);
+        assert_ne!(shared, front(&cli, None), "the restrictions are in the key");
+        let fewer = extensions(&set.manifests[..set.manifests.len().saturating_sub(1)]);
+        if !set.manifests.is_empty() {
+            assert_ne!(
+                shared,
+                front(&fewer, restricted),
+                "the extension set is in the key"
+            );
+        }
+        let mut map = nvs_diagnostics::SourceMap::new();
+        let a = map.add("/srv/app/a.nvs", "<?nvs\n");
+        let b = map.add("/srv/app/b.nvs", "<?nvs\n");
+        let keys = Front::new(shared, [a, b], None, None);
+        assert_eq!(
+            keys.of(a),
+            shared,
+            "a file of the application shares the key"
+        );
+        assert_eq!(keys.of(b), shared);
+        let path = Path::new("/srv/app/a.nvs");
+        let text = [1; 32];
+        assert_eq!(key(path, &text, &keys.of(a)), key(path, &text, &shared));
+        assert_ne!(
+            key(path, &text, &shared),
+            key(Path::new("/srv/app/b.nvs"), &text, &shared),
+            "the path is in the key"
+        );
+    }
 
     #[test]
     fn a_record_payload_reads_back_and_a_cut_one_is_a_miss() {

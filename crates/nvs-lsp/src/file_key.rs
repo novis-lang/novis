@@ -8,8 +8,8 @@
 //! apart, and [`Surfaces::moved`] gives the first read whose hash is not the
 //! one recorded. The reads are, in this order:
 //!
-//! - **What every file shares**: the extension set and the restrictions the
-//!   caller hashed, and the whole text of each file the parse cache does not
+//! - **What every file shares**: the extension set and the restrictions, as
+//!   [`crate::records::front`] hashes them for every caller, and the whole text of each file the parse cache does not
 //!   hold, which no walk leaves behind.
 //! - **The file's own canonical path and text.** Its `use`, `require` and
 //!   `autoload` lines are in its text.
@@ -216,7 +216,8 @@ pub(crate) struct Surfaces {
 impl Surfaces {
     /// The rows of `files`, in graph order, as `parses` holds them. `base` is
     /// the hash of the inputs every file shares that are not a file: the
-    /// extension set and the restrictions.
+    /// extension set and the restrictions, as every record's key holds them
+    /// ([`crate::records::Front::shared`]).
     pub(crate) fn new<'a>(
         parses: &ParseCache,
         files: impl Iterator<Item = &'a SourceFile>,

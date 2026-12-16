@@ -22,9 +22,10 @@ path scheme, the header, the verify and the eviction, and each payload opens wit
   its check output and its function keys, with no process's ids in it
   (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end` says what each is for). Its key
   is `BLAKE3(BLAKE3("nvs file record" ‖ canonical path ‖ text digest ‖ front-end key) ‖ env_hash)`.
-  The front-end key is the digest of the configuration, every `[[restrict]]` entry and the
-  extension set the check read. It holds no grant line: the grant pass below decides each grant
-  after the check, on every start. A process that has parsed the file knows every part of the key, so it finds
+  The front-end key is the one `nvs_lsp::records::front` builds for every command and the
+  editor: the digest of the extension set and every `[[restrict]]` entry the check read, folded
+  with the file's package and its `autoload` features where it has them. It holds no grant line:
+  the grant pass below decides each grant after the check, on every start. A process that has parsed the file knows every part of the key, so it finds
   the record without a hint. An edit to the file moves its key, so a record is never replaced, and
   an old one leaves the store by eviction.
 - **A file's lowered part and a program's** are records of the same shape with no reads, under
