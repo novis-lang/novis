@@ -693,22 +693,27 @@ wait: the entry's last content after an edit to the entry file. Its unit test,
 Last measured, before both: Linux, 16 copies, watched comment edit, median **1062 ms**, `rest`
 365 ms the largest step.
 
-`start_cost`'s cold code call at one worker: the nightly of `b0e86ef59c` counted 160,163 on
-Windows (bound 160,116, 4.0 per token over 40,029 tokens) and a macOS peak of 61.68, which the
-macOS bound of 67.9 already covers. Locally **168,054**, the +7,841 from `512bc2736d`, another loop's read records (`Uses::below`,
-`SignatureTable::marks_read`, `nvs_types::below`). This session found that loop still editing
-`nvs-cli/src/main.rs`, `nvs-cli/tests/warm_start.rs`, `nvs-hir/src/uses.rs`,
-`nvs-lsp/src/{document,file_key,graph,records}.rs` and `nvs-types/src/{extend,signatures,test_code}.rs`,
-uncommitted, and once with a tree that did not build. So nothing here touched or measured those.
+The nightly of `b0e86ef59c` failed three known jobs: `start_cost`'s cold code call (Windows
+allocations; the macOS peak is covered at `HEAD`) and the 300 s conformance kill above.
+`fb1c0e54ea` takes back about 4,850 of the cold code call's allocations: `Uses` shares each
+joined `Owner::member` name per thread (`SHARED`, at most 16,384 names, freed by
+`free_spares`), and `Surfaces::with_lineage` allocates nothing per read. Now **162,946 to
+163,011**, three runs, still over 160,116. The `nvs-lsp` `graph` and `incremental` suites ran
+green once. Another loop is still active in `nvs-lsp`, `nvs-types` and `nvs-cli/tests/warm_start.rs`.
+Its commits since `512bc2736d` add records of their own (`Owner::@`, hook reads).
 
 ### Next
 
-- [ ] `start_cost` headroom (`crates/nvs-cli/tests/start_cost.rs:491`, `CODE_ONE_WORKER`): once
-  `git status` shows no other loop's edits in `nvs-types`, `nvs-hir` or `nvs-lsp`, run the test
-  at `HEAD`, writing its output to `.agent-tmp/` and grepping `raw`. If it is still past
-  160,116, take back the allocations `512bc2736d`'s read records add. Likely places: one
-  `Owner::<` record per dispatch read, and the per-analysis below-index in `Surfaces`. Three
-  runs per build. The bound is not raised.
+- [ ] `start_cost` headroom (`crates/nvs-cli/tests/start_cost.rs:491`, `CODE_ONE_WORKER`): about
+  2,900 allocations left to take back. The bound is not raised. What this session measured: with
+  `Uses::below` and `Uses::below_member` both switched off, the call counts about 2,970 fewer.
+  That is about 1,050 distinct names, each allocated once, and about one more allocation per
+  record somewhere else. Leaving `<` reads out of `SymbolIndex`'s `by_used_on`
+  (`crates/nvs-lsp/src/index.rs`, `post`) saves only 364, so this session did not keep it. Find
+  the rest with a profile, not by guessing: `bun nv start-cost --profile code` (DHAT in WSL),
+  then `--callers <site>`. Likely places: the `Posted::Many` lists of `by_used`, `by_short`'s
+  `<` and `<m` keys, and the stored record's writer. Run the test three times per build, writing
+  to `.agent-tmp/` and grepping `worker(s): [0-9]* alloc`.
 - [ ] `crates/nvs-cli/src/watcher.rs:51` (`Woke`) and `crates/nvs-cli/src/script.rs:3965` (the
   hit in `watch_with_events`): the hit still raises the global `wanted` for every program.
   `Woke` carries the event's paths (the `Filter` match already has them). The hit records them
@@ -734,7 +739,8 @@ uncommitted, and once with a tree that did not build. So nothing here touched or
   what holds it in stage 3 or 4's items before their code changes.
 
 Tests that may be red: `start_cost`'s
-`a_cold_code_call_on_a_large_program_stays_within_its_counted_work` on CI. The settle tests
+`a_cold_code_call_on_a_large_program_stays_within_its_counted_work`, red here and on CI at
+about 4.07 allocations per token. The settle tests
 (`a_change_is_held_back_until_the_program_is_quiet_for_settle` and the `--watch` rerun tests)
 were not run after `72f1427077` and are the first to look at if the gate is red. Every acceptance
 check is red until its stage lands its tests, and `flat-serve` stays red until stage 8.
