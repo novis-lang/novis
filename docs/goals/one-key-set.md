@@ -22,7 +22,7 @@ stages:
     context: [crates/nvs-cli/src/main.rs, crates/nvs-lsp/src/document.rs, crates/nvs-lsp/src/file_key.rs, docs/rules/ide/one-change-graph-answers-every-caller.md, docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md, docs/rules/packaging/a-restriction-limits-where-a-declaration-is-used.md, crates/nvs-cli/tests/warm_start.rs]
   - id: 5
     title: "the editor writes a saved file's record as its analysis settles"
-    status: open
+    status: done
     context: [crates/nvs-lsp/src/document.rs, crates/nvs-lsp/src/server.rs, docs/rules/programs/memory-comes-back-to-its-baseline.md, docs/rules/ide/one-change-graph-answers-every-caller.md]
   - id: 6
     title: "no two commands or programs replace each other's stored files"
@@ -296,6 +296,13 @@ goes down: `unsaved` holds fewer entries between two idles, and nothing new surv
 (`rule:programs/memory-comes-back-to-its-baseline`). The floor's `lsp-heap-flat-over-runs` stays green.
 This writes check records only. The per-file lowered parts one-back-end gave the editor for its copy
 warnings stay in its graph and are written by no settle.
+Stage 5 built it as `Documents::save_settled` (`crates/nvs-lsp/src/document.rs`), called at the end
+of `publish` and of the index's `settled` in `server.rs`. A file in no open buffer was read from
+disk and is written. An open buffer's file is written only where the BLAKE3 of the disk's bytes is
+the digest it was checked with. A settle keeps a file it turns down, so a later settle after a save
+writes it; the idles write what is the disk's by then and drop the rest, so an unsaved buffer's
+record is never written, not even at an idle. Cost of that: the file of an unsaved buffer is
+checked again after the long idle.
 
 **A record is kept per read set.** A library that two programs read with different rows has two
 valid records under one key today, and each start replaces the other's. Stage 6 keeps several: a
@@ -515,18 +522,18 @@ session adds each one the inventory lacks.
 
 **Does:** § *The editor writes a record when its file's text is the disk's*.
 
-- [ ] `crates/nvs-lsp/src/document.rs:403`: `save_records` takes a filter, and a settle's end calls it
+- [x] `crates/nvs-lsp/src/document.rs:403`: `save_records` takes a filter, and a settle's end calls it
   for the files the settle checked whose buffer equals the disk. The call site is where the server
   publishes a settle's diagnostics (`crates/nvs-lsp/src/server.rs`; the session finds it with
   `bun nv peek --locate publish_diagnostics`). `rule:ide/one-change-graph-answers-every-caller`.
-- [ ] `crates/nvs-lsp/src/document.rs:345` and `:382`: the idles write what the settles left, and
+- [x] `crates/nvs-lsp/src/document.rs:345` and `:382`: the idles write what the settles left, and
   their docs say so. `crates/nvs-lsp/src/records.rs:35`: the module doc names the new moment.
-- [ ] `crates/nvs-cli/tests/shared_records.rs:1` (new), on the client in `crates/nvs-cli/tests/lsp_client/`:
+- [x] `crates/nvs-cli/tests/shared_records.rs:1` (new), on the client in `crates/nvs-cli/tests/lsp_client/`:
   the three tests of the check `editor-writes`. The first opens a file, saves it, waits for its
   diagnostics, and runs `nvs check --count` with the same data folder: `checked=0`. Then
   `cargo test --test shared_records` once, and `cargo test --test lsp_zero_growth` once, which the
   floor holds.
-- [ ] `docs/rules/ide/one-change-graph-answers-every-caller.md:65` and
+- [x] `docs/rules/ide/one-change-graph-answers-every-caller.md:65` and
   `docs/rules/programs/memory-comes-back-to-its-baseline.md:112`: when the editor writes a record, and
   that nothing new survives the long idle. Then `cargo build` and
   `cargo clippy --all-targets -- -D warnings`.
@@ -597,40 +604,40 @@ content*.
 
 ### State
 
-Stages 1 to 4 are done. One function keys every record: `nvs_lsp::records::extensions` digests
-the manifests, `records::front` folds that with `Restrictions::digest`, and `records::Front`
-adds each file's package and `autoload` features where it has them
-(`crates/nvs-lsp/src/records.rs:71`). `seed`, `prepare`, `prepare_each` and
-`graph::RecordWriter` take a `&Front`. The CLI (`crates/nvs-cli/src/main.rs:1651`) and the editor
-(`crates/nvs-lsp/src/document.rs:2204`) build it the same way; `front_key`, `HashWriter` and
-`shared_key` are gone, and the tree cache's `Extensions::of` takes `records::extensions`. Before
-this, the two digests differed, so the editor and the CLI never shared a record. The inventory
-found nothing new; the settable table and the manifests' implied capabilities are a row now.
-Ran once by name, green: `the_cli_and_the_editor_key_a_record_alike` and the four `one-key`
-tests in `warm_start.rs` (`a_run_after_a_check_checks_no_file`,
-`a_test_after_a_check_checks_no_unchanged_file`, `a_server_start_after_a_run_checks_no_file`,
-`a_warm_start_reports_what_a_cold_one_does_after_every_input_moves`). The rules
-`a-warm-hit-skips-codegen-not-the-front-end` (the inventory table),
-`an-artifact-is-one-immutable-content-addressed-file` and `one-change-graph-answers-every-caller`
-name the one key, and the chapters are rendered. Nightly run 49663645767's reds were handled
-earlier (Miri by 3fac7f070b, aarch64 a lost runner); the sweep named the same run again.
+Stages 1 to 5 are done. One function keys every record (`nvs_lsp::records::front` and `Front`,
+`crates/nvs-lsp/src/records.rs:71`), for the CLI and the editor alike. Stage 5: the editor writes
+the record of each file a settle checked whose text is the disk's, once the settle's diagnostics
+are sent (`Documents::save_settled`, `crates/nvs-lsp/src/document.rs:415`). `server.rs` calls it at
+the end of `publish` and of the index's `settled`. An open buffer's file is written only where the
+disk's bytes hash to the checked digest. The idles write what is on disk by then and drop the
+rest, so an unsaved buffer never gets a record (recorded under the standing decision). Ran once,
+green: `cargo test --test shared_records` (the three `editor-writes` tests; the first two fail on
+the code before this stage) and `cargo test --test lsp_zero_growth`. The rules
+`one-change-graph-answers-every-caller` and `memory-comes-back-to-its-baseline` say when the
+editor writes, and the chapters are rendered. Nightly run 49663645767's reds were handled earlier
+(Miri by 3fac7f070b, aarch64 a lost runner); the sweep named the same run again.
 
 ### Next
 
-Stage 5, the editor writes a saved file's record as its analysis settles. Gate: stage 4 is done.
+Stage 6, no two commands or programs replace each other's stored files. Gate: stage 5 is done.
 
-- [ ] `crates/nvs-lsp/src/document.rs:403` (`save_records`): it takes a filter, and a settle's end
-  calls it for the files the settle checked whose buffer equals the disk. `unsaved` now keeps each
-  file's own front key (`Front::of`), so the write needs no `Front`. Find the publish site with
-  `bun nv peek --locate publish_diagnostics`.
-- [ ] `crates/nvs-lsp/src/document.rs:345`, `:382` and `crates/nvs-lsp/src/records.rs:35`: the
-  idles' docs and the module doc.
-- [ ] `crates/nvs-cli/tests/shared_records.rs:1` (new): the three `editor-writes` tests.
-- [ ] `docs/rules/ide/one-change-graph-answers-every-caller.md:65`,
-  `docs/rules/programs/memory-comes-back-to-its-baseline.md:112`, then `bun nv rules --render`.
+- [ ] Count first, on the tree `crates/nvs-cli/tests/warm_start.rs:54` builds: alternate `nvs run`,
+  `nvs test` and a server start three times, and two programs that share a library. Count each
+  store write by key, and name the keys written more than once.
+- [ ] `crates/nvs-lsp/src/records.rs:175` (`key`) and `:305` (`seed`), and the store under it,
+  `crates/nvs-cli/src/cache/per_file/record.rs:56` (`impl nvs_lsp::Store for Cache`): a record under
+  its key and its reads digest, the key holding the list of 8; `seed` tries each. The format number
+  moves.
+- [ ] `crates/nvs-cli/src/cache/per_file/record.rs:167` (`program_key`) and the hint in
+  `crates/nvs-cli/src/cache/per_file.rs:33`: fold the command kind and `[opcache] incremental` for
+  the pairs the count named only. `lowering_keys` (`record.rs:212`) keeps its test marker.
+- [ ] `crates/nvs-cli/tests/warm_start.rs:1498`, beside `a_damaged_or_foreign_record_is_a_miss`: the
+  three `no-replace` tests, run once by name.
+- [ ] `docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md:20` and `:29`,
+  then `bun nv rules --render`, `cargo build` and `cargo clippy --all-targets -- -D warnings`.
 
-Expected red: none known. A unit test that built a `RecordWriter` or called `records::seed` with a
-`&[u8; 32]` would not compile, and clippy over all targets is green, so none does.
+Expected red: none known. A test that relied on the editor writing an unsaved buffer's record at
+the idle would go red; `lsp_zero_growth` and `shared_records` are green.
 
 ### Backlog
 
