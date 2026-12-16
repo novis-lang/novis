@@ -416,13 +416,9 @@ impl Surfaces {
     /// it is kept for the rest of the analysis.
     fn below_digest(&self, graph: &ClassGraph, owner: &str) -> [u8; 32] {
         let hash = || {
-            self.with_lineage(graph, owner, |names| {
-                let mut hasher = blake3::Hasher::new();
-                for name in names {
-                    self.header(&mut hasher, name);
-                }
-                *hasher.finalize().as_bytes()
-            })
+            let mut hasher = blake3::Hasher::new();
+            self.with_lineage(graph, owner, |name| self.header(&mut hasher, name));
+            *hasher.finalize().as_bytes()
         };
         match self.below_entry(owner) {
             Some(entry) => *self.below[entry].digest.get_or_init(hash),
@@ -437,28 +433,26 @@ impl Surfaces {
     /// for `member`. A row's text is left out, so an edit of one
     /// signature moves only the reads that name it.
     fn below_member_digest(&self, graph: &ClassGraph, owner: &str, member: &str) -> [u8; 32] {
-        self.with_lineage(graph, owner, |names| {
-            let mut hasher = blake3::Hasher::new();
-            for name in names {
-                hasher.update(name.as_bytes());
-                hasher.update(&[0]);
-                let mut count: u32 = 0;
-                nvs_hir::qname::with_joined([name, "::", member].into_iter(), |symbol| {
-                    for &at in self.of(symbol) {
-                        let row = self.row(at);
-                        if matches!(
-                            row.kind,
-                            Kind::Method | Kind::AbstractMethod | Kind::Constant
-                        ) {
-                            hasher.update(&[row.kind as u8]);
-                            count += 1;
-                        }
+        let mut hasher = blake3::Hasher::new();
+        self.with_lineage(graph, owner, |name| {
+            hasher.update(name.as_bytes());
+            hasher.update(&[0]);
+            let mut count: u32 = 0;
+            nvs_hir::qname::with_joined([name, "::", member].into_iter(), |symbol| {
+                for &at in self.of(symbol) {
+                    let row = self.row(at);
+                    if matches!(
+                        row.kind,
+                        Kind::Method | Kind::AbstractMethod | Kind::Constant
+                    ) {
+                        hasher.update(&[row.kind as u8]);
+                        count += 1;
                     }
-                });
-                hasher.update(&count.to_le_bytes());
-            }
-            *hasher.finalize().as_bytes()
-        })
+                }
+            });
+            hasher.update(&count.to_le_bytes());
+        });
+        *hasher.finalize().as_bytes()
     }
 
     /// `owner`'s place in `below`, or `None` for a class with no class below it.
@@ -470,17 +464,27 @@ impl Surfaces {
 
     /// Calls `f` with `owner`, every class whose ancestors include it, and
     /// every class above any of those, each once and sorted by name. The list
-    /// of a class with a class below it is made once per analysis.
-    fn with_lineage<R>(&self, graph: &ClassGraph, owner: &str, f: impl FnOnce(&[&str]) -> R) -> R {
+    /// of a class with a class below it is made once per analysis, and a call
+    /// allocates nothing after that.
+    fn with_lineage(&self, graph: &ClassGraph, owner: &str, mut each: impl FnMut(&str)) {
         let Some(entry) = self.below_entry(owner) else {
-            return with_ancestors(graph, owner, |above| {
-                let mut names: Vec<&str> = std::iter::once(owner)
-                    .chain(above.iter().map(QName::as_str))
-                    .collect();
-                names.sort_unstable();
-                names.dedup();
-                f(&names)
+            // `above` is sorted and may or may not hold `owner`: merge it in.
+            with_ancestors(graph, owner, |above| {
+                let mut owner_left = true;
+                for name in above.iter().map(QName::as_str) {
+                    if owner_left && owner <= name {
+                        owner_left = false;
+                        if owner < name {
+                            each(owner);
+                        }
+                    }
+                    each(name);
+                }
+                if owner_left {
+                    each(owner);
+                }
             });
+            return;
         };
         let kept = self.below[entry].lineage.get_or_init(|| {
             let index = u32::try_from(entry).unwrap_or(u32::MAX);
@@ -495,14 +499,15 @@ impl Surfaces {
                 names.push(Arc::from(class));
                 walk.clear();
                 ancestors(graph, class, &mut walk);
-                names.extend(walk.iter().map(|above| Arc::from(above.as_str())));
+                names.extend(walk.iter().map(QName::shared));
             }
             names.sort_unstable();
             names.dedup();
             names.into_boxed_slice()
         });
-        let names: Vec<&str> = kept.iter().map(AsRef::as_ref).collect();
-        f(&names)
+        for name in kept.iter() {
+            each(name);
+        }
     }
 
     /// The hash of every declared class's header: what a read of `::<`

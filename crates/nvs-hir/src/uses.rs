@@ -46,6 +46,12 @@
 //! per set. **What it spends:** per thread that checks, two tables of at most
 //! [`SPARE_NAMES`] names each, until the thread ends or a language server's
 //! long idle frees them ([`free_spares`]).
+//!
+//! A joined name, `Owner::member`, is made once per thread and shared by
+//! every file that thread checks and records it ([`SHARED_NAMES`]), so a name
+//! a hundred files read is one allocation, not a hundred. **What it spends:**
+//! per thread that checks, one table of at most [`SHARED_NAMES`] names, which
+//! starts again when full, and is freed with the spare tables.
 
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -62,9 +68,16 @@ pub const SPARE_NAMES: usize = 4096;
 /// One set's table of names.
 type Names = FxHashSet<Arc<str>>;
 
+/// The most joined names a thread shares between the files it checks. A
+/// thread that has made more starts its table again.
+pub const SHARED_NAMES: usize = 16_384;
+
 thread_local! {
     /// The emptied `used` and `missed` tables the last settled set gave back.
     static SPARE: RefCell<(Names, Names)> = RefCell::new((Names::default(), Names::default()));
+    /// Every `Owner::member` name this thread's checks joined, so the next
+    /// file that records the same name shares its text ([`insert_member`]).
+    static SHARED: RefCell<Names> = RefCell::new(Names::default());
 }
 
 /// The names one file's check found and failed to find.
@@ -334,6 +347,7 @@ impl Uses {
 /// live heap at rest does not depend on which files it checked last.
 pub fn free_spares() {
     SPARE.with(|spare| *spare.borrow_mut() = (Names::default(), Names::default()));
+    SHARED.with(|shared| *shared.borrow_mut() = Names::default());
 }
 
 /// A table of exactly `set`'s names, which leaves `set` empty with its room.
@@ -344,13 +358,31 @@ fn exact_copy(set: &mut FxHashSet<Arc<str>>) -> FxHashSet<Arc<str>> {
 }
 
 /// Adds `owner::member` to `set` unless it is there. The key is joined on the
-/// stack, so a name already recorded allocates nothing.
+/// stack, so a name already recorded allocates nothing. A name another file
+/// on this thread recorded is shared from [`SHARED`], so each name is
+/// allocated once per thread, not once per file that reads it.
 fn insert_member(set: &mut FxHashSet<Arc<str>>, owner: &str, member: &str) {
     crate::qname::with_joined([owner, "::", member].into_iter(), |key| {
         if !set.contains(key) {
-            set.insert(key.into());
+            set.insert(shared_name(key));
         }
     });
+}
+
+/// `key` as a string [`SHARED`] shares, made and kept there on its first use.
+fn shared_name(key: &str) -> Arc<str> {
+    SHARED.with(|shared| {
+        let mut shared = shared.borrow_mut();
+        if let Some(name) = shared.get(key) {
+            return Arc::clone(name);
+        }
+        if shared.len() >= SHARED_NAMES {
+            shared.clear();
+        }
+        let name: Arc<str> = key.into();
+        shared.insert(Arc::clone(&name));
+        name
+    })
 }
 
 /// One [`Uses`] per file, for a pass that checks several files at once, such
