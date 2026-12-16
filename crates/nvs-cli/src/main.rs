@@ -1663,7 +1663,6 @@ fn front_end_in(
                 Some(&packages),
                 Some(&module.features),
             );
-            let base = blake3::Hash::from_bytes(*front.shared());
             if let Some(store) = &store {
                 cache::record::seed(session, store, &sources, &front);
             }
@@ -1730,7 +1729,7 @@ fn front_end_in(
             });
             let enums = session.check_wanting(
                 &sources,
-                &base,
+                &front,
                 &module.graph,
                 &mut wanted,
                 writer,

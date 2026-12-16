@@ -1320,6 +1320,15 @@ impl SignatureTable {
         }
     }
 
+    /// Records a read of the package and the features of the file that
+    /// declares `qname` ([`nvs_hir::Uses::file_of`]), for an answer that
+    /// depends on where another program places that file.
+    pub(crate) fn record_file_of(&self, qname: &QName) {
+        if !qname.is_core() {
+            self.recording(|uses| uses.file_of(qname));
+        }
+    }
+
     /// Records a read of the attributes on every method the program declares
     /// ([`nvs_hir::Uses::method_attributes`]).
     pub(crate) fn record_method_attributes(&self) {

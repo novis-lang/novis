@@ -1911,6 +1911,95 @@ fn a_route_attribute_in_a_library_reads_the_routed_methods_of_the_program_that_r
     );
 }
 
+/// `Core\Program::classes<Plugin>()` in a library lists a class only where the folder its file
+/// is loaded from is `discoverable`. A second program that loads the same file from a folder
+/// that is not lists nothing.
+#[test]
+fn a_class_query_in_a_library_reads_whether_each_class_is_discoverable() {
+    let dir = library_tree(
+        "class-query-reads-discoverable",
+        "namespace Lib;\n\ninterface Plugin {\n}\n\nclass Lister {\n    public static function show(): void {\n        foreach (Core\\Program::classes<Plugin>() as var $class) {\n            echo $class->name, \"\\n\";\n        }\n        echo \"end\\n\";\n    }\n}\n",
+        "autoload('./plugins', {prefix: 'Plugins', code: true, discoverable: true});\n\nLib\\Lister::show();\n",
+        "autoload('./plugins', {prefix: 'Plugins', code: true});\n\nLib\\Plugin $plugin = new Plugins\\Extra();\nLib\\Lister::show();\n",
+    );
+    fs::create_dir_all(dir.join("plugins")).expect("the case's directory takes a folder");
+    write(
+        &dir.join("plugins"),
+        "Extra.nvs",
+        "<?nvs\nnamespace Plugins;\n\nuse Lib\\Plugin;\n\nclass Extra implements Plugin {\n}\n",
+    );
+    let data = nvs_repo::scratch_private("warm-class-query-reads-discoverable");
+    for _ in 0..2 {
+        assert_eq!(
+            ran(&dir, &data, "blog.nvs"),
+            "Plugins\\Extra\nend\n",
+            "blog.nvs"
+        );
+        assert_eq!(ran(&dir, &data, "shop.nvs"), "end\n", "shop.nvs");
+    }
+    drop(fs::remove_dir_all(&dir));
+}
+
+/// An `extend` block may extend a class of another package. Once the class's folder is no longer a
+/// package, the class is the application's own, and the stored check of the block's file, whose
+/// text did not change, reports it.
+#[test]
+fn an_extend_block_reads_the_package_of_the_class_it_extends() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("warm-start")
+        .join("extend-reads-the-package");
+    drop(fs::remove_dir_all(&dir));
+    let vendor = dir.join("vendor").join("acme").join("shop");
+    fs::create_dir_all(vendor.join("src")).expect("the target's scratch directory is writable");
+    write(&dir, "nvs.toml", CONFIG);
+    write(
+        &dir,
+        "app.nvs",
+        "<?nvs\nnamespace App;\n\nuse Acme\\Shop\\Order;\nuse App\\OrderTools;\n\nautoload('./vendor/acme/shop/src', {prefix: 'Acme\\Shop', code: true});\n\nextend Order as OrderTools {\n    public function doubled(): int {\n        return $this->total * 2;\n    }\n}\n\necho (new Order(2))->doubled(), \"\\n\";\n",
+    );
+    write(
+        &vendor.join("src"),
+        "Order.nvs",
+        "<?nvs\nnamespace Acme\\Shop;\n\nclass Order {\n    public function constructor(public int $total) {}\n}\n",
+    );
+    write(&vendor, "package.toml", "[package]\nname = 'Acme\\Shop'\n");
+    let data = nvs_repo::scratch_private("warm-extend-reads-the-package");
+    assert_eq!(ran(&dir, &data, "app.nvs"), "4\n");
+    fs::remove_file(vendor.join("package.toml")).expect("the package file is removed");
+    let out = nvs(&dir, &data, &["run", "app.nvs"]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        out.status.code() != Some(0) && stderr.contains("E0337"),
+        "{}{stderr}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    drop(fs::remove_dir_all(&dir));
+}
+
+/// A string literal converted to `class<T>` in a library names a class. A first program that
+/// declares the class runs, and a second program that has no class of that name does not compile.
+#[test]
+fn a_class_name_literal_in_a_library_reads_whether_the_program_declares_the_class() {
+    let dir = library_tree(
+        "class-name-literal",
+        "interface Plugin {\n}\n\nclass Show {\n    public static function name(): void {\n        class<Plugin> $class = \"Extra\" as class<Plugin>;\n        echo \"found\\n\";\n    }\n}\n",
+        "class Extra implements Plugin {\n}\n\nShow::name();\n",
+        "Show::name();\n",
+    );
+    let data = nvs_repo::scratch_private("warm-class-name-literal");
+    for _ in 0..2 {
+        assert_eq!(ran(&dir, &data, "blog.nvs"), "found\n", "blog.nvs");
+        let out = nvs(&dir, &data, &["run", "shop.nvs"]);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            stderr.contains("`Extra` is not declared"),
+            "shop.nvs has no `Extra`: {}{stderr}",
+            String::from_utf8_lossy(&out.stdout)
+        );
+    }
+    drop(fs::remove_dir_all(&dir));
+}
+
 /// The ways of starting the tree [`every_command_after_any_other_does_the_work_it_does_after_itself`]
 /// crosses: a program check, a folder check, a run, a test run and a server's start.
 const ORDERED: [&str; 5] = ["check", "folder", "run", "test", "serve"];

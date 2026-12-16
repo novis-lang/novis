@@ -500,6 +500,10 @@ fn is_own_type(target: &QName, at: Span, env: &Env<'_>) -> bool {
     {
         return false;
     }
+    // The answer reads which file declares `target` and the package that file is in, which
+    // another program may place elsewhere.
+    env.signatures.record_class(target);
+    env.signatures.record_file_of(target);
     let Some(symbol) = env.symbols.get(target) else {
         return false;
     };

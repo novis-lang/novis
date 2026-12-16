@@ -2245,7 +2245,6 @@ pub(crate) fn check_resolved(
             Some(&*packages),
             Some(&module.features),
         );
-        let base = blake3::Hash::from_bytes(*front.shared());
         // A file this analysis owns and has no output of reads its record
         // from the store, which the long idle wrote. A file left out is not
         // asked for, so each file is asked for once per output it lost.
@@ -2260,7 +2259,7 @@ pub(crate) fn check_resolved(
         // and the expression table for every cursor request.
         let enums = session.check(
             &sources,
-            &base,
+            &front,
             &module.graph,
             &left_out,
             |bodies, checks, interner| {

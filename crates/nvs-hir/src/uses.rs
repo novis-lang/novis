@@ -10,8 +10,9 @@
 //! A name is written the way the server's index writes a symbol: `App\User`
 //! for a class, interface, enum or alias, `App\User::greet` for a method,
 //! `App\User::$name` for a property, `App\User::LIMIT` for a constant and
-//! `App\Status::Draft` for an enum case. Seven names are reads no declaration
-//! has: `App\User::$` is the class's list of properties, `App\User::*` its
+//! `App\Status::Draft` for an enum case. Eight names are reads no declaration
+//! has: `App\User::@` is the package and the features of the class's file
+//! ([`Uses::file_of`]), `App\User::$` is the class's list of properties, `App\User::*` its
 //! list of members ([`Uses::members`]), `App\User::<` every class at or below
 //! `App\User` ([`Uses::below`]), `App\User::<greet` which of those classes
 //! declare `greet` ([`Uses::below_member`]), `::<` every class the
@@ -216,6 +217,14 @@ impl Uses {
         if self.on {
             insert_member(&mut self.used, "", "<");
         }
+    }
+
+    /// Records a read of the package and the features of the file that
+    /// declares `owner`, which another file's `autoload` line and the
+    /// package layout decide, and its text never says. Its name is
+    /// `Owner::@`, which no member has.
+    pub fn file_of(&mut self, owner: &QName) {
+        self.member(owner, "@");
     }
 
     /// Records a read of the attributes written on every method the program

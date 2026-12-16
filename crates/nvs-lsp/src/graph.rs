@@ -120,6 +120,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 pub use crate::file_key::Read;
 use crate::file_key::{Reads, Surfaces};
 use crate::parse_cache::ParseCache;
+use crate::records::Front;
 
 /// The parses, the checked outputs, their recorded reads and the interner
 /// one process keeps across analyses.
@@ -529,7 +530,7 @@ impl Graph {
 
     /// Runs `check` with the files of `files` whose recorded reads moved, the
     /// cache and the interner, and then records the reads of every file it
-    /// walked. `base` and `graph` are what [`Surfaces::new`] takes. A file in
+    /// walked. `front` and `graph` are what [`Surfaces::new`] takes. A file in
     /// `left_out` is not walked, so it keeps the reads it had, and the next
     /// analysis that owns it checks it.
     ///
@@ -539,14 +540,14 @@ impl Graph {
     pub(crate) fn check<R>(
         &mut self,
         files: &[&SourceFile],
-        base: &blake3::Hash,
+        front: &Front,
         graph: &ClassGraph,
         left_out: &FxHashSet<SourceId>,
         check: impl FnOnce(&FxHashSet<SourceId>, &mut CheckCache, &mut TypeInterner) -> R,
     ) -> R {
         self.check_with(
             files,
-            base,
+            front,
             graph,
             left_out,
             None,
@@ -568,7 +569,7 @@ impl Graph {
     pub fn check_wanting<R>(
         &mut self,
         files: &[&SourceFile],
-        base: &blake3::Hash,
+        front: &Front,
         graph: &ClassGraph,
         wanted: WantedFacts<'_>,
         writer: Option<RecordWriter<'_>>,
@@ -581,7 +582,7 @@ impl Graph {
     ) -> R {
         self.check_with(
             files,
-            base,
+            front,
             graph,
             &FxHashSet::default(),
             Some(wanted),
@@ -597,7 +598,7 @@ impl Graph {
     fn check_with<R>(
         &mut self,
         files: &[&SourceFile],
-        base: &blake3::Hash,
+        front: &Front,
         graph: &ClassGraph,
         left_out: &FxHashSet<SourceId>,
         wanted: Option<WantedFacts<'_>>,
@@ -655,7 +656,7 @@ impl Graph {
         // A part of a plan's graph reads the rows its plan read, so the workers in flight
         // hold one copy of them.
         let surfaces = match self.surfaces.take() {
-            Some(shared) if !self.keep_surfaces && shared.fits(files, base, graph) => {
+            Some(shared) if !self.keep_surfaces && shared.fits(files, front, graph) => {
                 self.surfaces = Some(Arc::clone(&shared));
                 shared
             }
@@ -664,7 +665,7 @@ impl Graph {
                 Arc::new(Surfaces::new(
                     &self.parses,
                     files.iter().copied(),
-                    base,
+                    front,
                     graph,
                 ))
             }
@@ -1175,11 +1176,11 @@ impl Graph {
     pub fn check_all<R>(
         &mut self,
         files: &[&SourceFile],
-        base: &blake3::Hash,
+        front: &Front,
         graph: &ClassGraph,
         check: impl FnOnce(&FxHashSet<SourceId>, &mut CheckCache, &mut TypeInterner) -> R,
     ) -> R {
-        self.check(files, base, graph, &FxHashSet::default(), check)
+        self.check(files, front, graph, &FxHashSet::default(), check)
     }
 
     /// The canonical path of `src` and the hash of its text, as the walk of

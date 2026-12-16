@@ -216,7 +216,7 @@ pub fn front(extensions: &[u8; 32], restrictions: Option<[u8; 32]>) -> [u8; 32] 
 ///
 /// **Cost:** one hash and 40 bytes per file in a package or with fewer than every feature, for
 /// the length of the check.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Front {
     shared: [u8; 32],
     own: FxHashMap<SourceId, [u8; 32]>,
@@ -256,7 +256,7 @@ impl Front {
     }
 
     /// The part every file shares, which the graph's reads hash as their first
-    /// (`crate::file_key::Surfaces::new`'s `base`).
+    /// (`crate::file_key::Surfaces::new`).
     #[must_use]
     pub fn shared(&self) -> &[u8; 32] {
         &self.shared

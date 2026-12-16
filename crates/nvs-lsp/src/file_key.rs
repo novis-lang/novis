@@ -102,6 +102,8 @@
 use std::ops::ControlFlow;
 use std::sync::{Arc, OnceLock};
 
+use crate::records::Front;
+
 use nvs_diagnostics::{SourceFile, SourceId};
 use nvs_hir::{ClassGraph, QName, Uses};
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -263,27 +265,29 @@ pub(crate) struct Surfaces {
     /// The hash of the attributes on every method, made at its first read
     /// ([`Self::method_attributes_digest`]).
     attributed: OnceLock<[u8; 32]>,
-    /// What it was built from: `base`, every file's id in order, and the
-    /// address of the class graph.
-    base: blake3::Hash,
+    /// What it was built from: the front-end keys, every file's id in order,
+    /// and the address of the class graph. A read of `Owner::@` hashes the
+    /// key of the file that declares `Owner` ([`Self::file_front`]).
+    front: Front,
     ids: Box<[SourceId]>,
     graph: usize,
 }
 
 impl Surfaces {
-    /// The rows of `files`, in graph order, as `parses` holds them. `base` is
-    /// the hash of the inputs every file shares that are not a file: the
-    /// extension set and the restrictions, as every record's key holds them
-    /// ([`crate::records::Front::shared`]).
+    /// The rows of `files`, in graph order, as `parses` holds them. `front`
+    /// is every file's front-end key: the hash of the inputs every file shares
+    /// that are not a file, the extension set and the restrictions, as every
+    /// record's key holds them ([`Front::shared`]), and for a file in a
+    /// package or with fewer than every feature, that hash folded with its own.
     pub(crate) fn new<'a>(
         parses: &ParseCache,
         files: impl Iterator<Item = &'a SourceFile>,
-        base: &blake3::Hash,
+        front: &Front,
         graph: &ClassGraph,
     ) -> Self {
         let mut shared = blake3::Hasher::new();
         let mut whole = blake3::Hasher::new();
-        shared.update(base.as_bytes());
+        shared.update(front.shared());
         let mut texts = FxHashMap::default();
         let mut surfaces = Self {
             shared: blake3::Hash::from_bytes([0; 32]),
@@ -298,7 +302,7 @@ impl Surfaces {
             pairs: Vec::new(),
             every: OnceLock::new(),
             attributed: OnceLock::new(),
-            base: *base,
+            front: front.clone(),
             ids: Box::default(),
             graph: std::ptr::from_ref(graph).addr(),
         };
@@ -312,6 +316,8 @@ impl Surfaces {
                 let text = src.text_hash();
                 shared.update(&name);
                 shared.update(&text);
+                // Its classes have no rows, so no read of `Owner::@` finds its key.
+                shared.update(&front.of(id));
                 texts.insert(id, text);
                 continue;
             };
@@ -358,16 +364,11 @@ impl Surfaces {
     }
 
     /// Whether this is what [`new`](Self::new) would build for `files`,
-    /// `base` and `graph`. A part of a plan's graph reads the plan's rows.
+    /// `front` and `graph`. A part of a plan's graph reads the plan's rows.
     /// The caller keeps the graph alive while it keeps this, so an address
     /// names one graph.
-    pub(crate) fn fits(
-        &self,
-        files: &[&SourceFile],
-        base: &blake3::Hash,
-        graph: &ClassGraph,
-    ) -> bool {
-        self.base == *base
+    pub(crate) fn fits(&self, files: &[&SourceFile], front: &Front, graph: &ClassGraph) -> bool {
+        self.front == *front
             && self.graph == std::ptr::from_ref(graph).addr()
             && self.ids.len() == files.len()
             && self.ids.iter().zip(files).all(|(id, src)| *id == src.id())
@@ -578,6 +579,18 @@ impl Surfaces {
             }
         }
         hasher.update(&count.to_le_bytes());
+    }
+
+    /// Hashes the front-end key of each file that declares `owner`, which
+    /// folds the file's package and its features ([`Front::of`]): what a read
+    /// of `Owner::@` reads. A class no file declares hashes nothing.
+    fn file_front(&self, hasher: &mut blake3::Hasher, owner: &str) {
+        for &at in self.of(owner) {
+            if self.row(at).kind == Kind::Header {
+                let id = self.files[at.file as usize].0;
+                hasher.update(&self.front.of(id));
+            }
+        }
     }
 
     /// Hashes the class `class` by its name and its header rows.
@@ -797,6 +810,7 @@ impl Surfaces {
             }
             Some((owner, "*")) => self.member_list(hasher, owner),
             Some((namespace, "\\<")) => self.namespace(hasher, namespace),
+            Some((owner, "@")) => self.file_front(hasher, owner),
             Some((owner, read)) if read.starts_with('<') => {
                 hasher.update(&self.below_member_digest(graph, owner, &read[1..]));
             }

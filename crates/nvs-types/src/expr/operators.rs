@@ -275,6 +275,10 @@ pub(crate) fn admit_class_reference(
 fn written_class_name_text(text: Span, target: &QName, env: &mut Env<'_>) -> Option<QName> {
     let cooked = crate::string_lit::cook_string_literal(env.src, text);
     let name = QName::from_literal(&cooked);
+    // The answer reads whether a class has the name, which another file may declare later.
+    if let Some(name) = &name {
+        env.signatures.record_class(name);
+    }
     if let Some(name) = &name
         && (env.symbols.get(name).is_some()
             || name.is_core()

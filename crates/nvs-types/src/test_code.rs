@@ -193,6 +193,9 @@ fn discoverable(class: &QName, env: &Env<'_>) -> bool {
     let Some(features) = env.features else {
         return true;
     };
+    // The features come from the `autoload` line that loads `class`'s file, which another
+    // program may write otherwise.
+    env.signatures.record_file_of(class);
     env.symbols.get(class).is_some_and(|symbol| {
         features
             .of(symbol.decl_span.file)
