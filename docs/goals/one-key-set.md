@@ -30,7 +30,7 @@ stages:
     context: [crates/nvs-cli/src/cache/per_file.rs, crates/nvs-cli/src/cache.rs, docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md, crates/nvs-cli/tests/warm_start.rs]
   - id: 7
     title: "a command after any other does the work it does after itself, and the floor holds it"
-    status: open
+    status: done
     context: [crates/nvs-cli/tests/warm_start.rs, docs/rules/packaging.md, docs/rules/ide.md]
   - id: 8
     title: "the website says what moved, and the proofs are paid"
@@ -581,22 +581,22 @@ content*.
 
 **Does:** § *The floor checks*.
 
-- [ ] `crates/nvs-cli/tests/warm_start.rs:1`: `every_command_after_any_other_does_the_work_it_does_after_itself`.
+- [x] `crates/nvs-cli/tests/warm_start.rs:1`: `every_command_after_any_other_does_the_work_it_does_after_itself`.
   For every ordered pair of `nvs check`, `nvs check <folder>`, `nvs run`, `nvs test` and a server
   start, on one tree: B after A counts the same `records=` and `checked=` as B after B, and B, A, B
   counts the same `lowered=` as B, B, as § *The floor checks* says. A manifest miss is a column of its
   own, never a failure by itself. Then `cargo test --test warm_start every_command_after` once.
-- [ ] `tools/nv/cmd/work-matrix.ts:1`: the check `order` is green
+- [x] `tools/nv/cmd/work-matrix.ts:1`: the check `order` is green
   (`bun nv work-matrix --copies 1 --order`), and it joins the floor with this stage. A pair that stays
   red is fixed here, never dropped from the bound.
-- [ ] `tools/nv/cmd/work-matrix.ts:426` (`NEW_PER_FILE`): `nvs run` and `nvs test` read each loaded
+- [x] `tools/nv/cmd/work-matrix.ts:426` (`NEW_PER_FILE`): `nvs run` and `nvs test` read each loaded
   file's check record and its lowered part as two store entries, so `--max-flat run,test` finds
   `store_reads` above one per loaded file (run 97 for 32 files, test 259 for 178). one-back-end
   named this cause here (its § *The floor bound*). Make it one read per file if the record and the
   part can share an entry. Their keys differ (the text against every row of the program), so
   otherwise the bound counts a record and a part per loaded file for a command that lowers, with
   that reason in its comment. edit-served-in-200ms's `flat-test` then needs only its lending fix.
-- [ ] `docs/rules/packaging.md` and `docs/rules/ide.md`: every fragment this goal rewrote is mirrored.
+- [x] `docs/rules/packaging.md` and `docs/rules/ide.md`: every fragment this goal rewrote is mirrored.
   Then `bun nv rules --check`.
 
 ### 8. the website says what moved, and the proofs are paid
@@ -622,38 +622,44 @@ content*.
 
 ### State
 
-Stages 1 to 6 are done. Stage 6: a check record is stored under its key and its reads digest,
-and the key holds an `NVSK` list of the 8 newest (`nvs_lsp::records::put`,
-`crates/nvs-lsp/src/records.rs:141`; `seed` `:405`; the graph's fallback `Stored::current` in
-`crates/nvs-lsp/src/graph.rs`). The count, on the code before: a library two programs read with
-other rows was checked and its record replaced on every alternation; and a development server
-and `nvs run` replaced each other's 21 file parts and program part on every start (the server
-places code per file). No hint and no check record of run, test and serve was written twice.
-So `Lowers` gained `Placed` and `TestPlaced` (`crates/nvs-cli/src/cache/per_file/record.rs`),
-taken by both part keys, and `Looked::lowers` gives the front end's pre-walk the same lowering.
-Both are under the standing decisions. Ran once, green: the three `no-replace` tests,
-`a_test_part_is_keyed_apart_from_a_run_part` and `check_command`'s
-`count_reports_file_system_work` (re-pinned to 5 reads and 7 writes; it was already red at 3/5 on
-the code before). The rule `an-artifact-is-one-immutable-content-addressed-file` is rewritten and
-rendered. Nightly run 49663645767 predates the Miri fix 3fac7f070b; nothing to do for it.
+Stages 1 to 7 are done. Stage 7:
+`every_command_after_any_other_does_the_work_it_does_after_itself` (`crates/nvs-cli/tests/warm_start.rs`,
+after `two_programs_that_share_a_library_each_keep_its_record`) ran once, green, in 52 s. It runs
+B, A, B for every ordered pair of a program check, a folder check, a run, a test run and a server
+start, and compares the last B's `records`, `checked` and `lowered` with B, B. `bun nv work-matrix
+--copies 1 --order` holds on all 20 pairs (win32). Both checks already had `floor: true`.
+`--max-flat`'s `store_reads` bound is now per stored file (`STORE_READS_PER_FILE`,
+`tools/nv/cmd/work-matrix.ts`): 3 per loaded file for `check` (record list, record, lowered part),
+4 for `run` and `test` (and the code entry), plus 3 per program. Measured: check body 245 for 81
+files, run 129 for 32, test 346 for 86. `bun nv rules --check` is green, and the chapters were
+already mirrored.
+
+The nightly's two reds: the Miri one predates 3fac7f070b. The aarch64 one was
+`nvs-server`'s `unfinished_heads_past_the_servers_memory_are_closed_and_a_request_is_still_answered`,
+296 KB over its bound. Fixed in fa6b7d083c: a connection whose turn chose connections to shed now
+yields until they close before it reads a head (`shed_if_due` returns whether it chose,
+`Listed::wait_for_the_closes`, `crates/nvs-server/src/shed.rs`). Passed 5 runs by name on Windows and one under `bun nv linux-test`.
 
 ### Next
 
-Stage 7, a command after any other does the work it does after itself. Gate: stage 6 is done.
+Stage 8, the website says what moved, and the proofs are paid. Gate: stage 7 is done.
 
-- [ ] `crates/nvs-cli/tests/warm_start.rs:1605`, beside `two_programs_that_share_a_library_each_keep_its_record`:
-  `every_command_after_any_other_does_the_work_it_does_after_itself`, as stage 7's first item says.
-  Run it once by name.
-- [ ] `tools/nv/cmd/work-matrix.ts:482` (`ORDER_COLUMNS`): `bun nv work-matrix --copies 1 --order`
-  green; the check `order` joins the floor.
-- [ ] `tools/nv/cmd/work-matrix.ts:426` (`NEW_PER_FILE`): a file's record now costs two store reads
-  (its list and the record), beside its lowered part, so a command that lowers reads three per
-  loaded file. Bound it with that reason in the comment.
-- [ ] `docs/rules/packaging.md` and `docs/rules/ide.md` mirrored, then `bun nv rules --check`.
+- [ ] `docs/goals/one-key-set.md:602`: stage 8's four items, as written there.
+- [ ] `crates/nvs-lsp/src/records.rs:220` (`Front`): before `DONE` (stage 9), trace the `--order` table's note column, which the goal's "Reached
+  when" reads: in work-matrix's tree, B after A *alone* on a fresh folder shows `nvs test` after
+  `check`, `run`, `serve` or `lsp` checking 86 of 87 files, and `lsp` after any of them checking
+  86. `warm_start`'s small tree has `nvs test` after `nvs check` checking only the test file, so
+  the matrix tree's difference is its shape: `test --filter … .` over a folder with
+  `autoload('src', {code: true, routes: true})`. Suspect the per-file key part (the autoload
+  features, `nvs_lsp::records::Front`) differs between a folder test load and a program load. The
+  editor's first index reading no record may be by design (it reads them after the long idle).
+  Decide by the standing decisions and record it.
 
 Expected red: `check_command`'s `a_run_resolves_each_settings_path_once` (`resolved` 19 against 5),
-red on the code before stage 6 as well, cause not traced. A test that counts exact `store_reads`
-or `store_writes` of a cold check moves by one read and one write per record written.
+red on the code before stage 6 as well, cause not traced. `--max-flat check,test` is red on
+`lowered` and `store_writes` growing with the tree (check body: 81/1281 lowered, 84/1284 writes):
+an edit moves every file's lowering key, and since one-back-end's 2dc728da52 `nvs check` writes
+its lowered parts too. That bound is edit-served-in-200ms's `flat-test`, not this goal's.
 
 ### Backlog
 
