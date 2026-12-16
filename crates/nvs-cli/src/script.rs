@@ -727,6 +727,16 @@ fn outdated_at(wanted: &AtomicU64, under: Option<Under<'_>>) -> bool {
 /// ([`Compiler::requested`]).
 const REQUEST_COMPILES: usize = 2;
 
+/// How many times one [`Compiler::revalidate`] pass takes a program whose
+/// compile the compare before the swap threw away. A tree that keeps moving
+/// past it waits for the next pass, so one busy program never holds the
+/// watcher's thread. Each try is one look and one compile, on no request's path.
+const RETAKES: usize = 3;
+
+/// Held by [`Compiler::after_reply`]'s work, so two reloads' store writes and
+/// rewatches run one after the other.
+static AFTER: Mutex<()> = parking_lot::const_mutex(());
+
 /// The gate a compile a request starts passes through ([`Compiler::requested`]):
 /// at most [`REQUEST_COMPILES`] run, and every other one waits for a place.
 ///
@@ -2401,6 +2411,10 @@ impl Compiler {
     /// **What it costs:** [`Self::revalidate_trace`]'s `stat`s for every path
     /// it looks at, per call, and one more `stat` per file of a program whose
     /// content changed. None of it is on a request's path.
+    ///
+    /// A compile the compare before the swap threw away is looked at and taken
+    /// again in the same pass, up to [`RETAKES`] times, so a write the watcher
+    /// missed is compiled in this round and never trusted to an event.
     pub(crate) fn revalidate(&self) -> Option<Duration> {
         let narrow = self.narrowed();
         let held: Vec<(PathBuf, PathEntry)> = shared(&self.paths)
@@ -2413,27 +2427,42 @@ impl Compiler {
         let mut found = false;
         for (written, entry) in held {
             let path = written.to_string_lossy();
-            let Ok(observed) = self.look(&path, &written, Some(entry)) else {
-                continue;
-            };
-            let changed = self.generation(&written, observed.content_hash) != entry.serving();
-            if changed && let Some(wait) = self.unsettled(&written, entry, &observed) {
-                soonest = Some(soonest.map_or(wait, |soonest| soonest.min(wait)));
-                // The pass timed for this wait looks at this program, even
-                // where an event started it.
-                self.hinted.lock().named.insert(written.clone());
-                continue;
+            // A compile the compare before the swap threw away, because a
+            // file moved while it ran, published nothing. The program is
+            // looked at again and taken once more in this pass, so a write
+            // the watcher missed does not wait for the next one.
+            let mut tries = 0_usize;
+            loop {
+                tries += 1;
+                let Ok(observed) = self.look(&path, &written, Some(entry)) else {
+                    break;
+                };
+                let changed = self.generation(&written, observed.content_hash) != entry.serving();
+                if changed && let Some(wait) = self.unsettled(&written, entry, &observed) {
+                    soonest = Some(soonest.map_or(wait, |soonest| soonest.min(wait)));
+                    // The pass timed for this wait looks at this program, even
+                    // where an event started it.
+                    self.hinted.lock().named.insert(written.clone());
+                    break;
+                }
+                // A change found: a compile of this program running now of an
+                // older disk stops. A compile of the disk this pass sees goes
+                // on, and this pass waits for it. Another program's compile
+                // goes on.
+                if changed {
+                    self.want_for(&written, Some(&self.key(&written, observed.content_hash)));
+                }
+                let started = self.started();
+                crate::steps::round_compile(|| {
+                    self.take(&path, &written, Some(entry), &observed, Some(started))
+                });
+                let landed = self
+                    .pointer(&written)
+                    .is_none_or(|now| now.unit != entry.unit || now.failed != entry.failed);
+                if !changed || landed || tries >= RETAKES {
+                    break;
+                }
             }
-            // A change found: a compile of this program running now of an
-            // older disk stops. A compile of the disk this pass sees goes on,
-            // and this pass waits for it. Another program's compile goes on.
-            if changed {
-                self.want_for(&written, Some(&self.key(&written, observed.content_hash)));
-            }
-            let started = self.started();
-            crate::steps::round_compile(|| {
-                self.take(&path, &written, Some(entry), &observed, Some(started))
-            });
             if let Some(moved) = self
                 .pointer(&written)
                 .and_then(|now| self.changed_since(&written, entry, now))
@@ -2471,14 +2500,18 @@ impl Compiler {
     /// disk. A path no request has loaded has no pointer, so it is not
     /// compiled here: its first request compiles it.
     ///
+    /// It returns at the swap. The store writes and the rewatch run after it,
+    /// on a thread of their own ([`Self::after_reply`]).
+    ///
     /// **What it costs:** one [`Self::revalidate`] pass with no wait, on the
     /// reload's thread, and nothing kept.
-    pub(crate) fn revalidate_now(&self) -> Vec<Rechecked> {
+    pub(crate) fn revalidate_now(self: &Arc<Self>) -> Vec<Rechecked> {
         let held: Vec<(PathBuf, PathEntry)> = shared(&self.paths)
             .iter()
             .map(|(path, entry)| (path.clone(), *entry))
             .collect();
         let mut found = Vec::new();
+        let mut owed = Vec::new();
         for (written, before) in held {
             let path = written.to_string_lossy().into_owned();
             let settled = loop {
@@ -2520,7 +2553,9 @@ impl Compiler {
             // reported again in the reply, and was logged when it broke.
             if let Some(moved) = self.changed_since(&written, before, now) {
                 self.report(&moved);
-                self.store_after_swap(&written);
+                if matches!(moved, Rechecked::Swapped { .. }) {
+                    owed.push(written.clone());
+                }
                 found.push(moved);
             } else if let Some(failed) = now.failed {
                 let (message, first) = self
@@ -2533,10 +2568,55 @@ impl Compiler {
                 });
             }
         }
-        // A swap may have moved what the programs read.
-        self.rewatch();
         crate::steps::print_round("reload", true);
+        self.after_reply(owed);
         found
+    }
+
+    /// The work of a reload that the reply does not wait for: the store writes
+    /// of each program in `owed` that swapped ([`Self::store_after_swap`]), and
+    /// [`Self::rewatch`], since a swap may have moved what the programs read.
+    /// It runs on a thread of its own, so the caller replies at the swap.
+    ///
+    /// A store write that fails costs only reuse at the next start, so the
+    /// reply loses nothing by leaving first. A file saved in a directory the
+    /// swap newly reached, before the rewatch ends, waits for the next timed
+    /// pass or reload. Two of these run one after the other ([`AFTER`]), and
+    /// each reads the table when it starts, so the last watch set is the newest.
+    /// The work counts as a compile in flight ([`ReturnFreed`]) until it ends,
+    /// so a reading of the heap at rest waits for it.
+    ///
+    /// **What it costs:** one short-lived thread per reload, and the same
+    /// writes and rewatch the reply waited for before. Where the thread cannot
+    /// start, the work runs here, before the reply.
+    fn after_reply(self: &Arc<Self>, owed: Vec<PathBuf>) {
+        let busy = ReturnFreed::start();
+        let me = Arc::clone(self);
+        let work = move || {
+            let _busy = busy;
+            let _one = AFTER.lock();
+            for written in &owed {
+                me.store_after_swap(written);
+            }
+            me.rewatch();
+        };
+        let job = std::sync::Arc::new(Mutex::new(Some(work)));
+        let run = {
+            let job = Arc::clone(&job);
+            move || {
+                if let Some(work) = job.lock().take() {
+                    work();
+                }
+            }
+        };
+        if std::thread::Builder::new()
+            .name("nvs-after-reload".into())
+            .spawn(run)
+            .is_err()
+            && let Some(work) = job.lock().take()
+        {
+            work();
+        }
     }
 
     /// The pointer of `path` now, or `None` where it has none.
