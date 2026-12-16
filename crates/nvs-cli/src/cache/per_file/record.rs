@@ -257,7 +257,7 @@ pub(crate) struct Found {
 
 impl Found {
     /// The parts `cache` has for `files` under the rows hash `rows` and `grants`, as
-    /// [`Parts::lower`] would load them. `None` where a file has no [`part_path`] or the
+    /// the back end would load them. `None` where a file has no [`part_path`] or the
     /// program's own part is missing, and then every file is lowered.
     pub(crate) fn load(
         rows: [u8; 32],
@@ -298,9 +298,11 @@ impl Found {
     }
 }
 
-/// A program of one start lowered from the store's parts where it can be: `nvs run`'s, which
-/// keeps no code in memory. Each file whose part the store has under its lowering key now is
-/// linked from its stubs, and every other file is lowered.
+/// The lowered part of each file of `program`, for a compile that keeps nothing in memory, as
+/// `nvs run`'s does. `keys` is each file's lowering key, in order, and `listed` the key of the
+/// program list the compile stored its code under. The store keeps each function's code record
+/// beside that list, and a part takes each function's IR digest from it. `None` where the
+/// records are missing, and then no part is written.
 ///
 /// **Why the emit may still need a stub's instructions.** It does not need every stub's. The
 /// code generator emits a function again only where its code record does not hold: its IR
@@ -308,123 +310,18 @@ impl Found {
 /// is the one its part was lowered with, and the lowering key covers every row the reads
 /// answer from, so a stub's record holds whenever the store kept the records the last compile
 /// wrote beside its list. Where it does not, the compile fails with
-/// [`nvs_codegen::CodegenError::NotLowered`], and [`Self::whole`] says that every file was
-/// lowered once more.
-///
-/// **Cost:** per start, one path per file and what the store gave, until the parts are written.
-/// On disk, the part of each file lowered, as a server writes it.
-pub(crate) struct Parts {
-    /// How many files were lowered.
-    pub(crate) lowered: usize,
-    /// Each file's lowering key, id and canonical path, or `None` where no part is stored.
-    keys: Option<Keyed>,
-    /// What the store gave, or `None` where every file was lowered.
-    stored: Option<nvs_ir::lower::Reusable>,
+/// [`nvs_codegen::CodegenError::NotLowered`], and the back end lowers every file once more.
+pub(crate) fn listed(
+    program: &nvs_ir::Program,
+    cache: &Cache,
+    listed: Digest,
+    keys: &[[u8; 32]],
+) -> Option<nvs_ir::lower::Reusable> {
+    let records = cache
+        .load(super::records_key(listed, cache.env()))
+        .and_then(|found| super::decode_records(found.payload()))?;
+    Some(program.reusable(keys, |name| records.get(name).map(|record| record.ir)))
 }
-
-impl Parts {
-    /// `files` lowered from `cache`'s parts by `lower`, and how many files were lowered. `rows`
-    /// is the hash of every row of the program, `grants` the table the program was checked
-    /// against, and `canonical` each file's [`part_path`].
-    /// `found` is what the check found in the store, and where given it is the only source of
-    /// parts, because the check decoded facts only for the files it does not hold. The program
-    /// is `None` where no part is reused: the caller lowers every file then. With no rows, no
-    /// cache or a file with no [`part_path`], no part is written.
-    pub(crate) fn lower(
-        files: &[nvs_types::ProgramFile<'_>],
-        canonical: &[Option<PathBuf>],
-        rows: Option<[u8; 32]>,
-        grants: &nvs_config::grants::Grants,
-        cache: Option<&Cache>,
-        found: Option<Found>,
-        lower: impl FnOnce(&[[u8; 32]], &nvs_ir::lower::Reusable) -> Option<(nvs_ir::Program, usize)>,
-    ) -> (Option<nvs_ir::Program>, Self) {
-        let part_files: Option<Vec<(SourceId, PathBuf)>> = files
-            .iter()
-            .zip(canonical)
-            .map(|(file, path)| Some((file.src.id(), path.clone()?)))
-            .collect();
-        let keys = rows
-            .zip(cache)
-            .zip(part_files)
-            .map(|((rows, cache), part_files)| {
-                let texts = crate::cache::unit_digests(files);
-                let keys = lowering_keys(rows, cache.env(), grants, files, &texts, canonical);
-                (keys, part_files)
-            });
-        let stored = match found {
-            // Parts under other keys than the lowering's are not read: a file they hold may
-            // lack its facts, and the whole lowering completes them first.
-            Some(found) => keys
-                .as_ref()
-                .and_then(|(keys, _)| found.reusable_under(keys)),
-            None => keys
-                .as_ref()
-                .zip(cache)
-                .and_then(|((keys, part_files), cache)| {
-                    reusable(cache, keys, &borrowed(part_files))
-                }),
-        };
-        let reused = keys
-            .as_ref()
-            .zip(stored.as_ref())
-            .and_then(|((keys, _), stored)| lower(keys, stored));
-        match reused {
-            Some((program, lowered)) => (
-                Some(program),
-                Self {
-                    lowered,
-                    keys,
-                    stored,
-                },
-            ),
-            None => (
-                None,
-                Self {
-                    lowered: files.len(),
-                    keys,
-                    stored: None,
-                },
-            ),
-        }
-    }
-
-    /// Records that every file was lowered again, after a compile of stubs failed.
-    pub(crate) fn whole(&mut self, files: usize) {
-        self.lowered = files;
-        self.stored = None;
-    }
-
-    /// Writes the part of each file `program` lowered, and the program's part, to `cache`,
-    /// once the program's code is built. `listed` is the key of the code's program list,
-    /// beside which the compile stored each function's code record, and a part takes each
-    /// function's IR digest from it. Nothing is written where nothing was lowered, or where the
-    /// records are missing.
-    pub(crate) fn store(&self, program: &nvs_ir::Program, cache: &Cache, listed: Option<Digest>) {
-        let Some((keys, part_files)) = &self.keys else {
-            return;
-        };
-        if self.lowered == 0 {
-            return;
-        }
-        let Some(records) = listed
-            .and_then(|listed| cache.load(super::records_key(listed, cache.env())))
-            .and_then(|found| super::decode_records(found.payload()))
-        else {
-            return;
-        };
-        let reusable = program.reusable(keys, |name| records.get(name).map(|record| record.ir));
-        let mut parts = Records::new(cache);
-        let stored = self.stored.as_ref();
-        prepare_parts(&mut parts, &reusable, keys, &borrowed(part_files), |key| {
-            !stored.is_some_and(|before| before.holds(key))
-        });
-        parts.write();
-    }
-}
-
-/// Each file's lowering key, and its id and canonical path, in program order.
-type Keyed = (Vec<[u8; 32]>, Vec<(SourceId, PathBuf)>);
 
 /// `files` as [`PartFile`]s.
 fn borrowed(files: &[(SourceId, PathBuf)]) -> Vec<PartFile<'_>> {

@@ -3159,7 +3159,8 @@ cache needs no key for them. Request path: one relaxed load per context made, an
 outside this run. Memory: nothing.
 
 **The probes run also places every unit per source file.** CI sets `NOVIS_PLACE_PER_FILE` for it,
-and `nvs_cli`'s `cache::unit_for_counted` then places each unit the way a development server places
+and every `nvs run` and `nvs test` compile then places each unit (`nvs_cli`'s
+`cache::places_per_file`) the way a development server places
 its units under `[opcache] incremental`: one mapping per source file, and every call between the
 program's functions loaded from the call table at `CALLS_OFFSET` in the running context. `nvs test`
 and `nvs run` otherwise place one mapping with direct calls, the production shape, so without this a

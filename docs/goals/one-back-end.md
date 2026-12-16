@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-cli/src/script.rs, crates/nvs-cli/src/cache.rs, docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md, crates/nvs-cli/tests/incremental_reload.rs]
   - id: 3
     title: "nvs run compiles through the same back end"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/back_end.rs, crates/nvs-cli/src/main.rs, crates/nvs-cli/src/whole.rs, crates/nvs-cli/tests/warm_start.rs]
   - id: 4
     title: "one lowering entry lowers per file, with or without test code"
@@ -213,19 +213,42 @@ lowered program, the `Work` counts and the writes still owed. The server passes 
 and every other command passes one that never stops. The front end and the manifest *hit* stay with
 each command, because each starts differently (cd8d117738's one manifest per way of starting).
 
-**The driver's shape, as stage 2 built it.** `back_end::compile(&mut Checked, Settings, Input)`
-returns `Output { unit, lowered, count, id, work, kept, owed }` or `Error::{Message, Codegen}`. The
-caller reports a codegen error, because only it knows whether the compile was stopped. `Input`
-carries the source, the rows hash, the check's found parts and records, the store, the kept state,
-the environment, the facts-completion closure, the stop closure and an optional `Manifest` (entry,
-looked state, configuration files, a lazy `served`). The caller keeps the returned `kept`, so the
-driver touches no command state. Each enum of `Settings` has only the variants a caller on it
-uses, so no variant is dead code. Each stage that moves a command adds its own variants:
-`Kind::{Run, Test, Build}`, `Placement`'s one mapping and test placement, `Writes::Now`, and
-`Whole`'s dump, fault and mutation reasons. `tests: true` lowers every file through
+**The driver's shape, as stages 2 and 3 built it.** The driver is two steps:
+`back_end::lower(&mut Checked, Settings, Input, complete) -> Lowering` and
+`Lowering::emit(self, &mut Checked, Emit) -> Output`. `back_end::compile(checked, settings, input,
+stop, emit)` is the two with the stop test between them, and the server calls it. Stage 3 split
+it because `nvs run --dump-ir` prints the lowering and emits nothing, and `nvs run` reports a
+configuration that does not resolve after the program's diagnostics and before any emit. One
+entry that always emitted would add an emit to every dump and move that report. `Input` carries
+the source, the rows hash, the check's found parts and records, the store, the kept state and
+the store's environment (`Option`: `None` with no store, and then no lowering key is computed).
+`Emit` carries the facts-completion closure, the environment of the program id (the server's
+store environment; for `nvs run` the snapshot's with the program's grants, as
+`Checked::program_id` computed it) and an optional `Manifest` (entry, looked state,
+configuration files, and `served: Option<&dyn Fn>`, `Some` for the server only). `Output` is
+`{ unit, lowered, count, id, work, kept, owed, unwritten }`, and `unwritten` is why no manifest
+was written or is owed, which `nvs run --count` prints. The caller reports a codegen error,
+because only it knows whether the compile was stopped. The caller keeps the returned `kept`, so
+the driver touches no command state. `nvs run` rewrites `ir=` and `lowered=` on its `--count`
+line after a retry itself, from the lowering's counts and the output's, because only it prints
+the line. Each enum of `Settings` has only the variants a caller on it uses, so no variant is
+dead code. Each stage that moves a command adds its own variants: `Kind::{Test, Build}`, test
+placement, and `Whole`'s mutation reason. `tests: true` lowers every file through
 `lower_program_with_tests` until stage 4 gives the reuse entry its `Tests` switch.
-`Settings::reuses_parts` is the one predicate: `keep`, no `whole` reason and no tests. The
-server's front end reads it too, for `Looked::lowers_parts`.
+`Settings::reuses_parts` is the one predicate: no `whole` reason and no tests. A production
+server is the `whole` reason `Production`, which stage 3 added in place of the `keep` term, so
+`nvs run`, which keeps nothing and reuses stored parts, needs no second predicate. A lowering key
+is computed only where an environment is given. The server's front end reads `reuses_parts`
+too, for `Looked::lowers_parts`, and `nvs run`'s reads it with `reads_whole`. Under
+`Writes::Now` the driver writes the code and rolls the store, then the parts, which a compile
+that keeps nothing builds from the code records beside its list (`cache::record::listed`), then
+the manifest. `Output::files` is this thread's file-system counts read after the code and parts
+are written and before the manifest is prepared, and `nvs run`'s `--count` line prints those
+(`with_codegen_at`). Read after the
+manifest, the line put one more store write and 8 more stats on `cold` and `body` in the
+work-matrix `run` rows: the work was the same, but the line counted the manifest's hashing and
+write, which `nvs run` used to make after the line. A stub retry happens only where the
+lowering has a stub.
 
 **The settings.** Each per-command difference is a field, and each command passes what it does
 today. Stage 7's test `each_command_compiles_with_the_settings_it_passed` pins the table.
@@ -237,7 +260,7 @@ today. Stage 7's test `each_command_compiles_with_the_settings_it_passed` pins t
 | `placement` | one mapping, direct calls, or per file under `NOVIS_PLACE_PER_FILE` | per file and a call table under `incremental`, one mapping otherwise | one mapping | per file and a call table | none: it compiles no unit |
 | `keep` (code and lowering between compiles) | no | `incremental` | no | yes | no |
 | `writes` | now, before the program runs | after the swap | now, once the suite's unit is stored | now, after each pass | now |
-| `whole` (lower every file, and why) | dump, debugger, fault, coverage, type checks | debugger, counts, type checks | coverage, debugger, mutation, type checks | coverage, debugger | none |
+| `whole` (lower every file, and why) | dump, debugger, fault, coverage, type checks | debugger, counts, type checks, production (`incremental` false) | coverage, debugger, mutation, type checks | coverage, debugger | none |
 
 `nvs build --compile` (`crates/nvs-cli/src/bundle.rs:452`, `:562`, in `bundled_sources`, `:433`) lowers and emits nothing. It
 joins only the one manifest reader and writer. `[[schedule]]` and spawned programs already compile
@@ -504,17 +527,17 @@ Reads: `crates/nvs-cli/src/script.rs:3272`-`:3620` (`Compiler::compile`), `:1614
 Reads: `crates/nvs-cli/src/main.rs:2692`-`:2876` and `:2981`-`:3046` and `:3251`-`:3301`;
 `crates/nvs-cli/src/cache/per_file/record.rs:305`-`:425`; `crates/nvs-cli/src/back_end.rs`.
 
-- [ ] `crates/nvs-cli/src/main.rs:2815`: `run_run`'s lowering (`Parts::lower`, the whole lowering
+- [x] `crates/nvs-cli/src/main.rs:2815`: `run_run`'s lowering (`Parts::lower`, the whole lowering
   with `lower_checked`) becomes one driver call with `nvs run`'s settings, the `whole` reason taken
   from `not_whole` (`main.rs:2759`). `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`.
-- [ ] `crates/nvs-cli/src/main.rs:2990`: the emit, the stub retry at `:3016` and `Parts::store` at
+- [x] `crates/nvs-cli/src/main.rs:2990`: the emit, the stub retry at `:3016` and `Parts::store` at
   `:3026` go to the driver. The `--count` line keeps its fields and their order
   (`Checked::count_line`, `main.rs:1019`; `with_codegen`, `:972`), so the rewrite of `ir=` and
   `lowered=` after a retry happens inside the driver.
-- [ ] `crates/nvs-cli/src/main.rs:3270`: the manifest write goes through the driver's owed writes,
+- [x] `crates/nvs-cli/src/main.rs:3270`: the manifest write goes through the driver's owed writes,
   written now. `--dump-ir`, `--dump-asm`, the debugger, fault injection and coverage pass `whole`.
   Then `cargo build` and `cargo clippy --all-targets -- -D warnings`.
-- [ ] `crates/nvs-cli/tests/warm_start.rs:586` and `crates/nvs-cli/tests/whole_hit.rs:489`: run the
+- [x] `crates/nvs-cli/tests/warm_start.rs:586` and `crates/nvs-cli/tests/whole_hit.rs:489`: run the
   checks `run-back-end` and `run-manifest` once, by their test names. The work-matrix `nvs run` rows
   give stage 1's counts.
 
@@ -689,50 +712,56 @@ No `Core` member, flag or setting moves. The goal owes three `faster` entries an
 
 ### State
 
-Stages 1 and 2 are done. The server compiles through `crates/nvs-cli/src/back_end.rs`
-(`back_end::compile`, `Settings`, `Input`, `Output`, `Owed`). § *The driver's shape, as stage 2
-built it* records its interface. `Compiler::compile` (`crates/nvs-cli/src/script.rs:3297`) builds
-the server's settings in `Compiler::back_end_settings` (`:3133`) and calls the driver at `:3460`.
-`cargo build` and `cargo clippy --all-targets -- -D warnings` are green. The check `server-back-end`
-is green. `bun nv work-matrix --copies 1,16 --only serve`, on a release binary rebuilt from this
-tree, gives stage 1's `body` and `restart+body` rows in every column.
+Stages 1, 2 and 3 are done. The server and `nvs run` compile through
+`crates/nvs-cli/src/back_end.rs`, which is now two steps: `back_end::lower` (`:299`) and
+`Lowering::emit` (`:423`), with `back_end::compile` (`:253`) the two with the stop between them.
+§ *The driver's shape, as stages 2 and 3 built it* records the interface and why it split.
+`run_run` (`crates/nvs-cli/src/main.rs:2684`) builds its settings at `:2770`, lowers at `:2828`
+(before the snapshot, so `--dump-ir` and `--dump-asm` emit nothing) and emits at `:3011`. The
+server's settings gained `Whole::Production` for `incremental` false, which replaced the `keep`
+term of `Settings::reuses_parts`. `Parts`, `lower_checked` and `whole::unit_key` are deleted;
+`cache::record::listed` builds a no-keep compile's parts from the stored code records.
 
-The stage 3, 7 and backlog anchors in `main.rs` and `script.rs` were corrected after the new
-`mod back_end;` line. The backlog's server call sites now point into `back_end.rs`.
+`cargo build` and `cargo clippy --all-targets -- -D warnings` are green. The checks
+`run-back-end`, `run-manifest` and `server-back-end` are green, each run once by its test names.
+`bun nv work-matrix --copies 1,16 --only run`, on a release binary rebuilt from this tree, gives
+stage 1's `cold`, `warm`, `body` and `comment` rows in every column.
 
-**Nightly CI** (run 49663645767, commit `733fe0abd7`): both failures were fixed by commits after it,
-and both are on HEAD. `118776b43e` fixes the Miri timeout in `nvs-stdlib`'s multipart test, and
-`01481a5861` fixes the double count in `nvs-server`'s memory test on aarch64. CI run 49705229705
-on `b0e86ef59c` was queued and checks both.
+**Nightly CI**: this session's acceptance sweep could not read it (`gh run list`: error connecting
+to api.github.com). The last read (run 49663645767) had two failures, both fixed on HEAD by
+`118776b43e` and `01481a5861`.
 
 ### Next
 
-Stage 3: `nvs run` compiles through the driver. Reads: `crates/nvs-cli/src/main.rs:2692`-`:2876`,
-`:2981`-`:3046` and `:3251`-`:3301`; `crates/nvs-cli/src/back_end.rs`.
+Stage 4: one lowering entry lowers per file, with or without test code. It is in `nvs-ir` and
+`record.rs`, and touches no command. Reads: `crates/nvs-ir/src/lower/reuse.rs:380`-`:500`;
+`crates/nvs-ir/src/lower/mod.rs:1370`-`:1460`, `:1610`-`:1690` and `:1960`-`:2040`;
+`crates/nvs-cli/src/cache/per_file/record.rs:160`-`:240`; `crates/nvs-cli/src/cache.rs:1191`-`:1199`.
 
-- [ ] `crates/nvs-cli/src/back_end.rs:45`: add `Kind::Run`, `Writes::Now`, a one-mapping and
-  `NOVIS_PLACE_PER_FILE` placement (today `PLACE_PER_FILE` in `unit_for_counted`,
-  `crates/nvs-cli/src/cache.rs:1286`), and the `Whole` reasons `nvs run` has (dump, debugger, fault,
-  coverage, type checks). Under `Writes::Now`, the driver makes the writes itself:
-  `pending.write()` then `cache.roll()`, as `unit_for_counted` does. It sets `work.written`.
-- [ ] `crates/nvs-cli/src/main.rs:2815`: `run_run`'s `Parts::lower`, `lower_checked`, the emit, the
-  retry at `:3016` and `parts.store` at `:3026` become one driver call. The `--count` line keeps
-  its fields.
-- [ ] `crates/nvs-cli/src/main.rs:3270`: the manifest write goes through the driver's owed writes.
-  `Manifest::served` is `None` for `run`. The driver's `Manifest` input gains `tests` and
-  `bundled` only when a caller needs them. Then `cargo build` and clippy.
-- [ ] `crates/nvs-cli/tests/warm_start.rs:586` and `crates/nvs-cli/tests/whole_hit.rs:489`: the
-  checks `run-back-end` and `run-manifest`, once each.
+- [ ] `crates/nvs-ir/src/lower/reuse.rs:438`: `lower_program_reusing` takes `Tests` and passes it
+  to `lower_part` and `link`; with nothing reusable it lowers every file through
+  `lower_program_as` (`mod.rs:1616`).
+- [ ] `crates/nvs-ir/src/lower/mod.rs:1374` and `:1399`: `lower_program` and
+  `lower_program_with_tests` lose `pub`. Their callers outside `nvs-ir` are listed in the backlog:
+  `back_end.rs:270` (`lower_whole`) then calls the one entry with nothing reusable.
+- [ ] `crates/nvs-cli/src/cache/per_file/record.rs:202` and `:166`: `lowering_keys` and
+  `program_key` take the test switch and, under it, hash `nvs test\0` before their inputs, as
+  `test_program_digest` (`crates/nvs-cli/src/cache.rs:1195`) does.
+- [ ] `crates/nvs-ir/src/lower/tests.rs:1`: the test
+  `a_test_lowering_from_parts_equals_a_whole_test_lowering`, and in `record.rs`'s tests
+  `a_test_part_is_keyed_apart_from_a_run_part`, then `cargo build`, clippy and `cargo test --lib a_test_` once.
 
-No test is expected to go red: stage 3 moves code with no change a program can see.
+No test is expected to go red: stage 4 adds a switch whose run side keeps every key.
 
 ### Backlog
 
 **The call sites stage 7 deletes or moves**, at HEAD `b0e86ef59c` (an `Explore` list; `(test)` is a
-test or fixture):
+test or fixture). Stage 3 removed `nvs run`'s own: `lower_checked`, `Parts` and its `lower`,
+`whole` and `store`, `whole::unit_key`, and `run_run`'s calls of `lower_program_reusing`,
+`unit_for_counted` and `whole::write`. Stage 3's own lines below are corrected.
 
-- `lower_program` (def `crates/nvs-ir/src/lower/mod.rs:1374`): `crates/nvs-cli/src/main.rs:1886`
-  (`main`), `main.rs:2403` (`lower_checked`), `crates/nvs-cli/src/back_end.rs:197` (`compile`),
+- `lower_program` (def `crates/nvs-ir/src/lower/mod.rs:1374`): `crates/nvs-cli/src/main.rs:1891`
+  (`main`), `crates/nvs-cli/src/back_end.rs:276` (`lower_whole`),
   `crates/nvs-lsp/src/document.rs:2346` (`copy_warnings`), `crates/nvs-ir/src/lower/mod.rs:2548`
   (`lower_file`). Tests: `crates/nvs-cli/src/cache.rs:2356`, `:2409`, `:2440`,
   `crates/nvs-cli/src/cache/per_file.rs:1778`, `crates/nvs-ir/src/lower/tests.rs:8111`, `:8198`, and
@@ -740,23 +769,20 @@ test or fixture):
   `lower_program` (`tests.rs:108`).
 - `lower_program_with_tests` (def `mod.rs:1399`): `crates/nvs-cli/src/runner.rs:2206` (`compile`),
   `crates/nvs-cli/src/runner/mutation.rs:603` (`judge`); test `crates/nvs-ir/src/lower/mutate.rs:904`.
-- `lower_program_reusing` (def `crates/nvs-ir/src/lower/reuse.rs:438`): `main.rs:2824` (`run_run`),
-  `back_end.rs:262` (`compile`); tests `tests.rs:8118`, `:8215`.
-- `warnings_by_file` (def `crates/nvs-ir/src/lower/by_file.rs:176`): `main.rs:1895` (`main`).
+- `lower_program_reusing` (def `crates/nvs-ir/src/lower/reuse.rs:438`): `back_end.rs:369` (`lower`);
+  tests `tests.rs:8118`, `:8215`.
+- `warnings_by_file` (def `crates/nvs-ir/src/lower/by_file.rs:176`): `main.rs:1900` (`main`).
 - `unit_for` (def `crates/nvs-cli/src/cache.rs:1252`): `crates/nvs-cli/src/runner/mutation.rs:517`
   (`score`); tests in `cache.rs` from `:2491` to `:3073`.
-- `unit_for_counted` (def `cache.rs:1281`): `cache.rs:1257` (`unit_for`), `main.rs:2990` and `:3016`
-  (`run_run`, the second is the stub retry), `runner.rs:2223` (`compile`).
-- `unit_for_kept` (def `cache.rs:1374`): `cache.rs:1287`, `back_end.rs:291` (`compile`); tests
+- `unit_for_counted` (def `cache.rs:1281`): `cache.rs:1257` (`unit_for`), `runner.rs:2223`
+  (`compile`).
+- `unit_for_kept` (def `cache.rs:1374`): `cache.rs:1287`, `back_end.rs:457` (`Lowering::emit`); tests
   `cache.rs:2534`, `:2548`, `:2562`.
-- `whole::hit` (def `crates/nvs-cli/src/whole.rs:598`): `main.rs:2776` (`run_run`), `main.rs:4308`
+- `whole::hit` (def `crates/nvs-cli/src/whole.rs:598`): `main.rs:2791` (`run_run`), `main.rs:4302`
   (`run_program_pass`).
 - `hit_placed` (def `whole.rs:613`): `whole.rs:605` (`hit`), `script.rs:3182` (`whole_hit`).
 - `whole::write` (def `whole.rs:445`): `crates/nvs-cli/src/bundle.rs:562` (`bundled_sources`),
-  `main.rs:3272` (`run_run`), `main.rs:4357` (`run_program_pass`).
-- `whole::prepare` (def `whole.rs:452`): `back_end.rs:331` (`compile`).
-- `Parts` (def `crates/nvs-cli/src/cache/per_file/record.rs:316`; `lower` `:333`, `whole` `:393`,
-  `store` `:403`): `main.rs:2815` (`Parts::lower` in `run_run`). The method calls on a `Parts`
-  value were not listed; stage 3 greps `parts.` in `run_run`.
-- `prepare_parts` (def `record.rs:486`): `record.rs:419` (`Parts::store`), `back_end.rs:319`
-  (`compile`).
+  `main.rs:4351` (`run_program_pass`).
+- `whole::prepare` (def `whole.rs:452`): `back_end.rs:532` (`Lowering::emit`).
+- `prepare_parts` (def `record.rs:383`): `back_end.rs:496` and `:508` (`Lowering::emit`, kept and
+  listed parts).

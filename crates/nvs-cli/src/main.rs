@@ -970,7 +970,17 @@ struct Checked {
 /// The file-system counts are read again here, so they hold the store's reads and writes of code
 /// generation too. Nothing between the lowering and this line reads a source file.
 fn with_codegen(line: String, work: cache::Work) -> String {
-    let mut line = with_files_now(line);
+    with_codegen_at(line, work, nvs_diagnostics::work::so_far())
+}
+
+/// [`with_codegen`] with the file-system counts `files`, read where the compile's work ended
+/// ([`back_end::Output::files`]).
+fn with_codegen_at(
+    line: String,
+    work: cache::Work,
+    files: nvs_diagnostics::work::FileWork,
+) -> String {
+    let mut line = with_files(line, files);
     let fields = format!(
         " functions={} placed_files={} reused={} emitted={}",
         work.compiled, work.placed_files, work.reused, work.emitted
@@ -988,21 +998,16 @@ fn with_lowered(mut line: String, lowered: usize) -> String {
     line
 }
 
-/// `line`, a `compile:` line, with the file-system counts it printed replaced by this thread's
-/// counts now. The counts run from ` resolved=` to ` records=`.
-fn with_files_now(line: String) -> String {
+/// `line`, a `compile:` line, with the file-system counts it printed replaced by `files`, this
+/// thread's counts at some later point. The counts run from ` resolved=` to ` records=`.
+fn with_files(line: String, files: nvs_diagnostics::work::FileWork) -> String {
     let (Some(start), Some(end)) = (line.find(" resolved="), line.find(" records=")) else {
         return line;
     };
     if end < start {
         return line;
     }
-    format!(
-        "{} {}{}",
-        &line[..start],
-        nvs_diagnostics::work::so_far(),
-        &line[end..]
-    )
+    format!("{} {}{}", &line[..start], files, &line[end..])
 }
 
 impl Checked {
@@ -2376,14 +2381,13 @@ fn run_build(path: &std::path::Path, openapi: bool) -> ExitCode {
 }
 
 /// Where `nvs run`'s program came from: its manifest ([`whole::hit`]), or a cold front end with
-/// its lowered program and, with `--count`, its `compile:` line.
-enum Front {
+/// its lowering and, with `--count`, its `compile:` line.
+enum Front<'a> {
     Whole(Box<whole::Hit>),
     Cold {
         checked: Box<Checked>,
-        program: Box<nvs_ir::Program>,
-        /// The stored lowered parts the program was linked from, and the ones it owes.
-        parts: Box<cache::record::Parts>,
+        /// The lowered program, before the back end emits its code.
+        lowering: Box<back_end::Lowering<'a>>,
         line: Option<String>,
     },
 }
@@ -2396,18 +2400,6 @@ fn ir_count(program: &nvs_ir::Program) -> usize {
         .flat_map(|function| &function.blocks)
         .map(|block| block.insts.len() + 1)
         .sum()
-}
-
-/// Every file of `checked`'s program lowered, as a cold start lowers it.
-fn lower_checked(checked: &Checked) -> nvs_ir::Program {
-    nvs_ir::lower::lower_program(
-        nvs_ir::lower::ENTRY_SCRIPT_LABEL,
-        &checked.program_files(),
-        &checked.exprs,
-        &checked.interner,
-        &checked.enums,
-        &checked.layouts,
-    )
 }
 
 /// What `nvs run` reads once its unit is built, from the check on a cold start and from the
@@ -2772,6 +2764,29 @@ fn run_run(
         None
     };
     let reads_whole = not_whole.is_none();
+    // `nvs run`'s back end settings: one mapping, nothing kept, and every write made before
+    // the program runs. A dump, the debugger, a fault, coverage and the type checks lower the
+    // whole program.
+    let settings = back_end::Settings {
+        kind: back_end::Kind::Run,
+        tests: false,
+        placement: back_end::Placement::OneMapping,
+        keep: false,
+        writes: back_end::Writes::Now,
+        whole: if dump_ir || dump_asm {
+            Some(back_end::Whole::Dump)
+        } else if debug.is_some() {
+            Some(back_end::Whole::Debugger)
+        } else if fault_inject.is_some() {
+            Some(back_end::Whole::Fault)
+        } else if coverage {
+            Some(back_end::Whole::Coverage)
+        } else if nvs_codegen::is_checking_types() {
+            Some(back_end::Whole::TypeChecks)
+        } else {
+            None
+        },
+    };
     let (hit, miss) = match store.as_ref().filter(|_| reads_whole) {
         Some(store) => match whole::hit(store, "run", path, count, &extensions) {
             Ok(hit) => (Some(hit), None),
@@ -2792,7 +2807,7 @@ fn run_run(
         // store lacks, since the lowering below reads only those. Every whole lowering after
         // it completes the facts first (`complete_facts`).
         if let Some(looked) = looked.as_mut() {
-            looked.lowers_parts = reads_whole && !nvs_codegen::is_checking_types();
+            looked.lowers_parts = reads_whole && settings.reuses_parts();
         }
         let checked = match front_end_extended(path, extensions, backtracking, looked.as_mut()) {
             Ok(checked) => checked,
@@ -2800,63 +2815,38 @@ fn run_run(
         };
         let mut checked = checked;
         // A start that reads the manifest lowers only the files whose part the store does not
-        // have under their lowering key now ([`cache::record::Parts`]). A dump, the debugger,
-        // coverage and the type checks lower the whole program, as `reads_whole` says.
-        let files = checked.program_files();
-        let canonical: Vec<Option<std::path::PathBuf>> = files
-            .iter()
-            .map(|file| cache::record::part_path(file.src, &checked.extensions))
-            .collect();
-        let rows = looked
-            .as_ref()
-            .and_then(|looked| looked.rows)
-            .filter(|_| reads_whole && !nvs_codegen::is_checking_types());
-        let found = looked.as_mut().and_then(|looked| looked.parts.take());
-        let (program, parts) = cache::record::Parts::lower(
-            &files,
-            &canonical,
-            rows,
-            &checked.grants,
-            store.as_ref(),
-            found,
-            |keys, reusable| {
-                crate::in_place::lower(|| {
-                    nvs_ir::lower::lower_program_reusing(
-                        nvs_ir::lower::ENTRY_SCRIPT_LABEL,
-                        &files,
-                        &checked.exprs,
-                        &checked.interner,
-                        &checked.enums,
-                        &checked.layouts,
-                        keys,
-                        reusable,
-                    )
-                })
-            },
-        );
-        drop(files);
-        // No part was reused, so every file is lowered, and each needs its facts.
-        let program = match program {
-            Some(program) => program,
-            None => {
-                if !complete_facts(&mut checked, looked.as_mut()) {
-                    report_internal("a stored check record did not decode".to_owned());
-                    return ExitCode::FAILURE;
-                }
-                let lower = || lower_checked(&checked);
-                if debug.is_some() {
-                    nvs_ir::lower::with_debug_slots(|| crate::in_place::lower(lower))
-                } else {
-                    crate::in_place::lower(lower)
-                }
+        // have under their lowering key now. The settings' `whole` reasons lower every file.
+        let input = back_end::Input {
+            source: cache::program_source(&checked.program_files(), &checked.grants),
+            rows: looked.as_ref().and_then(|looked| looked.rows),
+            found: looked.as_mut().and_then(|looked| looked.parts.take()),
+            records: None,
+            cache: store.as_ref(),
+            kept: None,
+            env: store.as_ref().map(cache::Cache::env),
+        };
+        let lowering = match back_end::lower(&mut checked, settings, input, &mut |checked| {
+            complete_facts(checked, looked.as_mut())
+                .then_some(())
+                .ok_or_else(|| "a stored check record did not decode".to_owned())
+        }) {
+            Ok(lowering) => lowering,
+            Err(back_end::Error::Message(message)) => {
+                report_internal(message);
+                return ExitCode::FAILURE;
+            }
+            Err(back_end::Error::Codegen(error)) => {
+                report_internal(error.to_string());
+                return ExitCode::FAILURE;
             }
         };
+        let program = &lowering.program;
         let src = checked.map.file(checked.id);
         // The compile's own line, read here so that its file-system counts stop at
         // the lowering. It is printed once the code is generated, with what code
         // generation did, and before the program runs, whatever the program then does.
         let count_line = count.then(|| {
-            let line = checked.count_line(Some((&program, parts.lowered)));
+            let line = checked.count_line(Some((program, lowering.count)));
             match &miss {
                 Some(why) => whole::missed(&line, why),
                 None => line,
@@ -2880,7 +2870,7 @@ fn run_run(
             // than a second differently-configured one — see
             // `nvs_codegen::disassemble`. Like `--dump-ir`, it prints instead of
             // running.
-            return match nvs_codegen::disassemble(&program) {
+            return match nvs_codegen::disassemble(program) {
                 Ok(text) => {
                     print!("{text}");
                     ExitCode::SUCCESS
@@ -2893,8 +2883,7 @@ fn run_run(
         }
         Front::Cold {
             checked: Box::new(checked),
-            program: Box::new(program),
-            parts: Box::new(parts),
+            lowering: Box::new(lowering),
             line: count_line,
         }
     };
@@ -2946,6 +2935,8 @@ fn run_run(
     // key exists to prevent.
     //
     // A whole hit loaded its unit already, and reads every table below from its manifest.
+    // A cold start says whether the back end wrote the program's manifest.
+    let mut unwritten = None;
     let Started {
         unit,
         routes,
@@ -2982,69 +2973,99 @@ fn run_run(
         }
         Front::Cold {
             mut checked,
-            mut program,
-            mut parts,
-            mut line,
+            lowering,
+            line,
         } => {
-            let source = cache::program_source(&checked.program_files(), &checked.grants);
-            let mut built = cache::unit_for_counted(&program, source, store.as_ref());
-            // A stub whose code record does not hold must be emitted, and a stub has no
-            // instructions: the whole program is lowered and compiled once more.
-            if built.is_err() && program.functions.iter().any(nvs_ir::Function::is_stub) {
-                let before = [
-                    format!(" ir={}", ir_count(&program)),
-                    format!(" lowered={}", parts.lowered),
-                ];
-                if !complete_facts(&mut checked, looked.as_mut()) {
-                    report_internal("a stored check record did not decode".to_owned());
+            let before = [
+                format!(" ir={}", ir_count(&lowering.program)),
+                format!(" lowered={}", lowering.count),
+            ];
+            // The session the check ran in, which completes the facts of a file lowered again.
+            // The manifest reads the rest of `looked`.
+            let mut session = looked.as_mut().and_then(|looked| looked.session.take());
+            let mut complete = |checked: &mut Checked| {
+                session
+                    .as_mut()
+                    .is_none_or(|session| complete_session_facts(checked, session))
+                    .then_some(())
+                    .ok_or_else(|| "a stored check record did not decode".to_owned())
+            };
+            let config = whole::Config {
+                origins: &snapshot.origins,
+                sources: &config_sources,
+            }
+            .files();
+            let emit = back_end::Emit {
+                complete: &mut complete,
+                id_env: nvs_config::cache::env_hash(&snapshot.config, &checked.grants),
+                manifest: looked
+                    .as_ref()
+                    .filter(|_| not_whole.is_none())
+                    .map(|looked| back_end::Manifest {
+                        entry: path,
+                        looked,
+                        config: &config,
+                        served: None,
+                    }),
+            };
+            let output = match lowering.emit(&mut checked, emit) {
+                Ok(output) => output,
+                Err(back_end::Error::Message(message)) => {
+                    report_internal(message);
                     return ExitCode::FAILURE;
                 }
-                program = Box::new(crate::in_place::lower(|| lower_checked(&checked)));
-                parts.whole(checked.program_files().len());
-                let after = [
-                    format!(" ir={}", ir_count(&program)),
-                    format!(" lowered={}", parts.lowered),
-                ];
-                line = line.map(|line| {
-                    before
-                        .iter()
-                        .zip(&after)
-                        .fold(line, |line, (before, after)| {
-                            line.replacen(before, after, 1)
-                        })
-                });
-                built = cache::unit_for_counted(&program, source, store.as_ref());
-            }
-            let (unit, work) = match built.map(|(unit, _, work)| (unit, work)) {
-                Ok(unit) => unit,
-                Err(error) => {
+                Err(back_end::Error::Codegen(error)) => {
                     report_internal(error.to_string());
                     return ExitCode::FAILURE;
                 }
             };
-            if let Some(store) = &store {
-                parts.store(&program, store, cache::listed_key(&program, source, store));
-            }
+            // A compile of stubs that failed lowered every file again, and the line says so.
+            let after = [
+                format!(" ir={}", ir_count(&output.lowered)),
+                format!(" lowered={}", output.count),
+            ];
+            let line = line.map(|line| {
+                before
+                    .iter()
+                    .zip(&after)
+                    .fold(line, |line, (before, after)| {
+                        line.replacen(before, after, 1)
+                    })
+            });
+            let back_end::Output {
+                unit,
+                lowered: program,
+                id: program_id,
+                work,
+                unwritten: why,
+                files,
+                ..
+            } = output;
             if let Some(line) = line {
-                eprintln!("{}", with_codegen(line, work));
+                eprintln!("{}", with_codegen_at(line, work, files));
             }
+            unwritten = Some(match (not_whole, why) {
+                (Some(why), _) => Err(whole::Unwritten::NotWhole(why)),
+                (None, Some(why)) => Err(why),
+                (None, None) => Ok(()),
+            });
             steps::print(&path.display());
             // `rule:programs/program-id`'s identity, which is a fact about the whole graph rather
-            // than about the entry file ([`Checked::program_id`]). Computed eagerly, because
-            // hashing on the first call bills one unlucky request for every unit digest in the
-            // program. `Ctx::program_id` owns what the member is allowed to do with the answer,
-            // which is nothing but hand it over.
-            let program_id = checked.program_id(&snapshot.config);
+            // than about the entry file ([`Checked::program_id`]), as the back end computed it
+            // under the snapshot's environment. Computed eagerly, because hashing on the first
+            // call bills one unlucky request for every unit digest in the program.
+            // `Ctx::program_id` owns what the member is allowed to do with the answer, which is
+            // nothing but hand it over.
             Started {
                 unit,
                 routes: nvs_types::crossing::runtime_routes(&checked.exprs),
                 commands: commands_of(checked.exprs.commands()),
                 request: checked.request,
                 name: (!checked.directory).then(|| file_stem(checked.map.file(checked.id).path())),
-                program_id,
+                program_id: program_id.to_string(),
                 query_sites: script::query_sites(&program, &checked.map),
                 copy_sites: script::copy_sites(&program, &checked.map),
-                cold: Some((checked, program)),
+                cold: Some((checked, Box::new(program))),
             }
         }
     };
@@ -3263,37 +3284,10 @@ fn run_run(
             .map(|stem| stem.to_string_lossy().into_owned())
             .unwrap_or_default(),
     );
-    // The program's manifest, written by a cold start that may read one, so the next start of
-    // this unchanged program checks nothing ([`whole`]). With `--count`, a cold start that
-    // writes none says why.
-    if let Some((checked, program)) = &cold {
-        let written = match (not_whole, &looked, &store) {
-            (None, Some(looked), Some(store)) => match whole::unit_key(checked, program, store) {
-                Some(key) => whole::write(
-                    store,
-                    "run",
-                    whole::Start {
-                        entry: path,
-                        looked,
-                        config: &whole::Config {
-                            origins: &for_compiler.origins,
-                            sources: &config_sources,
-                        }
-                        .files(),
-                        checked,
-                        compiled: Some(whole::Compiled { program, unit: key }),
-                        id: program_id.clone(),
-                        tests: Vec::new(),
-                        bundled: whole::Bundled::default(),
-                        served: None,
-                    },
-                ),
-                None => Err(whole::Unwritten::NotStored(
-                    cache::unlisted(program).unwrap_or("unlisted"),
-                )),
-            },
-            _ => Err(whole::Unwritten::NotWhole(not_whole.unwrap_or("unread"))),
-        };
+    // The back end wrote the program's manifest, where a cold start may read one, so the next
+    // start of this unchanged program checks nothing ([`whole`]). With `--count`, a cold start
+    // that wrote none says why.
+    if let Some(written) = unwritten {
         whole::report_unwritten(count, written);
     }
     ctx.set_program_id(program_id.into());

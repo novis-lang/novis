@@ -3128,8 +3128,8 @@ impl Compiler {
 
     /// The server's settings for the back end ([`crate::back_end`]): no test code, a manifest
     /// of kind `serve` and writes after the swap. Under `incremental`, each function's code
-    /// and each file's lowering are kept and placed per file. The debugger, coverage counts
-    /// and the type checks each lower the whole program.
+    /// and each file's lowering are kept and placed per file. The debugger, coverage counts,
+    /// the type checks and a production compile each lower the whole program.
     fn back_end_settings(&self) -> crate::back_end::Settings {
         use crate::back_end::Whole;
         let whole = if self.debug.is_some() {
@@ -3138,6 +3138,8 @@ impl Compiler {
             Some(Whole::Coverage)
         } else if nvs_codegen::is_checking_types() {
             Some(Whole::TypeChecks)
+        } else if !self.revalidation().incremental {
+            Some(Whole::Production)
         } else {
             None
         };
@@ -3447,17 +3449,20 @@ impl Compiler {
                 records,
                 cache: cache.as_ref(),
                 kept: kept.as_deref(),
-                env: self.env(),
+                env: Some(self.env()),
+            };
+            let emit = crate::back_end::Emit {
                 complete: &mut complete,
-                stop: &stop,
+                id_env: self.env(),
                 manifest: reads_whole.map(|config| crate::back_end::Manifest {
                     entry: written,
                     looked: &looked,
                     config,
-                    served: &served,
+                    served: Some(&served),
                 }),
             };
-            let output = match crate::back_end::compile(&mut checked, settings, input) {
+            let output = match crate::back_end::compile(&mut checked, settings, input, &stop, emit)
+            {
                 Ok(output) => output,
                 Err(crate::back_end::Error::Message(message)) => return Err(message),
                 Err(crate::back_end::Error::Codegen(error)) => {
@@ -3478,6 +3483,7 @@ impl Compiler {
                 work,
                 kept,
                 owed,
+                ..
             } = output;
             // Under `incremental` the unit's code is held for the next compile of this path;
             // without it, whatever was held is freed.

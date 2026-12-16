@@ -1600,6 +1600,11 @@ pub(crate) const NO_FILE_CACHE: &str = "NOVIS_NO_FILE_CACHE";
 /// mapping's, as a kept unit's are.
 static PLACE_PER_FILE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// Whether [`PLACE_PER_FILE`] is on.
+pub(crate) fn places_per_file() -> bool {
+    PLACE_PER_FILE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Turns [`PLACE_PER_FILE`] on for the rest of this process.
 pub(crate) fn place_every_unit_per_file() {
     PLACE_PER_FILE.store(true, std::sync::atomic::Ordering::Relaxed);

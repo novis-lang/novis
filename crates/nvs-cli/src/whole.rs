@@ -645,17 +645,3 @@ pub(crate) fn hit_placed(
 pub(crate) fn canonical_entry(entry: &Path) -> PathBuf {
     nvs_diagnostics::canonical_key(entry)
 }
-
-/// The key a run's unit is listed under, where the store keeps its code: `cache::listed_key`
-/// over the program `checked` holds.
-pub(crate) fn unit_key(
-    checked: &Checked,
-    program: &nvs_ir::Program,
-    cache: &Cache,
-) -> Option<Digest> {
-    cache::listed_key(
-        program,
-        cache::program_source(&checked.program_files(), &checked.grants),
-        cache,
-    )
-}
