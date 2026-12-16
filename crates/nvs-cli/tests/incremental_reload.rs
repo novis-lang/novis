@@ -768,6 +768,79 @@ fn a_reload_stats_no_store_entry_and_writes_after_the_swap() {
     }
 }
 
+/// The first `program reloaded` record after `before` that compiled a function. A late event,
+/// such as one for an editor's temporary file, may start a check that finds nothing new, and that
+/// check's record does no work.
+fn first_compile_after(served: &Served, before: usize) -> String {
+    let mut seen = before;
+    loop {
+        served.record_after(seen);
+        let records = served.records();
+        if let Some(record) = records[seen..]
+            .iter()
+            .find(|record| count(record, "compiled") > 0)
+        {
+            return record.clone();
+        }
+        seen = records.len();
+    }
+}
+
+/// The `stat` count of the round a watched save of `c7.nvs` starts, in a program of `size` files
+/// and its entry.
+fn watched_edit_stats(case: &str, size: usize) -> usize {
+    let served = Served::start_over(case, &watching("1h"), &generated_program(size));
+    let _ = served.get();
+    let before = served.records().len();
+    write_file(&served.dir.join("c7.nvs"), &generated_class(7, 9));
+    count(&first_compile_after(&served, before), "stat")
+}
+
+/// A watched edit takes one `stat` of each file the program read, in the compare before the swap,
+/// and no second pass over them: the round the event starts looks only at the paths the event
+/// names before its compile. So a program with `SIZE` more files takes `SIZE` more `stat`s. The
+/// difference of two sizes leaves out the probes for `package.toml`, whose number follows the
+/// depth of the case's directory.
+// covers: tools:server/nvs-serve
+#[test]
+#[ignore = "the round an event starts still stamps every file before its compile (edit-served-in-200ms, stage 2)"]
+fn a_watched_edit_stats_each_loaded_file_and_listed_directory_once() {
+    let small = watched_edit_stats("stat-once-small", SIZE);
+    let large = watched_edit_stats("stat-once-large", 2 * SIZE);
+    assert_eq!(
+        large - small,
+        SIZE,
+        "one stat per added file: {small} stats at {SIZE} files, {large} at {}",
+        2 * SIZE
+    );
+}
+
+/// A write that no event names is found by the round another file's event starts. The watcher
+/// drops every event for `c3.nvs` (`NVS_TEST_WATCH_IGNORES`), and the timed check runs once an
+/// hour, so only that round can serve the edit of `c3.nvs`: its compile reads the file, or its
+/// compare before the swap finds the write and the same round compiles again.
+// covers: tools:server/nvs-serve
+#[cfg(debug_assertions)]
+#[test]
+fn a_write_the_watcher_missed_is_found_by_the_compare_before_the_swap() {
+    let served = Served::start_with(
+        "missed",
+        &watching("1h"),
+        &generated_program(SIZE),
+        &[("NVS_TEST_WATCH_IGNORES", "c3.nvs")],
+    );
+    assert_eq!(served.get(), sum_with(7));
+    let before = served.records().len();
+    write_file(&served.dir.join("c3.nvs"), &generated_class(3, 30));
+    write_file(&served.dir.join("c7.nvs"), &generated_class(7, 9));
+    let record = first_compile_after(&served, before);
+    assert_eq!(
+        served.get(),
+        (sum_with(9).parse::<usize>().expect("a sum") + 27).to_string(),
+        "the round of the save of `c7.nvs` serves the missed write of `c3.nvs`: {record}"
+    );
+}
+
 /// A body edit emits the one function it moved. Every other function keeps its key and its code.
 // covers: tools:server/nvs-reload
 #[test]

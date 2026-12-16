@@ -288,7 +288,7 @@ impl Events {
             } else {
                 let filter = reading.read();
                 let mut woke = Woke::default();
-                for path in &event.paths {
+                for path in event.paths.iter().filter(|path| !ignored_on_purpose(path)) {
                     filter.wakes(path, &mut woke);
                 }
                 woke
@@ -391,6 +391,26 @@ fn failing_on_purpose() -> bool {
     }
     #[cfg(not(debug_assertions))]
     {
+        false
+    }
+}
+
+/// Whether the events for `path` are dropped on purpose: its file name is the value of
+/// `NVS_TEST_WATCH_IGNORES`, set in a debug build. A test makes a write the watcher misses with it,
+/// so a check must find that write by its own `stat`. A release binary has no such hook.
+fn ignored_on_purpose(path: &Path) -> bool {
+    #[cfg(debug_assertions)]
+    {
+        static IGNORED: std::sync::OnceLock<Option<std::ffi::OsString>> =
+            std::sync::OnceLock::new();
+        IGNORED
+            .get_or_init(|| std::env::var_os("NVS_TEST_WATCH_IGNORES"))
+            .as_deref()
+            .is_some_and(|name| path.file_name() == Some(name))
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        let _ = path;
         false
     }
 }
