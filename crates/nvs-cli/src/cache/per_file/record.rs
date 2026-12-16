@@ -223,6 +223,7 @@ pub(crate) fn lowering_keys(
     canonical: &[Option<PathBuf>],
     lowers: Lowers,
 ) -> Vec<[u8; 32]> {
+    let _hash = crate::steps::start(crate::steps::Step::Hash);
     let granted = nvs_types::grant_digests(files, grants);
     files
         .iter()

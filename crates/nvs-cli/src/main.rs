@@ -1512,7 +1512,10 @@ fn front_end_in(
     // directory.
     let mark = phases::start();
     let start = std::path::absolute(configured).unwrap_or_else(|_| configured.to_path_buf());
-    let mut namespace_grants = match nvs_config::grants::Grants::read(&start, &mut map) {
+    let read = steps::timed(steps::Step::Grants, || {
+        nvs_config::grants::Grants::read(&start, &mut map)
+    });
+    let mut namespace_grants = match read {
         Ok(read) => read,
         Err(refused) => {
             let mut diags = Diagnostics::new();
@@ -1577,14 +1580,18 @@ fn front_end_in(
             .map_or(&[][..], nvs_hir::lenders::Lender::sites);
         let mark = phases::start();
         let session = looked.as_deref_mut().and_then(|l| l.session.as_mut());
-        let (mut diags, module, loaded, autoload) = resolve_entry(
-            &mut map, id, roster, asked, borrowed, &siblings, &classes, session,
-        );
+        let (mut diags, module, loaded, autoload) = steps::timed(steps::Step::Resolve, || {
+            resolve_entry(
+                &mut map, id, roster, asked, borrowed, &siblings, &classes, session,
+            )
+        });
         // `rule:packaging/a-package-file-stays-under-its-declared-prefix` and
         // `rule:packaging/a-package-cannot-reach-its-host`, over every file the walk loaded.
         // Each package's `optional` list goes into the grant table's digest, because an
         // ungranted optional capability compiles to a guard.
-        let packages = nvs_types::package::check(id, &loaded, &autoload, &mut map, &mut diags);
+        let packages = steps::timed(steps::Step::Package, || {
+            nvs_types::package::check(id, &loaded, &autoload, &mut map, &mut diags)
+        });
         namespace_grants.set_optional(
             packages
                 .all()
@@ -1846,8 +1853,11 @@ fn front_end_in(
         }
 
         let mark = phases::start();
-        let layouts =
-            (!diags.has_errors()).then(|| nvs_types::build_class_layouts(&files, &module.graph));
+        let layouts = (!diags.has_errors()).then(|| {
+            steps::timed(steps::Step::Layout, || {
+                nvs_types::build_class_layouts(&files, &module.graph)
+            })
+        });
         mark.end(phases::Phase::Check);
         drop(files);
         break (

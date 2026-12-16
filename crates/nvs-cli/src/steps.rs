@@ -4,22 +4,45 @@
 //! is built: the entry, then the milliseconds this thread spent in each step.
 //!
 //! ```text
-//! steps: entry=public/index.nvs front=41.2 check=88.0 lower=12.5 codegen=30.1 place=1.9 store=4.4
+//! steps: entry=public/index.nvs front=41.2 resolve=3.0 grants=0.4 package=0.2 check=88.0 layout=1.1 hash=0.9 lower=12.5 codegen=30.1 place=1.9 kept=0.3 store=4.4
 //! ```
 //!
 //! | step | timed around |
 //! |---|---|
-//! | `front` | the front end (`crate::front_end_looking`): the reads, the parse and the resolve, without the check |
+//! | `front` | the front end (`crate::front_end_looking`): the reads, the parse and the walk, without the steps below |
+//! | `resolve` | the `require` and `autoload` walk from the entry (`crate::resolve_entry`) |
+//! | `grants` | the namespace grant table read from the nearest `package.toml` (`Grants::read`) |
+//! | `package` | the package checks over every file the walk loaded (`nvs_types::package::check`) |
 //! | `check` | `nvs_types`'s check of the program |
-//! | `lower` | each lowering of the program into IR |
-//! | `codegen` | the code generator, without the placement inside it |
+//! | `layout` | the class layouts (`nvs_types::build_class_layouts`) |
+//! | `hash` | the digests of the program's files (`crate::cache::unit_digests`, `program_source` and `lowering_keys`) |
+//! | `lower` | each lowering of the program into IR, the lowering's reuse of stored parts included |
+//! | `codegen` | the code generator, its declarations included, without the placement inside it |
 //! | `place` | placing a unit's code, from the store or the code generator (`crate::cache::per_file`'s `place` and `place_files`) |
+//! | `kept` | the kept pieces a placement builds for the next compile (`per_file`'s `Kept::of`) |
 //! | `store` | each store write (`crate::cache::Cache::store` and `Cache::replace`) |
 //!
 //! Each step's time is exclusive: a step timed inside another is taken out of the outer one, so
-//! the six add up to the time the compile spent in them. `nvs run`, `nvs check` and `nvs test`
+//! the steps add up to the time the compile spent in them. `nvs run`, `nvs check` and `nvs test`
 //! print the line once, after their compile. A server prints one per compile on its standard
 //! error, and its store writes after a swap are not on it.
+//!
+//! **A server's check of its programs prints a `round:` line too**, once per pass that compiled
+//! something and once per `nvs reload`. It names what the pass did around its compiles:
+//!
+//! ```text
+//! round: entry=reload stat=4.1 compile=180.3 after=12.0 rewatch=0.8
+//! ```
+//!
+//! | step | timed around |
+//! |---|---|
+//! | `stat` | every `stat` pass of the round (`revalidate_trace`, `unsettled`, `looks` and `moved`) |
+//! | `compile` | each compile the round started or waited for, without the `stat` passes inside it |
+//! | `after` | the store writes after a swap (`store_after_swap`) |
+//! | `rewatch` | the watch set replaced after the round (`rewatch`) |
+//!
+//! The round's steps are exclusive among themselves and are timed apart from a compile's: the
+//! `steps:` line of each compile in the round splits its `compile` time.
 //!
 //! **It is for a person, and nothing reads it.** A time differs on every run and every machine,
 //! so it never goes on the `compile:` line of `--count`, which promises the same numbers on every
@@ -27,7 +50,7 @@
 //! `rule:programs/less-work-is-taken`). No check or bound reads it. It works in every build.
 //!
 //! Cost when unset: one cached flag read per timed call. When set: two clock reads per timed call,
-//! and seven words per thread.
+//! and nineteen words per thread.
 
 use std::cell::Cell;
 use std::fmt::Write as _;
@@ -41,29 +64,62 @@ pub(crate) const STEP_TIMES: &str = "NOVIS_STEP_TIMES";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Step {
     Front,
+    Resolve,
+    Grants,
+    Package,
     Check,
+    Layout,
+    Hash,
     Lower,
     Codegen,
     Place,
+    Kept,
     Store,
 }
 
 /// The steps in the order the line prints them, with their names.
-const STEPS: [(Step, &str); 6] = [
+const STEPS: [(Step, &str); 12] = [
     (Step::Front, "front"),
+    (Step::Resolve, "resolve"),
+    (Step::Grants, "grants"),
+    (Step::Package, "package"),
     (Step::Check, "check"),
+    (Step::Layout, "layout"),
+    (Step::Hash, "hash"),
     (Step::Lower, "lower"),
     (Step::Codegen, "codegen"),
     (Step::Place, "place"),
+    (Step::Kept, "kept"),
     (Step::Store, "store"),
+];
+
+/// One step of a server's check round, as the `round:` line names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Round {
+    Stat,
+    Compile,
+    After,
+    Rewatch,
+}
+
+/// The round's steps in the order the line prints them, with their names.
+const ROUND: [(Round, &str); 4] = [
+    (Round::Stat, "stat"),
+    (Round::Compile, "compile"),
+    (Round::After, "after"),
+    (Round::Rewatch, "rewatch"),
 ];
 
 thread_local! {
     /// The time this thread spent in each step since its last line, exclusive of the steps
     /// nested in it.
-    static SPENT: Cell<[Duration; 6]> = const { Cell::new([Duration::ZERO; 6]) };
+    static SPENT: Cell<[Duration; 12]> = const { Cell::new([Duration::ZERO; 12]) };
     /// The step this thread is timing now, which a nested step takes its time out of.
     static CURRENT: Cell<Option<Step>> = const { Cell::new(None) };
+    /// [`SPENT`] for the round's steps.
+    static ROUND_SPENT: Cell<[Duration; 4]> = const { Cell::new([Duration::ZERO; 4]) };
+    /// [`CURRENT`] for the round's steps.
+    static ROUND_CURRENT: Cell<Option<Round>> = const { Cell::new(None) };
 }
 
 /// Whether `NOVIS_STEP_TIMES` is set, read once per process.
@@ -121,11 +177,59 @@ pub(crate) fn timed<T>(step: Step, work: impl FnOnce() -> T) -> T {
     work()
 }
 
+/// One round step being timed on this thread, from [`round`] until it is dropped.
+pub(crate) struct RoundTimer {
+    step: Round,
+    outer: Option<Round>,
+    started: Option<Instant>,
+}
+
+/// Starts timing the round step `step` on this thread, until the [`RoundTimer`] is dropped.
+pub(crate) fn round(step: Round) -> RoundTimer {
+    if !enabled() {
+        return RoundTimer {
+            step,
+            outer: None,
+            started: None,
+        };
+    }
+    RoundTimer {
+        step,
+        outer: ROUND_CURRENT.with(|current| current.replace(Some(step))),
+        started: Some(Instant::now()),
+    }
+}
+
+impl Drop for RoundTimer {
+    fn drop(&mut self) {
+        let Some(started) = self.started else {
+            return;
+        };
+        let elapsed = started.elapsed();
+        ROUND_CURRENT.with(|current| current.set(self.outer));
+        ROUND_SPENT.with(|spent| {
+            let mut times = spent.get();
+            times[self.step as usize] += elapsed;
+            if let Some(outer) = self.outer {
+                times[outer as usize] = times[outer as usize].saturating_sub(elapsed);
+            }
+            spent.set(times);
+        });
+    }
+}
+
+/// Runs `work`, a compile a round started or waited for, as the round's `compile` step, and
+/// drops what it returns: the round reads the outcome from the pointer.
+pub(crate) fn round_compile<T>(work: impl FnOnce() -> T) {
+    let _compile = round(Round::Compile);
+    drop(work());
+}
+
 /// Forgets what this thread timed so far, so the next line counts one compile. A thread that
 /// compiles many programs, such as a server's, calls it before each.
 pub(crate) fn reset() {
     if enabled() {
-        SPENT.with(|spent| spent.set([Duration::ZERO; 6]));
+        SPENT.with(|spent| spent.set([Duration::ZERO; 12]));
     }
 }
 
@@ -135,18 +239,48 @@ pub(crate) fn print(entry: &dyn std::fmt::Display) {
     if !enabled() {
         return;
     }
-    let times = SPENT.with(|spent| spent.replace([Duration::ZERO; 6]));
-    eprintln!("{}", line(entry, &times));
+    let times = SPENT.with(|spent| spent.replace([Duration::ZERO; 12]));
+    eprintln!("{}", line("steps", entry, &STEPS, &times));
 }
 
-/// The `steps:` line for `entry` with `times`, in milliseconds with one decimal.
-fn line(entry: &dyn std::fmt::Display, times: &[Duration; 6]) -> String {
-    let mut line = format!("steps: entry={entry}");
-    for (step, name) in STEPS {
-        let ms = times[step as usize].as_secs_f64() * 1000.0;
+/// Prints the `round:` line of the round `entry` names on standard error, where the step times
+/// are on and the round compiled something or `always` is set, and starts the next round from
+/// zero.
+pub(crate) fn print_round(entry: &str, always: bool) {
+    if !enabled() {
+        return;
+    }
+    let times = ROUND_SPENT.with(|spent| spent.replace([Duration::ZERO; 4]));
+    if always || !times[Round::Compile as usize].is_zero() {
+        eprintln!("{}", line("round", &entry, &ROUND, &times));
+    }
+}
+
+/// The `<label>:` line for `entry` with `times`, in milliseconds with one decimal.
+fn line<S: Copy + Into<usize>, const N: usize>(
+    label: &str,
+    entry: &dyn std::fmt::Display,
+    steps: &[(S, &str); N],
+    times: &[Duration; N],
+) -> String {
+    let mut line = format!("{label}: entry={entry}");
+    for (step, name) in steps {
+        let ms = times[(*step).into()].as_secs_f64() * 1000.0;
         let _ = write!(line, " {name}={ms:.1}");
     }
     line
+}
+
+impl From<Step> for usize {
+    fn from(step: Step) -> Self {
+        step as Self
+    }
+}
+
+impl From<Round> for usize {
+    fn from(step: Round) -> Self {
+        step as Self
+    }
 }
 
 #[cfg(test)]
@@ -155,11 +289,22 @@ mod tests {
 
     #[test]
     fn the_line_names_every_step_in_order() {
-        let mut times = [Duration::ZERO; 6];
+        let mut times = [Duration::ZERO; 12];
         times[Step::Check as usize] = Duration::from_micros(1500);
         assert_eq!(
-            line(&"a.nvs", &times),
-            "steps: entry=a.nvs front=0.0 check=1.5 lower=0.0 codegen=0.0 place=0.0 store=0.0"
+            line("steps", &"a.nvs", &STEPS, &times),
+            "steps: entry=a.nvs front=0.0 resolve=0.0 grants=0.0 package=0.0 check=1.5 \
+             layout=0.0 hash=0.0 lower=0.0 codegen=0.0 place=0.0 kept=0.0 store=0.0"
+        );
+    }
+
+    #[test]
+    fn the_round_line_names_every_round_step_in_order() {
+        let mut times = [Duration::ZERO; 4];
+        times[Round::After as usize] = Duration::from_micros(2500);
+        assert_eq!(
+            line("round", &"reload", &ROUND, &times),
+            "round: entry=reload stat=0.0 compile=0.0 after=2.5 rewatch=0.0"
         );
     }
 }

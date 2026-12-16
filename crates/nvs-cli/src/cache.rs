@@ -1209,6 +1209,7 @@ pub(crate) fn test_program_digest(
 /// throw's frame; an id is a fact about the code that runs, and `nvs_config::cache::program_id`
 /// states it as the unit content hashes alone. Both walk `nvs_hir::resolve_program`'s order.
 pub(crate) fn unit_digests(files: &[nvs_types::ProgramFile<'_>]) -> Vec<Digest> {
+    let _hash = crate::steps::start(crate::steps::Step::Hash);
     files
         .iter()
         .map(|file| content_hash(file.src.text().as_bytes()))
@@ -1504,6 +1505,7 @@ pub(crate) fn program_source(
     files: &[nvs_types::ProgramFile<'_>],
     grants: &nvs_config::grants::Grants,
 ) -> Source {
+    let _hash = crate::steps::start(crate::steps::Step::Hash);
     Source {
         digest: program_digest(files, grants),
         name: per_file::program_name("run", files),

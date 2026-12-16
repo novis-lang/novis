@@ -1388,6 +1388,7 @@ impl Compiler {
     /// `canonicalize` per file, on the check's thread after each pass and at the
     /// end of each reload. Nothing on a request's path.
     fn rewatch(&self) {
+        let _rewatch = crate::steps::round(crate::steps::Round::Rewatch);
         let Some(events) = self.events.get() else {
             return;
         };
@@ -1734,6 +1735,7 @@ impl Compiler {
     /// **Cost:** the writes the compile used to make before its swap, made
     /// after it; nothing more.
     fn store_after_swap(&self, written: &Path) {
+        let _after = crate::steps::round(crate::steps::Round::After);
         let Some(now) = self.pointer(written) else {
             return;
         };
@@ -2287,7 +2289,9 @@ impl Compiler {
                 self.want_for(&written);
             }
             let started = self.started();
-            let _ = self.take(&path, &written, Some(entry), &observed, Some(started));
+            crate::steps::round_compile(|| {
+                self.take(&path, &written, Some(entry), &observed, Some(started))
+            });
             if let Some(moved) = self
                 .pointer(&written)
                 .and_then(|now| self.changed_since(&written, entry, now))
@@ -2301,6 +2305,7 @@ impl Compiler {
         if found && let Some(reports) = self.reports.get() {
             reports.pass(swapped, self.failing());
         }
+        crate::steps::print_round("check", false);
         soonest
     }
 
@@ -2346,7 +2351,9 @@ impl Compiler {
                 let Ok(observed) = self.look(&path, &written, Some(entry)) else {
                     break None;
                 };
-                let _ = self.take(&path, &written, Some(entry), &observed, Some(started));
+                crate::steps::round_compile(|| {
+                    self.take(&path, &written, Some(entry), &observed, Some(started))
+                });
                 let Some(now) = self.pointer(&written) else {
                     break None;
                 };
@@ -2382,6 +2389,7 @@ impl Compiler {
         }
         // A swap may have moved what the programs read.
         self.rewatch();
+        crate::steps::print_round("reload", true);
         found
     }
 
@@ -2713,6 +2721,7 @@ impl Compiler {
     /// one, and holding a change back until that moment could hold it for as
     /// long as the two clocks disagree.
     fn unsettled(&self, path: &Path, entry: PathEntry, observed: &Observed) -> Option<Duration> {
+        let _stat = crate::steps::round(crate::steps::Round::Stat);
         let watched: Vec<PathBuf> = {
             let traces = shared(&self.traces);
             [entry.unit.content, observed.content_hash]
@@ -2802,6 +2811,7 @@ impl Compiler {
     /// once more for each other trace kept for this content when the current
     /// one moved.
     fn revalidate_trace(&self, path: &Path, content: Digest) {
+        let _stat = crate::steps::round(crate::steps::Round::Stat);
         let entry = (path.to_path_buf(), content);
         let validate = self.revalidation().validate;
         let checked = SystemTime::now();
@@ -2870,6 +2880,7 @@ impl Compiler {
     /// **What it costs:** one read of the entry file, one resolution of its
     /// path, and the `stat`s of one check of the trace, per background compile.
     fn moved(&self, written: &Path, content: Digest, trace: &Trace) -> bool {
+        let _stat = crate::steps::round(crate::steps::Round::Stat);
         let entry_holds =
             std::fs::read(written).is_ok_and(|source| content_hash(&source) == content);
         !entry_holds
@@ -3609,6 +3620,7 @@ struct Looks {
 /// `looked` as a [`Trace`]'s parts. A file read at `skip` is left out, and a
 /// stamp is kept only where it can vouch for a read that began at `started`.
 fn looks(looked: &crate::Looked, skip: Option<&Path>, started: SystemTime) -> Looks {
+    let _stat = crate::steps::round(crate::steps::Round::Stat);
     let answers = looked
         .probed
         .iter()
