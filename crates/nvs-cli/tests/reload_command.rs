@@ -788,7 +788,9 @@ fn a_reload_joins_a_compile_of_the_disk_it_sees() {
     let reply = reload(&served.endpoint(), || served.said());
     assert_eq!(reply["failed"], 0, "the reply: {reply}\n{}", served.said());
     assert!(
-        reply["programs"].as_u64().is_some_and(|swapped| swapped <= 1),
+        reply["programs"]
+            .as_u64()
+            .is_some_and(|swapped| swapped <= 1),
         "the reply: {reply}"
     );
     assert_eq!(served.get(), "joined", "the request after the reply");
@@ -845,7 +847,12 @@ fn a_reload_replies_before_the_store_is_written() {
     assert_eq!(served.get(), "ok", "the first request: {}", served.said());
     write_file(&served.dir.join("app.nvs"), "<?nvs\necho \"new\";\n");
     let reply = reload(&served.endpoint(), || served.said());
-    assert_eq!(reply["programs"], 1, "the reply: {reply}\n{}", served.said());
+    assert_eq!(
+        reply["programs"],
+        1,
+        "the reply: {reply}\n{}",
+        served.said()
+    );
     assert_eq!(served.get(), "new", "the request after the reply");
     served.record("program stored");
     let said = served.said();

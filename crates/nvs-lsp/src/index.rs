@@ -6058,7 +6058,10 @@ impl Methods<'_> {
 fn shared_member_symbol(class: &str, file: &SourceFile, name: Span) -> Option<Arc<str>> {
     let spelling = text_of(file, name);
     (!spelling.is_empty()).then(|| {
-        nvs_hir::qname::with_joined([class, "::", spelling].into_iter(), nvs_hir::uses::shared_name)
+        nvs_hir::qname::with_joined(
+            [class, "::", spelling].into_iter(),
+            nvs_hir::uses::shared_name,
+        )
     })
 }
 
