@@ -682,6 +682,10 @@ fn spawn(
 /// exits, the exit reclaims both. So the wait is bounded by `limit` plus
 /// [`KILLED_GRACE`] whatever the child left behind.
 ///
+/// A killed child's error shows the last [`KILLED_TAIL`] bytes of each pipe,
+/// from the buffers the readers fill as they read, a blocked reader's
+/// included. So a hang names where the child was when it stopped.
+///
 /// # Errors
 ///
 /// [`io::ErrorKind::TimedOut`] when the deadline passed, naming the program, so
@@ -702,8 +706,8 @@ fn wait_within(child: &mut Child, limit: Duration, program: &Path) -> io::Result
     // handle: the handle is how the bytes come back, and the channel is the
     // only one of the two that can be waited on with a deadline.
     let (report, reported) = crossbeam_channel::unbounded::<()>();
-    let reading_out = drain(out, report.clone());
-    let reading_err = drain(err, report);
+    let (reading_out, stdout) = drain(out, report.clone());
+    let (reading_err, stderr) = drain(err, report);
 
     if !closed_by(&reported, deadline) {
         let _ = child.kill();
@@ -711,28 +715,31 @@ fn wait_within(child: &mut Child, limit: Duration, program: &Path) -> io::Result
         // status says nothing the error below does not.
         let _ = child.wait();
         // Whether the readers finish within the grace or not, the case has
-        // already failed, so their bytes are not read: a finished reader's
-        // handle drops with its thread already ended, and a blocked one's
-        // drops with the thread left running, as the doc above says.
+        // already failed: a finished reader's handle drops with its thread
+        // already ended, and a blocked one's drops with the thread left
+        // running, as the doc above says. What each one read before then is
+        // in its buffer either way, and the error shows its end.
         let _ = closed_by(&reported, Instant::now() + KILLED_GRACE);
         return Err(io::Error::new(
             io::ErrorKind::TimedOut,
             format!(
-                "`{}` did not finish within {}s and was killed",
+                "`{}` did not finish within {}s and was killed\n{}\n{}",
                 program.display(),
-                limit.as_secs()
+                limit.as_secs(),
+                indented("stdout before the kill", &tail(&stdout)),
+                indented("stderr before the kill", &tail(&stderr)),
             ),
         ));
     }
 
     let panicked = |_| io::Error::other("the thread reading the child's output panicked");
-    let stdout = reading_out.join().map_err(panicked)??;
-    let stderr = reading_err.join().map_err(panicked)??;
+    reading_out.join().map_err(panicked)??;
+    reading_err.join().map_err(panicked)??;
     let status = child.wait()?;
     Ok(Output {
         status,
-        stdout,
-        stderr,
+        stdout: taken(&stdout),
+        stderr: taken(&stderr),
     })
 }
 
@@ -742,21 +749,55 @@ fn wait_within(child: &mut Child, limit: Duration, program: &Path) -> io::Result
 /// fails in seconds.
 const KILLED_GRACE: Duration = Duration::from_secs(2);
 
-/// Reads `pipe` to its end on a thread of its own, and drops `report` when the
-/// read ends, so the receiver sees every reader finish.
+/// How many bytes from the end of each pipe a killed child's error shows. A
+/// hang's last output is at the end.
+const KILLED_TAIL: usize = 4096;
+
+/// The bytes a reader of [`drain`] has read so far. It is shared with the
+/// caller, so a reader still blocked after a kill is read without a join.
+type Captured = Arc<parking_lot::Mutex<Vec<u8>>>;
+
+/// Reads `pipe` to its end on a thread of its own, appending each chunk to the
+/// returned buffer, and drops `report` when the read ends, so the receiver sees
+/// every reader finish.
 ///
 /// A plain thread rather than a scoped one, and owning the pipe, because
 /// [`wait_within`] may return while the read is still blocked.
+///
+/// **What it costs:** one uncontended lock per chunk of up to 8 KiB, on the
+/// case runner's own thread. The bytes are the ones [`Command::output`] keeps.
 fn drain(
     mut pipe: impl Read + Send + 'static,
     report: Sender<()>,
-) -> thread::JoinHandle<io::Result<Vec<u8>>> {
-    thread::spawn(move || {
-        let mut bytes = Vec::new();
-        let read = pipe.read_to_end(&mut bytes);
+) -> (thread::JoinHandle<io::Result<()>>, Captured) {
+    let captured = Captured::default();
+    let filled = Arc::clone(&captured);
+    let reading = thread::spawn(move || {
+        let mut chunk = [0_u8; 8192];
+        let read = loop {
+            match pipe.read(&mut chunk) {
+                Ok(0) => break Ok(()),
+                Ok(n) => filled.lock().extend_from_slice(&chunk[..n]),
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                Err(e) => break Err(e),
+            }
+        };
         drop(report);
-        read.map(|_| bytes)
-    })
+        read
+    });
+    (reading, captured)
+}
+
+/// Every byte `captured` has, taken out of it once its reader has ended.
+fn taken(captured: &Captured) -> Vec<u8> {
+    std::mem::take(&mut *captured.lock())
+}
+
+/// The last [`KILLED_TAIL`] bytes `captured` has so far, as text.
+fn tail(captured: &Captured) -> String {
+    let bytes = captured.lock();
+    let from = bytes.len().saturating_sub(KILLED_TAIL);
+    String::from_utf8_lossy(&bytes[from..]).into_owned()
 }
 
 /// Whether every sender of `reported` was dropped before `by`.
@@ -1110,6 +1151,24 @@ mod tests {
         assert_eq!(indented("actual", "a\nb\n"), "  actual:\n    a\n    b");
     }
 
+    #[test]
+    fn a_killed_childs_output_is_shown_by_its_last_bytes() {
+        let captured = Captured::default();
+        captured.lock().extend_from_slice(b"short");
+        assert_eq!(tail(&captured), "short");
+        let mut long = vec![b'a'; KILLED_TAIL];
+        long.extend_from_slice(b"the end");
+        *captured.lock() = long;
+        let shown = tail(&captured);
+        assert_eq!(shown.len(), KILLED_TAIL);
+        assert!(shown.ends_with("the end"), "the tail lost the end: {shown}");
+        assert_eq!(taken(&captured).len(), KILLED_TAIL + "the end".len());
+        assert!(
+            captured.lock().is_empty(),
+            "taking the bytes left them in place"
+        );
+    }
+
     /// Neither a check nor a case: the process the test below spawns, so that
     /// it has something which really does hang. `#[ignore]` keeps it out of an
     /// ordinary run — nothing in `.github/workflows/ci.yml` or `tools/` passes
@@ -1145,6 +1204,14 @@ mod tests {
             error.kind(),
             io::ErrorKind::TimedOut,
             "the wait ended for the wrong reason: {error}"
+        );
+        // What the child printed before the kill depends on how fast it
+        // started, so only the two blocks are checked, never their text.
+        let shown = error.to_string();
+        assert!(
+            shown.contains("  stdout before the kill")
+                && shown.contains("  stderr before the kill"),
+            "the error does not show the killed child's output: {shown}"
         );
         // Generous by two orders of magnitude over the deadline: what would
         // fail here is the wait never ending after the kill.
