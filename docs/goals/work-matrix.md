@@ -560,41 +560,33 @@ runs on another thread there (`thread::scope`, `spawn`), as `file.rs:NN` with on
 
 ### State
 
-Stages 1 to 5 are done, and stage 6's newcomer review is green. The gate's first `looper verify`
-was red in 8 binaries, all fixed and committed in one pass (`a26fafdccc` to `01481a5861`):
-`check_command` reads the new count columns and skips `why`; `FoundClass` has a `NEEDS_NONE` row
-and a `REFUSED` entry; `Core\Program::id`'s throw says "no case can reach this"; a third
-conformance case asks `declaringClass`, `hasGetHook` and `hasSetHook`; the LSP `autoload` test
-expects a requiring test file to borrow its folder's map (the rule `93cc814d2a` landed); the agents
-chapter's prose no longer names `strlen`, which `nvs agent find` indexed; six corpus files are
-formatted and the site rendered and stamped. The shedding test's overshoot was a real torn read:
-each core's gauge now publishes its memory with its connections in one atomic,
-`held_with_connections` (`crates/nvs-runtime/src/budget/gauge.rs`). Each fix was rerun by name, green.
+Stages 1 to 5 are done, and the newcomer review is green. The first verify's 8 reds are fixed and
+committed. The second verify was red in six `nvs-cli` binaries under load
+(`.agent-tmp/verify-test.log`). Rerun by hand beside 24 busy shell loops, on the debug build:
 
-The second `looper verify` was red in six `nvs-cli` binaries, each "failed beside the other test
-binaries and passed alone" (`.agent-tmp/verify-test.log`): `zero_growth`
-(`every_reload_kind_grows_nothing`: "a stopped compile" grew 178,028 bytes once, readings flat
-before and after), `whole_hit` (`a_server_start_that_misses_its_manifest_names_why`: no
-`program loaded` in 60 s), `live_config` (four cases, no reload logged in 30 s, `:346`),
-`live_edit` (`a_reverted_edit_is_answered_from_the_unit_already_compiled`, `:211`),
-`serve_isolation` (`a_flood_of_malformed_requests_is_survived_and_every_byte_comes_back`:
-`nvs_tasks_in_flight` stayed at 13, `:614`) and `capture_window` (`:369`, records not within 60 s).
+- **`serve_isolation`'s flood (`:614`, "stayed at 13") is red 6 of 6, and its cause is known.** It
+  is neither the gauge change (red the same with `01481a5861` reverted) nor a leak. At rest,
+  `workers = 2` holds 13 tasks. A core makes its metrics meter only on its first accept-loop turn
+  (`crates/nvs-server/src/serve.rs:3981`), and until then no scrape sums its tasks
+  (`crates/nvs-runtime/src/metrics.rs:980`). `listening on` prints before any core thread exists
+  (`crates/nvs-cli/src/serve.rs:892`, `Worker::spawn` `:1048`). So under load the test's `quiet`
+  reading is 8: core 1's 5 tasks are not counted yet.
+- **The other five did not reproduce:** `live_edit`, `live_config`, `capture_window` and
+  `whole_hit` were green 5 of 5, and `zero_growth` 1 of 1. Every `whole_hit` case ran over 60 s in
+  the verify, so that run was far heavier. The config check's logic (`reload.rs:930`) was read
+  and holds.
 
 ### Next
 
-Fix the six load reds' causes, never a longer bound; then `looper verify` once.
-
-- `zero_growth`'s "a stopped compile" (`crates/nvs-cli/tests/zero_growth.rs:760`) is the likeliest
-  to be this goal's: stage 3 added the `program compile stopped` record and carries `FileWork` out of
-  `Stopped` (`crates/nvs-cli/src/script.rs`, `Reports::stopped` in `crates/nvs-cli/src/reload.rs`).
-  A one-time 178 KB step looks like something made on first use when a stop first happens under
-  load. Reproduce under CPU load (playbook: busy shell loops beside the test).
-- `serve_isolation`'s flood and the gauge change (`01481a5861`) touch the same shedding: check
-  whether `crates/nvs-server/src/shed.rs`'s readers of `held_between_requests` now tear inside one
-  gauge (it reads `whole - held`, two atomics), and move them to `held_with_connections`.
-- The reload and record waits (`whole_hit`, `live_config`, `live_edit`, `capture_window`) may be
-  one cause: the watcher missing an event under load, as `work-matrix`'s `unload+body` finding
-  shows. Run each under load before deciding.
+1. **Fix the meter made on first use** (`AGENTS.md`: nothing on the request path is made on first
+   use). Decided by the ordering (simplicity, and a scrape must be true): each core makes its meter
+   at the top of `serve_on_worker` (`crates/nvs-cli/src/serve.rs:1215`), before it spawns its tasks,
+   so every task is counted from its spawn. Then `listening on` and `READY=1` are written once
+   every core is seated (`Serving::seated`, `crates/nvs-server/src/share.rs:154`), so a ready
+   server counts all its tasks. Check that no test reads the boot's lines in another order. Rerun
+   the flood under load (busy loops as above) and alone, by name.
+2. Then `looper verify` once. If the four wait reds come back, read their logs before any change:
+   none reproduced, and a longer bound is not a fix.
 
 Then `bun nv close --goal work-matrix`, `bun nv verify --doc` and `bun nv ci --check` before `DONE`.
 
