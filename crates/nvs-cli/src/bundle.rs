@@ -447,12 +447,9 @@ fn bundled_sources(
     // the parse of every file when no read moved.
     let mut looked = super::run_looked(None);
     let whole_store = store.clone().filter(|_| looked.is_some());
-    let (hit, miss) = match whole_store
-        .as_ref()
-        .map(|store| {
-            crate::whole::unchanged(store, "build", backtracking, entry, count, &manifests)
-        })
-    {
+    let (hit, miss) = match whole_store.as_ref().map(|store| {
+        crate::whole::unchanged(store, "build", backtracking, entry, count, &manifests)
+    }) {
         Some(Ok(hit)) => (Some(hit), None),
         Some(Err(why)) => (None, Some(why)),
         None => (None, None),

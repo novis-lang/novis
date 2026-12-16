@@ -63,7 +63,7 @@
 //! `rule:config/the-extension-set-is-in-every-unit-key`'s environment digest and
 //! it is a reloadable directive, so a reload that changes it makes every unit
 //! this process holds a unit compiled for a different environment.
-//! [`crate::script::Compiler::rekey`] is what makes the `invalidated` count the
+//! [`crate::script::Compiler::rekey_to`] is what makes the `invalidated` count the
 //! report carries a fact rather than a prediction: the units are dropped and the
 //! compiler is keying on the published environment before the answer is written.
 //!

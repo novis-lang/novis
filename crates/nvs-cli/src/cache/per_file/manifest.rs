@@ -624,7 +624,13 @@ mod tests {
         let dir = nvs_repo::scratch_private("manifest-store");
         let cache = super::super::Cache::new(dir.join("store"), env())
             .expect("a scratch directory of this test's own");
-        let at = key(&dir.join("app.nvs"), "run", None, env(), Backtracking::Allow);
+        let at = key(
+            &dir.join("app.nvs"),
+            "run",
+            None,
+            env(),
+            Backtracking::Allow,
+        );
         assert_eq!(load(&cache, at), Err(Miss::None));
         let first = manifest(&dir);
         write(&cache, at, &first).expect("the store takes the manifest");

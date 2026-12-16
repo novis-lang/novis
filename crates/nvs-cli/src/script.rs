@@ -1130,7 +1130,7 @@ pub(crate) struct Compiler {
     ///
     /// Behind a lock because `[[extension]]` is a reloadable directive and the
     /// digest is the configuration's whole contribution to that rule's key, so
-    /// a reload that changes the set has to be able to move it ([`Self::rekey`]).
+    /// a reload that changes the set has to be able to move it ([`Self::rekey_to`]).
     /// The read is one uncontended [`RwLock`] read on a path that already takes
     /// two of them, and the write happens once per reload that changes the set.
     ///
@@ -1191,7 +1191,7 @@ pub(crate) struct Compiler {
     /// this cache misses, against a whole backend on every one it answers.
     ///
     /// Behind a lock for [`Self::env`]'s reason: the disk cache keys and heads
-    /// every artifact with the same digest, so [`Self::rekey`] moves it too, and
+    /// every artifact with the same digest, so [`Self::rekey_to`] moves it too, and
     /// a reload that places it elsewhere replaces it ([`Self::recache`]). A
     /// compile clones it out, which is one path per compile.
     cache: RwLock<Option<crate::cache::Cache>>,

@@ -1699,17 +1699,20 @@ fn settings_for(
     measured: bool,
 ) -> crate::back_end::Settings {
     use crate::back_end::{Settings, Whole};
-    Settings::test(backtracking, if debug {
-        Some(Whole::Debugger)
-    } else if mutate {
-        Some(Whole::Mutation)
-    } else if measured {
-        Some(Whole::Coverage)
-    } else if nvs_codegen::is_checking_types() {
-        Some(Whole::TypeChecks)
-    } else {
-        None
-    })
+    Settings::test(
+        backtracking,
+        if debug {
+            Some(Whole::Debugger)
+        } else if mutate {
+            Some(Whole::Mutation)
+        } else if measured {
+            Some(Whole::Coverage)
+        } else if nvs_codegen::is_checking_types() {
+            Some(Whole::TypeChecks)
+        } else {
+            None
+        },
+    )
 }
 
 /// What [`run`] runs: a checked program, or one started from its manifest with its unit loaded.
