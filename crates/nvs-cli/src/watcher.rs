@@ -9,9 +9,11 @@
 //!
 //! **An event is a hint, never a fact.** Its kind is never read. A path counts when a loaded
 //! program read or probed it, or when it is a new `.nvs` or `package.toml` in a listed directory,
-//! and a rescan counts always. A path that counts raises the compiler's `wanted` generation and
-//! wakes the check's thread ([`Hit`]). What changed is still decided by the stamps and digests the
-//! check compares, so a lost or late event costs a delay, never stale code.
+//! and a rescan counts always. An event names the programs that read or listed its paths
+//! ([`Woke::named`]), and a rescan names every program. The hit stops those programs' compiles
+//! and wakes the check's thread, which looks at those programs ([`Hit`]). What changed is still
+//! decided by the stamps and digests the check compares, so a lost or late event costs a delay,
+//! never stale code.
 //!
 //! **A watch that cannot be set is one line.** The watcher that cannot start, a watch limit, and
 //! every other error but a directory that does not exist log one warning naming the timed check,
@@ -20,8 +22,9 @@
 //! `/mnt/<drive>`, logs the same line and stays unwatched, and the other directories keep theirs.
 //!
 //! **What it spends:** one OS watch per watched directory, about a hundred bytes each, the thread
-//! `notify` starts, and two sets of paths: the files the loaded programs read and the directories
-//! they listed. All of it is O(the loaded programs' files), never O(edits) or O(requests).
+//! `notify` starts, and two maps of paths: the files the loaded programs read and the directories
+//! they listed, each with the programs that did, four bytes per program. All of it is O(the loaded
+//! programs' files), never O(edits) or O(requests).
 //!
 //! **Every long idle renews the watcher** ([`Events::renew`]). A hash table keeps its room after
 //! a remove, and so does the table of watches `notify` keeps on its own thread. Both would stay
@@ -32,7 +35,7 @@
 //! watch per directory, once per long idle. An event that arrives while the watcher changes is
 //! lost, and the timed check finds the change.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -41,53 +44,76 @@ use std::time::Duration;
 use notify::{EventKindMask, RecursiveMode, Watcher as _};
 use parking_lot::{Mutex, RwLock};
 
-/// What an event that counts does: for a program's file, raises `wanted` and wakes the check's
-/// thread, and for a configuration file, wakes the configuration check. Called on the thread
-/// `notify` starts.
+/// What an event that counts does: for a program's file, stops the compiles of the programs it
+/// names and wakes the check's thread, and for a configuration file, wakes the configuration
+/// check. Called on the thread `notify` starts.
 pub(crate) type Hit = Box<dyn Fn(Woke) + Send + Sync>;
 
-/// Which checks an event wakes. A rescan or an error of the watch wakes both.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// Which checks an event wakes. A rescan or an error of the watch wakes both, and names every
+/// program.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Woke {
     /// The check of the loaded programs.
     pub(crate) programs: bool,
+    /// The entry paths of the programs the event's paths count for, each once, as the compiler
+    /// holds them. Empty while `programs` is set: every program.
+    pub(crate) named: Vec<PathBuf>,
     /// The configuration check (`crate::reload::check`).
     pub(crate) config: bool,
 }
 
 impl Woke {
-    /// Both checks.
-    const BOTH: Self = Self {
-        programs: true,
-        config: true,
-    };
+    /// Both checks, of every program.
+    fn both() -> Self {
+        Self {
+            programs: true,
+            named: Vec::new(),
+            config: true,
+        }
+    }
+
+    /// Adds the program whose entry is `entry`.
+    fn name(&mut self, entry: &Path) {
+        self.programs = true;
+        if !self.named.iter().any(|named| named == entry) {
+            self.named.push(entry.to_path_buf());
+        }
+    }
 }
 
-/// The paths an event counts for, compared as [`key`] spells them.
+/// The paths an event counts for, compared as [`key`] spells them, each with the programs it
+/// counts for: indexes into `programs`.
 #[derive(Debug, Default)]
 struct Filter {
+    /// Every loaded program's entry path, as the compiler holds it.
+    programs: Vec<PathBuf>,
     /// Every file a loaded program read or probed.
-    files: HashSet<PathBuf>,
+    files: HashMap<PathBuf, Vec<u32>>,
     /// Every directory a loaded program listed.
-    listed: HashSet<PathBuf>,
+    listed: HashMap<PathBuf, Vec<u32>>,
     /// Every configuration file the server read or probed.
     config: HashSet<PathBuf>,
 }
 
 impl Filter {
-    /// The checks an event at `path` wakes.
-    fn wakes(&self, path: &Path) -> Woke {
-        Woke {
-            programs: self.counts(path),
-            config: self.config.contains(&key(path)),
+    /// Adds the checks an event at `path` wakes to `woke`.
+    fn wakes(&self, path: &Path, woke: &mut Woke) {
+        let keyed = key(path);
+        if self.config.contains(&keyed) {
+            woke.config = true;
+        }
+        for &at in self.counts(path, &keyed) {
+            if let Some(entry) = self.programs.get(at as usize) {
+                woke.name(entry);
+            }
         }
     }
 
-    /// Whether an event at `path` counts: a file a program read, or a new `.nvs` or
-    /// `package.toml` in a listed directory.
-    fn counts(&self, path: &Path) -> bool {
-        if self.files.contains(&key(path)) {
-            return true;
+    /// The programs an event at `path`, spelled `keyed`, counts for: those that read the file,
+    /// and for a new `.nvs` or `package.toml`, those that listed its directory.
+    fn counts(&self, path: &Path, keyed: &Path) -> &[u32] {
+        if let Some(programs) = self.files.get(keyed) {
+            return programs;
         }
         let named = path.file_name().and_then(|name| name.to_str());
         let source = named.is_some_and(|name| {
@@ -96,11 +122,35 @@ impl Filter {
                     .extension()
                     .is_some_and(|extension| extension.eq_ignore_ascii_case("nvs"))
         });
-        source
-            && path
-                .parent()
-                .is_some_and(|dir| self.listed.contains(&key_of_dir(dir)))
+        if !source {
+            return &[];
+        }
+        path.parent()
+            .and_then(|dir| self.listed.get(&key_of_dir(dir)))
+            .map_or(&[], Vec::as_slice)
     }
+}
+
+/// `paths`, each a path and the index of a program that read or listed it, as a map from each
+/// path's key, made by `keyed`, to its programs. Each distinct path is keyed once.
+fn by_key(
+    paths: &[(PathBuf, u32)],
+    keyed: impl Fn(&Path) -> PathBuf,
+) -> HashMap<PathBuf, Vec<u32>> {
+    let mut map: HashMap<PathBuf, Vec<u32>> = HashMap::new();
+    let mut last: Option<(&Path, PathBuf)> = None;
+    for (path, program) in paths {
+        let key = match &last {
+            Some((was, key)) if *was == path.as_path() => key.clone(),
+            _ => keyed(path),
+        };
+        let programs = map.entry(key.clone()).or_default();
+        if !programs.contains(program) {
+            programs.push(*program);
+        }
+        last = Some((path, key));
+    }
+    map
 }
 
 /// Calls `nvs_runtime::budget::shut_pooled_blocks` when it is dropped, so the watcher's thread
@@ -230,20 +280,18 @@ impl Events {
             let Ok(event) = event else {
                 // An error of the watch itself: the events after it may be lost, so every
                 // program is checked, which a rescan does too.
-                hit(Woke::BOTH);
+                hit(Woke::both());
                 return;
             };
             let woke = if event.need_rescan() {
-                Woke::BOTH
+                Woke::both()
             } else {
                 let filter = reading.read();
-                event.paths.iter().fold(Woke::default(), |woke, path| {
-                    let this = filter.wakes(path);
-                    Woke {
-                        programs: woke.programs || this.programs,
-                        config: woke.config || this.config,
-                    }
-                })
+                let mut woke = Woke::default();
+                for path in &event.paths {
+                    filter.wakes(path, &mut woke);
+                }
+                woke
             };
             if woke != Woke::default() {
                 hit(woke);
@@ -258,22 +306,26 @@ impl Events {
     /// Replaces the watch set with the directories of `files` and of `config`, and with `listed`,
     /// and the filter with all three. A directory already watched keeps its watch. A watch that
     /// fails for any reason but a missing directory ends every watch and is [`fallback`]'s line.
+    ///
+    /// `files` and `listed` pair each path with the index in `programs` of a program that read
+    /// or listed it, sorted by path, so an event names the programs it counts for.
     pub(crate) fn set(
         &self,
-        files: &[PathBuf],
-        listed: &[PathBuf],
+        programs: Vec<PathBuf>,
+        files: &[(PathBuf, u32)],
+        listed: &[(PathBuf, u32)],
         config: &[PathBuf],
         freq: Duration,
     ) {
-        let files: HashSet<PathBuf> = files.iter().map(|path| key(path)).collect();
-        let listed: HashSet<PathBuf> = listed.iter().map(|dir| key_of_dir(dir)).collect();
+        let files = by_key(files, key);
+        let listed = by_key(listed, key_of_dir);
         let config: HashSet<PathBuf> = config.iter().map(|path| key(path)).collect();
         let mut wanted: HashSet<PathBuf> = files
-            .iter()
+            .keys()
             .chain(&config)
             .filter_map(|file| file.parent().map(Path::to_path_buf))
             .collect();
-        wanted.extend(listed.iter().cloned());
+        wanted.extend(listed.keys().cloned());
         let mut held = self.watching.lock();
         let Some(watching) = held.as_mut() else {
             return;
@@ -317,6 +369,7 @@ impl Events {
             }
         }
         *self.filter.write() = Filter {
+            programs,
             files,
             listed,
             config,
@@ -414,21 +467,29 @@ mod tests {
     #[test]
     fn an_event_counts_for_a_read_file_and_a_new_source_in_a_listed_directory() {
         let dir = nvs_repo::scratch("watcher-filter");
+        let reader = dir.join("reader.nvs");
+        let lister = dir.join("lister.nvs");
         let filter = Filter {
-            files: [key(&dir.join("read.nvs"))].into_iter().collect(),
-            listed: [key_of_dir(&dir)].into_iter().collect(),
+            programs: vec![reader.clone(), lister.clone()],
+            files: [(key(&dir.join("read.nvs")), vec![0])].into_iter().collect(),
+            listed: [(key_of_dir(&dir), vec![1])].into_iter().collect(),
             config: [key(&dir.join("nvs.toml"))].into_iter().collect(),
         };
-        assert!(filter.counts(&dir.join("read.nvs")));
-        assert!(filter.counts(&dir.join("new.nvs")));
-        assert!(filter.counts(&dir.join("package.toml")));
-        assert!(!filter.counts(&dir.join(".new.nvs.tmp")));
-        assert!(!filter.counts(&dir.join("other").join("x.nvs")));
-        let config = Woke {
-            programs: false,
-            config: true,
+        let woken = |name: &Path| {
+            let mut woke = Woke::default();
+            filter.wakes(name, &mut woke);
+            woke
         };
-        assert_eq!(filter.wakes(&dir.join("nvs.toml")), config);
-        assert_eq!(filter.wakes(&dir.join("other.toml")), Woke::default());
+        assert_eq!(woken(&dir.join("read.nvs")).named, [reader]);
+        assert_eq!(woken(&dir.join("new.nvs")).named, std::slice::from_ref(&lister));
+        assert_eq!(woken(&dir.join("package.toml")).named, [lister]);
+        assert_eq!(woken(&dir.join(".new.nvs.tmp")), Woke::default());
+        assert_eq!(woken(&dir.join("other").join("x.nvs")), Woke::default());
+        let config = Woke {
+            config: true,
+            ..Woke::default()
+        };
+        assert_eq!(woken(&dir.join("nvs.toml")), config);
+        assert_eq!(woken(&dir.join("other.toml")), Woke::default());
     }
 }

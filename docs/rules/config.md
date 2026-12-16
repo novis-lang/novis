@@ -1674,8 +1674,11 @@ server within `settle` plus the compile.
 stop flag of each compile of that path in flight whose key differs from the one its own look spells
 (`Compiler::want_for`). A compile of the disk the look sees goes on, and the pass or the reload waits
 for it and its compare, so that compile is never paid twice. A program that reads the changed file
-finds its own change in the same pass. The compiler also keeps one `wanted` generation, which a
-watcher event raises. A compile records the generation it started under and its
+finds its own change in the same pass. A watcher event stops the compiles of the programs that read
+or listed its paths, and the pass it wakes looks at those programs alone. A pass no event started,
+and the first pass after a `revalidate_freq` with no pass of every program, looks at every program,
+so an event the watcher lost costs a delay. The compiler also keeps one `wanted` generation, which
+a rescan or an error of the watch raises. A compile records the generation it started under and its
 own flight, and `Compiler::outdated` is the one test of whether it must stop. Each stop point calls it: before each file's check, before and after the
 lowering, at each job the code generator's pool hands out, before the placement and before the swap.
 One function's machine-code compile is not interrupted, so a stop costs at most one function per pool

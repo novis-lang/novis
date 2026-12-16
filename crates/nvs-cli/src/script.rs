@@ -473,6 +473,37 @@ impl Default for Sweep {
     }
 }
 
+/// What the watcher's events named since the last pass ([`Compiler::narrowed`]).
+#[derive(Debug, Default)]
+struct Hinted {
+    /// An event that counts arrived.
+    evented: bool,
+    /// An event named every program: a rescan or an error of the watch.
+    every: bool,
+    /// The entry paths of the programs the events named, and of the programs a
+    /// pass held back for `settle`.
+    named: HashSet<PathBuf>,
+    /// When a pass last looked at every program.
+    whole: Option<std::time::Instant>,
+}
+
+/// Stops every background compile of `path` in `units` under a key other than
+/// `keep`, at its next stop point ([`Compiler::want_for`]).
+fn stop_compiles(
+    units: &RwLock<HashMap<UnitKey, CompileState>>,
+    path: &Path,
+    keep: Option<&UnitKey>,
+) {
+    for (key, state) in shared(units).iter() {
+        if let CompileState::Compiling(flight) = state
+            && key.path() == path
+            && Some(key) != keep
+        {
+            flight.stopped.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
 impl Sweep {
     /// Folds in `stamp`, taken during a check that began at `checked`.
     fn saw(&mut self, stamp: Option<Stamp>, checked: SystemTime) {
@@ -1150,7 +1181,7 @@ pub(crate) struct Compiler {
     /// The unit table proper, addressed by content rather than by path, so that
     /// two paths holding the same source compile once and a reverted edit is a
     /// hit rather than a recompile.
-    units: RwLock<HashMap<UnitKey, CompileState>>,
+    units: Arc<RwLock<HashMap<UnitKey, CompileState>>>,
     /// What each compile of a path's entry-file content read — the index a
     /// lookup needs in front of the table above, since the whole-program digest
     /// and the probe digest that complete a [`UnitKey`] are produced by the
@@ -1299,12 +1330,13 @@ pub(crate) struct Compiler {
     /// whose cold compile runs on the calling thread.
     me: OnceLock<Weak<Self>>,
     /// The `wanted` generation of
-    /// `rule:config/an-edit-reaches-the-next-request-without-a-restart`: every
-    /// `nvs reload` that arrives raises it ([`Self::want`]), because it asks
-    /// for every program. A background compile records it when it starts and
-    /// stops at its first stop point where it moved ([`Self::outdated`]). A
-    /// change the timed pass finds stops only its own program's compiles
-    /// ([`Self::want_for`]).
+    /// `rule:config/an-edit-reaches-the-next-request-without-a-restart`: a
+    /// watcher event that names every program, a rescan or an error of the
+    /// watch, raises it ([`watch_with_events`]). A background compile records
+    /// it when it starts and stops at its first stop point where it moved
+    /// ([`Self::outdated`]). An event that names its programs, a change the
+    /// timed pass finds and an `nvs reload` stop only those programs'
+    /// compiles ([`Self::want_for`]).
     ///
     /// **What it spends:** one word per cache, and two relaxed loads per stop
     /// point of a background compile. A request's compile never reads it.
@@ -1328,6 +1360,9 @@ pub(crate) struct Compiler {
     /// from the later of this and the newest stamp, so an event never makes the
     /// quiet window shorter. One word behind a lock per cache.
     evented: Arc<Mutex<Option<SystemTime>>>,
+    /// The programs the watcher's events named since the last pass, which the
+    /// next pass looks at instead of every program ([`Self::narrowed`]).
+    hinted: Arc<Mutex<Hinted>>,
     /// Rung each time a path's pointer moves to another unit, and when a
     /// new environment empties the cache ([`Self::swaps`]). Each core of
     /// `nvs serve` waits on it, so a core that serves nothing still frees
@@ -1403,7 +1438,7 @@ impl Compiler {
     pub(crate) fn new(config: &Config) -> Self {
         Self {
             paths: RwLock::new(HashMap::new()),
-            units: RwLock::new(HashMap::new()),
+            units: Arc::new(RwLock::new(HashMap::new())),
             traces: RwLock::new(HashMap::new()),
             env: RwLock::new(env_hash(config, &nvs_config::grants::Grants::default())),
             backtracking: RwLock::new(nvs_types::Backtracking::of_config(config)),
@@ -1423,6 +1458,7 @@ impl Compiler {
             requested: Gate::default(),
             events: OnceLock::new(),
             evented: Arc::new(Mutex::new(None)),
+            hinted: Arc::default(),
             swapped: nvs_stdlib::queue::Bell::detached(),
             unload_after: OnceLock::new(),
             scheduled: RwLock::new(scheduled_scripts(config)),
@@ -1446,20 +1482,25 @@ impl Compiler {
             .iter()
             .map(|(path, entry)| (path.clone(), entry.unit.content))
             .collect();
-        let mut files: Vec<PathBuf> = Vec::new();
-        let mut listed: Vec<PathBuf> = Vec::new();
+        // Each path with the program that read or listed it, so an event names
+        // the programs it counts for.
+        let mut files: Vec<(PathBuf, u32)> = Vec::new();
+        let mut listed: Vec<(PathBuf, u32)> = Vec::new();
+        let mut programs: Vec<PathBuf> = Vec::with_capacity(held.len());
         {
             let traces = shared(&self.traces);
             for (written, content) in held {
+                let at = u32::try_from(programs.len()).unwrap_or(u32::MAX);
                 for trace in traces
                     .get(&(written.clone(), content))
                     .into_iter()
                     .flat_map(|traced| &traced.traces)
                 {
-                    files.extend(trace.files.iter().map(|read| read.path.clone()));
-                    listed.extend(trace.listed.iter().map(|listing| listing.dir.clone()));
+                    files.extend(trace.files.iter().map(|read| (read.path.clone(), at)));
+                    listed.extend(trace.listed.iter().map(|listing| (listing.dir.clone(), at)));
                 }
-                files.push(written);
+                files.push((written.clone(), at));
+                programs.push(written);
             }
         }
         files.sort();
@@ -1469,7 +1510,7 @@ impl Compiler {
         let config = crate::reload::installed()
             .map(|process| process.watched())
             .unwrap_or_default();
-        events.set(&files, &listed, &config, self.revalidation().freq);
+        events.set(programs, &files, &listed, &config, self.revalidation().freq);
     }
 
     /// Stops every background compile of `path` running now under a key other
@@ -1484,17 +1525,42 @@ impl Compiler {
     /// table, is not reached here. If the tree moved under it, it is thrown
     /// away at its end ([`Self::moved`]).
     ///
+    /// `keep` `None` stops every compile of `path`: a watcher event that names
+    /// the program ([`watch_with_events`]) has not looked at the disk yet.
+    ///
     /// **What it costs:** one walk of the unit table, on the check's thread,
-    /// once per change found and once per program a reload looks at.
-    fn want_for(&self, path: &Path, keep: &UnitKey) {
-        for (key, state) in shared(&self.units).iter() {
-            if let CompileState::Compiling(flight) = state
-                && key.path() == path
-                && key != keep
-            {
-                flight.stopped.store(true, Ordering::Relaxed);
-            }
+    /// once per change found and once per program a reload looks at, and on
+    /// the watcher's thread once per program an event names.
+    fn want_for(&self, path: &Path, keep: Option<&UnitKey>) {
+        stop_compiles(&self.units, path, keep);
+    }
+
+    /// The programs this pass looks at: `None` for every one, and otherwise
+    /// the entries the watcher's events named since the last pass, with the
+    /// programs an earlier pass held back for `settle`. A pass looks at every
+    /// program when no event started it, when an event named every program
+    /// (a rescan or an error of the watch), and when no pass looked at every
+    /// program for a `revalidate_freq`, so an event the watcher lost is still
+    /// found at the timed pass's pace.
+    ///
+    /// **What it costs:** one lock and one clock read per pass, and one entry
+    /// path per named program until the next pass takes it.
+    fn narrowed(&self) -> Option<HashSet<PathBuf>> {
+        let mut hinted = self.hinted.lock();
+        let hinted = &mut *hinted;
+        let now = std::time::Instant::now();
+        let fresh = hinted
+            .whole
+            .is_some_and(|at| now.duration_since(at) < self.revalidation().freq);
+        let narrow = hinted.evented && !hinted.every && fresh;
+        hinted.evented = false;
+        hinted.every = false;
+        let named = std::mem::take(&mut hinted.named);
+        if narrow {
+            return Some(named);
         }
+        hinted.whole = Some(now);
+        None
     }
 
     /// The look an `nvs reload` takes when it arrives while another reload's
@@ -1513,7 +1579,7 @@ impl Compiler {
         for (written, entry) in held {
             let path = written.to_string_lossy();
             if let Ok(observed) = self.look(&path, &written, Some(entry)) {
-                self.want_for(&written, &self.key(&written, observed.content_hash));
+                self.want_for(&written, Some(&self.key(&written, observed.content_hash)));
             }
         }
     }
@@ -2329,12 +2395,17 @@ impl Compiler {
     /// `None` where it held none back, so that the next pass can be timed to
     /// take it then.
     ///
+    /// A pass a watcher event started looks only at the programs the event
+    /// named ([`Self::narrowed`]).
+    ///
     /// **What it costs:** [`Self::revalidate_trace`]'s `stat`s for every path
-    /// held, per call, and one more `stat` per file of a program whose content
-    /// changed. None of it is on a request's path.
+    /// it looks at, per call, and one more `stat` per file of a program whose
+    /// content changed. None of it is on a request's path.
     pub(crate) fn revalidate(&self) -> Option<Duration> {
+        let narrow = self.narrowed();
         let held: Vec<(PathBuf, PathEntry)> = shared(&self.paths)
             .iter()
+            .filter(|(path, _)| narrow.as_ref().is_none_or(|named| named.contains(*path)))
             .map(|(path, entry)| (path.clone(), *entry))
             .collect();
         let mut soonest: Option<Duration> = None;
@@ -2348,13 +2419,16 @@ impl Compiler {
             let changed = self.generation(&written, observed.content_hash) != entry.serving();
             if changed && let Some(wait) = self.unsettled(&written, entry, &observed) {
                 soonest = Some(soonest.map_or(wait, |soonest| soonest.min(wait)));
+                // The pass timed for this wait looks at this program, even
+                // where an event started it.
+                self.hinted.lock().named.insert(written.clone());
                 continue;
             }
             // A change found: a compile of this program running now of an
             // older disk stops. A compile of the disk this pass sees goes on,
             // and this pass waits for it. Another program's compile goes on.
             if changed {
-                self.want_for(&written, &self.key(&written, observed.content_hash));
+                self.want_for(&written, Some(&self.key(&written, observed.content_hash)));
             }
             let started = self.started();
             crate::steps::round_compile(|| {
@@ -2408,8 +2482,8 @@ impl Compiler {
         for (written, before) in held {
             let path = written.to_string_lossy().into_owned();
             let settled = loop {
-                // Recorded before the disk is read: a watcher event that lands
-                // after this read raises `wanted`, and the compile below stops.
+                // Recorded before the disk is read: a watcher event for this
+                // program that lands after this read stops the compile below.
                 let started = self.started();
                 // Read again on every try: a timer pass may have moved the
                 // pointer, and a stale one would lose step 4's compare.
@@ -2422,7 +2496,7 @@ impl Compiler {
                 // A compile running now of the disk this look sees is joined:
                 // `take` waits for it and its compare. One of an older disk
                 // stops at its next stop point, and `take` compiles this one.
-                self.want_for(&written, &self.key(&written, observed.content_hash));
+                self.want_for(&written, Some(&self.key(&written, observed.content_hash)));
                 crate::steps::round_compile(|| {
                     self.take(&path, &written, Some(entry), &observed, Some(started))
                 });
@@ -3941,10 +4015,12 @@ pub(crate) fn watch(compiler: &Arc<Compiler>, also: Option<Also>) -> Watch {
 /// [`watch`], with the system's file watcher in front of the timed pass: the
 /// check of a development server
 /// (`rule:config/an-edit-reaches-the-next-request-without-a-restart`). An
-/// event that counts ([`crate::watcher`]) raises `wanted`, so a compile it
-/// outdates stops, and wakes the thread, which runs a pass at once. The timed
-/// pass goes on at `revalidate_freq` as the fallback. A watcher that cannot
-/// start is one log line, and the check is then [`watch`]'s alone.
+/// event that counts ([`crate::watcher`]) stops the compiles of the programs it
+/// names, and wakes the thread, which runs a pass of those programs at once
+/// ([`Compiler::narrowed`]). A rescan stops every compile and wakes a pass of
+/// every program. The timed pass goes on at `revalidate_freq` as the fallback,
+/// and looks at every program. A watcher that cannot start is one log line,
+/// and the check is then [`watch`]'s alone.
 ///
 /// A production server never calls this: its timed pass is its only one.
 ///
@@ -3962,6 +4038,8 @@ pub(crate) fn watch_with_events(compiler: &Arc<Compiler>, also: Option<Also>) ->
     let signal = Arc::downgrade(&watching.stop);
     let wanted = Arc::clone(&compiler.wanted);
     let evented = Arc::clone(&compiler.evented);
+    let hinted = Arc::clone(&compiler.hinted);
+    let units = Arc::clone(&compiler.units);
     let hit: crate::watcher::Hit = Box::new(move |woke| {
         if woke.config {
             crate::reload::nudge();
@@ -3970,7 +4048,21 @@ pub(crate) fn watch_with_events(compiler: &Arc<Compiler>, also: Option<Also>) ->
             return;
         }
         *evented.lock() = Some(SystemTime::now());
-        wanted.fetch_add(1, Ordering::Relaxed);
+        // Only the named programs' compiles stop. An event that names every
+        // program stops every compile, as a rescan must.
+        if woke.named.is_empty() {
+            wanted.fetch_add(1, Ordering::Relaxed);
+        } else {
+            for entry in &woke.named {
+                stop_compiles(&units, entry, None);
+            }
+        }
+        {
+            let mut hinted = hinted.lock();
+            hinted.evented = true;
+            hinted.every |= woke.named.is_empty();
+            hinted.named.extend(woke.named);
+        }
         if let Some(signal) = signal.upgrade() {
             let (state, wakes) = &*signal;
             state.lock().evented = true;
