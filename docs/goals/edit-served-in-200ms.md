@@ -900,9 +900,15 @@ lowering and the code generator.
 
 **Split:** none.
 
-- [ ] `crates/nvs-cli/src/whole.rs:611` (`hit_placed`) and `crates/nvs-cli/src/script.rs:3107` and
+- [x] `crates/nvs-cli/src/whole.rs:611` (`hit_placed`) and `crates/nvs-cli/src/script.rs:3107` and
   `:3117`: each read and listing carries the stamp taken on the handle before the read, in place of
   `stamp: None`. `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`.
+  - [x] `Manifest::check` takes each stamp on the open handle before the read (`Checked::stamps`)
+  - [x] `whole_hit` puts them on the trace's reads and listings
+  - [x] the hit's texts go into the front-end graph with their stamps (`Graph::unmark`)
+  - [x] the check's own re-reads count `read` and `hashed` (`read_and_hash`)
+  - [x] the pass a load wakes sets the watches before it looks (`loaded_unwatched`), which was
+    the `unload+body` row's `no-record`
 - [ ] `crates/nvs-cli/src/cache/per_file/record.rs:435` (`reusable`) and
   `crates/nvs-cli/src/cache/per_file.rs:1344` (`warm_list`): the first edit after a load reads each
   stored part it reuses at most once, off the request path, and none the load view already holds.
@@ -911,9 +917,15 @@ lowering and the code generator.
 - [ ] `crates/nvs-cli/tests/cold_memory.rs:1037`: the two new tests of the check `warm`, beside
   `an_unloaded_program_answers_its_next_request_from_the_store`, using `unload` (`:913`). Then `cargo
   test --test cold_memory the_first_` and `cargo test --test cold_memory after_the_long_idle` once each.
+  - [x] `the_first_check_after_an_unload_reads_no_file`, green, and red (8 hashed against 2) with
+    the stamps taken out
+  - [ ] `the_first_edit_after_an_unload_reads_each_stored_part_at_most_once`
+  - [ ] the two runs the item names
 - [ ] `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md:45` and
   `docs/rules/programs/memory-comes-back-to-its-baseline.md:113`: the stamps and what the load reads.
   Then `bun nv rules --render`.
+  - [x] the stamps, in both rules, rendered
+  - [ ] the stored parts the first edit reads
 
 ### 8. the flat bounds join the floor, and the wall checks hold at 16 copies on Linux
 
@@ -968,28 +980,27 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 6 is done, and its checks `back` and `placed` are green. They run the whole
-`incremental_reload` binary, where two tests still read `reused` as every function not
-emitted; they now pin `reused` 0 and `placed_files` instead. The last two items:
+Stage 7's first item landed (`5cad490fdc`). A server's hit takes each file's stamp on the
+open handle before the read (`manifest::Checked::stamps`), puts it on the trace, and keeps
+each text with its stamp in the front-end graph (`Graph::unmark`). The check's own re-reads
+count `read` and `hashed` now (`read_and_hash` in `script.rs`).
+`the_first_check_after_an_unload_reads_no_file` is green. With the stamps taken out it is red,
+8 hashed against 2.
 
-- `Classes::define`: decided, not built (Standing decision *A class's digest is its
-  comparison*). One `class_digest` pass per class stays, 6 ms at 16 copies, and gives the layout
-  digest too, so `define` makes no `layout_digest` pass. A body edit lays out no class
-  (`layout` 0.3 ms). Keeping a class's digest from the last round was declined: a kept layout
-  `Arc` does not prove the IR class unchanged, and a wrong proof shares stale `secret` bits.
-- The reload rule's *Memory* bullet has the placement's bytes: about 6 MB at 31,486 slots and
-  1,090 placed files at 16 copies, counted from each map's capacity with a temporary probe
-  (removed), the same after every edit.
+The `unload+body` row's `no-record` was a stage 7 bug, now fixed. The pass a load wakes looked
+at the disk first and set the program's watches after, so a save right after a load from the
+store waited for the next timed pass. That pass now sets the watches first
+(`Compiler::loaded_unwatched`). work-matrix serve at 16 copies now gives `unload+body` a row:
+parsed 1281, checked/lowered/emitted 1, stat 2667, store_reads 3845. `restart+body` is the same.
+That `store_reads` 3845 is item 2's target; the load itself reads 1093.
 
 The nightly red of `50017196693` (Windows `tests 2/3`, `start_cost`'s cold code call at 4.0011
 allocations per token over 4) is fixed on disk by `4e44743ab8` and stays red until a push.
 
-work-matrix serve at 16 copies, this session (Windows, ms): body front 94, check 62, lower 34,
-codegen 25, pieces 6, place 2, bind 1, parts 17, manifest 13, unit 7, free 7. Columns: `stat`
-2667 on a body edit, 3988 on a comment edit, 5336 on a reload, so `serve` is still red on
-`stat` alone. The `unload+body` row reads `no-record`: work-matrix found no record line for the
-first edit after the unload. Stage 7's `warm` items are the first to look at it. No item names
-`parts` or `manifest`; split them before stage 8.
+From stage 6, still true: work-matrix serve at 16 copies (Windows, ms): body front 94, check 62,
+lower 34, codegen 25, pieces 6, place 2, bind 1, parts 17, manifest 13, unit 7, free 7.
+`serve` is still red on `stat` alone (2667 body, 3988 comment). No item names `parts` or
+`manifest`; split them before stage 8.
 
 
 ### Next
@@ -997,13 +1008,16 @@ first edit after the unload. Stage 7's `warm` items are the first to look at it.
 Stage 7, in its item order. Re-find each anchor with `bun nv peek --locate <symbol>` first
 (`hit_placed`, `whole_hit`, `reusable`, `warm_list`).
 
-- [ ] `tools/nv/cmd/work-matrix.ts:1`: first, why the `unload+body` row reads `no-record` at
-  16 copies. Run `bun nv work-matrix --copies 16 --only serve --steps` and read the row's own
-  output. It is either the tool not finding the edit's record line or the edit after an unload
-  not compiling. The second is a stage 7 bug.
-- [ ] `crates/nvs-cli/src/whole.rs:737` (`hit_placed`): the stamps on the hit's reads, so the
-  first check after a load reads no file. Its test goes beside
-  `crates/nvs-cli/tests/cold_memory.rs:1037`.
+- [ ] `crates/nvs-cli/src/cache/per_file/record.rs:417` (`reusable`) and
+  `crates/nvs-cli/src/cache/per_file.rs:1886` (`warm_list`): the `unload+body` row's
+  `store_reads` 3845 against the load's 1093. Count which stored parts the first edit after a
+  load reads twice, then make each read at most once. Its test,
+  `the_first_edit_after_an_unload_reads_each_stored_part_at_most_once`, goes beside
+  `the_first_check_after_an_unload_reads_no_file` in `crates/nvs-cli/tests/cold_memory.rs` and
+  reuses its tree. `parsed` 1281 on that row is the parses the long idle frees. Re-parsing is
+  allowed there (the rule frees them), so it is not this item's.
+- [ ] `crates/nvs-cli/src/script.rs:3632` (`whole_hit`): its step on the first request's path, then the rules' "what the load reads"
+  sentence and `cargo test --test cold_memory after_the_long_idle` once.
 - Still linear per round, for a later look if step times name it: `Base::all` and
   `KeptSymbols` (one compare and one name handle per function), `class_digest` (one pass per
   class, kept by decision), the `slots` map and `conforms` clone per class in `define`, the code
@@ -1012,6 +1026,12 @@ Stage 7, in its item order. Re-find each anchor with `bun nv peek --locate <symb
   merge of the last literals (one insert per literal). The non-sharing path of
   `compile_pieces_placed` still clones the kept layouts; a server under `incremental` takes the
   sharing path.
+
+Tests that may be red from `5cad490fdc`: a test that pins `read=` or `hashed=` on a check or
+reload where a file's stamp did not vouch. The check's re-read of a file now counts one of each.
+A unit test of `Manifest::check` outside `manifest.rs` would not compile (it gives `Checked`
+now; clippy built every target). A test that reads a server's front-end heap right after a
+load from the store also sees one copy of each file's text now.
 
 Tests that may be red from `045abcb6a0`: a unit test that builds a `Kept` with a set of
 entries (it takes `KnownEntries` now; clippy built every target), and a store test that
