@@ -171,7 +171,7 @@ pub fn table(copies: &[KeptCopy], map: &SourceMap) -> Vec<CopySite> {
             let (line, _) = file.line_col(copy.span.start);
             let text_hash = hashes
                 .entry(copy.span.file)
-                .or_insert_with(|| blake3::hash(file.text().as_bytes()).to_hex().to_string())
+                .or_insert_with(|| blake3::Hash::from(file.text_hash()).to_hex().to_string())
                 .clone();
             Some(CopySite {
                 file: file.name().to_owned(),

@@ -268,9 +268,11 @@ impl Program {
     /// way. A site whose file is not in `map` has an empty name, line 0 and an
     /// empty hash, which no file matches.
     ///
-    /// **What it spends:** one row per call site, and one BLAKE3 pass over each
-    /// file that has a site, made when the table is asked for and not on the
-    /// request path.
+    /// **What it spends:** one row per call site, and the hex of each file's
+    /// [`nvs_diagnostics::SourceFile::text_hash`], which the read that loaded
+    /// the file already made, so a file is hashed here only where nothing
+    /// hashed it before. Made when the table is asked for, not on the request
+    /// path.
     #[must_use]
     pub fn query_site_table(&self, map: &nvs_diagnostics::SourceMap) -> Vec<QuerySite> {
         let mut hashes = rustc_hash::FxHashMap::default();
@@ -282,7 +284,7 @@ impl Program {
                     let text_hash = hashes
                         .entry(span.file)
                         .or_insert_with(|| {
-                            blake3::hash(file.text().as_bytes()).to_hex().to_string()
+                            blake3::Hash::from(file.text_hash()).to_hex().to_string()
                         })
                         .clone();
                     QuerySite {

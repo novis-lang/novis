@@ -298,8 +298,8 @@ pub(crate) struct Compiled {
 /// so the ids stay in step. Built once per compiled program and shared by every context that runs
 /// it.
 ///
-/// **What it spends:** one row per kept copy, and one BLAKE3 pass over each file that has one, at
-/// compile time and never on the request path.
+/// **What it spends:** one row per kept copy, and the hex of each file's text hash, which the read
+/// already made, at compile time and never on the request path.
 pub(crate) fn copy_sites(
     program: &nvs_ir::Program,
     map: &nvs_diagnostics::SourceMap,
@@ -361,8 +361,8 @@ pub(crate) fn copy_sites_from(rows: &[Option<CopyRow>]) -> Arc<nvs_runtime::Copy
 /// (`rule:observability/a-query-span-names-its-call-site`). Built once per compiled program and
 /// shared by every context that runs it.
 ///
-/// **What it spends:** one row per `Core\Db` call that sends a statement, and one BLAKE3 pass over
-/// each file that has one, at compile time and never on the request path.
+/// **What it spends:** one row per `Core\Db` call that sends a statement, and the hex of each
+/// file's text hash, which the read already made, at compile time and never on the request path.
 pub(crate) fn query_sites(
     program: &nvs_ir::Program,
     map: &nvs_diagnostics::SourceMap,
