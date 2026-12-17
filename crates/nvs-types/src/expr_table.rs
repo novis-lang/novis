@@ -4701,7 +4701,9 @@ impl ExprTypeTable {
     /// `Core\Path::thisFile` or `thisDirectory` call, keyed by the call's span.
     #[must_use]
     pub fn written_path(&self, span: Span) -> Option<&str> {
-        self.read(span, |t| t.rare_facts.written_paths.get(&span).map(String::as_str))
+        self.read(span, |t| {
+            t.rare_facts.written_paths.get(&span).map(String::as_str)
+        })
     }
 
     /// Every resolved written path with the span it was written at, in no
@@ -4731,7 +4733,9 @@ impl ExprTypeTable {
     /// expression's span.
     #[must_use]
     pub fn written_zone(&self, span: Span) -> Option<&str> {
-        self.read(span, |t| t.rare_facts.written_zones.get(&span).map(String::as_str))
+        self.read(span, |t| {
+            t.rare_facts.written_zones.get(&span).map(String::as_str)
+        })
     }
 
     /// Records the method name a `Core\Reflect::thisMethod()` call at `span`
@@ -4750,7 +4754,9 @@ impl ExprTypeTable {
     /// at `span` to, as a string constant, or `None` for every other expression.
     #[must_use]
     pub fn this_method(&self, span: Span) -> Option<&str> {
-        self.read(span, |t| t.rare_facts.this_methods.get(&span).map(String::as_str))
+        self.read(span, |t| {
+            t.rare_facts.this_methods.get(&span).map(String::as_str)
+        })
     }
 
     /// The names the program passes to `Core\Config::setting` and `secret`, which
@@ -5037,7 +5043,9 @@ impl ExprTypeTable {
     /// own.
     #[must_use]
     pub fn property_default_ty(&self, span: Span) -> Option<TypeId> {
-        self.read(span, |t| t.rare_facts.property_default_types.get(&span).copied())
+        self.read(span, |t| {
+            t.rare_facts.property_default_types.get(&span).copied()
+        })
     }
 
     /// Records how the `foreach` whose subject sits at `span` reaches its
@@ -5296,7 +5304,9 @@ impl ExprTypeTable {
     /// for the compile.
     #[must_use]
     pub fn bare_argument(&self, call: Span, param: usize) -> Option<TypeId> {
-        self.read(call, |t| t.rare_facts.bare_arguments.get(&(call, param)).copied())
+        self.read(call, |t| {
+            t.rare_facts.bare_arguments.get(&(call, param)).copied()
+        })
     }
 }
 
