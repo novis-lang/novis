@@ -436,7 +436,10 @@ fn check_files(
         // A file outside the body set takes its cached output. Its anonymous functions are
         // numbered within the file, so the output holds in any load order.
         let cached = match partial.as_mut() {
-            Some((bodies, _, cache)) if !bodies.contains(&id) => cache.current(id, interner),
+            Some((bodies, _, cache)) if !bodies.contains(&id) => {
+                let _copy = nvs_diagnostics::times::part(nvs_diagnostics::times::Part::Copy);
+                cache.current(id, interner)
+            }
             _ => None,
         };
         // The expression facts of a walked file whose cache keeps its record instead.

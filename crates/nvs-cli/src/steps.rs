@@ -4,7 +4,7 @@
 //! is built: the entry, then the milliseconds this thread spent in each step.
 //!
 //! ```text
-//! steps: entry=public/index.nvs hit=0.0 sources=0.0 view=0.0 entries=0.0 front=21.2 take=0.0 seed=4.0 fold=10.0 records=6.0 resolve=3.0 grants=0.4 package=0.2 check=8.0 tables=20.0 signatures=30.0 files=30.0 layout=1.1 hash=0.9 lower=12.5 warm=0.1 codegen=30.1 pieces=0.7 place=1.9 kept=0.3 pending=0.9 bind=0.4 lowered=0.3 parts=0.5 manifest=1.2 loadview=0.8 unit=0.5 store=4.4 free=1.2 rest=0.0
+//! steps: entry=public/index.nvs hit=0.0 sources=0.0 view=0.0 entries=0.0 front=21.2 take=0.0 seed=4.0 fold=2.0 surfaces=3.0 moved=5.0 records=6.0 resolve=3.0 grants=0.4 package=0.2 check=8.0 tables=20.0 signatures=30.0 files=20.0 copy=10.0 layout=1.1 hash=0.9 lower=12.5 warm=0.1 codegen=30.1 pieces=0.7 place=1.9 kept=0.3 pending=0.9 bind=0.4 lowered=0.3 parts=0.5 manifest=1.2 loadview=0.8 unit=0.5 store=4.4 free=1.2 rest=0.0
 //! ```
 //!
 //! | step | timed around |
@@ -16,7 +16,9 @@
 //! | `front` | the front end (`crate::front_end_looking`): the reads, the parse and the walk, without the steps below |
 //! | `take` | a server's take of the program's kept walk, with the load of every kept file (`kept_walk::take`) |
 //! | `seed` | the check records a store holds, seeded into the session (`cache::record::seed`) |
-//! | `fold` | the session's check without the `check` steps: which bodies are walked, and the fold of every kept output (`Session::check_wanting`) |
+//! | `fold` | the session's check without the steps below: which bodies are walked, and the fold of every kept output (`Session::check_wanting`) |
+//! | `surfaces` | the session's surfaces, kept, refit or built for the check |
+//! | `moved` | the session's compare of each kept output's recorded reads with the surfaces |
 //! | `records` | the check records prepared for the store, and the session's row hash (`cache::record::prepare`, `Session::rows`) |
 //! | `resolve` | the `require` and `autoload` walk from the entry (`crate::resolve_entry`) |
 //! | `grants` | the namespace grant table read from the nearest `package.toml` (`Grants::read`) |
@@ -24,7 +26,8 @@
 //! | `check` | `nvs_types`'s check of the program, without the three parts below |
 //! | `tables` | the check's whole-program tables before its walk: enums, constants, restrictions, attributes, deprecations and test code |
 //! | `signatures` | the check's signatures, folded from each file's part or built whole |
-//! | `files` | the check's loop over the files: each file walked, and each kept output taken and absorbed |
+//! | `files` | the check's loop over the files: each file walked, and each kept output absorbed |
+//! | `copy` | the copy of each kept check output the check's loop takes (`CheckCache::current`) |
 
 //! | `layout` | the class layouts (`nvs_types::build_class_layouts`) |
 //! | `hash` | the digests of the program's files (`crate::cache::unit_digests`, `program_source` and `lowering_keys`) |
@@ -73,11 +76,11 @@
 //! machine, and never into a server record (`rule:testing/bench-counters`,
 //! `rule:programs/less-work-is-taken`). No check or bound reads it. It works in every build.
 //!
-//! `tables`, `signatures` and `files` are timed inside `nvs_types` through the hook of
+//! `surfaces`, `moved`, `tables`, `signatures`, `files` and `copy` are timed in `nvs_lsp` and `nvs_types` through the hook of
 //! `nvs_diagnostics::times`, which [`start`] sets on its thread.
 //!
 //! Cost when unset: one cached flag read per timed call, and one thread-local read per part the
-//! check marks. When set: two clock reads per timed call, forty words per thread, and a
+//! check marks. When set: two clock reads per timed call, forty-three words per thread, and a
 //! stack of the parts open on the thread.
 
 use std::cell::Cell;
@@ -99,6 +102,8 @@ pub(crate) enum Step {
     Take,
     Seed,
     Fold,
+    Surfaces,
+    Moved,
     Records,
     Resolve,
     Grants,
@@ -107,6 +112,7 @@ pub(crate) enum Step {
     Tables,
     Signatures,
     Files,
+    Copy,
     Layout,
     Hash,
     Lower,
@@ -128,7 +134,7 @@ pub(crate) enum Step {
 }
 
 /// How many steps a `steps:` line names.
-const COUNT: usize = 34;
+const COUNT: usize = 37;
 
 /// The steps in the order the line prints them, with their names.
 const STEPS: [(Step, &str); COUNT] = [
@@ -140,6 +146,8 @@ const STEPS: [(Step, &str); COUNT] = [
     (Step::Take, "take"),
     (Step::Seed, "seed"),
     (Step::Fold, "fold"),
+    (Step::Surfaces, "surfaces"),
+    (Step::Moved, "moved"),
     (Step::Records, "records"),
     (Step::Resolve, "resolve"),
     (Step::Grants, "grants"),
@@ -148,6 +156,7 @@ const STEPS: [(Step, &str); COUNT] = [
     (Step::Tables, "tables"),
     (Step::Signatures, "signatures"),
     (Step::Files, "files"),
+    (Step::Copy, "copy"),
     (Step::Layout, "layout"),
     (Step::Hash, "hash"),
     (Step::Lower, "lower"),
@@ -209,6 +218,9 @@ fn part_hook(part: nvs_diagnostics::times::Part, starts: bool) {
             Part::Tables => Step::Tables,
             Part::Signatures => Step::Signatures,
             Part::Files => Step::Files,
+            Part::Copy => Step::Copy,
+            Part::Surfaces => Step::Surfaces,
+            Part::Moved => Step::Moved,
         };
         let timer = start(step);
         PARTS.with(|parts| parts.borrow_mut().push(timer));
@@ -401,7 +413,8 @@ mod tests {
         assert_eq!(
             line("steps", &"a.nvs", &STEPS, &times),
             "steps: entry=a.nvs hit=0.0 sources=0.0 view=0.0 entries=0.0 front=0.0 take=0.0 seed=0.0 fold=0.0 \
-             records=0.0 resolve=0.0 grants=0.0 package=0.0 check=1.5 tables=0.0 signatures=0.0 files=0.0 \
+             surfaces=0.0 moved=0.0 records=0.0 resolve=0.0 grants=0.0 package=0.0 check=1.5 tables=0.0 \
+             signatures=0.0 files=0.0 copy=0.0 \
              layout=0.0 hash=0.0 lower=0.0 warm=0.0 codegen=0.0 pieces=0.0 place=0.0 kept=0.0 \
              pending=0.0 bind=0.0 lowered=0.0 parts=0.0 manifest=0.0 loadview=0.0 unit=0.0 store=0.0 free=0.0 rest=0.0"
         );

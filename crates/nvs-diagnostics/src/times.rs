@@ -1,6 +1,6 @@
 //! A hook a compile's step timer sets, so a crate below the compiler can name the parts of its
-//! own step. `nvs-cli`'s `NOVIS_STEP_TIMES` line installs it, and `nvs-types`' check marks its
-//! parts with [`part`].
+//! own step. `nvs-cli`'s `NOVIS_STEP_TIMES` line installs it, and `nvs-types`' check and
+//! `nvs-lsp`'s session mark their parts with [`part`].
 //!
 //! It is for diagnosis, like that line: nothing reads a time it gives. Cost where no hook is set:
 //! one thread-local read per part. Where one is set, the hook's own cost.
@@ -17,6 +17,12 @@ pub enum Part {
     Signatures,
     /// The check's loop over the files: each walked file, and each kept output taken.
     Files,
+    /// The copy of each kept check output the check's loop takes.
+    Copy,
+    /// The session's surfaces, kept, refit or built for a check.
+    Surfaces,
+    /// The session's compare of each kept output's recorded reads with the surfaces.
+    Moved,
 }
 
 /// The function a part's start (`true`) and end (`false`) are given to.

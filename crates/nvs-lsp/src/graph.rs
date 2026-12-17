@@ -727,6 +727,7 @@ impl Graph {
         // hold one copy of them.
         // The graph the rows this check builds or updates were built over, to keep with them.
         let mut built_over: Option<ClassGraph> = None;
+        let surfaces_part = nvs_diagnostics::times::part(nvs_diagnostics::times::Part::Surfaces);
         let surfaces = match self.surfaces.take() {
             Some(shared) if !self.keep_surfaces && shared.fits(files, front, graph) => {
                 self.surfaces = Some(Arc::clone(&shared));
@@ -768,7 +769,9 @@ impl Graph {
                 }
             }
         };
+        drop(surfaces_part);
         let wanted = wanted.and_then(|wanted| wanted(surfaces.whole().as_bytes()));
+        let moved_part = nvs_diagnostics::times::part(nvs_diagnostics::times::Part::Moved);
         let wants = |id: SourceId| wanted.as_ref().is_none_or(|wanted| wanted.contains(&id));
         let mut why: FxHashMap<SourceId, Option<Read>> = FxHashMap::default();
         for src in files {
@@ -860,6 +863,7 @@ impl Graph {
                 why.insert(id, None);
             }
         }
+        drop(moved_part);
         let bodies: FxHashSet<SourceId> = why.keys().copied().collect();
         // A file's part of the signatures read a subset of what its check
         // output read, so a file whose output is kept keeps its part. Each
