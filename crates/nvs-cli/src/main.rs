@@ -1576,6 +1576,7 @@ fn front_end_in(
     ) && l.walk_may_hold
         && let Some(session) = l.session.as_mut()
     {
+        let _take = steps::start(steps::Step::Take);
         match kept_walk::take(
             session,
             (entry_key, id),
@@ -1776,7 +1777,9 @@ fn front_end_in(
                 Some(&module.features),
             );
             if let Some(store) = &store {
-                cache::record::seed(session, store, &sources, &front);
+                steps::timed(steps::Step::Seed, || {
+                    cache::record::seed(session, store, &sources, &front);
+                });
             }
             // A record is decoded only where the check keeps its output, and the count says so.
             let decoded = session.decoded();
@@ -1839,6 +1842,7 @@ fn front_end_in(
                 front: &front,
                 put: &mut put,
             });
+            let fold = steps::start(steps::Step::Fold);
             let enums = session.check_wanting(
                 &sources,
                 &front,
@@ -1865,6 +1869,8 @@ fn front_end_in(
                     )
                 },
             );
+            drop(fold);
+            let records_step = steps::start(steps::Step::Records);
             checked = session.walked() - walked;
             records += session.decoded() - decoded;
             facts += session.facts_decoded() - facts_before;
@@ -1878,6 +1884,7 @@ fn front_end_in(
             // through the lowering.
             session.forget_kept_records();
             rows = session.rows();
+            drop(records_step);
             let interner = session.shared_interner();
             if let Some(looked) = looked.as_deref_mut() {
                 looked.parts = found;

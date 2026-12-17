@@ -36,6 +36,7 @@ mod render;
 pub mod shared;
 mod source;
 mod span;
+pub mod times;
 pub mod work;
 
 pub use diagnostic::{Code, Diagnostic, Diagnostics, Label, LabelStyle, Severity, Suggestion};

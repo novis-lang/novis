@@ -286,6 +286,7 @@ fn check_files(
         packages,
         extensions,
     } = *inputs;
+    let tables_part = nvs_diagnostics::times::part(nvs_diagnostics::times::Part::Tables);
     // `rule:enums/one-backing-type`'s backing types first: interning an enum-typed annotation
     // needs one, and `build_signatures` interns every declared annotation in
     // the program. See `crate::enums`.
@@ -294,6 +295,8 @@ fn check_files(
     // enum table one line above: `build_signatures` interns every declared
     // annotation, and one of them may be a `Foo::CONST` type.
     let consts = crate::consts::build_const_table(files, module);
+    drop(tables_part);
+    let signatures_part = nvs_diagnostics::times::part(nvs_diagnostics::times::Part::Signatures);
     // A partial check folds each file's part of the signatures, which the
     // cache keeps (`crate::partial`), and a whole check builds them in one
     // pass and keeps nothing.
@@ -308,6 +311,8 @@ fn check_files(
             false,
         ),
     };
+    drop(signatures_part);
+    let tables_part = nvs_diagnostics::times::part(nvs_diagnostics::times::Part::Tables);
     // `rule:packaging/a-restriction-limits-where-a-declaration-is-used`'s index, built once the
     // signatures are known, since an entry's target is checked against them. `None` when the
     // program has no `[[restrict]]` entry, and then no body checks a restriction.
@@ -335,6 +340,7 @@ fn check_files(
     let test_code = crate::test_code::build_table(files, module);
     crate::test_code::check_hierarchy(files, module, &test_code, &signatures, &module.graph, diags);
     crate::test_code::refuse_signatures(files, module, &test_code, diags);
+    drop(tables_part);
     // `rule:routing/table-is-opt-in`'s rows accumulate across the files rather
     // than per file: `crate::routes::check_table` reports collisions between
     // declarations, and the table's scan is what brings two files' routes into
@@ -424,6 +430,7 @@ fn check_files(
     // Every file's id in the program's order, which a kept record names where its file's output
     // names another file. Made at the first walked file of a partial check.
     let mut program_ids: Vec<nvs_diagnostics::SourceId> = Vec::new();
+    let files_part = nvs_diagnostics::times::part(nvs_diagnostics::times::Part::Files);
     for file in files {
         let id = file.src.id();
         // A file outside the body set takes its cached output. Its anonymous functions are
@@ -552,6 +559,7 @@ fn check_files(
         decode_sites.extend(output.decode_sites);
         encode_sites.extend(output.encode_sites);
     }
+    drop(files_part);
     after_walk(
         module,
         &signatures,
