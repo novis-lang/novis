@@ -1922,10 +1922,9 @@ impl Descriptors {
     }
 
     /// Each class's layout, with the digest of the IR class it was built from, to hand to the
-    /// next compile.
-    #[must_use]
-    pub fn layouts(&self) -> &pieces::Layouts {
-        &self.classes.layouts
+    /// next compile. Nothing reads them after this, so they move out and nothing is copied.
+    pub fn take_layouts(&mut self) -> pieces::Layouts {
+        std::mem::take(&mut self.classes.layouts)
     }
 
     /// Each class's digest by table index, for the next compile's [`Sharing::digests`]. Empty

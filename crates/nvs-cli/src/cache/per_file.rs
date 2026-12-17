@@ -232,10 +232,13 @@ impl Pending {
 /// kept, and the check results the stopped one finished, which the program's front-end session
 /// keeps. A burst of stopped compiles therefore holds one copy, never one per stop.
 ///
-/// **It knows the store's entries too:** the key of each entry the last compile read or wrote,
-/// 32 bytes per source file. The next compile writes an entry it does not know and asks the disk
-/// about none. An entry whose write failed is known all the same, which costs reuse at the next
-/// process start, never correctness.
+/// **It knows the store's entries too:** the key of each entry the last compiles read or wrote,
+/// as a base shared between versions and the entries added since ([`KnownEntries`]). The next
+/// compile writes an entry it does not know and asks the disk about none. An entry whose write
+/// failed is known all the same, which costs reuse at the next process start, never
+/// correctness. **Memory:** 32 bytes per source file, and the added entries, at most a quarter
+/// of the base and 64. A rebuilt base is the program's list alone, so an entry an older version
+/// wrote is written again if an edit goes back to it. O(the program), never O(edits).
 ///
 /// **And what decides each function's key:** its [`nvs_codegen::pieces::Record`], so the next
 /// compile emits only the functions whose lowered IR or read declarations moved. **Memory:** 64
@@ -258,25 +261,21 @@ impl Pending {
 /// file whose code did not move. **Memory:** one string and one word per slot, and one handle
 /// per source file, per loaded program.
 ///
-/// **And each class's `Core\Reflect` description** in the unit in force, by class index, so the
-/// next unit shares every class's description that did not change
-/// ([`nvs_codegen::Descriptors::into_unit_sharing`]). **Memory:** one pointer per class, per
-/// loaded program; the descriptions are the unit's, and only the replaced unit's unchanged
-/// ones outlive it, inside the unit that shares them.
-///
 /// **And the unit's class table**, with each class's digest and the placed files its method
 /// and hook rows reach, by class index, so the next compile shares each class descriptor that
-/// did not change ([`nvs_codegen::Sharing`]). **Memory:** 32 bytes and one list of file
-/// addresses per class, per loaded program; the table is the unit's.
+/// did not change ([`nvs_codegen::Sharing`]). The table has each class's `Core\Reflect`
+/// description too, so the next unit shares every description that did not change
+/// ([`nvs_codegen::Descriptors::into_unit_sharing`]). **Memory:** 32 bytes and one list of file
+/// addresses per class, per loaded program; the table and its descriptions are the unit's, and
+/// only the replaced unit's unchanged descriptions outlive it, inside the unit that shares them.
 #[derive(Debug, Default)]
 pub(crate) struct Kept {
     pieces: KeptPieces,
-    entries: FxHashSet<Digest>,
+    entries: KnownEntries,
     records: nvs_codegen::pieces::Records,
     reusable: nvs_ir::lower::Reusable,
     layouts: nvs_codegen::pieces::Layouts,
     placement: Placement,
-    described: Vec<Arc<nvs_runtime::descriptions::ClassDescription>>,
     classes: Option<Arc<nvs_runtime::ClassTable>>,
     class_digests: Vec<[u8; 32]>,
     class_files: Vec<Arc<[usize]>>,
@@ -337,10 +336,10 @@ impl KeptClasses {
 impl Kept {
     /// The pieces `pieces` gives, by name, in the store's entries `entries`, with each function's
     /// record, each class's layout, the unit's placement, which has the literals the pieces
-    /// reach, and each class's description in `unit`.
+    /// reach, and `unit`'s class table.
     fn of(
         pieces: KeptPieces,
-        entries: FxHashSet<Digest>,
+        entries: KnownEntries,
         records: nvs_codegen::pieces::Records,
         layouts: nvs_codegen::pieces::Layouts,
         placement: Placement,
@@ -355,7 +354,6 @@ impl Kept {
             reusable: nvs_ir::lower::Reusable::default(),
             layouts,
             placement,
-            described: unit.class_descriptions().to_vec(),
             classes: Some(Arc::clone(unit.class_table())),
             class_digests: classes.digests,
             class_files: classes.files,
@@ -495,6 +493,52 @@ impl Eq for ByName {}
 impl std::borrow::Borrow<str> for ByName {
     fn borrow(&self) -> &str {
         &self.0.name
+    }
+}
+
+/// The store's entries a compile knows ([`Kept`]'s *It knows the store's entries too*): a base
+/// shared between versions, and the entries added since that base was built.
+#[derive(Debug, Default)]
+struct KnownEntries {
+    base: Arc<FxHashSet<Digest>>,
+    added: FxHashSet<Digest>,
+}
+
+impl KnownEntries {
+    /// The entries `entries` names, as a base with nothing added.
+    fn of(entries: impl IntoIterator<Item = Digest>) -> Self {
+        Self {
+            base: Arc::new(entries.into_iter().collect()),
+            added: FxHashSet::default(),
+        }
+    }
+
+    /// A copy for the next compile: it shares the base and copies the added entries.
+    fn share(&self) -> Self {
+        Self {
+            base: Arc::clone(&self.base),
+            added: self.added.clone(),
+        }
+    }
+
+    /// Whether the base or the added entries name `entry`.
+    fn contains(&self, entry: &Digest) -> bool {
+        self.base.contains(entry) || self.added.contains(entry)
+    }
+
+    /// Adds `entry` where the base does not name it.
+    fn insert(&mut self, entry: Digest) {
+        if !self.base.contains(&entry) {
+            self.added.insert(entry);
+        }
+    }
+
+    /// Once the added entries pass a quarter of the base and 64, the base is built again from
+    /// `list`, the entries of the program this compile placed, and nothing is added.
+    fn settle(&mut self, list: &[Digest]) {
+        if self.added.len() * 4 > self.base.len() + 256 {
+            *self = Self::of(list.iter().copied());
+        }
     }
 }
 
@@ -1865,7 +1909,7 @@ pub(crate) fn warm_list(
         .collect();
     // Built from the IR the front end has just lowered, for the reason `warm_hit` always gave:
     // no payload carries a descriptor (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`).
-    let descriptors = nvs_codegen::Descriptors::of(program);
+    let mut descriptors = nvs_codegen::Descriptors::of(program);
     let (loaded, placement) = if keep {
         let pieces: FxHashMap<&str, &Arc<Piece>> = arcs
             .iter()
@@ -1911,7 +1955,7 @@ pub(crate) fn warm_list(
         shared: loaded.code() - loaded.placed(),
         ..Work::default()
     };
-    let layouts = keep.then(|| descriptors.layouts().clone());
+    let layouts = keep.then(|| descriptors.take_layouts());
     let symbols = if keep {
         descriptors.kept_symbols(program)
     } else {
@@ -1931,7 +1975,7 @@ pub(crate) fn warm_list(
         drop(entries);
         Some(Kept::of(
             KeptPieces::next(None, Vec::new(), arcs),
-            keys.into_iter().collect(),
+            KnownEntries::of(keys),
             records,
             layouts,
             placement.unwrap_or_default(),
@@ -2002,9 +2046,9 @@ fn compile_and_store_with(
         _ => Hinted::default(),
     };
     let pieces = crate::steps::start(crate::steps::Step::Pieces);
-    let mut known: FxHashSet<Digest> = match kept {
-        Some(kept) => kept.entries.clone(),
-        None => hinted.into_iter().collect(),
+    let mut known = match kept {
+        Some(kept) => kept.entries.share(),
+        None => KnownEntries::of(hinted),
     };
     // The hint's pieces are moved out of their entries, which only their literals are read from
     // after this. With code kept, the hint was not read and this is empty.
@@ -2251,7 +2295,7 @@ fn compile_and_store_with(
         Provenance::Compiled
     };
     let copies = crate::steps::start(crate::steps::Step::Kept);
-    let layouts = keep.then(|| descriptors.layouts().clone());
+    let layouts = keep.then(|| descriptors.take_layouts());
     let digests = descriptors.take_class_digests();
     let shared = descriptors.shared_classes().to_vec();
     let symbols = if keep {
@@ -2261,7 +2305,10 @@ fn compile_and_store_with(
     };
     drop(copies);
     let (unit, rows) = crate::steps::timed(crate::steps::Step::Bind, || {
-        let prior = kept.map_or(&[][..], |kept| &kept.described);
+        let prior = kept
+            .and_then(|kept| kept.classes.as_deref())
+            .and_then(nvs_runtime::ClassTable::descriptions)
+            .map_or(&[][..], nvs_runtime::descriptions::Descriptions::classes);
         descriptors.into_unit_sharing(Box::new(loaded), prior)
     });
     let kept = layouts.map(|layouts| {
@@ -2330,7 +2377,7 @@ fn prepare(
     compiled: &nvs_codegen::pieces::Pieces,
     records: &nvs_codegen::pieces::Records,
     pieces: &[&Piece],
-    known: &mut FxHashSet<Digest>,
+    known: &mut KnownEntries,
     ask: bool,
 ) -> (Option<Pending>, usize) {
     let mut files: Vec<Vec<&Piece>> = Vec::new();
@@ -2367,7 +2414,10 @@ fn prepare(
     let Some(payload) = encode_list(&list) else {
         return (None, probed);
     };
-    known.extend(entries.iter().map(|(entry, _)| *entry));
+    for (entry, _) in &entries {
+        known.insert(*entry);
+    }
+    known.settle(&list);
     let pending = Pending {
         cache: cache.clone(),
         entries,
