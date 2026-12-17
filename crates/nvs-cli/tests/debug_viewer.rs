@@ -924,6 +924,7 @@ fn the_printed_loopback_link_opens_the_viewer() {
 /// `rule:testing/nvs-debug-is-the-service-and-a-development-server-starts-it`: two services of
 /// one user are each listed once, with the link the service printed, and that link opens the
 /// viewer. `GET /api/service` answers the data folder behind the token alone.
+// covers: tools:cli/nvs-debug-list
 #[test]
 fn nvs_debug_list_names_every_running_service_of_the_user() {
     let home = nvs_repo::scratch_private("debug-list-home");
@@ -966,6 +967,7 @@ fn nvs_debug_list_names_every_running_service_of_the_user() {
 
 /// A service that ends cleanly deletes its entry. A killed service leaves it, and the next
 /// `nvs debug list` deletes it because no service holds the data folder's lock.
+// covers: tools:cli/nvs-debug-list
 #[test]
 fn a_stopped_or_killed_service_is_not_listed() {
     let home = nvs_repo::scratch_private("debug-list-gone");
@@ -1017,6 +1019,7 @@ fn a_stopped_or_killed_service_is_not_listed() {
 
 /// A second service on the address a running one listens on stops with an error that names the
 /// running one's project and data folder.
+// covers: tools:cli/nvs-debug-list
 #[test]
 fn a_service_on_a_taken_port_names_the_service_that_runs() {
     let home = nvs_repo::scratch_private("debug-list-taken");
@@ -1097,6 +1100,7 @@ fn forward(listener: std::net::TcpListener, target: SocketAddr) {
 
 /// `[debug] url` names the address a browser opens: `nvs debug` prints its link with it,
 /// `nvs debug link` does too, and `nvs debug list` lists the service at it.
+// covers: tools:cli/nvs-debug-list
 #[test]
 fn the_link_names_debug_url_when_it_is_set() {
     let home = nvs_repo::scratch_private("debug-url-link");
@@ -1181,6 +1185,7 @@ fn an_origin_of_debug_url_is_admitted() {
 /// A service in a container writes its entry inside the container, so the host's
 /// `nvs debug list` finds it through the project's `[debug] url` and `token_file`. Without a
 /// readable token file the URL is listed unchecked, with no token.
+// covers: tools:cli/nvs-debug-list
 #[test]
 fn nvs_debug_list_checks_the_service_debug_url_names() {
     let project = nvs_repo::scratch_private("debug-url-project");
@@ -1383,6 +1388,7 @@ fn the_loopback_ready_line_has_no_token() {
 
 /// `nvs debug open --new-token` writes a new token and names each running service to restart.
 /// A restarted service admits only the new one, so the old cookie opens nothing.
+// covers: tools:cli/nvs-debug-open
 #[test]
 fn a_new_token_signs_every_browser_out() {
     let home = nvs_repo::scratch_private("debug-new-token");
@@ -1445,4 +1451,126 @@ fn an_account_with_no_developer_folder_uses_the_data_folder_token() {
     let (_, cookie) = sign_in(&service);
     let page = service.plain(&get("/", &service.addr.to_string(), &cookie));
     assert_eq!(page.status, 200);
+}
+
+/// The lines the attack program at `tests/hostile/tools/cli/<feature>/<file>` prints.
+fn attack_lines(feature: &str, file: &str) -> Vec<String> {
+    let program = nvs_repo::path("tests")
+        .join("hostile")
+        .join("tools")
+        .join("cli")
+        .join(feature)
+        .join(file);
+    let data = nvs_repo::scratch_private("nvsdata");
+    let ran = Command::new(env!("CARGO_BIN_EXE_nvs"))
+        .arg("--data")
+        .arg(&*data)
+        .arg("--no-init")
+        .arg("run")
+        .arg(&program)
+        .stdin(Stdio::null())
+        .output()
+        .expect("the `nvs` binary this test was built beside runs");
+    assert!(
+        ran.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    String::from_utf8(ran.stdout)
+        .expect("the program prints UTF-8")
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// A project whose `nvs.toml` sets `[debug] url` to `url` and `token_file` to the developer's
+/// token file under `home`, which holds `token`. Answers the project folder.
+fn planted_project(home: &std::path::Path, url: &str, token: &str) -> nvs_repo::Scratch {
+    let token_file = token_file_in(home);
+    std::fs::create_dir_all(token_file.parent().expect("the file has a folder"))
+        .expect("the developer folder is created");
+    std::fs::write(&token_file, token).expect("the token is written");
+    let project = nvs_repo::scratch_private("debug-planted-project");
+    std::fs::write(
+        project.join("nvs.toml"),
+        format!(
+            "[debug]\nurl = '{url}'\ntoken_file = '{}'\n",
+            token_file.display()
+        ),
+    )
+    .expect("the configuration is written");
+    project
+}
+
+/// The attack under `tests/hostile/tools/cli/nvs-debug-list/`: a cloned project's `[debug] url`
+/// names another computer over `http`, an address where nothing answers, or no address at all.
+/// No row carries the developer's token: an `http` address off loopback is listed untested, and
+/// the rest are left out.
+// covers: tools:cli/nvs-debug-list
+#[test]
+fn nvs_debug_list_sends_no_token_to_an_address_a_project_names() {
+    let token = "attack0123456789abcdef";
+    let lines = attack_lines("nvs-debug-list", "01-a-project-that-tries-to-get-your-token.nvs");
+    assert!(lines.len() >= 8, "{lines:?}");
+    for line in &lines {
+        let (verdict, url) = line.split_once(' ').expect("`<verdict> <url>`");
+        let home = nvs_repo::scratch_private("debug-planted-home");
+        let project = planted_project(&home, url, token);
+        let out = Command::new(env!("CARGO_BIN_EXE_nvs"))
+            .current_dir(&*project)
+            .envs(home_env(&home))
+            .arg("--data")
+            .arg(home.join("lister"))
+            .arg("--no-init")
+            .args(["debug", "list", "--json"])
+            .stdin(Stdio::null())
+            .output()
+            .expect("the `nvs` binary this test was built beside starts");
+        let printed = String::from_utf8_lossy(&out.stdout);
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{url}: {err}");
+        assert!(!printed.contains(token), "{url}: {printed}");
+        assert!(!err.contains(token), "{url}: {err}");
+        let rows: serde_json::Value = serde_json::from_str(&printed).expect("one JSON array");
+        let rows = rows.as_array().expect("an array");
+        match verdict {
+            "untested" => {
+                assert_eq!(rows.len(), 1, "{url}: {rows:?}");
+                assert_eq!(rows[0]["checked"], false, "{url}");
+                assert!(rows[0]["embed"].is_null(), "{url}");
+            }
+            "absent" => assert!(rows.is_empty(), "{url}: {rows:?}"),
+            other => panic!("unknown verdict `{other}`"),
+        }
+    }
+}
+
+/// The attack under `tests/hostile/tools/cli/nvs-debug-open/`: a cloned project's `[debug] url`
+/// names an address nobody tested. `nvs debug open` starts no browser, exits `1` and prints no
+/// token.
+// covers: tools:cli/nvs-debug-open
+#[test]
+fn nvs_debug_open_opens_no_address_a_project_names() {
+    let token = "attack0123456789abcdef";
+    let lines = attack_lines("nvs-debug-open", "01-a-project-that-tries-to-open-another-site.nvs");
+    assert!(lines.len() >= 5, "{lines:?}");
+    for url in &lines {
+        let home = nvs_repo::scratch_private("debug-planted-home");
+        let project = planted_project(&home, url, token);
+        let out = Command::new(env!("CARGO_BIN_EXE_nvs"))
+            .current_dir(&*project)
+            .envs(home_env(&home))
+            .arg("--data")
+            .arg(home.join("opener"))
+            .arg("--no-init")
+            .args(["debug", "open"])
+            .stdin(Stdio::null())
+            .output()
+            .expect("the `nvs` binary this test was built beside starts");
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(1), "{url}: {err}");
+        assert!(out.stdout.is_empty(), "{url}: no link is printed");
+        assert!(!err.contains(token), "{url}: {err}");
+        assert!(!err.contains("opened the debug viewer"), "{url}: {err}");
+    }
 }

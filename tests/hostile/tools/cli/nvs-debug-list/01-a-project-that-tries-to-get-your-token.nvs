@@ -1,0 +1,24 @@
+<?nvs
+// Attack: a project you cloned sets `[debug] url` in its `nvs.toml`, so that `nvs debug list` sends
+// your token to another computer. The token should go nowhere, and no line should contain it.
+// This program prints one case on each line. A test saves the address in a project and runs the command.
+
+// 1. Plain `http` addresses of other computers. Each should be listed as not tested, with no token.
+echo "untested http://192.0.2.1:8137\n";
+echo "untested http://192.168.0.1:1\n";
+
+// 2. Addresses that some systems send to this computer. Each should be listed as not tested.
+echo "untested http://0.0.0.0:8137\n";
+echo "untested http://[::ffff:127.0.0.1]:8137\n";
+
+// 3. An `https` address where no service answers. It should not be listed.
+echo "absent https://192.0.2.1:8137\n";
+
+// 4. An address on this computer where no service answers. It should not be listed.
+echo "absent http://127.0.0.1:1\n";
+
+// 5. Values that are not a plain address. The setting is not valid, so nothing should be listed.
+echo "absent javascript:alert(1)\n";
+echo "absent file:///etc/passwd\n";
+echo "absent http://example.com/?token=x\n";
+echo "absent http://user:password@127.0.0.1:1\n";

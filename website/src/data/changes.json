@@ -1,6 +1,49 @@
 {
   "entries": [
     {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "tools:cli/nvs-debug-list"
+      ],
+      "text": "`nvs debug list` prints each `nvs debug` that runs for your user account, with the link to its viewer and its project folder. It tests each link before it prints it. `--json` prints the same list as JSON."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "tools:cli/nvs-debug-open"
+      ],
+      "text": "`nvs debug open` opens the debug viewer in your browser and signs the browser in. You do not need to copy a link. `--new-token` creates a new token and signs every browser out."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "directive:debug.url"
+      ],
+      "text": "`[debug] url` sets the address that your browser uses for the debug viewer. Set it when `nvs debug` runs in a container that publishes its port as another port, or behind a proxy. `nvs debug` prints its link with this address."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "tools:cli/the-debug-viewer",
+        "tools:cli/nvs-debug",
+        "directive:debug.token_file",
+        "directive:debug.listen"
+      ],
+      "text": "Novis now creates one debug viewer token for your user account, and every `nvs debug` you run uses it. A browser stays signed in for 400 days, to every `nvs debug` on your computer. On `127.0.0.1`, `nvs debug` prints the address without the token. Run `nvs debug open` once in each browser."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "tools:editor/the-vs-code-extension"
+      ],
+      "text": "**Debug** in the status bar opens the debug viewer, also when no Novis file is open. When several `nvs debug` run, a list shows each one. For a viewer in a container, click **Paste the viewer's link** and paste the link that `nvs debug` printed."
+    },
+    {
       "kind": "fixed",
       "breaking": false,
       "features": [

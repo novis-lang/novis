@@ -1,0 +1,7 @@
+List every running `nvs debug` of your user account, with the link to its debug viewer.
+...
+Options:
+      --json
+          Print one JSON array. Each object has `url`, `embed`, `project`, `data`, `source` and
+          `checked`. `embed` is the link an editor shows inside its own window
+...

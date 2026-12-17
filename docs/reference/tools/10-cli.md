@@ -730,9 +730,9 @@ it is signed in to every `nvs debug` on your computer. A page on another site ca
 viewer.
 
 When `listen` is not a loopback address, for example in a container, `nvs debug` serves the viewer
-over HTTPS. It creates a certificate and a token in `debug/` in the data folder for that. It prints
-a link that contains the token. Open that link once. Your browser warns about the certificate once,
-and it keeps the token until you close it. `[debug] tls_cert_file`, `tls_key_file` and
+over HTTPS. It creates a certificate for that, in `debug/` in the data folder. It prints a link
+that contains the token. Open that link once. Your browser warns about the certificate once. On
+such an address, the browser keeps the token only until you close the browser. `[debug] tls_cert_file`, `tls_key_file` and
 `token_file` name your own files instead. When the browser opens the viewer at another address,
 such as a port that a container publishes, set `[debug] url` to that address.
 
@@ -797,11 +797,12 @@ Each service is tested before it is listed. The command sends one request to it 
 the service must answer with its own data folder. A service that does not answer within 2 seconds
 is not listed. A service that was stopped or killed is not listed either.
 
-A service in a container is not on this list, because it runs as another system. When the
+A service in a container is not on this list by itself, because the container has its own folders. When the
 `nvs.toml` of the current folder sets `[debug] url`, the command also tests that address with the
 token in `[debug] token_file`. For an `https` address, the token is sent only when the certificate
-is valid. Without a token file or a valid certificate, the line says that the address was not
-tested.
+is valid. For an `http` address, the token is sent only when the address is on this computer.
+Otherwise the line says that the address was not tested, and it has no token. This also happens
+without a token file.
 
 | Option | What it does |
 |---|---|
@@ -830,7 +831,8 @@ you run on this computer.
 The command opens the service of the current folder. That is a service listed by `nvs debug list`
 whose project folder is the current folder, or a folder that contains it. When several services
 run and none is for this folder, the command prints their project folders and exits with status
-`1`. When only one service runs, the command opens it.
+`1`. When only one service runs, the command opens it. The command opens only a service that
+`nvs debug list` tested.
 
 When no browser can be started, for example over SSH, the command prints the link. The link
 contains the token, so do not share it.

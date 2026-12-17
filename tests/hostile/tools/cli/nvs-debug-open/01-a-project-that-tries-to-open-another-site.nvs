@@ -1,0 +1,19 @@
+<?nvs
+// Attack: a project you cloned sets `[debug] url` in its `nvs.toml`, so that `nvs debug open` starts
+// your browser on another site with your token. The command should open nothing and print no token.
+// This program prints one address on each line. A test saves it in a project and runs the command.
+
+// 1. Plain `http` addresses of other computers. Nobody tested them, so nothing should open.
+echo "http://192.0.2.1:8137\n";
+echo "http://0.0.0.0:8137\n";
+
+// 2. An `https` address where no service answers. Nothing should open.
+echo "https://192.0.2.1:8137\n";
+
+// 3. An address on this computer where no service answers. Nothing should open.
+echo "http://127.0.0.1:1\n";
+
+// 4. Values that are not a plain address. The setting is not valid, so nothing should open.
+echo "javascript:alert(1)\n";
+echo "file:///etc/passwd\n";
+echo "http://example.com/?token=x\n";

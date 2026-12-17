@@ -15,8 +15,11 @@
 //! a service in a container writes its entry inside the container. Its token is the file
 //! `[debug] token_file` names. An `https` URL is verified by the web's certificate authorities or
 //! against `[debug] tls_cert_file` when that names a readable file, and the token is sent only once
-//! the certificate verifies. It is listed with `source: "config"`. Without a readable token file, or
-//! with a certificate that does not verify, it is listed with `checked: false` and no token. A
+//! the certificate verifies. An `http` URL gets the token only when its host is a loopback address,
+//! because the editor runs this command in any project it opens, and a cloned project's `nvs.toml`
+//! could name another computer. It is listed with `source: "config"`. Without a readable token file,
+//! with a certificate that does not verify, or with `http` to another computer, it is listed with
+//! `checked: false` and no token. A
 //! service that does not answer is left out.
 //!
 //! `--json` prints an array of objects with `url`, `embed`, `project`, `data`, `source` (`entry`
@@ -47,8 +50,11 @@ const ANSWER_MAX: u64 = 64 * 1024;
 /// Each line has the link and the project folder of one service. The link contains the token
 /// that opens the viewer. Each link is tested before it is printed, so every link works.
 ///
-/// A service is not listed when it does not answer within 2 seconds. When `[debug] url` is set in
-/// this folder's `nvs.toml`, that address is tested too, such as a service in a container.
+/// A service is not listed when it does not answer within 2 seconds.
+///
+/// When `[debug] url` is set in this folder's `nvs.toml`, the command tests that address too. Use
+/// this for a service in a container. The token is sent there only when the address is on this
+/// computer, or when it uses `https` with a valid certificate.
 #[derive(clap::Args)]
 pub(crate) struct Args {
     /// Print one JSON array. Each object has `url`, `embed`, `project`, `data`, `source` and
@@ -220,6 +226,11 @@ fn configured(named: &Named) -> Option<Service> {
         .to_socket_addrs()
         .ok()?
         .next()?;
+    // Plain HTTP carries the token in the clear, so it goes only to this computer. A project's
+    // `nvs.toml` that names another host over `http` is listed with no token.
+    if !named.url.tls && !target.ip().is_loopback() {
+        return Some(unchecked());
+    }
     let stream = connect(target)?;
     let authority = origin
         .split_once("://")

@@ -2,8 +2,9 @@
 //! and the browser is signed in with no token copied
 //! (`rule:testing/the-viewer-shows-the-stream-and-hands-off-every-artifact`).
 //!
-//! **Which service.** The rows are [`super::list::listed`]'s, so a service is opened only when its
-//! link was checked. A row whose project folder is the working directory or contains it, or that
+//! **Which service.** The rows are [`super::list::listed`]'s, and only a checked row is opened, so
+//! a project's `nvs.toml` cannot make the command start a browser on an address nobody tested. An
+//! unchecked `[debug] url` row is named in the error instead. A row whose project folder is the working directory or contains it, or that
 //! the working directory's `[debug] url` names, serves it, and the deepest project wins. With no
 //! such row and exactly one service listed, that one opens. Otherwise the command lists them and
 //! says to run it in a project's folder.
@@ -33,8 +34,8 @@ use super::list::Service;
 /// so you do this once per browser. One sign-in works for every `nvs debug` you run on this
 /// computer.
 ///
-/// When several services run and none is for this folder, the command lists them. Run it again in
-/// the folder of the project you want.
+/// It opens only a viewer that `nvs debug list` tested. When several services run and none is for
+/// this folder, the command lists them. Run it again in the folder of the project you want.
 #[derive(clap::Args)]
 pub(crate) struct Args {
     /// Write a new token and sign every browser out. Use this when somebody else may have seen the
@@ -49,10 +50,22 @@ impl Args {
         if self.new_token {
             return new_token(config);
         }
-        let services = super::list::listed(config);
+        let (services, untested): (Vec<Service>, Vec<Service>) = super::list::listed(config)
+            .into_iter()
+            .partition(|service| service.checked);
         let here = std::env::current_dir().unwrap_or_default();
         let Some(service) = chosen(&services, &here) else {
-            if services.is_empty() {
+            if services.is_empty()
+                && let Some(named) = untested.first()
+            {
+                eprintln!(
+                    "error: `[debug] url` names {}, and the viewer there was not tested, so \
+                     `nvs debug open` does not open it. The test needs `[debug] token_file`, \
+                     and for `https` a valid certificate. An `http` address must be on this \
+                     computer.",
+                    named.url
+                );
+            } else if services.is_empty() {
                 eprintln!(
                     "error: no `nvs debug` is running for your user account. Start it with \
                      `nvs debug`. In development, `nvs serve` starts it."

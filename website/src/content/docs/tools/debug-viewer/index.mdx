@@ -1,6 +1,6 @@
 ---
 title: The debug viewer
-covers: ['tools:cli/nvs-debug', 'tools:cli/the-debug-viewer', 'tools:cli/nvs-debug-link', 'tools:cli/nvs-debug-to-test']
+covers: ['tools:cli/nvs-debug', 'tools:cli/the-debug-viewer', 'tools:cli/nvs-debug-link', 'tools:cli/nvs-debug-list', 'tools:cli/nvs-debug-open', 'tools:cli/nvs-debug-to-test']
 description: See the requests your development server handled, find slow routes and repeated queries, compare two requests, send one again, and make a test from one.
 ---
 
@@ -28,11 +28,26 @@ store = true
 Then start your server with `nvs serve` in development mode. `nvs serve` starts `nvs debug` for you, and stops it when the
 server stops. With this setting, `nvs run` and `nvs test` are recorded too.
 
-`nvs debug` prints a link to the viewer. Open the viewer with this link. The link contains a token,
-which is a long random text. The viewer opens only in a browser that has the token. Another user
-account on the same computer does not have it.
+To open the viewer, run `nvs debug open`. It opens the viewer in your browser:
 
-`nvs debug link` prints the same link again, and it starts nothing:
+```sh
+nvs debug open
+```
+
+The viewer opens only in a browser that has your token. The token is a long random text. Novis
+creates one token for your user account. Another user account on the same computer does not have
+it. `nvs debug open` gives the token to your browser, and the browser keeps it in a cookie for 400
+days. So you run `nvs debug open` once in each browser. Then the browser is signed in to every
+`nvs debug` that you run on this computer.
+
+On `127.0.0.1`, `nvs debug` prints only the address of the viewer, without the token.
+`nvs debug list` prints each `nvs debug` that runs for your user account, with its link and its
+project folder. The command sends one request to each link before it prints it, so every link
+works. The link contains the token, so
+do not share it. If somebody else may have seen it, run `nvs debug open --new-token`. This creates a
+new token and signs every browser out. Then restart each `nvs debug`.
+
+`nvs debug link` prints the link of the `nvs debug` for the current folder, and it starts nothing:
 
 ```sh
 nvs debug link
@@ -547,6 +562,21 @@ computer, and a `file:line` link does not open. A path mapping fixes this. It re
 path, such as `/app`, with the folder on your computer. A button at the bottom deletes every
 recorded request.
 
+In a container, the browser often uses another address than `[debug] listen`. For example, the
+container publishes its port `8137` as port `9137` on your computer. Set `[debug] url` to the address
+that the browser uses:
+
+```toml
+[debug]
+listen = "0.0.0.0:8137"
+url = "https://localhost:9137"
+token_file = "debug.token"
+```
+
+`nvs debug` then prints its link with this address. The container reads the project folder from
+your computer, so both use the same `nvs.toml`. Put the token file in the project folder too. Then
+`nvs debug list` on your computer reads the same token, and tests the address with it.
+
 The **Sign-ins** list shows the newest 50 sign-ins to the viewer. A sign-in is each time a browser
 opened the viewer's link with its token. Each row shows the time, the address and the browser.
 
@@ -562,5 +592,7 @@ lost records. Click it to see each count on the **Settings** page.
 
 Read more in [Reference: nvs debug](/reference/cli/nvs-debug/),
 [Reference: The debug viewer](/reference/cli/the-debug-viewer/),
-[Reference: nvs debug link](/reference/cli/nvs-debug-link/) and
+[Reference: nvs debug link](/reference/cli/nvs-debug-link/),
+[Reference: nvs debug list](/reference/cli/nvs-debug-list/),
+[Reference: nvs debug open](/reference/cli/nvs-debug-open/) and
 [Reference: nvs debug to-test](/reference/cli/nvs-debug-to-test/).

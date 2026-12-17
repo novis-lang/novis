@@ -6,7 +6,7 @@ echo 'url:        ', Core\Config::get('debug.url') ?? '(no value)', "\n";
 // `Core\Config::set('debug.url', ...)` does not compile,
 // because a program may not change `debug.url`.
 
-// This program keeps the name in a variable. The compiler does not check a variable, so `set` runs and returns `false`.
-// This prints `no`.
+// Here the name of the setting is in the variable `$name`. The compiler does not check a variable.
+// So `set` runs, and it returns `false`. This line prints `change it:  no`.
 string $name = 'debug.url';
 echo 'change it:  ', Core\Config::set($name, 'https://example.com') ? 'yes' : 'no', "\n";

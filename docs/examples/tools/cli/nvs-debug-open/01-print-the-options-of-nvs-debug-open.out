@@ -1,0 +1,7 @@
+Open the debug viewer in your browser, and sign the browser in.
+...
+Options:
+      --new-token
+          Write a new token and sign every browser out. Use this when somebody else may have seen
+          the link. Restart each running `nvs debug` afterwards, so it uses the new token
+...
