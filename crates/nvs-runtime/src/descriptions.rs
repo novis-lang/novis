@@ -31,16 +31,19 @@
 //! class. Stamp `0` is never handed out: it marks a description built per call,
 //! for a `Core` class that no unit table describes.
 //!
-//! **What it spends:** one allocation per description, row and string, held
-//! once per process for each loaded unit and freed with its table.
-//! [`ImmortalArena::bytes`] counts them.
+//! **What it spends:** the bytes of every description, row and string, in
+//! chunks of [`CHUNK`] bytes, held once per process for each loaded unit and
+//! freed with its table. The last chunk's unused tail is at most one chunk per
+//! unit. [`ImmortalArena::bytes`] counts the bytes written.
 
 use std::alloc::{Layout, alloc, dealloc, handle_alloc_error};
 use std::fmt;
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::object::{ClassDesc, OBJ_ALIGN, OBJ_CLASS_OFFSET, field_offset, immortal_object_bytes};
+use crate::object::{
+    ClassDesc, OBJ_ALIGN, OBJ_CLASS_OFFSET, OBJ_REFCOUNT_OFFSET, field_offset,
+};
 use crate::string::{HEADER_ALIGN, PAYLOAD_OFFSET, immortal_header_bytes};
 use crate::value::{Tag, Value};
 
@@ -58,19 +61,33 @@ pub fn next_stamp() -> u64 {
 
 /// The memory every immortal description, row and string of one unit lives in.
 ///
-/// One allocation per value, each freed when the arena is dropped. The arena is
-/// owned by [`Descriptions`], which the unit's table owns, so the bytes live
-/// exactly as long as every descriptor a request of that unit can reach.
+/// Each value is cut from a chunk of [`CHUNK`] bytes, and every chunk is freed
+/// when the arena is dropped. No value is freed alone, because each is immortal.
+/// So a unit's thousands of rows cost one allocation per chunk, not one per
+/// value. The arena is owned by [`Descriptions`], which the unit's table owns,
+/// so the bytes live exactly as long as every descriptor a request of that unit
+/// can reach.
 #[derive(Default)]
 pub struct ImmortalArena {
-    blocks: Vec<(NonNull<u8>, Layout)>,
+    chunks: Vec<(NonNull<u8>, Layout)>,
+    /// The offset of the first free byte in the last chunk.
+    used: usize,
     bytes: usize,
 }
+
+/// The size of one chunk. A value larger than this gets a chunk of its own size.
+pub const CHUNK: usize = 64 * 1024;
+
+/// The alignment every chunk starts at, which is enough for a string header
+/// and for an object header.
+const CHUNK_ALIGN: usize = 16;
+
+const _: () = assert!(OBJ_ALIGN <= CHUNK_ALIGN && HEADER_ALIGN <= CHUNK_ALIGN);
 
 impl fmt::Debug for ImmortalArena {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ImmortalArena")
-            .field("blocks", &self.blocks.len())
+            .field("chunks", &self.chunks.len())
             .field("bytes", &self.bytes)
             .finish()
     }
@@ -83,26 +100,54 @@ impl ImmortalArena {
         Self::default()
     }
 
-    /// How many bytes the arena holds, summed over every allocation.
+    /// How many bytes the arena's values take, summed over every value.
     #[must_use]
     pub const fn bytes(&self) -> usize {
         self.bytes
     }
 
-    /// A fresh zeroed block of `size` bytes at `align`.
+    /// How many chunks the arena allocated.
+    #[must_use]
+    pub fn chunks(&self) -> usize {
+        self.chunks.len()
+    }
+
+    /// A block of `size` bytes at `align`, which the caller writes whole before
+    /// it reads any of it.
     fn block(&mut self, size: usize, align: usize) -> NonNull<u8> {
-        let layout = Layout::from_size_align(size.max(1), align)
-            .expect("a description's size is far below `isize::MAX`");
-        #[expect(
-            unsafe_code,
-            reason = "the layout has a non-zero size, which is `alloc`'s one obligation"
-        )]
-        let ptr = unsafe { alloc(layout) };
-        let Some(ptr) = NonNull::new(ptr) else {
-            handle_alloc_error(layout);
+        debug_assert!(align <= CHUNK_ALIGN, "a value's alignment fits a chunk's");
+        let size = size.max(1);
+        let at = self.used.next_multiple_of(align);
+        let fits = self
+            .chunks
+            .last()
+            .is_some_and(|(_, layout)| at.checked_add(size).is_some_and(|end| end <= layout.size()));
+        let ptr = if fits {
+            let (base, _) = self.chunks[self.chunks.len() - 1];
+            self.used = at + size;
+            #[expect(
+                unsafe_code,
+                reason = "`at + size` is within the last chunk, which `fits` checked"
+            )]
+            unsafe {
+                NonNull::new_unchecked(base.as_ptr().add(at))
+            }
+        } else {
+            let layout = Layout::from_size_align(size.max(CHUNK), CHUNK_ALIGN)
+                .expect("a description's size is far below `isize::MAX`");
+            #[expect(
+                unsafe_code,
+                reason = "the layout has a non-zero size, which is `alloc`'s one obligation"
+            )]
+            let base = unsafe { alloc(layout) };
+            let Some(base) = NonNull::new(base) else {
+                handle_alloc_error(layout);
+            };
+            self.chunks.push((base, layout));
+            self.used = size;
+            base
         };
-        self.blocks.push((ptr, layout));
-        self.bytes += layout.size();
+        self.bytes += size;
         ptr
     }
 
@@ -153,19 +198,22 @@ impl ImmortalArena {
                     || slot.obj_ptr().is_some()),
             "a description's slot is a scalar, a string or an object"
         );
-        let tags: Vec<Tag> = slots
-            .iter()
-            .map(|slot| slot.exact_tag().unwrap_or(Tag::Null))
-            .collect();
-        let bytes = immortal_object_bytes(&tags);
-        let ptr = self.block(bytes.len(), OBJ_ALIGN);
+        // The bytes `crate::immortal_object_bytes` gives, written in place: a
+        // zero header with the immortal count, then each slot's whole value,
+        // which carries its own tag.
+        let header = field_offset(0);
+        let ptr = self.block(field_offset(slots.len()), OBJ_ALIGN);
         #[expect(
             unsafe_code,
             reason = "the block is exactly the instance's size, the class word and \
                       every slot are inside it, and nothing else holds the block yet"
         )]
         unsafe {
-            std::ptr::copy_nonoverlapping(bytes.as_ptr(), ptr.as_ptr(), bytes.len());
+            std::ptr::write_bytes(ptr.as_ptr(), 0, header);
+            ptr.as_ptr()
+                .add(OBJ_REFCOUNT_OFFSET)
+                .cast::<usize>()
+                .write_unaligned(crate::IMMORTAL_REFCOUNT);
             ptr.as_ptr()
                 .add(OBJ_CLASS_OFFSET)
                 .cast::<*const ClassDesc>()
@@ -183,10 +231,10 @@ impl ImmortalArena {
 
 impl Drop for ImmortalArena {
     fn drop(&mut self) {
-        for (ptr, layout) in self.blocks.drain(..) {
+        for (ptr, layout) in self.chunks.drain(..) {
             #[expect(
                 unsafe_code,
-                reason = "each block was allocated by `block` with this layout and is \
+                reason = "each chunk was allocated by `block` with this layout and is \
                           freed once, here; nothing reads it after its table is gone"
             )]
             unsafe {
@@ -370,3 +418,65 @@ unsafe impl Send for ImmortalRow {}
 )]
 // SAFETY: as `Send` above. `&ImmortalRow` exposes reads only.
 unsafe impl Sync for ImmortalRow {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The bytes of the object at `value`, `slots` slots long.
+    #[expect(
+        unsafe_code,
+        reason = "the value is an arena object with exactly `slots` slots"
+    )]
+    fn object_bytes(value: Value, slots: usize) -> Vec<u8> {
+        let ptr = value.obj_ptr().expect("an object").cast::<u8>();
+        unsafe { std::slice::from_raw_parts(ptr, field_offset(slots)) }.to_vec()
+    }
+
+    #[test]
+    fn an_arena_object_is_the_immortal_bytes_with_its_class_and_slots() {
+        let mut arena = ImmortalArena::new();
+        let name = arena.string("name");
+        let slots = [name, Value::int(7), Value::bool(true), Value::null()];
+        #[expect(
+            unsafe_code,
+            reason = "the class word is only compared here, never read as a class"
+        )]
+        let object = unsafe { arena.object(std::ptr::null(), &slots) };
+        let mut expected = crate::immortal_object_bytes(&[Tag::Str, Tag::Int, Tag::Bool, Tag::Null]);
+        for (index, slot) in slots.iter().enumerate() {
+            #[expect(
+                unsafe_code,
+                reason = "a `Value` is plain bytes, and the slice is one whole `Value`"
+            )]
+            let bytes = unsafe {
+                std::slice::from_raw_parts(
+                    std::ptr::from_ref(slot).cast::<u8>(),
+                    std::mem::size_of::<Value>(),
+                )
+            };
+            expected[field_offset(index)..field_offset(index + 1)].copy_from_slice(bytes);
+        }
+        assert_eq!(object_bytes(object, slots.len()), expected);
+    }
+
+    #[test]
+    fn thousands_of_values_take_one_allocation_per_chunk() {
+        let mut arena = ImmortalArena::new();
+        let mut last = Vec::new();
+        for index in 0..4_000_u64 {
+            let text = arena.string("a method name");
+            #[expect(
+                unsafe_code,
+                reason = "the class word is never read as a class here"
+            )]
+            let row = unsafe { arena.object(std::ptr::null(), &[text, Value::uint(index)]) };
+            last = object_bytes(row, 2);
+        }
+        assert!(!last.is_empty());
+        // Each pair takes under 256 bytes, so 8,000 values fit in 16 chunks of
+        // 64 KiB.
+        assert!(arena.chunks() <= 16, "{} chunks", arena.chunks());
+        assert!(arena.bytes() <= arena.chunks() * CHUNK);
+    }
+}
