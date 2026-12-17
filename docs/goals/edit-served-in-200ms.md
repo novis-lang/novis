@@ -913,20 +913,22 @@ Stage 6 is under way, build and clippy green. Pieces, kept files, literals and d
 per changed file. `flat-watch` holds (`reused` 19 / 19). `a_body_edit_` ran after `f2037c5bae`:
 14 green, `rows` red by design (`placement.symbols`, O(classes) until descriptors are shared).
 
-This session: `bd9095b4d4`. `layout_digest` hashes a class's `Debug` text with one update from
-a reused string (the digest is unchanged). The `reuse` predicate takes `(name, key)`, so a kept
-piece is found by name and the index by key is built only on a name miss: an edit builds none.
+This session: `3b9c8e4322`. The description arena (`nvs_runtime::descriptions::ImmortalArena`)
+cuts every value from 64 KiB chunks and writes an object in place: one allocation per chunk,
+where each value took one (and each object two more, for its tag and byte vectors), and the
+`free` step frees one per chunk. Its two unit tests are green. Clippy was green on every
+target but `warm_start.rs`, which a concurrent session was editing.
 
-Step medians, release, Windows, comment edit at 16 copies, before `bd9095b4d4` (yardstick 73 to
-82 ms): front 132, check 98, lower 53, codegen 104, pieces 8.4, place 7.3, kept 1.4, pending
-6.5, bind 40, parts 26, manifest 19, unit 18, free 12; served median 845 ms. A run after it was
-noisier (yardstick 95 to 139 ms) and shows no gain to claim. `Classes::build` was 14 to 17 ms of
-`codegen`; 2,222 classes at 16 copies. The front end and the check are the largest steps, and
-no stage names them: stage 8's wall check will be red on them. The lowering rebuilds every IR
-class each round (`lower/mod.rs:2053`), so no layout digest can be skipped yet.
+A temporary split timed, release, Windows, comment edit, 16 copies, steady: `into_unit`'s rows
+5 to 10 ms, maps 2 to 6, `build_descriptions` 12 to 29 (median 19); `Classes::build`'s `define`
+loop 9 to 22, of which `layout_digest` 6 to 14. Step medians: front 124, check 91, lower 67,
+codegen 117, bind 36, parts 28, unit 20, manifest 18; served median 658 ms. The front end and
+the check are the largest, and no stage names them: stage 8's wall check will be red on them.
+The lowering rebuilds every IR class each round (`lower/mod.rs:2053`).
 
-The nightly reds of run `49812671706` are covered: macOS's is `start_cost` at `b0e86ef59c`,
-before `4e44743ab8`'s bounds, and the Windows conformance one is the timeout named below.
+The nightly reds of run `49812671706` (at `b0e86ef59c`) are covered: both `tests` jobs failed
+`start_cost`'s cold code call bound, which `4e44743ab8` fixed after it (green locally this
+session), and Windows `conformance 1/2` is the timeout named below.
 
 ### Next
 
@@ -941,7 +943,17 @@ Stage 6, in its item order. Re-find each anchor with `bun nv peek --locate <symb
   `ClassTable::classes` holds `Box<ClassDesc>`, a descriptor points at its parents' and nested
   classes' descriptors and at code addresses, and a description holds its class index and the
   table's stamp, so a shared descriptor needs its parents shared and its index unchanged.
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:1316` (`place_files`): what is left per round is `by_file`
+  `build_descriptions` is the largest part (§ *State*); its allocations are per chunk now
+  (`3b9c8e4322`). The next step toward flat is a stamp per class description in place of one
+  per table (`crates/nvs-runtime/src/descriptions.rs`, § *a description names its rows by index
+  and by stamp*): a member checks the stamp of the description at that index in the calling
+  table. Then a description whose class has the same index and the same inputs is shared with
+  the last unit's, and a copy kept past a reload still works for that class; the rule and
+  any test that pins the throw after a reload change with it. Its inputs are the layout digest's
+  parts plus each method row (name, visibility, arity, parameter names and types, declaring
+  class) and which hooks exist; arity comes from the function, and a closure's class can change
+  on a body edit, so the digest must include it. Each class's rows need an arena of their own,
+  or a shared row keeps the old unit's whole arena alive, which grows with edits.: what is left per round is `by_file`
   (one hash per function), the `ptr_eq` per function, and the `symbols` rows. The `rows` test
   turns green only when `symbols` is per changed file, which needs the descriptors shared.
 - [ ] `crates/nvs-cli/src/cache/per_file.rs:260` (`Kept::of`, 4 to 5 ms at 16 copies, and
@@ -972,6 +984,11 @@ What earlier sessions read for the moved items:
   `slots` map) with a temporary split. Where the digest is most of it, keep the lowering's
   classes per file (`lower/mod.rs:2053`) with the reused parts, so a reused class is the same
   `Arc` and its digest is kept beside it.
+
+Tests that may be red from `3b9c8e4322`: one that reads `ImmortalArena`'s `Debug` text (it names
+`chunks` now, not `blocks`), or one that pins `bytes()` to a per-allocation sum (it counts each
+value's bytes, as before, with no padding between values). Under ASAN a description row is
+no longer an allocation of its own, so an overrun inside a chunk is not reported.
 
 Tests that may be red from `bd9095b4d4`: none expected. `nvs-codegen`'s `pieces` tests ran
 and are green (4), and clippy built every target. A digest of a kept layout is unchanged.
