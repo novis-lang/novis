@@ -2154,7 +2154,9 @@ pub fn build_descriptions(table: &mut nvs_runtime::ClassTable) {
 /// [`description_key`] is the same. A shared description is taken as it is: no
 /// row, string or stamp is made again
 /// (`nvs_runtime::descriptions`' § *an unchanged class shares its description
-/// with the last unit*). With `prior` empty, every class is built.
+/// with the last unit*). A descriptor shared with the last table
+/// (`ClassTable::is_shared`) takes the description it points at with no key
+/// pass. With `prior` empty, every class is built.
 pub fn build_descriptions_sharing(
     table: &mut nvs_runtime::ClassTable,
     prior: &[std::sync::Arc<nvs_runtime::descriptions::ClassDescription>],
@@ -2168,6 +2170,15 @@ pub fn build_descriptions_sharing(
         let classes = (0..table.len())
             .filter_map(|index| table.class_at(index).map(|desc| (index, desc)))
             .map(|(at, desc)| {
+                // A descriptor shared with the last table already points at its description,
+                // so that description is taken with no key pass.
+                if names.is_shared(at)
+                    && let Some(shared) = prior.get(at).filter(|last| {
+                        desc.description().map(Value::bits) == Some(last.rows().info.bits())
+                    })
+                {
+                    return std::sync::Arc::clone(shared);
+                }
                 let index = i64::try_from(at).expect("a unit has fewer than `i64::MAX` classes");
                 let digest = description_key(desc, index, &named, &mut key);
                 if let Some(shared) = prior.get(at).filter(|last| *last.key() == digest) {

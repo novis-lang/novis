@@ -3239,6 +3239,16 @@ impl ClassTable {
         self.classes.get(index)
     }
 
+    /// Whether the descriptor at `index` is held by another table too, so it was shared
+    /// ([`Self::share_class`]) and is never written. A descriptor this table built is held by
+    /// it alone until the table is shared.
+    #[must_use]
+    pub fn is_shared(&self, index: usize) -> bool {
+        self.classes
+            .get(index)
+            .is_some_and(|desc| std::sync::Arc::strong_count(desc) > 1)
+    }
+
     /// The descriptor itself, once its flattened class set is in hand — the
     /// one place a [`ClassDesc`] is built, so the entry points above cannot
     /// come to disagree about what an empty one holds.
