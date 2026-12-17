@@ -328,10 +328,13 @@ const LITERAL_PREFIX: &str = "nvs_bytes_";
 /// a parameter list that long stops being readable.
 pub(crate) struct UnitTables<'a> {
     pub sigs: &'a Signatures,
-    /// Every function the unit defines, by Novis name — see
-    /// [`crate::UnitBuilder::compile_all`] for why it is complete before any body is
-    /// emitted.
+    /// Every function the unit has declared, by Novis name. Without the call table it is
+    /// every function, declared before any body is emitted
+    /// ([`crate::UnitBuilder::compile_all`]). With it, a call needs no id, and only the
+    /// emitted functions are declared.
     pub functions: &'a FxHashMap<String, FuncId>,
+    /// Every function the program has, by Novis name, to its index in the program.
+    pub names: &'a FxHashMap<std::sync::Arc<str>, usize>,
     /// Every class the unit declares — see [`crate::Classes`].
     pub classes: &'a Classes,
     /// Every `static` property the unit declares, by `(declaring class, name)`
@@ -358,6 +361,7 @@ pub(crate) struct UnitTables<'a> {
 /// of one function's emit. Without it, nothing.
 pub(crate) struct Reading<'a> {
     functions: &'a FxHashMap<String, FuncId>,
+    names: &'a FxHashMap<std::sync::Arc<str>, usize>,
     classes: &'a Classes,
     statics: &'a FxHashMap<(String, String), u32>,
     constants: &'a crate::constants::ConstantSlots,
@@ -368,6 +372,7 @@ impl<'a> Reading<'a> {
     /// The tables, recording each read when `record` is set.
     pub(crate) fn new(
         functions: &'a FxHashMap<String, FuncId>,
+        names: &'a FxHashMap<std::sync::Arc<str>, usize>,
         classes: &'a Classes,
         statics: &'a FxHashMap<(String, String), u32>,
         constants: &'a crate::constants::ConstantSlots,
@@ -375,6 +380,7 @@ impl<'a> Reading<'a> {
     ) -> Self {
         Self {
             functions,
+            names,
             classes,
             statics,
             constants,
@@ -416,7 +422,9 @@ impl<'a> Reading<'a> {
                 self.statics.get(&(class.clone(), name.clone())).copied() == *slot
             }
             Read::ConstArray { key, slot } => self.constants.slot(key) == *slot,
-            Read::Function { name, declared } => self.functions.contains_key(name) == *declared,
+            Read::Function { name, declared } => {
+                self.names.contains_key(name.as_str()) == *declared
+            }
         }
     }
 
@@ -483,14 +491,24 @@ impl<'a> Reading<'a> {
         slot
     }
 
-    /// The id of the unit's function `name`, kept as whether it is declared.
+    /// The id of the unit's function `name`, kept as whether the program has it.
     fn function(&self, name: &str) -> Option<FuncId> {
         let id = self.functions.get(name).copied();
         self.note(|| Read::Function {
             name: name.to_owned(),
-            declared: id.is_some(),
+            declared: self.names.contains_key(name),
         });
         id
+    }
+
+    /// Whether the program has the function `name`, kept as a read.
+    fn has_function(&self, name: &str) -> bool {
+        let declared = self.names.contains_key(name);
+        self.note(|| Read::Function {
+            name: name.to_owned(),
+            declared,
+        });
+        declared
     }
 }
 
@@ -612,6 +630,7 @@ pub(crate) fn emit_function(
     let UnitTables {
         sigs,
         functions,
+        names,
         classes,
         statics,
         constants,
@@ -619,7 +638,14 @@ pub(crate) fn emit_function(
         reads,
         through_table,
     } = tables;
-    let classes = Reading::new(functions, classes, statics, constants, reads.is_some());
+    let classes = Reading::new(
+        functions,
+        names,
+        classes,
+        statics,
+        constants,
+        reads.is_some(),
+    );
     let target_config = module.target_config();
     let mut b = FunctionBuilder::new(&mut ctx.func, fn_ctx);
 
@@ -4246,7 +4272,7 @@ impl Emitter<'_, '_> {
     /// The address of the unit's function `target`, loaded from the program
     /// version's call table.
     fn table_function(&mut self, target: &str) -> Result<Value, CodegenError> {
-        if self.classes.function(target).is_none() {
+        if !self.classes.has_function(target) {
             return Err(CodegenError::UnknownTarget {
                 caller: self.f.name.to_string(),
                 target: target.to_owned(),
@@ -6014,7 +6040,9 @@ impl Emitter<'_, '_> {
             Terminator::Propagate { frame } => {
                 let status = self.landing_status()?;
                 match (&frame.at, frame.bytes_before_line()) {
-                    (Some(site), Some(label)) if line_is_placed(self.through_table, self.f, site) => {
+                    (Some(site), Some(label))
+                        if line_is_placed(self.through_table, self.f, site) =>
+                    {
                         let (address, len) = self.emit_owned_bytes(label)?;
                         let line = self.placed_line(site)?;
                         let callee =

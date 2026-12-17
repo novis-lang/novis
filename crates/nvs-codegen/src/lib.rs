@@ -2029,8 +2029,17 @@ struct UnitBuilder<M> {
     /// `nvs_ir::ir::InstKind::Call`'s `"Class::method"` target is resolved
     /// through. Filled in a declaration pass over the whole program before
     /// any body is emitted, so a call may name a function defined later in
-    /// the unit (or itself).
+    /// the unit (or itself). Under [`Self::through_table`] a call needs no id,
+    /// and a function is added here when its body is emitted.
     functions: FxHashMap<String, cranelift_module::FuncId>,
+    /// Every function the program has, by its Novis name, to its index in
+    /// `nvs_ir::Program::functions`. [`Self::functions`] holds only the declared ones, and
+    /// under [`Self::through_table`] a function is declared when its body is emitted, so
+    /// this is what says whether a call's target exists.
+    ///
+    /// **What it spends:** one entry per function per compile, whose key shares the
+    /// program's name.
+    names: FxHashMap<Arc<str>, usize>,
     /// Every function's *declared shape*, by the same Novis name — its arity
     /// and its parameter-tag word, read off `nvs_ir::ir::Function::params` in
     /// the same declaration pass that fills [`UnitBuilder::functions`].
@@ -3608,6 +3617,7 @@ impl<M: Backend> UnitBuilder<M> {
             module,
             sigs,
             functions: FxHashMap::default(),
+            names: FxHashMap::default(),
             shapes: FxHashMap::default(),
             debug_slots: FxHashMap::default(),
             debug_sites: None,
@@ -3829,33 +3839,54 @@ impl<M: Backend> UnitBuilder<M> {
         }
         self.constants =
             constants::ConstantSlots::of(program, |recipe| self.classes.link_constant(recipe));
+        self.names =
+            FxHashMap::with_capacity_and_hasher(program.functions.len(), rustc_hash::FxBuildHasher);
         for (index, function) in program.functions.iter().enumerate() {
-            let symbol = function_symbol(index, &function.name);
-            let id = self
-                .module
-                .module()
-                .declare_function(&symbol, Linkage::Local, &self.sigs.helper)
-                .map_err(|source| CodegenError::Cranelift {
-                    function: function.name.to_string(),
-                    source: Box::new(source),
-                })?;
-            nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Declared);
-            self.functions.insert(function.name.to_string(), id);
-            if self.keys.is_some() {
-                self.key_names.insert(id, function.name.to_string());
-            }
-            self.shapes.insert(
-                function.name.to_string(),
-                MethodShape::of_function(function),
-            );
-            if let Some(slots) = &function.debug_slots {
-                self.debug_slots
-                    .insert(function.name.to_string(), slots.clone());
+            self.names.insert(Arc::clone(&function.name), index);
+        }
+        // Code that calls through the call table needs no callee's id, so a function is
+        // declared only when its body is emitted (`Self::emit_body`). Every other unit
+        // declares every function first, because a direct call names its callee's id.
+        if !self.through_table {
+            for (index, function) in program.functions.iter().enumerate() {
+                self.declare(index, function)?;
             }
         }
         self.publish_debug_sites(program);
         self.publish_mutant_switch(program);
         Ok(())
+    }
+
+    /// Declares the program's function `function`, at `index`, and records its id, its
+    /// shape and its debug slots under its name.
+    fn declare(
+        &mut self,
+        index: usize,
+        function: &nvs_ir::Function,
+    ) -> Result<cranelift_module::FuncId, CodegenError> {
+        let symbol = function_symbol(index, &function.name);
+        let id = self
+            .module
+            .module()
+            .declare_function(&symbol, Linkage::Local, &self.sigs.helper)
+            .map_err(|source| CodegenError::Cranelift {
+                function: function.name.to_string(),
+                source: Box::new(source),
+            })?;
+        nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Declared);
+        self.functions.insert(function.name.to_string(), id);
+        if self.keys.is_some() {
+            self.key_names.insert(id, function.name.to_string());
+        }
+        self.shapes.insert(
+            function.name.to_string(),
+            MethodShape::of_function(function),
+        );
+        if let Some(slots) = &function.debug_slots {
+            self.debug_slots
+                .insert(function.name.to_string(), slots.clone());
+        }
+        Ok(id)
     }
 
     /// For a mutation run's schema, makes the unit's active-mutant word, at 0,
@@ -3944,14 +3975,19 @@ impl<M: Backend> UnitBuilder<M> {
         if function.is_stub() {
             return Err(CodegenError::NotLowered(function.name.to_string()));
         }
-        let id =
-            *self
-                .functions
-                .get(&*function.name)
-                .ok_or_else(|| CodegenError::UnknownTarget {
-                    caller: "<unit>".to_owned(),
-                    target: function.name.to_string(),
-                })?;
+        let id = match self.functions.get(&*function.name) {
+            Some(id) => *id,
+            // With the call table, a function is declared when its body is first emitted.
+            None => match self.names.get(&*function.name) {
+                Some(index) => self.declare(*index, function)?,
+                None => {
+                    return Err(CodegenError::UnknownTarget {
+                        caller: "<unit>".to_owned(),
+                        target: function.name.to_string(),
+                    });
+                }
+            },
+        };
 
         ctx.func.signature = self.sigs.helper.clone();
         // Must be set per function: `Module::clear_context` resets it along
@@ -3966,6 +4002,7 @@ impl<M: Backend> UnitBuilder<M> {
             emit::UnitTables {
                 sigs: &self.sigs,
                 functions: &self.functions,
+                names: &self.names,
                 classes: &self.classes,
                 statics: &self.statics,
                 constants: &self.constants,
@@ -4070,6 +4107,7 @@ impl<M: Backend> UnitBuilder<M> {
         }
         let tables = emit::Reading::new(
             &self.functions,
+            &self.names,
             &self.classes,
             &self.statics,
             &self.constants,
