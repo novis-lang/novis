@@ -913,49 +913,39 @@ Stage 6 is under way, build and clippy green. Pieces, kept files, literals and d
 per changed file. `flat-watch` holds (`reused` 19 / 19). `a_body_edit_` ran after `f2037c5bae`:
 14 green, `rows` red by design (`placement.symbols`, O(classes) until descriptors are shared).
 
-This session: `3b9c8e4322`. The description arena (`nvs_runtime::descriptions::ImmortalArena`)
-cuts every value from 64 KiB chunks and writes an object in place: one allocation per chunk,
-where each value took one (and each object two more, for its tag and byte vectors), and the
-`free` step frees one per chunk. Its two unit tests are green. Clippy was green on every
-target but `warm_start.rs`, which a concurrent session was editing.
+`1a6e86248c`: each class's description is an `Arc<ClassDescription>` with its own stamp,
+arena and key (`reflect.rs`'s `description_key`, a digest of what `class_rows` reads and the
+index). `build_descriptions_sharing` shares a class at the same index with the same key,
+through `Descriptors::into_unit_sharing` and `Kept::described`. A member checks the stamp of
+the class at its index (`unit_class`); enums keep the table's stamp. Its new unit test and the
+`reflect::tests::a_` tests are green. Not measured: how many classes share on a real edit.
 
-A temporary split timed, release, Windows, comment edit, 16 copies, steady: `into_unit`'s rows
-5 to 10 ms, maps 2 to 6, `build_descriptions` 12 to 29 (median 19); `Classes::build`'s `define`
-loop 9 to 22, of which `layout_digest` 6 to 14. Step medians: front 124, check 91, lower 67,
-codegen 117, bind 36, parts 28, unit 20, manifest 18; served median 658 ms. The front end and
-the check are the largest, and no stage names them: stage 8's wall check will be red on them.
-The lowering rebuilds every IR class each round (`lower/mod.rs:2053`).
+Last timing (release, Windows, comment edit, 16 copies, before `1a6e86248c`):
+`build_descriptions` median 19 ms, `Classes::build`'s `define` 9 to 22 (`layout_digest` 6 to
+14). Step medians: front 124, check 91, lower 67, codegen 117, bind 36; served 658 ms. The
+front end and the check are the largest, and no stage names them: stage 8 will be red on them.
 
-The nightly reds of run `49812671706` (at `b0e86ef59c`) are covered: both `tests` jobs failed
-`start_cost`'s cold code call bound, which `4e44743ab8` fixed after it (green locally this
-session), and Windows `conformance 1/2` is the timeout named below.
+The nightly reds of run `49812671706` are covered: `start_cost`'s bound was fixed by
+`4e44743ab8`, and Windows `conformance 1/2` is the timeout named below.
 
 ### Next
 
 Stage 6, in its item order. Re-find each anchor with `bun nv peek --locate <symbol>` first.
 
 - [ ] `crates/nvs-codegen/src/lib.rs:1970` (`into_unit`, 29 to 36 ms at 16 copies): the cheap
-  step landed (`8d8c566f41`). What is left is linear in classes: one row per method per class,
-  every inherited row included (refcounts now), and `build_descriptions`
-  (`crates/nvs-stdlib/src/reflect.rs:2146`, an immortal row and arena string per class, method
-  and parameter). Neither may move to first use. The flat fix is the
-  class table kept per class and shared across versions (the `Classes::define` item below):
-  `ClassTable::classes` holds `Box<ClassDesc>`, a descriptor points at its parents' and nested
-  classes' descriptors and at code addresses, and a description holds its class index and the
-  table's stamp, so a shared descriptor needs its parents shared and its index unchanged.
-  `build_descriptions` is the largest part (§ *State*); its allocations are per chunk now
-  (`3b9c8e4322`). The next step toward flat is a stamp per class description in place of one
-  per table (`crates/nvs-runtime/src/descriptions.rs`, § *a description names its rows by index
-  and by stamp*): a member checks the stamp of the description at that index in the calling
-  table. Then a description whose class has the same index and the same inputs is shared with
-  the last unit's, and a copy kept past a reload still works for that class; the rule and
-  any test that pins the throw after a reload change with it. Its inputs are the layout digest's
-  parts plus each method row (name, visibility, arity, parameter names and types, declaring
-  class) and which hooks exist; arity comes from the function, and a closure's class can change
-  on a body edit, so the digest must include it. Each class's rows need an arena of their own,
-  or a shared row keeps the old unit's whole arena alive, which grows with edits.: what is left per round is `by_file`
-  (one hash per function), the `ptr_eq` per function, and the `symbols` rows. The `rows` test
-  turns green only when `symbols` is per changed file, which needs the descriptors shared.
+  step landed (`8d8c566f41`), and descriptions are shared per class (`1a6e86248c`). First,
+  measure: a temporary count of shared classes in `build_descriptions_sharing` and a split of
+  its time on the work-matrix tree, release, 16 copies, comment edit. If few share, print the
+  key's inputs for one class across two rounds and remove what moves. What is left is linear
+  in classes: one row per method per class, every inherited row included, and the key, one
+  digest pass per class. Neither may move to first use. The flat fix is the class table kept
+  per class and shared across versions (the `Classes::define` item below): `ClassTable::classes`
+  holds `Box<ClassDesc>`, a descriptor points at its parents' and nested classes' descriptors
+  and at code addresses, so a shared descriptor needs its parents shared and its index
+  unchanged. Once a class whose file did not move is known from codegen, the key pass can be
+  skipped for it too. What is left of placement per round is `by_file` (one hash per
+  function), the `ptr_eq` per function, and the `symbols` rows. The `rows` test turns green
+  only when `symbols` is per changed file, which needs the descriptors shared.
 - [ ] `crates/nvs-cli/src/cache/per_file.rs:260` (`Kept::of`, 4 to 5 ms at 16 copies, and
   `pieces`, 18 ms before `9b18a7bfe4`): updated in place for the changed files. `Kept` is held
   as `Arc<Kept>` in `script.rs`'s `Compiler::kept` and lent as `&Kept` to the lowering and to
@@ -984,6 +974,12 @@ What earlier sessions read for the moved items:
   `slots` map) with a temporary split. Where the digest is most of it, keep the lowering's
   classes per file (`lower/mod.rs:2053`) with the reused parts, so a reused class is the same
   `Arc` and its digest is kept beside it.
+
+Tests that may be red from `1a6e86248c`: a test that reads `Descriptions::class(i)` as
+`ClassRows` (it gives a `ClassDescription` now; clippy built every target), a test that pins
+`Descriptions::bytes()` (it sums every class's arena now, and a small class's arena starts at
+1 KiB), a heap test that counts allocations per unit (one arena per class, not one per unit),
+and a test that expects a copied description of an unchanged class to throw after a reload.
 
 Tests that may be red from `3b9c8e4322`: one that reads `ImmortalArena`'s `Debug` text (it names
 `chunks` now, not `blocks`), or one that pins `bytes()` to a per-allocation sum (it counts each
