@@ -573,6 +573,24 @@ build of the surfaces whole starts it empty. Declined: an index from each row to
 whose reads name it, which a refit never needs, since a refit moves no row. Cost: 40 bytes per
 file per graph, freed with the last surfaces.
 
+**The program's expression table shares each kept file's facts** (stage 8's own decision, under
+*Latency* and *Simplicity*). Today `check_files` clones every kept file's output and merges its
+facts into one table (`absorb_facts` rehashes each span), so the `copy` and `files` steps grow
+with the program. Instead, a kept output holds its per-span facts (`entries`, `by_span`,
+`methods`, `types`, `locals`, `proven_callbacks`, `rare_facts`) in an `Arc`, and the program's
+table keeps one such `Arc` per kept file, by `SourceId`, beside its own facts. A reader keyed by
+a span reads the table's own facts first, then the shared part of `span.file`, so a fact a
+whole-program pass writes at a kept file's span (the grant and operator passes,
+`check_creates`) still wins. A reader that walks every fact (`entries`, `methods.values()`, the
+debug dump) chains the parts in file order. The rows (`tested`, `concealed`, `ctor_accesses`,
+`callable_values`, `rare_rows`) are still merged per round, since whole-program passes read them
+as one list; a count of them names whether they need the same. Declined: keeping the merged
+table across rounds and removing a changed file's facts from it, which needs each file's keys in
+every one of the 25 rare maps and leaves holes in `entries` that grow with edits. Cost: one
+`Arc` and one map entry per kept file, per check, and one more hash lookup for a kept file's
+span on the lowering's reads (compile time only, never a request). The uses copy already went
+(`50333125ef`): the program's copy of an output leaves out `uses`, which it never reads.
+
 ## Stages
 
 ### 1. every reload step is counted and timed at 1 and 16 copies, and serve-mem times a save to the request that runs it
@@ -994,7 +1012,8 @@ lowering and the code generator.
   - [x] the `parts` and `manifest` steps split (`lowered`, `loadview`)
   - [x] `front` and `check` split into steps (`82d73d07b2`, `b9fdf9d676`)
   - [x] a check after a refit compares 1 file, not 1,280 (`compared`, `34d8e2bbc3`)
-  - [ ] `served-watched` green (455 ms: `moved` 80, `copy` 44, `files` 40, `lower` 45, `codegen` 36)
+  - [x] `moved` gone after `34d8e2bbc3`: 0.1 ms, and the median 299 ms
+  - [ ] `served-watched` green (299 ms: `copy` 40, `files` 39, `lower` 40, `codegen` 31)
   - [ ] `served-reloaded` green (528 ms, the same steps)
 - [ ] Windows: the two `--served` runs without `--linux`, per § *Windows is a reported figure*.
 - [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:112`: the Linux and
@@ -1031,19 +1050,22 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 8 is under way (to `34d8e2bbc3`). Build and clippy are green.
+Stage 8 is under way (to `50333125ef`). Build and clippy are green.
 
-- **A check after a refit compares only the files whose reads could move** (`34d8e2bbc3`).
-  The work-matrix column `compared`: serve's edit rows 1 / 1 (was 80 / 1280), watch 1 / 1,
-  lsp 2 / 2, all flat. No step time was taken after it.
+- **`served-watched` on Linux after `34d8e2bbc3`: median 299 ms** (was 455), max 1216 ms, a
+  `noisy` attempt (yardstick 75 and 167 ms). `moved` is 0.1 ms. Step medians: `copy` 40,
+  `lower` 40, `files` 39, `codegen` 31, `take` 18, `lowered` 18, `loadview` 15, `pieces` 8,
+  `unit` 8, `pending` 7.5, `free` 7, `tables` 5, `fold` 5. Round: `compile` 257, `after` 76.
+- **A check's copy of a kept output leaves out `uses`** (`50333125ef`). Not timed yet: the
+  run above synced its tree before it.
+- **`copy` and `files`' design is recorded, not built:** *The program's expression table shares
+  each kept file's facts*.
+- **`compared` is flat** (`34d8e2bbc3`): serve 1 / 1 (was 80 / 1280), watch 1 / 1, lsp 2 / 2.
 - **`work.rs`' unit tests were not run:** the permission review refused the `cargo test`. Their
   lines gained ` compared=0`; the gate runs them.
 - **`flat-commands` and `flat-serve` hold** at 1 and 16 copies.
 - **`front` and `check` are split into steps** (`82d73d07b2`, `b9fdf9d676`). `nvs_types` and
   `nvs_lsp` mark parts through `nvs_diagnostics::times`, a hook the step timer sets.
-- **`served-watched` on Linux: median 455 ms.** Steps: `moved` 80, `copy` 44, `files` 40,
-  `lower` 45, `codegen` 36, `lowered` 25, `loadview` 17, `take` 13. The round's `after` 80
-  runs after the swap.
 - **`first-after-idle` is green on Linux** (375 ms). **`served-reloaded` is red** (528 ms
   before this session). The `reload` ladder has not run.
 
@@ -1060,13 +1082,17 @@ per changed file, as stage 4 made the front end's steps. Count each with a new `
 added as `compared` was in `34d8e2bbc3` (`work.rs`, `reload.rs`'s `file_work`, `check_command.rs`'s
 two lists, and work-matrix's `COLUMNS`, `KEY` and `PRINTED`).
 
-- [ ] `tools/nv/cmd/serve-mem.ts:1` first: `bun nv serve-mem --copies 16 --mode development
-  --edit comment --served 10 --steps --linux` once, to see `moved` after `34d8e2bbc3`.
-- [ ] `crates/nvs-types/src/partial.rs:476` (`CheckCache::current`), `copy` 44 ms: every kept
-  output is cloned whole each round, and `check_files` absorbs each into the program's
-  `ExprTypeTable` (`files` 40 ms). Share the kept output (`Arc`) and make the program's table a
-  fold of per-file parts that a kept file does not copy. Measure `files` again after it.
-- [ ] `crates/nvs-cli/src/back_end.rs:568` (`lower`): `lower` 45, `codegen` 36 and `lowered` 25 ms for one
+- [x] `tools/nv/cmd/serve-mem.ts:1`: the `--served 10 --steps --linux` run after `34d8e2bbc3`
+  (299 ms, `moved` 0.1).
+- [ ] `crates/nvs-types/src/expr_table.rs:2349` (`ExprTypeTable`), `copy` 40 and `files` 39 ms:
+  build § *The program's expression table shares each kept file's facts*. Count it first with a
+  `work` kind for the facts a check copies or merges. Then split the per-span facts into an
+  `Arc`ed part, give `CheckCache::current` (`partial.rs:497`) the part by `Arc`, and route each
+  span-keyed reader through own-then-shared (99 `rare_facts` sites, plus `get`, `type_of`,
+  `method`, `locals`, `proven_callbacks`; the `entries` walks at about 3682, 3734 and 4340 chain
+  the parts). `check.rs:543` (`check_files`' fold) pushes the `Arc` for a kept file. Measure
+  `copy` and `files` again after it.
+- [ ] `crates/nvs-cli/src/back_end.rs:568` (`lower`): `lower` 40, `codegen` 31 and `lowered` 18 ms for one
   emitted function. Split them with steps as above, once the check's steps are down.
 - [ ] `tools/nv/cmd/scaling.ts:1062` (`commented`): `bun nv scaling compiler/reload` once, then the
   Windows `--served` runs, then the rule notes at
@@ -1077,6 +1103,9 @@ two lists, and work-matrix's `COLUMNS`, `KEY` and `PRINTED`).
   `KeptSymbols`, `class_digest`, the `slots` map and `conforms` clone per class in `define`,
   the code generator's `names` map and arity list, the `stub` pass per function in
   `compile_and_store`, and `pieces`' name lookups and literal merge.
+
+Tests that may be red from `50333125ef`: none expected; the program's copy of an output has no
+reads, and nothing after `check_files`' fold reads them.
 
 Tests that may be red from `34d8e2bbc3`: a test that compares a `compile:`, `work:` or
 `--count` line whole, or a `program reloaded` record's fields whole (each has `compared` after
