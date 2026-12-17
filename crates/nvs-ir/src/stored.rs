@@ -261,7 +261,7 @@ impl Codec for Function {
             own_entry_loops: Vec::new(),
             form_candidates: Vec::new(),
             form_infos: Vec::new(),
-            stub: Some(Codec::take(r)?),
+            stub: Some(std::sync::Arc::new(Codec::take(r)?)),
         })
     }
 }

@@ -92,7 +92,8 @@ pub enum Kind {
     Layouts,
     /// One function declared to the code generator.
     Declared,
-    /// One reused file's lowered part copied.
+    /// One reused function's stub record copied, because a link changed it while a kept part
+    /// or another program shared it.
     Cloned,
 }
 

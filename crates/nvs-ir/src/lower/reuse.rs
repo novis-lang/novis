@@ -441,16 +441,10 @@ impl Reusable {
                 summaries.insert(f.name.to_string(), record.linked.summary.clone());
             }
         }
-        let parts: Vec<Option<FilePart>> = keys
-            .iter()
-            .map(|key| {
-                let part = self.files.get(key).cloned();
-                if part.is_some() {
-                    nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Cloned);
-                }
-                part
-            })
-            .collect();
+        // A kept part's functions share their stub records, so this copies a pointer per
+        // function and no record.
+        let parts: Vec<Option<FilePart>> =
+            keys.iter().map(|key| self.files.get(key).cloned()).collect();
         let lowered = parts.iter().filter(|part| part.is_none()).count();
         Some((
             parts,

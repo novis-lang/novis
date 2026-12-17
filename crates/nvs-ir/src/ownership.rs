@@ -237,7 +237,8 @@ pub(crate) fn run(
         functions.push(body);
     }
     count_copies(functions, &rows);
-    // Each stub's copy sites named the ids of its last link, and take this one's.
+    // Each stub's copy sites named the ids of its last link, and take this one's. A stub whose
+    // ids did not move keeps its shared record.
     let mut renumbered: FxHashMap<(usize, u32), u32> = FxHashMap::default();
     let mut by_function: Vec<Vec<(u32, KeptCopy)>> = vec![Vec::new(); functions.len()];
     for (index, ((copy, _), (owner, kept))) in
@@ -250,7 +251,14 @@ pub(crate) fn run(
         by_function.get_mut(*owner)?.push((id, *copy));
     }
     for (at, f) in functions.iter_mut().enumerate() {
-        if let Some(stub) = f.stub.as_mut() {
+        let Some(stub) = f.stub.as_ref() else {
+            continue;
+        };
+        let mut moved = false;
+        for site in &stub.copy_sites {
+            moved |= *renumbered.get(&(at, *site))? != *site;
+        }
+        if moved && let Some(stub) = f.stub_mut() {
             for site in &mut stub.copy_sites {
                 *site = *renumbered.get(&(at, *site))?;
             }

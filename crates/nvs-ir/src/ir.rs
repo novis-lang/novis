@@ -102,11 +102,15 @@ impl Program {
     #[must_use]
     pub fn stub(&self, at: usize, ir: [u8; 32]) -> Option<Function> {
         let mut stub = self.functions.get(at)?.to_stub(ir);
-        if let Some(record) = stub.stub.as_mut() {
-            if let Some(parts) = self.effects.get(at) {
+        let record = stub.stub.as_ref()?;
+        let effects = self.effects.get(at).filter(|parts| **parts != record.effects);
+        let linked = self.linked.get(at).filter(|linked| **linked != record.linked);
+        if effects.is_some() || linked.is_some() {
+            let record = stub.stub_mut()?;
+            if let Some(parts) = effects {
                 record.effects = parts.clone();
             }
-            if let Some(linked) = self.linked.get(at) {
+            if let Some(linked) = linked {
                 record.linked = linked.clone();
             }
         }
@@ -445,15 +449,17 @@ impl Function {
 
     /// This function as a stub with the IR digest `ir`: the same name,
     /// parameters, return type, spans and parameter checks, no blocks, and
-    /// each row its blocks gave. A stub's stub is itself with the new digest.
+    /// each row its blocks gave. A stub's stub is itself with the new digest,
+    /// and shares its record where the digest is the same.
     #[must_use]
     pub fn to_stub(&self, ir: [u8; 32]) -> Self {
         if let Some(stub) = &self.stub {
             let mut again = self.clone();
-            again.stub = Some(Box::new(Stub {
-                ir,
-                ..(**stub).clone()
-            }));
+            if stub.ir != ir
+                && let Some(record) = again.stub_mut()
+            {
+                record.ir = ir;
+            }
             return again;
         }
         let mut extension_classes: Vec<String> = Vec::new();
@@ -477,7 +483,7 @@ impl Function {
             own_entry_loops: Vec::new(),
             form_candidates: Vec::new(),
             form_infos: Vec::new(),
-            stub: Some(Box::new(Stub {
+            stub: Some(std::sync::Arc::new(Stub {
                 ir,
                 query_sites: self.query_sites().map(|(_, span)| span).collect(),
                 copy_sites: self.copy_sites().collect(),
@@ -488,6 +494,17 @@ impl Function {
                 first_line: self.first_line(),
             })),
         }
+    }
+
+    /// The stub's record to change, copied first where another program or a kept part shares
+    /// it. Each copy is counted (`nvs_diagnostics::work::Kind::Cloned`). `None` for a function
+    /// that is not a stub.
+    pub(crate) fn stub_mut(&mut self) -> Option<&mut Stub> {
+        let record = self.stub.as_mut()?;
+        if std::sync::Arc::get_mut(record).is_none() {
+            nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Cloned);
+        }
+        Some(std::sync::Arc::make_mut(record))
     }
 
     /// Whether this function is a stub ([`Self::to_stub`]).
@@ -993,8 +1010,10 @@ pub struct Function {
     pub form_infos: Vec<crate::forms::Recorded>,
     /// What stands in for the blocks of a function whose source file a reload did not lower
     /// again, and `None` for a function lowered now. A stub has no blocks: every reader of the
-    /// linked program reads its counts and rows from here ([`Function::to_stub`]).
-    pub stub: Option<Box<Stub>>,
+    /// linked program reads its counts and rows from here ([`Function::to_stub`]). The record
+    /// is shared by the kept part, the linked program and the next kept part, and copied only
+    /// where a link changes it ([`Function::stub_mut`]).
+    pub stub: Option<std::sync::Arc<Stub>>,
 }
 
 /// A stub's [`Stub::constant_arrays`]. Two lists are equal when they print the same, since a
@@ -1023,7 +1042,8 @@ impl Eq for ConstantRecipes {}
 /// the names of the extension classes it calls, the recipes of the constant arrays it reads,
 /// the slots its own instructions read and write with the names of its callees, its solved
 /// summary, its copy and form rows with the names its forms read, and one 32-byte digest, held
-/// until the next compile of the program. No instruction is held.
+/// until the next compile of the program. No instruction is held. One record serves every
+/// link that reuses the function unchanged, so a reload copies a pointer per reused function.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stub {
     /// The digest of the function's IR, with spans hidden, that the code generator recorded
