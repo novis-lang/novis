@@ -159,7 +159,7 @@ mod tsan;
 pub mod watchdog;
 pub mod worker;
 
-pub use affinity::{CpuId, cpus, pin_current_thread};
+pub use affinity::{CpuId, cpus, pin_current_thread, process_cpus};
 pub use block_on::block_on;
 pub use blocking::BlockingPool;
 pub use channel::{Receiver, RecvError, SendError, Sender, TryRecvError, TrySendError, channel};

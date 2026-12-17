@@ -57,6 +57,28 @@ impl CpuId {
 /// list rather than an empty one.
 #[must_use]
 pub fn cpus() -> Vec<CpuId> {
+    let listed = cpus_now();
+    FIRST.get_or_init(|| listed.clone());
+    listed
+}
+
+/// The CPUs the first [`cpus`] call of this process listed.
+static FIRST: std::sync::OnceLock<Vec<CpuId>> = std::sync::OnceLock::new();
+
+/// The CPUs this process could run on when it first asked, before any worker was pinned.
+///
+/// On Linux a thread starts with the mask of the thread that spawned it, so [`cpus`] on a
+/// pinned worker, or on a pool thread it started, lists that worker's CPU alone. A server
+/// asks [`cpus`] on its main thread before it pins a worker, so this is the whole set there.
+/// Work that spreads over threads from a pinned thread pins each of them to one CPU of
+/// this list. Empty where the platform cannot say.
+#[must_use]
+pub fn process_cpus() -> &'static [CpuId] {
+    FIRST.get_or_init(cpus_now)
+}
+
+/// [`cpus`] without recording the answer.
+fn cpus_now() -> Vec<CpuId> {
     core_affinity::get_core_ids()
         .unwrap_or_default()
         .into_iter()

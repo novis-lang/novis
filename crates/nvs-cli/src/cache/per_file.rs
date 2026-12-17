@@ -1045,11 +1045,18 @@ pub(crate) fn decode_records(payload: &[u8]) -> Option<nvs_codegen::pieces::Reco
 /// `None` when the list or one of its entries is missing or bad.
 ///
 /// A long list is read on up to [`ENTRY_READERS`] threads at once, in contiguous runs. The
-/// first request after the idle unload waits on this read, and one thread spent about 170 ms
-/// on the 1,093 entries of a 16-copy program on Linux, so the threads buy latency on the
-/// request path. **Cost:** a scoped thread's stack per reader, for the read alone, and the
-/// same entries in memory as one thread holds. Each reader opens the `Detached` bracket, so
-/// its bytes are the process's, as the caller's are, and its work counts join the caller's.
+/// first request after the idle unload waits on this read: one thread spent about 170 ms on
+/// the 1,090 entries (117 MB) of a 16-copy program on Linux, a third of it reading and
+/// verifying and the rest decoding. So the threads buy latency on the request path.
+///
+/// A server's load runs on a pool thread of a pinned core, and on Linux that thread and every
+/// thread it starts share the core's one CPU. So each reader pins itself to its own CPU of
+/// [`nvs_host::process_cpus`], the set the process started with.
+///
+/// **Cost:** a scoped thread's stack per reader, for the read alone, and the same entries in
+/// memory as one thread holds. A reader runs beside the worker of the CPU it takes, for the
+/// read alone. Each reader opens the `Detached` bracket, so its bytes are the process's, as
+/// the caller's are, and its work counts join the caller's.
 fn entries_of(cache: &Cache, key: Digest) -> Option<(Vec<Digest>, Vec<FileEntry>)> {
     let _entries = crate::steps::start(crate::steps::Step::Entries);
     let list = decode_list(cache.load(key)?.payload())?;
@@ -1058,8 +1065,9 @@ fn entries_of(cache: &Cache, key: Digest) -> Option<(Vec<Digest>, Vec<FileEntry>
             .map(|entry| decode_entry(cache.load(*entry)?.payload()))
             .collect()
     };
-    let readers = std::thread::available_parallelism()
-        .map_or(1, std::num::NonZeroUsize::get)
+    let cpus = nvs_host::process_cpus();
+    let readers = cpus
+        .len()
         .min(ENTRY_READERS)
         .min(list.len() / ENTRIES_PER_READER);
     if readers <= 1 {
@@ -1071,8 +1079,12 @@ fn entries_of(cache: &Cache, key: Digest) -> Option<(Vec<Digest>, Vec<FileEntry>
         std::thread::scope(|scope| {
             let workers: Vec<_> = list
                 .chunks(run)
-                .map(|keys| {
+                .zip(cpus)
+                .map(|(keys, cpu)| {
                     scope.spawn(move || {
+                        // A refusal leaves the reader on the caller's CPUs, which is slower and
+                        // as correct.
+                        let _ = nvs_host::pin_current_thread(*cpu);
                         let _process = nvs_runtime::budget::Detached::begin();
                         let before = nvs_diagnostics::work::so_far();
                         let entries = read(keys);

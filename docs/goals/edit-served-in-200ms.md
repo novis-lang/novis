@@ -544,12 +544,17 @@ shares a descriptor with stale `secret` bits or slots, and the hash it saves cos
 
 **A load reads its stored entries on several threads** (stage 8's own decision, under
 *Latency* over *Memory*). `entries_of` splits a list of 64 or more entries into contiguous
-runs, one per scoped thread, at most 8 and at most the machine's cores. Each reader opens the
-`Detached` bracket and hands its work counts back with `work::add`, so the counts and the
-attribution are a single thread's. A missing or bad entry in any run is a miss, as before.
-Cost: up to 8 thread stacks for the read alone, on the compile pool's or the first request's
-load; no byte is kept after it. Declined: a pool kept for the read, which holds threads
-across the idle the unload empties.
+runs, one per scoped thread, at most 8 and at most the process's CPUs. A server's load runs
+on a pinned core's pool thread, and on Linux every thread it starts shares that one CPU (a
+probe measured one reader and 117 MB of entries). So each reader pins itself to its own CPU
+of `nvs_host::process_cpus`, the list the first `cpus()` call took on the main thread before
+any worker was pinned. Each reader opens the `Detached` bracket and hands its work counts
+back with `work::add`, so the counts and the attribution are a single thread's. A missing or
+bad entry in any run is a miss, as before. Cost: up to 8 thread stacks for the read alone,
+each beside the worker of the CPU it takes; no byte is kept after it. Declined: a pool kept
+for the read, which holds threads across the idle the unload empties. The decode, two thirds
+of the read, still copies every piece's bytes and every reloc's target name; decoding into
+views of the loaded buffer is the next lever if the figure needs more.
 
 ## Stages
 
