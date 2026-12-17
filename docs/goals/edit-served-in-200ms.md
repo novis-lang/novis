@@ -42,7 +42,7 @@ stages:
     context: [website/src/content/docs/guides/production/deploy.mdx, website/src/data/changes.json, docs/examples/tools/server/nvs-reload/about.md, docs/agent/prose.md]
   - id: 10
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: join
@@ -1045,110 +1045,52 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 - [x] The newcomer review of `docs/agent/prose.md` § *A newcomer reads it*, over the `changes.json`
   entry and every page and `about.md` the goal changed, so `bun nv site --check review` is green.
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stage 9 is done (`cdc90e37ec`). Stage 10 is next; its newcomer review is already done and
-ticked. Build and clippy were green at stage 8, and stage 9 touched no code.
+Every stage is done, and the goal claims `DONE`. `bun nv close --goal edit-served-in-200ms` is
+green (351 s) on `c702b9d24b`. Build, clippy, rustfmt and rustdoc are green.
 
-- **The website.** `changes.json` has a `faster` entry for `tools:server/nvs-reload` and
-  `tools:server/what-reaches-a-running-server`, and a `fixed` entry for `tools:server/nvs-serve`
-  (`000f92050c`: a stored part's `require` runs the right file after a restart). The reload card
-  (`docs/reference/tools/25-server.md`), its `about.md` and `details.md` say a reload joins a
-  compile of the disk it sees, and a comment edit compiles one function. The deploy guide says
-  the same for `nvs reload` on save.
-- **The stale texts of other features were reread and stamped.** A reader traced each to its
-  commits: the Reflect and `Core\Test::partial` tests moved only as fixtures (recorded
-  `unseen`), `Core\DeprecatedError` already had its `fixed` entry, and the grants feature moved
-  only by a cache-key test. The editor page's four hard sentences were rewritten.
-- **Green:** `bun nv site --check stale changes review`, `bun nv proofs --gate --goal
-  edit-served-in-200ms`, `bun nv prose`.
-- **Nightly red `50017196693`** (Windows `tests 2/3`, `start_cost`
-  `a_cold_code_call_on_a_large_program_stays_within_its_counted_work`) is fixed on main by
-  `4e44743ab8`, which that run did not contain. `origin/main` is behind; it stays red until a push.
+- **Run by name and green:** `cold_memory` (20), `incremental_reload` (54) and `reload_command`
+  (25), whole; the unit tests of `work::`, `reload::` and `expr_table::`.
+- **One red, fixed at its cause** (`c8d829e9ea`): `a_body_edit_hashes_only_the_file_it_changed`
+  counted 29 at 20 files. A bisect named `5cad490fdc`, which made a look's reads count. Under
+  `validate = "hash"` the compare before the swap hashes every traced file by design, so the
+  test now runs under `mtime`. Under `mtime` it still counted 2: the look read and hashed the
+  moved file, then the compile did again. The look now keeps the moved file's text, stamp and
+  hash (`Known::fresh`), and the compile takes it with `unmark_hashed`, so it counts 1.
+- **close's other reds, fixed** (`369fe3ce54`, `ce14c29422`, `c702b9d24b`): rustfmt in
+  `expr_table.rs`, `llms-full.txt`, the reload card's stamps, the questions of three pages, five
+  chain goals with no roadmap theme, and two rustdoc links.
+- **Harvest:** each decision only this file held is now beside its code or in
+  `rule:ide/one-change-graph-answers-every-caller` (`c702b9d24b`). The driver retires the file.
+- **Nightly red `50017196693`** (Windows `tests 2/3`, `start_cost`) is fixed on main by
+  `4e44743ab8`. `origin/main` stays red until a push.
 - Wall figures from stage 8 stand: `served-watched` 194.5 ms, `served-reloaded` 164.1 ms,
   `first-after-idle` 375 ms (Linux).
 
 ### Next
 
-Stage 10, the close. This goal is not the chain's full gate unless the pack says so.
+Nothing in this goal. The driver runs the acceptance checks and retires it.
 
-- [ ] `docs/goals/edit-served-in-200ms.md:1100`: read the lists of tests that may be red below and in
-  `git show 54201b7193:docs/goals/edit-served-in-200ms.md` § *Handoff* § *Next*.
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:1`: `cargo build`, `cargo clippy --all-targets
-  -- -D warnings`, then the goal's acceptance tests by name (`reload_command`,
-  `incremental_reload`, `cold_memory` as the checks list them), and `work.rs`' and `reload.rs`'
-  unit tests, which were not run after `35266fba75`.
-- [ ] `tools/nv/cmd/close.ts:1`: `bun nv close --goal edit-served-in-200ms`, each red fixed.
-- [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:1`: before `DONE`,
-  move each decision only this file's prose holds into the reload rule or a
-  module doc, then delete the file (a reached goal is not harvested).
+- If `served-watched` turns red: `crates/nvs-cli/src/back_end.rs` (`lower`) has `lower` 32,
+  `codegen` 23 and `lowered` 15 ms for one emitted function. Split them with steps.
+- If `first-after-idle` turns red: `crates/nvs-cli/src/cache/per_file.rs` (`place_files`).
 
-Only if a wall check turns red again:
-
-- `crates/nvs-cli/src/back_end.rs:568` (`lower`): `lower` 32, `codegen` 23 and `lowered` 15 ms
-  for one emitted function. Split them with steps, as `front` and `check` were.
-- `crates/nvs-cli/src/cache/per_file.rs:1637` (`place_files`): for `first-after-idle`.
-- Still linear per round, for a later look if step times name it: `Base::all` and
-  `KeptSymbols`, `class_digest`, the `slots` map and `conforms` clone per class in `define`,
-  the code generator's `names` map and arity list, the `stub` pass per function in
-  `compile_and_store`, and `pieces`' name lookups and literal merge.
-
-Tests that may be red from `35266fba75`: a test that compares a `compile:`, `work:` or
-`--count` line whole, or a `program reloaded` record's fields whole (each has `merged` after
-`compared`); `check_command.rs`'s two lists and `work.rs`' and `reload.rs`' unit tests were
-updated, and `work.rs`' and `reload.rs`' were not run. A unit test in `expr_table.rs` that reads
-a field of a table a kept output shared (its facts are in `shared` now). The size pin
-`an_empty_table_keeps_its_rare_fields_in_no_box` is 328.
-
-Tests that may be red from `50333125ef`: none expected; the program's copy of an output has no
-reads, and nothing after `check_files`' fold reads them.
-
-Tests that may be red from `34d8e2bbc3`: a test that compares a `compile:`, `work:` or
-`--count` line whole, or a `program reloaded` record's fields whole (each has `compared` after
-`retried`); `check_command.rs`'s two lists were updated. A test that counts what an editor
-check after a body edit hashes, if it reads the compare's work.
-
-Tests that may be red from `b9fdf9d676` and `82d73d07b2`: a test that compares a `steps:`
-line whole (it has `take`, `seed`, `fold`, `surfaces`, `moved`, `records` after `front`, and
-`tables`, `signatures`, `files`, `copy` after `check`). From `2d6dc5fd2c`: a test that counts
-the `stat`s of an undone edit's look, which now `stat`s a path two traces share once.
-
-Tests that may be red from `eaed9f2aeb`: a test that compares a `program reloaded` record's
-fields whole (it has `traced` after `traces`), and a test that expects a server's manifest to
-record a missed path a write created after the compile (the manifest now records the trace's
-miss, and the compare discards that compile).
-
-Tests that may be red from `47a954f336`: a test that counts `program reloaded` records after an
-edit and an `nvs reload` (one swap now logs one record), a test that expects the first watched
-pass after a start to `stat` every file (it is narrowed now), and a test that expects an undone
-edit's look to `stat` the other trace whole.
-
-Tests that may be red from `e94e43b5a9`: a unit test that reads `nvs_host::cpus()` after a
-pinned thread called it first (the first call's list is kept for `process_cpus`; `cpus()`
-still gives the current list), and a test that compares a `steps:` line whole (it has
-`lowered=` before `parts=` and `loadview=` after `manifest=`; the unit test in `steps.rs` was
-updated and is green). A test whose store is missing one entry still misses as a whole.
-
-The lists of tests that may be red from earlier commits, `72ba853178` back to the stage 1
-commits, are unchanged. They are in the handoff of `54201b7193`:
-`git show 54201b7193:docs/goals/edit-served-in-200ms.md`, § *Handoff* § *Next*. Stage 10 reads
-them before its gate.
+Tests that may go red from `c8d829e9ea`: a test that counts `read` or `hashed` in a server's
+round after an edit (a moved file is now read once per round, by the look).
 
 ### Backlog
 
 - Decoding the stored entries into views of the loaded buffer: the decode is two thirds of
   `entries` and copies every piece's bytes and every reloc's target name (117 MB at 16 copies).
 - The first edit after the idle unload rebuilds the change graph from the store's records.
-  work-matrix counts it (a warm store, then a one-file edit), and this goal bounds no wall time
-  for it.
-- A production server's timed pass keeps its finding pass before the compile, since it has no
-  events.
-- A lend to a stub callee, or to a callee a stub calls, still lowers the whole program. Lowering
-  the callee's file too would close it. No tree measured so far has one.
-- `nvs test --watch` and the editor could take a kept walk too, with the marked files in place
-  of the round's `confirmed` set. No check reads their `entries` column yet.
+- A lend to a stub callee, or to a callee a stub calls, still lowers the whole program.
+- `nvs test --watch` and the editor could take a kept walk too.
+- Still linear per round: `Base::all` and `KeptSymbols`, `class_digest`, the `slots` map and
+  `conforms` clone per class in `define`, the code generator's `names` map and arity list, the
+  `stub` pass per function in `compile_and_store`, and `pieces`' name lookups and literal merge.
