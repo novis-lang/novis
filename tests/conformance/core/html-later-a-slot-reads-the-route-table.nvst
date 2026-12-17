@@ -1,0 +1,62 @@
+--TEST--
+Inside a `Core\Html::later` slot, a method reference passed as a value finds its route: `Core\Router::url` and `Core\Router::urlSigned` through a `#[Core\Router\Target]` parameter return the link, and `Core\Router::match`, `Match::is` and `Match::attribute` read the route table as the main script does -- `rule:core-classes/html-later`, `rule:routing/a-route-target-parameter-is-checked-like-a-link`
+--FILE--
+<?nvs
+// covers: Core\Html::later, Core\Router::url, Core\Router::urlSigned, Core\Router::match
+attribute Cache on method { seconds: int }
+
+final class Shop {
+    #[Core\Route(path: "/shop", method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    #[Cache(seconds: 60)]
+    public static function index(): void {
+        echo "main: ", Shop::describe(), "\n";
+        echo Core\Html::later(fn(): void => { echo "slot: ", Shop::describe(), "\n"; });
+    }
+
+    #[Core\Route(path: "/shop/{id}", method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public static function show(uint $id): void {
+        echo "show";
+    }
+
+    // The route reaches `url` and `urlSigned` as a variable.
+    public static function link(#[Core\Router\Target] callable $route, #[Core\Router\Params] array<mixed> $params): string {
+        array<secret bytes> $ring = [Core\Bytes::fill(32, 65)];
+        string $plain = Core\Router::url($route, $params);
+        string $signed = Core\Router::urlSigned($route, $params, {keys: $ring, until: null});
+        return $plain . " " . (Core\Str::before($signed, "?") as string);
+    }
+
+    public static function describe(): string {
+        var $found = Core\Router::match(Core\Http\Method::Get, "/shop/4");
+        var $here = Core\Request::route();
+        var $cache = $here == null ? null : $here->attribute<Cache>();
+        return Shop::link(Shop::show, ["id" => 4])
+            . " match=" . ($found == null ? "null" : ($found->is(Shop::show) ? "show" : "other"))
+            . " cache=" . ($cache == null ? "null" : $cache->seconds as string);
+    }
+}
+
+class Gate implements Core\Router\Gate {
+    public function allows(Core\Router\Match $route): bool {
+        return true;
+    }
+
+    public function refused(Core\Router\Refusal $reason, ?Core\Router\Match $route): void {
+        echo "refused";
+    }
+
+    public function failed(?Core\Router\Match $route, ?Throwable $error): void {
+        echo "failed: ", $error == null ? "" : $error->message;
+    }
+}
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    Core\Router::dispatch(new Gate());
+} else {
+    echo Core\Test::request(Core\Http\Method::Get, "/shop")->body();
+}
+--EXPECT--
+main: /shop/4 /shop/4 match=show cache=60
+slot: /shop/4 /shop/4 match=show cache=60

@@ -1,0 +1,31 @@
+--TEST--
+A task `Core\Task::all` starts reads the program's route table: `Core\Router::url` through a `#[Core\Router\Target]` parameter returns the link, and `Core\Router::match` finds the route, as in the main script -- `rule:routing/a-route-target-parameter-is-checked-like-a-link`
+--FILE--
+<?nvs
+// covers: Core\Task::all, Core\Router::url, Core\Router::match
+class Shop {
+    #[Core\Route(path: "/shop/{id}", method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public static function show(uint $id): string { return "show"; }
+}
+
+class Links {
+    // The route reaches `url` as a variable.
+    public static function entry(#[Core\Router\Target] callable $route, #[Core\Router\Params] array<mixed> $params): string {
+        return Core\Router::url($route, $params);
+    }
+
+    public static function describe(): string {
+        var $found = Core\Router::match(Core\Http\Method::Get, "/shop/4");
+        return Links::entry(Shop::show, ["id" => 4]) . " match=" . ($found == null ? "null" : "found");
+    }
+}
+
+echo "main: ", Links::describe(), "\n";
+var $answers = Core\Task::all({
+    first: fn(): string => Links::describe(),
+});
+echo "task: ", $answers->first, "\n";
+--EXPECT--
+main: /shop/4 match=found
+task: /shop/4 match=found

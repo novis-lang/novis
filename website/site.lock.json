@@ -1155,7 +1155,7 @@
     "Core\\Html::join": "b7472bf3f8aee711"
   },
   "docs/examples/core/Html/later/about.md": {
-    "Core\\Html::later": "095acb9dc5cdd0da"
+    "Core\\Html::later": "5857f948da0ac43c"
   },
   "docs/examples/core/Html/mergeAttributes/about.md": {
     "Core\\Html::mergeAttributes": "0394e774887e89e2"
@@ -2856,7 +2856,7 @@
     "Core\\Router::dispatch": "8a72576ba6b61f1d"
   },
   "docs/examples/core/Router/match/about.md": {
-    "Core\\Router::match": "0122f4a3ff654d13"
+    "Core\\Router::match": "e7ccc951e9952b38"
   },
   "docs/examples/core/Router/methodsFor/about.md": {
     "Core\\Router::methodsFor": "3e2da7f38607df03"
@@ -2865,13 +2865,13 @@
     "Core\\Router::signedRoute": "0d6e9f6debf0b4c5"
   },
   "docs/examples/core/Router/url/about.md": {
-    "Core\\Router::url": "120187f4dacaf519"
+    "Core\\Router::url": "0d193c8f41a9ba0b"
   },
   "docs/examples/core/Router/urlAbsolute/about.md": {
     "Core\\Router::urlAbsolute": "b5dcc0ba90f52b16"
   },
   "docs/examples/core/Router/urlSigned/about.md": {
-    "Core\\Router::urlSigned": "97fad8c8e165f023"
+    "Core\\Router::urlSigned": "c706ebe5414284ec"
   },
   "docs/examples/core/Router-Match/access/about.md": {
     "Core\\Router\\Match::access": "c603aacccbb6e7ba"
@@ -3183,7 +3183,7 @@
     "Core\\Taint::assertTrustedBytes": "d94f27b05a080b28"
   },
   "docs/examples/core/Task/all/about.md": {
-    "Core\\Task::all": "4340d0af706dbc97"
+    "Core\\Task::all": "725ebd65918ee560"
   },
   "docs/examples/core/Task/map/about.md": {
     "Core\\Task::map": "77aa21a645bbae7f"
@@ -6590,7 +6590,7 @@
     "Core\\Html::join": "b0845cbcd48c5e51"
   },
   "help:Core\\Html::later": {
-    "Core\\Html::later": "dfe0c7e099d4b14e"
+    "Core\\Html::later": "a3deda0cec870561"
   },
   "help:Core\\Html::mergeAttributes": {
     "Core\\Html::mergeAttributes": "a35770c3c0bd941e"
@@ -8354,7 +8354,7 @@
     "Core\\Router::dispatch": "6eee7a5a5cf8eb88"
   },
   "help:Core\\Router::match": {
-    "Core\\Router::match": "ea424a78d8c2290f"
+    "Core\\Router::match": "8258868a5ebd29e4"
   },
   "help:Core\\Router::methodsFor": {
     "Core\\Router::methodsFor": "94b71efcf44eebfc"
@@ -8363,13 +8363,13 @@
     "Core\\Router::signedRoute": "a4f9da9f9ab29d1d"
   },
   "help:Core\\Router::url": {
-    "Core\\Router::url": "da8d1a4126f06759"
+    "Core\\Router::url": "69c38478fed407c3"
   },
   "help:Core\\Router::urlAbsolute": {
     "Core\\Router::urlAbsolute": "4655170b08d1b6f7"
   },
   "help:Core\\Router::urlSigned": {
-    "Core\\Router::urlSigned": "2c6b2f2ae14919b5"
+    "Core\\Router::urlSigned": "e9fbfd704b0a465e"
   },
   "help:Core\\Router\\Gate": {
     "Core\\Router\\Gate": "2a2339e9e2ff6e85"
@@ -8699,7 +8699,7 @@
     "Core\\Taint::assertTrustedBytes": "e0266db1b83deade"
   },
   "help:Core\\Task::all": {
-    "Core\\Task::all": "11fc068e30575e37"
+    "Core\\Task::all": "247109f22f9ee349"
   },
   "help:Core\\Task::map": {
     "Core\\Task::map": "350091e6231502e0"

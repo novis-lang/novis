@@ -4,6 +4,18 @@
       "kind": "fixed",
       "breaking": false,
       "features": [
+        "Core\\Router::url",
+        "Core\\Router::urlSigned",
+        "Core\\Router::match",
+        "Core\\Html::later",
+        "Core\\Task::all"
+      ],
+      "text": "Code that runs in a `Core\\Html::later` function or in a task now finds the routes of the program. Before, `Core\\Router::url` and `Core\\Router::urlSigned` threw an error there when the method came in a variable or a parameter. `Core\\Router::match` returned `null` there."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
         "directive:errors.deprecated",
         "Core\\DeprecatedError"
       ],
@@ -1344,10 +1356,6 @@
     },
     "Core\\Taint::assertTrustedBytes": {
       "hash": "12c528a5a987194a",
-      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
-    },
-    "Core\\Task::all": {
-      "hash": "570f1c916b311c65",
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
     },
     "Core\\Task::map": {
