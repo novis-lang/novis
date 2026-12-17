@@ -717,8 +717,13 @@ mod tests {
 
     /// The public methods of a table that record no read, each with its
     /// reason.
-    const UNRECORDED: [(&str, &str, &str); 14] = [
+    const UNRECORDED: [(&str, &str, &str); 15] = [
         ("ClassGraph", "insert", "a write, which no walk makes"),
+        (
+            "SymbolTable",
+            "set_decl_span",
+            "a write, which no walk makes",
+        ),
         ("SymbolTable", "new", "makes an empty table"),
         ("SymbolTable", "declare", "a write, which no walk makes"),
         (

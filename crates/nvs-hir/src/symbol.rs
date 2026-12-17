@@ -320,10 +320,17 @@ impl SymbolTable {
         self.by_name.values()
     }
 
-    /// Every declaration written in `file`, in no fixed order. It records no
-    /// read: a kept resolution reads it to splice a file's spans
-    /// ([`crate::KeptWalk`]), and no check does.
+    /// Every declaration written in `file`, in no fixed order. A kept
+    /// resolution reads it to splice a file's spans ([`crate::KeptWalk`]),
+    /// where nothing records. It records a read of every class, because which
+    /// classes a file declares is a question about every class.
     pub(crate) fn declared_in(&self, file: SourceId) -> impl Iterator<Item = &Symbol> {
+        self.record_every_class();
+        self.written_in(file)
+    }
+
+    /// [`Self::declared_in`], recording nothing.
+    fn written_in(&self, file: SourceId) -> impl Iterator<Item = &Symbol> {
         self.by_name
             .values()
             .filter(move |symbol| symbol.decl_span.file == file)
@@ -336,7 +343,7 @@ impl SymbolTable {
     /// file another file's diagnostics point into.
     #[must_use]
     pub fn named_in(&self, file: SourceId) -> Option<&QName> {
-        self.declared_in(file)
+        self.written_in(file)
             .map(|symbol| &symbol.qname)
             .min_by(|a, b| a.as_str().cmp(b.as_str()))
     }

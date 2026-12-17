@@ -196,9 +196,12 @@ impl AliasTable {
     }
 
     /// Whether `file` declares an alias or an attribute this table has. Each
-    /// declaration's body has a site, so the sites name every such file.
+    /// declaration's body has a site, so the sites name every such file. It
+    /// records a read of every class, because the answer depends on every
+    /// file's declarations.
     #[must_use]
     pub fn names_file(&self, file: nvs_diagnostics::SourceId) -> bool {
+        self.record_every_class();
         self.sites.keys().any(|span| span.file == file)
             || self
                 .attributes
