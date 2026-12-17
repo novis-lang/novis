@@ -292,7 +292,7 @@ pub struct ClassLayout {
 /// `Core\Reflect\ClassInfo::attributes` names the attach sites of a class the
 /// checker never saw, so what it needs is owned data on the descriptor. The
 /// payload's values are the checker's, and [`Self::fields`] says how.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Hash)]
 pub struct ClassAttribute {
     /// The member the attribute is written on — the **empty string** for the
     /// class or interface declaration itself.
@@ -358,7 +358,7 @@ pub struct ClassAttribute {
 /// are as much a fact about the class as any other constant's — and only the
 /// value is missing, which `Core\Reflect\ClassInfo::constant` reports as the
 /// bound it is rather than as a name it does not know.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Hash)]
 pub struct ClassConstant {
     /// The constant's name, as its declaration writes it — no class qualifier
     /// and no `::`.

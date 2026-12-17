@@ -615,7 +615,7 @@ pub struct StaticProp {
 /// no descriptor exists until `nvs-codegen` builds the unit's classes. That
 /// pass resolves [`Self::Class`] to `nvs_runtime::FieldDefault::Class`, so the
 /// run time never sees a class by name.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Hash)]
 pub enum PropertyDefault {
     /// Every default but a class reference.
     Value(nvs_types::FieldDefault),
@@ -920,7 +920,7 @@ pub struct Class {
 /// [`Class::field_checks`]. `nvs-codegen` converts it to
 /// `nvs_runtime::SlotCheck`, arm for arm, with each [`Self::Repr`] turned
 /// into its tag.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum SlotCheck {
     /// Any value: `mixed`, or a type with no run-time form to compare against.
     Any,

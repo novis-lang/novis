@@ -1232,7 +1232,7 @@ pub struct FoundRow {
 ///
 /// The descriptor belongs to the same unit as the default that names it, so
 /// it lives as long as every instance and every static slot that reads it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ClassAddr(usize);
 
 impl ClassAddr {
@@ -1240,6 +1240,33 @@ impl ClassAddr {
     #[must_use]
     pub fn of(desc: *const ClassDesc) -> Self {
         Self(desc.expose_provenance())
+    }
+}
+
+/// Hashes a [`Self::Float`] by its bits, so `0.0` and `-0.0` hash apart, and a
+/// [`FoundRow`]'s built row by its address. The hash is for a digest of a class's
+/// facts (`nvs-codegen`'s `class_digest`), where the two zeros are two defaults.
+impl std::hash::Hash for FieldDefault {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        std::mem::discriminant(self).hash(state);
+        match self {
+            Self::EmptyArray | Self::Null | Self::Unset => {}
+            Self::Bool(value) => value.hash(state),
+            Self::Int(value) | Self::EnumInt(value) => value.hash(state),
+            Self::Uint(value) | Self::EnumUint(value) => value.hash(state),
+            Self::Float(value) => value.to_bits().hash(state),
+            Self::Decimal(value) => value.hash(state),
+            Self::Str(text) => text.hash(state),
+            Self::Array(entries) => entries.hash(state),
+            Self::Class(class) => class.hash(state),
+            Self::Found(row) => {
+                row.name.hash(state);
+                row.built
+                    .as_ref()
+                    .map(|built| std::sync::Arc::as_ptr(built).addr())
+                    .hash(state);
+            }
+        }
     }
 }
 
@@ -1305,7 +1332,7 @@ impl FieldDefault {
 /// Deliberately **not** `#[non_exhaustive]`: a variant added here is a wire
 /// type gained, and every decoder in the workspace should stop compiling until
 /// it has a case for it.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum CodecTy {
     /// `bool`.
     Bool,
@@ -1399,7 +1426,7 @@ pub enum CodecTy {
 /// indistinguishable from its backing integer by the time it is a [`Value`];
 /// a document holding an integer no case declares is a bad document, reported
 /// as one of `rule:core-classes/derive-reports-every-field`'s issues rather than as a fault.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Hash)]
 pub struct EnumCases {
     /// Whether the enum is `uint`-backed, which is the whole of what decides
     /// between a [`Value::int`] and a [`Value::uint`] on a hit.
@@ -1428,7 +1455,7 @@ pub struct EnumCases {
 /// **What it spends**, per `rule:programs/memory-priority`: one list per field
 /// in the unit's own descriptor, O(declarations), and one membership test per
 /// decoded field. Nothing per object.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum AllowedValues {
     /// A set of single-value `string` types, each as its cooked text.
     Str(Vec<String>),
@@ -1782,7 +1809,7 @@ pub struct AttributeDesc {
 /// **What it spends**, per `rule:programs/memory-priority`: one allocation per
 /// nesting level of a list field, in the compiled unit's own descriptor —
 /// O(declarations in the program), never per request and never per document.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct CodecElement {
     /// The element's wire type.
     pub ty: CodecTy,
@@ -1857,7 +1884,7 @@ impl CodecElement {
 /// and constructor indices in, `nvs-codegen` copies it here — so a field
 /// added to the wire contract cannot reach the runtime under a different
 /// shape than it left the checker.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Hash)]
 pub struct CodecField {
     /// The JSON key: the property's own name, or `#[Json\Field(name: "…")]`.
     pub key: String,

@@ -282,6 +282,36 @@ pub enum ConstArg {
     Array(Vec<(String, ConstArg)>),
 }
 
+/// Hashes a [`Self::Float`] by its bits, so `0.0` and `-0.0` hash apart. They
+/// compare equal, so a map keyed by a `ConstArg` would see two keys. Nothing keys
+/// a map by one: the hash is for a digest of a class's facts, where the two
+/// zeros are two defaults (`nvs-codegen`'s `class_digest`).
+impl std::hash::Hash for ConstArg {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        std::mem::discriminant(self).hash(state);
+        match self {
+            Self::Null | Self::NeverWritten | Self::EmptyArray => {}
+            Self::Bool(value) => value.hash(state),
+            Self::Int(value) | Self::EnumInt(value) => value.hash(state),
+            Self::Uint(value) | Self::EnumUint(value) => value.hash(state),
+            Self::Float(value) => value.to_bits().hash(state),
+            Self::Decimal {
+                negative,
+                mantissa,
+                scale,
+            } => (negative, mantissa, scale).hash(state),
+            Self::Str(text) => text.hash(state),
+            Self::ClassRef(name) => name.hash(state),
+            Self::Bytes(bytes) => bytes.hash(state),
+            Self::Options(fields)
+            | Self::RequiredShape(fields)
+            | Self::Shape(fields)
+            | Self::Array(fields) => fields.hash(state),
+            Self::Built { symbol, args } => (symbol, args).hash(state),
+        }
+    }
+}
+
 impl ConstArg {
     /// One enum case, under the variant its backing type gives it.
     #[must_use]

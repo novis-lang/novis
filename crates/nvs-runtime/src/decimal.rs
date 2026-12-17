@@ -85,7 +85,7 @@ fn pow10(n: u32) -> Option<u128> {
 ///
 /// The value is `(-1)^negative × mantissa × 10^-scale`. Zero is always
 /// non-negative: there is no `-0` a program can observe, unlike `float`.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct Decimal {
     negative: bool,
     scale: u8,

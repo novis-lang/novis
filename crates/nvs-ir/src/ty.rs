@@ -40,7 +40,7 @@
 //! into it, narrow out of it and test it.
 
 /// One IR value's representation.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 #[non_exhaustive]
 pub enum Ty {
     /// `bool`.
@@ -377,7 +377,7 @@ pub enum Ty {
 ///
 /// A second, two-variant enum rather than `Ty::EnumInt`/`Ty::EnumUint` so that
 /// every "is this an enum at all" test stays one pattern.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum EnumRepr {
     /// An `int`-backed enum.
     Int,
