@@ -5130,7 +5130,7 @@
     "tools:server/mounts-which-file-answers-a-request": "2d0365173f3f9c55"
   },
   "docs/examples/tools/server/nvs-reload/about.md": {
-    "tools:server/nvs-reload": "9d8135b0612a9ff0"
+    "tools:server/nvs-reload": "acf60299f6cd599b"
   },
   "docs/examples/tools/server/nvs-serve/about.md": {
     "tools:server/nvs-serve": "c3ed71be714402a5"
@@ -10592,7 +10592,7 @@
     "tools:server/mounts-which-file-answers-a-request": "740761033c60fc36"
   },
   "help:tools:server/nvs-reload": {
-    "tools:server/nvs-reload": "e8a657b06be65e5f"
+    "tools:server/nvs-reload": "1ad2c19ec5034619"
   },
   "help:tools:server/nvs-serve": {
     "tools:server/nvs-serve": "a5fe4110423576a2"

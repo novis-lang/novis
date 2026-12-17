@@ -1,6 +1,8 @@
 {
   "comment": "The public roadmap. `bun nv site --check roadmap` keeps it in step with the goal chain, and `bun nv site --roadmap` copies it into README.md. `internal` lists the goals that are not public work.",
-  "internal": [],
+  "internal": [
+    "release-backlog"
+  ],
   "themes": [
     {
       "title": "Faster reloads",
@@ -21,6 +23,28 @@
       "text": "An `autoload` line can give a `routePath` template. The editor and `nvs code fill-paths` use it to write the path of every route in that folder. When you rename or move a route, its old path redirects to the new one with a 308.",
       "goals": [
         "route-path-rules"
+      ]
+    },
+    {
+      "title": "Route links in every file",
+      "text": "The editor checks a link to a route also when the route is in a file it does not load.",
+      "goals": [
+        "left-out-routes"
+      ]
+    },
+    {
+      "title": "Zip archives as streams",
+      "text": "`Core\\Zip` reads an entry of any size as a stream, to your program or to disk, under a size limit of its own. A program can also write a zip archive as a stream.",
+      "goals": [
+        "zip-streams-large-entries",
+        "zip-writer"
+      ]
+    },
+    {
+      "title": "Property changes",
+      "text": "A class can run code when the value of one of its properties really changed.",
+      "goals": [
+        "property-changes"
       ]
     }
   ]

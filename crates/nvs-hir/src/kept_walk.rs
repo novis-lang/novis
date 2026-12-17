@@ -2,7 +2,7 @@
 //! the walk read is spliced in place of a second walk.
 //!
 //! [`crate::resolve_program_kept`] walks a program and gives each file's
-//! [`WalkShape`]. [`KeptWalk`] keeps that result. When one file's text moved,
+//! [`crate::WalkShape`]. [`KeptWalk`] keeps that result. When one file's text moved,
 //! [`KeptWalk::splice`] decides whether a fresh walk would load the same
 //! files in the same order and build the same tables. Then only that file's
 //! spans differ, and the splice replaces them, table by table:
@@ -26,7 +26,7 @@
 //! [`KeptWalk::splice`] returns `false`, and the caller walks the program
 //! again, where:
 //!
-//! - the file's [`WalkShape`] moved: a class name it uses, a `require` path, a
+//! - the file's [`crate::WalkShape`] moved: a class name it uses, a `require` path, a
 //!   foldable constant, or a call that asks for the scan;
 //! - the file declares an `autoload`, which has no shape;
 //! - the file declares other symbols, imports other names, or declares other
