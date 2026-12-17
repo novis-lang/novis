@@ -419,22 +419,8 @@ pub struct Unit {
     /// `rule:programs/memory-priority`'s trade in the direction it is meant to
     /// go.
     classes: std::sync::Arc<nvs_runtime::ClassTable>,
-    entries: FxHashMap<String, *const u8>,
-    /// Every compiled function's declared shape, by the same name as
-    /// [`Unit::entries`] — moved out of the builder rather than dropped with
-    /// it, so [`Unit::call_static`] can check an argument count against the
-    /// arity the callee was compiled with.
-    ///
-    /// It is a move and not a copy: the builder filled this map in its
-    /// declaration pass and has no reader left after
-    /// [`UnitBuilder::bind_method_tables`], so what this costs is the map's own
-    /// bytes living as long as the `Unit` instead of being freed at
-    /// `finish` — one `MethodShape` and one `String` key per compiled function,
-    /// per unit. That buys a hand caller a refusal where it would otherwise
-    /// read slots the callee's frame does not own, which is
-    /// `rule:programs/memory-priority`'s trade in the
-    /// direction it is meant to go.
-    shapes: FxHashMap<String, MethodShape>,
+    /// Every compiled function's address and declared arity, by its name ([`Functions`]).
+    functions: Functions,
     /// This unit's static-property initializers, in the slot order the
     /// compiled code baked in — `nvs_ir::ir::Program::statics`' own order.
     /// Handed to a context by [`Unit::install_in`].
@@ -455,7 +441,7 @@ pub struct Unit {
     /// [`None`] for code placed as one mapping.
     calls: Option<Arc<[usize]>>,
     /// Under the debug switch, each function's slot table by the same name as
-    /// [`Unit::entries`], and empty without it — see [`Unit::debug_slots`].
+    /// [`Unit::functions`], and empty without it — see [`Unit::debug_slots`].
     debug_slots: FxHashMap<String, Vec<nvs_ir::ir::DebugSlot>>,
     /// Under the debug switch, the armed byte of every stop site — see
     /// [`Unit::debug_sites`]. The code pages keep a second handle, because
@@ -476,6 +462,62 @@ pub struct Unit {
     /// Every copy the ownership pass kept, as [`Program::copies`] lists them
     /// — see [`Unit::copies`].
     copies: Box<[nvs_ir::copies::KeptCopy]>,
+}
+
+/// A [`Unit`]'s functions by name: where each was placed and the arity it was compiled with, so
+/// [`Unit::call_static`] can check an argument count against it.
+enum Functions {
+    /// A unit compiled in process: each address and shape, read off the module at `finish`.
+    ///
+    /// **What it spends:** one `String` key and one address, and one key and one `MethodShape`,
+    /// per compiled function, per unit. The builder filled the shapes in its declaration pass,
+    /// so they are moved here and not copied.
+    Jit {
+        entries: FxHashMap<String, *const u8>,
+        shapes: FxHashMap<String, MethodShape>,
+    },
+    /// A unit placed from pieces: each function's index by its name, and its arity by index.
+    /// An address is asked of the placed code when it is looked up, so a compile builds no map
+    /// of addresses and copies no name.
+    ///
+    /// **What it spends:** the name map the code generator built for the compile, which shares
+    /// the program's names, and 4 bytes per function, per unit. A lookup costs one map lookup
+    /// and [`Placed::address_of`], once per program swap or per hand call, never per request.
+    Placed {
+        names: FxHashMap<Arc<str>, usize>,
+        arities: Box<[u32]>,
+        code: Arc<dyn Placed>,
+    },
+}
+
+impl Functions {
+    /// The address of the function `name`, or `None` for a function this unit did not compile.
+    fn address(&self, name: &str) -> Option<*const u8> {
+        match self {
+            Self::Jit { entries, .. } => entries.get(name).copied(),
+            Self::Placed { names, code, .. } => code.address_of(*names.get(name)?, name),
+        }
+    }
+
+    /// The declared arity of the function `name`.
+    fn arity(&self, name: &str) -> Option<u32> {
+        match self {
+            Self::Jit { shapes, .. } => shapes.get(name).map(|shape| shape.arity),
+            Self::Placed { names, arities, .. } => arities.get(*names.get(name)?).copied(),
+        }
+    }
+
+    /// Every compiled function's name, in no order.
+    fn names(&self) -> Vec<&str> {
+        match self {
+            Self::Jit { entries, .. } => entries.keys().map(String::as_str).collect(),
+            Self::Placed { names, code, .. } => names
+                .iter()
+                .filter(|(name, index)| code.address_of(**index, name).is_some())
+                .map(|(name, _)| &**name)
+                .collect(),
+        }
+    }
 }
 
 /// Every extension class a call in `program` names, sorted and each once: the classes of its
@@ -880,7 +922,7 @@ pub fn make_executable(pages: MmapMut) -> std::io::Result<Mmap> {
     reason = "the two auto traits are blocked only by addresses into pages the unit's \
               class table keeps mapped; the paragraph above is the argument"
 )]
-// SAFETY: see the doc comment above — every address in `entries` points into
+// SAFETY: see the doc comment above — every address in `functions` points into
 // pages the `classes` table keeps mapped for at least the unit's whole life.
 unsafe impl Send for Unit {}
 
@@ -894,7 +936,7 @@ unsafe impl Sync for Unit {}
 
 impl std::fmt::Debug for Unit {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let mut names: Vec<&str> = self.entries.keys().map(String::as_str).collect();
+        let mut names = self.functions.names();
         names.sort_unstable();
         f.debug_struct("Unit").field("functions", &names).finish()
     }
@@ -1009,7 +1051,7 @@ impl Unit {
     /// receiver slot.
     #[must_use]
     pub fn has_function(&self, name: &str) -> bool {
-        self.entries.contains_key(name)
+        self.functions.address(name).is_some()
     }
 
     /// The slot table of the function `name`, when the unit was lowered under
@@ -1095,7 +1137,7 @@ impl Unit {
                   `finalize_definitions` has made its pages executable"
     )]
     pub fn raw_function(&self, name: &str) -> Option<NvsFn> {
-        let code = *self.entries.get(name)?;
+        let code = self.functions.address(name)?;
         Some(unsafe { std::mem::transmute::<*const u8, NvsFn>(code) })
     }
 
@@ -1233,9 +1275,8 @@ impl Unit {
         let class = called;
         let label = format!("{declared}::{method}");
         let target = self.raw_function(&label)?;
-        // Both maps are filled per compiled function and `shapes` in the
-        // earlier pass, so a hit in one is a hit in the other.
-        let arity = self.shapes.get(&label)?.arity;
+        // Both are recorded per compiled function, so a hit in one is a hit in the other.
+        let arity = self.functions.arity(&label)?;
         assert_eq!(
             usize::try_from(arity).unwrap_or(usize::MAX),
             args.len(),
@@ -1761,7 +1802,11 @@ pub fn compile_pieces_placed(
         emitted: unit.emitted,
         compiled: unit.pieces.take().unwrap_or_default(),
         literals,
-        descriptors: Some(Descriptors::with(program, classes)),
+        descriptors: Some(Descriptors::with(
+            program,
+            classes,
+            Some(std::mem::take(&mut unit.names)),
+        )),
     })
 }
 
@@ -1803,13 +1848,17 @@ pub struct Descriptors {
     /// wiring that turns placed pages into a [`Unit`] is what reads it next.
     classes: Classes,
     /// Every function the program declares, by its Novis label, to its index in
-    /// `nvs_ir::Program::functions` and the shape a
-    /// [`nvs_runtime::MethodRow`] carries. Both halves are read once, by
-    /// [`Self::bind`], and both are recorded in the one walk that saw the
-    /// function — so a row's address and its arity cannot come to describe two
-    /// different callees, exactly as `UnitBuilder::shapes` guarantees on the
-    /// JIT path.
-    functions: FxHashMap<String, (usize, MethodShape)>,
+    /// `nvs_ir::Program::functions`. The code generator's own map where it ran
+    /// (`UnitBuilder::names`), so the names are the program's and none is copied.
+    /// **Memory:** one entry per function, for one compile and the unit's life.
+    functions: FxHashMap<Arc<str>, usize>,
+    /// The shape a [`nvs_runtime::MethodRow`] carries, by function index, for each
+    /// function a method row of a class built anew names. [`Self::bind`] reads it. A shared
+    /// class writes no row, so a body edit builds a shape for its own classes' methods alone.
+    shapes: FxHashMap<usize, MethodShape>,
+    /// Each function's declared arity, by index, for [`Unit::call_static`].
+    /// **Memory:** 4 bytes per function, for the unit's life.
+    arities: Box<[u32]>,
     /// The program's static-property initializers, in the slot order
     /// `nvs_ir::ir::Program::statics` carries and the payload's code baked in —
     /// [`Unit::statics`]'s own contents, read off the IR here for the reason
@@ -1861,6 +1910,7 @@ impl Descriptors {
                 &program.enums,
                 &pieces::Layouts::default(),
             ),
+            None,
         )
     }
 
@@ -1964,8 +2014,12 @@ impl Descriptors {
     }
 
     /// The table of `program` around `classes`, which [`Classes::build`] built from the same
-    /// program.
-    fn with(program: &Program, classes: Classes) -> Self {
+    /// program, and `names`, each function's index by its name, where the caller has it.
+    fn with(
+        program: &Program,
+        classes: Classes,
+        names: Option<FxHashMap<Arc<str>, usize>>,
+    ) -> Self {
         let bases = Base::all(program).unwrap_or_default();
         let by_symbol = classes
             .descriptors()
@@ -1979,17 +2033,36 @@ impl Descriptors {
             )
             .chain(core_desc_symbols())
             .collect();
-        let functions = program
+        let functions = names.unwrap_or_else(|| {
+            program
+                .functions
+                .iter()
+                .enumerate()
+                .map(|(index, function)| (Arc::clone(&function.name), index))
+                .collect()
+        });
+        let arities = program
             .functions
             .iter()
-            .enumerate()
-            .map(|(index, function)| {
-                (
-                    function.name.to_string(),
-                    (index, MethodShape::of_function(function)),
-                )
+            .map(|function| {
+                u32::try_from(function.params.len().saturating_sub(1)).unwrap_or(u32::MAX)
             })
             .collect();
+        let mut shapes = FxHashMap::default();
+        let mut label = String::new();
+        for entry in classes.by_label.values().filter(|entry| !entry.shared) {
+            for (method, declaring, ..) in &entry.methods {
+                label.clear();
+                label.push_str(declaring);
+                label.push_str("::");
+                label.push_str(method);
+                if let Some(&index) = functions.get(label.as_str()) {
+                    shapes
+                        .entry(index)
+                        .or_insert_with(|| MethodShape::of_function(&program.functions[index]));
+                }
+            }
+        }
         let statics = program
             .statics
             .iter()
@@ -2006,6 +2079,8 @@ impl Descriptors {
             classes,
             by_symbol,
             functions,
+            shapes,
+            arities,
             statics,
             constant_arrays,
             extension_classes: extension_classes(program),
@@ -2041,7 +2116,7 @@ impl Descriptors {
             .into_iter()
             .find_map(|kind| Some((kind, symbol.strip_prefix(kind.prefix())?)))?;
         let name = unmangled(mangled)?;
-        let (index, _) = self.functions.get(name.as_str())?;
+        let index = self.functions.get(name.as_str())?;
         let number = usize::try_from(self.bases.get(*index)?.get(kind)).ok()?;
         Some(std::ptr::without_provenance(number))
     }
@@ -2067,6 +2142,7 @@ impl Descriptors {
     /// the call correct regardless.
     pub fn bind(&mut self, code: &dyn Placed) {
         let functions = &self.functions;
+        let shapes = &self.shapes;
         let ids = &self.classes.ids;
         // Under sharing, each class built anew records the functions its rows name.
         let record = self.classes.sharing;
@@ -2089,7 +2165,8 @@ impl Descriptors {
                         label.push_str(declaring);
                         label.push_str("::");
                         label.push_str(method);
-                        let (index, shape) = functions.get(label.as_str())?;
+                        let index = functions.get(label.as_str())?;
+                        let shape = shapes.get(index)?;
                         if record {
                             reached.push(*index);
                         }
@@ -2126,7 +2203,7 @@ impl Descriptors {
                 .hooks
                 .iter()
                 .filter_map(|(property, label, set)| {
-                    let (index, _) = functions.get(label)?;
+                    let index = functions.get(label.as_str())?;
                     if record {
                         reached.push(*index);
                     }
@@ -2183,25 +2260,20 @@ impl Descriptors {
     ) -> (Unit, ClassRows) {
         self.bind(code.as_ref());
         let rows = std::mem::take(&mut self.classes.rows);
-        // Each label and shape moves into the unit, and only the entry map's key is a copy.
-        let functions = std::mem::take(&mut self.functions);
-        let mut entries =
-            FxHashMap::with_capacity_and_hasher(functions.len(), rustc_hash::FxBuildHasher);
-        let mut shapes =
-            FxHashMap::with_capacity_and_hasher(functions.len(), rustc_hash::FxBuildHasher);
-        for (label, (index, shape)) in functions {
-            if let Some(address) = code.address_of(index, &label) {
-                entries.insert(label.clone(), address);
-            }
-            shapes.insert(label, shape);
-        }
         let calls = code.calls();
+        let code: Arc<dyn Placed> = Arc::from(code);
+        // The unit asks the code for each address it is asked for, so the name map moves in
+        // and no map of addresses is built.
+        let functions = Functions::Placed {
+            names: std::mem::take(&mut self.functions),
+            arities: std::mem::take(&mut self.arities),
+            code: Arc::clone(&code),
+        };
         self.classes.table.keep_code(Arc::new(code));
         nvs_stdlib::build_descriptions_sharing(&mut self.classes.table, prior);
         let unit = Unit {
             classes: std::sync::Arc::new(self.classes.table),
-            entries,
-            shapes,
+            functions,
             statics: self.statics,
             constant_arrays: self.constant_arrays,
             calls,
@@ -4933,8 +5005,10 @@ impl UnitBuilder<JitPages> {
         nvs_stdlib::build_descriptions(&mut self.classes.table);
         Ok(Unit {
             classes: std::sync::Arc::new(self.classes.table),
-            entries,
-            shapes: self.shapes,
+            functions: Functions::Jit {
+                entries,
+                shapes: self.shapes,
+            },
             statics: self.static_defaults.into(),
             constant_arrays: Arc::clone(self.constants.recipes()),
             calls: None,
