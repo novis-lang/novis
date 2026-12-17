@@ -841,9 +841,10 @@ lowering and the code generator.
 - [ ] `crates/nvs-codegen/src/lib.rs:1966` (`into_unit`): the method tables, the entry and shape
   maps and the class descriptions are built over the whole program on every edit, the `bind`
   step, 39 ms on the same edit. They are kept per program and updated for the changed files.
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:1209` (`place_files`): the string maps and the call table
+- [x] `crates/nvs-cli/src/cache/per_file.rs:1209` (`place_files`): the string maps and the call table
   kept per program and updated for the changed files. `:819` (`place`, production) unchanged.
   - [x] the call table's rows are kept and written per changed file, and the numbering is shared
+  - [x] a symbol row is looked up again only where its value moved (`Descriptors::moved_symbols`)
   - [x] the `addresses` map is kept or replaced by the table, with the `bind` item
   - [x] the `lines` map is built only for a file placed anew; a kept file compares its lines
   - [x] `content_of` is skipped for a file whose pieces did not move
@@ -941,18 +942,18 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 6 is under way, build and clippy green. `0115ce5534`: a reload under `incremental` shares
-each class descriptor whose class digest is the same, whose rows reach no file lowered again,
-and whose linked classes are shared (standing decision *A class descriptor is shared with the
-last version*, revised). A shared class builds no layout, rows, codec, default or flag, and
-`bind` skips it. The check after placement and the retry with nothing shared are in
-`compile_and_store`. The new unit test
-`a_class_whose_files_were_not_placed_again_shares_its_descriptor` is green, and so are
-`every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit` and 14 of 15
-`a_body_edit_` tests. `rows` stays red (45 at 20 files, 165 at 80): `placement.symbols` is still
-written for every slot. `a_body_edit_costs_the_same_work_at_every_program_size` was red on its
-`reused` assertion since `f7ac5b2bf3`. It now checks `placed_files` and `mappings`, and is green.
-Nothing was measured after `0115ce5534`.
+Stage 6 is under way, build and clippy green. Class descriptors are shared (`0115ce5534`).
+`04bd231fd3`: a shared descriptor takes its description with no key pass
+(`ClassTable::is_shared`). `adf9dd98a5`: `calls_table` looks up a symbol row again only where
+`Descriptors::moved_symbols` names it or the version numbered the slot: each class built
+anew, each wire contract, each base number that differs from the last unit's (`KeptSymbols`
+in `Kept`), and each name the last unit had and this one changed or dropped. `None` (every
+symbol) with no `Sharing` or no prior. A base is a prefix sum, so an edit that changes a
+statement, edge, query or copy count still writes every later base's row.
+All 15 `a_body_edit_` tests are green, `rows` and the check `placed` included, and so is
+`every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit`.
+After `0115ce5534`, before this session's two (release, Windows, 16 copies, body): bind 11.2
+(was 15), kept 0.8, parts 14, manifest 14, codegen 54, front 87. `unload+body` gave no record.
 
 Measured before it (release, Windows, work-matrix tree, 16 copies, body edit): front 95, check
 60, lower 29, codegen 54, pieces 5, place 4, bind 15 (method tables 5 to 7, entry and shape
@@ -969,18 +970,15 @@ nightly has run since; the sweep still names that run.
 Stage 6, in its item order. Re-find each anchor with `bun nv peek --locate <symbol>` first.
 
 - [ ] `crates/nvs-codegen/src/lib.rs:2426` (`Classes::build_sharing`, and `into_unit_sharing`): the
-  descriptors are shared (`0115ce5534`). First measure with `NOVIS_STEP_TIMES` on the
-  work-matrix tree at 16 copies, and check with a temporary count that a body edit shares all
-  but one or two classes. Then, in order:
+  descriptors, their descriptions and their call-table rows are shared. First measure with
+  `bun nv work-matrix --copies 16 --only serve --steps` and compare with § *State*'s figures
+  below, and check with a temporary count that a body edit shares all but one or two classes.
+  Then, in order:
   - a work kind for the classes built anew and one for a retry with nothing shared, after the
     existing kinds (both flat on a body edit; update `check_command` and the `reload.rs` unit
     test that read the line whole);
-  - `build_descriptions_sharing`: skip the key pass for a descriptor that is the prior
-    table's (`Arc::ptr_eq` with `Kept::classes`' handle at the same index), and take the
-    prior description as it is;
-  - `place_files`' `symbols` rows: a descriptor symbol of a shared class keeps its row, so
-    only the slots of classes built anew are looked up again. That turns `rows` green;
-  - what is still linear per round: `class_digest` (one `Debug` pass per class, methods
+  - what is still linear per round: `Base::all` and `KeptSymbols` (one compare and one name
+    handle per function, `moved_symbols`), `class_digest` (one `Debug` pass per class, methods
     included), the `slots` map and `conforms` clone per class in `define`, the entry and
     shape maps (one insert per function), and the `stub` pass per function in
     `compile_and_store`. A class whose file was not lowered again could keep its digest and
@@ -1013,6 +1011,16 @@ What earlier sessions read for the moved items:
   `slots` map) with a temporary split. Where the digest is most of it, keep the lowering's
   classes per file (`lower/mod.rs:2053`) with the reused parts, so a reused class is the same
   `Arc` and its digest is kept beside it.
+
+Tests that may be red from `adf9dd98a5`: a test that counts `rows=` after an edit that adds,
+removes or reorders a class or a function, or changes a statement count (each moved name is
+looked up now, so the count differs from one per symbol slot); a coverage or debugger test
+after a reload whose statement or edge numbers in a kept file are wrong would name a base
+that `moved_symbols` missed. A unit test that calls `place_files` would not compile (its
+`prior` is a pair now; clippy built every target).
+
+Tests that may be red from `04bd231fd3`: one that panics with "a shared descriptor shares its
+description", if a shared descriptor's description is not the prior list's at its index.
 
 Tests that may be red from `0115ce5534`: a server or `--watch` test that panics with "a
 descriptor is written only while one table holds it" or "a shared descriptor shares its
