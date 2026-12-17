@@ -211,6 +211,45 @@ pub struct Graph {
     /// rows. **What it spends:** one row index of the last program and one copy of its class
     /// graph, per graph, replaced by the next check that builds its own.
     last_surfaces: Option<(Arc<Surfaces>, ClassGraph)>,
+    /// The last clean walk of each entry, by its canonical path, until its next compile
+    /// takes it ([`take_resolution`](Self::take_resolution)). **What it spends:** per entry
+    /// a server compiled, the walk's result and each file's shape, which a compile builds
+    /// and frees otherwise, and one path and 32 bytes per file its map read.
+    resolutions: FxHashMap<PathBuf, KeptResolution>,
+}
+
+/// One file a kept walk's map held, as the map loaded it.
+#[derive(Debug, Clone)]
+pub struct KeptFile {
+    /// The path the map loaded it by.
+    pub path: PathBuf,
+    /// Its canonical path, where the map kept one.
+    pub key: Option<PathBuf>,
+    /// The id the map gave it.
+    pub id: SourceId,
+    /// The hash of the text it read.
+    pub hash: [u8; 32],
+}
+
+/// A program's last clean walk, with what the front end read beside it: the
+/// grant table and the packages. The next compile of the same entry takes it
+/// where the walk's inputs are the same and no file but the walk's own moved,
+/// and splices each moved file ([`nvs_hir::KeptWalk::splice`]).
+#[derive(Debug)]
+pub struct KeptResolution {
+    /// The walk.
+    pub walk: nvs_hir::KeptWalk,
+    /// The digest of the walk's inputs beside the files: what was asked and the
+    /// extension set.
+    pub inputs: [u8; 32],
+    /// Every file the map held after the walk and the package check, in its order.
+    pub files: Vec<KeptFile>,
+    /// Every path the map looked for and found nothing at, in its order.
+    pub missed: Vec<PathBuf>,
+    /// The grant table as the `package.toml` files gave it, before the packages.
+    pub grants: nvs_config::grants::Grants,
+    /// The packages the check found.
+    pub packages: nvs_types::package::Packages,
 }
 
 /// The expression facts of a kept output, as its record wrote them, with this process's id of
@@ -1467,6 +1506,24 @@ impl Graph {
         &mut self.parses
     }
 
+    /// Takes the kept walk of the entry at the canonical path `entry`. The caller
+    /// keeps a new one when its walk is clean ([`keep_resolution`](Self::keep_resolution)).
+    pub fn take_resolution(&mut self, entry: &Path) -> Option<KeptResolution> {
+        self.resolutions.remove(entry)
+    }
+
+    /// Keeps `kept` as the walk of the entry at the canonical path `entry`.
+    pub fn keep_resolution(&mut self, entry: PathBuf, kept: KeptResolution) {
+        self.resolutions.insert(entry, kept);
+    }
+
+    /// The class graph's parts the last walk kept, which a splice tests a moved
+    /// file against.
+    #[must_use]
+    pub const fn kept_links(&self) -> &nvs_hir::KeptLinks {
+        &self.parses.links
+    }
+
     /// The entry file's statements, parsed only when its text moved, with its
     /// parse and declaration diagnostics reported into `diags`. It reads the
     /// cached statements alone, so a lean cache does not parse the file again
@@ -1528,7 +1585,9 @@ impl Graph {
     pub fn settled(&mut self, keep: impl Fn(&Path) -> bool) {
         self.move_to_next();
         self.forget_last_check();
+        let mut freed = FxHashSet::default();
         for id in self.parses.retain(keep) {
+            freed.insert(id);
             self.checks.forget(id);
             self.stored.remove(&id);
             self.pending.remove(&id);
@@ -1541,6 +1600,9 @@ impl Graph {
             self.warnings.copies.by_entry.remove(&id);
             self.warnings.parts.remove(&id);
         }
+        // A freed id may be pinned to another path, so a kept walk that loaded one goes.
+        self.resolutions
+            .retain(|_, kept| kept.files.iter().all(|file| !freed.contains(&file.id)));
         if self.settled_len == 0 || self.known() > self.settled_files {
             self.take_size();
         }
