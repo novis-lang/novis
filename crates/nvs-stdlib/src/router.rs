@@ -3516,7 +3516,7 @@ fn call_handler(
         .ok_or_else(|| Fault::fatal("internal error: a match holds no capture array"))?;
     let captures = crate::arr::borrowed(captures);
     let mut args = Vec::with_capacity(names.len());
-    for name in &names {
+    for name in names.iter() {
         let from_query = || {
             let at = row.queries().iter().position(|query| query.name == *name)?;
             queries.get(at).copied()
@@ -4171,17 +4171,17 @@ mod tests {
         classes.set_methods(
             id,
             vec![MethodRow {
-                name: "parse".to_owned(),
+                name: "parse".into(),
                 code: code as *const u8,
                 arity: 1,
                 param_tags: 0,
-                param_names: Vec::new(),
-                param_types: Vec::new(),
+                param_names: Default::default(),
+                param_types: Default::default(),
                 public: true,
                 protected: false,
                 native: false,
-                param_classes: Vec::new(),
-                param_checks: Vec::new(),
+                param_classes: Default::default(),
+                param_checks: Default::default(),
                 is_static: true,
                 by_reference: false,
                 declaring: None,
@@ -5108,18 +5108,18 @@ mod tests {
 
         fn row(name: &str, code: NvsFn, params: &[&str]) -> MethodRow {
             MethodRow {
-                name: name.to_owned(),
+                name: name.into(),
                 code: code as *const u8,
                 arity: u32::try_from(params.len()).expect("a handful"),
                 // Every nibble is "any", so no argument is refused on its tag.
                 param_tags: u64::MAX,
                 param_names: params.iter().map(|param| (*param).to_owned()).collect(),
-                param_types: Vec::new(),
+                param_types: Default::default(),
                 public: true,
                 protected: false,
                 native: false,
-                param_classes: Vec::new(),
-                param_checks: Vec::new(),
+                param_classes: Default::default(),
+                param_checks: Default::default(),
                 // The handlers the routes reach as static methods, and the
                 // `parse` hooks, are called through `call_static`.
                 is_static: matches!(name, "show" | "list" | "search" | "tagged" | "parse"),

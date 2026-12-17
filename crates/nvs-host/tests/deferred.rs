@@ -67,18 +67,18 @@ fn callable_of(invoke: nvs_runtime::NvsFn) -> Value {
     table.set_methods(
         id,
         vec![nvs_runtime::MethodRow {
-            name: nvs_runtime::CALLABLE_INVOKE.to_owned(),
+            name: nvs_runtime::CALLABLE_INVOKE.into(),
             code: invoke as *const u8,
             // Read off the object's own slots below, never off this row.
             arity: 0,
             param_tags: 0,
-            param_names: Vec::new(),
-            param_types: Vec::new(),
+            param_names: Default::default(),
+            param_types: Default::default(),
             public: true,
             protected: false,
             native: false,
-            param_classes: Vec::new(),
-            param_checks: Vec::new(),
+            param_classes: Default::default(),
+            param_checks: Default::default(),
             is_static: false,
             by_reference: false,
             declaring: None,

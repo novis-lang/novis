@@ -1905,15 +1905,15 @@ impl Descriptors {
                         label.push_str(method);
                         let (index, shape) = functions.get(label.as_str())?;
                         Some(nvs_runtime::MethodRow {
-                            name: method.to_string(),
+                            name: Arc::clone(method),
                             code: code.address_of(*index, &label)?,
                             arity: shape.arity,
                             param_tags: shape.param_tags,
                             // The spellings beside the shape, from the one layer
                             // that saw the declaration — `nvs_types::layout` owns
                             // what an empty list means.
-                            param_names: params.to_vec(),
-                            param_types: param_types.to_vec(),
+                            param_names: Arc::clone(params),
+                            param_types: Arc::clone(param_types),
                             public: *public,
                             protected: *protected,
                             // Every row here is a compiled Novis function, for the
@@ -2200,10 +2200,11 @@ struct Classes {
 struct MethodShape {
     arity: u32,
     param_tags: u64,
-    /// `nvs_ir::ir::ParamChecks::classes`, verbatim.
-    param_classes: Vec<Option<Vec<String>>>,
-    /// `nvs_ir::ir::ParamChecks::checks`, in the runtime's terms.
-    param_checks: Vec<Option<nvs_runtime::SlotCheck>>,
+    /// `nvs_ir::ir::ParamChecks::classes`, verbatim. Shared with every method row that
+    /// names this function, so a row copies none of it.
+    param_classes: Arc<[Option<Vec<String>>]>,
+    /// `nvs_ir::ir::ParamChecks::checks`, in the runtime's terms, shared the same way.
+    param_checks: Arc<[Option<nvs_runtime::SlotCheck>]>,
     /// Parameter 0 carries the called class rather than a receiver.
     is_static: bool,
     /// A declared parameter is a `Ty::Ref`, which an `inout` one is.
@@ -2221,8 +2222,8 @@ impl MethodShape {
         Self {
             arity: u32::try_from(declared.len()).unwrap_or(u32::MAX),
             param_tags: nvs_ir::lower::pack_param_tags(declared.iter().copied()),
-            param_classes: Vec::new(),
-            param_checks: Vec::new(),
+            param_classes: Arc::default(),
+            param_checks: Arc::default(),
             is_static: matches!(params.first(), Some(nvs_ir::Ty::ClassDesc)),
             by_reference: declared.contains(&nvs_ir::Ty::Ref),
         }
@@ -2238,7 +2239,7 @@ impl MethodShape {
         let checks = &function.param_checks;
         let arity = shape.arity as usize;
         if checks.classes.len() == arity && checks.checks.len() == arity && arity > 0 {
-            shape.param_classes = runtime_classes(&checks.classes);
+            shape.param_classes = runtime_classes(&checks.classes).into();
             shape.param_checks = checks
                 .checks
                 .iter()
@@ -4466,13 +4467,13 @@ impl UnitBuilder<JitPages> {
                         // halves of a row cannot describe two different callees.
                         let shape = self.shapes.get(&label).cloned().unwrap_or_default();
                         Some(nvs_runtime::MethodRow {
-                            name: method.to_string(),
+                            name: Arc::clone(method),
                             code: self.module.module().get_finalized_function(*id),
                             arity: shape.arity,
                             param_tags: shape.param_tags,
                             // The AOT binder's join exactly, off the same roster.
-                            param_names: params.to_vec(),
-                            param_types: param_types.to_vec(),
+                            param_names: Arc::clone(params),
+                            param_types: Arc::clone(param_types),
                             public: *public,
                             protected: *protected,
                             // Every row here is a compiled Novis function, which

@@ -1406,8 +1406,8 @@ mod tests {
     #[test]
     fn a_page_names_the_type_each_parameter_was_declared_at() {
         let mut declared = deploy_row();
-        declared.param_names = vec!["target".to_owned(), "dryRun".to_owned()];
-        declared.param_types = vec!["string".to_owned(), "bool".to_owned()];
+        declared.param_names = vec!["target".to_owned(), "dryRun".to_owned()].into();
+        declared.param_types = vec!["string".to_owned(), "bool".to_owned()].into();
         let ctx = dispatching(&["deploy"], vec![declared]);
         let row = deploy();
         assert_eq!(
@@ -1473,9 +1473,11 @@ mod tests {
             ],
         };
         let mut declared = deploy_row();
-        declared.name = "fetch".to_owned();
-        declared.param_names = vec!["url".to_owned(), "retries".to_owned(), "loud".to_owned()];
-        declared.param_types = vec!["string".to_owned(), "uint".to_owned(), "bool".to_owned()];
+        declared.name = "fetch".into();
+        declared.param_names =
+            vec!["url".to_owned(), "retries".to_owned(), "loud".to_owned()].into();
+        declared.param_types =
+            vec!["string".to_owned(), "uint".to_owned(), "bool".to_owned()].into();
         let ctx = dispatching(&["fetch"], vec![declared]);
         assert_eq!(
             page_for(&row, signature_of(&ctx, &row)),
@@ -1888,17 +1890,17 @@ mod tests {
     /// for a `static` method with a body.
     fn deploy_row() -> MethodRow {
         MethodRow {
-            name: "deploy".to_owned(),
+            name: "deploy".into(),
             code: (deploy_handler as NvsFn) as *const u8,
             arity: 2,
             param_tags: 0,
-            param_names: Vec::new(),
-            param_types: Vec::new(),
+            param_names: Default::default(),
+            param_types: Default::default(),
             public: true,
             protected: false,
             native: false,
-            param_classes: Vec::new(),
-            param_checks: Vec::new(),
+            param_classes: Default::default(),
+            param_checks: Default::default(),
             is_static: true,
             by_reference: false,
             declaring: None,
@@ -1967,17 +1969,17 @@ mod tests {
     /// writes for a `public static function parse(string): static`.
     fn parse_row(code: NvsFn) -> MethodRow {
         MethodRow {
-            name: "parse".to_owned(),
+            name: "parse".into(),
             code: code as *const u8,
             arity: 1,
             param_tags: 0,
-            param_names: Vec::new(),
-            param_types: Vec::new(),
+            param_names: Default::default(),
+            param_types: Default::default(),
             public: true,
             protected: false,
             native: false,
-            param_classes: Vec::new(),
-            param_checks: Vec::new(),
+            param_classes: Default::default(),
+            param_checks: Default::default(),
             is_static: true,
             by_reference: false,
             declaring: None,

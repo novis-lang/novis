@@ -3128,7 +3128,7 @@ mod tests {
         table.set_methods(
             id,
             vec![nvs_runtime::MethodRow {
-                name: FROM_ROW.to_owned(),
+                name: FROM_ROW.into(),
                 code: from_row_stub as nvs_runtime::NvsFn as *const u8,
                 arity: 1,
                 // Nothing on this route reads either of the two: an argument
@@ -3136,13 +3136,13 @@ mod tests {
                 // `nvs_runtime::call_static_bound`'s tag comparison is for the
                 // other caller, whose list came out of a program's own map.
                 param_tags: 0,
-                param_names: Vec::new(),
-                param_types: Vec::new(),
+                param_names: Default::default(),
+                param_types: Default::default(),
                 public: true,
                 protected: false,
                 native: false,
-                param_classes: Vec::new(),
-                param_checks: Vec::new(),
+                param_classes: Default::default(),
+                param_checks: Default::default(),
                 is_static: true,
                 by_reference: false,
                 declaring: None,

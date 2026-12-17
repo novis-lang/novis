@@ -5105,23 +5105,23 @@ pub(crate) fn descriptor_for(
     for (slot, answer) in ordered.iter().enumerate() {
         fields.push(format!("{SIGIL}{}", answer.name));
         rows.push(nvs_runtime::MethodRow {
-            name: answer.name.clone(),
+            name: answer.name.as_str().into(),
             code: (TRAMPOLINES[slot] as *const ()).cast(),
             arity: answer.arity,
             param_tags: answer.params,
             // Nothing spelled these rows. The declaration a reader would take
             // a parameter's name or written type off is the interface's, and
             // `MethodRow`'s own docs make an empty vector exactly that answer.
-            param_names: Vec::new(),
-            param_types: Vec::new(),
+            param_names: Default::default(),
+            param_types: Default::default(),
             public: true,
             protected: false,
             // Not `native`: the row is reached by
             // `nvs_ir::ir::InstKind::CallVirtual`, which transfers its
             // arguments — this module's *the rows are not native*.
             native: false,
-            param_classes: Vec::new(),
-            param_checks: Vec::new(),
+            param_classes: Default::default(),
+            param_checks: Default::default(),
             is_static: false,
             by_reference: false,
             declaring: None,
@@ -5606,14 +5606,14 @@ fn delegated_rows(
     (0..real.method_count())
         .filter_map(|index| real.method_at(index))
         .filter(|row| {
-            row.name != nvs_runtime::CONSTRUCTOR
-                && !overridden.iter().any(|(name, _)| *name == row.name)
+            *row.name != *nvs_runtime::CONSTRUCTOR
+                && !overridden.iter().any(|(name, _)| **name == *row.name)
                 && !interface
                     .method_row(&row.name)
                     .is_some_and(|default| !row.is_static && default.code == row.code)
         })
         .map(|row| Answer {
-            name: row.name.clone(),
+            name: row.name.to_string(),
             arity: row.arity,
             params: row.param_tags,
             delegated: true,
@@ -6782,17 +6782,17 @@ mod tests {
         table.set_methods(
             id,
             vec![nvs_runtime::MethodRow {
-                name: nvs_runtime::CALLABLE_INVOKE.to_owned(),
+                name: nvs_runtime::CALLABLE_INVOKE.into(),
                 code: (answering as *const ()).cast(),
                 arity: 1,
                 param_tags: u64::from(nvs_runtime::CALLABLE_PARAM_TAG_ANY),
-                param_names: Vec::new(),
-                param_types: Vec::new(),
+                param_names: Default::default(),
+                param_types: Default::default(),
                 public: true,
                 protected: false,
                 native: false,
-                param_classes: Vec::new(),
-                param_checks: Vec::new(),
+                param_classes: Default::default(),
+                param_checks: Default::default(),
                 is_static: false,
                 by_reference: false,
                 declaring: None,
@@ -6956,17 +6956,17 @@ mod tests {
         let code = (answering as *const ()).cast();
         let row = |name: &str, arity: u32| -> nvs_runtime::MethodRow {
             nvs_runtime::MethodRow {
-                name: name.to_owned(),
+                name: name.into(),
                 code,
                 arity,
                 param_tags: u64::from(nvs_runtime::CALLABLE_PARAM_TAG_ANY),
-                param_names: Vec::new(),
-                param_types: Vec::new(),
+                param_names: Default::default(),
+                param_types: Default::default(),
                 public: true,
                 protected: false,
                 native: false,
-                param_classes: Vec::new(),
-                param_checks: Vec::new(),
+                param_classes: Default::default(),
+                param_checks: Default::default(),
                 is_static: false,
                 by_reference: false,
                 declaring: None,
@@ -9015,17 +9015,17 @@ mod tests {
         table.set_methods(
             id,
             vec![nvs_runtime::MethodRow {
-                name: nvs_runtime::CALLABLE_INVOKE.to_owned(),
+                name: nvs_runtime::CALLABLE_INVOKE.into(),
                 code: (invoke as *const ()).cast(),
                 arity: 0,
                 param_tags: 0,
-                param_names: Vec::new(),
-                param_types: Vec::new(),
+                param_names: Default::default(),
+                param_types: Default::default(),
                 public: true,
                 protected: false,
                 native: false,
-                param_classes: Vec::new(),
-                param_checks: Vec::new(),
+                param_classes: Default::default(),
+                param_checks: Default::default(),
                 is_static: false,
                 by_reference: false,
                 declaring: None,

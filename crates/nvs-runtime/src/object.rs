@@ -939,14 +939,15 @@ pub type KeysPrivate = fn(Value) -> bool;
 /// `int`-into-`float` widening. `rule:types/erased-member-access` owns why
 /// this rides on the descriptor rather than on a per-method thunk.
 ///
-/// **Cost:** the two words, the `bool`s and the two roster headers are 64
-/// bytes per method per class, plus one `String` for each parameter a source
-/// declaration named and one for each type it wrote — once per process and not
-/// per instance, where a per-method thunk would spend a compiled function each.
+/// **Cost:** the two words, the `bool`s and five shared headers are about 112
+/// bytes per method per class, once per process and not per instance, where a
+/// per-method thunk would spend a compiled function each. The name and the four
+/// lists are shared (`Arc`) with the class layout and the unit's shape map, so a
+/// row, and every inheriting class's copy of it, copies no string.
 #[derive(Clone, Debug)]
 pub struct MethodRow {
     /// The method name, as written. The table is sorted on this.
-    pub name: String,
+    pub name: std::sync::Arc<str>,
     /// The compiled function's address — what [`ClassDesc::method`] answers
     /// and what every caller through this table jumps to.
     pub code: *const u8,
@@ -973,7 +974,7 @@ pub struct MethodRow {
     /// with no source below the front end — [`Self::arity`] counts parameters
     /// and [`Self::param_tags`] types them, and neither can name one — and
     /// `Core\Reflect\MethodInfo::parameters` is what asks for it.
-    pub param_names: Vec<String>,
+    pub param_names: std::sync::Arc<[String]>,
     /// What each declared parameter's type is *spelled* as, in
     /// [`Self::param_names`]' order and on its terms exactly: either
     /// [`Self::arity`] names long or **empty**, the receiver excluded, and the
@@ -991,11 +992,10 @@ pub struct MethodRow {
     /// other source for the word a flag's type is written with
     /// (`rule:tooling/commands-are-compiled`).
     ///
-    /// **Cost:** one `String` per declared parameter per method per class, once
-    /// per process and never per instance — the same figure
-    /// [`Self::param_names`] beside it spends, and a row nothing spelled holds
-    /// an empty vector's header alone.
-    pub param_types: Vec<String>,
+    /// **Cost:** one `String` per declared parameter per declared method, shared
+    /// by every class that inherits the row, once per process and never per
+    /// instance — the same figure [`Self::param_names`] beside it spends.
+    pub param_types: std::sync::Arc<[String]>,
     /// The class that declares the method, in this row's own table, or `None`
     /// for the class whose descriptor holds the row.
     ///
@@ -1044,15 +1044,16 @@ pub struct MethodRow {
     ///
     /// Either [`Self::arity`] long or **empty**, where empty means nothing
     /// told this row, so a call by name checks the tags alone.
-    pub param_classes: Vec<Option<Vec<String>>>,
+    pub param_classes: std::sync::Arc<[Option<Vec<String>>]>,
     /// The rest of each declared parameter's type, or `None` where the tag and
     /// [`Self::param_classes`] already check all of it — on
     /// [`Self::param_classes`]' terms, and [`ClassLayout::field_checks`]' twin.
     ///
-    /// **Cost:** with [`Self::param_classes`], two vectors per method per
-    /// class, once per process. A call by name pays one class walk per
-    /// class-typed argument and one element walk per typed-array argument.
-    pub param_checks: Vec<Option<SlotCheck>>,
+    /// **Cost:** with [`Self::param_classes`], two lists per declared method,
+    /// shared by every class that inherits the row, once per process. A call by
+    /// name pays one class walk per class-typed argument and one element walk
+    /// per typed-array argument.
+    pub param_checks: std::sync::Arc<[Option<SlotCheck>]>,
     /// Whether the method is `static`. A call by name on an object refuses a
     /// static row, and an isolate's entry refuses a row that is not static.
     pub is_static: bool,
@@ -2750,7 +2751,7 @@ impl ClassDesc {
     #[must_use]
     pub fn method_row(&self, name: &str) -> Option<&MethodRow> {
         self.methods
-            .binary_search_by(|row| row.name.as_str().cmp(name))
+            .binary_search_by(|row| (*row.name).cmp(name))
             .ok()
             .map(|index| &self.methods[index])
     }
@@ -8380,17 +8381,17 @@ mod tests {
     /// method. The tests that are about the shape write it out.
     fn row(name: &str, code: *const u8) -> MethodRow {
         MethodRow {
-            name: name.to_owned(),
+            name: name.into(),
             code,
             arity: 0,
             param_tags: 0,
-            param_names: Vec::new(),
-            param_types: Vec::new(),
+            param_names: Default::default(),
+            param_types: Default::default(),
             public: true,
             protected: false,
             native: false,
-            param_classes: Vec::new(),
-            param_checks: Vec::new(),
+            param_classes: Default::default(),
+            param_checks: Default::default(),
             is_static: false,
             by_reference: false,
             declaring: None,
@@ -8642,18 +8643,18 @@ mod tests {
             id,
             vec![
                 MethodRow {
-                    name: "greet".to_owned(),
+                    name: "greet".into(),
                     code: own,
                     arity: 2,
                     // `string` then `int`, parameter 0 in the low nibble.
                     param_tags: 0x25,
-                    param_names: Vec::new(),
-                    param_types: Vec::new(),
+                    param_names: Default::default(),
+                    param_types: Default::default(),
                     public: true,
                     protected: false,
                     native: false,
-                    param_classes: Vec::new(),
-                    param_checks: Vec::new(),
+                    param_classes: Default::default(),
+                    param_checks: Default::default(),
                     is_static: false,
                     by_reference: false,
                     declaring: None,
@@ -8661,33 +8662,33 @@ mod tests {
                 // The superclass's own `greet`, appended after it exactly as
                 // `nvs_types::layout` flattens a chain — the override wins.
                 MethodRow {
-                    name: "greet".to_owned(),
+                    name: "greet".into(),
                     code: inherited,
                     arity: 0,
                     param_tags: 0,
-                    param_names: Vec::new(),
-                    param_types: Vec::new(),
+                    param_names: Default::default(),
+                    param_types: Default::default(),
                     public: false,
                     protected: false,
                     native: false,
-                    param_classes: Vec::new(),
-                    param_checks: Vec::new(),
+                    param_classes: Default::default(),
+                    param_checks: Default::default(),
                     is_static: false,
                     by_reference: false,
                     declaring: None,
                 },
                 MethodRow {
-                    name: "hidden".to_owned(),
+                    name: "hidden".into(),
                     code: inherited,
                     arity: 0,
                     param_tags: 0,
-                    param_names: Vec::new(),
-                    param_types: Vec::new(),
+                    param_names: Default::default(),
+                    param_types: Default::default(),
                     public: false,
                     protected: false,
                     native: false,
-                    param_classes: Vec::new(),
-                    param_checks: Vec::new(),
+                    param_classes: Default::default(),
+                    param_checks: Default::default(),
                     is_static: false,
                     by_reference: false,
                     declaring: None,
@@ -9792,10 +9793,10 @@ mod tests {
         MethodRow {
             arity: 1,
             param_tags: u64::from(crate::callable::CALLABLE_PARAM_TAG_ANY),
-            param_names: vec!["value".to_owned()],
-            param_types: vec![declared.to_owned()],
-            param_classes: vec![classes],
-            param_checks: vec![check],
+            param_names: vec!["value".to_owned()].into(),
+            param_types: vec![declared.to_owned()].into(),
+            param_classes: vec![classes].into(),
+            param_checks: vec![check].into(),
             ..row(name, (takes_anything as crate::NvsFn) as *const u8)
         }
     }

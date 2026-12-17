@@ -1272,17 +1272,17 @@ fn dispatch_table(class: &str) -> Vec<nvs_runtime::MethodRow> {
             members
                 .iter()
                 .map(|(member, symbol)| nvs_runtime::MethodRow {
-                    name: (*member).to_owned(),
+                    name: (*member).into(),
                     code: crate::address_of(symbol),
                     arity: 0,
                     param_tags: 0,
-                    param_names: Vec::new(),
-                    param_types: Vec::new(),
+                    param_names: Default::default(),
+                    param_types: Default::default(),
                     public: true,
                     protected: false,
                     native: true,
-                    param_classes: Vec::new(),
-                    param_checks: Vec::new(),
+                    param_classes: Default::default(),
+                    param_checks: Default::default(),
                     is_static: false,
                     by_reference: false,
                     declaring: None,
@@ -2559,7 +2559,7 @@ mod tests {
             assert!(
                 dispatch_table(class)
                     .iter()
-                    .any(|row| row.name == sequence::ITERATE),
+                    .any(|row| *row.name == *sequence::ITERATE),
                 "{class} is `Iterable` to the checker and answers no `{}` at run time",
                 sequence::ITERATE
             );
@@ -2567,7 +2567,7 @@ mod tests {
         let cursor = dispatch_table(crate::cursor::NAME);
         for member in [sequence::ADVANCE, sequence::CURRENT] {
             assert!(
-                cursor.iter().any(|row| row.name == member),
+                cursor.iter().any(|row| *row.name == *member),
                 "the cursor every `iterate()` hands back owes `{member}`"
             );
         }
@@ -2586,7 +2586,7 @@ mod tests {
             assert!(
                 dispatch_table(class)
                     .iter()
-                    .any(|row| row.name == sequence::ITERATE_KEYED),
+                    .any(|row| *row.name == *sequence::ITERATE_KEYED),
                 "{class} is a `KeyedIterable` to the checker and answers no `{}` at run time",
                 sequence::ITERATE_KEYED
             );
@@ -2594,7 +2594,7 @@ mod tests {
         let cursor = dispatch_table(crate::cursor::KEYED_NAME);
         for member in [sequence::ADVANCE, sequence::KEY, sequence::CURRENT] {
             assert!(
-                cursor.iter().any(|row| row.name == member),
+                cursor.iter().any(|row| *row.name == *member),
                 "the cursor every `iterateKeyed()` hands back owes `{member}`"
             );
         }

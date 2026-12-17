@@ -573,17 +573,17 @@ echo (new Loud(\"!\"))->greet(\"a\", 1);
 
     let loud = unit.class_desc("Loud").expect("the class is declared");
     let shout = loud.method_row("shout").expect("its own method");
-    assert_eq!(shout.param_names, ["what"]);
+    assert_eq!(*shout.param_names, ["what"]);
     // The receiver is excluded from both, which is the agreement that makes
     // the names readable as the arity's own list.
     assert_eq!(shout.param_names.len(), shout.arity as usize);
     // The promoted parameter is a parameter, standing where it is written.
     let constructor = loud.method_row("constructor").expect("it declares one");
-    assert_eq!(constructor.param_names, ["mark"]);
+    assert_eq!(*constructor.param_names, ["mark"]);
     // An inherited method arrives with the spellings of the declaration it
     // came from, not of the class that answers it.
     let greet = loud.method_row("greet").expect("inherited from Greeter");
-    assert_eq!(greet.param_names, ["who", "times"]);
+    assert_eq!(*greet.param_names, ["who", "times"]);
 
     // A row no declaration was read for reports the absence rather than a
     // guess: the exception tree's constructor is synthesized, and
@@ -767,12 +767,12 @@ echo (new Louder(\"!\"))->accept(\"a\", 1);
     // A type the tag word cannot spell — `uint` and `int` share a nibble, which
     // is the whole reason the text travels.
     let retry = louder.method_row("retry").expect("its own method");
-    assert_eq!(retry.param_types, ["uint"]);
+    assert_eq!(*retry.param_types, ["uint"]);
     // And one the tag word cannot spell for the other reason: a nullable is the
     // same representation as what it wraps plus a case for the absence.
     let accept = louder.method_row("accept").expect("inherited from Sink");
-    assert_eq!(accept.param_names, ["who", "times"]);
-    assert_eq!(accept.param_types, ["string", "?int"]);
+    assert_eq!(*accept.param_names, ["who", "times"]);
+    assert_eq!(*accept.param_types, ["string", "?int"]);
     // The two rosters are one roster read twice: same length as each other and
     // as the arity they ride with, the receiver excluded from all three.
     assert_eq!(accept.param_types.len(), accept.param_names.len());
@@ -780,7 +780,7 @@ echo (new Louder(\"!\"))->accept(\"a\", 1);
     // A promoted parameter is typed where it is written, standing in its own
     // place.
     let constructor = louder.method_row("constructor").expect("it declares one");
-    assert_eq!(constructor.param_types, ["string"]);
+    assert_eq!(*constructor.param_types, ["string"]);
 
     // A row no declaration was read for reports the absence in both rosters
     // rather than half of one: the exception tree's constructor is synthesized.
@@ -821,10 +821,10 @@ echo Crate::make(4);
     let class = unit.class_desc("Crate").expect("the class is declared");
     let put = class.method_row("put").expect("its own method");
     let spot = Some(vec!["Spot".to_owned()]);
-    assert_eq!(put.param_classes, [spot.clone(), spot, None, None, None]);
+    assert_eq!(*put.param_classes, [spot.clone(), spot, None, None, None]);
     let ints = Some(SlotCheck::Array(Box::new(SlotCheck::Tag(Tag::Int))));
     assert_eq!(
-        put.param_checks,
+        *put.param_checks,
         [
             None,
             None,
@@ -839,13 +839,13 @@ echo Crate::make(4);
     let swap = class.method_row("swap").expect("its own method");
     assert!(swap.by_reference && !swap.is_static);
     // An `inout` parameter has no check: the row is refused before one runs.
-    assert_eq!(swap.param_checks, [None]);
-    assert_eq!(swap.param_classes, [None]);
+    assert_eq!(*swap.param_checks, [None]);
+    assert_eq!(*swap.param_classes, [None]);
 
     let make = class.method_row("make").expect("its own method");
     assert!(make.is_static && !make.by_reference);
     // An `int` is checked by its tag alone, so the lists name nothing more.
-    assert_eq!(make.param_checks, [None]);
+    assert_eq!(*make.param_checks, [None]);
 }
 
 #[test]
