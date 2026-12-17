@@ -13,7 +13,6 @@
     "viewer/src/embed.ts",
     "viewer/test/embed.browser.test.ts",
     "crates/nvs-config/src/viewer.rs",
-    "crates/nvs-lsp/src/debug_viewer.rs",
     "editors/vscode/src/debugpage.ts",
     "editors/vscode/src/debugviewer.ts",
     "editors/vscode/test/debugviewer/page.test.ts"

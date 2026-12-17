@@ -676,7 +676,7 @@ server process's life after its first `Core` jump, and one copy on disk per serv
 `rule:ide/the-request-set-is-closed`
 
 `nvs lsp` answers twenty-three standard requests, the code actions of
-[`ide/a-code-action-ships-only-a-fix-a-diagnostic-already-knows`](ide.md#ide-a-code-action-ships-only-a-fix-a-diagnostic-already-knows) and organize imports, and eight
+[`ide/a-code-action-ships-only-a-fix-a-diagnostic-already-knows`](ide.md#ide-a-code-action-ships-only-a-fix-a-diagnostic-already-knows) and organize imports, and seven
 requests of Novis's own,
 each one admitted on the same test: a data structure the compiler or the server already builds *is* the
 answer. `crates/nvs-lsp/tests/handshake.rs` holds the declared capabilities to exactly that list, and a
@@ -894,13 +894,12 @@ own scan, recorded once per file as the index reads it. It is non-standard becau
 "what this file is", and a decoration on a file the editor has not opened is not a document request. It
 has no `.lspt` vocabulary, and `crates/nvs-lsp/tests/autoload.rs` holds it.
 
-The eighth is `nvs/debugViewer` ([`ide/the-debug-viewer-opens-from-one-button`](ide.md#ide-the-debug-viewer-opens-from-one-button)), and it passes the
-test with nothing new built: its answer is `nvs debug link --json`'s, made from the configuration tree
-the server already reads for the query lens and the token and lock `nvs_config::viewer` holds for both
-binaries. It is non-standard because LSP has no shape for a local page an editor frames. It has no
-`.lspt` vocabulary, and `crates/nvs-lsp/tests/handshake.rs` and the module's own tests hold it.
-
 **Declined:**
+- **`nvs/debugViewer`, the debug viewer's link.** The server knows only its own data folder, and a
+  developer runs services of other data folders and in containers. `nvs debug list` reads every
+  running service of the user and checks each link, so the editor runs it
+  ([`ide/the-debug-viewer-opens-from-one-button`](ide.md#ide-the-debug-viewer-opens-from-one-button)), and `handshake.rs`'s
+  `the_request_set_has_no_debug_viewer_request` holds that it is answered `MethodNotFound`.
 - **`textDocument/declaration`.** It is refused rather than deferred: Novis has no declaration that is
   not the definition, so it would answer identically to `textDocument/definition`. That is two
   capabilities and two menu entries for one answer, and the crate names neither spelling of it.
@@ -4313,14 +4312,19 @@ the panel renders nothing of its own.
 
 `rule:ide/the-debug-viewer-opens-from-one-button`
 
-The VS Code extension opens the debug viewer with one button, in a panel of the editor or in the
-developer's browser, and the panel is a frame around the viewer the service already serves.
+The VS Code extension opens the debug viewer of a running `nvs debug` with one button or its status bar
+item, in a panel of the editor or in the developer's browser, and the panel is a frame around the
+viewer the service already serves.
 
-**Two commands and one setting.** `nvs.openDebugViewer` (*Open Debug Viewer*) and
+**Two commands, one setting and one status bar item.** `nvs.openDebugViewer` (*Open Debug Viewer*) and
 `nvs.openDebugViewerInBrowser` (*Open Debug Viewer in Browser*), and `nvs.debugViewer.openIn`,
 `editor` by default or `browser`, which decides what the button does. The button is the first command
-in `editor/title` for an `nvs` or `nvst` document and for `nvs.toml`, with the `pulse` icon. A second
-click reveals the open panel rather than opening another.
+in `editor/title` for an `nvs` or `nvst` document and for `nvs.toml`, with the `pulse` icon. A
+`StatusBarItem`, `$(pulse) Debug`, is shown while the extension is active and runs
+`nvs.openDebugViewer`, so the viewer opens with no Novis file open. It shows no state, so nothing
+polls; the status bar is the editor's own place for a workspace's service
+([`ide/the-extension-builds-no-ui-the-editor-already-has`](ide.md#ide-the-extension-builds-no-ui-the-editor-already-has)). A second click reveals the open panel
+rather than opening another.
 
 **The panel is a frame.** It is one webview, `nvs.debugViewer`, whose page is one `<iframe>` of the
 embed link and one nonce script that passes the three messages of
@@ -4331,26 +4335,36 @@ panel arrives as `open`, and the extension opens it in the editor when the file 
 workspace folder. A command that opens a path in the viewer, such as a lens, sends `go` to an open
 panel, so no second tab opens.
 
-**The extension learns the link from the language server,** which already knows the data folder and
-`[debug] listen`. The request `nvs/debugViewer` answers `url`, `embed`, `running` and `recording`, as
-`nvs debug link --json` does. When no service runs, the command offers *Start nvs debug*, which runs
-`nvs debug` as a task of the `nvs` task type. When `[debug] store` is off, it says which line of
-`nvs.toml` turns recording on and opens the file. The browser command passes the link through
-`vscode.env.asExternalUri`, so a remote window opens the forwarded address.
+**The extension learns what runs from `nvs debug list --json`,** run through `runnable()` in the first
+workspace folder, so no document and no language server is involved. The list names every running
+service of the user, of any data folder, each with a link its service admitted
+([`testing/nvs-debug-is-the-service-and-a-development-server-starts-it`](testing.md#testing-nvs-debug-is-the-service-and-a-development-server-starts-it)). `src/debugpick.ts`
+chooses, in this order: a service whose project folder is a workspace folder or inside one, or whose
+`source` is `config`, opens when it is the only one; with none of the workspace and one listed, that one
+opens; otherwise a quick pick lists every row, those of the workspace first and the one last opened in
+this window, kept in `workspaceState`, first of all, with *Start nvs debug in this workspace* last. A
+row with no embed link, such as a `config` row whose certificate did not verify, opens in the browser.
+The browser command passes the link through `vscode.env.asExternalUri`, so a remote window opens the
+forwarded address.
 
-**The server and the developer's `nvs debug` read one data folder.** The extension runs `nvs` from a
-copy ([`ide/the-extension-runs-a-copy-of-the-binary`](ide.md#ide-the-extension-runs-a-copy-of-the-binary)), and every process it starts from a copy
-gets `--data` with the `.nvsdata` beside the real path of the binary it was copied from
-(`editors/vscode/src/shadow.ts` `dataBeside`). Without it the server reads the copy's own token and
-lock, finds no service, and the panel opens with a token the service refuses.
+**With nothing listed**, the command offers *Start nvs debug*, which runs `nvs debug` as a task of the
+`nvs` task type and lists again until a service of the workspace is listed, and *Paste the viewer's
+link*. A pasted link is the one `nvs debug` printed, `?token=` included, and is kept in
+`SecretStorage` per workspace because it has the token. A kept link is offered in the quick pick and
+deleted when its viewer answers `401`. `nvs debug` itself prints the note that `[debug] store` is off,
+so the extension does not repeat it.
 
 **The host test opens the panel against a running service.** `test/host/debugviewer.test.ts` starts
-`nvs debug` with the server's data folder, runs the command, and waits for one webview of type
-`nvs.debugViewer`; a second run opens no other. If VS Code stops drawing an `http://127.0.0.1` frame
-in a webview, the panel is dropped, both commands open the browser, and this rule says so.
+`nvs debug` with a data folder that is not the extension's, runs the command, and waits for one webview
+of type `nvs.debugViewer`; a second run opens no other. If VS Code stops drawing an `http://127.0.0.1`
+frame in a webview, the panel is dropped, both commands open the browser, and this rule says so. The
+choice is `test/debugviewer/pick.test.ts`'s, over one service of the workspace, one elsewhere,
+several, none, a `config` row and a pasted link.
 
 - **Memory:** one webview per window while the panel is open, holding a frame of the viewer. The
   viewer's own memory is the browser's, as in a tab.
+- **Latency:** one `nvs debug list` process per click, which waits at most two seconds per service it
+  checks. Nothing runs while the editor is idle.
 
 **Declined:**
 - **A viewer drawn by the extension.** It would be a second copy of the viewer to keep equal to the
@@ -4359,6 +4373,11 @@ in a webview, the panel is dropped, both commands open the browser, and this rul
   command is in the command palette.
 - **Starting the service without asking.** A service binds a port and reads the spool, and the
   developer chooses when that happens.
+- **Asking the language server for the link (`nvs/debugViewer`).** The server knows only its own data
+  folder, so it found no service of another data folder or in a container, and the button needed a
+  Novis file open. `nvs debug list` is the one reader that decides what runs.
+- **A status bar item that shows whether a service runs.** It needs polling or a watcher on the
+  entries folder, for a state the click already finds.
 
 <sub>See also [`testing/the-viewer-is-framed-only-by-the-editor-under-a-token-path`](testing.md#testing-the-viewer-is-framed-only-by-the-editor-under-a-token-path), [`ide/the-extension-builds-no-ui-the-editor-already-has`](ide.md#ide-the-extension-builds-no-ui-the-editor-already-has), [`testing/a-site-in-the-viewer-opens-in-the-editor`](testing.md#testing-a-site-in-the-viewer-opens-in-the-editor).</sub>
 

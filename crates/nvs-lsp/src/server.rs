@@ -158,7 +158,6 @@ use crate::capabilities::initialize_result;
 use crate::card;
 use crate::completion;
 use crate::completion_files::{self, CompletionFiles, Finding, Reload};
-use crate::debug_viewer;
 use crate::definition;
 use crate::diagnostics::{Phases, SOURCE, dimming, for_document};
 use crate::directives;
@@ -2315,13 +2314,6 @@ fn answer(
                 file_kinds::delta(index, &mut documents.file_kinds_sent(), params.since),
             ),
             Ok(None) => Response::new_ok(id, file_kinds::answer(index)),
-            Err(error) => unreadable(id, &method, &error),
-        },
-        debug_viewer::METHOD => match debug_viewer::Params::from_value(params) {
-            Ok(params) => match debug_viewer::answer_here(&params, settings.root.as_deref()) {
-                Ok(answer) => Response::new_ok(id, answer),
-                Err(message) => refused(id, message),
-            },
             Err(error) => unreadable(id, &method, &error),
         },
         directives::METHOD => match directives::Params::from_value(params) {

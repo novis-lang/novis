@@ -1,11 +1,10 @@
 //! The debug viewer's link, its token, whether a service runs and where each running one is listed:
-//! what `nvs debug`, `nvs debug link`, `nvs debug list` and the language server's `nvs/debugViewer`
-//! each read (`rule:testing/the-viewer-is-framed-only-by-the-editor-under-a-token-path`,
+//! what `nvs debug`, `nvs debug link`, `nvs debug list` and `nvs debug open` each read
+//! (`rule:testing/the-viewer-is-framed-only-by-the-editor-under-a-token-path`,
 //! `rule:testing/nvs-debug-is-the-service-and-a-development-server-starts-it`).
 //!
-//! It is here because this crate owns the data folder ([`crate::data::Folder`]) and both `nvs-cli`
-//! and `nvs-lsp` link it, so the token rule has one copy and the link an editor shows is the one
-//! the next service admits.
+//! It is here because this crate owns the data folder ([`crate::data::Folder`]), so the token rule
+//! has one copy and the link an editor shows is the one the next service admits.
 //!
 //! **`[debug] url`** is the address a browser opens when a published port or a proxy puts the
 //! viewer somewhere other than the bound address. [`PublicUrl`] reads it, [`validate`] refuses a

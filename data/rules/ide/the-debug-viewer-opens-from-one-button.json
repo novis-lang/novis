@@ -8,10 +8,12 @@
   ],
   "guardedBy": [
     "crates/nvs-config/src/viewer.rs",
-    "crates/nvs-lsp/src/debug_viewer.rs",
+    "crates/nvs-cli/src/debug/list.rs",
     "editors/vscode/src/debugpage.ts",
+    "editors/vscode/src/debugpick.ts",
     "editors/vscode/src/debugviewer.ts",
     "editors/vscode/test/debugviewer/page.test.ts",
+    "editors/vscode/test/debugviewer/pick.test.ts",
     "editors/vscode/test/host/debugviewer.test.ts"
   ]
 }

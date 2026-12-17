@@ -1,5 +1,5 @@
 `nvs lsp` answers twenty-three standard requests, the code actions of
-`rule:ide/a-code-action-ships-only-a-fix-a-diagnostic-already-knows` and organize imports, and eight
+`rule:ide/a-code-action-ships-only-a-fix-a-diagnostic-already-knows` and organize imports, and seven
 requests of Novis's own,
 each one admitted on the same test: a data structure the compiler or the server already builds *is* the
 answer. `crates/nvs-lsp/tests/handshake.rs` holds the declared capabilities to exactly that list, and a
@@ -217,13 +217,12 @@ own scan, recorded once per file as the index reads it. It is non-standard becau
 "what this file is", and a decoration on a file the editor has not opened is not a document request. It
 has no `.lspt` vocabulary, and `crates/nvs-lsp/tests/autoload.rs` holds it.
 
-The eighth is `nvs/debugViewer` (`rule:ide/the-debug-viewer-opens-from-one-button`), and it passes the
-test with nothing new built: its answer is `nvs debug link --json`'s, made from the configuration tree
-the server already reads for the query lens and the token and lock `nvs_config::viewer` holds for both
-binaries. It is non-standard because LSP has no shape for a local page an editor frames. It has no
-`.lspt` vocabulary, and `crates/nvs-lsp/tests/handshake.rs` and the module's own tests hold it.
-
 **Declined:**
+- **`nvs/debugViewer`, the debug viewer's link.** The server knows only its own data folder, and a
+  developer runs services of other data folders and in containers. `nvs debug list` reads every
+  running service of the user and checks each link, so the editor runs it
+  (`rule:ide/the-debug-viewer-opens-from-one-button`), and `handshake.rs`'s
+  `the_request_set_has_no_debug_viewer_request` holds that it is answered `MethodNotFound`.
 - **`textDocument/declaration`.** It is refused rather than deferred: Novis has no declaration that is
   not the definition, so it would answer identically to `textDocument/definition`. That is two
   capabilities and two menu entries for one answer, and the crate names neither spelling of it.

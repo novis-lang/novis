@@ -623,11 +623,10 @@ fn a_command_is_sent_only_to_a_client_that_named_it() {
 }
 
 #[test]
-fn the_debug_viewer_request_is_answered_and_names_the_two_links() {
-    // `rule:ide/the-debug-viewer-opens-from-one-button`: `nvs/debugViewer` is
-    // on the closed request set, so it never gets `MethodNotFound`. Its answer
-    // is `nvs debug link --json`'s, or a message when the data folder cannot be
-    // used here.
+fn the_request_set_has_no_debug_viewer_request() {
+    // `rule:ide/the-debug-viewer-opens-from-one-button`: the editor finds a
+    // running viewer through `nvs debug list`, so `nvs/debugViewer` is not on
+    // the closed request set and is answered `MethodNotFound`.
     let sent = serve_queued(
         InitializeParams::default(),
         vec![Message::Request(Request::new(
@@ -643,24 +642,16 @@ fn the_debug_viewer_request_is_answered_and_names_the_two_links() {
             _ => None,
         })
         .expect("`nvs/debugViewer` is answered");
-    match &answer.response_result {
-        Ok(result) => {
-            let embed = result["embed"].as_str().expect("the answer names `embed`");
-            assert!(embed.contains("/embed/"), "{embed}");
-            assert!(
-                result["url"]
-                    .as_str()
-                    .is_some_and(|url| url.contains("?token="))
-            );
-            assert!(result["running"].is_boolean() && result["recording"].is_boolean());
-        }
-        Err(error) => assert_eq!(
-            error.code,
-            lsp_server::ErrorCode::RequestFailed as i32,
-            "{}",
-            error.message
-        ),
-    }
+    let error = answer
+        .response_result
+        .as_ref()
+        .expect_err("`nvs/debugViewer` is not answered with a result");
+    assert_eq!(
+        error.code,
+        lsp_server::ErrorCode::MethodNotFound as i32,
+        "{}",
+        error.message
+    );
 }
 
 #[test]
