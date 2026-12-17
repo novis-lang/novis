@@ -130,7 +130,7 @@ use crate::use_maps::UseMaps;
 /// One class/interface/trait/enum's own directly-declared members — never
 /// includes anything pulled in via `extends`/`implements`/trait-use; walking
 /// those is [`ClassGraph`]'s job, done at check time.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ClassMembers {
     /// Method names.
     pub methods: NameSet,
@@ -158,7 +158,7 @@ pub struct ClassMembers {
 }
 
 /// Every declaration's own [`ClassMembers`], keyed by its [`QName`].
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq, Eq)]
 pub struct MemberTable {
     by_class: FxHashMap<QName, ClassMembers>,
 }
@@ -178,6 +178,11 @@ impl MemberTable {
 
     fn entry(&mut self, qname: QName) -> &mut ClassMembers {
         self.by_class.entry(qname).or_default()
+    }
+
+    /// Every declaration's members, in no fixed order.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&QName, &ClassMembers)> {
+        self.by_class.iter()
     }
 }
 
@@ -298,6 +303,36 @@ impl<'a> MemberResolver<'a> {
     #[must_use]
     pub fn into_table(self) -> MemberTable {
         self.table
+    }
+
+    /// A resolver over `table`, a table a walk already collected, that checks
+    /// with `core` and the link targets `links`. [`Self::into_parts`] gives
+    /// both back, so a kept resolution checks one file again and keeps its
+    /// tables ([`crate::KeptWalk`]).
+    #[must_use]
+    pub(crate) const fn over(
+        table: MemberTable,
+        core: CoreRoster<'a>,
+        links: crate::link_targets::LinkTargets,
+    ) -> Self {
+        Self { table, core, links }
+    }
+
+    /// A resolver with nothing collected, not even [`crate::errors`]' members,
+    /// so its table has the entries of the files it collects and no others.
+    #[must_use]
+    pub(crate) fn bare() -> Self {
+        Self {
+            table: MemberTable::new(),
+            core: CoreRoster::Trusted,
+            links: crate::link_targets::LinkTargets::default(),
+        }
+    }
+
+    /// The table and the link targets, given back.
+    #[must_use]
+    pub(crate) fn into_parts(self) -> (MemberTable, crate::link_targets::LinkTargets) {
+        (self.table, self.links)
     }
 
     /// Walks `stmts`, recording every class/interface/trait/enum's own

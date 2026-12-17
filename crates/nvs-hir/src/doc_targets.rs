@@ -74,7 +74,7 @@ pub struct DocTarget {
 
 /// Every resolved tag argument of a check, by file, and every path a tag
 /// looked at on disk.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DocTargets {
     on: bool,
     files: FxHashMap<SourceId, Vec<DocTarget>>,
@@ -145,6 +145,26 @@ impl DocTargets {
     pub fn read(&mut self, file: SourceId, path: PathBuf) {
         self.reads.push(path);
         self.readers.push(file);
+    }
+
+    /// Makes what `from`, a record of `file`'s check alone, stored the part
+    /// of `file`, in place of what this record stored for it. `false`, and
+    /// nothing changed, when `from` read other paths on disk than `file`'s
+    /// part did, since a read's place in the list is the check's order.
+    pub(crate) fn replace_file(&mut self, file: SourceId, from: Self) -> bool {
+        let own: Vec<&PathBuf> = self.reads_in(file).collect();
+        if own.len() != from.reads.len() || own.iter().zip(&from.reads).any(|(a, b)| *a != b) {
+            return false;
+        }
+        match from.files.into_iter().find(|(id, _)| *id == file) {
+            Some((_, targets)) if self.on => {
+                self.files.insert(file, targets);
+            }
+            _ => {
+                self.files.remove(&file);
+            }
+        }
+        true
     }
 
     /// Every path a tag looked for on disk ([`Self::read`]).

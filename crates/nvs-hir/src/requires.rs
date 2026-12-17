@@ -151,7 +151,10 @@ use crate::use_maps::UseMaps;
 /// `nvs-ir` lowers each file's declarations. The entry file's statements are
 /// in here too, which is what makes the vector a complete description of the
 /// program rather than "the files the entry pulled in".
-#[derive(Debug)]
+///
+/// A clone shares the statements, so it copies only the list of `require`
+/// edges.
+#[derive(Clone, Debug)]
 pub struct Loaded {
     /// The file, as [`nvs_diagnostics::SourceMap`] knows it.
     pub id: SourceId,
@@ -298,6 +301,7 @@ pub fn resolve_program(
         &[],
         None,
         Reach::Program,
+        None,
     )
 }
 
@@ -352,7 +356,51 @@ pub fn resolve_program_linted(
         extensions,
         parses,
         Reach::Program,
+        None,
     )
+}
+
+/// The files the walk read and each file's [`WalkShape`], by id. A file that
+/// declares an `autoload` has no shape, so it is not here.
+pub type Shapes = FxHashMap<SourceId, WalkShape>;
+
+/// [`resolve_program_linted`], which also gives each file's [`WalkShape`] from
+/// the walk's own pass over it. A kept resolution keeps the shapes
+/// ([`crate::KeptWalk`]). **Cost:** one name per class reference, one path per
+/// `require` and each foldable constant, per file.
+#[must_use]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the parameters of `resolve_program_linted`, which it passes on"
+)]
+pub fn resolve_program_kept(
+    entry_id: SourceId,
+    entry_stmts: impl Into<Arc<Vec<Stmt>>>,
+    map: &mut SourceMap,
+    core: CoreRoster<'_>,
+    diags: &mut Diagnostics,
+    asked: Asked,
+    borrowed: &[Site],
+    lent: &Lent,
+    extensions: &[ExtensionClass],
+    parses: Option<&mut dyn Parses>,
+) -> (Module, Vec<Loaded>, AutoloadMap, Shapes) {
+    let mut shapes = Shapes::default();
+    let (module, loaded, autoload) = walk(
+        entry_id,
+        entry_stmts.into(),
+        map,
+        core,
+        diags,
+        asked,
+        borrowed,
+        lent,
+        extensions,
+        parses,
+        Reach::Program,
+        Some(&mut shapes),
+    );
+    (module, loaded, autoload, shapes)
 }
 
 /// [`resolve_program`] for an entry that is not where its program starts —
@@ -390,6 +438,7 @@ pub fn resolve_program_borrowing(
         &[],
         parses,
         Reach::Program,
+        None,
     )
 }
 
@@ -422,6 +471,7 @@ pub(crate) fn resolve_chain(
         &[],
         parses,
         Reach::Chain,
+        None,
     )
 }
 
@@ -468,6 +518,7 @@ fn walk(
     extensions: &[ExtensionClass],
     mut parses: Option<&mut dyn Parses>,
     reach: Reach,
+    mut shapes: Option<&mut Shapes>,
 ) -> (Module, Vec<Loaded>, AutoloadMap) {
     let mut resolver = Resolver::new();
     if let Some(names) = parses.as_mut().and_then(|parses| parses.declared_names()) {
@@ -572,6 +623,13 @@ fn walk(
             };
             find_in_file(&stmts, map.file(id), &mut harvest);
             built = std::mem::take(&mut harvest.built);
+            if let Some(shapes) = shapes.as_deref_mut()
+                && harvest.autoloads.is_empty()
+            {
+                let mut own = ConstTable::default();
+                collect_consts(&stmts, map.file(id), &uses, &mut own);
+                shapes.insert(id, WalkShape::of(&harvest, own));
+            }
             for (name, _) in &harvest.names {
                 record_component(name, &components);
             }
@@ -1156,6 +1214,8 @@ fn check_path_case(
 /// its `use` lines, with every span left out: the names it uses where a class
 /// is meant, in the order written, its `require` paths as written, and how
 /// many `require` paths are not static and how many calls ask for the scan.
+/// It also has each foldable constant the file declares, with its value,
+/// since another file's `require` path may fold one.
 ///
 /// A kept resolution holds for a file whose text moved only where this shape
 /// is the same, and its surface rows are too: then the walk loads the same
@@ -1163,14 +1223,33 @@ fn check_path_case(
 /// only the file's own spans moved. A file that declares an `autoload` has no
 /// shape ([`walk_shape`]), so an edit of it always walks the program again.
 ///
-/// **Cost:** one name per class reference the file writes and one path per
-/// `require`, per file a kept resolution keeps.
+/// **Cost:** one name per class reference the file writes, one path per
+/// `require` and each foldable constant, per file a kept resolution keeps.
 #[derive(Debug, PartialEq, Eq)]
 pub struct WalkShape {
     names: Vec<QName>,
     requires: Vec<Vec<Segment>>,
     dynamic: usize,
     scans: usize,
+    consts: ConstTable,
+}
+
+impl WalkShape {
+    /// The shape of what `harvest` found in one file, whose own constants are
+    /// `consts`.
+    fn of(harvest: &Harvest<'_>, consts: ConstTable) -> Self {
+        Self {
+            names: harvest.names.iter().map(|(name, _)| name.clone()).collect(),
+            requires: harvest
+                .requires
+                .iter()
+                .map(|(segments, _)| segments.clone())
+                .collect(),
+            dynamic: harvest.dynamic.len(),
+            scans: harvest.scans.len(),
+            consts,
+        }
+    }
 }
 
 /// The [`WalkShape`] of `src`, whose statements are `stmts`, or `None` when
@@ -1178,6 +1257,12 @@ pub struct WalkShape {
 /// ([`find_in_file`]), with no symbol table, which changes no name.
 #[must_use]
 pub fn walk_shape(stmts: &[Stmt], src: &SourceFile) -> Option<WalkShape> {
+    walk_shape_spans(stmts, src).map(|(shape, _)| shape)
+}
+
+/// [`walk_shape`], with the span of each static `require` path, in the order
+/// the walk folds them.
+pub(crate) fn walk_shape_spans(stmts: &[Stmt], src: &SourceFile) -> Option<(WalkShape, Vec<Span>)> {
     let maps = UseMaps::of(stmts, src);
     let mut harvest = Harvest {
         uses: Some(&maps),
@@ -1187,16 +1272,10 @@ pub fn walk_shape(stmts: &[Stmt], src: &SourceFile) -> Option<WalkShape> {
     if !harvest.autoloads.is_empty() {
         return None;
     }
-    Some(WalkShape {
-        names: harvest.names.into_iter().map(|(name, _)| name).collect(),
-        requires: harvest
-            .requires
-            .into_iter()
-            .map(|(segments, _)| segments)
-            .collect(),
-        dynamic: harvest.dynamic.len(),
-        scans: harvest.scans.len(),
-    })
+    let mut consts = ConstTable::default();
+    collect_consts(stmts, src, &maps, &mut consts);
+    let spans = harvest.requires.iter().map(|(_, span)| *span).collect();
+    Some((WalkShape::of(&harvest, consts), spans))
 }
 
 /// Everything one file's walk yields. The lists answer the questions the graph
@@ -2302,7 +2381,7 @@ fn walk_expr(expr: &Expr, src: &SourceFile, out: &mut Harvest<'_>) {
 /// loads. So the read records what it saw, and [`resolve_segments`] answers it
 /// against the [`ConstTable`] as it stands when that path's own target is
 /// resolved.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Segment {
     /// Cooked literal text, escapes and all.
     Text(String),
@@ -4833,7 +4912,9 @@ class Unreached {}
     #[test]
     fn a_body_edit_that_moves_every_line_keeps_the_walk_shape() {
         let before = shape_of(&shop("        return Price::of(1);"));
-        let after = shape_of(&shop("\n\n        // two lines more\n        return Price::of(2);"));
+        let after = shape_of(&shop(
+            "\n\n        // two lines more\n        return Price::of(2);",
+        ));
         assert!(before.is_some());
         assert_eq!(before, after);
     }

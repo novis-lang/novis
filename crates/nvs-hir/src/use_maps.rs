@@ -41,7 +41,7 @@ static EMPTY_SHARED: LazyLock<Arc<UseMap>> = LazyLock::new(Arc::default);
 
 /// The `use` map in force at each top-level statement of one file, including the
 /// statements of a braced `namespace { }` block.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct UseMaps {
     /// Each statement where the map changes, by its start, with the map from there on.
     /// `None` is the empty map. Sorted by position, since the walk is in source order.

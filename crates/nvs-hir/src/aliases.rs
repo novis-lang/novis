@@ -195,6 +195,17 @@ impl AliasTable {
         Self::default()
     }
 
+    /// Whether `file` declares an alias or an attribute this table has. Each
+    /// declaration's body has a site, so the sites name every such file.
+    #[must_use]
+    pub fn names_file(&self, file: nvs_diagnostics::SourceId) -> bool {
+        self.sites.keys().any(|span| span.file == file)
+            || self
+                .attributes
+                .values()
+                .any(|attribute| attribute.name_span.file == file)
+    }
+
     /// Records a read of the declaration `name`, and of every name its
     /// expansion asked for, unless it is a `Core` name.
     fn record_name(&self, name: &str) {

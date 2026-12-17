@@ -545,7 +545,7 @@ pub fn shared_name(key: &str) -> Arc<str> {
 /// One [`Uses`] per file, for a pass that checks several files at once, such
 /// as the class graph's `extends` and `implements` links. A record goes to the
 /// file whose code made the lookup.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FileUses {
     on: bool,
     files: FxHashMap<SourceId, Uses>,
@@ -588,6 +588,14 @@ impl FileUses {
     #[must_use]
     pub fn get(&self, file: SourceId) -> Option<&Uses> {
         self.files.get(&file)
+    }
+
+    /// Makes `uses` the set of `file`, in place of what it recorded. A map
+    /// that records nothing stays empty.
+    pub fn replace(&mut self, file: SourceId, uses: Uses) {
+        if self.on {
+            self.files.insert(file, uses);
+        }
     }
 
     /// Adds every set of `other` to this map's set of the same file.

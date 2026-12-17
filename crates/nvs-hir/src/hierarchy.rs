@@ -838,6 +838,34 @@ impl KeptLinks {
         self.folds
     }
 
+    /// Whether the kept part of `src`, whose statements are `stmts` now,
+    /// still holds against `symbols`: the file declares the same classes with
+    /// the same links, and each link resolves as before. `Some` when it holds,
+    /// with what the part's links looked up where the walk records it for the
+    /// file, and `None` when the part does not hold or was not kept. A file
+    /// that declares no class, no interface and no block holds where no part
+    /// is kept for it. **Cost:** one collection of the file's links, and one
+    /// lookup per link.
+    #[must_use]
+    pub(crate) fn holds_for(
+        &self,
+        (stmts, src, maps): (&[Stmt], &SourceFile, &UseMaps),
+        symbols: &SymbolTable,
+        core: CoreRoster<'_>,
+    ) -> Option<Option<crate::uses::Uses>> {
+        let mut fresh = HierarchyResolver::new(core);
+        fresh.collect_links_with(stmts, src, maps, Some(symbols));
+        let held = self.parts.get(&src.id());
+        let Some(part) = fresh.files.first() else {
+            return held.is_none().then_some(None);
+        };
+        let held = held?;
+        let classes = &fresh.pending[part.classes.clone()];
+        let blocks = &fresh.blocks[part.blocks.clone()];
+        held.holds(classes, blocks, symbols, core)
+            .then(|| part.refs.then(|| held.uses.clone()))
+    }
+
     /// Keeps only the parts of the files `keep` returns `true` for. A fold
     /// that read a deleted part is deleted too.
     pub fn retain(&mut self, mut keep: impl FnMut(SourceId) -> bool) {

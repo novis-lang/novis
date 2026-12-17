@@ -11,7 +11,7 @@
 
 use std::collections::hash_map::Entry;
 
-use nvs_diagnostics::Span;
+use nvs_diagnostics::{SourceId, Span};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::qname::QName;
@@ -317,6 +317,23 @@ impl SymbolTable {
     pub fn iter(&self) -> impl Iterator<Item = &Symbol> {
         self.record_every_class();
         self.by_name.values()
+    }
+
+    /// Every declaration written in `file`, in no fixed order. It records no
+    /// read: a kept resolution reads it to splice a file's spans
+    /// ([`crate::KeptWalk`]), and no check does.
+    pub(crate) fn declared_in(&self, file: SourceId) -> impl Iterator<Item = &Symbol> {
+        self.by_name
+            .values()
+            .filter(move |symbol| symbol.decl_span.file == file)
+    }
+
+    /// Moves the declaration `qname` to `span`, a span in the same file. The
+    /// name and its kind stay. A name nothing declares is left alone.
+    pub(crate) fn set_decl_span(&mut self, qname: &QName, span: Span) {
+        if let Some(symbol) = self.by_name.get_mut(qname.as_str()) {
+            symbol.decl_span = span;
+        }
     }
 
     /// How many symbols are declared.

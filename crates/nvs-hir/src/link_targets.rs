@@ -107,6 +107,15 @@ pub struct LinkParam {
 }
 
 impl LinkTargets {
+    /// Whether a target, served here or elsewhere, was read from `file`.
+    #[must_use]
+    pub fn names_file(&self, file: SourceId) -> bool {
+        self.targets
+            .values()
+            .chain(self.elsewhere.values())
+            .any(|target| target.file == file)
+    }
+
     /// Records `name`'s target.
     pub(crate) fn insert(&mut self, name: QName, target: LinkTarget) {
         self.targets.insert(name, target);

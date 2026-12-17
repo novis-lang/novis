@@ -62,6 +62,7 @@ pub mod compared_names;
 pub mod doc_targets;
 pub mod errors;
 pub mod hierarchy;
+pub mod kept_walk;
 pub mod imports;
 pub mod interfaces;
 pub mod lenders;
@@ -87,14 +88,15 @@ pub use hierarchy::{
     with_resolved,
 };
 pub use imports::{ImportSite, candidates, import_site};
+pub use kept_walk::KeptWalk;
 pub use lenders::Lender;
 pub use link_targets::{LinkParam, LinkRoute, LinkTarget, LinkTargets};
 pub use members::{ClassMembers, MemberResolver, MemberTable};
 pub use name_set::NameSet;
 pub use qname::{DeclaredNames, QName};
 pub use requires::{
-    Asked, Loaded, Parses, WalkShape, resolve_program, resolve_program_borrowing,
-    resolve_program_linted, walk_shape,
+    Asked, Loaded, Parses, Shapes, WalkShape, resolve_program, resolve_program_borrowing,
+    resolve_program_kept, resolve_program_linted, walk_shape,
 };
 pub use resolve::{
     Import, Module, Resolver, added_enum_hidden, owned_enum, owned_enum_in_scope,
