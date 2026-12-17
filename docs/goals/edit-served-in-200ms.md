@@ -942,41 +942,38 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 6 is under way, build and clippy green. Class descriptors are shared (`0115ce5534`).
-`04bd231fd3`: a shared descriptor takes its description with no key pass
-(`ClassTable::is_shared`). `adf9dd98a5`: `calls_table` looks up a symbol row again only where
-`Descriptors::moved_symbols` names it or the version numbered the slot: each class built
-anew, each wire contract, each base number that differs from the last unit's (`KeptSymbols`
-in `Kept`), and each name the last unit had and this one changed or dropped. `None` (every
-symbol) with no `Sharing` or no prior. A base is a prefix sum, so an edit that changes a
-statement, edge, query or copy count still writes every later base's row.
-All 15 `a_body_edit_` tests are green, `rows` and the check `placed` included, and so is
-`every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit`.
-After `0115ce5534`, before this session's two (release, Windows, 16 copies, body): bind 11.2
-(was 15), kept 0.8, parts 14, manifest 14, codegen 54, front 87. `unload+body` gave no record.
+Stage 6 is under way, build and clippy green. `2bad7fcd20` adds the work kinds `described`
+(a class descriptor built, not shared) and `retried` (a compile again with nothing shared).
+`b12163ac7f`: the guess of files placed anew left out the functions of no source file, which
+are lowered every round and which every exception class reaches. A watched body edit at 16
+copies built 917 of 2567 descriptors and now builds 2, with no retry; `rows` per pass fell
+from about 960 to 62. Its test `a_body_edit_builds_only_its_own_files_class_descriptors` is
+green, and red without the fix. Descriptors and their rows are shared (`0115ce5534`,
+`04bd231fd3`, `adf9dd98a5`); all 15 `a_body_edit_` tests were green before this session.
 
-Measured before it (release, Windows, work-matrix tree, 16 copies, body edit): front 95, check
-60, lower 29, codegen 54, pieces 5, place 4, bind 15 (method tables 5 to 7, entry and shape
-maps 2 to 3.5, descriptions 4 to 5), parts 15, manifest 13, unit 8. No item names `parts` or
-`manifest`; split them before stage 8. `work-matrix --max-flat serve,watch`: `watch` holds,
-`serve` is red on `stat` alone (stage 8's).
+Release, Windows, 16 copies, serve body, before `b12163ac7f`: front 90, check 61, lower 33,
+codegen 59 (8.4 at 1 copy), pieces 5, place 2, bind 8.8, parts 16, manifest 14, unit 7.6. In
+codegen, timed with temporary prints under `--watch` on a loaded machine: `build_sharing` 15
+to 20, `base_symbols` 15 to 23, `compile_some`'s per-function loop 42 to 64, and
+`Descriptors::with` 21 to 27. No item names `parts` or `manifest`; split them before stage
+8. `work-matrix --max-flat serve,watch`: `watch` holds, `serve` is red on `stat` (stage 8).
 
-The nightly reds of run `49812671706` are covered: `start_cost`'s bound was fixed by
-`4e44743ab8` (both `tests` jobs), and Windows `conformance 1/2` is the timeout named below. No
-nightly has run since; the sweep still names that run.
+The nightly reds of run `49812671706` are covered: `4e44743ab8` fixed `start_cost` (both
+`tests` jobs), and Windows `conformance 1/2` is the timeout named below. No nightly ran since.
 
 ### Next
 
 Stage 6, in its item order. Re-find each anchor with `bun nv peek --locate <symbol>` first.
 
-- [ ] `crates/nvs-codegen/src/lib.rs:2426` (`Classes::build_sharing`, and `into_unit_sharing`): the
-  descriptors, their descriptions and their call-table rows are shared. First measure with
-  `bun nv work-matrix --copies 16 --only serve --steps` and compare with § *State*'s figures
-  below, and check with a temporary count that a body edit shares all but one or two classes.
-  Then, in order:
-  - a work kind for the classes built anew and one for a retry with nothing shared, after the
-    existing kinds (both flat on a body edit; update `check_command` and the `reload.rs` unit
-    test that read the line whole);
+- [ ] `crates/nvs-codegen/src/lib.rs:2501` (`Classes::build_sharing`, and `into_unit_sharing`): the
+  descriptors, their descriptions and their call-table rows are shared.
+  - [x] a body edit shares all but its own file's classes (`b12163ac7f`)
+  - [x] the work kinds `described` and `retried` (`2bad7fcd20`)
+  - [ ] `crates/nvs-codegen/src/lib.rs:4140`: the codegen steps still linear per round,
+    largest first, from § *State*'s timings: the per-function loop of `compile_some` (a reused function could skip
+    `kept_record`'s clones where the kept record is the same `Arc`), `Descriptors::with`
+    (`:1769`), `base_symbols` (`:4022`; with the call table only the moved bases are read, so
+    the names could be made for `moved_symbols` alone), and `class_digest`.
   - what is still linear per round: `Base::all` and `KeptSymbols` (one compare and one name
     handle per function, `moved_symbols`), `class_digest` (one `Debug` pass per class, methods
     included), the `slots` map and `conforms` clone per class in `define`, the entry and
@@ -1011,6 +1008,13 @@ What earlier sessions read for the moved items:
   `slots` map) with a temporary split. Where the digest is most of it, keep the lowering's
   classes per file (`lower/mod.rs:2053`) with the reused parts, so a reused class is the same
   `Arc` and its digest is kept beside it.
+
+Tests that may be red from `2bad7fcd20`: a test that compares a `--count` line, a `work:` line
+or a record's field list whole, since `described= retried=` now follow `rows=`
+(`check_command`, the `reload.rs` unit test and `work.rs`'s own tests were updated, not run).
+From `b12163ac7f`: a server or `--watch` test after an edit that moves the synthesized code
+(a new or removed exception class, or a script frame edit), which now takes the retry with
+nothing shared, so it counts two code generations in one round.
 
 Tests that may be red from `adf9dd98a5`: a test that counts `rows=` after an edit that adds,
 removes or reorders a class or a function, or changes a statement count (each moved name is
