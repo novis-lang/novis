@@ -126,8 +126,7 @@ struct KnownTexts {
 impl Known for KnownTexts {
     fn text(&self, _: &Path, key: &Path) -> Option<(String, Stamp, [u8; 32])> {
         let kept = self.own.get(key).or_else(|| self.server.get(key))?;
-        (Stamp::of(key) == Some(kept.stamp))
-            .then(|| (kept.text.to_string(), kept.stamp, kept.hash))
+        (Stamp::of(key) == Some(kept.stamp)).then(|| (kept.text.to_string(), kept.stamp, kept.hash))
     }
 }
 
@@ -357,8 +356,7 @@ impl ParseCache {
         }
         let current = self.files.get(key).is_some_and(|entry| {
             self.texts.get(key).is_some_and(|kept| {
-                entry.hash != Digest::from_bytes(kept.hash)
-                    || Stamp::of(key) == Some(kept.stamp)
+                entry.hash != Digest::from_bytes(kept.hash) || Stamp::of(key) == Some(kept.stamp)
             })
         });
         if self.texts.contains_key(key) {

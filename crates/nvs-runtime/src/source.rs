@@ -166,9 +166,7 @@ pub fn encode_parts(file: &str, line: u32, member: Option<&str>) -> Vec<u8> {
 /// Panics on a blob shorter than its line word, which [`encode`] never writes.
 #[must_use]
 pub fn take_line(blob: &mut [u8], base: u32) -> i64 {
-    let word = blob
-        .get_mut(..8)
-        .expect("a blob starts with its line word");
+    let word = blob.get_mut(..8).expect("a blob starts with its line word");
     let mut bytes = [0_u8; 8];
     bytes.copy_from_slice(word);
     word.fill(0);
