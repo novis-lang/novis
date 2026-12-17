@@ -1042,15 +1042,66 @@ pub(crate) fn decode_records(payload: &[u8]) -> Option<nvs_codegen::pieces::Reco
 
 /// Every entry the list under `key` names, each loaded and decoded, beside the entries' keys, or
 /// `None` when the list or one of its entries is missing or bad.
+///
+/// A long list is read on up to [`ENTRY_READERS`] threads at once, in contiguous runs. The
+/// first request after the idle unload waits on this read, and one thread spent about 170 ms
+/// on the 1,093 entries of a 16-copy program on Linux, so the threads buy latency on the
+/// request path. **Cost:** a scoped thread's stack per reader, for the read alone, and the
+/// same entries in memory as one thread holds. Each reader opens the `Detached` bracket, so
+/// its bytes are the process's, as the caller's are, and its work counts join the caller's.
 fn entries_of(cache: &Cache, key: Digest) -> Option<(Vec<Digest>, Vec<FileEntry>)> {
     let _entries = crate::steps::start(crate::steps::Step::Entries);
     let list = decode_list(cache.load(key)?.payload())?;
-    let entries = list
-        .iter()
-        .map(|entry| decode_entry(cache.load(*entry)?.payload()))
-        .collect::<Option<_>>()?;
-    Some((list, entries))
+    let read = |keys: &[Digest]| -> Option<Vec<FileEntry>> {
+        keys.iter()
+            .map(|entry| decode_entry(cache.load(*entry)?.payload()))
+            .collect()
+    };
+    let readers = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZeroUsize::get)
+        .min(ENTRY_READERS)
+        .min(list.len() / ENTRIES_PER_READER);
+    if readers <= 1 {
+        let entries = read(&list)?;
+        return Some((list, entries));
+    }
+    let run = list.len().div_ceil(readers);
+    let runs: Vec<(nvs_diagnostics::work::FileWork, Option<Vec<FileEntry>>)> =
+        std::thread::scope(|scope| {
+            let workers: Vec<_> = list
+                .chunks(run)
+                .map(|keys| {
+                    scope.spawn(move || {
+                        let _process = nvs_runtime::budget::Detached::begin();
+                        let before = nvs_diagnostics::work::so_far();
+                        let entries = read(keys);
+                        (nvs_diagnostics::work::so_far() - before, entries)
+                    })
+                })
+                .collect();
+            workers
+                .into_iter()
+                .map(|worker| worker.join().expect("an entry reader does not panic"))
+                .collect()
+        });
+    let mut entries = Vec::with_capacity(list.len());
+    let mut whole = true;
+    for (work, run) in runs {
+        nvs_diagnostics::work::add(work);
+        match run {
+            Some(run) => entries.extend(run),
+            None => whole = false,
+        }
+    }
+    whole.then_some((list, entries))
 }
+
+/// The most threads [`entries_of`] reads a list on.
+const ENTRY_READERS: usize = 8;
+
+/// The fewest entries [`entries_of`] gives one reader, below which a thread costs more than its
+/// share of the read.
+const ENTRIES_PER_READER: usize = 32;
 
 /// Whether a relocation of `kind` against a runtime symbol goes through a stub: a call, whose
 /// four-byte or 26-bit field cannot reach every address.

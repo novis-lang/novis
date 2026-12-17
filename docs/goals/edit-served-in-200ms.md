@@ -542,6 +542,15 @@ attributes, defaults, codecs and the classes each slot admits, which read other 
 layouts. A kept layout `Arc` therefore does not prove the IR class unchanged. A wrong proof
 shares a descriptor with stale `secret` bits or slots, and the hash it saves costs 6 ms.
 
+**A load reads its stored entries on several threads** (stage 8's own decision, under
+*Latency* over *Memory*). `entries_of` splits a list of 64 or more entries into contiguous
+runs, one per scoped thread, at most 8 and at most the machine's cores. Each reader opens the
+`Detached` bracket and hands its work counts back with `work::add`, so the counts and the
+attribution are a single thread's. A missing or bad entry in any run is a miss, as before.
+Cost: up to 8 thread stacks for the read alone, on the compile pool's or the first request's
+load; no byte is kept after it. Declined: a pool kept for the read, which holds threads
+across the idle the unload empties.
+
 ## Stages
 
 ### 1. every reload step is counted and timed at 1 and 16 copies, and serve-mem times a save to the request that runs it
