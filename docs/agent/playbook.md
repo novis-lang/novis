@@ -26,6 +26,13 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **A server's `stat` count above its bound is found by printing the round's three parts, not by
+  reading code.** In `edit-served-in-200ms` stage 8, reading the passes guessed at the settle wait
+  and the rewatch. A temporary print of the look's, the compile's and the compare's `stat` counts
+  into `.agent-tmp/` (`observed.files`, the compile's `files`, `again` in `compile_claimed`)
+  named the cause in one run at 1 copy: a settle-timed look checking every kept trace whole. The
+  server's stderr is deleted with work-matrix's copy, so print to a file. See
+  `crates/nvs-cli/src/script.rs`, `compile_claimed`.
 - **A byte probe in a server's compile reads `process_live_bytes`, not `thread_live_bytes`.** In
   `edit-served-in-200ms` stage 5, a `thread_live_bytes` delta around `KeptLayouts::build` read 0
   in a `serve-mem` run, and the 16-copy run was taken twice. The compile runs detached, so its
