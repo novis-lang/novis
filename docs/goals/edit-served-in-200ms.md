@@ -13,7 +13,7 @@ stages:
     status: done
     context: [crates/nvs-cli/src/reload_endpoint.rs, docs/rules/config/a-reload-command-checks-now-and-waits.md, crates/nvs-cli/tests/reload_command.rs, crates/nvs-cli/tests/incremental_reload.rs]
   - id: 3
-    title: "a comment edit lowers its own file and emits only the function that holds it"
+    title: a comment edit lowers its own file and emits only the function that holds it
     status: done
     context: [crates/nvs-ir/src/ir.rs, crates/nvs-codegen/src/emit.rs, crates/nvs-runtime/src/source.rs, crates/nvs-cli/src/cache/per_file/record.rs, docs/rules/errors/a-record-names-where-it-was-produced.md, crates/nvs-cli/tests/incremental_reload.rs]
   - id: 4
@@ -25,7 +25,7 @@ stages:
     status: done
     context: [crates/nvs-codegen/src/lib.rs, crates/nvs-ir/src/lower/reuse.rs, crates/nvs-ir/src/lower/mod.rs, docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md]
   - id: 6
-    title: "placement shares every reused piece and updates its maps and call table per changed file"
+    title: placement shares every reused piece and updates its maps and call table per changed file
     status: done
     context: [crates/nvs-cli/src/cache/per_file.rs, docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md]
   - id: 7
@@ -37,7 +37,7 @@ stages:
     status: open
     context: [tools/nv/cmd/serve-mem.ts, docs/rules/testing/perf-two-mechanisms.md, crates/nvs-cli/tests/incremental_reload.rs, benches/scaling/compiler/reload.nvs]
   - id: 9
-    title: "the website says a reload in development is faster"
+    title: the website says a reload in development is faster
     status: open
     context: [website/src/content/docs/guides/production/deploy.mdx, website/src/data/changes.json, docs/examples/tools/server/nvs-reload/about.md, docs/agent/prose.md]
   - id: 10
@@ -70,7 +70,7 @@ checks:
     timeout: 3600
   - id: flat-watch
     stage: 6
-    name: "a watched pass after a one-file body or comment edit does the same work at 1 and 16 copies"
+    name: a watched pass after a one-file body or comment edit does the same work at 1 and 16 copies
     run: [bun, nv, work-matrix, --copies, "1,16", --max-flat, watch]
     timeout: 3600
   - id: front
@@ -121,7 +121,7 @@ checks:
     timeout: 3600
   - id: rules
     stage: 8
-    name: "every rule citation resolves after the rewrites"
+    name: every rule citation resolves after the rewrites
     run: [bun, nv, rules, --check]
     timeout: 600
   - id: proofs
@@ -964,8 +964,14 @@ lowering and the code generator.
   (§ *The floor checks, as work-matrix named them*).
 - [ ] `benches/scaling/compiler/reload.nvs:1`: a comment edit beside the body edit, held flat from
   55 to 440 files.
+  - [x] the ladder makes a comment edit after each body edit (`commented` in `scaling.ts`)
+  - [ ] `bun nv scaling compiler/reload` run once, every count flat
 - [ ] The checks `served-watched`, `served-reloaded` and `first-after-idle`, each run once. A red one
   names its largest step from the phase breakdown, and the step is fixed in the stage that owns it.
+  - [x] `first-after-idle` green: 375 ms on Linux (entry readers on their own CPUs)
+  - [x] the `parts` and `manifest` steps split (`lowered`, `loadview`)
+  - [ ] `served-watched` green (474 ms: `front` 125, `check` 106, `lower` 49, `codegen` 37)
+  - [ ] `served-reloaded` green (528 ms, the same steps)
 - [ ] Windows: the two `--served` runs without `--linux`, per § *Windows is a reported figure*.
 - [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:112`: the Linux and
   Windows figures and the 400 ms first request, as notes and never bounds. Then `bun nv rules
@@ -1001,224 +1007,77 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 7 is done (to `72ba853178`); the `warm` check's three tests are green, run once by name.
+Stage 8 is under way (to `e94e43b5a9`). Build and clippy are green; only the `steps` unit tests
+and `scaling.test.ts`'s reload test ran.
 
-- **Stored parts.** The first edit after a load reads no stored entry twice. At 1 copy it reads
-  245 for 81 files: the check record's list and the record per file, each file's lowered
-  part plus the edited file's old one, the program part and the code list (3n+2). 3845 at 16
-  copies is the same shape. `the_first_edit_after_an_unload_reads_each_stored_part_at_most_once`
-  bounds it at 3n+2.
-- **The first request's path.** The hit no longer borrows the graph to copy its texts. They are
-  owed (`OwedTexts` in `script.rs`) and paid by the next `front_for` or by the pass the load
-  wakes (`pay_owed_texts`), each under the manifest's digest (`Hit::digests`,
-  `Graph::unmark_hashed`), so nothing is hashed again.
-- **Linux, 16 copies, `--after-idle 3 --steps`, before the owed texts:** median 457 ms, steady.
-  Steps: `entries` 173 (read and decode of 1093 code entries), `place` 122, `hit` 65,
-  `view` 30, `bind` 19, `kept` 18 (the texts' copy, now off the path), `sources` 16. The run
-  after `72ba853178` was stopped at the hand-off, so it has no figure yet.
+- **`first-after-idle` is green on Linux:** median 375 ms (attempt 2, steady; attempt 1 was
+  431). Steps: `place` 138, `hit` 79, `entries` 64 (177 before), `view` 35, `bind` 22,
+  `sources` 18. A probe measured the entries at 1,090 for 117 MB: about a third reading and
+  verifying, two thirds decoding. `entries_of` reads them on up to 8 threads, each pinned to
+  its own CPU of `nvs_host::process_cpus` (standing decision *A load reads its stored entries
+  on several threads*). The margin is 25 ms, so a slower step can turn it red again.
+- **`served-watched` and `served-reloaded` are red on Linux:** medians 474 ms and 528 ms
+  against 200. The steps of a comment edit's compile (median of 33 lines): `front` 125,
+  `check` 106, `lower` 49, `codegen` 37, `lowered` 24, `loadview` 19, `unit` 10, `free` 10,
+  `pending` 9, `pieces` 9. The round: `compile` 419, `after` 85, `rewatch` 17, `stat` 10.
+  A one-file comment edit should not spend 125 ms in the front end and 106 in the check
+  after stage 4. Either the kept walk does not hold here, or the medians mix in compiles that
+  are not the comment edit's.
+- **Split steps:** `lowered` (`Kept::keep_lowering`) and `loadview` (the manifest's
+  `load_view`). The `reload` ladder makes a comment edit too (`commented`); it has not run.
 
-The nightly red of `50017196693` (Windows `tests 2/3`, `start_cost`'s cold code call at 4.0011
-allocations per token over 4) is fixed on disk by `4e44743ab8` and stays red until a push.
-
-From stage 6, still true: work-matrix serve at 16 copies (Windows, ms): body front 94, check 62,
-lower 34, codegen 25, pieces 6, place 2, bind 1, parts 17, manifest 13, unit 7, free 7.
-`serve` is still red on `stat` alone (2667 body, 3988 comment). No item names `parts` or
-`manifest`; split them before stage 8.
-
+The nightly red of `50017196693` (Windows `tests 2/3`, `start_cost`) is fixed on main by
+`4e44743ab8` and stays red until a push.
 
 ### Next
 
-Stage 8, in its item order. Re-find each anchor with `bun nv peek --locate <symbol>` first.
+Stage 8. Re-find each anchor with `bun nv peek --locate <symbol>` first.
 
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:1045` (`entries_of`): `first-after-idle` is red at
-  about 440 ms against 400. Run it once with `--steps` for the figure after `72ba853178`. The
-  largest step is `entries`: 1093 store reads and decodes in a row on one thread. Reading them on several threads is the lever. It is a design call; record it under
-  the priorities (latency on the request path over the threads' stacks). Next is `place`
-  (`place_files`, one mapping per file).
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:2002` (`compile_and_store`): before stage 8's flat
-  checks, split `parts` and `manifest` (the stage 6 note above), and `serve`'s red `stat` column.
+- [ ] `crates/nvs-cli/src/script.rs:3865` (`Compiler::compile`, the server's compile): find why a
+  comment edit at 16 copies spends `front` 125 and `check` 106 ms. First run
+  `bun nv work-matrix --copies 1,16 --max-flat serve` (the `flat-serve` check). If its
+  `comment` row is flat, the steps are per-file work that is just slow; if not, the column that
+  moves names the cause. Read the `program reloaded` record's `checked` and `lowered` in the
+  kept log (`/var/tmp/nvs-target-wsl-src/mnt-e-mwl/.agent-tmp/serve-mem/copies.log` in WSL,
+  where serve-mem copies `server.log`) before timing anything. A large front end usually means
+  `KeptWalk::splice` did not hold: check `Looked::walk_may_hold`
+  (`crates/nvs-cli/src/main.rs:1375`) for the evented round.
+- [ ] `crates/nvs-cli/src/script.rs:3865`, then `served-reloaded`: its compile was 651 ms
+  against 419 for the watcher alone, so the reload may start a second compile and not join the
+  watcher's (stage 2's join).
+- [ ] `tools/nv/cmd/scaling.ts:1062`: `bun nv scaling compiler/reload` once (the ladder item), then the Windows `--served`
+  runs, then the rule notes at
+  `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:112` (`first-after-idle`
+  is 375 ms on Linux).
+- [ ] `crates/nvs-cli/src/cache/per_file.rs:1637` (`place_files`, 138 ms) is the largest
+  step of the first request after the idle. Look at it only if `first-after-idle` turns red
+  again. Its files place one after another, and `placement.slot` is the one shared write.
 - Still linear per round, for a later look if step times name it: `Base::all` and
-  `KeptSymbols` (one compare and one name handle per function), `class_digest` (one pass per
-  class, kept by decision), the `slots` map and `conforms` clone per class in `define`, the code
-  generator's `names` map and arity list, the `stub` pass per function in `compile_and_store`,
-  and in `pieces` one name lookup per function in the predicate and the `owned` loop and the
-  merge of the last literals (one insert per literal). The non-sharing path of
-  `compile_pieces_placed` still clones the kept layouts; a server under `incremental` takes the
-  sharing path.
+  `KeptSymbols`, `class_digest`, the `slots` map and `conforms` clone per class in `define`,
+  the code generator's `names` map and arity list, the `stub` pass per function in
+  `compile_and_store`, and `pieces`' name lookups and literal merge.
 
-Tests that may be red from `72ba853178`: a test that reads a server's front-end graph or heap
-right after a load from the store. The texts go into the graph at the next loan or the pass
-the load wakes now, not inside the hit. A test that compares a `steps:` line whole sees
-`sources= view= entries=` after `hit=` (the unit test in `steps.rs` was updated and is green).
+Tests that may be red from this session: a unit test that reads `nvs_host::cpus()` after a
+pinned thread called it first (the first call's list is kept for `process_cpus`; `cpus()`
+still gives the current list), and a test that compares a `steps:` line whole (it has
+`lowered=` before `parts=` and `loadview=` after `manifest=`; the unit test in `steps.rs` was
+updated and is green). A test whose store is missing one entry still misses as a whole.
 
-Tests that may be red from `5cad490fdc`: a test that pins `read=` or `hashed=` on a check or
-reload where a file's stamp did not vouch. The check's re-read of a file now counts one of each.
-A unit test of `Manifest::check` outside `manifest.rs` would not compile (it gives `Checked`
-now; clippy built every target). A test that reads a server's front-end heap right after a
-load from the store also sees one copy of each file's text now.
-
-Tests that may be red from `045abcb6a0`: a unit test that builds a `Kept` with a set of
-entries (it takes `KnownEntries` now; clippy built every target), and a store test that
-expects an entry an older version wrote not to be written again after many edits (the base
-is rebuilt from the current list). None ran.
-
-Tests that may be red from `e1287a7add`: a unit test that counts `Kept::len` after an edit
-that removed a function (the base still holds it until it is built again), and the
-`kept_code_is_reused_` unit tests, which did not run.
-
-Tests that may be red from `7ed4ef2930`: none expected. The digests are kept in memory only,
-so no stored key moved. A server test may share one class fewer or more after an edit, only
-where a part's `Debug` text and its `Hash` disagree on equality (a found row's built row,
-which the IR never sets). None ran.
-
-Tests that may be red from `a241e7cc18`: a test that calls a placed unit's `raw_function`,
-`has_function` or `call_static` for a function the placement left without an address (it
-asks the placed code now, `per_file.rs`'s `raw_function("B::two")` test first), a test that
-reads a placed unit's `Debug` list of functions, and a method row whose shape went missing
-(a row is skipped where `Descriptors::shapes` has no entry for its function). None ran.
-
-Tests that may be red from `d14cf8b3c0`: a warm-hit or placement test whose payload relocates
-against a base symbol, if `Descriptors::resolve`'s decode misses a spelling (the work-matrix
-watch rows held, and `unmangled_reverses_mangled` is green); a test that reads an object
-unit's published symbols (it publishes none now); and `nvs-codegen`'s `pieces` and
-`function_keys` tests, which compile against `pieces::Keys` but did not run.
-
-Tests that may be red from `2bad7fcd20`: a test that compares a `--count` line, a `work:` line
-or a record's field list whole, since `described= retried=` now follow `rows=`
-(`check_command`, the `reload.rs` unit test and `work.rs`'s own tests were updated, not run).
-From `b12163ac7f`: a server or `--watch` test after an edit that moves the synthesized code
-(a new or removed exception class, or a script frame edit), which now takes the retry with
-nothing shared, so it counts two code generations in one round.
-
-Tests that may be red from `adf9dd98a5`: a test that counts `rows=` after an edit that adds,
-removes or reorders a class or a function, or changes a statement count (each moved name is
-looked up now, so the count differs from one per symbol slot); a coverage or debugger test
-after a reload whose statement or edge numbers in a kept file are wrong would name a base
-that `moved_symbols` missed. A unit test that calls `place_files` would not compile (its
-`prior` is a pair now; clippy built every target).
-
-Tests that may be red from `04bd231fd3`: one that panics with "a shared descriptor shares its
-description", if a shared descriptor's description is not the prior list's at its index.
-
-Tests that may be red from `0115ce5534`: a server or `--watch` test that panics with "a
-descriptor is written only while one table holds it" or "a shared descriptor shares its
-description" (a writer this slice did not skip, or a description key that moved under a shared
-descriptor); a test that reads `ClassTable::class_handle` by `ClassId` (it takes an index now);
-and a test that counts compiles per edit, if an edit makes the retry with nothing shared run.
-
-Tests that may be red from `1ea9115521`: a test that counts `hashed=` on a compile where a file
-with a copy or query site had no text hash yet. That file's hash is counted now, as one
-`Hashed`, where the table's own pass counted none. work-matrix's columns did not move. None ran.
-
-Tests that may be red from `1a6e86248c`: a test that reads `Descriptions::class(i)` as
-`ClassRows` (it gives a `ClassDescription` now; clippy built every target), a test that pins
-`Descriptions::bytes()` (it sums every class's arena now, and a small class's arena starts at
-1 KiB), a heap test that counts allocations per unit (one arena per class, not one per unit),
-and a test that expects a copied description of an unchanged class to throw after a reload.
-
-Tests that may be red from `3b9c8e4322`: one that reads `ImmortalArena`'s `Debug` text (it names
-`chunks` now, not `blocks`), or one that pins `bytes()` to a per-allocation sum (it counts each
-value's bytes, as before, with no padding between values). Under ASAN a description row is
-no longer an allocation of its own, so an overrun inside a chunk is not reported.
-
-Tests that may be red from `bd9095b4d4`: none expected. `nvs-codegen`'s `pieces` tests ran
-and are green (4), and clippy built every target. A digest of a kept layout is unchanged.
-
-Tests that may be red from `9b18a7bfe4`: none expected; a unit test that builds a `FileCode` or
-calls `place_files` with a literal slice would not compile, and clippy built every target.
-
-Tests that may be red from `8d8c566f41` and `40abb196dd`: none expected. Clippy built every
-target; a test that compared a row's lists now derefs them (`*row.param_names`). None ran.
-
-Tests that may be red from `f7ac5b2bf3`: a server or `--watch` test that expects `reused=` after
-an edit to be every function but the emitted ones. It counts only the files placed anew now. The
-`nvs run` tests in `compile_cache.rs` and the `kept_code_is_reused_` unit test place every file
-and should hold. None of them ran.
-
-Tests that may be red from `5bc6feeaa9`: a unit test that asks a placed unit for a function by
-its `function_symbol` (`address_of` takes the index and label now; clippy built every target),
-and a test that pins a `rows=` count, which no longer counts every function's line and address.
-
-Tests that may be red from `7d7425c872`: a test that compares a `--count` line, a `work:` line
-or a record's field list whole, since `copied= rows=` now follow `cloned=` (`check_command`,
-the `reload.rs` unit test and `work.rs`'s own tests were updated, not run), a unit test that
-builds a `Kept` from owned `Piece`s or reads `Kept::pieces` by key (it is by name now), and a
-work-matrix column check if a new column is judged before stage 8 makes it flat.
-`a_body_edit_rebuilds_only_its_own_files_maps_and_call_table_rows` is red by design.
-
-Tests that may be red from `82ca2bb66b`: a test that compares a function's `stub` by pointer
-or builds a `Function` with `stub: Some(Box::new(..))` (it is an `Arc` now; `load_view.rs`
-compares by value and still holds), and a test that counts `cloned=` and expects one per kept
-file (it counts copied stub records now, 0 on a body edit). nvs-ir's reuse unit tests were
-not run.
-
-Tests that may be red from `6a467d77d3`: a test that compares a `--count` line, a `work:` line or
-a record's field list whole, since `layouts= declared= cloned=` now follow `surfaces=`
-(`check_command` and the `reload.rs` unit test were updated), and a test that counts a cold
-check's `layouts`, which includes the exception tree's and global interfaces' 30 or so.
-Of the check `back`, `a_body_edit_declares_only_the_functions_it_emits_and_their_callees`
-stays red (`declared=48` at 20 files) until its item lands in stage 6.
-
-Tests that may be red from `2ed37c8461`: one that reads the store's manifest right after a
-reload reply (it is encoded after the swap now), a heap reading taken at the swap, since the
-checked and lowered program and the replaced `Kept` live until the writes after it, and a test
-that pins a program digest whose files' kept path differs from what `canonicalize` gives now.
-
-Tests that may be red from `00c6c3edf9`: a server test that adds a file in a listed directory,
-creates a missed `require` target or a `package.toml`, or edits a `package.toml` between two
-compiles, if the round's look does not see it. The look's flag and the compare after the compile
-should both catch each one; `every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit`
-and the `incremental_reload` tests that add or remove a file are the first to look at. A test that
-counts `entries=`, `grants=` or `packages=` after a server's body edit and expects 1 now reads 0.
-
-A test that compares a `--count` line, a `work:` line or a record's field list whole may be red,
-since `entries= grants= packages= surfaces=` now follow `hashed=` (`check_command` and the
-`reload.rs` unit test were updated; `start_cost` reads the `work:` line by name).
-
-Tests that may be red from `b90ce371b5`: one that counts `surfaces=` after a body edit and
-expects every file, and an editor test that frees a graph's tables and reads its heap, since the
-graph keeps its last surfaces and a copy of its class graph until the next check.
-
-Tests that may be red from `ddc86c2860`: a server test that edits a file and expects the
-next compile to see it, where the round's look did not see the edit move the stamp. The compare
-after the compile still catches it (`Read::used`), so the program compiles again in the same
-round; a test that counts compiles per edit may count two. The work-matrix serve `read` column
-should drop to the moved file; take it again in stage 8.
-A test that compares a `--count` line or a record's field list whole may be red, since
-`hashed=` now follows `store_writes=` (`check_command` and the `reload.rs` unit test were
-updated).
-
-Tests that may be red from earlier sessions: a test that pins a program digest or a unit key's
-value (`program_digest` folds text hashes now), and the `--watch` rerun tests
-(`watch_program_tests` now marks moved files and starts its trace at the check's look). A
-watched test whose file changes without its stamp moving now reruns with the old text under
-`validate = "mtime"`, as the server's stamp check does.
-
-Tests that may be red: tests that read a site blob's bytes or length (the
-header is 16 bytes now, `nvs_runtime::source`), an IR print test that expected a method's entry
-frame at line 1 (it is the method's name line now), and a stored-part test pinned to part
-format 6. Others: anything that reads the store or the `program stored` record right after a
-reload reply, since the writes now follow the reply (`a_reload_stats_no_store_entry_and_writes_after_the_swap`
-and the `cold_memory`/`zero_growth` heap readings that follow a reload). If one fails, wait for
-`compiling` to reach zero, or for the record. The settle tests
-(`a_change_is_held_back_until_the_program_is_quiet_for_settle` and the `--watch` rerun tests)
-and the watched-edit tests of the server were not run after `72f1427077`, `61049cb1c0` and
-`d095bc0113`, and are the first to look at if the gate is red. A watched test that edits a file
-no event can name, such as one under an unwatched directory, now waits for the compare or the
-timed pass, not the evented pass. The conformance case
-`class/a-class-value-leaving-the-program-is-its-name-or-an-error.nvst` timed out (300 s) once,
-in that nightly's Windows `conformance 1/2`, and in no run before it. Locally it passes in
-under a second in all four CI modes and in 16 parallel `tests/conformance/class/` runs. If it
-times out again, it is a hang to find, not a flake: it opens SQLite through `[queue]`. Every acceptance check is red
-until its stage lands its tests, and `flat-serve` stays red until stage 8.
+The lists of tests that may be red from earlier commits, `72ba853178` back to the stage 1
+commits, are unchanged. They are in the handoff of `54201b7193`:
+`git show 54201b7193:docs/goals/edit-served-in-200ms.md`, § *Handoff* § *Next*. Stage 10 reads
+them before its gate.
 
 ### Backlog
 
-- The first edit after the idle unload rebuilds the change graph from the store's records. work-matrix
-  counts it (a warm store, then a one-file edit), and this goal bounds no wall time for it.
-- A production server's timed pass keeps its finding pass before the compile, since it has no events.
-- A lend to a stub callee, or to a callee a stub calls, still lowers the whole program: its lent
-  body needs the stub's instructions or slots. Lowering the callee's file too, in place of the
-  whole program, would close it. No tree measured so far has one.
-- `nvs test --watch` and the editor could take a kept walk too, with the marked files in place of
-  the round's `confirmed` set. No check reads their `entries` column yet.
+- Decoding the stored entries into views of the loaded buffer: the decode is two thirds of
+  `entries` and copies every piece's bytes and every reloc's target name (117 MB at 16 copies).
+- The first edit after the idle unload rebuilds the change graph from the store's records.
+  work-matrix counts it (a warm store, then a one-file edit), and this goal bounds no wall time
+  for it.
+- A production server's timed pass keeps its finding pass before the compile, since it has no
+  events.
+- A lend to a stub callee, or to a callee a stub calls, still lowers the whole program. Lowering
+  the callee's file too would close it. No tree measured so far has one.
+- `nvs test --watch` and the editor could take a kept walk too, with the marked files in place
+  of the round's `confirmed` set. No check reads their `entries` column yet.
