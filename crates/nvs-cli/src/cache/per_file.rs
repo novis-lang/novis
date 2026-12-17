@@ -1900,6 +1900,7 @@ pub(crate) fn compile_and_store(
     }
     // A shared class reached a file this round placed anew, which the guess before the
     // compile did not see: the table is built again with no class shared.
+    nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Retried);
     compile_and_store_with(program, store_in, kept, keep, false)?.ok_or(0)
 }
 

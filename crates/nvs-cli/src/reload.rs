@@ -1288,8 +1288,8 @@ fn stopped_record(
 /// checked and surfaces built, and the back end's: class layouts built, functions declared and
 /// stub records copied, and placement's: reused pieces copied under another name and rows of
 /// the name maps and call table written ([`nvs_diagnostics::work`]). Each is a count, never a
-/// clock.
-fn file_work(files: &nvs_diagnostics::work::FileWork) -> [(String, Node); 14] {
+/// clock. Last, the class descriptors built and the compiles made again with none shared.
+fn file_work(files: &nvs_diagnostics::work::FileWork) -> [(String, Node); 16] {
     let count = |n: u64| Node::Scalar(Scalar::Uint(n));
     [
         ("parsed".to_string(), count(files.parsed)),
@@ -1306,6 +1306,8 @@ fn file_work(files: &nvs_diagnostics::work::FileWork) -> [(String, Node); 14] {
         ("cloned".to_string(), count(files.cloned)),
         ("copied".to_string(), count(files.copied)),
         ("rows".to_string(), count(files.rows)),
+        ("described".to_string(), count(files.described)),
+        ("retried".to_string(), count(files.retried)),
     ]
 }
 
@@ -1505,7 +1507,9 @@ mod tests {
                 "declared",
                 "cloned",
                 "copied",
-                "rows"
+                "rows",
+                "described",
+                "retried"
             ]
         );
     }

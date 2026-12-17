@@ -3103,6 +3103,9 @@ impl Classes {
             None => (layout_digest(class, &mut self.digest_text), None),
         };
         let shared = handle.is_some();
+        if !shared {
+            nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Described);
+        }
         let id = match (handle, prior.get(&class.label)) {
             (Some(handle), _) => {
                 self.shared.push(self.table.len());
