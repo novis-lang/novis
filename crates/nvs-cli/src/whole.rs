@@ -236,6 +236,7 @@ fn gather(
     config: &ConfigFiles,
     checked: &Checked,
     bundled: Bundled<'_>,
+    served: Option<&Served>,
 ) -> Result<Gathered, Unwritten> {
     if checked
         .warnings
@@ -299,6 +300,26 @@ fn gather(
     // tag looked for that is not a source file. A path that found something no file of the map
     // holds is read as a file, so a change to it misses too: a `@see` anchor's heading is in the
     // text of its Markdown file.
+    //
+    // A server's compile hands over its trace ([`Served`]), which already says what each of
+    // these paths held, so they are not looked at again: the compare before its swap `stat`s
+    // each of them, and a compile it finds moved writes no manifest. A probe that found
+    // something is still looked at, since only a look tells a file from a folder.
+    let traced: std::collections::HashMap<&Path, Option<[u8; 32]>> =
+        served.map_or_else(std::collections::HashMap::new, |served| {
+            served
+                .files
+                .iter()
+                .map(|(path, digest)| (Path::new(path.as_str()), *digest))
+                .chain(
+                    served
+                        .answers
+                        .iter()
+                        .filter(|(_, found)| !*found)
+                        .map(|(path, _)| (Path::new(path.as_str()), None)),
+                )
+                .collect()
+        });
     for path in looked
         .missed
         .iter()
@@ -306,6 +327,15 @@ fn gather(
         .chain(&looked.docs)
     {
         if sources.contains(path) {
+            continue;
+        }
+        if let Some(digest) = traced.get(path.as_path()) {
+            reads.push(manifest::Read {
+                path: path.clone(),
+                seen: digest.map_or(manifest::Seen::Absent, |digest| {
+                    manifest::Seen::File(Digest::from_bytes(digest))
+                }),
+            });
             continue;
         }
         // A probe that found a folder looked for one: a path after the `*` of an `autoload` path.
@@ -508,7 +538,7 @@ pub(crate) fn prepare(
         bundled,
         served,
     } = start;
-    let gathered = gather(looked, config, checked, bundled)?;
+    let gathered = gather(looked, config, checked, bundled, served.as_ref())?;
     let manifest = finish(gathered, entry, checked, compiled, id, tests, served)?;
     Ok((key, manifest))
 }
@@ -551,7 +581,13 @@ pub(crate) fn later(
         cache.env(),
         backtracking,
     );
-    let gathered = gather(start.looked, start.config, start.checked, start.bundled)?;
+    let gathered = gather(
+        start.looked,
+        start.config,
+        start.checked,
+        start.bundled,
+        start.served.as_ref(),
+    )?;
     Ok(Later {
         key,
         gathered,

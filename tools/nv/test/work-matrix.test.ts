@@ -236,6 +236,20 @@ describe("bun nv work-matrix", () => {
       ]);
     });
 
+    test("a server row that names its trace's paths may stat each once, past the same few calls of its look", () => {
+      const first = ["checked=81", "checked=1281"];
+      const body = ["checked=1 stat=93 traced=91", "checked=1 stat=1323 traced=1321"];
+      const rows = rowsOf({ "serve cold": first, "serve body": body, "serve comment": body });
+      expect(flatFailures(rows, [1, 16], ["serve"])).toEqual([]);
+      rows.set("serve body", rowsOf({ x: [body[0]!, "checked=1 stat=1324 traced=1321"] }).get("x")!);
+      rows.set("serve comment", rowsOf({ x: ["checked=1 stat=96 traced=91", "checked=1 stat=1326 traced=1321"] }).get("x")!);
+      expect(flatFailures(rows, [1, 16], ["serve"])).toEqual([
+        "serve body: the look before the compile is 2 stat at 1 and 3 at 16",
+        "serve comment at 1: stat is 5 above the paths the trace names, more than the look's 4",
+        "serve comment at 16: stat is 5 above the paths the trace names, more than the look's 4",
+      ]);
+    });
+
     test("a row whose record did not come fails, since its counts are unknown", () => {
       const rows = rowsOf({ "serve cold": ["checked=81", "checked=1281"], "serve body": ["checked=1", "whole=no-record"], "serve comment": ["checked=1", "checked=1"] });
       expect(flatFailures(rows, [1, 16], ["serve"])).toEqual(["serve body at 16: no-record"]);

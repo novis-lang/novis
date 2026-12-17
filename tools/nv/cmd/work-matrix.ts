@@ -83,9 +83,12 @@
 //   stored file a loaded file has instead: its record list and record, and its lowered part and
 //   code entry where the command reads them (`STORE_READS_PER_FILE`). A long-lived process (`serve`,
 //   `watch`, `lsp`) keeps every column equal but `stat`, which is at most once per loaded file and
-//   listed directory: the check a watcher takes because it can drop events. A row that prints no
-//   `loaded` is bounded by the files its command's first row checked at that size, which is the
-//   program the server loads.
+//   listed directory: the check a watcher takes because it can drop events. A server's record
+//   prints `traced`, the paths its trace names: files read or missed, probes and listed
+//   directories. Its compare before the swap `stat`s each once, so a server row's `stat` is at
+//   most `traced` and the look before the compile (`ROUND_LOOK`), which is the same at both sizes.
+//   Another row that prints no `loaded` is bounded by the files its command's first row checked at
+//   that size, which is the program the server loads.
 // - `--order`: runs at the first size alone, and in place of the matrix. For each ordered pair of
 //   `check`, `run`, `test`, `serve` and `lsp`, on a fresh data folder, it runs B, then A, then B, and
 //   compares that last B with B run twice on another fresh folder. The columns compared are
@@ -370,8 +373,8 @@ export const PRINTED: Record<Command, readonly Column[]> = {
 };
 
 /** A count of `counts` as a number, or null where it is not printed. */
-function num(counts: Counts, column: Column | "loaded" | "listed"): number | null {
-  const key = column === "loaded" || column === "listed" ? column : KEY[column];
+function num(counts: Counts, column: Column | "loaded" | "listed" | "traced"): number | null {
+  const key = column === "loaded" || column === "listed" || column === "traced" ? column : KEY[column];
   return counts.has(key) ? Number(counts.get(key)) : null;
 }
 
@@ -444,6 +447,13 @@ function perFileMost(command: Command, column: Column, most: number): number {
 }
 
 /**
+ * The most `stat` calls a server's round makes before its compile: the entry file's stamp and the
+ * paths the watcher's event named. The compare after the compile `stat`s every path the trace
+ * names once (`traced`), so a round counts at most `traced` and these.
+ */
+const ROUND_LOOK = 4;
+
+/**
  * The files and directories a row may count once each: `loaded` and `listed` where the row prints
  * them, and otherwise the files its command's first row checked at that size, which is the
  * program a server loads.
@@ -455,10 +465,20 @@ function allowance(counts: Counts, first: Counts | undefined): number | null {
 }
 
 /**
+ * A server row's `stat` past the compare, which `stat`s each path its trace names once: the
+ * round's look before the compile. Null where the row prints no `traced`.
+ */
+function looked(counts: Counts): number | null {
+  const [stat, traced] = [num(counts, "stat"), num(counts, "traced")];
+  return stat === null || traced === null || traced === 0 ? null : stat - traced;
+}
+
+/**
  * `--max-flat`'s bound on `commands`' `body` and `comment` rows at the two sizes. A new process keeps
  * `NEW_EQUAL` equal, and counts each of `NEW_PER_FILE` at most once per loaded file and listed
- * directory. A long-lived process keeps every column equal but `stat`, which is at most once per
- * loaded file and listed directory.
+ * directory. A long-lived process keeps every column equal but `stat`. A server's `stat` is at most
+ * the paths its trace names and `ROUND_LOOK`, the same at both sizes, and another long-lived row's is
+ * at most once per loaded file and listed directory.
  */
 export function flatFailures(rows: Rows, sizes: number[], commands: readonly Command[]): string[] {
   const failures: string[] = [];
@@ -477,6 +497,19 @@ export function flatFailures(rows: Rows, sizes: number[], commands: readonly Com
       for (const c of equal) {
         const [x, y] = [a.get(KEY[c]) ?? "-", b.get(KEY[c]) ?? "-"];
         if (x !== y) failures.push(`${row}: ${c} is ${x} at ${sizes[0]} and ${y} at ${sizes[1]}`);
+      }
+      // A server prints the paths its trace names. Its compare `stat`s each once, and the look
+      // before the compile is the same few calls at both sizes.
+      const looks = per.map((counts) => looked(counts));
+      if (looks.every((v) => v !== null)) {
+        const [x, y] = looks as [number, number];
+        if (x !== y) failures.push(`${row}: the look before the compile is ${x} stat at ${sizes[0]} and ${y} at ${sizes[1]}`);
+        looks.forEach((v, i) => {
+          if (v! > ROUND_LOOK) {
+            failures.push(`${row} at ${sizes[i]}: stat is ${v} above the paths the trace names, more than the look's ${ROUND_LOOK}`);
+          }
+        });
+        continue;
       }
       const perFile = NEW_PROCESS.has(command) ? NEW_PER_FILE : (["stat"] as const);
       sizes.forEach((n, i) => {

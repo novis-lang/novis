@@ -1338,6 +1338,7 @@ fn program_record(found: &crate::script::Rechecked) -> Record {
             held,
             units,
             traces,
+            traced,
             interner,
             settled,
             rebuilds,
@@ -1386,6 +1387,10 @@ fn program_record(found: &crate::script::Rechecked) -> Record {
                 // units and their traces per path, so a count that grows with edits is a leak.
                 ("units".to_string(), count(units)),
                 ("traces".to_string(), count(traces)),
+                // The paths the new unit's trace names: its probes, the files it read or missed
+                // and the directories it listed. The compare before the swap `stat`s each once,
+                // so a round's `stat` is bounded by it.
+                ("traced".to_string(), count(traced)),
                 // The kept front end's type interner under `incremental`: its size, its size at
                 // its first settle, and how many times it was dropped for reaching twice that.
                 // A size that passes twice `settled` without a rebuild is a leak.

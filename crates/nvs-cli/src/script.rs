@@ -499,6 +499,24 @@ struct Seen<'a> {
     /// trace was found as it was, for the program's current trace. A compile
     /// may then take its kept walk ([`Observed::outside_held`]).
     held: Option<&'a mut bool>,
+    /// For a server's round, the stamp each confirmed file had, every path confirmed
+    /// empty, and every probe answer that held ([`Known`]).
+    known: Option<&'a mut Known>,
+}
+
+/// What a server's round confirmed besides each file's hash: the stamp of the text
+/// each confirmed file holds, every path it found nothing at, and every probe
+/// answer that held. A background compile takes its doc tags' digests and its
+/// probe answers from here, so it `stat`s none of them ([`looks`]): the compare
+/// after the compile `stat`s each again ([`Compiler::moved`]).
+///
+/// **What it spends:** per round, one path and one stamp per confirmed file, and
+/// one path per missed path and per probe, freed with the round.
+#[derive(Debug, Default)]
+struct Known {
+    stamps: HashMap<PathBuf, Stamp>,
+    missing: HashSet<PathBuf>,
+    answers: HashMap<PathBuf, bool>,
 }
 
 impl Seen<'_> {
@@ -508,13 +526,34 @@ impl Seen<'_> {
             sweep,
             confirmed: None,
             held: None,
+            known: None,
         }
     }
 
-    /// Records that the file of `read` still holds the text its digest names.
-    fn confirm(&mut self, read: &Read) {
+    /// Records that the file of `read` still holds the text its digest names, at
+    /// `stamp`, or that nothing is still there.
+    fn confirm(&mut self, read: &Read, stamp: Option<Stamp>) {
         if let (Some(confirmed), Some(digest)) = (self.confirmed.as_deref_mut(), read.digest) {
             confirmed.insert(read.path.clone(), *digest.as_bytes());
+        }
+        let Some(known) = self.known.as_deref_mut() else {
+            return;
+        };
+        match (read.digest, stamp) {
+            (None, _) => {
+                known.missing.insert(read.path.clone());
+            }
+            (Some(_), Some(stamp)) => {
+                known.stamps.insert(read.path.clone(), stamp);
+            }
+            (Some(_), None) => {}
+        }
+    }
+
+    /// Records every answer of `answers`, which all held.
+    fn answered(&mut self, answers: &[(PathBuf, bool)]) {
+        if let Some(known) = self.known.as_deref_mut() {
+            known.answers.extend(answers.iter().cloned());
         }
     }
 }
@@ -771,6 +810,8 @@ pub(crate) enum Rechecked {
     /// `units` and `traces` are the entries the unit table and its
     /// trace index hold once it swapped, every path's together: a count that
     /// grows with edits is a leak, and a test outside the process reads it.
+    /// `traced` is how many paths the unit's trace names, which the compare
+    /// before the swap `stat`s once each ([`Compiler::traced_paths`]).
     /// `interner`, `settled` and `rebuilds` are the kept front-end session's
     /// type interner size, its size at its first settle, and how many times it
     /// was dropped for reaching twice that, all `0` without `incremental`.
@@ -802,6 +843,7 @@ pub(crate) enum Rechecked {
         held: usize,
         units: usize,
         traces: usize,
+        traced: usize,
     },
     /// The program on disk does not compile, and a request of the path fails
     /// with `message`. `first` is its first error, where it has a place in a
@@ -1336,6 +1378,8 @@ struct Observed {
     /// take the program's kept walk (`nvs_lsp::graph::KeptResolution`): a
     /// moved file of the walk is spliced, and anything else walks again.
     outside_held: bool,
+    /// The stamps, empty paths and probe answers that check confirmed.
+    known: Known,
 }
 
 /// The one implementor: the front end and the backend `nvs run` already
@@ -1880,7 +1924,24 @@ impl Compiler {
             held: nvs_ir::ir::held_files(),
             units: shared(&self.units).len(),
             traces: shared(&self.traces).len(),
+            traced: self.traced_paths(written, now.unit),
         }
+    }
+
+    /// How many paths the trace of `generation` names: its probes, the files it
+    /// read or missed, and the directories it listed. The compare before a swap
+    /// `stat`s each once ([`Self::moved`]). `0` where no trace is kept for it.
+    fn traced_paths(&self, written: &Path, generation: Generation) -> usize {
+        shared(&self.traces)
+            .get(&(written.to_path_buf(), generation.content))
+            .and_then(|traced| {
+                traced.traces.iter().find(|trace| {
+                    (trace.program, trace.probes) == (generation.program, generation.probes)
+                })
+            })
+            .map_or(0, |trace| {
+                trace.answers.len() + trace.files.len() + trace.listed.len()
+            })
     }
 
     /// The back-end work of the compile of `generation`, the files it checked
@@ -2894,6 +2955,7 @@ impl Compiler {
             observed.content_hash,
             only,
             &mut observed.confirmed,
+            &mut observed.known,
             &mut observed.outside_held,
         );
         // The entry file holds the content the look hashed, at the path the compile reads it by.
@@ -3310,6 +3372,7 @@ impl Compiler {
         content: Digest,
         only: Option<&HashSet<PathBuf>>,
         confirmed: &mut nvs_lsp::graph::Confirmed,
+        known: &mut Known,
         held: &mut bool,
     ) -> Option<Sweep> {
         let _stat = crate::steps::round(crate::steps::Round::Stat);
@@ -3342,6 +3405,7 @@ impl Compiler {
                     sweep: &mut sweep,
                     confirmed: Some(&mut *confirmed),
                     held: (Some(id(trace)) == holds).then_some(&mut *held),
+                    known: Some(&mut *known),
                 };
                 let (only, basis) = match narrowed {
                     Some(narrowed) if other => {
@@ -4031,7 +4095,12 @@ impl Compiler {
             reads,
             listed,
             probes,
-        } = looks(&looked, Some(&real), under.is_none().then_some(started));
+        } = looks(
+            &looked,
+            Some(&real),
+            under.is_none().then_some(started),
+            Some((&observed.confirmed, &observed.known)),
+        );
         // A check that found parts may have left facts encoded in the session, and only the
         // session can decode them, so it is held until the lowering ends.
         let mut held = Held {
@@ -4328,13 +4397,28 @@ struct Looks {
 ///
 /// With no `started`, no file and no listed directory is `stat`ed, and none
 /// keeps a stamp: a background compile takes its stamps in the compare after
-/// it ([`Compiler::moved`]), so its round `stat`s each of them once.
-fn looks(looked: &crate::Looked, skip: Option<&Path>, started: Option<SystemTime>) -> Looks {
+/// it ([`Compiler::moved`]), so its round `stat`s each of them once. Its probe
+/// answers and doc tags' digests come from what its round's look confirmed
+/// (`seen`), and only a path that look did not confirm is `stat`ed here. A
+/// doc file's [`Read::used`] is the stamp the look confirmed its digest at, so
+/// the compare reads again a file that moved since.
+fn looks(
+    looked: &crate::Looked,
+    skip: Option<&Path>,
+    started: Option<SystemTime>,
+    seen: Option<(&nvs_lsp::graph::Confirmed, &Known)>,
+) -> Looks {
     let _stat = crate::steps::round(crate::steps::Round::Stat);
+    let seen = seen.filter(|_| started.is_none());
     let answers = looked
         .probed
         .iter()
-        .map(|probed| (probed.clone(), nvs_diagnostics::work::stat(probed).is_ok()))
+        .map(|probed| {
+            let found = seen
+                .and_then(|(_, known)| known.answers.get(probed).copied())
+                .unwrap_or_else(|| nvs_diagnostics::work::stat(probed).is_ok());
+            (probed.clone(), found)
+        })
         .collect();
     let reads = looked
         .read
@@ -4358,6 +4442,24 @@ fn looks(looked: &crate::Looked, skip: Option<&Path>, started: Option<SystemTime
         // Each path a doc comment tag looked for: its text where a file is there, since a `@see`
         // anchor's heading is in it, and a miss where nothing is. A folder there is left out.
         .chain(looked.docs.iter().filter_map(|doc| {
+            if let Some((confirmed, known)) = seen {
+                if let (Some(digest), Some(stamp)) = (confirmed.get(doc), known.stamps.get(doc)) {
+                    return Some(Read {
+                        path: doc.clone(),
+                        stamp: None,
+                        digest: Some(Digest::from_bytes(*digest)),
+                        used: Some(*stamp),
+                    });
+                }
+                if known.missing.contains(doc) {
+                    return Some(Read {
+                        path: doc.clone(),
+                        stamp: None,
+                        digest: None,
+                        used: None,
+                    });
+                }
+            }
             let digest = match nvs_diagnostics::work::stat(doc) {
                 Err(_) => None,
                 Ok(meta) if meta.is_file() => Some(content_hash(&std::fs::read(doc).ok()?)),
@@ -4845,7 +4947,7 @@ impl Watched {
             reads,
             mut listed,
             probes,
-        } = looks(looked, synthesized.then_some(written), Some(started));
+        } = looks(looked, synthesized.then_some(written), Some(started), None);
         listed.extend(dirs.iter().map(|dir| Listed {
             dir: dir.clone(),
             stamp: vouching(stamp_of(dir), started),
@@ -5221,6 +5323,9 @@ fn describes_the_disk(
         .answers
         .iter()
         .any(|(probed, existed)| nvs_diagnostics::work::stat(probed).is_ok() != *existed);
+    if !moved {
+        seen.answered(&trace.answers);
+    }
     // Whether a probe, a missed path or a listed directory moved: what a
     // splice of the kept walk cannot see.
     let mut outside = moved;
@@ -5229,7 +5334,7 @@ fn describes_the_disk(
         if let Some(was) = based_read(&read.path) {
             seen.sweep.saw(was.stamp, checked);
             if was.digest == read.digest {
-                seen.confirm(read);
+                seen.confirm(read, was.stamp);
                 if !moved {
                     files.push(was.stamp);
                 }
@@ -5241,7 +5346,7 @@ fn describes_the_disk(
         // named it, so nothing is there yet.
         } else if own && kept(&read.path, read.stamp, read.digest.is_none()) {
             seen.sweep.saw(read.stamp, checked);
-            seen.confirm(read);
+            seen.confirm(read, read.stamp);
             if !moved {
                 files.push(read.stamp);
             }
@@ -5249,11 +5354,11 @@ fn describes_the_disk(
             let stamp = stamp_of(&read.path);
             seen.sweep.saw(stamp, checked);
             if stamp.is_some() && stamp == read.stamp {
-                seen.confirm(read);
+                seen.confirm(read, stamp);
             }
             outside |= read.digest.is_none() && stamp.is_some();
         } else if let Some(stamp) = unmoved(read, validate, checked, seen) {
-            seen.confirm(read);
+            seen.confirm(read, stamp);
             files.push(stamp);
         } else {
             outside |= read.digest.is_none();
@@ -5375,6 +5480,7 @@ fn observe(path: &Path, validate: Validate, known: Option<PathEntry>) -> std::io
             swept: None,
             confirmed: nvs_lsp::graph::Confirmed::new(),
             outside_held: false,
+            known: Known::default(),
         });
     }
     nvs_footprint::file(path);
@@ -5386,6 +5492,7 @@ fn observe(path: &Path, validate: Validate, known: Option<PathEntry>) -> std::io
         swept: None,
         confirmed: nvs_lsp::graph::Confirmed::new(),
         outside_held: false,
+        known: Known::default(),
     })
 }
 
@@ -7958,6 +8065,7 @@ mod tests {
             swept: None,
             confirmed: nvs_lsp::graph::Confirmed::new(),
             outside_held: false,
+            known: super::Known::default(),
         };
         assert!(
             !compiler.advance(&path, &observed, stale_unit, Some(stale)),
