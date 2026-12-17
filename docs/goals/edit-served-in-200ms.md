@@ -655,8 +655,10 @@ named was not taken: the step times name every step but that one.
   - [x] the walk measured at 16 copies (Windows, release): see § *Handoff*
   - [x] `nvs_hir::walk_shape`: the span-free part of what the walk reads from one file
     (`3e28f5490a`), with three unit tests
-  - [ ] `nvs_hir::KeptWalk` in the session: the last walk's result and each file's shape, and the
-    splice of a moved file's span-bearing parts, checked by an oracle test against a fresh walk
+  - [x] `nvs_hir::KeptWalk`: the last walk's result and each file's shape, and the splice of a
+    moved file's span-bearing parts, checked by an oracle test against a fresh walk
+    (`62f840ab82`)
+  - [ ] the session keeps the `KeptWalk` per program and lends it to the front end
   - [ ] `front_end` takes the kept walk, grants and packages where they hold;
     `a_body_edit_resolves_no_entry_and_checks_no_package` green, run once
 - [x] `crates/nvs-cli/src/cache.rs:1185` (`unit_digests`), `crates/nvs-cli/src/script.rs:3308`
@@ -827,24 +829,20 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 Stage 4 in progress, build and clippy green. Landed: one text hash per round, `--watch` reads
 only moved files (`flat-watch` red on `reused` alone, stage 6), kept texts by confirmed hash,
-the kinds `entries grants packages surfaces`, kept surfaces (`Surfaces::refit`), and
-`nvs_hir::walk_shape` (`3e28f5490a`). `a_body_edit_resolves_no_entry_and_checks_no_package`
-is red as expected: `entries=1 grants=1 packages=1` at 20 files.
+the kinds `entries grants packages surfaces`, kept surfaces (`Surfaces::refit`),
+`nvs_hir::walk_shape` (`3e28f5490a`), and `nvs_hir::KeptWalk` (`62f840ab82`).
+`a_body_edit_resolves_no_entry_and_checks_no_package` is red as expected: `entries=1 grants=1
+packages=1` at 20 files, until the front end takes the kept walk.
 
-**The walk at 16 copies** (1,281 files, Windows, release, comment edit): `resolve` 124 ms. The
-autoload loop after the `require` chain 44 to 64 ms (probes, `load_keyed`, `check_file_shape`),
-`members.check_recording` 32 to 44, `find_in_file` 21 to 30, per-file collection 6 to 9, imports,
-class graph and `require` targets 1 ms each. Grants 0.0 and packages 0.3 ms ride with it: where
-the kept walk holds, the kept grant table (before `set_optional`) and `Packages` hold, and a
-skipped read still puts each `package.toml` and missed candidate into the source map
-(*Security*). `rest` 81 ms is not `looks`, the fact decode or `Held::give_back`.
+`KeptWalk` (`crates/nvs-hir/src/kept_walk.rs`, its module doc is the home) and its oracle
+tests are green, run once. The walk at 16 copies (Windows, release, comment edit): `resolve`
+124 ms, about 105 ms on Linux, the largest step left in stage 4.
 
 `nvs-hir`, `file_key.rs` and `graph.rs` are free. Other sessions write in `parse_cache.rs`,
 `emit.rs` and `nvs-runtime/src/source.rs`: stage only your paths, and keep the kept walk out of
 `parse_cache.rs` (a separate entry point beside `resolve_program_linted` needs no `Parses`
-hook). Nightly 49812671706 is covered; re-run it only if red again. The last session spent
-itself on the walk's inventory (the standing decision *A kept resolution holds*), so the
-next one starts writing `kept_walk.rs` at once.
+hook). Nightly 49812671706 is covered; re-run it only if red again. The acceptance sweep named
+it once more at this session's start, and nothing in it was new.
 
 ### Next
 
@@ -861,22 +859,26 @@ Stage 4, in its item order. Re-find each anchor with `bun nv peek --locate <symb
   round says no probe, listing or `package.toml` moved: the evented pass's paths, or the trace's
   look; a compile after a missed write walks again. Then
   `a_body_edit_resolves_no_entry_and_checks_no_package` turns green.
-  The splice, table by table, and when it does not hold, are now in the standing decision
-  (inventoried this session; no code yet). Build order:
-  1. `crates/nvs-hir/src/kept_walk.rs`: `KeptWalk { module, loaded, autoload, shapes }` and
-     `KeptWalk::splice(file, stmts, map, core, strict_docs, links, diags) -> bool`. The shapes
-     come from the walk's own harvest per file (`requires.rs:573`, clone `harvest.names`
-     before `wanted.append`), behind a `walk` flag that only the kept entry point sets, so
-     no second `find_in_file` pass. Its new APIs: a `SymbolTable` span setter,
-     `MemberResolver` over a finished table, `KeptLinks::uses_of(file)`, `FileUses` and
-     `DocTargets` replace-one-file, `AliasTable::names_file(file)`. `Loaded` and `Module`
-     are not `Clone`: the front end borrows `module` (only `names` reads it after) and moves
-     `loaded` and `autoload` into `Checked`, so the session lends the `KeptWalk` out and
-     takes it back, as `Held::give_back` does, and `Loaded` gains `Clone` (`Arc` stmts).
-  2. An oracle unit test in `nvs-hir`: walk, edit one file (body, comment, a new `use` of a
-     known class, a member rename, an alias, a constant), splice, and compare with a fresh
-     walk: every table above, with spans, and the `Loaded` list.
-  3. `resolve_entry` (`main.rs:2100`) and `front_end_in` (`main.rs:1611`, `Step::Resolve`,
+  Steps 1 and 2 (`KeptWalk` and its oracle test) landed in `62f840ab82`. What is left:
+  3. The session keeps one `KeptWalk` per program, keyed by the walk's inputs (entry, `Asked`,
+     lent, borrowed, the extension set), beside `KeptLinks` in `crates/nvs-lsp` (the session
+     module; `Parses::kept_links` is the road). Freed where the session's other kept results
+     are freed (the long idle, the end of a watch, `incremental` false). `Loaded` is `Clone`
+     now; `Module` is not, so the front end moves `module`, `loaded` and `autoload` out of
+     the `KeptWalk` and the session takes them back after the check, as `Held::give_back`
+     does. Keep only a walk whose diagnostics sink grew by nothing.
+     What `splice(src, stmts, core, strict_docs, &KeptLinks)` already tests in `nvs-hir`: the
+     shape (now with the file's foldable constants and their values), the symbols and kinds,
+     the import targets, each declaration's `ClassMembers`, the class graph part
+     (`KeptLinks::holds_for`), no alias, attribute or link target in the file, a clean check
+     and the same doc-tag disk reads. So the caller's row test is a second guard. Pass it the
+     `KeptLinks` the last walk left, before any new walk, and `stmts` that parsed clean; a
+     `false` leaves the walk spent. A body edit that names a class once more moves the shape
+     (the names are a list) and walks again: safe, and stage 8's figures say if it matters.
+     Grants 0.0 and packages 0.3 ms ride with the walk: where it holds, the kept grant table
+     (before `set_optional`) and `Packages` hold, and a skipped read still puts each
+     `package.toml` and missed candidate into the source map (*Security*).
+  4. `resolve_entry` (`main.rs:2100`) and `front_end_in` (`main.rs:1611`, `Step::Resolve`,
      `Step::Package`, `Grants::read` at `:1544`): take the kept walk, grants and packages
      where it holds; the files still load into the map in the kept order (the session's map
      pins each id by path). The row test: the parse cache's rows of the moved file against
