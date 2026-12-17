@@ -803,6 +803,9 @@ lowering and the code generator.
 - [ ] `crates/nvs-cli/src/cache/per_file.rs:1513`: no piece cloned with its code; a reused piece is
   shared under the name this program uses. The `pieces` step is 139 ms of a 16-copy comment edit
   on Linux, and `place` 176 ms.
+  - [x] a piece's bytes and relocations are `Arc` slices, so the rename copies a name alone
+  - [x] a kept file's mapping is shared after checking only its moving symbols (`moving`)
+  - [ ] the count of copied pieces joins the work line, with the `placed` item below
 - [ ] `crates/nvs-codegen/src/lib.rs:1966` (`into_unit`): the method tables, the entry and shape
   maps and the class descriptions are built over the whole program on every edit, the `bind`
   step, 39 ms on the same edit. They are kept per program and updated for the changed files.
@@ -900,32 +903,38 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 5 is done, build and clippy green. `82ca2bb66b` makes a stub's record an `Arc`
-(`Function::stub`), shared by the kept part, the linked program and the next kept part. A link
-copies one only through `Function::stub_mut`, which counts `cloned`: a new IR digest
-(`to_stub`), moved copy ids (`ownership.rs`'s renumber) or a new summary or link record
-(`Program::stub`). `a_body_edit_clones_no_reused_lowered_part` is green at 20 and 80 files
-(run once). `eeb330b17a` writes the kept layouts' bytes into the reload rule: 10.8 MB at 1,279
-classes on the 16-copy tree, measured with `process_live_bytes` around the first
-`KeptLayouts::build` (`thread_live_bytes` reads 0 on a server's compile thread). A body edit's
-build leaves 0.
+Stage 6 is under way, build and clippy green. Two slices landed:
 
-The descriptor and declaration items moved to stage 6 with the check `back` (Standing decision
-*The descriptors and declarations fold with placement's maps*). A probe at 16 copies (comment
-edit, release) timed `Classes::build` at 11 to 19 ms over 2,222 classes, and the rest of
-`declare_all` at 15 to 23 ms over 10,840 functions. Both are over 5 ms, so both stay.
+- `f56dba21ae`: `Piece` and `LiteralPiece` hold `bytes` and `relocs` as `Arc` slices, so
+  `compile_and_store`'s rename of a reused piece and its copy of the last literals copy no code.
+- `47a4a9f9b9`: `place_files` no longer hashes every relocation of every file (`externals`, gone).
+  A placed `FileCode` keeps `moving`: each symbol it holds that is not a slot and not a fixed
+  helper (`ThisProcess::fixed`, in `cache.rs`), with its value. That is the base lines and any
+  descriptor named directly. A kept file is shared when its content matches and `still_placed`
+  holds. `this_process` returns a `ThisProcess` with an `FxHashMap` table.
 
-The three nightly reds in the sweep (run 49812671706) tested `b0e86ef`, before `4e44743ab8`:
-the two `tests` jobs were `a_cold_code_call_on_a_large_program_stays_within_its_counted_work`,
-which `4e44743ab8` fixed, and `conformance 1/2` is the timeout recorded below.
-
-Other sessions write in `parse_cache.rs`, `emit.rs` and `nvs-runtime/src/source.rs`: stage
-only yours. `emit.rs` was still uncommitted at the end of this session.
+16 copies, comment edit, release, Windows: served median 880 to 561 ms; `pieces` 155 to 19 ms,
+`place` 242 to 50 ms. A removed probe in `place_files`: `lines` 5, `Placement::after` 5,
+`content_of` 18, `addresses`/`by_name` rows 10, `calls_table` 5 ms. Other steps: `front=110
+check=80 lower=37 codegen=109 bind=46 parts=20`. `a_body_edit_` ran once: green but the
+`declared` test, red until `declare_all`. The sweep's three nightly reds predate `4e44743ab8`.
+Stage only yours: other sessions' `parse_cache.rs`, `emit.rs`, `source.rs` are uncommitted, and
+`cargo fmt --check` names `main.rs` near line 2172, which this session did not edit.
 
 ### Next
 
 Stage 6, in its item order; the two items moved from stage 5 come after the maps item, since
 they read its per-program maps. Re-find each anchor with `bun nv peek --locate <symbol>` first.
+
+- [ ] `crates/nvs-cli/src/cache/per_file.rs:1253` (`place_files`): what is left is O(functions) per round. Keep the `lines` map, the slot numbering
+  (`Placement::after` clones `slots` and `names`: share them by `Arc` and copy only when a
+  name is new) and each file's `table_function_symbol` names in its `FileCode`, so a kept file
+  adds borrowed rows. `content_of` could be skipped for a file whose pieces are the same
+  `Arc`s as last round. Then the `copied` and `rows` work kinds join the line, and the
+  `placed` check's two tests are written.
+- [ ] `crates/nvs-codegen/src/lib.rs:1892` (`Descriptors::bind`, the `bind` step, 46 ms): `format!("{declaring}::{method}")`
+  per method row per round is the first thing to read.
+
 What earlier sessions read for the moved items:
 
 - [ ] `crates/nvs-codegen/src/lib.rs:3782` (`declare_all`, `Kind::Declared` counted in its loop):
@@ -946,8 +955,6 @@ What earlier sessions read for the moved items:
   unit's code addresses at `finish`, so a descriptor is shared only once the reused pieces keep
   their addresses (the first item). Take a cheap step first: skip `layout_digest` where the IR
   class is the same `Arc` the last round had, or key it by the class's file hash.
-  Last measured on HEAD at 16 copies, comment edit: served median 972 ms; steps `front=101.4
-  check=71.2 lower=39.6 codegen=113.2 pieces=154.6 place=220.3 bind=46.6 parts=20.3`.
 
 Tests that may be red from `82ca2bb66b`: a test that compares a function's `stub` by pointer
 or builds a `Function` with `stub: Some(Box::new(..))` (it is an `Arc` now; `load_view.rs`
