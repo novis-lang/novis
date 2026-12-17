@@ -212,8 +212,9 @@ impl Pending {
 /// body edit copies no reused piece. A key kept under another name is copied with this name.
 ///
 /// **Memory:** one copy of the program's machine code, its relocations and one name per function,
-/// per loaded program, and never per request or per edit. Freed when the program's next compile
-/// replaces it, or when `incremental` is `false`.
+/// per loaded program, and never per request or per edit. The pieces are found by the name each
+/// piece already has ([`ByName`]), so keeping them copies no name. Freed when the program's next
+/// compile replaces it, or when `incremental` is `false`.
 ///
 /// **A stopped compile leaves this as it was.** Only a compile that ran to its end replaces it, so
 /// the pieces a stopped compile built are freed with its half-built unit, and none of its code
@@ -247,7 +248,7 @@ impl Pending {
 /// per source file, per loaded program.
 #[derive(Debug, Default)]
 pub(crate) struct Kept {
-    pieces: FxHashMap<String, Arc<Piece>>,
+    pieces: FxHashSet<ByName>,
     entries: FxHashSet<Digest>,
     records: nvs_codegen::pieces::Records,
     literals: FxHashMap<[u8; 32], LiteralPiece>,
@@ -269,10 +270,7 @@ impl Kept {
     ) -> Self {
         let _kept = crate::steps::start(crate::steps::Step::Kept);
         Self {
-            pieces: pieces
-                .into_iter()
-                .map(|piece| (piece.name.clone(), piece))
-                .collect(),
+            pieces: pieces.into_iter().map(ByName).collect(),
             entries,
             records,
             literals,
@@ -305,6 +303,36 @@ impl Kept {
     #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
         self.pieces.len()
+    }
+
+    /// The piece kept under `name`.
+    fn piece(&self, name: &str) -> Option<&Arc<Piece>> {
+        self.pieces.get(name).map(|kept| &kept.0)
+    }
+}
+
+/// A kept piece, hashed and compared by its name, so a set of them is found by a name and
+/// keeps no second copy of it.
+#[derive(Debug)]
+struct ByName(Arc<Piece>);
+
+impl std::hash::Hash for ByName {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.0.name.as_str().hash(state);
+    }
+}
+
+impl PartialEq for ByName {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.name == other.0.name
+    }
+}
+
+impl Eq for ByName {}
+
+impl std::borrow::Borrow<str> for ByName {
+    fn borrow(&self) -> &str {
+        &self.0.name
     }
 }
 
@@ -1765,7 +1793,10 @@ pub(crate) fn compile_and_store(
         .collect();
     let index: FxHashMap<[u8; 32], &Arc<Piece>> = stored_pieces
         .iter()
-        .chain(kept.into_iter().flat_map(|kept| kept.pieces.values()))
+        .chain(
+            kept.into_iter()
+                .flat_map(|kept| kept.pieces.iter().map(|kept| &kept.0)),
+        )
         .map(|piece| (piece.key, piece))
         .collect();
     let prior = kept.map_or(&stored, |kept| &kept.records);
@@ -1842,7 +1873,7 @@ pub(crate) fn compile_and_store(
             }
             None => {
                 let named = kept
-                    .and_then(|kept| kept.pieces.get(name))
+                    .and_then(|kept| kept.piece(name))
                     .filter(|piece| piece.key == *key);
                 let found = named.or_else(|| index.get(key).copied()).ok_or(done)?;
                 if found.name == *name {
@@ -1877,9 +1908,10 @@ pub(crate) fn compile_and_store(
         let prior = kept.map(|kept| &kept.placement);
         let fixed = |name: &str| process.fixed(name);
         let is_built = |piece: &Piece| built.contains(&std::ptr::from_ref(piece).addr());
-        let (loaded, placement) =
-            place_files(program, functions, &literals, &resolve, &fixed, &is_built, prior)
-                .map_err(|_| done)?;
+        let (loaded, placement) = place_files(
+            program, functions, &literals, &resolve, &fixed, &is_built, prior,
+        )
+        .map_err(|_| done)?;
         (loaded, Some(placement))
     } else {
         let functions: Vec<(usize, &str, &Piece)> = functions
