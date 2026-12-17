@@ -124,6 +124,11 @@ That load keeps each file's text with the stamp it had before the read, as a col
 the first edit after it reads only the files that moved. The pass the load starts sets the
 program's watches before it looks at the disk. So an edit saved right after the load is found by
 that look or by the watcher.
+The load keeps no lowering, since its load view has no file's shape, its rereads or its hand cuts.
+The first edit after it reads, once each and on the compile pool, each file's check record and
+lowered part, the program's part and the edited program's code list: about three store reads per
+file (`the_first_edit_after_an_unload_reads_each_stored_part_at_most_once`). Reading them in the
+load would put that work on the first request's path.
 The open documents' results stay: the developer is looking at them.
 
 `nvs lsp`'s analysis also ends at the long idle after editor work. Once the drop above is done, the
