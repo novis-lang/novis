@@ -1581,7 +1581,7 @@ pub fn function_code_hashes(
         unit.literals.restart();
         unit.hash = Some(blake3::Hasher::new());
         unit.literals.record = Some(Vec::new());
-        unit.compile_function(function, None, &|_| false)?;
+        unit.compile_function(function, None, &|_, _| false)?;
         let mut hasher = unit.hash.take().unwrap_or_default();
         for data in unit.literals.record.take().unwrap_or_default() {
             hasher.update(data.as_bytes());
@@ -1623,6 +1623,8 @@ pub fn function_keys(program: &Program) -> Result<Vec<(String, [u8; 32])>, Codeg
 /// Every function of `program` keyed as [`function_keys`] keys it, and each
 /// one whose key `reuse` says the caller does not hold compiled into a
 /// position-free [`pieces::Piece`], with every literal the program defines.
+/// `reuse` is given the function's name with its key, so a caller that keeps
+/// its code by name finds it without an index by key.
 ///
 /// This is the compile the per-function artifact cache runs: a function it
 /// already holds costs its emit and its key here, and no Cranelift compile.
@@ -1638,7 +1640,7 @@ pub fn function_keys(program: &Program) -> Result<Vec<(String, [u8; 32])>, Codeg
 /// The same cases [`compile_object`] reports, for the same reasons.
 pub fn compile_pieces(
     program: &Program,
-    reuse: &dyn Fn(&[u8; 32]) -> bool,
+    reuse: &dyn Fn(&str, &[u8; 32]) -> bool,
     prior: &pieces::Records,
     layouts: &pieces::Layouts,
 ) -> Result<pieces::Pieces, CodegenError> {
@@ -1659,7 +1661,7 @@ pub fn compile_pieces(
 /// [`compile_pieces`]'s.
 pub fn compile_pieces_placed(
     program: &Program,
-    reuse: &dyn Fn(&[u8; 32]) -> bool,
+    reuse: &dyn Fn(&str, &[u8; 32]) -> bool,
     prior: &pieces::Records,
     layouts: &pieces::Layouts,
     through_table: bool,
@@ -2185,6 +2187,9 @@ struct Classes {
     /// How many layouts this table built, where [`Self::build`] was handed none under the
     /// class's digest.
     built: usize,
+    /// The text [`layout_digest`] hashes, written again for each class. **Memory:** the
+    /// longest class's text, for one compile.
+    digest_text: String,
 }
 
 /// One compiled function's declared shape, as
@@ -2772,7 +2777,7 @@ impl Classes {
                 parents.push(*id);
             }
         }
-        let digest = layout_digest(class);
+        let digest = layout_digest(class, &mut self.digest_text);
         let id = match prior.get(&class.label) {
             Some((kept, layout)) if *kept == digest => {
                 self.table.define_layout(Arc::clone(layout), &parents)
@@ -3074,16 +3079,12 @@ fn names_class(value: &nvs_ir::ConstArg) -> bool {
 /// string quoted, so two parts never run together. A layout kept under the
 /// same digest is the layout the same IR would build again.
 ///
-/// **Cost:** one pass over each class's layout facts per compile, with no
-/// allocation.
-fn layout_digest(class: &nvs_ir::ir::Class) -> [u8; 32] {
-    struct Sink(blake3::Hasher);
-    impl std::fmt::Write for Sink {
-        fn write_str(&mut self, text: &str) -> std::fmt::Result {
-            self.0.update(text.as_bytes());
-            Ok(())
-        }
-    }
+/// **Cost:** one pass over each class's layout facts per compile. The text is
+/// written into `text`, which the caller reuses, and hashed with one update:
+/// `Debug` writes each quote, comma and name apart, and an update per piece
+/// costs more than the copy. The digest is the same as one update per piece.
+fn layout_digest(class: &nvs_ir::ir::Class, text: &mut String) -> [u8; 32] {
+    text.clear();
     let parts: [&dyn std::fmt::Debug; 15] = [
         &class.label,
         &class.fields,
@@ -3101,12 +3102,13 @@ fn layout_digest(class: &nvs_ir::ir::Class) -> [u8; 32] {
         &class.attributes,
         &class.parent,
     ];
-    let mut sink = Sink(blake3::Hasher::new_derive_key("nvs class layout"));
     for part in parts {
-        // Writing into a hasher cannot fail, and `Sink` never returns an error.
-        let _ = std::fmt::Write::write_fmt(&mut sink, format_args!("{part:?};"));
+        // Writing into a `String` cannot fail.
+        let _ = std::fmt::Write::write_fmt(text, format_args!("{part:?};"));
     }
-    *sink.0.finalize().as_bytes()
+    let mut hasher = blake3::Hasher::new_derive_key("nvs class layout");
+    hasher.update(text.as_bytes());
+    *hasher.finalize().as_bytes()
 }
 
 /// The signatures the runtime exports, beyond the helper ABI itself.
@@ -3661,11 +3663,11 @@ impl<M: Backend> UnitBuilder<M> {
     /// thread writes, and the first function that fails in that order is the
     /// error, whichever thread finished first.
     fn compile_all(&mut self, program: &Program) -> Result<(), CodegenError> {
-        self.compile_some(program, &|_| false, &pieces::Records::default())
+        self.compile_some(program, &|_, _| false, &pieces::Records::default())
     }
 
-    /// [`Self::compile_all`], except that a function whose key `reuse` says
-    /// the caller already holds is emitted and keyed but not compiled or
+    /// [`Self::compile_all`], except that a function whose name and key `reuse`
+    /// says the caller already holds is emitted and keyed but not compiled or
     /// defined. `reuse` is asked only when the unit keys its functions.
     ///
     /// A function whose record in `prior` still holds is not emitted at all
@@ -3673,7 +3675,7 @@ impl<M: Backend> UnitBuilder<M> {
     fn compile_some(
         &mut self,
         program: &Program,
-        reuse: &dyn Fn(&[u8; 32]) -> bool,
+        reuse: &dyn Fn(&str, &[u8; 32]) -> bool,
         prior: &pieces::Records,
     ) -> Result<(), CodegenError> {
         self.declare_all(program)?;
@@ -3737,7 +3739,7 @@ impl<M: Backend> UnitBuilder<M> {
                     match self.emit_body(function, ir, &mut ctx) {
                         Ok(id) => {
                             let key = self.last_key();
-                            if key.is_some_and(|key| reuse(&key)) {
+                            if key.is_some_and(|key| reuse(&function.name, &key)) {
                                 self.module.module().clear_context(&mut ctx);
                                 self.spare.push(ctx);
                                 continue;
@@ -3941,12 +3943,12 @@ impl<M: Backend> UnitBuilder<M> {
         &mut self,
         function: &nvs_ir::Function,
         ir: Option<[u8; 32]>,
-        reuse: &dyn Fn(&[u8; 32]) -> bool,
+        reuse: &dyn Fn(&str, &[u8; 32]) -> bool,
     ) -> Result<(), CodegenError> {
         let mut ctx = std::mem::replace(&mut self.ctx, codegen::Context::new());
         let result = self.emit_body(function, ir, &mut ctx).and_then(|id| {
             let key = self.last_key();
-            if key.is_some_and(|key| reuse(&key)) {
+            if key.is_some_and(|key| reuse(&function.name, &key)) {
                 return Ok(());
             }
             compile_body(&*self.isa, &mut ctx, &function.name)?;
@@ -4095,7 +4097,7 @@ impl<M: Backend> UnitBuilder<M> {
         function: &nvs_ir::Function,
         ir: Option<[u8; 32]>,
         prior: &pieces::Records,
-        reuse: &dyn Fn(&[u8; 32]) -> bool,
+        reuse: &dyn Fn(&str, &[u8; 32]) -> bool,
     ) -> bool {
         let Some(ir) = ir else {
             return false;
@@ -4103,7 +4105,7 @@ impl<M: Backend> UnitBuilder<M> {
         let Some(record) = prior.get(&*function.name) else {
             return false;
         };
-        if record.ir != ir || !reuse(&record.key) {
+        if record.ir != ir || !reuse(&function.name, &record.key) {
             return false;
         }
         let tables = emit::Reading::new(

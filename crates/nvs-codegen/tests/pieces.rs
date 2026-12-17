@@ -45,7 +45,7 @@ fn a_function_whose_key_is_held_is_not_compiled() {
 
     let all = nvs_codegen::compile_pieces(
         &before,
-        &|_| false,
+        &|_, _| false,
         &Records::default(),
         &Default::default(),
     )
@@ -74,7 +74,7 @@ fn a_function_whose_key_is_held_is_not_compiled() {
     let held: Vec<[u8; 32]> = all.keys.iter().map(|(_, key)| *key).collect();
     let edited = nvs_codegen::compile_pieces(
         &after,
-        &|key| held.contains(key),
+        &|_, key| held.contains(key),
         &Records::default(),
         &Default::default(),
     )
@@ -87,7 +87,7 @@ fn a_function_whose_key_is_held_is_not_compiled() {
     );
     let none = nvs_codegen::compile_pieces(
         &before,
-        &|key| held.contains(key),
+        &|_, key| held.contains(key),
         &Records::default(),
         &Default::default(),
     )
@@ -107,7 +107,7 @@ fn a_function_whose_record_holds_is_not_emitted() {
     let after = lower(&program("", "$n + 1 + $n * 7"));
     let all = nvs_codegen::compile_pieces(
         &before,
-        &|_| false,
+        &|_, _| false,
         &Records::default(),
         &Default::default(),
     )
@@ -120,7 +120,7 @@ fn a_function_whose_record_holds_is_not_emitted() {
     let held: Vec<[u8; 32]> = all.keys.iter().map(|(_, key)| *key).collect();
     let edited = nvs_codegen::compile_pieces(
         &after,
-        &|key| held.contains(key),
+        &|_, key| held.contains(key),
         &all.records,
         &Default::default(),
     )
@@ -148,12 +148,12 @@ echo (new B())->get();
     };
     let (first, moved) = (slots(""), slots("public int $x = 1;\n    "));
     let all =
-        nvs_codegen::compile_pieces(&first, &|_| false, &Records::default(), &Default::default())
+        nvs_codegen::compile_pieces(&first, &|_, _| false, &Records::default(), &Default::default())
             .expect("the fixture compiles");
     let held: Vec<[u8; 32]> = all.keys.iter().map(|(_, key)| *key).collect();
     let edited = nvs_codegen::compile_pieces(
         &moved,
-        &|key| held.contains(key),
+        &|_, key| held.contains(key),
         &all.records,
         &Default::default(),
     )
@@ -178,7 +178,7 @@ fn a_stub_whose_record_holds_keeps_its_key_and_one_that_does_not_needs_lowering(
     let mut after = lower(&program("", "$n + 1 + $n * 7"));
     let all = nvs_codegen::compile_pieces(
         &before,
-        &|_| false,
+        &|_, _| false,
         &Records::default(),
         &Default::default(),
     )
@@ -199,7 +199,7 @@ fn a_stub_whose_record_holds_keeps_its_key_and_one_that_does_not_needs_lowering(
     );
     let edited = nvs_codegen::compile_pieces(
         &after,
-        &|key| held.contains(key),
+        &|_, key| held.contains(key),
         &all.records,
         &Default::default(),
     )
@@ -218,7 +218,7 @@ fn a_stub_whose_record_holds_keeps_its_key_and_one_that_does_not_needs_lowering(
     *first = first.to_stub([0; 32]);
     let error = nvs_codegen::compile_pieces(
         &unrecorded,
-        &|key| held.contains(key),
+        &|_, key| held.contains(key),
         &all.records,
         &Default::default(),
     )
@@ -234,10 +234,10 @@ fn a_piece_is_the_same_wherever_its_function_sits() {
     let near = lower(&program("", "$n + 1"));
     let far = lower(&program(PADDING, "$n + 1"));
     let near =
-        nvs_codegen::compile_pieces(&near, &|_| false, &Records::default(), &Default::default())
+        nvs_codegen::compile_pieces(&near, &|_, _| false, &Records::default(), &Default::default())
             .expect("the near fixture compiles");
     let far =
-        nvs_codegen::compile_pieces(&far, &|_| false, &Records::default(), &Default::default())
+        nvs_codegen::compile_pieces(&far, &|_, _| false, &Records::default(), &Default::default())
             .expect("the far fixture compiles");
     let second = |pieces: &nvs_codegen::pieces::Pieces| {
         pieces

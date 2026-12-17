@@ -1792,14 +1792,29 @@ pub(crate) fn compile_and_store(
         .flat_map(|entry| std::mem::take(&mut entry.pieces))
         .map(Arc::new)
         .collect();
-    let index: FxHashMap<[u8; 32], &Arc<Piece>> = stored_pieces
-        .iter()
-        .chain(
-            kept.into_iter()
-                .flat_map(|kept| kept.pieces.iter().map(|kept| &kept.0)),
-        )
-        .map(|piece| (piece.key, piece))
-        .collect();
+    // A function is found first by its name among the kept pieces, which an edit leaves every
+    // reused function under. Only a name that misses, as after a rename or with nothing kept,
+    // builds the index of every kept and stored piece by key, once per compile.
+    let index: std::cell::OnceCell<FxHashMap<[u8; 32], &Arc<Piece>>> = std::cell::OnceCell::new();
+    let find = |name: &str, key: &[u8; 32]| -> Option<&Arc<Piece>> {
+        kept.and_then(|kept| kept.piece(name))
+            .filter(|piece| piece.key == *key)
+            .or_else(|| {
+                index
+                    .get_or_init(|| {
+                        stored_pieces
+                            .iter()
+                            .chain(
+                                kept.into_iter()
+                                    .flat_map(|kept| kept.pieces.iter().map(|kept| &kept.0)),
+                            )
+                            .map(|piece| (piece.key, piece))
+                            .collect()
+                    })
+                    .get(key)
+                    .copied()
+            })
+    };
     let prior = kept.map_or(&stored, |kept| &kept.records);
     let no_layouts = nvs_codegen::pieces::Layouts::default();
     let layouts = kept.map_or(&no_layouts, |kept| &kept.layouts);
@@ -1809,7 +1824,7 @@ pub(crate) fn compile_and_store(
     let mut compiled = crate::steps::timed(crate::steps::Step::Codegen, || {
         nvs_codegen::compile_pieces_placed(
             program,
-            &|key| index.contains_key(key),
+            &|name, key| find(name, key).is_some(),
             prior,
             layouts,
             keep,
@@ -1868,10 +1883,7 @@ pub(crate) fn compile_and_store(
                 piece
             }
             None => {
-                let named = kept
-                    .and_then(|kept| kept.piece(name))
-                    .filter(|piece| piece.key == *key);
-                let found = named.or_else(|| index.get(key).copied()).ok_or(done)?;
+                let found = find(name, key).ok_or(done)?;
                 if found.name == *name {
                     Arc::clone(found)
                 } else {
