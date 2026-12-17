@@ -909,29 +909,24 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 6 is under way, build and clippy green. Pieces, kept files and declarations are per
-changed file. `flat-watch` holds (`reused` 19 / 19, run again after `9b18a7bfe4`).
-`a_body_edit_` ran once after `f2037c5bae`: 14 green, `rows` red by design (`rows=45` at 20
-files: `placement.symbols`, O(classes) until descriptors are shared).
+Stage 6 is under way, build and clippy green. Pieces, kept files, literals and declarations are
+per changed file. `flat-watch` holds (`reused` 19 / 19). `a_body_edit_` ran after `f2037c5bae`:
+14 green, `rows` red by design (`placement.symbols`, O(classes) until descriptors are shared).
 
-This session: `9b18a7bfe4` keeps each placed file's literals in `FileCode::literals`. A compile
-with code kept runs no `literals_for` (a walk of every relocation of every piece), `Kept` has no
-literal map, and the next compile merges the last literals from the placement's files.
+This session: `bd9095b4d4`. `layout_digest` hashes a class's `Debug` text with one update from
+a reused string (the digest is unchanged). The `reuse` predicate takes `(name, key)`, so a kept
+piece is found by name and the index by key is built only on a name miss: an edit builds none.
 
-Steps, release, Windows, comment edit at 16 copies, before `9b18a7bfe4`: front 95, check 63,
-lower 38, codegen 76, pieces 18, kept 4 to 5, bind 29 to 36, parts 17, manifest 11, unit 13,
-free 6: about 470 ms (1 copy: 85). `Classes::build` is 14 to 17 ms of `codegen`. 2,222 classes
-at 16 copies, 227 at 1. The front end and the check are the largest steps left, and no stage
-names them: stage 8's wall check will be red on them.
+Step medians, release, Windows, comment edit at 16 copies, before `bd9095b4d4` (yardstick 73 to
+82 ms): front 132, check 98, lower 53, codegen 104, pieces 8.4, place 7.3, kept 1.4, pending
+6.5, bind 40, parts 26, manifest 19, unit 18, free 12; served median 845 ms. A run after it was
+noisier (yardstick 95 to 139 ms) and shows no gain to claim. `Classes::build` was 14 to 17 ms of
+`codegen`; 2,222 classes at 16 copies. The front end and the check are the largest steps, and
+no stage names them: stage 8's wall check will be red on them. The lowering rebuilds every IR
+class each round (`lower/mod.rs:2053`), so no layout digest can be skipped yet.
 
-The lowering builds every `nvs_ir::ir::Class` from the checker's layouts each round
-(`crates/nvs-ir/src/lower/mod.rs:2053`), and `fields` is flattened from parents in other files.
-So neither an `Arc` per class nor a file hash can skip a layout digest yet.
-
-The nightly reds of run `49812671706` are covered, checked again this session: the macOS job's
-red is `start_cost::a_cold_code_call_on_a_large_program_stays_within_its_counted_work`, and its
-commit `b0e86ef59c` does not contain `4e44743ab8` (on `main`), whose bounds cover it. The third is the conformance timeout
-named below.
+The nightly reds of run `49812671706` are covered: macOS's is `start_cost` at `b0e86ef59c`,
+before `4e44743ab8`'s bounds, and the Windows conformance one is the timeout named below.
 
 ### Next
 
@@ -953,11 +948,15 @@ Stage 6, in its item order. Re-find each anchor with `bun nv peek --locate <symb
   `pieces`, 18 ms before `9b18a7bfe4`): updated in place for the changed files. `Kept` is held
   as `Arc<Kept>` in `script.rs`'s `Compiler::kept` and lent as `&Kept` to the lowering and to
   `compile_and_store`, so an update in place needs the compile to own it and give it back on a
-  failure. The literal walk is gone (`9b18a7bfe4`). What `pieces` still does per function each
-  round: the key `index` over every kept piece (the codegen's `reuse` predicate asks it once per
-  function), the `owned` loop's name lookup, and the merge of the last literals into
-  `compiled.literals` (one insert per literal). Take the step times first: if `pieces` and
-  `kept` together are under 5 ms now, drop this item as the stage's rule allows.
+  failure. The literal walk is gone (`9b18a7bfe4`), and so is the key index (`bd9095b4d4`).
+  `pieces` and `kept` together measured 9.8 ms before `bd9095b4d4` on a loaded machine, so the
+  item stays. What `pieces` still does per function each round: one name lookup in the
+  predicate and one in the `owned` loop, the `functions` and `all` vectors, and the merge of
+  the last literals into `compiled.literals` (one insert per literal). The merge is needed only
+  for files placed anew. A lookup that falls back to the kept files' literals would skip it,
+  but it needs an index by digest of those literals, which is the same work, unless the
+  placement keeps the old `FileCode` of each file by its file index. `Kept::of` builds the
+  `ByName` set (one insert per function) and clones the layouts map; it is 1.4 ms.
 
 What earlier sessions read for the moved items:
 
@@ -967,11 +966,15 @@ What earlier sessions read for the moved items:
   `layout_digest` per class, which writes 15 parts through `Debug`. The method rows take this
   unit's code addresses at `finish`, so a descriptor is shared only once the reused pieces keep
   their addresses (the first item). Neither cheap step from the last handoff holds (§ *State*):
-  the IR classes are rebuilt each round, and a file hash misses a parent's fields. First time
-  `layout_digest` apart from the clones `define` makes (`methods`, `hooks`, `conforms`, the
+  the IR classes are rebuilt each round, and a file hash misses a parent's fields. The digest
+  hashes with one update now (`bd9095b4d4`), and still formats every part through `Debug`.
+  First time `layout_digest` apart from the clones `define` makes (`methods`, `hooks`, `conforms`, the
   `slots` map) with a temporary split. Where the digest is most of it, keep the lowering's
   classes per file (`lower/mod.rs:2053`) with the reused parts, so a reused class is the same
   `Arc` and its digest is kept beside it.
+
+Tests that may be red from `bd9095b4d4`: none expected. `nvs-codegen`'s `pieces` tests ran
+and are green (4), and clippy built every target. A digest of a kept layout is unchanged.
 
 Tests that may be red from `9b18a7bfe4`: none expected; a unit test that builds a `FileCode` or
 calls `place_files` with a literal slice would not compile, and clippy built every target.
