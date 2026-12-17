@@ -1874,8 +1874,12 @@ descriptor per file.
   Placed code costs one mapping per source file, rounded to a page, shared by the versions that use
   it and freed when the last one ends, and one call table per program version, one pointer per
   function. On Windows a mapping reserves 64 KiB of address space, so 1,400 files reserve about
-  90 MB of it, of which only the written pages are committed. It is per program, never per
-  request or per edit. A stopped compile leaves only the checked results and function code it
+  90 MB of it, of which only the written pages are committed. Each entry path also keeps its
+  placement: the slot of each name the code reaches, the call table's rows, each file's mapping
+  by its content, and per file its function starts, slots, base lines and pieces. A body edit
+  writes only its own file's rows and keeps every other file's. It is about 6 MB at 31,486 slots
+  and 1,090 placed files on the same tree, counted from the capacity of each map and list, and
+  the same after every edit. It is per program, never per request or per edit. A stopped compile leaves only the checked results and function code it
   finished, which the next compile reuses, so memory grows neither with edits nor with reloads nor
   with stops. In development the watcher costs one OS watch per watched directory, about a hundred
   bytes each, and the one thread the `notify` crate starts. A production server pays neither.

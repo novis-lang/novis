@@ -26,7 +26,7 @@ stages:
     context: [crates/nvs-codegen/src/lib.rs, crates/nvs-ir/src/lower/reuse.rs, crates/nvs-ir/src/lower/mod.rs, docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md]
   - id: 6
     title: "placement shares every reused piece and updates its maps and call table per changed file"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/cache/per_file.rs, docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md]
   - id: 7
     title: "the load after the idle unload reads what the next edit needs from the store, once"
@@ -532,6 +532,16 @@ for their slots, which turns the `rows` test green.
   table alive in `Kept`, which is the unit in force's. Per round, one `class_digest` per
   class, which writes the methods and links beside the layout's facts.
 
+**A class's digest is its comparison** (stage 6's own decision, under *Security*). Each round
+hashes every IR class once (`class_digest`, 6 ms for 2,222 classes at 16 copies, release), and
+that one pass gives both the layout digest and the descriptor digest. A class whose digests
+match shares its descriptor and builds no layout. Declined: keeping a class's digests from the
+last round where its file was not lowered again. The lowering builds each IR class anew from
+the kept layout and the checker's expression tables: secret returns, folded constants and
+attributes, defaults, codecs and the classes each slot admits, which read other classes'
+layouts. A kept layout `Arc` therefore does not prove the IR class unchanged. A wrong proof
+shares a descriptor with stale `secret` bits or slots, and the hash it saves costs 6 ms.
+
 ## Stages
 
 ### 1. every reload step is counted and timed at 1 and 16 copies, and serve-mem times a save to the request that runs it
@@ -861,14 +871,22 @@ lowering and the code generator.
 - [x] `crates/nvs-codegen/src/lib.rs:3782` (`declare_all`), moved from stage 5: declares only the
   functions this round emits and their callees; the finished unit finds a reused function
   through the placed piece's map. The check `back`'s `declared` test turns green here.
-- [ ] `crates/nvs-codegen/src/lib.rs:2735` (`Classes::define`), moved from stage 5: a body edit
-  builds no descriptor and no `layout_digest` for a class whose file did not move.
+- [x] `crates/nvs-codegen/src/lib.rs:2735` (`Classes::define`), moved from stage 5: a body edit
+  builds no descriptor and no layout for a class that did not move, and its layout digest is the
+  one `class_digest` writes in the same pass (Standing decision *A class's digest is its
+  comparison*).
+  - [x] a shared class takes the last table's descriptor and writes no row (`0115ce5534`)
+  - [x] `define` takes the layout digest from `class_digest` and makes no `layout_digest` pass
+  - [x] work-matrix serve at 16 copies: `layout` 0.3 ms on a body and a comment edit
 - [x] `crates/nvs-diagnostics/src/work.rs:40`: the kinds the check `placed` reads beside work-matrix's
   `placed_files` (copied pieces, rebuilt map and call-table rows) join the count line now.
 - [x] `crates/nvs-cli/tests/incremental_reload.rs:1156`: the two tests of the check `placed`, beside
   `a_body_edit_places_only_its_own_file`. Then `cargo test --test incremental_reload a_body_edit_` once.
-- [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:191`: the bytes of the
+- [x] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:191`: the bytes of the
   maps and call table. Then `bun nv rules --render`.
+  - [x] counted at 16 copies from each map's capacity: about 6 MB at 31,486 slots and 1,090
+    placed files, the same after a body, comment and reload edit
+  - [x] written into the *Memory* bullet and rendered
 - [x] `crates/nvs-cli/src/main.rs` (`watch_program_tests`): the relink count `reused`, 825 / 13005
   on the work-matrix tree, is the last red column of the check `flat-watch`, moved here from stage
   4. The shared pieces and the per-file maps above make it flat. Then `bun nv work-matrix --copies
@@ -950,83 +968,50 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 6 is under way, build and clippy green. The `Kept::of` item is done: `045abcb6a0`
-makes the store's known entries a shared base and the entries added since (`KnownEntries`),
-rebuilt from the program's list once the added pass a quarter of the base and 64, so the set
-no longer grows with edits either. The layouts move out of the descriptors
-(`Descriptors::take_layouts`) and are not cloned, and `Kept` has no `described` copy: the
-next unit reads the descriptions from the kept class table. Not timed; the proof is one
-insert per new entry and no per-class copy. `e1287a7add` did the same for the pieces.
+Stage 6 is done, and its checks `back` and `placed` are green. They run the whole
+`incremental_reload` binary, where two tests still read `reused` as every function not
+emitted; they now pin `reused` 0 and `placed_files` instead. The last two items:
 
-The acceptance sweep's nightly red of `50017196693` (Windows `tests 2/3`, which tested
-`origin/main` `b0e86ef59c`) is `start_cost`'s
-`a_cold_code_call_on_a_large_program_stays_within_its_counted_work`: `code refs` at 1 worker
-made 4.0011 allocations per token over a bound of 4. Local `4e44743ab8` restated that bound
-at 4.1, so it is fixed on disk and stays red until the full gate pushes the local commits.
+- `Classes::define`: decided, not built (Standing decision *A class's digest is its
+  comparison*). One `class_digest` pass per class stays, 6 ms at 16 copies, and gives the layout
+  digest too, so `define` makes no `layout_digest` pass. A body edit lays out no class
+  (`layout` 0.3 ms). Keeping a class's digest from the last round was declined: a kept layout
+  `Arc` does not prove the IR class unchanged, and a wrong proof shares stale `secret` bits.
+- The reload rule's *Memory* bullet has the placement's bytes: about 6 MB at 31,486 slots and
+  1,090 placed files at 16 copies, counted from each map's capacity with a temporary probe
+  (removed), the same after every edit.
 
-`7ed4ef2930` hashes a class digest's parts
-through their derived `Hash` into one byte buffer (`DigestBytes`), not through `Debug` text.
-Timed in one process at 16 copies, release, Windows, serve, over 2222 classes: 6.0 ms against
-13.1 ms for the `Debug` text. `ConstArg` and `FieldDefault` hash a float by its bits; a found
-row's built row hashes by its address. The digests never leave the process.
+The nightly red of `50017196693` (Windows `tests 2/3`, `start_cost`'s cold code call at 4.0011
+allocations per token over 4) is fixed on disk by `4e44743ab8` and stays red until a push.
 
-Serve body after `a241e7cc18`: front 87, check 56, lower 30, codegen 28, pieces 5, place 2,
-bind 1, parts 15, manifest 12, unit 6. No item names `parts` or `manifest`; split them before
-stage 8. `work-matrix --max-flat serve,watch`: `watch` holds, `serve` is red on `stat`.
+work-matrix serve at 16 copies, this session (Windows, ms): body front 94, check 62, lower 34,
+codegen 25, pieces 6, place 2, bind 1, parts 17, manifest 13, unit 7, free 7. Columns: `stat`
+2667 on a body edit, 3988 on a comment edit, 5336 on a reload, so `serve` is still red on
+`stat` alone. The `unload+body` row reads `no-record`: work-matrix found no record line for the
+first edit after the unload. Stage 7's `warm` items are the first to look at it. No item names
+`parts` or `manifest`; split them before stage 8.
 
 
 ### Next
 
-Stage 6, in its item order. Re-find each anchor with `bun nv peek --locate <symbol>` first.
+Stage 7, in its item order. Re-find each anchor with `bun nv peek --locate <symbol>` first
+(`hit_placed`, `whole_hit`, `reusable`, `warm_list`).
 
-- [ ] `crates/nvs-codegen/src/lib.rs:2501` (`Classes::build_sharing`, and `into_unit_sharing`): the
-  descriptors, their descriptions and their call-table rows are shared.
-  - [x] a body edit shares all but its own file's classes (`b12163ac7f`)
-  - [x] the work kinds `described` and `retried` (`2bad7fcd20`)
-  - [x] `compile_some`'s clones, and the base names in it and in `Descriptors::with` (`d14cf8b3c0`)
-  - [x] `Descriptors::with`'s `functions` map and the unit's entry and shape maps (`a241e7cc18`)
-  - [x] `class_digest` hashes through `Hash`, not `Debug` text: 13.1 to 6.0 ms (`7ed4ef2930`)
-  - [ ] `crates/nvs-codegen/src/lib.rs:3581` (`class_digest`): its 6 ms left is one pass per class. It goes only with way (1): a class
-    whose IR is unchanged keeps its digests from the last round. That needs the lowering to
-    give a reused file's IR classes as the same `Arc` (`lower/mod.rs`, the class list per
-    file), because a class's IR holds its parent's flattened fields, so a file that was not
-    lowered again can still hold a moved class. This is also what the `Classes::define` item
-    below needs for "no `layout_digest`". To time a step, print it on stderr as a line that
-    starts `steps: `; `bun nv work-matrix --copies 16 --only serve --steps` shows it.
-  - what is still linear per round: `Base::all` and `KeptSymbols` (one compare and one name
-    handle per function, `moved_symbols`), `class_digest` (one `Hash` pass per class, methods
-    included), the `slots` map and `conforms` clone per class in `define`, the code
-    generator's `names` map and the arity list (one insert and one `u32` per function), and
-    the `stub` pass per function in
-    `compile_and_store`. A class whose file was not lowered again could keep its digest and
-    entry from the last table, which removes the `Debug` pass.
-- the `Kept::of` item is done (`e1287a7add`, `045abcb6a0`). What `pieces` in
-  `compile_and_store` still does per function each round, for a later look if the step times
-  name it: one name lookup in the
-  predicate and one in the `owned` loop, the `functions` and `all` vectors, and the merge of
-  the last literals into `compiled.literals` (one insert per literal). The merge is needed only
-  for files placed anew. A lookup that falls back to the kept files' literals would skip it,
-  but it needs an index by digest of those literals, which is the same work, unless the
-  placement keeps the old `FileCode` of each file by its file index. `Classes::define` still
-  builds a new layouts map, one label clone and insert per class; it goes with the
-  `Classes::define` item below. The non-sharing path of `compile_pieces_placed` still clones
-  the kept layouts (`prior_layouts.clone_from`); a server under `incremental` takes the
+- [ ] `tools/nv/cmd/work-matrix.ts:1`: first, why the `unload+body` row reads `no-record` at
+  16 copies. Run `bun nv work-matrix --copies 16 --only serve --steps` and read the row's own
+  output. It is either the tool not finding the edit's record line or the edit after an unload
+  not compiling. The second is a stage 7 bug.
+- [ ] `crates/nvs-cli/src/whole.rs:737` (`hit_placed`): the stamps on the hit's reads, so the
+  first check after a load reads no file. Its test goes beside
+  `crates/nvs-cli/tests/cold_memory.rs:1037`.
+- Still linear per round, for a later look if step times name it: `Base::all` and
+  `KeptSymbols` (one compare and one name handle per function), `class_digest` (one pass per
+  class, kept by decision), the `slots` map and `conforms` clone per class in `define`, the code
+  generator's `names` map and arity list, the `stub` pass per function in `compile_and_store`,
+  and in `pieces` one name lookup per function in the predicate and the `owned` loop and the
+  merge of the last literals (one insert per literal). The non-sharing path of
+  `compile_pieces_placed` still clones the kept layouts; a server under `incremental` takes the
   sharing path.
-
-What earlier sessions read for the moved items:
-
-- [ ] `crates/nvs-codegen/src/lib.rs:2748` (`Classes::define`, `Classes::build` 14 to 17 ms at
-  16 copies): each round makes a new
-  `ClassTable` and one descriptor per class (`define_layout` on a kept layout), and one
-  `layout_digest` per class, which writes 15 parts through `Debug`. The method rows take this
-  unit's code addresses at `finish`, so a descriptor is shared only once the reused pieces keep
-  their addresses (the first item). Neither cheap step from the last handoff holds (§ *State*):
-  the IR classes are rebuilt each round, and a file hash misses a parent's fields. The digest
-  hashes with one update now (`bd9095b4d4`), and still formats every part through `Debug`.
-  First time `layout_digest` apart from the clones `define` makes (`methods`, `hooks`, `conforms`, the
-  `slots` map) with a temporary split. Where the digest is most of it, keep the lowering's
-  classes per file (`lower/mod.rs:2053`) with the reused parts, so a reused class is the same
-  `Arc` and its digest is kept beside it.
 
 Tests that may be red from `045abcb6a0`: a unit test that builds a `Kept` with a set of
 entries (it takes `KnownEntries` now; clippy built every target), and a store test that
