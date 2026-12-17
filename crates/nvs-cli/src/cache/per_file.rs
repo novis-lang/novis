@@ -381,6 +381,7 @@ impl Kept {
     /// again: each file's stubs under its key in `keys`, one per file in file order. A function
     /// with no record keeps its file out.
     pub(crate) fn keep_lowering(&mut self, program: &nvs_ir::Program, keys: &[[u8; 32]]) {
+        let _lowered = crate::steps::start(crate::steps::Step::Lowered);
         let records = &self.records;
         self.reusable = program.reusable(keys, |name| records.get(name).map(|record| record.ir));
     }

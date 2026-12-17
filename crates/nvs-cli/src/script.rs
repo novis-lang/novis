@@ -4101,7 +4101,10 @@ impl Compiler {
             // no instruction, so the unit serves with no file's lowered IR held.
             let view = later.map(|later| {
                 let _manifest = crate::steps::start(crate::steps::Step::Manifest);
-                (later, lowered.load_view(|_| None))
+                let view = crate::steps::timed(crate::steps::Step::LoadView, || {
+                    lowered.load_view(|_| None)
+                });
+                (later, view)
             });
             // Freed here and not at the return, so the step times name what freeing costs.
             {

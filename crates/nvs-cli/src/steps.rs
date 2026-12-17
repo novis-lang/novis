@@ -4,7 +4,7 @@
 //! is built: the entry, then the milliseconds this thread spent in each step.
 //!
 //! ```text
-//! steps: entry=public/index.nvs hit=0.0 sources=0.0 view=0.0 entries=0.0 front=41.2 resolve=3.0 grants=0.4 package=0.2 check=88.0 layout=1.1 hash=0.9 lower=12.5 warm=0.1 codegen=30.1 pieces=0.7 place=1.9 kept=0.3 pending=0.9 bind=0.4 parts=0.8 manifest=2.0 unit=0.5 store=4.4 free=1.2 rest=0.0
+//! steps: entry=public/index.nvs hit=0.0 sources=0.0 view=0.0 entries=0.0 front=41.2 resolve=3.0 grants=0.4 package=0.2 check=88.0 layout=1.1 hash=0.9 lower=12.5 warm=0.1 codegen=30.1 pieces=0.7 place=1.9 kept=0.3 pending=0.9 bind=0.4 lowered=0.3 parts=0.5 manifest=1.2 loadview=0.8 unit=0.5 store=4.4 free=1.2 rest=0.0
 //! ```
 //!
 //! | step | timed around |
@@ -29,8 +29,10 @@
 //! | `kept` | the kept pieces a placement builds for the next compile (`per_file`'s `Kept::of`), with the copy of the layouts it keeps, and the texts a server's hit keeps with their stamps (`Compiler::whole_hit`) |
 //! | `pending` | the store entries, list and hint encoded for a write after the swap (`per_file`'s `prepare`) |
 //! | `bind` | the unit built from its placed code: the method tables, the entry and shape maps and the class descriptions (`nvs_codegen`'s `into_unit`) |
-//! | `parts` | the lowered parts kept for the next compile and the part records prepared for the store (`Kept::keep_lowering` and `record::prepare_parts`) |
+//! | `lowered` | the lowered parts kept for the next compile (`Kept::keep_lowering`) |
+//! | `parts` | the part records prepared for the store (`record::prepare_parts`), without `lowered` |
 //! | `manifest` | the program's manifest prepared for the store (`crate::whole::prepare`); a server takes only its reads here (`crate::whole::later`), and encodes it in the round's `after` |
+//! | `loadview` | the load view a server keeps of the lowered program for that encode (`nvs_ir::Program::load_view`) |
 //! | `unit` | a server's tables built beside the unit: the routes, the query and copy sites, the debugger's and coverage's tables, and the code kept for the next compile |
 //! | `store` | each store write (`crate::cache::Cache::store` and `Cache::replace`) |
 //! | `free` | a compile freeing the code generator's output, and a server's freeing its front end's session, its checked program and its lowered program, before it returns |
@@ -65,7 +67,7 @@
 //! `rule:programs/less-work-is-taken`). No check or bound reads it. It works in every build.
 //!
 //! Cost when unset: one cached flag read per timed call. When set: two clock reads per timed call,
-//! and thirty-one words per thread.
+//! and thirty-three words per thread.
 
 use std::cell::Cell;
 use std::fmt::Write as _;
@@ -97,8 +99,10 @@ pub(crate) enum Step {
     Kept,
     Pending,
     Bind,
+    Lowered,
     Parts,
     Manifest,
+    LoadView,
     Unit,
     Store,
     Free,
@@ -106,7 +110,7 @@ pub(crate) enum Step {
 }
 
 /// How many steps a `steps:` line names.
-const COUNT: usize = 25;
+const COUNT: usize = 27;
 
 /// The steps in the order the line prints them, with their names.
 const STEPS: [(Step, &str); COUNT] = [
@@ -129,8 +133,10 @@ const STEPS: [(Step, &str); COUNT] = [
     (Step::Kept, "kept"),
     (Step::Pending, "pending"),
     (Step::Bind, "bind"),
+    (Step::Lowered, "lowered"),
     (Step::Parts, "parts"),
     (Step::Manifest, "manifest"),
+    (Step::LoadView, "loadview"),
     (Step::Unit, "unit"),
     (Step::Store, "store"),
     (Step::Free, "free"),
@@ -350,7 +356,7 @@ mod tests {
             line("steps", &"a.nvs", &STEPS, &times),
             "steps: entry=a.nvs hit=0.0 sources=0.0 view=0.0 entries=0.0 front=0.0 resolve=0.0 grants=0.0 package=0.0 check=1.5 \
              layout=0.0 hash=0.0 lower=0.0 warm=0.0 codegen=0.0 pieces=0.0 place=0.0 kept=0.0 \
-             pending=0.0 bind=0.0 parts=0.0 manifest=0.0 unit=0.0 store=0.0 free=0.0 rest=0.0"
+             pending=0.0 bind=0.0 lowered=0.0 parts=0.0 manifest=0.0 loadview=0.0 unit=0.0 store=0.0 free=0.0 rest=0.0"
         );
     }
 
