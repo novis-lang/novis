@@ -4883,8 +4883,11 @@ pub fn table_slot_symbol(symbol: &str) -> String {
 /// address. Mangled as [`class_desc_symbol`] is, so it never starts with `nvs_slot_nvs_`.
 #[must_use]
 pub fn table_function_symbol(name: &str) -> String {
-    mangled("nvs_slot_fn_", name)
+    mangled(TABLE_FUNCTION_PREFIX, name)
 }
+
+/// What every [`table_function_symbol`] starts with, and no [`table_slot_symbol`] does.
+pub const TABLE_FUNCTION_PREFIX: &str = "nvs_slot_fn_";
 
 /// The symbol code placed per source file relocates against for the base line of the function
 /// the program names `name` (`nvs_ir::ir::Function::first_line`). The loader gives the line as

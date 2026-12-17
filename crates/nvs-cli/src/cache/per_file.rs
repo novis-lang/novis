@@ -1030,6 +1030,9 @@ pub(crate) struct FileCode {
     starts: Box<[usize]>,
     /// The table slot of each name the code reaches through the call table, each once.
     slots: Box<[usize]>,
+    /// The table slot of each of its functions, in the file's order: the row that holds the
+    /// function's address. **Memory:** one word per function, freed with the mapping.
+    own: Box<[usize]>,
     /// The [`Placement`] whose slot numbering the code was relocated against.
     generation: u64,
     /// [`moving`] when the file was placed: each address the code holds that a later version may
@@ -1065,15 +1068,29 @@ impl Drop for FileCode {
 /// more than twice the ones in use, and 64 more, the next placement starts a fresh numbering and
 /// places every file again. So the table stays O(the program), whatever the edits.
 ///
-/// **Memory:** one string and one word per slot, and one handle per source file, per loaded
-/// program. The code it shares is the unit's.
+/// **The table is kept with the numbering and updated per changed file.** Each function has a
+/// slot, which its file's code fills ([`FileCode::own`]). A version writes the rows of the files
+/// it placed anew and empties those of the last version's files it does not run. A kept file's
+/// rows already hold its addresses. Only the rows of a descriptor, a wire contract or a base
+/// number are looked up again in every version, since this process builds those per compile.
+///
+/// **Memory:** one string, one word and one slot's row and count per slot, and one handle per
+/// source file, per loaded program. The names are shared with the next version until it numbers
+/// a new one. The code it shares is the unit's.
 #[derive(Debug, Default)]
 pub(crate) struct Placement {
     generation: u64,
-    slots: FxHashMap<String, usize>,
-    names: Vec<String>,
+    slots: Arc<FxHashMap<String, usize>>,
+    names: Arc<Vec<String>>,
     files: FxHashMap<[u8; 32], Arc<FileCode>>,
+    /// The slots some file of this version reads or fills.
     used: usize,
+    /// The call table of this version, by slot. `None` for a name this version does not have.
+    rows: Vec<Option<usize>>,
+    /// How many of this version's files read or fill each slot.
+    refs: Vec<u32>,
+    /// The slots that are not a function's, each looked up again in every version.
+    symbols: Vec<usize>,
 }
 
 impl Placement {
@@ -1091,10 +1108,13 @@ impl Placement {
         match prior {
             Some(prior) if prior.names.len() <= 2 * prior.used + 64 => Self {
                 generation: prior.generation,
-                slots: prior.slots.clone(),
-                names: prior.names.clone(),
+                slots: Arc::clone(&prior.slots),
+                names: Arc::clone(&prior.names),
                 files: FxHashMap::default(),
-                used: 0,
+                used: prior.used,
+                rows: prior.rows.clone(),
+                refs: prior.refs.clone(),
+                symbols: prior.symbols.clone(),
             },
             _ => Self::fresh(),
         }
@@ -1106,9 +1126,30 @@ impl Placement {
             return *slot;
         }
         let slot = self.names.len();
-        self.names.push(name.to_owned());
-        self.slots.insert(name.to_owned(), slot);
+        Arc::make_mut(&mut self.names).push(name.to_owned());
+        Arc::make_mut(&mut self.slots).insert(name.to_owned(), slot);
+        self.rows.push(None);
+        self.refs.push(0);
+        if !name.starts_with(nvs_codegen::TABLE_FUNCTION_PREFIX) {
+            self.symbols.push(slot);
+        }
         slot
+    }
+
+    /// One more file of this version reads or fills `slot`.
+    fn take(&mut self, slot: usize) {
+        if self.refs[slot] == 0 {
+            self.used += 1;
+        }
+        self.refs[slot] += 1;
+    }
+
+    /// One file fewer reads or fills `slot`.
+    fn give_back(&mut self, slot: usize) {
+        self.refs[slot] -= 1;
+        if self.refs[slot] == 0 {
+            self.used -= 1;
+        }
     }
 }
 
@@ -1286,7 +1327,8 @@ pub(crate) fn place_files(
     let mut placed_files = 0;
     let mut addresses: BTreeMap<String, (usize, usize)> = BTreeMap::new();
     let mut entry = false;
-    let mut by_name: FxHashMap<String, *const u8> = FxHashMap::default();
+    // The files this version places anew, by their place in `files`.
+    let mut fresh = Vec::new();
     for file in by_file(program, functions) {
         let literals = literals_reached(&file, &all);
         let content = content_of(&file, &literals);
@@ -1319,13 +1361,19 @@ pub(crate) fn place_files(
             let (pages, starts) = map_code(&pieces, &literals, &mut symbol)?;
             slots.sort_unstable();
             slots.dedup();
+            let own = file
+                .iter()
+                .map(|(_, name, _)| placement.slot(&nvs_codegen::table_function_symbol(name)))
+                .collect();
             MAPPINGS.fetch_add(1, Ordering::Relaxed);
             placed += pages.len();
             placed_files += 1;
+            fresh.push(files.len());
             Arc::new(FileCode {
                 pages,
                 starts: starts.into_boxed_slice(),
                 slots: slots.into_boxed_slice(),
+                own,
                 generation: placement.generation,
                 moving,
             })
@@ -1336,10 +1384,6 @@ pub(crate) fn place_files(
                 nvs_codegen::function_symbol(*index, name),
                 (files.len(), *start),
             );
-            by_name.insert(
-                nvs_codegen::table_function_symbol(name),
-                code.pages.as_ptr().wrapping_add(*start),
-            );
         }
         placement.files.insert(content, Arc::clone(&code));
         files.push(code);
@@ -1347,19 +1391,21 @@ pub(crate) fn place_files(
     if !entry {
         return Err(Unloadable::NoEntry);
     }
-    let table = calls_table(&placement.names, &by_name, resolve);
-    let mut used = vec![false; table.len()];
-    for code in &files {
-        for slot in &code.slots {
-            if table.get(*slot).copied().flatten().is_none() {
-                let name = placement.names.get(*slot).cloned().unwrap_or_default();
-                return Err(Unloadable::Unresolved(name));
-            }
-            used[*slot] = true;
+    let emptied = calls_table(&mut placement, shareable, &files, &fresh, resolve);
+    // A slot a file reads and this version leaves empty is a name it does not have. A kept file's
+    // slots were all filled in the last version, so only a fresh file's and an emptied row can be.
+    let fresh_slots = fresh.iter().flat_map(|at| files[*at].slots.iter());
+    for slot in fresh_slots.chain(&emptied) {
+        if placement.rows[*slot].is_none() && placement.refs[*slot] > 0 {
+            let name = placement.names.get(*slot).cloned().unwrap_or_default();
+            return Err(Unloadable::Unresolved(name));
         }
     }
-    placement.used = used.iter().filter(|used| **used).count();
-    let table: Arc<[usize]> = table.into_iter().map(|word| word.unwrap_or(0)).collect();
+    let table: Arc<[usize]> = placement
+        .rows
+        .iter()
+        .map(|word| word.unwrap_or(0))
+        .collect();
 
     let loaded = Loaded {
         code: Code::Files(files.into_boxed_slice()),
@@ -1371,24 +1417,59 @@ pub(crate) fn place_files(
     Ok((loaded, placement))
 }
 
-/// The call table of one version: at each slot, the address of the function or the value of
-/// the symbol its name gives, or `None` for a name this version does not have. A base number
-/// may be `0`, so `0` is not the empty slot.
+/// Brings `placement`'s call table from the last version's (`prior`, when it has the same
+/// numbering) to this one's, whose files are `files` and of which `fresh` were placed anew. At
+/// each slot it puts the address of the function or the value of the symbol its name gives, or
+/// `None` for a name this version does not have. A base number may be `0`, so `0` is not the
+/// empty slot. Returns each slot it left empty.
+///
+/// The rows of a file the last version ran and this one does not are emptied first, then each
+/// fresh file's are written, so a function that moved to another file has its new address.
 fn calls_table(
-    names: &[String],
-    functions: &FxHashMap<String, *const u8>,
+    placement: &mut Placement,
+    prior: Option<&Placement>,
+    files: &[Arc<FileCode>],
+    fresh: &[usize],
     resolve: &dyn Fn(&str) -> Option<*const u8>,
-) -> Vec<Option<usize>> {
-    names
-        .iter()
-        .map(|name| {
-            let address = functions.get(name).copied().or_else(|| {
-                name.strip_prefix(nvs_codegen::TABLE_SLOT_PREFIX)
-                    .and_then(resolve)
-            });
-            address.map(<*const u8>::expose_provenance)
-        })
-        .collect()
+) -> Vec<usize> {
+    let mut emptied = Vec::new();
+    for (content, code) in prior.map(|prior| &prior.files).into_iter().flatten() {
+        let kept = placement
+            .files
+            .get(content)
+            .is_some_and(|now| Arc::ptr_eq(now, code));
+        if kept {
+            continue;
+        }
+        for slot in code.slots.iter().chain(&code.own) {
+            placement.give_back(*slot);
+        }
+        for slot in &code.own {
+            placement.rows[*slot] = None;
+            emptied.push(*slot);
+        }
+    }
+    for code in fresh.iter().map(|at| &files[*at]) {
+        for slot in code.slots.iter().chain(&code.own) {
+            placement.take(*slot);
+        }
+        for (slot, start) in code.own.iter().zip(&code.starts) {
+            let address = code.pages.as_ptr().wrapping_add(*start);
+            placement.rows[*slot] = Some(address.expose_provenance());
+        }
+    }
+    for at in 0..placement.symbols.len() {
+        let slot = placement.symbols[at];
+        let value = placement.names[slot]
+            .strip_prefix(nvs_codegen::TABLE_SLOT_PREFIX)
+            .and_then(resolve)
+            .map(<*const u8>::expose_provenance);
+        placement.rows[slot] = value;
+        if value.is_none() {
+            emptied.push(slot);
+        }
+    }
+    emptied
 }
 
 /// The program's functions out of `pieces` by name, in program order, each with its index; `None`
