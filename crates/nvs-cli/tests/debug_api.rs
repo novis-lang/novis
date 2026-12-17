@@ -80,8 +80,10 @@ impl Service {
 
     /// A service on `data`, whose `nvs.toml` and index are already written.
     fn start_on(data: nvs_repo::Scratch) -> Self {
+        let home = data.join(".home");
         let mut child = Command::new(env!("CARGO_BIN_EXE_nvs"))
             .current_dir(&*data)
+            .envs(developer_env(&home))
             .arg("--data")
             .arg(&*data)
             .arg("--no-init")
@@ -109,11 +111,7 @@ impl Service {
             .rsplit_once(':')
             .and_then(|(_, rest)| rest.split('/').next()?.parse::<u16>().ok())
             .expect("the link names a port");
-        let token = link
-            .split_once("?token=")
-            .expect("the link carries the token")
-            .1
-            .to_owned();
+        let token = viewer_token(&home);
         Self {
             child,
             data,
@@ -124,7 +122,11 @@ impl Service {
 
     /// The `Cookie` header line the printed link sets, with its token.
     fn cookie(&self) -> String {
-        format!("Cookie: nvs-debug-{}={}\r\n", self.addr.port(), self.token)
+        format!(
+            "Cookie: {}={}\r\n",
+            nvs_config::viewer::loopback_cookie(&self.token),
+            self.token
+        )
     }
 
     /// `GET path`, and the status and the body.
@@ -2922,4 +2924,27 @@ fn connection_record_reaches_the_request_page_and_the_stream() {
     assert_eq!(records[0]["request"]["trace"], trace.as_str());
     let all = service.json("/api/stream");
     assert_eq!(all["records"].as_array().map(Vec::len), Some(3), "{all}");
+}
+
+/// The environment that names `home` as the developer's folder on every platform, so the service
+/// reads its token there and no case reaches the folder of the user who runs the tests.
+fn developer_env(home: &std::path::Path) -> [(&'static str, &std::path::Path); 3] {
+    [("APPDATA", home), ("XDG_CONFIG_HOME", home), ("HOME", home)]
+}
+
+/// The debug viewer's token of a service started with [`developer_env`] of `home`. On loopback the
+/// line `nvs debug` prints has no token.
+fn viewer_token(home: &std::path::Path) -> String {
+    let env = developer_env(home);
+    let file = nvs_config::data::developer_for(std::env::consts::OS, |name| {
+        env.iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| value.as_os_str().to_owned())
+    })
+    .expect("the environment names a developer folder")
+    .join(nvs_config::data::DEVELOPER_TOKEN);
+    std::fs::read_to_string(&file)
+        .unwrap_or_else(|err| panic!("`{}` is readable: {err}", file.display()))
+        .trim()
+        .to_owned()
 }

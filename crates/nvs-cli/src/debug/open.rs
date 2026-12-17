@@ -196,7 +196,9 @@ fn open(url: &str) -> std::io::Result<()> {
             if status.success() {
                 Ok(())
             } else {
-                Err(std::io::Error::other(format!("`{program}` ended with {status}")))
+                Err(std::io::Error::other(format!(
+                    "`{program}` ended with {status}"
+                )))
             }
         }
     }
@@ -241,7 +243,9 @@ fn shell_open(url: &str) -> std::io::Result<()> {
 
 #[cfg(not(windows))]
 fn shell_open(_url: &str) -> std::io::Result<()> {
-    Err(std::io::Error::other("this platform has no shell `open` verb"))
+    Err(std::io::Error::other(
+        "this platform has no shell `open` verb",
+    ))
 }
 
 #[cfg(test)]

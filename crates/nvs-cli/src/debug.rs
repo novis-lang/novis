@@ -7,8 +7,9 @@
 //! the index's watermark to it after every pass that read something. `nvs debug to-test` is
 //! [`to_test`], which reads the index and runs no service, and `nvs debug link` is [`link`], which
 //! prints the viewer's link and starts nothing. `nvs debug list` is [`list`], which lists every
-//! running service of the user from the entry each writes once its viewer listens ([`Listed`]). `nvs debug open` is [`open`], which opens the
-//! viewer of the working directory's service in the browser and signs the browser in.
+//! running service of the user from the entry each writes once its viewer listens ([`Listed`]).
+//! `nvs debug open` is [`open`], which opens the viewer of the working directory's service in the
+//! browser and signs the browser in.
 //!
 //! **It lives in `nvs-cli`, and grows as files under `debug/`, never as a crate.** The
 //! application server's crate never links a line of the service or the viewer, so the request
@@ -72,8 +73,8 @@ pub(crate) mod ingest;
 pub(crate) mod link;
 pub(crate) mod list;
 pub(crate) mod listen;
-pub(crate) mod open;
 pub(crate) mod mails;
+pub(crate) mod open;
 pub(crate) mod remote;
 pub(crate) mod replay;
 pub(crate) mod runs;

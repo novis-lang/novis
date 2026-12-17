@@ -3,7 +3,8 @@
 //!
 //! Each case starts one service on a data folder of its own and a port the OS picks, then speaks
 //! HTTP/1.1 to it by hand, so every header the attack sends is the one written here. The service
-//! prints its link on standard error once it listens, and a case waits for that line.
+//! prints its address on standard error once it listens, and a case waits for that line. On
+//! loopback the line has no token, and a case reads it from the file the service's entry names.
 //!
 //! The attack: a page that rebinds its own name to the service sends a `Host` the service does not
 //! answer to; a page on another origin sends a changing request; a service bound off loopback is
@@ -30,7 +31,9 @@ const LINK: &str = "the debug viewer is at ";
 struct Service {
     child: Child,
     data: nvs_repo::Scratch,
-    /// The link it printed.
+    /// The folder the user's folders are under ([`home_env`]).
+    home: std::path::PathBuf,
+    /// The link with the token, as `nvs debug link` prints it.
     link: String,
     /// The address it listens on.
     addr: SocketAddr,
@@ -55,27 +58,52 @@ impl Service {
 
     /// Starts `nvs debug --listen <listen>` on `data` and waits for its link.
     fn started(data: nvs_repo::Scratch, listen: &str, home: &std::path::Path) -> Self {
-        let mut child = spawn(&data, listen, home);
-        let Some(link) = link_of(&mut child) else {
+        let child = spawn(&data, listen, home, true);
+        Self::linked(child, data, listen, home)
+    }
+
+    /// Waits for the address `child` prints, and reads its token: from the line off loopback,
+    /// and on loopback from the file the service's entry names, or the data folder's own file
+    /// where no entry is written.
+    fn linked(
+        mut child: Child,
+        data: nvs_repo::Scratch,
+        listen: &str,
+        home: &std::path::Path,
+    ) -> Self {
+        let Some(printed) = link_of(&mut child) else {
             let _ = child.kill();
             let _ = child.wait();
             panic!("`nvs debug --listen {listen}` printed no link");
         };
         // A link at `[debug] url` may have no port. [`Service::start_with`] then reads the bound
         // address from the service's entry.
-        let port = link
+        let port = printed
             .rsplit_once(':')
             .and_then(|(_, rest)| rest.split('/').next()?.parse::<u16>().ok())
             .unwrap_or_default();
-        let token = link
+        let token = match printed.split_once("?token=") {
+            Some((_, token)) => token.to_owned(),
+            None => {
+                let canonical = canonical(&data);
+                let file = nvs_config::viewer::live(&services_in(home))
+                    .into_iter()
+                    .find(|entry| entry.data.to_string_lossy() == canonical)
+                    .map_or_else(
+                        || data.join("debug").join("viewer.token"),
+                        |entry| entry.token_file,
+                    );
+                read(&file)
+            }
+        };
+        let bare = printed
             .split_once("?token=")
-            .expect("the link carries the token")
-            .1
-            .to_owned();
+            .map_or(printed.as_str(), |(bare, _)| bare);
         Self {
             child,
+            link: format!("{bare}?token={token}"),
             data,
-            link,
+            home: home.to_owned(),
             addr: SocketAddr::from(([127, 0, 0, 1], port)),
             token,
         }
@@ -83,7 +111,11 @@ impl Service {
 
     /// The `Cookie` header line a loopback service's link sets, with its token.
     fn cookie(&self) -> String {
-        format!("Cookie: nvs-debug-{}={}\r\n", self.addr.port(), self.token)
+        format!(
+            "Cookie: {}={}\r\n",
+            nvs_config::viewer::loopback_cookie(&self.token),
+            self.token
+        )
     }
 
     /// `request` over plain HTTP, as written, and the whole response.
@@ -137,10 +169,16 @@ impl Drop for Service {
 }
 
 /// `nvs debug --listen <listen>` on `data`, with the user's folders under `home` ([`home_env`]).
-fn spawn(data: &std::path::Path, listen: &str, home: &std::path::Path) -> Child {
-    Command::new(env!("CARGO_BIN_EXE_nvs"))
-        .current_dir(data)
-        .envs(home_env(home))
+/// Without `developer`, the environment names no developer folder, as for a service account.
+fn spawn(data: &std::path::Path, listen: &str, home: &std::path::Path, developer: bool) -> Child {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_nvs"));
+    command.current_dir(data).envs(home_env(home));
+    if !developer {
+        for name in ["APPDATA", "XDG_CONFIG_HOME", "HOME"] {
+            command.env_remove(name);
+        }
+    }
+    command
         .arg("--data")
         .arg(data)
         .arg("--no-init")
@@ -152,14 +190,37 @@ fn spawn(data: &std::path::Path, listen: &str, home: &std::path::Path) -> Child 
         .expect("the `nvs` binary this test was built beside starts")
 }
 
-/// The environment that puts the user's cache folder under `home` on every platform:
-/// `%LOCALAPPDATA%`, `$XDG_CACHE_HOME` and `$HOME`.
-fn home_env(home: &std::path::Path) -> [(&'static str, &std::path::Path); 3] {
+/// The environment that puts the user's cache folder and the developer's folder under `home` on
+/// every platform: `%LOCALAPPDATA%`, `%APPDATA%`, `$XDG_CACHE_HOME`, `$XDG_CONFIG_HOME` and
+/// `$HOME`. No case reaches the folders of the user who runs the tests.
+fn home_env(home: &std::path::Path) -> [(&'static str, &std::path::Path); 5] {
     [
         ("LOCALAPPDATA", home),
+        ("APPDATA", home),
         ("XDG_CACHE_HOME", home),
+        ("XDG_CONFIG_HOME", home),
         ("HOME", home),
     ]
+}
+
+/// The token file every service started with [`home_env`] of `home` reads.
+fn token_file_in(home: &std::path::Path) -> std::path::PathBuf {
+    let env = home_env(home);
+    nvs_config::data::developer_for(std::env::consts::OS, |name| {
+        env.iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| value.as_os_str().to_owned())
+    })
+    .expect("the environment names a developer folder")
+    .join(nvs_config::data::DEVELOPER_TOKEN)
+}
+
+/// The token in `file`.
+fn read(file: &std::path::Path) -> String {
+    std::fs::read_to_string(file)
+        .unwrap_or_else(|err| panic!("`{}` is readable: {err}", file.display()))
+        .trim()
+        .to_owned()
 }
 
 /// The folder the services started with [`home_env`] of `home` write their entries into.
@@ -444,7 +505,7 @@ fn the_watermark_is_pushed_after_a_batch_is_committed() {
 fn a_taken_port_stops_the_service_with_the_keys_that_move_it() {
     let first = Service::start("127.0.0.1:0");
     let data = nvs_repo::scratch_private("nvsdata");
-    let out = spawn(&data, &first.addr.to_string(), &data.join(".home"))
+    let out = spawn(&data, &first.addr.to_string(), &data.join(".home"), true)
         .wait_with_output()
         .expect("the second service ends");
     assert!(!out.status.success());
@@ -534,12 +595,12 @@ fn tls_on_the_wrong_port_plain_http_to_the_viewer_gets_its_https_address() {
 fn on_loopback_every_path_needs_the_token() {
     let service = Service::start("127.0.0.1:0");
     let host = service.addr.to_string();
-    let port = service.addr.port();
-    let wrong = format!("Cookie: nvs-debug-{port}=0123456789abcdef0123456789abcdef\r\n");
-    // The other port's name: a cookie another service on this address set is not this one's.
+    let name = nvs_config::viewer::loopback_cookie(&service.token);
+    let wrong = format!("Cookie: {name}=0123456789abcdef0123456789abcdef\r\n");
+    // Another token's name: a cookie a service with another token set is not this one's.
     let other = format!(
-        "Cookie: nvs-debug-{}={}\r\n",
-        port.wrapping_add(1),
+        "Cookie: {}={}\r\n",
+        nvs_config::viewer::loopback_cookie("0123456789abcdef0123456789abcdef"),
         service.token
     );
     for path in [
@@ -670,10 +731,12 @@ fn an_editor_frames_the_page_under_the_token_path_and_nothing_else() {
     assert!(page.body.contains("src=\"/viewer.js\""));
 }
 
-/// `nvs debug link` in `data`, with `args` after it, and its standard output and error.
-fn link_command(data: &std::path::Path, args: &[&str]) -> (String, String) {
+/// `nvs debug link` in `data`, with the user's folders under `home` and `args` after it, and its
+/// standard output and error.
+fn link_command(data: &std::path::Path, home: &std::path::Path, args: &[&str]) -> (String, String) {
     let out = Command::new(env!("CARGO_BIN_EXE_nvs"))
         .current_dir(data)
+        .envs(home_env(home))
         .arg("--data")
         .arg(data)
         .arg("--no-init")
@@ -698,7 +761,7 @@ fn link_command(data: &std::path::Path, args: &[&str]) -> (String, String) {
 fn nvs_debug_link_prints_the_link_a_running_service_admits() {
     let service = Service::start("127.0.0.1:0");
     let addr = service.addr.to_string();
-    let (out, err) = link_command(&service.data, &["--json", "--listen", &addr]);
+    let (out, err) = link_command(&service.data, &service.home, &["--json", "--listen", &addr]);
     let json: serde_json::Value = serde_json::from_str(out.trim()).expect("one JSON object");
     assert_eq!(json["url"], service.link.as_str());
     assert_eq!(
@@ -709,7 +772,7 @@ fn nvs_debug_link_prints_the_link_a_running_service_admits() {
     assert_eq!(json["recording"], false, "no `nvs.toml` turns recording on");
     assert!(err.contains("`[debug] store` is off"), "{err}");
     assert!(!err.contains("no `nvs debug` is running"), "{err}");
-    let (plain, _) = link_command(&service.data, &["--listen", &addr]);
+    let (plain, _) = link_command(&service.data, &service.home, &["--listen", &addr]);
     assert_eq!(plain.trim(), service.link);
 }
 
@@ -794,17 +857,18 @@ fn nvs_debug_link_refuses_a_token_file_that_would_change_the_link() {
 #[test]
 fn nvs_debug_link_with_no_service_creates_the_token_the_service_will_use() {
     let data = nvs_repo::scratch_private("nvsdata");
-    let (out, err) = link_command(&data, &["--json", "--listen", "127.0.0.1:8137"]);
+    let home = data.join(".home");
+    let (out, err) = link_command(&data, &home, &["--json", "--listen", "127.0.0.1:8137"]);
     let json: serde_json::Value = serde_json::from_str(out.trim()).expect("one JSON object");
     assert_eq!(json["running"], false);
     assert!(err.contains("no `nvs debug` is running"), "{err}");
-    let token = std::fs::read_to_string(data.join("debug").join("viewer.token"))
-        .expect("the token file is created");
+    let token = std::fs::read_to_string(token_file_in(&home))
+        .expect("the token file is created in the developer's folder");
     assert_eq!(
         json["url"],
         format!("http://127.0.0.1:8137/?token={}", token.trim()).as_str()
     );
-    let (again, _) = link_command(&data, &["--listen", "127.0.0.1:8137"]);
+    let (again, _) = link_command(&data, &home, &["--listen", "127.0.0.1:8137"]);
     assert_eq!(
         again.trim(),
         json["url"].as_str().expect("a string"),
@@ -834,14 +898,14 @@ fn the_printed_loopback_link_opens_the_viewer() {
         .expect("the link names the bound address");
     assert_eq!(link, format!("/?token={}", service.token));
     let host = service.addr.to_string();
-    let port = service.addr.port();
     let token = &service.token;
+    let name = nvs_config::viewer::loopback_cookie(token);
 
     let admitted = service.plain(&get(link, &host, ""));
     assert_eq!(admitted.status, 303, "{}", admitted.head);
     assert!(admitted.has("location: /\r\n") || admitted.head.ends_with("location: /"));
     assert!(admitted.has(&format!(
-        "set-cookie: nvs-debug-{port}={token}; Path=/; HttpOnly; SameSite=Strict"
+        "set-cookie: {name}={token}; Path=/; Max-Age=34560000; HttpOnly; SameSite=Strict"
     )));
     assert!(
         !admitted.has("secure;"),
@@ -958,7 +1022,7 @@ fn a_service_on_a_taken_port_names_the_service_that_runs() {
     let home = nvs_repo::scratch_private("debug-list-taken");
     let first = Service::start_in("127.0.0.1:0", &home);
     let data = nvs_repo::scratch_private("nvsdata");
-    let out = spawn(&data, &first.addr.to_string(), &home)
+    let out = spawn(&data, &first.addr.to_string(), &home, true)
         .wait_with_output()
         .expect("the second service ends");
     assert!(!out.status.success());
@@ -1043,7 +1107,7 @@ fn the_link_names_debug_url_when_it_is_set() {
     let origin = "https://debug.example.com:9443";
     assert_eq!(service.link, format!("{origin}/?token={}", service.token));
     let addr = service.addr.to_string();
-    let (out, _) = link_command(&service.data, &["--json", "--listen", &addr]);
+    let (out, _) = link_command(&service.data, &service.home, &["--json", "--listen", &addr]);
     let json: serde_json::Value = serde_json::from_str(out.trim()).expect("one JSON object");
     assert_eq!(json["url"], service.link.as_str());
     assert_eq!(
@@ -1062,7 +1126,7 @@ fn the_link_names_debug_url_when_it_is_set() {
         "[debug]\nurl = \"https://debug.example.com/viewer\"\n",
     )
     .expect("the configuration is written");
-    let refused = spawn(&bad, "127.0.0.1:0", &home)
+    let refused = spawn(&bad, "127.0.0.1:0", &home, true)
         .wait_with_output()
         .expect("the service ends");
     assert!(
@@ -1169,4 +1233,216 @@ fn nvs_debug_list_checks_the_service_debug_url_names() {
         listed[0]["embed"].is_null(),
         "an unchecked row has no token"
     );
+}
+
+/// The `Set-Cookie` line `service` answers its link with, and the `Cookie` header line that
+/// sends it back.
+fn sign_in(service: &Service) -> (String, String) {
+    let host = service.addr.to_string();
+    let path = format!("/?token={}", service.token);
+    let admitted = service.plain(&get(&path, &host, ""));
+    assert_eq!(admitted.status, 303, "{}", admitted.head);
+    let set = admitted
+        .head
+        .lines()
+        .find_map(|line| line.strip_prefix("set-cookie: "))
+        .expect("the link sets the cookie")
+        .to_owned();
+    let pair = set
+        .split(';')
+        .next()
+        .expect("a name and a value")
+        .to_owned();
+    (set, format!("Cookie: {pair}\r\n"))
+}
+
+/// Two services of one person read one token from the developer's folder, so the cookie one of
+/// them set opens the other on its own port.
+#[test]
+fn one_token_signs_in_every_local_service_of_the_person() {
+    let home = nvs_repo::scratch_private("debug-one-token");
+    let first = Service::start_in("127.0.0.1:0", &home);
+    let second = Service::start_in("127.0.0.1:0", &home);
+    assert_ne!(first.addr.port(), second.addr.port());
+    assert_eq!(first.token, second.token, "both read one token");
+    assert_eq!(first.token, read(&token_file_in(&home)));
+    assert!(
+        !first.data.join("debug").join("viewer.token").exists(),
+        "the data folder has no token of its own"
+    );
+    let (_, cookie) = sign_in(&first);
+    for service in [&first, &second] {
+        let page = service.plain(&get("/", &service.addr.to_string(), &cookie));
+        assert_eq!(page.status, 200, "one sign-in opens {}", service.addr);
+    }
+}
+
+/// On loopback the cookie is named by its token, lasts 400 days and is set again on each page,
+/// and only on a page.
+#[test]
+fn the_loopback_cookie_lasts_and_is_named_by_its_token() {
+    let service = Service::start("127.0.0.1:0");
+    let host = service.addr.to_string();
+    let (set, cookie) = sign_in(&service);
+    let name = nvs_config::viewer::loopback_cookie(&service.token);
+    assert!(name.starts_with("nvs-debug-") && name.len() == "nvs-debug-".len() + 16);
+    assert!(
+        set.starts_with(&format!("{name}=")),
+        "the cookie is named by its token: {set}"
+    );
+    assert!(set.contains("max-age=34560000"), "{set}");
+    assert!(!set.contains("secure"), "a loopback cookie is not `Secure`");
+    let page = service.plain(&get("/requests", &host, &cookie));
+    assert_eq!(page.status, 200);
+    assert!(
+        page.has(&format!("set-cookie: {name}={}; ", service.token)),
+        "a page renews the cookie: {}",
+        page.head
+    );
+    for path in ["/viewer.js", "/api/settings"] {
+        let answer = service.plain(&get(path, &host, &cookie));
+        assert_eq!(answer.status, 200, "{path}");
+        assert!(!answer.has("set-cookie"), "{path} renews nothing");
+    }
+}
+
+/// A service with another token on loopback, such as a server's viewer reached through a tunnel,
+/// sets a cookie of its own name, and neither cookie opens the other service.
+#[test]
+fn a_service_with_another_token_on_loopback_keeps_its_own_cookie() {
+    let mine = Service::start_in("127.0.0.1:0", &nvs_repo::scratch_private("debug-mine"));
+    let theirs = Service::start_in("127.0.0.1:0", &nvs_repo::scratch_private("debug-theirs"));
+    assert_ne!(mine.token, theirs.token);
+    let (set_mine, cookie_mine) = sign_in(&mine);
+    let (set_theirs, cookie_theirs) = sign_in(&theirs);
+    let name = |set: &str| set.split('=').next().unwrap_or_default().to_owned();
+    assert_ne!(
+        name(&set_mine),
+        name(&set_theirs),
+        "each token has its own name"
+    );
+    let both = format!(
+        "Cookie: {}; {}\r\n",
+        cookie_mine.trim_start_matches("Cookie: ").trim_end(),
+        cookie_theirs.trim_start_matches("Cookie: ").trim_end()
+    );
+    for (service, other) in [(&mine, &cookie_theirs), (&theirs, &cookie_mine)] {
+        let host = service.addr.to_string();
+        assert_eq!(service.plain(&get("/", &host, other)).status, 401);
+        assert_eq!(service.plain(&get("/", &host, &both)).status, 200);
+    }
+}
+
+/// On loopback the line `nvs debug` prints has the address and no token, and the next line names
+/// `nvs debug open`. A request without the token is told to run it.
+#[test]
+fn the_loopback_ready_line_has_no_token() {
+    let data = nvs_repo::scratch_private("nvsdata");
+    let home = data.join(".home");
+    let mut child = spawn(&data, "127.0.0.1:0", &home, true);
+    let err = child.stderr.take().expect("standard error is piped");
+    let (sent, lines) = crossbeam_channel::unbounded();
+    thread::spawn(move || {
+        for line in BufReader::new(err).lines().map_while(Result::ok) {
+            let _ = sent.send(line);
+        }
+    });
+    let mut said = Vec::new();
+    let printed = loop {
+        let Ok(line) = lines.recv_timeout(PATIENCE) else {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("no address was printed: {said:?}");
+        };
+        if let Some(rest) = line.strip_prefix(LINK) {
+            break rest.to_owned();
+        }
+        said.push(line);
+    };
+    let next = lines.recv_timeout(PATIENCE).unwrap_or_default();
+    let _ = child.kill();
+    let _ = child.wait();
+    assert!(!printed.contains("token"), "{printed}");
+    assert!(
+        printed.starts_with("http://127.0.0.1:") && printed.ends_with('/'),
+        "{printed}"
+    );
+    assert!(next.contains("`nvs debug open`"), "{next}");
+    let token = read(&token_file_in(&home));
+    assert!(!next.contains(&token) && !said.iter().any(|line| line.contains(&token)));
+
+    let service = Service::start("127.0.0.1:0");
+    let refused = service.plain(&get("/", &service.addr.to_string(), ""));
+    assert_eq!(refused.status, 401);
+    assert!(
+        refused.body.contains("`nvs debug open`"),
+        "{}",
+        refused.body
+    );
+}
+
+/// `nvs debug open --new-token` writes a new token and names each running service to restart.
+/// A restarted service admits only the new one, so the old cookie opens nothing.
+#[test]
+fn a_new_token_signs_every_browser_out() {
+    let home = nvs_repo::scratch_private("debug-new-token");
+    let mut service = Service::start_in("127.0.0.1:0", &home);
+    let (_, old) = sign_in(&service);
+    let out = Command::new(env!("CARGO_BIN_EXE_nvs"))
+        .current_dir(&home)
+        .envs(home_env(&home))
+        .arg("--data")
+        .arg(home.join("opener"))
+        .arg("--no-init")
+        .args(["debug", "open", "--new-token"])
+        .stdin(Stdio::null())
+        .output()
+        .expect("the `nvs` binary this test was built beside starts");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{err}");
+    assert!(err.contains("Restart each running `nvs debug`"), "{err}");
+    assert!(
+        err.contains(&canonical(&service.data)),
+        "the running service is named: {err}"
+    );
+    let new = read(&token_file_in(&home));
+    assert_ne!(new, service.token, "the token is new");
+
+    let data = std::mem::replace(&mut service.data, nvs_repo::scratch_private("nvsdata"));
+    drop(service);
+    let restarted = Service::started(data, "127.0.0.1:0", &home);
+    assert_eq!(restarted.token, new);
+    let host = restarted.addr.to_string();
+    assert_eq!(
+        restarted.plain(&get("/", &host, &old)).status,
+        401,
+        "the old cookie is out"
+    );
+    assert_eq!(
+        restarted
+            .plain(&get("/", &host, &restarted.cookie()))
+            .status,
+        200
+    );
+}
+
+/// An account whose environment names no developer folder, such as a service account, keeps the
+/// data folder's own token.
+#[test]
+fn an_account_with_no_developer_folder_uses_the_data_folder_token() {
+    let data = nvs_repo::scratch_private("nvsdata");
+    let home = data.join(".home");
+    let child = spawn(&data, "127.0.0.1:0", &home, false);
+    let service = Service::linked(child, data, "127.0.0.1:0", &home);
+    let own = service.data.join("debug").join("viewer.token");
+    assert_eq!(service.token, read(&own), "the data folder's token is used");
+    let developer = token_file_in(&home);
+    assert!(
+        !developer.exists(),
+        "`{}` is not written",
+        developer.display()
+    );
+    let (_, cookie) = sign_in(&service);
+    let page = service.plain(&get("/", &service.addr.to_string(), &cookie));
+    assert_eq!(page.status, 200);
 }

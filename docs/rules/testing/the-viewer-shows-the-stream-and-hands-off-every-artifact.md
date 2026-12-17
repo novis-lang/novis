@@ -174,20 +174,36 @@ builds by probing ports, because it cannot know a port `[debug] listen` changed 
 without the token.
 
 **Every bind needs the token, loopback too.** A loopback port is open to every local account and to
-every page a browser on the host loads, and the viewer's API reads the spool's request data. The token
-is the same file on every bind, `token_file` or the generated one, read at each start, so an open tab
-survives a restart and whoever can read the token can already read the spool. `nvs debug` prints the
-link with `?token=`; the first request with it sets a cookie and redirects to the same path, and a
-request with neither the query token nor the cookie answers `401` before any route, the page and an
-unmatched path included. The cookie is `HttpOnly`, `SameSite=Strict` and `Path=/` everywhere. Off
-loopback it is `__Host-nvs-debug` and `Secure`. On loopback, where there is no TLS for `Secure` and
-`__Host-`, it is `nvs-debug-<port>`, because a browser sends a loopback cookie to every port of the
-address and two services must not replace each other's. TLS stays off loopback only, and no setting
-is added. **What it spends:** one constant-time comparison per viewer request and one token file per
-data folder, nothing on an application's request path. A bookmark of the bare address answers `401`
-with the sentence that names the printed link. Declined: a peer-credential check, because TCP has none
-on every platform. Declined: a token made new at each start, because it signs an open tab out at each
-restart of a development server.
+every page a browser on the host loads, and the viewer's API reads the spool's request data.
+
+- *Where the token is.* `[debug] token_file` when it exists. Otherwise one token per person:
+  `debug-viewer.token` in the developer's folder (`nvs_config::data::developer`), the folder that
+  already holds the remote debug key, created private the first time. Only where the environment
+  names no developer folder, such as a service account, it is the data folder's `debug/viewer.token`.
+  `nvs_config::viewer::token` is the one place that chooses, so `nvs debug`, `link`, `list`, `open`
+  and the language server agree. It is read at each start, so an open tab survives a restart.
+- *The sign-in.* A link with `?token=` sets a cookie and redirects to the same path, and a request
+  with neither the query token nor the cookie answers `401` before any route, the page and an
+  unmatched path included. The `401` sentence names `nvs debug open`. The cookie is `HttpOnly`,
+  `SameSite=Strict` and `Path=/` everywhere.
+- *The cookie on loopback* is `nvs-debug-<the first 16 hex digits of the token's BLAKE3>`, with
+  `Max-Age=34560000` (400 days, the longest a browser keeps one), set again on each page it admits.
+  A browser sends a loopback cookie to every port, so one sign-in covers every local service of the
+  person, and a service with another token, such as a server's viewer through an SSH tunnel, sets a
+  cookie of its own name and replaces none. *Off loopback* it is the session cookie
+  `__Host-nvs-debug`, `Secure`, because a host other people reach is not one browser's.
+- *The logs.* On loopback the ready line names the bare address and a second line names
+  `nvs debug open`, which opens the default browser on the link with the token, with no shell, and
+  `nvs debug open --new-token` writes a new token, which signs every browser out once each service
+  restarts. Off loopback the line keeps the link with the token, because `open` inside a container
+  cannot reach the host's browser.
+
+TLS stays off loopback only, and no setting is added. **What it spends:** one constant-time
+comparison per viewer request and one token file per person, nothing on an application's request
+path. The token also sits in the browser's profile, which only the account reads, and it leaves the
+loopback logs. Declined: a peer-credential check, because TCP has none on every platform. Declined: a
+token made new at each start, because it signs an open tab out at each restart of a development
+server.
 
 **A remote server is reached through the local service, never by the page.** The listener above is
 the developer's own. A server's `[debug.remote] listen` is a second listener of that server's `nvs
@@ -246,3 +262,13 @@ reads the lcov file `nvs test` writes (`editors/vscode/src/report.ts`).
 - **A WebSocket for the watermark.** The push is one integer in one direction, and server-sent events
   carry it over the same HTTP connection with no upgrade and no framing to keep correct.
 - **A port chosen at random on each start.** Every link and every open tab would break on a restart.
+- **No token on loopback.** Every local account and every page a browser loads reaches a loopback
+  port, and the viewer shows request bodies.
+- **A passkey to sign in.** A lasting `HttpOnly`, `SameSite=Strict` cookie already keeps one browser
+  signed in, and a passkey adds a ceremony and a credential store for no other gain.
+- **One cookie name for every token.** A tunnelled server's viewer on loopback would replace the
+  developer's own cookie.
+- **A cookie named by the port.** One sign-in would cover one port, and a person signs in again for
+  each service.
+- **Opening the browser by itself when `nvs serve` starts.** A server restarts on every reload, and a
+  new tab each time is noise.

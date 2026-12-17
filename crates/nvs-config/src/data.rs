@@ -16,8 +16,8 @@
 //!
 //! **The developer's folder is not the data folder.** [`developer`] is the platform's configuration
 //! folder and `nvs` in it, and holds what belongs to a person: the private key `nvs debug key`
-//! makes ([`DEVELOPER_KEY`]) and the debug viewer's token ([`DEVELOPER_TOKEN`]). [`user_cache`] is the platform's cache folder and `nvs` in it,
-//! and holds what a user's `nvs` can rebuild where the data folder cannot be written: the
+//! makes ([`DEVELOPER_KEY`]) and the debug viewer's token ([`DEVELOPER_TOKEN`]). [`user_cache`]
+//! is the platform's cache folder and `nvs` in it, and holds what a user's `nvs` can rebuild where the data folder cannot be written: the
 //! editor's index file `nvs code` saves. These are the two folders per user `nvs` keeps.
 //!
 //! **One value per process.** The CLI names the folder once at startup through [`set`], and every

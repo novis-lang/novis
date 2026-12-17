@@ -1,7 +1,9 @@
 A developer's local viewer reaches a server's debug service over TLS 1.3 with mutual authentication.
 The developer presents a key the server's `[debug.remote] keys` lists, and the viewer checks the
 server against the fingerprint the project pins or against the certificate of its domain. A
-connection without a listed key ends in the handshake, before any HTTP byte is read.
+connection without a listed key ends in the handshake, before any HTTP byte is read. The page talks
+only to the developer's local service, so the browser's one sign-in to it covers every server it
+reaches (`rule:testing/the-viewer-shows-the-stream-and-hands-off-every-artifact`).
 
 **Each server keeps its own records, and the developer's service is a client.** The server's `nvs
 debug` holds its index under its own `index_age` and `index_max`, as every service does

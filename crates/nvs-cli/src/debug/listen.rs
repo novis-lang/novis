@@ -21,8 +21,8 @@
 //! `__Host-nvs-debug`, `Secure`. On loopback it is named by the token's hash
 //! ([`nvs_config::viewer::loopback_cookie`]) and lasts 400 days, renewed on each page it admits,
 //! so one sign-in covers every local service of one person on every port, and a service with
-//! another token keeps a cookie of its own. Another local account or a page that reaches the port has no token,
-//! so it reads no request data. Everywhere, an `Origin` that is sent must be the page's own, a
+//! another token keeps a cookie of its own. Another local account or a page that reaches the
+//! port has no token, so it reads no request data. Everywhere, an `Origin` that is sent must be the page's own, a
 //! request that changes something needs that `Origin` and a JSON body, and every response carries
 //! [`CSP`], `nosniff`, `no-referrer` and `no-store`.
 //!
@@ -907,8 +907,10 @@ impl Site {
                 .get(header::CONTENT_TYPE)
                 .and_then(|value| value.to_str().ok())
                 .is_some_and(|value| value.starts_with("text/html"));
-        if let (true, Ok(cookie)) = (page, HeaderValue::from_str(&secure.set_cookie(secure.token())))
-        {
+        if let (true, Ok(cookie)) = (
+            page,
+            HeaderValue::from_str(&secure.set_cookie(secure.token())),
+        ) {
             response.headers_mut().insert(header::SET_COOKIE, cookie);
         }
     }
@@ -987,7 +989,9 @@ impl Site {
         Admission::Route(Admitted {
             path,
             embedded: false,
-            renew: secure.renews() && *request.method() == Method::GET && !path.starts_with("/api/"),
+            renew: secure.renews()
+                && *request.method() == Method::GET
+                && !path.starts_with("/api/"),
         })
     }
 

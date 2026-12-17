@@ -252,12 +252,13 @@ impl Local {
         let toml = format!("[debug]\nlisten = \"127.0.0.1:0\"\n\n{servers}");
         let (running, rests) =
             Running::start(case, &toml, &["debug"], developer.folder.path(), &[VIEWER]);
-        let (addr, token) = rests[0]
-            .split_once("/?token=")
-            .unwrap_or_else(|| panic!("no link: {}", running.said()));
+        let addr = rests[0]
+            .split_once('/')
+            .unwrap_or_else(|| panic!("no address: {}", running.said()))
+            .0;
         Self {
             addr: addr.parse().expect("the printed address"),
-            token: token.trim().to_owned(),
+            token: viewer_token(developer.folder.path()),
             running,
         }
     }
@@ -711,4 +712,27 @@ fn fixture(name: &str, value: &serde_json::Value) -> Option<String> {
     }
     std::fs::write(&fixture, &written).expect("the fixture is writable");
     Some(fixture.display().to_string())
+}
+
+/// The environment that names `home` as the developer's folder on every platform, so the service
+/// reads its token there and no case reaches the folder of the user who runs the tests.
+fn developer_env(home: &std::path::Path) -> [(&'static str, &std::path::Path); 3] {
+    [("APPDATA", home), ("XDG_CONFIG_HOME", home), ("HOME", home)]
+}
+
+/// The debug viewer's token of a service started with [`developer_env`] of `home`. On loopback the
+/// line `nvs debug` prints has no token.
+fn viewer_token(home: &std::path::Path) -> String {
+    let env = developer_env(home);
+    let file = nvs_config::data::developer_for(std::env::consts::OS, |name| {
+        env.iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| value.as_os_str().to_owned())
+    })
+    .expect("the environment names a developer folder")
+    .join(nvs_config::data::DEVELOPER_TOKEN);
+    std::fs::read_to_string(&file)
+        .unwrap_or_else(|err| panic!("`{}` is readable: {err}", file.display()))
+        .trim()
+        .to_owned()
 }
