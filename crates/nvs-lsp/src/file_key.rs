@@ -206,6 +206,14 @@ impl Borrowed<'_> {
     }
 }
 
+/// Whether a check that recorded `uses` read the whole text of a class's file, `Owner::~`.
+/// That is the one read of another file's text, so a file without it reads only its own text
+/// and rows ([`Surfaces::refit`]).
+pub(crate) fn reads_other_texts(uses: &Uses) -> bool {
+    let (on, used, _) = uses.parts();
+    on && used.iter().any(|name| name.ends_with("::~"))
+}
+
 /// Where the symbols under `owner::` are in `sorted`, a list sorted by
 /// `symbol`. They are one run, but the rows of `owner` itself may be apart
 /// from it: `A1` sorts between `A` and `A::m`.
@@ -410,7 +418,7 @@ impl Surfaces {
 
     /// Makes this what [`new`](Self::new) would build for `files`, `front` and
     /// `graph`, where that changes only the text hash of some files, and gives
-    /// how many files' texts it took. It changes nothing and gives `None`
+    /// the files whose texts it took. It changes nothing and gives `None`
     /// otherwise. The caller has compared `graph` with the graph this was built
     /// over, and found them equal.
     ///
@@ -421,6 +429,10 @@ impl Surfaces {
     /// the graph. A file the parse cache does not hold is in the shared hash
     /// by its text, so a move of its text gives `None`.
     ///
+    /// So after a refit, only two reads give another hash: a taken file's own
+    /// text, and a read of `Owner::~` where a taken file declares `Owner`
+    /// ([`reads_other_texts`]).
+    ///
     /// Cost: one parse cache lookup and one compare per file. A body edit
     /// takes one text and one row list.
     pub(crate) fn refit(
@@ -429,7 +441,7 @@ impl Surfaces {
         files: &[&SourceFile],
         front: &Front,
         graph: &ClassGraph,
-    ) -> Option<usize> {
+    ) -> Option<Vec<SourceId>> {
         if self.front != *front
             || self.ids.len() != files.len()
             || !self.ids.iter().zip(files).all(|(id, src)| *id == src.id())
@@ -459,18 +471,19 @@ impl Surfaces {
         if at != self.files.len() {
             return None;
         }
-        let count = taken.len();
-        if count > 0 {
+        let mut ids = Vec::with_capacity(taken.len());
+        if !taken.is_empty() {
             let texts = Arc::make_mut(&mut self.texts);
             for (place, id, text, rows) in taken {
                 texts.insert(id, text);
                 // The rows are equal. The new list is the one the parse cache keeps, so the
                 // old one is freed.
                 self.files[place].1 = rows;
+                ids.push(id);
             }
         }
         self.graph = std::ptr::from_ref(graph).addr();
-        Some(count)
+        Some(ids)
     }
 
     /// Fills `below` and `pairs` from `declares`: one walk up `graph` from

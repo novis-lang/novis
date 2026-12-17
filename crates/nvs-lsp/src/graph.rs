@@ -125,7 +125,7 @@ pub use crate::file_key::Read;
 /// file the round confirmed, until the compile ends.
 pub type Confirmed = std::collections::HashMap<PathBuf, [u8; 32]>;
 
-use crate::file_key::{Reads, Surfaces};
+use crate::file_key::{Reads, Surfaces, reads_other_texts};
 use crate::parse_cache::ParseCache;
 use crate::records::Front;
 
@@ -208,9 +208,10 @@ pub struct Graph {
     /// The rows the last check built, with the class graph it built them over. The next check
     /// over the same files, rows and graph takes them and updates the text of each file that
     /// moved ([`Surfaces::refit`]), so a body edit takes one file's text and not every file's
-    /// rows. **What it spends:** one row index of the last program and one copy of its class
-    /// graph, per graph, replaced by the next check that builds its own.
-    last_surfaces: Option<(Arc<Surfaces>, ClassGraph)>,
+    /// rows. **What it spends:** one row index of the last program, one copy of its class
+    /// graph and one digest per file ([`LastSurfaces::agreed`]), per graph, replaced by the next
+    /// check that builds its own.
+    last_surfaces: Option<LastSurfaces>,
     /// The last clean walk of each entry, by its canonical path, until its next compile
     /// takes it ([`take_resolution`](Self::take_resolution)). **What it spends:** per entry
     /// a server compiled, the walk's result and each file's shape, which a compile builds
@@ -220,6 +221,19 @@ pub struct Graph {
     /// ([`class_layouts`](Self::class_layouts)). **What it spends:** per entry a server
     /// compiled, [`nvs_types::KeptLayouts`]'s rosters, class graph and table.
     layouts: FxHashMap<PathBuf, nvs_types::KeptLayouts>,
+}
+
+/// The rows the last check built ([`Graph::last_surfaces`]), with what it knew of them.
+#[derive(Debug)]
+struct LastSurfaces {
+    surfaces: Arc<Surfaces>,
+    /// The class graph the rows were built over.
+    over: ClassGraph,
+    /// Each file whose recorded reads give their hash over these rows, by the digest of those
+    /// reads, which is its stamp. A file that reads another file's text is never in it
+    /// ([`crate::file_key::reads_other_texts`]). After a refit, a file in it whose text was not
+    /// taken still reads what it recorded, so its reads are not hashed again.
+    agreed: FxHashMap<SourceId, blake3::Hash>,
 }
 
 /// One file a kept walk's map held, as the map loaded it.
@@ -727,6 +741,11 @@ impl Graph {
         // hold one copy of them.
         // The graph the rows this check builds or updates were built over, to keep with them.
         let mut built_over: Option<ClassGraph> = None;
+        // The files whose reads agree with the rows this check reads. Where the rows were
+        // refit, it starts as the last check's list less the files the refit took, and
+        // `refit_rows` lets a file in it skip the compare.
+        let mut agreed: FxHashMap<SourceId, blake3::Hash> = FxHashMap::default();
+        let mut refit_rows = false;
         let surfaces_part = nvs_diagnostics::times::part(nvs_diagnostics::times::Part::Surfaces);
         let surfaces = match self.surfaces.take() {
             Some(shared) if !self.keep_surfaces && shared.fits(files, front, graph) => {
@@ -736,22 +755,31 @@ impl Graph {
             kept => {
                 self.surfaces = kept.filter(|_| !self.keep_surfaces);
                 let last = self.last_surfaces.take();
-                let refit = last.and_then(|(mut last, over)| {
-                    if over != *graph {
+                let refit = last.and_then(|mut last| {
+                    if last.over != *graph {
                         return None;
                     }
-                    let taken =
-                        Arc::get_mut(&mut last)?.refit(&self.parses, files, front, graph)?;
-                    Some((last, over, taken))
+                    let taken = Arc::get_mut(&mut last.surfaces)?.refit(
+                        &self.parses,
+                        files,
+                        front,
+                        graph,
+                    )?;
+                    Some((last, taken))
                 });
                 match refit {
-                    Some((last, over, taken)) => {
+                    Some((mut last, taken)) => {
                         nvs_diagnostics::work::count_n(
                             nvs_diagnostics::work::Kind::Surfaces,
-                            taken,
+                            taken.len(),
                         );
-                        built_over = Some(over);
-                        last
+                        for id in &taken {
+                            last.agreed.remove(id);
+                        }
+                        agreed = last.agreed;
+                        refit_rows = true;
+                        built_over = Some(last.over);
+                        last.surfaces
                     }
                     None => {
                         nvs_diagnostics::work::count_n(
@@ -785,6 +813,7 @@ impl Graph {
             {
                 // Another record the store lists for the file, written by another program
                 // that read it with other rows, may hold where this one's reads moved.
+                nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Compared);
                 if let Some(read) = surfaces.moved(graph, id, &stored.uses, recorded) {
                     let others = std::mem::take(&mut stored.others);
                     let Some((reads, other)) = Stored::current(others, &surfaces, graph, id) else {
@@ -794,6 +823,7 @@ impl Graph {
                     self.reads.insert(id, reads);
                     stored = other;
                 }
+                let other_texts = reads_other_texts(&stored.uses);
                 let interner = Arc::make_mut(&mut self.interner);
                 let want = wants(id);
                 let decoded = if want {
@@ -823,6 +853,11 @@ impl Graph {
                         }
                         self.checks.insert(id, output);
                         self.stamps.insert(id, stored.stamp);
+                        if other_texts {
+                            agreed.remove(&id);
+                        } else {
+                            agreed.insert(id, stored.stamp);
+                        }
                     }
                     None => {
                         why.insert(id, None);
@@ -832,8 +867,26 @@ impl Graph {
             }
             match (self.reads.get(&id), self.checks.get(id)) {
                 (Some(recorded), Some(output)) => {
-                    if let Some(read) = surfaces.moved(graph, id, output.uses(), recorded) {
-                        why.insert(id, Some(read));
+                    // A file whose reads agreed with the rows before a refit, and whose text
+                    // the refit did not take, reads the same hashes now. Its stamp is the
+                    // digest of the reads the agreement named.
+                    let stamp = self.stamps.get(&id);
+                    if refit_rows && stamp.is_some() && agreed.get(&id) == stamp {
+                        continue;
+                    }
+                    nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Compared);
+                    match surfaces.moved(graph, id, output.uses(), recorded) {
+                        Some(read) => {
+                            why.insert(id, Some(read));
+                        }
+                        None => match stamp {
+                            Some(stamp) if !reads_other_texts(output.uses()) => {
+                                agreed.insert(id, *stamp);
+                            }
+                            _ => {
+                                agreed.remove(&id);
+                            }
+                        },
                     }
                 }
                 _ => {
@@ -964,6 +1017,9 @@ impl Graph {
         self.fresh.clear();
         for src in files {
             let id = src.id();
+            if why.contains_key(&id) {
+                agreed.remove(&id);
+            }
             if left_out.contains(&id) {
                 continue;
             }
@@ -975,7 +1031,11 @@ impl Graph {
                     let reads = hashed
                         .remove(&id)
                         .unwrap_or_else(|| surfaces.record(graph, id, output.uses()));
-                    self.stamps.insert(id, reads.digest());
+                    let stamp = reads.digest();
+                    if !reads_other_texts(output.uses()) {
+                        agreed.insert(id, stamp);
+                    }
+                    self.stamps.insert(id, stamp);
                     self.reads.insert(id, reads);
                     self.fresh.push(id);
                 }
@@ -1004,7 +1064,11 @@ impl Graph {
             texts,
         });
         if let Some(over) = built_over {
-            self.last_surfaces = Some((Arc::clone(&surfaces), over));
+            self.last_surfaces = Some(LastSurfaces {
+                surfaces: Arc::clone(&surfaces),
+                over,
+                agreed,
+            });
         }
         if self.keep_surfaces {
             self.surfaces = Some(surfaces);
