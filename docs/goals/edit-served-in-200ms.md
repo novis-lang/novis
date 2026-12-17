@@ -909,44 +909,45 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 Stage 6 is under way, build and clippy green. Pieces share their code, a kept file is shared
 after checking its `moving` symbols and its base lines, and the call table is written per
-changed file. `5bc6feeaa9`: `place_files` builds no `addresses` map. `Placed::address_of` takes
-`(index, label)`. Per-file code answers it from the call table through the placement's shared
-slot map (`Addresses::Table`, a thread-local name buffer), and production from one offset per
-index. `Descriptors::functions` holds the index, so it formats no `function_symbol`. Each
-`FileCode` keeps its functions' `lines`; only a file placed anew builds its line symbols, and a
-line symbol of another file's function resolves through a map built on first use.
+changed file. `place_files` builds no `addresses` map (`5bc6feeaa9`). `01f911c842`: each
+`FileCode` keeps the `Arc<Piece>`s it was placed from and its `content`, and `Placement::by_first`
+finds a file by its first piece's address. A file whose pieces are the same objects is checked by
+`Arc::ptr_eq` and skips `literals_reached` and `content_of`; the literal map is built only for a
+file placed anew. `warm_list` under `keep` moves its pieces into `Arc`s shared with `Kept`.
+`db8f53102e`: `Descriptors::bind` spells each method label in one buffer, and `into_unit` moves
+each label and shape into the unit.
 
-Timed before `5bc6feeaa9` (debug, Windows, `work-matrix --only serve --steps`), 16 copies, body
-edit: `front` 203, `check` 157, `codegen` 330, `pieces` 62, `place` 50, `bind` 56, `parts` 42,
-`unit` 26 ms; comment edit: `place` 58, `bind` 76 ms. At 1 copy, `place` 3 and `bind` 4 ms.
+Timed (release, Windows, `work-matrix --copies 16 --only serve --steps`), body edit: `pieces`
+16.6, `place` 5.8 (was 17.8), `kept` 5.4, `bind` 31.1 (was 33.5), `front` 94, `check` 56,
+`codegen` 71 ms. At 1 copy, `place` 1.4 and `bind` 1.6 ms.
 
-`a_body_edit_` ran once after `5bc6feeaa9`, with the comment line test: 15 green, two red by
-design: `declared` (48 at 20 files) and the `rows` test (45 at 20 files, was 133). What `rows`
-still counts per round is `placement.symbols`: one row per descriptor, wire contract and base
-number, resolved again in every version, so it is O(classes) until descriptors are shared.
+`a_body_edit_`, `a_comment_edit` and `every_reused` ran once after `01f911c842`: 17 green, two
+red by design: `declared` (48 at 20 files) and the `rows` test. What `rows` still counts per
+round is `placement.symbols`: one row per descriptor, wire contract and base number, resolved
+again in every version, so it is O(classes) until descriptors are shared.
 
-The nightly reds of run `49812671706` predate `4e44743ab8`, whose bounds hold CI's figures; the
-third is the conformance timeout below. `release_soak` (run `49705229705`): the gate looks if
-it recurs. The uncommitted `parse_cache.rs`, `emit.rs`, `source.rs` edits are rustfmt alone,
-which the gate's `ci --check` will want, with four more files.
+The nightly reds of run `49812671706` are covered: both `start_cost` reds (`code refs`, 4.00
+allocations per token and 61.68 peak bytes per source byte) predate `4e44743ab8`, whose bounds
+are 4.1 and 68.3. The third is the conformance timeout below, in the same run. The uncommitted
+`parse_cache.rs`, `emit.rs`, `source.rs` edits are rustfmt alone, which `ci --check` will want.
 
 ### Next
 
-Stage 6, in its item order; the two items moved from stage 5 come after the maps item, since
-they read its per-program maps. Re-find each anchor with `bun nv peek --locate <symbol>` first.
+Stage 6, in its item order. Re-find each anchor with `bun nv peek --locate <symbol>` first.
 
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:1304` (`place_files`): what is left per round is
-  `by_file`, `literals_reached` and `content_of` (blake3 over every function's name and key) for
-  every file, and the `symbols` rows. `content_of` could be skipped for a file whose pieces are
-  the same `Arc`s as last round: `place_files` takes `&Piece` today, so it would take the
-  `Arc<Piece>`s `compile_and_store` already holds (`owned`), and `FileCode` would keep them to
-  compare with `Arc::ptr_eq`; the prior file needs a key other than its content, such as its
-  first function's name. The `rows` test turns green only when `symbols` is per changed file,
-  which needs the descriptors shared (the `Classes::define` item below).
-- [ ] `crates/nvs-codegen/src/lib.rs:1890` (`Descriptors::bind`, the `bind` step, 56 ms at 16 copies):
-  `format!("{declaring}::{method}")` per method row per round, and `with` builds `functions`
-  (one label `String` and one `MethodShape` per function) and `by_symbol` per round. `into_unit`
-  then clones every label twice (`entries`, `shapes`).
+- [ ] `crates/nvs-codegen/src/lib.rs:1964` (`into_unit`, the `bind` step, 31 ms at 16 copies, 1.6
+  at 1): the label work is gone and the time barely moved, so the cost is elsewhere. Measure
+  before changing: likely `nvs_stdlib::build_descriptions` (`crates/nvs-stdlib/src/reflect.rs:2146`),
+  which builds an immortal row per class, method and parameter on every version, and the
+  `MethodRow`s `bind` builds (a name `String`, two `Vec` copies per row). Neither may move to
+  first use (the request path makes nothing on first use). The fix that makes it flat is a class
+  table whose descriptors and descriptions are kept per class and shared across versions, which
+  is the `Classes::define` item below. Time both parts with a temporary `steps` split first.
+- [ ] `crates/nvs-cli/src/cache/per_file.rs:1316` (`place_files`): what is left per round is `by_file`
+  (one hash per function), the `ptr_eq` per function, and the `symbols` rows. The `rows` test
+  turns green only when `symbols` is per changed file, which needs the descriptors shared.
+- [ ] `crates/nvs-cli/src/cache/per_file.rs:260` (`Kept::of`, 5.4 ms at 16 copies, and `pieces`,
+  16.6 ms): updated in place for the changed files.
 
 What earlier sessions read for the moved items:
 
