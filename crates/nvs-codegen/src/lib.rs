@@ -1890,14 +1890,20 @@ impl Descriptors {
     pub fn bind(&mut self, code: &dyn Placed) {
         let functions = &self.functions;
         let ids = &self.classes.ids;
+        // One buffer for every row's `{declaring}::{method}`, so a row spells its label with
+        // no allocation of its own.
+        let mut label = String::new();
         for entry in self.classes.by_label.values() {
             let methods = entry
                 .methods
                 .iter()
                 .filter_map(
                     |(method, declaring, public, protected, params, param_types)| {
-                        let label = format!("{declaring}::{method}");
-                        let (index, shape) = functions.get(&label)?;
+                        label.clear();
+                        label.push_str(declaring);
+                        label.push_str("::");
+                        label.push_str(method);
+                        let (index, shape) = functions.get(label.as_str())?;
                         Some(nvs_runtime::MethodRow {
                             name: method.to_string(),
                             code: code.address_of(*index, &label)?,
@@ -1963,18 +1969,18 @@ impl Descriptors {
     #[must_use]
     pub fn into_unit(mut self, code: Box<dyn Placed>) -> Unit {
         self.bind(code.as_ref());
-        let entries = self
-            .functions
-            .iter()
-            .filter_map(|(label, (index, _))| {
-                Some((label.clone(), code.address_of(*index, label)?))
-            })
-            .collect();
-        let shapes = self
-            .functions
-            .iter()
-            .map(|(label, (_, shape))| (label.clone(), shape.clone()))
-            .collect();
+        // Each label and shape moves into the unit, and only the entry map's key is a copy.
+        let functions = std::mem::take(&mut self.functions);
+        let mut entries =
+            FxHashMap::with_capacity_and_hasher(functions.len(), rustc_hash::FxBuildHasher);
+        let mut shapes =
+            FxHashMap::with_capacity_and_hasher(functions.len(), rustc_hash::FxBuildHasher);
+        for (label, (index, shape)) in functions {
+            if let Some(address) = code.address_of(index, &label) {
+                entries.insert(label.clone(), address);
+            }
+            shapes.insert(label, shape);
+        }
         let calls = code.calls();
         self.classes.table.keep_code(Arc::new(code));
         nvs_stdlib::build_descriptions(&mut self.classes.table);
