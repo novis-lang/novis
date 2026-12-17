@@ -4,6 +4,23 @@
       "kind": "fixed",
       "breaking": false,
       "features": [
+        "tools:server/nvs-serve"
+      ],
+      "text": "After a restart, `nvs serve` takes compiled code from the compile cache. Each `require` in that code now runs the file it names. Before, two required files could run each other's code."
+    },
+    {
+      "kind": "faster",
+      "breaking": false,
+      "features": [
+        "tools:server/nvs-reload",
+        "tools:server/what-reaches-a-running-server"
+      ],
+      "text": "In development, the server now uses a saved file sooner, most of all in a large program. A change to a comment compiles only the function that contains the comment. When the server already compiles the files you saved, `nvs reload` now waits for that compile and starts no second one."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
         "Core\\Router::url",
         "Core\\Router::urlSigned",
         "Core\\Router::match",
@@ -1115,32 +1132,32 @@
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
     },
     "Core\\Reflect\\AttributeInfo::field": {
-      "hash": "87eb37b2659cf9b8",
-      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+      "hash": "a4901033d5f41647",
+      "why": "test fixtures follow an internal row change; the values the tests check are the same"
     },
     "Core\\Reflect\\AttributeInfo::fields": {
-      "hash": "a09714c8ddd3411a",
-      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+      "hash": "9e9e6b891ebb1f70",
+      "why": "test fixtures follow an internal row change; the values the tests check are the same"
     },
     "Core\\Reflect\\AttributeInfo::name": {
-      "hash": "c4ebb7ff47c2a95a",
-      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+      "hash": "ee1920e0cbe1f67f",
+      "why": "test fixtures follow an internal row change; the values the tests check are the same"
     },
     "Core\\Reflect\\AttributeInfo::parameter": {
-      "hash": "2e8f4b0e25a526cb",
-      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+      "hash": "1e8b37b415bde123",
+      "why": "test fixtures follow an internal row change; the values the tests check are the same"
     },
     "Core\\Reflect\\AttributeInfo::target": {
-      "hash": "4cbe9d3596d2b800",
-      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+      "hash": "80e6b782aabc5406",
+      "why": "test fixtures follow an internal row change; the values the tests check are the same"
     },
     "Core\\Reflect\\ClassInfo::attributes": {
       "hash": "45f0b49e66a7b07d",
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
     },
     "Core\\Reflect\\ClassInfo::call": {
-      "hash": "c2d9f5b42e2738ed",
-      "why": "A test fixture's method row gained the declaring class field. Behaviour is unchanged."
+      "hash": "a1b5a5f1bba1096f",
+      "why": "test fixtures follow an internal row change; the values the tests check are the same"
     },
     "Core\\Reflect\\ClassInfo::constant": {
       "hash": "d130035388100645",
@@ -1151,8 +1168,8 @@
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
     },
     "Core\\Reflect\\ClassInfo::construct": {
-      "hash": "3cf35df4a6f7d87b",
-      "why": "A test fixture's method row gained the declaring class field. Behaviour is unchanged."
+      "hash": "5d2a4d254d8789bd",
+      "why": "test fixtures follow an internal row change; the values the tests check are the same"
     },
     "Core\\Reflect\\ClassInfo::get": {
       "hash": "3214d6a568b34dba",
@@ -1167,8 +1184,8 @@
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
     },
     "Core\\Reflect\\ClassInfo::methods": {
-      "hash": "8ef279367d817e10",
-      "why": "A test fixture's method row gained the declaring class field. Behaviour is unchanged."
+      "hash": "011c9306a53e00d7",
+      "why": "test fixtures follow an internal row change; the values the tests check are the same"
     },
     "Core\\Reflect\\ClassInfo::name": {
       "hash": "a5691578ba5f1db7",
@@ -1391,8 +1408,8 @@
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
     },
     "Core\\Test::partial": {
-      "hash": "6e7a8c997f30fec5",
-      "why": "A test fixture's method row gained the declaring class field. Behaviour is unchanged."
+      "hash": "d48d3a6911e42168",
+      "why": "test fixtures follow an internal row change; the values the tests check are the same"
     },
     "Core\\Test\\PushedJob::arguments": {
       "hash": "27327dd12e20074a",

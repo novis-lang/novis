@@ -14,6 +14,8 @@ Only the account that runs the server, or an administrator, can run `nvs reload`
 start a reload.
 
 In development (`[opcache] incremental`), the server checks only the changed files and the files
-that use them. It compiles only the functions that changed. A small change is a small reload, also in a large program.
+that use them. It compiles only the changed functions. A comment edit compiles only the function
+with the comment.
+
 **Good to know:** when a changed file has an error, the server runs neither the program nor its older
 version. Requests to it fail until you fix the file.

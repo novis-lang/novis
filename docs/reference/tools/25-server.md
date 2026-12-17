@@ -473,9 +473,10 @@ it. Only the account that runs the server, or an administrator, can reload it. A
 A program with an error is not replaced. Its requests fail with the error until it is fixed. A
 program that no request has loaded yet is compiled by its first request.
 
-A reload that arrives while the server compiles stops that compile, and a new compile starts at
-once. Every `nvs reload` that waits returns when the new compile ends. In development mode, a saved
-file reaches the server without `nvs reload`.
+A reload can arrive while the server compiles a program. If no file changed after that compile
+started, the reload waits for it. If a file changed, the server stops that compile and starts a new
+one. The command returns when the program uses the new code. In development
+mode, a saved file reaches the server without `nvs reload`.
 
 The server still checks the files by itself every `revalidate_freq`. When you or a coding agent run
 `nvs reload` after each batch of edits, set a long interval. A forgotten reload then still takes
@@ -500,7 +501,8 @@ line has four counts:
 A reload compiles only the functions that changed. With `[opcache] incremental`, the server also
 checks only the files that changed. Its default is `true` in development and `false` in
 production. After an edit inside one function, `checked`, `compiled` and `written` are each `1`,
-at any program size. A `[[schedule]]` entry
+at any program size. After a change to a comment, `compiled` is `1` too: only the function that
+contains the comment is compiled again. A `[[schedule]]` entry
 with `on = "reload"` runs after a reload, and its arguments include `programs` and `failed`.
 
 <!-- src: `rule:config/a-reload-command-checks-now-and-waits` -->

@@ -15,7 +15,8 @@ documentation of that method. It renames methods and variables, fixes errors and
 you. It shows how often a method is used and where a value came from. It gets all of this from
 `nvs lsp`, the language server that is part of the `nvs` program.
 
-Each code example with an editor around it on this page shows the real result that `nvs lsp` returned for the code in it.
+Some code examples on this page are shown inside an editor window. Each of them shows what `nvs lsp`
+really returned for that code.
 
 ## Completion and errors
 
@@ -235,8 +236,8 @@ check reads the saved file, so a change you did not save yet has no effect.
 
 The editor explains each part of an
 [`autoload` line](/syntax/programs/namespaces/#what-an-autoload-line-gives-a-folder). When the mouse
-pointer is over a key, such as `routes`, it shows what that key gives the folder. Over the prefix, it
-shows the folders where Novis looks for the classes of that prefix. Over a path with a `*`, it lists
+pointer is over a key, such as `routes`, it shows what that key gives the folder. When the pointer is over
+the namespace prefix, it shows the folders where Novis looks for the classes of that namespace. Over a path with a `*`, it lists
 the folders that the path matches. Inside the options, the completion list offers the keys, and
 signature help shows the whole call.
 
@@ -424,8 +425,8 @@ other files:
 
 - a `public` method, property or constant: the files that use it, and the subclasses.
 - a `protected` method, property or constant: the subclasses.
-- a `private` method or constant: the subclasses. A `private` property also checks the files that
-  decode JSON or database rows into the class.
+- a `private` method or constant: the subclasses. For a `private` property, the editor also checks
+  the files that decode JSON or database rows into the class.
 - a new method or property: the files that tried to use that name and did not find it, and the
   subclasses.
 - the class line, such as `extends` or `implements`: every file that uses the class.
@@ -460,7 +461,7 @@ folder with a `!` at the start of the line:
 !/addons/
 ```
 
-When `.ignore` and `.gitignore` disagree about a file, the editor uses the line in `.ignore`. Git does
+Sometimes `.gitignore` skips a folder and `.ignore` includes it. Then the editor follows `.ignore`. Git does
 not read `.ignore`, so git still ignores the folder. After you create `.ignore`, run **Novis: Restart
 Language Server**.
 

@@ -60,7 +60,7 @@
     "directive:deferred.max_concurrent": "99096f2aa849f324"
   },
   "docs/examples/config/errors-deprecated/about.md": {
-    "directive:errors.deprecated": "6eaf2fb655808f20"
+    "directive:errors.deprecated": "0f9bb685fa41db10"
   },
   "docs/examples/config/ext/about.md": {
     "directive:ext": "03521f6d96d2901d"
@@ -2544,25 +2544,25 @@
     "Core\\Reflect::typeOf": "a7607345159aab40"
   },
   "docs/examples/core/Reflect-AttributeInfo/field/about.md": {
-    "Core\\Reflect\\AttributeInfo::field": "5e2685340d6e2174"
+    "Core\\Reflect\\AttributeInfo::field": "b3c39557b4aa305a"
   },
   "docs/examples/core/Reflect-AttributeInfo/fields/about.md": {
-    "Core\\Reflect\\AttributeInfo::fields": "873f6842756a9876"
+    "Core\\Reflect\\AttributeInfo::fields": "7caf503570d3c6db"
   },
   "docs/examples/core/Reflect-AttributeInfo/name/about.md": {
-    "Core\\Reflect\\AttributeInfo::name": "aeb7a4b51ed75119"
+    "Core\\Reflect\\AttributeInfo::name": "7845c759e68afefb"
   },
   "docs/examples/core/Reflect-AttributeInfo/parameter/about.md": {
-    "Core\\Reflect\\AttributeInfo::parameter": "f9b823e8d509ea3a"
+    "Core\\Reflect\\AttributeInfo::parameter": "c9482e3f7a127613"
   },
   "docs/examples/core/Reflect-AttributeInfo/target/about.md": {
-    "Core\\Reflect\\AttributeInfo::target": "59301e35920c2e40"
+    "Core\\Reflect\\AttributeInfo::target": "0b2f3f93740390e9"
   },
   "docs/examples/core/Reflect-ClassInfo/attributes/about.md": {
     "Core\\Reflect\\ClassInfo::attributes": "e2c8626c4c4f1b57"
   },
   "docs/examples/core/Reflect-ClassInfo/call/about.md": {
-    "Core\\Reflect\\ClassInfo::call": "9b04f51c5b5995d2"
+    "Core\\Reflect\\ClassInfo::call": "60ac6525c27ff7cc"
   },
   "docs/examples/core/Reflect-ClassInfo/constant/about.md": {
     "Core\\Reflect\\ClassInfo::constant": "4a0552edff934d00"
@@ -2571,7 +2571,7 @@
     "Core\\Reflect\\ClassInfo::constants": "9d5d83d3a41ff771"
   },
   "docs/examples/core/Reflect-ClassInfo/construct/about.md": {
-    "Core\\Reflect\\ClassInfo::construct": "b5308a92720233be"
+    "Core\\Reflect\\ClassInfo::construct": "9fb06fd5a899be03"
   },
   "docs/examples/core/Reflect-ClassInfo/get/about.md": {
     "Core\\Reflect\\ClassInfo::get": "c937b975651c0877"
@@ -2583,7 +2583,7 @@
     "Core\\Reflect\\ClassInfo::hasProperty": "ec81cb10f93f2120"
   },
   "docs/examples/core/Reflect-ClassInfo/methods/about.md": {
-    "Core\\Reflect\\ClassInfo::methods": "77ca3be8f61323e1"
+    "Core\\Reflect\\ClassInfo::methods": "3244fa222288902f"
   },
   "docs/examples/core/Reflect-ClassInfo/name/about.md": {
     "Core\\Reflect\\ClassInfo::name": "39daa81e452f6110"
@@ -3264,7 +3264,7 @@
     "Core\\Test::logs": "3d397e2d62a75721"
   },
   "docs/examples/core/Test/partial/about.md": {
-    "Core\\Test::partial": "4b9ae0c246bbd903"
+    "Core\\Test::partial": "7c5cdee421a0ec06"
   },
   "docs/examples/core/Test/pushedJobs/about.md": {
     "Core\\Test::pushedJobs": "e5b284f3affcb921"
@@ -5061,7 +5061,7 @@
     "tools:install/windows": "dc295227a244ad10"
   },
   "docs/examples/tools/packages/grants-what-each-namespace-may-do/about.md": {
-    "tools:packages/grants-what-each-namespace-may-do": "497504fe1352f6eb"
+    "tools:packages/grants-what-each-namespace-may-do": "9385402ecce68c37"
   },
   "docs/examples/tools/packages/nvs-pkg-add/about.md": {
     "tools:packages/nvs-pkg-add": "5daba47421b375d7"
@@ -5130,10 +5130,10 @@
     "tools:server/mounts-which-file-answers-a-request": "2d0365173f3f9c55"
   },
   "docs/examples/tools/server/nvs-reload/about.md": {
-    "tools:server/nvs-reload": "90fa83f5d1d9209f"
+    "tools:server/nvs-reload": "9d8135b0612a9ff0"
   },
   "docs/examples/tools/server/nvs-serve/about.md": {
-    "tools:server/nvs-serve": "883a54e65d19593f"
+    "tools:server/nvs-serve": "c3ed71be714402a5"
   },
   "docs/examples/tools/server/nvs-service/about.md": {
     "tools:server/nvs-service": "7674a95f0e34941f"
@@ -5229,7 +5229,7 @@
     "Core\\Db::Tls": "f2e352219dc34486"
   },
   "docs/examples/types/DeprecatedError/about.md": {
-    "Core\\DeprecatedError": "b6ffd2f770183794"
+    "Core\\DeprecatedError": "0da168c03b2ee6ec"
   },
   "docs/examples/types/Env-Context/about.md": {
     "Core\\Env::Context": "0906e3a90c6a34a3"
@@ -6401,7 +6401,7 @@
     "Core\\Decimal::truncate": "84bfdc0b877afe75"
   },
   "help:Core\\DeprecatedError": {
-    "Core\\DeprecatedError": "2583149d203ec7cb"
+    "Core\\DeprecatedError": "d29009290f37235f"
   },
   "help:Core\\Encoding::decodeText": {
     "Core\\Encoding::decodeText": "396a9f5aec8c7098"
@@ -8033,25 +8033,25 @@
     "Core\\Reflect::typeOf": "1711e09b7f710ea4"
   },
   "help:Core\\Reflect\\AttributeInfo::field": {
-    "Core\\Reflect\\AttributeInfo::field": "e3df1ea420c0b84a"
+    "Core\\Reflect\\AttributeInfo::field": "b9144e089d14e3e4"
   },
   "help:Core\\Reflect\\AttributeInfo::fields": {
-    "Core\\Reflect\\AttributeInfo::fields": "11e419ee5038627d"
+    "Core\\Reflect\\AttributeInfo::fields": "886742da3235feb1"
   },
   "help:Core\\Reflect\\AttributeInfo::name": {
-    "Core\\Reflect\\AttributeInfo::name": "789e143c7b1ced9f"
+    "Core\\Reflect\\AttributeInfo::name": "2b3394dcb2330c8f"
   },
   "help:Core\\Reflect\\AttributeInfo::parameter": {
-    "Core\\Reflect\\AttributeInfo::parameter": "cecdd7fa25289dfd"
+    "Core\\Reflect\\AttributeInfo::parameter": "c7a07a2b1b13fcb1"
   },
   "help:Core\\Reflect\\AttributeInfo::target": {
-    "Core\\Reflect\\AttributeInfo::target": "626e70010cd7a6c7"
+    "Core\\Reflect\\AttributeInfo::target": "e6531331346b45cd"
   },
   "help:Core\\Reflect\\ClassInfo::attributes": {
     "Core\\Reflect\\ClassInfo::attributes": "fac7346beecc6a6f"
   },
   "help:Core\\Reflect\\ClassInfo::call": {
-    "Core\\Reflect\\ClassInfo::call": "7f0cf297e8288c3b"
+    "Core\\Reflect\\ClassInfo::call": "4e80d1601ce9c123"
   },
   "help:Core\\Reflect\\ClassInfo::constant": {
     "Core\\Reflect\\ClassInfo::constant": "ee5159df59177834"
@@ -8060,7 +8060,7 @@
     "Core\\Reflect\\ClassInfo::constants": "0ff154392a32dbaf"
   },
   "help:Core\\Reflect\\ClassInfo::construct": {
-    "Core\\Reflect\\ClassInfo::construct": "191ec3601d0d9ff4"
+    "Core\\Reflect\\ClassInfo::construct": "60a452017f3f48c3"
   },
   "help:Core\\Reflect\\ClassInfo::get": {
     "Core\\Reflect\\ClassInfo::get": "b0ad6a4b83ad62bc"
@@ -8072,7 +8072,7 @@
     "Core\\Reflect\\ClassInfo::hasProperty": "f99a39976f137c09"
   },
   "help:Core\\Reflect\\ClassInfo::methods": {
-    "Core\\Reflect\\ClassInfo::methods": "b872d017c9140a27"
+    "Core\\Reflect\\ClassInfo::methods": "f3aaa24712724402"
   },
   "help:Core\\Reflect\\ClassInfo::name": {
     "Core\\Reflect\\ClassInfo::name": "2c2fd9bff82179f5"
@@ -8780,7 +8780,7 @@
     "Core\\Test::logs": "7f1822046b4162d1"
   },
   "help:Core\\Test::partial": {
-    "Core\\Test::partial": "d4c8550972f95ce9"
+    "Core\\Test::partial": "27c0af3d605b243b"
   },
   "help:Core\\Test::pushedJobs": {
     "Core\\Test::pushedJobs": "317035c4ba223ebc"
@@ -9596,7 +9596,7 @@
     "directive:deferred.max_concurrent": "8a32e753bf7a41b8"
   },
   "help:directive:errors.deprecated": {
-    "directive:errors.deprecated": "413185d1f5bd6405"
+    "directive:errors.deprecated": "e189cd1d2d28083d"
   },
   "help:directive:ext": {
     "directive:ext": "1909580d9f99af31"
@@ -10523,7 +10523,7 @@
     "tools:install/windows": "b69704822a59cf2b"
   },
   "help:tools:packages/grants-what-each-namespace-may-do": {
-    "tools:packages/grants-what-each-namespace-may-do": "d1d461d89ce2e107"
+    "tools:packages/grants-what-each-namespace-may-do": "5957bc010a2e26e9"
   },
   "help:tools:packages/nvs-pkg-add": {
     "tools:packages/nvs-pkg-add": "8ada551d43212031"
@@ -10592,10 +10592,10 @@
     "tools:server/mounts-which-file-answers-a-request": "740761033c60fc36"
   },
   "help:tools:server/nvs-reload": {
-    "tools:server/nvs-reload": "78fc29a65eb3b725"
+    "tools:server/nvs-reload": "e8a657b06be65e5f"
   },
   "help:tools:server/nvs-serve": {
-    "tools:server/nvs-serve": "f190d47b6a0d8744"
+    "tools:server/nvs-serve": "a5fe4110423576a2"
   },
   "help:tools:server/nvs-service": {
     "tools:server/nvs-service": "66911d4ea0361d59"
@@ -10777,7 +10777,7 @@
     "Core\\Cli\\NotInteractive": "9bdd67fee67fc3af",
     "Core\\Db\\DbError": "2bf8b9d9b023f255",
     "Core\\Db\\RolledBack": "7b5939c16b82dca3",
-    "Core\\DeprecatedError": "74a7d1a1f75da5ad",
+    "Core\\DeprecatedError": "7d142a7608d98ccf",
     "Core\\Ldap\\LdapError": "7a8ed81b68505665",
     "Core\\Mail\\SendError": "524ce459cd6fd19c",
     "Core\\Mail\\SendError::Kind": "7e57938d36304910",

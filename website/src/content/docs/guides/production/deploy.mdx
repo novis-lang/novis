@@ -36,8 +36,8 @@ mv -T /srv/shop/current.new /srv/shop/current
 ```
 
 The server reads the link at the start of each compile and again at the end. If the link changed
-during the compile, the server throws that compile away and compiles again. So it never builds one
-program from two releases.
+during the compile, the server does not use that compile and compiles again. So it never builds
+one program from two releases.
 
 ## Make the server use it now
 
@@ -87,7 +87,7 @@ When a program has an error, the server does not use the new version of it. Ever
 program fails with the error until you fix the file.
 When a server does not reply, the command cannot tell which files it uses. Its line says
 `could not be reached` or `closed the connection without a reply`.
-So a deploy script switches back to the previous release when the exit code is `1`:
+This deploy script switches back to the previous release when the exit code is `1`:
 
 ```sh skip="a shell script that switches links"
 #!/bin/sh
@@ -142,13 +142,17 @@ Then run `nvs reload` after each batch of edits:
 revalidate_freq = "1h"
 ```
 
+An editor can also run `nvs reload` each time you save. When the server already compiles the
+files you saved, the command waits for that compile. It does not start a second one.
+
 `nvs reload` prints each error with its file and line, so you or the agent can fix it at once. A
 reload that you forget still takes effect within one hour. `nvs agent primer` tells a coding agent
 to run `nvs reload` after its edits.
 
-In development, the server also keeps the result of checking each file for errors in memory. A reload after an
-edit inside one function then checks one file and compiles one function, at any program size. The
-setting is `[opcache] incremental`. Its default is `true` in development and `false` in production,
+In development, the server also keeps the result of checking each file for errors in memory. A
+reload after an edit inside one function then checks one file and compiles one function, at any
+program size. A change to a comment also compiles only the function that contains it. The setting
+is `[opcache] incremental`. Its default is `true` in development and `false` in production,
 where the server frees this memory after each compile:
 
 ```toml

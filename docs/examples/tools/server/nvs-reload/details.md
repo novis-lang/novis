@@ -1,4 +1,6 @@
-A reload during a compile stops that compile and starts a new one.
+A reload can arrive while the server compiles a program. If no file changed after that compile
+started, the reload waits for it. If a file changed, the server stops that compile and starts a new
+one.
 
 Memory does not grow with the number of reloads. After many reloads, the server uses the same memory
 at rest as after the first reload.
