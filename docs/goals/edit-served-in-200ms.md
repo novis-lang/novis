@@ -853,6 +853,9 @@ lowering and the code generator.
   - [x] `content_of` is skipped for a file whose pieces did not move
 - [ ] `crates/nvs-cli/src/cache/per_file.rs:252` (`Kept::of`) and its call at `:1576`: updated in
   place for the changed files.
+  - [x] the pieces by name are a shared base and an overlay of each edit's pieces (`e1287a7add`)
+  - [ ] the store's `entries` set, cloned whole each round at `compile_and_store`'s `known`
+  - [ ] the `layouts` map clone and the `described` list copy
 - [x] `crates/nvs-codegen/src/lib.rs:3782` (`declare_all`), moved from stage 5: declares only the
   functions this round emits and their callees; the finished unit finds a reused function
   through the placed piece's map. The check `back`'s `declared` test turns green here.
@@ -945,7 +948,18 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 6 is under way, build and clippy green. `7ed4ef2930` hashes a class digest's parts
+Stage 6 is under way, build and clippy green. `e1287a7add` makes `Kept`'s pieces a shared
+base and an overlay (`KeptPieces`): a compile adds only the pieces it did not find under
+their name, and the base is built again once the overlay passes a quarter of it and 64.
+`cargo test --test incremental_reload a_body_edit_` ran after it: 16 green, `back` and
+`placed` included. Not timed; the proof is one insert per added piece, not per function.
+
+The acceptance sweep's three nightly reds of `49812671706` were read again this session:
+Windows `tests 2/3` and macOS `tests` are both `start_cost`'s `CODE_ONE_WORKER` bound (macOS:
+peak 61.68 over 59.5), which `4e44743ab8` restated; `conformance 1/2` is the timeout below.
+They stay red until the full gate pushes the local commits.
+
+`7ed4ef2930` hashes a class digest's parts
 through their derived `Hash` into one byte buffer (`DigestBytes`), not through `Debug` text.
 Timed in one process at 16 copies, release, Windows, serve, over 2222 classes: 6.0 ms against
 13.1 ms for the `Debug` text. `ConstArg` and `FieldDefault` hash a float by its bits; a found
@@ -959,11 +973,6 @@ Serve body after `a241e7cc18`: front 87, check 56, lower 30, codegen 28, pieces 
 bind 1, parts 15, manifest 12, unit 6. No item names `parts` or `manifest`; split them before
 stage 8. `work-matrix --max-flat serve,watch`: `watch` holds, `serve` is red on `stat`.
 
-The nightly reds of run `49812671706` are covered (`4e44743ab8` fixed `start_cost`; Windows
-`conformance 1/2` is the timeout named below). Nightly `50017196693` tested `origin/main`
-(`b0e86ef59c`), which is older than `4e44743ab8`. Its Windows `tests 2/3` red is the same
-`start_cost` bound (`allocations per token is 4.00, over 4`), and `conformance 1/2` passed.
-The local commits are not pushed until the full gate, so a nightly stays red on it until then.
 
 ### Next
 
@@ -1001,8 +1010,10 @@ Stage 6, in its item order. Re-find each anchor with `bun nv peek --locate <symb
   the last literals into `compiled.literals` (one insert per literal). The merge is needed only
   for files placed anew. A lookup that falls back to the kept files' literals would skip it,
   but it needs an index by digest of those literals, which is the same work, unless the
-  placement keeps the old `FileCode` of each file by its file index. `Kept::of` builds the
-  `ByName` set (one insert per function) and clones the layouts map; it is 1.4 ms.
+  placement keeps the old `FileCode` of each file by its file index. `Kept::of` no longer
+  builds the `ByName` set per function (`e1287a7add`). It still clones the layouts map and
+  copies the `described` list, one per class, and `known` clones the store's entry set, one
+  per file. The layouts map can take the same base-and-overlay shape as `KeptPieces`.
 
 What earlier sessions read for the moved items:
 
@@ -1018,6 +1029,10 @@ What earlier sessions read for the moved items:
   `slots` map) with a temporary split. Where the digest is most of it, keep the lowering's
   classes per file (`lower/mod.rs:2053`) with the reused parts, so a reused class is the same
   `Arc` and its digest is kept beside it.
+
+Tests that may be red from `e1287a7add`: a unit test that counts `Kept::len` after an edit
+that removed a function (the base still holds it until it is built again), and the
+`kept_code_is_reused_` unit tests, which did not run.
 
 Tests that may be red from `7ed4ef2930`: none expected. The digests are kept in memory only,
 so no stored key moved. A server test may share one class fewer or more after an edit, only
