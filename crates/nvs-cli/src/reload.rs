@@ -1285,8 +1285,9 @@ fn stopped_record(
 /// The fields of a compile's file-system, parse and store work, in a record: the source files
 /// parsed, the `stat` calls, the store entries read and written, the source texts hashed, and
 /// the whole-program steps of the front end: entries resolved, grant tables looked up, packages
-/// checked and surfaces built ([`nvs_diagnostics::work`]). Each is a count, never a clock.
-fn file_work(files: &nvs_diagnostics::work::FileWork) -> [(String, Node); 9] {
+/// checked and surfaces built, and the back end's: class layouts built, functions declared and
+/// reused lowered parts copied ([`nvs_diagnostics::work`]). Each is a count, never a clock.
+fn file_work(files: &nvs_diagnostics::work::FileWork) -> [(String, Node); 12] {
     let count = |n: u64| Node::Scalar(Scalar::Uint(n));
     [
         ("parsed".to_string(), count(files.parsed)),
@@ -1298,6 +1299,9 @@ fn file_work(files: &nvs_diagnostics::work::FileWork) -> [(String, Node); 9] {
         ("grants".to_string(), count(files.grants)),
         ("packages".to_string(), count(files.packages)),
         ("surfaces".to_string(), count(files.surfaces)),
+        ("layouts".to_string(), count(files.layouts)),
+        ("declared".to_string(), count(files.declared)),
+        ("cloned".to_string(), count(files.cloned)),
     ]
 }
 
@@ -1492,7 +1496,10 @@ mod tests {
                 "entries",
                 "grants",
                 "packages",
-                "surfaces"
+                "surfaces",
+                "layouts",
+                "declared",
+                "cloned"
             ]
         );
     }

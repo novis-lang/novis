@@ -1637,6 +1637,67 @@ fn a_body_edit_builds_the_surfaces_of_its_own_file_alone() {
     }
 }
 
+/// A reload after a body edit builds no class layout, in the front end or in the code
+/// generator: the edit moved no property, method signature, constant or `extends`, so every
+/// class keeps its layout. The count is the same at 20 and 80 files.
+// covers: tools:server/nvs-reload
+#[test]
+fn a_body_edit_rebuilds_no_class_layout() {
+    for size in [20, 80] {
+        let served = Served::start_over(
+            &format!("layouts-{size}"),
+            &keeping(),
+            &generated_program(size),
+        );
+        let record = served.edit_and_reload("c7.nvs", &generated_class(7, 9));
+        assert_eq!(
+            count(&record, "layouts"),
+            0,
+            "the class layouts built at {size} files: {record}"
+        );
+    }
+}
+
+/// A reload after a body edit declares to the code generator the functions it emits and the
+/// functions they call, and no other. `C7::value` calls nothing, so the edit declares at most
+/// it and its file's script frame, at 20 and at 80 files.
+// covers: tools:server/nvs-reload
+#[test]
+fn a_body_edit_declares_only_the_functions_it_emits_and_their_callees() {
+    for size in [20, 80] {
+        let served = Served::start_over(
+            &format!("declared-{size}"),
+            &keeping(),
+            &generated_program(size),
+        );
+        let record = served.edit_and_reload("c7.nvs", &generated_class(7, 9));
+        assert!(
+            count(&record, "declared") <= 2,
+            "the functions declared at {size} files: {record}"
+        );
+    }
+}
+
+/// A reload after a body edit copies no lowered part of a file it reuses: the link shares each
+/// one. The count is the same at 20 and 80 files.
+// covers: tools:server/nvs-reload
+#[test]
+fn a_body_edit_clones_no_reused_lowered_part() {
+    for size in [20, 80] {
+        let served = Served::start_over(
+            &format!("cloned-{size}"),
+            &keeping(),
+            &generated_program(size),
+        );
+        let record = served.edit_and_reload("c7.nvs", &generated_class(7, 9));
+        assert_eq!(
+            count(&record, "cloned"),
+            0,
+            "the reused lowered parts copied at {size} files: {record}"
+        );
+    }
+}
+
 /// How many library files the burst and watch cases below generate.
 const SIZE: usize = 20;
 

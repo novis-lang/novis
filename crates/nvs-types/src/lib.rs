@@ -256,7 +256,8 @@ pub use expr_table::{
     FoundMatch, LocalBinding, ResolvedCall, RouteLinkFacts, UrlPiece,
 };
 pub use layout::{
-    ClassAttribute, ClassConstant, ClassLayout, ClassLayoutTable, MethodEntry, build_class_layouts,
+    ClassAttribute, ClassConstant, ClassLayout, ClassLayoutTable, KeptLayouts, MethodEntry,
+    build_class_layouts,
 };
 pub use links::{is_link, is_match_is};
 /// The class `Core\Script::finish()` raises, for `nvs-ir` to build an instance

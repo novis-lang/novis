@@ -292,7 +292,7 @@ pub struct ClassLayout {
 /// `Core\Reflect\ClassInfo::attributes` names the attach sites of a class the
 /// checker never saw, so what it needs is owned data on the descriptor. The
 /// payload's values are the checker's, and [`Self::fields`] says how.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ClassAttribute {
     /// The member the attribute is written on — the **empty string** for the
     /// class or interface declaration itself.
@@ -358,7 +358,7 @@ pub struct ClassAttribute {
 /// are as much a fact about the class as any other constant's — and only the
 /// value is missing, which `Core\Reflect\ClassInfo::constant` reports as the
 /// bound it is rather than as a name it does not know.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ClassConstant {
     /// The constant's name, as its declaration writes it — no class qualifier
     /// and no `::`.
@@ -423,7 +423,9 @@ impl ClassLayout {
 /// it without re-spelling a namespace.
 #[derive(Debug, Default)]
 pub struct ClassLayoutTable {
-    by_label: FxHashMap<String, ClassLayout>,
+    /// Each layout is shared, so a table [`KeptLayouts`] builds again takes
+    /// each unchanged class's layout by a refcount.
+    by_label: FxHashMap<Arc<str>, Arc<ClassLayout>>,
 }
 
 impl ClassLayoutTable {
@@ -437,14 +439,14 @@ impl ClassLayoutTable {
     /// built from.
     #[must_use]
     pub fn get(&self, label: &str) -> Option<&ClassLayout> {
-        self.by_label.get(label)
+        self.by_label.get(label).map(Arc::as_ref)
     }
 
     /// Every class, label and layout, in no particular order.
     pub fn iter(&self) -> impl Iterator<Item = (&str, &ClassLayout)> {
         self.by_label
             .iter()
-            .map(|(label, layout)| (label.as_str(), layout))
+            .map(|(label, layout)| (label.as_ref(), layout.as_ref()))
     }
 
     /// How many classes have a layout.
@@ -500,114 +502,230 @@ pub fn build_class_layouts(
     files: &[crate::ProgramFile<'_>],
     graph: &ClassGraph,
 ) -> ClassLayoutTable {
-    let mut own: FxHashMap<QName, Vec<OwnField>> = FxHashMap::default();
-    let mut own_methods: OwnMethods = FxHashMap::default();
-    let mut own_hooks: FxHashMap<QName, Vec<(String, String, bool)>> = FxHashMap::default();
-    let mut own_constants: FxHashMap<QName, Vec<ClassConstant>> = FxHashMap::default();
-    let mut own_attributes: FxHashMap<QName, Vec<ClassAttribute>> = FxHashMap::default();
-    let mut interfaces: FxHashSet<QName> = FxHashSet::default();
-    let mut storing_blocks: FxHashSet<QName> = FxHashSet::default();
-    // The exception tree first: it has no source declaration to collect from
-    // (`nvs_hir::errors`), and a user class extending it needs its four slots
-    // already claimed before its own are appended.
-    for (name, _) in nvs_hir::errors::TREE {
-        // Public on `own_methods`' terms, and for its reason: `Throwable`'s four
-        // properties are read from inside every `catch` block, and a
-        // synthesized declaration writes no modifier to read. Readonly, because
-        // the synthesized constructor writes each slot inline and nothing writes
-        // it after (`rule:classes/readonly-is-written-once`), so a write through
-        // an erased receiver throws. The declared type is
-        // `ClassLayout::field_types`' empty case for the reason that field's doc
-        // gives: this roster is names, and `crate::error_lib` types it in a
-        // currency no text of these slots exists in.
-        let fields = nvs_hir::errors::own_properties(name)
-            .iter()
-            .map(|p| ((*p).to_owned(), true, false, true, String::new()))
-            .collect();
-        // These constructors are synthesized rather than written
-        // (`nvs_ir::lower::exception`), so they are the methods with a body
-        // that no source walk can find. One per class that declares
-        // properties of its own — `nvs_hir::errors::declares_constructor`.
-        let methods = if nvs_hir::errors::declares_constructor(name) {
-            // Public: the `Core\Error` tree is constructed by every program that
-            // throws, and a synthesized member writes no modifier — see
-            // `own_methods` on why absent reads as `public`. Neither parameter
-            // roster is filled, which is `ClassLayout::methods`' empty case:
-            // `crate::error_lib` seeds this constructor in the call site's
-            // currency — a message and an options bag — while the lowered body
-            // takes the flattened values, so no one declaration spells its
-            // parameters or types them.
-            vec![(
-                Arc::from("constructor"),
-                true,
-                false,
-                Arc::from([]),
-                Arc::from([]),
-            )]
-        } else {
-            Vec::new()
-        };
-        own.insert(QName::parse(name), fields);
-        own_methods.insert(QName::parse(name), methods);
-    }
-    // The compiler-declared global interfaces, for the same reason and on the
-    // same terms (`nvs_hir::interfaces`): nothing declares `Stringable` in
-    // source, but `$x is Stringable` needs a descriptor to point at
-    // and `class S implements Stringable` needs the edge to it in `conforms`,
-    // which `collect_conforms` only keeps for a label the table has an entry
-    // for. Both lists are empty: an interface declares no property, and no
-    // member on the roster has code for a descriptor's method table to name —
-    // every one but `Parses::tryParse` is bodiless (`crate::iter_lib`), and
-    // that default is a signature the checker resolves against rather than a
-    // compiled function, so a class inheriting it inherits nothing to enter
-    // here.
-    for (name, _) in nvs_hir::interfaces::RESERVED {
-        own.insert(QName::parse(name), Vec::new());
-        own_methods.insert(QName::parse(name), Vec::new());
-    }
+    let mut rosters = Rosters::base();
     for file in files {
-        collect_own(
-            file.stmts,
-            file.src,
-            &[],
-            &mut Own {
-                properties: &mut own,
-                methods: &mut own_methods,
-                hooks: &mut own_hooks,
-                constants: &mut own_constants,
-                attributes: &mut own_attributes,
-                interfaces: &mut interfaces,
-                storing_blocks: &mut storing_blocks,
-            },
-        );
+        collect_own(file.stmts, file.src, &[], &mut rosters.own());
     }
-    // Each class a loaded block adds a stored property to takes the added
-    // slot (`rule:classes/an-added-property-lives-in-one-hidden-slot`). A block
-    // whose target did not resolve was already reported, and gives nothing.
-    let added: FxHashSet<QName> = storing_blocks
-        .iter()
-        .filter_map(|block| graph.block_target(block))
-        .filter(|target| own.contains_key(*target) && !interfaces.contains(*target))
-        .cloned()
-        .collect();
-
-    let reserved: Vec<QName> = nvs_hir::interfaces::RESERVED
-        .iter()
-        .map(|(name, _)| QName::parse(name))
-        .collect();
+    let added = rosters.added(graph);
+    let reserved = reserved();
+    // Each class is laid out once, so its attribute list moves into its layout.
+    let mut attributes = std::mem::take(&mut rosters.attributes);
     let mut table = ClassLayoutTable::default();
     // One layout per class below, so the map takes its room once.
-    table.by_label.reserve(own.len());
-    // One pair of sets serves every walk of every class, emptied before each.
-    let mut seen = Seen::default();
-    // One list of each kind serves every class's walk, emptied before each. Each layout
-    // keeps exact lists of its own, built from them.
-    let mut slots = Vec::new();
-    let mut conforms = Vec::new();
-    let mut visited = Vec::new();
-    for qname in own.keys() {
+    table.by_label.reserve(rosters.properties.len());
+    let mut scratch = Scratch::default();
+    for qname in rosters.properties.keys() {
+        let own_attributes = attributes.remove(qname).unwrap_or_default();
+        let layout = scratch.layout_of(qname, graph, &rosters, &added, &reserved, own_attributes);
+        table
+            .by_label
+            .insert(Arc::from(qname.as_str()), Arc::new(layout));
+    }
+    table
+}
+
+/// Every declaration's own rosters, keyed by the class that wrote them: what
+/// [`collect_own`] finds in a set of files, before a flattening walk reads a
+/// chain of them. A program's whole set is [`Rosters::base`] with each file's
+/// added, and [`KeptLayouts`] keeps one per file.
+#[derive(Debug, Default, PartialEq)]
+struct Rosters {
+    properties: FxHashMap<QName, Vec<OwnField>>,
+    methods: OwnMethods,
+    hooks: FxHashMap<QName, Vec<(String, String, bool)>>,
+    constants: FxHashMap<QName, Vec<ClassConstant>>,
+    attributes: FxHashMap<QName, Vec<ClassAttribute>>,
+    interfaces: FxHashSet<QName>,
+    storing_blocks: FxHashSet<QName>,
+}
+
+impl Rosters {
+    /// The rosters [`collect_own`] fills, as one parameter.
+    fn own(&mut self) -> Own<'_> {
+        Own {
+            properties: &mut self.properties,
+            methods: &mut self.methods,
+            hooks: &mut self.hooks,
+            constants: &mut self.constants,
+            attributes: &mut self.attributes,
+            interfaces: &mut self.interfaces,
+            storing_blocks: &mut self.storing_blocks,
+        }
+    }
+
+    /// One file's own rosters.
+    fn of_file(file: &crate::ProgramFile<'_>) -> Self {
+        let mut part = Self::default();
+        collect_own(file.stmts, file.src, &[], &mut part.own());
+        part
+    }
+
+    /// Every class, interface and block these rosters name.
+    fn names(&self) -> impl Iterator<Item = &QName> {
+        self.properties
+            .keys()
+            .chain(self.methods.keys())
+            .chain(self.interfaces.iter())
+            .chain(self.storing_blocks.iter())
+    }
+
+    /// Adds a copy of each of `part`'s rows.
+    fn absorb(&mut self, part: &Self) {
+        fn copy<V: Clone>(into: &mut FxHashMap<QName, V>, from: &FxHashMap<QName, V>) {
+            into.extend(from.iter().map(|(name, rows)| (name.clone(), rows.clone())));
+        }
+        copy(&mut self.properties, &part.properties);
+        copy(&mut self.methods, &part.methods);
+        copy(&mut self.hooks, &part.hooks);
+        copy(&mut self.constants, &part.constants);
+        copy(&mut self.attributes, &part.attributes);
+        self.interfaces.extend(part.interfaces.iter().cloned());
+        self.storing_blocks
+            .extend(part.storing_blocks.iter().cloned());
+    }
+
+    /// Takes out each of `part`'s rows.
+    fn remove(&mut self, part: &Self) {
+        for name in part.names() {
+            self.properties.remove(name);
+            self.methods.remove(name);
+            self.hooks.remove(name);
+            self.constants.remove(name);
+            self.attributes.remove(name);
+            self.interfaces.remove(name);
+            self.storing_blocks.remove(name);
+        }
+    }
+
+    /// Each class a loaded block adds a stored property to, which takes the
+    /// added slot (`rule:classes/an-added-property-lives-in-one-hidden-slot`).
+    /// A block whose target did not resolve was already reported, and gives
+    /// nothing.
+    fn added(&self, graph: &ClassGraph) -> FxHashSet<QName> {
+        self.storing_blocks
+            .iter()
+            .filter_map(|block| graph.block_target(block))
+            .filter(|target| {
+                self.properties.contains_key(*target) && !self.interfaces.contains(*target)
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// The two rosters no source declares: `nvs_hir::errors`' exception tree
+    /// and `nvs_hir::interfaces`' global interfaces.
+    fn base() -> Self {
+        let mut own = Self::default();
+        // The exception tree first: it has no source declaration to collect from
+        // (`nvs_hir::errors`), and a user class extending it needs its four slots
+        // already claimed before its own are appended.
+        for (name, _) in nvs_hir::errors::TREE {
+            // Public on `own_methods`' terms, and for its reason: `Throwable`'s four
+            // properties are read from inside every `catch` block, and a
+            // synthesized declaration writes no modifier to read. Readonly, because
+            // the synthesized constructor writes each slot inline and nothing writes
+            // it after (`rule:classes/readonly-is-written-once`), so a write through
+            // an erased receiver throws. The declared type is
+            // `ClassLayout::field_types`' empty case for the reason that field's doc
+            // gives: this roster is names, and `crate::error_lib` types it in a
+            // currency no text of these slots exists in.
+            let fields = nvs_hir::errors::own_properties(name)
+                .iter()
+                .map(|p| ((*p).to_owned(), true, false, true, String::new()))
+                .collect();
+            // These constructors are synthesized rather than written
+            // (`nvs_ir::lower::exception`), so they are the methods with a body
+            // that no source walk can find. One per class that declares
+            // properties of its own — `nvs_hir::errors::declares_constructor`.
+            let methods = if nvs_hir::errors::declares_constructor(name) {
+                // Public: the `Core\Error` tree is constructed by every program that
+                // throws, and a synthesized member writes no modifier — see
+                // `own_methods` on why absent reads as `public`. Neither parameter
+                // roster is filled, which is `ClassLayout::methods`' empty case:
+                // `crate::error_lib` seeds this constructor in the call site's
+                // currency — a message and an options bag — while the lowered body
+                // takes the flattened values, so no one declaration spells its
+                // parameters or types them.
+                vec![(
+                    Arc::from("constructor"),
+                    true,
+                    false,
+                    Arc::from([]),
+                    Arc::from([]),
+                )]
+            } else {
+                Vec::new()
+            };
+            own.properties.insert(QName::parse(name), fields);
+            own.methods.insert(QName::parse(name), methods);
+        }
+        // The compiler-declared global interfaces, for the same reason and on the
+        // same terms (`nvs_hir::interfaces`): nothing declares `Stringable` in
+        // source, but `$x is Stringable` needs a descriptor to point at
+        // and `class S implements Stringable` needs the edge to it in `conforms`,
+        // which `collect_conforms` only keeps for a label the table has an entry
+        // for. Both lists are empty: an interface declares no property, and no
+        // member on the roster has code for a descriptor's method table to name —
+        // every one but `Parses::tryParse` is bodiless (`crate::iter_lib`), and
+        // that default is a signature the checker resolves against rather than a
+        // compiled function, so a class inheriting it inherits nothing to enter
+        // here.
+        for (name, _) in nvs_hir::interfaces::RESERVED {
+            own.properties.insert(QName::parse(name), Vec::new());
+            own.methods.insert(QName::parse(name), Vec::new());
+        }
+        own
+    }
+}
+
+/// The names of `nvs_hir::interfaces`' global interfaces, which no source declares.
+fn reserved() -> Vec<QName> {
+    nvs_hir::interfaces::RESERVED
+        .iter()
+        .map(|(name, _)| QName::parse(name))
+        .collect()
+}
+
+/// What every class's walk fills, emptied before each. One pair of sets and one
+/// list of each kind serve every class, and each layout keeps exact lists of
+/// its own, built from them.
+#[derive(Default)]
+struct Scratch<'a> {
+    seen: Seen<'a>,
+    slots: Vec<OwnField>,
+    conforms: Vec<QName>,
+    visited: Vec<QName>,
+}
+
+impl<'a> Scratch<'a> {
+    /// The layout of `qname`, flattened from `rosters` along `graph`, with
+    /// `attributes` as its own. One [`nvs_diagnostics::work::Kind::Layouts`].
+    fn layout_of(
+        &mut self,
+        qname: &'a QName,
+        graph: &'a ClassGraph,
+        rosters: &'a Rosters,
+        added: &FxHashSet<QName>,
+        reserved: &[QName],
+        attributes: Vec<ClassAttribute>,
+    ) -> ClassLayout {
+        nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Layouts);
+        let Self {
+            seen,
+            slots,
+            conforms,
+            visited,
+        } = self;
+        let interfaces = &rosters.interfaces;
         slots.clear();
-        flatten_fields(qname, graph, &own, &added, &mut slots, seen.cleared());
+        flatten_fields(
+            qname,
+            graph,
+            &rosters.properties,
+            added,
+            slots,
+            seen.cleared(),
+        );
         let mut fields = Vec::with_capacity(slots.len());
         let mut public_fields = Vec::with_capacity(slots.len());
         let mut protected_fields = Vec::with_capacity(slots.len());
@@ -624,51 +742,185 @@ pub fn build_class_layouts(
         conforms.clear();
         visited.clear();
         visited.push(qname.clone());
-        collect_conforms(qname, graph, &mut conforms, &mut visited);
+        collect_conforms(qname, graph, conforms, visited);
 
         let mut methods = Vec::new();
-        flatten_methods(qname, graph, &own_methods, &mut methods, seen.cleared());
+        flatten_methods(qname, graph, &rosters.methods, &mut methods, seen.cleared());
 
         let mut hooks = Vec::new();
-        flatten_hooks(qname, graph, &own_hooks, &mut hooks, seen.cleared());
+        flatten_hooks(qname, graph, &rosters.hooks, &mut hooks, seen.cleared());
 
         let mut constants = Vec::new();
-        flatten_constants(qname, graph, &own_constants, &mut constants, seen.cleared());
-
-        table.by_label.insert(
-            qname.to_string(),
-            ClassLayout {
-                fields,
-                public_fields,
-                protected_fields,
-                readonly_fields,
-                field_types,
-                conforms: conforms.iter().map(QName::to_string).collect(),
-                methods,
-                hooks,
-                constants,
-                // Own-only, so there is no flattening walk beside the three
-                // above — `ClassLayout::attributes` owns why.
-                // Each class is laid out once, so its list moves here.
-                attributes: own_attributes.remove(qname).unwrap_or_default(),
-                // A compiler-declared interface has no link record that says
-                // so, and every other class has the one `new` reads.
-                no_instances: reserved.contains(qname)
-                    || graph.get(qname).is_some_and(|links| !links.concrete),
-                // A class has at most one `extends` entry, and an interface's
-                // entries are interfaces, so only a class's first one is a parent.
-                parent: if reserved.contains(qname) || interfaces.contains(qname) {
-                    None
-                } else {
-                    graph
-                        .get(qname)
-                        .and_then(|links| links.extends.first())
-                        .map(QName::to_string)
-                },
-            },
+        flatten_constants(
+            qname,
+            graph,
+            &rosters.constants,
+            &mut constants,
+            seen.cleared(),
         );
+
+        ClassLayout {
+            fields,
+            public_fields,
+            protected_fields,
+            readonly_fields,
+            field_types,
+            conforms: conforms.iter().map(QName::to_string).collect(),
+            methods,
+            hooks,
+            constants,
+            // Own-only, so there is no flattening walk beside the three
+            // above — `ClassLayout::attributes` owns why.
+            attributes,
+            // A compiler-declared interface has no link record that says
+            // so, and every other class has the one `new` reads.
+            no_instances: reserved.contains(qname)
+                || graph.get(qname).is_some_and(|links| !links.concrete),
+            // A class has at most one `extends` entry, and an interface's
+            // entries are interfaces, so only a class's first one is a parent.
+            parent: if reserved.contains(qname) || interfaces.contains(qname) {
+                None
+            } else {
+                graph
+                    .get(qname)
+                    .and_then(|links| links.extends.first())
+                    .map(QName::to_string)
+            },
+        }
     }
-    table
+}
+
+/// A program's class layouts, kept between its compiles under `[opcache]
+/// incremental` and built again per changed file.
+///
+/// Each file's own rosters are kept under its id and text hash, so a file
+/// whose text did not move is not walked again. A file whose text moved is
+/// walked, and when its rosters are what they were, its classes keep their
+/// layouts: a body edit builds no layout. A class is laid out again when its
+/// own rosters or those of a class it extends or implements moved. Every class
+/// is laid out again when the class graph or the set of classes an `extend`
+/// block adds a slot to moved, since either can move any class's chain.
+///
+/// **What it spends:** per program, one copy of each file's rosters and of
+/// the program's merged rosters, one copy of the class graph, and the table,
+/// which the compile builds anyway. All of it is replaced by the next compile
+/// and freed with the session that keeps it.
+#[derive(Debug, Default)]
+pub struct KeptLayouts {
+    /// Each file's own rosters, by its id, with the text hash they were read from.
+    parts: FxHashMap<nvs_diagnostics::SourceId, ([u8; 32], Rosters)>,
+    /// [`Rosters::base`] with every file's part added.
+    rosters: Rosters,
+    /// The graph the table was built over.
+    graph: ClassGraph,
+    /// The classes that take the added slot, as the table has them.
+    added: FxHashSet<QName>,
+    /// The last table, `None` before the first build.
+    table: Option<Arc<ClassLayoutTable>>,
+}
+
+impl KeptLayouts {
+    /// [`build_class_layouts`] of `files` over `graph`, laying out only the
+    /// classes whose rosters or chain moved since the last call.
+    pub fn build(
+        &mut self,
+        files: &[crate::ProgramFile<'_>],
+        graph: &ClassGraph,
+    ) -> Arc<ClassLayoutTable> {
+        let first = self.table.is_none();
+        if first {
+            self.rosters = Rosters::base();
+            self.parts.clear();
+        }
+        let mut parts = FxHashMap::default();
+        parts.reserve(files.len());
+        let mut gone = Vec::new();
+        let mut fresh = Vec::new();
+        for file in files {
+            let id = file.src.id();
+            let hash = file.src.text_hash();
+            match self.parts.remove(&id) {
+                Some((kept, part)) if kept == hash => {
+                    parts.insert(id, (hash, part));
+                }
+                old => {
+                    let part = Rosters::of_file(file);
+                    match old {
+                        Some((_, old)) if old == part => {}
+                        Some((_, old)) => {
+                            gone.push(old);
+                            fresh.push(id);
+                        }
+                        None => fresh.push(id),
+                    }
+                    parts.insert(id, (hash, part));
+                }
+            }
+        }
+        // A file this program no longer loads.
+        gone.extend(self.parts.drain().map(|(_, (_, part))| part));
+        self.parts = parts;
+        // Every old row goes before any new one comes, so a class that moved
+        // from one file to another keeps the new file's rows.
+        let mut changed: FxHashSet<QName> = FxHashSet::default();
+        for part in &gone {
+            self.rosters.remove(part);
+            changed.extend(part.names().cloned());
+        }
+        for id in &fresh {
+            let part = &self.parts[id].1;
+            self.rosters.absorb(part);
+            changed.extend(part.names().cloned());
+        }
+        let added = self.rosters.added(graph);
+        let every = first || self.graph != *graph || self.added != added;
+        if let Some(table) = &self.table
+            && !every
+            && changed.is_empty()
+        {
+            return Arc::clone(table);
+        }
+        let old = self.table.take();
+        let changed: FxHashSet<&str> = changed.iter().map(QName::as_str).collect();
+        let reserved = reserved();
+        let mut table = ClassLayoutTable::default();
+        table.by_label.reserve(self.rosters.properties.len());
+        let mut scratch = Scratch::default();
+        for qname in self.rosters.properties.keys() {
+            let kept = old
+                .as_deref()
+                .and_then(|old| old.by_label.get_key_value(qname.as_str()));
+            if let Some((label, layout)) = kept
+                && !every
+                && !changed.contains(qname.as_str())
+                && !layout
+                    .conforms
+                    .iter()
+                    .any(|above| changed.contains(above.as_str()))
+            {
+                table.by_label.insert(Arc::clone(label), Arc::clone(layout));
+                continue;
+            }
+            let attributes = self
+                .rosters
+                .attributes
+                .get(qname)
+                .cloned()
+                .unwrap_or_default();
+            let layout =
+                scratch.layout_of(qname, graph, &self.rosters, &added, &reserved, attributes);
+            table
+                .by_label
+                .insert(Arc::from(qname.as_str()), Arc::new(layout));
+        }
+        if every {
+            self.graph = graph.clone();
+        }
+        self.added = added;
+        let table = Arc::new(table);
+        self.table = Some(Arc::clone(&table));
+        table
+    }
 }
 
 /// The rosters [`collect_own`] fills as it descends, gathered into one

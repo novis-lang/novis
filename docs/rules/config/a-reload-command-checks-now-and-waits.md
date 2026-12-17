@@ -120,7 +120,8 @@ and `written`, the source-file entries the store published
 `compile:` line of `--count` prints (`rule:testing/bench-counters`): `parsed`, the source files
 parsed, `stat`, the stamps the check and the compile read, `store_reads` and `store_writes`,
 the store entries read and written through the swap, `hashed`, the source texts the compile
-hashed, and the front end's whole-program steps: `entries`, `grants`, `packages` and `surfaces`.
+hashed, the front end's whole-program steps: `entries`, `grants`, `packages` and `surfaces`,
+and the back end's: `layouts`, `declared` and `cloned`.
 `placed_files` counts the source files whose
 code was placed. The writes made after the swap are on the `program stored` record that follows,
 as `store_writes`, so each write is on exactly one record. A compile a newer change stopped, or

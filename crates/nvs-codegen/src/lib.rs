@@ -2763,6 +2763,7 @@ impl Classes {
             }
             _ => {
                 self.built += 1;
+                nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Layouts);
                 let id = self.table.define(&class.label, &class.fields, &parents);
                 self.tell_layout(id, class);
                 id
@@ -3832,6 +3833,7 @@ impl<M: Backend> UnitBuilder<M> {
                     function: function.name.to_string(),
                     source: Box::new(source),
                 })?;
+            nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Declared);
             self.functions.insert(function.name.to_string(), id);
             if self.keys.is_some() {
                 self.key_names.insert(id, function.name.to_string());

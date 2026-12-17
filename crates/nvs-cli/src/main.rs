@@ -907,7 +907,9 @@ struct Checked {
     /// by `check_program` rather than rebuilt — `nvs_ir::lower` needs a case's
     /// constant for `rule:types/enum-case-type`'s membership test.
     enums: nvs_types::EnumTable,
-    layouts: nvs_types::ClassLayoutTable,
+    /// Shared with the kept session under `[opcache] incremental`, which lays out only the
+    /// classes that moved ([`nvs_types::KeptLayouts`]).
+    layouts: std::sync::Arc<nvs_types::ClassLayoutTable>,
     /// The autoload map the graph walk consulted: `check --autoload-map`'s
     /// document, and the probe trace beside it, which is the field of this
     /// unit's cache key that nothing short of a finished resolution can name
@@ -1967,7 +1969,14 @@ fn front_end_in(
         let mark = phases::start();
         let layouts = (!diags.has_errors()).then(|| {
             steps::timed(steps::Step::Layout, || {
-                nvs_types::build_class_layouts(&files, &module.graph)
+                // A kept session lays out only the classes whose rosters or chain moved.
+                let session = looked.as_deref_mut().and_then(|l| l.session.as_mut());
+                match (session, entry_key.as_deref()) {
+                    (Some(session), Some(entry)) => {
+                        session.class_layouts(entry, &files, &module.graph)
+                    }
+                    _ => std::sync::Arc::new(nvs_types::build_class_layouts(&files, &module.graph)),
+                }
             })
         });
         mark.end(phases::Phase::Check);

@@ -51,7 +51,10 @@ files read to be parsed), `programs` (programs walked to find which one lends it
 artifact store), `hashed` (source texts hashed, each at most once per loaded text), and the four
 whole-program steps of the front end: `entries` (entries whose `require` and `autoload` graph was
 resolved), `grants` (`package.toml` grant tables looked up), `packages` (programs whose packages
-were checked) and `surfaces` (files whose rows were taken into an analysis's surfaces). The new kinds follow the older ones, so a reader of those keeps working. A command
+were checked) and `surfaces` (files whose rows were taken into an analysis's surfaces), then
+three of the back end: `layouts` (class layouts built, in the front end and in code generation),
+`declared` (functions declared to the code generator) and `cloned` (lowered parts of reused files
+copied). The new kinds follow the older ones, so a reader of those keeps working. A command
 that lowers adds `lowered` and what code generation did: `functions` (functions compiled),
 `placed_files` (source files whose code was placed), `reused` (functions taken from the compile
 cache) and `emitted`. Each pass of `nvs test --watch --count` prints the same line. A count another

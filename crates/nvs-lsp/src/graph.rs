@@ -216,6 +216,10 @@ pub struct Graph {
     /// a server compiled, the walk's result and each file's shape, which a compile builds
     /// and frees otherwise, and one path and 32 bytes per file its map read.
     resolutions: FxHashMap<PathBuf, KeptResolution>,
+    /// Each entry's class layouts, by its canonical path, built again per changed file
+    /// ([`class_layouts`](Self::class_layouts)). **What it spends:** per entry a server
+    /// compiled, [`nvs_types::KeptLayouts`]'s rosters, class graph and table.
+    layouts: FxHashMap<PathBuf, nvs_types::KeptLayouts>,
 }
 
 /// One file a kept walk's map held, as the map loaded it.
@@ -1515,6 +1519,21 @@ impl Graph {
     /// Keeps `kept` as the walk of the entry at the canonical path `entry`.
     pub fn keep_resolution(&mut self, entry: PathBuf, kept: KeptResolution) {
         self.resolutions.insert(entry, kept);
+    }
+
+    /// The class layouts of the program of the entry at the canonical path `entry`, over
+    /// `files` and `graph`. Only the classes whose rosters or chain moved since this entry's
+    /// last compile are laid out ([`nvs_types::KeptLayouts`]).
+    pub fn class_layouts(
+        &mut self,
+        entry: &Path,
+        files: &[nvs_types::ProgramFile<'_>],
+        graph: &ClassGraph,
+    ) -> Arc<nvs_types::ClassLayoutTable> {
+        self.layouts
+            .entry(entry.to_path_buf())
+            .or_default()
+            .build(files, graph)
     }
 
     /// The class graph's parts the last walk kept, which a splice tests a moved

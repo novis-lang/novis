@@ -368,6 +368,9 @@ fn check_count_prints_what_each_phase_produced() {
             "grants",
             "packages",
             "surfaces",
+            "layouts",
+            "declared",
+            "cloned",
             "records",
             "facts",
             "checked",
@@ -462,6 +465,12 @@ fn count_reports_file_system_work() {
             ("grants", 1),
             ("packages", 1),
             ("surfaces", 2),
+            // One layout per class: the exception tree's and the global interfaces', which every
+            // program has, and the program's own. A check generates no code, so it declares no
+            // function and reuses no lowered part.
+            ("layouts", 32),
+            ("declared", 0),
+            ("cloned", 0),
             ("records", 0),
             ("facts", 0),
             ("checked", 2),

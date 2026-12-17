@@ -1861,6 +1861,12 @@ descriptor per file.
   keeps and the walk shares, measured as the bytes its drop frees. A compile whose round found every probe, missed path and listed directory as it
   was, and every file but the walk's own as it was, splices each moved file into it and runs no
   walk, grant read or package check; anything else walks again. It is freed with the session.
+  Each entry path also keeps its class layouts (`nvs_types::KeptLayouts`): each file's own
+  properties, methods, hooks, constants and attributes under its id and text hash, the same rows
+  merged for the program, one copy of its class graph, and the table of layouts, each layout
+  shared by a refcount. A compile lays out only a class whose own rows, or a supertype's, moved,
+  and every class when the class graph moved, so a body edit lays out none. It is freed with the
+  session.
   Placed code costs one mapping per source file, rounded to a page, shared by the versions that use
   it and freed when the last one ends, and one call table per program version, one pointer per
   function. On Windows a mapping reserves 64 KiB of address space, so 1,400 files reserve about
@@ -2169,7 +2175,8 @@ and `written`, the source-file entries the store published
 `compile:` line of `--count` prints ([`testing/bench-counters`](testing.md#testing-bench-counters)): `parsed`, the source files
 parsed, `stat`, the stamps the check and the compile read, `store_reads` and `store_writes`,
 the store entries read and written through the swap, `hashed`, the source texts the compile
-hashed, and the front end's whole-program steps: `entries`, `grants`, `packages` and `surfaces`.
+hashed, the front end's whole-program steps: `entries`, `grants`, `packages` and `surfaces`,
+and the back end's: `layouts`, `declared` and `cloned`.
 `placed_files` counts the source files whose
 code was placed. The writes made after the swap are on the `program stored` record that follows,
 as `store_writes`, so each write is on exactly one record. A compile a newer change stopped, or
