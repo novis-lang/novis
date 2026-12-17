@@ -1,18 +1,16 @@
-// The debug viewer button, in a real editor: `nvs.openDebugViewer` asks the language server for the
-// link, finds a running `nvs debug`, and opens the panel that frames the viewer
+// The debug viewer button, in a real editor: `nvs.openDebugViewer` runs `nvs debug list`, finds the
+// running `nvs debug` of the workspace, and opens the panel that frames the viewer
 // (`rule:ide/the-debug-viewer-opens-from-one-button`).
 //
-// What the headless suite cannot see is the whole path at once: the server reading the workspace's
-// `[debug] listen`, the data folder the copy is told with `--data`, the lock a running service holds,
-// and the editor opening a webview of the panel's type. A copy that reads its own data folder finds
-// no service, and the command then offers to start one instead of opening the panel, which is the
-// gap this test closes.
+// What the headless suite cannot see is the whole path at once: the extension's copy listing every
+// service of the user, the entry a service writes, the link `nvs debug list` checks, and the editor
+// opening a webview of the panel's type. The service runs with another data folder than the one the
+// extension's copy is told with `--data`, so the panel opens only when the list finds a service of
+// any data folder.
 //
-// The service is started by this file in the workspace copy, with the data folder of the binary
-// `scripts/host.mjs` named, and stopped in `after`. The suite waits on the line the service prints
-// when it is ready, never on a time.
-//
-// This file runs after `colour.test.ts`, which turns the server on.
+// The service is started by this file in the workspace copy, with a data folder of its own, and
+// stopped in `after`. The suite waits on the line the service prints when it is ready, never on a
+// time. The entry is written before that line is printed.
 
 import * as assert from "node:assert/strict";
 import { ChildProcess, spawn } from "node:child_process";
@@ -21,7 +19,6 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import * as vscode from "vscode";
 
-import { dataBeside } from "../../src/shadow";
 import { until } from "./editor";
 
 /** The webview type of the panel, as `src/debugviewer.ts` names it. */
@@ -81,6 +78,7 @@ function tabs(): string {
 describe("the debug viewer button", () => {
   let service: ChildProcess | undefined;
   let config: string | undefined;
+  let data: string | undefined;
 
   before(async function () {
     const nvs = process.env.NVS_HOST_NVS ?? "";
@@ -92,8 +90,9 @@ describe("the debug viewer button", () => {
     assert.ok(folder !== undefined, "the fixture copy is the whole workspace");
     config = join(folder, "nvs.toml");
     writeFileSync(config, `[debug]\nlisten = "127.0.0.1:${await freePort()}"\n`);
-    // The data folder the extension's copy is told, so the service and the server share a lock.
-    service = await start(nvs, await dataBeside(nvs), folder);
+    // A data folder that is not the extension's, so only the list can find this service.
+    data = join(folder, ".debug-data");
+    service = await start(nvs, data, folder);
   });
 
   after(async () => {
@@ -101,12 +100,15 @@ describe("the debug viewer button", () => {
     if (config !== undefined) {
       rmSync(config, { force: true });
     }
+    if (data !== undefined) {
+      rmSync(data, { recursive: true, force: true });
+    }
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");
   });
 
   it("opens one panel that frames the viewer, and a second click shows the same one", async () => {
-    await vscode.workspace.getConfiguration().update("nvs.lsp.enable", true, vscode.ConfigurationTarget.Global);
-    // The command needs the server, which may still be starting, so it is run again until a panel opens.
+    // The command needs no language server. It is run again until a panel opens, because the
+    // extension may still be activating.
     const tab = await until("a debug viewer panel", async () => {
       await vscode.commands.executeCommand("nvs.openDebugViewer");
       return panelTab();

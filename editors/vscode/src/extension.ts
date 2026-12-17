@@ -237,9 +237,9 @@ export async function activate(context: ExtensionContext): Promise<Surface> {
       `Secrets in ${workspace.asRelativePath(document.uri)} are not hidden, because nvs lsp did not answer. Restart the server to try again.`,
       LanguageStatusSeverity.Warning,
     ));
-  // *Open Debug Viewer* and its browser twin, which ask the client that is answering for the link
-  // (`rule:ide/the-debug-viewer-opens-from-one-button`).
-  debugViewer.install(context, () => client);
+  // *Open Debug Viewer*, its browser twin and its status bar item, which find the running service
+  // through `nvs debug list` and need no server (`rule:ide/the-debug-viewer-opens-from-one-button`).
+  debugViewer.install(context);
   // The embedded services, likewise installed once and asking only while a server is answering.
   // The providers are registered from activation because a document with markup in it is often the
   // one the window opened on (`rule:ide/a-template-region-gets-the-editors-services-and-formatter`).

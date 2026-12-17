@@ -5,7 +5,7 @@
 //
 // The panel draws nothing of its own (`rule:ide/the-extension-builds-no-ui-the-editor-already-has`).
 // Its policy admits the frame's one origin and the one script, and nothing may connect. The frame is
-// the embed link the language server answered (`nvs/debugViewer`), which carries the token in its
+// the embed link `nvs debug list --json` printed or a pasted link gave, which carries the token in its
 // path, so no cookie is needed in a frame that is cross-site to the panel.
 //
 // **The messages.** The frame sends `open` with a file and a line, and the script passes it to the

@@ -239,7 +239,7 @@
             "Open the debug viewer in your web browser."
           ],
           "default": "editor",
-          "description": "Where the Open Debug Viewer button opens the debug viewer. The debug viewer shows the requests that nvs debug recorded."
+          "description": "Where the Open Debug Viewer button and the Debug item in the status bar open the debug viewer. The debug viewer shows the requests that nvs debug recorded."
         },
         "nvs.stubs.dir": {
           "type": "string",
