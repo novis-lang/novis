@@ -4,12 +4,15 @@
 //! is built: the entry, then the milliseconds this thread spent in each step.
 //!
 //! ```text
-//! steps: entry=public/index.nvs hit=0.0 front=41.2 resolve=3.0 grants=0.4 package=0.2 check=88.0 layout=1.1 hash=0.9 lower=12.5 warm=0.1 codegen=30.1 pieces=0.7 place=1.9 kept=0.3 pending=0.9 bind=0.4 parts=0.8 manifest=2.0 unit=0.5 store=4.4 free=1.2 rest=0.0
+//! steps: entry=public/index.nvs hit=0.0 sources=0.0 view=0.0 entries=0.0 front=41.2 resolve=3.0 grants=0.4 package=0.2 check=88.0 layout=1.1 hash=0.9 lower=12.5 warm=0.1 codegen=30.1 pieces=0.7 place=1.9 kept=0.3 pending=0.9 bind=0.4 parts=0.8 manifest=2.0 unit=0.5 store=4.4 free=1.2 rest=0.0
 //! ```
 //!
 //! | step | timed around |
 //! |---|---|
-//! | `hit` | a server's check of the program's stored manifest before the front end (`crate::script::Compiler::whole_hit`) |
+//! | `hit` | a server's check of the program's stored manifest before the front end (`crate::script::Compiler::whole_hit`), without the steps below |
+//! | `sources` | the read, the stamp and the hash of every file a stored manifest names (`manifest::Manifest::check`) |
+//! | `view` | the decode of a stored manifest's tables and of its load view (`crate::whole::unchanged` and `hit_placed`) |
+//! | `entries` | the read and the decode of every code entry a program list names (`per_file`'s `entries_of`) |
 //! | `front` | the front end (`crate::front_end_looking`): the reads, the parse and the walk, without the steps below |
 //! | `resolve` | the `require` and `autoload` walk from the entry (`crate::resolve_entry`) |
 //! | `grants` | the namespace grant table read from the nearest `package.toml` (`Grants::read`) |
@@ -23,7 +26,7 @@
 //! | `codegen` | the code generator, its declarations included, without the placement inside it |
 //! | `pieces` | the code of every function gathered for placement: the index of the kept pieces, each reused piece shared under its name, and the last compile's literals (`per_file::compile_and_store`) |
 //! | `place` | placing a unit's code, from the store or the code generator (`crate::cache::per_file`'s `place` and `place_files`) |
-//! | `kept` | the kept pieces a placement builds for the next compile (`per_file`'s `Kept::of`), with the copy of the layouts it keeps |
+//! | `kept` | the kept pieces a placement builds for the next compile (`per_file`'s `Kept::of`), with the copy of the layouts it keeps, and the texts a server's hit keeps with their stamps (`Compiler::whole_hit`) |
 //! | `pending` | the store entries, list and hint encoded for a write after the swap (`per_file`'s `prepare`) |
 //! | `bind` | the unit built from its placed code: the method tables, the entry and shape maps and the class descriptions (`nvs_codegen`'s `into_unit`) |
 //! | `parts` | the lowered parts kept for the next compile and the part records prepared for the store (`Kept::keep_lowering` and `record::prepare_parts`) |
@@ -62,7 +65,7 @@
 //! `rule:programs/less-work-is-taken`). No check or bound reads it. It works in every build.
 //!
 //! Cost when unset: one cached flag read per timed call. When set: two clock reads per timed call,
-//! and twenty-eight words per thread.
+//! and thirty-one words per thread.
 
 use std::cell::Cell;
 use std::fmt::Write as _;
@@ -76,6 +79,9 @@ pub(crate) const STEP_TIMES: &str = "NOVIS_STEP_TIMES";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Step {
     Hit,
+    Sources,
+    View,
+    Entries,
     Front,
     Resolve,
     Grants,
@@ -100,11 +106,14 @@ pub(crate) enum Step {
 }
 
 /// How many steps a `steps:` line names.
-const COUNT: usize = 22;
+const COUNT: usize = 25;
 
 /// The steps in the order the line prints them, with their names.
 const STEPS: [(Step, &str); COUNT] = [
     (Step::Hit, "hit"),
+    (Step::Sources, "sources"),
+    (Step::View, "view"),
+    (Step::Entries, "entries"),
     (Step::Front, "front"),
     (Step::Resolve, "resolve"),
     (Step::Grants, "grants"),
@@ -339,7 +348,7 @@ mod tests {
         times[Step::Check as usize] = 1_500_000;
         assert_eq!(
             line("steps", &"a.nvs", &STEPS, &times),
-            "steps: entry=a.nvs hit=0.0 front=0.0 resolve=0.0 grants=0.0 package=0.0 check=1.5 \
+            "steps: entry=a.nvs hit=0.0 sources=0.0 view=0.0 entries=0.0 front=0.0 resolve=0.0 grants=0.0 package=0.0 check=1.5 \
              layout=0.0 hash=0.0 lower=0.0 warm=0.0 codegen=0.0 pieces=0.0 place=0.0 kept=0.0 \
              pending=0.0 bind=0.0 parts=0.0 manifest=0.0 unit=0.0 store=0.0 free=0.0 rest=0.0"
         );

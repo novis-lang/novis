@@ -1043,6 +1043,7 @@ pub(crate) fn decode_records(payload: &[u8]) -> Option<nvs_codegen::pieces::Reco
 /// Every entry the list under `key` names, each loaded and decoded, beside the entries' keys, or
 /// `None` when the list or one of its entries is missing or bad.
 fn entries_of(cache: &Cache, key: Digest) -> Option<(Vec<Digest>, Vec<FileEntry>)> {
+    let _entries = crate::steps::start(crate::steps::Step::Entries);
     let list = decode_list(cache.load(key)?.payload())?;
     let entries = list
         .iter()

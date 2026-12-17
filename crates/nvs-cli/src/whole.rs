@@ -656,7 +656,8 @@ pub(crate) fn unchanged(
         backtracking,
     );
     let manifest = manifest::load(cache, key)?;
-    let manifest::Checked { sources, stamps } = manifest.check(extensions)?;
+    let manifest::Checked { sources, stamps } =
+        crate::steps::timed(crate::steps::Step::Sources, || manifest.check(extensions))?;
     if let Some((read, _)) = manifest
         .reads
         .iter()
@@ -676,7 +677,10 @@ pub(crate) fn unchanged(
     // ids. The comparison below makes sure of it.
     let mut scratch = nvs_diagnostics::SourceMap::new();
     let files: Vec<SourceId> = sources.iter().map(|_| scratch.add("", "")).collect();
-    let tables = Tables::decode(&manifest.tables, &files).ok_or(Miss::Decode)?;
+    let tables = crate::steps::timed(crate::steps::Step::View, || {
+        Tables::decode(&manifest.tables, &files)
+    })
+    .ok_or(Miss::Decode)?;
     if tables.names.len() != sources.len() || Some(&tables.start) != start.as_ref() {
         return Err(Miss::Start);
     }
@@ -731,6 +735,9 @@ pub(crate) struct Hit {
     pub(crate) kept: Option<cache::Kept>,
     /// [`Unchanged::stamps`], which a server's trace keeps.
     pub(crate) stamps: std::collections::HashMap<PathBuf, nvs_diagnostics::Stamp>,
+    /// By path, the digest the check compared each source file's text against, the entry's
+    /// included. A server keeps each text under it and hashes none again.
+    pub(crate) digests: std::collections::HashMap<PathBuf, [u8; 32]>,
 }
 
 /// The start of `entry` as `kind` from its manifest in `cache`, or the miss: each miss
@@ -761,11 +768,23 @@ pub(crate) fn hit_placed(
         count,
         extensions,
     )?;
-    let view = nvs_ir::Program::decode_load_view(&manifest.program, &files).ok_or(Miss::Decode)?;
+    let view = crate::steps::timed(crate::steps::Step::View, || {
+        nvs_ir::Program::decode_load_view(&manifest.program, &files)
+    })
+    .ok_or(Miss::Decode)?;
     let (unit, work, kept) =
         crate::back_end::place_stored(&view, cache, Digest::from_bytes(manifest.unit), settings)
             .ok_or(Miss::Unit)?;
+    let digests = manifest
+        .reads
+        .iter()
+        .filter_map(|read| match &read.seen {
+            manifest::Seen::Source(digest) => Some((read.path.clone(), *digest.as_bytes())),
+            _ => None,
+        })
+        .collect();
     Ok(Hit {
+        digests,
         map,
         tables,
         id: manifest.id,

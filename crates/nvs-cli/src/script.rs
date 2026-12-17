@@ -1068,16 +1068,59 @@ enum Front {
 struct Fronts {
     graph: Option<Front>,
     read: HashMap<PathBuf, HashSet<PathBuf>>,
+    /// The texts each load from the store read, not yet in the graph
+    /// ([`Compiler::whole_hit`]).
+    owed: Vec<OwedTexts>,
 }
 
 impl Fronts {
-    /// Frees the graph and what each program read, unless a compile has the
-    /// graph: that compile frees it on its return.
+    /// Frees the graph, what each program read and the owed texts, unless a
+    /// compile has the graph: that compile frees it on its return.
     fn free_kept(&mut self) {
         if matches!(self.graph, Some(Front::Kept(_))) {
             self.graph = None;
             self.read.clear();
         }
+        self.owed.clear();
+    }
+
+    /// Puts every owed text into `session` with the stamp it had before its
+    /// read and the digest the load checked, as the load's own compile would
+    /// have kept it. It hashes no text again.
+    fn pay(&mut self, session: &mut nvs_lsp::Session) {
+        let _kept = crate::steps::start(crate::steps::Step::Kept);
+        for owed in self.owed.drain(..) {
+            for file in owed.map.files() {
+                if let Some(path) = file.path()
+                    && let Some((stamp, digest)) = owed.read.get(path)
+                {
+                    session.unmark_hashed(path, file.text(), *stamp, *digest);
+                }
+            }
+        }
+    }
+}
+
+/// The source texts one load from the store read, with the stamp each file
+/// had before its read. The load keeps them here and not in the graph, so the
+/// first request after it neither waits for a compile that has the graph nor
+/// copies each text into it. The next loan of the graph, or the pass the load
+/// starts, puts them in ([`Fronts::pay`]).
+///
+/// **What it spends:** the load's source map, which it already built, until
+/// that pass. The idle frees it with the graph.
+struct OwedTexts {
+    map: nvs_diagnostics::SourceMap,
+    /// By path, the stamp each source file had before its read and the
+    /// digest the load checked its text against.
+    read: HashMap<PathBuf, (nvs_diagnostics::Stamp, [u8; 32])>,
+}
+
+impl std::fmt::Debug for OwedTexts {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OwedTexts")
+            .field("read", &self.read.len())
+            .finish_non_exhaustive()
     }
 }
 
@@ -1875,6 +1918,8 @@ impl Compiler {
                 None => break nvs_lsp::Session::lean(),
             }
         };
+        let mut session = session;
+        fronts.pay(&mut session);
         let others = fronts
             .read
             .iter()
@@ -3660,6 +3705,7 @@ impl Compiler {
             work,
             kept,
             stamps,
+            digests,
             ..
         } = hit;
         let stamp = |path: &Path| stamps.get(path).copied().map(Stamp::from);
@@ -3673,22 +3719,6 @@ impl Compiler {
         }
         crate::render_diagnostics(&mut diags, &map);
         self.keep(written, kept);
-        // Each source text the hit read goes into the front-end graph with the stamp it had
-        // before the read. So the next compile takes a file whose stamp held from here, and
-        // reads only the files that moved. It costs one copy of each text, as a cold compile
-        // keeps.
-        if let Some((mut session, _, lending)) = self.front_for(written) {
-            let mut program = HashSet::new();
-            for file in map.files() {
-                if let Some(path) = file.path()
-                    && let Some(stamp) = stamps.get(path)
-                {
-                    session.unmark(path, file.text(), *stamp);
-                    program.insert(path.to_path_buf());
-                }
-            }
-            lending.give_back(Some(session), Some(program));
-        }
         let answers: Vec<(PathBuf, bool)> = served
             .answers
             .into_iter()
@@ -3753,17 +3783,53 @@ impl Compiler {
             files: Mutex::default(),
             used: AtomicBool::new(false),
         });
-        Ok((
-            Ok(compiled),
-            Trace {
-                program: Digest::from_bytes(served.program),
-                probes,
-                answers,
-                files,
-                listed,
-                real: Some(real.to_path_buf()),
-            },
-        ))
+        let trace = Trace {
+            program: Digest::from_bytes(served.program),
+            probes,
+            answers,
+            files,
+            listed,
+            real: Some(real.to_path_buf()),
+        };
+        // Each source text the hit read goes into the front-end graph with the stamp it had
+        // before the read, off this request's path ([`OwedTexts`]). So the next compile takes
+        // a file whose stamp held from here, and reads only the files that moved.
+        if self.revalidation().incremental {
+            let read: HashMap<PathBuf, (nvs_diagnostics::Stamp, [u8; 32])> = map
+                .files()
+                .filter_map(|file| file.path())
+                .filter_map(|path| {
+                    let stamp = stamps.get(path)?;
+                    let digest = digests.get(path)?;
+                    Some((path.to_path_buf(), (*stamp, *digest)))
+                })
+                .collect();
+            let program: HashSet<PathBuf> = read.keys().cloned().collect();
+            let mut fronts = self.fronts.lock();
+            fronts.read.insert(written.to_path_buf(), program);
+            fronts.owed.push(OwedTexts { map, read });
+        }
+        Ok((Ok(compiled), trace))
+    }
+
+    /// Puts the texts the loads from the store owe into the kept front-end
+    /// graph, or a new one, unless a compile has it: that compile's loan took
+    /// them. Run by the pass a load starts, so the texts wait for no edit.
+    fn pay_owed_texts(&self) {
+        let mut fronts = self.fronts.lock();
+        if fronts.owed.is_empty() || !self.revalidation().incremental {
+            return;
+        }
+        let mut session = match fronts.graph.take() {
+            Some(Front::Kept(session)) => *session,
+            None => nvs_lsp::Session::lean(),
+            Some(Front::Lent) => {
+                fronts.graph = Some(Front::Lent);
+                return;
+            }
+        };
+        fronts.pay(&mut session);
+        fronts.graph = Some(Front::Kept(Box::new(session)));
     }
 
     /// The front end and the backend, over one path, with this process's own
@@ -4481,6 +4547,9 @@ fn start(
                         || compiler.rewatch(),
                     )));
                 }
+                drop(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
+                    || compiler.pay_owed_texts(),
+                )));
                 let held = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     compiler.revalidate()
                 }));

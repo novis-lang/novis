@@ -1056,13 +1056,18 @@ fn the_first_check_after_an_unload_reads_no_file() {
     let (_, after) = unload(&tree.served);
     assert_eq!(tree.served.get("/"), "warmokok", "{}", tree.served.said());
     let (loaded, _) = tree.served.logged("program loaded", after);
-    assert_eq!(recorded(&loaded, "checked"), 0, "a load from the store: {loaded}");
+    assert_eq!(
+        recorded(&loaded, "checked"),
+        0,
+        "a load from the store: {loaded}"
+    );
     let first = tree.edit("'cold'");
     assert_eq!(tree.served.get("/"), "coldokok", "{}", tree.served.said());
     assert_eq!(
         recorded(&first, "hashed"),
         recorded(&warm, "hashed"),
-        "the first edit after the load: {first}\nthe same edit warm: {warm}"
+        "the first edit after the load: {first}\nthe same edit warm: {warm}\n{}",
+        tree.served.said()
     );
     assert!(
         recorded(&first, "hashed") < FIRST_EDIT_NAMES.len(),
@@ -1123,7 +1128,11 @@ impl FirstEdit {
                 .collect::<String>()
         );
         let mut listed: Vec<(&str, &str)> = vec![("app.nvs", &app)];
-        listed.extend(files.iter().map(|(path, text)| (path.as_str(), text.as_str())));
+        listed.extend(
+            files
+                .iter()
+                .map(|(path, text)| (path.as_str(), text.as_str())),
+        );
         // The timed pass runs once a minute, so the watcher or the reload starts each round.
         let served = Served::start_with_files(
             case,

@@ -373,12 +373,25 @@ impl ParseCache {
     /// [`nvs_diagnostics::work::Kind::Hashed`].
     pub(crate) fn keep_text(&mut self, key: &Path, text: &str, stamp: Stamp) {
         nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Hashed);
+
+        self.keep_hashed_text(key, text, stamp, *blake3::hash(text.as_bytes()).as_bytes());
+    }
+
+    /// [`keep_text`](Self::keep_text) for a caller that already has the text's BLAKE3 hash,
+    /// `hash`. It hashes nothing.
+    pub(crate) fn keep_hashed_text(
+        &mut self,
+        key: &Path,
+        text: &str,
+        stamp: Stamp,
+        hash: [u8; 32],
+    ) {
         Arc::make_mut(&mut self.texts).insert(
             Arc::from(key),
             Kept {
                 text: Arc::from(text),
                 stamp,
-                hash: *blake3::hash(text.as_bytes()).as_bytes(),
+                hash,
             },
         );
     }

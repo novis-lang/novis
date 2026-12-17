@@ -553,6 +553,20 @@ impl Graph {
         self.marks.remove(&key);
     }
 
+    /// [`unmark`](Self::unmark) for a caller that already has the BLAKE3 hash of `text`,
+    /// `hash`, such as a load that checked each file's digest. It hashes nothing.
+    pub fn unmark_hashed(
+        &mut self,
+        path: &Path,
+        text: &str,
+        stamp: nvs_diagnostics::Stamp,
+        hash: [u8; 32],
+    ) {
+        let key = canonical_key(path);
+        self.parses.keep_hashed_text(&key, text, stamp, hash);
+        self.marks.remove(&key);
+    }
+
     /// Forgets the file at `path`, which is gone from the disk: its mark and
     /// its kept text. No request loads a deleted file, so its mark would
     /// otherwise stay until the process ends. A reader of the file sees the
