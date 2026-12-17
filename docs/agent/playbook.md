@@ -1473,6 +1473,13 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Writing a test case
 
+- **A commit that starts counting work some code already did runs every test that bounds that
+  count.** In `edit-served-in-200ms`, a stage 7 commit made a reload's look count its reads, and
+  `a_body_edit_hashes_only_the_file_it_changed` stayed red for three stages until the close ran
+  it. It had counted 1 only because the look's hash of the moved file was uncounted. Grep the
+  tests for the count's name (`"hashed"`) and run each by name. `git bisect run` over a script
+  under `.agent-tmp/` found the commit in about 20 minutes. See `crates/nvs-cli/src/script.rs`,
+  `unmoved`.
 - **A lend test needs `$this->p = $this->m($this->p);`, and it must fail on the old code first.**
   In `edit-served-in-200ms`'s stage 3, a closure that passed its captured value and a call
   `$this->m($this->p)` both made no lend site, and the new test passed with the fix reverted. A

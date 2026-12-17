@@ -1020,7 +1020,10 @@ pub struct Function {
     /// again, and `None` for a function lowered now. A stub has no blocks: every reader of the
     /// linked program reads its counts and rows from here ([`Function::to_stub`]). The record
     /// is shared by the kept part, the linked program and the next kept part, and copied only
-    /// where a link changes it ([`Function::stub_mut`]).
+    /// where a link changes it ([`Function::stub_mut`]). The function's other fields (name,
+    /// parameters, spans, parameter checks) are still copied per function, one allocation each.
+    /// Declined: `link` taking a `&FilePart`, which builds the same shells and needs a second
+    /// path through the link.
     pub stub: Option<std::sync::Arc<Stub>>,
 }
 
@@ -4689,7 +4692,9 @@ pub struct SitePart {
     /// The one-based line of the function's first site, which every
     /// [`Site::offset`] of the function counts from. Any line that moves with
     /// the function would do; the lowering has this one in hand at the first
-    /// site, and no declaration position.
+    /// site, and no declaration position. A method's and a property hook's
+    /// first site is its entry poll, whose line is the method's name
+    /// (`lower_method_of` and `lower_property_hook` set `cur_stmt_span`).
     pub first_line: u32,
 }
 

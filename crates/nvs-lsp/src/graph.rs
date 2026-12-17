@@ -122,7 +122,9 @@ pub use crate::file_key::Read;
 /// its text, by the path a map loads it at. A server's round fills it from its
 /// look at the disk, and its compile takes each kept text with that hash
 /// ([`Graph::map_confirmed`]). **What it spends:** one path and 32 bytes per
-/// file the round confirmed, until the compile ends.
+/// file the round confirmed, until the compile ends. Declined: a mark per moved
+/// file, since the session's kept texts may come from another program's compile,
+/// and a hash compare needs no mark to be right.
 pub type Confirmed = std::collections::HashMap<PathBuf, [u8; 32]>;
 
 use crate::file_key::{Reads, Surfaces, reads_other_texts};
@@ -232,7 +234,10 @@ struct LastSurfaces {
     /// Each file whose recorded reads give their hash over these rows, by the digest of those
     /// reads, which is its stamp. A file that reads another file's text is never in it
     /// ([`crate::file_key::reads_other_texts`]). After a refit, a file in it whose text was not
-    /// taken still reads what it recorded, so its reads are not hashed again.
+    /// taken still reads what it recorded, so its reads are not hashed again. **What it
+    /// spends:** about 40 bytes per file, freed with the last surfaces. Declined: an index from
+    /// each row to the files whose reads name it, which a refit never needs, since a refit
+    /// moves no row.
     agreed: FxHashMap<SourceId, blake3::Hash>,
 }
 

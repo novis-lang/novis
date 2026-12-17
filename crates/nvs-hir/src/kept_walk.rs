@@ -45,10 +45,14 @@
 //!
 //! # What it costs
 //!
-//! The walk's result, which a compile builds and frees today, kept per
-//! program, and each file's shape. A splice costs one parse's worth of
-//! passes over the moved file: its shape, its declarations, its members, its
-//! links and its check.
+//! The walk's result, which a compile without it builds and frees, kept per
+//! program, and each file's shape: one name per class reference and one path
+//! per `require`. A splice costs one parse's worth of passes over the moved
+//! file: its shape, its declarations, its members, its links and its check.
+//!
+//! Declined: replaying the walk with its file-system answers kept, which still
+//! pays the in-memory passes (about 70 ms at 16 copies) and counts an entry
+//! resolve.
 
 use std::sync::Arc;
 

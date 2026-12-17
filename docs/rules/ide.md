@@ -2543,7 +2543,9 @@ whole text of the file. Each file's walk records it once it ends, from the diagn
 (`nvs_types::check`), so no check has to remember it. The index posts the read as it posts any other,
 and an edit of a file's text queues each of its readers for that reader alone. Cost: a file whose
 diagnostic points into another file is checked again after every edit of that file, and the walk
-makes one pass over the symbol table for each other file its diagnostics name.
+makes one pass over the symbol table for each other file its diagnostics name. Where a comment edit
+lowers other files, the fix keeps positions out of what the lowering reads, never a wider cutoff by
+hand.
 
 **A whole-program table is a fold of per-file parts.** Each file's part of the signatures, the class
 graph, the routes, the commands, the links, `unused_uses` and `copy_warnings` is a query with its own

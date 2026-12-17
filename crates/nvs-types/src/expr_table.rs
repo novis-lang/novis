@@ -2401,6 +2401,10 @@ pub struct ExprTypeTable {
 /// **Cost:** one `Arc` and one map entry per kept file, per check, and one more hash lookup
 /// when a reader looks up a kept file's span. A round copies one pointer per kept file where
 /// it copied and rehashed every fact of that file.
+///
+/// Declined: keeping the merged table across rounds and removing a changed file's facts from
+/// it, which needs each file's keys in every one of the rare maps and leaves holes in `entries`
+/// that grow with edits.
 #[derive(Clone, Debug, Default)]
 struct SharedFacts {
     /// Each part beside its file, in the order the check folded them.

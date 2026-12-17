@@ -1057,6 +1057,10 @@ pub(crate) fn decode_records(payload: &[u8]) -> Option<nvs_codegen::pieces::Reco
 /// memory as one thread holds. A reader runs beside the worker of the CPU it takes, for the
 /// read alone. Each reader opens the `Detached` bracket, so its bytes are the process's, as
 /// the caller's are, and its work counts join the caller's.
+///
+/// Declined: a pool kept for the read, which holds threads across the idle the unload empties.
+/// The decode still copies every piece's bytes and every reloc's target name; decoding into
+/// views of the loaded buffer is the next lever.
 fn entries_of(cache: &Cache, key: Digest) -> Option<(Vec<Digest>, Vec<FileEntry>)> {
     let _entries = crate::steps::start(crate::steps::Step::Entries);
     let list = decode_list(cache.load(key)?.payload())?;

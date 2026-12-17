@@ -902,7 +902,7 @@ pub fn make_executable(pages: MmapMut) -> std::io::Result<Mmap> {
 /// [`std::sync::Arc<Unit>`](std::sync::Arc) and every core resolving a request
 /// against that file reads it, rather than each core compiling the file for
 /// itself. One field stands between that and the type:
-/// **[`Unit::entries`] holds `*const u8`**, and a raw pointer is neither
+/// **`Unit::functions` holds `*const u8`** (a JIT unit's `entries`), and a raw pointer is neither
 /// `Send` nor `Sync`. Each is a function address inside pages the unit's class
 /// table keeps mapped, so it is valid for at least as long as the unit is, on
 /// whichever core reads it. Moving the address is not the operation that needs
@@ -1715,7 +1715,10 @@ pub fn compile_pieces(
 /// `stale` names a class whose method rows reach a file this round lowered again. It is a
 /// guess made before placement: the caller checks each shared class against the files it
 /// placed anew ([`Descriptors::shared_classes`]) and compiles again with nothing shared where
-/// one was.
+/// one was. That check lists a class's files by `FileCode` address, not by file index, because
+/// a `SourceId` may move between two compiles and an address may not. Declined: a fixpoint that
+/// marks the class and places again, a second path through placement for a case no measured
+/// edit has.
 pub struct Sharing<'a> {
     /// The last unit's table, or `None` where there is none: then every class is built, and
     /// only the digests are taken for the next compile.
@@ -3577,6 +3580,12 @@ fn layout_digest(class: &nvs_ir::ir::Class, bytes: &mut Vec<u8>) -> [u8; 32] {
 /// fact its descriptor is built from: its supertypes, method and hook rows, wire contracts,
 /// defaults, constructor arity and flags. Two classes with the same second digest build the
 /// same descriptor, apart from the addresses it holds, which [`Sharing`] checks apart.
+///
+/// Declined: keeping a class's digests from the last round where its file was not lowered
+/// again. The lowering builds each IR class anew from the kept layout and the checker's tables
+/// (secret returns, folded constants, attributes, defaults, codecs, admitted classes), so a kept
+/// layout `Arc` does not prove the IR class unchanged. A wrong proof shares a descriptor with
+/// stale `secret` bits or slots, to save about 6 ms of hashing at 16 copies.
 fn class_digest(class: &nvs_ir::ir::Class, bytes: &mut Vec<u8>) -> ([u8; 32], [u8; 32]) {
     use std::hash::Hash;
     let layout = layout_digest(class, bytes);
@@ -5542,7 +5551,8 @@ pub const TABLE_FUNCTION_PREFIX: &str = "nvs_slot_fn_";
 /// The symbol code placed per source file relocates against for the base line of the function
 /// the program names `name` (`nvs_ir::ir::Function::first_line`). The loader gives the line as
 /// the symbol's value, so a site's line is the relocation's value plus the site's offset, and
-/// neither the code's bytes nor its key carry the line.
+/// neither the code's bytes nor its key carry the line. Declined: a call-table slot for the base
+/// line, which needed every site blob reader to take the context and an add at each record.
 #[must_use]
 pub fn line_symbol(name: &str) -> String {
     mangled("nvs_line_", name)
