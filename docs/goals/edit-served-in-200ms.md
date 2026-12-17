@@ -913,32 +913,30 @@ Stage 6 is under way, build and clippy green. Pieces, kept files, literals and d
 per changed file. `flat-watch` holds (`reused` 19 / 19). `a_body_edit_` ran after `f2037c5bae`:
 14 green, `rows` red by design (`placement.symbols`, O(classes) until descriptors are shared).
 
-`1a6e86248c`: each class's description is an `Arc<ClassDescription>` with its own stamp,
-arena and key (`reflect.rs`'s `description_key`, a digest of what `class_rows` reads and the
-index). `build_descriptions_sharing` shares a class at the same index with the same key,
-through `Descriptors::into_unit_sharing` and `Kept::described`. A member checks the stamp of
-the class at its index (`unit_class`); enums keep the table's stamp. Its new unit test and the
-`reflect::tests::a_` tests are green. Not measured: how many classes share on a real edit.
+Measured (release, Windows, work-matrix tree, 16 copies, body edit): every edit shares all
+2222 class descriptions (`1a6e86248c`), and `build_descriptions_sharing` is 4 to 5 ms, nearly
+all the key pass. `1ea9115521`: the copy and query site tables read `SourceFile::text_hash`
+and hash no file again; `unit` fell from 13 to 8 ms, and no count moved. What is left there
+is one `line_col` per site and `runtime_routes`, under 5 ms each.
 
-Last timing (release, Windows, comment edit, 16 copies, before `1a6e86248c`):
-`build_descriptions` median 19 ms, `Classes::build`'s `define` 9 to 22 (`layout_digest` 6 to
-14). Step medians: front 124, check 91, lower 67, codegen 117, bind 36; served 658 ms. The
-front end and the check are the largest, and no stage names them: stage 8 will be red on them.
+Step times now: front 95, check 60, lower 29, codegen 54, pieces 5, place 4, bind 15 (method
+tables 5 to 7, entry and shape maps 2 to 3.5, descriptions 4 to 5), parts 15, manifest 13,
+unit 8. No item names `parts` or `manifest`; split them before stage 8. `work-matrix --max-flat
+serve,watch`: `watch` holds, `serve` is red on `stat` alone (stage 8's).
 
 The nightly reds of run `49812671706` are covered: `start_cost`'s bound was fixed by
-`4e44743ab8`, and Windows `conformance 1/2` is the timeout named below.
+`4e44743ab8` (both `tests` jobs), and Windows `conformance 1/2` is the timeout named below. No
+nightly has run since.
 
 ### Next
 
 Stage 6, in its item order. Re-find each anchor with `bun nv peek --locate <symbol>` first.
 
-- [ ] `crates/nvs-codegen/src/lib.rs:1970` (`into_unit`, 29 to 36 ms at 16 copies): the cheap
-  step landed (`8d8c566f41`), and descriptions are shared per class (`1a6e86248c`). First,
-  measure: a temporary count of shared classes in `build_descriptions_sharing` and a split of
-  its time on the work-matrix tree, release, 16 copies, comment edit. If few share, print the
-  key's inputs for one class across two rounds and remove what moves. What is left is linear
-  in classes: one row per method per class, every inherited row included, and the key, one
-  digest pass per class. Neither may move to first use. The flat fix is the class table kept
+- [ ] `crates/nvs-codegen/src/lib.rs:1990` (`into_unit_sharing`, 14 to 15 ms at 16 copies):
+  descriptions share on every edit (measured, § *State*). What is left is linear in classes:
+  `Descriptors::bind`'s one row per method per class, every inherited row included (5 to 7
+  ms), the entry and shape maps, one insert per function (2 to 3.5 ms), and the description
+  key, one digest pass per class (4 ms). None may move to first use. The flat fix is the class table kept
   per class and shared across versions (the `Classes::define` item below): `ClassTable::classes`
   holds `Box<ClassDesc>`, a descriptor points at its parents' and nested classes' descriptors
   and at code addresses, so a shared descriptor needs its parents shared and its index
@@ -974,6 +972,10 @@ What earlier sessions read for the moved items:
   `slots` map) with a temporary split. Where the digest is most of it, keep the lowering's
   classes per file (`lower/mod.rs:2053`) with the reused parts, so a reused class is the same
   `Arc` and its digest is kept beside it.
+
+Tests that may be red from `1ea9115521`: a test that counts `hashed=` on a compile where a file
+with a copy or query site had no text hash yet. That file's hash is counted now, as one
+`Hashed`, where the table's own pass counted none. work-matrix's columns did not move. None ran.
 
 Tests that may be red from `1a6e86248c`: a test that reads `Descriptions::class(i)` as
 `ClassRows` (it gives a `ClassDescription` now; clippy built every target), a test that pins
