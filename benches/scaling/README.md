@@ -54,8 +54,8 @@ ladder prints a program with its `#[Test]` methods, as a `compile` ladder does, 
 `nvs test --mutate` on it. A `reload` ladder prints a program of many files, as a `compile` ladder
 does, with its server's `nvs.toml` as one more `// scaling: file nvs.toml`, and marks one integer
 literal in one file as `/*edit*/ 0`. The tool serves the program, raises that literal and runs `nvs
-reload`; the `program reloaded` record's `checked`, `compiled` and `written` must be the same at every
-size. A ladder that needs Unix
+reload`, then adds a comment line above it and runs `nvs reload` again. Each `program reloaded`
+record's `checked`, `compiled` and `written` must be the same at every size. A ladder that needs Unix
 sockets declares `// requires: unix`, and one that needs a service of `tests/db/compose.yaml`
 declares `// requires: <service>`, as a bench does. A folder's
 `nvs.toml` applies to every ladder in it, as in the bench tree.

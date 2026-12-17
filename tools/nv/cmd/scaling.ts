@@ -1056,6 +1056,17 @@ export function edited(text: string, by: number): string | null {
   return text.slice(0, m.index) + `/*edit*/ ${Number(m[1]) + by}` + text.slice(m.index + m[0].length);
 }
 
+/** `text` with a comment line put above the line of its `EDIT_MARK`, at that line's indent, or null
+ * when it has no mark. The comment names `n`, so no edit of a ramp writes a text an earlier one wrote,
+ * and every line below it moves down by one. */
+export function commented(text: string, n: number): string | null {
+  const m = EDIT_MARK.exec(text);
+  if (!m) return null;
+  const start = text.lastIndexOf("\n", m.index) + 1;
+  const indent = /^[ \t]*/.exec(text.slice(start))![0];
+  return `${text.slice(0, start)}${indent}// comment edit ${n}\n${text.slice(start)}`;
+}
+
 /** The counts of the JSON `program reloaded` record `line` is, or null when it is not one. */
 export function reloadRecord(line: string): Record<string, number> | null {
   if (!line.includes("program reloaded")) return null;
@@ -1081,8 +1092,9 @@ const RECORD_WAIT_MS = 30_000;
 
 /**
  * The program the ladder prints at this size, served by `nvs serve` in its own data folder, then
- * `reps` times: the marked literal raised by one and `nvs reload`. The clock is the fastest
- * `nvs reload`, and the counts are each record's, the largest across the reps.
+ * `reps` times two edits, each followed by `nvs reload`: the marked literal raised by one, then a
+ * comment line put above it. The clock is the fastest `nvs reload`, and the counts are each
+ * record's, the largest across both edits and the reps.
  */
 async function reloadLoad(copy: string, bench: string, opts: Options): Promise<{ counts: Record<string, number>; ns: number }> {
   const program = await generate(copy, bench, opts);
@@ -1104,14 +1116,18 @@ async function reloadLoad(copy: string, bench: string, opts: Options): Promise<{
   const counts: Record<string, number> = Object.fromEntries(RELOAD_COUNTS.map((k) => [k, 0]));
   let ns = Infinity;
   try {
-    for (let i = 0; i < opts.reps; i++) {
+    const edits = Array.from({ length: opts.reps }, (_, i) => [
+      (text: string) => edited(text, 1)!,
+      (text: string) => commented(text, i)!,
+    ]).flat();
+    for (const edit of edits) {
       // The server keeps a window of its last lines, so a new record is told apart by its text: each
       // names the new program's digest.
       const lastRecord = () => server.lines().findLast((l) => reloadRecord(l) !== null);
       const seen = lastRecord();
       const file = marked[0]!;
       const temp = `${file}.tmp`;
-      writeFileSync(temp, edited(readFileSync(file, "utf8"), 1)!);
+      writeFileSync(temp, edit(readFileSync(file, "utf8")));
       renameSync(temp, file);
       const out = await spawnProof([opts.nvs, "--data", data, "reload"], program, TIMEOUT_MS, { unlogged: true });
       if (out.code !== 0) throw new PerfError(`\`nvs reload\` exited ${out.code} on the program ${bench} printed: ${firstLine(out.stderr || out.stdout)}`);
@@ -1134,8 +1150,8 @@ async function reloadLoad(copy: string, bench: string, opts: Options): Promise<{
   return { counts, ns };
 }
 
-/** A program a development server reloads after one body edit: the record's counts, which must not
- * move with the size, and the clock of `nvs reload`. */
+/** A program a development server reloads after one body edit and one comment edit: the record's
+ * counts, which must not move with the size, and the clock of `nvs reload`. */
 const RELOAD: Measure = {
   keys: RELOAD_COUNTS,
   rewrites: true,

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import {
   agrees, AREAS, type Batch, batchSizes, boundsOf, CEILING, clockFlat, compileCounts, COUNT_BOUND, countsAgree, increments, judgeCounts, type Judged, ladderOf, ladderSizes, LSP_URI, lspScript, missingAreas,
   HEADER_VALUE, PEAK_SLACK, PER_CONNECTION, peakGrows, perOpOf, printedFiles, printedInputs, proposed, rebased, roundsPlan, runsPerMutantGrow, serveShape, SHAPED_REQUESTS, slopeOf, START, withBatch, withRounds,
-  edited, reloadRecord, reloadWorkGrows,
+  commented, edited, reloadRecord, reloadWorkGrows,
 } from "../cmd/scaling.ts";
 import { lspFrame } from "../lib/lsp.ts";
 import { ROOT } from "../lib/paths.ts";
@@ -119,6 +119,8 @@ test("a server's peak memory may wander under the slack, and one that rises with
 
 test("a reload ladder raises its marked literal, reads the record's counts, and fails work that moves with the size", () => {
   expect(edited("return /*edit*/ 7;", 1)).toBe("return /*edit*/ 8;");
+  expect(commented("f() {\n    return /*edit*/ 7;\n}", 2)).toBe("f() {\n    // comment edit 2\n    return /*edit*/ 7;\n}");
+  expect(commented("return 7;", 2)).toBeNull();
   expect(edited("return 7;", 1)).toBeNull();
   const line = '{"level":"info","message":"program reloaded","entry":"app.nvs","checked":1,"compiled":1,"reused":440,"written":1}';
   expect(reloadRecord(line)).toEqual({ checked: 1, compiled: 1, written: 1, reused: 440 });
