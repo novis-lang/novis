@@ -245,8 +245,12 @@ descriptor per file.
   properties, methods, hooks, constants and attributes under its id and text hash, the same rows
   merged for the program, one copy of its class graph, and the table of layouts, each layout
   shared by a refcount. A compile lays out only a class whose own rows, or a supertype's, moved,
-  and every class when the class graph moved, so a body edit lays out none. It is freed with the
-  session.
+  and every class when the class graph moved, so a body edit lays out none. It is about 10.8 MB at
+  1,279 classes on the same tree, about 8.4 KB per class, measured as the live bytes its first
+  build leaves. A body edit's build leaves none. It is freed with the session.
+  A reused function's lowered record (`nvs_ir::ir::Stub`) is shared by its kept part, the linked
+  program and the next kept part, and copied only where a link changes it, so a body edit copies
+  none.
   Placed code costs one mapping per source file, rounded to a page, shared by the versions that use
   it and freed when the last one ends, and one call table per program version, one pointer per
   function. On Windows a mapping reserves 64 KiB of address space, so 1,400 files reserve about
