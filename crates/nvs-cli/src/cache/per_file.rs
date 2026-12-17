@@ -216,6 +216,16 @@ impl Pending {
 /// piece already has ([`ByName`]), so keeping them copies no name. Freed when the program's next
 /// compile replaces it, or when `incremental` is `false`.
 ///
+/// **The pieces are a shared base and an overlay** ([`KeptPieces`]). A compile shares the last
+/// base and adds to a copy of the last overlay only the pieces it did not find under their name:
+/// the ones it built, copied under a new name, or found by key. So a body edit inserts its own
+/// file's pieces, not one per function. A name is looked up in the overlay first. A base entry
+/// the program no longer has is never found under a key it does not have, so it is harmless.
+/// The base is built again from every piece once the overlay is a quarter of it, and 64 more.
+/// **Memory:** the overlay, at most a quarter of the base and 64 entries, and the pieces of
+/// functions removed since the base was built, which the base still holds. O(the program),
+/// never O(edits).
+///
 /// **A stopped compile leaves this as it was.** Only a compile that ran to its end replaces it, so
 /// the pieces a stopped compile built are freed with its half-built unit, and none of its code
 /// stays mapped. The next compile reuses what the last finished one
@@ -260,7 +270,7 @@ impl Pending {
 /// addresses per class, per loaded program; the table is the unit's.
 #[derive(Debug, Default)]
 pub(crate) struct Kept {
-    pieces: FxHashSet<ByName>,
+    pieces: KeptPieces,
     entries: FxHashSet<Digest>,
     records: nvs_codegen::pieces::Records,
     reusable: nvs_ir::lower::Reusable,
@@ -329,7 +339,7 @@ impl Kept {
     /// record, each class's layout, the unit's placement, which has the literals the pieces
     /// reach, and each class's description in `unit`.
     fn of(
-        pieces: impl IntoIterator<Item = Arc<Piece>>,
+        pieces: KeptPieces,
         entries: FxHashSet<Digest>,
         records: nvs_codegen::pieces::Records,
         layouts: nvs_codegen::pieces::Layouts,
@@ -339,7 +349,7 @@ impl Kept {
     ) -> Self {
         let _kept = crate::steps::start(crate::steps::Step::Kept);
         Self {
-            pieces: pieces.into_iter().map(ByName).collect(),
+            pieces,
             entries,
             records,
             reusable: nvs_ir::lower::Reusable::default(),
@@ -391,7 +401,13 @@ impl Kept {
     /// How many functions this holds the code of.
     #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
-        self.pieces.len()
+        self.pieces.base.len()
+            + self
+                .pieces
+                .overlay
+                .iter()
+                .filter(|piece| !self.pieces.base.contains(piece.0.name.as_str()))
+                .count()
     }
 
     /// Every literal the kept code reaches, by file: a literal two files reach comes twice.
@@ -404,7 +420,56 @@ impl Kept {
 
     /// The piece kept under `name`.
     fn piece(&self, name: &str) -> Option<&Arc<Piece>> {
-        self.pieces.get(name).map(|kept| &kept.0)
+        self.pieces
+            .overlay
+            .get(name)
+            .or_else(|| self.pieces.base.get(name))
+            .map(|kept| &kept.0)
+    }
+}
+
+/// The kept pieces by name: a base shared between versions, and an overlay of the pieces each
+/// version added since that base was built ([`Kept`]'s *The pieces are a shared base and an
+/// overlay*). An overlay entry replaces a base entry of the same name.
+#[derive(Debug, Default)]
+struct KeptPieces {
+    base: Arc<FxHashSet<ByName>>,
+    overlay: FxHashSet<ByName>,
+}
+
+impl KeptPieces {
+    /// The pieces of the next version: `prior`'s base, and its overlay with `added` in it,
+    /// each `added` piece replacing the entry of its name. Where nothing is kept, or the overlay
+    /// would pass a quarter of the base and 64, a new base of `all` and an empty overlay.
+    fn next(prior: Option<&Self>, added: Vec<Arc<Piece>>, all: Vec<Arc<Piece>>) -> Self {
+        match prior {
+            Some(prior) if (prior.overlay.len() + added.len()) * 4 <= prior.base.len() + 256 => {
+                let mut overlay = FxHashSet::default();
+                overlay.reserve(prior.overlay.len() + added.len());
+                overlay.extend(added.into_iter().map(ByName));
+                for piece in &prior.overlay {
+                    if !overlay.contains(piece.0.name.as_str()) {
+                        overlay.insert(ByName(Arc::clone(&piece.0)));
+                    }
+                }
+                Self {
+                    base: Arc::clone(&prior.base),
+                    overlay,
+                }
+            }
+            _ => Self {
+                base: Arc::new(all.into_iter().map(ByName).collect()),
+                overlay: FxHashSet::default(),
+            },
+        }
+    }
+
+    /// Every piece, base and overlay, a name in both coming twice.
+    fn iter(&self) -> impl Iterator<Item = &Arc<Piece>> {
+        self.overlay
+            .iter()
+            .chain(self.base.iter())
+            .map(|piece| &piece.0)
     }
 }
 
@@ -1865,7 +1930,7 @@ pub(crate) fn warm_list(
             .unwrap_or_default();
         drop(entries);
         Some(Kept::of(
-            arcs,
+            KeptPieces::next(None, Vec::new(), arcs),
             keys.into_iter().collect(),
             records,
             layouts,
@@ -1952,23 +2017,23 @@ fn compile_and_store_with(
     // reused function under. Only a name that misses, as after a rename or with nothing kept,
     // builds the index of every kept and stored piece by key, once per compile.
     let index: std::cell::OnceCell<FxHashMap<[u8; 32], &Arc<Piece>>> = std::cell::OnceCell::new();
-    let find = |name: &str, key: &[u8; 32]| -> Option<&Arc<Piece>> {
+    // The flag says the piece was found under its name among the kept ones, so the next kept
+    // set already has it ([`KeptPieces::next`]).
+    let find = |name: &str, key: &[u8; 32]| -> Option<(&Arc<Piece>, bool)> {
         kept.and_then(|kept| kept.piece(name))
             .filter(|piece| piece.key == *key)
+            .map(|piece| (piece, true))
             .or_else(|| {
                 index
                     .get_or_init(|| {
                         stored_pieces
                             .iter()
-                            .chain(
-                                kept.into_iter()
-                                    .flat_map(|kept| kept.pieces.iter().map(|kept| &kept.0)),
-                            )
+                            .chain(kept.into_iter().flat_map(|kept| kept.pieces.iter()))
                             .map(|piece| (piece.key, piece))
                             .collect()
                     })
                     .get(key)
-                    .copied()
+                    .map(|piece| (*piece, false))
             })
     };
     let prior = kept.map_or(&stored, |kept| &kept.records);
@@ -2064,26 +2129,40 @@ fn compile_and_store_with(
     let mut owned: Vec<Arc<Piece>> = Vec::with_capacity(compiled.keys.len());
     // The address of each piece this compile built, so placement counts the others as reused.
     let mut built: FxHashSet<usize> = FxHashSet::default();
+    // Each piece the kept set does not have under its name: the next kept set adds these alone.
+    let mut added: Vec<Arc<Piece>> = Vec::new();
     for ((name, key), slot) in compiled.keys.iter().zip(slots) {
         let piece = match slot.and_then(|at| fresh.get_mut(at).and_then(Option::take)) {
             Some(piece) => {
                 let piece = Arc::new(piece);
                 built.insert(Arc::as_ptr(&piece).addr());
+                if keep {
+                    added.push(Arc::clone(&piece));
+                }
                 piece
             }
             None => {
-                let found = find(name, key).ok_or(done)?;
-                if *found.name == **name {
+                let (found, named) = find(name, key).ok_or(done)?;
+                if named {
+                    Arc::clone(found)
+                } else if *found.name == **name {
+                    if keep {
+                        added.push(Arc::clone(found));
+                    }
                     Arc::clone(found)
                 } else {
                     nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Copied);
-                    Arc::new(Piece {
+                    let piece = Arc::new(Piece {
                         name: name.to_string(),
                         key: found.key,
                         align: found.align,
                         bytes: Arc::clone(&found.bytes),
                         relocs: Arc::clone(&found.relocs),
-                    })
+                    });
+                    if keep {
+                        added.push(Arc::clone(&piece));
+                    }
+                    piece
                 }
             }
         };
@@ -2198,7 +2277,7 @@ fn compile_and_store_with(
         );
         classes.symbols = symbols;
         Kept::of(
-            owned,
+            KeptPieces::next(kept.map(|kept| &kept.pieces), added, owned),
             known,
             records,
             layouts,
