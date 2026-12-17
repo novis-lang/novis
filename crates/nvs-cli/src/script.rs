@@ -510,13 +510,20 @@ struct Seen<'a> {
 /// probe answers from here, so it `stat`s none of them ([`looks`]): the compare
 /// after the compile `stat`s each again ([`Compiler::moved`]).
 ///
+/// A later trace of the same look takes each of these as found too
+/// ([`Seen::found`]), so a path two traces share is looked at once.
+///
 /// **What it spends:** per round, one path and one stamp per confirmed file, and
-/// one path per missed path and per probe, freed with the round.
+/// one path per missed path and per probe, freed with the round. Under
+/// `validate = "hash"`, one path more per file confirmed by its stamp alone.
 #[derive(Debug, Default)]
 struct Known {
     stamps: HashMap<PathBuf, Stamp>,
     missing: HashSet<PathBuf>,
     answers: HashMap<PathBuf, bool>,
+    /// Under `validate = "hash"`, each file confirmed by an unmoved stamp and not
+    /// read: a later trace of the same look reads it ([`Seen::found`]).
+    unread: HashSet<PathBuf>,
 }
 
 impl Seen<'_> {
@@ -547,6 +554,40 @@ impl Seen<'_> {
                 known.stamps.insert(read.path.clone(), stamp);
             }
             (Some(_), None) => {}
+        }
+    }
+
+    /// What this look already found at the path of `read`: `Some` with the stamp
+    /// it confirmed where an earlier trace of the look found the same digest
+    /// there, or found nothing where `read` found nothing. `None` where the look
+    /// has not confirmed that, and under `validate = "hash"` where only a stamp
+    /// confirmed it.
+    fn found(&self, read: &Read) -> Option<Option<Stamp>> {
+        let known = self.known.as_deref()?;
+        match read.digest {
+            None => known.missing.contains(&read.path).then_some(None),
+            Some(digest) => {
+                let confirmed = self.confirmed.as_deref()?;
+                (confirmed.get(&read.path) == Some(digest.as_bytes())
+                    && !known.unread.contains(&read.path))
+                .then(|| known.stamps.get(&read.path).copied())
+            }
+        }
+    }
+
+    /// Whether an earlier trace of this look found the probe of `probed` giving
+    /// `existed`.
+    fn probed(&self, probed: &Path, existed: bool) -> bool {
+        self.known
+            .as_deref()
+            .is_some_and(|known| known.answers.get(probed) == Some(&existed))
+    }
+
+    /// Records that the file of `read` was confirmed by its stamp alone, under
+    /// `validate = "hash"`.
+    fn unread(&mut self, read: &Read) {
+        if let Some(known) = self.known.as_deref_mut() {
+            known.unread.insert(read.path.clone());
         }
     }
 
@@ -3343,8 +3384,9 @@ impl Compiler {
     /// directory a discovery scan listed, one `exists` per probed path, and a
     /// read or a listing only for a path whose stamp moved (or every one, under
     /// `validate = "hash"`) — per check, and
-    /// once more for each other trace kept for this content when the current
-    /// one moved.
+    /// once more for each path of another trace kept for this content that no
+    /// trace before it in this look found as it has it, when the current one
+    /// moved ([`Seen::found`]).
     ///
     /// It returns the newest stamp it took ([`Sweep`]), which the settle wait
     /// reads instead of a `stat` pass of its own, and `None` where no trace is
@@ -5284,6 +5326,11 @@ fn unlisted(
 /// says, so it is compared with the basis by digest or names, and takes the
 /// basis's stamp. Every other path of `trace` is checked whole.
 ///
+/// A file or probe an earlier trace of the same look already found as `trace`
+/// has it ([`Seen::found`]) takes that finding and is not `stat`ed again. So a
+/// whole look that checks several traces of one content looks at each shared
+/// path once.
+///
 /// Each file this pass found as the trace has it goes into `seen`'s
 /// `confirmed` with the trace's digest: one it left out, one whose stamp did
 /// not move, and one whose text it read and hashed again. A compile then takes
@@ -5319,10 +5366,9 @@ fn describes_the_disk(
             .filter(|was| kept(&was.dir, was.stamp, false))
     };
     let own = basis.is_none();
-    let mut moved = trace
-        .answers
-        .iter()
-        .any(|(probed, existed)| nvs_diagnostics::work::stat(probed).is_ok() != *existed);
+    let mut moved = trace.answers.iter().any(|(probed, existed)| {
+        !seen.probed(probed, *existed) && nvs_diagnostics::work::stat(probed).is_ok() != *existed
+    });
     if !moved {
         seen.answered(&trace.answers);
     }
@@ -5350,11 +5396,20 @@ fn describes_the_disk(
             if !moved {
                 files.push(read.stamp);
             }
+        // A path an earlier trace of this look found as this one has it.
+        } else if let Some(stamp) = seen.found(read) {
+            seen.sweep.saw(stamp, checked);
+            if !moved {
+                files.push(stamp);
+            }
         } else if moved {
             let stamp = stamp_of(&read.path);
             seen.sweep.saw(stamp, checked);
             if stamp.is_some() && stamp == read.stamp {
                 seen.confirm(read, stamp);
+                if validate == Validate::Hash && read.digest.is_some() {
+                    seen.unread(read);
+                }
             }
             outside |= read.digest.is_none() && stamp.is_some();
         } else if let Some(stamp) = unmoved(read, validate, checked, seen) {
