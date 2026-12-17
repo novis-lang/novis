@@ -800,12 +800,12 @@ lowering and the code generator.
 
 **Split:** none.
 
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:1513`: no piece cloned with its code; a reused piece is
+- [x] `crates/nvs-cli/src/cache/per_file.rs:1513`: no piece cloned with its code; a reused piece is
   shared under the name this program uses. The `pieces` step is 139 ms of a 16-copy comment edit
   on Linux, and `place` 176 ms.
   - [x] a piece's bytes and relocations are `Arc` slices, so the rename copies a name alone
   - [x] a kept file's mapping is shared after checking only its moving symbols (`moving`)
-  - [ ] the count of copied pieces joins the work line, with the `placed` item below
+  - [x] the count of copied pieces joins the work line, with the `placed` item below
 - [ ] `crates/nvs-codegen/src/lib.rs:1966` (`into_unit`): the method tables, the entry and shape
   maps and the class descriptions are built over the whole program on every edit, the `bind`
   step, 39 ms on the same edit. They are kept per program and updated for the changed files.
@@ -821,9 +821,9 @@ lowering and the code generator.
   through the placed piece's map. The check `back`'s `declared` test turns green here.
 - [ ] `crates/nvs-codegen/src/lib.rs:2735` (`Classes::define`), moved from stage 5: a body edit
   builds no descriptor and no `layout_digest` for a class whose file did not move.
-- [ ] `crates/nvs-diagnostics/src/work.rs:40`: the kinds the check `placed` reads beside work-matrix's
+- [x] `crates/nvs-diagnostics/src/work.rs:40`: the kinds the check `placed` reads beside work-matrix's
   `placed_files` (copied pieces, rebuilt map and call-table rows) join the count line now.
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:1156`: the two tests of the check `placed`, beside
+- [x] `crates/nvs-cli/tests/incremental_reload.rs:1156`: the two tests of the check `placed`, beside
   `a_body_edit_places_only_its_own_file`. Then `cargo test --test incremental_reload a_body_edit_` once.
 - [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:191`: the bytes of the
   maps and call table. Then `bun nv rules --render`.
@@ -906,23 +906,23 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 6 is under way, build and clippy green. Pieces share their code (`f56dba21ae`), a kept
-file is shared after checking only its `moving` symbols (`47a4a9f9b9`), and the call table is
-kept in `Placement` and written per changed file (`e485c1f1f2`): every function has a slot
-(`FileCode::own`), `refs` counts the files that read or fill each slot, and only `symbols`
-rows (descriptors, wire contracts, base numbers) are resolved every version. `slots` and
-`names` are `Arc`s. The last slice is not timed yet.
+Stage 6 is under way, build and clippy green. Pieces share their code, a kept file is shared
+after checking its `moving` symbols, and the call table is written per changed file; only
+`symbols` rows are resolved every version. `Kept` holds each piece as an `Arc` by name
+(`7d7425c872`), so a body edit copies none. The work line has `copied` and `rows` after
+`cloned`; `rows` counts the `lines` and `addresses` entries and the call-table rows written.
+Nothing since `e485c1f1f2` is timed; before it, 16 copies, Windows: served median 561 ms,
+`place` 50 ms (`content_of` 18, `addresses` 10, `lines` 5, `calls_table` 5).
 
-Before it, 16 copies, comment edit, release, Windows: served median 561 ms; `place` 50 ms
-(`lines` 5, `Placement::after` 5, `content_of` 18, `addresses`/`by_name` rows 10,
-`calls_table` 5). After it, `a_body_edit_` and `every_reused_function_equals_` ran once:
-green but `declared`, red until `declare_all`.
+`a_body_edit_` ran once after `7d7425c872`: 13 green, two red by design: `declared` (48 at 20
+files) and the `rows` test (133 at 20 files).
 
-The sweep's nightly reds (run `49812671706` on `b0e86ef59c`) predate `4e44743ab8`, which
-restated `start_cost`'s cold `code refs` bounds; the third is the conformance timeout below.
+The sweep's nightly reds (run `49812671706` on `b0e86ef59c`, still the newest CI run): both
+`tests` jobs fail `start_cost.rs:630`, the bound `4e44743ab8` restated; the third is the
+conformance timeout below, in that run alone. Run `49705229705` on the same commit also failed
+`release_soak` on macOS cost guards, unnamed by the sweep; the gate looks if it recurs.
 Stage only yours: other sessions' `parse_cache.rs`, `emit.rs`, `source.rs` are uncommitted.
-`cargo fmt --check` names seven files this session did not edit (`back_end.rs`, `main.rs`,
-`graph.rs` among them); the gate's `ci --check` will name them.
+`cargo fmt --check` names seven files this session did not edit; the gate's `ci --check` will.
 
 ### Next
 
@@ -936,9 +936,8 @@ they read its per-program maps. Re-find each anchor with `bun nv peek --locate <
   below: the unit could find a function through its file's `own` slot and the table, in place of
   a string map. `content_of` could be skipped for a file whose pieces are the same `Arc`s as
   last round. `symbols` rows stay O(classes) until descriptors are shared (`Classes::define`).
-  Then the `copied` and `rows` work kinds join the line, counted where `calls_table` writes or
-  empties a row and where `compile_and_store` clones a reused `Piece` (it still clones the
-  name and two `Arc`s per reused function), and the `placed` check's two tests are written.
+  The `lines` map could be kept in `Placement` and rebuilt only for the files whose functions
+  moved. The `rows` test turns green when all three are per changed file.
 - [ ] `crates/nvs-codegen/src/lib.rs:1892` (`Descriptors::bind`, the `bind` step, 46 ms): `format!("{declaring}::{method}")`
   per method row per round is the first thing to read.
 
@@ -962,6 +961,13 @@ What earlier sessions read for the moved items:
   unit's code addresses at `finish`, so a descriptor is shared only once the reused pieces keep
   their addresses (the first item). Take a cheap step first: skip `layout_digest` where the IR
   class is the same `Arc` the last round had, or key it by the class's file hash.
+
+Tests that may be red from `7d7425c872`: a test that compares a `--count` line, a `work:` line
+or a record's field list whole, since `copied= rows=` now follow `cloned=` (`check_command`,
+the `reload.rs` unit test and `work.rs`'s own tests were updated, not run), a unit test that
+builds a `Kept` from owned `Piece`s or reads `Kept::pieces` by key (it is by name now), and a
+work-matrix column check if a new column is judged before stage 8 makes it flat.
+`a_body_edit_rebuilds_only_its_own_files_maps_and_call_table_rows` is red by design.
 
 Tests that may be red from `82ca2bb66b`: a test that compares a function's `stub` by pointer
 or builds a `Function` with `stub: Some(Box::new(..))` (it is an `Arc` now; `load_view.rs`
