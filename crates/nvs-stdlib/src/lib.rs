@@ -304,7 +304,7 @@ pub fn core_slot(class: &str, field: &str) -> Option<usize> {
 
 /// Every class's and enum's `Core\Reflect` description, written into a unit's
 /// table once before it is shared. `nvs-codegen` calls it from both builders.
-pub use reflect::build_descriptions;
+pub use reflect::{build_descriptions, build_descriptions_sharing};
 
 /// The checker's question about a `Core` class's identity: whether a value can
 /// be an instance of one at all, which is what `nvs_types` admits a written

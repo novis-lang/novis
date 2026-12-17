@@ -4086,6 +4086,7 @@ impl ClassTable {
             desc.description = descriptions
                 .class(index)
                 .expect("one description per class")
+                .rows()
                 .info;
         }
         self.descriptions = Some(descriptions);

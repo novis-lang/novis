@@ -936,6 +936,16 @@ impl ScriptFn {
 }
 
 impl Unit {
+    /// Every class's `Core\Reflect` description, by class index, for the next unit of the
+    /// same program to share where a class did not change ([`Descriptors::into_unit_sharing`]).
+    /// Empty before the descriptions are built, which no finished unit is.
+    #[must_use]
+    pub fn class_descriptions(&self) -> &[Arc<nvs_runtime::descriptions::ClassDescription>] {
+        self.classes
+            .descriptions()
+            .map_or(&[], nvs_runtime::descriptions::Descriptions::classes)
+    }
+
     /// Every extension class the unit calls a method of, sorted and each once. The emitter adds
     /// each class as it writes the call, so this costs no pass over the program. `nvs serve`
     /// reads it to load the built-in components a program calls before it accepts
@@ -1969,7 +1979,19 @@ impl Descriptors {
     /// fallback, which is a wrong answer rather than a failure, and no caller
     /// should be able to reach it by forgetting a call.
     #[must_use]
-    pub fn into_unit(mut self, code: Box<dyn Placed>) -> Unit {
+    pub fn into_unit(self, code: Box<dyn Placed>) -> Unit {
+        self.into_unit_sharing(code, &[])
+    }
+
+    /// [`Self::into_unit`], sharing each class's description from `prior`, the last unit's
+    /// [`Unit::class_descriptions`], where the class is unchanged
+    /// ([`nvs_stdlib::build_descriptions_sharing`]).
+    #[must_use]
+    pub fn into_unit_sharing(
+        mut self,
+        code: Box<dyn Placed>,
+        prior: &[Arc<nvs_runtime::descriptions::ClassDescription>],
+    ) -> Unit {
         self.bind(code.as_ref());
         // Each label and shape moves into the unit, and only the entry map's key is a copy.
         let functions = std::mem::take(&mut self.functions);
@@ -1985,7 +2007,7 @@ impl Descriptors {
         }
         let calls = code.calls();
         self.classes.table.keep_code(Arc::new(code));
-        nvs_stdlib::build_descriptions(&mut self.classes.table);
+        nvs_stdlib::build_descriptions_sharing(&mut self.classes.table, prior);
         Unit {
             classes: std::sync::Arc::new(self.classes.table),
             entries,

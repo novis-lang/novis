@@ -36,12 +36,14 @@
 //! No slot holds an array, because an array read writes its borrow flag. A
 //! roster's rows are a `Vec` beside the description instead, and a roster
 //! member builds the array it returns from them. No slot holds an address
-//! either: a description holds its class's index in the unit's table and the
-//! table's stamp, and a member reads the rows through the calling request's
-//! own table. A copy made by the graph copy keeps both numbers, so it reads the
-//! same rows in the same unit, and a copy that outlived a reload throws a
-//! `LogicError` ([`another_unit`]), because its index would name another
-//! class. A pointer would dangle there instead.
+//! either: a description holds its class's index in the unit's table and its
+//! own stamp, and a member reads the rows through the calling request's own
+//! table. A copy made by the graph copy keeps both numbers, so it reads the
+//! same rows in the same unit. A new unit shares the description of each class
+//! whose index and rows did not change ([`build_descriptions_sharing`]), so a
+//! copy that outlived a reload reads such a class still. For any other class
+//! it throws a `LogicError` ([`another_unit`]), because its index would name
+//! another class. A pointer would dangle there instead.
 //!
 //! A `Core` class's descriptor is the process's and in no unit's table, so
 //! `forObject` on a `Core` instance builds its description per call, with
@@ -2144,19 +2146,42 @@ impl Maker for Mortal {
 /// builds by hand calls it too, or every `Core\Reflect` door onto a class of it
 /// is a contained `FATAL`.
 pub fn build_descriptions(table: &mut nvs_runtime::ClassTable) {
+    build_descriptions_sharing(table, &[]);
+}
+
+/// [`build_descriptions`], sharing each class's description from `prior`, the
+/// last unit's list, where the class is at the same index and its
+/// [`description_key`] is the same. A shared description is taken as it is: no
+/// row, string or stamp is made again
+/// (`nvs_runtime::descriptions`' § *an unchanged class shares its description
+/// with the last unit*). With `prior` empty, every class is built.
+pub fn build_descriptions_sharing(
+    table: &mut nvs_runtime::ClassTable,
+    prior: &[std::sync::Arc<nvs_runtime::descriptions::ClassDescription>],
+) {
     let stamp = nvs_runtime::descriptions::next_stamp();
     let mut arena = nvs_runtime::descriptions::ImmortalArena::new();
     let (classes, enums) = {
-        let mut make = Immortal(&mut arena);
         let names: &nvs_runtime::ClassTable = table;
         let named = |id: nvs_runtime::ClassId| names.desc_by_id(id).map(ClassDesc::name);
+        let mut key = Vec::new();
         let classes = (0..table.len())
             .filter_map(|index| table.class_at(index).map(|desc| (index, desc)))
-            .map(|(index, desc)| {
-                let index = i64::try_from(index).expect("a unit has fewer than `i64::MAX` classes");
-                class_rows(desc, index, stamp, &mut make, &named)
+            .map(|(at, desc)| {
+                let index = i64::try_from(at).expect("a unit has fewer than `i64::MAX` classes");
+                let digest = description_key(desc, index, &named, &mut key);
+                if let Some(shared) = prior.get(at).filter(|last| *last.key() == digest) {
+                    return std::sync::Arc::clone(shared);
+                }
+                let stamp = nvs_runtime::descriptions::next_stamp();
+                let mut own = nvs_runtime::descriptions::ImmortalArena::new();
+                let rows = class_rows(desc, index, stamp, &mut Immortal(&mut own), &named);
+                std::sync::Arc::new(nvs_runtime::descriptions::ClassDescription::new(
+                    stamp, digest, own, rows,
+                ))
             })
             .collect();
+        let mut make = Immortal(&mut arena);
         let enums = table
             .enums()
             .iter()
@@ -2171,6 +2196,102 @@ pub fn build_descriptions(table: &mut nvs_runtime::ClassTable) {
     table.set_descriptions(nvs_runtime::descriptions::Descriptions::new(
         stamp, arena, classes, enums,
     ));
+}
+
+/// The digest of everything [`class_rows`] reads of `desc` at `index`, with
+/// `named` giving a declaring class's name, written through `scratch`.
+///
+/// Two classes with the same key get the same rows, apart from the stamp, so a
+/// description under this key can be shared. Every string is written with its
+/// length first, so two lists of strings never run together, and each
+/// attach site's payload value is written as its debug text.
+fn description_key<'t>(
+    desc: &ClassDesc,
+    index: i64,
+    named: &dyn Fn(nvs_runtime::ClassId) -> Option<&'t str>,
+    scratch: &mut Vec<u8>,
+) -> [u8; 32] {
+    use std::io::Write as _;
+    fn text(out: &mut Vec<u8>, text: &str) {
+        out.extend_from_slice(&(text.len() as u64).to_le_bytes());
+        out.extend_from_slice(text.as_bytes());
+    }
+    fn count(out: &mut Vec<u8>, count: usize) {
+        out.extend_from_slice(&(count as u64).to_le_bytes());
+    }
+    let out = scratch;
+    out.clear();
+    out.extend_from_slice(b"nvs class description");
+    out.extend_from_slice(&index.to_le_bytes());
+    text(out, desc.name());
+    count(out, desc.field_count());
+    for slot in 0..desc.field_count() {
+        let Some(name) = desc.field_name(slot) else {
+            out.push(0);
+            continue;
+        };
+        out.push(1);
+        text(out, name);
+        match desc.field_type(slot) {
+            Some(ty) => {
+                out.push(1);
+                text(out, ty);
+            }
+            None => out.push(0),
+        }
+        out.extend_from_slice(&[
+            u8::from(desc.hook_row(name, false).is_some()),
+            u8::from(desc.hook_row(name, true).is_some()),
+            u8::from(desc.field_is_public(slot)),
+            u8::from(desc.field_is_lateinit(slot)),
+            u8::from(desc.field_is_readonly(slot)),
+        ]);
+    }
+    count(out, desc.method_count());
+    for at in 0..desc.method_count() {
+        let Some(row) = desc.method_at(at) else {
+            out.push(0);
+            continue;
+        };
+        out.push(1);
+        text(out, &row.name);
+        out.push(u8::from(row.public));
+        out.extend_from_slice(&row.arity.to_le_bytes());
+        count(out, row.param_names.len());
+        for name in row.param_names.iter() {
+            text(out, name);
+        }
+        count(out, row.param_types.len());
+        for ty in row.param_types.iter() {
+            text(out, ty);
+        }
+        text(out, row.declaring.and_then(named).unwrap_or(desc.name()));
+    }
+    count(out, desc.constants().len());
+    for constant in desc.constants() {
+        text(out, &constant.name);
+        out.push(u8::from(constant.public));
+        out.push(u8::from(matches!(
+            constant.value,
+            nvs_runtime::ConstantValue::Opaque
+        )));
+    }
+    count(out, desc.attributes().len());
+    for attribute in desc.attributes() {
+        text(out, &attribute.name);
+        text(out, &attribute.member);
+        text(out, &attribute.parameter);
+        count(out, attribute.fields.len());
+        for (name, value) in &attribute.fields {
+            text(out, name);
+            let start = out.len();
+            out.extend_from_slice(&0_u64.to_le_bytes());
+            write!(out, "{value:?}").expect("a `Vec` takes every write");
+            let len = (out.len() - start - 8) as u64;
+            out[start..start + 8].copy_from_slice(&len.to_le_bytes());
+        }
+    }
+    *blake3::hash(out).as_bytes()
 }
 
 /// The description of one class and the rows of every roster.
@@ -2456,7 +2577,26 @@ fn another_unit(owner: &str, member: &str) -> Fault {
     )
 }
 
-/// The calling unit's descriptions, checked against `stamp`.
+/// The calling unit's description of the class at the index `class`, checked
+/// against `stamp`, the description's own.
+fn unit_class<'a>(
+    ctx: &'a nvs_runtime::Ctx,
+    class: Value,
+    stamp: Value,
+    owner: &str,
+    member: &str,
+) -> Result<&'a nvs_runtime::descriptions::ClassDescription, Fault> {
+    let index = class.as_int().and_then(|index| usize::try_from(index).ok());
+    ctx.unit_table()
+        .and_then(nvs_runtime::ClassTable::descriptions)
+        .zip(index)
+        .and_then(|(descriptions, index)| descriptions.class(index))
+        .filter(|class| stamp.as_uint() == Some(class.stamp()))
+        .ok_or_else(|| another_unit(owner, member))
+}
+
+/// The calling unit's descriptions, checked against `stamp`, an enum
+/// description's.
 fn unit_descriptions<'a>(
     ctx: &'a nvs_runtime::Ctx,
     stamp: Value,
@@ -2511,13 +2651,7 @@ fn rows_of<'a>(
         };
         return Ok(Rows::Core(std::mem::ManuallyDrop::new(rows)));
     }
-    let descriptions = unit_descriptions(ctx, stamp, owner, member)?;
-    class
-        .as_int()
-        .and_then(|index| usize::try_from(index).ok())
-        .and_then(|index| descriptions.class(index))
-        .map(Rows::Unit)
-        .ok_or_else(|| another_unit(owner, member))
+    unit_class(ctx, class, stamp, owner, member).map(|class| Rows::Unit(class.rows()))
 }
 
 /// The roster numbers a [`nvs_runtime::RosterKey`] carries, one per member
@@ -2577,8 +2711,9 @@ fn roster_key(
             at,
         });
     }
-    let unit = unit_descriptions(ctx, stamp, owner, member)?.stamp();
-    let class = crate::instance::slot(receiver, slots.0)
+    let index = crate::instance::slot(receiver, slots.0);
+    let unit = unit_class(ctx, index, stamp, owner, member)?.stamp();
+    let class = index
         .as_int()
         .and_then(|index| u64::try_from(index).ok())
         .ok_or_else(|| another_unit(owner, member))?;
@@ -5593,7 +5728,7 @@ mod tests {
         let info = classes
             .descriptions()
             .and_then(|descriptions| descriptions.class(0))
-            .map(|rows| rows.attributes[0].info)
+            .map(|class| class.rows().attributes[0].info)
             .expect("`Page` is described with one attach site");
 
         let name = attribute_text(
@@ -8610,6 +8745,46 @@ mod tests {
         unsafe {
             drop(OwnedValue::from_raw(copy));
         }
+    }
+
+    /// A new unit shares the description of a class that did not change, and
+    /// builds a new one for a class whose rows changed or whose index moved.
+    #[test]
+    fn a_new_unit_shares_only_the_descriptions_of_unchanged_classes() {
+        let mut last = ClassTable::new();
+        last.define("Post", &["title"], &[]);
+        last.define("User", &["name"], &[]);
+        last.define("Tag", &["label"], &[]);
+        let last = described(last);
+        let prior = last.descriptions().expect("described").classes();
+
+        let mut next = ClassTable::new();
+        next.define("Post", &["title"], &[]);
+        next.define("User", &["name", "email"], &[]);
+        next.define("Note", &["label"], &[]);
+        super::build_descriptions_sharing(&mut next, prior);
+        let shared = next.descriptions().expect("described").classes();
+
+        assert!(
+            std::sync::Arc::ptr_eq(&shared[0], &prior[0]),
+            "`Post` did not change, so its description is the last unit's"
+        );
+        assert!(
+            !std::sync::Arc::ptr_eq(&shared[1], &prior[1]),
+            "`User` has a new property, so its description is built again"
+        );
+        assert!(
+            !std::sync::Arc::ptr_eq(&shared[2], &prior[2]),
+            "index 2 names another class, so its description is built again"
+        );
+        assert_ne!(shared[1].stamp(), prior[1].stamp());
+        assert_eq!(
+            next.class_at(0)
+                .and_then(nvs_runtime::ClassDesc::description)
+                .map(Value::bits),
+            Some(prior[0].rows().info.bits()),
+            "the descriptor points at the shared description"
+        );
     }
 
     /// The symbol behind the member the checker folds. No program reaches it,

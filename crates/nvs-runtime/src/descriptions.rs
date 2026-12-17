@@ -23,22 +23,38 @@
 //!
 //! # Decision: a description names its rows by index and by stamp
 //!
-//! No slot holds an address. A description holds its class's index in the
-//! table and the table's [`Descriptions::stamp`], and a member finds the rows
+//! No slot holds an address. A class's description holds its index in the
+//! table and its own [`ClassDescription::stamp`], and a member finds the rows
 //! through the calling request's own table. A copy of a description, sent to a
 //! task or kept past a reload, keeps both numbers. When the stamp is not the
-//! calling unit's, the member throws, because the index would name another
-//! class. Stamp `0` is never handed out: it marks a description built per call,
-//! for a `Core` class that no unit table describes.
+//! one of the class at that index in the calling unit, the member throws,
+//! because the index would name another class. An enum's description carries
+//! the table's [`Descriptions::stamp`] the same way. Stamp `0` is never handed
+//! out: it marks a description built per call, for a `Core` class that no unit
+//! table describes.
 //!
-//! **What it spends:** the bytes of every description, row and string, in
-//! chunks of [`CHUNK`] bytes, held once per process for each loaded unit and
-//! freed with its table. The last chunk's unused tail is at most one chunk per
-//! unit. [`ImmortalArena::bytes`] counts the bytes written.
+//! # Decision: an unchanged class shares its description with the last unit
+//!
+//! A class's description lives in its own [`ClassDescription`], behind an
+//! `Arc`, with its own arena. The builder is handed the last unit's list, and
+//! a class at the same index whose [`ClassDescription::key`] is the same takes
+//! the last unit's description as it is: no row, string or stamp is made
+//! again. The key is a digest of everything the rows say and the index, so a
+//! shared description says exactly what a new one would. A copy kept past a
+//! reload still works for such a class, because its stamp is still the one at
+//! its index. An arena of its own per class is what keeps a shared description
+//! from holding the last unit's other rows alive.
+//!
+//! **What it spends:** the bytes of every description, row and string, held
+//! once per process for each loaded unit and freed with the last table that
+//! shares it, plus 32 bytes of key per class. A class's arena starts with a
+//! small chunk and doubles up to [`CHUNK`], so the unused tail is at most the
+//! last chunk per class. [`ImmortalArena::bytes`] counts the bytes written.
 
 use std::alloc::{Layout, alloc, dealloc, handle_alloc_error};
 use std::fmt;
 use std::ptr::NonNull;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::object::{
@@ -61,12 +77,14 @@ pub fn next_stamp() -> u64 {
 
 /// The memory every immortal description, row and string of one unit lives in.
 ///
-/// Each value is cut from a chunk of [`CHUNK`] bytes, and every chunk is freed
-/// when the arena is dropped. No value is freed alone, because each is immortal.
-/// So a unit's thousands of rows cost one allocation per chunk, not one per
-/// value. The arena is owned by [`Descriptions`], which the unit's table owns,
-/// so the bytes live exactly as long as every descriptor a request of that unit
-/// can reach.
+/// Each value is cut from a chunk, and every chunk is freed when the arena is
+/// dropped. No value is freed alone, because each is immortal. The first chunk
+/// is [`FIRST_CHUNK`] bytes and each next one doubles, up to [`CHUNK`]. So a
+/// class's thousands of rows cost one allocation per chunk, not one per value,
+/// and a small class wastes at most a small chunk's tail. The arena is owned by
+/// a [`ClassDescription`] or by [`Descriptions`], which the unit's table owns,
+/// so the bytes live exactly as long as every descriptor a request of a unit
+/// that shares them can reach.
 #[derive(Default)]
 pub struct ImmortalArena {
     chunks: Vec<(NonNull<u8>, Layout)>,
@@ -75,8 +93,13 @@ pub struct ImmortalArena {
     bytes: usize,
 }
 
-/// The size of one chunk. A value larger than this gets a chunk of its own size.
+/// The largest size of one chunk. A value larger than this gets a chunk of its
+/// own size.
 pub const CHUNK: usize = 64 * 1024;
+
+/// The size of an arena's first chunk, which is enough for a small class's
+/// description and rows.
+pub const FIRST_CHUNK: usize = 1024;
 
 /// The alignment every chunk starts at, which is enough for a string header
 /// and for an object header.
@@ -133,7 +156,11 @@ impl ImmortalArena {
                 NonNull::new_unchecked(base.as_ptr().add(at))
             }
         } else {
-            let layout = Layout::from_size_align(size.max(CHUNK), CHUNK_ALIGN)
+            let next = self
+                .chunks
+                .last()
+                .map_or(FIRST_CHUNK, |(_, layout)| (layout.size() * 2).min(CHUNK));
+            let layout = Layout::from_size_align(size.max(next), CHUNK_ALIGN)
                 .expect("a description's size is far below `isize::MAX`");
             #[expect(
                 unsafe_code,
@@ -291,11 +318,86 @@ pub struct EnumRows {
     pub cases: Vec<(Value, Value)>,
 }
 
-/// Every description of one unit, and the arena they live in.
+/// One class's description, its rows and the arena they live in, which units
+/// share while the class's [`Self::key`] stays the same.
+#[derive(Debug)]
+pub struct ClassDescription {
+    stamp: u64,
+    key: [u8; 32],
+    rows: ClassRows,
+    // Declared last, so it is dropped after every row that points into it.
+    arena: ImmortalArena,
+}
+
+/// A class's description crosses threads on its own, because the next unit's
+/// table shares it with the last one's, and the code that keeps it between
+/// two compiles may run on another thread.
+///
+/// Every value here is immortal and is never written after it is built: a
+/// retain and a release compare its count and write nothing, and no member
+/// writes a slot (`crate::object`'s § *An immortal instance is on no list at
+/// all*). Every string and object is in this description's own arena, which
+/// the `Arc` keeps alive, and each object's class word names a `Core`
+/// descriptor the process keeps for its lifetime. So no pointer here addresses
+/// a unit's table.
+#[expect(
+    unsafe_code,
+    reason = "frozen immortal values in an arena this value owns; the paragraph above is \
+              the argument"
+)]
+// SAFETY: see the doc comment above.
+unsafe impl Send for ClassDescription {}
+
+#[expect(
+    unsafe_code,
+    reason = "shared reads of frozen immortal values, on `Send`'s argument above"
+)]
+// SAFETY: as `Send` above. `&ClassDescription` exposes reads only.
+unsafe impl Sync for ClassDescription {}
+
+impl ClassDescription {
+    /// The description `rows`, every value in `arena`, built under `stamp`
+    /// from inputs whose digest is `key`.
+    #[must_use]
+    pub const fn new(stamp: u64, key: [u8; 32], arena: ImmortalArena, rows: ClassRows) -> Self {
+        Self {
+            stamp,
+            key,
+            rows,
+            arena,
+        }
+    }
+
+    /// The stamp every row here carries.
+    #[must_use]
+    pub const fn stamp(&self) -> u64 {
+        self.stamp
+    }
+
+    /// The digest of everything the rows say, and of the class's index.
+    #[must_use]
+    pub const fn key(&self) -> &[u8; 32] {
+        &self.key
+    }
+
+    /// The description and its rows.
+    #[must_use]
+    pub const fn rows(&self) -> &ClassRows {
+        &self.rows
+    }
+
+    /// How many bytes the rows and strings here take.
+    #[must_use]
+    pub const fn bytes(&self) -> usize {
+        self.arena.bytes()
+    }
+}
+
+/// Every description of one unit, and the arena of its enums' descriptions.
 #[derive(Debug)]
 pub struct Descriptions {
     stamp: u64,
-    classes: Vec<ClassRows>,
+    classes: Vec<Arc<ClassDescription>>,
     enums: Vec<EnumRows>,
     // Declared last, so it is dropped after every row that points into it.
     arena: ImmortalArena,
@@ -303,12 +405,12 @@ pub struct Descriptions {
 
 impl Descriptions {
     /// The descriptions of one unit: `classes` by class index and `enums` by
-    /// enum index, every value in `arena`, all built under `stamp`.
+    /// enum index, every enum's value in `arena` and built under `stamp`.
     #[must_use]
     pub const fn new(
         stamp: u64,
         arena: ImmortalArena,
-        classes: Vec<ClassRows>,
+        classes: Vec<Arc<ClassDescription>>,
         enums: Vec<EnumRows>,
     ) -> Self {
         Self {
@@ -319,7 +421,7 @@ impl Descriptions {
         }
     }
 
-    /// The stamp every description here carries.
+    /// The stamp every enum's description here carries.
     #[must_use]
     pub const fn stamp(&self) -> u64 {
         self.stamp
@@ -327,8 +429,14 @@ impl Descriptions {
 
     /// The class at `index`, or `None` past the last one.
     #[must_use]
-    pub fn class(&self, index: usize) -> Option<&ClassRows> {
-        self.classes.get(index)
+    pub fn class(&self, index: usize) -> Option<&ClassDescription> {
+        self.classes.get(index).map(|class| &**class)
+    }
+
+    /// Every class's description, by class index, for the next unit to share.
+    #[must_use]
+    pub fn classes(&self) -> &[Arc<ClassDescription>] {
+        &self.classes
     }
 
     /// The enum at `index`, or `None` past the last one.
@@ -337,10 +445,16 @@ impl Descriptions {
         self.enums.get(index)
     }
 
-    /// How many bytes every description, row and string here takes.
+    /// How many bytes every description, row and string here takes, a shared
+    /// class's included.
     #[must_use]
-    pub const fn bytes(&self) -> usize {
+    pub fn bytes(&self) -> usize {
         self.arena.bytes()
+            + self
+                .classes
+                .iter()
+                .map(|class| class.bytes())
+                .sum::<usize>()
     }
 }
 

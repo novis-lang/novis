@@ -247,6 +247,12 @@ impl Pending {
 /// call table, and each source file's code by its content, so the next compile shares every
 /// file whose code did not move. **Memory:** one string and one word per slot, and one handle
 /// per source file, per loaded program.
+///
+/// **And each class's `Core\Reflect` description** in the unit in force, by class index, so the
+/// next unit shares every class's description that did not change
+/// ([`nvs_codegen::Descriptors::into_unit_sharing`]). **Memory:** one pointer per class, per
+/// loaded program; the descriptions are the unit's, and only the replaced unit's unchanged
+/// ones outlive it, inside the unit that shares them.
 #[derive(Debug, Default)]
 pub(crate) struct Kept {
     pieces: FxHashSet<ByName>,
@@ -255,18 +261,20 @@ pub(crate) struct Kept {
     reusable: nvs_ir::lower::Reusable,
     layouts: nvs_codegen::pieces::Layouts,
     placement: Placement,
+    described: Vec<Arc<nvs_runtime::descriptions::ClassDescription>>,
 }
 
 impl Kept {
     /// The pieces `pieces` gives, by name, in the store's entries `entries`, with each function's
-    /// record, each class's layout and the unit's placement, which has the literals the pieces
-    /// reach.
+    /// record, each class's layout, the unit's placement, which has the literals the pieces
+    /// reach, and each class's description in `unit`.
     fn of(
         pieces: impl IntoIterator<Item = Arc<Piece>>,
         entries: FxHashSet<Digest>,
         records: nvs_codegen::pieces::Records,
         layouts: nvs_codegen::pieces::Layouts,
         placement: Placement,
+        unit: &nvs_codegen::Unit,
     ) -> Self {
         let _kept = crate::steps::start(crate::steps::Step::Kept);
         Self {
@@ -276,6 +284,7 @@ impl Kept {
             reusable: nvs_ir::lower::Reusable::default(),
             layouts,
             placement,
+            described: unit.class_descriptions().to_vec(),
         }
     }
 
@@ -1737,6 +1746,7 @@ pub(crate) fn warm_list(
             records,
             layouts,
             placement.unwrap_or_default(),
+            &unit,
         ))
     } else {
         None
@@ -1980,7 +1990,8 @@ pub(crate) fn compile_and_store(
     let layouts = keep.then(|| descriptors.layouts().clone());
     drop(copies);
     let unit = crate::steps::timed(crate::steps::Step::Bind, || {
-        descriptors.into_unit(Box::new(loaded))
+        let prior = kept.map_or(&[][..], |kept| &kept.described);
+        descriptors.into_unit_sharing(Box::new(loaded), prior)
     });
     let kept = layouts.map(|layouts| {
         let _kept = crate::steps::start(crate::steps::Step::Kept);
@@ -1990,6 +2001,7 @@ pub(crate) fn compile_and_store(
             records,
             layouts,
             placement.unwrap_or_default(),
+            &unit,
         )
     });
     // Freed here and not at the return, so the step times name what freeing costs.

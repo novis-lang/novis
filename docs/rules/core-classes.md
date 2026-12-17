@@ -2228,10 +2228,14 @@ built during a request, and a request learns nothing from it, not even a first-c
 
 No word two cores can reach is ever written, so a description holds no array, since an array read
 writes its borrow flag, and no address. Each slot is a scalar or an immortal string. A roster's rows
-live beside the description, and the description holds its class's index in the unit's table and the
-table's stamp. A member reads the rows through the calling request's own table, and a description
-whose stamp is not that table's, such as a copy that outlived a reload, throws a `LogicError`, because
-its index would name another class. A copy sent to a task keeps both numbers and reads the same rows.
+live beside the description, and the description holds its class's index in the unit's table and its
+own stamp. A member reads the rows through the calling request's own table, and a description whose
+stamp is not the one of the class at its index there throws a `LogicError`, because its index would
+name another class. A copy sent to a task keeps both numbers and reads the same rows. A unit shares
+the last unit's description of each class whose index and rows did not change, stamp and all, so a
+copy that outlived a reload still reads its class when that class did not change, and throws when it
+did. **Cost:** a digest of each class's rows per new unit, 32 bytes per class, and one arena per class
+in place of one per unit; an unchanged class makes no row and no string.
 A `Core` class's descriptor is in no unit's table, so `forObject` on a `Core` instance builds its
 description per call, with stamp `0`.
 
