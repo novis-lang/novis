@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-ir/src/ir.rs, crates/nvs-codegen/src/emit.rs, crates/nvs-runtime/src/source.rs, crates/nvs-cli/src/cache/per_file/record.rs, docs/rules/errors/a-record-names-where-it-was-produced.md, crates/nvs-cli/tests/incremental_reload.rs]
   - id: 4
     title: "the front end's whole-program steps run per changed file"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/main.rs, crates/nvs-cli/src/cache.rs, crates/nvs-cli/src/cache/per_file/record.rs, crates/nvs-lsp/src/graph.rs, crates/nvs-lsp/src/file_key.rs, docs/rules/ide/one-change-graph-answers-every-caller.md]
   - id: 5
     title: "layouts, descriptors, declarations and the lowering's reuse are folds per changed file"
@@ -69,7 +69,7 @@ checks:
     run: [bun, nv, work-matrix, --copies, "1,16", --max-flat, "run,test,check"]
     timeout: 3600
   - id: flat-watch
-    stage: 4
+    stage: 6
     name: "a watched pass after a one-file body or comment edit does the same work at 1 and 16 copies"
     run: [bun, nv, work-matrix, --copies, "1,16", --max-flat, watch]
     timeout: 3600
@@ -701,7 +701,7 @@ named was not taken: the step times name every step but that one.
     are the same; the graph keeps the last surfaces with a copy of its class graph (`b90ce371b5`)
   - [x] `a_body_edit_builds_the_surfaces_of_its_own_file_alone` green, run once
   - [x] the rule says what it spends, as a shape; the measured bytes go with the last item
-- [ ] `crates/nvs-cli/src/main.rs` (`watch_program_tests`): a pass of `nvs test --watch` reads and
+- [x] `crates/nvs-cli/src/main.rs` (`watch_program_tests`): a pass of `nvs test --watch` reads and
   parses only the files that moved. On the work-matrix tree, `watch body` parses 88 / 1288 and reads
   86 / 1286, where `serve body` parses 1. one-back-end moved the check `flat-watch` here for this
   cause, the lending cause of stage 3 (`lowered`, `store_writes`) and the relink count `reused`,
@@ -710,15 +710,17 @@ named was not taken: the step times name every step but that one.
     loads through `Session::map_marked` (`8daa4e1f21`)
   - [x] `unrequired`'s walk parses through the session's cache: `watch body` parses 2 / 2 and
     reads 1 / 1, and `watch first` parses 88 / 1288, half of before
-  - [ ] `reused` 825 / 13005 is the last red column of `flat-watch`: the relink of stage 6
-- [ ] `crates/nvs-cli/src/whole.rs` (`prepare`), called from `crates/nvs-cli/src/back_end.rs`
+  - [x] `reused` 825 / 13005 is the last red column of `flat-watch`: moved to stage 6, whose
+    relink it is, with the check `flat-watch`
+- [x] `crates/nvs-cli/src/whole.rs` (`prepare`), called from `crates/nvs-cli/src/back_end.rs`
   (`Lowering::emit`): the program's manifest is prepared whole on every compile, the `manifest`
   step, 50 ms of a 16-copy comment edit on Linux. It is prepared from what moved, or off the
   compile, and its `stat` of each missed probe (`whole.rs:307`) stays: it runs before `moved`.
   - [x] measured: the tables' encode 15-28 ms and the load view's 25-60 ms
   - [x] a server gathers the reads in the compile (`whole::later`) and encodes after the swap
     (`OwedManifest`, `write_owed`): `manifest` 81 → 1.4 ms, `free` 47 → 2 ms
-  - [ ] `no_unchanged_files_ir_is_held_after_a_reload` reads `held=1`: see § *Handoff*
+  - [x] `OwedManifest` keeps the lowered program's load view and frees the program in the
+    compile: `held=0`, and `cargo test --test incremental_reload` green, run once (`2ed37c8461`)
 - [x] `crates/nvs-cli/src/script.rs` (`Compiler::compile`'s back-end closure): 71 ms of `rest`
   is inside it and outside every step, on the same edit. One step more names it before this
   stage's code changes, and the stage that owns it takes it.
@@ -738,9 +740,10 @@ named was not taken: the step times name every step but that one.
 - [x] `crates/nvs-cli/tests/incremental_reload.rs:1257`: the three tests of the check `front`, beside
   `a_body_edit_costs_the_same_work_at_every_program_size` (`e4399104e9`). Run once: the two new
   ones are red, `entries=1 grants=1 packages=1 surfaces=21` at 20 files, until the items above land.
-- [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:191` and
+- [x] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:191` and
   `docs/rules/ide/one-change-graph-answers-every-caller.md:89`: the measured bytes of each kept
-  structure, per § *What each kept structure spends*. Then `bun nv rules --render`.
+  structure, per § *What each kept structure spends*. Then `bun nv rules --render`. At 16 copies:
+  texts 9.5 MB, walk 5.0 MB, surfaces 0.8 MB, each the bytes its drop frees (`0f7170d5df`)
 
 ### 5. layouts, descriptors, declarations and the lowering's reuse are folds per changed file
 
@@ -786,6 +789,10 @@ lowering and the code generator.
   `a_body_edit_places_only_its_own_file`. Then `cargo test --test incremental_reload a_body_edit_` once.
 - [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:191`: the bytes of the
   maps and call table. Then `bun nv rules --render`.
+- [ ] `crates/nvs-cli/src/main.rs` (`watch_program_tests`): the relink count `reused`, 825 / 13005
+  on the work-matrix tree, is the last red column of the check `flat-watch`, moved here from stage
+  4. The shared pieces and the per-file maps above make it flat. Then `bun nv work-matrix --copies
+  1,16 --max-flat watch` once.
 
 ### 7. the load after the idle unload reads what the next edit needs from the store, once
 
@@ -861,40 +868,38 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 4 in progress, build and clippy green. This session (16 copies, Windows release, comment
-edit): the kept walk is taken now (`Traced::last`; `resolve` 107 → 0 ms), a server encodes its
-manifest after the swap (`whole::later`, `OwedManifest`; `manifest` 81 → 1.4, `free` 47 → 2),
-the replaced `Kept` is freed after the swap (`Compiled::replaced`; `rest` 73 → 1), and
-`program_digest` resolves no path (`base_file` takes `disk_key`; `hash` 36 → 1.6). Stage 4's
-checkpoints name each. What is left is codegen, pieces, place, front, check and lower (stages 5
-and 6); served median about 1020 ms on this loaded box.
+Stage 4 done; stage 5 is next. Build and clippy green, and `cargo test --test incremental_reload`
+green whole, run once (48 tests: the check `front` and `held`). This session: `OwedManifest` keeps
+the lowered program's load view (stubs keep every span, query and copy site the manifest reads)
+and the compile frees the program, so `held=0` (`2ed37c8461`). The reload and graph rules give
+the kept bytes at 16 copies: texts 9.5 MB, walk 5.0 MB, surfaces 0.8 MB (`0f7170d5df`). The
+watch pass's `reused` column and the check `flat-watch` moved to stage 6, whose relink they are.
+Served median on this loaded Windows box is about 1020 ms; codegen, pieces, place, front, check
+and lower are what is left (stages 5 and 6).
 
-**One red test:** `no_unchanged_files_ir_is_held_after_a_reload` reads `held=1` at the swap,
-since `OwedManifest` keeps the lowered program until the write after it, so the `front` check
-(the whole `incremental_reload` binary) is red; its three tests are green by name. The
-recommendation: `OwedManifest` keeps the load view encoded in the compile (about 30 ms) and no
-`nvs_ir::Program`, so the rule's "No lowered IR is kept" stays true and the test stays as it is.
+`held` is `nvs_ir::ir::held_files()`, a count of the live `Program`s' files, not
+`Compiler::held`. A temporary probe measured each kept structure as the bytes its drop frees
+(`nvs_runtime::budget::thread_live_bytes` around a `take` and `drop`); repeat that for stage 5's
+and 6's bytes.
 
 Other sessions write in `parse_cache.rs`, `emit.rs` and `nvs-runtime/src/source.rs`: stage
 only your paths. Nightly 49812671706 is covered; re-run it only if red again.
 
 ### Next
 
-Stage 4, in its item order. Re-find each anchor with `bun nv peek --locate <symbol>` first:
+Stage 5, in its item order. Re-find each anchor with `bun nv peek --locate <symbol>` first:
 
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:757`
-  (`no_unchanged_files_ir_is_held_after_a_reload`): the red test above, by the recommendation.
-  `held` is `Compiler::held` (`reload.rs:503`). Then run `cargo test --test incremental_reload`
-  once: the `front` check.
-- [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:218`: the rule
-  bytes, as stage 4 lists. The *Memory* bullet names the kept texts and now the kept walk
-  (`KeptResolution`) as shapes, without a figure. Measure both at 16 copies, with the kept texts
-  `nvs test --watch` holds, and write the bytes there; the surfaces' bytes go to
-  `docs/rules/ide/one-change-graph-answers-every-caller.md:89`. Then `bun nv rules --render`.
-- Then stage 4's items are done but `reused` (stage 6) and the rule bytes: set stage 4 done
-  once `front` is green, and start stage 5 (`Classes::build`, `Descriptors::with`). Time with
-  `bun nv serve-mem --copies 16 --mode development --edit comment --served 3 --steps`. The
-  server's stderr, with any temporary print, is `.agent-tmp/serve-mem/copies.log`.
+- [ ] `crates/nvs-codegen/src/lib.rs:2283` (`Classes::build`) and `:1800`
+  (`Descriptors::with`): measure first with
+  `bun nv serve-mem --copies 16 --mode development --edit comment --served 3 --steps`, then make
+  the class layouts and descriptors folds of per-file parts kept per program. The server's
+  stderr, with any temporary print, is `.agent-tmp/serve-mem/copies.log`.
+- [ ] `crates/nvs-codegen/src/lib.rs:3781` (`declare_all`): declare only the functions the round emits
+  and their callees.
+- [ ] `crates/nvs-ir/src/lower/reuse.rs:415` (`reuse`) and `:231` (`reusable`): share the reused
+  parts (`Arc`).
+- [ ] `crates/nvs-diagnostics/src/work.rs:52` and `crates/nvs-cli/tests/incremental_reload.rs:1440`:
+  the count kinds and the three tests of the check `back`, as stage 5 lists.
 
 Tests that may be red from this session: one that reads the store's manifest right after a
 reload reply (it is encoded after the swap now), a heap reading taken at the swap, since the
