@@ -925,20 +925,17 @@ design: `declared` (48 at 20 files) and the `rows` test (45 at 20 files, was 133
 still counts per round is `placement.symbols`: one row per descriptor, wire contract and base
 number, resolved again in every version, so it is O(classes) until descriptors are shared.
 
-The sweep's nightly reds (run `49812671706` on `b0e86ef59c`) are already fixed on disk: that
-commit is before `4e44743ab8`, which restated `CODE_ONE_WORKER` (CI measured 4.00 allocations
-per token and 61.68 bytes per byte, under the 4.1 and 68.3 bounds now). The third is the
-conformance timeout below, in that run alone. Run `49705229705` on the same commit also failed
-`release_soak` on macOS cost guards; the gate looks if it recurs.
-Other sessions' `parse_cache.rs`, `emit.rs`, `source.rs` edits are rustfmt alone, uncommitted.
-`cargo fmt --check` names seven files this session did not edit; the gate's `ci --check` will.
+The nightly reds of run `49812671706` predate `4e44743ab8`, whose bounds hold CI's figures; the
+third is the conformance timeout below. `release_soak` (run `49705229705`): the gate looks if
+it recurs. The uncommitted `parse_cache.rs`, `emit.rs`, `source.rs` edits are rustfmt alone,
+which the gate's `ci --check` will want, with four more files.
 
 ### Next
 
 Stage 6, in its item order; the two items moved from stage 5 come after the maps item, since
 they read its per-program maps. Re-find each anchor with `bun nv peek --locate <symbol>` first.
 
-- [ ] `crates/nvs-cli/src/cache/per_file.rs` (`place_files`): what is left per round is
+- [ ] `crates/nvs-cli/src/cache/per_file.rs:1304` (`place_files`): what is left per round is
   `by_file`, `literals_reached` and `content_of` (blake3 over every function's name and key) for
   every file, and the `symbols` rows. `content_of` could be skipped for a file whose pieces are
   the same `Arc`s as last round: `place_files` takes `&Piece` today, so it would take the
@@ -946,7 +943,7 @@ they read its per-program maps. Re-find each anchor with `bun nv peek --locate <
   compare with `Arc::ptr_eq`; the prior file needs a key other than its content, such as its
   first function's name. The `rows` test turns green only when `symbols` is per changed file,
   which needs the descriptors shared (the `Classes::define` item below).
-- [ ] `crates/nvs-codegen/src/lib.rs` (`Descriptors::bind`, the `bind` step, 56 ms at 16 copies):
+- [ ] `crates/nvs-codegen/src/lib.rs:1890` (`Descriptors::bind`, the `bind` step, 56 ms at 16 copies):
   `format!("{declaring}::{method}")` per method row per round, and `with` builds `functions`
   (one label `String` and one `MethodShape` per function) and `by_symbol` per round. `into_unit`
   then clones every label twice (`entries`, `shapes`).
