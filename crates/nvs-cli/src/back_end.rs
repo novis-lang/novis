@@ -328,8 +328,9 @@ pub(crate) struct Owed {
     pub(crate) pending: Option<Pending>,
     /// The check records and the lowered parts.
     pub(crate) records: Option<Records>,
-    /// The program's manifest under its key.
-    pub(crate) manifest: Option<(Digest, crate::cache::manifest::Manifest)>,
+    /// The program's manifest, its reads taken and its encode owed. The caller keeps the
+    /// checked and lowered program until it is finished ([`crate::whole::Later::finish`]).
+    pub(crate) manifest: Option<crate::whole::Later>,
 }
 
 /// Why a compile built nothing.
@@ -681,6 +682,13 @@ fn part_files<'p>(ids: &[SourceId], canonical: &'p [Option<PathBuf>]) -> Option<
         .collect()
 }
 
+/// A manifest a compile prepared: finished under [`Writes::Now`], and with its encode owed
+/// under [`Writes::AfterSwap`].
+enum Prepared {
+    Now((Digest, crate::cache::manifest::Manifest)),
+    Later(crate::whole::Later),
+}
+
 impl Lowering<'_> {
     /// Emits and places the lowered program's code. A program whose reused stubs the code
     /// generator cannot take is lowered whole and compiled once more.
@@ -796,6 +804,8 @@ impl Lowering<'_> {
         }
         let files = nvs_diagnostics::work::so_far();
         // The program's manifest, so the next start of it unchanged reads this compile's work.
+        // Its reads are taken here, before the caller's compare. A write after the swap is
+        // encoded after it too, which keeps the encode off the compile.
         let manifest = manifest.zip(cache).map(|(start, cache)| {
             let _manifest = crate::steps::start(crate::steps::Step::Manifest);
             let unit = settings.unit_key(&lowered, source, cache)?;
@@ -803,36 +813,50 @@ impl Lowering<'_> {
                 Some(served) => Some(served().ok_or(Unwritten::NotWhole("unserved"))?),
                 None => None,
             };
-            crate::whole::prepare(
-                cache,
-                settings.kind.name(),
-                settings.backtracking,
-                crate::whole::Start {
-                    entry: start.entry,
-                    looked: start.looked,
-                    config: start.config,
-                    checked,
-                    compiled: Some(crate::whole::Compiled {
-                        program: &lowered,
-                        unit,
-                    }),
-                    id: id.to_string(),
-                    tests: if settings.tests {
+            let start = |tests| crate::whole::Start {
+                entry: start.entry,
+                looked: start.looked,
+                config: start.config,
+                checked,
+                compiled: Some(crate::whole::Compiled {
+                    program: &lowered,
+                    unit,
+                }),
+                id: id.to_string(),
+                tests,
+                bundled: crate::whole::Bundled::default(),
+                served,
+            };
+            let (kind, backtracking) = (settings.kind.name(), settings.backtracking);
+            match settings.writes {
+                Writes::Now => {
+                    let tests = if settings.tests {
                         crate::runner::test_classes(&checked.exprs)
                     } else {
                         Vec::new()
-                    },
-                    bundled: crate::whole::Bundled::default(),
-                    served,
-                },
-            )
+                    };
+                    crate::whole::prepare(cache, kind, backtracking, start(tests)).map(Prepared::Now)
+                }
+                Writes::AfterSwap => crate::whole::later(
+                    cache,
+                    kind,
+                    backtracking,
+                    start(Vec::new()),
+                    unit,
+                    settings.tests,
+                )
+                .map(Prepared::Later),
+            }
         });
         let (owed, unwritten) = match settings.writes {
             Writes::Now => {
                 let unwritten = manifest.zip(cache).and_then(|(manifest, cache)| {
                     manifest
-                        .and_then(|(key, manifest)| {
-                            crate::cache::manifest::write(cache, key, &manifest)
+                        .and_then(|prepared| match prepared {
+                            Prepared::Now((key, manifest)) => {
+                                crate::cache::manifest::write(cache, key, &manifest)
+                            }
+                            Prepared::Later(_) => Ok(()),
                         })
                         .err()
                 });
@@ -840,9 +864,9 @@ impl Lowering<'_> {
             }
             Writes::AfterSwap => {
                 let (manifest, unwritten) = match manifest {
-                    Some(Ok(manifest)) => (Some(manifest), None),
+                    Some(Ok(Prepared::Later(later))) => (Some(later), None),
+                    Some(Ok(Prepared::Now(_))) | None => (None, None),
                     Some(Err(why)) => (None, Some(why)),
-                    None => (None, None),
                 };
                 (
                     Owed {

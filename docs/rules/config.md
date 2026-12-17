@@ -1758,6 +1758,14 @@ the next process start, never correctness, so a reply that leaves first loses no
 one short-lived thread per reload, and a file saved in a directory the swap newly reached waits
 for the next pass until the new watch set is in place.
 
+The program's manifest is encoded after the swap too, with those writes. The compile takes the
+manifest's reads, the hash of each file and the `stat` of each missed path and probe, before the
+compare that keeps a deploy atomic, so a manifest never records a disk its unit was not built
+from. The tables and the load view are encoded from the checked and lowered program, which the
+unit keeps until that write. **Cost:** the compile's checked and lowered program, about what the
+front end holds, kept from the swap until the write, where the compile freed them at its end. One
+per compile in flight, freed with the unit where it never serves.
+
 **A part lowered again replaces the stored one, and a start checks what each part assumed.** A
 file's lowered part is stored under the file's lowering key, which covers its text and the
 program's declarations, not the summaries of the functions it calls. A body edit that moves a

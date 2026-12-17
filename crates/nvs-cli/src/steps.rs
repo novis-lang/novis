@@ -27,7 +27,7 @@
 //! | `pending` | the store entries, list and hint encoded for a write after the swap (`per_file`'s `prepare`) |
 //! | `bind` | the unit built from its placed code: the method tables, the entry and shape maps and the class descriptions (`nvs_codegen`'s `into_unit`) |
 //! | `parts` | the lowered parts kept for the next compile and the part records prepared for the store (`Kept::keep_lowering` and `record::prepare_parts`) |
-//! | `manifest` | the program's manifest prepared for the store (`crate::whole::prepare`) |
+//! | `manifest` | the program's manifest prepared for the store (`crate::whole::prepare`); a server takes only its reads here (`crate::whole::later`), and encodes it in the round's `after` |
 //! | `unit` | a server's tables built beside the unit: the routes, the query and copy sites, the debugger's and coverage's tables, and the code kept for the next compile |
 //! | `store` | each store write (`crate::cache::Cache::store` and `Cache::replace`) |
 //! | `free` | a compile freeing the code generator's output, and a server's freeing its front end's session, its checked program and its lowered program, before it returns |
@@ -50,7 +50,7 @@
 //! |---|---|
 //! | `stat` | every `stat` pass of the round (`revalidate_trace`, `unsettled`, `looks` and `moved`) |
 //! | `compile` | each compile the round started or waited for, without the `stat` passes inside it |
-//! | `after` | the store writes after a swap (`store_after_swap`) |
+//! | `after` | the store writes after a swap, the manifest's encode included, and the free of what that encode read and of the kept code the compile started from (`store_after_swap`) |
 //! | `rewatch` | the watch set replaced after the round (`rewatch`) |
 //!
 //! The round's steps are exclusive among themselves and are timed apart from a compile's: the

@@ -218,20 +218,25 @@ pub(crate) struct Start<'a> {
     pub(crate) served: Option<Served>,
 }
 
-/// What `start` read, as a manifest, or why a manifest cannot be written for it (this module's
-/// doc says when).
-fn manifest_of(start: Start<'_>) -> Result<manifest::Manifest, Unwritten> {
-    let Start {
-        entry,
-        looked,
-        config,
-        checked,
-        compiled,
-        id,
-        tests,
-        bundled,
-        served,
-    } = start;
+/// What a start read, before the manifest is encoded: each source file's id and name in the
+/// map's order, every read with what it found, each listed folder, and each carried file's
+/// path.
+struct Gathered {
+    files: Vec<SourceId>,
+    names: Vec<String>,
+    reads: Vec<manifest::Read>,
+    listed: Vec<manifest::Listed>,
+    carried: Vec<String>,
+}
+
+/// What a start read, with what each read found, or why a manifest cannot be written for it
+/// (this module's doc says when).
+fn gather(
+    looked: &Looked,
+    config: &ConfigFiles,
+    checked: &Checked,
+    bundled: Bundled<'_>,
+) -> Result<Gathered, Unwritten> {
     if checked
         .warnings
         .iter()
@@ -338,6 +343,32 @@ fn manifest_of(start: Start<'_>) -> Result<manifest::Manifest, Unwritten> {
         .chain(bundled.listed)
         .map(|listing| manifest::Listed::of(listing.dir.clone(), listing.names.as_deref()))
         .collect();
+    Ok(Gathered {
+        files,
+        names,
+        reads,
+        listed,
+        carried,
+    })
+}
+
+/// The manifest of what a start read ([`gather`]), with its tables and load view encoded.
+fn finish(
+    gathered: Gathered,
+    entry: &Path,
+    checked: &Checked,
+    compiled: Option<Compiled<'_>>,
+    id: String,
+    tests: Vec<crate::runner::TestClass>,
+    served: Option<Served>,
+) -> Result<manifest::Manifest, Unwritten> {
+    let Gathered {
+        files,
+        names,
+        reads,
+        listed,
+        carried,
+    } = gathered;
     let program = compiled.map(|compiled| compiled.program);
     let tables = encode_tables(
         entry, names, checked, program, &files, tests, carried, served,
@@ -466,7 +497,101 @@ pub(crate) fn prepare(
         cache.env(),
         backtracking,
     );
-    Ok((key, manifest_of(start)?))
+    let Start {
+        entry,
+        looked,
+        config,
+        checked,
+        compiled,
+        id,
+        tests,
+        bundled,
+        served,
+    } = start;
+    let gathered = gather(looked, config, checked, bundled)?;
+    let manifest = finish(gathered, entry, checked, compiled, id, tests, served)?;
+    Ok((key, manifest))
+}
+
+/// A server's manifest with its reads taken and its encode still owed: the key, every read
+/// with what it found, and what the encode needs past the checked and lowered program. The
+/// server encodes it after the swap ([`Later::finish`]).
+///
+/// The reads are taken during the compile, before the compare that keeps a deploy atomic. So
+/// a write that lands after the compile read the disk is found by that compare, and a
+/// manifest never records a disk the unit was not built from.
+///
+/// **Memory:** the reads, one path and 32 bytes per file, until the write.
+pub(crate) struct Later {
+    key: Digest,
+    gathered: Gathered,
+    entry: PathBuf,
+    unit: Digest,
+    id: String,
+    tests: bool,
+    served: Option<Served>,
+}
+
+/// What a server's start will write a manifest from, with its encode owed ([`Later`]).
+/// `tests` says whether the manifest lists the program's test classes.
+///
+/// Cost: [`prepare`]'s hashes and `stat`s, and none of its encode.
+pub(crate) fn later(
+    cache: &Cache,
+    kind: &str,
+    backtracking: nvs_types::Backtracking,
+    start: Start<'_>,
+    unit: Digest,
+    tests: bool,
+) -> Result<Later, Unwritten> {
+    let key = manifest::key(
+        &canonical_entry(start.entry),
+        kind,
+        start_of(start.entry).as_ref(),
+        cache.env(),
+        backtracking,
+    );
+    let gathered = gather(start.looked, start.config, start.checked, start.bundled)?;
+    Ok(Later {
+        key,
+        gathered,
+        entry: start.entry.to_path_buf(),
+        unit,
+        id: start.id,
+        tests,
+        served: start.served,
+    })
+}
+
+impl Later {
+    /// The manifest and its key, encoded from the checked and lowered program the compile
+    /// built.
+    ///
+    /// Cost: the encode of the tables and the load view.
+    pub(crate) fn finish(
+        self,
+        checked: &Checked,
+        program: &nvs_ir::Program,
+    ) -> Result<(Digest, manifest::Manifest), Unwritten> {
+        let tests = if self.tests {
+            crate::runner::test_classes(&checked.exprs)
+        } else {
+            Vec::new()
+        };
+        let manifest = finish(
+            self.gathered,
+            &self.entry,
+            checked,
+            Some(Compiled {
+                program,
+                unit: self.unit,
+            }),
+            self.id,
+            tests,
+            self.served,
+        )?;
+        Ok((self.key, manifest))
+    }
 }
 
 /// Why a start wrote no manifest ([`manifest::Unwritten`]).

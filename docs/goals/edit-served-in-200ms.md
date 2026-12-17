@@ -715,9 +715,18 @@ named was not taken: the step times name every step but that one.
   (`Lowering::emit`): the program's manifest is prepared whole on every compile, the `manifest`
   step, 50 ms of a 16-copy comment edit on Linux. It is prepared from what moved, or off the
   compile, and its `stat` of each missed probe (`whole.rs:307`) stays: it runs before `moved`.
-- [ ] `crates/nvs-cli/src/script.rs` (`Compiler::compile`'s back-end closure): 71 ms of `rest`
+  - [x] measured: the tables' encode 15-28 ms and the load view's 25-60 ms
+  - [x] a server gathers the reads in the compile (`whole::later`) and encodes after the swap
+    (`OwedManifest`, `write_owed`): `manifest` 81 → 1.4 ms, `free` 47 → 2 ms
+  - [ ] `no_unchanged_files_ir_is_held_after_a_reload` reads `held=1`: see § *Handoff*
+- [x] `crates/nvs-cli/src/script.rs` (`Compiler::compile`'s back-end closure): 71 ms of `rest`
   is inside it and outside every step, on the same edit. One step more names it before this
   stage's code changes, and the stage that owns it takes it.
+  - [x] named: the drop of the `Kept` the compile started from, 65-105 ms. The unit frees it
+    after the swap (`Compiled::replaced`): `rest` 73 → 1 ms. Stage 6's shared pieces make
+    that free cheap too
+  - [x] `program_digest`'s `canonicalize` per file (`nvs_types::paths::base_file`) takes
+    `SourceFile::disk_key`: `hash` 36 → 1.6 ms
 - [x] `crates/nvs-diagnostics/src/work.rs:40`: the kinds the check `front` reads (hashes, entry
   resolves, package checks, surfaces builds) join the count line now, per § *New counts join the line
   where they turn flat*. `rule:testing/bench-counters`.
@@ -852,47 +861,45 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 4 in progress, build and clippy green. Landed: one text hash per round, `--watch` reads
-only moved files (`flat-watch` red on `reused` alone, stage 6), kept texts by confirmed hash,
-the kinds `entries grants packages surfaces`, kept surfaces (`Surfaces::refit`),
-`nvs_hir::walk_shape` (`3e28f5490a`), `nvs_hir::KeptWalk` (`62f840ab82`), the session's kept
-walk per entry (`9c9000a860`) and the front end taking it (`00c6c3edf9`). How it is taken is
-§ *Standing decisions*, after *A kept resolution holds by a span-free shape and the rows*; the
-module doc of `crates/nvs-cli/src/kept_walk.rs` is the code's home.
-`a_body_edit_resolves_no_entry_and_checks_no_package` is green, run once. The `front` check's
-three tests should now all be green; the other two were not run again.
+Stage 4 in progress, build and clippy green. This session (16 copies, Windows release, comment
+edit): the kept walk is taken now (`Traced::last`; `resolve` 107 → 0 ms), a server encodes its
+manifest after the swap (`whole::later`, `OwedManifest`; `manifest` 81 → 1.4, `free` 47 → 2),
+the replaced `Kept` is freed after the swap (`Compiled::replaced`; `rest` 73 → 1), and
+`program_digest` resolves no path (`base_file` takes `disk_key`; `hash` 36 → 1.6). Stage 4's
+checkpoints name each. What is left is codegen, pieces, place, front, check and lower (stages 5
+and 6); served median about 1020 ms on this loaded box.
 
-Only a server's compile takes a kept walk (it needs the round's `confirmed` set). `nvs test
---watch` and the editor still walk every pass; `flat-watch` does not read `entries`, so nothing
-red follows from that.
+**One red test:** `no_unchanged_files_ir_is_held_after_a_reload` reads `held=1` at the swap,
+since `OwedManifest` keeps the lowered program until the write after it, so the `front` check
+(the whole `incremental_reload` binary) is red; its three tests are green by name. The
+recommendation: `OwedManifest` keeps the load view encoded in the compile (about 30 ms) and no
+`nvs_ir::Program`, so the rule's "No lowered IR is kept" stays true and the test stays as it is.
 
-`nvs-hir`, `file_key.rs`, `graph.rs` and `kept_walk.rs` are free. Other sessions write in
-`parse_cache.rs`, `emit.rs` and `nvs-runtime/src/source.rs`: stage only your paths. Nightly
-49812671706 is covered; re-run it only if red again. The acceptance sweep named it once more at
-this session's start, and nothing in it was new.
+Other sessions write in `parse_cache.rs`, `emit.rs` and `nvs-runtime/src/source.rs`: stage
+only your paths. Nightly 49812671706 is covered; re-run it only if red again.
 
 ### Next
 
 Stage 4, in its item order. Re-find each anchor with `bun nv peek --locate <symbol>` first:
 
-- [ ] `crates/nvs-cli/src/whole.rs:456` (`prepare`), from `back_end.rs`'s `Lowering::emit`
-  (`Step::Manifest`, 51 ms on Windows). It is prepared from what moved, or off the compile, and
-  its `stat` of each missed probe (`whole.rs:307`) stays: it runs before `moved`.
-- [ ] `crates/nvs-cli/src/script.rs:3719` (`Compiler::compile`), its `rest`: name it with a step
-  first. Still untimed there: `Looked::with_session` and `front_for`,
-  `observed.confirmed.clone()`, `program_source`'s callers outside `Step::Hash`, `kept_for`,
-  `back_end::lower`'s `part_path` per file, the `program_id` hash in `Lowering::emit`, and
-  `back_end::lower`'s set-up before `in_place::lower`. A temporary `Instant` print per region in
-  one release build finds it faster than steps.
+- [ ] `crates/nvs-cli/tests/incremental_reload.rs:757`
+  (`no_unchanged_files_ir_is_held_after_a_reload`): the red test above, by the recommendation.
+  `held` is `Compiler::held` (`reload.rs:503`). Then run `cargo test --test incremental_reload`
+  once: the `front` check.
 - [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:218`: the rule
   bytes, as stage 4 lists. The *Memory* bullet names the kept texts and now the kept walk
   (`KeptResolution`) as shapes, without a figure. Measure both at 16 copies, with the kept texts
   `nvs test --watch` holds, and write the bytes there; the surfaces' bytes go to
   `docs/rules/ide/one-change-graph-answers-every-caller.md:89`. Then `bun nv rules --render`.
-- Re-time the walk at 16 copies (`bun nv serve-mem --copies 16 --mode development --edit comment
-  --served 3`, release, with `NOVIS_STEP_TIMES`): `resolve` was 124 ms on Windows. A comment
-  edit's moved file must splice; if `resolve` is still there, print why `kept_walk::take` missed
-  (`Took::Missed` or `Spoiled`) once, temporarily.
+- Then stage 4's items are done but `reused` (stage 6) and the rule bytes: set stage 4 done
+  once `front` is green, and start stage 5 (`Classes::build`, `Descriptors::with`). Time with
+  `bun nv serve-mem --copies 16 --mode development --edit comment --served 3 --steps`. The
+  server's stderr, with any temporary print, is `.agent-tmp/serve-mem/copies.log`.
+
+Tests that may be red from this session: one that reads the store's manifest right after a
+reload reply (it is encoded after the swap now), a heap reading taken at the swap, since the
+checked and lowered program and the replaced `Kept` live until the writes after it, and a test
+that pins a program digest whose files' kept path differs from what `canonicalize` gives now.
 
 Tests that may be red from `00c6c3edf9`: a server test that adds a file in a listed directory,
 creates a missed `require` target or a `package.toml`, or edits a `package.toml` between two

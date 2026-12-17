@@ -261,10 +261,17 @@ pub(crate) struct Compiled {
     /// The record of each file the compile checked, written once the unit serves
     /// beside [`Self::pending`]. `None` once written, and where no file was checked.
     records: Mutex<Option<crate::cache::record::Records>>,
-    /// The program's manifest and its key, written once the unit serves beside
+    /// The program's manifest, encoded and written once the unit serves beside
     /// [`Self::pending`] ([`crate::whole`]). `None` once written, and where the compile
     /// writes none.
-    manifest: Mutex<Option<(Digest, crate::cache::manifest::Manifest)>>,
+    manifest: Mutex<Option<OwedManifest>>,
+    /// The code and lowering the compile that built this unit started from, which the unit's
+    /// own kept code replaced. Freed after the swap beside [`Self::pending`], so the compile
+    /// does not wait for the free. `None` once freed, and where nothing was kept.
+    ///
+    /// **Memory:** the last compile's kept code, until the writes after the swap. One per
+    /// compile in flight, freed with the unit where it never serves.
+    replaced: Mutex<Option<Arc<crate::cache::Kept>>>,
     /// Whether this unit came from the program's manifest, with no file parsed, checked or
     /// lowered ([`Whole::Hit`]), or from a compile that read no manifest it could use
     /// ([`Whole::Miss`], with why). `None` where the compiler reads no manifest. A server's
@@ -444,6 +451,11 @@ struct Traced {
     /// The program digest and probe digest of the trace that still describes
     /// the disk, and `None` where the last check found every trace here moved.
     current: Option<(Digest, ProbeHash)>,
+    /// The program digest and probe digest of the trace the last compile here
+    /// recorded, kept where a check found it moved. A second look before the
+    /// next compile still checks that trace's probes, missed paths and
+    /// listings for the kept walk ([`Observed::outside_held`]).
+    last: Option<(Digest, ProbeHash)>,
     traces: Vec<Trace>,
 }
 
@@ -1972,10 +1984,11 @@ impl Compiler {
     /// The store writes `unit` still owes, made: the records, the code entries and the
     /// manifest. `Some` with the code entries written where it owed code entries.
     fn write_owed(&self, unit: &Compiled) -> Option<usize> {
-        let (pending, records, manifest) = (
+        let (pending, records, manifest, replaced) = (
             unit.pending.lock().take(),
             unit.records.lock().take(),
             unit.manifest.lock().take(),
+            unit.replaced.lock().take(),
         );
         let cache = records
             .as_ref()
@@ -1993,14 +2006,18 @@ impl Compiler {
         }
         let entries = pending.map(crate::cache::Pending::write);
         // The manifest goes last: it names the unit's list, which the writes above publish.
-        if let (Some((key, manifest)), Some(cache)) = (manifest, cache.as_ref()) {
-            // A server prints no count line, so why a write failed is not kept.
+        // A server prints no count line, so why a manifest was not written is not kept.
+        if let (Some(owed), Some(cache)) = (manifest, cache.as_ref())
+            && let Ok((key, manifest)) = owed.later.finish(&owed.checked, &owed.lowered)
+        {
             drop(crate::cache::manifest::write(cache, key, &manifest));
         }
         // The roll for eviction comes once, after the unit's last write.
         if let Some(cache) = cache {
             cache.roll();
         }
+        // The kept code the compile started from is freed last, after every write.
+        drop(replaced);
         entries
     }
 
@@ -3162,6 +3179,8 @@ impl Compiler {
     ///
     /// `held` is set to whether the current trace's probes, missed paths and
     /// listed directories were found as they were ([`Observed::outside_held`]).
+    /// Where an earlier look found every trace moved, the trace the last
+    /// compile recorded ([`Traced::last`]) decides it, checked whole.
     fn revalidate_trace(
         &self,
         path: &Path,
@@ -3179,6 +3198,7 @@ impl Compiler {
             let traces = shared(&self.traces);
             let traced = traces.get(&entry)?;
             let id = |trace: &Trace| (trace.program, trace.probes);
+            let holds = traced.current.or(traced.last);
             let current = traced
                 .traces
                 .iter()
@@ -3188,13 +3208,13 @@ impl Compiler {
                 .iter()
                 .rev()
                 .filter(|trace| Some(id(trace)) != traced.current);
-            let current = current.map(|trace| (trace, only, true));
-            let others = others.map(|trace| (trace, None, false));
-            let found = current.chain(others).find_map(|(trace, only, current)| {
+            let current = current.map(|trace| (trace, only));
+            let others = others.map(|trace| (trace, None));
+            let found = current.chain(others).find_map(|(trace, only)| {
                 let mut seen = Seen {
                     sweep: &mut sweep,
                     confirmed: Some(&mut *confirmed),
-                    held: current.then_some(&mut *held),
+                    held: (Some(id(trace)) == holds).then_some(&mut *held),
                 };
                 describes_the_disk(path, trace, validate, checked, only, &mut seen)
                     .map(|stamps| (id(trace), stamps))
@@ -3545,6 +3565,14 @@ impl Compiler {
             {
                 traced.current = None;
             }
+            if let Some(last) = traced.last
+                && !traced
+                    .traces
+                    .iter()
+                    .any(|kept| (kept.program, kept.probes) == last)
+            {
+                traced.last = None;
+            }
             !traced.traces.is_empty()
         });
         let traced = traces.entry((path.to_path_buf(), reached)).or_default();
@@ -3552,6 +3580,7 @@ impl Compiler {
             .traces
             .retain(|kept| (kept.program, kept.probes) != (trace.program, trace.probes));
         traced.current = Some((trace.program, trace.probes));
+        traced.last = traced.current;
         traced.traces.push(trace);
         traces.shrink_to_fit();
     }
@@ -3685,6 +3714,7 @@ impl Compiler {
             pending: Mutex::new(None),
             records: Mutex::new(None),
             manifest: Mutex::new(None),
+            replaced: Mutex::new(None),
             whole: Some(Whole::Hit),
             files: Mutex::default(),
             used: AtomicBool::new(false),
@@ -3881,7 +3911,7 @@ impl Compiler {
                     "`{path}` could not be compiled; see the errors above"
                 ))
             };
-            let kept = self.kept_for(written).filter(|_| settings.keep);
+            let kept_before = self.kept_for(written).filter(|_| settings.keep);
             let cache = shared(&self.cache).clone();
             let stop = || self.outdated(under);
             let served = || served_of(program, &answers, &reads, &listed);
@@ -3894,7 +3924,7 @@ impl Compiler {
                 found,
                 records,
                 cache: cache.as_ref(),
-                kept: kept.as_deref(),
+                kept: kept_before.as_deref(),
                 env: Some(self.env()),
             };
             let emit = crate::back_end::Emit {
@@ -3928,9 +3958,10 @@ impl Compiler {
                 id,
                 work,
                 kept,
-                owed,
+                mut owed,
                 ..
             } = output;
+            let later = owed.manifest.take();
             let tables = crate::steps::start(crate::steps::Step::Unit);
             // Under `incremental` the unit's code is held for the next compile of this path;
             // without it, whatever was held is freed.
@@ -3957,16 +3988,26 @@ impl Compiler {
                 lowered: count,
                 pending: Mutex::new(owed.pending),
                 records: Mutex::new(owed.records),
-                manifest: Mutex::new(owed.manifest),
+                manifest: Mutex::new(None),
+                // The code the compile started from is freed after the swap.
+                replaced: Mutex::new(kept_before),
                 whole: reads_whole.map(|_| Whole::Miss(why.clone())),
                 files: Mutex::default(),
                 used: AtomicBool::new(false),
             });
             drop(tables);
-            // Freed here and not at the return, so the step times name what freeing costs.
-            let _free = crate::steps::start(crate::steps::Step::Free);
-            drop(lowered);
-            Ok(compiled)
+            // An owed manifest keeps the lowered program until its encode after the swap.
+            let lowered = match later {
+                Some(later) => Some((later, lowered)),
+                None => {
+                    // Freed here and not at the return, so the step times name what freeing
+                    // costs.
+                    let _free = crate::steps::start(crate::steps::Step::Free);
+                    drop(lowered);
+                    None
+                }
+            };
+            Ok((compiled, lowered))
         };
         let backend = || match under {
             Some(started) => nvs_codegen::stopping(self.stop_test(started), backend),
@@ -3974,13 +4015,27 @@ impl Compiler {
         };
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(backend))
             .unwrap_or_else(|panic| Err(stopped(path, &*panic)));
-        // Freed here and not at the return, so the step times name what freeing costs.
-        {
+        // Freed here and not at the return, so the step times name what freeing costs. An
+        // owed manifest takes the checked program with it, and the server frees both after
+        // its write.
+        let outcome = {
             let _free = crate::steps::start(crate::steps::Step::Free);
             held.give_back();
-            drop(checked);
             drop(looked);
-        }
+            outcome.map(|(compiled, owed)| {
+                match owed {
+                    Some((later, lowered)) => {
+                        *compiled.manifest.lock() = Some(OwedManifest {
+                            later,
+                            checked,
+                            lowered,
+                        });
+                    }
+                    None => drop(checked),
+                }
+                compiled
+            })
+        };
         if self.outdated(under) {
             return Err(Stopped);
         }
@@ -4019,6 +4074,24 @@ fn stopped(path: &str, panic: &(dyn std::any::Any + Send)) -> String {
          This is a bug in Novis. Please report it."
     ));
     format!("`{path}` could not be compiled. The compiler stopped on an internal error.")
+}
+
+/// A manifest a compile owes, with the checked and lowered program it is encoded from
+/// ([`crate::whole::Later`]).
+///
+/// **Memory:** the compile's checked and lowered program, kept from the swap until the write
+/// after it, where they were freed at the end of the compile. One per compile in flight, and
+/// never per request: a unit replaced before its write frees it with the unit.
+struct OwedManifest {
+    later: crate::whole::Later,
+    checked: crate::Checked,
+    lowered: nvs_ir::Program,
+}
+
+impl std::fmt::Debug for OwedManifest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("OwedManifest")
+    }
 }
 
 /// What a server's manifest keeps of a cold compile's [`Trace`]: `program`, its whole-program
