@@ -1051,63 +1051,106 @@ fn an_unloaded_program_answers_its_next_request_from_the_store() {
 /// unload: the edited file alone, and no unchanged file of the program.
 #[test]
 fn the_first_check_after_an_unload_reads_no_file() {
-    let class = |name: &str| {
-        format!(
-            "<?nvs\nclass {name}\n{{\n    public static function text(): string\n    {{\n        \
-             return 'ok';\n    }}\n}}\n"
-        )
-    };
-    let names = ["Greeting", "One", "Two", "Three", "Four", "Five"];
-    let files: Vec<(String, String)> = names
-        .iter()
-        .map(|name| (format!("{name}.nvs"), class(name)))
-        .collect();
-    let app = format!(
-        "<?nvs\n{}echo Greeting::text() . One::text() . Five::text();\n",
-        names
-            .iter()
-            .map(|name| format!("require '{name}.nvs';\n"))
-            .collect::<String>()
-    );
-    let mut listed: Vec<(&str, &str)> = vec![("app.nvs", &app)];
-    listed.extend(files.iter().map(|(path, text)| (path.as_str(), text.as_str())));
-    // The timed pass runs once a minute, so the watcher or the reload starts each edit's round.
-    let served = Served::start_with_files(
-        "first-check",
-        Some(
-            "[mode]\ndefault = \"development\"\n\n[log]\nformat = \"json\"\n\n\
-             [opcache]\nrevalidate_freq = \"1m\"\n\n\
-             [server]\ndevelopment_hosts = [\"example.com\"]\n",
-        ),
-        &listed,
-    );
-    assert_eq!(served.get("/"), "okokok", "{}", served.said());
-    let greeting = served.dir.join("Greeting.nvs");
-    let edit = |answer: &str| {
-        let from = served.said().len();
-        std::fs::write(&greeting, class("Greeting").replace("'ok'", answer))
-            .expect("the edit is written");
-        // The watches of a program loaded from the store are set by the pass its load starts,
-        // so an edit right after the load may come before them. The reload checks either way.
-        served.line("reload 1");
-        served.logged("program reloaded", from).0
-    };
-    let warm = edit("'warm'");
-    let (_, after) = unload(&served);
-    assert_eq!(served.get("/"), "warmokok", "{}", served.said());
-    let (loaded, _) = served.logged("program loaded", after);
+    let tree = FirstEdit::start("first-check");
+    let warm = tree.edit("'warm'");
+    let (_, after) = unload(&tree.served);
+    assert_eq!(tree.served.get("/"), "warmokok", "{}", tree.served.said());
+    let (loaded, _) = tree.served.logged("program loaded", after);
     assert_eq!(recorded(&loaded, "checked"), 0, "a load from the store: {loaded}");
-    let first = edit("'cold'");
-    assert_eq!(served.get("/"), "coldokok", "{}", served.said());
+    let first = tree.edit("'cold'");
+    assert_eq!(tree.served.get("/"), "coldokok", "{}", tree.served.said());
     assert_eq!(
         recorded(&first, "hashed"),
         recorded(&warm, "hashed"),
         "the first edit after the load: {first}\nthe same edit warm: {warm}"
     );
     assert!(
-        recorded(&first, "hashed") < names.len(),
+        recorded(&first, "hashed") < FIRST_EDIT_NAMES.len(),
         "the unchanged files are not read again: {first}"
     );
+}
+
+/// The first edit after a load from the store reads each stored part it needs once: the list
+/// of check records of every file and the record of every unchanged file, the lowered part of
+/// every file and the one the edited file had, the program's own part, and the code list of the
+/// edited program. The code of every unchanged file is the code the load placed, so it reads no
+/// code entry. A second read of any one of them is past the bound.
+#[test]
+fn the_first_edit_after_an_unload_reads_each_stored_part_at_most_once() {
+    let tree = FirstEdit::start("first-edit");
+    assert_eq!(tree.served.get("/"), "okokok", "{}", tree.served.said());
+    let (_, after) = unload(&tree.served);
+    assert_eq!(tree.served.get("/"), "okokok", "{}", tree.served.said());
+    tree.served.logged("program loaded", after);
+    let first = tree.edit("'cold'");
+    assert_eq!(tree.served.get("/"), "coldokok", "{}", tree.served.said());
+    let files = FIRST_EDIT_NAMES.len() + 1;
+    assert_eq!(recorded(&first, "lowered"), 1, "{first}");
+    assert!(
+        recorded(&first, "store_reads") <= 3 * files + 2,
+        "each stored part at most once: {first}\n{}",
+        tree.served.said()
+    );
+}
+
+/// The classes of [`FirstEdit`]'s program, each in a file of its own.
+const FIRST_EDIT_NAMES: [&str; 6] = ["Greeting", "One", "Two", "Three", "Four", "Five"];
+
+/// A server of a program of seven files, whose answer is `Greeting::text()` and two others,
+/// and an edit of `Greeting.nvs` that a reload checks.
+struct FirstEdit {
+    served: Served,
+}
+
+impl FirstEdit {
+    fn class(name: &str) -> String {
+        format!(
+            "<?nvs\nclass {name}\n{{\n    public static function text(): string\n    {{\n        \
+             return 'ok';\n    }}\n}}\n"
+        )
+    }
+
+    fn start(case: &str) -> Self {
+        let files: Vec<(String, String)> = FIRST_EDIT_NAMES
+            .iter()
+            .map(|name| (format!("{name}.nvs"), Self::class(name)))
+            .collect();
+        let app = format!(
+            "<?nvs\n{}echo Greeting::text() . One::text() . Five::text();\n",
+            FIRST_EDIT_NAMES
+                .iter()
+                .map(|name| format!("require '{name}.nvs';\n"))
+                .collect::<String>()
+        );
+        let mut listed: Vec<(&str, &str)> = vec![("app.nvs", &app)];
+        listed.extend(files.iter().map(|(path, text)| (path.as_str(), text.as_str())));
+        // The timed pass runs once a minute, so the watcher or the reload starts each round.
+        let served = Served::start_with_files(
+            case,
+            Some(
+                "[mode]\ndefault = \"development\"\n\n[log]\nformat = \"json\"\n\n\
+                 [opcache]\nrevalidate_freq = \"1m\"\n\n\
+                 [server]\ndevelopment_hosts = [\"example.com\"]\n",
+            ),
+            &listed,
+        );
+        assert_eq!(served.get("/"), "okokok", "{}", served.said());
+        Self { served }
+    }
+
+    /// Writes `Greeting.nvs` with `answer` and returns the `program reloaded` record.
+    fn edit(&self, answer: &str) -> String {
+        let from = self.served.said().len();
+        std::fs::write(
+            self.served.dir.join("Greeting.nvs"),
+            Self::class("Greeting").replace("'ok'", answer),
+        )
+        .expect("the edit is written");
+        // The watches of a program loaded from the store are set by the pass its load starts,
+        // so an edit right after the load may come before them. The reload checks either way.
+        self.served.line("reload 1");
+        self.served.logged("program reloaded", from).0
+    }
 }
 
 /// An edit written after the long idle unloaded the program reaches the next request, which
