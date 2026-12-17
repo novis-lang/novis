@@ -93,7 +93,11 @@ impl Args {
                 return ExitCode::FAILURE;
             }
         };
-        let (url, embed) = nvs_config::viewer::links(addr, &token);
+        let origin = listen.url.as_ref().map_or_else(
+            || nvs_config::viewer::origin(addr),
+            nvs_config::viewer::PublicUrl::origin,
+        );
+        let (url, embed) = nvs_config::viewer::links_at(&origin, &token);
         if self.json {
             let out = serde_json::json!({
                 "url": url,

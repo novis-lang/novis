@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-cli/src/debug.rs, crates/nvs-cli/src/debug/link.rs, crates/nvs-cli/src/debug/listen.rs, crates/nvs-config/src/data.rs, crates/nvs-cli/tests/debug_viewer.rs, docs/rules/testing/nvs-debug-is-the-service-and-a-development-server-starts-it.md]
   - id: 2
     title: "[debug] url names the address a browser uses, and nvs debug list checks the one the project's configuration names"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/debug/listen.rs, crates/nvs-cli/src/debug/link.rs, crates/nvs-config/src/default.toml, crates/nvs-config/src/directive.rs, crates/nvs-cli/tests/debug_viewer.rs, docs/rules/testing/the-viewer-shows-the-stream-and-hands-off-every-artifact.md]
   - id: 3
     title: "one token per person signs a browser in once, and nvs debug open opens the viewer with no token copied"
@@ -135,8 +135,11 @@ session's call.**
 **`nvs debug list` is the one reader, and the extension runs it.** `crates/nvs-cli/src/debug/list.rs`
 is a new subcommand beside `link`. It prints one line per service, and with `--json` an array of
 objects: `url`, `embed`, `project`, `data`, `source` (`entry` or `config`) and `checked`. **Each link
-is checked before it is listed:** one `GET /api/service` with the token as the cookie the listener
-already admits, which answers the service's data folder and project. A service that does not answer
+is checked before it is listed:** one `GET /embed/<token>/api/service`, under the prefix the
+listener already admits with the token in its path, which answers the service's data folder and
+project. Stage 2 chose the prefix over the cookie: it needs no cookie name, so the check is the same
+for a service behind a forwarder whose bound port is unknown, and stage 3's new cookie name changes
+nothing in it. A service that does not answer
 within 2 seconds, or answers another data folder, is left out. `GET /api/service` is a new route of
 the viewer's listener behind the token, with no request data in it. `nvs debug link` stays, and its
 `--json` keeps its four fields.
@@ -290,21 +293,21 @@ the chain.
 
 **Does:** § *`[debug] url` is the address a browser opens*.
 
-- [ ] `crates/nvs-config/src/default.toml:464`: `url` under `[debug]`, commented, with a two-line
+- [x] `crates/nvs-config/src/default.toml:464`: `url` under `[debug]`, commented, with a two-line
   comment and a container example. `crates/nvs-config/src/directive.rs:228`: its directive, restart
   required. Its validation: one absolute `http` or `https` URL with no path, query or fragment.
-- [ ] `crates/nvs-config/src/viewer.rs:31`: `links` takes the URL when it is set.
+- [x] `crates/nvs-config/src/viewer.rs:31`: `links` takes the URL when it is set.
   `crates/nvs-cli/src/debug/listen.rs:198` and `crates/nvs-cli/src/debug/link.rs:96` pass it, and
   the entry carries it.
-- [ ] `crates/nvs-cli/src/debug/listen.rs:996` and `:1010`: `admits_host` and `is_own_origin` admit
+- [x] `crates/nvs-cli/src/debug/listen.rs:996` and `:1010`: `admits_host` and `is_own_origin` admit
   the URL's host and origin.
-- [ ] `crates/nvs-cli/src/debug/list.rs:1`: the working directory's `url`, checked per § *TLS on that
+- [x] `crates/nvs-cli/src/debug/list.rs:1`: the working directory's `url`, checked per § *TLS on that
   check*, listed with `source: "config"`. Then `cargo build` and
   `cargo clippy --all-targets -- -D warnings`.
-- [ ] `crates/nvs-cli/tests/debug_viewer.rs:759`: the three tests of the `public-url` check. The
+- [x] `crates/nvs-cli/tests/debug_viewer.rs:759`: the three tests of the `public-url` check. The
   config case starts a service on one port and names it through `url` on the address a test
   forwarder listens on. Then `cargo test --test debug_viewer url` once.
-- [ ] `docs/rules/testing/the-viewer-shows-the-stream-and-hands-off-every-artifact.md:146`: the
+- [x] `docs/rules/testing/the-viewer-shows-the-stream-and-hands-off-every-artifact.md:146`: the
   paragraph *Off loopback, `nvs debug` secures itself* names `url`, and the `Host` and `Origin`
   paragraph at line 187 says what it admits.
 
@@ -383,31 +386,30 @@ is deleted*.
 
 ### State
 
-Stage 1 is done. `nvs_config::viewer::{Entry, services, entry_path, write_entry, live}`
-(`crates/nvs-config/src/viewer.rs`) write and read the entries. `live` deletes an entry whose lock is
-free while it holds that lock. `nvs debug` writes its entry through `Listed`
-(`crates/nvs-cli/src/debug.rs`) before it prints the ready line, and deletes it on a clean exit.
-`listen::start` returns `Started { addr, link, token_file }`, serves `GET /api/service` on the
-viewer's listener only (`listen.rs:966`), and a failed bind names a live entry's service
-(`listen.rs:250`, `taken`). `nvs debug list` is `crates/nvs-cli/src/debug/list.rs`: checks run on
-one thread each, over plain HTTP on loopback and TLS against the data folder's `debug/viewer.crt`
-off it. The three `services` tests and the unit test
-`an_entry_whose_lock_is_free_is_deleted_and_a_held_one_is_listed` are green. Every
-`debug_viewer.rs` service now runs with its user's folders under a `.home` (`home_env`), so no test
-writes into the real user cache. The rule paragraph is in
-`docs/rules/testing/nvs-debug-is-the-service-and-a-development-server-starts-it.md:6`.
+Stages 1 and 2 are done. Entries are written and read by `nvs_config::viewer::{write_entry, live}`,
+and `nvs debug list` is `crates/nvs-cli/src/debug/list.rs`. `[debug] url` is
+`nvs_config::viewer::PublicUrl`, a `Boot` directive checked where it is written
+(`viewer::validate`, called from `resolve.rs`). `links_at(origin, token)` prints the links at any
+origin. `Listen.url`, `Started.url` and the entry's `url` carry it, and `Site.public` admits its
+host and origin in `listen.rs`. `list.rs` takes the `--config` list, and every check, an entry's or
+the configuration's (`configured`), asks `GET /embed/<token>/api/service`, so it sends no cookie.
+An `https` URL is verified by `webpki_roots` plus a readable `tls_cert_file`, and the handshake ends
+before the token is written. The `services` and `public-url` tests are green, and so are the
+`directives` and `snapshot` tests that list the `Boot` and `[debug]` keys, which gained `debug.url`.
 
-The nightly `start_cost` failure on Windows (`code refs` at 4.0011 allocations per token, bound 4)
-was already fixed on disk by `4e44743ab8`, which set the bound to 4.1 after the tested commit.
+The nightly `start_cost` failure on Windows (`code refs` at 4.00 allocations per token, bound 4)
+tested `b0e86ef59c`, before `4e44743ab8` set the bound to 4.1, so it is fixed on disk.
 
 ### Next
 
-Stage 2, from `crates/nvs-config/src/default.toml:464` (`[debug] url`). The entry already has
-`url: Option<String>`, written as `None` in `Listed::write` (`crates/nvs-cli/src/debug.rs`). Set it
-there from `Listen`, use it in `links` (`crates/nvs-config/src/viewer.rs:46`), and admit it in
-`admits_host` and `is_own_origin` (`listen.rs:1067`, `:1081`). `list.rs` gains the `source:
-"config"` row and `checked: false`. Stage 5 adds `// covers: tools:cli/nvs-debug-list` to the three
-`services` tests once the feature is on the roster; they carry none now. No test is expected to go
-red.
+Stage 3, from `crates/nvs-config/src/viewer.rs` `token` (the developer folder's
+`debug-viewer.token`), then `crates/nvs-cli/src/debug/secure.rs:119` (`cookie`, `set_cookie`), the
+ready line at `crates/nvs-cli/src/debug.rs:270`, and a new `crates/nvs-cli/src/debug/open.rs`
+beside `list.rs` (it reuses `list.rs`'s rows for the working directory's service). `list.rs` sends
+no cookie, so the cookie's new name needs no change there. The test helper `Service::cookie`
+(`crates/nvs-cli/tests/debug_viewer.rs:83`) builds `nvs-debug-<port>`, and every test that sends it
+goes red once the name changes. Change that one helper. Stage 5 adds
+`// covers: tools:cli/nvs-debug-list` to the `services` and `public-url` tests once the feature is
+on the roster, and `directive:debug.url` is already on `snapshot.rs`'s Boot test.
 
 ### Backlog

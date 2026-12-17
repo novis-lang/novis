@@ -226,6 +226,7 @@ pub const DIRECTIVES: &[Directive] = &[
     // because the address and its certificate and token decide who can read recorded requests.
     // `Boot` because `nvs debug` binds the address and loads the files once, when it starts.
     Directive { key: "debug.listen", apply: Apply::Boot },
+    Directive { key: "debug.url", apply: Apply::Boot },
     Directive { key: "debug.tls_cert_file", apply: Apply::Boot },
     Directive { key: "debug.tls_key_file", apply: Apply::Boot },
     Directive { key: "debug.token_file", apply: Apply::Boot },

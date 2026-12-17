@@ -11,7 +11,9 @@
 //! right.
 //!
 //! **Who is served.** On loopback, a `Host` must name a loopback address or `localhost` with the
-//! bound port, which turns away a page that rebinds its own name to this address. Off loopback the
+//! bound port, or `[debug] url`'s host and port, which turns away a page that rebinds its own name
+//! to this address. An `Origin` equal to `[debug] url`'s is the page's own too, because a proxy
+//! that rewrites `Host` leaves the browser sending it. Off loopback the
 //! name a browser uses is not known here, because a published port and a container's name change
 //! it, so the token alone decides. On every bind the token is needed: [`super::secure`] loads it,
 //! and off loopback the TLS configuration too. The printed link carries the token once, and from
@@ -153,7 +155,7 @@ frame-ancestors vscode-webview:";
 
 // The start of every path an editor frames: `/embed/<token>/` and then the path the viewer would
 // have without it.
-use nvs_config::viewer::EMBED;
+use nvs_config::viewer::{EMBED, PublicUrl};
 
 /// [`PAGE`] with `base` in front of the paths of its two files.
 fn page(base: &str) -> String {
@@ -170,6 +172,8 @@ pub(crate) struct Listen {
     pub(crate) key: Option<std::path::PathBuf>,
     /// `[debug] token_file`.
     pub(crate) token: Option<std::path::PathBuf>,
+    /// `[debug] url`, the address a browser opens, read.
+    pub(crate) url: Option<PublicUrl>,
 }
 
 /// Binds `listen`, starts the thread that accepts on it, and answers what it bound. The error is
@@ -199,7 +203,11 @@ pub(crate) fn start(
         .map_err(|err| format!("the debug viewer cannot read `{}`: {err}", index.display()))?;
     let secure = Secure::load(listen, folder, addr)?;
     super::secure::open_sign_in_log();
-    let (link, _) = nvs_config::viewer::links(addr, secure.token());
+    let origin = listen
+        .url
+        .as_ref()
+        .map_or_else(|| nvs_config::viewer::origin(addr), PublicUrl::origin);
+    let (link, _) = nvs_config::viewer::links_at(&origin, secure.token());
     let token_file = secure.token_file().to_path_buf();
     let service = service_body(data, project);
     let embed_page = Bytes::from(page(&format!("{EMBED}{}", secure.token())));
@@ -216,6 +224,7 @@ pub(crate) fn start(
         captures: Captures::new(folder.run()),
         servers: Some(Servers::new(snapshot)),
         service: Some(service),
+        public: listen.url.clone(),
     });
     std::thread::Builder::new()
         .name("nvs-debug-accept".to_owned())
@@ -225,14 +234,17 @@ pub(crate) fn start(
         addr,
         link,
         token_file,
+        url: listen.url.as_ref().map(PublicUrl::origin),
     })
 }
 
-/// What [`start`] bound: the address, the link to print and the file the token was read from.
+/// What [`start`] bound: the address, the link to print, the file the token was read from and
+/// `[debug] url`'s origin.
 pub(crate) struct Started {
     pub(crate) addr: SocketAddr,
     pub(crate) link: String,
     pub(crate) token_file: std::path::PathBuf,
+    pub(crate) url: Option<String>,
 }
 
 /// The body of `GET /api/service`: the data folder and the project this service runs for, which
@@ -272,7 +284,9 @@ fn taken(wanted: SocketAddr, err: &io::Error) -> String {
 /// address or an unspecified one on either side.
 fn same_socket(bound: SocketAddr, wanted: SocketAddr) -> bool {
     bound.port() == wanted.port()
-        && (bound.ip() == wanted.ip() || bound.ip().is_unspecified() || wanted.ip().is_unspecified())
+        && (bound.ip() == wanted.ip()
+            || bound.ip().is_unspecified()
+            || wanted.ip().is_unspecified())
 }
 
 /// `[debug.remote]` as the service reads it, and the files its keys are reloaded from.
@@ -378,6 +392,7 @@ pub(crate) fn start_remote(
         captures: Captures::new(folder.run()),
         servers: None,
         service: None,
+        public: None,
     });
     std::thread::Builder::new()
         .name("nvs-debug-remote".to_owned())
@@ -820,6 +835,9 @@ struct Site {
     servers: Option<Servers>,
     /// The body of `GET /api/service`. `None` on a remote listener, which does not answer it.
     service: Option<Bytes>,
+    /// `[debug] url`, whose host and origin are admitted beside the bound address's. `None` on a
+    /// remote listener and where the key is unset.
+    public: Option<PublicUrl>,
 }
 
 impl Site {
@@ -1063,12 +1081,20 @@ impl Site {
     }
 
     /// Whether `host` may name this listener: anything well formed off loopback, where the token
-    /// decides, and on loopback a loopback name with the bound port.
+    /// decides, and on loopback a loopback name with the bound port or `[debug] url`'s host and
+    /// port.
     fn admits_host(&self, host: &str) -> bool {
         let Some((name, port)) = split_host(host) else {
             return false;
         };
         if self.access.tls().is_some() {
+            return true;
+        }
+        if self
+            .public
+            .as_ref()
+            .is_some_and(|url| url.names(name, port))
+        {
             return true;
         }
         let port = port.unwrap_or(80);
@@ -1077,8 +1103,16 @@ impl Site {
                 || name.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback()))
     }
 
-    /// Whether `origin` is the page's own: this listener's scheme and the `Host` already admitted.
+    /// Whether `origin` is the page's own: this listener's scheme and the `Host` already admitted,
+    /// or `[debug] url`'s origin, which a proxy that rewrites `Host` leaves the browser sending.
     fn is_own_origin(&self, origin: &str, host: &str) -> bool {
+        if self
+            .public
+            .as_ref()
+            .is_some_and(|url| origin.eq_ignore_ascii_case(&url.origin()))
+        {
+            return true;
+        }
         let scheme = if self.access.tls().is_some() {
             "https://"
         } else {

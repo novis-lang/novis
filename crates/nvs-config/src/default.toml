@@ -466,6 +466,13 @@
 # with an error.
 #listen = "127.0.0.1:8137"            # default; restart required
 
+# The address you open the debug viewer at in your browser, when it is not `listen`. Set it when
+# `nvs debug` runs in a container or behind a proxy. `nvs debug` prints its link with this address.
+# The value is `http://` or `https://`, a host name and an optional port, with no path.
+# For a container that publishes port 8137 as port 9137 on your computer:
+# `url = "https://localhost:9137"`, with `listen = "0.0.0.0:8137"`.
+#url = "https://debug.example.com"     # default: the link uses `listen`; restart required
+
 # The path of your own certificate file for HTTPS. `nvs debug` uses HTTPS when `listen` is not a
 # loopback address, such as `127.0.0.1`. Without this setting, `nvs debug` creates a certificate
 # and a private key in `debug/` in the data folder. If the file does not exist, `nvs debug` prints

@@ -77,6 +77,7 @@ fn reloadability_is_a_field_of_its_own_and_not_the_changeability_class() {
     // `rule:config/reloadability-is-its-own-field`'s own lists, key by key. `Boot` first — the narrow set.
     for key in [
         "debug.listen",
+        "debug.url",
         "debug.tls_cert_file",
         "debug.tls_key_file",
         "debug.token_file",
@@ -346,6 +347,11 @@ const APPLY_PROOFS: &[(&str, &str, &str)] = &[
     ),
     (
         "debug.listen",
+        RESTART,
+        "every_boot_row_a_reload_changes_is_named_and_keeps_its_running_value",
+    ),
+    (
+        "debug.url",
         RESTART,
         "every_boot_row_a_reload_changes_is_named_and_keeps_its_running_value",
     ),
@@ -979,6 +985,7 @@ fn keeping_a_temporary_directory_and_its_root_are_the_operators_and_both_reload(
             "index_age",
             "index_max",
             "listen",
+            "url",
             "tls_cert_file",
             "tls_key_file",
             "token_file",

@@ -94,6 +94,7 @@ use std::process::{ExitCode, Stdio};
 use std::sync::{Arc, OnceLock};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+use nvs_config::viewer::PublicUrl;
 use nvs_config::{Quantity, Reading, Unit};
 use nvs_diagnostics::{Diagnostics, SourceMap};
 
@@ -173,7 +174,7 @@ impl Args {
         match self.command.take() {
             Some(Command::ToTest(args)) => return args.run(),
             Some(Command::Link(args)) => return args.run(config),
-            Some(Command::List(args)) => return args.run(),
+            Some(Command::List(args)) => return args.run(config),
             Some(Command::Key(args)) => return args.run(),
             Some(Command::Fingerprint(args)) => return args.run(config),
             None => {}
@@ -326,7 +327,7 @@ impl Listed {
         let entry = nvs_config::viewer::Entry {
             data,
             listen: started.addr,
-            url: None,
+            url: started.url,
             project,
             token_file: started.token_file,
             pid: std::process::id(),
@@ -719,6 +720,10 @@ fn settings(
         cert: path("debug.tls_cert_file"),
         key: path("debug.tls_key_file"),
         token: path("debug.token_file"),
+        // Checked when the configuration was read, so a value that does not parse is not here.
+        url: request
+            .get("debug.url")
+            .and_then(|url| PublicUrl::parse(&url).ok()),
     };
     let store = request.debug_store();
     Ok((Window { age_us, max_bytes }, listen, store, snapshot))

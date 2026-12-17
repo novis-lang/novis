@@ -725,6 +725,8 @@ pub fn resolve(
     // block without `listen`, and `rule:testing/a-capture-is-armed-for-a-window`'s ceiling: each
     // is refused where it is written, so the listener and the client never meet one they cannot read.
     crate::debug_remote::validate(&resolved.config, &origins)?;
+    // `[debug] url`, refused where it is written, so `nvs debug` never prints a link it cannot read.
+    crate::viewer::validate(&resolved.config, &origins)?;
     // `rule:config/opcache-revalidation-is-system-class`'s `validate`, which has two values: a
     // `never` read as the default would leave a host believing its code is pinned when every
     // change still reaches the next request.

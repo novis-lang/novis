@@ -158,6 +158,21 @@ client's address and the cause, at most one a minute
 (`rule:security/a-failed-tls-connection-names-its-fix`).
 `crates/nvs-cli/src/debug/secure.rs` makes and loads the certificate and the token.
 
+**`[debug] url` is the address a browser opens**, when a published port or a proxy puts the viewer
+somewhere other than the bound address. It is one absolute `http` or `https` URL with no path, query
+or fragment, checked where it is written (`nvs_config::viewer::validate`), and unset by default.
+`nvs debug` and `nvs debug link` print their link with it, and the service's entry carries it, so
+`nvs debug list` links the service there. A project whose `nvs.toml` sets it names a service the host
+cannot see, such as one in a container: when no entry names the URL, `nvs debug list` checks it with
+the token `[debug] token_file` names and lists it with `source: "config"`. An `https` URL is verified
+by the web's certificate authorities or against `[debug] tls_cert_file`, and the token is sent only
+after the certificate verifies. Without a readable token file or a certificate that verifies, the URL
+is listed with `checked: false` and no token. Every check asks `GET /api/service` under the embed
+prefix, so it carries the token in its path and needs no cookie. **What it spends:** one string per
+service and one request per `nvs debug list`, nothing on a request path. Declined: a list the editor
+builds by probing ports, because it cannot know a port `[debug] listen` changed or authenticate
+without the token.
+
 **Every bind needs the token, loopback too.** A loopback port is open to every local account and to
 every page a browser on the host loads, and the viewer's API reads the spool's request data. The token
 is the same file on every bind, `token_file` or the generated one, read at each start, so an open tab
@@ -186,9 +201,11 @@ other origin stays and the private key never reaches the browser. The page picks
 
 Because it is a browser-facing local listener, `Host` and `Origin` are
 allowlisted against DNS rebinding. On loopback a `Host` names `localhost` or a loopback address with
-the bound port. Off loopback a published port and a container's name change the host a browser uses,
-so any well-formed `Host` passes and the token cookie decides, which a rebound name never carries. An
-`Origin` that is sent must be the page's own, a request that changes anything needs one and a
+the bound port, or `[debug] url`'s host and port. Off loopback a published port and a container's
+name change the host a browser uses, so any well-formed `Host` passes and the token cookie decides,
+which a rebound name never carries. An `Origin` that is sent must be the page's own, the bound
+scheme and the admitted `Host`, or `[debug] url`'s origin, which a proxy that rewrites `Host` leaves
+the browser sending. A request that changes anything needs one and a
 JSON body, and every page is sent with a `Content-Security-Policy` that admits no inline script, no
 inline style, no `eval` and no other origin. Its renderer builds DOM rather than assigning markup: no
 value from a record reaches `innerHTML`, and Solid's compiled templates are constant strings fixed at

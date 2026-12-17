@@ -5,25 +5,35 @@
 //! [`nvs_config::viewer::services`] through [`nvs_config::viewer::live`], which deletes every entry
 //! whose lock is free. **Each link is checked before it is listed:** the entry's data folder
 //! passes the ownership check `prepare_spool` makes, its token is read from the file the entry
-//! names, and one `GET /api/service` with the token as the cookie must answer that data folder
-//! within [`PATIENCE`]. A service that does not answer in time, refuses the token or answers
-//! another data folder is left out. An entry off loopback is reached over TLS and verified against
-//! the certificate in its data folder's `debug/`.
+//! names, and one `GET /api/service` under the embed prefix, which carries the token in its path,
+//! must answer that data folder within [`PATIENCE`]. A service that does not answer in time,
+//! refuses the token or answers another data folder is left out. An entry off loopback is reached
+//! over TLS and verified against the certificate in its data folder's `debug/`. An entry with
+//! `[debug] url` is linked at that URL, and checked at its bound address.
 //!
-//! `--json` prints an array of objects with `url`, `embed`, `project`, `data`, `source` (`entry`)
-//! and `checked`.
+//! **The working directory's `[debug] url` is checked too** when no listed entry names it, because
+//! a service in a container writes its entry inside the container. Its token is the file
+//! `[debug] token_file` names. An `https` URL is verified by the web's certificate authorities or
+//! against `[debug] tls_cert_file` when that names a readable file, and the token is sent only once
+//! the certificate verifies. It is listed with `source: "config"`. Without a readable token file, or
+//! with a certificate that does not verify, it is listed with `checked: false` and no token. A
+//! service that does not answer is left out.
 //!
-//! **What it spends:** one directory read, one lock probe per entry, and one local HTTP request per
-//! running service, each on a thread of its own, so the command waits at most [`PATIENCE`].
+//! `--json` prints an array of objects with `url`, `embed`, `project`, `data`, `source` (`entry`
+//! or `config`) and `checked`. A row with `checked: false` has `embed`, `project` and `data` null.
+//!
+//! **What it spends:** one directory read, one lock probe per entry, one local HTTP request per
+//! running service and one more for the configuration's URL, each on a thread of its own, so the
+//! command waits at most [`PATIENCE`] for each step.
 
 use std::io::Read as _;
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
-use std::path::Path;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream, ToSocketAddrs as _};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
-use nvs_config::viewer::Entry;
+use nvs_config::viewer::{EMBED, Entry, PublicUrl};
 
 /// How long the check of one service waits for each step: the connection, the request and the
 /// answer.
@@ -37,7 +47,8 @@ const ANSWER_MAX: u64 = 64 * 1024;
 /// Each line has the link and the project folder of one service. The link contains the token
 /// that opens the viewer. Each link is tested before it is printed, so every link works.
 ///
-/// A service is not listed when it does not answer within 2 seconds.
+/// A service is not listed when it does not answer within 2 seconds. When `[debug] url` is set in
+/// this folder's `nvs.toml`, that address is tested too, such as a service in a container.
 #[derive(clap::Args)]
 pub(crate) struct Args {
     /// Print one JSON array. Each object has `url`, `embed`, `project`, `data`, `source` and
@@ -46,20 +57,39 @@ pub(crate) struct Args {
     json: bool,
 }
 
-/// One service that answered its check.
+/// One row of the list.
 struct Service {
-    entry: Entry,
+    /// The link, with the token when the row is checked.
     url: String,
-    embed: String,
+    /// The link an editor frames, when the row is checked.
+    embed: Option<String>,
+    /// The project and the data folder the service answered or its entry names.
+    project: Option<PathBuf>,
+    data: Option<PathBuf>,
+    /// `entry` or `config`.
+    source: &'static str,
+    /// Whether the service answered the token.
+    checked: bool,
+    /// `[debug] url`'s origin, when the service has one.
+    public: Option<String>,
+}
+
+/// What the working directory's configuration says about a service it names with `[debug] url`.
+struct Named {
+    url: PublicUrl,
+    token_file: Option<PathBuf>,
+    cert: Option<PathBuf>,
 }
 
 impl Args {
-    /// Prints every running service the check admits.
-    pub(crate) fn run(self) -> ExitCode {
+    /// Prints every running service the check admits, then the service the configuration in
+    /// `config` names when no entry names it.
+    pub(crate) fn run(self, config: &[PathBuf]) -> ExitCode {
         let entries = nvs_config::viewer::services()
             .map(|dir| nvs_config::viewer::live(&dir))
             .unwrap_or_default();
-        let services: Vec<Service> = std::thread::scope(|scope| {
+        let named = named(config);
+        let mut services: Vec<Service> = std::thread::scope(|scope| {
             let checks: Vec<_> = entries
                 .into_iter()
                 .map(|entry| scope.spawn(move || checked(entry)))
@@ -69,6 +99,16 @@ impl Args {
                 .filter_map(|check| check.join().ok().flatten())
                 .collect()
         });
+        if let Some(named) = named {
+            let origin = named.url.origin();
+            if !services
+                .iter()
+                .any(|service| service.public.as_deref() == Some(origin.as_str()))
+                && let Some(service) = configured(&named)
+            {
+                services.push(service);
+            }
+        }
         if self.json {
             let list: Vec<serde_json::Value> = services
                 .iter()
@@ -76,17 +116,23 @@ impl Args {
                     serde_json::json!({
                         "url": service.url,
                         "embed": service.embed,
-                        "project": service.entry.project.to_string_lossy(),
-                        "data": service.entry.data.to_string_lossy(),
-                        "source": "entry",
-                        "checked": true,
+                        "project": service.project.as_ref().map(|path| path.to_string_lossy()),
+                        "data": service.data.as_ref().map(|path| path.to_string_lossy()),
+                        "source": service.source,
+                        "checked": service.checked,
                     })
                 })
                 .collect();
             println!("{}", serde_json::Value::Array(list));
         } else {
             for service in &services {
-                println!("{}  {}", service.url, service.entry.project.display());
+                match &service.project {
+                    Some(project) => println!("{}  {}", service.url, project.display()),
+                    None => println!(
+                        "{}  (not tested: no token or no trusted certificate)",
+                        service.url
+                    ),
+                }
             }
         }
         if services.is_empty() {
@@ -99,6 +145,20 @@ impl Args {
     }
 }
 
+/// `[debug] url`, `token_file` and `tls_cert_file` of the configuration in `config`, when `url` is
+/// set. A configuration that cannot be read has printed its diagnostic, and names nothing.
+fn named(config: &[PathBuf]) -> Option<Named> {
+    let snapshot = super::snapshot(config).ok()?;
+    let request = nvs_config::Request::new(snapshot);
+    let url = PublicUrl::parse(&request.get("debug.url")?).ok()?;
+    let path = |key: &str| request.get(key).map(PathBuf::from);
+    Some(Named {
+        url,
+        token_file: path("debug.token_file"),
+        cert: path("debug.tls_cert_file"),
+    })
+}
+
 /// `entry` with its links, when its service admits its token and answers its data folder.
 fn checked(entry: Entry) -> Option<Service> {
     let folder = nvs_config::data::Folder::new(entry.data.clone());
@@ -106,41 +166,124 @@ fn checked(entry: Entry) -> Option<Service> {
     if !entry.token_file.is_file() {
         return None;
     }
-    let token =
-        nvs_config::viewer::token(Some(&entry.token_file), &entry.token_file).ok()?;
+    let token = nvs_config::viewer::token(Some(&entry.token_file), &entry.token_file).ok()?;
     let body = ask(entry.listen, &token, &folder)?;
     let answer: serde_json::Value = serde_json::from_slice(&body).ok()?;
     if answer["data"].as_str()? != entry.data.to_string_lossy() {
         return None;
     }
-    let (url, embed) = nvs_config::viewer::links(entry.listen, &token);
-    Some(Service { entry, url, embed })
+    let origin = entry
+        .url
+        .clone()
+        .unwrap_or_else(|| nvs_config::viewer::origin(entry.listen));
+    let (url, embed) = nvs_config::viewer::links_at(&origin, &token);
+    Some(Service {
+        url,
+        embed: Some(embed),
+        project: Some(entry.project),
+        data: Some(entry.data),
+        source: "entry",
+        checked: true,
+        public: entry.url,
+    })
 }
 
-/// The body of a `200` to `GET /api/service` from the service bound to `listen`, with `token` as
-/// its cookie. Off loopback the connection is TLS, verified against `folder`'s certificate.
+/// The service `named` names, checked with the token its `token_file` has. `None` when it does not
+/// answer, or answers without a data folder.
+fn configured(named: &Named) -> Option<Service> {
+    let origin = named.url.origin();
+    let unchecked = || Service {
+        url: format!("{origin}/"),
+        embed: None,
+        project: None,
+        data: None,
+        source: "config",
+        checked: false,
+        public: Some(origin.clone()),
+    };
+    let Some(token) = named
+        .token_file
+        .as_deref()
+        .filter(|path| path.is_file())
+        .and_then(|path| nvs_config::viewer::token(Some(path), path).ok())
+    else {
+        return Some(unchecked());
+    };
+    let target = (named.url.host.as_str(), named.url.port)
+        .to_socket_addrs()
+        .ok()?
+        .next()?;
+    let stream = connect(target)?;
+    let authority = origin
+        .split_once("://")
+        .map_or(origin.as_str(), |(_, rest)| rest);
+    let request = service_request(authority, &token);
+    let answer = if named.url.tls {
+        let Some(tls) = web_client(&named.url.host, named.cert.as_deref()) else {
+            return Some(unchecked());
+        };
+        let mut tls = rustls::StreamOwned::new(tls, stream);
+        // The handshake runs before the request is written, so a certificate that does not verify
+        // ends here and the token is never sent.
+        while tls.conn.is_handshaking() {
+            if tls.conn.complete_io(&mut tls.sock).is_err() {
+                return Some(unchecked());
+            }
+        }
+        exchange(tls, &request)?
+    } else {
+        exchange(stream, &request)?
+    };
+    let body = ok_body(&answer)?;
+    let answer: serde_json::Value = serde_json::from_slice(&body).ok()?;
+    let data = PathBuf::from(answer["data"].as_str()?);
+    let project = answer["project"].as_str().map(PathBuf::from);
+    let (url, embed) = nvs_config::viewer::links_at(&origin, &token);
+    Some(Service {
+        url,
+        embed: Some(embed),
+        project,
+        data: Some(data),
+        source: "config",
+        checked: true,
+        public: Some(origin),
+    })
+}
+
+/// The body of a `200` to `GET /api/service` from the service bound to `listen`, with `token` in
+/// the embed prefix. Off loopback the connection is TLS, verified against `folder`'s certificate.
 fn ask(listen: SocketAddr, token: &str, folder: &nvs_config::data::Folder) -> Option<Vec<u8>> {
     let target = reachable(listen);
-    let stream = TcpStream::connect_timeout(&target, PATIENCE).ok()?;
-    stream.set_read_timeout(Some(PATIENCE)).ok()?;
-    stream.set_write_timeout(Some(PATIENCE)).ok()?;
-    let loopback = listen.ip().is_loopback();
-    let cookie = if loopback {
-        format!("nvs-debug-{}", listen.port())
-    } else {
-        "__Host-nvs-debug".to_owned()
-    };
-    let request = format!(
-        "GET /api/service HTTP/1.1\r\nHost: {target}\r\nCookie: {cookie}={token}\r\n\
-         Connection: close\r\n\r\n"
-    );
-    let answer = if loopback {
+    let stream = connect(target)?;
+    let request = service_request(&target.to_string(), token);
+    let answer = if listen.ip().is_loopback() {
         exchange(stream, &request)?
     } else {
         let [cert, _, _] = folder.viewer_secrets();
         let tls = client(&cert, listen.ip())?;
         exchange(rustls::StreamOwned::new(tls, stream), &request)?
     };
+    ok_body(&answer)
+}
+
+/// A connection to `target`, with [`PATIENCE`] on the connect, every read and every write.
+fn connect(target: SocketAddr) -> Option<TcpStream> {
+    let stream = TcpStream::connect_timeout(&target, PATIENCE).ok()?;
+    stream.set_read_timeout(Some(PATIENCE)).ok()?;
+    stream.set_write_timeout(Some(PATIENCE)).ok()?;
+    Some(stream)
+}
+
+/// `GET /api/service` under the embed prefix with `token`, to the host `authority`. The embed
+/// prefix needs no cookie, so the request does not depend on the cookie's name.
+fn service_request(authority: &str, token: &str) -> String {
+    format!(
+        "GET {EMBED}{token}/api/service HTTP/1.1\r\nHost: {authority}\r\nConnection: close\r\n\r\n"
+    )
+}
+
+/// The body of `answer` when it is a `200`.
+fn ok_body(answer: &[u8]) -> Option<Vec<u8>> {
     let split = answer.windows(4).position(|window| window == b"\r\n\r\n")?;
     answer
         .starts_with(b"HTTP/1.1 200 ")
@@ -170,6 +313,17 @@ fn exchange(mut stream: impl std::io::Read + std::io::Write, request: &str) -> O
     Some(answer)
 }
 
+/// A TLS client config that trusts `roots`.
+fn config(roots: rustls::RootCertStore) -> Option<Arc<rustls::ClientConfig>> {
+    let config =
+        rustls::ClientConfig::builder_with_provider(Arc::new(nvs_host::tls::classical_provider()))
+            .with_safe_default_protocol_versions()
+            .ok()?
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+    Some(Arc::new(config))
+}
+
 /// A TLS client that trusts the certificate at `cert` alone, for a service bound to `ip`: named
 /// `localhost` when `ip` is unspecified, and by its address otherwise.
 fn client(cert: &Path, ip: IpAddr) -> Option<rustls::ClientConnection> {
@@ -177,17 +331,25 @@ fn client(cert: &Path, ip: IpAddr) -> Option<rustls::ClientConnection> {
     use rustls::pki_types::{CertificateDer, ServerName};
     let mut roots = rustls::RootCertStore::empty();
     roots.add(CertificateDer::from_pem_file(cert).ok()?).ok()?;
-    let config = rustls::ClientConfig::builder_with_provider(Arc::new(
-        nvs_host::tls::classical_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .ok()?
-    .with_root_certificates(roots)
-    .with_no_client_auth();
     let name = if ip.is_unspecified() {
         ServerName::try_from("localhost").ok()?
     } else {
         ServerName::IpAddress(ip.into())
     };
-    rustls::ClientConnection::new(Arc::new(config), name).ok()
+    rustls::ClientConnection::new(config(roots)?, name).ok()
+}
+
+/// A TLS client for the host `host` that trusts the web's certificate authorities and the
+/// certificate at `cert` when it names a readable file.
+fn web_client(host: &str, cert: Option<&Path>) -> Option<rustls::ClientConnection> {
+    use rustls::pki_types::pem::PemObject as _;
+    use rustls::pki_types::{CertificateDer, ServerName};
+    let mut roots = rustls::RootCertStore {
+        roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+    };
+    if let Some(own) = cert.and_then(|path| CertificateDer::from_pem_file(path).ok()) {
+        roots.add(own).ok()?;
+    }
+    let name = ServerName::try_from(host.to_owned()).ok()?;
+    rustls::ClientConnection::new(config(roots)?, name).ok()
 }

@@ -7,6 +7,10 @@
 //! and `nvs-lsp` link it, so the token rule has one copy and the link an editor shows is the one
 //! the next service admits.
 //!
+//! **`[debug] url`** is the address a browser opens when a published port or a proxy puts the
+//! viewer somewhere other than the bound address. [`PublicUrl`] reads it, [`validate`] refuses a
+//! value it cannot read where it is written, and [`links_at`] prints the links at its origin.
+//!
 //! **The token** is the file `[debug] token_file` names when it exists, or the folder's own
 //! `debug/viewer.token`, created here the first time as 32 bytes from the thread's CSPRNG, written
 //! as hex. A caller that warns about a named file that does not exist checks it before it calls
@@ -49,11 +53,154 @@ pub const EMBED: &str = "/embed/";
 /// the scheme is `https`, and an unspecified address is named `localhost`.
 #[must_use]
 pub fn links(addr: SocketAddr, token: &str) -> (String, String) {
-    let origin = origin(addr);
+    links_at(&origin(addr), token)
+}
+
+/// [`links`] at `origin`, a scheme, a host and a port with no path: [`origin`] of the bound
+/// address, or [`PublicUrl::origin`] where `[debug] url` is set.
+#[must_use]
+pub fn links_at(origin: &str, token: &str) -> (String, String) {
     (
         format!("{origin}/?token={token}"),
         format!("{origin}{EMBED}{token}/"),
     )
+}
+
+/// `[debug] url`, read: the scheme, the host and the port a browser opens the viewer at, when a
+/// published port or a proxy puts it somewhere other than the bound address.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PublicUrl {
+    /// `https` rather than `http`.
+    pub tls: bool,
+    /// The host, in lower case, an IPv6 address without its brackets.
+    pub host: String,
+    /// The port, the scheme's own where none is written.
+    pub port: u16,
+}
+
+impl PublicUrl {
+    /// `text` as one absolute `http` or `https` URL with no user, path, query or fragment. A
+    /// single `/` after the host is allowed.
+    ///
+    /// # Errors
+    ///
+    /// What is wrong, as a clause completing "`[debug] url` is `…`, and".
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let lower = text.to_ascii_lowercase();
+        let (tls, rest) = if let Some(rest) = lower.strip_prefix("https://") {
+            (true, rest)
+        } else if let Some(rest) = lower.strip_prefix("http://") {
+            (false, rest)
+        } else {
+            return Err("it must start with `http://` or `https://`".to_owned());
+        };
+        let rest = rest.strip_suffix('/').unwrap_or(rest);
+        if rest.contains(['/', '?', '#', '@']) {
+            return Err("it must have no path, query, fragment or user name".to_owned());
+        }
+        let (host, port) = if let Some(bracketed) = rest.strip_prefix('[') {
+            let (host, after) = bracketed
+                .split_once(']')
+                .ok_or_else(|| "its IPv6 address has no `]`".to_owned())?;
+            if host.parse::<std::net::Ipv6Addr>().is_err() {
+                return Err(format!("`{host}` is not an IPv6 address"));
+            }
+            match after {
+                "" => (host, None),
+                _ => (
+                    host,
+                    Some(
+                        after
+                            .strip_prefix(':')
+                            .ok_or_else(|| "a `:` must follow the `]`".to_owned())?,
+                    ),
+                ),
+            }
+        } else {
+            match rest.split_once(':') {
+                Some((host, port)) => (host, Some(port)),
+                None => (rest, None),
+            }
+        };
+        let named = rest.starts_with('[')
+            || (!host.is_empty()
+                && host
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-')));
+        if !named {
+            return Err("it must name a host".to_owned());
+        }
+        let port = match port {
+            None => {
+                if tls {
+                    443
+                } else {
+                    80
+                }
+            }
+            Some(port) => port
+                .parse::<u16>()
+                .ok()
+                .filter(|port| *port != 0)
+                .ok_or_else(|| format!("`{port}` is not a port"))?,
+        };
+        Ok(Self {
+            tls,
+            host: host.to_owned(),
+            port,
+        })
+    }
+
+    /// The URL as a browser sends it in `Origin`: the scheme, the host and the port, the port left
+    /// out where it is the scheme's own.
+    #[must_use]
+    pub fn origin(&self) -> String {
+        let scheme = if self.tls { "https" } else { "http" };
+        let host = if self.host.contains(':') {
+            format!("[{}]", self.host)
+        } else {
+            self.host.clone()
+        };
+        if self.port == if self.tls { 443 } else { 80 } {
+            format!("{scheme}://{host}")
+        } else {
+            format!("{scheme}://{host}:{}", self.port)
+        }
+    }
+
+    /// Whether a `Host` header of `name`, without brackets, and `port`, absent where none is
+    /// written, names this URL.
+    #[must_use]
+    pub fn names(&self, name: &str, port: Option<u16>) -> bool {
+        let port = port.unwrap_or(if self.tls { 443 } else { 80 });
+        port == self.port && name.eq_ignore_ascii_case(&self.host)
+    }
+}
+
+/// The merged tree's `[debug] url`.
+///
+/// # Errors
+///
+/// `E0601`, the code a directive with an invalid value gets, when the value is not a URL
+/// [`PublicUrl::parse`] reads.
+pub fn validate(
+    config: &crate::tree::Config,
+    origins: &std::collections::BTreeMap<String, crate::resolve::Origin>,
+) -> Result<(), nvs_diagnostics::Diagnostic> {
+    let Some(url) = config.debug.as_ref().and_then(|debug| debug.url.as_deref()) else {
+        return Ok(());
+    };
+    PublicUrl::parse(url).map(drop).map_err(|why| {
+        nvs_diagnostics::Diagnostic::error(
+            nvs_diagnostics::code::E_BAD_DIRECTIVE,
+            format!("`[debug] url` is `{url}`, and {why}"),
+        )
+        .with_note(format!(
+            "the value is the address a browser opens the debug viewer at{}",
+            crate::resolve::origin_note(origins.get("debug.url"))
+        ))
+        .with_help("write a URL such as `\"https://debug.example.com\"`".to_owned())
+    })
 }
 
 /// The scheme, host and port the viewer on `addr` is reached at, with no path: `http` on loopback,

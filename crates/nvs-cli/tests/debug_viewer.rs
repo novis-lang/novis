@@ -61,10 +61,12 @@ impl Service {
             let _ = child.wait();
             panic!("`nvs debug --listen {listen}` printed no link");
         };
+        // A link at `[debug] url` may have no port. [`Service::start_with`] then reads the bound
+        // address from the service's entry.
         let port = link
             .rsplit_once(':')
             .and_then(|(_, rest)| rest.split('/').next()?.parse::<u16>().ok())
-            .expect("the link names a port");
+            .unwrap_or_default();
         let token = link
             .split_once("?token=")
             .expect("the link carries the token")
@@ -883,7 +885,11 @@ fn nvs_debug_list_names_every_running_service_of_the_user() {
             .strip_prefix(&format!("http://{}", service.addr))
             .expect("the link names the bound address");
         let opened = service.plain(&get(path, &service.addr.to_string(), ""));
-        assert_eq!(opened.status, 303, "the listed link signs in: {}", opened.head);
+        assert_eq!(
+            opened.status, 303,
+            "the listed link signs in: {}",
+            opened.head
+        );
     }
     let host = first.addr.to_string();
     let named = first.plain(&get("/api/service", &host, &first.cookie()));
@@ -912,7 +918,11 @@ fn a_stopped_or_killed_service_is_not_listed() {
     killed.child.wait().expect("the service ends");
     assert_eq!(entries(), 1, "a killed service leaves its entry");
     assert!(list_in(&home).is_empty(), "a killed service is not listed");
-    assert_eq!(entries(), 0, "the list deleted the entry of the killed service");
+    assert_eq!(
+        entries(),
+        0,
+        "the list deleted the entry of the killed service"
+    );
 
     // `--parent` stops the service once its standard input closes, which is a clean exit.
     let data = nvs_repo::scratch_private("nvsdata");
@@ -929,7 +939,10 @@ fn a_stopped_or_killed_service_is_not_listed() {
         .spawn()
         .expect("the `nvs` binary this test was built beside starts");
     let parent = stopped.stdin.take().expect("standard input is piped");
-    assert!(link_of(&mut stopped).is_some(), "the service printed its link");
+    assert!(
+        link_of(&mut stopped).is_some(),
+        "the service printed its link"
+    );
     assert_eq!(list_in(&home).len(), 1, "the running service is listed");
     drop(parent);
     let status = stopped.wait().expect("the service ends");
@@ -953,4 +966,207 @@ fn a_service_on_a_taken_port_names_the_service_that_runs() {
     assert!(err.contains("uses this address"), "{err}");
     assert!(err.contains(&canonical(&first.data)), "{err}");
     assert!(err.contains("`--listen`"), "{err}");
+}
+
+impl Service {
+    /// Starts `nvs debug --listen 127.0.0.1:0` on a data folder whose `nvs.toml` is `config`, with
+    /// the user's folders under `home`. The link names `[debug] url` when the configuration sets
+    /// it, so the bound address is read from the service's entry.
+    fn start_with(config: &str, home: &std::path::Path) -> Self {
+        let data = nvs_repo::scratch_private("nvsdata");
+        std::fs::write(data.join("nvs.toml"), config).expect("the configuration is written");
+        let mut service = Self::started(data, "127.0.0.1:0", home);
+        let data = canonical(&service.data);
+        let entry = nvs_config::viewer::live(&services_in(home))
+            .into_iter()
+            .find(|entry| entry.data.to_string_lossy() == data)
+            .expect("the service wrote its entry");
+        service.addr = entry.listen;
+        service
+    }
+}
+
+/// `nvs debug list --json` with the user's folders under `home`, run in `project`, whose
+/// `nvs.toml` it reads.
+fn list_from(home: &std::path::Path, project: &std::path::Path) -> Vec<serde_json::Value> {
+    let out = Command::new(env!("CARGO_BIN_EXE_nvs"))
+        .current_dir(project)
+        .envs(home_env(home))
+        .arg("--data")
+        .arg(home.join("lister"))
+        .arg("--no-init")
+        .args(["debug", "list", "--json"])
+        .stdin(Stdio::null())
+        .output()
+        .expect("the `nvs` binary this test was built beside starts");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let json: serde_json::Value =
+        serde_json::from_slice(&out.stdout).expect("`--json` prints one JSON value");
+    json.as_array().expect("`--json` prints an array").clone()
+}
+
+/// Publishes `target` on `listener`: every connection is copied to `target` and back, as a
+/// container's published port does. It runs until the test ends.
+fn forward(listener: std::net::TcpListener, target: SocketAddr) {
+    thread::spawn(move || {
+        for client in listener.incoming().map_while(Result::ok) {
+            let Ok(server) = TcpStream::connect(target) else {
+                continue;
+            };
+            let pipe = |mut from: TcpStream, mut to: TcpStream| {
+                thread::spawn(move || {
+                    let _ = std::io::copy(&mut from, &mut to);
+                    let _ = to.shutdown(std::net::Shutdown::Write);
+                });
+            };
+            if let (Ok(client_copy), Ok(server_copy)) = (client.try_clone(), server.try_clone()) {
+                pipe(client_copy, server);
+                pipe(server_copy, client);
+            }
+        }
+    });
+}
+
+/// `[debug] url` names the address a browser opens: `nvs debug` prints its link with it,
+/// `nvs debug link` does too, and `nvs debug list` lists the service at it.
+#[test]
+fn the_link_names_debug_url_when_it_is_set() {
+    let home = nvs_repo::scratch_private("debug-url-link");
+    let service = Service::start_with(
+        "[debug]\nurl = \"https://Debug.Example.com:9443/\"\n",
+        &home,
+    );
+    let origin = "https://debug.example.com:9443";
+    assert_eq!(service.link, format!("{origin}/?token={}", service.token));
+    let addr = service.addr.to_string();
+    let (out, _) = link_command(&service.data, &["--json", "--listen", &addr]);
+    let json: serde_json::Value = serde_json::from_str(out.trim()).expect("one JSON object");
+    assert_eq!(json["url"], service.link.as_str());
+    assert_eq!(
+        json["embed"],
+        format!("{origin}/embed/{}/", service.token).as_str()
+    );
+    let listed = list_in(&home);
+    assert_eq!(listed.len(), 1, "{listed:?}");
+    assert_eq!(listed[0]["url"], service.link.as_str());
+    assert_eq!(listed[0]["source"], "entry");
+    assert_eq!(listed[0]["checked"], true);
+
+    let bad = nvs_repo::scratch_private("nvsdata");
+    std::fs::write(
+        bad.join("nvs.toml"),
+        "[debug]\nurl = \"https://debug.example.com/viewer\"\n",
+    )
+    .expect("the configuration is written");
+    let refused = spawn(&bad, "127.0.0.1:0", &home)
+        .wait_with_output()
+        .expect("the service ends");
+    assert!(
+        !refused.status.success(),
+        "a URL with a path stops the start"
+    );
+    let err = String::from_utf8_lossy(&refused.stderr);
+    assert!(err.contains("`[debug] url`"), "{err}");
+}
+
+/// A proxy in front of a loopback service sends the `Host` of `[debug] url`, or rewrites it to
+/// the bound address. Either way the browser sends the URL's `Origin`, and both are admitted.
+/// Another origin and another port of the URL's host are refused.
+#[test]
+fn an_origin_of_debug_url_is_admitted() {
+    let home = nvs_repo::scratch_private("debug-url-origin");
+    let service = Service::start_with("[debug]\nurl = \"https://debug.example.com\"\n", &home);
+    let bound = service.addr.to_string();
+    let cookie = service.cookie();
+    let json = "Content-Type: application/json\r\n";
+    let own = "Origin: https://debug.example.com\r\n";
+    for host in [bound.as_str(), "debug.example.com", "DEBUG.example.com:443"] {
+        let allowed = service.plain(&post(host, &format!("{own}{json}{cookie}")));
+        assert_eq!(
+            allowed.status, 409,
+            "`Host: {host}` with the URL's origin passes every check: {}",
+            allowed.body
+        );
+    }
+    let page = service.plain(&get("/", "debug.example.com", &cookie));
+    assert_eq!(page.status, 200, "{}", page.head);
+    let other = service.plain(&post(
+        &bound,
+        &format!("Origin: https://debug.example.com:8443\r\n{json}{cookie}"),
+    ));
+    assert_eq!(
+        other.status, 403,
+        "another port of the URL's host is another origin"
+    );
+    let plain = service.plain(&post(
+        &bound,
+        &format!("Origin: http://debug.example.com\r\n{json}{cookie}"),
+    ));
+    assert_eq!(plain.status, 403, "another scheme is another origin");
+    let host = service.plain(&get("/", "debug.example.com:8443", &cookie));
+    assert_eq!(
+        host.status, 421,
+        "another port of the URL's host is refused"
+    );
+}
+
+/// A service in a container writes its entry inside the container, so the host's
+/// `nvs debug list` finds it through the project's `[debug] url` and `token_file`. Without a
+/// readable token file the URL is listed unchecked, with no token.
+#[test]
+fn nvs_debug_list_checks_the_service_debug_url_names() {
+    let project = nvs_repo::scratch_private("debug-url-project");
+    let token = "abcdefghijklmnop0123";
+    let token_file = project.join("debug.token");
+    std::fs::write(&token_file, token).expect("the token is written");
+    // The service runs with a home of its own, as a container does, so its entry is not in the
+    // home the list reads. Its port is published on another port in front of it.
+    let container = nvs_repo::scratch_private("debug-url-container");
+    let published = std::net::TcpListener::bind("127.0.0.1:0").expect("a port is free");
+    let front = published.local_addr().expect("it has an address");
+    let config = |token: Option<&std::path::Path>| {
+        let mut text = format!("[debug]\nurl = \"http://{front}\"\n");
+        if let Some(path) = token {
+            text.push_str(&format!("token_file = '{}'\n", path.display()));
+        }
+        text
+    };
+    let service = Service::start_with(&config(Some(&token_file)), &container);
+    assert_eq!(
+        service.token, token,
+        "the service reads the named token file"
+    );
+    forward(published, service.addr);
+    std::fs::write(project.join("nvs.toml"), config(Some(&token_file)))
+        .expect("the configuration is written");
+    let host = nvs_repo::scratch_private("debug-url-host");
+    let listed = list_from(&host, &project);
+    assert_eq!(listed.len(), 1, "{listed:?}");
+    let row = &listed[0];
+    assert_eq!(row["source"], "config");
+    assert_eq!(row["checked"], true);
+    assert_eq!(
+        row["url"],
+        format!("http://127.0.0.1:{}/?token={token}", front.port()).as_str()
+    );
+    assert_eq!(row["data"], canonical(&service.data).as_str());
+
+    let unchecked = nvs_repo::scratch_private("debug-url-unchecked");
+    std::fs::write(unchecked.join("nvs.toml"), config(None)).expect("the configuration is written");
+    let listed = list_from(&host, &unchecked);
+    assert_eq!(listed.len(), 1, "{listed:?}");
+    assert_eq!(listed[0]["source"], "config");
+    assert_eq!(listed[0]["checked"], false);
+    assert_eq!(
+        listed[0]["url"],
+        format!("http://127.0.0.1:{}/", front.port()).as_str()
+    );
+    assert!(
+        listed[0]["embed"].is_null(),
+        "an unchecked row has no token"
+    );
 }

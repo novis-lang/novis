@@ -588,6 +588,9 @@ pub struct Debug {
     /// The address `nvs debug` serves the viewer on, an IP address and a port
     /// (`rule:testing/the-viewer-shows-the-stream-and-hands-off-every-artifact`). `System`.
     pub listen: Option<String>,
+    /// The address a browser opens the viewer at, behind a published port or a proxy: one
+    /// absolute `http` or `https` URL with no path ([`crate::viewer::PublicUrl`]). `System`.
+    pub url: Option<String>,
     /// A certificate to serve the viewer with off loopback, in place of the generated one.
     /// `System`.
     pub tls_cert_file: Option<String>,
