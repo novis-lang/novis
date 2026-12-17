@@ -1830,6 +1830,19 @@ pub struct Descriptors {
     /// a payload that folded an html template left that name undefined too and
     /// a loader resolves every undefined symbol out of one table.
     by_symbol: FxHashMap<String, *const u8>,
+    /// Each function's base numbers, in program order ([`Base::all`]), or none for a program
+    /// too large to number. **Memory:** 20 bytes per function, for one compile.
+    bases: Vec<Base>,
+}
+
+/// What the next compile compares to name the call-table symbols whose value moved
+/// ([`Descriptors::moved_symbols`]): each function's name and base numbers, by index, and each
+/// wire contract's key. **Memory:** one name handle and 20 bytes per function and one key per
+/// wire contract, per kept program.
+#[derive(Debug, Default)]
+pub struct KeptSymbols {
+    bases: Vec<(Arc<str>, Base)>,
+    shapes: Vec<String>,
 }
 
 impl Descriptors {
@@ -1873,9 +1886,66 @@ impl Descriptors {
         &self.classes.shared
     }
 
+    /// The names of every class descriptor, wire contract and base number whose value may
+    /// differ from the last unit's, which `prior` describes, so a call table kept from that
+    /// unit is written again only at those names. Each other name this unit has is a shared
+    /// descriptor, a `Core` descriptor or a base number that did not move, and keeps its value.
+    /// A name the last unit had and this one does not is named too.
+    ///
+    /// `None` where every value may have moved: a table built with no [`Sharing`], or no
+    /// `prior`.
+    ///
+    /// **Cost:** one compare per function, and one name per class built anew, per wire
+    /// contract and per base number that moved.
+    #[must_use]
+    pub fn moved_symbols(&self, program: &Program, prior: Option<&KeptSymbols>) -> Option<Vec<String>> {
+        let prior = prior.filter(|_| self.classes.sharing)?;
+        let mut moved: Vec<String> = self.classes.moved.iter().map(|label| class_desc_symbol(label)).collect();
+        moved.extend(
+            self.classes
+                .shape_codecs
+                .keys()
+                .chain(&prior.shapes)
+                .map(|key| shape_codec_symbol(key)),
+        );
+        let now = program.functions.iter().map(|function| &function.name).zip(&self.bases);
+        let count = self.bases.len().max(prior.bases.len());
+        let mut now = now.map(Some).chain(std::iter::repeat(None));
+        for at in 0..count {
+            let here = now.next().flatten();
+            let last = prior.bases.get(at).map(|(name, base)| (name, base));
+            if let (Some(here), Some(last)) = (here, last)
+                && **here.0 == **last.0
+                && here.1 == last.1
+            {
+                continue;
+            }
+            for name in here.map(|here| here.0).into_iter().chain(last.map(|last| last.0)) {
+                moved.extend(emit::BaseKind::ALL.map(|kind| emit::base_symbol(kind, name)));
+            }
+        }
+        Some(moved)
+    }
+
+    /// What the next compile's [`Self::moved_symbols`] compares against: this unit's base
+    /// numbers and wire contracts. **Cost:** one name handle per function.
+    #[must_use]
+    pub fn kept_symbols(&self, program: &Program) -> KeptSymbols {
+        KeptSymbols {
+            bases: program
+                .functions
+                .iter()
+                .map(|function| Arc::clone(&function.name))
+                .zip(self.bases.iter().copied())
+                .collect(),
+            shapes: self.classes.shape_codecs.keys().cloned().collect(),
+        }
+    }
+
     /// The table of `program` around `classes`, which [`Classes::build`] built from the same
     /// program.
     fn with(program: &Program, classes: Classes) -> Self {
+        let bases = Base::all(program).unwrap_or_default();
         let by_symbol = classes
             .descriptors()
             .map(|(label, desc)| (class_desc_symbol(label), desc.cast::<u8>()))
@@ -1892,7 +1962,7 @@ impl Descriptors {
             // too large to number has no bases, and its payload's relocations
             // against them stay unresolved, which is a miss.
             .chain(
-                base_symbols(program)
+                base_symbols_of(program, &bases)
                     .unwrap_or_default()
                     .into_iter()
                     .map(|(name, number)| (name, std::ptr::without_provenance::<u8>(number))),
@@ -1929,6 +1999,7 @@ impl Descriptors {
             constant_arrays,
             extension_classes: extension_classes(program),
             copies: program.copies.clone().into_boxed_slice(),
+            bases,
         }
     }
 
@@ -2313,6 +2384,10 @@ struct Classes {
     sharing: bool,
     /// The table index of every class shared with the last table.
     shared: Vec<usize>,
+    /// Under [`Sharing`], the label of every class this table built anew, and of every class
+    /// of the last table at an index whose class is not shared: each one whose descriptor
+    /// address moved or is gone ([`Descriptors::moved_symbols`]).
+    moved: Vec<String>,
     /// [`ClassRows`] of the classes built anew, filled by [`Descriptors::bind`].
     rows: ClassRows,
 }
@@ -2492,7 +2567,21 @@ impl Classes {
             let handle = clean[at]
                 .then(|| share.table.and_then(|table| table.class_handle(at)))
                 .flatten();
+            if handle.is_none() {
+                out.moved.push(class.label.clone());
+                if let Some(last) = share.table.and_then(|table| table.class_at(at))
+                    && last.name() != class.label
+                {
+                    out.moved.push(last.name().to_owned());
+                }
+            }
             out.define(class, &by_label, prior, Some((digests[at].0, handle)));
+        }
+        let past = share.table.map_or(0, nvs_runtime::ClassTable::len);
+        for at in order.len()..past {
+            if let Some(last) = share.table.and_then(|table| table.class_at(at)) {
+                out.moved.push(last.name().to_owned());
+            }
         }
         out.digests = digests.into_iter().map(|(_, full)| full).collect();
         out.finish_build(classes, shapes, enums);
@@ -3872,7 +3961,7 @@ impl UnitBuilder<ObjectModule> {
 /// [`emit::BaseKind`]'s symbols, and the linker resolves each to the number
 /// here ([`base_symbols`]). So a function placed before another does not move
 /// the other's bytes or its key.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Base {
     index: u32,
     stmt: u32,
@@ -3928,7 +4017,14 @@ impl Base {
 /// What it spends: five names per function, per unit while it is linked,
 /// dropped once the code is placed.
 fn base_symbols(program: &Program) -> Result<Vec<(String, usize)>, CodegenError> {
-    let bases = Base::all(program)?;
+    base_symbols_of(program, &Base::all(program)?)
+}
+
+/// [`base_symbols`] from `bases`, [`Base::all`]'s answer for `program`.
+fn base_symbols_of(
+    program: &Program,
+    bases: &[Base],
+) -> Result<Vec<(String, usize)>, CodegenError> {
     let mut symbols = Vec::with_capacity(bases.len() * emit::BaseKind::ALL.len());
     for (function, base) in program.functions.iter().zip(bases) {
         for kind in emit::BaseKind::ALL {

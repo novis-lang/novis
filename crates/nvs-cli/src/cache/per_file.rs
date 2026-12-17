@@ -270,6 +270,7 @@ pub(crate) struct Kept {
     classes: Option<Arc<nvs_runtime::ClassTable>>,
     class_digests: Vec<[u8; 32]>,
     class_files: Vec<Arc<[usize]>>,
+    symbols: nvs_codegen::KeptSymbols,
 }
 
 /// What a compile under [`nvs_codegen::Sharing`] gives [`Kept::of`] about its classes: each
@@ -278,6 +279,7 @@ pub(crate) struct Kept {
 struct KeptClasses {
     digests: Vec<[u8; 32]>,
     files: Vec<Arc<[usize]>>,
+    symbols: nvs_codegen::KeptSymbols,
 }
 
 impl KeptClasses {
@@ -314,7 +316,11 @@ impl KeptClasses {
                 *slot = Arc::from(reached);
             }
         }
-        Self { digests, files }
+        Self {
+            digests,
+            files,
+            symbols: nvs_codegen::KeptSymbols::default(),
+        }
     }
 }
 
@@ -343,6 +349,7 @@ impl Kept {
             classes: Some(Arc::clone(unit.class_table())),
             class_digests: classes.digests,
             class_files: classes.files,
+            symbols: classes.symbols,
         }
     }
 
@@ -1233,8 +1240,13 @@ pub(crate) struct Placement {
     rows: Vec<Option<usize>>,
     /// How many of this version's files read or fill each slot.
     refs: Vec<u32>,
-    /// The slots that are not a function's, each looked up again in every version.
+    /// The slots that are not a function's. A version whose compile names the symbols that
+    /// moved ([`nvs_codegen::Descriptors::moved_symbols`]) looks up only those again, and
+    /// every other version looks up each of these.
     symbols: Vec<usize>,
+    /// The slots of [`Self::symbols`] this version numbered, each looked up in this version.
+    /// **Memory:** one word per symbol new to this version, for one placement.
+    added: Vec<usize>,
     /// Each source file's placed code, by the address of its [`FileCode`], which this
     /// placement keeps alive. **Memory:** two words per source file.
     by_source: FxHashMap<Option<nvs_diagnostics::SourceId>, usize>,
@@ -1263,6 +1275,7 @@ impl Placement {
                 rows: prior.rows.clone(),
                 refs: prior.refs.clone(),
                 symbols: prior.symbols.clone(),
+                added: Vec::new(),
                 by_source: FxHashMap::default(),
             },
             _ => Self::fresh(),
@@ -1281,6 +1294,7 @@ impl Placement {
         self.refs.push(0);
         if !name.starts_with(nvs_codegen::TABLE_FUNCTION_PREFIX) {
             self.symbols.push(slot);
+            self.added.push(slot);
         }
         slot
     }
@@ -1453,7 +1467,7 @@ pub(crate) fn place_files(
     resolve: &dyn Fn(&str) -> Option<*const u8>,
     fixed: &dyn Fn(&str) -> bool,
     built: &dyn Fn(&Piece) -> bool,
-    prior: Option<&Placement>,
+    (prior, moved): (Option<&Placement>, Option<&[String]>),
 ) -> Result<(Loaded, Placement), Unloadable> {
     let _place = crate::steps::start(crate::steps::Step::Place);
     let line_of = |index: usize| {
@@ -1633,7 +1647,7 @@ pub(crate) fn place_files(
     if !entry {
         return Err(Unloadable::NoEntry);
     }
-    let emptied = calls_table(&mut placement, shareable, &files, &fresh, resolve);
+    let emptied = calls_table(&mut placement, shareable, &files, &fresh, resolve, moved);
     // A slot a file reads and this version leaves empty is a name it does not have. A kept file's
     // slots were all filled in the last version, so only a fresh file's and an emptied row can be.
     let fresh_slots = fresh.iter().flat_map(|at| files[*at].slots.iter());
@@ -1668,12 +1682,17 @@ pub(crate) fn place_files(
 ///
 /// The rows of a file the last version ran and this one does not are emptied first, then each
 /// fresh file's are written, so a function that moved to another file has its new address.
+///
+/// With `moved` and `prior`, a symbol's row is looked up again only where `moved` names it or
+/// this version numbered it, and every other symbol keeps the value the last version gave it.
+/// `moved` names every symbol whose value may differ ([`nvs_codegen::Descriptors::moved_symbols`]).
 fn calls_table(
     placement: &mut Placement,
     prior: Option<&Placement>,
     files: &[Arc<FileCode>],
     fresh: &[usize],
     resolve: &dyn Fn(&str) -> Option<*const u8>,
+    moved: Option<&[String]>,
 ) -> Vec<usize> {
     let mut emptied = Vec::new();
     for (content, code) in prior.map(|prior| &prior.files).into_iter().flatten() {
@@ -1692,7 +1711,25 @@ fn calls_table(
             emptied.push(*slot);
         }
     }
-    let mut written = emptied.len() + placement.symbols.len();
+    let symbols: Vec<usize> = match (moved, prior) {
+        (Some(moved), Some(_)) => {
+            let mut symbols: Vec<usize> = moved
+                .iter()
+                .filter_map(|name| {
+                    placement
+                        .slots
+                        .get(&nvs_codegen::table_slot_symbol(name))
+                        .copied()
+                })
+                .chain(placement.added.iter().copied())
+                .collect();
+            symbols.sort_unstable();
+            symbols.dedup();
+            symbols
+        }
+        _ => placement.symbols.clone(),
+    };
+    let mut written = emptied.len() + symbols.len();
     for code in fresh.iter().map(|at| &files[*at]) {
         for slot in code.slots.iter().chain(&code.own) {
             placement.take(*slot);
@@ -1704,8 +1741,7 @@ fn calls_table(
         written += code.own.len();
     }
     nvs_diagnostics::work::count_n(nvs_diagnostics::work::Kind::Rows, written);
-    for at in 0..placement.symbols.len() {
-        let slot = placement.symbols[at];
+    for slot in symbols {
         let value = placement.names[slot]
             .strip_prefix(nvs_codegen::TABLE_SLOT_PREFIX)
             .and_then(resolve)
@@ -1783,7 +1819,7 @@ pub(crate) fn warm_list(
             &|name| process.resolve(name),
             &|name| process.fixed(name),
             &|_| false,
-            None,
+            (None, None),
         )
         .ok()?;
         (loaded, Some(placement))
@@ -1811,6 +1847,11 @@ pub(crate) fn warm_list(
         ..Work::default()
     };
     let layouts = keep.then(|| descriptors.layouts().clone());
+    let symbols = if keep {
+        descriptors.kept_symbols(program)
+    } else {
+        nvs_codegen::KeptSymbols::default()
+    };
     let unit = crate::steps::timed(crate::steps::Step::Bind, || {
         descriptors.into_unit(Box::new(loaded))
     });
@@ -1830,7 +1871,10 @@ pub(crate) fn warm_list(
             layouts,
             placement.unwrap_or_default(),
             &unit,
-            KeptClasses::default(),
+            KeptClasses {
+                symbols,
+                ..KeptClasses::default()
+            },
         ))
     } else {
         None
@@ -2063,6 +2107,7 @@ fn compile_and_store_with(
     drop(pieces);
     let (loaded, placement) = if keep {
         let prior = kept.map(|kept| &kept.placement);
+        let moved = descriptors.moved_symbols(program, kept.map(|kept| &kept.symbols));
         let fixed = |name: &str| process.fixed(name);
         let is_built = |piece: &Piece| built.contains(&std::ptr::from_ref(piece).addr());
         let (loaded, placement) = place_files(
@@ -2072,7 +2117,7 @@ fn compile_and_store_with(
             &resolve,
             &fixed,
             &is_built,
-            prior,
+            (prior, moved.as_deref()),
         )
         .map_err(|_| done)?;
         (loaded, Some(placement))
@@ -2128,6 +2173,11 @@ fn compile_and_store_with(
     let layouts = keep.then(|| descriptors.layouts().clone());
     let digests = descriptors.take_class_digests();
     let shared = descriptors.shared_classes().to_vec();
+    let symbols = if keep {
+        descriptors.kept_symbols(program)
+    } else {
+        nvs_codegen::KeptSymbols::default()
+    };
     drop(copies);
     let (unit, rows) = crate::steps::timed(crate::steps::Step::Bind, || {
         let prior = kept.map_or(&[][..], |kept| &kept.described);
@@ -2135,7 +2185,7 @@ fn compile_and_store_with(
     });
     let kept = layouts.map(|layouts| {
         let _kept = crate::steps::start(crate::steps::Step::Kept);
-        let classes = KeptClasses::of(
+        let mut classes = KeptClasses::of(
             program,
             digests,
             unit.class_table().len(),
@@ -2144,6 +2194,7 @@ fn compile_and_store_with(
             placement.as_ref(),
             kept,
         );
+        classes.symbols = symbols;
         Kept::of(
             owned,
             known,
