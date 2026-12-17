@@ -22,7 +22,7 @@ stages:
     context: [crates/nvs-cli/src/main.rs, crates/nvs-cli/src/cache.rs, crates/nvs-cli/src/cache/per_file/record.rs, crates/nvs-lsp/src/graph.rs, crates/nvs-lsp/src/file_key.rs, docs/rules/ide/one-change-graph-answers-every-caller.md]
   - id: 5
     title: "layouts, descriptors, declarations and the lowering's reuse are folds per changed file"
-    status: open
+    status: done
     context: [crates/nvs-codegen/src/lib.rs, crates/nvs-ir/src/lower/reuse.rs, crates/nvs-ir/src/lower/mod.rs, docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md]
   - id: 6
     title: "placement shares every reused piece and updates its maps and call table per changed file"
@@ -80,7 +80,7 @@ checks:
     tests: [a_body_edit_resolves_no_entry_and_checks_no_package, a_body_edit_hashes_only_the_file_it_changed, a_body_edit_builds_the_surfaces_of_its_own_file_alone]
     timeout: 1800
   - id: back
-    stage: 5
+    stage: 6
     name: "a body edit rebuilds no class layout, declares only what it emits and their callees, and clones no reused lowered part"
     run: [cargo, test, --test, incremental_reload]
     tests: [a_body_edit_rebuilds_no_class_layout, a_body_edit_declares_only_the_functions_it_emits_and_their_callees, a_body_edit_clones_no_reused_lowered_part]
@@ -485,6 +485,21 @@ How the front end takes it (the slice that built it, under *Security* and *Simpl
   pinned map gives a second load of a filled id a new id. Cost: each moved file is read twice on
   that path alone.
 
+**A reused function shares its stub record** (stage 5's own decision, under *Latency* and
+*Simplicity*). `Function::stub` is an `Arc<Stub>`, held by the kept part, the linked program and
+the next kept part. A link changes a record only through `Function::stub_mut`, which copies it
+where it is shared and counts `cloned`. A kept part's other fields (name, parameters, spans,
+parameter checks) are still copied per function, one allocation each. That leaves `Function`'s
+readers unchanged. Declined: `link` taking `&FilePart`, which builds the same shells and
+needs a second path through the link.
+
+**The descriptors and declarations fold with placement's maps** (stage 5's own decision, under
+*Latency*). A descriptor's method rows and the finished unit's function, shape and debug maps
+take each function's address in this unit. A reused function's address comes from placement,
+so neither can skip a reused function until stage 6 keeps placement's maps per program. Both
+items and the check `back` move to stage 6, after its maps item. Both measured over 5 ms at
+16 copies, so neither is dropped.
+
 ## Stages
 
 ### 1. every reload step is counted and timed at 1 and 16 copies, and serve-mem times a save to the request that runs it
@@ -752,18 +767,20 @@ lowering and the code generator.
 
 **Split:** none.
 
-- [ ] `crates/nvs-codegen/src/lib.rs:2280` (`Classes::build`) and `:1800` (`Descriptors::with`): a
-  per-file part per class, folded; a body edit rebuilds no layout and no descriptor.
+- [x] `crates/nvs-codegen/src/lib.rs:2280` (`Classes::build`) and `:1800` (`Descriptors::with`): a
+  per-file part per class, folded; a body edit rebuilds no layout. The descriptors moved to stage 6.
   - [x] the 13 ms `layout` step is the front end's `nvs_types::build_class_layouts`; a kept
     session lays out only the classes whose rows or chain moved (`KeptLayouts`, `6a467d77d3`)
   - [x] code generation already shares a layout under its digest (`descriptors` 0 on a body edit)
-  - [ ] the descriptors themselves (`ClassTable` rows, method rows) are still built per round:
-    measure their time with `--steps` first; drop if under 5 ms of a 16-copy round
-- [ ] `crates/nvs-codegen/src/lib.rs:3734` (`declare_all`): declares only the functions this round
-  emits and their callees.
-- [ ] `crates/nvs-ir/src/lower/reuse.rs:386` (`reuse`), `:212` (`reusable`), `:438`
+  - [x] the descriptors themselves measured: 11 to 19 ms of a 16-copy round, so they stay, in
+    stage 6 (Standing decision *The descriptors and declarations fold with placement's maps*)
+- [x] `crates/nvs-codegen/src/lib.rs:3734` (`declare_all`): moved to stage 6, measured at 15 to
+  23 ms over 10,840 functions.
+- [x] `crates/nvs-ir/src/lower/reuse.rs:386` (`reuse`), `:212` (`reusable`), `:438`
   (`lower_program_reusing`) and `crates/nvs-ir/src/lower/mod.rs:1964` (`link`): reused parts shared,
   none cloned. `rule:packaging/an-artifact-is-one-immutable-content-addressed-file`.
+  - [x] `Function::stub` is an `Arc`, copied only by `Function::stub_mut` (`82ca2bb66b`)
+  - [x] `cloned` counts copied stub records; a body edit counts 0 at 20 and 80 files
 - [x] `crates/nvs-diagnostics/src/work.rs:40`: the kinds the check `back` reads (class layouts,
   declarations, cloned parts) join the count line now. `rule:testing/bench-counters`.
   - [x] `layouts`, `declared`, `cloned` on the `compile:` and `work:` lines and the records
@@ -772,8 +789,10 @@ lowering and the code generator.
   `a_body_edit_rebuilds_no_class_descriptor`. Then `cargo test --test incremental_reload a_body_edit_`
   once.
   - [x] written; run once: `layouts` green, `declared=48` and `cloned=20` at 20 files red
-- [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:191`: the bytes of the
+  - [x] `cloned` green after `82ca2bb66b`; `declared` moves with its item to stage 6
+- [x] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:191`: the bytes of the
   layout and descriptor parts. Then `bun nv rules --render`.
+  - [x] 10.8 MB of kept layouts at 1,279 classes, and the shared stub record (`eeb330b17a`)
 
 ### 6. placement shares every reused piece and updates its maps and call table per changed file
 
@@ -791,6 +810,11 @@ lowering and the code generator.
   kept per program and updated for the changed files. `:819` (`place`, production) unchanged.
 - [ ] `crates/nvs-cli/src/cache/per_file.rs:252` (`Kept::of`) and its call at `:1576`: updated in
   place for the changed files.
+- [ ] `crates/nvs-codegen/src/lib.rs:3782` (`declare_all`), moved from stage 5: declares only the
+  functions this round emits and their callees; the finished unit finds a reused function
+  through the placed piece's map. The check `back`'s `declared` test turns green here.
+- [ ] `crates/nvs-codegen/src/lib.rs:2735` (`Classes::define`), moved from stage 5: a body edit
+  builds no descriptor and no `layout_digest` for a class whose file did not move.
 - [ ] `crates/nvs-diagnostics/src/work.rs:40`: the kinds the check `placed` reads beside work-matrix's
   `placed_files` (copied pieces, rebuilt map and call-table rows) join the count line now.
 - [ ] `crates/nvs-cli/tests/incremental_reload.rs:1156`: the two tests of the check `placed`, beside
@@ -876,28 +900,33 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 5 in progress, build and clippy green. `6a467d77d3` keeps the front end's class layouts per
-entry (`nvs_types::KeptLayouts`), so a body edit lays out no class, and puts `layouts`, `declared`
-and `cloned` on the count line. Of the check `back`, `layouts` is green; `declared=48` and
-`cloned=20` at 20 files are red until their items land. The kept layouts' bytes are unmeasured.
+Stage 5 is done, build and clippy green. `82ca2bb66b` makes a stub's record an `Arc`
+(`Function::stub`), shared by the kept part, the linked program and the next kept part. A link
+copies one only through `Function::stub_mut`, which counts `cloned`: a new IR digest
+(`to_stub`), moved copy ids (`ownership.rs`'s renumber) or a new summary or link record
+(`Program::stub`). `a_body_edit_clones_no_reused_lowered_part` is green at 20 and 80 files
+(run once). `eeb330b17a` writes the kept layouts' bytes into the reload rule: 10.8 MB at 1,279
+classes on the 16-copy tree, measured with `process_live_bytes` around the first
+`KeptLayouts::build` (`thread_live_bytes` reads 0 on a server's compile thread). A body edit's
+build leaves 0.
 
-**start_cost is green again (`4e44743ab8`).** The nightly's Windows `tests 2/3` and macOS
-`tests` reds were both `a_cold_code_call_on_a_large_program_stays_within_its_counted_work`.
-A probe that switched off one recorded table at a time found the deprecation table's reads
-built a `Member` (two `String`s for a parameter) per lookup: 2,750 allocations. A read now
-records a borrowed `MemberRef`, and `Uses::class_text` shares its name per thread. That took
-the call from 164,560 to 161,454 allocations. The rest are reads a record needs, so
-`CODE_ONE_WORKER` is restated at 4.1 per token and a 68.3 peak, with the commits as its reason.
-The nightly's Windows `conformance 1/2` timeout is the same run the note below already records
-(it tested `b0e86ef`), not a second one.
+The descriptor and declaration items moved to stage 6 with the check `back` (Standing decision
+*The descriptors and declarations fold with placement's maps*). A probe at 16 copies (comment
+edit, release) timed `Classes::build` at 11 to 19 ms over 2,222 classes, and the rest of
+`declare_all` at 15 to 23 ms over 10,840 functions. Both are over 5 ms, so both stay.
 
-Stage 4's byte probe: `nvs_runtime::budget::thread_live_bytes` around a `take` and `drop`. Other
-sessions write in `parse_cache.rs`, `emit.rs` and `nvs-runtime/src/source.rs`: stage only yours.
+The three nightly reds in the sweep (run 49812671706) tested `b0e86ef`, before `4e44743ab8`:
+the two `tests` jobs were `a_cold_code_call_on_a_large_program_stays_within_its_counted_work`,
+which `4e44743ab8` fixed, and `conformance 1/2` is the timeout recorded below.
+
+Other sessions write in `parse_cache.rs`, `emit.rs` and `nvs-runtime/src/source.rs`: stage
+only yours. `emit.rs` was still uncommitted at the end of this session.
 
 ### Next
 
-Stage 5, in its item order. Re-find each anchor with `bun nv peek --locate <symbol>` first.
-What this session read for the two code items:
+Stage 6, in its item order; the two items moved from stage 5 come after the maps item, since
+they read its per-program maps. Re-find each anchor with `bun nv peek --locate <symbol>` first.
+What earlier sessions read for the moved items:
 
 - [ ] `crates/nvs-codegen/src/lib.rs:3782` (`declare_all`, `Kind::Declared` counted in its loop):
   declare only the functions the round emits and their callees. 48 are declared at 20 files.
@@ -910,33 +939,28 @@ What this session read for the two code items:
   there: through the placed piece's own map). The design to try: declare a function on its first
   lookup from an emitted body or from the finished unit's lookup, from an index of
   `program.functions` by name. `emit.rs` has another session's uncommitted edits, so take
-  this item once that session has committed, or take the reuse item first.
-- [ ] `crates/nvs-ir/src/lower/reuse.rs:444` (`reuse`, `Kind::Cloned` counted where
-  `self.files.get(key).cloned()`): share the reused parts and clone none. `link`
-  (`lower/mod.rs:1944`) takes `Vec<FilePart>` by value and moves each part's functions into
-  `Program::functions: Vec<Function>`, so sharing reaches the program's function list. Two ways:
-  `Program::functions` holds the stubs shared (a `Function` whose stub record is an `Arc`, so a
-  stub costs a pointer copy, and the count moves to "parts cloned whole"), or `link` takes
-  `&FilePart` for a kept part and builds each stub `Function` from the shared record. Pick the
-  one that leaves `Function`'s users unchanged; count a clone of a whole part only.
-- [ ] `crates/nvs-codegen/src/lib.rs:2283` (`Classes::build`): measured on HEAD with
-  `bun nv serve-mem --copies 16 --mode development --edit comment --served 3 --steps`:
-  served median 944 ms; steps `front=94.2 check=68.0 layout=0.6 lower=37.6 codegen=112.0
-  pieces=153.1 place=215.7 bind=39.9 parts=24.9 manifest=19.3`, round `stat=28.6
-  compile=848.2 after=126.7 rewatch=27.5`. `codegen` holds `declare_all`, the descriptors
-  and the emit together, so the descriptors' share is unknown. Split `codegen` into `classes`
-  and `declare` steps in `crates/nvs-cli/src/steps.rs`'s step timer first, then drop the item
-  if `classes` is under 5 ms. `pieces` and `place` are stage 6's and are the largest steps.
-- [ ] `crates/nvs-lsp/src/graph.rs:218` (`Graph::layouts`): measure the kept layouts' bytes at 16
-  copies and write them into the reload rule's *Memory* bullet, then `bun nv rules --render`.
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:1640`: then `cargo test --test
-  incremental_reload a_body_edit_` once, and the stage is done.
+  this item once that session has committed.
+- [ ] `crates/nvs-codegen/src/lib.rs:2735` (`Classes::define`): each round makes a new
+  `ClassTable` and one descriptor per class (`define_layout` on a kept layout), and one
+  `layout_digest` per class, which writes 15 parts through `Debug`. The method rows take this
+  unit's code addresses at `finish`, so a descriptor is shared only once the reused pieces keep
+  their addresses (the first item). Take a cheap step first: skip `layout_digest` where the IR
+  class is the same `Arc` the last round had, or key it by the class's file hash.
+  Last measured on HEAD at 16 copies, comment edit: served median 972 ms; steps `front=101.4
+  check=71.2 lower=39.6 codegen=113.2 pieces=154.6 place=220.3 bind=46.6 parts=20.3`.
+
+Tests that may be red from `82ca2bb66b`: a test that compares a function's `stub` by pointer
+or builds a `Function` with `stub: Some(Box::new(..))` (it is an `Arc` now; `load_view.rs`
+compares by value and still holds), and a test that counts `cloned=` and expects one per kept
+file (it counts copied stub records now, 0 on a body edit). nvs-ir's reuse unit tests were
+not run.
 
 Tests that may be red from `6a467d77d3`: a test that compares a `--count` line, a `work:` line or
 a record's field list whole, since `layouts= declared= cloned=` now follow `surfaces=`
 (`check_command` and the `reload.rs` unit test were updated), and a test that counts a cold
 check's `layouts`, which includes the exception tree's and global interfaces' 30 or so.
-The two red `back` tests above stay red until their items land.
+Of the check `back`, `a_body_edit_declares_only_the_functions_it_emits_and_their_callees`
+stays red (`declared=48` at 20 files) until its item lands in stage 6.
 
 Tests that may be red from `2ed37c8461`: one that reads the store's manifest right after a
 reload reply (it is encoded after the swap now), a heap reading taken at the swap, since the

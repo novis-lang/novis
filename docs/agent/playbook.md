@@ -26,6 +26,11 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **A byte probe in a server's compile reads `process_live_bytes`, not `thread_live_bytes`.** In
+  `edit-served-in-200ms` stage 5, a `thread_live_bytes` delta around `KeptLayouts::build` read 0
+  in a `serve-mem` run, and the 16-copy run was taken twice. The compile runs detached, so its
+  bytes are counted apart from the thread's. `process_live_bytes` read 10.8 MB. See
+  `crates/nvs-runtime/src/budget.rs`, `detached_bytes`.
 - **Find which commit moved a counted cost with `git bisect run` in a detached worktree, not by
   reading commit messages.** In `edit-served-in-200ms` stage 5, start_cost's cold code call was
   red on HEAD, and a handoff had called the nightly covered. Stage sessions run no start_cost, so
