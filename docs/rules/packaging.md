@@ -327,7 +327,8 @@ file's stamp on the open handle before it reads the file, and each listed folder
 listing. A stamp taken before the read is never newer than the bytes, so a write in between moves
 it. A stamp from the moment the hit began or later is not kept, since a write in the same clock tick
 may keep it. The server keeps the texts with their stamps, as after a cold compile, so its first
-check compares stamps and reads no file whose stamp held. It costs one stamp per file. A
+check compares stamps and reads no file whose stamp held. It puts them into its front-end graph
+after the first request, each under the digest the hit checked, so no text is hashed again. It costs one stamp per file. A
 prints the stored warnings as a cold start renders them, hides each `secret` literal by the stored
 spans, and runs. A start from another working directory or with the entry typed another way
 misses, so a hit never prints file names a cold start from there would not. **Each way of
