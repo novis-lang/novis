@@ -1490,6 +1490,40 @@ fn a_body_edit_rebuilds_only_its_own_files_maps_and_call_table_rows() {
     );
 }
 
+/// A reload after a body edit builds the class descriptors of its own file alone, and shares
+/// every other class's with the last version. The program's exception classes inherit a
+/// constructor the compiler writes, which has no source file and is lowered every round, and
+/// they are shared too. The count is the same at 20 and 80 files, and no compile runs again.
+// covers: tools:server/nvs-reload
+#[test]
+fn a_body_edit_builds_only_its_own_files_class_descriptors() {
+    let described = [20, 80].map(|size| {
+        let mut files = generated_program(size);
+        let mut app = files.pop().expect("the program has its entry").1;
+        for n in 0..size {
+            files.push((
+                format!("e{n}.nvs"),
+                format!("<?nvs\nclass E{n} extends Throwable {{\n}}\n"),
+            ));
+            app = app.replacen("<?nvs\n", &format!("<?nvs\nrequire './e{n}.nvs';\n"), 1);
+        }
+        files.push(("app.nvs".to_owned(), app));
+        let served = Served::start_over(&format!("described-{size}"), &keeping(), &files);
+        let record = served.edit_and_reload("c7.nvs", &generated_class(7, 9));
+        assert_eq!(
+            served.get(),
+            ((0..size).sum::<usize>() - 7 + 9).to_string()
+        );
+        assert_eq!(count(&record, "retried"), 0, "the record: {record}");
+        (count(&record, "described"), record)
+    });
+    assert_eq!(
+        described[0].0, described[1].0,
+        "the descriptors built at 20 files: {}\nand at 80 files: {}",
+        described[0].1, described[1].1
+    );
+}
+
 /// Two versions of a program share every unchanged file's code. The record's `shared` counts the
 /// bytes of code the new version shares with the one before, so `shared` and `placed` add up to
 /// `code`.

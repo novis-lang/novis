@@ -1974,9 +1974,12 @@ fn compile_and_store_with(
     let prior = kept.map_or(&stored, |kept| &kept.records);
     let no_layouts = nvs_codegen::pieces::Layouts::default();
     let layouts = kept.map_or(&no_layouts, |kept| &kept.layouts);
-    // The files this round lowered again, by the address of their last placed code: a class
-    // whose rows reach one of them is built anew. One check per function, and a lookup per
-    // function lowered now.
+    // The source files this round lowered again, by the address of their last placed code: a
+    // class whose rows reach one of them is built anew. One check per function, and a lookup
+    // per function lowered now. The functions of no source file, the synthesized constructors
+    // and the script frame, are lowered every round and left out: most of a program's classes
+    // reach one of them, and their code rarely moves. Where it does, the check after placement
+    // finds their file placed anew and the compile runs again with nothing shared.
     let lowered: FxHashSet<usize> = kept
         .filter(|_| share)
         .map(|kept| {
@@ -1986,10 +1989,8 @@ fn compile_and_store_with(
                 .enumerate()
                 .filter(|(_, function)| function.stub.is_none())
                 .filter_map(|(index, _)| {
-                    kept.placement
-                        .by_source
-                        .get(&file_of(program, index))
-                        .copied()
+                    let file = file_of(program, index)?;
+                    kept.placement.by_source.get(&Some(file)).copied()
                 })
                 .collect()
         })
