@@ -828,10 +828,12 @@ lowering and the code generator.
   `a_body_edit_places_only_its_own_file`. Then `cargo test --test incremental_reload a_body_edit_` once.
 - [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:191`: the bytes of the
   maps and call table. Then `bun nv rules --render`.
-- [ ] `crates/nvs-cli/src/main.rs` (`watch_program_tests`): the relink count `reused`, 825 / 13005
+- [x] `crates/nvs-cli/src/main.rs` (`watch_program_tests`): the relink count `reused`, 825 / 13005
   on the work-matrix tree, is the last red column of the check `flat-watch`, moved here from stage
   4. The shared pieces and the per-file maps above make it flat. Then `bun nv work-matrix --copies
   1,16 --max-flat watch` once.
+  - [x] `place_files` counts the reused functions of the files it places anew, and a kept file none
+  - [x] `bun nv work-matrix --copies 1,16 --max-flat watch` holds (`reused` 19 / 19)
 
 ### 7. the load after the idle unload reads what the next edit needs from the store, once
 
@@ -907,24 +909,23 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 6 is under way, build and clippy green. Pieces and kept files are shared, the call table
-is written per changed file, and a file whose pieces did not move skips its literal and content
-work. `f2037c5bae`: under the call table, `declare_all` builds a name index
-(`UnitBuilder::names`) and declares nothing; `emit_body` declares what it emits
-(`UnitBuilder::declare`), and a recorded `Read::Function` still means "the program has it".
-The `declared` test is green (`declared=1` at 20 files, was 48).
-
-Timed with a temporary split (removed), release, Windows, body edit at 16 copies (1 copy):
-`bind` 25 ms = method rows 9.8 (0.5) + entry and shape maps 1.9 (0.1) + `build_descriptions`
-9.7 (0.9) + about 4 ms of drops. `Classes::build` 14 to 17 ms (1.2); the declaration loop was
-18.5 ms (0.9). 2,222 classes at 16 copies, 227 at 1.
-
+Stage 6 is under way, build and clippy green. Pieces, kept files and declarations are per
+changed file. `f7ac5b2bf3`: `Work::reused` counts the functions placed without a compile, so a
+kept file, shared whole, counts none. `flat-watch` holds (`reused` 19 / 19).
 `a_body_edit_` ran once after `f2037c5bae`: 14 green, `rows` red by design (`rows=45` at 20
 files: `placement.symbols`, O(classes) until descriptors are shared).
 
+Timed, release, Windows, body edit at 16 copies (1 copy): `bind` 25 ms = method rows 9.8 (0.5)
++ entry and shape maps 1.9 (0.1) + `build_descriptions` 9.7 (0.9) + 4 ms of drops.
+`Classes::build` 14 to 17 ms (1.2). 2,222 classes at 16 copies, 227 at 1.
+
+The lowering builds every `nvs_ir::ir::Class` from the checker's layouts each round
+(`crates/nvs-ir/src/lower/mod.rs:2053`), and `fields` is flattened from parents in other files.
+So neither an `Arc` per class nor a file hash can skip a layout digest yet.
+
 The nightly reds of run `49812671706` are covered: its commit `b0e86ef59c` does not contain
-`4e44743ab8`, whose bounds (4.1 allocations per token, 68.3 peak bytes per source byte) cover
-both `start_cost` reds. The third is the conformance timeout below, in the same run.
+`4e44743ab8`, whose bounds cover both `start_cost` reds. The third is the conformance timeout
+named below.
 
 ### Next
 
@@ -955,10 +956,17 @@ What earlier sessions read for the moved items:
   `ClassTable` and one descriptor per class (`define_layout` on a kept layout), and one
   `layout_digest` per class, which writes 15 parts through `Debug`. The method rows take this
   unit's code addresses at `finish`, so a descriptor is shared only once the reused pieces keep
-  their addresses (the first item). Take a cheap step first: skip `layout_digest` where the IR
-  class is the same `Arc` the last round had, or key it by the class's file hash. `program.classes`
-  is a `Vec<Class>` today, so first time `layout_digest` apart from the clones `define` makes
-  (`methods`, `hooks`, `conforms`, the `slots` map) with a temporary split, as this session did.
+  their addresses (the first item). Neither cheap step from the last handoff holds (§ *State*):
+  the IR classes are rebuilt each round, and a file hash misses a parent's fields. First time
+  `layout_digest` apart from the clones `define` makes (`methods`, `hooks`, `conforms`, the
+  `slots` map) with a temporary split. Where the digest is most of it, keep the lowering's
+  classes per file (`lower/mod.rs:2053`) with the reused parts, so a reused class is the same
+  `Arc` and its digest is kept beside it.
+
+Tests that may be red from `f7ac5b2bf3`: a server or `--watch` test that expects `reused=` after
+an edit to be every function but the emitted ones. It counts only the files placed anew now. The
+`nvs run` tests in `compile_cache.rs` and the `kept_code_is_reused_` unit test place every file
+and should hold. None of them ran.
 
 Tests that may be red from `5bc6feeaa9`: a unit test that asks a placed unit for a function by
 its `function_symbol` (`address_of` takes the index and label now; clippy built every target),
