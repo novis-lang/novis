@@ -191,6 +191,12 @@ that an item landed (`rule:programs/less-work-is-taken`); a timing only finds th
 **What "flat" means** is work-matrix's `--max-flat` bound, unchanged: a long-lived process's `body`
 and `comment` rows keep every column equal at 1 and 16 copies, except `stat`, which is at most one
 per loaded file and per listed directory (the compare before the swap, which keeps a deploy atomic).
+Stage 8 states that bound for a server by the trace (this goal's own decision, under *Security*:
+the compare is the rule's). The compare `stat`s every path the unit's trace names: files read or
+missed, doc-tag paths, probes and listed directories. The `program reloaded` record prints that
+count as `traced`. A server row's `stat` is at most `traced` plus the look before the compile, and
+that look (the entry file's stamp and the event's paths) is the same at both sizes and at most 4
+(`ROUND_LOOK` in work-matrix).
 The `restart` and `unload` rows are not judged by it: the load reads and hashes every file the
 manifest names (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`: a hit never trusts a
 size or a modification time), and the `first-after-idle` wall check bounds that load.
@@ -964,8 +970,8 @@ lowering and the code generator.
   (§ *The floor checks, as work-matrix named them*).
   - [x] run once: every column flat but `stat` (body 192, comment 283 at 81 files)
   - [x] the settle-timed pass stays narrowed, and a joined swap is logged once (`47a954f336`)
-  - [ ] the compile's doc-tag `stat`s and reads go (`looks`), and the bound counts the trace's paths
-  - [ ] green at 1 and 16 copies, and `floor: true` set
+  - [x] the compile's doc-tag `stat`s and reads go (`looks`), and the bound counts the trace's paths
+  - [x] green at 1 and 16 copies, and `floor: true` set
 - [ ] `benches/scaling/compiler/reload.nvs:1`: a comment edit beside the body edit, held flat from
   55 to 440 files.
   - [x] the ladder makes a comment edit after each body edit (`commented` in `scaling.ts`)
@@ -1011,59 +1017,55 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 8 is under way (to `47a954f336`). Build and clippy are green; the `stats` and `join`
-acceptance tests ran by name, green.
+Stage 8 is under way (to `eaed9f2aeb`). Build and clippy are green; the work-matrix tool's tests
+ran, green (25 pass).
 
-- **`flat-serve`: every column is flat but `stat`** (`parsed`, `checked` 1 / 1). So `front` 125
-  and `check` 106 ms are per-round work no count sees, not a kept walk that missed. `stat` was
-  192 / 2667 (body) and 283 / 3988 (comment) against 81 / 1281: a settle-timed look checked
-  every kept trace whole. Fixed by `47a954f336`; at 1 copy now 102 and 103 (look 2, compile 9,
-  compare 91). 16 copies not run since.
-- **The reload row parsed 2 because one swap was logged twice**; the join works, and
-  `first_report` logs a swap once.
-- **`first-after-idle` is green on Linux:** median 375 ms, 25 ms of margin. Largest steps:
-  `place` 138, `hit` 79, `entries` 64.
-- **`served-watched` and `served-reloaded` are red on Linux:** 474 and 528 ms against 200.
-  A comment edit: `front` 125, `check` 106, `lower` 49, `codegen` 37, `lowered` 24; the
-  round: `compile` 419, `after` 85, `rewatch` 17. The `reload` ladder has not run.
+- **`flat-serve` is green by its counts** at 1 / 16 copies (`eaed9f2aeb`): body `stat` 93 /
+  1323 against `traced` 91 / 1321, comment 94 / 1324. Every other column is flat. The run that
+  printed those figures used the bound before its last edit. The new bound (`traced` plus a
+  look of at most 4, equal at both sizes) was checked against those figures by the tool's test,
+  not by a second run.
+- **The compile's 9 `stat`s were the manifest's `gather`**, not `looks`: it `lstat`ed every
+  missed `package.toml` path again. A server's `gather` now takes each missed path, probe miss
+  and doc digest from the `Served` trace it is handed. `looks` takes probe answers and doc
+  digests from what the round's look confirmed (`Known`). This tree has no doc tags or probes,
+  so no run measured that half.
+- **`first-after-idle` is green on Linux:** median 375 ms. **`served-watched` and
+  `served-reloaded` are red on Linux:** 474 and 528 ms against 200 (`front` 125, `check` 106,
+  `lower` 49, `codegen` 37). The `reload` ladder has not run.
 
-The nightly red of `50017196693` (Windows `tests 2/3`, `start_cost`) is fixed on main by
-`4e44743ab8` and stays red until a push.
+The nightly red of `50017196693` (Windows `tests 2/3`, `start_cost`
+`a_cold_code_call_on_a_large_program_stays_within_its_counted_work`) is fixed on main by
+`4e44743ab8`, which that run did not contain. It stays red until a push.
 
 ### Next
 
 Stage 8. Re-find each anchor with `bun nv peek --locate <symbol>` first.
 
-- [ ] `crates/nvs-cli/src/script.rs:4332` (`looks`): a background compile `stat`s every probe
-  and `stat`s, reads and hashes every doc-tag path (`looked.docs`) on every compile: the 9 of
-  the compile's part at 1 copy, and a per-file read the `serve` row has no column for. Take the
-  doc digests from the kept walk's trace where it held, and leave the probes to the compare
-  (`moved` checks `trace.answers`). Then the round is look 2 + compare.
-- [ ] `tools/nv/cmd/work-matrix.ts:451` (`allowance`): a server row is bounded by the first
-  row's `checked` (81), but the compare `stat`s every path the trace names: files, missed
-  paths, doc paths, probes and listed directories (91 at 1 copy). That compare is the rule's.
-  Add a `traced` count to the `program reloaded` record (`Compiler::swapped`,
-  `crates/nvs-cli/src/script.rs:1857`; `file_work` in `reload.rs`) and bound a server row by
-  it, then run `flat-serve` at 1 and 16 copies and set `floor: true`.
-- [ ] `crates/nvs-cli/src/script.rs:2727` (`revalidate_now`): the reload row's look is 183 at 1
-  copy. An `nvs reload` looks whole, and when the current trace moved it checks every other
-  trace whole too. Compare the others with the current trace's result, as `Basis` does.
-  The reload row is not judged by `--max-flat`, so this is for the wall time only.
-- [ ] `crates/nvs-cli/src/main.rs:1288` (`front_end_looking`): `front` 125 and `check` 106 ms with
-  one file parsed and checked is per-round linear work. Split `front` with `NOVIS_STEP_TIMES`
-  steps (the kept walk's `take` loads every kept file into the map in order, and the session
-  hands each kept text back), and `check` likewise, then run `served-watched` once on Linux.
-- [ ] `tools/nv/cmd/scaling.ts:1062`: `bun nv scaling compiler/reload` once (the ladder item), then the Windows `--served`
-  runs, then the rule notes at
-  `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:112` (`first-after-idle`
-  is 375 ms on Linux).
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:1637` (`place_files`, 138 ms) is the largest
-  step of the first request after the idle. Look at it only if `first-after-idle` turns red
-  again. Its files place one after another, and `placement.slot` is the one shared write.
+- [ ] `tools/nv/cmd/work-matrix.ts:483` (`flatFailures`): `flat-commands` (`bun nv work-matrix --copies 1,16 --max-flat run,check,test,watch,lsp`)
+  once. Nothing in `eaed9f2aeb` changes those commands (`served` is `None` for them), and
+  then the first checklist item of stage 8 is ticked.
+- [ ] `crates/nvs-cli/src/script.rs:2788` (`revalidate_now`): the reload row's look is 183 at 1 copy.
+  An `nvs reload` looks whole, and when the current trace moved it checks every other trace
+  whole too. Compare the others with the current trace's result, as `Basis` does. Wall time only.
+- [ ] `crates/nvs-cli/src/main.rs:1288` (`front_end_looking`): `front` 125 and `check` 106 ms with one
+  file parsed and checked is per-round linear work. Split `front` with `NOVIS_STEP_TIMES` steps
+  (the kept walk's `take` loads every kept file into the map in order, and the session hands each
+  kept text back), and `check` likewise, then run `served-watched` once on Linux.
+- [ ] `tools/nv/cmd/scaling.ts:1062` (`commented`): `bun nv scaling compiler/reload` once, then the
+  Windows `--served` runs, then the rule notes at
+  `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:112`.
+- [ ] `crates/nvs-cli/src/cache/per_file.rs:1637` (`place_files`, 138 ms): only if
+  `first-after-idle` turns red again.
 - Still linear per round, for a later look if step times name it: `Base::all` and
   `KeptSymbols`, `class_digest`, the `slots` map and `conforms` clone per class in `define`,
   the code generator's `names` map and arity list, the `stub` pass per function in
   `compile_and_store`, and `pieces`' name lookups and literal merge.
+
+Tests that may be red from `eaed9f2aeb`: a test that compares a `program reloaded` record's
+fields whole (it has `traced` after `traces`), and a test that expects a server's manifest to
+record a missed path a write created after the compile (the manifest now records the trace's
+miss, and the compare discards that compile).
 
 Tests that may be red from `47a954f336`: a test that counts `program reloaded` records after an
 edit and an `nvs reload` (one swap now logs one record), a test that expects the first watched
