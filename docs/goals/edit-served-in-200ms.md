@@ -461,6 +461,30 @@ answers kept, which still pays the 70 ms of in-memory passes and counts an entry
 one name per class reference and one path per `require` per file, plus the walk's result, which
 the compile builds today and frees.
 
+How the front end takes it (the slice that built it, under *Security* and *Simplicity*):
+
+- **The round says no probe, missed path or listing moved.** `describes_the_disk` sets
+  `Observed::outside_held` for the program's current trace: no probe answer moved, no missed
+  path now has a stamp, and every listed directory it `stat`ed has its stamp. It reaches the front
+  end as `Looked::walk_may_hold`, with the server's `confirmed` set. A trace the look did not find
+  current, a cold compile and a retake after the compare carry `false` and walk. A spliced
+  compile's trace carries the kept walk's own probe and listing records, so a move the narrowed
+  look trusted is found by the compare after the compile and the next look walks.
+- **Every file but the walk's own was confirmed with the hash the walk's map read.** That covers
+  each `package.toml` and every other file the grant read and the package check loaded. Then the
+  front end loads every kept file into the map in the kept order and notes every kept missed path,
+  so the trace names what a fresh walk names.
+- **No separate row test.** `KeptWalk::splice` already tests the symbols, kinds, imports, members,
+  links, aliases, attributes and the shape, which is all the walk reads from a file. The surface
+  rows decide the check's reads, which the graph compares anyway.
+- **Kept per entry in the one graph** (`Graph::take_resolution`), keyed by the entry's canonical
+  path and checked against a digest of `Asked` and the extension set. A walk with a borrowed map or
+  lent files is never kept, and only a walk whose diagnostics stayed empty after the package check.
+  A settle that frees a file drops every kept walk that loaded it.
+- **A splice that fails after files were loaded builds the map again** (`Took::Spoiled`), since a
+  pinned map gives a second load of a filled id a new id. Cost: each moved file is read twice on
+  that path alone.
+
 ## Stages
 
 ### 1. every reload step is counted and timed at 1 and 16 copies, and serve-mem times a save to the request that runs it
@@ -649,7 +673,7 @@ named was not taken: the step times name every step but that one.
 
 **Split:** none.
 
-- [ ] `crates/nvs-cli/src/main.rs:1467` (`Grants::read`), `:1531` (`resolve_entry`) and `:1538`
+- [x] `crates/nvs-cli/src/main.rs:1467` (`Grants::read`), `:1531` (`resolve_entry`) and `:1538`
   (`package::check`): kept per program and run again only when a `require`, a probe, a listing or a
   `package.toml` moved. `rule:config/an-edit-reaches-the-next-request-without-a-restart`.
   - [x] the walk measured at 16 copies (Windows, release): see § *Handoff*
@@ -658,9 +682,10 @@ named was not taken: the step times name every step but that one.
   - [x] `nvs_hir::KeptWalk`: the last walk's result and each file's shape, and the splice of a
     moved file's span-bearing parts, checked by an oracle test against a fresh walk
     (`62f840ab82`)
-  - [ ] the session keeps the `KeptWalk` per program and lends it to the front end
-  - [ ] `front_end` takes the kept walk, grants and packages where they hold;
-    `a_body_edit_resolves_no_entry_and_checks_no_package` green, run once
+  - [x] the session keeps the `KeptWalk` per program and lends it to the front end
+    (`9c9000a860`)
+  - [x] `front_end` takes the kept walk, grants and packages where they hold;
+    `a_body_edit_resolves_no_entry_and_checks_no_package` green, run once (`00c6c3edf9`)
 - [x] `crates/nvs-cli/src/cache.rs:1185` (`unit_digests`), `crates/nvs-cli/src/script.rs:3308`
   (`program_source`) and `:3347`, and `crates/nvs-cli/src/cache/per_file/record.rs:201`: each file
   hashed once per round, from the digest its read made.
@@ -830,71 +855,51 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 Stage 4 in progress, build and clippy green. Landed: one text hash per round, `--watch` reads
 only moved files (`flat-watch` red on `reused` alone, stage 6), kept texts by confirmed hash,
 the kinds `entries grants packages surfaces`, kept surfaces (`Surfaces::refit`),
-`nvs_hir::walk_shape` (`3e28f5490a`), and `nvs_hir::KeptWalk` (`62f840ab82`).
-`a_body_edit_resolves_no_entry_and_checks_no_package` is red as expected: `entries=1 grants=1
-packages=1` at 20 files, until the front end takes the kept walk.
+`nvs_hir::walk_shape` (`3e28f5490a`), `nvs_hir::KeptWalk` (`62f840ab82`), the session's kept
+walk per entry (`9c9000a860`) and the front end taking it (`00c6c3edf9`). How it is taken is
+§ *Standing decisions*, after *A kept resolution holds by a span-free shape and the rows*; the
+module doc of `crates/nvs-cli/src/kept_walk.rs` is the code's home.
+`a_body_edit_resolves_no_entry_and_checks_no_package` is green, run once. The `front` check's
+three tests should now all be green; the other two were not run again.
 
-`KeptWalk` (`crates/nvs-hir/src/kept_walk.rs`, its module doc is the home) and its oracle
-tests are green, run once. The walk at 16 copies (Windows, release, comment edit): `resolve`
-124 ms, about 105 ms on Linux, the largest step left in stage 4.
+Only a server's compile takes a kept walk (it needs the round's `confirmed` set). `nvs test
+--watch` and the editor still walk every pass; `flat-watch` does not read `entries`, so nothing
+red follows from that.
 
-`nvs-hir`, `file_key.rs` and `graph.rs` are free. Other sessions write in `parse_cache.rs`,
-`emit.rs` and `nvs-runtime/src/source.rs`: stage only your paths, and keep the kept walk out of
-`parse_cache.rs` (a separate entry point beside `resolve_program_linted` needs no `Parses`
-hook). Nightly 49812671706 is covered; re-run it only if red again. The acceptance sweep named
-it once more at this session's start, and nothing in it was new.
+`nvs-hir`, `file_key.rs`, `graph.rs` and `kept_walk.rs` are free. Other sessions write in
+`parse_cache.rs`, `emit.rs` and `nvs-runtime/src/source.rs`: stage only your paths. Nightly
+49812671706 is covered; re-run it only if red again. The acceptance sweep named it once more at
+this session's start, and nothing in it was new.
 
 ### Next
 
 Stage 4, in its item order. Re-find each anchor with `bun nv peek --locate <symbol>` first:
 
-- [ ] `crates/nvs-cli/src/main.rs:2100` (`resolve_entry`), `:1544` (`Grants::read`) and
-  `package::check` beside the `Step::Resolve` call: kept per program, run again only
-  when a `require`, a probe, a listing or a `package.toml` moved. Build it as § *A kept
-  resolution holds by a span-free shape and the rows* says, on `nvs_hir::walk_shape`
-  (`crates/nvs-hir/src/requires.rs`, before `struct Harvest`). Keep it beside
-  `nvs_hir::KeptLinks` (`crates/nvs-hir/src/hierarchy.rs:815`), which the session already lends
-  the walk through `Parses::kept_links`; a `Parses::kept_walk` is the same road. The surface rows'
-  sameness is what `Surfaces::refit` already tests (`crates/nvs-lsp/src/file_key.rs`). How the
-  round says no probe, listing or `package.toml` moved: the evented pass's paths, or the trace's
-  look; a compile after a missed write walks again. Then
-  `a_body_edit_resolves_no_entry_and_checks_no_package` turns green.
-  Steps 1 and 2 (`KeptWalk` and its oracle test) landed in `62f840ab82`. What is left:
-  3. The session keeps one `KeptWalk` per program, keyed by the walk's inputs (entry, `Asked`,
-     lent, borrowed, the extension set), beside `KeptLinks` in `crates/nvs-lsp` (the session
-     module; `Parses::kept_links` is the road). Freed where the session's other kept results
-     are freed (the long idle, the end of a watch, `incremental` false). `Loaded` is `Clone`
-     now; `Module` is not, so the front end moves `module`, `loaded` and `autoload` out of
-     the `KeptWalk` and the session takes them back after the check, as `Held::give_back`
-     does. Keep only a walk whose diagnostics sink grew by nothing.
-     What `splice(src, stmts, core, strict_docs, &KeptLinks)` already tests in `nvs-hir`: the
-     shape (now with the file's foldable constants and their values), the symbols and kinds,
-     the import targets, each declaration's `ClassMembers`, the class graph part
-     (`KeptLinks::holds_for`), no alias, attribute or link target in the file, a clean check
-     and the same doc-tag disk reads. So the caller's row test is a second guard. Pass it the
-     `KeptLinks` the last walk left, before any new walk, and `stmts` that parsed clean; a
-     `false` leaves the walk spent. A body edit that names a class once more moves the shape
-     (the names are a list) and walks again: safe, and stage 8's figures say if it matters.
-     Grants 0.0 and packages 0.3 ms ride with the walk: where it holds, the kept grant table
-     (before `set_optional`) and `Packages` hold, and a skipped read still puts each
-     `package.toml` and missed candidate into the source map (*Security*).
-  4. `resolve_entry` (`main.rs:2100`) and `front_end_in` (`main.rs:1611`, `Step::Resolve`,
-     `Step::Package`, `Grants::read` at `:1544`): take the kept walk, grants and packages
-     where it holds; the files still load into the map in the kept order (the session's map
-     pins each id by path). The row test: the parse cache's rows of the moved file against
-     the kept rows' hash (`Surfaces::refit`'s compare, `crates/nvs-lsp/src/file_key.rs`).
-  It is about 105 ms of a 16-copy round on Linux, the largest step left in stage 4.
 - [ ] `crates/nvs-cli/src/whole.rs:456` (`prepare`), from `back_end.rs`'s `Lowering::emit`
-  (`Step::Manifest`, 51 ms on Windows).
-- [ ] `crates/nvs-cli/src/script.rs:3719` (`Compiler::compile`), its `rest`: name it with a step first. Still untimed there:
-  `Looked::with_session` and `front_for`, `observed.confirmed.clone()`, `program_source`'s
-  callers outside `Step::Hash`, `kept_for`, `back_end::lower`'s `part_path` per file, the
-  `program_id` hash in `Lowering::emit`, and `back_end::lower`'s set-up before `in_place::lower`.
-  A temporary `Instant` print per region in one release build finds it faster than steps.
-- [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:218`: the rule bytes, as stage 4 lists. The reload rule's *Memory* bullet names the server's
-  kept texts (`ddc86c2860`) without a figure. Measure them at 16 copies, with the kept texts
-  `nvs test --watch` holds (one copy of each file's text, and 32 bytes each), and write the
-  bytes there.
+  (`Step::Manifest`, 51 ms on Windows). It is prepared from what moved, or off the compile, and
+  its `stat` of each missed probe (`whole.rs:307`) stays: it runs before `moved`.
+- [ ] `crates/nvs-cli/src/script.rs:3719` (`Compiler::compile`), its `rest`: name it with a step
+  first. Still untimed there: `Looked::with_session` and `front_for`,
+  `observed.confirmed.clone()`, `program_source`'s callers outside `Step::Hash`, `kept_for`,
+  `back_end::lower`'s `part_path` per file, the `program_id` hash in `Lowering::emit`, and
+  `back_end::lower`'s set-up before `in_place::lower`. A temporary `Instant` print per region in
+  one release build finds it faster than steps.
+- [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:218`: the rule
+  bytes, as stage 4 lists. The *Memory* bullet names the kept texts and now the kept walk
+  (`KeptResolution`) as shapes, without a figure. Measure both at 16 copies, with the kept texts
+  `nvs test --watch` holds, and write the bytes there; the surfaces' bytes go to
+  `docs/rules/ide/one-change-graph-answers-every-caller.md:89`. Then `bun nv rules --render`.
+- Re-time the walk at 16 copies (`bun nv serve-mem --copies 16 --mode development --edit comment
+  --served 3`, release, with `NOVIS_STEP_TIMES`): `resolve` was 124 ms on Windows. A comment
+  edit's moved file must splice; if `resolve` is still there, print why `kept_walk::take` missed
+  (`Took::Missed` or `Spoiled`) once, temporarily.
+
+Tests that may be red from `00c6c3edf9`: a server test that adds a file in a listed directory,
+creates a missed `require` target or a `package.toml`, or edits a `package.toml` between two
+compiles, if the round's look does not see it. The look's flag and the compare after the compile
+should both catch each one; `every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit`
+and the `incremental_reload` tests that add or remove a file are the first to look at. A test that
+counts `entries=`, `grants=` or `packages=` after a server's body edit and expects 1 now reads 0.
 
 A test that compares a `--count` line, a `work:` line or a record's field list whole may be red,
 since `entries= grants= packages= surfaces=` now follow `hashed=` (`check_command` and the
@@ -911,8 +916,7 @@ round; a test that counts compiles per edit may count two. The work-matrix serve
 should drop to the moved file; take it again in stage 8.
 A test that compares a `--count` line or a record's field list whole may be red, since
 `hashed=` now follows `store_writes=` (`check_command` and the `reload.rs` unit test were
-updated). The acceptance sweep's three nightly failures name run 49812671706 again, which
-§ *State* already covers; nothing in them is new.
+updated).
 
 Tests that may be red from earlier sessions: a test that pins a program digest or a unit key's
 value (`program_digest` folds text hashes now), and the `--watch` rerun tests
@@ -946,3 +950,5 @@ until its stage lands its tests, and `flat-serve` stays red until stage 8.
 - A lend to a stub callee, or to a callee a stub calls, still lowers the whole program: its lent
   body needs the stub's instructions or slots. Lowering the callee's file too, in place of the
   whole program, would close it. No tree measured so far has one.
+- `nvs test --watch` and the editor could take a kept walk too, with the marked files in place of
+  the round's `confirmed` set. No check reads their `entries` column yet.
