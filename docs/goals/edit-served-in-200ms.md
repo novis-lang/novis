@@ -38,7 +38,7 @@ stages:
     context: [tools/nv/cmd/serve-mem.ts, docs/rules/testing/perf-two-mechanisms.md, crates/nvs-cli/tests/incremental_reload.rs, benches/scaling/compiler/reload.nvs]
   - id: 9
     title: the website says a reload in development is faster
-    status: open
+    status: done
     context: [website/src/content/docs/guides/production/deploy.mdx, website/src/data/changes.json, docs/examples/tools/server/nvs-reload/about.md, docs/agent/prose.md]
   - id: 10
     title: "the goal is verified once, and every failure is fixed"
@@ -1030,20 +1030,20 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 **Split:** none.
 
-- [ ] `website/src/data/changes.json:1`: one entry of kind `faster` for `tools:server/nvs-reload` and
+- [x] `website/src/data/changes.json:1`: one entry of kind `faster` for `tools:server/nvs-reload` and
   `tools:server/what-reaches-a-running-server`, held to AGENTS.md § *Text an end user reads*: an edit
   in development reaches the next request faster in a large program, a comment edit compiles one
   function, and `nvs reload` on save waits for the compile that already runs.
-- [ ] `website/src/content/docs/guides/production/deploy.mdx:121` (*While you develop*): reread,
+- [x] `website/src/content/docs/guides/production/deploy.mdx:121` (*While you develop*): reread,
   rewritten where a sentence no longer holds, and stamped with `bun nv site --stamp`.
-- [ ] `docs/examples/tools/server/nvs-reload/about.md:16` and `docs/reference/tools/25-server.md:433`:
+- [x] `docs/examples/tools/server/nvs-reload/about.md:16` and `docs/reference/tools/25-server.md:433`:
   reread; the comment edit joins "A small change is a small reload".
-- [ ] `bun nv proofs --owed --goal edit-served-in-200ms` names nothing, and `bun nv site --check
+- [x] `bun nv proofs --owed --goal edit-served-in-200ms` names nothing, and `bun nv site --check
   stale`, `changes` and `review` are green.
 
 ### 10. the goal is verified once, and every failure is fixed
 
-- [ ] The newcomer review of `docs/agent/prose.md` § *A newcomer reads it*, over the `changes.json`
+- [x] The newcomer review of `docs/agent/prose.md` § *A newcomer reads it*, over the `changes.json`
   entry and every page and `about.md` the goal changed, so `bun nv site --check review` is green.
 - [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
 - [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
@@ -1052,42 +1052,41 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 8 is done (to `35266fba75` and the rule note after it). Build and clippy are green.
-Stage 9 is next.
+Stage 9 is done (`cdc90e37ec`). Stage 10 is next; its newcomer review is already done and
+ticked. Build and clippy were green at stage 8, and stage 9 touched no code.
 
-- **The program's expression table shares each kept file's facts** (`35266fba75`). A kept
-  output moves its per-span facts into an `Arc` part once (`ExprTypeTable::share_facts`), and
-  readers go own-then-part (`read`, `holds`, `parts`). The new work kind `merged` is 0 / 0
-  under serve for every row (`bun nv work-matrix --copies 1,16 --max-flat serve` holds).
-- **All three wall checks are green on Linux**, each a `steady` attempt: `served-watched`
-  194.5 ms (was 299), `served-reloaded` 164.1 ms (was 528), `first-after-idle` 375 ms. `copy`
-  fell from 40 to 5.6 ms and `files` from 39 to 4.2. The largest steps left are `lower` 32,
-  `codegen` 23, `lowered` 15, `loadview` 11 and `take` 11. `served-watched` is close to its
-  bound, so a slower Linux host may read it red: `lower` is the lever.
-- **Windows** (reported, not judged): 199.0 ms watched, 183.0 ms with `nvs reload`.
-- **`bun nv scaling compiler/reload`** ran once: `1 flat`.
-- **The rule note** is in the reload rule; `bun nv rules --check` is green.
-- Tests run by name, green: `check_command` `count_reports_file_system_work` (`merged` 2),
-  `partial_check`, `anon_fns`, and `incremental_reload`
-  `every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit`.
-
-The nightly red of `50017196693` (Windows `tests 2/3`, `start_cost`
-`a_cold_code_call_on_a_large_program_stays_within_its_counted_work`) is fixed on main by
-`4e44743ab8`, which that run did not contain. It stays red until a push.
+- **The website.** `changes.json` has a `faster` entry for `tools:server/nvs-reload` and
+  `tools:server/what-reaches-a-running-server`, and a `fixed` entry for `tools:server/nvs-serve`
+  (`000f92050c`: a stored part's `require` runs the right file after a restart). The reload card
+  (`docs/reference/tools/25-server.md`), its `about.md` and `details.md` say a reload joins a
+  compile of the disk it sees, and a comment edit compiles one function. The deploy guide says
+  the same for `nvs reload` on save.
+- **The stale texts of other features were reread and stamped.** A reader traced each to its
+  commits: the Reflect and `Core\Test::partial` tests moved only as fixtures (recorded
+  `unseen`), `Core\DeprecatedError` already had its `fixed` entry, and the grants feature moved
+  only by a cache-key test. The editor page's four hard sentences were rewritten.
+- **Green:** `bun nv site --check stale changes review`, `bun nv proofs --gate --goal
+  edit-served-in-200ms`, `bun nv prose`.
+- **Nightly red `50017196693`** (Windows `tests 2/3`, `start_cost`
+  `a_cold_code_call_on_a_large_program_stays_within_its_counted_work`) is fixed on main by
+  `4e44743ab8`, which that run did not contain. `origin/main` is behind; it stays red until a push.
+- Wall figures from stage 8 stand: `served-watched` 194.5 ms, `served-reloaded` 164.1 ms,
+  `first-after-idle` 375 ms (Linux).
 
 ### Next
 
-Stage 9, the website, as its items say. Re-find each anchor with `bun nv peek --locate <symbol>`
-first.
+Stage 10, the close. This goal is not the chain's full gate unless the pack says so.
 
-- [ ] `website/src/data/changes.json:1`: the `faster` entry for `tools:server/nvs-reload` and
-  `tools:server/what-reaches-a-running-server`.
-- [ ] `website/src/content/docs/guides/production/deploy.mdx:121`: reread and stamp.
-- [ ] `docs/examples/tools/server/nvs-reload/about.md:16` and
-  `docs/reference/tools/25-server.md:433`: the comment edit joins "A small change is a small
-  reload".
-- [ ] `tools/nv/cmd/proofs.ts:1`: `bun nv proofs --owed --goal edit-served-in-200ms`, then
-  `bun nv site --check stale`, `changes` and `review`.
+- [ ] `docs/goals/edit-served-in-200ms.md:1100`: read the lists of tests that may be red below and in
+  `git show 54201b7193:docs/goals/edit-served-in-200ms.md` § *Handoff* § *Next*.
+- [ ] `crates/nvs-cli/tests/incremental_reload.rs:1`: `cargo build`, `cargo clippy --all-targets
+  -- -D warnings`, then the goal's acceptance tests by name (`reload_command`,
+  `incremental_reload`, `cold_memory` as the checks list them), and `work.rs`' and `reload.rs`'
+  unit tests, which were not run after `35266fba75`.
+- [ ] `tools/nv/cmd/close.ts:1`: `bun nv close --goal edit-served-in-200ms`, each red fixed.
+- [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:1`: before `DONE`,
+  move each decision only this file's prose holds into the reload rule or a
+  module doc, then delete the file (a reached goal is not harvested).
 
 Only if a wall check turns red again:
 
