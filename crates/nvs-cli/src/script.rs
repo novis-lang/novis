@@ -1480,6 +1480,12 @@ pub(crate) struct Compiler {
     ///
     /// **What it spends:** one path and one digest per configuration file, per process.
     manifests: OnceLock<crate::whole::ConfigFiles>,
+    /// Set where a path got its first pointer since the watch thread's last pass. That pass
+    /// then sets the watches before it looks at the disk, so a write in between is found by
+    /// the look, and a write after it by the watcher. A program loaded after an unload is read
+    /// from the store in a moment, and an edit saved right after it was missed until the next
+    /// timed pass. **What it costs:** one more walk of the traces in the pass after a load.
+    loaded_unwatched: AtomicBool,
 }
 
 /// The script of every `[[schedule]]` entry in `config`, as written, which is the path a fire
@@ -1554,6 +1560,7 @@ impl Compiler {
             unload_after: OnceLock::new(),
             scheduled: RwLock::new(scheduled_scripts(config)),
             manifests: OnceLock::new(),
+            loaded_unwatched: AtomicBool::new(false),
         }
     }
 
@@ -3309,8 +3316,7 @@ impl Compiler {
                 .filter(|now| read.used.is_none_or(|used| used == *now));
             if !(trusts && stamp.is_some()) {
                 nvs_footprint::file(&read.path);
-                let holds =
-                    std::fs::read(&read.path).is_ok_and(|source| content_hash(&source) == digest);
+                let holds = read_and_hash(&read.path).is_some_and(|hash| hash == digest);
                 if !holds {
                     return true;
                 }
@@ -3462,9 +3468,11 @@ impl Compiler {
             self.first_pointer();
             // A program loaded after the watch began is watched from its
             // first compile on. The watch thread sets the watches in the pass
-            // this wake starts, because a request that compiles runs on a
-            // core: setting a watch waits for the file watcher's thread, and
-            // that first wait makes state that stays on the core's thread.
+            // this wake starts, before that pass looks at the disk, because a
+            // request that compiles runs on a core: setting a watch waits for
+            // the file watcher's thread, and that first wait makes state that
+            // stays on the core's thread.
+            self.loaded_unwatched.store(true, Ordering::Release);
             self.wake_watch();
         }
         true
@@ -3623,7 +3631,8 @@ impl Compiler {
     /// printed, places the stored code as the cold compile placed it, and keeps that code, so
     /// the next compile of the path reuses it. It keeps no lowering: that compile reads each
     /// file's lowered part from the store, as a new process does. Its [`Trace`] is the cold
-    /// compile's, with no stamp, so the first check reads each file again.
+    /// compile's, with the stamp each file and listed folder had before the
+    /// hit read it, so the first check compares stamps and reads no file.
     ///
     /// Cost of a hit: one read and one hash of each file the manifest names, the decode of
     /// its tables and its load view, and the placement of the stored code. `extensions` is
@@ -3650,8 +3659,10 @@ impl Compiler {
             unit,
             work,
             kept,
+            stamps,
             ..
         } = hit;
+        let stamp = |path: &Path| stamps.get(path).copied().map(Stamp::from);
         let served = tables
             .served
             .take()
@@ -3662,6 +3673,22 @@ impl Compiler {
         }
         crate::render_diagnostics(&mut diags, &map);
         self.keep(written, kept);
+        // Each source text the hit read goes into the front-end graph with the stamp it had
+        // before the read. So the next compile takes a file whose stamp held from here, and
+        // reads only the files that moved. It costs one copy of each text, as a cold compile
+        // keeps.
+        if let Some((mut session, _, lending)) = self.front_for(written) {
+            let mut program = HashSet::new();
+            for file in map.files() {
+                if let Some(path) = file.path()
+                    && let Some(stamp) = stamps.get(path)
+                {
+                    session.unmark(path, file.text(), *stamp);
+                    program.insert(path.to_path_buf());
+                }
+            }
+            lending.give_back(Some(session), Some(program));
+        }
         let answers: Vec<(PathBuf, bool)> = served
             .answers
             .into_iter()
@@ -3670,20 +3697,27 @@ impl Compiler {
         let files = served
             .files
             .into_iter()
-            .map(|(path, digest)| Read {
-                path: PathBuf::from(path),
-                stamp: None,
-                digest: digest.map(Digest::from_bytes),
-                used: None,
+            .map(|(path, digest)| {
+                let path = PathBuf::from(path);
+                Read {
+                    // A miss has no stamp: it moves the moment anything is there.
+                    stamp: digest.and_then(|_| stamp(&path)),
+                    path,
+                    digest: digest.map(Digest::from_bytes),
+                    used: None,
+                }
             })
             .collect();
         let listed: Vec<Listed> = served
             .listed
             .into_iter()
-            .map(|(dir, names)| Listed {
-                dir: PathBuf::from(dir),
-                stamp: None,
-                names,
+            .map(|(dir, names)| {
+                let dir = PathBuf::from(dir);
+                Listed {
+                    stamp: stamp(&dir),
+                    dir,
+                    names,
+                }
             })
             .collect();
         let probes = discovery_hash(
@@ -4441,6 +4475,12 @@ fn start(
                 };
                 guard.passing = true;
                 drop(guard);
+                // A program loaded since the last pass is watched before the look below.
+                if compiler.loaded_unwatched.swap(false, Ordering::AcqRel) {
+                    drop(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
+                        || compiler.rewatch(),
+                    )));
+                }
                 let held = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     compiler.revalidate()
                 }));
@@ -4933,8 +4973,18 @@ fn unmoved(
         return Some(stamp);
     }
     nvs_footprint::file(&read.path);
-    let source = std::fs::read(&read.path).ok()?;
-    (content_hash(&source) == digest).then(|| vouching(stamp, checked))
+    (read_and_hash(&read.path)? == digest).then(|| vouching(stamp, checked))
+}
+
+/// The digest of the bytes of the file at `path`, read whole: one counted
+/// [`Kind::Read`](nvs_diagnostics::work::Kind::Read) and one counted
+/// [`Kind::Hashed`](nvs_diagnostics::work::Kind::Hashed). `None` where it does not read.
+fn read_and_hash(path: &Path) -> Option<Digest> {
+    use nvs_diagnostics::work::{Kind, count};
+    count(Kind::Read);
+    let source = std::fs::read(path).ok()?;
+    count(Kind::Hashed);
+    Some(content_hash(&source))
 }
 
 /// [`unmoved`] for a directory a discovery scan listed: under `mtime` a stamp

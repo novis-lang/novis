@@ -1046,6 +1046,70 @@ fn an_unloaded_program_answers_its_next_request_from_the_store() {
     assert_eq!(recorded(&loaded, "units"), 1, "{loaded}");
 }
 
+/// The load after an unload keeps the stamp each file had before its read, and its text. So
+/// the first edit after the load reads and hashes what the same edit reads and hashes before the
+/// unload: the edited file alone, and no unchanged file of the program.
+#[test]
+fn the_first_check_after_an_unload_reads_no_file() {
+    let class = |name: &str| {
+        format!(
+            "<?nvs\nclass {name}\n{{\n    public static function text(): string\n    {{\n        \
+             return 'ok';\n    }}\n}}\n"
+        )
+    };
+    let names = ["Greeting", "One", "Two", "Three", "Four", "Five"];
+    let files: Vec<(String, String)> = names
+        .iter()
+        .map(|name| (format!("{name}.nvs"), class(name)))
+        .collect();
+    let app = format!(
+        "<?nvs\n{}echo Greeting::text() . One::text() . Five::text();\n",
+        names
+            .iter()
+            .map(|name| format!("require '{name}.nvs';\n"))
+            .collect::<String>()
+    );
+    let mut listed: Vec<(&str, &str)> = vec![("app.nvs", &app)];
+    listed.extend(files.iter().map(|(path, text)| (path.as_str(), text.as_str())));
+    // The timed pass runs once a minute, so the watcher or the reload starts each edit's round.
+    let served = Served::start_with_files(
+        "first-check",
+        Some(
+            "[mode]\ndefault = \"development\"\n\n[log]\nformat = \"json\"\n\n\
+             [opcache]\nrevalidate_freq = \"1m\"\n\n\
+             [server]\ndevelopment_hosts = [\"example.com\"]\n",
+        ),
+        &listed,
+    );
+    assert_eq!(served.get("/"), "okokok", "{}", served.said());
+    let greeting = served.dir.join("Greeting.nvs");
+    let edit = |answer: &str| {
+        let from = served.said().len();
+        std::fs::write(&greeting, class("Greeting").replace("'ok'", answer))
+            .expect("the edit is written");
+        // The watches of a program loaded from the store are set by the pass its load starts,
+        // so an edit right after the load may come before them. The reload checks either way.
+        served.line("reload 1");
+        served.logged("program reloaded", from).0
+    };
+    let warm = edit("'warm'");
+    let (_, after) = unload(&served);
+    assert_eq!(served.get("/"), "warmokok", "{}", served.said());
+    let (loaded, _) = served.logged("program loaded", after);
+    assert_eq!(recorded(&loaded, "checked"), 0, "a load from the store: {loaded}");
+    let first = edit("'cold'");
+    assert_eq!(served.get("/"), "coldokok", "{}", served.said());
+    assert_eq!(
+        recorded(&first, "hashed"),
+        recorded(&warm, "hashed"),
+        "the first edit after the load: {first}\nthe same edit warm: {warm}"
+    );
+    assert!(
+        recorded(&first, "hashed") < names.len(),
+        "the unchanged files are not read again: {first}"
+    );
+}
+
 /// An edit written after the long idle unloaded the program reaches the next request, which
 /// compiles the program. `script`'s `a_compile_a_request_makes_is_not_charged_to_the_request`
 /// proves that compile is not charged to the request's memory limit.

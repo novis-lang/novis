@@ -46,7 +46,13 @@ Its payload opens with the magic `NVSM`.
 
 **A hit hashes every file it names, and never trusts a size or a modification time.** A Windows
 clock is coarse, and a same-size edit within one tick would otherwise run old code. The bytes read
-for the hash become the run's source map, so a runtime error renders as after a cold start. A hit
+for the hash become the run's source map, so a runtime error renders as after a cold start.
+**A server's hit keeps each file's stamp, and the stamps decide nothing at the hit.** It takes each
+file's stamp on the open handle before it reads the file, and each listed folder's before its
+listing. A stamp taken before the read is never newer than the bytes, so a write in between moves
+it. A stamp from the moment the hit began or later is not kept, since a write in the same clock tick
+may keep it. The server keeps the texts with their stamps, as after a cold compile, so its first
+check compares stamps and reads no file whose stamp held. It costs one stamp per file. A
 prints the stored warnings as a cold start renders them, hides each `secret` literal by the stored
 spans, and runs. A start from another working directory or with the entry typed another way
 misses, so a hit never prints file names a cold start from there would not. **Each way of

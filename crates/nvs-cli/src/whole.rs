@@ -623,6 +623,8 @@ pub(crate) struct Unchanged {
     /// With `count`, the `compile:` line of a start that parsed, checked and lowered nothing:
     /// `whole=hit`, the zeros, and the file-system work the check of the manifest did.
     pub(crate) line: Option<String>,
+    /// [`manifest::Checked::stamps`].
+    pub(crate) stamps: std::collections::HashMap<PathBuf, nvs_diagnostics::Stamp>,
     manifest: manifest::Manifest,
     files: Vec<SourceId>,
 }
@@ -654,7 +656,7 @@ pub(crate) fn unchanged(
         backtracking,
     );
     let manifest = manifest::load(cache, key)?;
-    let sources = manifest.check(extensions)?;
+    let manifest::Checked { sources, stamps } = manifest.check(extensions)?;
     if let Some((read, _)) = manifest
         .reads
         .iter()
@@ -705,6 +707,7 @@ pub(crate) fn unchanged(
         map,
         tables,
         line,
+        stamps,
         manifest,
         files,
     })
@@ -726,6 +729,8 @@ pub(crate) struct Hit {
     /// The code the load placed, for a server to keep until its next compile of the program
     /// (`cache::Kept`). `None` for every other kind of start.
     pub(crate) kept: Option<cache::Kept>,
+    /// [`Unchanged::stamps`], which a server's trace keeps.
+    pub(crate) stamps: std::collections::HashMap<PathBuf, nvs_diagnostics::Stamp>,
 }
 
 /// The start of `entry` as `kind` from its manifest in `cache`, or the miss: each miss
@@ -745,6 +750,7 @@ pub(crate) fn hit_placed(
         map,
         tables,
         line,
+        stamps,
         manifest,
         files,
     } = unchanged(
@@ -767,6 +773,7 @@ pub(crate) fn hit_placed(
         work,
         line,
         kept,
+        stamps,
     })
 }
 

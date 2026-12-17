@@ -48,7 +48,10 @@
 //! read, and one listing per scanned folder. Nothing is kept in memory but the texts, which a
 //! cold start holds as its source map anyway.
 
+use std::collections::HashMap;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use nvs_config::cache::{Digest, EnvHash, artifact_key, content_hash};
 
@@ -173,6 +176,19 @@ pub(crate) struct Manifest {
 /// Each source file a check found unchanged: its path, or `None` for a file a component
 /// carries, and its text.
 pub(crate) type Sources = Vec<(Option<PathBuf>, String)>;
+
+/// What a check that found every read unchanged gives back ([`Manifest::check`]).
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Checked {
+    /// Each source file, in read order.
+    pub(crate) sources: Sources,
+    /// By path, the stamp each file and listed folder had just before the check read it, taken
+    /// on the open handle. A stamp at or after the moment the check began is left out, since a
+    /// write in the same tick of the clock may keep it. So a running server's first look
+    /// compares stamps and reads no file, and a write after the read always moves the stamp.
+    /// **Memory:** one path and one stamp per file, until the server's trace takes them.
+    pub(crate) stamps: HashMap<PathBuf, nvs_diagnostics::Stamp>,
+}
 
 /// Why a start did not take its manifest. `--count` prints it after `whole=miss` as `why=`,
 /// so a person whose start misses can say which read moved
@@ -346,11 +362,15 @@ impl Manifest {
     /// start's `[[extension]]` set, carry under its name.
     ///
     /// Every file is read and hashed whole. A size or a modification time is never trusted.
+    /// Each file's stamp is taken on the open handle before its read, and a listed folder's
+    /// before its listing ([`Checked::stamps`]). The stamps decide nothing here.
     pub(crate) fn check<M: std::borrow::Borrow<nvs_ext::manifest::Manifest>>(
         &self,
         extensions: &[M],
-    ) -> Result<Sources, Miss> {
+    ) -> Result<Checked, Miss> {
+        let began = SystemTime::now();
         let mut sources = Vec::new();
+        let mut stamps = HashMap::new();
         for read in &self.reads {
             match &read.seen {
                 Seen::Absent => {
@@ -358,8 +378,10 @@ impl Manifest {
                         return Err(Miss::Probe(read.path.clone()));
                     }
                 }
-                Seen::Source(digest) => match std::fs::read_to_string(&read.path) {
-                    Ok(text) if content_hash(text.as_bytes()) == *digest => {
+                Seen::Source(digest) => match read_stamped(&read.path, began, &mut stamps)
+                    .and_then(|bytes| String::from_utf8(bytes).ok())
+                {
+                    Some(text) if content_hash(text.as_bytes()) == *digest => {
                         sources.push((Some(read.path.clone()), text));
                     }
                     _ => return Err(Miss::Changed(read.path.clone())),
@@ -382,7 +404,8 @@ impl Manifest {
                     }
                 }
                 Seen::File(digest) => {
-                    if !std::fs::read(&read.path).is_ok_and(|bytes| content_hash(&bytes) == *digest)
+                    if !read_stamped(&read.path, began, &mut stamps)
+                        .is_some_and(|bytes| content_hash(&bytes) == *digest)
                     {
                         let path = read.path.clone();
                         let config = path.extension().is_some_and(|ext| ext == "toml");
@@ -396,13 +419,41 @@ impl Manifest {
             }
         }
         for listed in &self.listed {
+            if let Ok(meta) = nvs_diagnostics::work::stat(&listed.dir)
+                && let Some(stamp) = vouching(&meta, began)
+            {
+                stamps.insert(listed.dir.clone(), stamp);
+            }
             let now = nvs_hir::autoload::listed_names(&listed.dir);
             if now.as_deref().map(names_digest) != listed.names {
                 return Err(Miss::Listed(listed.dir.clone()));
             }
         }
-        Ok(sources)
+        Ok(Checked { sources, stamps })
     }
+}
+
+/// The bytes of the file at `path`, read through one handle. The stamp the handle gives before
+/// the read goes into `stamps`, where it can vouch for a read that began at `began`.
+fn read_stamped(
+    path: &Path,
+    began: SystemTime,
+    stamps: &mut HashMap<PathBuf, nvs_diagnostics::Stamp>,
+) -> Option<Vec<u8>> {
+    let mut file = std::fs::File::open(path).ok()?;
+    let stamp = file.metadata().ok().and_then(|meta| vouching(&meta, began));
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).ok()?;
+    if let Some(stamp) = stamp {
+        stamps.insert(path.to_path_buf(), stamp);
+    }
+    Some(bytes)
+}
+
+/// The stamp `meta` gives, where it is older than `began`. A file modified at or after that
+/// moment may change again within the same tick and keep its stamp.
+fn vouching(meta: &std::fs::Metadata, began: SystemTime) -> Option<nvs_diagnostics::Stamp> {
+    nvs_diagnostics::Stamp::of_metadata(meta).filter(|stamp| stamp.modified() < began)
 }
 
 /// The manifest the store has under `key`. A miss where the store has none, or one that fails
@@ -551,8 +602,8 @@ mod tests {
         let dir = nvs_repo::scratch_private("manifest-check");
         let written = manifest(&dir);
         let sources = written.check(NONE).expect("nothing changed");
-        assert_eq!(sources.len(), 1);
-        assert_eq!(sources[0].1, "<?nvs\necho 1;\n");
+        assert_eq!(sources.sources.len(), 1);
+        assert_eq!(sources.sources[0].1, "<?nvs\necho 1;\n");
         // A same-size edit.
         std::fs::write(dir.join("app.nvs"), "<?nvs\necho 2;\n").expect("written");
         assert_eq!(written.check(NONE), Err(Miss::Changed(dir.join("app.nvs"))));
@@ -611,7 +662,7 @@ mod tests {
             seen: Seen::Carried(content_hash(text.as_bytes())),
         });
         let sources = written.check(&[geo(text)]).expect("the same text");
-        assert_eq!(sources.last(), Some(&(None, text.to_owned())));
+        assert_eq!(sources.sources.last(), Some(&(None, text.to_owned())));
         assert_eq!(
             written.check(&[geo("<?nvs\nnamespace Shop\\Geo;\n\n")]),
             Err(Miss::Carried(name.clone()))

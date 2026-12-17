@@ -64,7 +64,14 @@ impl Stamp {
     /// modification time.
     #[must_use]
     pub fn of(path: &Path) -> Option<Self> {
-        let meta = std::fs::metadata(path).ok()?;
+        Self::of_metadata(&std::fs::metadata(path).ok()?)
+    }
+
+    /// The stamp `meta` gives, where it has a modification time. A caller that
+    /// takes `meta` from an open handle before it reads the file gets a stamp
+    /// that is never newer than the bytes it reads.
+    #[must_use]
+    pub fn of_metadata(meta: &std::fs::Metadata) -> Option<Self> {
         Some(Self {
             len: meta.len(),
             modified: meta.modified().ok()?,

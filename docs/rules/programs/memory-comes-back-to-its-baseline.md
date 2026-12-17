@@ -120,6 +120,10 @@ wait for a write, and the long idle drops them with the rest
 (`ide/one-change-graph-answers-every-caller`). A program unit no request used in the long idle leaves the
 table once no request holds it (`config/a-request-keeps-the-unit-it-resolved`). Its next request
 compiles it as a first request does, with the front end of every unchanged file skipped by the store.
+That load keeps each file's text with the stamp it had before the read, as a cold compile does, so
+the first edit after it reads only the files that moved. The pass the load starts sets the
+program's watches before it looks at the disk. So an edit saved right after the load is found by
+that look or by the watcher.
 The open documents' results stay: the developer is looking at them.
 
 `nvs lsp`'s analysis also ends at the long idle after editor work. Once the drop above is done, the
