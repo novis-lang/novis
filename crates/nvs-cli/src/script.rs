@@ -3996,18 +3996,19 @@ impl Compiler {
                 used: AtomicBool::new(false),
             });
             drop(tables);
-            // An owed manifest keeps the lowered program until its encode after the swap.
-            let lowered = match later {
-                Some(later) => Some((later, lowered)),
-                None => {
-                    // Freed here and not at the return, so the step times name what freeing
-                    // costs.
-                    let _free = crate::steps::start(crate::steps::Step::Free);
-                    drop(lowered);
-                    None
-                }
-            };
-            Ok((compiled, lowered))
+            // An owed manifest keeps the lowered program's load view until its encode after the
+            // swap: its stubs keep every span, query site and copy site the manifest reads, and
+            // no instruction, so the unit serves with no file's lowered IR held.
+            let view = later.map(|later| {
+                let _manifest = crate::steps::start(crate::steps::Step::Manifest);
+                (later, lowered.load_view(|_| None))
+            });
+            // Freed here and not at the return, so the step times name what freeing costs.
+            {
+                let _free = crate::steps::start(crate::steps::Step::Free);
+                drop(lowered);
+            }
+            Ok((compiled, view))
         };
         let backend = || match under {
             Some(started) => nvs_codegen::stopping(self.stop_test(started), backend),
@@ -4076,11 +4077,12 @@ fn stopped(path: &str, panic: &(dyn std::any::Any + Send)) -> String {
     format!("`{path}` could not be compiled. The compiler stopped on an internal error.")
 }
 
-/// A manifest a compile owes, with the checked and lowered program it is encoded from
-/// ([`crate::whole::Later`]).
+/// A manifest a compile owes, with the checked program and the lowered program's load view it
+/// is encoded from ([`crate::whole::Later`]).
 ///
-/// **Memory:** the compile's checked and lowered program, kept from the swap until the write
-/// after it, where they were freed at the end of the compile. One per compile in flight, and
+/// **Memory:** the compile's checked program and the load view, a stub per function with no
+/// instruction, kept from the swap until the write after it. The lowered program itself is
+/// freed in the compile, so no file's lowered IR outlives it. One per compile in flight, and
 /// never per request: a unit replaced before its write frees it with the unit.
 struct OwedManifest {
     later: crate::whole::Later,
