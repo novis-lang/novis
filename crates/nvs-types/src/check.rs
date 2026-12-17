@@ -540,6 +540,9 @@ fn check_files(
             keys.routes.push((id, output.stamps.routes));
             keys.commands.push((id, output.stamps.commands));
         }
+        if facts.as_ref().unwrap_or(&output.exprs).has_own_facts() {
+            nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Merged);
+        }
         match facts {
             Some(facts) => {
                 exprs.absorb_rows(output.exprs);

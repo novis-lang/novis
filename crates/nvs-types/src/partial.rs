@@ -451,6 +451,7 @@ impl CheckCache {
                 self.keep_stub(id, &mut output, Vec::new());
                 return (output, None);
             }
+            output.exprs.share_facts(id);
             let program = output.for_program();
             self.outputs.insert(id, Box::new(output));
             return (program, None);
@@ -515,9 +516,11 @@ impl CheckCache {
                 }
             }
         }
-        self.outputs
-            .get(&id)
-            .map(|output| output.for_program())
+        // The kept output's facts move into a shared part once, so this copy and every later
+        // one copy a pointer for them.
+        let output = self.outputs.get_mut(&id)?;
+        output.exprs.share_facts(id);
+        Some(output.for_program())
     }
     /// An empty cache.
     #[must_use]

@@ -1,6 +1,6 @@
 //! How much file-system, parse, store and index work this thread did, counted and never timed.
 //!
-//! Twenty-four kinds, each counted in the one function that does that work:
+//! Twenty-five kinds, each counted in the one function that does that work:
 //!
 //! | kind | counted in | one count is |
 //! |---|---|---|
@@ -28,6 +28,7 @@
 //! | `described` | `nvs_codegen`'s `Classes::define`, where a class's descriptor is not shared with the last unit | one class descriptor built |
 //! | `retried` | `nvs_cli`'s `compile_and_store`, where a shared class reached a file placed anew | one compile made again with no class shared |
 //! | `compared` | `nvs_lsp`'s graph, where a check compares a kept file's recorded reads with its surfaces | one file's reads compared |
+//! | `merged` | `nvs_types`'s `check_files`, where a file's expression facts are moved or copied into the program's table | one file's facts merged |
 //!
 //! One more kind is counted only in a debug build's process totals ([`totals`]): `walked`, in
 //! `nvs_types`'s check, one file's bodies type-checked. `parsed` is counted there too.
@@ -46,7 +47,7 @@
 //! its delta with its result, and the caller adds it with [`add`]. A read inside a bundled
 //! executable is answered from the payload and is not counted, because it touches no disk.
 //!
-//! Cost: one thread-local add per counted call, and twenty-four words per thread. Eight kinds sit beside
+//! Cost: one thread-local add per counted call, and twenty-five words per thread. Eight kinds sit beside
 //! a syscall that costs about a thousand times more. `parsed` sits beside a file's parse, `loaded`
 //! beside a file's parse or its copy out of a cache, `visited` beside the read of one index
 //! entry that the scan already pays, and `hashed` beside a BLAKE3 pass over a file's text. The
@@ -54,8 +55,9 @@
 //! them sit beside a class's walk, a declaration and a copy of a stub record. `copied` sits
 //! beside a copy of a function's name and two shared slices, and `rows` beside a map insert or
 //! a symbol's resolve. `described` sits beside a class descriptor's build, `retried`
-//! beside a second code generation of the whole program, and `compared` beside the hashes of
-//! every read one file recorded.
+//! beside a second code generation of the whole program, `compared` beside the hashes of
+//! every read one file recorded, and `merged` beside a rehash of every span one file's facts
+//! name.
 
 use std::cell::Cell;
 use std::path::Path;
@@ -114,9 +116,11 @@ pub enum Kind {
     Retried,
     /// One kept file's recorded reads compared with a check's surfaces.
     Compared,
+    /// One file's expression facts moved or copied into a check's program table.
+    Merged,
 }
 
-/// The twenty-four counts, as one thread's running totals or as the delta between two of them.
+/// The twenty-five counts, as one thread's running totals or as the delta between two of them.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct FileWork {
     /// Paths made canonical.
@@ -167,6 +171,8 @@ pub struct FileWork {
     pub retried: u64,
     /// Kept files' recorded reads compared with a check's surfaces.
     pub compared: u64,
+    /// Files whose expression facts were moved or copied into a check's program table.
+    pub merged: u64,
 }
 
 impl FileWork {
@@ -196,6 +202,7 @@ impl FileWork {
         described: 0,
         retried: 0,
         compared: 0,
+        merged: 0,
     };
 
     /// The counts spelled as [`Display`](std::fmt::Display) spells them, without `parsed=`, for a
@@ -207,7 +214,7 @@ impl FileWork {
             "resolved={} read={} listed={} settings={} programs={} loaded={} visited={} stat={} \
              store_reads={} store_writes={} hashed={} entries={} grants={} packages={} surfaces={} \
              layouts={} declared={} cloned={} copied={} rows={} described={} retried={} \
-             compared={}",
+             compared={} merged={}",
             self.resolved,
             self.read,
             self.listed,
@@ -230,7 +237,8 @@ impl FileWork {
             self.rows,
             self.described,
             self.retried,
-            self.compared
+            self.compared,
+            self.merged
         )
     }
 }
@@ -270,6 +278,7 @@ pub fn count(kind: Kind) {
             Kind::Described => &mut now.described,
             Kind::Retried => &mut now.retried,
             Kind::Compared => &mut now.compared,
+            Kind::Merged => &mut now.merged,
             Kind::Walked => return,
         };
         *slot = slot.wrapping_add(1);
@@ -322,7 +331,7 @@ pub fn counted<T>(work: impl FnOnce() -> T) -> (T, FileWork) {
     (result, so_far() - before)
 }
 
-/// The work every thread of this process did, in a debug build: the twenty-four kinds and the files
+/// The work every thread of this process did, in a debug build: the twenty-five kinds and the files
 /// walked. A command whose work runs on worker threads is counted whole here, where [`so_far`]
 /// sees one thread. A release build keeps no totals and returns `None`.
 ///
@@ -351,7 +360,7 @@ mod process {
     use super::Kind;
 
     /// Each kind's name on the `work:` line, in [`Kind`]'s order.
-    const NAMES: [&str; 25] = [
+    const NAMES: [&str; 26] = [
         "resolved",
         "read",
         "listed",
@@ -377,15 +386,16 @@ mod process {
         "described",
         "retried",
         "compared",
+        "merged",
     ];
 
-    static TOTALS: [AtomicU64; 25] = [const { AtomicU64::new(0) }; 25];
+    static TOTALS: [AtomicU64; 26] = [const { AtomicU64::new(0) }; 26];
 
     pub(super) fn add(kind: Kind) {
         TOTALS[kind as usize].fetch_add(1, Ordering::Relaxed);
     }
 
-    /// `work: resolved=1 read=2 ... parsed=2 walked=2 stat=3 store_reads=1 store_writes=0 hashed=2 entries=1 grants=1 packages=1 surfaces=0 layouts=0 declared=0 cloned=0 copied=0 rows=0 described=0 retried=0 compared=0`.
+    /// `work: resolved=1 read=2 ... parsed=2 walked=2 stat=3 store_reads=1 store_writes=0 hashed=2 entries=1 grants=1 packages=1 surfaces=0 layouts=0 declared=0 cloned=0 copied=0 rows=0 described=0 retried=0 compared=0 merged=0`.
     pub(super) fn line() -> String {
         let mut line = String::from("work:");
         for (name, total) in NAMES.iter().zip(&TOTALS) {
@@ -431,6 +441,7 @@ impl std::ops::Sub for FileWork {
             described: self.described.wrapping_sub(before.described),
             retried: self.retried.wrapping_sub(before.retried),
             compared: self.compared.wrapping_sub(before.compared),
+            merged: self.merged.wrapping_sub(before.merged),
         }
     }
 }
@@ -461,13 +472,15 @@ impl std::ops::AddAssign for FileWork {
         self.described = self.described.wrapping_add(other.described);
         self.retried = self.retried.wrapping_add(other.retried);
         self.compared = self.compared.wrapping_add(other.compared);
+        self.merged = self.merged.wrapping_add(other.merged);
     }
 }
 
 impl std::fmt::Display for FileWork {
     /// `--count`'s spelling: `resolved=1 read=2 listed=0 settings=0 programs=0 loaded=2 visited=0
     /// parsed=2 stat=3 store_reads=1 store_writes=0 hashed=2 entries=1 grants=1 packages=1
-    /// surfaces=0 layouts=0 declared=0 cloned=0 copied=0 rows=0 described=0 retried=0 compared=0`. The first
+    /// surfaces=0 layouts=0 declared=0 cloned=0 copied=0 rows=0 described=0 retried=0 compared=0
+    /// merged=0`. The first
     /// seven keep their places, so a
     /// reader of those keeps working.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -476,7 +489,7 @@ impl std::fmt::Display for FileWork {
             "resolved={} read={} listed={} settings={} programs={} loaded={} visited={} parsed={} \
              stat={} store_reads={} store_writes={} hashed={} entries={} grants={} packages={} \
              surfaces={} layouts={} declared={} cloned={} copied={} rows={} described={} \
-             retried={} compared={}",
+             retried={} compared={} merged={}",
             self.resolved,
             self.read,
             self.listed,
@@ -500,7 +513,8 @@ impl std::fmt::Display for FileWork {
             self.rows,
             self.described,
             self.retried,
-            self.compared
+            self.compared,
+            self.merged
         )
     }
 }
@@ -530,7 +544,8 @@ mod tests {
             delta.to_string(),
             "resolved=2 read=0 listed=1 settings=0 programs=0 loaded=0 visited=1 parsed=0 stat=0 \
              store_reads=0 store_writes=0 hashed=0 entries=0 grants=0 packages=0 surfaces=0 \
-             layouts=0 declared=0 cloned=0 copied=0 rows=0 described=0 retried=0 compared=0"
+             layouts=0 declared=0 cloned=0 copied=0 rows=0 described=0 retried=0 compared=0 \
+             merged=0"
         );
     }
 
@@ -567,7 +582,8 @@ mod tests {
             delta.without_parsed(),
             "resolved=0 read=0 listed=0 settings=0 programs=0 loaded=0 visited=0 stat=2 \
              store_reads=2 store_writes=2 hashed=1 entries=0 grants=0 packages=0 surfaces=0 \
-             layouts=0 declared=0 cloned=0 copied=0 rows=0 described=0 retried=0 compared=0"
+             layouts=0 declared=0 cloned=0 copied=0 rows=0 described=0 retried=0 compared=0 \
+             merged=0"
         );
         assert!(delta.to_string().contains(" parsed=1 stat=2 "));
     }

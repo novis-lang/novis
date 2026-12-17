@@ -94,6 +94,7 @@ impl ExprTypeTable {
             proven_callbacks: _,
             rare_rows,
             rare_facts: _,
+            shared: _,
         } = self;
         crate::record::Codec::put(run_time_classes, w);
         crate::record::Codec::put(tested, w);
@@ -105,8 +106,13 @@ impl ExprTypeTable {
 
     /// Writes the table's per-span facts: each field the lowering of the file the span is in
     /// looks up by that span. No pass over the whole program reads one: the tested types it
-    /// would iterate `entries` for are a row of their own (`tested`).
+    /// would iterate `entries` for are a row of their own (`tested`). A table with shared parts
+    /// writes them folded into its own facts, so the record has every fact.
     pub(crate) fn put_facts(&self, w: &mut crate::record::Writer<'_>) {
+        if self.shared.is_some() {
+            self.unshared().put_facts(w);
+            return;
+        }
         let Self {
             entries,
             by_span,
@@ -122,6 +128,7 @@ impl ExprTypeTable {
             proven_callbacks,
             rare_rows: _,
             rare_facts,
+            shared: _,
         } = self;
         crate::record::put_unzipped(entries, w);
         crate::record::Codec::put(by_span, w);
@@ -151,6 +158,7 @@ impl ExprTypeTable {
             proven_callbacks: _,
             rare_rows,
             rare_facts: _,
+            shared: _,
         } = &mut table;
         *run_time_classes = crate::record::Codec::take(r)?;
         *tested = crate::record::Codec::take(r)?;
@@ -178,6 +186,7 @@ impl ExprTypeTable {
             proven_callbacks,
             rare_rows: _,
             rare_facts,
+            shared: _,
         } = self;
         *entries = crate::record::take_unzipped(r)?;
         *by_span = crate::record::Codec::take(r)?;
@@ -2378,6 +2387,26 @@ pub struct ExprTypeTable {
     rare_rows: Rare<RareRows>,
     /// The per-span facts few files have, made on the first write (see [`Rare`]).
     rare_facts: Rare<RareFacts>,
+    /// The per-span facts of each kept file, shared with the output the check's cache keeps
+    /// for it ([`Self::share_facts`]). `None` in a table that shares none.
+    shared: Option<Box<SharedFacts>>,
+}
+
+/// The per-span facts of each kept file in an [`ExprTypeTable`], each in an `Arc` the check's
+/// cache shares. A reader keyed by a span reads the table's own facts first, then the part of
+/// the span's file, so a fact a pass over the whole program writes at a kept file's span wins.
+/// A reader that walks every fact reads the table's own, then each part in the order the check
+/// folded them.
+///
+/// **Cost:** one `Arc` and one map entry per kept file, per check, and one more hash lookup
+/// when a reader looks up a kept file's span. A round copies one pointer per kept file where
+/// it copied and rehashed every fact of that file.
+#[derive(Clone, Debug, Default)]
+struct SharedFacts {
+    /// Each part beside its file, in the order the check folded them.
+    parts: Vec<(nvs_diagnostics::SourceId, Arc<ExprTypeTable>)>,
+    /// Each file's place in `parts`.
+    by_file: FxHashMap<nvs_diagnostics::SourceId, usize>,
 }
 
 /// The program rows of an [`ExprTypeTable`] that most files leave empty.
@@ -2923,6 +2952,7 @@ impl ExprTypeTable {
             proven_callbacks: _,
             rare_rows,
             rare_facts: _,
+            shared: _,
         } = part;
         self.run_time_classes |= run_time_classes;
         self.tested.extend(tested);
@@ -3021,8 +3051,14 @@ impl ExprTypeTable {
             proven_callbacks,
             rare_rows: _,
             rare_facts,
+            shared,
         } = part;
 
+        if let Some(shared) = shared {
+            for (file, facts) in shared.parts {
+                self.push_shared(file, facts);
+            }
+        }
         let (mut entries, mut by_span, mut methods, mut types) = (entries, by_span, methods, types);
         let offset = u32::try_from(self.entries.len())
             .expect("far fewer than u32::MAX expressions are ever checked in one compilation");
@@ -3126,7 +3162,86 @@ impl ExprTypeTable {
         own.bare_arguments.extend(bare_arguments);
     }
 
-    /// Moves the per-span facts out of this table into a new one, and leaves the rows.
+    /// Whether this table holds a per-span fact of its own, outside its shared parts.
+    pub(crate) fn has_own_facts(&self) -> bool {
+        !(self.entries.is_empty()
+            && self.by_span.is_empty()
+            && self.methods.is_empty()
+            && self.types.is_empty()
+            && self.locals.is_empty()
+            && self.proven_callbacks.is_empty()
+            && self.rare_facts.0.is_none())
+    }
+
+    /// Moves this table's own per-span facts into one part shared by `Arc`, kept under `file`,
+    /// so a copy of the table copies one pointer for them ([`SharedFacts`]). Provenance stays
+    /// in the table. A table with no fact of its own is left as it is.
+    pub(crate) fn share_facts(&mut self, file: nvs_diagnostics::SourceId) {
+        if !self.has_own_facts() {
+            return;
+        }
+        let shared = self.shared.take();
+        let mut facts = self.take_facts_out();
+        self.shared = shared;
+        self.provenance = facts.provenance.take();
+        self.push_shared(file, Arc::new(facts));
+    }
+
+    /// Adds `facts` as the shared part of `file`. Where the table has one already, the two
+    /// are folded into a new part, and the later one's facts win.
+    fn push_shared(&mut self, file: nvs_diagnostics::SourceId, facts: Arc<Self>) {
+        let shared = self.shared.get_or_insert_with(Box::default);
+        if let Some(&at) = shared.by_file.get(&file) {
+            let mut folded = (*shared.parts[at].1).clone();
+            folded.fold_facts(Arc::unwrap_or_clone(facts));
+            shared.parts[at].1 = Arc::new(folded);
+            return;
+        }
+        shared.by_file.insert(file, shared.parts.len());
+        shared.parts.push((file, facts));
+    }
+
+    /// A copy of this table with every shared part folded into its own facts, for a reader
+    /// that needs them as one table: a record's writer and the canonical text.
+    fn unshared(&self) -> Self {
+        let mut merged = self.clone();
+        if let Some(shared) = merged.shared.take() {
+            for (_, part) in &shared.parts {
+                merged.fold_facts((**part).clone());
+            }
+        }
+        merged
+    }
+
+    /// The shared part of `file`, if the table has one.
+    fn shared_part(&self, file: nvs_diagnostics::SourceId) -> Option<&Self> {
+        let shared = self.shared.as_deref()?;
+        shared.by_file.get(&file).map(|&at| &*shared.parts[at].1)
+    }
+
+    /// What `read` finds in this table's own facts, or else in the shared part of `span`'s
+    /// file.
+    fn read<'a, T>(&'a self, span: Span, read: impl Fn(&'a Self) -> Option<T>) -> Option<T> {
+        read(self).or_else(|| self.shared_part(span.file).and_then(read))
+    }
+
+    /// Whether `test` holds of this table's own facts or of the shared part of `span`'s file.
+    fn holds(&self, span: Span, test: impl Fn(&Self) -> bool) -> bool {
+        test(self) || self.shared_part(span.file).is_some_and(test)
+    }
+
+    /// This table, then each shared part in the order the check folded them: every table a
+    /// reader that walks every fact reads.
+    fn parts(&self) -> impl Iterator<Item = &Self> {
+        std::iter::once(self).chain(
+            self.shared
+                .iter()
+                .flat_map(|shared| shared.parts.iter().map(|(_, part)| &**part)),
+        )
+    }
+
+    /// Moves the per-span facts out of this table into a new one, shared parts included, and
+    /// leaves the rows.
     pub(crate) fn take_facts_out(&mut self) -> Self {
         let mut facts = Self::default();
         let Self {
@@ -3144,7 +3259,9 @@ impl ExprTypeTable {
             proven_callbacks,
             rare_rows: _,
             rare_facts,
+            shared,
         } = self;
+        facts.shared = shared.take();
         facts.entries = std::mem::take(entries);
         facts.by_span = std::mem::take(by_span);
         facts.methods = std::mem::take(methods);
@@ -3205,6 +3322,9 @@ impl ExprTypeTable {
     /// of the text.
     #[must_use]
     pub fn canonical_text(&self) -> String {
+        if self.shared.is_some() {
+            return self.unshared().canonical_text();
+        }
         fn sorted<T: std::fmt::Debug>(items: impl IntoIterator<Item = T>) -> Vec<String> {
             let mut lines: Vec<String> =
                 items.into_iter().map(|item| format!("{item:?}")).collect();
@@ -3383,13 +3503,13 @@ impl ExprTypeTable {
     /// which is what `nvs check --count` reports as `exprs`.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.entries.len()
+        self.parts().map(|part| part.entries.len()).sum()
     }
 
     /// Whether the checker typed no expression at all.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+        self.parts().all(|part| part.entries.is_empty())
     }
 
     /// Records `info` for the expression at `span`, returning its freshly
@@ -3443,9 +3563,12 @@ impl ExprTypeTable {
     /// own known-gaps note).
     #[must_use]
     pub fn lookup(&self, span: Span) -> Option<&ExprInfo> {
-        self.by_span
-            .get(&span)
-            .map(|id| &self.entries[id.0 as usize].1)
+        self.read(span, |table| {
+            table
+                .by_span
+                .get(&span)
+                .map(|id| &table.entries[id.0 as usize].1)
+        })
     }
 
     /// The [`ExprInfo::HookedProperty`] recorded for the property access at
@@ -3502,7 +3625,7 @@ impl ExprTypeTable {
     /// no shape alias.
     #[must_use]
     pub fn attribute_shape(&self, span: Span) -> Option<TypeId> {
-        self.rare_facts.attribute_shapes.get(&span).copied()
+        self.read(span, |t| t.rare_facts.attribute_shapes.get(&span).copied())
     }
 
     /// Records the value a reflective read returns for the declaration at
@@ -3525,7 +3648,7 @@ impl ExprTypeTable {
     /// for a declaration whose value did not fold.
     #[must_use]
     pub fn reflected_value(&self, span: Span) -> Option<&ConstArg> {
-        self.rare_facts.reflected_values.get(&span)
+        self.read(span, |t| t.rare_facts.reflected_values.get(&span))
     }
 
     /// Records the shape the position of the anonymous object written at
@@ -3540,7 +3663,7 @@ impl ExprTypeTable {
     /// declares, or `None` where it declares none.
     #[must_use]
     pub fn object_shape(&self, span: Span) -> Option<TypeId> {
-        self.rare_facts.object_shapes.get(&span).copied()
+        self.read(span, |t| t.rare_facts.object_shapes.get(&span).copied())
     }
 
     /// Records that the array literal at `span` is written where an
@@ -3554,7 +3677,7 @@ impl ExprTypeTable {
     /// `None` where no `array<E, T>` is expected there.
     #[must_use]
     pub fn keyed_literal(&self, span: Span) -> Option<TypeId> {
-        self.rare_facts.keyed_literals.get(&span).copied()
+        self.read(span, |t| t.rare_facts.keyed_literals.get(&span).copied())
     }
 
     /// Records the `///` run above the field `name` of a written shape type.
@@ -3596,20 +3719,24 @@ impl ExprTypeTable {
     /// name, while compiling only.
     #[must_use]
     pub fn attribute_name_at(&self, span: Span) -> Option<&QName> {
-        self.rare_facts
-            .attribute_names
-            .iter()
-            .find(|(at, _)| *at == span)
-            .map(|(_, name)| name)
+        self.read(span, |t| {
+            t.rare_facts
+                .attribute_names
+                .iter()
+                .find(|(at, _)| *at == span)
+                .map(|(_, name)| name)
+        })
     }
 
     /// Every attribute name the checker resolved, with the span it was written
     /// at, in the order the walk reached them.
     pub fn attribute_names(&self) -> impl Iterator<Item = (Span, &QName)> {
-        self.rare_facts
-            .attribute_names
-            .iter()
-            .map(|(span, name)| (*span, name))
+        self.parts().flat_map(|t| {
+            t.rare_facts
+                .attribute_names
+                .iter()
+                .map(|(span, name)| (*span, name))
+        })
     }
 
     /// Takes one finished body's local scope, keyed by the body's own span.
@@ -3631,9 +3758,11 @@ impl ExprTypeTable {
     /// from the innermost outward and stops at the first body that declares
     /// the name it is after.
     pub fn local_scopes(&self) -> impl Iterator<Item = (Span, &[LocalBinding])> {
-        self.locals
-            .iter()
-            .map(|(body, locals)| (*body, locals.as_slice()))
+        self.parts().flat_map(|t| {
+            t.locals
+                .iter()
+                .map(|(body, locals)| (*body, locals.as_slice()))
+        })
     }
 
     /// The locals of every body of `file` that covers `offset`, innermost
@@ -3678,7 +3807,7 @@ impl ExprTypeTable {
     /// lowering, but a test (and, later, anything that has to enumerate the
     /// synthesized classes) has no span to start from.
     pub fn anon_fns(&self) -> impl Iterator<Item = (&str, &Vec<(String, TypeId)>, TypeId)> {
-        self.entries.iter().filter_map(|(_, info)| match info {
+        self.infos().filter_map(|info| match info {
             ExprInfo::AnonFn {
                 class,
                 captures,
@@ -3730,7 +3859,8 @@ impl ExprTypeTable {
 
     /// Every entry the checker recorded, in id order.
     pub(crate) fn infos(&self) -> impl Iterator<Item = &ExprInfo> {
-        self.entries.iter().map(|(_, info)| info)
+        self.parts()
+            .flat_map(|t| t.entries.iter().map(|(_, info)| info))
     }
 
     /// Records one query or `create()` call for
@@ -3805,10 +3935,13 @@ impl ExprTypeTable {
     /// one every callable carries.
     #[must_use]
     pub fn callable_markers_at(&self, span: Span) -> &[String] {
-        self.rare_facts
-            .callable_conformance
-            .get(&span)
-            .map_or(&[], Vec::as_slice)
+        self.read(span, |t| {
+            t.rare_facts
+                .callable_conformance
+                .get(&span)
+                .map(Vec::as_slice)
+        })
+        .unwrap_or(&[])
     }
 
     /// Every literal that conforms to at least one marker, beside the markers
@@ -3816,10 +3949,12 @@ impl ExprTypeTable {
     /// [`Self::callable_markers_at`], for a consumer with no span to start
     /// from.
     pub fn callable_conformance(&self) -> impl Iterator<Item = (Span, &[String])> {
-        self.rare_facts
-            .callable_conformance
-            .iter()
-            .map(|(span, markers)| (*span, markers.as_slice()))
+        self.parts().flat_map(|t| {
+            t.rare_facts
+                .callable_conformance
+                .iter()
+                .map(|(span, markers)| (*span, markers.as_slice()))
+        })
     }
 
     /// Records the `Class::method` label of the method *declaration* whose
@@ -3840,7 +3975,7 @@ impl ExprTypeTable {
     /// to compile each added method with its target's receiver.
     #[must_use]
     pub fn extend_target(&self, span: Span) -> Option<&QName> {
-        self.rare_facts.extend_targets.get(&span)
+        self.read(span, |t| t.rare_facts.extend_targets.get(&span))
     }
 
     /// Records the stored added property whose name sits at `span`.
@@ -3853,7 +3988,7 @@ impl ExprTypeTable {
     /// accessors from it.
     #[must_use]
     pub fn added_stored(&self, span: Span) -> Option<&AddedStored> {
-        self.rare_facts.added_stored.get(&span)
+        self.read(span, |t| t.rare_facts.added_stored.get(&span))
     }
 
     /// Records that the expression at `span` uses deprecated code and checks
@@ -3872,10 +4007,13 @@ impl ExprTypeTable {
     /// deprecated property, constant, case, class or parameter.
     #[must_use]
     pub fn deprecation_checks(&self, span: Span) -> &[DeprecationCheck] {
-        self.rare_facts
-            .deprecation_checks
-            .get(&span)
-            .map_or(&[], Vec::as_slice)
+        self.read(span, |t| {
+            t.rare_facts
+                .deprecation_checks
+                .get(&span)
+                .map(Vec::as_slice)
+        })
+        .unwrap_or(&[])
     }
 
     /// Records that the call or method reference at `span` throws before it
@@ -3888,7 +4026,7 @@ impl ExprTypeTable {
     /// expression that is not an ungranted call to an optional capability.
     #[must_use]
     pub fn capability_guard(&self, span: Span) -> Option<&CapabilityGuard> {
-        self.rare_facts.capability_guards.get(&span)
+        self.read(span, |t| t.rare_facts.capability_guards.get(&span))
     }
 
     /// Records that the method whose name sits at `span` is deprecated and
@@ -3901,7 +4039,7 @@ impl ExprTypeTable {
     /// [`Self::method_label`] is, or `None` when the method is not deprecated.
     #[must_use]
     pub fn deprecated_entry(&self, span: Span) -> Option<&DeprecationCheck> {
-        self.rare_facts.deprecated_entries.get(&span)
+        self.read(span, |t| t.rare_facts.deprecated_entries.get(&span))
     }
 
     /// Records the pipeline the promoted parameter whose name sits at `span`
@@ -3914,7 +4052,7 @@ impl ExprTypeTable {
     /// `span` stores through, or `None` when its class implements neither.
     #[must_use]
     pub fn promoted_pipeline(&self, span: Span) -> Option<&PromotedPipeline> {
-        self.rare_facts.promoted_pipelines.get(&span)
+        self.read(span, |t| t.rare_facts.promoted_pipelines.get(&span))
     }
 
     /// The `Class::method` label of the method declaration whose name sits at
@@ -3931,19 +4069,20 @@ impl ExprTypeTable {
     /// rather than by two crates spelling a namespace the same way.
     #[must_use]
     pub fn method_label(&self, span: Span) -> Option<&str> {
-        self.methods.get(&span).map(|label| &**label)
+        self.read(span, |t| t.methods.get(&span).map(|label| &**label))
     }
 
     /// [`Self::method_label`] as the table's own shared string, so a reader that keeps
     /// the label copies no text.
     #[must_use]
     pub fn shared_method_label(&self, span: Span) -> Option<&Arc<str>> {
-        self.methods.get(&span)
+        self.read(span, |t| t.methods.get(&span))
     }
 
     /// Every method label [`Self::method_label`] answers for, in no order.
     pub fn method_labels(&self) -> impl Iterator<Item = &str> {
-        self.methods.values().map(|label| &**label)
+        self.parts()
+            .flat_map(|t| t.methods.values().map(|label| &**label))
     }
 
     /// Records the call whose `E0405` has its primary label at `span`.
@@ -3955,7 +4094,7 @@ impl ExprTypeTable {
     /// of a method its class does not declare.
     #[must_use]
     pub fn unresolved_call(&self, span: Span) -> Option<&UnresolvedCall> {
-        self.rare_facts.unresolved_calls.get(&span)
+        self.read(span, |t| t.rare_facts.unresolved_calls.get(&span))
     }
 
     /// Records the class labelled `label` as carrying `rule:core-classes/derive-attribute`'s derive
@@ -4336,9 +4475,8 @@ impl ExprTypeTable {
     /// the check is over a literal call — rather than a limit of this walk.
     #[must_use]
     pub fn links_absolutely(&self) -> bool {
-        self.entries
-            .iter()
-            .any(|(_, info)| matches!(info, ExprInfo::RouteLink { link, .. } if link.absolute))
+        self.infos()
+            .any(|info| matches!(info, ExprInfo::RouteLink { link, .. } if link.absolute))
     }
 
     /// Every handler this program links to in a folder with `links` and no `code`, sorted and once
@@ -4347,9 +4485,8 @@ impl ExprTypeTable {
     #[must_use]
     pub fn module_links(&self) -> Vec<String> {
         let mut handlers: Vec<String> = self
-            .entries
-            .iter()
-            .filter_map(|(_, info)| match info {
+            .infos()
+            .filter_map(|info| match info {
                 ExprInfo::RouteLink { link, .. } => link.handler.clone(),
                 _ => None,
             })
@@ -4564,17 +4701,19 @@ impl ExprTypeTable {
     /// `Core\Path::thisFile` or `thisDirectory` call, keyed by the call's span.
     #[must_use]
     pub fn written_path(&self, span: Span) -> Option<&str> {
-        self.rare_facts.written_paths.get(&span).map(String::as_str)
+        self.read(span, |t| t.rare_facts.written_paths.get(&span).map(String::as_str))
     }
 
     /// Every resolved written path with the span it was written at, in no
     /// particular order — for a caller that wants to show them rather than
     /// lower one.
     pub fn written_paths(&self) -> impl Iterator<Item = (Span, &str)> + '_ {
-        self.rare_facts
-            .written_paths
-            .iter()
-            .map(|(span, path)| (*span, path.as_str()))
+        self.parts().flat_map(|t| {
+            t.rare_facts
+                .written_paths
+                .iter()
+                .map(|(span, path)| (*span, path.as_str()))
+        })
     }
 
     /// Records the zone id a zone written as text names
@@ -4592,7 +4731,7 @@ impl ExprTypeTable {
     /// expression's span.
     #[must_use]
     pub fn written_zone(&self, span: Span) -> Option<&str> {
-        self.rare_facts.written_zones.get(&span).map(String::as_str)
+        self.read(span, |t| t.rare_facts.written_zones.get(&span).map(String::as_str))
     }
 
     /// Records the method name a `Core\Reflect::thisMethod()` call at `span`
@@ -4611,7 +4750,7 @@ impl ExprTypeTable {
     /// at `span` to, as a string constant, or `None` for every other expression.
     #[must_use]
     pub fn this_method(&self, span: Span) -> Option<&str> {
-        self.rare_facts.this_methods.get(&span).map(String::as_str)
+        self.read(span, |t| t.rare_facts.this_methods.get(&span).map(String::as_str))
     }
 
     /// The names the program passes to `Core\Config::setting` and `secret`, which
@@ -4654,7 +4793,7 @@ impl ExprTypeTable {
     /// `...`, or a literal already refused.
     #[must_use]
     pub fn prepared(&self, call: Span) -> Option<Prepared> {
-        self.rare_facts.prepared.get(&call).copied()
+        self.read(call, |t| t.rare_facts.prepared.get(&call).copied())
     }
 
     /// Records that the statement call at `call` binds no `secret` value: no
@@ -4669,7 +4808,7 @@ impl ExprTypeTable {
     /// value. A call with no record is `false`, so the default is closed.
     #[must_use]
     pub fn plain_binds(&self, call: Span) -> bool {
-        self.rare_facts.plain_binds.contains(&call)
+        self.holds(call, |t| t.rare_facts.plain_binds.contains(&call))
     }
 
     /// Records the restricted-act list (`nvs_runtime::source::encode_restricted`)
@@ -4683,7 +4822,7 @@ impl ExprTypeTable {
     /// `None` where no `[[restrict]]` entry refuses an act there.
     #[must_use]
     pub fn restricted_acts(&self, span: Span) -> Option<&std::sync::Arc<[u8]>> {
-        self.rare_facts.restricted_acts.get(&span)
+        self.read(span, |t| t.rare_facts.restricted_acts.get(&span))
     }
 
     /// Records that the `Core\Str::format` call at `call` lowers to `pieces`.
@@ -4695,16 +4834,15 @@ impl ExprTypeTable {
     /// for a call that stays a call.
     #[must_use]
     pub fn format_pieces(&self, call: Span) -> Option<&[FormatPiece]> {
-        self.rare_facts.formats.get(&call).map(Vec::as_slice)
+        self.read(call, |t| t.rare_facts.formats.get(&call).map(Vec::as_slice))
     }
 
     /// Every pattern this run settled a *tier* for, in no particular order —
     /// for a caller counting them rather than asking about one site. A
     /// preparation of another grammar answers no tier and is not one of them.
     pub fn regex_tiers(&self) -> impl Iterator<Item = nvs_stdlib::regex::Tier> + '_ {
-        self.rare_facts
-            .prepared
-            .values()
+        self.parts()
+            .flat_map(|t| t.rare_facts.prepared.values())
             .filter_map(|prepared| match prepared.fact {
                 PreparedFact::RegexTier(tier) => Some(tier),
                 PreparedFact::CldrPattern
@@ -4720,9 +4858,8 @@ impl ExprTypeTable {
     /// them — the span is the literal's own, so slicing the source at it gives
     /// the pattern back as it was written.
     pub fn regex_tier_sites(&self) -> impl Iterator<Item = (Span, nvs_stdlib::regex::Tier)> + '_ {
-        self.rare_facts
-            .prepared
-            .values()
+        self.parts()
+            .flat_map(|t| t.rare_facts.prepared.values())
             .filter_map(|prepared| match prepared.fact {
                 PreparedFact::RegexTier(tier) => Some((prepared.literal, tier)),
                 PreparedFact::CldrPattern
@@ -4757,7 +4894,7 @@ impl ExprTypeTable {
     /// so the site has nothing to call.
     #[must_use]
     pub fn require_target(&self, span: Span) -> Option<&std::sync::Arc<str>> {
-        self.rare_facts.require_targets.get(&span)
+        self.read(span, |t| t.rare_facts.require_targets.get(&span))
     }
 
     /// Records the class labelled `label`'s **own** `static` properties and
@@ -4900,7 +5037,7 @@ impl ExprTypeTable {
     /// own.
     #[must_use]
     pub fn property_default_ty(&self, span: Span) -> Option<TypeId> {
-        self.rare_facts.property_default_types.get(&span).copied()
+        self.read(span, |t| t.rare_facts.property_default_types.get(&span).copied())
     }
 
     /// Records how the `foreach` whose subject sits at `span` reaches its
@@ -4929,7 +5066,7 @@ impl ExprTypeTable {
     /// [`nvs_hir::ClassGraph`], which `nvs-ir` does not depend on.
     #[must_use]
     pub fn foreach_drive(&self, span: Span) -> Option<ForeachDrive> {
-        self.rare_facts.foreach.get(&span).copied()
+        self.read(span, |t| t.rare_facts.foreach.get(&span).copied())
     }
 
     /// Records the resolved `toString()` the operand at `span` is implicitly
@@ -4958,7 +5095,7 @@ impl ExprTypeTable {
     /// crate can do at all.
     #[must_use]
     pub fn to_string_call(&self, span: Span) -> Option<&ResolvedCall> {
-        self.rare_facts.to_string.get(&span)
+        self.read(span, |t| t.rare_facts.to_string.get(&span))
     }
 
     /// Records the [`TypeId`] a *declared* type annotation at `span` resolved
@@ -4983,7 +5120,7 @@ impl ExprTypeTable {
     /// [`crate::lower::lower_type`] call the checker already makes.
     #[must_use]
     pub fn declared_ty(&self, span: Span) -> Option<TypeId> {
-        self.types.get(&span).copied()
+        self.read(span, |t| t.types.get(&span).copied())
     }
 
     /// Records that the value expression at `span` is stored at a union that
@@ -5002,7 +5139,7 @@ impl ExprTypeTable {
     /// integer. One span per stored value, held for the compile.
     #[must_use]
     pub fn widens_to_float(&self, span: Span) -> bool {
-        self.rare_facts.float_widened.contains(&span)
+        self.holds(span, |t| t.rare_facts.float_widened.contains(&span))
     }
 
     /// Records that the anonymous function at `span`, an argument of a `Core`
@@ -5020,7 +5157,7 @@ impl ExprTypeTable {
     /// compile.
     #[must_use]
     pub fn callback_is_proven(&self, span: Span) -> bool {
-        self.proven_callbacks.contains(&span)
+        self.holds(span, |t| t.proven_callbacks.contains(&span))
     }
 
     /// Records that the equality at `span` has an operand whose static type
@@ -5040,7 +5177,7 @@ impl ExprTypeTable {
     /// held for the compile.
     #[must_use]
     pub fn compares_by_value(&self, span: Span) -> bool {
-        self.rare_facts.value_equalities.contains(&span)
+        self.holds(span, |t| t.rare_facts.value_equalities.contains(&span))
     }
 
     /// Records that the call argument at `span` is an array that holds no
@@ -5056,7 +5193,7 @@ impl ExprTypeTable {
     /// object. One span per such argument, held for the compile.
     #[must_use]
     pub fn is_plain_array(&self, span: Span) -> bool {
-        self.rare_facts.plain_arrays.contains(&span)
+        self.holds(span, |t| t.rare_facts.plain_arrays.contains(&span))
     }
 
     /// Records that the level at `span` of a `??=` target is read guarded.
@@ -5080,7 +5217,7 @@ impl ExprTypeTable {
     /// One span per level of each `??=` target, held for the compile.
     #[must_use]
     pub fn is_guarded_target_read(&self, span: Span) -> bool {
-        self.rare_facts.guarded_target_reads.contains(&span)
+        self.holds(span, |t| t.rare_facts.guarded_target_reads.contains(&span))
     }
 
     /// Records that the property write whose target is at `span` can reach a
@@ -5098,7 +5235,7 @@ impl ExprTypeTable {
     /// such write, held for the compile.
     #[must_use]
     pub fn is_covariant_write(&self, span: Span) -> bool {
-        self.rare_facts.covariant_writes.contains(&span)
+        self.holds(span, |t| t.rare_facts.covariant_writes.contains(&span))
     }
 
     /// Records that the expression statement at `span` is typed `never`.
@@ -5117,7 +5254,7 @@ impl ExprTypeTable {
     /// compile.
     #[must_use]
     pub(crate) fn is_never_stmt(&self, span: Span) -> bool {
-        self.rare_facts.never_stmts.contains(&span)
+        self.holds(span, |t| t.rare_facts.never_stmts.contains(&span))
     }
 
     /// Records the type the synthesis gave the array literal at `span`. See
@@ -5139,7 +5276,7 @@ impl ExprTypeTable {
     /// entry per `var` array literal, held for the compile.
     #[must_use]
     pub fn literal_type(&self, span: Span) -> Option<TypeId> {
-        self.rare_facts.literal_types.get(&span).copied()
+        self.read(span, |t| t.rare_facts.literal_types.get(&span).copied())
     }
 
     /// Records the type of the argument the call at `call` passes to its
@@ -5159,7 +5296,7 @@ impl ExprTypeTable {
     /// for the compile.
     #[must_use]
     pub fn bare_argument(&self, call: Span, param: usize) -> Option<TypeId> {
-        self.rare_facts.bare_arguments.get(&(call, param)).copied()
+        self.read(call, |t| t.rare_facts.bare_arguments.get(&(call, param)).copied())
     }
 }
 
@@ -5195,7 +5332,7 @@ mod tests {
 
     #[test]
     fn an_empty_table_keeps_its_rare_fields_in_no_box() {
-        assert_eq!(std::mem::size_of::<ExprTypeTable>(), 320);
+        assert_eq!(std::mem::size_of::<ExprTypeTable>(), 328);
         let mut table = ExprTypeTable::new();
         let ty = crate::ty::TypeInterner::new().int();
         let new = |ty| ExprInfo::New {

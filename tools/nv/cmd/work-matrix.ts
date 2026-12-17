@@ -59,8 +59,9 @@
 //
 // **The columns** are `whole` (`hit`, or `miss:<why>`), `parsed`, `read`, `checked`, `lowered`,
 // `emitted`, `reused`, `placed` (source files whose code was placed), `stat`, `store_reads`,
-// `store_writes`, `records` and `compared` (kept files whose recorded reads the check hashed again
-// to compare them). A counter the command does not print is `-`, never `0`. With two sizes,
+// `store_writes`, `records`, `compared` (kept files whose recorded reads the check hashed again
+// to compare them) and `merged` (files whose expression facts the check moved or copied into the
+// program's table). A counter the command does not print is `-`, never `0`. With two sizes,
 // each cell is `<a> / <b>`. Every cell is a count, the same on every machine
 // (`rule:testing/bench-counters`), so a change that lowers one is taken without a timing
 // (`rule:programs/less-work-is-taken`). The tool prints the wall time of each size as a note and never
@@ -128,7 +129,7 @@ export const summary =
 
 const WORK = join(ROOT, ".agent-tmp", "work-matrix");
 
-export const COLUMNS = ["whole", "parsed", "read", "checked", "lowered", "emitted", "reused", "placed", "stat", "store_reads", "store_writes", "records", "compared"] as const;
+export const COLUMNS = ["whole", "parsed", "read", "checked", "lowered", "emitted", "reused", "placed", "stat", "store_reads", "store_writes", "records", "compared", "merged"] as const;
 export type Column = (typeof COLUMNS)[number];
 /** The counts a command printed, by the name it printed them under. `whole` is `hit` or `miss:<why>`. */
 export type Counts = Map<string, string>;
@@ -148,6 +149,7 @@ const KEY: Record<Column, string> = {
   store_writes: "store_writes",
   records: "records",
   compared: "compared",
+  merged: "merged",
 };
 
 /** The counts of a `compile:` line that run from the process's start (`nvs_diagnostics::work::so_far`). */
@@ -370,7 +372,7 @@ export const PRINTED: Record<Command, readonly Column[]> = {
   run: ["parsed", "read", "checked", "lowered", "emitted", "reused", "placed", "stat", "store_reads", "store_writes", "records"],
   test: ["parsed", "read", "checked", "lowered", "emitted", "reused", "placed", "stat", "store_reads", "store_writes", "records"],
   watch: ["parsed", "read", "checked", "lowered", "emitted", "reused", "placed", "stat", "store_reads", "store_writes", "records"],
-  serve: ["parsed", "checked", "lowered", "emitted", "reused", "placed", "stat", "store_reads", "store_writes", "compared"],
+  serve: ["parsed", "checked", "lowered", "emitted", "reused", "placed", "stat", "store_reads", "store_writes", "compared", "merged"],
   lsp: ["parsed", "read", "checked", "stat", "store_reads", "store_writes"],
 };
 
