@@ -131,8 +131,9 @@ pub struct SymbolTable {
 /// **Cost:** one thread-local read and one compare per read.
 ///
 /// A [`Symbol::decl_span`] is in no recorded row, because a row leaves out
-/// every span. So a checker that keeps one in a file's output must take it
-/// only from the walked file's own declarations.
+/// every span. A file's walk that keeps a position in another file in its
+/// diagnostics records that file's text once the walk ends
+/// ([`Self::named_in`], [`crate::Uses::text_of`]), so no checker records it.
 impl SymbolTable {
     /// An empty table.
     #[must_use]
@@ -326,6 +327,18 @@ impl SymbolTable {
         self.by_name
             .values()
             .filter(move |symbol| symbol.decl_span.file == file)
+    }
+
+    /// The least name of the declarations written in `file`, or `None` for a
+    /// file that declares none. A read of `Owner::~` for it reads the file's
+    /// whole text ([`crate::Uses::text_of`]). It records no read: the caller
+    /// records that one. **Cost:** one pass over the table, made only for a
+    /// file another file's diagnostics point into.
+    #[must_use]
+    pub fn named_in(&self, file: SourceId) -> Option<&QName> {
+        self.declared_in(file)
+            .map(|symbol| &symbol.qname)
+            .min_by(|a, b| a.as_str().cmp(b.as_str()))
     }
 
     /// Moves the declaration `qname` to `span`, a span in the same file. The

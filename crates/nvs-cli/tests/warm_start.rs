@@ -1025,6 +1025,51 @@ fn a_warm_start_reports_what_a_cold_one_does_after_every_kind_of_edit() {
     }
 }
 
+/// A file of the position case: an `extend` block of `Core\Time\Date` named `block`, which adds
+/// `greet` after `gap` blank lines.
+fn block_file(block: &str, gap: usize) -> String {
+    format!(
+        "<?nvs\nnamespace Shop;\n\nuse Core\\Time\\Date;\n\nextend Date as {block}\n{{\n{}    \
+         public function greet(): string\n    {{\n        return \"{block}\";\n    }}\n}}\n",
+        "\n".repeat(gap)
+    )
+}
+
+/// Two blocks add `greet` to one type, so the check of `b.nvs` reports `E1011` with a label at
+/// `a.nvs`'s `greet`. After an edit of `a.nvs` that moves only whitespace, which moves no row,
+/// a process that starts from the last one's records puts that label where a cold one does.
+#[test]
+fn a_warm_check_points_into_another_file_where_a_cold_one_does() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("warm-start")
+        .join("position");
+    drop(fs::remove_dir_all(&dir));
+    fs::create_dir_all(&dir).expect("the target's scratch directory is writable");
+    write(&dir, "a.nvs", &block_file("AlphaDays", 0));
+    write(&dir, "b.nvs", &block_file("BetaDays", 0));
+    write(
+        &dir,
+        "app.nvs",
+        "<?nvs\nrequire './a.nvs';\nrequire './b.nvs';\n\necho \"ready\\n\";\n",
+    );
+    write(&dir, "nvs.toml", CONFIG);
+    let warm = nvs_repo::scratch_private("warm-position");
+    let json = |data: &Path| {
+        let out = nvs(&dir, data, &["check", "--json", "app.nvs"]);
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        )
+    };
+    let first = json(&warm);
+    assert!(first.1.contains("E1011"), "the blocks collide: {}", first.1);
+    write(&dir, "a.nvs", &block_file("AlphaDays", 3));
+    let cold = json(&nvs_repo::scratch_private("cold-position"));
+    assert_ne!(first.1, cold.1, "the label moved with the edit");
+    assert_eq!(json(&warm), cold, "the warm label is where the cold one is");
+    drop(fs::remove_dir_all(&dir));
+}
+
 /// The `package.toml` of the grant cases: `Shop` and every namespace below it may read the
 /// environment.
 const GRANTED: &str = "[grants]\n'Shop\\*' = [\"env\"]\n";

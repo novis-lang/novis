@@ -2525,6 +2525,16 @@ package and its features, set by another file's `autoload` line and the package 
 row has one byte where its hooks read its own value, which decides the constructors that must give it
 one in each subclass.
 
+**A position in another file that a check output keeps is a read of that file's text.** No row holds
+a position, so an edit that moves only whitespace in one file moves no row another file read. A file
+whose diagnostic points into another file, by a label or a fix, such as `E1011`'s label at the member
+an added member meets, records `Owner::~` for a class that file declares: the canonical path and the
+whole text of the file. Each file's walk records it once it ends, from the diagnostics it kept
+(`nvs_types::check`), so no check has to remember it. The index posts the read as it posts any other,
+and an edit of a file's text queues each of its readers for that reader alone. Cost: a file whose
+diagnostic points into another file is checked again after every edit of that file, and the walk
+makes one pass over the symbol table for each other file its diagnostics name.
+
 **A whole-program table is a fold of per-file parts.** Each file's part of the signatures, the class
 graph, the routes, the commands, the links, `unused_uses` and `copy_warnings` is a query with its own
 reads. A fold runs again only when a part's hash moved, and the fold has a hash of its own, so a reader

@@ -1870,10 +1870,12 @@ impl SymbolIndex {
         match before {
             Some(before) if dropped.contains(&key) => {
                 let after = self.files.get(&key).map(|indexed| &indexed.rows);
+                let rows = after.cloned();
                 if Some(before.digest()) != after.map(crate::surface::Rows::digest) {
                     let reached = self.reached_entries(&key, &before, after, &held);
                     self.queue_reached(reached);
                 }
+                self.queue_text_readers(&key, &before, rows.as_ref());
                 self.unposted_above.remove(&key);
             }
             Some(before) => {
@@ -2061,11 +2063,13 @@ impl SymbolIndex {
             };
             let after = self.files.get(&key).map(|indexed| &indexed.rows);
             let after_digest = after.map(crate::surface::Rows::digest);
+            let rows = after.cloned();
             if after_digest != Some(before.digest()) {
                 let readers = self.readers_of(&key);
                 let reached = self.reached_entries(&key, &before, after, &readers);
                 self.queue_reached(reached);
             }
+            self.queue_text_readers(&key, &before, rows.as_ref());
             self.unposted_above.remove(&key);
             for (reader, read) in self.read_ahead.remove(&key).unwrap_or_default() {
                 if after_digest != Some(read) {
@@ -3087,6 +3091,46 @@ impl SymbolIndex {
             .filter(|(_, reads)| reads.iter().any(|read| read == key))
             .map(|(entry, _)| entry.clone())
             .collect()
+    }
+
+    /// Queues, for an edit of `key`'s text, each file whose check output
+    /// read that whole text, `key` left out: the files whose diagnostics
+    /// point into it (`Owner::~`, `crate::file_key`). Each one's owner
+    /// analyses it alone again. Its rows may not have moved, since a row
+    /// holds no position, so this is apart from what the moved rows reach.
+    /// `old` and `new` are the file's rows before and after the edit, and a
+    /// class each one declares names the read. **Cost:** one postings
+    /// lookup per class the file declares.
+    fn queue_text_readers(
+        &mut self,
+        key: &Path,
+        old: &crate::surface::Rows,
+        new: Option<&crate::surface::Rows>,
+    ) {
+        let mut files: BTreeSet<&Path> = BTreeSet::new();
+        let rows = old
+            .as_slice()
+            .iter()
+            .chain(new.into_iter().flat_map(crate::surface::Rows::as_slice));
+        for row in rows {
+            if row.kind == crate::surface::Kind::Header && !row.symbol.contains("::") {
+                let name = format!("{}::~", row.symbol);
+                self.posted_files(&self.by_used, &name, &mut files);
+            }
+        }
+        files.remove(key);
+        let mut entries: BTreeMap<PathBuf, BTreeSet<PathBuf>> = BTreeMap::new();
+        for file in files {
+            if let Some(indexed) = self.files.get(file) {
+                entries
+                    .entry(indexed.entry.clone())
+                    .or_default()
+                    .insert(file.to_path_buf());
+            }
+        }
+        for (entry, files) in entries {
+            self.queue_part(entry, files);
+        }
     }
 
     /// The entries among `readers` that own a file which an edit of `key`

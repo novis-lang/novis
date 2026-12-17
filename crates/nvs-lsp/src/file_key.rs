@@ -47,7 +47,11 @@
 //!   the graph row of its file. `Owner::@` is the front-end key of the file that declares
 //!   `Owner` ([`Front::of`]), which folds its package and its features: the
 //!   class query's `discoverable` filter and an `extend` block's own-type
-//!   check read it.
+//!   check read it. `Owner::~` is the canonical path and the whole text of
+//!   the file that declares `Owner`, which a check reads where one of its
+//!   diagnostics points into that file (`nvs_types::check`): no row holds a
+//!   position, so a whitespace edit there moves no row and still moves the
+//!   position.
 //! - **Each name the check failed to find**, and whether the graph has it
 //!   now. A member `R::m` is found when R or any class above it declares `m`,
 //!   or an `extend` block whose target is one of them does. A block's members
@@ -700,6 +704,20 @@ impl Surfaces {
         }
     }
 
+    /// Hashes the canonical path and the whole text of each file that
+    /// declares `owner`: what a read of `Owner::~` reads. A class no file the
+    /// parse cache holds declares hashes nothing, and a file it does not hold
+    /// is in the shared read by its text.
+    fn file_text(&self, hasher: &mut blake3::Hasher, owner: &str) {
+        for &at in self.of(owner) {
+            if self.row(at).kind == Kind::Header {
+                let id = self.files[at.file as usize].0;
+                hasher.update(self.names.get(&id).unwrap_or(&[0; 32]));
+                hasher.update(self.texts.get(&id).unwrap_or(&[0; 32]));
+            }
+        }
+    }
+
     /// Hashes the class `class` by its name and its header rows.
     fn header(&self, hasher: &mut blake3::Hasher, class: &str) {
         hasher.update(class.as_bytes());
@@ -939,6 +957,7 @@ impl Surfaces {
             Some((owner, "*")) => self.member_list(hasher, owner),
             Some((namespace, "\\<")) => self.namespace(hasher, namespace),
             Some((owner, "@")) => self.file_front(hasher, owner),
+            Some((owner, "~")) => self.file_text(hasher, owner),
             Some((owner, read)) if read.starts_with('<') => {
                 hasher.update(&self.below_member_digest(graph, owner, &read[1..]));
             }

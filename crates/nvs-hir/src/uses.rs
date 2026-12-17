@@ -10,9 +10,10 @@
 //! A name is written the way the server's index writes a symbol: `App\User`
 //! for a class, interface, enum or alias, `App\User::greet` for a method,
 //! `App\User::$name` for a property, `App\User::LIMIT` for a constant and
-//! `App\Status::Draft` for an enum case. Eight names are reads no declaration
+//! `App\Status::Draft` for an enum case. Nine names are reads no declaration
 //! has: `App\User::@` is the package and the features of the class's file
-//! ([`Uses::file_of`]), `App\User::$` is the class's list of properties, `App\User::*` its
+//! ([`Uses::file_of`]), `App\User::~` the whole text of that file
+//! ([`Uses::text_of`]), `App\User::$` is the class's list of properties, `App\User::*` its
 //! list of members ([`Uses::members`]), `App\User::<` every class at or below
 //! `App\User` ([`Uses::below`]), `App\User::<greet` which of those classes
 //! declare `greet` ([`Uses::below_member`]), `::<` every class the
@@ -265,6 +266,15 @@ impl Uses {
     /// `Owner::@`, which no member has.
     pub fn file_of(&mut self, owner: &QName) {
         self.member(owner, "@");
+    }
+
+    /// Records a read of the whole text of the file that declares `owner`.
+    /// A check output that keeps a position in that file records it: no row
+    /// has a position, so an edit that moves only whitespace moves no row,
+    /// and still moves the position. Its name is `Owner::~`, which no member
+    /// has.
+    pub fn text_of(&mut self, owner: &QName) {
+        self.member(owner, "~");
     }
 
     /// Records a read of the attributes written on every method the program
@@ -707,7 +717,7 @@ mod tests {
 
     /// The public methods of a table that record no read, each with its
     /// reason.
-    const UNRECORDED: [(&str, &str, &str); 13] = [
+    const UNRECORDED: [(&str, &str, &str); 14] = [
         ("ClassGraph", "insert", "a write, which no walk makes"),
         ("SymbolTable", "new", "makes an empty table"),
         ("SymbolTable", "declare", "a write, which no walk makes"),
@@ -747,6 +757,11 @@ mod tests {
             "a write, which no walk makes",
         ),
         ("SymbolTable", "note_added", "a write, which no walk makes"),
+        (
+            "SymbolTable",
+            "named_in",
+            "its caller records the read of the file's whole text it names",
+        ),
         ("AliasTable", "new", "makes an empty table"),
         (
             "AliasTable",

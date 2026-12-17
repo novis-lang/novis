@@ -484,6 +484,7 @@ fn check_files(
                     );
                 }
                 if output.uses.is_on() {
+                    record_positions_read(&file_diags, id, &module.symbols, &mut output.uses);
                     output.uses.settle();
                 }
                 output.diags = file_diags.take();
@@ -644,6 +645,43 @@ struct Sites<'s> {
     json: &'s [crate::derive::JsonSite],
     decode: &'s [crate::derive::DecodeSite],
     encode: &'s [crate::derive::EncodeSite],
+}
+
+/// Records a read of the whole text of each other file that a diagnostic of
+/// the file `id` points into, by a label or a fix ([`nvs_hir::Uses::text_of`]).
+///
+/// The output keeps that position, and no row has one. So an edit of the
+/// other file that moves only whitespace moves no row the file read, and
+/// would leave the stored output naming the old position. This read moves
+/// with any edit of that file, and the file is checked again. Every check
+/// that points into another file is covered here, so no check has to record
+/// it. A file that declares nothing has no position a check reads, so it has
+/// no name and records nothing.
+///
+/// **Cost:** one pass over the diagnostics' labels and fixes per walked file.
+/// Each other file named costs one pass over the symbol table. A walk with no
+/// such diagnostic records nothing.
+fn record_positions_read(
+    diags: &Diagnostics,
+    id: nvs_diagnostics::SourceId,
+    symbols: &nvs_hir::SymbolTable,
+    uses: &mut nvs_hir::Uses,
+) {
+    let mut named: Vec<nvs_diagnostics::SourceId> = Vec::new();
+    for diag in diags.iter() {
+        let spans = diag.labels.iter().map(|label| label.span);
+        let fixes = diag.suggestions.iter().map(|fix| fix.span);
+        for file in spans.chain(fixes).map(|span| span.file) {
+            if file != id && !named.contains(&file) {
+                named.push(file);
+            }
+        }
+    }
+    for file in named {
+        if let Some(owner) = symbols.named_in(file) {
+            uses.text_of(owner);
+        }
+    }
 }
 
 /// Walks one file's bodies into `output` and `diags`.
