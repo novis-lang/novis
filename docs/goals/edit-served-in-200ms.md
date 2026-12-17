@@ -915,9 +915,15 @@ kept file, shared whole, counts none. `flat-watch` holds (`reused` 19 / 19).
 `a_body_edit_` ran once after `f2037c5bae`: 14 green, `rows` red by design (`rows=45` at 20
 files: `placement.symbols`, O(classes) until descriptors are shared).
 
-Timed, release, Windows, body edit at 16 copies (1 copy): `bind` 25 ms = method rows 9.8 (0.5)
-+ entry and shape maps 1.9 (0.1) + `build_descriptions` 9.7 (0.9) + 4 ms of drops.
-`Classes::build` 14 to 17 ms (1.2). 2,222 classes at 16 copies, 227 at 1.
+This session: `8d8c566f41` makes `MethodRow`'s name and four parameter lists `Arc` slices, so
+`bind` copies no string (the layout's `MethodEntry` and `MethodShape` were already shared).
+`40abb196dd` keys `Kept::pieces` by the piece's own name (`ByName`), so `Kept::of` copies no name.
+
+Steps, release, Windows, comment edit at 16 copies: front 95, check 63, lower 38, codegen 76,
+pieces 19, kept 5, bind 38, parts 17, manifest 11, unit 13, free 6: about 470 ms (1 copy: 85).
+After this session: `bind` 29 to 36, `pieces` 18, `kept` 4 to 5. `Classes::build` is 14 to 17
+ms of `codegen`. 2,222 classes at 16 copies, 227 at 1. The front end and the check are the
+largest steps left, and no stage names them: stage 8's wall check will be red on them.
 
 The lowering builds every `nvs_ir::ir::Class` from the checker's layouts each round
 (`crates/nvs-ir/src/lower/mod.rs:2053`), and `fields` is flattened from parents in other files.
@@ -931,14 +937,11 @@ named below.
 
 Stage 6, in its item order. Re-find each anchor with `bun nv peek --locate <symbol>` first.
 
-- [ ] `crates/nvs-codegen/src/lib.rs:1970` (`into_unit`, 25 ms at 16 copies): measured above.
-  Both halves are linear in classes: the method rows (a name `String`, two `Vec<String>` copies
-  and two shape `Vec` clones per row, every inherited row included) and `build_descriptions`
-  (`crates/nvs-stdlib/src/reflect.rs:2146`, an immortal row per class, method and parameter).
-  Neither may move to first use. A cheap step: make `MethodRow`'s `name`, `param_names`,
-  `param_types`, `param_classes` and `param_checks` shared (`Arc<str>`, `Arc<[..]>`) and keep
-  them in `ClassEntry::methods`, so a row copies no string. That touches 62 `MethodRow {`
-  constructions in 30 files, most of them native rows with empty lists. The flat fix is the
+- [ ] `crates/nvs-codegen/src/lib.rs:1970` (`into_unit`, 29 to 36 ms at 16 copies): the cheap
+  step landed (`8d8c566f41`). What is left is linear in classes: one row per method per class,
+  every inherited row included (refcounts now), and `build_descriptions`
+  (`crates/nvs-stdlib/src/reflect.rs:2146`, an immortal row and arena string per class, method
+  and parameter). Neither may move to first use. The flat fix is the
   class table kept per class and shared across versions (the `Classes::define` item below):
   `ClassTable::classes` holds `Box<ClassDesc>`, a descriptor points at its parents' and nested
   classes' descriptors and at code addresses, and a description holds its class index and the
@@ -946,8 +949,14 @@ Stage 6, in its item order. Re-find each anchor with `bun nv peek --locate <symb
 - [ ] `crates/nvs-cli/src/cache/per_file.rs:1316` (`place_files`): what is left per round is `by_file`
   (one hash per function), the `ptr_eq` per function, and the `symbols` rows. The `rows` test
   turns green only when `symbols` is per changed file, which needs the descriptors shared.
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:260` (`Kept::of`, 5.4 ms at 16 copies, and `pieces`,
-  16.6 ms): updated in place for the changed files.
+- [ ] `crates/nvs-cli/src/cache/per_file.rs:260` (`Kept::of`, 4 to 5 ms at 16 copies, and
+  `pieces`, 18 ms): updated in place for the changed files. `Kept` is held as `Arc<Kept>` in
+  `script.rs`'s `Compiler::kept` and lent as `&Kept` to the lowering and to `compile_and_store`,
+  so an update in place needs the compile to own it and give it back on a failure. What
+  `pieces` does per function each round: the key `index` over every kept piece, the `owned`
+  loop's name lookup, and `literals_for` (`crates/nvs-codegen/src/pieces.rs:266`), which walks
+  every relocation of every piece. A per-file literal set kept with the placement would end
+  that walk for a kept file.
 
 What earlier sessions read for the moved items:
 
@@ -962,6 +971,9 @@ What earlier sessions read for the moved items:
   `slots` map) with a temporary split. Where the digest is most of it, keep the lowering's
   classes per file (`lower/mod.rs:2053`) with the reused parts, so a reused class is the same
   `Arc` and its digest is kept beside it.
+
+Tests that may be red from `8d8c566f41` and `40abb196dd`: none expected. Clippy built every
+target; a test that compared a row's lists now derefs them (`*row.param_names`). None ran.
 
 Tests that may be red from `f7ac5b2bf3`: a server or `--watch` test that expects `reused=` after
 an edit to be every function but the emitted ones. It counts only the files placed anew now. The
