@@ -132,7 +132,8 @@ file's rows have the same digest. Then it updates the text hash of each file tha
 nothing (`Surfaces::refit`). Any other change builds them whole, as `nvs check` builds them once.
 Cost: one parse cache lookup and one compare per file, one compare per class of the graph, and kept per
 graph one row index, three `u32` pairs per row at most and about 140 bytes per file, plus one copy of
-the class graph, until the next check builds its own.
+the class graph, until the next check builds its own. Both together are about 0.8 MB at 1,280 files
+(the 16-copy tree of `bun nv serve-mem`), measured as the bytes their drop frees.
 
 **Revalidation is pulled, never pushed.** A request names the results it needs. The graph computes the
 marked files' rows first, then compares each needed result's reads with the current hashes. A green

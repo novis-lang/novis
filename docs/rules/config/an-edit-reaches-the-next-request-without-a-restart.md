@@ -232,10 +232,13 @@ descriptor per file.
   at for the program plus its machine code, about 200 MiB at 440 files. No lowered IR is kept.
   Each file's text is kept too, with the stamp it was read at and a 32-byte hash, so a compile
   takes the text of every file the round's look found as it was and reads only the files that
-  moved. The compare after it treats a stamp other than that text's own as a move.
+  moved. The compare after it treats a stamp other than that text's own as a move. The texts are
+  the program's source: about 9.5 MB at 1,280 files (the 16-copy tree of `bun nv serve-mem`), and
+  the same per file under `nvs test --watch`.
   Each entry path also keeps its last clean walk (`nvs_lsp::graph::KeptResolution`): the walk's
   result, each file's walk shape, the grant table and packages, and one path and 32 bytes per file
-  its map read. A compile whose round found every probe, missed path and listed directory as it
+  its map read. It is about 5.0 MB on the same tree, beyond the parsed statements the parse cache
+  keeps and the walk shares, measured as the bytes its drop frees. A compile whose round found every probe, missed path and listed directory as it
   was, and every file but the walk's own as it was, splices each moved file into it and runs no
   walk, grant read or package check; anything else walks again. It is freed with the session.
   Placed code costs one mapping per source file, rounded to a page, shared by the versions that use
