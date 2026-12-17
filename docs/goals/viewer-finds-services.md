@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-cli/src/debug/listen.rs, crates/nvs-cli/src/debug/link.rs, crates/nvs-config/src/default.toml, crates/nvs-config/src/directive.rs, crates/nvs-cli/tests/debug_viewer.rs, docs/rules/testing/the-viewer-shows-the-stream-and-hands-off-every-artifact.md]
   - id: 3
     title: "one token per person signs a browser in once, and nvs debug open opens the viewer with no token copied"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/debug/secure.rs, crates/nvs-cli/src/debug.rs, crates/nvs-cli/src/elevate.rs, crates/nvs-config/src/data.rs, crates/nvs-cli/tests/debug_viewer.rs, docs/rules/testing/the-viewer-shows-the-stream-and-hands-off-every-artifact.md]
   - id: 4
     title: "the extension opens a listed viewer from a button, the status bar or a pasted link, and the language server request is gone"
@@ -189,6 +189,11 @@ were the session's call.**
   extension's host test waits on that prefix, so it stays. Off loopback the line keeps the link with
   the token, because `open` inside a container cannot reach the host's browser. The `401` page names
   `nvs debug open`.
+- *Which service `open` opens* (stage 3's call). A checked row of `nvs debug list` whose project
+  folder is the working directory or contains it, the deepest one, or a row whose `source` is
+  `config`. With none and exactly one row listed, that one. Otherwise it lists the project folders
+  and exits `1`. The Windows call is `ShellExecuteExW` in `open.rs` itself, under its own
+  `expect(unsafe_code)`, and `bun nv lints`'s note for `nvs-cli` names it.
 - *A leaked token.* `nvs debug open --new-token` writes a new token in the file it reads and signs
   every browser out. A running service reads the token at its start, so the command says to restart
   each listed service.
@@ -315,22 +320,22 @@ the chain.
 
 **Does:** § *One token per person, and a browser signs in once*.
 
-- [ ] `crates/nvs-config/src/viewer.rs:70`: `token` chooses `token_file`, then the developer folder's
+- [x] `crates/nvs-config/src/viewer.rs:70`: `token` chooses `token_file`, then the developer folder's
   `debug-viewer.token`, then the data folder's. `crates/nvs-config/src/data.rs:812`: the doc of
   `developer()` names the token beside the key.
-- [ ] `crates/nvs-cli/src/debug/secure.rs:116`: the loopback cookie's name from the token's BLAKE3,
+- [x] `crates/nvs-cli/src/debug/secure.rs:116`: the loopback cookie's name from the token's BLAKE3,
   its `Max-Age`, and its renewal on each admitted page request. `crates/nvs-cli/src/debug/listen.rs:18`:
   the module doc says so.
-- [ ] `crates/nvs-cli/src/debug.rs:254`: the loopback ready line has no token and names
+- [x] `crates/nvs-cli/src/debug.rs:254`: the loopback ready line has no token and names
   `nvs debug open`. The `401` page's sentence names `nvs debug open`.
-- [ ] `crates/nvs-cli/src/debug/open.rs:1`: `nvs debug open` and `--new-token`, with the browser
+- [x] `crates/nvs-cli/src/debug/open.rs:1`: `nvs debug open` and `--new-token`, with the browser
   started per § *`nvs debug open`*. Its help text follows AGENTS.md § *Text an end user reads*. Then
   `cargo build` and `cargo clippy --all-targets -- -D warnings`.
-- [ ] `crates/nvs-cli/tests/debug_viewer.rs:628`: the six tests of the `one-sign-in` check. Each sets
+- [x] `crates/nvs-cli/tests/debug_viewer.rs:628`: the six tests of the `one-sign-in` check. Each sets
   its own developer folder through the environment, and the last unsets it. No test starts a browser:
   `open`'s choice of program is a unit test in `open.rs`. Then `cargo test --test debug_viewer token`
   and `cargo test --test debug_viewer cookie` once.
-- [ ] `docs/rules/testing/the-viewer-shows-the-stream-and-hands-off-every-artifact.md:161`: the
+- [x] `docs/rules/testing/the-viewer-shows-the-stream-and-hands-off-every-artifact.md:161`: the
   paragraph *Every bind needs the token, loopback too* says where the token is, what the cookie is
   named and how long it lasts, and its Declined list gains this goal's sign-in bullets.
   `docs/rules/testing/a-server-is-reached-by-listed-keys-only.md:1`: one sentence that the local
@@ -386,30 +391,33 @@ is deleted*.
 
 ### State
 
-Stages 1 and 2 are done. Entries are written and read by `nvs_config::viewer::{write_entry, live}`,
-and `nvs debug list` is `crates/nvs-cli/src/debug/list.rs`. `[debug] url` is
-`nvs_config::viewer::PublicUrl`, a `Boot` directive checked where it is written
-(`viewer::validate`, called from `resolve.rs`). `links_at(origin, token)` prints the links at any
-origin. `Listen.url`, `Started.url` and the entry's `url` carry it, and `Site.public` admits its
-host and origin in `listen.rs`. `list.rs` takes the `--config` list, and every check, an entry's or
-the configuration's (`configured`), asks `GET /embed/<token>/api/service`, so it sends no cookie.
-An `https` URL is verified by `webpki_roots` plus a readable `tls_cert_file`, and the handshake ends
-before the token is written. The `services` and `public-url` tests are green, and so are the
-`directives` and `snapshot` tests that list the `Boot` and `[debug]` keys, which gained `debug.url`.
+Stages 1, 2 and 3 are done. The token is chosen in `nvs_config::viewer::token`, which now returns
+the token and its file, through `own_token_file` (the developer folder's `debug-viewer.token`,
+`nvs_config::data::DEVELOPER_TOKEN`, else the data folder's). `read_token` reads a file that must
+exist (`list.rs` uses it, so a list never creates a token), and `new_token` writes one, creating the
+folder privately. `loopback_cookie(token)` names the loopback cookie. `Secure::set_cookie` adds
+`Max-Age=34560000` on loopback, and `Site::renew` (`listen.rs`) sets it again on a `200` HTML answer
+admitted by the cookie. The loopback ready line prints the bare address and a second line naming
+`nvs debug open`, and the `401` sentence names it. `nvs debug open` is
+`crates/nvs-cli/src/debug/open.rs`, over `list::listed`, which `nvs debug list` now calls too.
 
-The nightly `start_cost` failure on Windows (`code refs` at 4.00 allocations per token, bound 4)
-tested `b0e86ef59c`, before `4e44743ab8` set the bound to 4.1, so it is fixed on disk.
+The six `one-sign-in` tests are green on Windows and in WSL (`bun nv linux-test --test
+debug_viewer`), with every other `debug_viewer` case. `debug_viewer.rs`'s `home_env` names the
+developer folder too, and `Service::linked` reads the token from the file the service's entry names.
+`debug_api`, `debug_service` and `remote_debug_client` read it with a `viewer_token` helper and are
+green. The nightly `start_cost` failure tested `b0e86ef59c`, before `4e44743ab8` set the bound to
+4.1, so it is fixed on disk.
 
 ### Next
 
-Stage 3, from `crates/nvs-config/src/viewer.rs` `token` (the developer folder's
-`debug-viewer.token`), then `crates/nvs-cli/src/debug/secure.rs:119` (`cookie`, `set_cookie`), the
-ready line at `crates/nvs-cli/src/debug.rs:270`, and a new `crates/nvs-cli/src/debug/open.rs`
-beside `list.rs` (it reuses `list.rs`'s rows for the working directory's service). `list.rs` sends
-no cookie, so the cookie's new name needs no change there. The test helper `Service::cookie`
-(`crates/nvs-cli/tests/debug_viewer.rs:83`) builds `nvs-debug-<port>`, and every test that sends it
-goes red once the name changes. Change that one helper. Stage 5 adds
-`// covers: tools:cli/nvs-debug-list` to the `services` and `public-url` tests once the feature is
-on the roster, and `directive:debug.url` is already on `snapshot.rs`'s Boot test.
+Stage 4, from `editors/vscode/src/debugviewer.ts:130` (`ask`), which runs `nvs debug list --json`
+through `runnable()` and `withData` (`editors/vscode/src/format.ts:168`). The host test
+(`editors/vscode/test/host/debugviewer.test.ts:47`) starts `nvs debug` with the real environment, so
+its token is now the developer folder's of the account that runs it. It waits only on the ready
+line's prefix, which is unchanged. `crates/nvs-lsp/src/debug_viewer.rs` still answers through the
+new `token`, and stage 4 deletes it. Stage 5 adds `// covers: tools:cli/nvs-debug-list` to the
+`services` and `public-url` tests and a `covers` line for `nvs debug open` to the `one-sign-in`
+tests once both are on the roster. `website/src/data/reference.json` and the CLI help pages may list
+the `nvs debug` subcommands, and stage 5 adds `open` there. No test is expected to go red.
 
 ### Backlog
