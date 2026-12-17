@@ -632,19 +632,22 @@ fn a_production_server_frees_the_edit_state_after_a_compile() {
 }
 
 /// The record of a swap counts the files checked and the functions compiled and reused: after a
-/// body edit, one compiled and the rest reused.
+/// body edit, one function is compiled and one file is placed. `reused` counts the functions a
+/// file placed anew takes from the kept code, and `a.nvs` has no other, so it is 0. `B::two`
+/// and the entry stay in their kept files, which place nothing.
 // covers: tools:server/nvs-reload
 #[test]
 fn the_reload_record_counts_compiled_and_reused_functions() {
     let served = Served::start("counts", &keeping());
     let first = served.edit_and_reload("a.nvs", A_BODY);
     assert_eq!(count(&first, "compiled"), 1, "the record: {first}");
-    let reused = count(&first, "reused");
-    assert!(reused >= 2, "`B::two` and the entry are reused: {first}");
-    // A second body edit compiles the one function again and reuses the same others.
+    assert_eq!(count(&first, "reused"), 0, "the record: {first}");
+    assert_eq!(count(&first, "placed_files"), 1, "`a.nvs` alone: {first}");
+    // A second body edit counts the same.
     let again = served.edit_and_reload("a.nvs", &A_BODY.replace("uno", "eins"));
     assert_eq!(count(&again, "compiled"), 1, "the record: {again}");
-    assert_eq!(count(&again, "reused"), reused, "the record: {again}");
+    assert_eq!(count(&again, "reused"), 0, "the record: {again}");
+    assert_eq!(count(&again, "placed_files"), 1, "`a.nvs` alone: {again}");
 }
 
 /// The record of a swap counts the back end's work: the files lowered, the functions emitted and
@@ -949,13 +952,16 @@ fn a_record_after_a_comment_edit_names_the_line_it_is_on_now() {
 fn a_signature_edit_emits_only_the_functions_that_read_it() {
     let served = Served::start("emitted-signature", &keeping());
     let record = served.edit_and_reload("b.nvs", B_SIGNATURE);
-    let emitted = count(&record, "emitted");
-    let all = count(&record, "compiled") + count(&record, "reused");
-    assert!(
-        emitted >= 2,
-        "`B::two` and the entry that calls it: {record}"
+    assert_eq!(
+        count(&record, "emitted"),
+        2,
+        "`B::two` and the entry that calls it, and not `A::one`: {record}"
     );
-    assert!(emitted < all, "`A::one` is not emitted: {record}");
+    assert_eq!(
+        count(&record, "placed_files"),
+        2,
+        "`a.nvs` keeps its placed code: {record}"
+    );
 }
 
 /// The classes of [`every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit`]:
