@@ -960,7 +960,7 @@ lowering and the code generator.
 
 **Split:** none.
 
-- [ ] The check `flat-serve` is green (`bun nv work-matrix --copies 1,16 --max-flat serve`) and joins
+- [x] The check `flat-serve` is green (`bun nv work-matrix --copies 1,16 --max-flat serve`) and joins
   the floor with this stage. If work-matrix's stage 4 already put a `flat-serve` with this command in
   the floor, it is the same check, and this stage confirms it green and drops the copy from this
   file's front matter. `flat-commands` is green too, with any command one-back-end moved out of its
@@ -972,6 +972,7 @@ lowering and the code generator.
   - [x] the settle-timed pass stays narrowed, and a joined swap is logged once (`47a954f336`)
   - [x] the compile's doc-tag `stat`s and reads go (`looks`), and the bound counts the trace's paths
   - [x] green at 1 and 16 copies, and `floor: true` set
+  - [x] `flat-commands` holds at 1 and 16 copies (run after `eaed9f2aeb`)
 - [ ] `benches/scaling/compiler/reload.nvs:1`: a comment edit beside the body edit, held flat from
   55 to 440 files.
   - [x] the ladder makes a comment edit after each body edit (`commented` in `scaling.ts`)
@@ -980,7 +981,8 @@ lowering and the code generator.
   names its largest step from the phase breakdown, and the step is fixed in the stage that owns it.
   - [x] `first-after-idle` green: 375 ms on Linux (entry readers on their own CPUs)
   - [x] the `parts` and `manifest` steps split (`lowered`, `loadview`)
-  - [ ] `served-watched` green (474 ms: `front` 125, `check` 106, `lower` 49, `codegen` 37)
+  - [x] `front` and `check` split into steps (`82d73d07b2`, `b9fdf9d676`)
+  - [ ] `served-watched` green (455 ms: `moved` 80, `copy` 44, `files` 40, `lower` 45, `codegen` 36)
   - [ ] `served-reloaded` green (528 ms, the same steps)
 - [ ] Windows: the two `--served` runs without `--linux`, per § *Windows is a reported figure*.
 - [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:112`: the Linux and
@@ -1017,22 +1019,19 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 8 is under way (to `eaed9f2aeb`). Build and clippy are green; the work-matrix tool's tests
-ran, green (25 pass).
+Stage 8 is under way (to `b9fdf9d676`). Build, clippy and the `steps.rs` unit tests are green.
 
-- **`flat-serve` is green by its counts** at 1 / 16 copies (`eaed9f2aeb`): body `stat` 93 /
-  1323 against `traced` 91 / 1321, comment 94 / 1324. Every other column is flat. The run that
-  printed those figures used the bound before its last edit. The new bound (`traced` plus a
-  look of at most 4, equal at both sizes) was checked against those figures by the tool's test,
-  not by a second run.
-- **The compile's 9 `stat`s were the manifest's `gather`**, not `looks`: it `lstat`ed every
-  missed `package.toml` path again. A server's `gather` now takes each missed path, probe miss
-  and doc digest from the `Served` trace it is handed. `looks` takes probe answers and doc
-  digests from what the round's look confirmed (`Known`). This tree has no doc tags or probes,
-  so no run measured that half.
-- **`first-after-idle` is green on Linux:** median 375 ms. **`served-watched` and
-  `served-reloaded` are red on Linux:** 474 and 528 ms against 200 (`front` 125, `check` 106,
-  `lower` 49, `codegen` 37). The `reload` ladder has not run.
+- **`flat-commands` and `flat-serve` hold** at 1 and 16 copies.
+- **A whole look checks a path two traces share once** (`2d6dc5fd2c`, `Seen::found`). Under
+  `validate = "hash"` a file confirmed by its stamp alone is still read (`Known::unread`). No
+  run counted the reload row's look after it.
+- **`front` and `check` are split into steps** (`82d73d07b2`, `b9fdf9d676`). `nvs_types` and
+  `nvs_lsp` mark parts through `nvs_diagnostics::times`, a hook the step timer sets.
+- **`served-watched` on Linux: median 455 ms.** Steps: `moved` 80, `copy` 44, `files` 40,
+  `lower` 45, `codegen` 36, `lowered` 25, `loadview` 17, `take` 13. The round's `after` 80
+  runs after the swap.
+- **`first-after-idle` is green on Linux** (375 ms). **`served-reloaded` is red** (528 ms
+  before this session). The `reload` ladder has not run.
 
 The nightly red of `50017196693` (Windows `tests 2/3`, `start_cost`
 `a_cold_code_call_on_a_large_program_stays_within_its_counted_work`) is fixed on main by
@@ -1042,16 +1041,23 @@ The nightly red of `50017196693` (Windows `tests 2/3`, `start_cost`
 
 Stage 8. Re-find each anchor with `bun nv peek --locate <symbol>` first.
 
-- [ ] `tools/nv/cmd/work-matrix.ts:483` (`flatFailures`): `flat-commands` (`bun nv work-matrix --copies 1,16 --max-flat run,check,test,watch,lsp`)
-  once. Nothing in `eaed9f2aeb` changes those commands (`served` is `None` for them), and
-  then the first checklist item of stage 8 is ticked.
-- [ ] `crates/nvs-cli/src/script.rs:2788` (`revalidate_now`): the reload row's look is 183 at 1 copy.
-  An `nvs reload` looks whole, and when the current trace moved it checks every other trace
-  whole too. Compare the others with the current trace's result, as `Basis` does. Wall time only.
-- [ ] `crates/nvs-cli/src/main.rs:1288` (`front_end_looking`): `front` 125 and `check` 106 ms with one
-  file parsed and checked is per-round linear work. Split `front` with `NOVIS_STEP_TIMES` steps
-  (the kept walk's `take` loads every kept file into the map in order, and the session hands each
-  kept text back), and `check` likewise, then run `served-watched` once on Linux.
+The three largest steps are per-round work over every kept file of the check. Each is a fold per
+changed file, as stage 4 made the front end's steps. Count each with a new `work` kind first.
+
+- [ ] `crates/nvs-lsp/src/graph.rs:774` (`check_with`, the loop under `moved_part`), `moved` 80 ms:
+  `surfaces.moved(graph, id, uses, recorded)` compares every kept file's recorded reads with
+  the surfaces. Where the surfaces were refit, only the rows of the refit files moved. Keep an
+  index from each row to the files whose reads name it, and compare only those files' reads.
+  A build of the surfaces whole compares every file, as now.
+- [ ] `crates/nvs-types/src/partial.rs:476` (`CheckCache::current`), `copy` 44 ms: every kept
+  output is cloned whole each round, and `check_files` absorbs each into the program's
+  `ExprTypeTable` (`files` 40 ms). Share the kept output (`Arc`) and make the program's table a
+  fold of per-file parts that a kept file does not copy. Measure `files` again after it.
+- [ ] `crates/nvs-cli/src/back_end.rs:568` (`lower`): `lower` 45, `codegen` 36 and `lowered` 25 ms for one
+  emitted function. Split them with steps as above, once the check's steps are down.
+- [ ] `tools/nv/cmd/scaling.ts:1062` (`commented`): `bun nv scaling compiler/reload` once, then the
+  Windows `--served` runs, then the rule notes at
+  `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:112`.
 - [ ] `tools/nv/cmd/scaling.ts:1062` (`commented`): `bun nv scaling compiler/reload` once, then the
   Windows `--served` runs, then the rule notes at
   `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:112`.
@@ -1061,6 +1067,11 @@ Stage 8. Re-find each anchor with `bun nv peek --locate <symbol>` first.
   `KeptSymbols`, `class_digest`, the `slots` map and `conforms` clone per class in `define`,
   the code generator's `names` map and arity list, the `stub` pass per function in
   `compile_and_store`, and `pieces`' name lookups and literal merge.
+
+Tests that may be red from `b9fdf9d676` and `82d73d07b2`: a test that compares a `steps:`
+line whole (it has `take`, `seed`, `fold`, `surfaces`, `moved`, `records` after `front`, and
+`tables`, `signatures`, `files`, `copy` after `check`). From `2d6dc5fd2c`: a test that counts
+the `stat`s of an undone edit's look, which now `stat`s a path two traces share once.
 
 Tests that may be red from `eaed9f2aeb`: a test that compares a `program reloaded` record's
 fields whole (it has `traced` after `traces`), and a test that expects a server's manifest to
