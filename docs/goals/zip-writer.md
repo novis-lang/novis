@@ -1,11 +1,11 @@
 ---
 looper: 1
-title: "a program writes zip archives as a stream, and reads one entry as a stream"
-summary: "Reached when Core\\Zip::createForFile and ::createForDownload return a Core\\Zip\\Writer whose add writes each entry as it is read at a deflate level from 0 to 9 and whose finish writes the directory, every name the reader would refuse throws before a byte is written, an archive past 4 GiB or 65535 entries is written with zip64, Core\\Zip::stream gives one entry as chunks under the decompression bound, extract holds one block and never a whole entry, Core\\Compress::compress and ::compressor take a level in each codec's own range, the spreadsheet writer frames its zip with the same code, and every new or changed member has its proofs, help and pages."
+title: "a program writes zip archives as a stream"
+summary: "Reached when Core\\Zip::createForFile and ::createForDownload return a Core\\Zip\\Writer whose add writes each entry as it is read at a deflate level from 0 to 9 and whose finish writes the directory, every name the reader would refuse throws before a byte is written, an archive past 4 GiB or 65535 entries is written with zip64, Core\\Compress::compress and ::compressor take a level in each codec's own range, the spreadsheet writer frames its zip with the same code, and every new or changed member has its proofs, help and pages."
 context: [crates/nvs-stdlib/src/zip.rs, docs/rules/core-classes/decompression-bound.md, docs/rules/core-api/tier-roster.md]
 stages:
   - id: 1
-    title: the rules say how a zip is written and read as a stream, and what a compression level is
+    title: the rules say how a zip is written as a stream, and what a compression level is
     status: open
     context: [docs/rules/core-classes/spreadsheet-writes-as-a-stream.md, docs/rules/core-api/a-member-takes-the-source-the-program-holds.md, docs/agent/doc-style.md, crates/nvs-stdlib/src/compress.rs]
   - id: 2
@@ -25,18 +25,14 @@ stages:
     status: open
     context: [crates/nvs-stdlib/src/response.rs, extensions/spreadsheet/nvs/Workbook.nvs]
   - id: 6
-    title: "extract holds one block, and Core\\Zip::stream gives one entry as chunks"
-    status: open
-    context: [crates/nvs-stdlib/src/byte_source.rs, crates/nvs-stdlib/src/http.rs]
-  - id: 7
     title: the feature proofs of every new or changed member
     status: open
     context: [docs/agent/testing.md, docs/agent/prose.md]
-  - id: 8
+  - id: 7
     title: "the help, the reference and the website say what Core\\Zip writes and what a level does"
     status: open
     context: [docs/agent/prose.md, website/src/data/changes.json]
-  - id: 9
+  - id: 8
     title: "the goal is verified once, and every failure is fixed"
     status: open
     gate: true
@@ -62,18 +58,18 @@ checks:
     run: [bun, nv, suite, tests/conformance/, --case, tests/conformance/core/zip-writer-a-download-never-finished-is-cut-off.nvst]
     timeout: 1800
   - id: proofs
-    stage: 7
+    stage: 6
     name: "every feature the goal's work reaches has its feature proofs"
     run: [bun, nv, proofs, --gate, --goal, zip-writer]
     timeout: 600
   - id: close
-    stage: 9
+    stage: 8
     name: "the goal-end check is green: ci --check's checks of the tree's files, the owners and the goal's proofs"
     run: [bun, nv, close, --goal, zip-writer]
     timeout: 900
 ---
 
-# a program writes zip archives as a stream, and reads one entry as a stream
+# a program writes zip archives as a stream
 
 ## Why
 
@@ -205,15 +201,10 @@ be forward-only too: it should not).**
   holds the archive (`zip.rs:99`). What it holds is the directory, one entry per row, and one entry's
   output. An uploaded `Core\Request\Part` is held whole under `[limits] request_body`, and its error
   already names `saveTo` (`rule:http-server/a-part-is-consumed-in-one-of-three-ways`).
-- **What this goal streams is one entry's output.**
-  `Core\Zip::stream(Core\Bytes::Source $archive, string $name, uint $maxBytes = <ceiling>, uint $maxRatio = <ratio>): Core\Bytes::Chunks`
-  gives the entry as chunks of at most 64 KiB, under `rule:core-classes/decompression-bound`, and
-  checks the CRC-32 when the last chunk is read. A mismatch throws `ParseError` from that read. It
-  feeds `Core\IO::writeStream`, `Core\Storage::put`, `Core\Hash::of` and a response stream without
-  holding the entry. `extract` writes each entry through the same path (`Budget::stream_from`,
-  `zip.rs:1034`) and holds one block, not a whole entry (`zip.rs:1528` holds it today).
-- **`read` stays.** It returns one small entry, such as a `config.json`, under the same bound. Two
-  calls for two sizes are simpler than one call that every small read has to join.
+- **Streaming one entry's output is the chain goal `zip-streams-large-entries`.** It owns
+  `Core\Zip::stream`, a streaming `extract` and the streamed ceiling `[limits]
+  max_decompressed_streamed`. This goal's writer and benches use `read` and `extract` as they are when
+  it runs.
 
 **One crate frames a zip.** `crates/nvs-zip-frame` holds the writer's framing: local headers, data
 descriptors, the central directory, zip64 and the stored and deflate paths. It depends on
@@ -233,8 +224,7 @@ new `Core\Response` member for it. That is a change to the `Core` API this goal 
 **What the writer costs** (`rule:programs/memory-priority`), per open writer, attributable to its
 request: one deflate compressor, reused across entries; one output block; and per entry its name plus
 about 40 bytes for the central directory row, until `finish()`. Stage 4 measures the compressor's size
-and writes the figure into the writer's doc comment. `Core\Zip::stream` holds one input window and
-one output block. Nothing grows with the archive's total size.
+and writes the figure into the writer's doc comment. Nothing grows with the archive's total size.
 
 **Capabilities.** `createForFile` needs `fs.write` for the path, as `Core\IO::open` in `Write` mode
 does. `createForDownload` needs nothing beyond a request. The registry's door table
@@ -242,7 +232,7 @@ does. `createForDownload` needs nothing beyond a request. The registry's door ta
 
 **Lanes.** The stages run in order. Stage 2 touches only `compress.rs` and could run beside stage 3,
 but both are small, so one session runs them in turn. Stages 3 and 4 share the framing crate, and
-stages 4 to 6 share `zip.rs`. Stage 7's proof files are disjoint from each other and go to writing
+stages 4 and 5 share `zip.rs`. Stage 6's proof files are disjoint from each other and go to writing
 subagents.
 
 **What stops it.** One attempt per item and two sessions per stage. A stage that does not close in two
@@ -250,13 +240,13 @@ sessions writes what holds it in the handoff and the next session splits it.
 
 ## Stages
 
-### 1. the rules say how a zip is written and read as a stream, and what a compression level is
+### 1. the rules say how a zip is written as a stream, and what a compression level is
 
-- [ ] `docs/rules/core-classes/zip-is-written-and-read-as-a-stream.md:1`: the rule, added the way
+- [ ] `docs/rules/core-classes/zip-is-written-as-a-stream.md:1`: the rule, added the way
   `docs/agent/doc-style.md` says, from this file's standing decisions: the two targets, the three
-  writer members, level `0` and the methods, the name checks, zip64, time and mode, random-access
-  reading and `Core\Zip::stream`, the shared framing crate, and what it costs. Its Declined list: an
-  in-memory target, `createForStream`, forward-only reading, methods 12, 14 and 93, folder entries, a
+  writer members, level `0` and the methods, the name checks, zip64, time and mode, the shared
+  framing crate, and what it costs. Its Declined list: an
+  in-memory target, `createForStream`, methods 12, 14 and 93, folder entries, a
   per-entry time, a mode, symlinks, encryption (ZipCrypto is broken, and WinZip AES is a vendor
   extension), and a `Core\Response` member for `Content-Disposition`.
 - [ ] `docs/rules/core-classes/a-compression-level-is-the-codec-s-own-number.md:1`: the level table,
@@ -331,25 +321,10 @@ sessions writes what holds it in the handoff and the next session splits it.
 - [ ] `tests/conformance/core/zip-writer-a-download-never-finished-is-cut-off.nvst:1`: the check
   `download` runs it.
 
-### 6. extract holds one block, and Core\Zip::stream gives one entry as chunks
-
-**Split:** none, one session.
-
-- [ ] `crates/nvs-stdlib/src/zip.rs:1528`: `extract` writes each entry through `Budget::stream_from`,
-  and the `read_from` call there is gone. The `expect` reason at `zip.rs:1030` is rewritten.
-- [ ] `crates/nvs-stdlib/src/zip.rs`: `Core\Zip::stream` as an iterable `Core` class that keeps the
-  archive source and the decoder between chunks, modelled on `Core\Http\Chunks` (`http.rs`). Its
-  row, its card, and its read of `Core\Request\Part` and `Core\Request\BodyStream` follow
-  `rule:core-api/a-member-takes-the-source-the-program-holds`.
-- [ ] Rust tests: a bomb entry stops at the bound inside `stream`, a CRC mismatch throws from the last
-  read, and `extract`'s peak memory for one entry of 32 MiB stays within two blocks.
-- [ ] `tests/conformance/core/zip-stream-gives-one-entry-as-chunks.nvst:1`: an entry piped into
-  `Core\IO::writeStream` and into `Core\Hash::of`.
-
-### 7. the feature proofs of every new or changed member
+### 6. the feature proofs of every new or changed member
 
 **Split:** one writing subagent per member, side by side, none of them builds. Each gets the member's
-signature and card from stages 2 to 6, § *Text an end user reads* in AGENTS.md, and one existing
+signature and card from stages 2 to 5, § *Text an end user reads* in AGENTS.md, and one existing
 member's proofs as the model (`bun nv proofs --id 'Core\Zip::read'`). The session builds and runs
 `bun nv proofs --comments` over every new or changed `.nvs` once they all end.
 
@@ -362,9 +337,6 @@ member's proofs as the model (`bun nv proofs --id 'Core\Zip::read'`). The sessio
   the program stops early), its bench, and
   `tests/hostile/core/Zip/createForDownload/01-file-names-that-break-headers.nvs`, modelled on the
   workbook's attack of the same name.
-- [ ] `Core\Zip::stream`: `docs/examples/core/Zip/stream/` (about.md, three examples: save one big
-  entry to a file, upload it to storage, hash it), its bench, and
-  `tests/hostile/core/Zip/stream/01-an-entry-that-grows-past-its-bound.nvs`.
 - [ ] `Core\Zip\Writer::add`: `docs/examples/core/Zip-Writer/add/` (about.md, three examples: bytes,
   an open file, a generator of chunks), its bench with growth by entry size, and
   `tests/hostile/core/Zip-Writer/add/01-a-chunk-stream-past-four-gibibytes.nvs` on the test threshold
@@ -382,7 +354,7 @@ member's proofs as the model (`bun nv proofs --id 'Core\Zip::read'`). The sessio
 - [ ] `bun nv proofs --owed --goal zip-writer` names nothing, and the check `proofs` is green. Each
   feature it names is paid here, new or changed, listed above or not.
 
-### 8. the help, the reference and the website say what Core\Zip writes and what a level does
+### 7. the help, the reference and the website say what Core\Zip writes and what a level does
 
 - [ ] `crates/nvs-stdlib/src/zip.rs:170`: the class card says the class reads and writes zip
   archives.
@@ -392,14 +364,13 @@ member's proofs as the model (`bun nv proofs --id 'Core\Zip::read'`). The sessio
   `extract/01-unpack-an-archive-into-a-folder.nvs`, `read/01-read-one-file-from-an-archive.nvs`)
   build their archive with `Core\Zip::createForFile`.
 - [ ] `website/src/data/changes.json`: `new` `Core\Zip::createForFile`, `new`
-  `Core\Zip::createForDownload`, `new` `Core\Zip\Writer`, `new` `Core\Zip::stream`, `changed`
-  `Core\Zip::extract` (one block in memory), `changed` `Core\Compress::compress` and `changed`
-  `Core\Compress::compressor` (a level).
+  `Core\Zip::createForDownload`, `new` `Core\Zip\Writer`, `changed` `Core\Compress::compress` and
+  `changed` `Core\Compress::compressor` (a level).
 - [ ] Every handwritten website page that mentions `Core\Zip` or `Core\Compress` is reread and stamped
   (`bun nv site --stamp`). An `Explore` subagent lists them first.
 - [ ] `bun nv site --check stale` and `changes` are green.
 
-### 9. the goal is verified once, and every failure is fixed
+### 8. the goal is verified once, and every failure is fixed
 
 - [ ] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, over every page,
   `about.md` and card this goal wrote, and `bun nv site --check review` is green.
@@ -416,6 +387,6 @@ Written by the session that found the gap. Nothing is built yet. Every design ch
 ### Next
 
 Stage 1 from its first item. The checks name cases and proofs that do not exist yet, and they fail
-until stages 2, 4, 5 and 7 write them.
+until stages 2, 4, 5 and 6 write them.
 
 ### Backlog
