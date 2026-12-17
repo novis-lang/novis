@@ -6,7 +6,8 @@
 //! [`listen`] serves the viewer on `[debug] listen` from its own threads, and the loop publishes
 //! the index's watermark to it after every pass that read something. `nvs debug to-test` is
 //! [`to_test`], which reads the index and runs no service, and `nvs debug link` is [`link`], which
-//! prints the viewer's link and starts nothing.
+//! prints the viewer's link and starts nothing. `nvs debug list` is [`list`], which lists every
+//! running service of the user from the entry each writes once its viewer listens ([`Listed`]).
 //!
 //! **It lives in `nvs-cli`, and grows as files under `debug/`, never as a crate.** The
 //! application server's crate never links a line of the service or the viewer, so the request
@@ -68,6 +69,7 @@ pub(crate) mod faults;
 pub(crate) mod index;
 pub(crate) mod ingest;
 pub(crate) mod link;
+pub(crate) mod list;
 pub(crate) mod listen;
 pub(crate) mod mails;
 pub(crate) mod remote;
@@ -129,7 +131,8 @@ pub(crate) enum Signal {
 /// on `[debug.remote] listen` for developers whose key the block lists.
 ///
 /// `nvs debug to-test <TRACE_ID>` prints a test made from one recorded request. `nvs debug link`
-/// prints the link to the viewer and starts nothing. `nvs debug key` prints your public key, and
+/// prints the link to the viewer and starts nothing. `nvs debug list` prints the link of every
+/// `nvs debug` that runs for your user account. `nvs debug key` prints your public key, and
 /// `nvs debug fingerprint` prints the line that identifies a server's certificate.
 #[derive(clap::Args)]
 #[command(args_conflicts_with_subcommands = true)]
@@ -159,6 +162,7 @@ pub(crate) struct Args {
 enum Command {
     ToTest(to_test::Args),
     Link(link::Args),
+    List(list::Args),
     Key(secure::KeyArgs),
     Fingerprint(secure::FingerprintArgs),
 }
@@ -169,6 +173,7 @@ impl Args {
         match self.command.take() {
             Some(Command::ToTest(args)) => return args.run(),
             Some(Command::Link(args)) => return args.run(config),
+            Some(Command::List(args)) => return args.run(),
             Some(Command::Key(args)) => return args.run(),
             Some(Command::Fingerprint(args)) => return args.run(config),
             None => {}
@@ -242,16 +247,27 @@ impl Args {
         };
         let (signal, signals) = crossbeam_channel::unbounded();
         let target = Target::default();
+        let mut _entry = None;
         if !self.once {
+            let data = nvs_config::trust::canonical(folder.root())
+                .unwrap_or_else(|_| folder.root().to_path_buf());
+            let project = std::env::current_dir().unwrap_or_default();
             match listen::start(
                 &listen,
                 &snapshot,
                 folder,
+                (&data, &project),
                 Arc::clone(&watermark),
                 signal.clone(),
                 Arc::clone(&target),
             ) {
-                Ok(link) => eprintln!("the debug viewer is at {link}"),
+                Ok(started) => {
+                    // The entry is written before the link is printed, so a reader that waits
+                    // for the link finds the service listed.
+                    let link = started.link.clone();
+                    _entry = Listed::write(started, data, project);
+                    eprintln!("the debug viewer is at {link}");
+                }
                 Err(message) if self.parent => eprintln!("warning: {message}"),
                 Err(message) => {
                     eprintln!("error: {message}");
@@ -294,6 +310,44 @@ impl Args {
             _signal: signal,
         };
         service.serve(window, self.once)
+    }
+}
+
+/// This service's entry under [`nvs_config::viewer::services`], deleted when the service ends
+/// cleanly (`rule:testing/nvs-debug-is-the-service-and-a-development-server-starts-it`). A killed
+/// service leaves it, and the next reader deletes it because the lock is free.
+struct Listed(PathBuf);
+
+impl Listed {
+    /// Writes the entry of the service that `started` the viewer for `data`, canonical, from the
+    /// working directory `project`. A failure is a warning: the service runs on, and is not listed.
+    fn write(started: listen::Started, data: PathBuf, project: PathBuf) -> Option<Self> {
+        let services = nvs_config::viewer::services()?;
+        let entry = nvs_config::viewer::Entry {
+            data,
+            listen: started.addr,
+            url: None,
+            project,
+            token_file: started.token_file,
+            pid: std::process::id(),
+            version: env!("CARGO_PKG_VERSION").to_owned(),
+            started: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |since| since.as_secs()),
+        };
+        match nvs_config::viewer::write_entry(&services, &entry) {
+            Ok(path) => Some(Self(path)),
+            Err(message) => {
+                eprintln!("warning: `nvs debug list` will not list this service: {message}");
+                None
+            }
+        }
+    }
+}
+
+impl Drop for Listed {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
     }
 }
 

@@ -39,10 +39,23 @@ struct Service {
 }
 
 impl Service {
-    /// Starts `nvs debug --listen <listen>` and waits for its link.
+    /// Starts `nvs debug --listen <listen>` and waits for its link. The user's folders are under
+    /// the data folder's `.home`, so no case reaches the folders of the user who runs the tests.
     fn start(listen: &str) -> Self {
         let data = nvs_repo::scratch_private("nvsdata");
-        let mut child = spawn(&data, listen);
+        let home = data.join(".home");
+        Self::started(data, listen, &home)
+    }
+
+    /// Starts `nvs debug --listen <listen>` with the user's folders under `home`, which several
+    /// services share, and waits for its link.
+    fn start_in(listen: &str, home: &std::path::Path) -> Self {
+        Self::started(nvs_repo::scratch_private("nvsdata"), listen, home)
+    }
+
+    /// Starts `nvs debug --listen <listen>` on `data` and waits for its link.
+    fn started(data: nvs_repo::Scratch, listen: &str, home: &std::path::Path) -> Self {
+        let mut child = spawn(&data, listen, home);
         let Some(link) = link_of(&mut child) else {
             let _ = child.kill();
             let _ = child.wait();
@@ -121,9 +134,11 @@ impl Drop for Service {
     }
 }
 
-fn spawn(data: &std::path::Path, listen: &str) -> Child {
+/// `nvs debug --listen <listen>` on `data`, with the user's folders under `home` ([`home_env`]).
+fn spawn(data: &std::path::Path, listen: &str, home: &std::path::Path) -> Child {
     Command::new(env!("CARGO_BIN_EXE_nvs"))
         .current_dir(data)
+        .envs(home_env(home))
         .arg("--data")
         .arg(data)
         .arg("--no-init")
@@ -133,6 +148,59 @@ fn spawn(data: &std::path::Path, listen: &str) -> Child {
         .stderr(Stdio::piped())
         .spawn()
         .expect("the `nvs` binary this test was built beside starts")
+}
+
+/// The environment that puts the user's cache folder under `home` on every platform:
+/// `%LOCALAPPDATA%`, `$XDG_CACHE_HOME` and `$HOME`.
+fn home_env(home: &std::path::Path) -> [(&'static str, &std::path::Path); 3] {
+    [
+        ("LOCALAPPDATA", home),
+        ("XDG_CACHE_HOME", home),
+        ("HOME", home),
+    ]
+}
+
+/// The folder the services started with [`home_env`] of `home` write their entries into.
+fn services_in(home: &std::path::Path) -> std::path::PathBuf {
+    let env = home_env(home);
+    nvs_config::data::user_cache_for(std::env::consts::OS, |name| {
+        env.iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| value.as_os_str().to_owned())
+    })
+    .expect("the environment names a cache folder")
+    .join("debug")
+    .join("services")
+}
+
+/// `nvs debug list --json` with the user's folders under `home`, as one JSON array.
+fn list_in(home: &std::path::Path) -> Vec<serde_json::Value> {
+    let out = Command::new(env!("CARGO_BIN_EXE_nvs"))
+        .current_dir(home)
+        .envs(home_env(home))
+        .arg("--data")
+        .arg(home.join("lister"))
+        .arg("--no-init")
+        .args(["debug", "list", "--json"])
+        .stdin(Stdio::null())
+        .output()
+        .expect("the `nvs` binary this test was built beside starts");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let json: serde_json::Value =
+        serde_json::from_slice(&out.stdout).expect("`--json` prints one JSON value");
+    json.as_array().expect("`--json` prints an array").clone()
+}
+
+/// The canonical path of `path`, as `nvs debug list` names a data folder.
+fn canonical(path: &std::path::Path) -> String {
+    nvs_config::trust::canonical(path)
+        .expect("the folder exists")
+        .to_string_lossy()
+        .into_owned()
 }
 
 /// The link `child` prints on standard error, or `None` when it ends first.
@@ -374,7 +442,7 @@ fn the_watermark_is_pushed_after_a_batch_is_committed() {
 fn a_taken_port_stops_the_service_with_the_keys_that_move_it() {
     let first = Service::start("127.0.0.1:0");
     let data = nvs_repo::scratch_private("nvsdata");
-    let out = spawn(&data, &first.addr.to_string())
+    let out = spawn(&data, &first.addr.to_string(), &data.join(".home"))
         .wait_with_output()
         .expect("the second service ends");
     assert!(!out.status.success());
@@ -785,4 +853,104 @@ fn the_printed_loopback_link_opens_the_viewer() {
     let settings = service.plain(&get("/api/settings", &host, &cookie));
     assert_eq!(settings.status, 200, "{}", settings.body);
     assert!(settings.has("content-type: application/json"));
+}
+
+/// `rule:testing/nvs-debug-is-the-service-and-a-development-server-starts-it`: two services of
+/// one user are each listed once, with the link the service printed, and that link opens the
+/// viewer. `GET /api/service` answers the data folder behind the token alone.
+#[test]
+fn nvs_debug_list_names_every_running_service_of_the_user() {
+    let home = nvs_repo::scratch_private("debug-list-home");
+    let first = Service::start_in("127.0.0.1:0", &home);
+    let second = Service::start_in("127.0.0.1:0", &home);
+    let listed = list_in(&home);
+    assert_eq!(listed.len(), 2, "{listed:?}");
+    for service in [&first, &second] {
+        let data = canonical(&service.data);
+        let row = listed
+            .iter()
+            .find(|row| row["data"] == data.as_str())
+            .unwrap_or_else(|| panic!("`{data}` is listed: {listed:?}"));
+        assert_eq!(row["url"], service.link.as_str());
+        assert_eq!(
+            row["embed"],
+            format!("http://{}/embed/{}/", service.addr, service.token).as_str()
+        );
+        assert_eq!(row["source"], "entry");
+        assert_eq!(row["checked"], true);
+        let path = service
+            .link
+            .strip_prefix(&format!("http://{}", service.addr))
+            .expect("the link names the bound address");
+        let opened = service.plain(&get(path, &service.addr.to_string(), ""));
+        assert_eq!(opened.status, 303, "the listed link signs in: {}", opened.head);
+    }
+    let host = first.addr.to_string();
+    let named = first.plain(&get("/api/service", &host, &first.cookie()));
+    assert_eq!(named.status, 200, "{}", named.body);
+    let named: serde_json::Value = serde_json::from_str(&named.body).expect("a JSON object");
+    assert_eq!(named["data"], canonical(&first.data).as_str());
+    let refused = first.plain(&get("/api/service", &host, ""));
+    assert_eq!(refused.status, 401, "the route needs the token");
+}
+
+/// A service that ends cleanly deletes its entry. A killed service leaves it, and the next
+/// `nvs debug list` deletes it because no service holds the data folder's lock.
+#[test]
+fn a_stopped_or_killed_service_is_not_listed() {
+    let home = nvs_repo::scratch_private("debug-list-gone");
+    let services = services_in(&home);
+    let entries = || {
+        std::fs::read_dir(&services)
+            .map(|dir| dir.filter_map(Result::ok).count())
+            .unwrap_or(0)
+    };
+
+    let mut killed = Service::start_in("127.0.0.1:0", &home);
+    assert_eq!(entries(), 1, "the service wrote its entry");
+    killed.child.kill().expect("the service is killed");
+    killed.child.wait().expect("the service ends");
+    assert_eq!(entries(), 1, "a killed service leaves its entry");
+    assert!(list_in(&home).is_empty(), "a killed service is not listed");
+    assert_eq!(entries(), 0, "the list deleted the entry of the killed service");
+
+    // `--parent` stops the service once its standard input closes, which is a clean exit.
+    let data = nvs_repo::scratch_private("nvsdata");
+    let mut stopped = Command::new(env!("CARGO_BIN_EXE_nvs"))
+        .current_dir(&*data)
+        .envs(home_env(&home))
+        .arg("--data")
+        .arg(&*data)
+        .arg("--no-init")
+        .args(["debug", "--parent", "--listen", "127.0.0.1:0"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the `nvs` binary this test was built beside starts");
+    let parent = stopped.stdin.take().expect("standard input is piped");
+    assert!(link_of(&mut stopped).is_some(), "the service printed its link");
+    assert_eq!(list_in(&home).len(), 1, "the running service is listed");
+    drop(parent);
+    let status = stopped.wait().expect("the service ends");
+    assert!(status.success(), "the service ended cleanly");
+    assert_eq!(entries(), 0, "a clean exit deletes the entry");
+    assert!(list_in(&home).is_empty());
+}
+
+/// A second service on the address a running one listens on stops with an error that names the
+/// running one's project and data folder.
+#[test]
+fn a_service_on_a_taken_port_names_the_service_that_runs() {
+    let home = nvs_repo::scratch_private("debug-list-taken");
+    let first = Service::start_in("127.0.0.1:0", &home);
+    let data = nvs_repo::scratch_private("nvsdata");
+    let out = spawn(&data, &first.addr.to_string(), &home)
+        .wait_with_output()
+        .expect("the second service ends");
+    assert!(!out.status.success());
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("uses this address"), "{err}");
+    assert!(err.contains(&canonical(&first.data)), "{err}");
+    assert!(err.contains("`--listen`"), "{err}");
 }

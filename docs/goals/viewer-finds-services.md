@@ -6,7 +6,7 @@ context: [docs/rules/ide/the-debug-viewer-opens-from-one-button.md, crates/nvs-c
 stages:
   - id: 1
     title: "every running nvs debug writes an entry, and nvs debug list names each with a checked link"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/debug.rs, crates/nvs-cli/src/debug/link.rs, crates/nvs-cli/src/debug/listen.rs, crates/nvs-config/src/data.rs, crates/nvs-cli/tests/debug_viewer.rs, docs/rules/testing/nvs-debug-is-the-service-and-a-development-server-starts-it.md]
   - id: 2
     title: "[debug] url names the address a browser uses, and nvs debug list checks the one the project's configuration names"
@@ -110,11 +110,18 @@ session's call.**
   is what `user_cache` is for.
 - *One file per data folder*, named by the hex BLAKE3 hash of the data folder's canonical path, so a
   restarted service overwrites its own entry. `nvs-config` already depends on `blake3`.
-- *Contents.* JSON: `data` (the data folder), `listen` (the bound address, so `[debug] listen` with
+- *Contents.* TOML, the format `nvs-config` already reads and writes, so the crate gains no
+  dependency (stage 1 chose it over JSON; only `nvs debug list --json`'s output is read by others):
+  `data` (the canonical data folder), `listen` (the bound address, so `[debug] listen` with
   port `0` is listed with its real port), `url` (stage 2's `[debug] url`, absent when unset),
-  `project` (the service's working directory), `pid`, `version` and `started`. **The token is never
-  in an entry.** The reader reads it from the entry's data folder through `nvs_config::viewer::token`,
-  and that folder passes the same ownership check `prepare_spool` makes.
+  `project` (the service's working directory), `token_file`, `pid`, `version` and `started`.
+  **The token is never in an entry.** `token_file` is the file the service read its token from,
+  because a `[debug] token_file` of the service's configuration is not otherwise known to a reader.
+  The reader reads it through `nvs_config::viewer::token` once the entry's data folder passes the
+  same ownership check `prepare_spool` makes. Stage 3 keeps the field: it names the developer
+  folder's token there.
+- *The entry is written before the ready line is printed*, so a reader that waits for the line
+  finds the service listed.
 - *When.* After the lock is taken and the socket is bound (`crates/nvs-cli/src/debug.rs:200`,
   `crates/nvs-cli/src/debug/listen.rs:192`), written whole to a temporary name and renamed. A
   `--parent` child writes one too. A clean exit deletes it.
@@ -262,21 +269,21 @@ the chain.
 
 **Does:** § *Each service writes one entry while it runs* and § *`nvs debug list` is the one reader*.
 
-- [ ] `crates/nvs-config/src/viewer.rs:1`: the entry type, its path under `user_cache()`, write,
+- [x] `crates/nvs-config/src/viewer.rs:1`: the entry type, its path under `user_cache()`, write,
   delete and the read that deletes an entry whose lock is free. The module doc says what an entry
   holds, that it holds no token, and what it spends. `rule:testing/nvs-debug-is-the-service-and-a-development-server-starts-it`.
-- [ ] `crates/nvs-cli/src/debug.rs:200`: the service writes its entry once its listener is bound, and
+- [x] `crates/nvs-cli/src/debug.rs:200`: the service writes its entry once its listener is bound, and
   deletes it on a clean exit. `crates/nvs-cli/src/debug/listen.rs:186`: a failed bind names the
   service an entry lists at that address.
-- [ ] `crates/nvs-cli/src/debug/listen.rs:900`: `GET /api/service` behind the token answers `data`
+- [x] `crates/nvs-cli/src/debug/listen.rs:900`: `GET /api/service` behind the token answers `data`
   and `project`.
-- [ ] `crates/nvs-cli/src/debug/list.rs:1`: `nvs debug list` and `--json`, with the check of each
+- [x] `crates/nvs-cli/src/debug/list.rs:1`: `nvs debug list` and `--json`, with the check of each
   link. Its help text follows AGENTS.md § *Text an end user reads*. Then `cargo build` and
   `cargo clippy --all-targets -- -D warnings`.
-- [ ] `crates/nvs-cli/tests/debug_viewer.rs:628`: the three tests of the `services` check, each with
+- [x] `crates/nvs-cli/tests/debug_viewer.rs:628`: the three tests of the `services` check, each with
   its own `user_cache` folder through the environment. The killed case kills the service and checks
   that the next list deletes its entry. Then `cargo test --test debug_viewer list` once.
-- [ ] `docs/rules/testing/nvs-debug-is-the-service-and-a-development-server-starts-it.md:6`: a
+- [x] `docs/rules/testing/nvs-debug-is-the-service-and-a-development-server-starts-it.md:6`: a
   paragraph on the entry, its liveness and `nvs debug list`.
 
 ### 2. [debug] url names the address a browser uses, and nvs debug list checks the one the project's configuration names
@@ -376,10 +383,31 @@ is deleted*.
 
 ### State
 
-Written on 2026-12-15 from the user's report of the four faults in § *Why*. Nothing is built.
+Stage 1 is done. `nvs_config::viewer::{Entry, services, entry_path, write_entry, live}`
+(`crates/nvs-config/src/viewer.rs`) write and read the entries. `live` deletes an entry whose lock is
+free while it holds that lock. `nvs debug` writes its entry through `Listed`
+(`crates/nvs-cli/src/debug.rs`) before it prints the ready line, and deletes it on a clean exit.
+`listen::start` returns `Started { addr, link, token_file }`, serves `GET /api/service` on the
+viewer's listener only (`listen.rs:966`), and a failed bind names a live entry's service
+(`listen.rs:250`, `taken`). `nvs debug list` is `crates/nvs-cli/src/debug/list.rs`: checks run on
+one thread each, over plain HTTP on loopback and TLS against the data folder's `debug/viewer.crt`
+off it. The three `services` tests and the unit test
+`an_entry_whose_lock_is_free_is_deleted_and_a_held_one_is_listed` are green. Every
+`debug_viewer.rs` service now runs with its user's folders under a `.home` (`home_env`), so no test
+writes into the real user cache. The rule paragraph is in
+`docs/rules/testing/nvs-debug-is-the-service-and-a-development-server-starts-it.md:6`.
+
+The nightly `start_cost` failure on Windows (`code refs` at 4.0011 allocations per token, bound 4)
+was already fixed on disk by `4e44743ab8`, which set the bound to 4.1 after the tested commit.
 
 ### Next
 
-Stage 1, all six items in order, from `crates/nvs-config/src/viewer.rs:1`.
+Stage 2, from `crates/nvs-config/src/default.toml:464` (`[debug] url`). The entry already has
+`url: Option<String>`, written as `None` in `Listed::write` (`crates/nvs-cli/src/debug.rs`). Set it
+there from `Listen`, use it in `links` (`crates/nvs-config/src/viewer.rs:46`), and admit it in
+`admits_host` and `is_own_origin` (`listen.rs:1067`, `:1081`). `list.rs` gains the `source:
+"config"` row and `checked: false`. Stage 5 adds `// covers: tools:cli/nvs-debug-list` to the three
+`services` tests once the feature is on the roster; they carry none now. No test is expected to go
+red.
 
 ### Backlog

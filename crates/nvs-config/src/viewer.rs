@@ -1,6 +1,7 @@
-//! The debug viewer's link, its token and whether a service runs: what `nvs debug`, `nvs debug link`
-//! and the language server's `nvs/debugViewer` each read
-//! (`rule:testing/the-viewer-is-framed-only-by-the-editor-under-a-token-path`).
+//! The debug viewer's link, its token, whether a service runs and where each running one is listed:
+//! what `nvs debug`, `nvs debug link`, `nvs debug list` and the language server's `nvs/debugViewer`
+//! each read (`rule:testing/the-viewer-is-framed-only-by-the-editor-under-a-token-path`,
+//! `rule:testing/nvs-debug-is-the-service-and-a-development-server-starts-it`).
 //!
 //! It is here because this crate owns the data folder ([`crate::data::Folder`]) and both `nvs-cli`
 //! and `nvs-lsp` link it, so the token rule has one copy and the link an editor shows is the one
@@ -14,13 +15,32 @@
 //! **Whether a service runs** is whether `debug/service.lock` is held. [`probe`] takes the lock and
 //! lets go of it at once, so a service that starts in that instant tries its lock again.
 //!
+//! **Each running service has one [`Entry`]** under [`services`], the user's cache folder and
+//! `debug/services/` in it, one file per data folder named by the BLAKE3 hash of its canonical path,
+//! so a restarted service replaces its own. The folder is per user and private, so every binary of
+//! the account lists the same services. An entry has the data folder, the bound address, the
+//! project folder, the token file, the process id, the version and the start time, written as
+//! TOML. **It never has the token**: a reader reads the token from the file the entry names, after
+//! the data folder passes the ownership check. A service writes its entry once it holds the lock
+//! and its socket is bound, under a temporary name it then renames, and deletes it when it exits
+//! cleanly.
+//!
+//! **An entry is live only while its lock is held, never by its process id**, which another
+//! process can reuse. [`live`] keeps an entry whose data folder's lock is held, and deletes one
+//! whose lock is free while it holds that lock itself, so a service that restarts in that instant
+//! cannot lose the entry it writes next. A killed service leaves its entry, and the next reader
+//! deletes it.
+//!
 //! **What it spends:** one read of the token file, its creation the first time, and one lock probe.
+//! A running service spends one file of a few hundred bytes, and a reader one directory read and
+//! one lock probe per entry. Nothing is held in memory.
 
 use std::fs::{OpenOptions, TryLockError};
 use std::net::SocketAddr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use rand::RngExt;
+use serde::{Deserialize, Serialize};
 
 /// The path prefix an editor frames the viewer under. The token is the segment after it.
 pub const EMBED: &str = "/embed/";
@@ -134,6 +154,116 @@ pub fn probe(path: &Path) -> std::io::Result<bool> {
     }
 }
 
+/// What one running `nvs debug` writes about itself under [`services`]. It never has the token.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Entry {
+    /// The data folder, canonical.
+    pub data: PathBuf,
+    /// The address the viewer's socket is bound to, with the real port when `0` was asked for.
+    pub listen: SocketAddr,
+    /// `[debug] url`, the address a browser opens, when it is set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// The service's working directory, the project it runs for.
+    pub project: PathBuf,
+    /// The file the service read its token from.
+    pub token_file: PathBuf,
+    /// The service's process id. It is shown, and never used to decide whether the service runs.
+    pub pid: u32,
+    /// The version of the `nvs` that runs it.
+    pub version: String,
+    /// When it started, in seconds since the Unix epoch.
+    pub started: u64,
+}
+
+/// The folder every running service of this user writes its entry into: [`crate::data::user_cache`]
+/// and `debug/services` in it. `None` where the environment names no cache folder.
+#[must_use]
+pub fn services() -> Option<PathBuf> {
+    Some(crate::data::user_cache()?.join("debug").join("services"))
+}
+
+/// The entry file of the data folder `data`, whose path is canonical, in the folder `services`.
+#[must_use]
+pub fn entry_path(services: &Path, data: &Path) -> PathBuf {
+    let hash = blake3::hash(data.as_os_str().as_encoded_bytes()).to_hex();
+    services.join(format!("{hash}.toml"))
+}
+
+/// Writes `entry` into `services`, which is created privately, under a temporary name it then
+/// renames, so a reader never reads half an entry. Answers the entry's path, which the service
+/// deletes when it exits.
+///
+/// # Errors
+///
+/// The message to print when the folder cannot be created or the file cannot be written.
+pub fn write_entry(services: &Path, entry: &Entry) -> Result<PathBuf, String> {
+    crate::data::create_private_root(services)
+        .map_err(|err| format!("cannot create `{}`: {err}", services.display()))?;
+    let text = toml::to_string(entry).map_err(|err| format!("cannot write the entry: {err}"))?;
+    let path = entry_path(services, &entry.data);
+    let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
+    write_private(&temporary, text.as_bytes())?;
+    std::fs::rename(&temporary, &path).map_err(|err| {
+        let _ = std::fs::remove_file(&temporary);
+        format!("cannot write `{}`: {err}", path.display())
+    })?;
+    Ok(path)
+}
+
+/// Every entry in `services` whose service runs, in the order of their paths. An entry whose lock
+/// is free, or that does not read as an entry, is deleted. An entry whose lock cannot be probed is
+/// left out and kept.
+#[must_use]
+pub fn live(services: &Path) -> Vec<Entry> {
+    let Ok(dir) = std::fs::read_dir(services) else {
+        return Vec::new();
+    };
+    let mut paths: Vec<PathBuf> = dir
+        .filter_map(Result::ok)
+        .map(|item| item.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "toml"))
+        .collect();
+    paths.sort();
+    let mut entries = Vec::new();
+    for path in paths {
+        let Some(entry) = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|text| toml::from_str::<Entry>(&text).ok())
+        else {
+            let _ = std::fs::remove_file(&path);
+            continue;
+        };
+        let lock = crate::data::Folder::new(entry.data.clone()).service_lock();
+        if let Ok(true) = held_or_cleared(&lock, &path) {
+            entries.push(entry);
+        }
+    }
+    entries
+}
+
+/// Whether a service holds the lock at `lock`. When none does, this takes the lock, deletes the
+/// entry at `entry` while it holds it, and lets it go, so a service that starts meanwhile waits
+/// for its lock and writes its entry after the delete.
+fn held_or_cleared(lock: &Path, entry: &Path) -> std::io::Result<bool> {
+    let file = match OpenOptions::new().write(true).open(lock) {
+        Ok(file) => file,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            let _ = std::fs::remove_file(entry);
+            return Ok(false);
+        }
+        Err(err) => return Err(err),
+    };
+    match file.try_lock() {
+        Ok(()) => {
+            let _ = std::fs::remove_file(entry);
+            Ok(false)
+        }
+        Err(TryLockError::WouldBlock) => Ok(true),
+        Err(TryLockError::Error(err)) => Err(err),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -146,5 +276,39 @@ mod tests {
         assert_eq!(embed, "http://127.0.0.1:8137/embed/abcdefghijklmnop/");
         let any: SocketAddr = "0.0.0.0:9000".parse().unwrap();
         assert_eq!(links(any, "t").1, "https://localhost:9000/embed/t/");
+    }
+
+    #[test]
+    fn an_entry_whose_lock_is_free_is_deleted_and_a_held_one_is_listed() {
+        let root = nvs_repo::scratch_private("viewer-entries");
+        let services = root.join("services");
+        let entry = |name: &str| Entry {
+            data: root.join(name),
+            listen: "127.0.0.1:8137".parse().unwrap(),
+            url: None,
+            project: root.to_path_buf(),
+            token_file: root.join(name).join("debug").join("viewer.token"),
+            pid: 1,
+            version: "0.0.0".to_owned(),
+            started: 0,
+        };
+        let held = entry("held");
+        let lock_path = crate::data::Folder::new(held.data.clone()).service_lock();
+        std::fs::create_dir_all(lock_path.parent().unwrap()).unwrap();
+        let lock = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(&lock_path)
+            .unwrap();
+        lock.try_lock().unwrap();
+        let held_path = write_entry(&services, &held).unwrap();
+        let free_path = write_entry(&services, &entry("free")).unwrap();
+        assert_eq!(live(&services), vec![held.clone()]);
+        assert!(held_path.exists());
+        assert!(!free_path.exists(), "the entry of a free lock is deleted");
+        drop(lock);
+        assert!(live(&services).is_empty());
+        assert!(!held_path.exists());
     }
 }

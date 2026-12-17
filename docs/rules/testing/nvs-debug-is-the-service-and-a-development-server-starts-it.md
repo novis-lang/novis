@@ -3,6 +3,21 @@ development `nvs serve` with `[debug] store` on starts it as a child process and
 server exits. It also runs by hand, for a spool that `nvs run`, `nvs test` or a copied-down directory
 filled, and `nvs debug --once` reads what is ready, applies the deletion window and exits.
 
+**Every running service is listed, and `nvs debug list` is the one reader.** Once it holds its lock
+and its viewer's socket is bound, a service writes one entry under the user's cache folder's
+`debug/services/`, a private folder per user, so every binary of the account lists the same
+services. The file is named by the BLAKE3 hash of the data folder's canonical path, so a restarted
+service replaces its own, and it is written under a temporary name and renamed. It has the data
+folder, the bound address, the project folder, the token file, the process id, the version and the
+start time, and never the token. A clean exit deletes it. An entry is live only while its data
+folder's lock is held, never by its process id, which can be reused: a reader deletes an entry whose
+lock is free while it holds that lock, so a killed service's entry goes at the next read. `nvs debug
+list` prints each live service's link once the link is checked: the data folder passes the
+ownership check, the token is read from the file the entry names, and `GET /api/service` with that
+token answers that data folder within 2 seconds. With `--json` it prints `url`, `embed`, `project`,
+`data`, `source` and `checked`. A service that cannot bind its address names the service an entry
+lists there.
+
 One service per data folder, because the index has one writer
 (`rule:testing/the-ingester-runs-whether-or-not-anyone-is-looking`). The service holds
 `debug/service.lock` in the data folder for as long as it runs. A server that finds the lock held uses
@@ -29,7 +44,8 @@ operator chooses. The service's local listener, its port and its token are the v
 on `[debug.remote] listen` is the listed keys' alone.
 
 - **Memory:** the service is its own process, so a server holds nothing for it but the child's handle
-  and its pipe. The child spends one thread blocked on its standard input.
+  and its pipe. The child spends one thread blocked on its standard input. Each running service
+  spends one entry file of a few hundred bytes in the user's cache folder, and nothing in memory.
 
 **Declined:**
 - **The service inside the server process.** Ingesting would scan directories and write the index on a

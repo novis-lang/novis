@@ -42,6 +42,13 @@
 //! `413`. `POST /api/replay` sends to the [`super::Target`] the service was given, never to an
 //! address in its body ([`replay`]).
 //!
+//! **`GET /api/service` names this service** to `nvs debug list` ([`super::list`]): the data
+//! folder and the project, behind the token like every other route, and only on the viewer's
+//! listener. It carries no request data.
+//!
+//! **A taken port names the service on it.** When the bind fails and a live entry lists that
+//! address, the error names that service's project and data folder.
+//!
 //! **A request may name a server** (`rule:testing/the-project-lists-its-debug-servers`). On the
 //! viewer's listener, `GET /api/servers` lists the servers the developer reaches, and an `/api/`
 //! route whose query has `remote=` or `group=` is sent there by [`super::remote`] once every
@@ -165,17 +172,19 @@ pub(crate) struct Listen {
     pub(crate) token: Option<std::path::PathBuf>,
 }
 
-/// Binds `listen`, starts the thread that accepts on it, and answers the link to print. The error
-/// is the message to print. `signal` reaches the ingest loop, for `POST /api/index/discard`, and
-/// `target` is where `POST /api/replay` sends.
+/// Binds `listen`, starts the thread that accepts on it, and answers what it bound. The error is
+/// the message to print. `signal` reaches the ingest loop, for `POST /api/index/discard`, and
+/// `target` is where `POST /api/replay` sends. `data` and `project` are the canonical data folder
+/// and the working directory, which `GET /api/service` answers.
 pub(crate) fn start(
     listen: &Listen,
     snapshot: &nvs_config::Snapshot,
     folder: &nvs_config::data::Folder,
+    (data, project): (&std::path::Path, &std::path::Path),
     watermark: Arc<Watermark>,
     signal: crossbeam_channel::Sender<Signal>,
     target: Target,
-) -> Result<String, String> {
+) -> Result<Started, String> {
     let wanted: SocketAddr = listen.addr.parse().map_err(|_| {
         format!(
             "`[debug] listen` is `{}`, and it must be an IP address and a port, \
@@ -183,12 +192,7 @@ pub(crate) fn start(
             listen.addr
         )
     })?;
-    let socket = TcpListener::bind(wanted).map_err(|err| {
-        format!(
-            "the debug viewer cannot listen on `{wanted}`: {err}. \
-             Set another address with `[debug] listen` or `--listen`."
-        )
-    })?;
+    let socket = TcpListener::bind(wanted).map_err(|err| taken(wanted, &err))?;
     let addr = socket.local_addr().map_err(|err| err.to_string())?;
     let index = folder.debug_index();
     let api = Api::open(&index, signal)
@@ -196,6 +200,8 @@ pub(crate) fn start(
     let secure = Secure::load(listen, folder, addr)?;
     super::secure::open_sign_in_log();
     let (link, _) = nvs_config::viewer::links(addr, secure.token());
+    let token_file = secure.token_file().to_path_buf();
+    let service = service_body(data, project);
     let embed_page = Bytes::from(page(&format!("{EMBED}{}", secure.token())));
     let site = Arc::new(Site {
         addr,
@@ -209,12 +215,64 @@ pub(crate) fn start(
         refusals: Throttle::new(Instant::now()),
         captures: Captures::new(folder.run()),
         servers: Some(Servers::new(snapshot)),
+        service: Some(service),
     });
     std::thread::Builder::new()
         .name("nvs-debug-accept".to_owned())
         .spawn(move || accept(&socket, &site))
         .map_err(|err| format!("the debug viewer cannot start: {err}"))?;
-    Ok(link)
+    Ok(Started {
+        addr,
+        link,
+        token_file,
+    })
+}
+
+/// What [`start`] bound: the address, the link to print and the file the token was read from.
+pub(crate) struct Started {
+    pub(crate) addr: SocketAddr,
+    pub(crate) link: String,
+    pub(crate) token_file: std::path::PathBuf,
+}
+
+/// The body of `GET /api/service`: the data folder and the project this service runs for, which
+/// `nvs debug list` compares with the entry it checks.
+fn service_body(data: &std::path::Path, project: &std::path::Path) -> Bytes {
+    let body = serde_json::json!({
+        "data": data.to_string_lossy(),
+        "project": project.to_string_lossy(),
+    });
+    Bytes::from(body.to_string())
+}
+
+/// Why `wanted` cannot be bound: `err`, and the running service an entry lists at that address,
+/// when one does.
+fn taken(wanted: SocketAddr, err: &io::Error) -> String {
+    let running = nvs_config::viewer::services()
+        .map(|dir| nvs_config::viewer::live(&dir))
+        .unwrap_or_default()
+        .into_iter()
+        .find(|entry| same_socket(entry.listen, wanted));
+    match running {
+        Some(entry) => format!(
+            "the debug viewer cannot listen on `{wanted}`: {err}. The `nvs debug` of the project \
+             `{}` uses this address, with the data folder `{}`. Stop that `nvs debug`, or set \
+             another address with `[debug] listen` or `--listen`.",
+            entry.project.display(),
+            entry.data.display()
+        ),
+        None => format!(
+            "the debug viewer cannot listen on `{wanted}`: {err}. \
+             Set another address with `[debug] listen` or `--listen`."
+        ),
+    }
+}
+
+/// Whether a socket bound to `bound` takes the port `wanted` asks for: the same port, and the same
+/// address or an unspecified one on either side.
+fn same_socket(bound: SocketAddr, wanted: SocketAddr) -> bool {
+    bound.port() == wanted.port()
+        && (bound.ip() == wanted.ip() || bound.ip().is_unspecified() || wanted.ip().is_unspecified())
 }
 
 /// `[debug.remote]` as the service reads it, and the files its keys are reloaded from.
@@ -319,6 +377,7 @@ pub(crate) fn start_remote(
         refusals: Throttle::new(Instant::now()),
         captures: Captures::new(folder.run()),
         servers: None,
+        service: None,
     });
     std::thread::Builder::new()
         .name("nvs-debug-remote".to_owned())
@@ -759,6 +818,8 @@ struct Site {
     /// The servers the viewer's listener sends a request to. `None` on a remote listener, which
     /// never sends one on.
     servers: Option<Servers>,
+    /// The body of `GET /api/service`. `None` on a remote listener, which does not answer it.
+    service: Option<Bytes>,
 }
 
 impl Site {
@@ -901,6 +962,16 @@ impl Site {
         {
             if path == "/api/servers" && reads {
                 return api(servers.list(&self.settings));
+            }
+            if path == "/api/service"
+                && reads
+                && let Some(body) = &self.service
+            {
+                return with(
+                    StatusCode::OK,
+                    "application/json",
+                    Body::Bytes(Some(body.clone())),
+                );
             }
             match Aim::of(query) {
                 Ok(Aim::Local) => {}

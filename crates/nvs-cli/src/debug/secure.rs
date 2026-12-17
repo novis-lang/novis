@@ -55,6 +55,7 @@ use super::listen::Listen;
 pub(crate) struct Secure {
     tls: Option<Arc<rustls::ServerConfig>>,
     token: String,
+    token_file: PathBuf,
     cookie: String,
 }
 
@@ -88,7 +89,7 @@ impl Secure {
             }
             Some(Arc::new(config))
         };
-        let token = token(listen, &own_token)?;
+        let (token, token_file) = token_and_file(listen, &own_token)?;
         // `__Host-` makes the browser keep the cookie only when it is `Secure`, so it needs TLS.
         // A browser sends a loopback cookie to every port of the address, so the port is in its
         // name, and two services on one address do not replace each other's cookie.
@@ -96,7 +97,17 @@ impl Secure {
             Some(_) => "__Host-nvs-debug".to_owned(),
             None => format!("nvs-debug-{}", addr.port()),
         };
-        Ok(Self { tls, token, cookie })
+        Ok(Self {
+            tls,
+            token,
+            token_file,
+            cookie,
+        })
+    }
+
+    /// The file the token was read from, which the service's entry names.
+    pub(crate) fn token_file(&self) -> &Path {
+        &self.token_file
     }
 
     /// The TLS configuration, off loopback.
@@ -134,7 +145,14 @@ impl Secure {
 /// `nvs debug link` and the language server read it the same way, so every link is the one the
 /// service admits.
 pub(crate) fn token(listen: &Listen, own: &Path) -> Result<String, String> {
-    nvs_config::viewer::token(given(listen.token.as_deref(), "token_file").as_deref(), own)
+    token_and_file(listen, own).map(|(token, _)| token)
+}
+
+/// [`token`], and the file it was read from.
+fn token_and_file(listen: &Listen, own: &Path) -> Result<(String, PathBuf), String> {
+    let named = given(listen.token.as_deref(), "token_file");
+    let token = nvs_config::viewer::token(named.as_deref(), own)?;
+    Ok((token, named.unwrap_or_else(|| own.to_owned())))
 }
 
 /// `path` when it is set and its file exists. A set path whose file does not exist is
