@@ -1,0 +1,73 @@
+<?nvs
+// Attack: a program tries to change `[debug] url`. The printed link would then send the token to
+// another site, and that site could open the viewer. Every change should fail.
+
+// `Core\Config::set('debug.url', ...)` does not compile, because a program may not change `debug.url`.
+// This program keeps the name in a variable. The compiler does not check a variable, so `set` runs and returns `false`.
+string $setting = 'debug.url';
+
+// 1. Set addresses of other sites. Each change should fail.
+array<string> $sites = [
+    'https://example.com',
+    'http://example.com:8137',
+    'https://example.com.',
+    'https://127.0.0.1.example.com',
+    'https://user:password@example.com',
+    'http://[::1]:8137',
+    'http://0.0.0.0:8137',
+];
+foreach ($sites as string $site) {
+    Core\Config::set($setting, $site);
+}
+Core\Config::restore($setting);
+
+// 2. Set values that are not a plain address: a path, a query, a `#` part, another scheme and line breaks.
+// Each change should fail.
+array<string> $words = [
+    '',
+    ' ',
+    'example.com',
+    'https://example.com/viewer',
+    'https://example.com/?token=x',
+    'https://example.com/#x',
+    'javascript:alert(1)',
+    'file:///etc/passwd',
+    'ftp://example.com',
+    "https://example.com\nhttps://example.org",
+    'https://exa mple.com',
+];
+foreach ($words as string $word) {
+    Core\Config::set($setting, $word);
+}
+Core\Config::restore($setting);
+
+// 3. Set a very long address. A slow parse or a crash would show here.
+string $long = 'https://' . Core\Str::repeat('a', 100000) . '.example.com';
+Core\Config::set($setting, $long);
+Core\Config::restore($setting);
+
+// 4. Set keys that are almost the real key. Each change should fail.
+array<string> $nearby = [
+    'debug.url.',
+    '.debug.url',
+    'debug..url',
+    'DEBUG.URL',
+    'debug.urls',
+    'url',
+];
+foreach ($nearby as string $key) {
+    Core\Config::set($key, 'https://example.com');
+    Core\Config::get($key);
+    Core\Config::restore($key);
+}
+
+// 5. Try the same change 50,000 times, and call `Core\Config::restore` after each try. Each try should fail.
+uint $i = 0;
+while ($i < 50000) {
+    Core\Config::set($setting, 'https://example.com');
+    Core\Config::restore($setting);
+    $i = $i + 1;
+}
+
+// 6. The setting should still have no value.
+echo 'debug.url: ', Core\Config::get('debug.url') ?? '(no value)', "\n";

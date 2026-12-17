@@ -471,6 +471,7 @@
 # The value is `http://` or `https://`, a host name and an optional port, with no path.
 # For a container that publishes port 8137 as port 9137 on your computer:
 # `url = "https://localhost:9137"`, with `listen = "0.0.0.0:8137"`.
+# `nvs debug list` on your computer reads this setting and tests the address.
 #url = "https://debug.example.com"     # default: the link uses `listen`; restart required
 
 # The path of your own certificate file for HTTPS. `nvs debug` uses HTTPS when `listen` is not a
@@ -483,9 +484,9 @@
 # created.
 #tls_key_file = "/etc/novis/debug.key"  # example; restart required
 # The path of your own file that contains the token. The debug viewer always needs a token.
-# Without this setting, `nvs debug` creates one in `debug/` in the data folder. The link that
-# `nvs debug` prints contains the token, so open that link in your browser. If the file does not
-# exist, `nvs debug` prints a warning and uses the token it created.
+# Without this setting, Novis creates one token for your user account. Every `nvs debug` you run
+# uses it. `nvs debug open` signs your browser in with the token. If the file does not exist,
+# `nvs debug` prints a warning and uses the token it created.
 #token_file = "/etc/novis/debug.token"  # example; restart required
 
 [debug.remote]
