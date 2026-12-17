@@ -21,9 +21,9 @@
 //! | `lower` | each lowering of the program into IR, the lowering's reuse of stored parts included |
 //! | `warm` | the look in the store for the unit's whole list before any code is generated (`per_file::warm_list`) |
 //! | `codegen` | the code generator, its declarations included, without the placement inside it |
-//! | `pieces` | the code of every function gathered for placement: the index of the kept pieces, a copy of each reused piece, and the literals (`per_file::compile_and_store`) |
+//! | `pieces` | the code of every function gathered for placement: the index of the kept pieces, each reused piece shared under its name, and the last compile's literals (`per_file::compile_and_store`) |
 //! | `place` | placing a unit's code, from the store or the code generator (`crate::cache::per_file`'s `place` and `place_files`) |
-//! | `kept` | the kept pieces a placement builds for the next compile (`per_file`'s `Kept::of`), with the copies of the layouts and literals it keeps |
+//! | `kept` | the kept pieces a placement builds for the next compile (`per_file`'s `Kept::of`), with the copy of the layouts it keeps |
 //! | `pending` | the store entries, list and hint encoded for a write after the swap (`per_file`'s `prepare`) |
 //! | `bind` | the unit built from its placed code: the method tables, the entry and shape maps and the class descriptions (`nvs_codegen`'s `into_unit`) |
 //! | `parts` | the lowered parts kept for the next compile and the part records prepared for the store (`Kept::keep_lowering` and `record::prepare_parts`) |

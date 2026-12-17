@@ -228,9 +228,10 @@ impl Pending {
 /// process start, never correctness.
 ///
 /// **And what decides each function's key:** its [`nvs_codegen::pieces::Record`], so the next
-/// compile emits only the functions whose lowered IR or read declarations moved, and the literals
-/// the code reaches, which a function that is not emitted does not write again. **Memory:** 64
-/// bytes and the emit's reads per function, and one copy of the literals, per loaded program.
+/// compile emits only the functions whose lowered IR or read declarations moved. **Memory:** 64
+/// bytes and the emit's reads per function, per loaded program. The literals the code reaches,
+/// which a function that is not emitted does not write again, are each placed file's
+/// ([`FileCode::literals`]), so keeping them builds nothing.
 ///
 /// **And what each file lowers to:** its stubs ([`nvs_ir::lower::Reusable`]) under the key its
 /// lowering read, so the next compile lowers only the files whose key moved. A stub is its
@@ -251,7 +252,6 @@ pub(crate) struct Kept {
     pieces: FxHashSet<ByName>,
     entries: FxHashSet<Digest>,
     records: nvs_codegen::pieces::Records,
-    literals: FxHashMap<[u8; 32], LiteralPiece>,
     reusable: nvs_ir::lower::Reusable,
     layouts: nvs_codegen::pieces::Layouts,
     placement: Placement,
@@ -259,12 +259,12 @@ pub(crate) struct Kept {
 
 impl Kept {
     /// The pieces `pieces` gives, by name, in the store's entries `entries`, with each function's
-    /// record, the literals the pieces reach, each class's layout and the unit's placement.
+    /// record, each class's layout and the unit's placement, which has the literals the pieces
+    /// reach.
     fn of(
         pieces: impl IntoIterator<Item = Arc<Piece>>,
         entries: FxHashSet<Digest>,
         records: nvs_codegen::pieces::Records,
-        literals: FxHashMap<[u8; 32], LiteralPiece>,
         layouts: nvs_codegen::pieces::Layouts,
         placement: Placement,
     ) -> Self {
@@ -273,7 +273,6 @@ impl Kept {
             pieces: pieces.into_iter().map(ByName).collect(),
             entries,
             records,
-            literals,
             reusable: nvs_ir::lower::Reusable::default(),
             layouts,
             placement,
@@ -303,6 +302,14 @@ impl Kept {
     #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
         self.pieces.len()
+    }
+
+    /// Every literal the kept code reaches, by file: a literal two files reach comes twice.
+    fn literals(&self) -> impl Iterator<Item = &LiteralPiece> {
+        self.placement
+            .files
+            .values()
+            .flat_map(|code| code.literals.iter())
     }
 
     /// The piece kept under `name`.
@@ -1088,6 +1095,11 @@ pub(crate) struct FileCode {
     /// none of their literals. **Memory:** one pointer per function. The pieces are the kept
     /// code's, so they are shared with it while the program is loaded.
     pieces: Box<[Arc<Piece>]>,
+    /// The literals its functions reach, each once, in the order they are placed. The next
+    /// compile takes a function it does not emit with these, so a kept file's literals are
+    /// found without a walk of its relocations. **Memory:** one record per literal, whose bytes
+    /// are shared, freed with the mapping.
+    literals: Box<[LiteralPiece]>,
     /// [`content_of`] the file, its key in [`Placement::files`].
     content: [u8; 32],
 }
@@ -1267,7 +1279,7 @@ fn still_placed(moving: &[(String, usize)], resolve: &dyn Fn(&str) -> Option<*co
 /// `all`.
 fn literals_reached<'a>(
     functions: &[(usize, &str, &Piece)],
-    all: &FxHashMap<[u8; 32], &'a LiteralPiece>,
+    all: &'a FxHashMap<[u8; 32], LiteralPiece>,
 ) -> Vec<&'a LiteralPiece> {
     let mut seen = FxHashSet::default();
     let mut out = Vec::new();
@@ -1287,7 +1299,7 @@ fn literals_reached<'a>(
         let Some(literal) = all.get(digest) else {
             continue;
         };
-        out.push(*literal);
+        out.push(literal);
         for reloc in literal.relocs.iter().rev() {
             if let Target::Literal(next) = &reloc.target {
                 queue.push(next);
@@ -1350,7 +1362,7 @@ fn file_of(program: &nvs_ir::Program, index: usize) -> Option<nvs_diagnostics::S
 pub(crate) fn place_files(
     program: &nvs_ir::Program,
     functions: Vec<(usize, &str, &Arc<Piece>)>,
-    literals: &[&LiteralPiece],
+    every_literal: &FxHashMap<[u8; 32], LiteralPiece>,
     resolve: &dyn Fn(&str) -> Option<*const u8>,
     fixed: &dyn Fn(&str) -> bool,
     built: &dyn Fn(&Piece) -> bool,
@@ -1392,17 +1404,6 @@ pub(crate) fn place_files(
     let resolve: &dyn Fn(&str) -> Option<*const u8> = &with_lines;
     let mut placement = Placement::after(prior);
     let shareable = prior.filter(|prior| prior.generation == placement.generation);
-    // Built for the first file placed anew: a kept file reads no literal.
-    let all_literals: std::cell::OnceCell<FxHashMap<[u8; 32], &LiteralPiece>> =
-        std::cell::OnceCell::new();
-    let every_literal = || {
-        all_literals.get_or_init(|| {
-            literals
-                .iter()
-                .map(|literal| (literal.digest, *literal))
-                .collect()
-        })
-    };
     let generation = placement.generation;
     let mut files = Vec::new();
     let mut placed = 0;
@@ -1453,7 +1454,7 @@ pub(crate) fn place_files(
                 .iter()
                 .map(|(index, name, piece)| (*index, *name, &***piece))
                 .collect();
-            literals = literals_reached(&file, every_literal());
+            literals = literals_reached(&file, every_literal);
             let content = content_of(&file, &literals);
             let kept = shareable
                 .and_then(|prior| prior.files.get(&content))
@@ -1470,7 +1471,7 @@ pub(crate) fn place_files(
                     .iter()
                     .map(|(index, name, piece)| (*index, *name, &***piece))
                     .collect();
-                let reached = literals_reached(&file, every_literal());
+                let reached = literals_reached(&file, every_literal);
                 (file, reached)
             } else {
                 (file, literals)
@@ -1522,6 +1523,7 @@ pub(crate) fn place_files(
                 moving,
                 lines,
                 pieces: arcs.iter().map(|(_, _, piece)| Arc::clone(piece)).collect(),
+                literals: literals.iter().map(|literal| (*literal).clone()).collect(),
                 content,
             })
         };
@@ -1678,10 +1680,14 @@ pub(crate) fn warm_list(
             .collect();
         let functions = in_program_order(program, &pieces)?;
         let process = this_process(&descriptors);
+        let by_digest: FxHashMap<[u8; 32], LiteralPiece> = literals
+            .iter()
+            .map(|literal| (literal.digest, (*literal).clone()))
+            .collect();
         let (loaded, placement) = place_files(
             program,
             functions,
-            &literals,
+            &by_digest,
             &|name| process.resolve(name),
             &|name| process.fixed(name),
             &|_| false,
@@ -1720,10 +1726,6 @@ pub(crate) fn warm_list(
     // next compile emits only the functions whose IR or reads moved. Records that are missing or
     // do not decode cost the emit of each function once, never correctness.
     let kept = if let Some(layouts) = layouts {
-        let literals = literals
-            .iter()
-            .map(|literal| (literal.digest, (*literal).clone()))
-            .collect();
         let records = cache
             .load(records_key(key, cache.env()))
             .and_then(|found| decode_records(found.payload()))
@@ -1733,7 +1735,6 @@ pub(crate) fn warm_list(
             arcs,
             keys.into_iter().collect(),
             records,
-            literals,
             layouts,
             placement.unwrap_or_default(),
         ))
@@ -1817,20 +1818,15 @@ pub(crate) fn compile_and_store(
     .map_err(|_| 0_usize)?;
     let pieces = crate::steps::start(crate::steps::Step::Pieces);
     // A function that was not emitted wrote none of its literals, so they come from the last
-    // compile's: the code kept, or the store's entries the hint named.
-    let last = kept.map_or_else(
-        || {
-            held.iter()
-                .flat_map(|entry| &entry.literals)
-                .map(|literal| (&literal.digest, literal))
-                .collect::<Vec<_>>()
-        },
-        |kept| kept.literals.iter().collect(),
+    // compile's: each file of the code kept, or the store's entries the hint named.
+    let last: Vec<&LiteralPiece> = kept.map_or_else(
+        || held.iter().flat_map(|entry| &entry.literals).collect(),
+        |kept| kept.literals().collect(),
     );
-    for (digest, literal) in last {
+    for literal in last {
         compiled
             .literals
-            .entry(*digest)
+            .entry(literal.digest)
             .or_insert_with(|| literal.clone());
     }
     let records = std::mem::take(&mut compiled.records);
@@ -1900,7 +1896,13 @@ pub(crate) fn compile_and_store(
         .map(|(index, (function, piece))| (index, &*function.name, piece))
         .collect();
     let all: Vec<&Piece> = owned.iter().map(|piece| &**piece).collect();
-    let literals = compiled.literals_for(&all);
+    // Code placed per source file finds each file's literals as it places it, and a kept file
+    // has its own, so only one mapping walks every function's relocations for them.
+    let literals = if keep {
+        Vec::new()
+    } else {
+        compiled.literals_for(&all)
+    };
     let process = this_process(&descriptors);
     let resolve = |name: &str| process.resolve(name);
     drop(pieces);
@@ -1909,7 +1911,13 @@ pub(crate) fn compile_and_store(
         let fixed = |name: &str| process.fixed(name);
         let is_built = |piece: &Piece| built.contains(&std::ptr::from_ref(piece).addr());
         let (loaded, placement) = place_files(
-            program, functions, &literals, &resolve, &fixed, &is_built, prior,
+            program,
+            functions,
+            &compiled.literals,
+            &resolve,
+            &fixed,
+            &is_built,
+            prior,
         )
         .map_err(|_| done)?;
         (loaded, Some(placement))
@@ -1964,15 +1972,10 @@ pub(crate) fn compile_and_store(
     });
     let kept = layouts.map(|layouts| {
         let _kept = crate::steps::start(crate::steps::Step::Kept);
-        let literals = literals
-            .iter()
-            .map(|literal| (literal.digest, (*literal).clone()))
-            .collect();
         Kept::of(
             owned,
             known,
             records,
-            literals,
             layouts,
             placement.unwrap_or_default(),
         )
