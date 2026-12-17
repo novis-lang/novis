@@ -881,29 +881,52 @@ entry (`nvs_types::KeptLayouts`), so a body edit lays out no class, and puts `la
 and `cloned` on the count line. Of the check `back`, `layouts` is green; `declared=48` and
 `cloned=20` at 20 files are red until their items land. The kept layouts' bytes are unmeasured.
 
-**start_cost is red on HEAD; "nightly covered" was wrong.** The cold code call makes 164,551
-allocations (4.11 per token, bound 4.0) and peaks at 62.05 bytes per source byte (bound 59.5) on
-Windows. A bisect found two steps since the bound: `de8ac0986f` (159,415 → 160,662) and, one
-step short, `bf7e8f0a04` or `e4399104e9` (→ 164,591). `bf7e8f0a04` states that cost. Both are
-read-recording correctness fixes. Find the reads `nvs code refs` records and never uses; if all
-are needed, restate the bound with these figures and commits as its reason.
+**start_cost is green again (`4e44743ab8`).** The nightly's Windows `tests 2/3` and macOS
+`tests` reds were both `a_cold_code_call_on_a_large_program_stays_within_its_counted_work`.
+A probe that switched off one recorded table at a time found the deprecation table's reads
+built a `Member` (two `String`s for a parameter) per lookup: 2,750 allocations. A read now
+records a borrowed `MemberRef`, and `Uses::class_text` shares its name per thread. That took
+the call from 164,560 to 161,454 allocations. The rest are reads a record needs, so
+`CODE_ONE_WORKER` is restated at 4.1 per token and a 68.3 peak, with the commits as its reason.
+The nightly's Windows `conformance 1/2` timeout is the same run the note below already records
+(it tested `b0e86ef`), not a second one.
 
 Stage 4's byte probe: `nvs_runtime::budget::thread_live_bytes` around a `take` and `drop`. Other
 sessions write in `parse_cache.rs`, `emit.rs` and `nvs-runtime/src/source.rs`: stage only yours.
 
 ### Next
 
-First the start_cost repair above (`crates/nvs-cli/tests/start_cost.rs:493`, `CODE_ONE_WORKER`;
-the recording is `nvs_hir::uses::record_read` and `nvs_types`'s alias and attribute tables).
-Then stage 5, in its item order. Re-find each anchor with `bun nv peek --locate <symbol>` first:
+Stage 5, in its item order. Re-find each anchor with `bun nv peek --locate <symbol>` first.
+What this session read for the two code items:
 
-- [ ] `crates/nvs-codegen/src/lib.rs:3781` (`declare_all`, `Kind::Declared` counted in its loop):
+- [ ] `crates/nvs-codegen/src/lib.rs:3782` (`declare_all`, `Kind::Declared` counted in its loop):
   declare only the functions the round emits and their callees. 48 are declared at 20 files.
+  Every reader of the tables it fills must take a lazy declaration: `emit.rs:488`
+  (`self.functions.get(name)` in a call's emit), `emit.rs:419` (`Read::Function { declared }`,
+  a recorded read: whether a name is declared is part of a body's key, so "declared" must keep
+  meaning "the program has it", not "this round declared it"), `lib.rs:1219` (`shapes` arity),
+  and the finished unit's `functions`/`shapes`/`debug_slots` (`lib.rs:4387`, `:4419`, `:4457`,
+  read by name at run time, so a reused function the unit never declared must still be found
+  there: through the placed piece's own map). The design to try: declare a function on its first
+  lookup from an emitted body or from the finished unit's lookup, from an index of
+  `program.functions` by name. `emit.rs` has another session's uncommitted edits, so take
+  this item once that session has committed, or take the reuse item first.
 - [ ] `crates/nvs-ir/src/lower/reuse.rs:444` (`reuse`, `Kind::Cloned` counted where
-  `self.files.get(key).cloned()`): share the reused parts (`Arc<FilePart>`) and clone none.
-- [ ] `crates/nvs-codegen/src/lib.rs:2283` (`Classes::build`): measure the descriptors' time
-  with `bun nv serve-mem --copies 16 --mode development --edit comment --served 3 --steps`
-  (its `codegen` step) and drop the item if under 5 ms.
+  `self.files.get(key).cloned()`): share the reused parts and clone none. `link`
+  (`lower/mod.rs:1944`) takes `Vec<FilePart>` by value and moves each part's functions into
+  `Program::functions: Vec<Function>`, so sharing reaches the program's function list. Two ways:
+  `Program::functions` holds the stubs shared (a `Function` whose stub record is an `Arc`, so a
+  stub costs a pointer copy, and the count moves to "parts cloned whole"), or `link` takes
+  `&FilePart` for a kept part and builds each stub `Function` from the shared record. Pick the
+  one that leaves `Function`'s users unchanged; count a clone of a whole part only.
+- [ ] `crates/nvs-codegen/src/lib.rs:2283` (`Classes::build`): measured on HEAD with
+  `bun nv serve-mem --copies 16 --mode development --edit comment --served 3 --steps`:
+  served median 944 ms; steps `front=94.2 check=68.0 layout=0.6 lower=37.6 codegen=112.0
+  pieces=153.1 place=215.7 bind=39.9 parts=24.9 manifest=19.3`, round `stat=28.6
+  compile=848.2 after=126.7 rewatch=27.5`. `codegen` holds `declare_all`, the descriptors
+  and the emit together, so the descriptors' share is unknown. Split `codegen` into `classes`
+  and `declare` steps in `crates/nvs-cli/src/steps.rs`'s step timer first, then drop the item
+  if `classes` is under 5 ms. `pieces` and `place` are stage 6's and are the largest steps.
 - [ ] `crates/nvs-lsp/src/graph.rs:218` (`Graph::layouts`): measure the kept layouts' bytes at 16
   copies and write them into the reload rule's *Memory* bullet, then `bun nv rules --render`.
 - [ ] `crates/nvs-cli/tests/incremental_reload.rs:1640`: then `cargo test --test

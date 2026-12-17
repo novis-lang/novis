@@ -32,6 +32,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
   63 commits had passed since its bound was set. A script under `.agent-tmp/` that builds, runs
   the one test and logs its count named two steps in about an hour. See
   `crates/nvs-cli/tests/start_cost.rs`, `CODE_ONE_WORKER`.
+- **Find which recorded table costs allocations by switching one table off per run.** In
+  `edit-served-in-200ms` stage 5, a temporary `option_env!("NVS_PROBE_OFF")` test in
+  `nvs_hir::uses::record_read` gave each `Table`'s share in eight short runs. It found 2,750 of
+  the 5,400 new allocations in the deprecation table's `Member` copies. `env::var` in that
+  function allocates on every read and spoils the count. See `crates/nvs-hir/src/uses.rs`.
 - **Bisect untimed step time with markers around whole regions in one run, not one guessed
   helper per run.** In `edit-served-in-200ms` stage 2, each `serve-mem --steps --linux` run costs
   a ten-minute release build in WSL, and three runs timed helpers that held under 1 ms each. One
