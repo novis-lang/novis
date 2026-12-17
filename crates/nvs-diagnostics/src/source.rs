@@ -550,27 +550,36 @@ pub fn span_text(src: &SourceFile, span: Span) -> &str {
     src.span_text(span).unwrap_or_default()
 }
 
-/// The form a path is keyed and compared under.
+/// The form a path is keyed and compared under, for a file that exists and for
+/// one that does not.
 ///
-/// `std::fs::canonicalize` where the path resolves, and the path itself where
-/// it does not, since a buffer for a file nobody has saved yet still needs a
-/// key. One function because two would disagree the first time one was handed
+/// `std::fs::canonicalize` where the path resolves. Where it does not, the
+/// [`folder_key`]: the nearest folder that resolves, with the rest of the path
+/// joined to it. That is the key the file had while it existed and the key it
+/// gets once it is created. So a read recorded before a file was deleted, or
+/// before it was written, is found under the key of the change that names it,
+/// and a buffer for a file nobody has saved yet keeps its key once saved. On
+/// Windows a resolved path carries `\\?\` and the case of its folders on disk,
+/// so the path as written would be a second key for the same file.
+///
+/// One function because two would disagree the first time one was handed
 /// `./b.nvs` and the other `/home/x/b.nvs`: `nvs-hir`'s graph walk
 /// canonicalizes every `require` target before it loads it, so an overlay
-/// registered under the path an editor sent would never be found.
+/// registered under the path an editor sent would never be found. **Cost:**
+/// one `canonicalize`, and for a path that does not resolve one more per
+/// missing folder on the way.
 #[must_use]
 pub fn canonical_key(path: &Path) -> PathBuf {
-    resolved_key(path).unwrap_or_else(|| path.to_path_buf())
+    resolved_key(path).unwrap_or_else(|| folder_key(path))
 }
 
-/// The [`canonical_key`] a file that does not resolve had while it existed:
-/// the nearest folder on its way that resolves, with the rest of the path
-/// joined to it, and the path itself where no folder resolves.
+/// The [`canonical_key`] of a path that does not resolve: the nearest folder
+/// on its way that resolves, with the rest of the path joined to it, and the
+/// path itself where no folder resolves.
 ///
-/// A reader that keyed a file while it existed finds a deleted file under
-/// this key. On Windows a resolved path carries `\\?\`, so the path alone is
-/// a second key for the same file. Cost: one `canonicalize` per missing
-/// folder on the way.
+/// A caller that has already learned the path does not resolve, from
+/// [`resolved_key`], takes this for its key. Cost: one `canonicalize` per
+/// missing folder on the way.
 #[must_use]
 pub fn folder_key(path: &Path) -> PathBuf {
     let mut rest = Vec::new();

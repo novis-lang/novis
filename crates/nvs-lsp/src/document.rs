@@ -254,12 +254,12 @@ pub(crate) fn key_of(path: &Path) -> PathBuf {
             return key.clone();
         }
         // A path that does not resolve is not kept: it may be a file that
-        // does not exist yet, whose key changes when it is created. A path
-        // that resolves names a file that exists, so it is kept, and so is
-        // its key, as its own key. On Linux and macOS the two are often the
-        // same path.
+        // does not exist yet, and its folders may be created later, which
+        // moves its key. A path that resolves names a file that exists, so it
+        // is kept, and so is its key, as its own key. On Linux and macOS the
+        // two are often the same path.
         let Some(key) = nvs_diagnostics::resolved_key(path) else {
-            return path.to_path_buf();
+            return nvs_diagnostics::folder_key(path);
         };
         keys.insert(path.to_path_buf(), key.clone());
         keys.insert(key.clone(), key.clone());
@@ -649,7 +649,9 @@ impl Documents {
         self.raise();
         let path = path_of(&uri);
         let resolved = path.as_deref().and_then(nvs_diagnostics::resolved_key);
-        let key = resolved.clone().or_else(|| path.clone());
+        let key = resolved
+            .clone()
+            .or_else(|| path.as_deref().map(nvs_diagnostics::folder_key));
         if let Some(key) = &key {
             self.survey_around(key);
         }
@@ -1142,7 +1144,7 @@ impl Documents {
     }
 
     /// Every open document whose last analysis read `key`, or a path under
-    /// it, sorted by URI. `key` is a [`crate::index::read_key`], so a file
+    /// it, sorted by URI. `key` is a `canonical_key`, so a file
     /// that is gone and a file that was never there are found as they were
     /// recorded ([`crate::index::reads_under`]). A folder's key finds every
     /// path under it, because a watcher names a renamed folder and not the
@@ -1608,13 +1610,15 @@ impl Analysed {
 
     /// The path of every file this analysis depends on: the graph it read,
     /// entry first, then each file it borrowed an `autoload` declaration from,
-    /// each `package.toml` it read, and each path a doc tag of the entry
-    /// looked for, as [`crate::index::read_key`] keys it.
+    /// each `package.toml` it read, each path a doc tag of the entry looked
+    /// for, and each file the walk looked for and did not find, such as a
+    /// `require` target that is missing, each as `canonical_key` keys it.
     ///
     /// This is what [`Documents::record_graph`] is handed: a file with no path
-    /// cannot be edited, so it cannot be what a later change names. A doc tag
-    /// of another file of the graph is not here, because the entry's
-    /// diagnostics do not read it.
+    /// cannot be edited, so it cannot be what a later change names. A missing
+    /// file is under the key it has once it is created, so the change that
+    /// creates it finds this analysis. A doc tag of another file of the graph
+    /// is not here, because the entry's diagnostics do not read it.
     pub fn files(&self) -> impl Iterator<Item = PathBuf> {
         self.loaded
             .iter()
@@ -1625,8 +1629,9 @@ impl Analysed {
                 self.module
                     .doc_targets
                     .reads_in(self.entry)
-                    .map(|path| crate::index::read_key(path)),
+                    .map(|path| canonical_key(path)),
             )
+            .chain(self.map.missed().iter().map(|path| canonical_key(path)))
     }
 
     /// Whether the entry declares no `autoload` map and reports a name another

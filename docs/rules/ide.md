@@ -2271,11 +2271,21 @@ over the same paths. It is the `notify` crate, with the event rules of
 configuration input the index records, such as an included settings file, and a folder that was created,
 renamed or deleted outside `target`, `vendor` and a dot-folder. A burst is deduplicated through a set.
 
+**A read and the change that names it are keyed by one function.** Every path the server keeps a read
+under, and every watched change it matches against those reads, is under `nvs_diagnostics::canonical_key`:
+the canonical path where the file exists, and where it does not, the nearest folder that resolves with the
+rest of the path joined (`folder_key`). So a deleted file keeps the key it had, and a file not yet created
+already has the key it will have. On Windows a canonical path carries `\\?\` and the case of its folders
+on disk, so the path as written would be a second key for one file. The graph of an open document, the
+index's reads, its configuration inputs and doc-tag paths, the open buffers' keys and a change's key are
+all made by it. Each file a walk looked for and did not find, such as a missing `require` target, is in
+the open document's graph under that key, so the change that creates it publishes the document again.
+Cost: for a path that does not resolve, one more `canonicalize` per missing folder on its way.
+
 **Each path a doc tag looked for is watched too.** A `@see` file target, a `@see` anchor and an
 `@example` path are checked against the disk (`nvs_hir::DocTargets::reads_in`), whether a file was there
-or not, and they may name any file of the project. Each indexed file keeps those paths, under the key
-`read_key` gives (its canonical path, or the nearest folder that resolves with the rest joined), with what
-was there (`Indexed::docs`). The server registers one watcher per such path under a registration of its
+or not, and they may name any file of the project. Each indexed file keeps those paths, under their
+`canonical_key`, with what was there (`Indexed::docs`). The server registers one watcher per such path under a registration of its
 own, and registers again whenever the set moves (`DocWatch`). Its own watcher counts the same paths.
 A change to one queues again only the indexed files whose tags named it and whose record read other
 bytes (`SymbolIndex::doc_moved`), and publishes the open documents whose analysis read it

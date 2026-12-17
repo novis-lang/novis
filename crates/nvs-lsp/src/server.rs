@@ -5455,7 +5455,7 @@ fn changed_docs(
         read |= index.doc_moved(&path);
         let source = path.extension().is_some_and(|ext| ext == "nvs");
         if !source || !path.exists() {
-            let open = documents.reading(&crate::index::read_key(&path));
+            let open = documents.reading(&canonical_key(&path));
             read |= !open.is_empty();
             readers.extend(open.into_iter().cloned());
         }

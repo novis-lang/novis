@@ -260,6 +260,12 @@ fn read_tree(files: Vec<PathBuf>) -> KeptTree {
 /// The extension paths are the tree's `[[extension]]` entries, which an
 /// `[[app]]` block does not change. A tree is read once per list of root
 /// files, so many directories that share one `nvs.toml` read it once.
+///
+/// Each path is under its `nvs_diagnostics::canonical_key`, the key a watched
+/// change to it is matched under, whether the file exists or not. The tree
+/// asks about a path as it was written or joined, so one file may be asked
+/// about twice in two forms, and it is one input. **Cost:** one
+/// `canonicalize` per path, and one per missing folder on its way.
 pub(crate) fn inputs<'a>(
     dirs: impl Iterator<Item = &'a Path>,
     data: Option<&Path>,
@@ -301,6 +307,9 @@ pub(crate) fn inputs<'a>(
         }
     }
     found
+        .iter()
+        .map(|path| nvs_diagnostics::canonical_key(path))
+        .collect()
 }
 
 /// [`Unowned`], and every path it was asked about.

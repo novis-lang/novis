@@ -629,7 +629,7 @@ pub(crate) struct Indexed {
     pub(crate) linked: Vec<Linked>,
     /// Each path a `@see` file target or an `@example` written here looked
     /// for, whether a file was there or not (`nvs_hir::DocTargets::reads_in`),
-    /// under its [`read_key`] and with what was there when the check read it,
+    /// under its [`canonical_key`] and with what was there when the check read it,
     /// sorted and each once. A tag's diagnostic reads that file, so a change
     /// to it queues this file again ([`SymbolIndex::doc_moved`]), and a load
     /// that finds it moved does too. **Memory:** one path and 33 bytes per
@@ -1756,16 +1756,9 @@ impl SymbolIndex {
     /// documents' analyses alone: in a library many programs read, every
     /// program and test is a reader of every file.
     pub fn refresh(&mut self, documents: &Documents, changed: &Path) -> Refreshed {
-        // A deleted file is found under the key it had while it existed. A
-        // buffer for a file nobody saved keeps the path as its key.
-        let key = nvs_diagnostics::resolved_key(changed).unwrap_or_else(|| {
-            let gone = nvs_diagnostics::folder_key(changed);
-            if self.files.contains_key(&gone) || !self.readers_of(&gone).is_empty() {
-                gone
-            } else {
-                changed.to_path_buf()
-            }
-        });
+        // A deleted file is found under the key it had while it existed, and
+        // a buffer for a file nobody saved under the key it has once saved.
+        let key = canonical_key(changed);
         self.change += 1;
         // An entry that panicked on a worker recorded no reads, so it is no
         // reader of its own file. Its file changed, so it waits again.
@@ -3571,8 +3564,7 @@ impl SymbolIndex {
         root: Option<&Path>,
         folder: &Path,
     ) -> Vec<PathBuf> {
-        let key = nvs_diagnostics::resolved_key(folder)
-            .unwrap_or_else(|| nvs_diagnostics::folder_key(folder));
+        let key = canonical_key(folder);
         let mut found: BTreeSet<PathBuf> = self
             .files
             .keys()
@@ -3621,12 +3613,11 @@ impl SymbolIndex {
     /// configuration tree per folder with an entry, and the analysis of every
     /// entry that reads it, at the idle turns that follow.
     pub fn input_moved(&mut self, path: &Path) -> bool {
-        let key = read_key(path);
+        let key = canonical_key(path);
         let folder = key.parent().map(Path::to_path_buf);
-        let names = |inputs: &dyn Fn(&Path) -> bool| {
-            inputs(&key) || inputs(path) || folder.as_deref().is_some_and(inputs)
-        };
-        if !self.names_input(path) {
+        let names =
+            |inputs: &dyn Fn(&Path) -> bool| inputs(&key) || folder.as_deref().is_some_and(inputs);
+        if !names(&|one| self.inputs.contains_key(one)) {
             return false;
         }
         let mut by_folder: BTreeMap<PathBuf, Vec<PathBuf>> = BTreeMap::new();
@@ -3660,12 +3651,13 @@ impl SymbolIndex {
 
     /// Whether `path` is one of the index's configuration inputs, or a file in
     /// an included folder ([`input_moved`](Self::input_moved) says what one
-    /// is). **Cost:** one `canonicalize` of `path`.
+    /// is). Each input is kept under its [`canonical_key`]
+    /// (`crate::tree_cache::inputs`), and `path` is matched under its own.
+    /// **Cost:** one `canonicalize` of `path`.
     #[must_use]
     pub fn names_input(&self, path: &Path) -> bool {
-        let key = read_key(path);
+        let key = canonical_key(path);
         self.inputs.contains_key(&key)
-            || self.inputs.contains_key(path)
             || key
                 .parent()
                 .is_some_and(|folder| self.inputs.contains_key(folder))
@@ -3693,11 +3685,11 @@ impl SymbolIndex {
     /// record read them queues nothing, as a watcher's second event for one
     /// write does not. An open document that read it is queued too, so its
     /// record holds the new diagnostics, and the server publishes it from its
-    /// own analysis. **Cost:** one [`read_key`], one read and hash of each
+    /// own analysis. **Cost:** one [`canonical_key`], one read and hash of each
     /// path under it that a file read, and the analysis of each reader whose
     /// read moved, at the idle turns that follow.
     pub fn doc_moved(&mut self, path: &Path) -> bool {
-        let key = read_key(path);
+        let key = canonical_key(path);
         let from = key.parent().unwrap_or(&key).to_path_buf();
         let named: Vec<(PathBuf, Input)> = self
             .by_doc
@@ -5194,7 +5186,7 @@ fn record(
         .module
         .doc_targets
         .reads_in(loaded.id)
-        .map(|path| read_key(path))
+        .map(|path| canonical_key(path))
         .collect();
     let docs = docs
         .into_iter()
@@ -5522,22 +5514,8 @@ fn add_inputs<'a>(inputs: &mut BTreeMap<PathBuf, Input>, entries: impl Iterator<
     }
 }
 
-/// The key a path a doc tag looked for is kept and found under: its
-/// canonical path where it resolves, and else the nearest folder on its way
-/// that resolves with the rest joined to it (`nvs_diagnostics::folder_key`).
-///
-/// A file that is gone and a file that was never there get the key they
-/// have once they exist, so a watcher's event for a deletion or a creation
-/// finds the reads, with the `\\?\` prefix and the case on disk of the
-/// folders on Windows. The configuration inputs are keyed the same way
-/// ([`SymbolIndex::input_moved`]). **Cost:** one `canonicalize`, and one per
-/// missing folder on the way.
-pub(crate) fn read_key(path: &Path) -> PathBuf {
-    nvs_diagnostics::resolved_key(path).unwrap_or_else(|| nvs_diagnostics::folder_key(path))
-}
-
 /// Whether the read kept under `recorded` is of the file `key` names, both
-/// [`read_key`]s: under `key` for a folder, or the same path. On Windows and
+/// [`canonical_key`]s: under `key` for a folder, or the same path. On Windows and
 /// macOS, whose file systems ignore case, a file name that differs only in
 /// case is the same file too, so a file created as `Guide.md` answers a tag
 /// that looked for a missing `guide.md`.

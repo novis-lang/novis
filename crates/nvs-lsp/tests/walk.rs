@@ -1088,6 +1088,98 @@ fn a_markdown_change_no_tag_names_checks_nothing() {
     );
 }
 
+/// The program of the watched-change cases below: `app.nvs` requires
+/// `lib.nvs` and calls its `Blog\Post::title`, which `package.toml` allows
+/// only in `Nowhere`.
+const REQUIRING: &str = "<?nvs\nrequire './lib.nvs';\n\necho Blog\\Post::title(), \"\\n\";\n";
+
+/// `lib.nvs` of [`REQUIRING`].
+const POST: &str = "<?nvs\nnamespace Blog;\n\nclass Post\n{\n    public static function title(): string\n    {\n        return \"post\";\n    }\n}\n";
+
+/// A `package.toml` whose `[[restrict]]` entry allows `Blog\Post::title` only
+/// in `Nowhere`, with `gap` spaces after the `use` key, so the entry stays on
+/// line 2 whatever `gap` is.
+fn restricting(gap: usize) -> String {
+    format!(
+        "[[restrict]]\nuse{} = 'Blog\\Post::title'\nallow = ['Nowhere\\*']\n",
+        " ".repeat(gap)
+    )
+}
+
+/// A project with [`REQUIRING`], [`POST`] and [`restricting`] at `gap` 0.
+fn requiring(name: &str) -> TempDir {
+    let dir = TempDir::new(nvs_repo::scratch(name));
+    dir.write("app.nvs", REQUIRING);
+    dir.write("lib.nvs", POST);
+    dir.write("package.toml", &restricting(0));
+    dir
+}
+
+/// Deleting a file an open document requires arrives as a watched-file
+/// change, and publishes the open document again with the missing file as an
+/// error. On Windows the deleted file's path no longer resolves, and it is
+/// found under the key it had while it existed.
+#[test]
+fn a_deleted_required_file_publishes_the_file_that_requires_it() {
+    let dir = requiring("lsp-walk-deleted-require");
+    let mut client = Client::start_watching(dir.root());
+    let app = dir.root().join("app.nvs");
+    let app_uri = uri(&app).as_str().to_owned();
+    client.open(&app, REQUIRING);
+    let lib = dir.root().join("lib.nvs");
+    std::fs::remove_file(&lib).expect("the required file is deletable");
+    let (_, sent) = watched_change(&mut client, &lib, 3);
+    let errors = last_published(&sent, &app_uri).expect("the delete publishes app.nvs");
+    assert!(
+        errors.iter().any(|error| error.contains("lib.nvs")),
+        "the missing file is an error: {errors:?}"
+    );
+}
+
+/// Creating the file an open document requires, while it is missing, arrives
+/// as a watched-file change, and publishes the open document again without
+/// the error. The check that found it missing keyed the path before it
+/// existed, under the key the file has once it does.
+#[test]
+fn a_created_required_file_publishes_the_file_that_requires_it() {
+    let dir = TempDir::new(nvs_repo::scratch("lsp-walk-created-require"));
+    dir.write("app.nvs", REQUIRING);
+    let mut client = Client::start_watching(dir.root());
+    let app = dir.root().join("app.nvs");
+    let app_uri = uri(&app).as_str().to_owned();
+    client.open(&app, REQUIRING);
+    let opened = last_published(&client.seen, &app_uri).expect("the open published");
+    assert!(!opened.is_empty(), "the missing file is an error");
+    dir.write("lib.nvs", POST);
+    let (_, sent) = watched_change(&mut client, &dir.root().join("lib.nvs"), 1);
+    let errors = last_published(&sent, &app_uri).expect("the create publishes app.nvs");
+    assert!(errors.is_empty(), "the required file is there: {errors:?}");
+}
+
+/// Deleting the `package.toml` whose `[[restrict]]` entry an open document
+/// breaks arrives as a watched-file change, and publishes the open document
+/// again without the restriction's error.
+#[test]
+fn a_deleted_package_file_publishes_the_file_its_restriction_reached() {
+    let dir = requiring("lsp-walk-deleted-package");
+    let mut client = Client::start_watching(dir.root());
+    let app = dir.root().join("app.nvs");
+    let app_uri = uri(&app).as_str().to_owned();
+    client.open(&app, REQUIRING);
+    let opened = last_published(&client.seen, &app_uri).expect("the open published");
+    assert!(
+        opened
+            .iter()
+            .any(|error| error.contains("cannot be used here")),
+        "the restriction is an error: {opened:?}"
+    );
+    let manifest = dir.root().join("package.toml");
+    std::fs::remove_file(&manifest).expect("the package file is deletable");
+    let (_, sent) = watched_change(&mut client, &manifest, 3);
+    let errors = last_published(&sent, &app_uri).expect("the delete publishes app.nvs");
+    assert!(errors.is_empty(), "the restriction is gone: {errors:?}");
+}
+
 /// A small generator of edits, so the test is the same on every run.
 fn next(seed: &mut u64) -> usize {
     *seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
