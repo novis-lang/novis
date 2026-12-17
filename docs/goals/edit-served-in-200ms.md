@@ -30,7 +30,7 @@ stages:
     context: [crates/nvs-cli/src/cache/per_file.rs, docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md]
   - id: 7
     title: "the load after the idle unload reads what the next edit needs from the store, once"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/whole.rs, crates/nvs-cli/src/cache/per_file/record.rs, crates/nvs-cli/src/cache/per_file.rs, docs/rules/programs/memory-comes-back-to-its-baseline.md, docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md, crates/nvs-cli/tests/cold_memory.rs]
   - id: 8
     title: "the flat bounds join the floor, and the wall checks hold at 16 copies on Linux"
@@ -909,23 +909,30 @@ lowering and the code generator.
   - [x] the check's own re-reads count `read` and `hashed` (`read_and_hash`)
   - [x] the pass a load wakes sets the watches before it looks (`loaded_unwatched`), which was
     the `unload+body` row's `no-record`
-- [ ] `crates/nvs-cli/src/cache/per_file/record.rs:435` (`reusable`) and
+- [x] `crates/nvs-cli/src/cache/per_file/record.rs:435` (`reusable`) and
   `crates/nvs-cli/src/cache/per_file.rs:1344` (`warm_list`): the first edit after a load reads each
   stored part it reuses at most once, off the request path, and none the load view already holds.
-- [ ] `crates/nvs-cli/src/script.rs:3064` (`whole_hit`): whatever stage 1 timed on the first
+  - [x] counted: 245 at 81 files is 2 per file for the check records (list and record), 82
+    lowered parts and the code list. No entry is read twice (traced per key, `c91553eae5`)
+  - [x] the load view holds no file's shape, rereads or hand cuts, so `Reusable` cannot come
+    from it; reading the parts in the load would put them on the request path
+- [x] `crates/nvs-cli/src/script.rs:3064` (`whole_hit`): whatever stage 1 timed on the first
   request's path that a load does not need is moved off it. `rule:programs/memory-comes-back-to-its-baseline`.
-- [ ] `crates/nvs-cli/tests/cold_memory.rs:1037`: the two new tests of the check `warm`, beside
+  - [x] the `steps:` line splits `hit` into `sources`, `view` and `entries`
+  - [x] the texts' copy into the graph is owed (`OwedTexts`) and paid by the next loan or the
+    load's pass, under the manifest's digests (`72ba853178`)
+- [x] `crates/nvs-cli/tests/cold_memory.rs:1037`: the two new tests of the check `warm`, beside
   `an_unloaded_program_answers_its_next_request_from_the_store`, using `unload` (`:913`). Then `cargo
   test --test cold_memory the_first_` and `cargo test --test cold_memory after_the_long_idle` once each.
   - [x] `the_first_check_after_an_unload_reads_no_file`, green, and red (8 hashed against 2) with
     the stamps taken out
-  - [ ] `the_first_edit_after_an_unload_reads_each_stored_part_at_most_once`
-  - [ ] the two runs the item names
-- [ ] `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md:45` and
+  - [x] `the_first_edit_after_an_unload_reads_each_stored_part_at_most_once`
+  - [x] the two runs the item names, green after `72ba853178`
+- [x] `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md:45` and
   `docs/rules/programs/memory-comes-back-to-its-baseline.md:113`: the stamps and what the load reads.
   Then `bun nv rules --render`.
   - [x] the stamps, in both rules, rendered
-  - [ ] the stored parts the first edit reads
+  - [x] the stored parts the first edit reads, and the texts paid after the first request
 
 ### 8. the flat bounds join the floor, and the wall checks hold at 16 copies on Linux
 
@@ -980,19 +987,21 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 7's first item landed (`5cad490fdc`). A server's hit takes each file's stamp on the
-open handle before the read (`manifest::Checked::stamps`), puts it on the trace, and keeps
-each text with its stamp in the front-end graph (`Graph::unmark`). The check's own re-reads
-count `read` and `hashed` now (`read_and_hash` in `script.rs`).
-`the_first_check_after_an_unload_reads_no_file` is green. With the stamps taken out it is red,
-8 hashed against 2.
+Stage 7 is done (to `72ba853178`); the `warm` check's three tests are green, run once by name.
 
-The `unload+body` row's `no-record` was a stage 7 bug, now fixed. The pass a load wakes looked
-at the disk first and set the program's watches after, so a save right after a load from the
-store waited for the next timed pass. That pass now sets the watches first
-(`Compiler::loaded_unwatched`). work-matrix serve at 16 copies now gives `unload+body` a row:
-parsed 1281, checked/lowered/emitted 1, stat 2667, store_reads 3845. `restart+body` is the same.
-That `store_reads` 3845 is item 2's target; the load itself reads 1093.
+- **Stored parts.** The first edit after a load reads no stored entry twice. At 1 copy it reads
+  245 for 81 files: the check record's list and the record per file, each file's lowered
+  part plus the edited file's old one, the program part and the code list (3n+2). 3845 at 16
+  copies is the same shape. `the_first_edit_after_an_unload_reads_each_stored_part_at_most_once`
+  bounds it at 3n+2.
+- **The first request's path.** The hit no longer borrows the graph to copy its texts. They are
+  owed (`OwedTexts` in `script.rs`) and paid by the next `front_for` or by the pass the load
+  wakes (`pay_owed_texts`), each under the manifest's digest (`Hit::digests`,
+  `Graph::unmark_hashed`), so nothing is hashed again.
+- **Linux, 16 copies, `--after-idle 3 --steps`, before the owed texts:** median 457 ms, steady.
+  Steps: `entries` 173 (read and decode of 1093 code entries), `place` 122, `hit` 65,
+  `view` 30, `bind` 19, `kept` 18 (the texts' copy, now off the path), `sources` 16. The run
+  after `72ba853178` was stopped at the hand-off, so it has no figure yet.
 
 The nightly red of `50017196693` (Windows `tests 2/3`, `start_cost`'s cold code call at 4.0011
 allocations per token over 4) is fixed on disk by `4e44743ab8` and stays red until a push.
@@ -1005,19 +1014,15 @@ lower 34, codegen 25, pieces 6, place 2, bind 1, parts 17, manifest 13, unit 7, 
 
 ### Next
 
-Stage 7, in its item order. Re-find each anchor with `bun nv peek --locate <symbol>` first
-(`hit_placed`, `whole_hit`, `reusable`, `warm_list`).
+Stage 8, in its item order. Re-find each anchor with `bun nv peek --locate <symbol>` first.
 
-- [ ] `crates/nvs-cli/src/cache/per_file/record.rs:417` (`reusable`) and
-  `crates/nvs-cli/src/cache/per_file.rs:1886` (`warm_list`): the `unload+body` row's
-  `store_reads` 3845 against the load's 1093. Count which stored parts the first edit after a
-  load reads twice, then make each read at most once. Its test,
-  `the_first_edit_after_an_unload_reads_each_stored_part_at_most_once`, goes beside
-  `the_first_check_after_an_unload_reads_no_file` in `crates/nvs-cli/tests/cold_memory.rs` and
-  reuses its tree. `parsed` 1281 on that row is the parses the long idle frees. Re-parsing is
-  allowed there (the rule frees them), so it is not this item's.
-- [ ] `crates/nvs-cli/src/script.rs:3632` (`whole_hit`): its step on the first request's path, then the rules' "what the load reads"
-  sentence and `cargo test --test cold_memory after_the_long_idle` once.
+- [ ] `crates/nvs-cli/src/cache/per_file.rs:1045` (`entries_of`): `first-after-idle` is red at
+  about 440 ms against 400. Run it once with `--steps` for the figure after `72ba853178`. The
+  largest step is `entries`: 1093 store reads and decodes in a row on one thread. Reading them on several threads is the lever. It is a design call; record it under
+  the priorities (latency on the request path over the threads' stacks). Next is `place`
+  (`place_files`, one mapping per file).
+- [ ] `crates/nvs-cli/src/cache/per_file.rs:2002` (`compile_and_store`): before stage 8's flat
+  checks, split `parts` and `manifest` (the stage 6 note above), and `serve`'s red `stat` column.
 - Still linear per round, for a later look if step times name it: `Base::all` and
   `KeptSymbols` (one compare and one name handle per function), `class_digest` (one pass per
   class, kept by decision), the `slots` map and `conforms` clone per class in `define`, the code
@@ -1026,6 +1031,11 @@ Stage 7, in its item order. Re-find each anchor with `bun nv peek --locate <symb
   merge of the last literals (one insert per literal). The non-sharing path of
   `compile_pieces_placed` still clones the kept layouts; a server under `incremental` takes the
   sharing path.
+
+Tests that may be red from `72ba853178`: a test that reads a server's front-end graph or heap
+right after a load from the store. The texts go into the graph at the next loan or the pass
+the load wakes now, not inside the hit. A test that compares a `steps:` line whole sees
+`sources= view= entries=` after `hit=` (the unit test in `steps.rs` was updated and is green).
 
 Tests that may be red from `5cad490fdc`: a test that pins `read=` or `hashed=` on a check or
 reload where a file's stamp did not vouch. The check's re-read of a file now counts one of each.
