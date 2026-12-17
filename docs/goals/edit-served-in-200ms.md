@@ -562,6 +562,17 @@ for the read, which holds threads across the idle the unload empties. The decode
 of the read, still copies every piece's bytes and every reloc's target name; decoding into
 views of the loaded buffer is the next lever if the figure needs more.
 
+**A check after a refit compares only the files whose reads could move** (stage 8's own
+decision, under *Latency* and *Simplicity*). A refit takes new texts and nothing else: every
+row, the class graph and every other text are the same. So a file's reads give another hash
+only where its own text was taken, or where it reads `Owner::~` of a taken file. The graph
+keeps, beside the last surfaces, each file whose reads agreed with them, by its stamp
+(`LastSurfaces::agreed`). A refit drops the files it took from the list. A file still in the
+list with the same stamp skips the compare. A file that reads `Owner::~` is never in it, and a
+build of the surfaces whole starts it empty. Declined: an index from each row to the files
+whose reads name it, which a refit never needs, since a refit moves no row. Cost: 40 bytes per
+file per graph, freed with the last surfaces.
+
 ## Stages
 
 ### 1. every reload step is counted and timed at 1 and 16 copies, and serve-mem times a save to the request that runs it
@@ -982,6 +993,7 @@ lowering and the code generator.
   - [x] `first-after-idle` green: 375 ms on Linux (entry readers on their own CPUs)
   - [x] the `parts` and `manifest` steps split (`lowered`, `loadview`)
   - [x] `front` and `check` split into steps (`82d73d07b2`, `b9fdf9d676`)
+  - [x] a check after a refit compares 1 file, not 1,280 (`compared`, `34d8e2bbc3`)
   - [ ] `served-watched` green (455 ms: `moved` 80, `copy` 44, `files` 40, `lower` 45, `codegen` 36)
   - [ ] `served-reloaded` green (528 ms, the same steps)
 - [ ] Windows: the two `--served` runs without `--linux`, per § *Windows is a reported figure*.
@@ -1019,12 +1031,14 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 8 is under way (to `b9fdf9d676`). Build, clippy and the `steps.rs` unit tests are green.
+Stage 8 is under way (to `34d8e2bbc3`). Build and clippy are green.
 
+- **A check after a refit compares only the files whose reads could move** (`34d8e2bbc3`).
+  The work-matrix column `compared`: serve's edit rows 1 / 1 (was 80 / 1280), watch 1 / 1,
+  lsp 2 / 2, all flat. No step time was taken after it.
+- **`work.rs`' unit tests were not run:** the permission review refused the `cargo test`. Their
+  lines gained ` compared=0`; the gate runs them.
 - **`flat-commands` and `flat-serve` hold** at 1 and 16 copies.
-- **A whole look checks a path two traces share once** (`2d6dc5fd2c`, `Seen::found`). Under
-  `validate = "hash"` a file confirmed by its stamp alone is still read (`Known::unread`). No
-  run counted the reload row's look after it.
 - **`front` and `check` are split into steps** (`82d73d07b2`, `b9fdf9d676`). `nvs_types` and
   `nvs_lsp` mark parts through `nvs_diagnostics::times`, a hook the step timer sets.
 - **`served-watched` on Linux: median 455 ms.** Steps: `moved` 80, `copy` 44, `files` 40,
@@ -1041,14 +1055,13 @@ The nightly red of `50017196693` (Windows `tests 2/3`, `start_cost`
 
 Stage 8. Re-find each anchor with `bun nv peek --locate <symbol>` first.
 
-The three largest steps are per-round work over every kept file of the check. Each is a fold per
-changed file, as stage 4 made the front end's steps. Count each with a new `work` kind first.
+The two largest steps left are per-round work over every kept file of the check. Each is a fold
+per changed file, as stage 4 made the front end's steps. Count each with a new `work` kind first,
+added as `compared` was in `34d8e2bbc3` (`work.rs`, `reload.rs`'s `file_work`, `check_command.rs`'s
+two lists, and work-matrix's `COLUMNS`, `KEY` and `PRINTED`).
 
-- [ ] `crates/nvs-lsp/src/graph.rs:774` (`check_with`, the loop under `moved_part`), `moved` 80 ms:
-  `surfaces.moved(graph, id, uses, recorded)` compares every kept file's recorded reads with
-  the surfaces. Where the surfaces were refit, only the rows of the refit files moved. Keep an
-  index from each row to the files whose reads name it, and compare only those files' reads.
-  A build of the surfaces whole compares every file, as now.
+- [ ] `tools/nv/cmd/serve-mem.ts:1` first: `bun nv serve-mem --copies 16 --mode development
+  --edit comment --served 10 --steps --linux` once, to see `moved` after `34d8e2bbc3`.
 - [ ] `crates/nvs-types/src/partial.rs:476` (`CheckCache::current`), `copy` 44 ms: every kept
   output is cloned whole each round, and `check_files` absorbs each into the program's
   `ExprTypeTable` (`files` 40 ms). Share the kept output (`Arc`) and make the program's table a
@@ -1058,15 +1071,17 @@ changed file, as stage 4 made the front end's steps. Count each with a new `work
 - [ ] `tools/nv/cmd/scaling.ts:1062` (`commented`): `bun nv scaling compiler/reload` once, then the
   Windows `--served` runs, then the rule notes at
   `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:112`.
-- [ ] `tools/nv/cmd/scaling.ts:1062` (`commented`): `bun nv scaling compiler/reload` once, then the
-  Windows `--served` runs, then the rule notes at
-  `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:112`.
 - [ ] `crates/nvs-cli/src/cache/per_file.rs:1637` (`place_files`, 138 ms): only if
   `first-after-idle` turns red again.
 - Still linear per round, for a later look if step times name it: `Base::all` and
   `KeptSymbols`, `class_digest`, the `slots` map and `conforms` clone per class in `define`,
   the code generator's `names` map and arity list, the `stub` pass per function in
   `compile_and_store`, and `pieces`' name lookups and literal merge.
+
+Tests that may be red from `34d8e2bbc3`: a test that compares a `compile:`, `work:` or
+`--count` line whole, or a `program reloaded` record's fields whole (each has `compared` after
+`retried`); `check_command.rs`'s two lists were updated. A test that counts what an editor
+check after a body edit hashes, if it reads the compare's work.
 
 Tests that may be red from `b9fdf9d676` and `82d73d07b2`: a test that compares a `steps:`
 line whole (it has `take`, `seed`, `fold`, `surfaces`, `moved`, `records` after `front`, and
