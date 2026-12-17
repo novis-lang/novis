@@ -40,8 +40,8 @@ Commit `b5a2d79550` stopped the false error. `links::resolve` now skips a link w
 declared in a left-out file (`crates/nvs-types/src/links.rs:628`, fed by the closure at
 `crates/nvs-types/src/check.rs:670`). So the editor checks nothing about such a link: a key that names
 nothing (E0759), a value of the wrong type, and a target with no route all wait for `nvs check`. A file
-is left out often, for example whenever the count of anonymous functions before it differs from the
-count in the analysis that cached it (`crates/nvs-types/src/check.rs:400`).
+is left out whenever its checked output in the cache is not current for this analysis
+(`crates/nvs-types/src/check.rs:441-447`).
 
 A route row is a fact of the declaration. `crate::routes::check_class_routes`
 (`crates/nvs-types/src/routes.rs:940`) reads the class's attributes, the method's signature from the
@@ -98,9 +98,12 @@ to a method without a route, and the editor now checks its keys and values too.
 **What stops it.** One attempt per item and two sessions per stage. An item that cannot land in one
 attempt is written to `### Backlog` with what blocked it.
 
-**Lanes.** One content stage, and it runs as a side goal: it depends on no chain goal. It shares
-`crates/nvs-types/src/check.rs` with any chain goal that edits the per-class walk, so its branch merges
-`main` in before it lands, as every side loop does.
+**Lanes.** One content stage, on the chain after `route-path-rules`, which edits
+`crates/nvs-types/src/routes.rs`. A session re-reads `check_class_routes` there before it builds on it.
+
+**The cache key loses the input too.** `links.rs:887` writes `left_out(&site.handler)` into a link's
+cache key. With the parameter gone, that input goes from the key, so a cached link result no longer
+depends on which files were left out. That is correct once the rows are always present.
 
 ## Stages
 
@@ -113,6 +116,9 @@ attempt is written to `### Backlog` with what blocked it.
   closure and `after_walk`'s `left_out` parameter are removed. The doc paragraph above `resolve`
   (`links.rs:595`) that explains the skip is removed with them.
 - [ ] `crates/nvs-lsp/src/session.rs:38`: the paragraph says what § *The skip goes* says.
+- [ ] `docs/rules/routing/link-target-and-params-are-checked.md`: one sentence that the editor checks
+  a link to a route in a file it left out the same way, from that file's declarations. Then
+  `bun nv rules --check`.
 - [ ] `crates/nvs-lsp/tests/autoload.rs:253`: the existing test stays green unchanged. Four new tests
   beside it, on the same fixture shape (`Blog`, `Index`, `Pages`): a key that names nothing in a link
   to `Pages::show` is E0759; a link to a method of `Pages` with no route is E0754; the analysis's
@@ -131,7 +137,26 @@ attempt is written to `### Backlog` with what blocked it.
 ### State
 
 Written by the interactive session that fixed the false E0754 in `b5a2d79550`, on 2026-11-25, from a
-user report. Nothing of this goal is built. Every anchor above was read on that day.
+user report. Nothing of this goal is built. It moved from a side goal onto the chain on 2026-12-17,
+and the problem is still present: `links::resolve` skips at `crates/nvs-types/src/links.rs:695` and
+`:718`.
+
+**The line anchors above are from 2026-11-25 and have drifted.** Find each code anchor by its symbol.
+These were re-read on 2026-12-17:
+
+| Goal says | Now |
+|---|---|
+| `check.rs:262` `check_files` | `crates/nvs-types/src/check.rs:268` |
+| `check.rs:417` (`left_out` filled) | `check.rs:447`, `cache.left_out += 1` at `:445` |
+| `check.rs:826` `check_stmts` | `check.rs:1058` |
+| `check.rs:670` `declared_left_out` | `check.rs:867-879`, built in `after_walk` at `:802` |
+| `check.rs:383` (`[[restrict]]` scratch jobs) | `check.rs:390-397` |
+| `links.rs:628`, `:595` (skip and its doc) | `crates/nvs-types/src/links.rs:695`, `:718`; doc about `:655-660`; the parameter runs through `:671`, `:809`, `:822`, `:843`, `:845`, `:869`, `:887` |
+| `routes.rs:940`, `:984`, `:2432`, `:2525` | `check_class_routes` `:1041`, `note_bodies` `:993`, `check_helper_reads` `:2538`, `returns_value` `:2660` |
+| `session.rs:34-38` | `crates/nvs-lsp/src/session.rs:48-53` |
+| `document.rs:1320`, `:921` | lowers only when `left_out() == 0` at `crates/nvs-lsp/src/document.rs:2345`; `work.checked` declared `:1454`, set `:2327` |
+| `definition.rs:337`, `arguments.rs:202` | `:345`, `:201` |
+| `autoload.rs:253` | `crates/nvs-lsp/tests/autoload.rs:252` |
 
 ### Next
 

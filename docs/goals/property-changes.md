@@ -163,11 +163,15 @@ its section beside `PropertyObserver` (`:3040`).
 **What stops it.** One attempt per item and two sessions per stage. An item that cannot land in one
 attempt is written to `### Backlog` with what blocked it.
 
-**Lanes.** It runs as a side goal: it depends on no chain goal. It shares
-`crates/nvs-types/src/expr/members.rs` with `extend-blocks` and `crates/nvs-ir/src/lower/` with any
-chain goal that lowers a property write, so its branch merges `main` in before it lands, as every side
-loop does. A class's `PropertyChangeObserver` never sees a property an `extend` block added, as
-`extend-blocks` already says for the observer and the guard.
+**Lanes.** It runs on the chain and depends on no other goal. Stages 1 and 2 share
+`crates/nvs-ir/src/lower/mod.rs` and run in order. `extend-blocks` is reached and retired: a class's
+`PropertyChangeObserver` sees a property an `extend` block added exactly when its `PropertyObserver`
+does, under `rule:classes/an-extend-block-adds-members-to-a-type`.
+
+**A compared name is a use.** `rule:classes/a-compared-property-name-is-a-use` (added after this goal
+was written) lists every callback the runtime calls with a property's name first, in `CALLBACKS`
+(`crates/nvs-hir/src/compared_names.rs:36`). Its comment already says `onPropertyChanged` joins the
+list. So the new method gets that rule's W1039 check like the other five.
 
 ## Stages
 
@@ -177,7 +181,10 @@ loop does. A class's `PropertyChangeObserver` never sees a property an `extend` 
   beside `PROPERTY_OBSERVER` (`:95`), with its `type_params` test (`:173`).
   `rule:classes/property-observer-pipeline`; stage 3 writes the new interface's own fragment.
 - [ ] `crates/nvs-types/src/iter_lib.rs:207`: the interface and its one method are registered; the
-  conformance check requires a body.
+  conformance check requires a body. The module docs that list the global interfaces
+  (`crates/nvs-hir/src/interfaces.rs:7`, `iter_lib.rs:104`) name it.
+- [ ] `crates/nvs-hir/src/compared_names.rs:36`: `(PROPERTY_CHANGE_OBSERVER, "onPropertyChanged")`
+  joins `CALLBACKS`, which becomes `[_; 6]`, and the comment that promised it goes.
 - [ ] `crates/nvs-types/src/expr/members.rs:2350` and `crates/nvs-types/src/expr_table.rs:378`: the
   resolved `onPropertyChanged` label is recorded beside `ObserverCalls`, `None` for a class that does
   not implement the interface, for the compiled access and the promoted store
@@ -212,6 +219,9 @@ proofs*.
   `docs/rules/classes/property-observer-pipeline.md`: per § *Rules*, then `bun nv rules`.
 - [ ] `docs/rules/classes/property-observer-costs-nothing-when-unused.md`: one sentence that a class
   without `PropertyChangeObserver` emits no comparison.
+- [ ] `docs/rules/classes/a-compared-property-name-is-a-use.md`: six methods, `onPropertyChanged`
+  among them, and its `ground-rules.md` line through `bun nv rules`. One W1039 case for the new
+  method beside `tests/lsp/diagnostics/a-compared-name-no-property-has-is-a-warning.lspt`.
 - [ ] `docs/reference/lang/50-classes.md:3040`: the new section.
 - [ ] The feature proofs `bun nv proofs --owed --goal property-changes` names: about.md, three
   examples, the bench, the attack, a conformance case and the help text.
@@ -230,8 +240,26 @@ proofs*.
 ### State
 
 Written by an interactive session on 2026-11-25, from a user report. The design was settled with the
-user: a separate interface, run only on a real change. Nothing of this goal is built. Every anchor
-above was read on that day, against a tree where `extend-blocks` was running.
+user: a separate interface, run only on a real change. Nothing of this goal is built. It moved from a
+side goal onto the chain on 2026-12-17.
+
+**The line anchors above are from 2026-11-25 and have drifted.** Find each code anchor by its symbol.
+These were re-read on 2026-12-17:
+
+| Goal says | Now |
+|---|---|
+| `members.rs:2350` `observer_calls` | `crates/nvs-types/src/expr/members.rs:2356`, called at `:2410` and `:2852` |
+| `lower/mod.rs:2262`, `lower/expr.rs:6089` (observer calls) | `crates/nvs-ir/src/lower/mod.rs:3101` and `:5728`, `crates/nvs-ir/src/lower/expr.rs:6354` |
+| `lower/mod.rs:4394` `write_back_array` | `crates/nvs-ir/src/lower/mod.rs:5590` |
+| `lower/mod.rs:4385` (E0478) | `crates/nvs-ir/src/lower/mod.rs:5585` |
+| `lower/mod.rs:4585` `silenced_gets` | `crates/nvs-ir/src/lower/mod.rs:3603` |
+| `lower/stmt.rs:1962`, `:2096` | `crates/nvs-ir/src/lower/stmt.rs:1972`, `:2106` |
+| `object.rs:7153`, `:7219`, `:7245` | `crates/nvs-runtime/src/object.rs:7786`, `:7852`, `tell_erased_write` at `:7878` |
+| `interfaces.rs:51` (the list) | `RESERVED`, `crates/nvs-hir/src/interfaces.rs:48-55`, entries `(name, type_params)` |
+| `50-classes.md:3040` | the `PropertyObserver` section starts at `docs/reference/lang/50-classes.md:3052` |
+
+Not re-read: `ir.rs:3475`, `expr_table.rs:375`, `:378` and `:2624`, `lower/mod.rs:2220` and `:4234`,
+and `lower/stmt.rs:2878`.
 
 ### Next
 

@@ -88,8 +88,8 @@ binary through `Core\Process::run`. Neither is acceptable for a web server's "do
 or a CLI's backup.
 
 `Core\Compress` has the same hole one level down: `compress` and `compressor` take a codec and no
-level (`crates/nvs-stdlib/src/compress.rs:253`, `:279`). Each codec is fixed in `encode`
-(`compress.rs:889`): deflate's default 6 for gzip, zlib and deflate, brotli quality 5, and zstd
+level (`crates/nvs-stdlib/src/compress.rs:254`, `:282`). Each codec is fixed in `encode`
+(`compress.rs:900`): deflate's default 6 for gzip, zlib and deflate, brotli quality 5, and zstd
 `Fastest`. A program that compresses once and serves many times cannot ask for the smaller result,
 and one on a hot path cannot ask for the faster one.
 
@@ -228,7 +228,7 @@ and writes the figure into the writer's doc comment. Nothing grows with the arch
 
 **Capabilities.** `createForFile` needs `fs.write` for the path, as `Core\IO::open` in `Write` mode
 does. `createForDownload` needs nothing beyond a request. The registry's door table
-(`registry.rs:2548`) names both.
+(`registry.rs:2757`) names both.
 
 **Lanes.** The stages run in order. Stage 2 touches only `compress.rs` and could run beside stage 3,
 but both are small, so one session runs them in turn. Stages 3 and 4 share the framing crate, and
@@ -261,9 +261,9 @@ sessions writes what holds it in the handoff and the next session splits it.
 
 **Split:** none, one session.
 
-- [ ] `crates/nvs-stdlib/src/compress.rs:253` and `:279`: `?uint $level = null` last on `compress`
+- [ ] `crates/nvs-stdlib/src/compress.rs:254` and `:282`: `?uint $level = null` last on `compress`
   and `compressor`, with its `ParamDoc` on both cards. The compressor keeps it in a new slot.
-- [ ] `crates/nvs-stdlib/src/compress.rs:889` `encode`: takes the level, checks it against the
+- [ ] `crates/nvs-stdlib/src/compress.rs:900` `encode`: takes the level, checks it against the
   codec's range, and throws `RuntimeError` naming the codec and the range. `null` gives today's
   encoder settings exactly.
 - [ ] Rust tests: each codec at its lowest, default and highest level round-trips through
@@ -300,7 +300,7 @@ sessions writes what holds it in the handoff and the next session splits it.
   every `Core\Bytes::Source` and `Core\Bytes::Chunks`, the level checked against deflate's range from
   stage 2, and `finish`. If the writer makes `zip.rs` pass about 2500 lines, it goes into
   `crates/nvs-stdlib/src/zip/write.rs`.
-- [ ] `crates/nvs-stdlib/src/registry.rs:2548`: the door row of `createForFile` names `FsWrite`.
+- [ ] `crates/nvs-stdlib/src/registry.rs:2757`: the door row of `createForFile` names `FsWrite`.
 - [ ] Rust tests in the writer: every source kind round-trips through `directory` and `read_from`, a
   failed write leaves no `.part` file, and the compressor's size is measured and written into the
   doc comment.
