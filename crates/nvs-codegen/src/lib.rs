@@ -1625,7 +1625,7 @@ pub fn function_code_hashes(
 /// # Errors
 ///
 /// The same cases [`compile`] reports, for the same reasons.
-pub fn function_keys(program: &Program) -> Result<Vec<(String, [u8; 32])>, CodegenError> {
+pub fn function_keys(program: &Program) -> Result<pieces::Keys, CodegenError> {
     let mut unit = UnitBuilder::for_object()?;
     unit.keys = Some(Vec::with_capacity(program.functions.len()));
     unit.literals.digests = Some(FxHashMap::default());
@@ -1829,6 +1829,10 @@ pub struct Descriptors {
     /// [`core_desc_symbols`]'s rows sit in here beside the unit's own, because
     /// a payload that folded an html template left that name undefined too and
     /// a loader resolves every undefined symbol out of one table.
+    ///
+    /// A function's base numbers are not in it: [`Self::resolve`] reads a base symbol's
+    /// function from [`Self::functions`] and its number from [`Self::bases`], so a compile
+    /// makes no name for the five bases of every function.
     by_symbol: FxHashMap<String, *const u8>,
     /// Each function's base numbers, in program order ([`Base::all`]), or none for a program
     /// too large to number. **Memory:** 20 bytes per function, for one compile.
@@ -1898,9 +1902,18 @@ impl Descriptors {
     /// **Cost:** one compare per function, and one name per class built anew, per wire
     /// contract and per base number that moved.
     #[must_use]
-    pub fn moved_symbols(&self, program: &Program, prior: Option<&KeptSymbols>) -> Option<Vec<String>> {
+    pub fn moved_symbols(
+        &self,
+        program: &Program,
+        prior: Option<&KeptSymbols>,
+    ) -> Option<Vec<String>> {
         let prior = prior.filter(|_| self.classes.sharing)?;
-        let mut moved: Vec<String> = self.classes.moved.iter().map(|label| class_desc_symbol(label)).collect();
+        let mut moved: Vec<String> = self
+            .classes
+            .moved
+            .iter()
+            .map(|label| class_desc_symbol(label))
+            .collect();
         moved.extend(
             self.classes
                 .shape_codecs
@@ -1908,7 +1921,11 @@ impl Descriptors {
                 .chain(&prior.shapes)
                 .map(|key| shape_codec_symbol(key)),
         );
-        let now = program.functions.iter().map(|function| &function.name).zip(&self.bases);
+        let now = program
+            .functions
+            .iter()
+            .map(|function| &function.name)
+            .zip(&self.bases);
         let count = self.bases.len().max(prior.bases.len());
         let mut now = now.map(Some).chain(std::iter::repeat(None));
         for at in 0..count {
@@ -1920,7 +1937,11 @@ impl Descriptors {
             {
                 continue;
             }
-            for name in here.map(|here| here.0).into_iter().chain(last.map(|last| last.0)) {
+            for name in here
+                .map(|here| here.0)
+                .into_iter()
+                .chain(last.map(|last| last.0))
+            {
                 moved.extend(emit::BaseKind::ALL.map(|kind| emit::base_symbol(kind, name)));
             }
         }
@@ -1957,16 +1978,6 @@ impl Descriptors {
                     .map(|(key, codec)| (shape_codec_symbol(key), codec.cast::<u8>())),
             )
             .chain(core_desc_symbols())
-            // Each function's base numbers, which its code relocates against
-            // as a number and never dereferences ([`base_symbols`]). A program
-            // too large to number has no bases, and its payload's relocations
-            // against them stay unresolved, which is a miss.
-            .chain(
-                base_symbols_of(program, &bases)
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|(name, number)| (name, std::ptr::without_provenance::<u8>(number))),
-            )
             .collect();
         let functions = program
             .functions
@@ -2013,7 +2024,26 @@ impl Descriptors {
     /// apart.
     #[must_use]
     pub fn resolve(&self, symbol: &str) -> Option<*const u8> {
-        self.by_symbol.get(symbol).copied()
+        self.by_symbol
+            .get(symbol)
+            .copied()
+            .or_else(|| self.base_number(symbol))
+    }
+
+    /// The number a function's base symbol ([`emit::base_symbol`]) names, which its code
+    /// relocates against as a number and never dereferences. `None` for any other symbol, a
+    /// function this unit does not have, and every function of a program too large to number,
+    /// whose relocations against its bases then stay unresolved, which is a miss.
+    ///
+    /// **Cost:** one name decoded and one map lookup per symbol asked.
+    fn base_number(&self, symbol: &str) -> Option<*const u8> {
+        let (kind, mangled) = emit::BaseKind::ALL
+            .into_iter()
+            .find_map(|kind| Some((kind, symbol.strip_prefix(kind.prefix())?)))?;
+        let name = unmangled(mangled)?;
+        let (index, _) = self.functions.get(name.as_str())?;
+        let number = usize::try_from(self.bases.get(*index)?.get(kind)).ok()?;
+        Some(std::ptr::without_provenance(number))
     }
 
     /// The loader's last step: hands every descriptor built here the addresses the
@@ -2256,7 +2286,7 @@ struct UnitBuilder<M> {
     /// to its slot number — the static-storage counterpart of
     /// [`ClassEntry::slots`], and resolved exactly the same way: once, before
     /// any body is emitted, so the machine sees a constant index.
-    statics: FxHashMap<(String, String), u32>,
+    statics: emit::Statics,
     /// The same table's initializers, in slot order — see [`Unit::statics`].
     static_defaults: Vec<Option<nvs_runtime::FieldDefault>>,
     /// Every constant array the program reads, by slot — see [`crate::constants`].
@@ -2271,7 +2301,10 @@ struct UnitBuilder<M> {
     /// builds them, while a `symbol_lookup_fn` is not called until
     /// `finalize_definitions` relocates. The `Mutex` is what makes that
     /// Rust closure `Send`, which `cranelift-jit` requires; it is uncontended.
-    desc_symbols: Arc<Mutex<FxHashMap<String, usize>>>,
+    ///
+    /// `None` for an object unit, which resolves no symbol: its relocations stay records,
+    /// so it makes no name for them.
+    desc_symbols: Option<Arc<Mutex<FxHashMap<String, usize>>>>,
     /// See [`emit::Literals`].
     literals: emit::Literals,
     /// [`extension_classes`] of the program [`Self::compile_all`] compiles.
@@ -2293,7 +2326,7 @@ struct UnitBuilder<M> {
     /// Set only when the unit keys its functions ([`function_keys`]): each
     /// emitted function's name and key, in the order they were emitted.
     /// `None` is the ordinary compile, which renders nothing for a key.
-    keys: Option<Vec<(String, [u8; 32])>>,
+    keys: Option<pieces::Keys>,
     /// Filled with [`Self::keys`]: each function this unit defines, by id, to
     /// its Novis name. A key names a callee by it, because the callee's symbol
     /// carries its place in the program.
@@ -3900,7 +3933,7 @@ impl UnitBuilder<JitPages> {
         Ok(Self::around(
             JitPages::new(builder),
             isa,
-            desc_symbols,
+            Some(desc_symbols),
             disasm,
         ))
     }
@@ -3932,12 +3965,7 @@ impl UnitBuilder<ObjectModule> {
             function: "<unit>".to_owned(),
             source: Box::new(source),
         })?;
-        Ok(Self::around(
-            ObjectModule::new(builder),
-            isa,
-            Arc::default(),
-            None,
-        ))
+        Ok(Self::around(ObjectModule::new(builder), isa, None, None))
     }
 
     /// Writes the object out, which is this backend's whole answer.
@@ -4072,7 +4100,7 @@ impl<M: Backend> UnitBuilder<M> {
     fn around(
         mut module: M,
         isa: codegen::isa::OwnedTargetIsa,
-        desc_symbols: Arc<Mutex<FxHashMap<String, usize>>>,
+        desc_symbols: Option<Arc<Mutex<FxHashMap<String, usize>>>>,
         disasm: Option<String>,
     ) -> Self {
         let sigs = Signatures::new(module.module());
@@ -4144,7 +4172,9 @@ impl<M: Backend> UnitBuilder<M> {
         prior: &pieces::Records,
     ) -> Result<(), CodegenError> {
         self.declare_all(program)?;
-        self.desc_symbols.lock().extend(base_symbols(program)?);
+        if let Some(symbols) = &self.desc_symbols {
+            symbols.lock().extend(base_symbols(program)?);
+        }
         let threads = pool::threads(program.functions.len());
         let stop = pool::current_stop();
         if threads == 1 {
@@ -4280,8 +4310,8 @@ impl<M: Backend> UnitBuilder<M> {
         // name a body relocated against has to resolve or the JIT panics.
         // `expose_provenance` rather than `addr`, because this address is
         // about to be written into machine code and dereferenced there.
-        {
-            let mut symbols = self.desc_symbols.lock();
+        if let Some(symbols) = &self.desc_symbols {
+            let mut symbols = symbols.lock();
             for (label, desc) in self.classes.descriptors() {
                 symbols.insert(class_desc_symbol(label), desc.expose_provenance());
             }
@@ -4300,7 +4330,9 @@ impl<M: Backend> UnitBuilder<M> {
             let slot = u32::try_from(slot)
                 .map_err(|_| emit::internal("a unit declaring more than 2^32 statics"))?;
             self.statics
-                .insert((prop.class.clone(), prop.name.clone()), slot);
+                .entry(prop.class.clone())
+                .or_default()
+                .insert(prop.name.clone(), slot);
             let default = prop
                 .default_value
                 .as_ref()
@@ -4370,9 +4402,11 @@ impl<M: Backend> UnitBuilder<M> {
             return;
         }
         let word = Arc::new(std::sync::atomic::AtomicU32::new(0));
-        self.desc_symbols
-            .lock()
-            .insert(MUTANT_SWITCH_SYMBOL.to_owned(), Arc::as_ptr(&word).addr());
+        if let Some(symbols) = &self.desc_symbols {
+            symbols
+                .lock()
+                .insert(MUTANT_SWITCH_SYMBOL.to_owned(), Arc::as_ptr(&word).addr());
+        }
         self.mutant_switch = Some(word);
     }
 
@@ -4390,9 +4424,11 @@ impl<M: Backend> UnitBuilder<M> {
         }
         let sites = program.functions.iter().map(|f| f.stmt_spans.len()).sum();
         let table = Arc::new(nvs_runtime::SiteTable::new(sites));
-        self.desc_symbols
-            .lock()
-            .insert(DEBUG_SITES_SYMBOL.to_owned(), table.base());
+        if let Some(symbols) = &self.desc_symbols {
+            symbols
+                .lock()
+                .insert(DEBUG_SITES_SYMBOL.to_owned(), table.base());
+        }
         self.debug_sites = Some(table);
         self.debug_functions = program
             .functions
@@ -4491,15 +4527,15 @@ impl<M: Backend> UnitBuilder<M> {
         if self.keys.is_some() {
             let key = self.function_key(&mut ctx.func);
             if let Some(keys) = self.keys.as_mut() {
-                keys.push((function.name.to_string(), key));
+                keys.push((Arc::clone(&function.name), key));
             }
             if let (Some(records), Some(ir)) = (self.records.as_mut(), ir) {
                 records.insert(
-                    function.name.to_string(),
+                    Arc::clone(&function.name),
                     pieces::Record {
                         ir,
                         key,
-                        reads: reads.into_boxed_slice(),
+                        reads: reads.into(),
                     },
                 );
             }
@@ -4587,10 +4623,10 @@ impl<M: Backend> UnitBuilder<M> {
             return false;
         }
         if let Some(keys) = self.keys.as_mut() {
-            keys.push((function.name.to_string(), record.key));
+            keys.push((Arc::clone(&function.name), record.key));
         }
         if let Some(records) = self.records.as_mut() {
-            records.insert(function.name.to_string(), record.clone());
+            records.insert(Arc::clone(&function.name), record.clone());
         }
         true
     }
@@ -5446,6 +5482,32 @@ fn mangled(prefix: &str, label: &str) -> String {
     out
 }
 
+/// The label [`mangled`] wrote after its prefix as `mangled`, or `None` where `mangled` is not
+/// a spelling [`mangled`] writes.
+fn unmangled(mangled: &str) -> Option<String> {
+    let hex = |byte: u8| match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        _ => None,
+    };
+    let mut out = Vec::with_capacity(mangled.len());
+    let mut bytes = mangled.bytes();
+    while let Some(byte) = bytes.next() {
+        if byte.is_ascii_alphanumeric() {
+            out.push(byte);
+        } else if byte == b'_' {
+            let decoded = hex(bytes.next()?)? << 4 | hex(bytes.next()?)?;
+            if decoded.is_ascii_alphanumeric() {
+                return None;
+            }
+            out.push(decoded);
+        } else {
+            return None;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
 /// [`mangled`], appended to `out`.
 fn mangle_into(out: &mut String, prefix: &str, label: &str) {
     const HEX: &[u8; 16] = b"0123456789abcdef";
@@ -5478,6 +5540,33 @@ mod tests {
     use nvs_diagnostics::{Diagnostics, SourceMap};
     use nvs_ir::Ty;
     use nvs_ir::lower::FN_PARAM_TAG_ANY;
+
+    /// A base symbol is resolved by decoding its function's name, so the decode must give
+    /// back every name the mangling wrote, and nothing for a spelling it never writes.
+    #[test]
+    fn unmangled_reverses_mangled() {
+        for name in [
+            "main",
+            "App\\Blog::render",
+            "Café::ünïcode",
+            "a_b",
+            "x$1",
+            "",
+        ] {
+            let symbol = mangled("nvs_base_stmt_", name);
+            let rest = symbol
+                .strip_prefix("nvs_base_stmt_")
+                .expect("the prefix is written first");
+            assert_eq!(unmangled(rest).as_deref(), Some(name), "{symbol}");
+        }
+        assert_eq!(
+            unmangled("_41"),
+            None,
+            "an escaped letter is not a spelling `mangled` writes"
+        );
+        assert_eq!(unmangled("_4"), None, "an escape needs two digits");
+        assert_eq!(unmangled("_4G"), None, "an escape is lowercase hex");
+    }
 
     /// The whole front end over `source`, lowered but not compiled.
     ///
@@ -5725,7 +5814,7 @@ echo Gate::less(1, 2);
             function_keys(program)
                 .expect("the functions emit")
                 .into_iter()
-                .find(|(function, _)| function == name)
+                .find(|(function, _)| **function == *name)
                 .map(|(_, key)| key)
                 .expect("the program has the function")
         };
@@ -5838,7 +5927,11 @@ echo Holder::take(\"a\");
             "`{name}` is defined by this unit, so its uses carry no relocation"
         );
 
-        let published = jit.desc_symbols.lock();
+        let published = jit
+            .desc_symbols
+            .as_ref()
+            .expect("a JIT unit publishes its symbols")
+            .lock();
         let expected = jit
             .classes
             .desc(label)

@@ -12,13 +12,13 @@ use common::*;
 use object::{Object, ObjectSection, ObjectSymbol};
 
 /// Every function of `source`'s program, by Novis name, with its key.
-fn keys(source: &str) -> Vec<(String, [u8; 32])> {
+fn keys(source: &str) -> nvs_codegen::pieces::Keys {
     nvs_codegen::function_keys(&lower(source)).expect("the fixture's functions emit")
 }
 
-fn key_of(keys: &[(String, [u8; 32])], name: &str) -> [u8; 32] {
+fn key_of(keys: &[(std::sync::Arc<str>, [u8; 32])], name: &str) -> [u8; 32] {
     keys.iter()
-        .find(|(function, _)| function == name)
+        .find(|(function, _)| **function == *name)
         .map(|(_, key)| *key)
         .unwrap_or_else(|| panic!("the fixture has no `{name}`"))
 }
@@ -60,7 +60,7 @@ fn a_body_edit_moves_only_its_own_key() {
     assert_eq!(before.len(), after.len());
     for ((name, old), (same, new)) in before.iter().zip(&after) {
         assert_eq!(name, same, "the edit changed the function order");
-        match name.as_str() {
+        match &**name {
             "B::middle" => assert_ne!(old, new, "`B::middle`'s edit did not move its key"),
             _ => assert_eq!(old, new, "`B::middle`'s edit moved `{name}`'s key"),
         }

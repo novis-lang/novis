@@ -319,6 +319,15 @@ impl Literals {
 /// The name of every literal data object, before its number.
 const LITERAL_PREFIX: &str = "nvs_bytes_";
 
+/// Every `static` property's slot, by declaring class and then by name. Two maps, so a lookup
+/// by `&str` copies no string ([`static_slot_in`]).
+pub(crate) type Statics = FxHashMap<String, FxHashMap<String, u32>>;
+
+/// The slot of the static property `class::$name` in `statics`, if the unit declares it.
+pub(crate) fn static_slot_in(statics: &Statics, class: &str, name: &str) -> Option<u32> {
+    statics.get(class)?.get(name).copied()
+}
+
 /// Everything about the compilation *unit* that emitting one function needs:
 /// the runtime signatures, the unit's own function and class tables, and the
 /// unit's [`Literals`].
@@ -339,7 +348,7 @@ pub(crate) struct UnitTables<'a> {
     pub classes: &'a Classes,
     /// Every `static` property the unit declares, by `(declaring class, name)`
     /// — see [`crate::UnitBuilder::statics`].
-    pub statics: &'a FxHashMap<(String, String), u32>,
+    pub statics: &'a Statics,
     /// Every constant array the program reads, by slot — see [`crate::constants`].
     pub constants: &'a crate::constants::ConstantSlots,
     /// See [`Literals`].
@@ -363,7 +372,7 @@ pub(crate) struct Reading<'a> {
     functions: &'a FxHashMap<String, FuncId>,
     names: &'a FxHashMap<std::sync::Arc<str>, usize>,
     classes: &'a Classes,
-    statics: &'a FxHashMap<(String, String), u32>,
+    statics: &'a Statics,
     constants: &'a crate::constants::ConstantSlots,
     reads: Option<std::cell::RefCell<(Vec<Read>, FxHashSet<Read>)>>,
 }
@@ -374,7 +383,7 @@ impl<'a> Reading<'a> {
         functions: &'a FxHashMap<String, FuncId>,
         names: &'a FxHashMap<std::sync::Arc<str>, usize>,
         classes: &'a Classes,
-        statics: &'a FxHashMap<(String, String), u32>,
+        statics: &'a Statics,
         constants: &'a crate::constants::ConstantSlots,
         record: bool,
     ) -> Self {
@@ -419,7 +428,7 @@ impl<'a> Reading<'a> {
                 .map(|(label, _)| label)
                 .eq(classes.iter()),
             Read::Static { class, name, slot } => {
-                self.statics.get(&(class.clone(), name.clone())).copied() == *slot
+                static_slot_in(self.statics, class, name) == *slot
             }
             Read::ConstArray { key, slot } => self.constants.slot(key) == *slot,
             Read::Function { name, declared } => {
@@ -471,10 +480,7 @@ impl<'a> Reading<'a> {
 
     /// The slot of the static property `class::$name`, kept.
     fn static_slot(&self, class: &str, name: &str) -> Option<u32> {
-        let slot = self
-            .statics
-            .get(&(class.to_owned(), name.to_owned()))
-            .copied();
+        let slot = static_slot_in(self.statics, class, name);
         self.note(|| Read::Static {
             class: class.to_owned(),
             name: name.to_owned(),
@@ -551,7 +557,7 @@ impl BaseKind {
     pub(crate) const ALL: [Self; 5] =
         [Self::Stmt, Self::Edge, Self::Query, Self::Index, Self::Copy];
 
-    fn prefix(self) -> &'static str {
+    pub(crate) fn prefix(self) -> &'static str {
         match self {
             Self::Stmt => "nvs_base_stmt_",
             Self::Edge => "nvs_base_edge_",

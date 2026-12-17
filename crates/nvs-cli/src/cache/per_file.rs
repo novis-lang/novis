@@ -778,7 +778,7 @@ pub(crate) fn encode_records(records: &nvs_codegen::pieces::Records) -> Option<V
         out.0.extend_from_slice(&record.ir);
         out.0.extend_from_slice(&record.key);
         out.u32(record.reads.len())?;
-        for read in &record.reads {
+        for read in record.reads.iter() {
             match read {
                 Read::Slot { class, field, slot } => {
                     out.0.push(0);
@@ -919,11 +919,11 @@ pub(crate) fn decode_records(payload: &[u8]) -> Option<nvs_codegen::pieces::Reco
             list.push(read);
         }
         records.insert(
-            name,
+            name.into(),
             Record {
                 ir,
                 key,
-                reads: list.into_boxed_slice(),
+                reads: list.into(),
             },
         );
     }
@@ -2055,7 +2055,7 @@ fn compile_and_store_with(
         compiled
             .keys
             .iter()
-            .map(|(name, _)| by_name.get(name.as_str()).copied())
+            .map(|(name, _)| by_name.get(&**name).copied())
             .collect()
     };
     // Each function of this program by its name here, from this compile or from the store. A
@@ -2073,12 +2073,12 @@ fn compile_and_store_with(
             }
             None => {
                 let found = find(name, key).ok_or(done)?;
-                if found.name == *name {
+                if *found.name == **name {
                     Arc::clone(found)
                 } else {
                     nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Copied);
                     Arc::new(Piece {
-                        name: name.clone(),
+                        name: name.to_string(),
                         key: found.key,
                         align: found.align,
                         bytes: Arc::clone(&found.bytes),
@@ -2369,7 +2369,7 @@ mod tests {
             Record {
                 ir: [1; 32],
                 key: [2; 32],
-                reads: reads.into_boxed_slice(),
+                reads: reads.into(),
             },
         );
         records.insert(
@@ -2377,7 +2377,7 @@ mod tests {
             Record {
                 ir: [3; 32],
                 key: [4; 32],
-                reads: Box::new([]),
+                reads: std::sync::Arc::new([]),
             },
         );
         let payload = encode_records(&records).expect("small records encode");

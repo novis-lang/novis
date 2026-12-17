@@ -227,11 +227,13 @@ pub struct Record {
     /// The function's key ([`crate::function_keys`]).
     pub key: [u8; 32],
     /// Every read the emit made, each once, in the order first made.
-    pub reads: Box<[Read]>,
+    /// Shared, so a record kept for the next compile is one pointer copied.
+    pub reads: std::sync::Arc<[Read]>,
 }
 
-/// Each function's [`Record`], by its Novis name.
-pub type Records = FxHashMap<String, Record>;
+/// Each function's [`Record`], by its Novis name. The name is the function's own `Arc`, so a
+/// record kept for the next compile copies no string.
+pub type Records = FxHashMap<std::sync::Arc<str>, Record>;
 
 /// Each class's layout, by label, with the digest of the IR class it was built from. A compile
 /// handed the last compile's builds a layout only for a class whose digest moved, and shares
@@ -239,11 +241,15 @@ pub type Records = FxHashMap<String, Record>;
 /// class, per loaded program, beside the layout the unit already has.
 pub type Layouts = FxHashMap<String, ([u8; 32], std::sync::Arc<nvs_runtime::ClassLayout>)>;
 
+/// Each function of a program with its key, in the program's order. The name is the
+/// function's own `Arc`, so a key list copies no string.
+pub type Keys = Vec<(std::sync::Arc<str>, [u8; 32])>;
+
 /// What [`crate::compile_pieces`] returns.
 #[derive(Debug, Default)]
 pub struct Pieces {
     /// Every function of the program with its key, in the program's order.
-    pub keys: Vec<(String, [u8; 32])>,
+    pub keys: Keys,
     /// Every function's [`Record`], by its Novis name.
     pub records: Records,
     /// How many functions this compile emitted. A function taken from the last compile's
