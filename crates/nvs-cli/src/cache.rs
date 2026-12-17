@@ -1550,16 +1550,35 @@ fn warm_hit(program: &nvs_ir::Program, cache: &Cache, key: Digest) -> Option<nvs
 /// itself proportional to the unit, so it is a constant factor on a path that has just skipped a
 /// compile. Measured on a one-line program: 1,242 names in 123 allocations. A table shared by the
 /// process was declined, because it is under the 5% of a start's allocations a change must save.
-fn this_process(descriptors: &nvs_codegen::Descriptors) -> impl Fn(&str) -> Option<*const u8> + '_ {
-    let table: BTreeMap<&'static str, *const u8> = nvs_runtime::symbols()
-        .into_iter()
-        .chain(nvs_stdlib::symbols())
-        .collect();
-    move |name| {
-        table
+fn this_process(descriptors: &nvs_codegen::Descriptors) -> ThisProcess<'_> {
+    ThisProcess {
+        table: nvs_runtime::symbols()
+            .into_iter()
+            .chain(nvs_stdlib::symbols())
+            .collect(),
+        descriptors,
+    }
+}
+
+/// [`this_process`]'s table: every helper by its address, then the unit's descriptors.
+struct ThisProcess<'a> {
+    table: rustc_hash::FxHashMap<&'static str, *const u8>,
+    descriptors: &'a nvs_codegen::Descriptors,
+}
+
+impl ThisProcess<'_> {
+    /// The address `name` has in this process, or `None` for a name nothing here defines.
+    fn resolve(&self, name: &str) -> Option<*const u8> {
+        self.table
             .get(name)
             .copied()
-            .or_else(|| descriptors.resolve(name))
+            .or_else(|| self.descriptors.resolve(name))
+    }
+
+    /// Whether `name` is a runtime or `Core` helper, whose address is the same for the whole
+    /// life of the process. A descriptor's is the unit's, and moves with each compile.
+    fn fixed(&self, name: &str) -> bool {
+        self.table.contains_key(name)
     }
 }
 

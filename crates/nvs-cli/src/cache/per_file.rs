@@ -1020,8 +1020,9 @@ static GENERATIONS: AtomicU64 = AtomicU64::new(1);
 ///
 /// Its bytes are the same in every such version, because the code reaches every function,
 /// class descriptor and base number through the version's call table
-/// ([`nvs_codegen::compile_pieces_placed`]). Every other address it holds is the process's own,
-/// and is checked again before the mapping is shared ([`externals`]).
+/// ([`nvs_codegen::compile_pieces_placed`]). Every other address it holds is the process's own.
+/// A runtime helper's never moves, and each other one is checked again before the mapping is
+/// shared ([`moving`]).
 #[derive(Debug)]
 pub(crate) struct FileCode {
     pages: Mmap,
@@ -1031,8 +1032,11 @@ pub(crate) struct FileCode {
     slots: Box<[usize]>,
     /// The [`Placement`] whose slot numbering the code was relocated against.
     generation: u64,
-    /// [`externals`] when the file was placed.
-    externals: [u8; 32],
+    /// [`moving`] when the file was placed: each address the code holds that a later version may
+    /// give another value, with the value it was placed with. `None` for code that is never
+    /// shared. **Memory:** one name and one word per such symbol, about one per function (its
+    /// base line), freed with the mapping.
+    moving: Option<Box<[(String, usize)]>>,
 }
 
 impl FileCode {
@@ -1123,34 +1127,46 @@ fn content_of(functions: &[(usize, &str, &Piece)], literals: &[&LiteralPiece]) -
     *hasher.finalize().as_bytes()
 }
 
-/// BLAKE3 over every address a source file's code holds that is not its own and not a table
-/// slot: each runtime symbol it reaches, with the address it has now. `None` when the code
-/// names a function directly, whose address is the version's, or a name nothing resolves. Code
-/// whose digest is the same as when it was placed may be shared.
-fn externals(
+/// Every address a source file's code holds that is not its own, not a table slot and not a
+/// `fixed` helper's, each once, with the address it has now: a function's base line and a
+/// descriptor the code names directly. `None` when the code names a function directly, whose
+/// address is the version's, or a name nothing resolves. Code whose content is the same, and
+/// whose every such symbol resolves to the same address, may be shared. A kept file checks
+/// only these, so a version that shares it walks none of its relocations.
+fn moving(
     functions: &[(usize, &str, &Piece)],
     literals: &[&LiteralPiece],
     resolve: &dyn Fn(&str) -> Option<*const u8>,
-) -> Option<[u8; 32]> {
-    let mut hasher = blake3::Hasher::new_derive_key("nvs file externals");
+    fixed: &dyn Fn(&str) -> bool,
+) -> Option<Box<[(String, usize)]>> {
     let relocs = functions
         .iter()
         .flat_map(|(_, _, piece)| piece.relocs.iter())
         .chain(literals.iter().flat_map(|literal| literal.relocs.iter()));
+    let mut seen: FxHashSet<&str> = FxHashSet::default();
+    let mut out = Vec::new();
     for reloc in relocs {
         match &reloc.target {
             Target::Function(_) => return None,
             Target::Literal(_) => {}
             Target::Symbol(name) if name.starts_with(nvs_codegen::TABLE_SLOT_PREFIX) => {}
+            Target::Symbol(name) if fixed(name) => {}
             Target::Symbol(name) => {
                 let address = resolve(name)?.expose_provenance();
-                hasher.update(&u64::try_from(name.len()).unwrap_or(u64::MAX).to_le_bytes());
-                hasher.update(name.as_bytes());
-                hasher.update(&u64::try_from(address).ok()?.to_le_bytes());
+                if seen.insert(name) {
+                    out.push((name.clone(), address));
+                }
             }
         }
     }
-    Some(*hasher.finalize().as_bytes())
+    Some(out.into_boxed_slice())
+}
+
+/// Whether every symbol in `moving` resolves to the address the code was placed with.
+fn still_placed(moving: &[(String, usize)], resolve: &dyn Fn(&str) -> Option<*const u8>) -> bool {
+    moving
+        .iter()
+        .all(|(name, address)| resolve(name).map(<*const u8>::expose_provenance) == Some(*address))
 }
 
 /// The literals `functions` reach, directly or through another literal, each once, out of
@@ -1223,7 +1239,7 @@ fn file_of(program: &nvs_ir::Program, index: usize) -> Option<nvs_diagnostics::S
 /// Returns the placement to hand the next version.
 ///
 /// Each function's base line is the value of its [`nvs_codegen::line_symbol`]
-/// (`nvs_ir::ir::Function::first_line`). It is one of the values [`externals`] covers, so a
+/// (`nvs_ir::ir::Function::first_line`). It is one of the values [`moving`] names, so a
 /// file whose functions moved down is placed again, and none of its functions is emitted again.
 ///
 /// **What it spends,** per process: one table per program version, one word per slot, and one
@@ -1239,6 +1255,7 @@ pub(crate) fn place_files(
     functions: Vec<(usize, &str, &Piece)>,
     literals: &[&LiteralPiece],
     resolve: &dyn Fn(&str) -> Option<*const u8>,
+    fixed: &dyn Fn(&str) -> bool,
     prior: Option<&Placement>,
 ) -> Result<(Loaded, Placement), Unloadable> {
     let _place = crate::steps::start(crate::steps::Step::Place);
@@ -1273,15 +1290,19 @@ pub(crate) fn place_files(
     for file in by_file(program, functions) {
         let literals = literals_reached(&file, &all);
         let content = content_of(&file, &literals);
-        let outside = externals(&file, &literals, resolve);
         let kept = shareable
             .and_then(|prior| prior.files.get(&content))
             .filter(|code| code.generation == placement.generation)
-            .filter(|code| outside.is_some_and(|outside| outside == code.externals))
+            .filter(|code| {
+                code.moving
+                    .as_deref()
+                    .is_some_and(|moving| still_placed(moving, resolve))
+            })
             .cloned();
         let code = if let Some(code) = kept {
             code
         } else {
+            let moving = moving(&file, &literals, resolve, fixed);
             let mut slots = Vec::new();
             let mut symbol = |name: &str| {
                 if name.starts_with(nvs_codegen::TABLE_SLOT_PREFIX) {
@@ -1306,7 +1327,7 @@ pub(crate) fn place_files(
                 starts: starts.into_boxed_slice(),
                 slots: slots.into_boxed_slice(),
                 generation: placement.generation,
-                externals: outside.unwrap_or_default(),
+                moving,
             })
         };
         for ((index, name, _), start) in file.iter().zip(&code.starts) {
@@ -1339,6 +1360,7 @@ pub(crate) fn place_files(
     }
     placement.used = used.iter().filter(|used| **used).count();
     let table: Arc<[usize]> = table.into_iter().map(|word| word.unwrap_or(0)).collect();
+
     let loaded = Loaded {
         code: Code::Files(files.into_boxed_slice()),
         functions: addresses,
@@ -1413,17 +1435,23 @@ pub(crate) fn warm_list(
     let descriptors = nvs_codegen::Descriptors::of(program);
     let reused = functions.len();
     let (loaded, placement) = if keep {
+        let process = this_process(&descriptors);
         let (loaded, placement) = place_files(
             program,
             functions,
             &literals,
-            &this_process(&descriptors),
+            &|name| process.resolve(name),
+            &|name| process.fixed(name),
             None,
         )
         .ok()?;
         (loaded, Some(placement))
     } else {
-        let loaded = place(program, &functions, &literals, &this_process(&descriptors)).ok()?;
+        let process = this_process(&descriptors);
+        let loaded = place(program, &functions, &literals, &|name| {
+            process.resolve(name)
+        })
+        .ok()?;
         (loaded, None)
     };
     let work = Work {
@@ -1600,18 +1628,21 @@ pub(crate) fn compile_and_store(
         .collect();
     let all: Vec<&Piece> = owned.iter().collect();
     let literals = compiled.literals_for(&all);
-    let resolve = this_process(&descriptors);
+    let process = this_process(&descriptors);
+    let resolve = |name: &str| process.resolve(name);
     drop(pieces);
     let (loaded, placement) = if keep {
         let prior = kept.map(|kept| &kept.placement);
+        let fixed = |name: &str| process.fixed(name);
         let (loaded, placement) =
-            place_files(program, functions, &literals, &resolve, prior).map_err(|_| done)?;
+            place_files(program, functions, &literals, &resolve, &fixed, prior)
+                .map_err(|_| done)?;
         (loaded, Some(placement))
     } else {
         let loaded = place(program, &functions, &literals, &resolve).map_err(|_| done)?;
         (loaded, None)
     };
-    drop(resolve);
+    drop(process);
     let placed = loaded.placed();
     let placed_files = loaded.placed_files();
     let code = loaded.code();
