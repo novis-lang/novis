@@ -380,8 +380,10 @@ fn base_dir(src: &SourceFile) -> Option<PathBuf> {
 /// directory is read, and it is what the person who typed the command meant
 /// by the name they typed.
 ///
-/// **Cost:** one `canonicalize` call per literal and per `thisFile` or
-/// `thisDirectory` call while compiling, on a file the compiler has just read.
+/// **Cost:** none for a file read from the disk, which kept the path
+/// `canonicalize` gave at its read ([`SourceFile::disk_key`]). Any other file
+/// costs one `canonicalize` call per literal, per `thisFile` or `thisDirectory`
+/// call, and per program digest that names it.
 fn base_file(src: &SourceFile) -> Option<PathBuf> {
     let path = src.path()?;
     let name = path.file_name()?;
@@ -390,6 +392,11 @@ fn base_file(src: &SourceFile) -> Option<PathBuf> {
         return Some(on_disk.join(name));
     }
     nvs_footprint::exists(path);
+    // A file read from the disk kept the path `canonicalize` gave when it was read, so no
+    // file-system call is made again for it.
+    if let Some(real) = src.disk_key() {
+        return Some(without_verbatim(real.to_path_buf()));
+    }
     if let Ok(real) = path.canonicalize() {
         return Some(without_verbatim(real));
     }
@@ -492,5 +499,26 @@ fn is_string_type(ty: &Type) -> bool {
                 })
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    /// A file read from the disk takes its folder from the path its read kept, and resolves
+    /// nothing again. A kept path that `canonicalize` would spell another way shows which one
+    /// was used.
+    #[test]
+    fn a_file_read_from_the_disk_takes_its_folder_from_its_kept_path() {
+        let dir = nvs_repo::scratch("base-folder-kept");
+        std::fs::create_dir(dir.join("sub")).expect("create sub");
+        std::fs::write(dir.join("f.nvs"), "").expect("write f.nvs");
+        let kept = dir.join("sub").join("..").join("f.nvs");
+        let mut map = nvs_diagnostics::SourceMap::new();
+        let id = map.add_read("f.nvs", &kept, "");
+        let src = map.get(id).expect("the file is in the map");
+        let folder = super::base_folder(src).expect("a folder");
+        assert_eq!(Path::new(&folder), dir.join("sub").join(".."));
     }
 }
