@@ -5,13 +5,6 @@
   ],
   "themes": [
     {
-      "title": "Faster reloads",
-      "text": "In development mode, the server serves a changed file within 200 ms of the save. A large program reloads as fast as a small one.",
-      "goals": [
-        "edit-served-in-200ms"
-      ]
-    },
-    {
       "title": "Debug viewer from the editor",
       "text": "`nvs debug list` shows every debug viewer that runs. The editor opens the viewer of your workspace, also when the server runs in a container. `nvs debug open` signs your browser in once, and it stays signed in.",
       "goals": [
