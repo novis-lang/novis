@@ -910,27 +910,27 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 ### State
 
 Stage 6 is under way, build and clippy green. Pieces, kept files and declarations are per
-changed file. `f7ac5b2bf3`: `Work::reused` counts the functions placed without a compile, so a
-kept file, shared whole, counts none. `flat-watch` holds (`reused` 19 / 19).
+changed file. `flat-watch` holds (`reused` 19 / 19, run again after `9b18a7bfe4`).
 `a_body_edit_` ran once after `f2037c5bae`: 14 green, `rows` red by design (`rows=45` at 20
 files: `placement.symbols`, O(classes) until descriptors are shared).
 
-This session: `8d8c566f41` makes `MethodRow`'s name and four parameter lists `Arc` slices, so
-`bind` copies no string (the layout's `MethodEntry` and `MethodShape` were already shared).
-`40abb196dd` keys `Kept::pieces` by the piece's own name (`ByName`), so `Kept::of` copies no name.
+This session: `9b18a7bfe4` keeps each placed file's literals in `FileCode::literals`. A compile
+with code kept runs no `literals_for` (a walk of every relocation of every piece), `Kept` has no
+literal map, and the next compile merges the last literals from the placement's files.
 
-Steps, release, Windows, comment edit at 16 copies: front 95, check 63, lower 38, codegen 76,
-pieces 19, kept 5, bind 38, parts 17, manifest 11, unit 13, free 6: about 470 ms (1 copy: 85).
-After this session: `bind` 29 to 36, `pieces` 18, `kept` 4 to 5. `Classes::build` is 14 to 17
-ms of `codegen`. 2,222 classes at 16 copies, 227 at 1. The front end and the check are the
-largest steps left, and no stage names them: stage 8's wall check will be red on them.
+Steps, release, Windows, comment edit at 16 copies, before `9b18a7bfe4`: front 95, check 63,
+lower 38, codegen 76, pieces 18, kept 4 to 5, bind 29 to 36, parts 17, manifest 11, unit 13,
+free 6: about 470 ms (1 copy: 85). `Classes::build` is 14 to 17 ms of `codegen`. 2,222 classes
+at 16 copies, 227 at 1. The front end and the check are the largest steps left, and no stage
+names them: stage 8's wall check will be red on them.
 
 The lowering builds every `nvs_ir::ir::Class` from the checker's layouts each round
 (`crates/nvs-ir/src/lower/mod.rs:2053`), and `fields` is flattened from parents in other files.
 So neither an `Arc` per class nor a file hash can skip a layout digest yet.
 
-The nightly reds of run `49812671706` are covered: its commit `b0e86ef59c` does not contain
-`4e44743ab8`, whose bounds cover both `start_cost` reds. The third is the conformance timeout
+The nightly reds of run `49812671706` are covered, checked again this session: the macOS job's
+red is `start_cost::a_cold_code_call_on_a_large_program_stays_within_its_counted_work`, and its
+commit `b0e86ef59c` does not contain `4e44743ab8` (on `main`), whose bounds cover it. The third is the conformance timeout
 named below.
 
 ### Next
@@ -950,13 +950,14 @@ Stage 6, in its item order. Re-find each anchor with `bun nv peek --locate <symb
   (one hash per function), the `ptr_eq` per function, and the `symbols` rows. The `rows` test
   turns green only when `symbols` is per changed file, which needs the descriptors shared.
 - [ ] `crates/nvs-cli/src/cache/per_file.rs:260` (`Kept::of`, 4 to 5 ms at 16 copies, and
-  `pieces`, 18 ms): updated in place for the changed files. `Kept` is held as `Arc<Kept>` in
-  `script.rs`'s `Compiler::kept` and lent as `&Kept` to the lowering and to `compile_and_store`,
-  so an update in place needs the compile to own it and give it back on a failure. What
-  `pieces` does per function each round: the key `index` over every kept piece, the `owned`
-  loop's name lookup, and `literals_for` (`crates/nvs-codegen/src/pieces.rs:266`), which walks
-  every relocation of every piece. A per-file literal set kept with the placement would end
-  that walk for a kept file.
+  `pieces`, 18 ms before `9b18a7bfe4`): updated in place for the changed files. `Kept` is held
+  as `Arc<Kept>` in `script.rs`'s `Compiler::kept` and lent as `&Kept` to the lowering and to
+  `compile_and_store`, so an update in place needs the compile to own it and give it back on a
+  failure. The literal walk is gone (`9b18a7bfe4`). What `pieces` still does per function each
+  round: the key `index` over every kept piece (the codegen's `reuse` predicate asks it once per
+  function), the `owned` loop's name lookup, and the merge of the last literals into
+  `compiled.literals` (one insert per literal). Take the step times first: if `pieces` and
+  `kept` together are under 5 ms now, drop this item as the stage's rule allows.
 
 What earlier sessions read for the moved items:
 
@@ -971,6 +972,9 @@ What earlier sessions read for the moved items:
   `slots` map) with a temporary split. Where the digest is most of it, keep the lowering's
   classes per file (`lower/mod.rs:2053`) with the reused parts, so a reused class is the same
   `Arc` and its digest is kept beside it.
+
+Tests that may be red from `9b18a7bfe4`: none expected; a unit test that builds a `FileCode` or
+calls `place_files` with a literal slice would not compile, and clippy built every target.
 
 Tests that may be red from `8d8c566f41` and `40abb196dd`: none expected. Clippy built every
 target; a test that compared a row's lists now derefs them (`*row.param_names`). None ran.
