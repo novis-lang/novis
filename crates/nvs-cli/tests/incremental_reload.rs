@@ -1603,9 +1603,11 @@ fn a_body_edit_costs_the_same_work_at_every_program_size() {
             [1, 1, 1, 1, 1],
             "checked, lowered, emitted, compiled and written at {size} files: {record}"
         );
+        // Every other file's code is the last version's: one file is placed, and the version
+        // has a mapping for every file.
         assert!(
-            count(&record, "reused") > size,
-            "every other function is reused at {size} files: {record}"
+            count(&record, "placed_files") == 1 && count(&record, "mappings") > size,
+            "every other file's code is shared at {size} files: {record}"
         );
         placed_at.push((size, count(&record, "placed")));
     }

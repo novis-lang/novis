@@ -253,6 +253,11 @@ impl Pending {
 /// ([`nvs_codegen::Descriptors::into_unit_sharing`]). **Memory:** one pointer per class, per
 /// loaded program; the descriptions are the unit's, and only the replaced unit's unchanged
 /// ones outlive it, inside the unit that shares them.
+///
+/// **And the unit's class table**, with each class's digest and the placed files its method
+/// and hook rows reach, by class index, so the next compile shares each class descriptor that
+/// did not change ([`nvs_codegen::Sharing`]). **Memory:** 32 bytes and one list of file
+/// addresses per class, per loaded program; the table is the unit's.
 #[derive(Debug, Default)]
 pub(crate) struct Kept {
     pieces: FxHashSet<ByName>,
@@ -262,6 +267,55 @@ pub(crate) struct Kept {
     layouts: nvs_codegen::pieces::Layouts,
     placement: Placement,
     described: Vec<Arc<nvs_runtime::descriptions::ClassDescription>>,
+    classes: Option<Arc<nvs_runtime::ClassTable>>,
+    class_digests: Vec<[u8; 32]>,
+    class_files: Vec<Arc<[usize]>>,
+}
+
+/// What a compile under [`nvs_codegen::Sharing`] gives [`Kept::of`] about its classes: each
+/// class's digest, and each class's placed files ([`Kept::class_files`]).
+#[derive(Default)]
+struct KeptClasses {
+    digests: Vec<[u8; 32]>,
+    files: Vec<Arc<[usize]>>,
+}
+
+impl KeptClasses {
+    /// The classes of a unit with `count` classes, placed as `placement` says. A class in
+    /// `shared` has its files from `prior`, and each class in `rows` has the files of the
+    /// functions it names.
+    fn of(
+        program: &nvs_ir::Program,
+        digests: Vec<[u8; 32]>,
+        count: usize,
+        shared: &[usize],
+        rows: nvs_codegen::ClassRows,
+        placement: Option<&Placement>,
+        prior: Option<&Kept>,
+    ) -> Self {
+        let Some(placement) = placement.filter(|_| digests.len() == count) else {
+            return Self::default();
+        };
+        let none: Arc<[usize]> = Arc::from(Vec::new());
+        let mut files = vec![none; count];
+        for at in shared {
+            if let Some(kept) = prior.and_then(|prior| prior.class_files.get(*at)) {
+                files[*at] = Arc::clone(kept);
+            }
+        }
+        for (at, functions) in rows {
+            let mut reached: Vec<usize> = functions
+                .iter()
+                .filter_map(|index| placement.by_source.get(&file_of(program, *index)).copied())
+                .collect();
+            reached.sort_unstable();
+            reached.dedup();
+            if let Some(slot) = files.get_mut(at) {
+                *slot = Arc::from(reached);
+            }
+        }
+        Self { digests, files }
+    }
 }
 
 impl Kept {
@@ -275,6 +329,7 @@ impl Kept {
         layouts: nvs_codegen::pieces::Layouts,
         placement: Placement,
         unit: &nvs_codegen::Unit,
+        classes: KeptClasses,
     ) -> Self {
         let _kept = crate::steps::start(crate::steps::Step::Kept);
         Self {
@@ -285,7 +340,26 @@ impl Kept {
             layouts,
             placement,
             described: unit.class_descriptions().to_vec(),
+            classes: Some(Arc::clone(unit.class_table())),
+            class_digests: classes.digests,
+            class_files: classes.files,
         }
+    }
+
+    /// Whether every class the next unit shares with this one ([`nvs_codegen::Sharing`]) has
+    /// its rows in files `placement` keeps: each file address it reached is a file of that
+    /// placement. A file placed anew has an address no file of this placement has, since
+    /// this placement keeps each of its own alive.
+    fn shared_still_placed(&self, shared: &[usize], placement: &Placement) -> bool {
+        if shared.is_empty() {
+            return true;
+        }
+        let live: FxHashSet<usize> = placement.by_source.values().copied().collect();
+        shared.iter().all(|at| {
+            self.class_files
+                .get(*at)
+                .is_some_and(|files| files.iter().all(|file| live.contains(file)))
+        })
     }
 
     /// Keeps what a later compile can take of `program`'s lowering in place of lowering a file
@@ -1161,6 +1235,9 @@ pub(crate) struct Placement {
     refs: Vec<u32>,
     /// The slots that are not a function's, each looked up again in every version.
     symbols: Vec<usize>,
+    /// Each source file's placed code, by the address of its [`FileCode`], which this
+    /// placement keeps alive. **Memory:** two words per source file.
+    by_source: FxHashMap<Option<nvs_diagnostics::SourceId>, usize>,
 }
 
 impl Placement {
@@ -1186,6 +1263,7 @@ impl Placement {
                 rows: prior.rows.clone(),
                 refs: prior.refs.clone(),
                 symbols: prior.symbols.clone(),
+                by_source: FxHashMap::default(),
             },
             _ => Self::fresh(),
         }
@@ -1545,6 +1623,11 @@ pub(crate) fn place_files(
                 .insert(Arc::as_ptr(first).addr(), content);
         }
         placement.files.insert(content, Arc::clone(&code));
+        if let Some((index, _, _)) = arcs.first() {
+            placement
+                .by_source
+                .insert(file_of(program, *index), Arc::as_ptr(&code).addr());
+        }
         files.push(code);
     }
     if !entry {
@@ -1747,6 +1830,7 @@ pub(crate) fn warm_list(
             layouts,
             placement.unwrap_or_default(),
             &unit,
+            KeptClasses::default(),
         ))
     } else {
         None
@@ -1767,6 +1851,23 @@ pub(crate) fn compile_and_store(
     kept: Option<&Kept>,
     keep: bool,
 ) -> Result<Built, usize> {
+    if let Some(built) = compile_and_store_with(program, store_in, kept, keep, true)? {
+        return Ok(built);
+    }
+    // A shared class reached a file this round placed anew, which the guess before the
+    // compile did not see: the table is built again with no class shared.
+    compile_and_store_with(program, store_in, kept, keep, false)?.ok_or(0)
+}
+
+/// [`compile_and_store`], sharing each unchanged class descriptor with `kept`'s unit where
+/// `share` is set. `Ok(None)` when a shared class's rows reach a file placed anew.
+fn compile_and_store_with(
+    program: &nvs_ir::Program,
+    store_in: Option<Store<'_>>,
+    kept: Option<&Kept>,
+    keep: bool,
+    share: bool,
+) -> Result<Option<Built>, usize> {
     // Kept code is read before the disk: with it, the hint and its entries are not opened.
     // Without it, the hint's code records decide which functions are not emitted again. Records
     // that are missing or do not decode cost the emit of each function, never correctness.
@@ -1828,6 +1929,37 @@ pub(crate) fn compile_and_store(
     let prior = kept.map_or(&stored, |kept| &kept.records);
     let no_layouts = nvs_codegen::pieces::Layouts::default();
     let layouts = kept.map_or(&no_layouts, |kept| &kept.layouts);
+    // The files this round lowered again, by the address of their last placed code: a class
+    // whose rows reach one of them is built anew. One check per function, and a lookup per
+    // function lowered now.
+    let lowered: FxHashSet<usize> = kept
+        .filter(|_| share)
+        .map(|kept| {
+            program
+                .functions
+                .iter()
+                .enumerate()
+                .filter(|(_, function)| function.stub.is_none())
+                .filter_map(|(index, _)| {
+                    kept.placement
+                        .by_source
+                        .get(&file_of(program, index))
+                        .copied()
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let stale = |at: usize| {
+        kept.and_then(|kept| kept.class_files.get(at))
+            .is_none_or(|files| files.iter().any(|file| lowered.contains(file)))
+    };
+    let sharing = keep.then(|| nvs_codegen::Sharing {
+        table: kept
+            .filter(|_| share)
+            .and_then(|kept| kept.classes.as_deref()),
+        digests: kept.map_or(&[][..], |kept| &kept.class_digests),
+        stale: &stale,
+    });
     drop(pieces);
     // A unit this process keeps is placed per source file, so its code reaches the program's
     // functions through the version's call table.
@@ -1838,6 +1970,7 @@ pub(crate) fn compile_and_store(
             prior,
             layouts,
             keep,
+            sharing.as_ref(),
         )
     })
     .map_err(|_| 0_usize)?;
@@ -1857,7 +1990,7 @@ pub(crate) fn compile_and_store(
     let records = std::mem::take(&mut compiled.records);
     let done = compiled.compiled.len();
     // The descriptors the emit declared against: this compile builds each class once.
-    let descriptors = compiled.descriptors.take().ok_or(done)?;
+    let mut descriptors = compiled.descriptors.take().ok_or(done)?;
     if compiled.keys.len() != program.functions.len() {
         return Err(done);
     }
@@ -1952,6 +2085,11 @@ pub(crate) fn compile_and_store(
         (loaded, None)
     };
     drop(process);
+    if let (Some(kept), Some(placement)) = (kept, &placement)
+        && !kept.shared_still_placed(descriptors.shared_classes(), placement)
+    {
+        return Ok(None);
+    }
     let placed = loaded.placed();
     let placed_files = loaded.placed_files();
     let code = loaded.code();
@@ -1988,13 +2126,24 @@ pub(crate) fn compile_and_store(
     };
     let copies = crate::steps::start(crate::steps::Step::Kept);
     let layouts = keep.then(|| descriptors.layouts().clone());
+    let digests = descriptors.take_class_digests();
+    let shared = descriptors.shared_classes().to_vec();
     drop(copies);
-    let unit = crate::steps::timed(crate::steps::Step::Bind, || {
+    let (unit, rows) = crate::steps::timed(crate::steps::Step::Bind, || {
         let prior = kept.map_or(&[][..], |kept| &kept.described);
         descriptors.into_unit_sharing(Box::new(loaded), prior)
     });
     let kept = layouts.map(|layouts| {
         let _kept = crate::steps::start(crate::steps::Step::Kept);
+        let classes = KeptClasses::of(
+            program,
+            digests,
+            unit.class_table().len(),
+            &shared,
+            rows,
+            placement.as_ref(),
+            kept,
+        );
         Kept::of(
             owned,
             known,
@@ -2002,6 +2151,7 @@ pub(crate) fn compile_and_store(
             layouts,
             placement.unwrap_or_default(),
             &unit,
+            classes,
         )
     });
     // Freed here and not at the return, so the step times name what freeing costs.
@@ -2011,13 +2161,13 @@ pub(crate) fn compile_and_store(
     drop(index);
     drop(held);
     drop(free);
-    Ok(Built {
+    Ok(Some(Built {
         unit,
         provenance,
         work,
         kept,
         pending,
-    })
+    }))
 }
 
 /// What [`compile_and_store`] built: the unit, where its code came from, the work, the code to
@@ -2231,6 +2381,20 @@ mod tests {
             shared.len() >= 2,
             "`b.nvs` and `app.nvs` are shared with the first version"
         );
+        // A class whose file was not placed again shares its descriptor with the first version.
+        let desc = |unit: &nvs_codegen::Unit, class: &str| {
+            let table = unit.class_table();
+            let id = table.id_of(class).expect("the program declares the class");
+            Arc::clone(
+                table
+                    .class_handle(id.index())
+                    .expect("the id is the table's"),
+            )
+        };
+        assert!(
+            !Arc::ptr_eq(&desc(&first.unit, "A"), &desc(&second.unit, "A")),
+            "`A`'s file was lowered again, so its descriptor is built anew"
+        );
         let shared_bytes: usize = shared.iter().map(|code| code.len()).sum();
         assert_eq!(second.work.shared, shared_bytes, "{:?}", second.work);
         assert_eq!(
@@ -2238,6 +2402,68 @@ mod tests {
             second.work.code,
             "{:?}",
             second.work
+        );
+    }
+
+    /// A body edit of `a.nvs`, with every other file's functions reused from the first
+    /// version as the lowering reuses them: `B`'s descriptor is the first version's, at the
+    /// same address, and `A`'s is built anew. The second unit still runs `B::two`.
+    #[test]
+    fn a_class_whose_files_were_not_placed_again_shares_its_descriptor() {
+        let dir = nvs_repo::scratch_private("share-class-descriptor");
+        for (name, text) in [("a.nvs", A), ("b.nvs", B), ("app.nvs", APP)] {
+            fs::write(dir.join(name), text).expect("a scratch directory of this test's own");
+        }
+        let entry = dir.join("app.nvs");
+        let first = compile_and_store(&lowered(&entry), None, None, true)
+            .unwrap_or_else(|done| panic!("the first version placed, after {done} compiled"));
+        let first_kept = first.kept.as_ref().expect("a kept compile keeps its code");
+
+        fs::write(dir.join("a.nvs"), A.replace("uno", "une")).expect("the same file again");
+        let mut program = lowered(&entry);
+        let edited = (0..program.functions.len())
+            .find(|at| &*program.functions[*at].name == "A::one")
+            .and_then(|at| file_of(&program, at));
+        for at in 0..program.functions.len() {
+            if file_of(&program, at) == edited {
+                continue;
+            }
+            let ir = first_kept
+                .records
+                .get(&*program.functions[at].name)
+                .map(|record| record.ir);
+            if let Some(stub) = ir.and_then(|ir| program.stub(at, ir)) {
+                program.functions[at] = stub;
+            }
+        }
+        let second = compile_and_store(&program, None, Some(first_kept), true)
+            .unwrap_or_else(|done| panic!("the second version placed, after {done} compiled"));
+
+        let desc = |unit: &nvs_codegen::Unit, class: &str| {
+            let table = unit.class_table();
+            let id = table.id_of(class).expect("the program declares the class");
+            Arc::clone(
+                table
+                    .class_handle(id.index())
+                    .expect("the id is the table's"),
+            )
+        };
+        assert!(
+            Arc::ptr_eq(&desc(&first.unit, "B"), &desc(&second.unit, "B")),
+            "`B`'s file was not placed again, so its descriptor is shared"
+        );
+        assert!(
+            !Arc::ptr_eq(&desc(&first.unit, "A"), &desc(&second.unit, "A")),
+            "`A`'s file was placed again, so its descriptor is built anew"
+        );
+        let two = desc(&second.unit, "B").method("two");
+        let runs = second
+            .unit
+            .raw_function("B::two")
+            .map(|code| code as *const u8);
+        assert_eq!(
+            two, runs,
+            "the shared row is the address the second unit runs"
         );
     }
 }

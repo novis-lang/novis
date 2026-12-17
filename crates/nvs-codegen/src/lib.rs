@@ -940,6 +940,14 @@ impl Unit {
     /// same program to share where a class did not change ([`Descriptors::into_unit_sharing`]).
     /// Empty before the descriptions are built, which no finished unit is.
     #[must_use]
+    pub fn class_table(&self) -> &Arc<nvs_runtime::ClassTable> {
+        &self.classes
+    }
+
+    /// Every class's `Core\Reflect` description, by class index, for the next unit of the
+    /// same program to share where a class did not change ([`Descriptors::into_unit_sharing`]).
+    /// Empty before the descriptions are built, which no finished unit is.
+    #[must_use]
     pub fn class_descriptions(&self) -> &[Arc<nvs_runtime::descriptions::ClassDescription>] {
         self.classes
             .descriptions()
@@ -1654,8 +1662,41 @@ pub fn compile_pieces(
     prior: &pieces::Records,
     layouts: &pieces::Layouts,
 ) -> Result<pieces::Pieces, CodegenError> {
-    compile_pieces_placed(program, reuse, prior, layouts, false)
+    compile_pieces_placed(program, reuse, prior, layouts, false, None)
 }
+
+/// The last unit's class table, which [`compile_pieces_placed`] shares each unchanged class
+/// of. A class is shared when the last table has its label at the same index, its
+/// [`Descriptors::take_class_digests`] digest is the one in `digests`, `stale` does not name
+/// its index, its wire contract names no inline shape, and every class it points at is shared
+/// too. A shared descriptor is the last table's, at the same address, and nothing writes it.
+///
+/// `stale` names a class whose method rows reach a file this round lowered again. It is a
+/// guess made before placement: the caller checks each shared class against the files it
+/// placed anew ([`Descriptors::shared_classes`]) and compiles again with nothing shared where
+/// one was.
+pub struct Sharing<'a> {
+    /// The last unit's table, or `None` where there is none: then every class is built, and
+    /// only the digests are taken for the next compile.
+    pub table: Option<&'a nvs_runtime::ClassTable>,
+    /// The last table's digest of each class, by index.
+    pub digests: &'a [[u8; 32]],
+    /// Whether the class at an index of the last table reaches code lowered again.
+    pub stale: &'a dyn Fn(usize) -> bool,
+}
+
+impl std::fmt::Debug for Sharing<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Sharing")
+            .field("table", &self.table.map(nvs_runtime::ClassTable::len))
+            .field("digests", &self.digests.len())
+            .finish_non_exhaustive()
+    }
+}
+
+/// Each class built anew, by its table index, with the index of every function its method
+/// and hook rows name. [`Descriptors::into_unit_sharing`] gives it under [`Sharing`].
+pub type ClassRows = Vec<(usize, Box<[usize]>)>;
 
 /// [`compile_pieces`], with `through_table` for code placed per source file under
 /// `[opcache] incremental`. Its code reaches every function, class descriptor, wire contract
@@ -1675,6 +1716,7 @@ pub fn compile_pieces_placed(
     prior: &pieces::Records,
     layouts: &pieces::Layouts,
     through_table: bool,
+    share: Option<&Sharing<'_>>,
 ) -> Result<pieces::Pieces, CodegenError> {
     if program.is_debug() || program.mutant_switch {
         return Err(CodegenError::Internal(
@@ -1688,7 +1730,18 @@ pub fn compile_pieces_placed(
     unit.literals.pieces = Some(Vec::new());
     unit.pieces = Some(Vec::new());
     unit.records = Some(pieces::Records::default());
-    unit.prior_layouts.clone_from(layouts);
+    if let Some(share) = share {
+        unit.classes = Classes::build_sharing(
+            &program.classes,
+            &program.shape_codecs,
+            &program.enums,
+            layouts,
+            share,
+        );
+        unit.classes_ready = true;
+    } else {
+        unit.prior_layouts.clone_from(layouts);
+    }
     unit.through_table = through_table;
     unit.compile_some(program, reuse, prior)?;
     let literals = unit
@@ -1808,6 +1861,18 @@ impl Descriptors {
         &self.classes.layouts
     }
 
+    /// Each class's digest by table index, for the next compile's [`Sharing::digests`]. Empty
+    /// where the table was built with no [`Sharing`].
+    pub fn take_class_digests(&mut self) -> Vec<[u8; 32]> {
+        std::mem::take(&mut self.classes.digests)
+    }
+
+    /// The table index of every class shared with the last table, in index order.
+    #[must_use]
+    pub fn shared_classes(&self) -> &[usize] {
+        &self.classes.shared
+    }
+
     /// The table of `program` around `classes`, which [`Classes::build`] built from the same
     /// program.
     fn with(program: &Program, classes: Classes) -> Self {
@@ -1902,10 +1967,18 @@ impl Descriptors {
     pub fn bind(&mut self, code: &dyn Placed) {
         let functions = &self.functions;
         let ids = &self.classes.ids;
+        // Under sharing, each class built anew records the functions its rows name.
+        let record = self.classes.sharing;
+        let mut rows = Vec::new();
         // One buffer for every row's `{declaring}::{method}`, so a row spells its label with
         // no allocation of its own.
         let mut label = String::new();
         for entry in self.classes.by_label.values() {
+            // A shared descriptor has its rows from the last table, and nothing writes it.
+            if entry.shared {
+                continue;
+            }
+            let mut reached = Vec::new();
             let methods = entry
                 .methods
                 .iter()
@@ -1916,6 +1989,9 @@ impl Descriptors {
                         label.push_str("::");
                         label.push_str(method);
                         let (index, shape) = functions.get(label.as_str())?;
+                        if record {
+                            reached.push(*index);
+                        }
                         Some(nvs_runtime::MethodRow {
                             name: Arc::clone(method),
                             code: code.address_of(*index, &label)?,
@@ -1950,6 +2026,9 @@ impl Descriptors {
                 .iter()
                 .filter_map(|(property, label, set)| {
                     let (index, _) = functions.get(label)?;
+                    if record {
+                        reached.push(*index);
+                    }
                     Some(nvs_runtime::HookRow {
                         property: property.clone(),
                         set: *set,
@@ -1958,7 +2037,14 @@ impl Descriptors {
                 })
                 .collect();
             self.classes.table.set_hooks(entry.id, hooks);
+            if record {
+                reached.sort_unstable();
+                reached.dedup();
+                rows.push((entry.id.index(), reached.into_boxed_slice()));
+            }
         }
+        rows.sort_unstable_by_key(|(at, _)| *at);
+        self.classes.rows = rows;
     }
 
     /// The end of `rule:packaging/an-artifact-is-verified-whole-before-a-page-is-executable`: these descriptors and `code`'s placed pages,
@@ -1980,19 +2066,22 @@ impl Descriptors {
     /// should be able to reach it by forgetting a call.
     #[must_use]
     pub fn into_unit(self, code: Box<dyn Placed>) -> Unit {
-        self.into_unit_sharing(code, &[])
+        self.into_unit_sharing(code, &[]).0
     }
 
     /// [`Self::into_unit`], sharing each class's description from `prior`, the last unit's
     /// [`Unit::class_descriptions`], where the class is unchanged
-    /// ([`nvs_stdlib::build_descriptions_sharing`]).
+    /// ([`nvs_stdlib::build_descriptions_sharing`]). Under [`Sharing`] it also gives each
+    /// class built anew with the functions its rows name ([`ClassRows`]), and nothing
+    /// otherwise.
     #[must_use]
     pub fn into_unit_sharing(
         mut self,
         code: Box<dyn Placed>,
         prior: &[Arc<nvs_runtime::descriptions::ClassDescription>],
-    ) -> Unit {
+    ) -> (Unit, ClassRows) {
         self.bind(code.as_ref());
+        let rows = std::mem::take(&mut self.classes.rows);
         // Each label and shape moves into the unit, and only the entry map's key is a copy.
         let functions = std::mem::take(&mut self.functions);
         let mut entries =
@@ -2008,7 +2097,7 @@ impl Descriptors {
         let calls = code.calls();
         self.classes.table.keep_code(Arc::new(code));
         nvs_stdlib::build_descriptions_sharing(&mut self.classes.table, prior);
-        Unit {
+        let unit = Unit {
             classes: std::sync::Arc::new(self.classes.table),
             entries,
             shapes,
@@ -2023,7 +2112,8 @@ impl Descriptors {
             mutant_switch: None,
             extension_classes: self.extension_classes,
             copies: self.copies,
-        }
+        };
+        (unit, rows)
     }
 }
 
@@ -2151,6 +2241,9 @@ struct UnitBuilder<M> {
     /// Set only by [`compile_pieces_placed`]: the code reaches every function, descriptor and
     /// base number through the program version's call table. `false` is the ordinary compile.
     through_table: bool,
+    /// Set only by [`compile_pieces_placed`] under [`Sharing`]: [`Self::classes`] is built,
+    /// and [`Self::declare_all`] does not build it again.
+    classes_ready: bool,
 }
 
 /// Every class the compiled unit declares, in the two forms emitted code
@@ -2212,6 +2305,16 @@ struct Classes {
     /// The text [`layout_digest`] hashes, written again for each class. **Memory:** the
     /// longest class's text, for one compile.
     digest_text: String,
+    /// Under [`Sharing`], each class's [`class_digest`] by table index, which the next
+    /// compile compares. Empty otherwise. **Memory:** 32 bytes per class, per kept program.
+    digests: Vec<[u8; 32]>,
+    /// Whether [`Self::build_sharing`] built this table, so [`Descriptors::bind`] records
+    /// [`Self::rows`].
+    sharing: bool,
+    /// The table index of every class shared with the last table.
+    shared: Vec<usize>,
+    /// [`ClassRows`] of the classes built anew, filled by [`Descriptors::bind`].
+    rows: ClassRows,
 }
 
 /// One compiled function's declared shape, as
@@ -2308,9 +2411,102 @@ struct ClassEntry {
     /// **Costs** one `String` per edge per class, for the life of the compiled
     /// unit — never per request, and freed with the unit.
     conforms: Vec<String>,
+    /// The descriptor is the last table's ([`Sharing`]). Nothing writes it, and
+    /// [`Self::methods`] and [`Self::hooks`] are left empty.
+    shared: bool,
 }
 
 impl Classes {
+    /// [`Self::build`] under `share`: each class the last table has unchanged is shared
+    /// ([`Sharing`] says when), and every other class is built anew, in the same order.
+    ///
+    /// **Cost:** one [`class_digest`] per class, which writes the class's layout facts, rows
+    /// and links as text, and one list of the classes each unchanged class points at. A
+    /// shared class builds no layout, no rows, no codec and no default.
+    fn build_sharing(
+        classes: &[nvs_ir::ir::Class],
+        shapes: &[nvs_ir::ir::ShapeCodec],
+        enums: &[nvs_ir::ir::Enum],
+        prior: &pieces::Layouts,
+        share: &Sharing<'_>,
+    ) -> Self {
+        let mut out = Self {
+            sharing: true,
+            ..Self::default()
+        };
+        let by_label: FxHashMap<&str, &nvs_ir::ir::Class> = classes
+            .iter()
+            .map(|class| (class.label.as_str(), class))
+            .collect();
+        let order = define_order(classes, &by_label);
+        let digests: Vec<([u8; 32], [u8; 32])> = order
+            .iter()
+            .map(|class| class_digest(class, &mut out.digest_text))
+            .collect();
+        let mut clean: Vec<bool> = order
+            .iter()
+            .zip(&digests)
+            .enumerate()
+            .map(|(at, (class, (_, full)))| {
+                share
+                    .table
+                    .and_then(|table| table.class_handle(at))
+                    .is_some_and(|desc| desc.name() == class.label)
+                    && share.digests.get(at) == Some(full)
+                    && !class.codec.iter().any(|field| field.shape.is_some())
+                    && !(share.stale)(at)
+            })
+            .collect();
+        // A shared descriptor points at each class it names, so each of them is shared too.
+        let at_of: FxHashMap<&str, usize> = order
+            .iter()
+            .enumerate()
+            .map(|(at, class)| (class.label.as_str(), at))
+            .collect();
+        let reaches: Vec<Vec<usize>> = order
+            .iter()
+            .zip(&clean)
+            .map(|(class, clean)| {
+                let mut reached = Vec::new();
+                if *clean {
+                    class_links(class, &mut |label| {
+                        if let Some(at) = at_of.get(label) {
+                            reached.push(*at);
+                        }
+                    });
+                }
+                reached
+            })
+            .collect();
+        let mut moved = true;
+        while moved {
+            moved = false;
+            for at in 0..order.len() {
+                if clean[at] && reaches[at].iter().any(|other| !clean[*other]) {
+                    clean[at] = false;
+                    moved = true;
+                }
+            }
+        }
+        for (at, class) in order.iter().enumerate() {
+            let handle = clean[at]
+                .then(|| share.table.and_then(|table| table.class_handle(at)))
+                .flatten();
+            out.define(class, &by_label, prior, Some((digests[at].0, handle)));
+        }
+        out.digests = digests.into_iter().map(|(_, full)| full).collect();
+        out.finish_build(classes, shapes, enums);
+        out
+    }
+
+    /// The table id of `label` where this table writes its descriptor: `None` for a class
+    /// shared with the last table, and for a label this unit does not define.
+    fn written_id(&self, label: &str) -> Option<nvs_runtime::ClassId> {
+        self.by_label
+            .get(label)
+            .filter(|entry| !entry.shared)
+            .map(|entry| entry.id)
+    }
     /// Builds every descriptor, parents first.
     ///
     /// `nvs_ir::ir::Class::conforms` is already the *transitive* supertype
@@ -2335,8 +2531,20 @@ impl Classes {
             .map(|class| (class.label.as_str(), class))
             .collect();
         for class in classes {
-            out.define(class, &by_label, prior);
+            out.define(class, &by_label, prior, None);
         }
+        out.finish_build(classes, shapes, enums);
+        out
+    }
+
+    /// Every step of [`Self::build`] after the descriptors are defined.
+    fn finish_build(
+        &mut self,
+        classes: &[nvs_ir::ir::Class],
+        shapes: &[nvs_ir::ir::ShapeCodec],
+        enums: &[nvs_ir::ir::Enum],
+    ) {
+        let out = self;
         // `rule:core-classes/derive-property-list`'s nested field names a class
         // that may be defined after the one holding it — or be that same class,
         // since that rule makes recursion the data's problem rather than the
@@ -2364,7 +2572,6 @@ impl Classes {
                 .define_enum(shape.label.clone(), shape.unsigned, shape.cases.clone());
         }
         out.index_conforming();
-        out
     }
 
     /// Fills [`Self::conforming`] from every class's `conforms`, each list
@@ -2415,7 +2622,7 @@ impl Classes {
     /// disagreeing with itself rather than anything a program wrote.
     fn link_codecs(&mut self, classes: &[nvs_ir::ir::Class]) {
         for class in classes {
-            let Some(id) = self.ids.get(&class.label).copied() else {
+            let Some(id) = self.written_id(&class.label) else {
                 continue;
             };
             if !class.codec.is_empty() {
@@ -2440,7 +2647,7 @@ impl Classes {
     /// to its descriptor by [`Self::link_default`].
     fn link_defaults(&mut self, classes: &[nvs_ir::ir::Class]) {
         for class in classes {
-            let Some(id) = self.ids.get(&class.label).copied() else {
+            let Some(id) = self.written_id(&class.label) else {
                 continue;
             };
             if class.defaults.is_empty() {
@@ -2535,7 +2742,7 @@ impl Classes {
     /// per compile, and nothing for a class whose rows name no class.
     fn link_reflected(&mut self, classes: &[nvs_ir::ir::Class]) {
         for class in classes {
-            let Some(id) = self.ids.get(&class.label).copied() else {
+            let Some(id) = self.written_id(&class.label) else {
                 continue;
             };
             if class
@@ -2775,11 +2982,14 @@ impl Classes {
             .collect()
     }
 
+    /// Defines `class` after each class it conforms to. `pre` is [`Self::build_sharing`]'s:
+    /// the class's [`layout_digest`], and the last table's descriptor where it is shared.
     fn define(
         &mut self,
         class: &nvs_ir::ir::Class,
         source: &FxHashMap<&str, &nvs_ir::ir::Class>,
         prior: &pieces::Layouts,
+        pre: Option<([u8; 32], Option<&Arc<nvs_runtime::ClassDesc>>)>,
     ) {
         if self.by_label.contains_key(&class.label) {
             return;
@@ -2793,15 +3003,23 @@ impl Classes {
                 continue;
             };
             if !self.by_label.contains_key(label) {
-                self.define(parent, source, prior);
+                self.define(parent, source, prior, None);
             }
             if let Some(id) = self.ids.get(label) {
                 parents.push(*id);
             }
         }
-        let digest = layout_digest(class, &mut self.digest_text);
-        let id = match prior.get(&class.label) {
-            Some((kept, layout)) if *kept == digest => {
+        let (digest, handle) = match pre {
+            Some(pre) => pre,
+            None => (layout_digest(class, &mut self.digest_text), None),
+        };
+        let shared = handle.is_some();
+        let id = match (handle, prior.get(&class.label)) {
+            (Some(handle), _) => {
+                self.shared.push(self.table.len());
+                self.table.share_class(handle)
+            }
+            (None, Some((kept, layout))) if *kept == digest => {
                 self.table.define_layout(Arc::clone(layout), &parents)
             }
             _ => {
@@ -2814,6 +3032,40 @@ impl Classes {
         };
         self.layouts
             .insert(class.label.clone(), (digest, self.table.layout(id)));
+        if !shared {
+            self.set_flags(id, class);
+        }
+        let slots = class
+            .fields
+            .iter()
+            .enumerate()
+            .map(|(index, name)| (name.clone(), index))
+            .collect();
+        self.ids.insert(class.label.clone(), id);
+        self.by_label.insert(
+            class.label.clone(),
+            ClassEntry {
+                desc: self.table.desc(id),
+                slots,
+                id,
+                methods: if shared {
+                    Vec::new()
+                } else {
+                    class.methods.clone()
+                },
+                hooks: if shared {
+                    Vec::new()
+                } else {
+                    class.hooks.clone()
+                },
+                conforms: class.conforms.clone(),
+                shared,
+            },
+        );
+    }
+
+    /// Sets the flags of the new descriptor `id` that `class` carries.
+    fn set_flags(&mut self, id: nvs_runtime::ClassId, class: &nvs_ir::ir::Class) {
         // `rule:types/callable-values`'s bit, carried down rather than
         // recomputed: `nvs_runtime::ClassDesc::is_callable` is what decides
         // whether a value may be called as a `callable` and whether
@@ -2847,24 +3099,6 @@ impl Classes {
         {
             self.table.set_responder(id);
         }
-        let slots = class
-            .fields
-            .iter()
-            .enumerate()
-            .map(|(index, name)| (name.clone(), index))
-            .collect();
-        self.ids.insert(class.label.clone(), id);
-        self.by_label.insert(
-            class.label.clone(),
-            ClassEntry {
-                desc: self.table.desc(id),
-                slots,
-                id,
-                methods: class.methods.clone(),
-                hooks: class.hooks.clone(),
-                conforms: class.conforms.clone(),
-            },
-        );
     }
 
     /// Tells the new layout of `id` every per-slot fact, constant, attribute
@@ -3105,6 +3339,115 @@ fn names_class(value: &nvs_ir::ConstArg) -> bool {
 /// written into `text`, which the caller reuses, and hashed with one update:
 /// `Debug` writes each quote, comma and name apart, and an update per piece
 /// costs more than the copy. The digest is the same as one update per piece.
+/// [`layout_digest`] of `class`, and a second digest over the same text with every other
+/// fact its descriptor is built from: its supertypes, method and hook rows, wire contracts,
+/// defaults, constructor arity and flags. Two classes with the same second digest build the
+/// same descriptor, apart from the addresses it holds, which [`Sharing`] checks apart.
+fn class_digest(class: &nvs_ir::ir::Class, text: &mut String) -> ([u8; 32], [u8; 32]) {
+    let layout = layout_digest(class, text);
+    let parts: [&dyn std::fmt::Debug; 9] = [
+        &class.conforms,
+        &class.methods,
+        &class.hooks,
+        &class.codec,
+        &class.db_codec,
+        &class.defaults,
+        &class.ctor_arity,
+        &class.is_callable,
+        &class.no_instances,
+    ];
+    for part in parts {
+        // Writing into a `String` cannot fail.
+        let _ = std::fmt::Write::write_fmt(text, format_args!("{part:?};"));
+    }
+    let mut hasher = blake3::Hasher::new_derive_key("nvs class descriptor");
+    hasher.update(text.as_bytes());
+    (layout, *hasher.finalize().as_bytes())
+}
+
+/// Calls `link` with the label of every class a descriptor of `class` points at: each
+/// supertype, each class its wire contracts name, and each class a default, a constant or an
+/// attribute names. A label may name a `Core` class, which every table shares.
+fn class_links(class: &nvs_ir::ir::Class, link: &mut dyn FnMut(&str)) {
+    fn names(value: &nvs_ir::ConstArg, link: &mut dyn FnMut(&str)) {
+        use nvs_ir::ConstArg;
+        match value {
+            ConstArg::ClassRef(class) => link(class.as_str()),
+            ConstArg::Shape(fields) => {
+                let mut labels: Vec<String> = fields.iter().map(|(name, _)| name.clone()).collect();
+                labels.sort_unstable();
+                link(&nvs_ir::shape_class_label(&labels));
+                for (_, field) in fields {
+                    names(field, link);
+                }
+            }
+            ConstArg::Array(entries) => {
+                for (_, entry) in entries {
+                    names(entry, link);
+                }
+            }
+            _ => {}
+        }
+    }
+    for label in &class.conforms {
+        link(label);
+    }
+    for field in class.codec.iter().chain(&class.db_codec) {
+        if let Some(label) = field.class.as_deref() {
+            link(label);
+        }
+    }
+    for (_, default) in &class.defaults {
+        if let nvs_ir::ir::PropertyDefault::Class(label) = default {
+            link(label);
+        }
+    }
+    for constant in &class.constants {
+        if let Some(constant) = &constant.value {
+            names(constant, link);
+        }
+    }
+    for attribute in &class.attributes {
+        for field in attribute
+            .fields
+            .iter()
+            .filter_map(|(_, field)| field.as_ref())
+        {
+            names(field, link);
+        }
+    }
+}
+
+/// `classes` in the order [`Classes::build`] defines them: each class after every class it
+/// conforms to, and otherwise in program order.
+fn define_order<'c>(
+    classes: &'c [nvs_ir::ir::Class],
+    by_label: &FxHashMap<&str, &'c nvs_ir::ir::Class>,
+) -> Vec<&'c nvs_ir::ir::Class> {
+    fn visit<'c>(
+        class: &'c nvs_ir::ir::Class,
+        by_label: &FxHashMap<&str, &'c nvs_ir::ir::Class>,
+        seen: &mut rustc_hash::FxHashSet<&'c str>,
+        out: &mut Vec<&'c nvs_ir::ir::Class>,
+    ) {
+        if !seen.insert(class.label.as_str()) {
+            return;
+        }
+        for label in &class.conforms {
+            if let Some(parent) = by_label.get(label.as_str()) {
+                visit(parent, by_label, seen, out);
+            }
+        }
+        out.push(class);
+    }
+    let mut seen = rustc_hash::FxHashSet::default();
+    let mut out = Vec::with_capacity(classes.len());
+    for class in classes {
+        visit(class, by_label, &mut seen, &mut out);
+    }
+    out
+}
+
 fn layout_digest(class: &nvs_ir::ir::Class, text: &mut String) -> [u8; 32] {
     text.clear();
     let parts: [&dyn std::fmt::Debug; 15] = [
@@ -3667,6 +4010,7 @@ impl<M: Backend> UnitBuilder<M> {
             emitted: 0,
             prior_layouts: pieces::Layouts::default(),
             through_table: false,
+            classes_ready: false,
         }
     }
 
@@ -3823,12 +4167,14 @@ impl<M: Backend> UnitBuilder<M> {
     fn declare_all(&mut self, program: &Program) -> Result<(), CodegenError> {
         self.extension_classes = extension_classes(program);
         self.copies = program.copies.clone().into_boxed_slice();
-        self.classes = Classes::build(
-            &program.classes,
-            &program.shape_codecs,
-            &program.enums,
-            &self.prior_layouts,
-        );
+        if !std::mem::take(&mut self.classes_ready) {
+            self.classes = Classes::build(
+                &program.classes,
+                &program.shape_codecs,
+                &program.enums,
+                &self.prior_layouts,
+            );
+        }
         // Publish every descriptor before any body is emitted, for the same
         // reason the function declarations below come first: a lowering may
         // name a class declared further down, and by relocation time every
@@ -4479,6 +4825,10 @@ impl UnitBuilder<JitPages> {
     /// `nvs_class_method`'s fallback keeps the call correct regardless.
     fn bind_method_tables(&mut self) {
         for entry in self.classes.by_label.values() {
+            // A JIT unit shares no descriptor; a shared one is never written.
+            if entry.shared {
+                continue;
+            }
             let methods = entry
                 .methods
                 .iter()

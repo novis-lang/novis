@@ -2918,6 +2918,14 @@ impl fmt::Debug for ClassDesc {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct ClassId(usize);
 
+impl ClassId {
+    /// The class's index in its table, which [`ClassTable::class_handle`] takes.
+    #[must_use]
+    pub const fn index(self) -> usize {
+        self.0
+    }
+}
+
 /// Every class one compiled unit declares, and the owner of their
 /// [`ClassDesc`]s.
 ///
@@ -3224,11 +3232,11 @@ impl ClassTable {
         id
     }
 
-    /// The descriptor of `id` as this table holds it, so the next table can share it
+    /// The descriptor at `index` as this table holds it, so the next table can share it
     /// ([`Self::share_class`]).
     #[must_use]
-    pub fn class_handle(&self, id: ClassId) -> Option<&std::sync::Arc<ClassDesc>> {
-        self.classes.get(id.0)
+    pub fn class_handle(&self, index: usize) -> Option<&std::sync::Arc<ClassDesc>> {
+        self.classes.get(index)
     }
 
     /// The descriptor itself, once its flattened class set is in hand — the
