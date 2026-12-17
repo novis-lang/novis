@@ -754,16 +754,24 @@ lowering and the code generator.
 
 - [ ] `crates/nvs-codegen/src/lib.rs:2280` (`Classes::build`) and `:1800` (`Descriptors::with`): a
   per-file part per class, folded; a body edit rebuilds no layout and no descriptor.
+  - [x] the 13 ms `layout` step is the front end's `nvs_types::build_class_layouts`; a kept
+    session lays out only the classes whose rows or chain moved (`KeptLayouts`, `6a467d77d3`)
+  - [x] code generation already shares a layout under its digest (`descriptors` 0 on a body edit)
+  - [ ] the descriptors themselves (`ClassTable` rows, method rows) are still built per round:
+    measure their time with `--steps` first; drop if under 5 ms of a 16-copy round
 - [ ] `crates/nvs-codegen/src/lib.rs:3734` (`declare_all`): declares only the functions this round
   emits and their callees.
 - [ ] `crates/nvs-ir/src/lower/reuse.rs:386` (`reuse`), `:212` (`reusable`), `:438`
   (`lower_program_reusing`) and `crates/nvs-ir/src/lower/mod.rs:1964` (`link`): reused parts shared,
   none cloned. `rule:packaging/an-artifact-is-one-immutable-content-addressed-file`.
-- [ ] `crates/nvs-diagnostics/src/work.rs:40`: the kinds the check `back` reads (class layouts,
+- [x] `crates/nvs-diagnostics/src/work.rs:40`: the kinds the check `back` reads (class layouts,
   declarations, cloned parts) join the count line now. `rule:testing/bench-counters`.
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:1126`: the three tests of the check `back`, beside
+  - [x] `layouts`, `declared`, `cloned` on the `compile:` and `work:` lines and the records
+  - [x] `check_command`'s two whole-line tests updated (`layouts=32` on its cold check)
+- [x] `crates/nvs-cli/tests/incremental_reload.rs:1126`: the three tests of the check `back`, beside
   `a_body_edit_rebuilds_no_class_descriptor`. Then `cargo test --test incremental_reload a_body_edit_`
   once.
+  - [x] written; run once: `layouts` green, `declared=48` and `cloned=20` at 20 files red
 - [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:191`: the bytes of the
   layout and descriptor parts. Then `bun nv rules --render`.
 
@@ -868,40 +876,46 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 4 done; stage 5 is next. Build and clippy green, and `cargo test --test incremental_reload`
-green whole, run once (48 tests: the check `front` and `held`). This session: `OwedManifest` keeps
-the lowered program's load view (stubs keep every span, query and copy site the manifest reads)
-and the compile frees the program, so `held=0` (`2ed37c8461`). The reload and graph rules give
-the kept bytes at 16 copies: texts 9.5 MB, walk 5.0 MB, surfaces 0.8 MB (`0f7170d5df`). The
-watch pass's `reused` column and the check `flat-watch` moved to stage 6, whose relink they are.
-Served median on this loaded Windows box is about 1020 ms; codegen, pieces, place, front, check
-and lower are what is left (stages 5 and 6).
+Stage 5 in progress, build and clippy green. `6a467d77d3` keeps the front end's class layouts per
+entry (`nvs_types::KeptLayouts`), so a body edit lays out no class, and puts `layouts`, `declared`
+and `cloned` on the count line. Of the check `back`, `layouts` is green; `declared=48` and
+`cloned=20` at 20 files are red until their items land. The kept layouts' bytes are unmeasured.
 
-`held` is `nvs_ir::ir::held_files()`, a count of the live `Program`s' files, not
-`Compiler::held`. A temporary probe measured each kept structure as the bytes its drop frees
-(`nvs_runtime::budget::thread_live_bytes` around a `take` and `drop`); repeat that for stage 5's
-and 6's bytes.
+**start_cost is red on HEAD; "nightly covered" was wrong.** The cold code call makes 164,551
+allocations (4.11 per token, bound 4.0) and peaks at 62.05 bytes per source byte (bound 59.5) on
+Windows. A bisect found two steps since the bound: `de8ac0986f` (159,415 → 160,662) and, one
+step short, `bf7e8f0a04` or `e4399104e9` (→ 164,591). `bf7e8f0a04` states that cost. Both are
+read-recording correctness fixes. Find the reads `nvs code refs` records and never uses; if all
+are needed, restate the bound with these figures and commits as its reason.
 
-Other sessions write in `parse_cache.rs`, `emit.rs` and `nvs-runtime/src/source.rs`: stage
-only your paths. Nightly 49812671706 is covered; re-run it only if red again.
+Stage 4's byte probe: `nvs_runtime::budget::thread_live_bytes` around a `take` and `drop`. Other
+sessions write in `parse_cache.rs`, `emit.rs` and `nvs-runtime/src/source.rs`: stage only yours.
 
 ### Next
 
-Stage 5, in its item order. Re-find each anchor with `bun nv peek --locate <symbol>` first:
+First the start_cost repair above (`crates/nvs-cli/tests/start_cost.rs:493`, `CODE_ONE_WORKER`;
+the recording is `nvs_hir::uses::record_read` and `nvs_types`'s alias and attribute tables).
+Then stage 5, in its item order. Re-find each anchor with `bun nv peek --locate <symbol>` first:
 
-- [ ] `crates/nvs-codegen/src/lib.rs:2283` (`Classes::build`) and `:1800`
-  (`Descriptors::with`): measure first with
-  `bun nv serve-mem --copies 16 --mode development --edit comment --served 3 --steps`, then make
-  the class layouts and descriptors folds of per-file parts kept per program. The server's
-  stderr, with any temporary print, is `.agent-tmp/serve-mem/copies.log`.
-- [ ] `crates/nvs-codegen/src/lib.rs:3781` (`declare_all`): declare only the functions the round emits
-  and their callees.
-- [ ] `crates/nvs-ir/src/lower/reuse.rs:415` (`reuse`) and `:231` (`reusable`): share the reused
-  parts (`Arc`).
-- [ ] `crates/nvs-diagnostics/src/work.rs:52` and `crates/nvs-cli/tests/incremental_reload.rs:1440`:
-  the count kinds and the three tests of the check `back`, as stage 5 lists.
+- [ ] `crates/nvs-codegen/src/lib.rs:3781` (`declare_all`, `Kind::Declared` counted in its loop):
+  declare only the functions the round emits and their callees. 48 are declared at 20 files.
+- [ ] `crates/nvs-ir/src/lower/reuse.rs:444` (`reuse`, `Kind::Cloned` counted where
+  `self.files.get(key).cloned()`): share the reused parts (`Arc<FilePart>`) and clone none.
+- [ ] `crates/nvs-codegen/src/lib.rs:2283` (`Classes::build`): measure the descriptors' time
+  with `bun nv serve-mem --copies 16 --mode development --edit comment --served 3 --steps`
+  (its `codegen` step) and drop the item if under 5 ms.
+- [ ] `crates/nvs-lsp/src/graph.rs:218` (`Graph::layouts`): measure the kept layouts' bytes at 16
+  copies and write them into the reload rule's *Memory* bullet, then `bun nv rules --render`.
+- [ ] `crates/nvs-cli/tests/incremental_reload.rs:1640`: then `cargo test --test
+  incremental_reload a_body_edit_` once, and the stage is done.
 
-Tests that may be red from this session: one that reads the store's manifest right after a
+Tests that may be red from `6a467d77d3`: a test that compares a `--count` line, a `work:` line or
+a record's field list whole, since `layouts= declared= cloned=` now follow `surfaces=`
+(`check_command` and the `reload.rs` unit test were updated), and a test that counts a cold
+check's `layouts`, which includes the exception tree's and global interfaces' 30 or so.
+The two red `back` tests above stay red until their items land.
+
+Tests that may be red from `2ed37c8461`: one that reads the store's manifest right after a
 reload reply (it is encoded after the swap now), a heap reading taken at the swap, since the
 checked and lowered program and the replaced `Kept` live until the writes after it, and a test
 that pins a program digest whose files' kept path differs from what `canonicalize` gives now.

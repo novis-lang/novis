@@ -26,6 +26,12 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **Find which commit moved a counted cost with `git bisect run` in a detached worktree, not by
+  reading commit messages.** In `edit-served-in-200ms` stage 5, start_cost's cold code call was
+  red on HEAD, and a handoff had called the nightly covered. Stage sessions run no start_cost, so
+  63 commits had passed since its bound was set. A script under `.agent-tmp/` that builds, runs
+  the one test and logs its count named two steps in about an hour. See
+  `crates/nvs-cli/tests/start_cost.rs`, `CODE_ONE_WORKER`.
 - **Bisect untimed step time with markers around whole regions in one run, not one guessed
   helper per run.** In `edit-served-in-200ms` stage 2, each `serve-mem --steps --linux` run costs
   a ten-minute release build in WSL, and three runs timed helpers that held under 1 ms each. One
