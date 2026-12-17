@@ -524,6 +524,21 @@ struct Known {
     /// Under `validate = "hash"`, each file confirmed by an unmoved stamp and not
     /// read: a later trace of the same look reads it ([`Seen::found`]).
     unread: HashSet<PathBuf>,
+    /// Each file the look read and found moved: its text, the stamp taken
+    /// before the read, and the text's hash. The compile takes the text from
+    /// here, so a moved file is read and hashed once per round
+    /// ([`Compiler::compile`]). A later trace of the same look compares its
+    /// digest with this hash and reads nothing. **What it spends:** one copy of
+    /// each moved file's text, per round, which the program's session keeps.
+    fresh: HashMap<PathBuf, Fresh>,
+}
+
+/// A file a server's look read and found moved ([`Known::fresh`]).
+#[derive(Debug)]
+struct Fresh {
+    text: String,
+    stamp: Stamp,
+    hash: Digest,
 }
 
 impl Seen<'_> {
@@ -588,6 +603,26 @@ impl Seen<'_> {
     fn unread(&mut self, read: &Read) {
         if let Some(known) = self.known.as_deref_mut() {
             known.unread.insert(read.path.clone());
+        }
+    }
+
+    /// The hash of the text this look already read at `path` and found moved.
+    fn fresh_hash(&self, path: &Path) -> Option<Digest> {
+        let known = self.known.as_deref()?;
+        known.fresh.get(path).map(|fresh| fresh.hash)
+    }
+
+    /// Keeps `bytes`, read at `path` after its stamp was `stamp`, for the
+    /// compile of a server's round. A file with no stamp or a text that is not
+    /// UTF-8 is not kept, and the compile reads it.
+    fn fresh(&mut self, path: &Path, stamp: Option<Stamp>, bytes: Vec<u8>, hash: Digest) {
+        let Some(known) = self.known.as_deref_mut() else {
+            return;
+        };
+        if let (Some(stamp), Ok(text)) = (stamp, String::from_utf8(bytes)) {
+            known
+                .fresh
+                .insert(path.to_path_buf(), Fresh { text, stamp, hash });
         }
     }
 
@@ -4091,7 +4126,14 @@ impl Compiler {
             Err(why) => why.map(|why| why.to_string()),
         };
         let (session, others, lending) = match self.front_for(written) {
-            Some((session, others, lending)) => (Some(session), others, Some(lending)),
+            Some((mut session, others, lending)) => {
+                // Each file the look read and found moved is kept with the hash it made.
+                for (path, fresh) in &observed.known.fresh {
+                    let stamp = nvs_diagnostics::Stamp::new(fresh.stamp.modified, fresh.stamp.len);
+                    session.unmark_hashed(path, &fresh.text, stamp, *fresh.hash.as_bytes());
+                }
+                (Some(session), others, Some(lending))
+            }
             None => (None, HashSet::new(), None),
         };
         #[cfg(test)]
@@ -4101,7 +4143,12 @@ impl Compiler {
         let keeps = session.is_some();
         let mut looked = crate::Looked::with_session(session, others);
         if keeps {
-            looked.confirmed = Some(Arc::new(observed.confirmed.clone()));
+            let mut confirmed = observed.confirmed.clone();
+            confirmed.extend(
+                (observed.known.fresh.iter())
+                    .map(|(path, fresh)| (path.clone(), *fresh.hash.as_bytes())),
+            );
+            looked.confirmed = Some(Arc::new(confirmed));
             looked.walk_may_hold = observed.outside_held;
         }
         // A session's first check starts from each file's record in the store, and the
@@ -5272,19 +5319,34 @@ fn unmoved(
     if validate == Validate::Mtime && stamp.is_some() && stamp == read.stamp {
         return Some(stamp);
     }
+    // A file an earlier trace of this look read and found moved is not read again.
+    if let Some(hash) = seen.fresh_hash(&read.path) {
+        return (hash == digest).then(|| vouching(stamp, checked));
+    }
     nvs_footprint::file(&read.path);
-    (read_and_hash(&read.path)? == digest).then(|| vouching(stamp, checked))
+    let (hash, bytes) = read_and_hash_bytes(&read.path)?;
+    if hash == digest {
+        return Some(vouching(stamp, checked));
+    }
+    // The stamp was taken before the read, so the text is never older than it.
+    seen.fresh(&read.path, stamp, bytes, hash);
+    None
 }
 
 /// The digest of the bytes of the file at `path`, read whole: one counted
 /// [`Kind::Read`](nvs_diagnostics::work::Kind::Read) and one counted
 /// [`Kind::Hashed`](nvs_diagnostics::work::Kind::Hashed). `None` where it does not read.
 fn read_and_hash(path: &Path) -> Option<Digest> {
+    read_and_hash_bytes(path).map(|(hash, _)| hash)
+}
+
+/// [`read_and_hash`], with the bytes it read.
+fn read_and_hash_bytes(path: &Path) -> Option<(Digest, Vec<u8>)> {
     use nvs_diagnostics::work::{Kind, count};
     count(Kind::Read);
     let source = std::fs::read(path).ok()?;
     count(Kind::Hashed);
-    Some(content_hash(&source))
+    Some((content_hash(&source), source))
 }
 
 /// [`unmoved`] for a directory a discovery scan listed: under `mtime` a stamp

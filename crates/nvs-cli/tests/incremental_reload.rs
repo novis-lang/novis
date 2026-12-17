@@ -1656,13 +1656,17 @@ fn a_body_edit_costs_the_same_work_at_every_program_size() {
 
 /// A reload after a body edit hashes the text of the file it changed, once, and no other file's:
 /// the kept texts carry their hashes. The count is the same at 20 and 80 files.
+///
+/// The server validates by `mtime`. Under `validate = "hash"` the compare before the swap reads
+/// and hashes every traced file, as the reload rule says, and those hashes are counted too.
 // covers: tools:server/nvs-reload
 #[test]
 fn a_body_edit_hashes_only_the_file_it_changed() {
+    let by_stamp = keeping().replace("validate = \"hash\"", "validate = \"mtime\"");
     for size in [20, 80] {
         let served = Served::start_over(
             &format!("hashed-{size}"),
-            &keeping(),
+            &by_stamp,
             &generated_program(size),
         );
         let record = served.edit_and_reload("c7.nvs", &generated_class(7, 9));

@@ -48,6 +48,13 @@ pub struct Stamp {
 }
 
 impl Stamp {
+    /// The stamp of a file of `len` bytes modified at `modified`, for a caller
+    /// that took both from one `stat`.
+    #[must_use]
+    pub const fn new(modified: SystemTime, len: u64) -> Self {
+        Self { len, modified }
+    }
+
     /// The file's modification time.
     #[must_use]
     pub const fn modified(&self) -> SystemTime {
