@@ -1750,6 +1750,14 @@ after each kind of edit, a test compares every reused function's bytes and reloc
 whole-program compile's. A difference is a read the graph missed, and it is fixed there, never by
 emitting more by hand.
 
+**Note, measured and never a bound** ([`testing/perf-two-mechanisms`](testing.md#testing-perf-two-mechanisms)): on a 16-copy program of
+the registry's library in `development` (1,281 files), a comment edit is served 194.5 ms after the
+save on Linux with the watcher alone, and 164.1 ms with an `nvs reload` on save. On Windows the two
+are 199.0 and 183.0 ms. The first request after the idle unload is served in 375 ms on Linux. The
+largest steps left are the lowering of the edited file and the code generation of its one function,
+about 30 and 23 ms. `bun nv serve-mem --served` and `--after-idle` measure each figure, and the
+counts behind them are what `bun nv work-matrix --max-flat serve` holds flat.
+
 **The store is written after the swap.** The compile keeps in memory the key of every entry it
 knows, 32 bytes per source file, so it asks the disk about no entry before the swap. It writes
 each new entry, the list and the hint once the swap is done. An `nvs reload` replies at the swap,

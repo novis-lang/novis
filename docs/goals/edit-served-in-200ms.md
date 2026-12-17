@@ -34,7 +34,7 @@ stages:
     context: [crates/nvs-cli/src/whole.rs, crates/nvs-cli/src/cache/per_file/record.rs, crates/nvs-cli/src/cache/per_file.rs, docs/rules/programs/memory-comes-back-to-its-baseline.md, docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md, crates/nvs-cli/tests/cold_memory.rs]
   - id: 8
     title: "the flat bounds join the floor, and the wall checks hold at 16 copies on Linux"
-    status: open
+    status: done
     context: [tools/nv/cmd/serve-mem.ts, docs/rules/testing/perf-two-mechanisms.md, crates/nvs-cli/tests/incremental_reload.rs, benches/scaling/compiler/reload.nvs]
   - id: 9
     title: the website says a reload in development is faster
@@ -1002,21 +1002,23 @@ lowering and the code generator.
   - [x] the compile's doc-tag `stat`s and reads go (`looks`), and the bound counts the trace's paths
   - [x] green at 1 and 16 copies, and `floor: true` set
   - [x] `flat-commands` holds at 1 and 16 copies (run after `eaed9f2aeb`)
-- [ ] `benches/scaling/compiler/reload.nvs:1`: a comment edit beside the body edit, held flat from
+- [x] `benches/scaling/compiler/reload.nvs:1`: a comment edit beside the body edit, held flat from
   55 to 440 files.
   - [x] the ladder makes a comment edit after each body edit (`commented` in `scaling.ts`)
-  - [ ] `bun nv scaling compiler/reload` run once, every count flat
-- [ ] The checks `served-watched`, `served-reloaded` and `first-after-idle`, each run once. A red one
+  - [x] `bun nv scaling compiler/reload` run once, every count flat (`1 flat`, after `35266fba75`)
+- [x] The checks `served-watched`, `served-reloaded` and `first-after-idle`, each run once. A red one
   names its largest step from the phase breakdown, and the step is fixed in the stage that owns it.
   - [x] `first-after-idle` green: 375 ms on Linux (entry readers on their own CPUs)
   - [x] the `parts` and `manifest` steps split (`lowered`, `loadview`)
   - [x] `front` and `check` split into steps (`82d73d07b2`, `b9fdf9d676`)
   - [x] a check after a refit compares 1 file, not 1,280 (`compared`, `34d8e2bbc3`)
   - [x] `moved` gone after `34d8e2bbc3`: 0.1 ms, and the median 299 ms
-  - [ ] `served-watched` green (299 ms: `copy` 40, `files` 39, `lower` 40, `codegen` 31)
-  - [ ] `served-reloaded` green (528 ms, the same steps)
-- [ ] Windows: the two `--served` runs without `--linux`, per § *Windows is a reported figure*.
-- [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:112`: the Linux and
+  - [x] the program's expression table shares each kept file's facts (`merged`, `35266fba75`)
+  - [x] `served-watched` green: 194.5 ms, steady (`copy` 5.6, `files` 4.2)
+  - [x] `served-reloaded` green: 164.1 ms, steady
+- [x] Windows: the two `--served` runs without `--linux`, per § *Windows is a reported figure*
+  (199.0 and 183.0 ms).
+- [x] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:112`: the Linux and
   Windows figures and the 400 ms first request, as notes and never bounds. Then `bun nv rules
   --render` and `bun nv rules --check`.
 
@@ -1050,24 +1052,24 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 8 is under way (to `50333125ef`). Build and clippy are green.
+Stage 8 is done (to `35266fba75` and the rule note after it). Build and clippy are green.
+Stage 9 is next.
 
-- **`served-watched` on Linux after `34d8e2bbc3`: median 299 ms** (was 455), max 1216 ms, a
-  `noisy` attempt (yardstick 75 and 167 ms). `moved` is 0.1 ms. Step medians: `copy` 40,
-  `lower` 40, `files` 39, `codegen` 31, `take` 18, `lowered` 18, `loadview` 15, `pieces` 8,
-  `unit` 8, `pending` 7.5, `free` 7, `tables` 5, `fold` 5. Round: `compile` 257, `after` 76.
-- **A check's copy of a kept output leaves out `uses`** (`50333125ef`). Not timed yet: the
-  run above synced its tree before it.
-- **`copy` and `files`' design is recorded, not built:** *The program's expression table shares
-  each kept file's facts*.
-- **`compared` is flat** (`34d8e2bbc3`): serve 1 / 1 (was 80 / 1280), watch 1 / 1, lsp 2 / 2.
-- **`work.rs`' unit tests were not run:** the permission review refused the `cargo test`. Their
-  lines gained ` compared=0`; the gate runs them.
-- **`flat-commands` and `flat-serve` hold** at 1 and 16 copies.
-- **`front` and `check` are split into steps** (`82d73d07b2`, `b9fdf9d676`). `nvs_types` and
-  `nvs_lsp` mark parts through `nvs_diagnostics::times`, a hook the step timer sets.
-- **`first-after-idle` is green on Linux** (375 ms). **`served-reloaded` is red** (528 ms
-  before this session). The `reload` ladder has not run.
+- **The program's expression table shares each kept file's facts** (`35266fba75`). A kept
+  output moves its per-span facts into an `Arc` part once (`ExprTypeTable::share_facts`), and
+  readers go own-then-part (`read`, `holds`, `parts`). The new work kind `merged` is 0 / 0
+  under serve for every row (`bun nv work-matrix --copies 1,16 --max-flat serve` holds).
+- **All three wall checks are green on Linux**, each a `steady` attempt: `served-watched`
+  194.5 ms (was 299), `served-reloaded` 164.1 ms (was 528), `first-after-idle` 375 ms. `copy`
+  fell from 40 to 5.6 ms and `files` from 39 to 4.2. The largest steps left are `lower` 32,
+  `codegen` 23, `lowered` 15, `loadview` 11 and `take` 11. `served-watched` is close to its
+  bound, so a slower Linux host may read it red: `lower` is the lever.
+- **Windows** (reported, not judged): 199.0 ms watched, 183.0 ms with `nvs reload`.
+- **`bun nv scaling compiler/reload`** ran once: `1 flat`.
+- **The rule note** is in the reload rule; `bun nv rules --check` is green.
+- Tests run by name, green: `check_command` `count_reports_file_system_work` (`merged` 2),
+  `partial_check`, `anon_fns`, and `incremental_reload`
+  `every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit`.
 
 The nightly red of `50017196693` (Windows `tests 2/3`, `start_cost`
 `a_cold_code_call_on_a_large_program_stays_within_its_counted_work`) is fixed on main by
@@ -1075,34 +1077,34 @@ The nightly red of `50017196693` (Windows `tests 2/3`, `start_cost`
 
 ### Next
 
-Stage 8. Re-find each anchor with `bun nv peek --locate <symbol>` first.
+Stage 9, the website, as its items say. Re-find each anchor with `bun nv peek --locate <symbol>`
+first.
 
-The two largest steps left are per-round work over every kept file of the check. Each is a fold
-per changed file, as stage 4 made the front end's steps. Count each with a new `work` kind first,
-added as `compared` was in `34d8e2bbc3` (`work.rs`, `reload.rs`'s `file_work`, `check_command.rs`'s
-two lists, and work-matrix's `COLUMNS`, `KEY` and `PRINTED`).
+- [ ] `website/src/data/changes.json:1`: the `faster` entry for `tools:server/nvs-reload` and
+  `tools:server/what-reaches-a-running-server`.
+- [ ] `website/src/content/docs/guides/production/deploy.mdx:121`: reread and stamp.
+- [ ] `docs/examples/tools/server/nvs-reload/about.md:16` and
+  `docs/reference/tools/25-server.md:433`: the comment edit joins "A small change is a small
+  reload".
+- [ ] `tools/nv/cmd/proofs.ts:1`: `bun nv proofs --owed --goal edit-served-in-200ms`, then
+  `bun nv site --check stale`, `changes` and `review`.
 
-- [x] `tools/nv/cmd/serve-mem.ts:1`: the `--served 10 --steps --linux` run after `34d8e2bbc3`
-  (299 ms, `moved` 0.1).
-- [ ] `crates/nvs-types/src/expr_table.rs:2349` (`ExprTypeTable`), `copy` 40 and `files` 39 ms:
-  build § *The program's expression table shares each kept file's facts*. Count it first with a
-  `work` kind for the facts a check copies or merges. Then split the per-span facts into an
-  `Arc`ed part, give `CheckCache::current` (`partial.rs:497`) the part by `Arc`, and route each
-  span-keyed reader through own-then-shared (99 `rare_facts` sites, plus `get`, `type_of`,
-  `method`, `locals`, `proven_callbacks`; the `entries` walks at about 3682, 3734 and 4340 chain
-  the parts). `check.rs:543` (`check_files`' fold) pushes the `Arc` for a kept file. Measure
-  `copy` and `files` again after it.
-- [ ] `crates/nvs-cli/src/back_end.rs:568` (`lower`): `lower` 40, `codegen` 31 and `lowered` 18 ms for one
-  emitted function. Split them with steps as above, once the check's steps are down.
-- [ ] `tools/nv/cmd/scaling.ts:1062` (`commented`): `bun nv scaling compiler/reload` once, then the
-  Windows `--served` runs, then the rule notes at
-  `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:112`.
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:1637` (`place_files`, 138 ms): only if
-  `first-after-idle` turns red again.
+Only if a wall check turns red again:
+
+- `crates/nvs-cli/src/back_end.rs:568` (`lower`): `lower` 32, `codegen` 23 and `lowered` 15 ms
+  for one emitted function. Split them with steps, as `front` and `check` were.
+- `crates/nvs-cli/src/cache/per_file.rs:1637` (`place_files`): for `first-after-idle`.
 - Still linear per round, for a later look if step times name it: `Base::all` and
   `KeptSymbols`, `class_digest`, the `slots` map and `conforms` clone per class in `define`,
   the code generator's `names` map and arity list, the `stub` pass per function in
   `compile_and_store`, and `pieces`' name lookups and literal merge.
+
+Tests that may be red from `35266fba75`: a test that compares a `compile:`, `work:` or
+`--count` line whole, or a `program reloaded` record's fields whole (each has `merged` after
+`compared`); `check_command.rs`'s two lists and `work.rs`' and `reload.rs`' unit tests were
+updated, and `work.rs`' and `reload.rs`' were not run. A unit test in `expr_table.rs` that reads
+a field of a table a kept output shared (its facts are in `shared` now). The size pin
+`an_empty_table_keeps_its_rare_fields_in_no_box` is 328.
 
 Tests that may be red from `50333125ef`: none expected; the program's copy of an output has no
 reads, and nothing after `check_files`' fold reads them.
