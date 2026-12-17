@@ -617,30 +617,33 @@ fn warn_uses(mark: usize, env: &mut Env<'_>) {
     let mut found = Vec::new();
     for (span, info) in env.exprs.since_at(mark) {
         let at_new = matches!(info, ExprInfo::New { .. } | ExprInfo::NewDynamic { .. });
-        for (owner, member, _) in
-            template::resolved_where(info, env, &|owner, member| table.names_owner(owner, member))
-        {
+        // A parameter is filed under the class that declares its method, found
+        // as the method itself is found.
+        let mut params = Vec::new();
+        let named = template::resolved_and_passed(
+            info,
+            env,
+            &|owner, member| table.names_owner(owner, member),
+            &mut |owner, call| {
+                for slot in call.arg_slots.iter() {
+                    let (ArgSlot::Param(index) | ArgSlot::Spread(index)) = *slot else {
+                        continue;
+                    };
+                    let Some(name) = call.param_names.get(index) else {
+                        continue;
+                    };
+                    let member = MemberRef::Param(&call.method, name);
+                    if table.names_owner(owner, member) {
+                        params.push((span, owner.clone(), member.to_member(), false));
+                    }
+                }
+            },
+        );
+        for (owner, member, _) in named {
             let at_new = at_new && member == Member::Type;
             found.push((span, owner, member, at_new));
         }
-        let call = match info {
-            ExprInfo::Call(call) | ExprInfo::ClassRefCall(call) => Some(call),
-            ExprInfo::New { ctor, .. } | ExprInfo::NewDynamic { ctor, .. } => ctor.as_ref(),
-            _ => None,
-        };
-        for slot in call.iter().flat_map(|call| call.arg_slots.iter()) {
-            let (ArgSlot::Param(index) | ArgSlot::Spread(index)) = *slot else {
-                continue;
-            };
-            let call = call.expect("a slot comes from a call");
-            let Some(name) = call.param_names.get(index) else {
-                continue;
-            };
-            let member = MemberRef::Param(&call.method, name);
-            if table.names_owner(&call.class, member) {
-                found.push((span, call.class.clone(), member.to_member(), false));
-            }
-        }
+        found.append(&mut params);
     }
     let mut index = None;
     for (span, owner, member, at_new) in found {

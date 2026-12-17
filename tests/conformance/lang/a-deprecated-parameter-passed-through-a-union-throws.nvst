@@ -1,0 +1,48 @@
+--TEST--
+A call on a union receiver that passes a deprecated parameter throws `Core\DeprecatedError` under `throw`, by position and by name, as the same call on one class does — `rule:attributes/a-deprecation-names-its-replacement-as-code`
+--FILE nvs.toml--
+[errors]
+deprecated = "throw"
+--FILE--
+<?nvs
+// covers: Core\DeprecatedError, directive:errors.deprecated
+class Base {
+    public function send(int $id, #[Core\Deprecated(since: "2.0")] int $old = 0): int {
+        return $id;
+    }
+}
+
+class Child extends Base {}
+
+class Twin extends Base {}
+
+final class Calls {
+    public static function byName(Child|Twin $one): int {
+        return $one->send(1, old: 2);
+    }
+
+    public static function byPosition(Child|Twin $one): int {
+        return $one->send(1, 2);
+    }
+
+    public static function leftOut(Child|Twin $one): int {
+        return $one->send(1);
+    }
+}
+
+try {
+    echo Calls::byName(new Child()), "\n";
+} catch (Core\DeprecatedError $named) {
+    echo "by name: ", $named->message, "\n";
+}
+try {
+    echo Calls::byPosition(new Twin()), "\n";
+} catch (Core\DeprecatedError $placed) {
+    echo "by position: ", $placed->message, "\n";
+}
+// The call leaves the deprecated parameter out, so it runs.
+echo "left out: ", Calls::leftOut(new Child()), "\n";
+--EXPECT--
+by name: the parameter `$old` of `Base::send()` is deprecated since 2.0.
+by position: the parameter `$old` of `Base::send()` is deprecated since 2.0.
+left out: 1

@@ -374,6 +374,44 @@ fn a_passed_deprecated_parameter_is_w1003_and_an_omitted_one_is_not() {
     assert!(found.iter().all(|m| m.contains("`$limit`")), "{found:#?}");
 }
 
+/// A deprecated parameter is found through the class that declares the method
+/// the call runs, as a deprecated method is: through a subclass, through each
+/// class of a union receiver, and not through an override that declares the
+/// parameter without the attribute.
+#[test]
+fn a_deprecated_parameter_is_found_where_its_method_is() {
+    let diags = check_src(
+        "<?nvs\n\
+         class Base {\n  \
+           function send(int $id, #[Core\\Deprecated(since: '2.0')] int $old = 0): int {\n    \
+             return $id;\n  \
+           }\n\
+         }\n\
+         class Child extends Base {}\n\
+         class Twin extends Base {}\n\
+         class Other extends Base {\n  \
+           function send(int $id, int $old = 0): int { return $old; }\n\
+         }\n\
+         class Lone {\n  \
+           function send(int $id, #[Core\\Deprecated(since: '3.0')] int $old = 0): int {\n    \
+             return $id;\n  \
+           }\n\
+         }\n\
+         class Calls {\n  \
+           static function viaChild(Child $c): int { return $c->send(1, old: 2); }\n  \
+           static function viaUnion(Child|Twin $u): int { return $u->send(1, 2); }\n  \
+           static function viaBoth(Child|Lone $u): int { return $u->send(1, old: 2); }\n  \
+           static function viaOverride(Other $o): int { return $o->send(1, old: 2); }\n\
+         }\n",
+    );
+    assert!(!diags.has_errors(), "{diags:?}");
+    let found = warnings(&diags);
+    let of = |owner: &str| found.iter().filter(|m| m.contains(owner)).count();
+    assert_eq!(found.len(), 4, "{found:#?}");
+    assert_eq!(of("`Base::send()`"), 3, "{found:#?}");
+    assert_eq!(of("`Lone::send()`"), 1, "{found:#?}");
+}
+
 /// A parameter's type and an `implements` clause that name a deprecated
 /// class or interface each warn.
 #[test]

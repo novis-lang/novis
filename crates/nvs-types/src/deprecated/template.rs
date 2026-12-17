@@ -648,8 +648,8 @@ fn named(mark: usize, env: &Env<'_>) -> Vec<(QName, Member, Visibility)> {
 
 /// Every declaration one expression table entry names, with the class that
 /// declares it and its visibility. A static access names its class as well
-/// as its member. A parameter is never in it: which arguments a call passed
-/// is [`super::warn_uses`]' question alone.
+/// as its member. A parameter is never in it: [`resolved_and_passed`] gives
+/// the calls whose arguments [`super::warn_uses`] reads.
 pub(crate) fn resolved(info: &ExprInfo, env: &Env<'_>) -> Vec<(QName, Member, Visibility)> {
     resolved_where(info, env, &|_, _| true)
 }
@@ -663,6 +663,21 @@ pub(crate) fn resolved_where(
     env: &Env<'_>,
     keep: &dyn Fn(&QName, MemberRef<'_>) -> bool,
 ) -> Vec<(QName, Member, Visibility)> {
+    resolved_and_passed(info, env, keep, &mut |_, _| {})
+}
+
+/// [`resolved_where`]'s declarations, and `passed` with each call the entry
+/// makes with the arguments its site wrote, beside the class that declares the
+/// method the call runs. That class is resolved as the method's own is, so a
+/// parameter is found through the same arms as its method: a call, a `new`'s
+/// constructor, a route fold over a call and each class of a union receiver.
+/// A method reference and a class query's `create()` pass no argument.
+pub(crate) fn resolved_and_passed(
+    info: &ExprInfo,
+    env: &Env<'_>,
+    keep: &dyn Fn(&QName, MemberRef<'_>) -> bool,
+    passed: &mut dyn FnMut(&QName, &ResolvedCall),
+) -> Vec<(QName, Member, Visibility)> {
     let mut out = Vec::new();
     let add = |out: &mut Vec<_>, owner: &QName, member: MemberRef<'_>, level| {
         if keep(owner, member) {
@@ -670,40 +685,44 @@ pub(crate) fn resolved_where(
         }
     };
     let method = |class: &QName, name: &str, out: &mut Vec<_>| {
-        if let Some((owner, sig)) = resolve_method(class, name, env.signatures, env.graph) {
-            add(out, &owner, MemberRef::Method(name), sig.visibility);
+        let found = resolve_method(class, name, env.signatures, env.graph);
+        if let Some((owner, sig)) = &found {
+            add(out, owner, MemberRef::Method(name), sig.visibility);
         }
+        found.map(|(owner, _)| owner)
     };
-    let construct = |class: &QName, ctor: Option<&ResolvedCall>, out: &mut Vec<_>| {
-        add(out, class, MemberRef::Type, Visibility::Public);
-        if let Some(ctor) = ctor {
-            method(&ctor.class, "constructor", out);
+    // The class that declares the method `call` runs, once its uses are added.
+    let call_of = |call: &ResolvedCall, out: &mut Vec<_>| {
+        if call.is_static {
+            add(out, &call.class, MemberRef::Type, Visibility::Public);
         }
+        method(&call.class, &call.method, out)
     };
     // Every variant is named, with no `_` arm, so a variant added later does
     // not compile until somebody judges which declarations it uses. Restriction,
     // deprecation and the test code check all read this one function.
     {
         match info {
-            ExprInfo::Call(call) | ExprInfo::CallableRef(call) | ExprInfo::ClassRefCall(call) => {
-                if call.is_static {
-                    add(&mut out, &call.class, MemberRef::Type, Visibility::Public);
+            ExprInfo::Call(call) | ExprInfo::ClassRefCall(call) => {
+                if let Some(owner) = call_of(call, &mut out) {
+                    passed(&owner, call);
                 }
-                method(&call.class, &call.method, &mut out);
+            }
+            ExprInfo::CallableRef(call) => {
+                call_of(call, &mut out);
             }
             // A route fold is recorded over the call it replaces on the same
             // span, so the call is still a use of the method it names.
             ExprInfo::RouteLink { call, .. } | ExprInfo::RouteIs { call, .. } => {
-                if call.is_static {
-                    add(&mut out, &call.class, MemberRef::Type, Visibility::Public);
+                if let Some(owner) = call_of(call, &mut out) {
+                    passed(&owner, call);
                 }
-                method(&call.class, &call.method, &mut out);
             }
             // A receiver whose type is a union uses the member on every class
             // of the union, and each arm is the record that class alone makes.
             ExprInfo::UnionMember { arms } => {
                 for (_, arm) in arms {
-                    out.extend(resolved_where(arm, env, keep));
+                    out.extend(resolved_and_passed(arm, env, keep, &mut *passed));
                 }
             }
             // A class query is a use of every class it lists and of each one's
@@ -722,12 +741,7 @@ pub(crate) fn resolved_where(
             // redeclaration below it is reached only at run time.
             ExprInfo::ClassConstLate { class, name, .. } => {
                 add(&mut out, class, MemberRef::Type, Visibility::Public);
-                add(
-                    &mut out,
-                    class,
-                    MemberRef::Const(name),
-                    Visibility::Public,
-                );
+                add(&mut out, class, MemberRef::Const(name), Visibility::Public);
             }
             // The receiver's class is known only at run time: `record_acts`
             // lists these sites and the lowering checks them when they run.
@@ -770,50 +784,37 @@ pub(crate) fn resolved_where(
             ExprInfo::New { class, ctor, .. }
             | ExprInfo::NewDynamic {
                 bound: class, ctor, ..
-            } => construct(class, ctor.as_deref(), &mut out),
+            } => {
+                add(&mut out, class, MemberRef::Type, Visibility::Public);
+                if let Some(ctor) = ctor
+                    && let Some(owner) = method(&ctor.class, "constructor", &mut out)
+                {
+                    passed(&owner, ctor);
+                }
+            }
             ExprInfo::StaticProperty { class, name, .. } => {
                 add(&mut out, class, MemberRef::Type, Visibility::Public);
                 let owner = resolve_property_owned(class, name, env.signatures, env.graph)
                     .map_or_else(|| class.clone(), |(owner, _)| owner);
                 let level = property_visibility(&owner, name, env.signatures);
-                add(
-                    &mut out,
-                    &owner,
-                    MemberRef::Property(name),
-                    level,
-                );
+                add(&mut out, &owner, MemberRef::Property(name), level);
             }
             ExprInfo::Property { class, name, .. }
             | ExprInfo::HookedProperty { class, name, .. } => {
                 let owner = resolve_property_owned(class, name, env.signatures, env.graph)
                     .map_or_else(|| class.clone(), |(owner, _)| owner);
                 let level = property_visibility(&owner, name, env.signatures);
-                add(
-                    &mut out,
-                    &owner,
-                    MemberRef::Property(name),
-                    level,
-                );
+                add(&mut out, &owner, MemberRef::Property(name), level);
             }
             ExprInfo::ClassConst { class, name, .. } => {
                 add(&mut out, class, MemberRef::Type, Visibility::Public);
                 let owner = resolve_const_owned(class, name, env.signatures, env.graph)
                     .map_or_else(|| class.clone(), |(owner, _)| owner);
-                add(
-                    &mut out,
-                    &owner,
-                    MemberRef::Const(name),
-                    Visibility::Public,
-                );
+                add(&mut out, &owner, MemberRef::Const(name), Visibility::Public);
             }
             ExprInfo::EnumCase { enum_, case, .. } => {
                 add(&mut out, enum_, MemberRef::Type, Visibility::Public);
-                add(
-                    &mut out,
-                    enum_,
-                    MemberRef::Case(case),
-                    Visibility::Public,
-                );
+                add(&mut out, enum_, MemberRef::Case(case), Visibility::Public);
             }
         }
     }
