@@ -290,6 +290,10 @@ pub(crate) struct Compiled {
     /// **What it costs:** one byte per unit, and one relaxed load per request. No clock read and
     /// no lock on the request path.
     used: AtomicBool,
+    /// Whether this unit's swap was logged. A watcher's pass and an `nvs reload` that joined
+    /// its compile find the same swap, and only the first logs it
+    /// ([`Compiler::first_report`]). Cost: one byte per unit.
+    reported: AtomicBool,
 }
 
 /// The copy site table of `program`, whose files `map` has: one row per copy the ownership pass
@@ -515,6 +519,33 @@ impl Seen<'_> {
     }
 }
 
+/// The files and listed directories of the trace a narrowed pass looks at, by
+/// path, which every other trace of the same content is compared with
+/// ([`describes_the_disk`]). Built once per look, and only where that trace
+/// moved. Cost: two maps of one entry per path of the trace, freed with the
+/// look.
+struct Basis<'a> {
+    files: HashMap<&'a Path, &'a Read>,
+    listed: HashMap<&'a Path, &'a Listed>,
+}
+
+impl<'a> Basis<'a> {
+    fn of(trace: &'a Trace) -> Self {
+        Self {
+            files: trace
+                .files
+                .iter()
+                .map(|read| (read.path.as_path(), read))
+                .collect(),
+            listed: trace
+                .listed
+                .iter()
+                .map(|listed| (listed.dir.as_path(), listed))
+                .collect(),
+        }
+    }
+}
+
 /// What the watcher's events named since the last pass ([`Compiler::narrowed`]).
 #[derive(Debug, Default)]
 struct Hinted {
@@ -526,9 +557,15 @@ struct Hinted {
     /// pass held back for `settle`.
     named: HashSet<PathBuf>,
     /// The paths the events named, as the traces spell them
-    /// ([`crate::watcher::Woke::paths`]).
+    /// ([`crate::watcher::Woke::paths`]). A pass that holds a program back for
+    /// `settle` puts its paths back, so the pass timed for that wait looks at
+    /// them and no others.
     paths: HashSet<PathBuf>,
-    /// When a pass last looked at every program.
+    /// A pass held a program back for `settle`, so the next pass is narrowed
+    /// as the one an event started.
+    held: bool,
+    /// When a pass last looked at every program. The compiler's start counts:
+    /// a program loaded since then has stamps its own compile took.
     whole: Option<std::time::Instant>,
 }
 
@@ -1598,7 +1635,10 @@ impl Compiler {
             requested: Gate::default(),
             events: OnceLock::new(),
             evented: Arc::new(Mutex::new(None)),
-            hinted: Arc::default(),
+            hinted: Arc::new(Mutex::new(Hinted {
+                whole: Some(std::time::Instant::now()),
+                ..Hinted::default()
+            })),
             swapped: nvs_stdlib::queue::Bell::detached(),
             unload_after: OnceLock::new(),
             scheduled: RwLock::new(scheduled_scripts(config)),
@@ -1694,8 +1734,9 @@ impl Compiler {
         let fresh = hinted
             .whole
             .is_some_and(|at| now.duration_since(at) < self.revalidation().freq);
-        let narrow = hinted.evented && !hinted.every && fresh;
+        let narrow = (hinted.evented || hinted.held) && !hinted.every && fresh;
         hinted.evented = false;
+        hinted.held = false;
         hinted.every = false;
         let programs = std::mem::take(&mut hinted.named);
         let paths = std::mem::take(&mut hinted.paths);
@@ -1996,6 +2037,21 @@ impl Compiler {
     fn report(&self, found: &Rechecked) {
         if let Some(reports) = self.reports.get() {
             reports.program(found);
+        }
+    }
+
+    /// Whether `found` is logged here: a failure always is, and a swap only by the
+    /// first check that finds it. A watcher's pass and an `nvs reload` that joined
+    /// its compile find the same swap of `written` to `now`, so its work is on
+    /// one record.
+    fn first_report(&self, written: &Path, now: PathEntry, found: &Rechecked) -> bool {
+        if !matches!(found, Rechecked::Swapped { .. }) {
+            return true;
+        }
+        let key = self.key_of(written, now.unit);
+        match shared(&self.units).get(&key) {
+            Some(CompileState::Ready(compiled)) => !compiled.reported.swap(true, Ordering::AcqRel),
+            _ => true,
         }
     }
 
@@ -2594,8 +2650,15 @@ impl Compiler {
                 if changed && let Some(wait) = self.unsettled(&written, entry, &observed) {
                     soonest = Some(soonest.map_or(wait, |soonest| soonest.min(wait)));
                     // The pass timed for this wait looks at this program, even
-                    // where an event started it.
-                    self.hinted.lock().named.insert(written.clone());
+                    // where an event started it. A narrowed pass puts its paths
+                    // back, so that pass is narrowed to them too. A whole pass's
+                    // look named no paths, so the pass after it is whole.
+                    let mut hinted = self.hinted.lock();
+                    hinted.named.insert(written.clone());
+                    if let Some(only) = only {
+                        hinted.paths.extend(only.iter().cloned());
+                        hinted.held = true;
+                    }
                     break;
                 }
                 // A change found: a compile of this program running now of an
@@ -2618,9 +2681,12 @@ impl Compiler {
             }
             if let Some(moved) = self
                 .pointer(&written)
-                .and_then(|now| self.changed_since(&written, entry, now))
+                .and_then(|now| Some((now, self.changed_since(&written, entry, now)?)))
             {
-                self.report(&moved);
+                let (now, moved) = moved;
+                if self.first_report(&written, now, &moved) {
+                    self.report(&moved);
+                }
                 swapped += usize::from(matches!(moved, Rechecked::Swapped { .. }));
                 found = true;
             }
@@ -2705,7 +2771,9 @@ impl Compiler {
             // Only what moved is logged. A program that was already broken is
             // reported again in the reply, and was logged when it broke.
             if let Some(moved) = self.changed_since(&written, before, now) {
-                self.report(&moved);
+                if self.first_report(&written, now, &moved) {
+                    self.report(&moved);
+                }
                 if matches!(moved, Rechecked::Swapped { .. }) {
                     owed.push(written.clone());
                 }
@@ -3221,13 +3289,16 @@ impl Compiler {
     /// kept for this content, so it took none.
     ///
     /// `only` is the paths a watcher event named, for a pass the event started
-    /// ([`Self::narrowed`]). The current trace then `stat`s those paths and
-    /// its probes alone, and keeps every other stamp it has: the last check
-    /// confirmed them, and the compare after the compile `stat`s every file
-    /// ([`Self::moved`]), and under `validate = "hash"` reads every one. The
-    /// event, not a stamp, says what is left out, so the two policies narrow
-    /// alike. Every other trace kept for this content has stamps no check
-    /// confirmed since, so it is checked whole.
+    /// or a pass timed for its `settle` wait ([`Self::narrowed`]). The trace
+    /// that decides `held`, the current one or else the last compile's, then
+    /// `stat`s those paths and its probes alone, and keeps every other stamp it
+    /// has: the last check confirmed them, and the compare after the compile
+    /// `stat`s every file ([`Self::moved`]), and under `validate = "hash"`
+    /// reads every one. The event, not a stamp, says what is left out, so the
+    /// two policies narrow alike. Every other trace kept for this content has
+    /// stamps no check confirmed since. A path the narrowed trace keeps is
+    /// compared with that trace by digest, and every other path is checked
+    /// whole ([`Basis`]). So an edit undone is still found without a compile.
     ///
     /// `held` is set to whether the current trace's probes, missed paths and
     /// listed directories were found as they were ([`Observed::outside_held`]).
@@ -3251,24 +3322,35 @@ impl Compiler {
             let traced = traces.get(&entry)?;
             let id = |trace: &Trace| (trace.program, trace.probes);
             let holds = traced.current.or(traced.last);
-            let current = traced
+            let first = traced
                 .traces
                 .iter()
-                .filter(|trace| Some(id(trace)) == traced.current);
+                .filter(|trace| Some(id(trace)) == holds);
             let others = traced
                 .traces
                 .iter()
                 .rev()
-                .filter(|trace| Some(id(trace)) != traced.current);
-            let current = current.map(|trace| (trace, only));
-            let others = others.map(|trace| (trace, None));
-            let found = current.chain(others).find_map(|(trace, only)| {
+                .filter(|trace| Some(id(trace)) != holds);
+            // A narrowed pass compares every other trace with the one it narrows,
+            // built once the first one moved.
+            let basis = std::cell::OnceCell::new();
+            let narrowed = only.and_then(|_| first.clone().next());
+            let first = first.map(|trace| (trace, false));
+            let others = others.map(|trace| (trace, true));
+            let found = first.chain(others).find_map(|(trace, other)| {
                 let mut seen = Seen {
                     sweep: &mut sweep,
                     confirmed: Some(&mut *confirmed),
                     held: (Some(id(trace)) == holds).then_some(&mut *held),
                 };
-                describes_the_disk(path, trace, validate, checked, only, &mut seen)
+                let (only, basis) = match narrowed {
+                    Some(narrowed) if other => {
+                        (only, Some(basis.get_or_init(|| Basis::of(narrowed))))
+                    }
+                    _ if other => (None, None),
+                    _ => (only, None),
+                };
+                describes_the_disk(path, trace, validate, checked, (only, basis), &mut seen)
                     .map(|stamps| (id(trace), stamps))
             });
             (traced.current, found)
@@ -3782,6 +3864,7 @@ impl Compiler {
             whole: Some(Whole::Hit),
             files: Mutex::default(),
             used: AtomicBool::new(false),
+            reported: AtomicBool::new(false),
         });
         let trace = Trace {
             program: Digest::from_bytes(served.program),
@@ -4094,6 +4177,7 @@ impl Compiler {
                 whole: reads_whole.map(|_| Whole::Miss(why.clone())),
                 files: Mutex::default(),
                 used: AtomicBool::new(false),
+                reported: AtomicBool::new(false),
             });
             drop(tables);
             // An owed manifest keeps the lowered program's load view until its encode after the
@@ -4884,7 +4968,7 @@ impl Rerun {
                 &watched.trace,
                 policy.validate,
                 now,
-                None,
+                (None, None),
                 &mut Seen::sweep(&mut sweep),
             ) {
                 if let Some((files, dirs)) = stamps {
@@ -5092,6 +5176,12 @@ fn unlisted(
 /// that stamp. A file with a digest and no stamp is still checked, since its
 /// last check could not vouch for it. The probes are always checked.
 ///
+/// With a `basis` beside `only`, `trace` is another trace than the one the pass
+/// narrows, and `basis` is that one's files and listings. A file or listed
+/// directory outside `only` that the basis would keep holds what the basis
+/// says, so it is compared with the basis by digest or names, and takes the
+/// basis's stamp. Every other path of `trace` is checked whole.
+///
 /// Each file this pass found as the trace has it goes into `seen`'s
 /// `confirmed` with the trace's digest: one it left out, one whose stamp did
 /// not move, and one whose text it read and hashed again. A compile then takes
@@ -5102,7 +5192,7 @@ fn describes_the_disk(
     trace: &Trace,
     validate: Validate,
     checked: SystemTime,
-    only: Option<&HashSet<PathBuf>>,
+    (only, basis): (Option<&HashSet<PathBuf>>, Option<&Basis<'_>>),
     seen: &mut Seen<'_>,
 ) -> Option<Option<(Stamps, Stamps)>> {
     if let Some(real) = &trace.real
@@ -5114,6 +5204,19 @@ fn describes_the_disk(
     let kept = |path: &Path, stamp: Option<Stamp>, vouched: bool| {
         only.is_some_and(|named| !named.contains(path)) && (stamp.is_some() || vouched)
     };
+    // What the narrowed trace keeps at a path: only that trace's own paths keep
+    // their stamps without a basis.
+    let based_read = |path: &Path| {
+        basis
+            .and_then(|basis| basis.files.get(path).copied())
+            .filter(|was| kept(&was.path, was.stamp, was.digest.is_none()))
+    };
+    let based_dir = |dir: &Path| {
+        basis
+            .and_then(|basis| basis.listed.get(dir).copied())
+            .filter(|was| kept(&was.dir, was.stamp, false))
+    };
+    let own = basis.is_none();
     let mut moved = trace
         .answers
         .iter()
@@ -5123,9 +5226,20 @@ fn describes_the_disk(
     let mut outside = moved;
     let mut files = Stamps::with_capacity(if moved { 0 } else { trace.files.len() });
     for read in &trace.files {
+        if let Some(was) = based_read(&read.path) {
+            seen.sweep.saw(was.stamp, checked);
+            if was.digest == read.digest {
+                seen.confirm(read);
+                if !moved {
+                    files.push(was.stamp);
+                }
+            } else {
+                outside |= read.digest.is_none() || was.digest.is_none();
+                moved = true;
+            }
         // A path the compile found nothing at has no stamp to keep: no event
         // named it, so nothing is there yet.
-        if kept(&read.path, read.stamp, read.digest.is_none()) {
+        } else if own && kept(&read.path, read.stamp, read.digest.is_none()) {
             seen.sweep.saw(read.stamp, checked);
             seen.confirm(read);
             if !moved {
@@ -5148,7 +5262,17 @@ fn describes_the_disk(
     }
     let mut dirs = Stamps::with_capacity(if moved { 0 } else { trace.listed.len() });
     for listed in &trace.listed {
-        if kept(&listed.dir, listed.stamp, false) {
+        if let Some(was) = based_dir(&listed.dir) {
+            seen.sweep.saw(was.stamp, checked);
+            if was.names == listed.names {
+                if !moved {
+                    dirs.push(was.stamp);
+                }
+            } else {
+                outside = true;
+                moved = true;
+            }
+        } else if own && kept(&listed.dir, listed.stamp, false) {
             seen.sweep.saw(listed.stamp, checked);
             if !moved {
                 dirs.push(listed.stamp);
@@ -8557,7 +8681,7 @@ mod tests {
             &trace,
             Validate::Mtime,
             SystemTime::now(),
-            None,
+            (None, None),
             &mut Seen::sweep(&mut sweep),
         );
         let work = nvs_diagnostics::work::so_far() - before;

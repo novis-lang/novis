@@ -1742,7 +1742,9 @@ whose own lines it moved: a function below it keeps its code and its key, becaus
 offset from its base line, which the placer writes
 ([`errors/a-record-names-where-it-was-produced`](errors.md#errors-a-record-names-where-it-was-produced)). The `program reloaded` record carries those counts, with
 `lowered` in files, `emitted` in functions and `placed` in bytes
-([`config/a-reload-command-checks-now-and-waits`](config.md#config-a-reload-command-checks-now-and-waits)), and `benches/scaling/compiler/reload.nvs`
+([`config/a-reload-command-checks-now-and-waits`](config.md#config-a-reload-command-checks-now-and-waits)). A swap is logged once: where a watcher's pass
+and an `nvs reload` that joined its compile both find it, the first one logs it, and the reload's
+reply still names it. And `benches/scaling/compiler/reload.nvs`
 holds them flat from 55 to 440 files. Every reused function is proven equal to a fresh compile's:
 after each kind of edit, a test compares every reused function's bytes and relocations with a
 whole-program compile's. A difference is a read the graph missed, and it is fixed there, never by
@@ -1788,10 +1790,14 @@ lowered part or code was reused. That compare keeps a deploy atomic, so it grows
 and stays. A background compile takes no stamps of its own before that compare. A pass a watcher
 event started looks before its compile only at the paths the event named, and at each program's
 probes. Every other file keeps the stamp the last check confirmed, and the settle wait reads those
-stamps with the event's time. So a watched edit stamps each file once. The narrowing covers only the
-trace the last check confirmed. Another trace kept for the same entry content, and a retake after a
-missed write, are checked whole. A pass no event started takes one finding pass over every file
-before its compile, since nothing else names what moved. A write no event named is found by the
+stamps with the event's time. A pass that holds a program back for that wait gives its paths back,
+so the pass timed for the wait is narrowed to them too. So a watched edit stamps each file once. The
+first edit after a start is narrowed as well: the start's own compile took every stamp. The
+narrowing covers the trace the last check confirmed, or else the last compile's trace. Another trace
+kept for the same entry content is compared with that trace by digest at every path the event did
+not name, so an undone edit is still found without a compile. A path only that other trace names,
+and a retake after a missed write, are checked whole. A pass no event started takes one finding pass
+over every file before its compile, since nothing else names what moved. A write no event named is found by the
 compare. That compile
 publishes nothing, and the same pass takes the program again, up to three times, so the write never
 waits for the next pass. `nvs reload` adds its own look
